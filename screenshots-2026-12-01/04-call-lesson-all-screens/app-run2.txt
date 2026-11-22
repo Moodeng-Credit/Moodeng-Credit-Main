@@ -1,0 +1,5 @@
+PROBLEMS:
+chromium-390x844: 4 non-local requests blocked (cdn.jsdelivr.net, fonts.googleapis.com)
+chromium-320x568: 4 non-local requests blocked (cdn.jsdelivr.net, fonts.googleapis.com)
+webkit-390x844: 4 non-local requests blocked (cdn.jsdelivr.net, fonts.googleapis.com)
+webkit-320x568: 4 non-local requests blocked (cdn.jsdelivr.net, fonts.googleapis.com)

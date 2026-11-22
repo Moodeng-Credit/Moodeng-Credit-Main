@@ -1,0 +1,50 @@
+[
+ {
+  "file": "01-proof-card-skip-link.png",
+  "what": "Income proof card: \"Add your proof\" + \"Can’t add a file right now?\""
+ },
+ {
+  "file": "02-statement-intro.png",
+  "what": "Statement intro: \"Show me your money in and out, last 30 days\""
+ },
+ {
+  "file": "03-app-picker-gcash.png",
+  "what": "App picker, GCash chosen"
+ },
+ {
+  "file": "04-gcash-howto-screenshots.png",
+  "what": "GCash how-to, Screenshots tab"
+ },
+ {
+  "file": "05-upload-checking.png",
+  "what": "Upload: 2 pages, \"Checking the dates…\""
+ },
+ {
+  "file": "06-wrong-doc-1st.png",
+  "what": "wrong_doc after the 1st try: \"This looks like a photo…\""
+ },
+ {
+  "file": "07-wrong-doc-2nd.png",
+  "what": "wrong_doc after the 2nd try: the same card again"
+ },
+ {
+  "file": "08-other-ways.png",
+  "what": "\"My phone won’t let me screenshot\" → other ways"
+ },
+ {
+  "file": "09-alternatives-list.png",
+  "what": "Alternatives list (\"None of these\" link)"
+ },
+ {
+  "file": "10-person-decides.png",
+  "what": "\"None of these\" → \"A teammate will look at it\" (no_statement)"
+ },
+ {
+  "file": "11-after-continue.png",
+  "what": "After Continue: the income cards go on"
+ },
+ {
+  "file": "12-i-dont-have-one.png",
+  "what": "\"I can’t do this\" → \"I don’t have one\" (goes to the alternatives list)"
+ }
+]

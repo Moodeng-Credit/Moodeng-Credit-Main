@@ -1,0 +1,2148 @@
+
+ RUN  v3.2.7 /Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/.claude/worktrees/agent-a9caabb24431e6bdb
+
+stderr | src/test/interviewCardsRender.test.ts > AskCard > answers rise only once she has spoken; a tap selects, the purple Next confirms; or typed
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > AskCard > answers rise only once she has spoken; a tap selects, the purple Next confirms; or typed
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > AskCard > answers rise only once she has spoken; a tap selects, the purple Next confirms; or typed
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > AskCard > answers rise only once she has spoken; a tap selects, the purple Next confirms; or typed
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > AskCard > answers rise only once she has spoken; a tap selects, the purple Next confirms; or typed
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > AskCard > answers rise only once she has spoken; a tap selects, the purple Next confirms; or typed
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > ready → rec (the camera is asked only on the tap) → too early → preview → Retake → last one: no Retake → sent
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > ready → rec (the camera is asked only on the tap) → too early → preview → Retake → last one: no Retake → sent
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > ready → rec (the camera is asked only on the tap) → too early → preview → Retake → last one: no Retake → sent
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > ready → rec (the camera is asked only on the tap) → too early → preview → Retake → last one: no Retake → sent
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > owner: the header line, "to spend" big on the basket, "earned" as a small line, every card says why, no button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > owner: the header line, "to spend" big on the basket, "earned" as a small line, every card says why, no button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > ready → rec (the camera is asked only on the tap) → too early → preview → Retake → last one: no Retake → sent
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > owner: the header line, "to spend" big on the basket, "earned" as a small line, every card says why, no button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > owner: the header line, "to spend" big on the basket, "earned" as a small line, every card says why, no button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > enough to trade: three purple "Trade" buttons; tapping a card asks first, then the happy moment
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > enough to trade: three purple "Trade" buttons; tapping a card asks first, then the happy moment
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > enough to trade: three purple "Trade" buttons; tapping a card asks first, then the happy moment
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/baseLessonsGames.test.ts (21 tests) 862ms
+   ✓ pinball (fixed step 1/480 s) > is winnable: the casual bot wins 12 of 12 games inside 240 game-seconds  397ms
+   ✓ pinball (fixed step 1/480 s) > launch-only (never flips) is reported; it rarely scores twice  438ms
+stderr | src/test/bakeryClarity.test.ts > the page > enough to trade: three purple "Trade" buttons; tapping a card asks first, then the happy moment
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > enough to trade: three purple "Trade" buttons; tapping a card asks first, then the happy moment
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > enough to trade: three purple "Trade" buttons; tapping a card asks first, then the happy moment
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > ready → rec (the camera is asked only on the tap) → too early → preview → Retake → last one: no Retake → sent
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > ready → rec (the camera is asked only on the tap) → too early → preview → Retake → last one: no Retake → sent
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > ready → rec (the camera is asked only on the tap) → too early → preview → Retake → last one: no Retake → sent
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > ready → rec (the camera is asked only on the tap) → too early → preview → Retake → last one: no Retake → sent
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > ready → rec (the camera is asked only on the tap) → too early → preview → Retake → last one: no Retake → sent
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > enough to trade: three purple "Trade" buttons; tapping a card asks first, then the happy moment
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > enough to trade: three purple "Trade" buttons; tapping a card asks first, then the happy moment
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > enough to trade: three purple "Trade" buttons; tapping a card asks first, then the happy moment
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > enough to trade: three purple "Trade" buttons; tapping a card asks first, then the happy moment
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > enough to trade: three purple "Trade" buttons; tapping a card asks first, then the happy moment
+The current testing environment is not configured to support act(...)
+
+ ✓ src/i18n/phraseTranslation.test.ts (14 tests) 1182ms
+   ✓ buildPhraseMap with lazily loaded coverage > loads the fil coverage chunk  305ms
+   ✓ buildPhraseMap with lazily loaded coverage > loads the id coverage chunk  348ms
+stderr | src/test/bakeryClarity.test.ts > the page > enough to trade: three purple "Trade" buttons; tapping a card asks first, then the happy moment
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > the fee card: confirm question names the coupon; the result says it
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > the fee card: confirm question names the coupon; the result says it
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > ready → rec (the camera is asked only on the tap) → too early → preview → Retake → last one: no Retake → sent
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > the fee card: confirm question names the coupon; the result says it
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > the fee card: confirm question names the coupon; the result says it
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > the fee card: confirm question names the coupon; the result says it
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > the fee card: confirm question names the coupon; the result says it
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > ready → rec (the camera is asked only on the tap) → too early → preview → Retake → last one: no Retake → sent
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > ready → rec (the camera is asked only on the tap) → too early → preview → Retake → last one: no Retake → sent
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > at the limit it stops by itself (30 s for "show me"); the five icons and the sentence to say
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > at the limit it stops by itself (30 s for "show me"); the five icons and the sentence to say
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > at the limit it stops by itself (30 s for "show me"); the five icons and the sentence to say
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > the fee card: confirm question names the coupon; the result says it
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > the fee card: confirm question names the coupon; the result says it
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > the fee card: confirm question names the coupon; the result says it
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > the fee card: confirm question names the coupon; the result says it
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > the fee card: confirm question names the coupon; the result says it
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > at the limit it stops by itself (30 s for "show me"); the five icons and the sentence to say
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > the fee card: confirm question names the coupon; the result says it
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > short: the gap and a bar, and a short card does nothing when tapped
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > short: the gap and a bar, and a short card does nothing when tapped
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > short: the gap and a bar, and a short card does nothing when tapped
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > at the limit it stops by itself (30 s for "show me"); the five icons and the sentence to say
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > in a normal browser (not an app's): no "Open in Chrome", Type instead is offered
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > in a normal browser (not an app's): no "Open in Chrome", Type instead is offered
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > short: the gap and a bar, and a short card does nothing when tapped
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > Filipino
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > in a normal browser (not an app's): no "Open in Chrome", Type instead is offered
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > in a normal browser (not an app's): no "Open in Chrome", Type instead is offered
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > Filipino
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > Filipino
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/bakeryClarity.test.ts > the page > Filipino
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/bakeryClarity.test.ts (27 tests) 1003ms
+   ✓ the page > enough to trade: three purple "Trade" buttons; tapping a card asks first, then the happy moment  449ms
+   ✓ the page > the fee card: confirm question names the coupon; the result says it  433ms
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > in a normal browser (not an app's): no "Open in Chrome", Type instead is offered
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > in a normal browser (not an app's): no "Open in Chrome", Type instead is offered
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > in a normal browser (not an app's): no "Open in Chrome", Type instead is offered
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > in a normal browser (not an app's): no "Open in Chrome", Type instead is offered
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > in a normal browser (not an app's): no "Open in Chrome", Type instead is offered
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > a recording that did not work: Try again → Messenger → Open in Chrome → Type instead, measured
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > a recording that did not work: Try again → Messenger → Open in Chrome → Type instead, measured
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > a recording that did not work: Try again → Messenger → Open in Chrome → Type instead, measured
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > a recording that did not work: Try again → Messenger → Open in Chrome → Type instead, measured
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > a recording that did not work: Try again → Messenger → Open in Chrome → Type instead, measured
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > a recording that did not work: Try again → Messenger → Open in Chrome → Type instead, measured
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > a recording that did not work: Try again → Messenger → Open in Chrome → Type instead, measured
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > a recording that did not work: Try again → Messenger → Open in Chrome → Type instead, measured
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > a live view that never shows a picture is a recording that did not work (the fallbacks follow)
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/basePlayPageGate.test.ts (4 tests) 1094ms
+   ✓ /base-games gate > RPC error (old database: 404 PGRST202): the closed card, no game, no base_lesson_event  1031ms
+ ✓ src/test/lenderFundedPopup.test.ts (10 tests) 140ms
+ ✓ src/test/callLesson.test.ts (34 tests) 2997ms
+   ✓ call_lesson on: the lesson step > a slow answer never holds the calendar back (1.5s, then the booking as today)  1642ms
+ ✓ src/test/noFixedLadderCopy.test.ts (16 tests) 1253ms
+   ✓ no fixed ladder and no sure growth, in static pages, messages and the profile > static pages, edge function messages and the profile state no fixed first loan and no fixed ladder  320ms
+   ✓ no tier name, in any letter case, anywhere a borrower can read > static pages, edge functions, the profile and every screen above name no tier  405ms
+stderr | src/test/moneyHistoryOff.test.ts > money_history off: the History page is exactly origin/staging > borrower-loans (switch off)
+In HTML, <button> cannot be a descendant of <button>.
+This will cause a hydration error.
+
+  <QueryClientProvider client={{}}>
+    <TransactionHistory>
+      <div className="min-h-scre...">
+        <div className="max-w-[440...">
+          <div>
+          <div className="flex flex-...">
+            <h1>
+            <div>
+            <div>
+            <div className="bg-white r...">
+              <div>
+                <TransactionRow loan={{id:"000000...", ...}} counterpartyName="harness_lee" ...>
+>                 <button type="button" onClick={function onClick} className="w-full text-left">
+                    <div className="flex items...">
+                      <div className="relative s...">
+                        <UserAvatar src={undefined} alt="harness_lee" size={48}>
+>                         <button
+>                           type="button"
+>                           onClick={function}
+>                           className="rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-md-prim..."
+>                           aria-label="Edit profile photo"
+>                           style={{width:48,height:48}}
+>                         >
+                      ...
+                ...
+              ...
+
+<button> cannot contain a nested <button>.
+See this log for the ancestor stack trace.
+
+ ✓ src/test/baseLessonsPlacement.test.ts (21 tests) 4022ms
+   ✓ decideBaseLessons: switch and failures > RPC that never answers times out (4 s)  4012ms
+ ✓ src/test/intakeHotfix.test.ts (244 tests) 593ms
+ ✓ src/test/moneyHistoryOff.test.ts (11 tests) 830ms
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > limit claim card (off)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > limit card after the claim (off)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > limit card after the claim (off)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > limit card after the claim (off)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > limit card after the claim (off)
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/bundleNoTiers.test.ts (24 tests) 830ms
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > missed spin (off)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > dashboard chip and paid-screen link render nothing (off)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > dashboard chip and paid-screen link render nothing (off)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > dashboard chip and paid-screen link render nothing (off)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > limit claim card (broken)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > limit card after the claim (broken)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > limit card after the claim (broken)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > limit card after the claim (broken)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > limit card after the claim (broken)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > missed spin (broken)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > dashboard chip and paid-screen link render nothing (broken)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > dashboard chip and paid-screen link render nothing (broken)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > dashboard chip and paid-screen link render nothing (broken)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > while the first read is still on its way: nothing either
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > while the first read is still on its way: nothing either
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > the paid-screen link is not even asked for in preview (enabled=false)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches off: the host screens are exactly the base branch > the paid-screen link is not even asked for in preview (enabled=false)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches on: the ways in show up > dashboard: the basket chip with "+$1 ready"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches on: the ways in show up > dashboard: the basket chip with "+$1 ready"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches on: the ways in show up > dashboard: the basket chip with "+$1 ready"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches on: the ways in show up > dashboard: a waiting reward makes the badge "Claim" (Filipino: I-claim)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches on: the ways in show up > dashboard: a waiting reward makes the badge "Claim" (Filipino: I-claim)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches on: the ways in show up > dashboard: a waiting reward makes the badge "Claim" (Filipino: I-claim)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches on: the ways in show up > limit card (claimed) gets the quiet link; the missed spin's one button becomes "While you wait"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches on: the ways in show up > limit card (claimed) gets the quiet link; the missed spin's one button becomes "While you wait"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches on: the ways in show up > limit card (claimed) gets the quiet link; the missed spin's one button becomes "While you wait"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > switches on: the ways in show up > limit card (claimed) gets the quiet link; the missed spin's one button becomes "While you wait"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > cards v2 look (VITE_CARDS_V2) keeps the hand-off > a missed spin on the v2 spin card: "While you wait" with the hub on, its usual button with it off
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > hub: feeding twice quickly feeds once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > hub: feeding twice quickly feeds once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > hub: feeding twice quickly feeds once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > hub: feeding twice quickly feeds once
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > hub: feeding twice quickly feeds once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > hub: feeding twice quickly feeds once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > hub: feeding twice quickly feeds once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > hub: feeding twice quickly feeds once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: claiming a reward twice quickly claims once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: claiming a reward twice quickly claims once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: claiming a reward twice quickly claims once
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: claiming a reward twice quickly claims once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: claiming a reward twice quickly claims once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: tap-twice trade sends one trade; more taps do nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: tap-twice trade sends one trade; more taps do nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: tap-twice trade sends one trade; more taps do nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: tap-twice trade sends one trade; more taps do nothing
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: tap-twice trade sends one trade; more taps do nothing
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: tap-twice trade sends one trade; more taps do nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Google sign-in inside an app browser > Facebook on Android: no Google button, just a small line linking to Chrome
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Google sign-in inside an app browser > Facebook on Android: no Google button, just a small line linking to Chrome
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Google sign-in inside an app browser > Facebook on iPhone: no Google button, the line offers Safari
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Google sign-in inside an app browser > Facebook on iPhone: no Google button, the line offers Safari
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Google sign-in inside an app browser > Messenger on iPhone: no Google button either
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Google sign-in inside an app browser > Messenger on iPhone: no Google button either
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Google sign-in inside an app browser > other app browsers (Instagram) keep the full-width "Google: open in Chrome" button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Google sign-in inside an app browser > other app browsers (Instagram) keep the full-width "Google: open in Chrome" button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Google sign-in inside an app browser > Chrome on Android keeps a normal Google button (a small tile under Facebook)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Google sign-in inside an app browser > Chrome on Android keeps a normal Google button (a small tile under Facebook)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Google sign-in inside an app browser > Safari on iPhone keeps a normal Google button (a small tile under Facebook)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Google sign-in inside an app browser > Safari on iPhone keeps a normal Google button (a small tile under Facebook)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Continue with Facebook > is hidden everywhere with the VITE_FACEBOOK_LOGIN_ENABLED=false kill switch (no grayed "coming soon" tile)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Continue with Facebook > is hidden everywhere with the VITE_FACEBOOK_LOGIN_ENABLED=false kill switch (no grayed "coming soon" tile)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Continue with Facebook > inside Facebook's browser it is the main button, first on the page, and starts Supabase's Facebook OAuth
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Continue with Facebook > inside Facebook's browser it is the main button, first on the page, and starts Supabase's Facebook OAuth
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Continue with Facebook > inside Facebook's browser it is the main button, first on the page, and starts Supabase's Facebook OAuth
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Continue with Facebook > in a normal browser it is the main button, with Google as a small tile under it (on by default, no env flag)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Continue with Facebook > in a normal browser it is the main button, with Google as a small tile under it (on by default, no env flag)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Continue with Facebook > in a normal browser it is the main button, with Google as a small tile under it (on by default, no env flag)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Continue with Facebook > in a normal browser it is the main button, with Google as a small tile under it (on by default, no env flag)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Continue with Facebook > other apps' browsers (LINE) keep Facebook as a small tile: Facebook blocks its login in their web views
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Continue with Facebook > other apps' browsers (LINE) keep Facebook as a small tile: Facebook blocks its login in their web views
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/socialAuthInAppBrowser.test.ts > Continue with Facebook > ?facebook=0 hides it in this browser only, ?facebook=1 brings it back
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/socialAuthInAppBrowser.test.ts (12 tests) 135ms
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: tap-twice trade sends one trade; more taps do nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: tap-twice trade sends one trade; more taps do nothing
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: tap-twice trade sends one trade; more taps do nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: tap-twice trade sends one trade; more taps do nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: tap-twice trade sends one trade; more taps do nothing
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/statementSwitchOff.test.ts (9 tests) 1892ms
+   ✓ statement step switched off: identical markup > a send while the answer is still loading (auto-submit / back from KYC use the same handler) waits, then shows the step; nothing is sent  474ms
+   ✓ statement step switched off: identical markup > inside the loan form: "I can't do this" → "I don't have one" → "None of these" → a teammate → the form  461ms
+ ✓ src/test/moneyHistory.test.ts (40 tests) 735ms
+stderr | src/test/pandesalEntry.test.ts > double taps send one request > bakery: tap-twice trade sends one trade; more taps do nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: switches off / vouchers mode = the base markup > vouchers mode (spending on): the streak card and steps are the base markup
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: switches off / vouchers mode = the base markup > hero, streak card, streak steps (off)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: switches off / vouchers mode = the base markup > hero, streak card, streak steps (broken)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > the hero labels its number "earned"; the chip "to spend"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > Pandesal mode: the streak reads in Pandesal, from the server amounts
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > Pandesal mode: the paid screen claims the streak reward as Pandesal, once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > Pandesal mode: the paid screen claims the streak reward as Pandesal, once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > Pandesal mode: the paid screen claims the streak reward as Pandesal, once
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > Pandesal mode: the paid screen claims the streak reward as Pandesal, once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > Pandesal mode: the paid screen claims the streak reward as Pandesal, once
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/connectStep.test.ts (14 tests) 294ms
+stderr | src/test/pandesalEntry.test.ts > round 3: on > Pandesal mode: the paid screen claims the streak reward as Pandesal, once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > vouchers mode: no Pandesal claim button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > vouchers mode: no Pandesal claim button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > vouchers mode: no Pandesal claim button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > Moo-Spin page: Pandesal mode gives the claim and Pandesal labels; vouchers mode gives nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > Moo-Spin page: Pandesal mode gives the claim and Pandesal labels; vouchers mode gives nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > Moo-Spin page: Pandesal mode gives the claim and Pandesal labels; vouchers mode gives nothing
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > Moo-Spin page: Pandesal mode gives the claim and Pandesal labels; vouchers mode gives nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > Moo-Spin page: Pandesal mode gives the claim and Pandesal labels; vouchers mode gives nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > Moo-Spin page after a rollback to vouchers (pandesal-fixes): a prize given as Pandesal is still claimed as Pandesal, matched by its spin; other prizes keep the voucher form and labels
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > Moo-Spin page after a rollback to vouchers (pandesal-fixes): a prize given as Pandesal is still claimed as Pandesal, matched by its spin; other prizes keep the voucher form and labels
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > Moo-Spin page after a rollback to vouchers (pandesal-fixes): a prize given as Pandesal is still claimed as Pandesal, matched by its spin; other prizes keep the voucher form and labels
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/pandesalEntry.test.ts > round 3: on > early-payer medal: a bakery coupon (not one of their loans) is not "You paid early"
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/pandesalEntry.test.ts (27 tests) 799ms
+   ✓ double taps send one request > bakery: tap-twice trade sends one trade; more taps do nothing  444ms
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > a live view that never shows a picture is a recording that did not work (the fallbacks follow)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > a live view that never shows a picture is a recording that did not work (the fallbacks follow)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/borrowerProfileSection.test.ts > borrower profile page > shows the headline numbers and the best-repaying groups
+The width(0) and height(0) of chart should be greater than 0,
+       please check the style of container, or the props width(100%) and height(100%),
+       or add a minWidth(0) or minHeight(undefined) or use aspect(undefined) to control the
+       height and width.
+The width(0) and height(0) of chart should be greater than 0,
+       please check the style of container, or the props width(100%) and height(100%),
+       or add a minWidth(0) or minHeight(undefined) or use aspect(undefined) to control the
+       height and width.
+The width(0) and height(0) of chart should be greater than 0,
+       please check the style of container, or the props width(100%) and height(100%),
+       or add a minWidth(0) or minHeight(undefined) or use aspect(undefined) to control the
+       height and width.
+The width(0) and height(0) of chart should be greater than 0,
+       please check the style of container, or the props width(100%) and height(100%),
+       or add a minWidth(0) or minHeight(undefined) or use aspect(undefined) to control the
+       height and width.
+The width(0) and height(0) of chart should be greater than 0,
+       please check the style of container, or the props width(100%) and height(100%),
+       or add a minWidth(0) or minHeight(undefined) or use aspect(undefined) to control the
+       height and width.
+The width(0) and height(0) of chart should be greater than 0,
+       please check the style of container, or the props width(100%) and height(100%),
+       or add a minWidth(0) or minHeight(undefined) or use aspect(undefined) to control the
+       height and width.
+
+ ✓ src/test/borrowerProfileSection.test.ts (1 test) 420ms
+   ✓ borrower profile page > shows the headline numbers and the best-repaying groups  417ms
+stderr | src/test/contactsStepVerification.test.ts > ContactsStep — WhatsApp OR Messenger verified line > Android in Facebook's browser: the tap copies the code, shows how to paste it, then opens Messenger
+Error: Not implemented: navigation (except hash changes)
+    at module.exports (/Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/.deno/jsdom@26.1.0/node_modules/jsdom/lib/jsdom/browser/not-implemented.js:9:17)
+    at navigateFetch (/Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/.deno/jsdom@26.1.0/node_modules/jsdom/lib/jsdom/living/window/navigation.js:77:3)
+    at exports.navigate (/Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/.deno/jsdom@26.1.0/node_modules/jsdom/lib/jsdom/living/window/navigation.js:55:3)
+    at LocationImpl._locationObjectNavigate (/Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/.deno/jsdom@26.1.0/node_modules/jsdom/lib/jsdom/living/window/Location-impl.js:30:5)
+    at LocationImpl._locationObjectSetterNavigate (/Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/.deno/jsdom@26.1.0/node_modules/jsdom/lib/jsdom/living/window/Location-impl.js:24:17)
+    at LocationImpl.set href [as href] (/Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/.deno/jsdom@26.1.0/node_modules/jsdom/lib/jsdom/living/window/Location-impl.js:46:10)
+    at Location.set href [as href] (/Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/.deno/jsdom@26.1.0/node_modules/jsdom/lib/jsdom/living/generated/Location.js:125:37)
+    at /Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/.claude/worktrees/agent-a9caabb24431e6bdb/src/views/dashboard/components/ContactsStep.tsx:909:23
+    at Object.react_stack_bottom_frame (/Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/.deno/react-dom@19.3.1/node_modules/react-dom/cjs/react-dom-client.development.js:28656:20)
+    at runWithFiberInDEV (/Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/.deno/react-dom@19.3.1/node_modules/react-dom/cjs/react-dom-client.development.js:1048:13) [90mundefined[39m
+
+stderr | src/test/dailyPandesalLoop.test.ts > readers > today_state: off, garbage and a full answer
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > readers > daily_spin: a prize, the refusals, and nothing unknown
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > readers > daily_mission_use: every shape of the lucky try's own view
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the checklist > fresh day: spin first
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the checklist > spun: feed next; fed: play next; played: all done
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the checklist > hub and games off: only the spin, and "all done" is reachable
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the checklist > full for today counts as done (muted), no plays left counts as done
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > switch off: no wardrobe section at all
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > switch off: no wardrobe section at all
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the checklist > the goal line, with its countdown, in both languages
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the checklist > wheel slices: at least eight, from the server list
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > copy > both languages, same placeholders, no banned word
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > switch off: no wardrobe section at all
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the wheel in Pandesal mode > lands on the server prize; no $, no limit, no badge; ends on Play / Bakery / Done
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > switch off: no wardrobe section at all
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > get → confirm (says the limit stays) → yes → "It's yours!" → wear it now → worn; basket drops by the price
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > get → confirm (says the limit stays) → yes → "It's yours!" → wear it now → worn; basket drops by the price
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > get → confirm (says the limit stays) → yes → "It's yours!" → wear it now → worn; basket drops by the price
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > get → confirm (says the limit stays) → yes → "It's yours!" → wear it now → worn; basket drops by the price
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the wheel in Pandesal mode > lands on the server prize; no $, no limit, no badge; ends on Play / Bakery / Done
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+
+stderr | src/test/dailyPandesalLoop.test.ts > the wheel in Pandesal mode > lands on the server prize; no $, no limit, no badge; ends on Play / Bakery / Done
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > get → confirm (says the limit stays) → yes → "It's yours!" → wear it now → worn; basket drops by the price
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > get → confirm (says the limit stays) → yes → "It's yours!" → wear it now → worn; basket drops by the price
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > get → confirm (says the limit stays) → yes → "It's yours!" → wear it now → worn; basket drops by the price
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > get → confirm (says the limit stays) → yes → "It's yours!" → wear it now → worn; basket drops by the price
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the wheel in Pandesal mode > lands on the server prize; no $, no limit, no badge; ends on Play / Bakery / Done
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+
+stderr | src/test/dailyPandesalLoop.test.ts > the wheel in Pandesal mode > lands on the server prize; no $, no limit, no badge; ends on Play / Bakery / Done
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the wheel in Pandesal mode > Filipino, extra spin, no games and no bakery: one Done button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > get → confirm (says the limit stays) → yes → "It's yours!" → wear it now → worn; basket drops by the price
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > get → confirm (says the limit stays) → yes → "It's yours!" → wear it now → worn; basket drops by the price
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > get → confirm (says the limit stays) → yes → "It's yours!" → wear it now → worn; basket drops by the price
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the wheel in Pandesal mode > Filipino, extra spin, no games and no bakery: one Done button
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+
+stderr | src/test/dailyPandesalLoop.test.ts > the wheel in Pandesal mode > Filipino, extra spin, no games and no bakery: one Done button
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > get → confirm (says the limit stays) → yes → "It's yours!" → wear it now → worn; basket drops by the price
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > back from the confirm takes nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > back from the confirm takes nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > back from the confirm takes nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the wheel in Pandesal mode > Filipino, extra spin, no games and no bakery: one Done button
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+Updating a style property during rerender (animation) when a conflicting property is set (animationDelay) can lead to styling bugs. To avoid this, don't mix shorthand and non-shorthand properties for the same value; instead, replace the shorthand with separate values.
+
+stderr | src/test/dailyPandesalLoop.test.ts > the wheel in Pandesal mode > Filipino, extra spin, no games and no bakery: one Done button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > switch off: renders nothing and never asks today_state
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > switch off: renders nothing and never asks today_state
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > back from the confirm takes nothing
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > switch off: renders nothing and never asks today_state
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > a failing server: renders nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > back from the confirm takes nothing
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > a failing server: renders nothing
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > back from the confirm takes nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > switch outfit and "No outfit"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > a failing server: renders nothing
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > fresh day: three items, the flame, the mission dots, the goal; Spin opens the wheel once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > switch outfit and "No outfit"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > fresh day: three items, the flame, the mission dots, the goal; Spin opens the wheel once
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > fresh day: three items, the flame, the mission dots, the goal; Spin opens the wheel once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > switch outfit and "No outfit"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > fresh day: three items, the flame, the mission dots, the goal; Spin opens the wheel once
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > fresh day: three items, the flame, the mission dots, the goal; Spin opens the wheel once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > fresh day: three items, the flame, the mission dots, the goal; Spin opens the wheel once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > switch outfit and "No outfit"
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > switch outfit and "No outfit"
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > switch outfit and "No outfit"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > switch outfit and "No outfit"
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > switch outfit and "No outfit"
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > switch outfit and "No outfit"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > fresh day: three items, the flame, the mission dots, the goal; Spin opens the wheel once
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > partly done: spin ticked, feed next; feeding ticks it
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > switch outfit and "No outfit"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > short: the card says how far to go, no button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > partly done: spin ticked, feed next; feeding ticks it
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > short: the card says how far to go, no button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > partly done: spin ticked, feed next; feeding ticks it
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > short: the card says how far to go, no button
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/contactsStepVerification.test.ts (58 tests) 520ms
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > partly done: spin ticked, feed next; feeding ticks it
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > partly done: spin ticked, feed next; feeding ticks it
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/wardrobe.test.ts > buying and wearing (mock server) > short: the card says how far to go, no button
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/wardrobe.test.ts (33 tests) 368ms
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > partly done: spin ticked, feed next; feeding ticks it
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > not in good standing (pending, ghosted, blocked): nothing at all
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > not in good standing (pending, ghosted, blocked): nothing at all
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > not in good standing (pending, ghosted, blocked): nothing at all
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > not in good standing (pending, ghosted, blocked): nothing at all
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > the mission's lucky try: a win that landed says the new limit
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > the mission's lucky try: a win that landed says the new limit
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > the mission's lucky try: a win that landed says the new limit
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > the mission's lucky try: a win that landed says the new limit
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > the mission's lucky try: a win that landed says the new limit
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > the mission's lucky try: a win that landed says the new limit
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > the mission's lucky try: a win that landed says the new limit
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > all done: the line, the ready mission button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > all done: the line, the ready mission button
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > all done: the line, the ready mission button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > all done: the line, the ready mission button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > all done: the line, the ready mission button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > all done: the line, the ready mission button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > all done: the line, the ready mission button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > overdue: "Pay first to spin again", no checklist, no goal
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > overdue: "Pay first to spin again", no checklist, no goal
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > overdue: "Pay first to spin again", no checklist, no goal
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > overdue: "Pay first to spin again", no checklist, no goal
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > paid screen: "You waited it out!" and the next goal
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > paid screen: "You waited it out!" and the next goal
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > paid screen: "You waited it out!" and the next goal
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/dailyPandesalLoop.test.ts > the Today card > paid screen: "You waited it out!" and the next goal
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/dailyPandesalLoop.test.ts (21 tests) 355ms
+ ✓ src/test/privacyConsent.test.ts (10 tests) 554ms
+   ✓ the card > FIL (?lang=fil): the Filipino words (draft)  308ms
+ ✓ src/test/statementIntake.test.ts (8 tests) 525ms
+ ✓ src/test/tansanBiteJuice.test.ts (7 tests) 241ms
+stderr | src/test/tiktokTileInApp.test.ts > TikTok tile inside TikTok's browser > TikTok on Android: the small TikTok tile shows on its own (no Telegram/LINE)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/tiktokTileInApp.test.ts > TikTok tile inside TikTok's browser > TikTok on Android: the small TikTok tile shows on its own (no Telegram/LINE)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/tiktokTileInApp.test.ts > TikTok tile inside TikTok's browser > TikTok on iPhone: the small TikTok tile shows on its own (no Telegram/LINE)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/tiktokTileInApp.test.ts > TikTok tile inside TikTok's browser > TikTok on iPhone: the small TikTok tile shows on its own (no Telegram/LINE)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/tiktokTileInApp.test.ts > TikTok tile inside TikTok's browser > Facebook browser: the tile row stays hidden
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/tiktokTileInApp.test.ts > TikTok tile inside TikTok's browser > Facebook browser: the tile row stays hidden
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/tiktokTileInApp.test.ts > TikTok tile inside TikTok's browser > normal browser: TikTok stays a small tile (LINE is sign-in only since 2026-11-24)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/tiktokTileInApp.test.ts > TikTok tile inside TikTok's browser > normal browser: TikTok stays a small tile (LINE is sign-in only since 2026-11-24)
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/tiktokTileInApp.test.ts (4 tests) 119ms
+ ✓ src/test/privacyConsentOff.test.ts (9 tests) 217ms
+ ✓ src/test/accountEmail.test.ts (15 tests) 91ms
+ ✓ src/test/passwordlessAuthForm.test.ts (22 tests) 471ms
+ ✓ src/test/cards2FlagOff.pure.test.ts (10 tests) 68ms
+ ✓ src/test/limitSpinProgression.test.ts (329 tests) 8173ms
+   ✓ the month's cap holds over months of borrowing, however they repay > tier 2: raises in any 30 days never pass 3 dollars (seeded random borrowing: early, held, late, too soon; wins, losses, guaranteed +$1s)  1820ms
+   ✓ the month's cap holds over months of borrowing, however they repay > tier 3: raises in any 30 days never pass 5 dollars (seeded random borrowing: early, held, late, too soon; wins, losses, guaranteed +$1s)  2109ms
+   ✓ the month's cap holds over months of borrowing, however they repay > tier 4: raises in any 30 days never pass 10 dollars (seeded random borrowing: early, held, late, too soon; wins, losses, guaranteed +$1s)  1671ms
+   ✓ the month's cap holds over months of borrowing, however they repay > tier 5: raises in any 30 days never pass 10 dollars (seeded random borrowing: early, held, late, too soon; wins, losses, guaranteed +$1s)  1876ms
+ ✓ src/test/interviewEngine.test.ts (45 tests) 401ms
+   ✓ caps: nobody is stuck, nobody is asked forever > fuzz: any mix of answers ends within the cap and gives a decision  329ms
+ ✓ src/test/cards2Cards.test.ts (46 tests) 609ms
+ ✓ src/test/verifyCodeLinkUsed.test.ts (10 tests) 233ms
+ ✓ src/test/callApprovalsSection.test.ts (4 tests) 153ms
+ ✓ src/test/financeSections.test.ts (2 tests) 315ms
+ ✓ src/test/dataFirst.test.ts (38 tests) 125ms
+ ✓ src/test/contactsStepAnalytics.test.ts (4 tests) 155ms
+ ✓ src/test/authReturnAndResume.test.ts (9 tests) 86ms
+ ✓ src/test/moneyHistoryAdmin.test.ts (2 tests) 255ms
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > a live view that never shows a picture is a recording that did not work (the fallbacks follow)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > games on: Play opens /play
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > the "Open in Chrome" help says it in video words, and its camera button is not a second purple button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > the "Open in Chrome" help says it in video words, and its camera button is not a second purple button
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > the "Open in Chrome" help says it in video words, and its camera button is not a second purple button
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > games on: Play opens /play
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > games on: Play opens /play
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > plays left not sent: the button, no count
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > plays left not sent: the button, no count
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > games off, hub on: Play opens the hub, no count
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > games off, hub on: Play opens the hub, no count
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > games off, hub on: Play opens the hub, no count
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > Account: a quiet "Games" row (Filipino "Mga laro") to /play; to the hub with only the hub; nothing when off
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/incomeCheckPages.test.ts (12 tests) 260ms
+stderr | src/test/playEntry.test.ts > where it goes > Account: a quiet "Games" row (Filipino "Mga laro") to /play; to the hub with only the hub; nothing when off
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > Account: a quiet "Games" row (Filipino "Mga laro") to /play; to the hub with only the hub; nothing when off
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > Account: a quiet "Games" row (Filipino "Mga laro") to /play; to the hub with only the hub; nothing when off
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > Account: a quiet "Games" row (Filipino "Mga laro") to /play; to the hub with only the hub; nothing when off
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > Account: a quiet "Games" row (Filipino "Mga laro") to /play; to the hub with only the hub; nothing when off
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > Account: a quiet "Games" row (Filipino "Mga laro") to /play; to the hub with only the hub; nothing when off
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > Account: a quiet "Games" row (Filipino "Mga laro") to /play; to the hub with only the hub; nothing when off
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > Account: a quiet "Games" row (Filipino "Mga laro") to /play; to the hub with only the hub; nothing when off
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/playEntry.test.ts > where it goes > Account: a quiet "Games" row (Filipino "Mga laro") to /play; to the hub with only the hub; nothing when off
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/playEntry.test.ts (21 tests) 224ms
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > the "Open in Chrome" help says it in video words, and its camera button is not a second purple button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > the "Open in Chrome" help says it in video words, and its camera button is not a second purple button
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > past the retake limit (one used before, this one failed): no "Try again", the other ways stay
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > past the retake limit (one used before, this one failed): no "Try again", the other ways stay
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > past the retake limit (one used before, this one failed): no "Try again", the other ways stay
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > past the retake limit (one used before, this one failed): no "Try again", the other ways stay
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > past the retake limit (one used before, this one failed): no "Try again", the other ways stay
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > VideoCard / ShowMeCard > past the retake limit (one used before, this one failed): no "Try again", the other ways stay
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > history: pages stack, "Send n pages" with a dashed "+ Add another page"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > history: pages stack, "Send n pages" with a dashed "+ Add another page"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > history: pages stack, "Send n pages" with a dashed "+ Add another page"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > history: pages stack, "Send n pages" with a dashed "+ Add another page"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > other ways: the help table’s alternatives and "None of these"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > other ways: the help table’s alternatives and "None of these"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > other ways: the help table’s alternatives and "None of these"
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > almost there: one ask, "Add it now", another way, later; an explainable flag also takes words or a video
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > almost there: one ask, "Add it now", another way, later; an explainable flag also takes words or a video
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > later: the one Messenger reminder, word for word
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > later: the one Messenger reminder, word for word
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > welcome back: done items ticked, open ones as circles
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > welcome back: done items ticked, open ones as circles
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > endings: not now with the date; the claim sign flips
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > endings: not now with the date; the claim sign flips
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > endings: not now with the date; the claim sign flips
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings > endings: not now with the date; the claim sign flips
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > off (or the start call fails): nothing mounts, today’s flow goes on
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > off (or the start call fails): nothing mounts, today’s flow goes on
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/contactsStepDesktop.test.ts (3 tests) 173ms
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > off (or the start call fails): nothing mounts, today’s flow goes on
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > off (or the start call fails): nothing mounts, today’s flow goes on
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > off (or the start call fails): nothing mounts, today’s flow goes on
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > prescreen_config.interview off: the income cards never mount it or call it
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > prescreen_config.interview off: the income cards never mount it or call it
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > prescreen_config.interview off: the income cards never mount it or call it
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/contactsStepLive.test.ts (3 tests) 100ms
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "one lending app, not late": a receipt picture goes to the link’s extra folder, never an income card
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "one lending app, not late": a receipt picture goes to the link’s extra folder, never an income card
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "one lending app, not late": a receipt picture goes to the link’s extra folder, never an income card
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "one lending app, not late": a receipt picture goes to the link’s extra folder, never an income card
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "one lending app, not late": a receipt picture goes to the link’s extra folder, never an income card
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "one lending app, not late": a receipt picture goes to the link’s extra folder, never an income card
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "one lending app, not late": a receipt picture goes to the link’s extra folder, never an income card
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "one lending app, not late": a receipt picture goes to the link’s extra folder, never an income card
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "one lending app, not late": a receipt picture goes to the link’s extra folder, never an income card
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "one lending app, not late": a receipt picture goes to the link’s extra folder, never an income card
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "one lending app, not late": a receipt picture goes to the link’s extra folder, never an income card
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > help ask "one lending app, not late": a receipt picture goes to the link’s extra folder, never an income card
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > a photo whose upload fails fast goes back to the receive card (never stuck on "reading")
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > a photo whose upload fails fast goes back to the receive card (never stuck on "reading")
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > a photo whose upload fails fast goes back to the receive card (never stuck on "reading")
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > a photo whose upload fails fast goes back to the receive card (never stuck on "reading")
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > a photo whose upload fails fast goes back to the receive card (never stuck on "reading")
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > a photo whose upload fails fast goes back to the receive card (never stuck on "reading")
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > a photo whose upload fails fast goes back to the receive card (never stuck on "reading")
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/duplicateAccountSwitch.test.ts (14 tests) 89ms
+ ✓ src/test/videoCallStepVerification.test.ts (8 tests) 155ms
+ ✓ src/test/chompFifthGame.test.ts (13 tests) 215ms
+ ✓ src/test/creditLeveling.test.ts (98 tests) 346ms
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > a photo whose upload fails fast goes back to the receive card (never stuck on "reading")
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/authInAppEmailFirst.test.ts (11 tests) 269ms
+stderr | src/test/interviewCardsRender.test.ts > InterviewFlow > a photo whose upload fails fast goes back to the receive card (never stuck on "reading")
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/interviewCardsRender.test.ts (19 tests) 11711ms
+   ✓ VideoCard / ShowMeCard > ready → rec (the camera is asked only on the tap) → too early → preview → Retake → last one: no Retake → sent  916ms
+   ✓ VideoCard / ShowMeCard > at the limit it stops by itself (30 s for "show me"); the five icons and the sentence to say  330ms
+   ✓ VideoCard / ShowMeCard > a live view that never shows a picture is a recording that did not work (the fallbacks follow)  8440ms
+   ✓ InterviewFlow > a photo whose upload fails fast goes back to the receive card (never stuck on "reading")  983ms
+ ✓ src/test/inAppBrowserNotice.test.ts (3 tests) 57ms
+ ✓ src/test/contactsStepIos.test.ts (1 test) 183ms
+stdout | src/test/interviewEval.test.ts > income interview evaluation > prints the report
+Applicants: 127
+Reached a decision: 127/127 (100%)
+Questions: average 6.5, max 12; max on the no-video route (cap 8): 6; over their cap: 0
+By tier: T1 n=25 avg 6.3 max 12 · T2 n=43 avg 6.7 max 12 · T3 n=24 avg 6.7 max 12 · T4 n=18 avg 6.1 max 12 · T5 n=17 avg 6.1 max 12
+Cooperative-but-messy (103): key fact obtained 103/103 (100%); right value 103/103 (100%); wrong value 0
+Cooperative: facts obtained 515/515 (100%)
+Everyone: key fact 117/127 (92.1%); facts 576/635 (90.7%)
+Routes: person 120 · auto_ok 7
+AI calls: 20 in all, most for one applicant 4 (budget 4)
+Videos: 435 in all, most for one applicant 5 (ceiling 7)
+By proven-income band (3.12):
+   not proven (bar 85): n=113 · bar 85 · average score 65 · average rank 67 · pass 0 · explore-eligible 0 · with a major flag 7
+   under ₱10,000: n=2 · bar 85 · average score 100 · average rank 100 · pass 2 · explore-eligible 0 · with a major flag 0
+   ₱10,000–12,000: n=5 · bar 80 · average score 98 · average rank 97 · pass 2 · explore-eligible 1 · with a major flag 2
+   ₱14,000–20,000: n=2 · bar 70 · average score 100 · average rank 100 · pass 2 · explore-eligible 0 · with a major flag 0
+   over ₱20,000: n=3 · bar 65 · average score 100 · average rank 100 · pass 3 · explore-eligible 0 · with a major flag 0
+   ₱12,000–14,000: n=2 · bar 75 · average score 98 · average rank 99 · pass 1 · explore-eligible 0 · with a major flag 1
+A person decides:
+
+ ✓ src/test/interviewEval.test.ts (11 tests) 105ms
+ ✓ src/test/filterSidebarValidation.test.ts (3 tests) 60ms
+ ✓ src/test/voucherModeCopy.fixtures.test.ts (24 tests) 114ms
+ ✓ src/test/creditLineModel.test.ts (11 tests) 19ms
+ ✓ src/test/voucherModeCopy.modes.test.ts (22 tests) 151ms
+ ✓ src/test/connectFacebookLoginCard.test.ts (8 tests) 86ms
+ ✓ src/test/intakeSync.test.ts (2 tests) 45ms
+ ✓ src/test/continuePageSignedOut.test.ts (2 tests) 54ms
+ ✓ src/test/feeDiscountCards.test.ts (8 tests) 67ms
+ ✓ src/test/guestAccountGate.test.ts (6 tests) 54ms
+ ✓ src/test/interviewTierRule.test.ts (152 tests) 62ms
+ ✓ src/test/intakeScreens.test.ts (58 tests) 59ms
+ ✓ src/test/intakeRemindLater.test.ts (3 tests) 39ms
+ ✓ src/test/incomeAsk.test.ts (69 tests) 22ms
+ ✓ src/test/incomeCheckModel.test.ts (21 tests) 33ms
+ ✓ src/test/dashboardV2Model.test.ts (24 tests) 75ms
+ ✓ src/test/interviewCards.test.ts (11 tests) 36ms
+ ✓ src/test/interviewParse.test.ts (189 tests) 30ms
+ ✓ src/test/dashboardMilestonesRewardMode.test.ts (9 tests) 35ms
+ ✓ src/test/intakeCards.test.ts (53 tests) 36ms
+ ✓ src/test/fastRepayNotice.test.ts (18 tests) 37ms
+ ✓ src/test/cards2FlagOff.hooks.test.ts (6 tests) 48ms
+ ✓ src/test/tansanSims.test.ts (33 tests) 166ms
+ ✓ src/test/signInWithParam.test.ts (8 tests) 132ms
+ ✓ src/test/callLessonHubTile.test.ts (2 tests) 226ms
+ ✓ src/test/openInBrowserPromptScreen.test.ts (7 tests) 102ms
+ ✓ src/test/tansanSwitches.test.ts (6 tests) 154ms
+ ✓ src/test/whichLoanCardRender.test.ts (2 tests) 46ms
+stderr | src/test/mooSpinRetired.test.ts > /spin for a borrower: "This has moved" > not on the team: the moved card, ONE purple button to Home, no wheel, no prize words
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/mooSpinRetired.test.ts > /spin for a borrower: "This has moved" > not on the team: the moved card, ONE purple button to Home, no wheel, no prize words
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/nextLoanCardBudget.test.ts (29 tests) 94ms
+stderr | src/test/mooSpinRetired.test.ts > /spin for a borrower: "This has moved" > not on the team: the moved card, ONE purple button to Home, no wheel, no prize words
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/mooSpinRetired.test.ts > /spin for a borrower: "This has moved" > signed out / any failure (the read gives the default): the moved card
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/mooSpinRetired.test.ts > /spin for a borrower: "This has moved" > signed out / any failure (the read gives the default): the moved card
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/mooSpinRetired.test.ts > /spin for a borrower: "This has moved" > signed out / any failure (the read gives the default): the moved card
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/mooSpinRetired.test.ts > /spin for a borrower: "This has moved" > on the team: the wheel page as before (team mode keeps working)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/mooSpinRetired.test.ts > /spin for a borrower: "This has moved" > on the team: the wheel page as before (team mode keeps working)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/mooSpinRetired.test.ts > /spin for a borrower: "This has moved" > on the team: the wheel page as before (team mode keeps working)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/mooSpinRetired.test.ts > /spin for a borrower: "This has moved" > a campaign link with the lucky try on: the post and its question above the moved card
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/mooSpinRetired.test.ts > /spin for a borrower: "This has moved" > a campaign link with the lucky try on: the post and its question above the moved card
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/mooSpinRetired.test.ts > /spin for a borrower: "This has moved" > a campaign link with the lucky try on: the post and its question above the moved card
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/mooSpinRetired.test.ts > campaign lucky try card > the right answer: one try, its result in the lucky try’s own words; a wrong one says so kindly
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/mooSpinRetired.test.ts > campaign lucky try card > the right answer: one try, its result in the lucky try’s own words; a wrong one says so kindly
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/mooSpinRetired.test.ts > campaign lucky try card > the right answer: one try, its result in the lucky try’s own words; a wrong one says so kindly
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/mooSpinRetired.test.ts > campaign lucky try card > the right answer: one try, its result in the lucky try’s own words; a wrong one says so kindly
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/mooSpinRetired.test.ts > campaign lucky try card > the right answer: one try, its result in the lucky try’s own words; a wrong one says so kindly
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/mooSpinRetired.test.ts > campaign lucky try card > the right answer: one try, its result in the lucky try’s own words; a wrong one says so kindly
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/mooSpinRetired.test.ts (10 tests) 99ms
+ ✓ src/test/lenderHomeScreenPushPrompt.test.ts (4 tests) 98ms
+ ✓ src/test/marketingModel.test.ts (9 tests) 58ms
+ ✓ src/test/pace.test.ts (24 tests) 92ms
+ ✓ src/test/affiliateInvoice.test.ts (6 tests) 28ms
+ ✓ src/test/verifyReviewContactsFirst.test.ts (4 tests) 85ms
+ ✓ src/test/repayStreak.test.ts (12 tests) 21ms
+{"level":10,"time":1796082989218,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Initialized"}
+{"level":10,"time":1796082989220,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Initialized"}
+{"level":10,"time":1796082989221,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/history","msg":"Initialized"}
+{"level":10,"time":1796082989221,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/history","msg":"Initialized"}
+{"level":10,"time":1796082989221,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/expirer","msg":"Initialized"}
+{"level":10,"time":1796082989221,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/expirer","msg":"Initialized"}
+{"level":10,"time":1796082989221,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","msg":"Initialized"}
+{"level":10,"time":1796082989221,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Initialized"}
+{"level":10,"time":1796082989221,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/subscription","msg":"Initialized"}
+{"level":10,"time":1796082989222,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","msg":"Initialized"}
+{"level":10,"time":1796082989222,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Initialized"}
+{"level":10,"time":1796082989222,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/subscription","msg":"Initialized"}
+{"level":20,"time":1796082989222,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Successfully Restored records for messages"}
+{"level":10,"time":1796082989222,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","type":"method","method":"restore","size":0}
+{"level":20,"time":1796082989222,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Successfully Restored records for messages"}
+{"level":10,"time":1796082989222,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","type":"method","method":"restore","size":0}
+{"level":10,"time":1796082989222,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","context":"core/pairing/pairing","msg":"Initialized"}
+{"level":10,"time":1796082989222,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","context":"core/pairing/pairing","msg":"Initialized"}
+{"level":10,"time":1796082989222,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","msg":"Initialized"}
+{"level":10,"time":1796082989222,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","msg":"Initialized"}
+{"level":30,"time":1796082989222,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Core Initialization Success"}
+{"level":30,"time":1796082989222,"pid":57239,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Core Initialization Success"}
+{"level":10,"time":1796082989249,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Initialized"}
+{"level":10,"time":1796082989255,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Initialized"}
+{"level":10,"time":1796082989256,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/history","msg":"Initialized"}
+{"level":10,"time":1796082989256,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/history","msg":"Initialized"}
+{"level":10,"time":1796082989256,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/expirer","msg":"Initialized"}
+{"level":10,"time":1796082989256,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/expirer","msg":"Initialized"}
+{"level":10,"time":1796082989257,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","msg":"Initialized"}
+{"level":10,"time":1796082989257,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Initialized"}
+{"level":10,"time":1796082989257,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/subscription","msg":"Initialized"}
+{"level":10,"time":1796082989257,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","msg":"Initialized"}
+{"level":10,"time":1796082989257,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Initialized"}
+{"level":10,"time":1796082989257,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/subscription","msg":"Initialized"}
+{"level":20,"time":1796082989257,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Successfully Restored records for messages"}
+{"level":10,"time":1796082989257,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","type":"method","method":"restore","size":0}
+{"level":20,"time":1796082989257,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Successfully Restored records for messages"}
+{"level":10,"time":1796082989257,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","type":"method","method":"restore","size":0}
+{"level":10,"time":1796082989257,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","context":"core/pairing/pairing","msg":"Initialized"}
+{"level":10,"time":1796082989258,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","context":"core/pairing/pairing","msg":"Initialized"}
+{"level":10,"time":1796082989258,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","msg":"Initialized"}
+{"level":10,"time":1796082989258,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","msg":"Initialized"}
+{"level":30,"time":1796082989258,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Core Initialization Success"}
+{"level":30,"time":1796082989258,"pid":57250,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Core Initialization Success"}
+stderr | src/test/inviteRewardPandesal.test.ts
+Lit is in dev mode. Not recommended for production! See https://lit.dev/msg/dev-mode for more information.
+
+stderr | src/test/inviteShareOff.test.ts
+Lit is in dev mode. Not recommended for production! See https://lit.dev/msg/dev-mode for more information.
+
+(node:57239) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+(node:57250) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ✓ src/test/ladderGateClosedDashboard.test.ts (23 tests) 46ms
+stderr | src/test/inviteRewardPandesal.test.ts > Claim N Pandesal > claims every waiting invite reward once, then says so
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/inviteRewardPandesal.test.ts > Claim N Pandesal > claims every waiting invite reward once, then says so
+The current testing environment is not configured to support act(...)
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/inviteRewardPandesal.test.ts > Claim N Pandesal > claims every waiting invite reward once, then says so
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/inviteRewardPandesal.test.ts > Claim N Pandesal > claims every waiting invite reward once, then says so
+The current testing environment is not configured to support act(...)
+
+stderr | src/test/inviteRewardPandesal.test.ts > Claim N Pandesal
+The current testing environment is not configured to support act(...)
+
+ ✓ src/test/inviteRewardPandesal.test.ts (11 tests) 135ms
+ ✓ src/test/inviteShareOff.test.ts (15 tests) 117ms
+ ✓ src/test/messengerHandoff.test.ts (5 tests) 126ms
+ ✓ src/test/tiktokOnlySignUp.test.ts (2 tests) 86ms
+ ✓ src/test/wardrobeHub.test.ts (8 tests) 94ms
+ ✓ src/test/cards2Hooks.test.ts (5 tests) 65ms
+ ✓ src/test/signedInRedirect.test.ts (7 tests) 69ms
+stderr | src/test/statementStep.test.ts > the team card when the statement cannot be read > an error from statement_link_loan with the switch on: "🧾 could not check" (never a missing line), and the auto-approve input says no fresh history
+statement: request statement could not be read timeout
+
+stderr | src/test/statementStep.test.ts > the team card when the statement cannot be read > a thrown call or an answer of the wrong shape: the same
+statement: request statement could not be read network down
+
+stderr | src/test/statementStep.test.ts > the team card when the statement cannot be read > a thrown call or an answer of the wrong shape: the same
+statement: request statement could not be read unexpected answer
+
+stderr | src/test/statementStep.test.ts > the team card when the statement cannot be read > switch off (or test without them): no line, exactly as before; a switch that cannot be read counts as on
+statement: request statement could not be read x
+
+stderr | src/test/statementStep.test.ts > the team card when the statement cannot be read > switch off (or test without them): no line, exactly as before; a switch that cannot be read counts as on
+statement: request statement could not be read x
+
+stderr | src/test/statementStep.test.ts > the team card when the statement cannot be read > switch off (or test without them): no line, exactly as before; a switch that cannot be read counts as on
+statement: request statement could not be read x
+
+stderr | src/test/statementStep.test.ts > the team card when the statement cannot be read > switch off (or test without them): no line, exactly as before; a switch that cannot be read counts as on
+statement: request statement could not be read x
+
+ ✓ src/test/adminLiveBatching.test.ts (6 tests) 31ms
+ ✓ src/test/statementStep.test.ts (37 tests) 55ms
+ ✓ src/test/limitSpinDisplay.test.ts (204 tests) 52ms
+ ✓ src/lib/inAppBrowser.test.ts (18 tests) 10ms
+ ✓ src/test/ladderGateClosedCopy.test.ts (9 tests) 37ms
+ ✓ src/test/repeatAutoEligible.test.ts (45 tests) 66ms
+ ✓ src/test/affiliateDashboard.test.ts (12 tests) 21ms
+ ✓ src/test/basePay.test.ts (15 tests) 48ms
+ ✓ src/test/adminFigmaLook.test.ts (1 test) 38ms
+ ✓ src/test/requestBoardHold.test.ts (12 tests) 22ms
+ ✓ src/test/interviewCouldntRecord.test.ts (4 tests) 39ms
+ ✓ src/test/otpThunks.test.ts (23 tests) 20ms
+ ✓ src/test/unsentLoanRequestAlert.test.ts (3 tests) 20ms
+ ✓ src/test/intakeEndServer.test.ts (5 tests) 76ms
+stderr | src/lib/loanReasonCheck.test.ts > loan reason check > fails open when the function throws
+check-loan-input (reason) failed, allowing: Error: network down
+    at [90m/Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/.claude/worktrees/agent-a9caabb24431e6bdb/[39msrc/lib/loanReasonCheck.test.ts:57:32
+    at file:///Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/[4m.deno[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest[24m/runner/dist/chunk-hooks.js:155:11
+    at file:///Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/[4m.deno[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest[24m/runner/dist/chunk-hooks.js:752:26
+    at file:///Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/[4m.deno[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest[24m/runner/dist/chunk-hooks.js:1897:20
+    at new Promise (<anonymous>)
+    at runWithTimeout (file:///Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/[4m.deno[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest[24m/runner/dist/chunk-hooks.js:1863:10)
+    at runTest (file:///Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/[4m.deno[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest[24m/runner/dist/chunk-hooks.js:1574:12)
+    at runSuite (file:///Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/[4m.deno[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest[24m/runner/dist/chunk-hooks.js:1729:8)
+    at runSuite (file:///Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/[4m.deno[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest[24m/runner/dist/chunk-hooks.js:1729:8)
+    at runFiles (file:///Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/[4m.deno[24m/@vitest+runner@3.2.7/node_modules/[4m@vitest[24m/runner/dist/chunk-hooks.js:1787:3)
+
+ ✓ src/test/intakeUi.test.ts (24 tests) 20ms
+ ✓ src/lib/loanReasonCheck.test.ts (10 tests) 22ms
+ ✓ src/test/loanMarketIdrPeg.test.ts (9 tests) 28ms
+ ✓ src/test/interviewSignals.test.ts (60 tests) 36ms
+ ✓ src/test/borrowerCreditUsage.test.ts (9 tests) 24ms
+ ✓ src/test/voucherHalfwayRule.test.ts (6 tests) 22ms
+ ✓ src/test/repayCheckIn.test.ts (31 tests) 24ms
+ ✓ src/test/pandesalApi.test.ts (20 tests) 16ms
+ ✓ src/test/tansanApi.test.ts (34 tests) 43ms
+ ✓ src/test/adminLiveHiddenRelease.test.ts (7 tests) 32ms
+ ✓ src/test/interviewHelp.test.ts (11 tests) 27ms
+ ✓ src/test/shareWins.test.ts (13 tests) 41ms
+ ✓ src/lib/borrowerContextFit.test.ts (22 tests) 31ms
+ ✓ src/test/intakeHistoryRule.test.ts (11 tests) 22ms
+ ✓ src/test/loanFormOrder.test.ts (6 tests) 46ms
+ ✓ src/test/tansanStrings.test.ts (6 tests) 57ms
+ ✓ src/test/intakePictures.test.ts (108 tests) 7644ms
+   ✓ intake pictures switched off: identical markup > start screen and first card (off)  518ms
+   ✓ intake pictures switched off: identical markup > start screen and first card (error)  506ms
+   ✓ intake pictures switched off: identical markup > start screen and first card (missing)  493ms
+   ✓ intake pictures switched on > start screen and the first card  498ms
+   ✓ intake pictures switched on > a late answer never changes the open card: it shows from the next card  560ms
+ ✓ src/test/adminLadderRow.test.ts (23 tests) 31ms
+ ✓ src/test/adminSearch.test.ts (6 tests) 36ms
+ ✓ src/test/loanNotifications.test.ts (15 tests) 28ms
+ ✓ src/test/interviewUi.test.ts (6 tests) 34ms
+ ✓ src/test/trustPointRewards.test.ts (17 tests) 35ms
+ ✓ src/test/limitClaimCard.test.ts (21 tests) 18ms
+ ✓ src/test/loanDeadline.test.ts (8 tests) 25ms
+ ✓ src/test/loanOverdue.test.ts (8 tests) 121ms
+ ✓ src/test/interviewSync.test.ts (7 tests) 17ms
+ ✓ src/i18n/translations.test.ts (12 tests) 24ms
+ ✓ src/views/withdraw/AccountNumberCard.test.ts (3 tests) 28ms
+ ✓ src/test/pandesalStrings.test.ts (7 tests) 38ms
+ ✓ src/test/clarityEvents.test.ts (5 tests) 14ms
+ ✓ src/test/spinWheel.test.ts (3 tests) 25ms
+ ✓ src/utils/dateFormatters.test.ts (3 tests) 20ms
+ ✓ src/test/pandesalModels.test.ts (39 tests) 24ms
+ ✓ src/test/loanRequestDraft.test.ts (17 tests) 10ms
+ ✓ src/test/adminStatus.test.ts (9 tests) 22ms
+ ✓ src/test/transactionHistoryFilters.test.ts (4 tests) 20ms
+ ✓ src/test/refundNotBorrowerRepayment.test.ts (3 tests) 20ms
+ ✓ src/test/proofRequests.test.ts (5 tests) 19ms
+ ✓ src/test/adminCalendar.test.ts (7 tests) 21ms
+ ✓ src/test/voucherModeCopy.guide.test.ts (6 tests) 29ms
+ ✓ src/test/baseLessonsStrings.test.ts (7 tests) 16ms
+ ✓ src/test/loanFlow.test.ts (6 tests) 21ms
+ ✓ src/test/defaultedBorrowerSupport.test.ts (3 tests) 27ms
+ ✓ src/test/smoke.test.ts (1 test) 16ms
+ ✓ src/test/incomeLadder.test.ts (13 tests) 19ms
+ ✓ src/test/adminDirectoryLoansLayout.test.ts (7 tests) 19ms
+ ✓ src/test/sharkChomp.test.ts (16 tests) 21ms
+ ✓ src/test/attribution.test.ts (2 tests) 10ms
+ ✓ src/lib/reasonQuality.corpus.test.ts (40 tests) 8ms
+ ✓ src/i18n/LocalizationDomBridge.test.ts (4 tests) 16ms
+ ✓ src/test/otherAccount.test.ts (12 tests) 24ms
+ ✓ src/test/feeDiscount.test.ts (48 tests) 19ms
+ ✓ src/test/authRequestSharing.test.ts (11 tests) 12ms
+ ✓ src/test/baseLessonsGate.test.ts (16 tests) 24ms
+ ✓ src/test/cards2Integration.test.ts (4 tests) 28ms
+ ✓ src/test/illegalOlaWording.test.ts (5 tests) 11ms
+ ✓ src/test/whichLoanCard.test.ts (22 tests) 7ms
+ ✓ src/test/adminPaceRow.test.ts (3 tests) 23ms
+ ✓ src/test/cronAuth.test.ts (6 tests) 11ms
+ ✓ src/test/walletAccountInsights.test.ts (9 tests) 16ms
+ ✓ src/test/limitClaimsAfterClaim.test.ts (12 tests) 9ms
+ ✓ src/test/socialAuthReturn.test.ts (9 tests) 14ms
+ ✓ src/test/replayMasking.test.ts (5 tests) 13ms
+ ✓ src/test/basePayReconciliation.test.ts (15 tests) 10ms
+ ✓ src/test/loanMarket.test.ts (4 tests) 6ms
+ ✓ src/test/baseLessonsEvents.test.ts (9 tests) 11ms
+ ✓ src/test/dashboardPreviewParams.test.ts (32 tests) 14ms
+ ✓ src/test/limitLateNotice.test.ts (11 tests) 15ms
+ ✓ src/test/phoneAuth.test.ts (51 tests) 14ms
+ ✓ src/test/creditLevelsTiming.test.ts (31 tests) 16ms
+ ✓ src/test/whyNow.test.ts (7 tests) 14ms
+ ✓ src/test/walletChangeIntent.test.ts (6 tests) 22ms
+ ✓ src/test/signupSources.test.ts (4 tests) 27ms
+ ✓ src/test/inAppHandoff.test.ts (10 tests) 12ms
+ ✓ src/test/incomeDocKinds.test.ts (7 tests) 6ms
+ ✓ src/test/openInBrowserPrompt.test.ts (5 tests) 13ms
+ ✓ src/test/callFollowups.test.ts (11 tests) 7ms
+ ✓ src/test/postLinks.test.ts (3 tests) 11ms
+ ✓ src/test/borrowerCostModel.test.ts (7 tests) 12ms
+ ✓ src/test/pdfPasswords.test.ts (15 tests) 12ms
+ ✓ src/test/myLoanFeeDiscounts.test.ts (5 tests) 7ms
+ ✓ src/test/creatorApplication.test.ts (3 tests) 5ms
+ ✓ src/test/facebookSteps.test.ts (3 tests) 6ms
+ ✓ src/test/incomeDocSteps.test.ts (7 tests) 21ms
+ ✓ src/test/typewriter.test.ts (6 tests) 17ms
+{"level":10,"time":1796083001670,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Initialized"}
+{"level":10,"time":1796083001672,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Initialized"}
+{"level":10,"time":1796083001673,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/history","msg":"Initialized"}
+{"level":10,"time":1796083001673,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/history","msg":"Initialized"}
+{"level":10,"time":1796083001673,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/expirer","msg":"Initialized"}
+{"level":10,"time":1796083001673,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/expirer","msg":"Initialized"}
+{"level":10,"time":1796083001673,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","msg":"Initialized"}
+{"level":10,"time":1796083001673,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Initialized"}
+{"level":10,"time":1796083001673,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/subscription","msg":"Initialized"}
+{"level":10,"time":1796083001674,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","msg":"Initialized"}
+{"level":10,"time":1796083001674,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Initialized"}
+{"level":10,"time":1796083001674,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/subscription","msg":"Initialized"}
+{"level":20,"time":1796083001674,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Successfully Restored records for messages"}
+{"level":10,"time":1796083001674,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","type":"method","method":"restore","size":0}
+{"level":20,"time":1796083001674,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Successfully Restored records for messages"}
+{"level":10,"time":1796083001674,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","type":"method","method":"restore","size":0}
+{"level":10,"time":1796083001674,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","context":"core/pairing/pairing","msg":"Initialized"}
+{"level":10,"time":1796083001674,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","context":"core/pairing/pairing","msg":"Initialized"}
+{"level":10,"time":1796083001674,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","msg":"Initialized"}
+{"level":10,"time":1796083001674,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","msg":"Initialized"}
+{"level":30,"time":1796083001674,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Core Initialization Success"}
+{"level":30,"time":1796083001674,"pid":57523,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Core Initialization Success"}
+stderr | src/test/creditLineRollover.test.ts
+Lit is in dev mode. Not recommended for production! See https://lit.dev/msg/dev-mode for more information.
+
+ ✓ src/lib/phoneAuthUsername.test.ts (3 tests) 7ms
+(node:57523) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ✓ src/test/creditLineRollover.test.ts (3 tests) 16ms
+ ✓ src/test/pandesalFixesContract.test.ts (6 tests) 9ms
+ ✓ src/test/existingBorrowerContacts.test.ts (9 tests) 6ms
+ ✓ src/test/fundFlowTrace.test.ts (3 tests) 4ms
+ ✓ src/test/securityHeartbeat.test.ts (15 tests) 6ms
+ ✓ src/test/telegramAppLogin.test.ts (4 tests) 4ms
+ ✓ src/test/loanReasonGuide.test.ts (1 test) 4ms
+ ✓ src/test/prescreenIntroSelfie.test.ts (14 tests) 6ms
+ ✓ src/test/recordSessionIp.test.ts (5 tests) 6ms
+ ✓ src/test/edgeFunctionsNotEmpty.test.ts (83 tests) 8ms
+ ✓ src/test/borrowerProfileModel.test.ts (8 tests) 7ms
+ ✓ src/test/wavAudio.test.ts (5 tests) 6ms
+ ✓ src/test/worldIdErrors.test.ts (7 tests) 4ms
+ ✓ src/lib/reasonQuality.test.ts (15 tests) 7ms
+ ✓ src/test/chompRewards.test.ts (13 tests) 7ms
+{"level":10,"time":1796083003545,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Initialized"}
+{"level":10,"time":1796083003547,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Initialized"}
+{"level":10,"time":1796083003548,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/history","msg":"Initialized"}
+{"level":10,"time":1796083003548,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/history","msg":"Initialized"}
+{"level":10,"time":1796083003548,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/expirer","msg":"Initialized"}
+{"level":10,"time":1796083003548,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/expirer","msg":"Initialized"}
+{"level":10,"time":1796083003548,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","msg":"Initialized"}
+{"level":10,"time":1796083003548,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Initialized"}
+{"level":10,"time":1796083003548,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/subscription","msg":"Initialized"}
+{"level":10,"time":1796083003548,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","msg":"Initialized"}
+{"level":10,"time":1796083003548,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Initialized"}
+{"level":10,"time":1796083003548,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/subscription","msg":"Initialized"}
+{"level":20,"time":1796083003549,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Successfully Restored records for messages"}
+{"level":10,"time":1796083003549,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","type":"method","method":"restore","size":0}
+{"level":20,"time":1796083003549,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Successfully Restored records for messages"}
+{"level":10,"time":1796083003549,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","type":"method","method":"restore","size":0}
+{"level":10,"time":1796083003549,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","context":"core/pairing/pairing","msg":"Initialized"}
+{"level":10,"time":1796083003549,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","context":"core/pairing/pairing","msg":"Initialized"}
+{"level":10,"time":1796083003549,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","msg":"Initialized"}
+{"level":10,"time":1796083003549,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","msg":"Initialized"}
+{"level":30,"time":1796083003549,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Core Initialization Success"}
+{"level":30,"time":1796083003549,"pid":57584,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Core Initialization Success"}
+stderr | src/test/walletFaceGate.test.ts
+Lit is in dev mode. Not recommended for production! See https://lit.dev/msg/dev-mode for more information.
+
+(node:57584) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ✓ src/test/walletFaceGate.test.ts (16 tests) 5ms
+ ✓ src/test/worldIdLaunch.test.ts (11 tests) 5ms
+ ✓ src/test/authRedirect.test.ts (4 tests) 4ms
+{"level":10,"time":1796083003870,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Initialized"}
+{"level":10,"time":1796083003873,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Initialized"}
+{"level":10,"time":1796083003874,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/history","msg":"Initialized"}
+{"level":10,"time":1796083003874,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/history","msg":"Initialized"}
+{"level":10,"time":1796083003874,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/expirer","msg":"Initialized"}
+{"level":10,"time":1796083003874,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/expirer","msg":"Initialized"}
+{"level":10,"time":1796083003874,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","msg":"Initialized"}
+{"level":10,"time":1796083003874,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Initialized"}
+{"level":10,"time":1796083003874,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/subscription","msg":"Initialized"}
+{"level":10,"time":1796083003874,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","msg":"Initialized"}
+{"level":10,"time":1796083003875,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Initialized"}
+{"level":10,"time":1796083003875,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/subscription","msg":"Initialized"}
+{"level":20,"time":1796083003875,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Successfully Restored records for messages"}
+{"level":10,"time":1796083003875,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","type":"method","method":"restore","size":0}
+{"level":20,"time":1796083003875,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Successfully Restored records for messages"}
+{"level":10,"time":1796083003875,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","type":"method","method":"restore","size":0}
+{"level":10,"time":1796083003875,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","context":"core/pairing/pairing","msg":"Initialized"}
+{"level":10,"time":1796083003875,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","context":"core/pairing/pairing","msg":"Initialized"}
+{"level":10,"time":1796083003875,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","msg":"Initialized"}
+{"level":10,"time":1796083003875,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","msg":"Initialized"}
+{"level":30,"time":1796083003875,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Core Initialization Success"}
+{"level":30,"time":1796083003875,"pid":57604,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Core Initialization Success"}
+(node:57604) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+stderr | src/test/ensureAllowedChain.test.ts
+Lit is in dev mode. Not recommended for production! See https://lit.dev/msg/dev-mode for more information.
+
+ ✓ src/test/ensureAllowedChain.test.ts (5 tests) 7ms
+ ✓ src/test/authConfirm.test.ts (10 tests) 6ms
+ ✓ src/test/mooAffiliate.test.ts (10 tests) 5ms
+ ✓ src/test/authUserProfiles.test.ts (1 test) 7ms
+ ✓ src/lib/idBotLoanMath.test.ts (1 test) 9ms
+ ✓ src/test/inAppBrowser.test.ts (10 tests) 7ms
+ ✓ src/test/verificationJourney.test.ts (13 tests) 7ms
+ ✓ src/test/voucherModeCopy.entry.test.ts (3 tests) 8ms
+ ✓ src/test/withTimeout.test.ts (4 tests) 9ms
+ ✓ src/test/statementCards.test.ts (20 tests) 32198ms
+   ✓ registration: knows how → two uploads → Send → one sentence → done > the ask, then coverage sentences after each file, then Send, the reading card, what came in, done  9172ms
+   ✓ registration: knows how → two uploads → Send → one sentence → done > "That is all I have": marked, then sent as partial  7190ms
+   ✓ problems, kindly > "I can't do this" → "I don't have one" → a passbook photo → a teammate looks at it  1830ms
+   ✓ could not check (the read failed, not the file) > two failed retries → Continue: marked read_failed, then a person (no statement), nobody stuck  435ms
+   ✓ could not check (the read failed, not the file) > even with every mark refused (backend down) the Continue still lets them on  440ms
+   ✓ the loan request front > stale: "Your last one is from 14 October", "GCash, like last time", a new one each time; then the follow-up once  10777ms
+ ✓ src/test/email.test.ts (4 tests) 6ms
+ ✓ src/test/loanFilters.test.ts (7 tests) 6ms
+ ✓ src/test/nextLoanPayWindow.test.ts (4 tests) 6ms
+ ✓ src/test/oldWalletWatch.test.ts (10 tests) 6ms
+ ✓ src/test/openfortErrors.test.ts (5 tests) 5ms
+ ✓ src/test/repaymentSchedule.test.ts (11 tests) 6ms
+ ✓ src/test/verificationPush.test.ts (4 tests) 4ms
+ ✓ src/views/account/walletSafetyCopy.test.ts (6 tests) 4ms
+ ✓ src/test/callApprovalsModel.test.ts (12 tests) 6ms
+ ✓ src/test/callFormCheck.test.ts (7 tests) 5ms
+ ✓ src/test/ladderWording.test.ts (7 tests) 7ms
+ ✓ src/test/baseAccountPopup.test.ts (3 tests) 7ms
+ ✓ src/test/telegramLoanNotifications.test.ts (3 tests) 8ms
+ ✓ src/test/walletProvider.test.ts (18 tests) 8ms
+{"level":10,"time":1796083006397,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Initialized"}
+{"level":10,"time":1796083006399,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Initialized"}
+{"level":10,"time":1796083006399,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/history","msg":"Initialized"}
+{"level":10,"time":1796083006399,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/history","msg":"Initialized"}
+{"level":10,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/expirer","msg":"Initialized"}
+{"level":10,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/expirer","msg":"Initialized"}
+{"level":10,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","msg":"Initialized"}
+{"level":10,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Initialized"}
+{"level":10,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/subscription","msg":"Initialized"}
+{"level":10,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","msg":"Initialized"}
+{"level":10,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Initialized"}
+{"level":10,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/subscription","msg":"Initialized"}
+{"level":20,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Successfully Restored records for messages"}
+{"level":10,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","type":"method","method":"restore","size":0}
+{"level":20,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Successfully Restored records for messages"}
+{"level":10,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","type":"method","method":"restore","size":0}
+{"level":10,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","context":"core/pairing/pairing","msg":"Initialized"}
+{"level":10,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","context":"core/pairing/pairing","msg":"Initialized"}
+{"level":10,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","msg":"Initialized"}
+{"level":10,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","msg":"Initialized"}
+{"level":30,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Core Initialization Success"}
+{"level":30,"time":1796083006400,"pid":57644,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Core Initialization Success"}
+ ✓ src/test/interestRefunds.test.ts (7 tests) 9ms
+ ✓ src/test/loanRequestDraftSync.test.ts (7 tests) 4ms
+stderr | src/test/requestBoardPreviewLoans.test.ts
+Lit is in dev mode. Not recommended for production! See https://lit.dev/msg/dev-mode for more information.
+
+ ✓ src/i18n/sentences.test.ts (7 tests) 6ms
+(node:57644) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ✓ src/test/authPersistence.test.ts (1 test) 5ms
+ ✓ src/test/metaPixel.test.ts (3 tests) 5ms
+ ✓ src/test/securityAlerts.test.ts (14 tests) 5ms
+ ✓ src/test/remindersStuck.test.ts (8 tests) 5ms
+stderr | src/test/requestBoardPreviewLoans.test.ts
+[Reown Config] Failed to fetch remote project configuration. Using local/default values. Error: HTTP status code: 403
+    at fetchData (file:///Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/[4m.deno[24m/@reown+appkit-controllers@1.7.8/node_modules/[4m@reown[24m/appkit-controllers/src/utils/FetchUtil.ts:23:17)
+[90m    at processTicksAndRejections (node:internal/process/task_queues:105:5)[39m
+    at FetchUtil.get (file:///Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/[4m.deno[24m/@reown+appkit-controllers@1.7.8/node_modules/[4m@reown[24m/appkit-controllers/src/utils/FetchUtil.ts:44:22)
+    at Object.fetchProjectConfig (file:///Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/[4m.deno[24m/@reown+appkit-controllers@1.7.8/node_modules/[4m@reown[24m/appkit-controllers/src/controllers/ApiController.ts:158:22)
+    at Object.fetchRemoteFeatures (file:///Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/[4m.deno[24m/@reown+appkit@1.7.8/node_modules/[4m@reown[24m/appkit/src/utils/ConfigUtil.ts:233:26)
+    at AppKit.initialize (file:///Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/node_modules/[4m.deno[24m/@reown+appkit@1.7.8/node_modules/[4m@reown[24m/appkit/src/client/appkit-base-client.ts:165:27) {
+  [cause]: Response {
+    status: [33m403[39m,
+    statusText: [32m'Forbidden'[39m,
+    headers: Headers {
+      date: [32m'Mon, 30 Nov 2026 23:56:46 GMT'[39m,
+      [32m'content-type'[39m: [32m'text/plain; charset=UTF-8'[39m,
+      [32m'content-length'[39m: [32m'9'[39m,
+      connection: [32m'keep-alive'[39m,
+      [32m'access-control-allow-origin'[39m: [32m'*'[39m,
+      [32m'cache-control'[39m: [32m'public, max-age=300, s-maxage=300'[39m,
+      server: [32m'cloudflare'[39m,
+      [32m'cf-ray'[39m: [32m'a62dca68395bfd35-SIN'[39m,
+      [32m'alt-svc'[39m: [32m'h3=":443"; ma=86400'[39m
+    },
+    body: ReadableStream { locked: [33mfalse[39m, state: [32m'readable'[39m, supportsBYOB: [33mtrue[39m },
+    bodyUsed: [33mfalse[39m,
+    ok: [33mfalse[39m,
+    redirected: [33mfalse[39m,
+    type: [32m'basic'[39m,
+    url: [32m'https://api.web3modal.org/appkit/v1/config?projectId=encrypted%3ABD%2FYFknTiDzgX80rW5t%2BKhaJNE7yI%2Fgw5iVpUaMGMQftE8%2B7Xe1l3KsGbuBOJalDGAcrIfglx%2F5JSGwdcSLj0Q20bxoA6ItApeKIs15un%2FxtlHN5aFdd6xMHSGEgFhU2WZPNZQmqNiNmqz3R3Y24CItq2ADecYT5g1ni54bsdcMU&st=appkit&sv=html-core-1.7.8'[39m
+  }
+}
+
+ ✓ src/test/diversityScore.test.ts (6 tests) 6ms
+ ✓ src/test/vaultWatch.test.ts (6 tests) 6ms
+ ✓ src/test/openfortRetry.test.ts (4 tests) 6ms
+ ✓ src/test/voucherCodes.test.ts (4 tests) 4ms
+ ✓ src/test/medicalPick.test.ts (6 tests) 5ms
+ ✓ src/test/bottomNavCashOut.test.ts (3 tests) 4ms
+ ✓ src/lib/cardNumber.test.ts (3 tests) 3ms
+ ✓ src/lib/bills.test.ts (9 tests) 7ms
+ ✓ src/test/loanRequestRepostStatus.test.ts (4 tests) 4ms
+ ✓ src/test/points.test.ts (12 tests) 5ms
+ ✓ src/test/fixedLoanTerms.test.ts (11 tests) 4ms
+ ✓ src/test/adminNav.test.ts (3 tests) 4ms
+ ✓ src/test/mfaReturnPath.test.ts (6 tests) 5ms
+ ✓ src/test/minimumRepayment.test.ts (6 tests) 9ms
+ ✓ src/test/loginRisk.test.ts (4 tests) 5ms
+ ✓ src/test/offplatformSettlement.test.ts (4 tests) 10ms
+ ✓ src/lib/web3/openfort/sendErrors.test.ts (5 tests) 5ms
+ ✓ src/test/adminSearchPersonFirst.test.ts (2 tests) 3ms
+ ✓ src/test/growthHoldsPanel.test.ts (2 tests) 3ms
+ ✓ src/test/feeDiscountLimitFormula.test.ts (3 tests) 8ms
+ ✓ src/test/cashoutCheckins.test.ts (2 tests) 4ms
+ ✓ src/test/milestonesRewardMode.test.ts (3 tests) 9ms
+ ✓ src/test/worldIdVerificationLabel.test.ts (4 tests) 7ms
+ ✓ src/i18n/region.test.ts (4 tests) 4ms
+{"level":10,"time":1796083009589,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Initialized"}
+{"level":10,"time":1796083009594,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Initialized"}
+{"level":10,"time":1796083009594,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/history","msg":"Initialized"}
+{"level":10,"time":1796083009595,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/history","msg":"Initialized"}
+{"level":10,"time":1796083009595,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/expirer","msg":"Initialized"}
+{"level":10,"time":1796083009595,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/expirer","msg":"Initialized"}
+{"level":10,"time":1796083009595,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","msg":"Initialized"}
+{"level":10,"time":1796083009595,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Initialized"}
+{"level":10,"time":1796083009595,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/subscription","msg":"Initialized"}
+{"level":10,"time":1796083009595,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","msg":"Initialized"}
+{"level":10,"time":1796083009595,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Initialized"}
+{"level":10,"time":1796083009595,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/subscription","msg":"Initialized"}
+{"level":20,"time":1796083009595,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Successfully Restored records for messages"}
+{"level":10,"time":1796083009595,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","type":"method","method":"restore","size":0}
+{"level":20,"time":1796083009595,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Successfully Restored records for messages"}
+{"level":10,"time":1796083009595,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","type":"method","method":"restore","size":0}
+{"level":10,"time":1796083009595,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","context":"core/pairing/pairing","msg":"Initialized"}
+{"level":10,"time":1796083009595,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","context":"core/pairing/pairing","msg":"Initialized"}
+{"level":10,"time":1796083009596,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","msg":"Initialized"}
+{"level":10,"time":1796083009596,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","msg":"Initialized"}
+{"level":30,"time":1796083009596,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Core Initialization Success"}
+{"level":30,"time":1796083009596,"pid":57739,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Core Initialization Success"}
+stderr | src/test/wagmiConfig.test.ts
+Lit is in dev mode. Not recommended for production! See https://lit.dev/msg/dev-mode for more information.
+
+(node:57739) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ✓ src/test/wagmiConfig.test.ts (7 tests) 6ms
+ ✓ src/test/directoryLoanFilter.test.ts (2 tests) 3ms
+ ✓ src/test/aboutVsId.test.ts (4 tests) 4ms
+ ✓ src/test/paceSurfaces.test.ts (4 tests) 4ms
+ ✓ src/test/fundingOverlap.test.ts (7 tests) 42ms
+ ✓ src/components/ToastSystem/config/utils.test.ts (3 tests) 6ms
+ ✓ src/lib/isTransientNetworkError.test.ts (2 tests) 4ms
+ ✓ src/test/fraudNotifications.test.ts (4 tests) 5ms
+ ✓ src/test/maximumRepayment.test.ts (6 tests) 7ms
+ ✓ src/test/requestBoardPreviewLoans.test.ts (3 tests) 6ms
+ ✓ src/test/requestBoardDisplayName.test.ts (2 tests) 4ms
+ ✓ src/test/screenTeamCodes.test.ts (1 test) 3ms
+ ✓ src/test/supportToastAction.test.ts (2 tests) 5ms
+ ✓ src/test/avatarBackgroundVisibility.test.ts (2 tests) 3ms
+ ✓ src/test/authSignup.test.ts (3 tests) 3ms
+ ✓ src/test/dateFormatters.test.ts (3 tests) 3ms
+
+ Test Files  283 passed (283)
+      Tests  4512 passed (4512)
+   Start at  06:56:10
+   Duration  41.23s (transform 11.35s, setup 38.32s, collect 61.66s, tests 93.03s, environment 111.81s, prepare 18.48s)
+

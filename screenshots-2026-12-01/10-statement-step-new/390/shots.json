@@ -1,0 +1,82 @@
+[
+ {
+  "file": "01-first-view.png",
+  "what": "Statement intro, meter low (no proof yet)"
+ },
+ {
+  "file": "02-wrong-1-home-screen.png",
+  "what": "Wrong doc #1 on the same how-to card: thinking pose, thumbnail + \"This is your GCash home screen. I need Transactions.\", meter ▼"
+ },
+ {
+  "file": "03-wrong-2-firmer.png",
+  "what": "Wrong doc #2: disappointed pose, \"This is not good…\", \"This isn’t your transaction list.\", Send it on Messenger link"
+ },
+ {
+  "file": "04-wrong-3-last-warning.png",
+  "what": "Wrong doc #3: serious pose, \"I can’t send your application without income proof…\", [Add proof] + Send it on Messenger"
+ },
+ {
+  "file": "05-good-upload-meter-up.png",
+  "what": "A readable 30-day history: meter ▲ to Good"
+ },
+ {
+  "file": "06-cant-card.png",
+  "what": "\"I can’t do this\" → What is the problem?"
+ },
+ {
+  "file": "07-skip-1.png",
+  "what": "\"I don’t have one\" #1: the same ask card, sad pose, \"Everyone with GCash has this. It’s in Transactions.\", meter ▼, + \"I’ll send a payslip instead\""
+ },
+ {
+  "file": "08-skip-2.png",
+  "what": "\"I don’t have one\" #2: disappointed pose, \"This is not good. Without proof, your chances drop a lot.\", meter ▼"
+ },
+ {
+  "file": "09-skip-3.png",
+  "what": "\"I don’t have one\" #3: serious pose, \"I can’t send your application without income proof (or your GCash history)…\", [Add proof] + Send it on Messenger"
+ },
+ {
+  "file": "10-refused-send-firm.png",
+  "what": "The send was refused without proof: the firm card first ([Add proof] + Send it on Messenger)"
+ },
+ {
+  "file": "11-messenger.png",
+  "what": "Messenger: Open Messenger (main) + \"I sent it\""
+ },
+ {
+  "file": "12-i-sent-it-not-yet.png",
+  "what": "\"I sent it\" → server: none → \"I don’t see it yet. It can take a minute.\" Check again / I’ll come back later"
+ },
+ {
+  "file": "13-check-again-not-proof.png",
+  "what": "Check again → server: unreadable → \"I got it, but I can’t use it as proof…\""
+ },
+ {
+  "file": "14-come-back-later.png",
+  "what": "\"I’ll come back later\": saved, Check again stays"
+ },
+ {
+  "file": "15-proof-arrived.png",
+  "what": "Check again → server: readable → \"Got it! Thank you.\" → on"
+ },
+ {
+  "file": "16-proof-card-required.png",
+  "what": "Proof card (proof required): meter, \"Your GCash history also counts as proof.\", link = \"Can’t add a file? Send it on Messenger\""
+ },
+ {
+  "file": "17-proof-card-not-proof.png",
+  "what": "A photo the reader can’t use: not taken, the card says so, meter ▼"
+ },
+ {
+  "file": "18-proof-card-to-messenger.png",
+  "what": "Its link opens the same Messenger card (\"I sent it\" is checked by the server)"
+ },
+ {
+  "file": "19-switch-off-wrong-card.png",
+  "what": "proof_required off: today’s wrong-document card, no meter"
+ },
+ {
+  "file": "20-switch-off-proof-card.png",
+  "what": "statement_required off: today’s proof card with \"Can’t add a file right now?\""
+ }
+]

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AML Policy and Procedures</title>
+<style>
+  @page { size: A4; margin: 18mm 18mm 20mm 18mm; }
+  :root { --ink:#1a1530; --muted:#55506a; --brand:#5b2bd6; --line:#d9d4ea; --soft:#f4f1fb; }
+  * { box-sizing: border-box; }
+  html, body { background:#fff; }
+  body { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; color: var(--ink); font-size: 10.5pt; line-height: 1.5; margin: 0; }
+  h1 { font-size: 22pt; margin: 0 0 4pt; letter-spacing: -0.01em; }
+  h2 { font-size: 13pt; color: var(--brand); margin: 16pt 0 6pt; padding-bottom: 3pt; border-bottom: 1px solid var(--line); break-after: avoid; }
+  h3 { font-size: 11pt; margin: 10pt 0 4pt; break-after: avoid; }
+  p { margin: 0 0 6pt; }
+  ul, ol { margin: 0 0 6pt; padding-left: 16pt; }
+  li { margin-bottom: 2pt; }
+  table { width: 100%; border-collapse: collapse; margin: 4pt 0 8pt; font-size: 9.5pt; break-inside: auto; }
+  tr { break-inside: avoid; }
+  th, td { border: 1px solid var(--line); padding: 4pt 6pt; text-align: left; vertical-align: top; }
+  th { background: var(--soft); font-weight: 600; }
+  .cover { border-bottom: 3px solid var(--brand); padding-bottom: 10pt; margin-bottom: 8pt; }
+  .org { font-size: 10pt; font-weight: 700; color: var(--brand); letter-spacing: 0.08em; text-transform: uppercase; margin-bottom: 6pt; }
+  .meta { width: auto; margin-top: 8pt; }
+  .meta td { border: none; padding: 1pt 14pt 1pt 0; font-size: 9.5pt; }
+  .meta td:first-child { color: var(--muted); }
+  .note { background: var(--soft); border-left: 3px solid var(--brand); padding: 6pt 9pt; margin: 6pt 0 8pt; font-size: 9.5pt; }
+  .step { display: grid; grid-template-columns: 22pt 1fr; gap: 6pt; margin-bottom: 6pt; break-inside: avoid; }
+  .num { width: 18pt; height: 18pt; border-radius: 50%; background: var(--brand); color: #fff; font-weight: 700; font-size: 9pt; display: flex; align-items: center; justify-content: center; margin-top: 1pt; }
+  .step b { display: block; }
+  .sign td { height: 30pt; }
+  .small { font-size: 9pt; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="cover">
+  <div class="org">Moodeng Credit</div>
+  <h1>AML Policy and Procedures</h1>
+  <p class="small">Anti-Money Laundering, Counter-Terrorist Financing (AML/CFT) and Sanctions Compliance</p>
+  <table class="meta">
+    <tr><td>Document owner</td><td>Compliance Officer (AML Officer), Moodeng Credit</td></tr>
+    <tr><td>Approved by</td><td>Founders / Management</td></tr>
+    <tr><td>Version</td><td>1.0</td></tr>
+    <tr><td>Effective date</td><td>24 October 2026</td></tr>
+    <tr><td>Next review</td><td>24 October 2027, or sooner if the product, risks or law change</td></tr>
+    <tr><td>Related documents</td><td>Customer Onboarding Policy and Procedures; Privacy Policy; Terms of Service</td></tr>
+    <tr><td>Contact</td><td>support@moodeng.app · https://moodeng.app</td></tr>
+  </table>
+</div>
+
+<h2>1. Policy statement</h2>
+<p>Moodeng Credit is committed to preventing its platform from being used for money laundering, terrorist financing, sanctions evasion, fraud or any other financial crime. We will not knowingly do business with anyone involved in these activities. This policy sets the minimum standards that every customer, employee, contractor and service provider must follow.</p>
+
+<h2>2. Business overview and scope</h2>
+<p>Moodeng Credit runs a small-value lending platform. Individual borrowers, mainly in the Philippines, Thailand and Indonesia, post loan requests in USDC (a US-dollar stablecoin) on the Base blockchain network. Individual lenders fund those requests. Loans are small: new borrowers start at USD 15 and limits rise step by step only after full on-time repayment, up to USD 140. All loans are paid out to, and repaid from, the borrower's own wallet linked to their account.</p>
+<p>This policy covers all customers (borrowers and lenders), all products and features of the platform, all staff and contractors, and all third parties that handle customer verification, screening or payments for us.</p>
+
+<h2>3. Legal and regulatory framework</h2>
+<p>We follow a risk-based approach in line with the Financial Action Task Force (FATF) Recommendations, and we comply with the AML/CFT and sanctions laws that apply to us and to the countries where our customers live, including:</p>
+<ul>
+  <li>United States: the Bank Secrecy Act and sanctions administered by the Office of Foreign Assets Control (OFAC);</li>
+  <li>Philippines: the Anti-Money Laundering Act of 2001 (Republic Act No. 9160, as amended) and the Terrorism Financing Prevention and Suppression Act (Republic Act No. 10168);</li>
+  <li>Thailand: the Anti-Money Laundering Act B.E. 2542 (1999) and the Counter-Terrorism and Proliferation of Weapons of Mass Destruction Financing Act B.E. 2559 (2016);</li>
+  <li>Indonesia: Law No. 8 of 2010 on the Prevention and Eradication of Money Laundering;</li>
+  <li>United Nations Security Council sanctions, and other sanctions lists that apply to our partners.</li>
+</ul>
+<p>Where laws differ, we apply the stricter standard.</p>
+
+<h2>4. Governance and responsibilities</h2>
+<table>
+  <tr><th style="width:26%">Role</th><th>Responsibilities</th></tr>
+  <tr><td>Management</td><td>Approves this policy; sets risk appetite; makes sure the AML programme has enough people, tools and budget; receives AML reports at least every quarter.</td></tr>
+  <tr><td>Compliance Officer (AML Officer)</td><td>Owns and runs the AML programme day to day; reviews alerts and escalations; decides on sanctions and PEP matches; files suspicious activity reports; is the contact point for regulators and law enforcement; runs training; keeps this policy current. Has direct access to management and the authority to stop any transaction or account.</td></tr>
+  <tr><td>Onboarding and support team</td><td>Follows the Customer Onboarding Policy; records call notes and decisions; spots and escalates red flags without delay.</td></tr>
+  <tr><td>Engineering team</td><td>Builds and maintains automated controls (onboarding gates, screening, fraud alerts, audit logs) and keeps them working; reports any control failure to the Compliance Officer.</td></tr>
+  <tr><td>Service providers</td><td>Didit: identity verification, liveness, face match, duplicate-face detection, and AML screening (sanctions, PEP, adverse media). Providers are chosen and reviewed by the Compliance Officer.</td></tr>
+</table>
+
+<h2>5. Risk assessment</h2>
+<p>The Compliance Officer carries out a written business-wide risk assessment at least once a year and before launching a new product, market or payment method. It considers:</p>
+<table>
+  <tr><th style="width:26%">Risk factor</th><th>Our assessment and main controls</th></tr>
+  <tr><td>Customers</td><td>Individuals only; no business customers. Identity verified with ID document, liveness and face match; one person, one account.</td></tr>
+  <tr><td>Products</td><td>Very small loans (USD 15 to USD 140) with limits that grow only after full repayment. This greatly limits the value that could be moved.</td></tr>
+  <tr><td>Geography</td><td>Customers mainly in the Philippines, Thailand and Indonesia. No customers in sanctioned or prohibited jurisdictions (Section 8).</td></tr>
+  <tr><td>Channels</td><td>Fully online; reduced by a live video call with the team and a server-confirmed Facebook Messenger contact line before any loan.</td></tr>
+  <tr><td>Payment method</td><td>USDC on Base. Each customer has one linked wallet; wallet addresses are logged and the same wallet cannot be used by two accounts. Blockchain records give a permanent transaction trail.</td></tr>
+</table>
+<p>Each customer is also given a risk rating (low, medium or high) that is updated as new information arrives. High-risk customers get Enhanced Due Diligence (Section 7).</p>
+
+<h2>6. Customer Due Diligence (CDD / KYC)</h2>
+<p>No customer can borrow, and no loan request is shown to lenders, until CDD is complete. The full steps are in the Customer Onboarding Policy and Procedures. In summary:</p>
+<ol>
+  <li>Account created with a confirmed email address, Google or Facebook login, or a mobile number confirmed by one-time SMS code.</li>
+  <li>Wallet on the Base network created and linked to the account.</li>
+  <li>Contact line confirmed through the official Moodeng Credit Facebook Messenger page, verified by our server.</li>
+  <li>Profile completed: who the customer is, their work or source of income, and the purpose of borrowing.</li>
+  <li>Live introduction video call with the team; outcome recorded.</li>
+  <li>Approval by an authorised team member, recorded with the approver's name and time.</li>
+  <li>Identity verification with Didit: government-issued photo ID, liveness check, face match to the ID, duplicate-face check against existing customers, and AML screening against sanctions lists, PEP lists and adverse media.</li>
+</ol>
+<p>Customers must be 18 or over. A customer has up to three verification attempts; after three declined results, borrowing is blocked unless the Compliance Officer allows a retry. We do not accept anonymous accounts or accounts opened on behalf of another person.</p>
+
+<h2>7. Enhanced Due Diligence (EDD)</h2>
+<p>EDD applies when any of the following is present:</p>
+<ul>
+  <li>a possible sanctions match, or the customer is a politically exposed person (PEP), a family member or a close associate of one;</li>
+  <li>adverse media linking the customer to financial crime;</li>
+  <li>signs of linked or duplicate accounts (shared wallet, device, IP address or face);</li>
+  <li>identity details that do not match, or documents that look altered;</li>
+  <li>activity that does not fit the customer's profile or stated purpose;</li>
+  <li>a link to a high-risk jurisdiction named by FATF.</li>
+</ul>
+<p>EDD measures include: further identity or address documents; information on source of funds and source of income; a second video call; closer monitoring with lower limits; and written approval by the Compliance Officer before the relationship starts or continues. PEP relationships also need management approval.</p>
+
+<h2>8. Sanctions screening and prohibited customers</h2>
+<ul>
+  <li>Every customer is screened at onboarding against sanctions lists, including the OFAC Specially Designated Nationals (SDN) list, the UN Security Council consolidated list, and EU and UK sanctions lists, through our verification provider.</li>
+  <li>Customers are screened again when lists are updated, when their details change, and when an alert is raised.</li>
+  <li>Wallet addresses may be checked against sanctioned blockchain addresses published by OFAC and other authorities.</li>
+  <li>A possible match freezes the account until the Compliance Officer clears or confirms it. A confirmed match leads to the account being blocked, funds handled as the law requires, and a report to the relevant authority.</li>
+</ul>
+<p><b>Prohibited:</b> we do not onboard or keep (a) anyone on a sanctions list; (b) anyone living in a comprehensively sanctioned country or region (currently including Cuba, Iran, North Korea, Syria, and the Crimea, Donetsk and Luhansk regions of Ukraine), or in a country on the FATF "call for action" list; (c) shell or anonymous accounts; (d) anyone who refuses to complete verification; (e) anyone we know or suspect is acting for another person or using the platform for crime.</p>
+
+<h2>9. Ongoing and transaction monitoring</h2>
+<p>We monitor customer activity for the whole relationship, using automated checks and staff review. Alerts go to the team's internal channels for review the same day. Red flags include:</p>
+<ul>
+  <li><b>Self-lending:</b> a lender funding a borrower linked to them by wallet, device, IP address or identity, or an account switching between borrower and lender roles.</li>
+  <li><b>Account farms:</b> several accounts sharing a wallet, device, network, face or contact details.</li>
+  <li><b>Unusual repayment:</b> repayments from third-party wallets, early repayment straight after funding, or rapid repeated borrow-and-repay cycles that do not fit the profile.</li>
+  <li><b>Wallet risk:</b> funds coming from or going to mixers, sanctioned addresses, darknet markets or other high-risk sources.</li>
+  <li><b>Behaviour:</b> reluctance to give information, inconsistent stories, pressure to skip steps, or use of someone else's identity.</li>
+</ul>
+<p>Each customer's risk score is recalculated as new information arrives. Customers are re-verified when their details change, their ID expires, a red flag appears, or their activity grows well beyond their profile.</p>
+
+<h2>10. Suspicious activity reporting</h2>
+<ol>
+  <li><b>Internal report:</b> any employee or contractor who knows or suspects money laundering, terrorist financing or sanctions evasion must report it to the Compliance Officer at once, with the facts and reasons. Staff must not investigate further on their own.</li>
+  <li><b>Review:</b> the Compliance Officer reviews the report, may freeze the account, and records a written decision with reasons, whether or not a report is filed.</li>
+  <li><b>External report:</b> where there are reasonable grounds for suspicion, the Compliance Officer files a report with the relevant authority within the legal time limit. Depending on where the customer and activity are, this may include the US Financial Crimes Enforcement Network (FinCEN), the Philippine Anti-Money Laundering Council (AMLC), Thailand's Anti-Money Laundering Office (AMLO) or Indonesia's PPATK.</li>
+  <li><b>No tipping-off:</b> no one may tell the customer, or anyone else, that a report has been made or is being considered.</li>
+  <li><b>Cooperation:</b> we respond fully and promptly to lawful requests from regulators and law enforcement.</li>
+</ol>
+
+<h2>11. Record keeping</h2>
+<ul>
+  <li>We keep CDD and EDD records, screening results, call notes, approval decisions, transaction records, internal and external reports, and training records for at least five (5) years after the customer relationship ends or the transaction is completed, or longer if the law requires.</li>
+  <li>Records are stored securely with access limited to authorised staff, and changes are logged. Records can be produced promptly when an authority asks for them.</li>
+  <li>Records linked to an open investigation or report are kept until the matter is closed, even if the retention period has passed.</li>
+</ul>
+
+<h2>12. Training</h2>
+<ul>
+  <li>All staff and contractors who deal with customers or customer data receive AML/CFT and sanctions training when they join and at least once a year.</li>
+  <li>Training covers this policy, red flags specific to our platform, how to escalate, and the ban on tipping-off.</li>
+  <li>The Compliance Officer keeps a record of who was trained and when.</li>
+</ul>
+
+<h2>13. Independent review and policy updates</h2>
+<ul>
+  <li>The AML programme is tested independently, by someone not involved in running it, at least once a year or as the law requires. Findings are reported to management and fixed within agreed time frames.</li>
+  <li>This policy is reviewed at least once a year and whenever the product, providers, markets, risks or law change.</li>
+  <li>A breach of this policy may lead to disciplinary action, up to ending employment or the contract, and may be reported to the authorities.</li>
+</ul>
+
+<h2>14. Approval</h2>
+<table class="sign">
+  <tr><th style="width:30%">Name</th><th style="width:30%">Title</th><th style="width:22%">Signature</th><th>Date</th></tr>
+  <tr><td></td><td>Compliance Officer (AML Officer)</td><td></td><td></td></tr>
+  <tr><td></td><td>Founder / Director</td><td></td><td></td></tr>
+</table>
+
+<table>
+  <tr><th style="width:14%">Version</th><th style="width:22%">Date</th><th>Change</th></tr>
+  <tr><td>1.0</td><td>24 October 2026</td><td>First issue.</td></tr>
+</table>
+
+</body>
+</html>

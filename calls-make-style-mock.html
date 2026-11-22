@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Calls — soft teal look (mock)</title>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { font-family: Nunito, system-ui, sans-serif; background: #e9eef0; padding: 24px; color: #1d2b30; }
+  h1.label { font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: #5b6b70; margin: 0 0 10px 6px; }
+  .screen { border-radius: 28px; padding: 28px; margin-bottom: 36px; display: grid; grid-template-columns: 200px minmax(0,1fr) 270px; gap: 22px; }
+  .light { background: linear-gradient(135deg, #fde9e4 0%, #e6f6f7 30%, #bfe9ec 70%, #8fd8dc 100%); --card:#ffffff; --ink:#1d2b30; --dim:#5f7479; --line:#d9ecee; --pill:#0b677a; --pillInk:#fff; --soft:#e3f5f6; --softInk:#0b677a; --hero:#ffffff; --gold:#ffd166; --goldInk:#5a4300; }
+  .dark  { background: linear-gradient(135deg, #0b2a33 0%, #0d3a45 45%, #0f5563 100%); --card:#123f4a; --ink:#eefbfc; --dim:#9fc6cc; --line:#1d5562; --pill:#5fd6dd; --pillInk:#06343c; --soft:#18505c; --softInk:#bdf1f4; --hero:#164955; --gold:#ffd166; --goldInk:#4a3600; }
+  .screen { color: var(--ink); }
+  nav { display: flex; flex-direction: column; gap: 6px; }
+  .brand { font-weight: 900; font-size: 20px; margin-bottom: 14px; }
+  nav a { padding: 10px 14px; border-radius: 999px; font-weight: 800; font-size: 15px; color: var(--dim); text-decoration: none; }
+  nav a.on { background: var(--card); color: var(--ink); box-shadow: 0 6px 18px rgba(11,103,122,.12); }
+  .title { font-size: 30px; font-weight: 900; }
+  .sub { color: var(--dim); font-weight: 700; margin: 2px 0 16px; }
+  .chips { display: flex; gap: 8px; margin-bottom: 16px; flex-wrap: wrap; }
+  .chip { padding: 7px 14px; border-radius: 999px; background: var(--soft); color: var(--softInk); font-weight: 800; font-size: 14px; }
+  .chip.on { background: var(--pill); color: var(--pillInk); }
+  .card { background: var(--card); border-radius: 24px; box-shadow: 0 10px 30px rgba(11,103,122,.10); }
+  .hero { padding: 22px; background: var(--hero); }
+  .tag { display: inline-block; background: var(--gold); color: var(--goldInk); font-weight: 900; font-size: 12px; padding: 4px 12px; border-radius: 999px; letter-spacing: .04em; }
+  .when { font-weight: 900; font-size: 18px; margin-left: 8px; }
+  .who { display: flex; gap: 16px; align-items: center; margin-top: 14px; }
+  .face { width: 84px; height: 84px; border-radius: 50%; background: linear-gradient(135deg,#ffd9cf,#9fe0e4); display: grid; place-items: center; font-size: 34px; font-weight: 900; color: #0b677a; border: 4px solid var(--card); box-shadow: 0 0 0 3px var(--pill); }
+  .name { font-size: 28px; font-weight: 900; }
+  .meta { color: var(--dim); font-weight: 700; font-size: 14px; }
+  .brief { margin-top: 16px; background: var(--soft); border-radius: 18px; padding: 14px 16px; }
+  .brief b { color: var(--softInk); font-size: 13px; letter-spacing: .05em; text-transform: uppercase; }
+  .brief p { margin-top: 6px; font-weight: 700; font-size: 15px; line-height: 1.45; }
+  .btns { display: flex; gap: 10px; margin-top: 16px; }
+  .btn { padding: 12px 20px; border-radius: 999px; font-weight: 900; font-size: 15px; background: var(--pill); color: var(--pillInk); }
+  .btn.ghost { background: transparent; color: var(--softInk); box-shadow: inset 0 0 0 2px var(--line); }
+  .h { margin: 20px 4px 8px; font-size: 12px; font-weight: 900; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+  .row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; margin-bottom: 8px; border-radius: 18px; }
+  .row .t { width: 78px; font-weight: 900; }
+  .row .f { width: 36px; height: 36px; border-radius: 50%; background: var(--soft); color: var(--softInk); display: grid; place-items: center; font-weight: 900; }
+  .row .n { font-weight: 900; }
+  .row .d { color: var(--dim); font-weight: 700; font-size: 13px; margin-left: 4px; }
+  .row .go { margin-left: auto; padding: 7px 14px; border-radius: 999px; background: var(--soft); color: var(--softInk); font-weight: 900; font-size: 13px; }
+  aside { padding: 18px; align-self: start; }
+  aside h3 { font-size: 18px; font-weight: 900; text-align: center; }
+  aside .day { text-align: center; color: var(--dim); font-weight: 700; font-size: 13px; margin-bottom: 10px; }
+  .slot { display: flex; gap: 10px; padding: 8px 10px; border-radius: 14px; font-weight: 800; font-size: 14px; }
+  .slot span:first-child { width: 68px; }
+  .slot small { display: block; color: var(--dim); font-weight: 700; }
+  .slot.next { background: var(--soft); }
+  .slot.done { opacity: .55; }
+  .now { text-align: center; font-size: 11px; font-weight: 900; color: #e08a00; letter-spacing: .08em; margin: 6px 0; }
+</style>
+</head>
+<body>
+
+<h1 class="label">Light</h1>
+<div class="screen light">
+  <nav><div class="brand">🦛 Moodeng</div><a class="on">📞 Calls</a><a>👥 People</a><a>💸 Loans</a><a>🛡 Risk</a><a>📈 Growth</a><a>💬 Support</a></nav>
+  <main>
+    <div class="title">Calls</div>
+    <div class="sub">Who you meet next, and one tap to get ready.</div>
+    <div class="chips"><span class="chip on">Upcoming 11</span><span class="chip">Done 93</span><span class="chip">Everyone</span><span class="chip">Mine</span></div>
+    <div class="card hero">
+      <span class="tag">UP NEXT</span><span class="when">in 42 min · 11:00 AM with Emma</span>
+      <div class="who"><div class="face">M</div><div><div class="name">Maria Santos</div><div class="meta">Admin assistant · 36 · two kids · Binangonan</div></div></div>
+      <div class="brief"><b>Say this back</b><p>“So you work as an admin assistant, paid at the end of the month — is that right?”<br />“And the loan is to help with bills this month, right?”</p></div>
+      <div class="btns"><span class="btn">Get ready</span><span class="btn ghost">Join call</span></div>
+    </div>
+    <div class="h">After that · today</div>
+    <div class="card row"><span class="t">11:15 AM</span><span class="f">J</span><span class="n">Jun Reyes</span><span class="d">in 57 min · Emma</span><span class="go">Open</span></div>
+    <div class="card row"><span class="t">11:30 AM</span><span class="f">A</span><span class="n">Ana Cruz</span><span class="d">in 1 h · George</span><span class="go">Open</span></div>
+    <div class="card row"><span class="t">2:00 PM</span><span class="f">L</span><span class="n">Liza Ramos</span><span class="d">in 4 h · George</span><span class="go">Open</span></div>
+  </main>
+  <aside class="card"><h3>Today</h3><div class="day">Sat, Nov 28</div>
+    <div class="slot done"><span>10:00 AM</span><div>Ben Tan<small>✅ Approved</small></div></div>
+    <div class="now">— NOW 10:18 AM —</div>
+    <div class="slot next"><span>11:00 AM</span><div>Maria Santos<small>Up next · Emma</small></div></div>
+    <div class="slot"><span>11:15 AM</span><div>Jun Reyes<small>Emma</small></div></div>
+    <div class="slot"><span>11:30 AM</span><div>Ana Cruz<small>George</small></div></div>
+    <div class="slot"><span>2:00 PM</span><div>Liza Ramos<small>George</small></div></div>
+  </aside>
+</div>
+
+<h1 class="label">Dark</h1>
+<div class="screen dark">
+  <nav><div class="brand">🦛 Moodeng</div><a class="on">📞 Calls</a><a>👥 People</a><a>💸 Loans</a><a>🛡 Risk</a><a>📈 Growth</a><a>💬 Support</a></nav>
+  <main>
+    <div class="title">Calls</div>
+    <div class="sub">Who you meet next, and one tap to get ready.</div>
+    <div class="chips"><span class="chip on">Upcoming 11</span><span class="chip">Done 93</span><span class="chip">Everyone</span><span class="chip">Mine</span></div>
+    <div class="card hero">
+      <span class="tag">UP NEXT</span><span class="when">in 42 min · 11:00 AM with Emma</span>
+      <div class="who"><div class="face">M</div><div><div class="name">Maria Santos</div><div class="meta">Admin assistant · 36 · two kids · Binangonan</div></div></div>
+      <div class="brief"><b>Say this back</b><p>“So you work as an admin assistant, paid at the end of the month — is that right?”<br />“And the loan is to help with bills this month, right?”</p></div>
+      <div class="btns"><span class="btn">Get ready</span><span class="btn ghost">Join call</span></div>
+    </div>
+    <div class="h">After that · today</div>
+    <div class="card row"><span class="t">11:15 AM</span><span class="f">J</span><span class="n">Jun Reyes</span><span class="d">in 57 min · Emma</span><span class="go">Open</span></div>
+    <div class="card row"><span class="t">11:30 AM</span><span class="f">A</span><span class="n">Ana Cruz</span><span class="d">in 1 h · George</span><span class="go">Open</span></div>
+    <div class="card row"><span class="t">2:00 PM</span><span class="f">L</span><span class="n">Liza Ramos</span><span class="d">in 4 h · George</span><span class="go">Open</span></div>
+  </main>
+  <aside class="card"><h3>Today</h3><div class="day">Sat, Nov 28</div>
+    <div class="slot done"><span>10:00 AM</span><div>Ben Tan<small>✅ Approved</small></div></div>
+    <div class="now">— NOW 10:18 AM —</div>
+    <div class="slot next"><span>11:00 AM</span><div>Maria Santos<small>Up next · Emma</small></div></div>
+    <div class="slot"><span>11:15 AM</span><div>Jun Reyes<small>Emma</small></div></div>
+    <div class="slot"><span>11:30 AM</span><div>Ana Cruz<small>George</small></div></div>
+    <div class="slot"><span>2:00 PM</span><div>Liza Ramos<small>George</small></div></div>
+  </aside>
+</div>
+
+</body>
+</html>

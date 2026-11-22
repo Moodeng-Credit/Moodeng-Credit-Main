@@ -1,0 +1,28 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Moodeng Credit//Video call//EN
+METHOD:PUBLISH
+BEGIN:VEVENT
+UID:sample-test@moodeng.app
+DTSTAMP:20261028T180732Z
+DTSTART:20261029T200000Z
+DTEND:20261029T201500Z
+SUMMARY:Moodeng video call — tap ✅ to confirm
+DESCRIPTION:1 hour before: tap the link below to confirm you're coming\, or
+  the call is cancelled automatically.\n\n✅ I'll be there: https://mooden
+ g.app/?sample=calendar-test\n\n🎥 Join on Zoom: https://zoom.us/j/000000
+ 0000\n\nHave your original ID or passport ready.
+URL:https://moodeng.app/?sample=calendar-test
+LOCATION:https://zoom.us/j/0000000000
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Moodeng video call — tap ✅ to confirm
+TRIGGER:-PT60M
+END:VALARM
+BEGIN:VALARM
+ACTION:DISPLAY
+DESCRIPTION:Moodeng video call — tap ✅ to confirm
+TRIGGER:-PT15M
+END:VALARM
+END:VEVENT
+END:VCALENDAR

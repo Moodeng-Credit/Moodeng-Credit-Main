@@ -1,0 +1,40 @@
+{"level":20,"time":1796073704994,"pid":29286,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","msg":"Successfully Restored records for messages"}
+{"level":10,"time":1796073704994,"pid":29286,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/relayer","context":"core/relayer/messages","type":"method","method":"restore","size":0}
+{"level":10,"time":1796073704994,"pid":29286,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","context":"core/pairing/pairing","msg":"Initialized"}
+{"level":10,"time":1796073704994,"pid":29286,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","context":"core/pairing/pairing","msg":"Initialized"}
+{"level":10,"time":1796073704994,"pid":29286,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","msg":"Initialized"}
+{"level":10,"time":1796073704994,"pid":29286,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","context":"core/pairing","msg":"Initialized"}
+{"level":30,"time":1796073704994,"pid":29286,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Core Initialization Success"}
+{"level":30,"time":1796073704994,"pid":29286,"hostname":"Georges-MacBook-Pro.local","name":"core","context":"core","msg":"Core Initialization Success"}
+ ✓ src/test/nextLoanPayWindow.test.ts (4 tests) 16ms
+stderr | src/test/walletFaceGate.test.ts
+Lit is in dev mode. Not recommended for production! See https://lit.dev/msg/dev-mode for more information.
+
+ ✓ src/test/authPersistence.test.ts (1 test) 4ms
+ ✓ src/test/fixedLoanTerms.test.ts (11 tests) 4ms
+(node:29286) [DEP0040] DeprecationWarning: The `punycode` module is deprecated. Please use a userland alternative instead.
+(Use `node --trace-deprecation ...` to show where the warning was created)
+ ✓ src/test/walletFaceGate.test.ts (16 tests) 8ms
+ ✓ src/test/worldIdErrors.test.ts (7 tests) 10ms
+ ✓ src/test/facebookSteps.test.ts (3 tests) 6ms
+ ✓ src/lib/phoneAuthUsername.test.ts (3 tests) 37ms
+ ✓ src/test/fundingOverlap.test.ts (7 tests) 6ms
+ ✓ src/test/offplatformSettlement.test.ts (4 tests) 8ms
+ ✓ src/test/adminNav.test.ts (3 tests) 4ms
+ ✓ src/test/fraudNotifications.test.ts (4 tests) 8ms
+ ✓ src/test/maximumRepayment.test.ts (6 tests) 4ms
+ ✓ src/components/ToastSystem/config/utils.test.ts (3 tests) 3ms
+ ✓ src/test/telegramAppLogin.test.ts (4 tests) 5ms
+ ✓ src/test/growthHoldsPanel.test.ts (2 tests) 7ms
+ ✓ src/test/adminSearchPersonFirst.test.ts (2 tests) 11ms
+ ✓ src/test/avatarBackgroundVisibility.test.ts (2 tests) 5ms
+ ✓ src/test/dateFormatters.test.ts (3 tests) 4ms
+ ✓ src/test/screenTeamCodes.test.ts (1 test) 4ms
+ ✓ src/test/worldIdVerificationLabel.test.ts (4 tests) 7ms
+ ✓ src/test/milestonesRewardMode.test.ts (3 tests) 4ms
+
+ Test Files  277 passed (277)
+      Tests  4324 passed (4324)
+   Start at  04:20:48
+   Duration  58.51s (transform 18.66s, setup 65.34s, collect 96.55s, tests 102.10s, environment 168.39s, prepare 25.82s)
+

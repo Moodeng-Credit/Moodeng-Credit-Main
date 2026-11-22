@@ -1,0 +1,2 @@
+[{"tag":"chromium-390x844-pdax","events":57,"ramp":["pdax"]},{"tag":"chromium-320x568-pdax","events":57,"ramp":["pdax"]},{"tag":"chromium-390x844-gcash","events":58,"ramp":["gcash","gcash"]},{"tag":"chromium-320x568-gcash","events":60,"ramp":["gcash"]},{"tag":"chromium-320x568-notsure","events":32,"ramp":["not_sure"]},{"tag":"webkit-390x844-pdax","events":57,"ramp":["pdax"]},{"tag":"webkit-320x568-gcash","events":57,"ramp":["gcash"]}]
+no problems

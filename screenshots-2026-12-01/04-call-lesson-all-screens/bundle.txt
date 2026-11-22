@@ -1,0 +1,5 @@
+
+> moodeng@1.0.0 check:bundle /Users/georgelerner/Claude/Moodeng/Moodeng-Credit-Main/.claude/worktrees/agent-a9caabb24431e6bdb
+> node scripts/check-bundle-no-tiers.mjs --strict
+
+✓ no tier NAMES, no tier table and no peso edges of the table in the 189 files a borrower can load (5 team route roots, 14 files only they lead to or nothing imports)
