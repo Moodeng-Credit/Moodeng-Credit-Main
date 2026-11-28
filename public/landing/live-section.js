@@ -1,12 +1,14 @@
 // "Just funded on Moodeng": fills the list with the latest real loans from the public, anonymous
-// landing_activity() function (amount, broad category, minutes to fund, time; no names, no reasons).
-// If the request fails the list is removed and the fixed lines below it remain.
+// landing_activity() function (two initials, amount, broad category, minutes to fund, time; no full
+// names, no reasons). If the request fails, the rows already in the page stay: one saved day,
+// labelled with its date.
 // Loaded by both home pages.
 (function () {
    var section = document.querySelector('.live');
    if (!section || !window.fetch) return;
    var list = section.querySelector('[data-live-list]');
    var stats = section.querySelector('[data-live-stats]');
+   var day = section.querySelector('[data-live-day]');
    var icons = { 'Bills and rent': '💡', 'Business stock': '🏪', 'Food and fare': '🍚', 'Personal need': '🙂' };
    var ago = function (iso) {
       var minutes = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
@@ -40,11 +42,18 @@
          var rows = (data && data.recent) || [];
          if (!rows.length) throw new Error('empty feed');
          list.textContent = '';
+         if (day) day.remove();
+         var label = section.querySelector('[data-live-label]');
+         var title = section.querySelector('h2');
+         if (label) label.textContent = 'Live';
+         if (title) title.textContent = 'Just funded on Moodeng.';
          rows.slice(0, 5).forEach(function (row, i) {
             var item = el('li', 'live-row');
             item.appendChild(el('span', 'live-icon', icons[row.kind] || '🙂'));
             var main = el('div', 'live-main');
-            main.appendChild(el('b', '', '$' + Number(row.amount).toFixed(0) + ' for ' + String(row.kind).toLowerCase()));
+            var amount = '$' + Number(row.amount).toFixed(0);
+            var kind = String(row.kind).toLowerCase();
+            main.appendChild(el('b', '', row.initials ? row.initials + ' got ' + amount + ' for ' + kind : amount + ' for ' + kind));
             main.appendChild(el('span', '', speed(Number(row.minutes_to_fund))));
             item.appendChild(main);
             item.appendChild(el('span', 'live-when', ago(row.funded_at)));
@@ -65,6 +74,6 @@
          }
       })
       .catch(function () {
-         if (list) list.remove();
+         // Keep the saved day that is already in the page.
       });
 })();

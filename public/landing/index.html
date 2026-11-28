@@ -95,7 +95,7 @@
 <link rel="stylesheet" href="/landing/flow-section.css?v=20261129-1" />
 <link rel="stylesheet" href="/landing/trash-section.css?v=20261129-1" />
 <link rel="stylesheet" href="/landing/rise.css?v=20261129-1" />
-<link rel="stylesheet" href="/landing/live-section.css?v=20261129-1" />
+<link rel="stylesheet" href="/landing/live-section.css?v=20261129-2" />
 <noscript><style>.uses-card, .uses-bit, .safe-circle, .safe-bit { opacity: 1; transform: none; } .safe-circle h3, .safe-circle p { opacity: 1; translate: 0 0; } .safe-lock { transform: translate(-50%, -50%) scale(1); }</style></noscript>
       <style>
          /* First screen (2026-11-28) in the look George asked for (Tilt's home page + the Figma
@@ -778,17 +778,25 @@
 
   <!-- Just funded on Moodeng (2026-11-29). A live feed of the latest real loans instead of totals
        (George: round totals look small and nobody believes marketing numbers). The page receives
-       only amount, a broad category, minutes to fund and the time: no names, no reasons. -->
+       only two initials, amount, a broad category, minutes to fund and the time: no full names, no reasons. -->
   <section class="live" aria-labelledby="live-title">
     <div class="live-inner">
-      <p class="live-eyebrow"><i class="live-dot" aria-hidden="true"></i>Live</p>
-      <h2 id="live-title">Just funded on Moodeng.</h2>
-      <ul class="live-list" data-live-list aria-live="polite"></ul>
+      <p class="live-eyebrow"><i class="live-dot" aria-hidden="true"></i><span data-live-label>A recent day</span></p>
+      <h2 id="live-title">Funded on Moodeng.</h2>
+      <!-- One saved day, shown until the live rows load and kept if they cannot (George, 2026-11-29).
+           Real loans from that day, without initials. Replace it with a newer day now and then. -->
+      <p class="live-day" data-live-day>Saturday, 28 November</p>
+      <ul class="live-list" data-live-list aria-live="polite">
+        <li class="live-row is-in"><span class="live-icon">💡</span><div class="live-main"><b>$15 for bills and rent</b><span>funded in 25 min</span></div><span class="live-when">6:07 pm</span></li>
+        <li class="live-row is-in"><span class="live-icon">🙂</span><div class="live-main"><b>$15 for personal need</b><span>funded in 5 min</span></div><span class="live-when">12:56 pm</span></li>
+        <li class="live-row is-in"><span class="live-icon">💡</span><div class="live-main"><b>$15 for bills and rent</b><span>funded in 27 min</span></div><span class="live-when">12:39 pm</span></li>
+        <li class="live-row is-in"><span class="live-icon">🍚</span><div class="live-main"><b>$15 for food and fare</b><span>funded in 5 min</span></div><span class="live-when">12:39 pm</span></li>
+      </ul>
       <div class="live-stats" data-live-stats>
         <span>98% of due loans paid back</span>
         <span>Typical wait: 22 min</span>
       </div>
-      <p class="live-note">Real loans, as they happen. Names and reasons stay private.</p>
+      <p class="live-note">Real loans. We show initials only; full names and reasons stay private.</p>
     </div>
   </section>
 
@@ -1007,7 +1015,7 @@
       <script src="/landing/flow-section.js?v=20261129-1" defer></script>
       <script src="/landing/trash-section.js?v=20261129-1" defer></script>
       <script src="/landing/rise.js?v=20261129-1" defer></script>
-      <script src="/landing/live-section.js?v=20261129-1" defer></script>
+      <script src="/landing/live-section.js?v=20261129-3" defer></script>
       <script src="/landing/video-lightbox.js?v=20261128-1" defer></script>
       <script src="/landing/continue-banner.js?v=20261030-2" defer></script>
       <script src="/landing/open-in-browser.js?v=20261018-7" defer></script>
