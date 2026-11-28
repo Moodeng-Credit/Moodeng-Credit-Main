@@ -5,7 +5,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { clearAuthCookieClient } from '@/lib/utils/cookieConfig';
-import { clearAuth, fetchUser, setAuthChecked, setPreviewAuth } from '@/store/slices/authSlice';
+import { clearAuth, fetchUser, setAuthChecked, setPreviewAuth, verifyAuthUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 
 // Pages that run their own auth/session flow. A SIGNED_OUT event on these (e.g. the
@@ -112,10 +112,9 @@ export function AuthInitializer() {
          }
 
          try {
-            const {
-               data: { user: supabaseUser },
-               error: userError
-            } = await supabase.auth.getUser();
+            // Shared with the profile fetch below (and any screen asking at the same moment), so boot
+            // makes one /auth/v1/user call instead of two or more.
+            const { user: supabaseUser, error: userError } = await verifyAuthUser(supabase, session);
 
             if (userError || !supabaseUser) {
                const { error: refreshError } = await supabase.auth.refreshSession();
