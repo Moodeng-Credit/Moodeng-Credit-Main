@@ -29,6 +29,7 @@ import GrabVouchersSection from '@/app/admin/GrabVouchersSection';
 import SpinWheelSection from '@/app/admin/SpinWheelSection';
 import { BorrowerTimeline, RecentChangesFeed } from '@/app/admin/AdminHistory';
 import { deriveBorrowerStatus } from '@/app/admin/adminStatus';
+import { activeDirectoryFilterCount, directoryRowFacts, needsYouChips } from '@/app/admin/directoryLayout';
 import { directoryName, LOAN_FILTERS, type LoanFilter, matchesLoanFilter } from '@/app/admin/directoryLoanFilter';
 import AdminStatusBadge from '@/app/admin/AdminStatusBadge';
 import { AdminLiveProvider, AdminLiveRow, useAdminLiveReload } from '@/app/admin/useAdminLive';
@@ -363,6 +364,9 @@ function AdminPanel() {
    const [countryFilter, setCountryFilter] = useState('all');
    const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
    const [loanFilter, setLoanFilter] = useState<LoanFilter>('all');
+   // Directory folds: the five dropdown filters and the "Recent changes" feed start closed.
+   const [directoryFiltersOpen, setDirectoryFiltersOpen] = useState(false);
+   const [recentChangesOpen, setRecentChangesOpen] = useState(false);
    const [selectedUserId, setSelectedUserId] = useState('');
    const [selectedDefaultCaseId, setSelectedDefaultCaseId] = useState('');
    const [selectedRecoveryPath, setSelectedRecoveryPath] = useState<RecoveryPath>('repay_now');
@@ -398,6 +402,21 @@ function AdminPanel() {
       countryFilter !== 'all' ||
       statusFilter !== 'all' ||
       loanFilter !== 'all';
+   const directoryDropdownCount = activeDirectoryFilterCount({
+      joined: joinedFilter,
+      verification: verificationFilter,
+      country: countryFilter,
+      status: statusFilter,
+      loans: loanFilter
+   });
+   // "Needs you" strip on the directory: only numbers this page has already loaded.
+   const directoryNeedsYou = needsYouChips({
+      openRequests: overview?.openLoanRequestCount ?? 0,
+      overdueLoans: overview?.defaultedLoanCount ?? 0,
+      callDecisions: callApprovalCount,
+      dailyCheckIssues: integrityRun?.issue_count ?? 0,
+      dailyCheckStatus: integrityRun?.status
+   });
    const clearDirectoryFilters = () => {
       setRoleFilter('all');
       setJoinedFilter('any');
@@ -781,35 +800,56 @@ function AdminPanel() {
          ) : null}
 
          {activeTab === 'users' ? (
-            <section className="space-y-6">
-               <RecentChangesFeed />
-               <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">User directory</h2>
-                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     Search live borrowers and lenders, review real wallet/account details, and flag accounts for follow-up.
-                  </p>
+            <section className="space-y-4">
+               <h2 className="sr-only">User directory</h2>
+               <div className="flex flex-wrap items-center gap-2">
+                  <span className="mr-1 text-sm font-black uppercase tracking-wide text-[#a89bb8]">Needs you</span>
+                  {directoryNeedsYou.map((chip) => {
+                     const chipClass = `rounded-full px-4 py-1.5 text-sm font-black ${chip.tone === 'danger' ? 'bg-red-900/50 text-red-300' : chip.tone === 'warning' ? 'bg-amber-900/50 text-amber-300' : 'bg-purple-900/50 text-purple-300'}`;
+                     const chipTab = chip.tab;
+                     return chipTab ? (
+                        <button key={chip.id} type="button" onClick={() => setActiveTab(chipTab)} className={chipClass}>
+                           {chip.label} {chip.count} →
+                        </button>
+                     ) : (
+                        <span key={chip.id} className={chipClass}>
+                           {chip.label} {chip.count}
+                        </span>
+                     );
+                  })}
+                  {!directoryNeedsYou.length ? (
+                     <span className="text-sm font-bold text-[#a89bb8]">{adminDataLoaded ? 'Nothing right now.' : 'Loading…'}</span>
+                  ) : null}
                </div>
 
-               <form onSubmit={handleSearch} className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5 ">
-                  <input
-                     value={search}
-                     onChange={(event) => setSearch(event.target.value)}
-                     placeholder="Search users, wallets, emails"
-                     className="h-16 w-full rounded-2xl border border-[#3d1f6e] bg-[#241044] px-6 text-2xl text-white placeholder:text-[#a89bb8]"
-                  />
-                  <div className="mt-4 grid grid-cols-4 overflow-hidden rounded-2xl border border-[#3d1f6e] text-center text-lg font-black">
+               <form onSubmit={handleSearch} className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-4">
+                  <div className="flex flex-wrap items-center gap-2">
+                     <input
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        placeholder="Search users, wallets, emails"
+                        className="h-12 min-w-0 flex-1 basis-64 rounded-2xl border border-[#3d1f6e] bg-[#241044] px-4 text-lg text-white placeholder:text-[#a89bb8]"
+                     />
                      {(['all', 'borrower', 'lender', 'unset'] as const).map((role) => (
                         <button
                            key={role}
                            type="button"
                            onClick={() => setRoleFilter(role)}
-                           className={`py-4 capitalize ${roleFilter === role ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
+                           className={`rounded-full px-4 py-1.5 text-sm font-black capitalize ${roleFilter === role ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
                         >
                            {role === 'all' ? 'Everyone' : role === 'unset' ? 'No role' : `${role}s`}
                         </button>
                      ))}
+                     <button
+                        type="button"
+                        aria-expanded={directoryFiltersOpen}
+                        onClick={() => setDirectoryFiltersOpen((open) => !open)}
+                        className={`rounded-full border border-[#3d1f6e] px-4 py-1.5 text-sm font-black ${directoryDropdownCount ? 'bg-[#8336f0] text-white' : 'bg-[#241044] text-[#a89bb8]'}`}
+                     >
+                        Filters{directoryDropdownCount ? ` (${directoryDropdownCount})` : ''} {directoryFiltersOpen ? '▴' : '▾'}
+                     </button>
                   </div>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                  <div className={directoryFiltersOpen ? 'mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-5' : 'hidden'}>
                      <DirectoryFilter label="Joined" value={joinedFilter} onChange={(value) => setJoinedFilter(value as JoinedFilter)}>
                         <option value="any">Any time</option>
                         <option value="24h">Last 24 hours</option>
@@ -851,9 +891,10 @@ function AdminPanel() {
                         ))}
                      </DirectoryFilter>
                   </div>
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-lg text-[#a89bb8]">
+                  <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm text-[#a89bb8]">
                      <span>
                         Showing {filteredDirectory.length} of {users.length} users · newest first
+                        {overview && overview.allUserCount !== users.length ? ` · ${overview.allUserCount} accounts in all` : ''}
                      </span>
                      {directoryFiltersActive ? (
                         <button type="button" onClick={clearDirectoryFilters} className="font-black text-[#c9a7ff] underline">
@@ -863,17 +904,21 @@ function AdminPanel() {
                   </div>
                </form>
 
-               <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                  <StatCard label="All users" value={overview?.allUserCount ?? users.length} note="Live account count" />
-                  <StatCard label="Open requests" value={overview?.openLoanRequestCount ?? 0} note="Live request board" />
-                  <StatCard label="Overdue loans" value={overview?.defaultedLoanCount ?? 0} note="Needs support review" />
-                  <StatCard
-                     label="Daily check"
-                     value={integrityRun?.issue_count ?? 0}
-                     note={
-                        integrityRun ? `${integrityRun.status} · ${formatDateTime(integrityRun.created_at)}` : 'Waiting for first run'
-                     }
-                  />
+               <div>
+                  <button
+                     type="button"
+                     aria-expanded={recentChangesOpen}
+                     onClick={() => setRecentChangesOpen((open) => !open)}
+                     className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-[#2a1453] bg-[#1c0a3a] px-4 py-2.5 text-left"
+                  >
+                     <span className="text-base font-black text-white">Recent changes {recentChangesOpen ? '▴' : '▾'}</span>
+                     <span className="text-sm font-bold text-[#a89bb8]">The last 20 things that changed on any account.</span>
+                  </button>
+                  {recentChangesOpen ? (
+                     <div className="mt-2">
+                        <RecentChangesFeed hideTitle />
+                     </div>
+                  ) : null}
                </div>
 
                <div className="overflow-hidden rounded-3xl border border-[#2a1453] bg-[#1c0a3a] ">
@@ -881,58 +926,56 @@ function AdminPanel() {
                   {adminDataLoaded
                      ? filteredDirectory.map((user) => (
                           <article key={user.id} id={`admin-user-${user.id}`} className="scroll-mt-32 border-b border-[#2a1453] last:border-b-0">
-                             <AdminLiveRow ids={[user.id]} className="grid gap-5 p-6">
-                                <div className="flex flex-wrap items-start justify-between gap-4">
-                                   <div className="flex min-w-0 gap-4">
+                             <AdminLiveRow ids={[user.id]} className="px-4 py-2.5">
+                                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                                   <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
                                       <Link
                                          to={`/admin/user/${user.id}`}
                                          title="Open full account"
-                                         className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-[#8336f0] text-2xl font-black text-white no-underline"
+                                         className="break-words text-lg font-black text-white underline decoration-2 underline-offset-4"
                                       >
-                                         {directoryName(user).charAt(0).toUpperCase()}
+                                         {directoryName(user)}
                                       </Link>
-                                      <div className="min-w-0">
-                                         <Link
-                                            to={`/admin/user/${user.id}`}
-                                            title="Open full account"
-                                            className="text-left text-3xl font-black text-white underline decoration-2 underline-offset-4"
-                                         >
-                                            {directoryName(user)}
-                                         </Link>
-                                         {directoryName(user) !== user.username ? (
-                                            <span className="ml-3 text-lg text-[#a89bb8]">@{user.username}</span>
-                                         ) : null}
-                                         <div className="mt-3 flex flex-wrap gap-3">
-                                            <Badge tone={user.user_role}>{roleLabel(user.user_role)}</Badge>
-                                            <Badge tone={user.account_status}>{user.account_status}</Badge>
-                                            <Badge tone={riskTone(user)}>{riskTone(user)} risk</Badge>
-                                            <AdminStatusBadge status={deriveBorrowerStatus(user)} />
-                                            <Badge tone={user.messenger_verified_at ? 'ACTIVE' : 'INACTIVE'}>
-                                               {user.messenger_verified_at ? 'facebook linked' : 'no facebook'}
-                                            </Badge>
-                                            {user.restriction ? (
-                                               <Badge tone={user.restriction.status}>admin {user.restriction.status}</Badge>
-                                            ) : null}
-                                         </div>
-                                         <p className="mt-3 break-all text-xl text-[#a89bb8]">
-                                            {user.email ?? 'No email'} · {walletLabel(user)} · joined {formatDate(user.created_at)}
-                                            {user.countryIso
-                                               ? ` · ${countryLabel(user.countryIso)}${user.city ? ` (${user.city})` : ''}`
-                                               : ''}
-                                         </p>
-                                         <DirectoryApprovalControl user={user} />
-                                         <DirectoryCreditLevelControl user={user} />
-                                      </div>
+                                      <AdminStatusBadge status={deriveBorrowerStatus(user)} />
+                                      {user.overdueLoanCount > 0 ? (
+                                         <span className="whitespace-nowrap rounded-full bg-red-900/50 px-3 py-1 text-xs font-black uppercase text-red-300">
+                                            {user.overdueLoanCount} overdue
+                                         </span>
+                                      ) : null}
+                                      <span className="text-sm font-bold text-[#a89bb8]">
+                                         {[user.user_role !== 'borrower' ? roleLabel(user.user_role) : null, ...directoryRowFacts(user)]
+                                            .filter(Boolean)
+                                            .join(' · ')}
+                                      </span>
                                    </div>
                                    <button
                                       type="button"
-                                      onClick={() => setSelectedUserId(user.id)}
-                                      className="rounded-2xl bg-[#34234f] px-6 py-4 text-xl font-black text-white"
+                                      aria-expanded={selectedUser?.id === user.id}
+                                      onClick={() => setSelectedUserId(selectedUser?.id === user.id ? '' : user.id)}
+                                      className="rounded-xl bg-[#34234f] px-4 py-2 text-sm font-black text-white"
                                    >
-                                      Manage
+                                      Manage {selectedUser?.id === user.id ? '▴' : '▾'}
                                    </button>
                                 </div>
-                                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-5">
+                             </AdminLiveRow>
+                             {selectedUser?.id === user.id ? (
+                                <div className="border-t border-[#2a1453] bg-[#241044] p-5">
+                                   <div className="flex flex-wrap gap-2">
+                                      <Badge tone={user.user_role}>{roleLabel(user.user_role)}</Badge>
+                                      <Badge tone={user.account_status}>{user.account_status}</Badge>
+                                      <Badge tone={riskTone(user)}>{riskTone(user)} risk</Badge>
+                                      <Badge tone={user.messenger_verified_at ? 'ACTIVE' : 'INACTIVE'}>
+                                         {user.messenger_verified_at ? 'facebook linked' : 'no facebook'}
+                                      </Badge>
+                                      {user.restriction ? <Badge tone={user.restriction.status}>admin {user.restriction.status}</Badge> : null}
+                                   </div>
+                                   <p className="mt-3 break-all text-base text-[#a89bb8]">
+                                      @{user.username} · {user.email ?? 'No email'} · {walletLabel(user)} · joined {formatDate(user.created_at)}
+                                      {user.countryIso ? ` · ${countryLabel(user.countryIso)}${user.city ? ` (${user.city})` : ''}` : ''}
+                                   </p>
+                                   <DirectoryApprovalControl user={user} />
+                                   <DirectoryCreditLevelControl user={user} />
+                                   <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-5">
                                    <DirectoryMetric
                                       label="Account"
                                       value={user.restriction?.status ?? user.account_status}
@@ -982,71 +1025,12 @@ function AdminPanel() {
                                       label="Last loan activity"
                                       value={formatDate(user.lastLoanAt ?? user.updated_at)}
                                    />
-                                </div>
-                             </AdminLiveRow>
-                             {selectedUser?.id === user.id ? (
-                                <div className="border-t border-[#2a1453] bg-[#241044] p-6">
-                                   <div className="flex flex-wrap items-center justify-between gap-3">
-                                      <h3 className="text-3xl font-black">Selected account</h3>
-                                      <button
-                                         type="button"
-                                         onClick={() => setSelectedUserId('')}
-                                         className="rounded-full border border-[#3d1f6e] bg-[#241044] px-5 py-3 text-lg font-black text-purple-300"
-                                      >
-                                         Collapse
-                                      </button>
                                    </div>
-                                   <div className="mt-5 grid gap-4 md:grid-cols-2">
-                                      <div className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-                                         <p className="text-sm font-black uppercase text-[#a89bb8]">Name</p>
-                                         <strong className="mt-2 block break-words text-3xl">{user.username}</strong>
-                                      </div>
-                                      <div className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-                                         <p className="text-sm font-black uppercase text-[#a89bb8]">Wallet</p>
-                                         <strong className="mt-2 block break-all text-2xl">{shortWallet(user.wallet_address)}</strong>
-                                         <p className="mt-2 text-lg font-bold text-[#a89bb8]">
-                                            {user.wallet_provider ?? user.wallet_connector_name ?? 'No wallet provider saved'}
-                                         </p>
-                                      </div>
-                                      <div className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-                                         <p className="text-sm font-black uppercase text-[#a89bb8]">Borrower activity</p>
-                                         <strong className="mt-2 block text-2xl">
-                                            {user.openRequestCount} open requests · {user.activeLoanCount} active ·{' '}
-                                            {user.paidLoanCount} paid
-                                         </strong>
-                                      </div>
-                                      <div className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-                                         <p className="text-sm font-black uppercase text-[#a89bb8]">Outstanding</p>
-                                         <strong className="mt-2 block text-3xl">{formatMoney(user.outstandingDue)}</strong>
-                                         <p className="mt-2 text-lg font-bold text-[#a89bb8]">
-                                            {user.overdueLoanCount} overdue loans
-                                         </p>
-                                      </div>
-                                      <div className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-                                         <p className="text-sm font-black uppercase text-[#a89bb8]">Credit</p>
-                                         <strong className="mt-2 block text-3xl">${user.cs ?? 0}</strong>
-                                         <p className="mt-2 text-lg font-bold text-[#a89bb8]">
-                                            MAL {user.mal ?? 0} · NAL {user.nal ?? 0}
-                                         </p>
-                                      </div>
-                                      <div className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-                                         <p className="text-sm font-black uppercase text-[#a89bb8]">IOU balance</p>
-                                         <strong className="mt-2 block text-3xl">{formatPointsMajor(user.pointsTotal)}</strong>
-                                         <p className="mt-2 text-lg font-bold text-[#a89bb8]">
-                                            {user.pointEventCount} recent events loaded · updated {formatDate(user.pointsUpdatedAt)}
-                                         </p>
-                                      </div>
-                                      <div className="rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-                                         <p className="text-sm font-black uppercase text-[#a89bb8]">Admin status</p>
-                                         <strong className="mt-2 block text-2xl">
-                                            {user.restriction?.status ?? user.account_status}
-                                         </strong>
-                                         <p className="mt-2 text-lg font-bold text-[#a89bb8]">
-                                            {user.restriction?.admin_note ?? 'No admin restriction note.'}
-                                         </p>
-                                      </div>
-                                   </div>
-                                   <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                                   <p className="mt-3 text-sm font-bold text-[#a89bb8]">
+                                      Admin note: {user.restriction?.admin_note ?? 'none'} · IOU: {user.pointEventCount} recent events, updated{' '}
+                                      {formatDate(user.pointsUpdatedAt)}
+                                   </p>
+                                   <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
                                       <a
                                          href={`/user/${encodeURIComponent(user.username)}`}
                                          className="rounded-2xl bg-[#34234f] px-5 py-4 text-center text-xl font-black text-white no-underline"
@@ -1100,10 +1084,13 @@ function AdminPanel() {
                                          Reset 2FA
                                       </button>
                                    </div>
-                                   <p className="mt-3 text-base font-bold text-[#a89bb8]">
-                                      Ban is the one-step ban: account, Didit block, KYC blacklist, open requests deleted, and a message to the user. Flag ban review does not ban anyone. It records an admin review item only. Reset 2FA removes
-                                      every authenticator/passkey factor this user has enrolled — use it when they're locked out.
-                                   </p>
+                                   <details className="mt-3 text-sm font-bold text-[#a89bb8]">
+                                      <summary className="cursor-pointer font-black">What these buttons do</summary>
+                                      <p className="mt-2">
+                                         Ban is the one-step ban: account, Didit block, KYC blacklist, open requests deleted, and a message to the user. Flag ban review does not ban anyone. It records an admin review item only. Reset 2FA removes
+                                         every authenticator/passkey factor this user has enrolled — use it when they're locked out.
+                                      </p>
+                                   </details>
                                    <div className="mt-5">
                                       <ProofHistory userId={user.id} />
                                    </div>
