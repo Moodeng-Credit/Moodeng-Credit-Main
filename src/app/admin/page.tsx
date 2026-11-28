@@ -976,55 +976,55 @@ function AdminPanel() {
                                    <DirectoryApprovalControl user={user} />
                                    <DirectoryCreditLevelControl user={user} />
                                    <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-5">
-                                   <DirectoryMetric
-                                      label="Account"
-                                      value={user.restriction?.status ?? user.account_status}
-                                      tone={statusTone(user)}
-                                   />
-                                   <DirectoryMetric
-                                      label="Wallet"
-                                      value={`${shortWallet(user.wallet_address)} · ${user.wallet_chain_id ? `chain ${user.wallet_chain_id}` : walletLabel(user)}`}
-                                      tone={user.wallet_address ? 'success' : 'warning'}
-                                   />
-                                   <DirectoryMetric
-                                      label="Borrowed loans"
-                                      value={`${user.borrowedLoanCount} total · ${formatMoney(user.totalBorrowedAmount)}`}
-                                   />
-                                   <DirectoryMetric
-                                      label="Active loans"
-                                      value={user.activeLoanCount}
-                                      tone={user.activeLoanCount > 2 ? 'warning' : 'default'}
-                                   />
-                                   <DirectoryMetric
-                                      label="Paid loans"
-                                      value={`${user.paidLoanCount} paid · ${formatMoney(user.totalRepaidAmount)}`}
-                                      tone={user.paidLoanCount > 0 ? 'success' : 'default'}
-                                   />
-                                   <DirectoryMetric
-                                      label="Overdue loans"
-                                      value={user.overdueLoanCount}
-                                      tone={user.overdueLoanCount > 0 ? 'danger' : 'success'}
-                                   />
-                                   <DirectoryMetric
-                                      label="Outstanding"
-                                      value={formatMoney(user.outstandingDue)}
-                                      tone={user.outstandingDue > 0 ? 'warning' : 'success'}
-                                   />
-                                   <DirectoryMetric label="Open requests" value={user.openRequestCount} />
-                                   <DirectoryMetric
-                                      label="Credit metrics"
-                                      value={`CS ${user.cs ?? 0} · MAL ${user.mal ?? 0} · NAL ${user.nal ?? 0}`}
-                                   />
-                                   <DirectoryMetric
-                                      label="IOU balance"
-                                      value={formatPointsMajor(user.pointsTotal)}
-                                      tone={hasPositivePoints(user.pointsTotal) ? 'success' : 'default'}
-                                   />
-                                   <DirectoryMetric label="Lender activity" value={`${user.lentLoanCount} funded`} />
-                                   <DirectoryMetric
-                                      label="Last loan activity"
-                                      value={formatDate(user.lastLoanAt ?? user.updated_at)}
-                                   />
+                                      <DirectoryMetric
+                                         label="Account"
+                                         value={user.restriction?.status ?? user.account_status}
+                                         tone={statusTone(user)}
+                                      />
+                                      <DirectoryMetric
+                                         label="Wallet"
+                                         value={`${shortWallet(user.wallet_address)} · ${user.wallet_chain_id ? `chain ${user.wallet_chain_id}` : walletLabel(user)}`}
+                                         tone={user.wallet_address ? 'success' : 'warning'}
+                                      />
+                                      <DirectoryMetric
+                                         label="Borrowed loans"
+                                         value={`${user.borrowedLoanCount} total · ${formatMoney(user.totalBorrowedAmount)}`}
+                                      />
+                                      <DirectoryMetric
+                                         label="Active loans"
+                                         value={user.activeLoanCount}
+                                         tone={user.activeLoanCount > 2 ? 'warning' : 'default'}
+                                      />
+                                      <DirectoryMetric
+                                         label="Paid loans"
+                                         value={`${user.paidLoanCount} paid · ${formatMoney(user.totalRepaidAmount)}`}
+                                         tone={user.paidLoanCount > 0 ? 'success' : 'default'}
+                                      />
+                                      <DirectoryMetric
+                                         label="Overdue loans"
+                                         value={user.overdueLoanCount}
+                                         tone={user.overdueLoanCount > 0 ? 'danger' : 'success'}
+                                      />
+                                      <DirectoryMetric
+                                         label="Outstanding"
+                                         value={formatMoney(user.outstandingDue)}
+                                         tone={user.outstandingDue > 0 ? 'warning' : 'success'}
+                                      />
+                                      <DirectoryMetric label="Open requests" value={user.openRequestCount} />
+                                      <DirectoryMetric
+                                         label="Credit metrics"
+                                         value={`CS ${user.cs ?? 0} · MAL ${user.mal ?? 0} · NAL ${user.nal ?? 0}`}
+                                      />
+                                      <DirectoryMetric
+                                         label="IOU balance"
+                                         value={formatPointsMajor(user.pointsTotal)}
+                                         tone={hasPositivePoints(user.pointsTotal) ? 'success' : 'default'}
+                                      />
+                                      <DirectoryMetric label="Lender activity" value={`${user.lentLoanCount} funded`} />
+                                      <DirectoryMetric
+                                         label="Last loan activity"
+                                         value={formatDate(user.lastLoanAt ?? user.updated_at)}
+                                      />
                                    </div>
                                    <p className="mt-3 text-sm font-bold text-[#a89bb8]">
                                       Admin note: {user.restriction?.admin_note ?? 'none'} · IOU: {user.pointEventCount} recent events, updated{' '}
