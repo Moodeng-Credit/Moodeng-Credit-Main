@@ -3,7 +3,6 @@
 // view (elements with data-count). Without JavaScript the first screen and the final numbers show.
 // Loaded by both home pages.
 (function () {
-   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
    var hasObserver = 'IntersectionObserver' in window;
 
    var section = document.querySelector('.flow');
@@ -27,7 +26,7 @@
          });
       };
       var play = function () {
-         if (reduce || timer) return;
+         if (timer) return;
          section.classList.add('is-playing');
          timer = window.setInterval(function () {
             show(index + 1);
@@ -69,7 +68,7 @@
 
    // Numbers count up once, the first time they are seen.
    var counters = Array.prototype.slice.call(document.querySelectorAll('[data-count]'));
-   if (!counters.length || reduce || !hasObserver) return;
+   if (!counters.length || !hasObserver) return;
    var format = function (el, value) {
       return (el.getAttribute('data-prefix') || '') + Math.round(value).toLocaleString('en-US') + (el.getAttribute('data-suffix') || '');
    };

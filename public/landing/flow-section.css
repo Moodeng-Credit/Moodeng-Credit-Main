@@ -38,8 +38,5 @@
    .flow-cta { display: none; }
    .flow-watch { left: calc(50% - 170px); }
 }
-@media (prefers-reduced-motion: reduce) {
-   .flow-phone img { transition: none; transform: none; }
-   .flow.is-in .flow-watch { animation: none; }
-   .flow.is-playing .flow-dots i.is-on::after { transition: none; }
-}
+/* These animations play even when the device asks for reduced motion (George, 2026-11-29: his
+   Mac had Reduce Motion on and the page looked frozen; MAKE by KBank does the same). */

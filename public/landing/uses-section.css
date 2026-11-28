@@ -57,7 +57,5 @@
 .uses-bit-line { display: flex; align-items: center; gap: 12px; font-size: clamp(1.1rem, 4.4vw, 1.35rem); font-weight: 600; line-height: 1.25; }
 .uses-bit-line::before { content: '✓'; flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #ffd43b; font-size: 14px; font-weight: 800; }
 .uses-note { width: min(100% - 40px, 1180px); margin: 48px auto 0; font-size: 12.5px; color: #6b665c; }
-@media (prefers-reduced-motion: reduce) {
-   .uses-card, .uses-bit { opacity: 1; transform: none; transition: none; }
-   .uses.is-drifting .uses-card { animation: none; }
-}
+/* These animations play even when the device asks for reduced motion (George, 2026-11-29: his
+   Mac had Reduce Motion on and the page looked frozen; MAKE by KBank does the same). */
