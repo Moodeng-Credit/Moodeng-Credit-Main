@@ -1,0 +1,15 @@
+/* Groups of cards rise in one after another the first time they are scrolled to (2026-11-29).
+   Only active once rise.js has run, so without JavaScript everything is simply visible. */
+.rise-ready [data-rise] > * { opacity: 0; transform: translateY(28px) scale(0.97); transition: opacity 0.5s ease, transform 0.7s cubic-bezier(0.16, 1, 0.3, 1); }
+.rise-ready [data-rise].is-risen > * { opacity: 1; transform: none; }
+.rise-ready [data-rise] > *:nth-child(2) { transition-delay: 0.1s; }
+.rise-ready [data-rise] > *:nth-child(3) { transition-delay: 0.2s; }
+.rise-ready [data-rise] > *:nth-child(4) { transition-delay: 0.3s; }
+.rise-ready [data-rise] > *:nth-child(5) { transition-delay: 0.4s; }
+/* The arrow on the main buttons nudges forward, so the next step is obvious. */
+@keyframes rise-arrow { 0%, 60%, 100% { transform: none; } 80% { transform: translateX(5px); } }
+.flow-cta span, a[data-start] .arrow { display: inline-block; animation: rise-arrow 2.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+   .rise-ready [data-rise] > * { opacity: 1; transform: none; transition: none; }
+   .flow-cta span, a[data-start] .arrow { animation: none; }
+}

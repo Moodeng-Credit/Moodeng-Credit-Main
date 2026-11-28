@@ -9,10 +9,29 @@
 /* Soft and friendly, like MAKE (George, 2026-11-29): pastel circles instead of yellow and black,
    and the items as little rounded tags. No mascot here (George). */
 .safe-circles { position: relative; display: flex; justify-content: center; margin: 44px auto 0; width: min(100% - 24px, 780px); }
-.safe-circle { position: relative; flex: none; width: min(54vw, 410px); aspect-ratio: 1; border-radius: 50%; display: grid; align-content: center; justify-items: center; gap: 7px; text-align: center; padding: 0 8%; opacity: 0; transition: opacity 0.6s ease, transform 1s cubic-bezier(0.16, 1, 0.3, 1); }
-.safe-circle-ask { background: radial-gradient(circle at 35% 25%, #fff3b8, #ffe07a); transform: translateX(-70%); margin-right: -6%; padding-right: 12%; }
-.safe-circle-never { background: radial-gradient(circle at 65% 25%, #f1e9ff, #dccbff); transform: translateX(70%); margin-left: -6%; padding-left: 12%; mix-blend-mode: multiply; }
+.safe-circle { position: relative; flex: none; width: min(54vw, 410px); aspect-ratio: 1; border-radius: 50%; display: grid; align-content: center; justify-items: center; gap: 7px; text-align: center; padding: 0 8%; opacity: 0; transition: opacity 0.35s ease, transform 1.25s cubic-bezier(0.22, 1, 0.36, 1); }
+.safe-circle-ask { background: radial-gradient(circle at 35% 25%, #fff3b8, #ffe07a); transform: translateX(-62vw); margin-right: -6%; padding-right: 12%; }
+.safe-circle-never { background: radial-gradient(circle at 65% 25%, #f1e9ff, #dccbff); transform: translateX(62vw); margin-left: -6%; padding-left: 12%; mix-blend-mode: multiply; }
 .safe.is-in .safe-circle { opacity: 1; transform: none; }
+.safe-lock { position: absolute; top: 50%; left: 50%; z-index: 2; display: grid; place-items: center; width: clamp(44px, 10vw, 64px); aspect-ratio: 1; border-radius: 28%; background: #fff; box-shadow: 0 10px 26px rgb(43 26 82 / 0.22); font-size: clamp(20px, 5vw, 30px); transform: translate(-50%, -50%) scale(0) rotate(-20deg); transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 1s; }
+.safe.is-in .safe-lock { transform: translate(-50%, -50%) scale(1); }
+.safe-circle h3, .safe-circle p { opacity: 0; translate: 0 10px; transition: opacity 0.4s ease, translate 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
+.safe.is-in .safe-circle h3, .safe.is-in .safe-circle p { opacity: 1; translate: 0 0; }
+.safe.is-in .safe-circle h3 { transition-delay: 1.05s; }
+.safe.is-in .safe-circle p:nth-of-type(1) { transition-delay: 1.25s; }
+.safe.is-in .safe-circle p:nth-of-type(2) { transition-delay: 1.4s; }
+.safe.is-in .safe-circle p:nth-of-type(3) { transition-delay: 1.55s; }
+/* The reminder arrives like a real message: typing dots first, then the bubble. */
+.safe-typing { display: none; align-items: center; gap: 5px; border-radius: 18px 18px 18px 4px; background: #f1e9ff; padding: 14px 16px; }
+.safe-typing i { width: 7px; height: 7px; border-radius: 50%; background: #8f7fb5; animation: safe-dot 0.9s ease-in-out infinite; }
+.safe-typing i:nth-child(2) { animation-delay: 0.15s; }
+.safe-typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes safe-dot { 0%, 100% { transform: translateY(0); opacity: 0.5; } 50% { transform: translateY(-4px); opacity: 1; } }
+.safe-motion .safe-chat .safe-typing { display: flex; }
+.safe-motion .safe-chat .safe-bubble { display: none; }
+.safe-motion .safe-chat.is-typed .safe-typing { display: none; }
+.safe-motion .safe-chat.is-typed .safe-bubble { display: block; animation: safe-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1); transform-origin: 0 100%; }
+@keyframes safe-pop { from { transform: scale(0.6); opacity: 0; } to { transform: none; opacity: 1; } }
 .safe-circle h3 { margin: 0 0 4px; font-size: clamp(0.95rem, 3.4vw, 1.35rem); font-weight: 800; line-height: 1.1; color: #2b1a52; }
 .safe-circle p { margin: 0; display: inline-flex; align-items: center; gap: 6px; border-radius: 999px; background: rgb(255 255 255 / 0.85); padding: 0.32em 0.8em; font-size: clamp(0.72rem, 2.6vw, 1rem); font-weight: 700; line-height: 1.2; color: #2b1a52; white-space: nowrap; }
 .safe-circle-never p { color: #6a5a8c; text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: #ff7a8a; }
@@ -32,4 +51,6 @@
 .safe-chat-note { margin: 12px 0 0; font-size: 13px; font-weight: 600; color: #45413a; }
 @media (prefers-reduced-motion: reduce) {
    .safe-circle, .safe-bit { opacity: 1; transform: none; transition: none; }
+   .safe-circle h3, .safe-circle p { opacity: 1; translate: 0 0; transition: none; }
+   .safe-lock { transform: translate(-50%, -50%) scale(1); transition: none; }
 }
