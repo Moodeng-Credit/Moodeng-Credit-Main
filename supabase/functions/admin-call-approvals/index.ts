@@ -16,6 +16,7 @@ import {
    REQUEST_COLUMNS,
    who
 } from '../_shared/loanAccess.ts';
+import { screenFaceMedia } from '../_shared/screenFaces.ts';
 import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
 
 // Call approvals in the admin panel — the same decisions as the Telegram card's buttons and
@@ -226,15 +227,8 @@ serve(async (req) => {
          }
          for (const row of (screens ?? []) as { user_id: string; answers: unknown }[]) {
             if (media.has(row.user_id)) continue;
-            const entry = { clip: null as string | null, photos: [] as { label: string; path: string }[] };
-            for (const a of Array.isArray(row.answers) ? (row.answers as Record<string, unknown>[]) : []) {
-               const q = typeof a?.q === 'string' ? a.q : '';
-               if (q === 'intro' && typeof a.video === 'string' && a.video) entry.clip = a.video;
-               if (typeof a?.photo === 'string' && a.photo && entry.photos.length < 6) {
-                  entry.photos.push({ label: q.startsWith('job') ? 'Job photo' : 'Photo', path: a.photo });
-               }
-            }
-            media.set(row.user_id, entry);
+            // Intro clip + their photos; the selfie after a typed intro comes first (screenFaces.ts).
+            media.set(row.user_id, screenFaceMedia(row.answers));
          }
          const allProof = [...proof.values()].flat();
          const paths = [
