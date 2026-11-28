@@ -161,11 +161,39 @@ describe('shared auth check and profile read', () => {
       expect(h.profileRead).not.toHaveBeenCalled();
    });
 
-   it('checks the server again after sign-out and a new sign-in as the same person', async () => {
+   it('after a token refresh: no new server check for the same person, and a fresh profile read', async () => {
       await run();
-      resetAuthRequestSharing();
       h.session = sessionFor('u-1', 'token-after-refresh');
+      h.profileRead.mockImplementation(async () => ({ data: profileRow('u-1', { username: 'fresh' }), error: null }));
+      expect((await run()).username).toBe('fresh');
+      // Checked moments ago: the session in the browser is enough.
+      expect(h.getUser).toHaveBeenCalledTimes(1);
+      expect(h.profileRead).toHaveBeenCalledTimes(2);
+   });
+
+   it('a caller on a refreshed token does not join a load still waiting on the old token', async () => {
+      const oldCheck = defer<GetUserResult>();
+      h.getUser.mockImplementationOnce(() => oldCheck.promise);
+      const onOldToken = run();
+      await settle();
+
+      h.session = sessionFor('u-1', 'token-after-refresh');
+      const onNewToken = await run();
+      expect(onNewToken.id).toBe('u-1');
+      expect(h.getUser).toHaveBeenCalledTimes(2);
+      expect(h.profileRead).toHaveBeenCalledTimes(1);
+
+      oldCheck.resolve({ data: { user: authUser('u-1') }, error: null });
+      await onOldToken;
+      expect(h.profileRead).toHaveBeenCalledTimes(2);
+   });
+
+   it('asks the server again when a different person is signed in', async () => {
       await run();
+      h.session = sessionFor('u-2');
+      h.getUser.mockImplementation(async () => ({ data: { user: authUser('u-2') }, error: null }));
+      h.profileRead.mockImplementation(async () => ({ data: profileRow('u-2'), error: null }));
+      expect((await run()).id).toBe('u-2');
       expect(h.getUser).toHaveBeenCalledTimes(2);
    });
 });
