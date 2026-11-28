@@ -39,7 +39,7 @@ function EventLine({ event, showUser }: { event: AdminHistoryEvent; showUser: bo
    );
 }
 
-export function RecentChangesFeed() {
+export function RecentChangesFeed({ hideTitle = false }: { hideTitle?: boolean } = {}) {
    const [events, setEvents] = useState<AdminHistoryEvent[] | null>(null);
    const [error, setError] = useState<string | null>(null);
    const live = useAdminLive();
@@ -61,7 +61,7 @@ export function RecentChangesFeed() {
    return (
       <section className="mb-5 rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5">
          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-xl font-black">Recent changes</h2>
+            <h2 className={hideTitle ? 'sr-only' : 'text-xl font-black'}>Recent changes</h2>
             <span className={`text-xs font-black uppercase ${live?.connected ? 'text-emerald-300' : 'text-[#a89bb8]'}`}>
                {live?.connected ? '● Live' : '○ Refreshing every 30s'}
             </span>

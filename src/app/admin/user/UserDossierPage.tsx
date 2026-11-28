@@ -7,6 +7,9 @@ import { Link, useParams } from 'react-router-dom';
 import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 import { BorrowerTimeline } from '@/app/admin/AdminHistory';
+import { type AdminCallFace, approveAdminUser, rejectAdminUser } from '@/app/admin/adminSupabase';
+import CallBriefCard from '@/app/admin/CallBrief';
+import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import ProofHistory from '@/app/admin/ProofHistory';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
 import LadderRow from '@/app/admin/user/LadderRow';
@@ -29,7 +32,8 @@ import {
 } from '@/app/admin/user/userDossierModel';
 
 // Admin → Users → click a name: one person's whole account on one page, like a bank's customer view.
-// Read-only; the actions (ban, watchlist, 2FA, notices) stay on the Users list under "Manage".
+// Approve / Reject are here (same as the Telegram buttons); the other actions (ban, watchlist, 2FA,
+// notices) stay on the Users list under "Manage".
 
 const OUTCOME: Record<LoanOutcome, { label: string; color: string; text: string }> = {
    on_time: { label: 'On time', color: '#2ecc71', text: 'text-emerald-300' },
@@ -150,7 +154,60 @@ function Photo({ label, url }: { label: string; url: string }) {
    );
 }
 
-function Header({ d, selfie }: { d: Dossier; selfie: string | null }) {
+// Approve / Reject for someone not decided yet. Same code path as Telegram's buttons, so the borrower
+// gets the usual message and a booked call is cancelled on reject. Rejected is final and an approved
+// borrower can't be rejected from here, so decided people get no buttons.
+function AccessButtons({ userId, name, status, onChanged }: { userId: string; name: string; status: string | null; onChanged: () => void }) {
+   const [busy, setBusy] = useState(false);
+   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+   const decided = status === 'approved' || status === 'rejected';
+   const act = async (kind: 'approve' | 'reject') => {
+      const ask =
+         kind === 'reject'
+            ? `Reject ${name}? They're told they can't borrow and any booked call is cancelled. This is final.`
+            : `Approve ${name}? They're told they can borrow.`;
+      if (!window.confirm(ask)) return;
+      setBusy(true);
+      setNote(null);
+      try {
+         const result = await (kind === 'reject' ? rejectAdminUser(userId) : approveAdminUser(userId));
+         setNote({ ok: result.ok, text: result.summary });
+         onChanged();
+      } catch (err) {
+         setNote({ ok: false, text: err instanceof Error ? err.message : 'Could not save.' });
+      } finally {
+         setBusy(false);
+      }
+   };
+   if (decided && !note) return null;
+   return (
+      <>
+         {!decided ? (
+            <>
+               <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void act('approve')}
+                  className="rounded-2xl bg-emerald-600 px-4 py-2 text-center text-sm font-black text-white hover:bg-emerald-500 disabled:opacity-50"
+               >
+                  ✅ Approve
+               </button>
+               <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void act('reject')}
+                  className="rounded-2xl border border-red-800 px-4 py-2 text-center text-sm font-black text-red-300 hover:bg-red-950 disabled:opacity-50"
+               >
+                  🚫 Reject
+               </button>
+            </>
+         ) : null}
+         {note ? <p className={`max-w-[14rem] text-xs font-bold ${note.ok ? 'text-emerald-300' : 'text-amber-300'}`}>{note.text}</p> : null}
+      </>
+   );
+}
+
+function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | null; face?: AdminCallFace; onChanged: () => void }) {
    const u = d.user;
    const kyc = d.kyc[0];
    const sheetName = d.call_screenings[0]?.answers?.fullName;
@@ -188,9 +245,7 @@ function Header({ d, selfie }: { d: Dossier; selfie: string | null }) {
                   <img src={selfie} alt="Selfie" className="h-24 w-24 rounded-full border-4 border-[#8336f0] object-cover" />
                </a>
             ) : (
-               <div className="grid h-24 w-24 place-items-center rounded-full bg-[#8336f0] text-4xl font-black text-white">
-                  {u.username.charAt(0).toUpperCase()}
-               </div>
+               <FaceThumb face={face} name={u.display_name || u.username} size="lg" />
             )}
             <div className="min-w-0 flex-1">
                <h1 className="break-words text-3xl font-black text-white">{realName || u.display_name || u.username}</h1>
@@ -261,6 +316,7 @@ function Header({ d, selfie }: { d: Dossier; selfie: string | null }) {
                >
                   Manage
                </Link>
+               <AccessButtons userId={u.id} name={realName || u.display_name || u.username} status={u.loan_access_status} onChanged={onChanged} />
             </div>
          </div>
       </section>
@@ -540,11 +596,32 @@ function Income({ d }: { d: Dossier }) {
    );
 }
 
+// What the team was told is long: every Telegram post about the person plus the AI's reads. It is
+// sorted into a few tabs, each with one line saying what it is, and every entry opens on a tap.
+type SummaryGroup = 'ai' | 'screen' | 'calls' | 'alerts' | 'other';
+const SUMMARY_TABS: Array<{ id: SummaryGroup; label: string; about: string }> = [
+   { id: 'ai', label: '✨ AI reads', about: 'What our AI concluded from their pre-screening answers, their call and the booking chat. Start here.' },
+   { id: 'screen', label: '🎥 Pre-screening and proof', about: 'What the team was sent when they answered the pre-screening questions or sent proof of income.' },
+   { id: 'calls', label: '📞 Calls', about: 'Their call: booked, moved, confirmed, and how it ended.' },
+   { id: 'alerts', label: '🚨 Alerts', about: 'Risk alerts and links to other accounts.' },
+   { id: 'other', label: 'Everything else', about: 'Other team posts about them, like connecting WhatsApp or Messenger.' }
+];
+// Which tab a team Telegram post belongs under, from its first line.
+const teamPostGroup = (title: string): SummaryGroup => {
+   if (/pre-?screen|good fit|proof|income|payslip|document/i.test(title)) return 'screen';
+   if (/call|showed up|no-?show|booked|can borrow|approved|rejected/i.test(title)) return 'calls';
+   if (/alert|risk|linked|flag/i.test(title)) return 'alerts';
+   return 'other';
+};
+
 function TeamSummaries({ d }: { d: Dossier }) {
-   const items: Array<{ key: string; title: string; at: string | null; body: ReactNode }> = [];
+   const [picked, setPicked] = useState<SummaryGroup | null>(null);
+   const [openKey, setOpenKey] = useState<string | null>(null);
+   const items: Array<{ key: string; group: SummaryGroup; title: string; at: string | null; body: ReactNode }> = [];
    for (const p of d.prescreens) {
       items.push({
          key: `ps-${p.created_at}`,
+         group: 'ai',
          title: `🎥 Pre-screening · ${p.score ?? p.overall ?? '–'} pts${p.repay_chance != null ? ` · repay chance ${p.repay_chance}%` : ''}`,
          at: p.created_at,
          body: (
@@ -570,6 +647,7 @@ function TeamSummaries({ d }: { d: Dossier }) {
       if (!t.summary) continue;
       items.push({
          key: `ct-${t.call_started_at}`,
+         group: 'ai',
          title: `📞 Call summary${t.risk_level ? ` · ${t.risk_level} risk` : ''}`,
          at: t.call_started_at,
          body: (
@@ -595,6 +673,7 @@ function TeamSummaries({ d }: { d: Dossier }) {
          .trim();
       items.push({
          key: `tp-${p.first_at}-${p.title}`,
+         group: teamPostGroup(p.title),
          title: `💬 ${p.title}${p.times > 1 ? ` · ×${p.times}` : ''}`,
          at: p.last_at,
          body: (
@@ -612,6 +691,7 @@ function TeamSummaries({ d }: { d: Dossier }) {
    for (const a of d.risk_alerts) {
       items.push({
          key: `ra-${a.created_at}`,
+         group: 'alerts',
          title: `🚨 Risk alert · ${a.severity ?? ''} ${a.signal ?? ''}`,
          at: a.created_at,
          body: <p className="text-sm text-[#d9c9f5]">{a.message}</p>
@@ -621,6 +701,7 @@ function TeamSummaries({ d }: { d: Dossier }) {
       const detail = typeof d.linked_alert.detail === 'string' ? d.linked_alert.detail : JSON.stringify(d.linked_alert.detail, null, 1);
       items.push({
          key: 'linked',
+         group: 'alerts',
          title: `🔗 Linked accounts${d.linked_alert.auto_rejected_at ? ' · auto-rejected' : ''}${d.linked_alert.team_cleared_at ? ' · cleared by team' : ''}`,
          at: d.linked_alert.alerted_at,
          body: <pre className="whitespace-pre-wrap break-words text-xs text-[#d9c9f5]">{detail}</pre>
@@ -629,29 +710,66 @@ function TeamSummaries({ d }: { d: Dossier }) {
    for (const b of d.bot_answers) {
       items.push({
          key: `bot-${b.created_at}`,
+         group: 'ai',
          title: `🤖 Booking bot · ${b.fit_verdict ?? b.kind ?? ''}`,
          at: b.created_at,
          body: b.fit_reason ? <p className="text-sm text-[#d9c9f5]">{b.fit_reason}</p> : null
       });
    }
    items.sort((a, b) => (b.at ?? '').localeCompare(a.at ?? ''));
+   const tabs = SUMMARY_TABS.map((t) => ({ ...t, count: items.filter((it) => it.group === t.id).length })).filter((t) => t.count);
+   const tab = tabs.find((t) => t.id === picked) ?? tabs[0];
+   const shown = tab ? items.filter((it) => it.group === tab.id) : [];
+   // The newest entry of a tab starts open, so there is something to read without a tap.
+   // '' = the reader closed everything.
+   const open = openKey === '' ? null : openKey !== null && shown.some((it) => it.key === openKey) ? openKey : (shown[0]?.key ?? null);
    return (
       <Card title="📝 What the team was told">
-         <p className="mb-3 text-xs text-[#6f6385]">
-            Team Telegram posts about this person (saved from Nov 25, 2026; repeats counted once), plus AI reads, call summaries and alerts.
-         </p>
          {!items.length ? <Empty>No summaries yet.</Empty> : null}
-         <div className="space-y-3">
-            {items.map((it) => (
-               <div key={it.key} className="rounded-2xl border border-[#2a1453] bg-[#14062b] p-3">
-                  <div className="mb-1 flex items-center justify-between gap-2">
-                     <span className="text-sm font-black text-white">{it.title}</span>
-                     <span className="shrink-0 text-xs text-[#a89bb8]">{bkkDate(it.at)}</span>
-                  </div>
-                  {it.body}
+         {tab ? (
+            <>
+               <div className="flex flex-wrap gap-1.5" role="tablist">
+                  {tabs.map((t) => (
+                     <button
+                        key={t.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={t.id === tab.id}
+                        onClick={() => {
+                           setPicked(t.id);
+                           setOpenKey(null);
+                        }}
+                        className={`rounded-full px-3 py-1.5 text-sm font-black ${t.id === tab.id ? 'bg-[#8336f0] text-white' : 'border border-[#3d1f6e] text-[#c9bde0] hover:bg-[#2a1453]'}`}
+                     >
+                        {t.label} <span className="opacity-70">{t.count}</span>
+                     </button>
+                  ))}
                </div>
-            ))}
-         </div>
+               <p className="mb-3 mt-2 text-sm text-[#a89bb8]">{tab.about}</p>
+               <div className="space-y-2">
+                  {shown.map((it) => {
+                     const isOpen = it.key === open;
+                     return (
+                        <div key={it.key} className="rounded-2xl border border-[#2a1453] bg-[#14062b]">
+                           <button
+                              type="button"
+                              aria-expanded={isOpen}
+                              onClick={() => setOpenKey(isOpen ? '' : it.key)}
+                              className="flex w-full items-center justify-between gap-2 px-3 py-2.5 text-left"
+                           >
+                              <span className={`min-w-0 text-sm font-black text-white ${isOpen ? 'break-words' : 'truncate'}`}>{it.title}</span>
+                              <span className="shrink-0 text-xs text-[#a89bb8]">
+                                 {bkkDate(it.at)} {isOpen ? '▴' : '▾'}
+                              </span>
+                           </button>
+                           {isOpen && it.body ? <div className="border-t border-[#2a1453] px-3 py-2.5">{it.body}</div> : null}
+                        </div>
+                     );
+                  })}
+               </div>
+               <p className="mt-3 text-xs text-[#6f6385]">Team Telegram posts are saved from Nov 25, 2026; repeats are counted once.</p>
+            </>
+         ) : null}
       </Card>
    );
 }
@@ -906,6 +1024,7 @@ function DossierBody({ userId }: { userId: string }) {
    }, [load, userId]);
 
    const stats = useMemo(() => (d ? loanStats(d.loans) : null), [d]);
+   const face = useCallFaces([userId])[userId];
    const selfie = media?.flatMap((m) => m.photos).find((p) => p.label === 'Selfie' || p.label === 'Liveness')?.url ?? null;
 
    if (error) return <p className="rounded-2xl bg-red-950/40 p-4 font-bold text-red-200">{error}</p>;
@@ -915,7 +1034,14 @@ function DossierBody({ userId }: { userId: string }) {
    const u = d.user;
    return (
       <div className="space-y-5">
-         <Header d={d} selfie={selfie} />
+         <Header d={d} selfie={selfie} face={face} onChanged={() => void load()} />
+         {face && (face.avatar || face.clip || face.photos.length || face.proof?.length) ? (
+            <section className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5">
+               <h2 className="mb-3 text-sm font-black uppercase tracking-wide text-[#a89bb8]">Photos and proof they sent</h2>
+               <FaceStrip face={face} />
+            </section>
+         ) : null}
+         <CallBriefCard userId={userId} auto={false} />
          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
             <Kpi label="Credit limit" value={usd(u.cs)} note={d.loan_cap ? `cap ${usd(d.loan_cap.cap_usd)}` : undefined} />
             <Kpi label="Borrowed" value={usd(stats.borrowed)} note={`${stats.count} loans · biggest ${usd(stats.biggest)}`} />
