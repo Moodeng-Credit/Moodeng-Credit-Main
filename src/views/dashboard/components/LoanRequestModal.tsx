@@ -1591,6 +1591,8 @@ export default function LoanRequestModal({
    // missing Moodeng wallet locks the form, and the ID check never runs at the end of a request.
    const formLocked = !isPending && journey.onboarding && (!isIdLoan || journey.stage === 'wallet');
    const verifyAtSubmit = !isIdLoan && !isPending && !journey.onboarding && journey.stage === 'apply';
+   // Pre-KYC gate, call booked or done but no ✅ yet: say plainly they're not approved (not "finish setting up").
+   const awaitingApproval = formLocked && journey.stage === 'call_booked';
    const formRef = useRef<HTMLFormElement | null>(null);
    const reasonTextareaRef = useRef<HTMLTextAreaElement | null>(null);
    const dismissGestureRef = useRef<{ x: number; y: number; mode: DismissGestureMode } | null>(null);
@@ -3386,7 +3388,7 @@ export default function LoanRequestModal({
                                  <div className="flex flex-col gap-md-0">
                                     {formLocked && journey.step ? (
                                        <p className="text-md-b3 font-semibold uppercase tracking-wide text-[#92400e]">
-                                          {`Finish setting up · Step ${journey.step} of 3`}
+                                          {awaitingApproval ? 'Waiting for team approval' : `Finish setting up · Step ${journey.step} of 3`}
                                        </p>
                                     ) : null}
                                     <p className="text-md-b2 font-medium text-md-primary-2000">
@@ -3820,7 +3822,9 @@ export default function LoanRequestModal({
                                        ? verifyPendingNote
                                        : verifyAtSubmit
                                          ? "When you send this, you'll verify your ID (about 2 minutes). What you typed is kept."
-                                         : `Finish setting up first to send a request — you're on step ${journey.step} of 3.`}
+                                         : awaitingApproval
+                                           ? "You're not approved yet, so you can't send a request. The team approves you after your call."
+                                           : `Finish setting up first to send a request — you're on step ${journey.step} of 3.`}
                                  </span>
                               </div>
                               {verifyAtSubmit ? null : (
