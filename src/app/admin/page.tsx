@@ -560,9 +560,9 @@ function AdminPanel() {
       admin ? refresh(search) : undefined
    );
 
-   async function handleSearch(event: FormEvent<HTMLFormElement>) {
-      event.preventDefault();
-      await refresh(search, { showLoading: true });
+   async function clearLinkedSearch() {
+      setSearch('');
+      await refresh('', { showLoading: true });
    }
 
    async function handleWatchlistUser(user: AdminDirectoryUser, severity: 'watchlist' | 'ban_review') {
@@ -822,14 +822,16 @@ function AdminPanel() {
                   ) : null}
                </div>
 
-               <form onSubmit={handleSearch} className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-4">
+               <div className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-4">
                   <div className="flex flex-wrap items-center gap-2">
-                     <input
-                        value={search}
-                        onChange={(event) => setSearch(event.target.value)}
-                        placeholder="Search users, wallets, emails"
-                        className="h-12 min-w-0 flex-1 basis-64 rounded-2xl border border-[#3d1f6e] bg-[#241044] px-4 text-lg text-white placeholder:text-[#a89bb8]"
-                     />
+                     {search ? (
+                        <span className="mr-auto text-sm font-bold text-[#c9bde0]">
+                           Matching “{search}” ·{' '}
+                           <button type="button" onClick={() => void clearLinkedSearch()} className="font-black text-[#8336f0] underline">
+                              Show everyone
+                           </button>
+                        </span>
+                     ) : null}
                      {(['all', 'borrower', 'lender', 'unset'] as const).map((role) => (
                         <button
                            key={role}
@@ -902,7 +904,7 @@ function AdminPanel() {
                         </button>
                      ) : null}
                   </div>
-               </form>
+               </div>
 
                <div>
                   <button
