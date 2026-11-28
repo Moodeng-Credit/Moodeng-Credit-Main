@@ -140,6 +140,8 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
    const [loading, setLoading] = useState(true);
    const [error, setError] = useState<string | null>(null);
    const [onlySignedUp, setOnlySignedUp] = useState(false);
+   // To check = nobody pressed ✅ / ❌ yet (team or AI auto ✅). Decided cards stay in the list, faded.
+   const [onlyToCheck, setOnlyToCheck] = useState(false);
    const [clips, setClips] = useState<Record<string, string>>({});
    const [busy, setBusy] = useState<string | null>(null);
    // ?screen=<id> (the Telegram / Discord card's link): that one first.
@@ -210,8 +212,12 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
    );
 
    const focused = rows.find((r) => r.id === focusId);
-   const shown = [...(focused ? [focused] : []), ...rows.filter((r) => r !== focused && (!onlySignedUp || r.user_id))];
+   const shown = [
+      ...(focused ? [focused] : []),
+      ...rows.filter((r) => r !== focused && (!onlySignedUp || r.user_id) && (!onlyToCheck || !r.team_decision))
+   ];
    const signedUp = rows.filter((r) => r.user_id).length;
+   const toCheck = rows.filter((r) => !r.team_decision && (!onlySignedUp || r.user_id)).length;
 
    return (
       <section className="space-y-4">
@@ -223,7 +229,7 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                   <h2 className="break-words text-2xl font-black sm:text-3xl">
                      Pre-screening{' '}
                      <span className="text-base font-bold text-[#a89bb8]">
-                        ({rows.length} done · {signedUp} signed up)
+                        ({rows.length} done · {signedUp} signed up · {toCheck} to check)
                      </span>
                   </h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
@@ -231,7 +237,14 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                      watch the video, so open the clips yourself. Optional: nothing blocks or passes anyone on this score.
                   </p>
                </div>
-               <div className="flex gap-2">
+               <div className="flex flex-wrap gap-2">
+                  <button
+                     className={onlyToCheck ? 'rounded-full bg-amber-500 px-4 py-1.5 text-sm font-black text-[#1a0f2e]' : pill}
+                     onClick={() => setOnlyToCheck((v) => !v)}
+                     type="button"
+                  >
+                     {onlyToCheck ? 'Show checked too' : `To check (${toCheck})`}
+                  </button>
                   <button className={pill} onClick={() => setOnlySignedUp((v) => !v)} type="button">
                      {onlySignedUp ? 'Show everyone' : 'Only signed up'}
                   </button>
@@ -243,7 +256,9 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
          )}
          {error ? <p className="text-sm font-bold text-red-300">{error}</p> : null}
          {!shown.length && !loading ? (
-            <p className="text-base font-bold text-[#6f6385]">{userId ? 'No pre-screening linked to this account.' : 'Nobody yet.'}</p>
+            <p className="text-base font-bold text-[#6f6385]">
+               {userId ? 'No pre-screening linked to this account.' : onlyToCheck ? 'Nobody left to check. 🎉' : 'Nobody yet.'}
+            </p>
          ) : null}
 
          <ul className="space-y-3">
@@ -251,11 +266,21 @@ export default function PreScreeningSection({ userId }: { userId?: string } = {}
                const verdict = row.verdict ? VERDICT[row.verdict] : null;
                return (
                   <li
-                     className={`rounded-2xl border-2 p-4 ${row.id === focusId ? 'border-[#7661f9] bg-[#1d1233]' : 'border-[#2b1d45] bg-[#150c26]'}`}
+                     className={`rounded-2xl border-2 p-4 transition-opacity ${row.id === focusId ? 'border-[#7661f9] bg-[#1d1233]' : 'border-[#2b1d45] bg-[#150c26]'} ${row.team_decision && row.id !== focusId && !userId ? 'opacity-50 hover:opacity-100' : ''}`}
                      key={row.id}
                   >
                      <div className="flex flex-wrap items-center gap-2">
                         <span className="text-lg font-black">{row.name}</span>
+                        {row.team_decision ? (
+                           <span
+                              className={`rounded-full px-3 py-0.5 text-sm font-black ${row.team_decision === 'good' ? 'bg-emerald-900/60 text-emerald-200' : 'bg-red-900/60 text-red-200'}`}
+                           >
+                              {row.team_decision === 'good' ? '✅ Checked' : '❌ Checked'}
+                              {row.team_decided_by ? ` · ${row.team_decided_by}` : ''}
+                           </span>
+                        ) : (
+                           <span className="rounded-full bg-amber-500 px-3 py-0.5 text-sm font-black text-[#1a0f2e]">👀 To check</span>
+                        )}
                         {verdict ? (
                            <span className={`rounded-full px-3 py-0.5 text-sm font-black ${verdict.className}`}>
                               {verdict.label} · {row.score}/100
