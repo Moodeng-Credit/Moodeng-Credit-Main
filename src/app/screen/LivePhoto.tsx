@@ -241,7 +241,7 @@ export default function LivePhoto({
       if (shot?.url.startsWith('blob:')) URL.revokeObjectURL(shot.url);
       setShot(null);
       setTip(null);
-      if (Date.now() >= deadline) return setState('expired');
+      if (!selfie && Date.now() >= deadline) return setState('expired');
       void openCamera();
    };
 

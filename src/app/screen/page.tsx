@@ -1802,7 +1802,14 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            onTypeInstead={(text) => {
                               trackPrescreenStep('typed_instead', { q: question.id });
                               if (preview) return nextAfter(uploaded);
-                              const answer = { ...blank(question.id), text: text.slice(0, MAX_TEXT) };
+                              // Typed again after Back: the selfie they already took (or skipped) stays, so it is asked once.
+                              const before = question.id === 'intro' ? uploaded.find((a) => a.q === question.id) : undefined;
+                              const answer: UploadedAnswer = {
+                                 ...blank(question.id),
+                                 text: text.slice(0, MAX_TEXT),
+                                 ...(before?.photo ? { photo: before.photo, source: before.source, taken_at: before.taken_at } : {}),
+                                 ...(before?.skip ? { skip: true, skip_reason: before.skip_reason } : {})
+                              };
                               // Typed intro = no face yet: stay here for one selfie (acceptSelfie goes on).
                               if (introSelfieDue(question, answer)) {
                                  setError(null);
