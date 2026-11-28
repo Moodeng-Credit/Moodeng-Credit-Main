@@ -1716,8 +1716,8 @@
     }
   })();
 </script>
-<link rel="stylesheet" href="/landing/uses-section.css?v=20261128-1" />
-<noscript><style>.uses-card { opacity: 1; transform: none; }</style></noscript>
+<link rel="stylesheet" href="/landing/uses-section.css?v=20261128-3" />
+<noscript><style>.uses-card, .uses-bit { opacity: 1; transform: none; }</style></noscript>
 <link rel="stylesheet" href="/landing/mobile-professional.css?v=20260718-pin-gap-2" />
 <style>
   /* Phones: yellow CTAs so "Get your first loan" stands out (George, 2026-10-18). This page is
@@ -1993,50 +1993,53 @@
   <!-- ===================== BELOW-HERO: card-led moment ===================== -->
   <!-- What people use it for (2026-11-28). Shares come from 85 funded loans, Sept to Nov 2026, grouped
        by the reason each borrower wrote (bills and rent 42%, small business stock 16%, food / fare /
-       daily needs 14%, medicine 8%). Update the shares by hand. Photos are generated illustrations with
+       daily needs 14%). No health or medicine examples: Moodeng covers an income gap. Update the shares by hand. Photos are generated illustrations with
        no faces; they are not borrowers. Layout and motion follow MAKE by KBank. -->
   <section class="uses" id="what-for" aria-labelledby="uses-title">
     <div class="uses-inner">
       <div class="uses-copy">
         <p class="uses-eyebrow">What people use it for</p>
-        <h2 id="uses-title">A small loan for the gap before payday.</h2>
-        <p class="uses-lead">Most of our borrowers have a job. Their salary came late, and a bill did not wait.</p>
-        <div class="uses-lists">
-          <div>
-            <h3>It is for you if</h3>
-            <ul>
-              <li>You have a job or steady income</li>
-              <li>Your salary or a client’s payment is late</li>
-              <li>You can pay back in 30 days</li>
-            </ul>
-          </div>
-          <div>
-            <h3>What you get</h3>
-            <ul>
-              <li>$15 first. Then $25, then $35 when you pay on time</li>
-              <li>$0 fees from Moodeng</li>
-              <li>We never touch your phone contacts</li>
-            </ul>
-          </div>
+        <h2 id="uses-title">For the gap before payday.</h2>
+        <p class="uses-lead">You have a job. Your salary is late. A bill is not.</p>
+      </div>
+      <div class="uses-stage">
+        <figure class="uses-phone">
+          <img src="/landing/assets/app/real-loan-terms.png" alt="The Moodeng loan form: borrow 15, you pay back 16.50, with the due date" width="780" height="1458" loading="lazy" />
+        </figure>
+        <div class="uses-cards">
+          <figure class="uses-card">
+            <div class="uses-photo"><img src="/landing/assets/life/use-bills.jpg" alt="Illustration: hands holding an electricity bill and a water bill" width="900" height="672" loading="lazy" /><span class="uses-share">4 in 10 loans</span></div>
+            <figcaption class="uses-body"><b>Electric, water and rent</b><span>Most borrow $15</span></figcaption>
+          </figure>
+          <figure class="uses-card">
+            <div class="uses-photo"><img src="/landing/assets/life/use-stock.jpg" alt="Illustration: hands restocking the shelves of a sari-sari store" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 6 loans</span></div>
+            <figcaption class="uses-body"><b>Stock for a small business</b><span>Most borrow $15</span></figcaption>
+          </figure>
+          <figure class="uses-card">
+            <div class="uses-photo"><img src="/landing/assets/life/use-food.jpg" alt="Illustration: a hand holding jeepney fare, with rice and vegetables from the market" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 7 loans</span></div>
+            <figcaption class="uses-body"><b>Food and fare until payday</b><span>Most borrow $15 to $20</span></figcaption>
+          </figure>
+          <!-- No health examples (George, 2026-11-28): Moodeng is for an income gap, not a medical lender.
+               16 of the 85 loans say the salary or a client's payment was late. -->
+          <figure class="uses-card uses-card-gap">
+            <figcaption class="uses-body"><span class="uses-share">1 in 5 say this</span><b>“My salary came late.”</b><span>You are paid. It just has not arrived yet.</span></figcaption>
+          </figure>
         </div>
       </div>
-      <div class="uses-cards">
-        <figure class="uses-card">
-          <div class="uses-photo"><img src="/landing/assets/life/use-bills.jpg" alt="Illustration: hands holding an electricity bill and a water bill" width="900" height="672" loading="lazy" /><span class="uses-share">4 in 10 loans</span></div>
-          <figcaption class="uses-body"><b>Electric, water and rent</b><span>Most borrow $15</span></figcaption>
-        </figure>
-        <figure class="uses-card">
-          <div class="uses-photo"><img src="/landing/assets/life/use-stock.jpg" alt="Illustration: hands restocking the shelves of a sari-sari store" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 6 loans</span></div>
-          <figcaption class="uses-body"><b>Stock for a small business</b><span>Most borrow $15</span></figcaption>
-        </figure>
-        <figure class="uses-card">
-          <div class="uses-photo"><img src="/landing/assets/life/use-food.jpg" alt="Illustration: a hand holding jeepney fare, with rice and vegetables from the market" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 7 loans</span></div>
-          <figcaption class="uses-body"><b>Food and fare until payday</b><span>Most borrow $15 to $20</span></figcaption>
-        </figure>
-        <figure class="uses-card">
-          <div class="uses-photo"><img src="/landing/assets/life/use-medicine.jpg" alt="Illustration: a pharmacy bag and medicine on a table" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 12 loans</span></div>
-          <figcaption class="uses-body"><b>Medicine and check-ups</b><span>Most borrow $15</span></figcaption>
-        </figure>
+    </div>
+    <!-- The rest of the message in short lines that appear one at a time on scroll (MAKE by KBank). -->
+    <div class="uses-bits">
+      <div class="uses-bitgroup">
+        <p class="uses-bit uses-bit-label">It is for you if</p>
+        <p class="uses-bit uses-bit-line">You have a job</p>
+        <p class="uses-bit uses-bit-line">Your pay is late</p>
+        <p class="uses-bit uses-bit-line">You can repay in 30 days</p>
+      </div>
+      <div class="uses-bitgroup">
+        <p class="uses-bit uses-bit-label">What you get</p>
+        <p class="uses-bit uses-bit-line">$15 now, $25 next, then $35</p>
+        <p class="uses-bit uses-bit-line">$0 fees from us</p>
+        <p class="uses-bit uses-bit-line">Your contacts stay yours</p>
       </div>
     </div>
     <p class="uses-note">From 85 funded loans, September to November 2026. Photos are illustrations.</p>
@@ -2076,7 +2079,7 @@
                 <div class="phone">
                   <div class="phone-head"><span class="back">‹</span> Your loan</div>
                   <div class="inner">
-                    <div class="reason"><span class="emoji">🏥</span>Medicine · can’t wait for payday</div>
+                    <div class="reason"><span class="emoji">💡</span>Electric bill · salary is late</div>
                     <div class="statement">Real people can fund you <span class="amt-pill">$15</span></div>
                     <div class="terms-row">
                       <div class="chip">
@@ -2108,7 +2111,7 @@
           <div class="phone">
             <div class="phone-head"><span class="back">‹</span> Your request</div>
             <div class="inner">
-              <div class="reason"><span class="emoji">🏥</span>Medicine · can’t wait for payday</div>
+              <div class="reason"><span class="emoji">💡</span>Electric bill · salary is late</div>
               <div class="statement">3 people said <span style="color:var(--purple)">yes.</span></div>
               <div class="avatars">
                 <span class="av a1">P</span><span class="av a2">M</span><span class="av a3">J</span>
@@ -3198,7 +3201,7 @@
 </script>
 <script src="/landing/first-touch.js?v=20261018-1" defer></script>
 <script src="/landing/start-links.js?v=20261128-1" defer></script>
-<script src="/landing/uses-section.js?v=20261128-1" defer></script>
+<script src="/landing/uses-section.js?v=20261128-2" defer></script>
 <script src="/landing/video-lightbox.js?v=20261128-1" defer></script>
 <script src="/landing/continue-banner.js?v=20261030-2" defer></script>
 <script src="/landing/open-in-browser.js?v=20261018-7" defer></script>
