@@ -116,9 +116,9 @@ export function getJourney(
          return onboardingStage(
             'call_booked',
             3,
-            'See call details',
-            'See you on the call',
-            "Right after your 15-min call, you can apply for your loan.",
+            'See your status',
+            'Not approved yet',
+            'The team approves you after your 15-min call. Then you can apply. We’ll message you on Messenger.',
             'connect'
          );
       }
