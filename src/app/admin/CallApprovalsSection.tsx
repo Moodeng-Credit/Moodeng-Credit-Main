@@ -179,7 +179,6 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
    // Indonesia-track people in this list (🇮🇩 + how to reach them), read from users.market.
    const [indo, setIndo] = useState<Map<string, AdminIndoProfile>>(() => new Map());
    // Search by name / username across every group.
-   const [query, setQuery] = useState('');
    // Upcoming (needs a decision + booked calls, soonest first) or Completed (newest first).
    const [tab, setTab] = useState<CallsTab>('upcoming');
    const [newestFirst, setNewestFirst] = useState(true);
@@ -266,11 +265,7 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
    const activeHost = variant === 'full' && hosts.includes(hostFilter) ? hostFilter : '';
    const hostRows = useMemo(() => (activeHost ? (rows ?? []).filter((r) => !r.host || r.host === activeHost) : (rows ?? [])), [rows, activeHost]);
 
-   const groups = useMemo(() => {
-      const q = query.trim().toLowerCase();
-      const list = q ? hostRows.filter((r) => `${r.name} ${r.username ?? ''} ${r.facebookName ?? ''}`.toLowerCase().includes(q)) : hostRows;
-      return groupCallApprovals(list, now);
-   }, [hostRows, now, query]);
+   const groups = useMemo(() => groupCallApprovals(hostRows, now), [hostRows, now]);
 
    const line = useMemo(() => buildCallLine(groups, now), [groups, now]);
    // Faces for everyone still ahead or waiting (not the 30 days of finished calls). Full screen only.
@@ -848,13 +843,6 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
                         ))}
                      </div>
                   ) : null}
-                  <input
-                     type="search"
-                     value={query}
-                     onChange={(e) => setQuery(e.target.value)}
-                     placeholder="Search a name"
-                     className={`${hosts.length > 1 ? '' : 'ml-auto '}w-full max-w-[14rem] rounded-full border border-[color:var(--ct-line2,#3d1f6e)] bg-[var(--ct-card,#1c0a3a)] px-4 py-1.5 text-sm text-[color:var(--ct-ink,#fff)] placeholder:text-[color:var(--ct-dim,#a89bb8)]`}
-                  />
                </div>
                {rows && tab === 'upcoming' ? (
                   <>
@@ -862,7 +850,7 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
                      {line.upNext ? renderHero(line.upNext, 'next') : null}
                      {noCalls && !line.waiting.length ? (
                         <p className="rounded-2xl border border-[color:var(--ct-line,#2a1453)] bg-[var(--ct-card,#1c0a3a)] p-5 text-base text-[color:var(--ct-dim,#a89bb8)]">
-                           {query ? 'No match.' : 'No calls booked in the next 2 weeks. 🎉'}
+                           No calls booked in the next 2 weeks. 🎉
                         </p>
                      ) : null}
                      {line.waiting.length ? (
@@ -896,7 +884,7 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
                      {completedShown.length ? (
                         <ul className="space-y-2">{completedShown.map((r) => renderRow(r, 'line'))}</ul>
                      ) : (
-                        <p className="text-base text-[color:var(--ct-dim,#a89bb8)]">{query ? 'No match.' : 'None in the last 30 days.'}</p>
+                        <p className="text-base text-[color:var(--ct-dim,#a89bb8)]">None in the last 30 days.</p>
                      )}
                   </div>
                ) : null}
