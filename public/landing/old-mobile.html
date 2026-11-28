@@ -1716,8 +1716,9 @@
     }
   })();
 </script>
-<link rel="stylesheet" href="/landing/uses-section.css?v=20261128-3" />
-<noscript><style>.uses-card, .uses-bit { opacity: 1; transform: none; }</style></noscript>
+<link rel="stylesheet" href="/landing/uses-section.css?v=20261128-4" />
+<link rel="stylesheet" href="/landing/safe-section.css?v=20261128-1" />
+<noscript><style>.uses-card, .uses-bit, .safe-circle, .safe-bit { opacity: 1; transform: none; } .safe-logo { transform: translate(-50%, -50%) scale(1); }</style></noscript>
 <link rel="stylesheet" href="/landing/mobile-professional.css?v=20260718-pin-gap-2" />
 <style>
   /* Phones: yellow CTAs so "Get your first loan" stands out (George, 2026-10-18). This page is
@@ -1763,6 +1764,15 @@
   html.mobile-professional .stage-panel,
   html.mobile-professional .stage-panel.dark { background: var(--panel); box-shadow: none; }
   html.mobile-professional .vid { box-shadow: none; border-radius: 0; border: 1.5px solid var(--heading); }
+  /* Heavy display font for titles only, like Tilt (George, 2026-11-28): the page title, section
+     titles and the footer wordmark keep it; everything else is the normal text font. */
+  html.mobile-professional .amt-pill, html.mobile-professional .hero-deal b, html.mobile-professional .honesty-row .h-q,
+  html.mobile-professional .ladder-amt, html.mobile-professional .mini .big, html.mobile-professional .mini .row .amt,
+  html.mobile-professional .proof-nums b, html.mobile-professional .proof-stats .stat b, html.mobile-professional .rating-line,
+  html.mobile-professional .statement, html.mobile-professional .step-n, html.mobile-professional .story-t,
+  html.mobile-professional .tile-h, html.mobile-professional .site-footer .f-brand b {
+    font-family: var(--sans); font-weight: 700; letter-spacing: -0.01em;
+  }
   html.mobile-professional .hero-top { background: #141216; }
   html.mobile-professional .hero-copy { padding-top: 30px; text-align: center; }
   .hero-eyebrow, html.mobile-professional .hero-eyebrow {
@@ -2377,107 +2387,43 @@
 
 
   <!-- ============= TRUST Q3: HOW WE TREAT YOU (DARK) ============= -->
-  <section class="sec-dark">
-    <img class="dcloud" src="/landing/assets/clouds/cloud-2.svg" style="width:130px; top:30px; right:-30px" alt="" />
-    <img class="dcloud" src="/landing/assets/clouds/cloud-1.svg" style="width:100px; bottom:40px; left:-30px" alt="" />
-    <div class="wrap reveal">
-      <p class="label">If things go wrong</p>
-      <h2 class="sec-h">We treat you like a <span class="accent">person.</span></h2>
-      <!-- Lead = the strongest line on the page (was card 1's caption, promoted
-           2026-07-13); card 1 got a new caption so the line isn't said twice -->
-      <p class="sec-lead">We couldn’t call your family if we wanted to — we never ask for your contacts. Here’s what else we will never do.</p>
-
-      <!-- Side carousel (George 07-12): swipe through the four never-promises.
-           Keyboard/trackpad users get native horizontal scroll; dots are
-           position feedback only (not buttons).
-           Cleanup pass (George, same day: "text heavy, no icons, spacing odd"):
-           every card gets a 3D object (Tilt rule — no naked text tiles), the
-           duplicate text layer per card was cut (mini tiny-line vs caption said
-           the same thing), and all four panels share one fixed height so the
-           headlines start on the same line (same constant-frame move as the
-           promise pin). Objects anchor to .tile-inner, not the panel, so the
-           icon-dips-onto-the-mini invariant survives vertical centering. -->
-      <div class="dark-carousel" id="darkCarousel">
-
-        <div class="tile">
-          <div class="tile-panel night">
-            <!-- claim verified against /privacy-policy 2026-07-06: no contacts/photos/messages
-                 collected anywhere in the policy; web app has no phone-storage access -->
-            <div class="tile-inner">
-              <img class="tile-obj" src="/landing/assets/about/harassment-phone.png" alt="" style="height:60px; top:-38px" loading="lazy" />
-              <div class="mini" style="padding-top:34px">
-                <div class="k">Contacts · Photos · Messages</div>
-                <div class="big">Never asked</div>
-              </div>
-            </div>
-          </div>
-          <h3 class="tile-h">We <span class="accent">never</span> dig through your phone.</h3>
-          <p class="tile-cap">Your contacts, photos, and messages stay yours — so they can never be used against you.</p>
-        </div>
-
-        <div class="tile">
-          <div class="tile-panel night">
-            <!-- lock = stand-in until George's custom "not for sale" asset
-                 (price tag with a slash / locked folder) — swap in place -->
-            <div class="tile-inner">
-              <img class="tile-obj" src="/landing/assets/icons/lock-closed.png" alt="" style="height:46px; top:-28px" loading="lazy" />
-              <div class="mini" style="padding-top:30px">
-                <div class="k">Your information</div>
-                <div class="big">Not for sale</div>
-                <div class="tiny">not to anyone, not ever</div>
-              </div>
-            </div>
-          </div>
-          <h3 class="tile-h">We <span class="accent">never</span> sell your information.</h3>
-          <p class="tile-cap">What you share stays between you and Moodeng.</p>
-        </div>
-
-        <div class="tile">
-          <div class="tile-panel night">
-            <!-- hippo OFF for now (George 2026-07-05: top 3/4 hippo-free)
-            <img class="sec-hippo" src="/landing/assets/hippos/hippo-friendly-lock.png" alt="" style="width:76px; bottom:2px; right:6px" /> -->
-            <div class="tile-inner">
-              <div class="bubble">
-                <span class="from">Moodeng</span>
-                Hi! Your $16.50 is due in 3 days. If it’s a hard week, message us — we’ll figure it out together.
-              </div>
-            </div>
-          </div>
-          <h3 class="tile-h">We <span class="accent">never</span> shame you.</h3>
-          <!-- "No calls to your family" moved off this card — card 1's caption
-               owns the family line now (it was said twice) -->
-          <p class="tile-cap">This is the only kind of reminder we send. No public posts.</p>
-        </div>
-
-        <!-- 4th card = the old verify-note text box, promoted to full tile
-             anatomy (George 07-12: "should look like the above three ones").
-             Copy keeps the UX-critique claims: the check is NAMED (one quick
-             ID check) and what funders actually see (the ✓, never documents).
-             Icon = the app's existing /icons/check-3d.png — swap for a custom
-             matching 3D asset if George generates one. -->
-        <div class="tile">
-          <div class="tile-panel night">
-            <div class="tile-inner">
-              <img class="tile-obj" src="/icons/check-3d.png" alt="" style="height:54px; top:-32px" loading="lazy" />
-              <div class="mini" style="padding-top:32px">
-                <div class="k">One ID check</div>
-                <div class="big">One real person</div>
-                <div class="tiny">funders see the ✓, never your documents</div>
-              </div>
-            </div>
-          </div>
-          <!-- reframed as a promise (UX pass 07-13) so all 4 cards share the
-               "We never…" rhythm — was "You prove you're real once." -->
-          <h3 class="tile-h">We <span class="accent">never</span> make you prove yourself twice.</h3>
-          <p class="tile-cap">Your ID, a few questions and a short call — the first time. Funders never see your documents.</p>
-        </div>
-
+  <!-- Is it safe? (2026-11-28) Replaces the four "We never…" icon tiles. Shows the proof instead of
+       describing it: what we ask for next to what we never touch, then one real reminder.
+       Motion follows MAKE by KBank's two circles that slide in and meet at the app icon. -->
+  <section class="safe" id="why-moodeng" aria-labelledby="safe-title">
+    <div class="safe-head">
+      <p class="safe-eyebrow">Not a loan shark. Not an OLA.</p>
+      <h2 id="safe-title">We ask for less. That is the point.</h2>
+    </div>
+    <div class="safe-circles">
+      <div class="safe-circle safe-circle-ask">
+        <h3>We ask for</h3>
+        <p>Your ID</p>
+        <p>A short video call</p>
+        <p>Proof of income</p>
       </div>
-      <div class="dark-dots" id="darkDots">
-        <button type="button" class="on" aria-label="Card 1 of 4"></button>
-        <button type="button" aria-label="Card 2 of 4"></button>
-        <button type="button" aria-label="Card 3 of 4"></button>
-        <button type="button" aria-label="Card 4 of 4"></button>
+      <div class="safe-circle safe-circle-never">
+        <h3>We never touch</h3>
+        <p>Your contacts</p>
+        <p>Your photos</p>
+        <p>Your messages</p>
+      </div>
+      <span class="safe-logo" aria-hidden="true"><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" /></span>
+    </div>
+    <div class="safe-bits">
+      <div class="safe-lines">
+        <p class="safe-bit safe-line">No messages to your family</p>
+        <p class="safe-bit safe-line">No public posts. No shaming.</p>
+        <p class="safe-bit safe-line">No selling your information</p>
+        <p class="safe-bit safe-line safe-yes">Late? A real person talks to you</p>
+      </div>
+      <div class="safe-bit safe-chat">
+        <p class="safe-chat-label">The only kind of reminder we send</p>
+        <div class="safe-chat-row">
+          <img src="/landing/assets/brand/moodeng-logo-small.png" alt="" />
+          <p class="safe-bubble">Hi! Your $16.50 is due in 3 days. If it is a hard week, message us and we will figure it out together.</p>
+        </div>
+        <p class="safe-chat-note">Sent to you, on Messenger. Nobody else sees it.</p>
       </div>
     </div>
   </section>
@@ -3202,6 +3148,7 @@
 <script src="/landing/first-touch.js?v=20261018-1" defer></script>
 <script src="/landing/start-links.js?v=20261128-1" defer></script>
 <script src="/landing/uses-section.js?v=20261128-2" defer></script>
+<script src="/landing/safe-section.js?v=20261128-1" defer></script>
 <script src="/landing/video-lightbox.js?v=20261128-1" defer></script>
 <script src="/landing/continue-banner.js?v=20261030-2" defer></script>
 <script src="/landing/open-in-browser.js?v=20261018-7" defer></script>

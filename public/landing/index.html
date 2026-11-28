@@ -90,8 +90,9 @@
       </script>
       <link rel="icon" type="image/png" href="/landing/assets/brand/moodeng-logo-small.png" />
       <link rel="stylesheet" href="/landing/site.css?v=20260717-hero-note-1" />
-      <link rel="stylesheet" href="/landing/uses-section.css?v=20261128-3" />
-<noscript><style>.uses-card, .uses-bit { opacity: 1; transform: none; }</style></noscript>
+      <link rel="stylesheet" href="/landing/uses-section.css?v=20261128-4" />
+<link rel="stylesheet" href="/landing/safe-section.css?v=20261128-1" />
+<noscript><style>.uses-card, .uses-bit, .safe-circle, .safe-bit { opacity: 1; transform: none; } .safe-logo { transform: translate(-50%, -50%) scale(1); }</style></noscript>
       <style>
          /* First screen (2026-11-28) in the look George asked for (Tilt's home page + the Figma
             reference board): near-black, big cream headline, yellow button, a row of three
@@ -128,6 +129,13 @@
          .app-phone-b img { object-fit: contain; object-position: top; }
          /* Less black after the first screen (George, 2026-11-28): these two sections are light now. */
          .deal-section, .final-cta { --night-text: var(--ink-soft); background: var(--canvas); color: var(--ink); }
+         /* Heavy display font for titles only, like Tilt (George, 2026-11-28): .display, .section-title
+            and .page-title keep it; everything else is the normal text font. */
+         .ask-preview-title, .deal-money-route strong, .deal-number strong, .deal-panel h3, .deal-section .term-list b,
+         .deal-section.is-mobile-animated .deal-panel h3, .deal-ticket .amount, .fact dd, .stat strong, .team-member h3,
+         .hero-facts b {
+            font-family: var(--font); font-weight: 700; letter-spacing: -0.015em;
+         }
          .display em, .section-title em, .page-title em { color: inherit; font-family: inherit; font-style: normal; font-weight: inherit; letter-spacing: inherit; }
          .eyebrow { color: var(--muted); font-size: 1rem; font-weight: 700; letter-spacing: 0; text-transform: none; }
          html[data-landing-version='2'] #main-content > .hero-home { background: #141216; color: #fff9ec; }
@@ -685,90 +693,46 @@
             </div>
          </section>
 
-         <section class="section dignity-section" aria-labelledby="phone-heading">
-            <div class="container">
-               <div class="dignity-heading reveal">
-                  <p class="eyebrow">Your dignity is not collateral</p>
-                  <h2 class="section-title" id="phone-heading">The Moodeng <em>promise.</em></h2>
-                  <p class="lead">We treat you like a person. These are four lines we do not cross.</p>
-               </div>
-
-               <div class="dignity-grid reveal">
-                  <article class="dignity-promise">
-                     <div class="dignity-graphic" aria-hidden="true">
-                        <svg viewBox="0 0 240 190" focusable="false">
-                           <rect x="84" y="35" width="72" height="120" rx="18" />
-                           <path d="M104 53h32M111 138h18" />
-                           <path d="M45 82c20-42 62-65 107-52 24 7 43 23 54 44" />
-                           <path d="M195 106c-20 42-62 65-107 52-24-7-43-23-54-44" />
-                           <circle cx="46" cy="81" r="8" />
-                           <circle cx="194" cy="107" r="8" />
-                           <path d="m40 81 4 4 8-10M188 107l4 4 8-10" />
-                           <circle class="dignity-graphic-accent" cx="120" cy="95" r="5" />
-                        </svg>
-                     </div>
-                     <h3>We never dig through your phone.</h3>
-                     <p>Your contacts, photos, and messages stay yours. We never ask for access.</p>
-                  </article>
-
-                  <article class="dignity-promise">
-                     <div class="dignity-graphic" aria-hidden="true">
-                        <svg viewBox="0 0 240 190" focusable="false">
-                           <path d="m120 20 78 45v60l-78 45-78-45V65l78-45Z" />
-                           <path d="m42 65 78 45 78-45M120 110v60" />
-                           <path d="m120 43 46 26v52l-46 26-46-26V69l46-26Z" />
-                           <path d="m74 69 46 27 46-27M120 96v51" />
-                           <path d="m120 67 25 14v28l-25 14-25-14V81l25-14Z" />
-                           <circle class="dignity-graphic-accent" cx="120" cy="95" r="5" />
-                        </svg>
-                     </div>
-                     <h3>We never sell your information.</h3>
-                     <p>What you share stays between you and Moodeng.</p>
-                  </article>
-
-                  <article class="dignity-promise">
-                     <div class="dignity-graphic" aria-hidden="true">
-                        <svg viewBox="0 0 240 190" focusable="false">
-                           <path d="M38 45h116a20 20 0 0 1 20 20v42a20 20 0 0 1-20 20H91l-31 24v-24H38a20 20 0 0 1-20-20V65a20 20 0 0 1 20-20Z" />
-                           <path d="M86 72h111a20 20 0 0 1 20 20v37a20 20 0 0 1-20 20h-48l-29 21v-21H86a20 20 0 0 1-20-20v-2" />
-                           <path d="M49 77h76M49 96h51M100 104h76M100 123h65" />
-                           <circle class="dignity-graphic-accent" cx="191" cy="102" r="5" />
-                        </svg>
-                     </div>
-                     <h3>We never shame you.</h3>
-                     <p>Payment reminders stay private, respectful, and human. No public posts.</p>
-                  </article>
-
-                  <article class="dignity-promise">
-                     <div class="dignity-graphic" aria-hidden="true">
-                        <svg viewBox="0 0 240 190" focusable="false">
-                           <circle cx="104" cy="94" r="68" />
-                           <circle cx="104" cy="94" r="48" />
-                           <circle cx="104" cy="94" r="28" />
-                           <path d="M104 26v21M104 141v21M36 94h21M151 94h21" />
-                           <path d="M70 94c0-19 15-34 34-34s34 15 34 34c0 27-12 47-34 60" />
-                           <path d="M86 94c0-10 8-18 18-18s18 8 18 18c0 17-7 29-18 38" />
-                           <circle cx="181" cy="119" r="34" />
-                           <path d="m164 119 11 11 23-26" />
-                           <circle class="dignity-graphic-accent" cx="104" cy="94" r="5" />
-                        </svg>
-                     </div>
-                     <h3>We never make you prove yourself twice.</h3>
-                     <p>Your ID, a few questions and a short call, the first time. Funders see the check, never your documents.</p>
-                  </article>
-               </div>
-
-               <div class="dignity-carousel-controls" aria-label="Moodeng promises carousel controls">
-                  <p class="dignity-carousel-status" aria-live="polite" aria-atomic="true">
-                     <span data-dignity-current>1</span><span aria-hidden="true"> / </span><span>4</span>
-                  </p>
-                  <div class="dignity-carousel-buttons">
-                     <button type="button" data-dignity-previous aria-label="Show previous promise">&#8592;</button>
-                     <button type="button" data-dignity-next aria-label="Show next promise">&#8594;</button>
-                  </div>
-               </div>
-            </div>
-         </section>
+  <!-- Is it safe? (2026-11-28) Replaces the four "We never…" icon tiles. Shows the proof instead of
+       describing it: what we ask for next to what we never touch, then one real reminder.
+       Motion follows MAKE by KBank's two circles that slide in and meet at the app icon. -->
+  <section class="safe" aria-labelledby="safe-title">
+    <div class="safe-head">
+      <p class="safe-eyebrow">Not a loan shark. Not an OLA.</p>
+      <h2 id="safe-title">We ask for less. That is the point.</h2>
+    </div>
+    <div class="safe-circles">
+      <div class="safe-circle safe-circle-ask">
+        <h3>We ask for</h3>
+        <p>Your ID</p>
+        <p>A short video call</p>
+        <p>Proof of income</p>
+      </div>
+      <div class="safe-circle safe-circle-never">
+        <h3>We never touch</h3>
+        <p>Your contacts</p>
+        <p>Your photos</p>
+        <p>Your messages</p>
+      </div>
+      <span class="safe-logo" aria-hidden="true"><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" /></span>
+    </div>
+    <div class="safe-bits">
+      <div class="safe-lines">
+        <p class="safe-bit safe-line">No messages to your family</p>
+        <p class="safe-bit safe-line">No public posts. No shaming.</p>
+        <p class="safe-bit safe-line">No selling your information</p>
+        <p class="safe-bit safe-line safe-yes">Late? A real person talks to you</p>
+      </div>
+      <div class="safe-bit safe-chat">
+        <p class="safe-chat-label">The only kind of reminder we send</p>
+        <div class="safe-chat-row">
+          <img src="/landing/assets/brand/moodeng-logo-small.png" alt="" />
+          <p class="safe-bubble">Hi! Your $16.50 is due in 3 days. If it is a hard week, message us and we will figure it out together.</p>
+        </div>
+        <p class="safe-chat-note">Sent to you, on Messenger. Nobody else sees it.</p>
+      </div>
+    </div>
+  </section>
 
          <!-- Real numbers, counted from the loans table on 2026-11-28 (funded, non-test, non-refunded
               loans). Update them by hand and keep the "as of" line honest. Same four as the phone page. -->
@@ -1008,6 +972,7 @@
 
       <script src="/landing/start-links.js?v=20261128-1" defer></script>
       <script src="/landing/uses-section.js?v=20261128-2" defer></script>
+      <script src="/landing/safe-section.js?v=20261128-1" defer></script>
       <script src="/landing/video-lightbox.js?v=20261128-1" defer></script>
       <script src="/landing/continue-banner.js?v=20261030-2" defer></script>
       <script src="/landing/open-in-browser.js?v=20261018-7" defer></script>
