@@ -1,0 +1,38 @@
+/* "What people use it for" section, shared by the home page and its phone version (2026-11-28).
+   Layout and motion follow MAKE by KBank's "many ways to manage money" block: copy on one side,
+   photo cards with a curved photo edge on the other; cards rise in one after another, then drift. */
+.uses { background: #fffdf8; color: #141216; padding: 72px 0 64px; overflow: hidden; }
+.uses-inner { width: min(100% - 40px, 1180px); margin: 0 auto; display: grid; gap: 40px; align-items: center; }
+@media (min-width: 900px) { .uses-inner { grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr); gap: 64px; } }
+.uses-eyebrow { margin: 0 0 10px; font-size: 15px; font-weight: 700; color: #6b665c; }
+.uses h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(1.9rem, 4.6vw, 3.2rem); line-height: 1.04; letter-spacing: -0.035em; text-wrap: balance; }
+.uses-lead { margin: 14px 0 0; font-size: 16.5px; line-height: 1.5; color: #45413a; max-width: 44ch; }
+.uses-lists { display: grid; gap: 22px; margin-top: 28px; }
+@media (min-width: 560px) { .uses-lists { grid-template-columns: 1fr 1fr; } }
+.uses-lists h3 { margin: 0 0 10px; font-size: 16px; font-weight: 800; }
+.uses-lists ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 9px; }
+.uses-lists li { display: flex; gap: 9px; align-items: baseline; font-size: 15px; font-weight: 600; line-height: 1.35; color: #2a2730; }
+.uses-lists li::before { content: '✓'; flex: none; font-weight: 900; color: #141216; }
+.uses-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.uses-card { margin: 0; border-radius: 18px; background: #fff; overflow: hidden; box-shadow: 0 14px 34px rgb(20 18 22 / 0.1); opacity: 0; transform: translateY(30px) scale(0.96); transition: opacity 0.6s ease, transform 0.7s cubic-bezier(0.16, 1, 0.3, 1); }
+.uses-card:nth-child(2) { transition-delay: 0.12s; }
+.uses-card:nth-child(3) { transition-delay: 0.24s; }
+.uses-card:nth-child(4) { transition-delay: 0.36s; }
+.uses.is-in .uses-card { opacity: 1; transform: none; }
+.uses.is-drifting .uses-card { animation: uses-drift 6s ease-in-out infinite alternate; }
+.uses.is-drifting .uses-card:nth-child(2) { animation-delay: -1.5s; }
+.uses.is-drifting .uses-card:nth-child(3) { animation-delay: -3s; }
+.uses.is-drifting .uses-card:nth-child(4) { animation-delay: -4.5s; }
+@keyframes uses-drift { from { transform: translateY(0); } to { transform: translateY(-7px); } }
+.uses-photo { position: relative; aspect-ratio: 4 / 3; overflow: hidden; }
+.uses-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.uses-photo::after { content: ''; position: absolute; right: -12%; bottom: -26px; left: -12%; height: 48px; border-radius: 50%; background: #fff; }
+.uses-share { position: absolute; top: 10px; left: 10px; border-radius: 999px; background: #ffd43b; color: #141216; padding: 4px 10px; font-size: 12px; font-weight: 800; }
+.uses-body { padding: 4px 14px 14px; display: grid; gap: 2px; }
+.uses-body b { font-size: 15.5px; line-height: 1.25; }
+.uses-body span { font-size: 13px; font-weight: 600; color: #6b665c; }
+.uses-note { width: min(100% - 40px, 1180px); margin: 26px auto 0; font-size: 12.5px; color: #6b665c; }
+@media (prefers-reduced-motion: reduce) {
+   .uses-card { opacity: 1; transform: none; transition: none; }
+   .uses.is-drifting .uses-card { animation: none; }
+}

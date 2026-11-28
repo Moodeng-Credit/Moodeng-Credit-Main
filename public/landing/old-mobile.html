@@ -1716,6 +1716,8 @@
     }
   })();
 </script>
+<link rel="stylesheet" href="/landing/uses-section.css?v=20261128-1" />
+<noscript><style>.uses-card { opacity: 1; transform: none; }</style></noscript>
 <link rel="stylesheet" href="/landing/mobile-professional.css?v=20260718-pin-gap-2" />
 <style>
   /* Phones: yellow CTAs so "Get your first loan" stands out (George, 2026-10-18). This page is
@@ -1989,17 +1991,55 @@
   </header>
 
   <!-- ===================== BELOW-HERO: card-led moment ===================== -->
-  <section class="hero">
-    <img class="cloud c2" src="/landing/assets/clouds/cloud-2.svg" alt="" />
-    <div class="wrap">
-      <p class="label">When payday feels far away</p>
-      <h2 class="hero-h">Short before payday? There are people who <span class="accent">want to help.</span></h2>
-      <p class="hero-sub">Borrow <b>$15</b>, pay back <b>$16.50 in 30 days.</b> You see it before you say yes.</p>
-
-      <!-- The money-moment phone moved into the steps pin below as beat 01
-           (Fruitful correction 07-12: their explainer is a pinned scroll and
-           the ask-phone is step 01's visual INSIDE it, not a hero prop). -->
+  <!-- What people use it for (2026-11-28). Shares come from 85 funded loans, Sept to Nov 2026, grouped
+       by the reason each borrower wrote (bills and rent 42%, small business stock 16%, food / fare /
+       daily needs 14%, medicine 8%). Update the shares by hand. Photos are generated illustrations with
+       no faces; they are not borrowers. Layout and motion follow MAKE by KBank. -->
+  <section class="uses" id="what-for" aria-labelledby="uses-title">
+    <div class="uses-inner">
+      <div class="uses-copy">
+        <p class="uses-eyebrow">What people use it for</p>
+        <h2 id="uses-title">A small loan for the gap before payday.</h2>
+        <p class="uses-lead">Most of our borrowers have a job. Their salary came late, and a bill did not wait.</p>
+        <div class="uses-lists">
+          <div>
+            <h3>It is for you if</h3>
+            <ul>
+              <li>You have a job or steady income</li>
+              <li>Your salary or a client’s payment is late</li>
+              <li>You can pay back in 30 days</li>
+            </ul>
+          </div>
+          <div>
+            <h3>What you get</h3>
+            <ul>
+              <li>$15 first. Then $25, then $35 when you pay on time</li>
+              <li>$0 fees from Moodeng</li>
+              <li>We never touch your phone contacts</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="uses-cards">
+        <figure class="uses-card">
+          <div class="uses-photo"><img src="/landing/assets/life/use-bills.jpg" alt="Illustration: hands holding an electricity bill and a water bill" width="900" height="672" loading="lazy" /><span class="uses-share">4 in 10 loans</span></div>
+          <figcaption class="uses-body"><b>Electric, water and rent</b><span>Most borrow $15</span></figcaption>
+        </figure>
+        <figure class="uses-card">
+          <div class="uses-photo"><img src="/landing/assets/life/use-stock.jpg" alt="Illustration: hands restocking the shelves of a sari-sari store" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 6 loans</span></div>
+          <figcaption class="uses-body"><b>Stock for a small business</b><span>Most borrow $15</span></figcaption>
+        </figure>
+        <figure class="uses-card">
+          <div class="uses-photo"><img src="/landing/assets/life/use-food.jpg" alt="Illustration: a hand holding jeepney fare, with rice and vegetables from the market" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 7 loans</span></div>
+          <figcaption class="uses-body"><b>Food and fare until payday</b><span>Most borrow $15 to $20</span></figcaption>
+        </figure>
+        <figure class="uses-card">
+          <div class="uses-photo"><img src="/landing/assets/life/use-medicine.jpg" alt="Illustration: a pharmacy bag and medicine on a table" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 12 loans</span></div>
+          <figcaption class="uses-body"><b>Medicine and check-ups</b><span>Most borrow $15</span></figcaption>
+        </figure>
+      </div>
     </div>
+    <p class="uses-note">From 85 funded loans, September to November 2026. Photos are illustrations.</p>
   </section>
 
   <!-- ============= HOW IT WORKS: pinned 01–04 scroll (corrected 2026-07-12) =============
@@ -3158,6 +3198,7 @@
 </script>
 <script src="/landing/first-touch.js?v=20261018-1" defer></script>
 <script src="/landing/start-links.js?v=20261128-1" defer></script>
+<script src="/landing/uses-section.js?v=20261128-1" defer></script>
 <script src="/landing/video-lightbox.js?v=20261128-1" defer></script>
 <script src="/landing/continue-banner.js?v=20261030-2" defer></script>
 <script src="/landing/open-in-browser.js?v=20261018-7" defer></script>

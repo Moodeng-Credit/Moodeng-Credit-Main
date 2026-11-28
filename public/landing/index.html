@@ -90,6 +90,8 @@
       </script>
       <link rel="icon" type="image/png" href="/landing/assets/brand/moodeng-logo-small.png" />
       <link rel="stylesheet" href="/landing/site.css?v=20260717-hero-note-1" />
+      <link rel="stylesheet" href="/landing/uses-section.css?v=20261128-1" />
+<noscript><style>.uses-card { opacity: 1; transform: none; }</style></noscript>
       <style>
          /* First screen (2026-11-28) in the look George asked for (Tilt's home page + the Figma
             reference board): near-black, big cream headline, yellow button, a row of three
@@ -441,62 +443,56 @@
             </dl>
          </section>
 
-         <section class="section life-section" aria-labelledby="life-heading">
-            <div class="container">
-               <div class="split-heading reveal">
-                  <div class="stack-md">
-                     <p class="eyebrow">When payday feels far away</p>
-                     <h2 class="section-title wide" id="life-heading">Life does not wait for <em>payday.</em></h2>
-                  </div>
-                  <p class="lead">
-                     A bill, a repair, medicine, or stock for tomorrow. Moodeng gives a small request a clear place to be seen by
-                     people who can help.
-                  </p>
-               </div>
-               <div class="portrait-rail" aria-label="Illustrative borrower moments">
-                  <figure class="portrait reveal">
-                     <img
-                        src="/landing/assets/life/moment-bills.jpg"
-                        alt="Illustration: hands holding an electricity bill and a few peso notes at a kitchen table"
-                        loading="lazy"
-                        width="896"
-                        height="1200"
-                     />
-                     <figcaption><span>Illustrative moment</span>Bills due before payday</figcaption>
-                  </figure>
-                  <figure class="portrait reveal">
-                     <img
-                        src="/landing/assets/life/moment-helmet.jpg"
-                        alt="Illustration: a worn helmet on a parked delivery scooter"
-                        loading="lazy"
-                        width="896"
-                        height="1200"
-                     />
-                     <figcaption><span>Illustrative moment</span>A safer helmet for the next shift</figcaption>
-                  </figure>
-                  <figure class="portrait reveal">
-                     <img
-                        src="/landing/assets/life/moment-repair.jpg"
-                        alt="Illustration: hands repairing a fan motor at a workbench"
-                        loading="lazy"
-                        width="896"
-                        height="1200"
-                     />
-                     <figcaption><span>Illustrative moment</span>A tool that keeps the work moving</figcaption>
-                  </figure>
-                  <figure class="portrait reveal">
-                     <img
-                        src="/landing/assets/life/moment-restock.jpg"
-                        alt="Illustration: hands restocking the shelves of a sari-sari store"
-                        loading="lazy"
-                        width="896"
-                        height="1200"
-                     />
-                     <figcaption><span>Illustrative moment</span>Restock today, sell tomorrow</figcaption>
-                  </figure>
-               </div>
-            </div>
-         </section>
+  <!-- What people use it for (2026-11-28). Shares come from 85 funded loans, Sept to Nov 2026, grouped
+       by the reason each borrower wrote (bills and rent 42%, small business stock 16%, food / fare /
+       daily needs 14%, medicine 8%). Update the shares by hand. Photos are generated illustrations with
+       no faces; they are not borrowers. Layout and motion follow MAKE by KBank. -->
+  <section class="uses" id="what-for" aria-labelledby="uses-title">
+    <div class="uses-inner">
+      <div class="uses-copy">
+        <p class="uses-eyebrow">What people use it for</p>
+        <h2 id="uses-title">A small loan for the gap before payday.</h2>
+        <p class="uses-lead">Most of our borrowers have a job. Their salary came late, and a bill did not wait.</p>
+        <div class="uses-lists">
+          <div>
+            <h3>It is for you if</h3>
+            <ul>
+              <li>You have a job or steady income</li>
+              <li>Your salary or a client’s payment is late</li>
+              <li>You can pay back in 30 days</li>
+            </ul>
+          </div>
+          <div>
+            <h3>What you get</h3>
+            <ul>
+              <li>$15 first. Then $25, then $35 when you pay on time</li>
+              <li>$0 fees from Moodeng</li>
+              <li>We never touch your phone contacts</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+      <div class="uses-cards">
+        <figure class="uses-card">
+          <div class="uses-photo"><img src="/landing/assets/life/use-bills.jpg" alt="Illustration: hands holding an electricity bill and a water bill" width="900" height="672" loading="lazy" /><span class="uses-share">4 in 10 loans</span></div>
+          <figcaption class="uses-body"><b>Electric, water and rent</b><span>Most borrow $15</span></figcaption>
+        </figure>
+        <figure class="uses-card">
+          <div class="uses-photo"><img src="/landing/assets/life/use-stock.jpg" alt="Illustration: hands restocking the shelves of a sari-sari store" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 6 loans</span></div>
+          <figcaption class="uses-body"><b>Stock for a small business</b><span>Most borrow $15</span></figcaption>
+        </figure>
+        <figure class="uses-card">
+          <div class="uses-photo"><img src="/landing/assets/life/use-food.jpg" alt="Illustration: a hand holding jeepney fare, with rice and vegetables from the market" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 7 loans</span></div>
+          <figcaption class="uses-body"><b>Food and fare until payday</b><span>Most borrow $15 to $20</span></figcaption>
+        </figure>
+        <figure class="uses-card">
+          <div class="uses-photo"><img src="/landing/assets/life/use-medicine.jpg" alt="Illustration: a pharmacy bag and medicine on a table" width="900" height="672" loading="lazy" /><span class="uses-share">1 in 12 loans</span></div>
+          <figcaption class="uses-body"><b>Medicine and check-ups</b><span>Most borrow $15</span></figcaption>
+        </figure>
+      </div>
+    </div>
+    <p class="uses-note">From 85 funded loans, September to November 2026. Photos are illustrations.</p>
+  </section>
 
          <section
             class="section deal-section"
@@ -1008,6 +1004,7 @@
       <script src="/landing/messenger-chat.js?v=20261023-2" defer></script>
 
       <script src="/landing/start-links.js?v=20261128-1" defer></script>
+      <script src="/landing/uses-section.js?v=20261128-1" defer></script>
       <script src="/landing/video-lightbox.js?v=20261128-1" defer></script>
       <script src="/landing/continue-banner.js?v=20261030-2" defer></script>
       <script src="/landing/open-in-browser.js?v=20261018-7" defer></script>
