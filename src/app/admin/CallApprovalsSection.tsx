@@ -8,6 +8,7 @@ import { useAdminLiveReload } from '@/app/admin/useAdminLive';
 import {
    type AdminCallApprovalRow,
    type AdminCallDecision,
+   approveAdminUser,
    decideAdminCall,
    getAdminCallApprovals,
    rejectAdminUser
@@ -146,6 +147,11 @@ const RESULT_LABEL: Record<CallResult, string> = {
    rejected: '🚫 Rejected',
    unmarked: '❔ Not marked'
 };
+// Marked "showed up" but loan access not approved yet (held, KYC pending, or marked without approving).
+const notLoanApproved = (row: AdminCallApprovalRow) =>
+   row.outcome === 'attended' && row.loanAccessStatus !== 'approved' && row.loanAccessStatus !== 'rejected';
+const resultLabel = (row: AdminCallApprovalRow) =>
+   notLoanApproved(row) ? '✅ Showed up · not approved for loans yet' : RESULT_LABEL[callResult(row)];
 const RESULT_COLOR: Record<CallResult, string> = {
    approved: 'text-[color:var(--ct-good,#6ee7b7)]',
    no_show: 'text-[color:var(--ct-warn,#fcd34d)]',
@@ -354,6 +360,23 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
       }
    };
 
+   // Showed up but not approved for loans yet: one tap after the call lets them request a loan
+   // (same approve_user as the Directory — they get the approved message).
+   const approveForLoans = async (row: AdminCallApprovalRow) => {
+      if (!window.confirm(`Approve ${row.name} to request a loan? They'll be told they're approved.`)) return;
+      setBusyId(row.userId);
+      setNotice(null);
+      try {
+         const result = await approveAdminUser(row.userId);
+         setNotice({ ok: result.ok, text: result.summary });
+         await load();
+      } catch (err) {
+         setNotice({ ok: false, text: err instanceof Error ? err.message : 'Could not approve them.' });
+      } finally {
+         setBusyId(null);
+      }
+   };
+
    const renderActions = (row: AdminCallApprovalRow) => {
       const busy = busyId === row.userId;
       const base = 'rounded-xl px-4 py-2 text-sm font-black disabled:opacity-50';
@@ -380,7 +403,20 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
             </>
          );
       }
-      if (row.outcome === 'attended' || row.loanAccessStatus === 'rejected') return null;
+      if (row.loanAccessStatus === 'rejected') return null;
+      if (row.outcome === 'attended') {
+         if (row.loanAccessStatus === 'approved') return null;
+         return (
+            <button
+               type="button"
+               disabled={busy}
+               onClick={() => approveForLoans(row)}
+               className={`${base} bg-emerald-600 text-white hover:bg-emerald-500`}
+            >
+               🔓 Approve for loans
+            </button>
+         );
+      }
       if (row.outcome === 'no_show') {
          return (
             <button
@@ -486,7 +522,7 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
             {row.request?.reason ? <p className="mt-1 break-words text-sm text-[color:var(--ct-dim,#a89bb8)]">“{row.request.reason}”</p> : null}
             {row.outcome || row.loanAccessStatus === 'rejected' ? (
                <p className={`mt-1 text-sm font-black ${RESULT_COLOR[callResult(row)]}`}>
-                  {RESULT_LABEL[callResult(row)]}
+                  {resultLabel(row)}
                   {row.outcomeAt ? ` · ${formatCallDate(row.outcomeAt)}` : ''}
                </p>
             ) : null}
@@ -608,7 +644,7 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
                   {mode === 'line' ? (
                      <span className="text-sm font-bold text-[color:var(--ct-dim,#a89bb8)]">
                         {finished ? (
-                           <span className={RESULT_COLOR[callResult(row)]}>{RESULT_LABEL[callResult(row)]}</span>
+                           <span className={RESULT_COLOR[callResult(row)]}>{resultLabel(row)}</span>
                         ) : (
                            relativeStart(row.callStartsAt, now)
                         )}
