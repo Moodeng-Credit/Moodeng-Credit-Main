@@ -12,6 +12,13 @@ import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connect
 // 5 minutes of the ask: pre_screening_photo_ask stamps the ask on the server, which marks the photo late
 // if it arrives after that. Where the page can't open the camera (some in-app browsers), the phone's
 // camera app opens instead; a file older than the ask is turned away as an old photo.
+//
+// `selfie`: the same camera for the one selfie after a TYPED intro (page.tsx). Front camera, no clock, no
+// server ask, no gallery, no AI check — and "I can't take a selfie" shows as soon as they tried the
+// camera once, so nobody is ever stuck here.
+
+// Selfie: the camera prompt can sit unanswered (or never show). Don't leave a spinner forever.
+const SELFIE_START_TIMEOUT_MS = 10_000;
 
 export type PhotoAnswer = {
    photo?: string;
@@ -38,7 +45,8 @@ export default function LivePhoto({
    onDone,
    onExpired,
    preview,
-   locale = 'en'
+   locale = 'en',
+   selfie = false
 }: {
    token: string | null;
    questionId: string;
@@ -52,6 +60,8 @@ export default function LivePhoto({
    onExpired?: (expired: boolean) => void;
    preview?: PhotoPreview;
    locale?: string;
+   /** A selfie, not a job photo (see the top of this file). */
+   selfie?: boolean;
 }) {
    const [state, setState] = useState<State>(preview === 'tip' ? 'review' : preview === 'checking' ? 'uploading' : (preview ?? 'asking'));
    // The AI's tip on the photo they sent (once per question): retake it, or use it anyway (never blocks).
@@ -67,7 +77,7 @@ export default function LivePhoto({
    const [deadline, setDeadline] = useState<number>(() => Date.now() + PHOTO_SECONDS * 1000);
    const [now, setNow] = useState(Date.now());
    const [askedAt, setAskedAt] = useState<number>(Date.now());
-   const [facing, setFacing] = useState<'environment' | 'user'>('environment');
+   const [facing, setFacing] = useState<'environment' | 'user'>(selfie ? 'user' : 'environment');
    const [shot, setShot] = useState<{ blob: Blob; url: string; source: 'camera' | 'file'; takenAt: number; fileModified?: number } | null>(
       preview === 'review' || preview === 'tip'
          ? { blob: new Blob(), url: '/hippos/connect/cashout.png', source: 'camera', takenAt: Date.now() }
@@ -75,6 +85,9 @@ export default function LivePhoto({
    );
    const [error, setError] = useState<string | null>(null);
    const [cameraFailed, setCameraFailed] = useState(false);
+   // Selfie only: they tapped the camera button once / the photo would not send → the skip link shows.
+   const [tried, setTried] = useState(false);
+   const [sendFailed, setSendFailed] = useState(false);
    // The phone's own camera / photos didn't open either (Messenger blocks them for some).
    const picker = usePickerWatch();
    useEffect(() => onExpired?.(state === 'expired'), [state, onExpired]);
@@ -92,7 +105,8 @@ export default function LivePhoto({
    // The clock starts on the server when the ask is shown (and again after "Start again").
    const ask = useCallback(async () => {
       setError(null);
-      if (preview || !token) {
+      // A selfie has no clock on the server (pre_screening_photo_ask only knows job photo questions).
+      if (preview || !token || selfie) {
          setDeadline(Date.now() + PHOTO_SECONDS * 1000);
          setAskedAt(Date.now());
          setState('ready');
@@ -111,7 +125,7 @@ export default function LivePhoto({
       setAskedAt(Date.now());
       setDeadline(Date.now() + (res?.seconds ?? PHOTO_SECONDS) * 1000);
       setState('ready');
-   }, [preview, token, questionId]);
+   }, [preview, token, questionId, selfie]);
 
    useEffect(() => {
       if (!preview) void ask();
@@ -127,26 +141,42 @@ export default function LivePhoto({
 
    const left = preview === 'expired' ? 0 : deadline - now;
    useEffect(() => {
-      if (left > 0 || preview) return;
+      if (left > 0 || preview || selfie) return;
       if (state === 'ready' || state === 'live' || state === 'starting') {
          stopCamera();
          setState('expired');
       }
-   }, [left, state, preview, stopCamera]);
+   }, [left, state, preview, selfie, stopCamera]);
 
    const openCamera = async (mode = facing) => {
       setError(null);
+      setTried(true);
       if (!navigator.mediaDevices?.getUserMedia || cameraFailed) {
          picker.open(fileRef.current);
          return;
       }
       setState('starting');
+      let timedOut = false;
+      const stallTimer = selfie
+         ? window.setTimeout(() => {
+              timedOut = true;
+              setCameraFailed(true);
+              setState('ready');
+              setError('Your camera didn’t start. Tap the button again.');
+           }, SELFIE_START_TIMEOUT_MS)
+         : undefined;
       try {
          stopCamera();
          const stream = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: { ideal: mode }, width: { ideal: 1280 }, height: { ideal: 960 } },
             audio: false
          });
+         window.clearTimeout(stallTimer);
+         if (timedOut) {
+            // Allowed after we gave up: free the camera (the next tap opens the phone's own camera).
+            stream.getTracks().forEach((t) => t.stop());
+            return;
+         }
          streamRef.current = stream;
          if (videoRef.current) {
             videoRef.current.srcObject = stream;
@@ -154,6 +184,8 @@ export default function LivePhoto({
          }
          setState('live');
       } catch {
+         window.clearTimeout(stallTimer);
+         if (timedOut) return;
          // Not allowed here: the phone's own camera still works.
          setCameraFailed(true);
          setState('ready');
@@ -209,7 +241,7 @@ export default function LivePhoto({
       if (shot?.url.startsWith('blob:')) URL.revokeObjectURL(shot.url);
       setShot(null);
       setTip(null);
-      if (Date.now() >= deadline) return setState('expired');
+      if (!selfie && Date.now() >= deadline) return setState('expired');
       void openCamera();
    };
 
@@ -223,6 +255,7 @@ export default function LivePhoto({
          .storage.from('pre-screenings')
          .upload(path, shot.blob, { contentType: 'image/jpeg', upsert: false });
       if (upError) {
+         setSendFailed(true);
          setError('Could not send. Check your connection and try again.');
          setState('review');
          return;
@@ -235,7 +268,8 @@ export default function LivePhoto({
          ...(useAlt ? { alt: true } : {})
       };
       // First photo for this question: the AI says what to take instead if it doesn't show what we asked.
-      if (!tipped) {
+      // (A selfie is not a job photo: no AI check.)
+      if (!tipped && !selfie) {
          setTipped(true);
          const hint = await docHint(token, questionId, path, locale, useAlt);
          if (hint) {
@@ -251,10 +285,16 @@ export default function LivePhoto({
 
    const ask_ = useAlt && alt ? alt : text;
    const urgent = left < 60_000;
+   const skipLabel = selfie ? 'I can’t take a selfie' : 'I can’t take this photo';
+   const working = state === 'uploading' || state === 'checked';
+   // Job photo: after time's up or a camera that won't open. Selfie: as soon as they tried once.
+   const canSkip = selfie
+      ? !working && (tried || cameraFailed || picker.blocked || sendFailed)
+      : state === 'expired' || cameraFailed || picker.blocked;
 
    return (
       <div className="flex flex-col gap-4">
-         {state !== 'expired' ? (
+         {state !== 'expired' && !selfie ? (
             <div
                className={`self-center rounded-full px-3 py-1 text-[14px] font-bold ${urgent ? 'bg-[#fdecea] text-[#c2410c]' : 'bg-[#f4f1fb] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]'}`}
             >
@@ -290,7 +330,7 @@ export default function LivePhoto({
             {state === 'uploading' || state === 'checked' ? <PhotoCheckStory done={state === 'checked'} /> : null}
             {state === 'ready' ? (
                <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center text-[#cfc6dd]">
-                  <span className="text-[44px]">📸</span>
+                  <span className="text-[44px]">{selfie ? '🤳' : '📸'}</span>
                   <span className="text-[14px] font-semibold">{ask_}</span>
                </div>
             ) : null}
@@ -305,7 +345,7 @@ export default function LivePhoto({
 
          <input
             accept="image/*"
-            capture="environment"
+            capture={selfie ? 'user' : 'environment'}
             className="hidden"
             onChange={(e) => void onFile(e.target.files?.[0])}
             ref={fileRef}
@@ -314,7 +354,7 @@ export default function LivePhoto({
          <input accept="image/*" className="hidden" onChange={(e) => void onFile(e.target.files?.[0], true)} ref={galleryRef} type="file" />
          {error ? <p className={errorClass}>{error}</p> : null}
          {picker.blocked && state !== 'review' ? (
-            <p className={errorClass}>Your camera won’t open in this app. Tap “I can’t take this photo” below to go on.</p>
+            <p className={errorClass}>Your camera won’t open in this app. Tap “{skipLabel}” below to go on.</p>
          ) : null}
          {tip && state === 'review' ? (
             <div className="rounded-[14px] bg-[#fff6e0] px-4 py-3 text-[15px] leading-[21px] text-[#5a4300] dark:bg-[#2e2512] dark:text-[#f3dfa8]">
@@ -340,23 +380,31 @@ export default function LivePhoto({
             </>
          ) : null}
          {state === 'expired' ? <PrimaryButton onClick={() => void ask()}>Start again</PrimaryButton> : null}
-         {state === 'ready' || state === 'live' || state === 'expired' ? (
+         {!selfie && (state === 'ready' || state === 'live' || state === 'expired') ? (
             <GhostButton onClick={() => picker.open(galleryRef.current)}>Pick a recent photo instead</GhostButton>
          ) : null}
-         {state === 'expired' || cameraFailed || picker.blocked ? (
+         {canSkip ? (
             <button
                className="text-center text-[14px] font-semibold text-[#8a7f99] underline dark:text-[#a89bb8]"
                onClick={() =>
                   onDone({
                      skip: true,
                      skip_reason:
-                        state === 'expired' ? 'ran out of time' : picker.blocked ? 'camera blocked in this app' : 'camera did not open',
+                        state === 'expired'
+                           ? 'ran out of time'
+                           : picker.blocked
+                             ? 'camera blocked in this app'
+                             : cameraFailed || !selfie
+                               ? 'camera did not open'
+                               : sendFailed
+                                 ? 'photo did not send'
+                                 : 'skipped',
                      alt: useAlt || undefined
                   })
                }
                type="button"
             >
-               I can’t take this photo
+               {skipLabel}
             </button>
          ) : null}
          {alt && !useAlt && (state === 'ready' || state === 'live') ? (

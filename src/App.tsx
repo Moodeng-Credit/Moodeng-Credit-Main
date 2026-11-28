@@ -636,7 +636,9 @@ export default function App() {
                            med: new URLSearchParams(window.location.search).get('med') === '1',
                            send: new URLSearchParams(window.location.search).get('send') === '1',
                            // fix=1: the "one thing to fix" note after a stopped send.
-                           fix: new URLSearchParams(window.location.search).get('fix') === '1'
+                           fix: new URLSearchParams(window.location.search).get('fix') === '1',
+                           // selfie=1 (with q=0): the selfie step after a typed intro.
+                           selfie: new URLSearchParams(window.location.search).get('selfie') === '1'
                         }}
                      />
                   }

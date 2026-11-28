@@ -14,6 +14,22 @@ export const OLD_FILE_MS = 2 * 60_000;
 /** A photo picked from the gallery counts if it was taken in the last 2 months (farmers already have crop and harvest photos). */
 export const GALLERY_MAX_AGE_MS = 60 * 86_400_000;
 
+/** The selfie after a typed intro is saved as `<token>/intro-selfie-<id>.jpg` (pre_screening_submit checks the name). */
+export const INTRO_SELFIE_FILE = 'intro-selfie';
+/**
+ * The intro was TYPED (camera would not record here), so nobody has seen their face: ask for one selfie.
+ * Only the `intro` video question, only while the typed answer has no selfie and they have not said
+ * they can't take one. A recorded intro (video or sound) never gets this step. Pure.
+ */
+export const introSelfieDue = (
+   q: { id: string; kind?: string } | null | undefined,
+   a: { text?: string | null; video?: string | null; audio?: string | null; photo?: string | null; skip?: boolean | null } | null | undefined
+): boolean => {
+   if (!q || !a) return false;
+   if (q.id !== 'intro' || (q.kind && q.kind !== 'video')) return false;
+   return Boolean(a.text?.trim()) && !a.video && !a.audio && !a.photo && !a.skip;
+};
+
 export type MedicalChoice = 'none' | 'paid' | 'future' | 'ongoing';
 export const MEDICAL_CHOICES: Array<{ id: MedicalChoice; label: string }> = [
    { id: 'none', label: 'No, the loan is for something else' },

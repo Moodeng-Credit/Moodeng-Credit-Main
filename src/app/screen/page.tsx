@@ -34,6 +34,8 @@ import {
    clipHint,
    coachHint,
    docHint,
+   INTRO_SELFIE_FILE,
+   introSelfieDue,
    MEDICAL_CHOICES,
    type MedicalChoice,
    minutesLeft,
@@ -106,6 +108,8 @@ export type ScreenPreview = {
    send?: boolean;
    /** The "one thing to fix" note after a stopped send. */
    fix?: boolean;
+   /** The selfie step after a typed intro (stage=question&q=0&selfie=1). */
+   selfie?: boolean;
 };
 
 type UploadedAnswer = PhotoAnswer & {
@@ -133,6 +137,8 @@ const isAnswered = (q: ScreenQuestion, answers: UploadedAnswer[], strict = false
    if (!strict && (q.optional || /^money_q/.test(q.id))) return true;
    const a = answers.find((x) => x.q === q.id);
    if (!a) return false;
+   // Picking up a typed intro that has no selfie yet (and no "I can't"): land on it, the selfie step shows.
+   if (strict && introSelfieDue(q, a)) return false;
    if (a.skip && (q.optional || q.kind === 'photo')) return true;
    if (q.kind === 'photo') return Boolean(a.photo || a.skip);
    if (q.kind === 'doc') return Boolean(a.doc);
@@ -1250,6 +1256,16 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       nextAfter(save({ ...blank(question.id), ...answer }));
    };
 
+   // The intro was typed (no camera for a video): one selfie, kept on the same answer as `photo`.
+   // "I can't take a selfie" goes on too (skip) — this step never stops anyone.
+   const acceptSelfie = (answer: PhotoAnswer) => {
+      const question = questions[index];
+      if (preview) return nextAfter(uploaded);
+      trackPrescreenStep('intro_selfie', { result: answer.photo ? 'sent' : 'skipped', reason: answer.skip_reason ?? null });
+      const typedIntro = uploaded.find((a) => a.q === question.id) ?? blank(question.id);
+      nextAfter(save({ ...typedIntro, ...answer }));
+   };
+
    const sendCoe = async (skip: boolean) => {
       const question = questions[index];
       setError(null);
@@ -1364,6 +1380,13 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       <StepTrail current={step === 'end' ? trailSteps.length : Math.max(0, trailSteps.indexOf(step))} steps={trailSteps} />
    );
    const question = questions[index];
+   // Typed intro, no selfie yet: read from the saved answers, so a reload comes back to this step.
+   const selfieStep = preview
+      ? Boolean(preview.selfie) && question?.id === 'intro'
+      : introSelfieDue(
+           question,
+           uploaded.find((a) => a.q === question?.id)
+        );
    const video = videos[videoIndex];
    const nextVideo = () => {
       if (videoIndex + 1 < videos.length) setVideoIndex(videoIndex + 1);
@@ -1520,16 +1543,26 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             {stage === 'question' && question ? (
                <div className={card} key={question.id}>
                   <ConnectHero
-                     image={prescreenHippo(question, { expired: Boolean(photoExpired[question.id]) })}
+                     image={prescreenHippo(selfieStep ? { id: question.id, kind: 'photo' } : question, {
+                        expired: Boolean(photoExpired[question.id])
+                     })}
                      subtitle={
-                        question.kind === 'photo'
-                           ? 'Take it now, or pick a photo from the last 2 months.'
-                           : `Question ${index + 1} of ${questions.length}${v2 && question.kind === 'medical' ? ' · Just tap to answer' : question.hint && question.kind !== 'video' && question.kind ? ` · ${question.hint}` : ''}`
+                        selfieStep
+                           ? 'So we know who we’ll meet on the call.'
+                           : question.kind === 'photo'
+                             ? 'Take it now, or pick a photo from the last 2 months.'
+                             : `Question ${index + 1} of ${questions.length}${v2 && question.kind === 'medical' ? ' · Just tap to answer' : question.hint && question.kind !== 'video' && question.kind ? ` · ${question.hint}` : ''}`
                      }
-                     title={question.kind === 'photo' && useAlt[question.id] && question.alt ? question.alt : question.text}
+                     title={
+                        selfieStep
+                           ? 'Take a quick selfie'
+                           : question.kind === 'photo' && useAlt[question.id] && question.alt
+                             ? question.alt
+                             : question.text
+                     }
                      trail={trail(stepOf(question))}
                   />
-                  {v2 && question.kind !== 'photo' ? (
+                  {v2 && question.kind !== 'photo' && !selfieStep ? (
                      <p className="-mt-1 text-center text-[13px] font-semibold text-[#8a7f99] dark:text-[#a89bb8]">
                         ⏱ About {minutesLeft(questions, index, askProof && !uploadedDocs)} min left
                      </p>
@@ -1732,6 +1765,18 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            <GhostButton onClick={() => void sendCoe(true)}>I don’t have one</GhostButton>
                         )}
                      </>
+                  ) : selfieStep ? (
+                     <LivePhoto
+                        locale={locale}
+                        onDone={acceptSelfie}
+                        onUseAlt={() => undefined}
+                        preview={preview ? 'ready' : undefined}
+                        questionId={INTRO_SELFIE_FILE}
+                        selfie
+                        text="Look at the camera"
+                        token={token}
+                        useAlt={false}
+                     />
                   ) : !readyToRecord ? (
                      <RecordReadyCard onReady={markReadyToRecord} />
                   ) : (
@@ -1759,7 +1804,21 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                            onTypeInstead={(text) => {
                               trackPrescreenStep('typed_instead', { q: question.id });
                               if (preview) return nextAfter(uploaded);
-                              nextAfter(save({ ...blank(question.id), text: text.slice(0, MAX_TEXT) }));
+                              // Typed again after Back: the selfie they already took (or skipped) stays, so it is asked once.
+                              const before = question.id === 'intro' ? uploaded.find((a) => a.q === question.id) : undefined;
+                              const answer: UploadedAnswer = {
+                                 ...blank(question.id),
+                                 text: text.slice(0, MAX_TEXT),
+                                 ...(before?.photo ? { photo: before.photo, source: before.source, taken_at: before.taken_at } : {}),
+                                 ...(before?.skip ? { skip: true, skip_reason: before.skip_reason } : {})
+                              };
+                              // Typed intro = no face yet: stay here for one selfie (acceptSelfie goes on).
+                              if (introSelfieDue(question, answer)) {
+                                 setError(null);
+                                 save(answer);
+                                 return;
+                              }
+                              nextAfter(save(answer));
                            }}
                         />
                         {index > 0 && !busy ? backButton : null}
