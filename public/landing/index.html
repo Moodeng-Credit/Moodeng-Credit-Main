@@ -95,6 +95,7 @@
 <link rel="stylesheet" href="/landing/flow-section.css?v=20261129-1" />
 <link rel="stylesheet" href="/landing/trash-section.css?v=20261129-1" />
 <link rel="stylesheet" href="/landing/rise.css?v=20261129-1" />
+<link rel="stylesheet" href="/landing/live-section.css?v=20261129-1" />
 <noscript><style>.uses-card, .uses-bit, .safe-circle, .safe-bit { opacity: 1; transform: none; } .safe-circle h3, .safe-circle p { opacity: 1; translate: 0 0; } .safe-lock { transform: translate(-50%, -50%) scale(1); }</style></noscript>
       <style>
          /* First screen (2026-11-28) in the look George asked for (Tilt's home page + the Figma
@@ -775,33 +776,21 @@
     </div>
   </section>
 
-         <!-- Real numbers, rounded DOWN from the database on 2026-11-28: 104 funded loans (non-test,
-              non-refunded), $2,407 lent (about ₱137,000 at 57), 402 sign-ups, 42 of 43 due loans repaid
-              (98%). Update them by hand and never round up. Same four as the phone page. -->
-         <section class="fact-strip numbers-strip" aria-label="Moodeng so far, as of November 2026">
-            <dl class="container fact-grid" data-rise>
-               <div class="fact">
-                  <dt>Loans funded</dt>
-                  <dd data-count="100" data-suffix="+">100+</dd>
-                  <small>As of November 2026.</small>
-               </div>
-               <div class="fact">
-                  <dt>Lent so far</dt>
-                  <dd data-count="130000" data-prefix="₱" data-suffix="+">₱130,000+</dd>
-                  <small>All from real people.</small>
-               </div>
-               <div class="fact">
-                  <dt>Paid back</dt>
-                  <dd data-count="98" data-suffix="%">98%</dd>
-                  <small>Of the loans due so far.</small>
-               </div>
-               <div class="fact">
-                  <dt>People signed up</dt>
-                  <dd data-count="400" data-suffix="+">400+</dd>
-                  <small>Typical wait to get funded: 22 min.</small>
-               </div>
-            </dl>
-         </section>
+  <!-- Just funded on Moodeng (2026-11-29). A live feed of the latest real loans instead of totals
+       (George: round totals look small and nobody believes marketing numbers). The page receives
+       only amount, a broad category, minutes to fund and the time: no names, no reasons. -->
+  <section class="live" aria-labelledby="live-title">
+    <div class="live-inner">
+      <p class="live-eyebrow"><i class="live-dot" aria-hidden="true"></i>Live</p>
+      <h2 id="live-title">Just funded on Moodeng.</h2>
+      <ul class="live-list" data-live-list aria-live="polite"></ul>
+      <div class="live-stats" data-live-stats>
+        <span>98% of due loans paid back</span>
+        <span>Typical wait: 22 min</span>
+      </div>
+      <p class="live-note">Real loans, as they happen. Names and reasons stay private.</p>
+    </div>
+  </section>
 
          <section class="section" id="borrower-stories" aria-labelledby="proof-heading">
             <div class="container proof-grid">
@@ -1018,6 +1007,7 @@
       <script src="/landing/flow-section.js?v=20261129-1" defer></script>
       <script src="/landing/trash-section.js?v=20261129-1" defer></script>
       <script src="/landing/rise.js?v=20261129-1" defer></script>
+      <script src="/landing/live-section.js?v=20261129-1" defer></script>
       <script src="/landing/video-lightbox.js?v=20261128-1" defer></script>
       <script src="/landing/continue-banner.js?v=20261030-2" defer></script>
       <script src="/landing/open-in-browser.js?v=20261018-7" defer></script>

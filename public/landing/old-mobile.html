@@ -1721,6 +1721,7 @@
 <link rel="stylesheet" href="/landing/flow-section.css?v=20261129-1" />
 <link rel="stylesheet" href="/landing/trash-section.css?v=20261129-1" />
 <link rel="stylesheet" href="/landing/rise.css?v=20261129-1" />
+<link rel="stylesheet" href="/landing/live-section.css?v=20261129-1" />
 <noscript><style>.uses-card, .uses-bit, .safe-circle, .safe-bit { opacity: 1; transform: none; } .safe-circle h3, .safe-circle p { opacity: 1; translate: 0 0; } .safe-lock { transform: translate(-50%, -50%) scale(1); }</style></noscript>
 <link rel="stylesheet" href="/landing/mobile-professional.css?v=20260718-pin-gap-2" />
 <style>
@@ -2344,20 +2345,19 @@
        When real reviews land, the same .stars-row is what fills in.
        ⚠️ .stars-hippo is a STAND-IN (welcome.png) — swap for the generated
        "reaching for the stars" hippo (transparent PNG, same path). -->
-  <section class="sec-stars">
-    <div class="wrap reveal">
-      <h2 class="sec-h stars-h">You’re building your credit.<br>We’re building <span class="accent">our reputation.</span></h2>
-      <!-- Real numbers instead of five empty stars (George, 2026-11-28). Rounded DOWN from the database
-           on 2026-11-28: 104 funded loans (non-test, non-refunded), $2,407 lent (about ₱137,000 at 57),
-           402 sign-ups, 42 of 43 due loans repaid (98%). Marketing-sized, but every figure is true:
-           update them by hand and never round up. -->
-      <div class="proof-nums" data-rise>
-        <div><b data-count="100" data-suffix="+">100+</b><span>loans funded</span></div>
-        <div><b data-count="130000" data-prefix="₱" data-suffix="+">₱130,000+</b><span>lent so far</span></div>
-        <div><b data-count="98" data-suffix="%">98%</b><span>of due loans paid back</span></div>
-        <div><b data-count="400" data-suffix="+">400+</b><span>people signed up</span></div>
+  <!-- Just funded on Moodeng (2026-11-29). A live feed of the latest real loans instead of totals
+       (George: round totals look small and nobody believes marketing numbers). The page receives
+       only amount, a broad category, minutes to fund and the time: no names, no reasons. -->
+  <section class="live" aria-labelledby="live-title">
+    <div class="live-inner">
+      <p class="live-eyebrow"><i class="live-dot" aria-hidden="true"></i>Live</p>
+      <h2 id="live-title">Just funded on Moodeng.</h2>
+      <ul class="live-list" data-live-list aria-live="polite"></ul>
+      <div class="live-stats" data-live-stats>
+        <span>98% of due loans paid back</span>
+        <span>Typical wait: 22 min</span>
       </div>
-      <p class="stars-sub" style="margin-top:16px"><b>As of November 2026.</b> Typical wait to get funded: 22 minutes.</p>
+      <p class="live-note">Real loans, as they happen. Names and reasons stay private.</p>
     </div>
   </section>
 
@@ -3044,6 +3044,7 @@
 <script src="/landing/flow-section.js?v=20261129-1" defer></script>
 <script src="/landing/trash-section.js?v=20261129-1" defer></script>
 <script src="/landing/rise.js?v=20261129-1" defer></script>
+<script src="/landing/live-section.js?v=20261129-1" defer></script>
 <script src="/landing/video-lightbox.js?v=20261128-1" defer></script>
 <script src="/landing/continue-banner.js?v=20261030-2" defer></script>
 <script src="/landing/open-in-browser.js?v=20261018-7" defer></script>

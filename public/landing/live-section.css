@@ -1,0 +1,22 @@
+/* "Just funded on Moodeng" live feed, shared by both home pages (2026-11-29). Replaces the totals
+   block: the latest real loans (amount, broad category, how fast, when) say more than a round
+   number. No names and no reasons are ever sent to the page. */
+.live { background: #fffdf8; color: #141216; padding: 72px 0; }
+.live-inner { width: min(100% - 40px, 720px); margin: 0 auto; }
+.live-eyebrow { display: inline-flex; align-items: center; gap: 8px; margin: 0 0 10px; border-radius: 999px; background: #e6f8ec; color: #0d7a3c; padding: 5px 12px; font-size: 13px; font-weight: 800; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: #17a34a; animation: live-pulse 1.6s ease-out infinite; }
+@keyframes live-pulse { 0% { box-shadow: 0 0 0 0 rgb(23 163 74 / 0.55); } 100% { box-shadow: 0 0 0 9px rgb(23 163 74 / 0); } }
+.live h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(1.9rem, 4.6vw, 3rem); line-height: 1.04; letter-spacing: -0.035em; text-wrap: balance; }
+.live-list { list-style: none; margin: 24px 0 0; padding: 0; display: grid; gap: 10px; min-height: 120px; }
+.live-row { display: grid; grid-template-columns: 44px 1fr auto; align-items: center; gap: 12px; border: 1.5px solid #ece6d8; border-radius: 18px; background: #fff; padding: 12px 14px; opacity: 0; transform: translateY(18px); transition: opacity 0.45s ease, transform 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+.live-row.is-in { opacity: 1; transform: none; }
+.live-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: #fff3c4; font-size: 21px; }
+.live-main b { display: block; font-size: 16.5px; font-weight: 700; line-height: 1.25; }
+.live-main span { display: block; font-size: 14px; font-weight: 500; color: #45413a; }
+.live-when { font-size: 13px; font-weight: 600; color: #6b665c; white-space: nowrap; }
+.live-row:first-child { border-color: #17a34a; }
+.live-row:first-child .live-when { color: #0d7a3c; }
+.live-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.live-stats span { border-radius: 999px; background: #f6f2e8; padding: 8px 14px; font-size: 14.5px; font-weight: 700; }
+.live-note { margin: 14px 0 0; font-size: 13px; color: #6b665c; }
+@media (prefers-reduced-motion: reduce) { .live-row { opacity: 1; transform: none; transition: none; } .live-dot { animation: none; } }
