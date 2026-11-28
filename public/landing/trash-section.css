@@ -1,0 +1,47 @@
+/* "Throw these away / real people" section, shared by both home pages (2026-11-29).
+   What borrowers tell us: they are done with scam apps, sky-high interest and bots that reject
+   them for no reason, and they like that Moodeng is real people. The bin with the lid that opens
+   is from MAKE by KBank's orange card. */
+.trash { background: #fffdf8; color: #141216; padding: 72px 0; overflow: hidden; }
+.trash-inner { width: min(100% - 40px, 1040px); margin: 0 auto; display: grid; gap: 18px; }
+@media (min-width: 900px) { .trash-inner { grid-template-columns: 0.85fr 1.15fr; gap: 24px; } }
+.trash-card { border-radius: 28px; padding: 28px 24px; }
+.trash-eyebrow { margin: 0 0 6px; font-size: 15px; font-weight: 700; opacity: 0.75; }
+.trash-bin-card { background: #ffb84d; display: grid; justify-items: center; text-align: center; }
+.trash-bin-card h3 { margin: 0; font-size: 22px; font-weight: 800; line-height: 1.15; }
+.trash-stage { --drop: 150px; position: relative; display: grid; justify-items: center; gap: 8px; margin-top: 18px; }
+.trash-chip { position: relative; z-index: 1; border-radius: 999px; background: #fff; padding: 8px 16px; font-size: 15px; font-weight: 700; line-height: 1.2; box-shadow: 0 6px 16px rgb(20 18 22 / 0.12); }
+.trash-chip:nth-child(1) { --drop: 190px; --lean: -8deg; }
+.trash-chip:nth-child(2) { --drop: 150px; --lean: 7deg; }
+.trash-chip:nth-child(3) { --drop: 110px; --lean: -5deg; }
+.trash-bin { width: 96px; height: 112px; margin-top: 10px; fill: none; stroke: #141216; stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; overflow: visible; }
+.trash-lid { transform-box: fill-box; transform-origin: 100% 100%; }
+/* One 7 second loop: read the three, the lid opens, they drop in one by one, the lid shuts. */
+.trash.is-in .trash-chip { animation: trash-drop 7s ease-in infinite; }
+.trash.is-in .trash-chip:nth-child(2) { animation-delay: 0.3s; }
+.trash.is-in .trash-chip:nth-child(1) { animation-delay: 0.6s; }
+.trash.is-in .trash-lid { animation: trash-lid 7s ease-in-out infinite; }
+@keyframes trash-drop {
+   0%, 42% { transform: none; opacity: 1; }
+   54% { transform: translateY(var(--drop)) rotate(var(--lean)) scale(0.25); opacity: 0; }
+   88% { transform: translateY(-10px); opacity: 0; }
+   96%, 100% { transform: none; opacity: 1; }
+}
+@keyframes trash-lid {
+   0%, 36% { transform: none; }
+   42%, 66% { transform: rotate(38deg) translate(4px, -6px); }
+   72%, 100% { transform: none; }
+}
+.trash-people-card { background: #f1e9ff; }
+.trash-people-card h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(1.9rem, 4.6vw, 3rem); line-height: 1.04; letter-spacing: -0.035em; text-wrap: balance; }
+.trash-faces { display: flex; align-items: center; gap: 12px; margin-top: 18px; }
+.trash-faces img { width: 56px; height: 56px; border-radius: 50%; border: 3px solid #fff; object-fit: cover; }
+.trash-faces img + img { margin-left: -24px; }
+.trash-faces span { font-size: 15px; font-weight: 600; line-height: 1.3; }
+.trash-list { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 10px; }
+.trash-list li { display: flex; align-items: baseline; gap: 10px; font-size: 17px; font-weight: 600; line-height: 1.3; }
+.trash-list li::before { content: '✓'; flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #fff; color: #0d7a3c; font-size: 13px; font-weight: 800; }
+@media (prefers-reduced-motion: reduce) {
+   .trash.is-in .trash-chip, .trash.is-in .trash-lid { animation: none; }
+   .trash-chip { text-decoration: line-through; text-decoration-color: #e2455a; text-decoration-thickness: 2px; }
+}

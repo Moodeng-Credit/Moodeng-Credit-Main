@@ -1717,7 +1717,9 @@
   })();
 </script>
 <link rel="stylesheet" href="/landing/uses-section.css?v=20261128-4" />
-<link rel="stylesheet" href="/landing/safe-section.css?v=20261128-2" />
+<link rel="stylesheet" href="/landing/safe-section.css?v=20261129-2" />
+<link rel="stylesheet" href="/landing/flow-section.css?v=20261129-1" />
+<link rel="stylesheet" href="/landing/trash-section.css?v=20261129-1" />
 <noscript><style>.uses-card, .uses-bit, .safe-circle, .safe-bit { opacity: 1; transform: none; }</style></noscript>
 <link rel="stylesheet" href="/landing/mobile-professional.css?v=20260718-pin-gap-2" />
 <style>
@@ -2063,177 +2065,30 @@
        reveal" version was a wrong autopsy — George rejected it. This is a
        second instance of the .sec-story pin; one shared driver runs both.
        Without JS it degrades to a stacked page. -->
-  <section class="sec-story sec-steps">
-    <div class="story-run">
-      <div class="story-pin">
-        <span class="story-rail" aria-hidden="true"><i></i></span>
-        <!-- Desktop-only (≥1024px): Fruitful's real anatomy puts the section
-             label/headline/lead in the SAME left column as the step list,
-             beside the one constant visual panel — not as a separate
-             full-width centered block above it (George, 2026-07-13). Mobile
-             keeps using the .hero section above for this copy (hidden here
-             below 1024 so it isn't duplicated on screen). Same words, either
-             one DOM node or the other is visible at a given width. -->
-        <div class="steps-intro">
-          <p class="label">When payday feels far away</p>
-          <h2 class="hero-h">Short before payday? There are people who <span class="accent">want to help.</span></h2>
-          <p class="hero-sub">Borrow <b>$15</b>, pay back <b>$16.50 in 30 days.</b> You see it before you say yes.</p>
-        </div>
-        <div class="story-screens">
-
-          <!-- 01 Ask: the money-moment phone + coins (moved from the hero;
-               coins slide in on beat activation now, not on viewport scrub) -->
-          <div class="story-screen is-active">
-            <div class="stage">
-              <div class="stage-panel">
-                <div class="phone">
-                  <div class="phone-head"><span class="back">‹</span> Your loan</div>
-                  <div class="inner">
-                    <div class="reason"><span class="emoji">💡</span>Electric bill · salary is late</div>
-                    <div class="statement">Real people can fund you <span class="amt-pill">$15</span></div>
-                    <div class="terms-row">
-                      <div class="chip">
-                        <!-- "Pay back" not "Get back" (George 07-12): get-back read like
-                             money coming TO you — this chip is what you owe. -->
-                        <div class="k">Pay back</div>
-                        <div class="v">$16.50</div>
-                        <span class="peso" data-peso="16.5">≈ ₱941</span>
-                      </div>
-                      <div class="chip">
-                        <div class="k">Due</div>
-                        <div class="v">30 days</div>
-                        <span class="peso">one date, set up front</span>
-                      </div>
-                    </div>
-                    <span class="card-cta">Continue with $15</span>
-                  </div>
-                </div>
-              </div>
-              <!-- 3D gold coin stack — slides from behind the phone edge on activation -->
-              <img class="stage-obj" src="/landing/assets/icons/coins-stack.png" alt="" />
-            </div>
-          </div>
-
-          <!-- 02 Real people say yes (funded card) -->
-          <div class="story-screen">
-      <div class="stage right">
-        <div class="stage-panel tint2">
-          <div class="phone">
-            <div class="phone-head"><span class="back">‹</span> Your request</div>
-            <div class="inner">
-              <div class="reason"><span class="emoji">💡</span>Electric bill · salary is late</div>
-              <div class="statement">3 people said <span style="color:var(--purple)">yes.</span></div>
-              <div class="avatars">
-                <span class="av a1">P</span><span class="av a2">M</span><span class="av a3">J</span>
-                <span class="who">funded your $15</span>
-              </div>
-              <div class="progress full"><i></i></div>
-              <div style="margin-top:12px"><span class="funded-badge">Funded ✓</span></div>
-              <p class="card-foot">$15 is on its way to you.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-          </div>
-
-          <!-- 03 Money arrives (cash-out card) -->
-          <div class="story-screen">
-      <div class="stage">
-        <div class="stage-panel">
-          <div class="phone upright tall compact">
-            <div class="phone-head"><span class="back">‹</span> Cash out</div>
-            <!-- 3D $/₱ coin pair — asset #5 (George) -->
-            <img class="coin-badge" src="/landing/assets/icons/usd-php-coins.png" alt="" />
-            <div class="statement">Your $15 just landed.</div>
-            <div class="swap-box">
-              <span class="cell"><span class="k">To</span
-                ><b class="prov-reel prov-reel-logo" data-prov-reel aria-label="GCash, PDAX, or Coins.ph"
-                  ><span class="prov-reel-track" aria-hidden="true"
-                    ><span class="prov-item"><span class="prov-logo prov-logo-gcash"><svg viewBox="18 12 74 74"><path d="M64 22 A30 30 0 1 0 64 78" fill="none" stroke="#1C84FF" stroke-width="11" stroke-linecap="round"/><path d="M56 35 A18 18 0 1 0 56 65 L56 50 L43 50" fill="none" stroke="#0A2FA8" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><path d="M76 39 A16 16 0 0 1 76 61" fill="none" stroke="#45C7FF" stroke-width="6.5" stroke-linecap="round"/><path d="M85 31 A25 25 0 0 1 85 69" fill="none" stroke="#45C7FF" stroke-width="6.5" stroke-linecap="round"/></svg></span>GCash</span
-                    ><span class="prov-item"><span class="prov-logo"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#0E1A2B"/><g fill="#19D86F"><path d="M34 30 H49 L37 70 H22 Z"/><path d="M59 30 H74 L62 70 H47 Z"/></g></svg></span>PDAX</span
-                    ><span class="prov-item"><span class="prov-logo"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="50" fill="#F0A500"/><circle cx="50" cy="50" r="41" fill="#3B6CC8"/><path d="M62 36 A18 18 0 1 0 62 64" fill="none" stroke="#FFFFFF" stroke-width="11" stroke-linecap="round"/></svg></span>Coins.ph</span
-                  ></span
-                ></b></span>
-              <span class="arr">→</span>
-              <span class="cell right"><span class="k">You’d get</span><b data-peso="15">≈ ₱855</b></span>
-            </div>
-            <span class="cta-caps">Move to pesos</span>
-          </div>
-        </div>
-      </div>
-          </div>
-
-          <!-- 04 Repay & level up (level-up card) -->
-          <div class="story-screen">
-      <div class="stage">
-        <div class="stage-panel sky">
-          <div class="phone upright tall compact phone-levelup">
-            <div class="phone-head"><span class="back">‹</span> Your credit</div>
-            <!-- 3D open padlock — asset #12 (George) -->
-            <img class="lock-badge" src="/landing/assets/icons/lock-open.png" alt="" />
-            <div class="statement">You’ve unlocked<br />your next level!</div>
-            <div class="meter-box">
-              <span class="chip-up">+$10</span>
-              <div class="bar"><i></i></div>
-              <div class="marks">
-                <span class="pre">Before<b>$15</b></span>
-                <span class="mid">New limit<b>$25</b></span>
-                <span class="goal">Next<b>$35</b></span>
-              </div>
-            </div>
-            <span class="cta-caps">Accept new limit</span>
-          </div>
-        </div>
-      </div>
-          </div>
-
-        </div>
-
-        <ol class="story-titles">
-          <li class="is-active"><button type="button">
-            <span class="step-n">01</span>
-            <span class="story-t">Ask.</span>
-          </button></li>
-          <li><button type="button">
-            <span class="step-n">02</span>
-            <span class="story-t">Real people say <span class="accent">yes.</span></span>
-          </button></li>
-          <li><button type="button">
-            <span class="step-n">03</span>
-            <span class="story-t">Money <span class="accent">arrives.</span></span>
-          </button></li>
-          <li><button type="button">
-            <span class="step-n">04</span>
-            <span class="story-t">Repay &amp; <span class="accent">level up.</span></span>
-          </button></li>
+  <!-- Watch a loan happen (2026-11-29). From George's MAKE by KBank recordings: a "Watch this!" arrow
+       and a phone that plays through the flow. The four screens are real app screenshots. -->
+  <section class="flow" aria-labelledby="flow-title">
+    <div class="flow-inner">
+      <div class="flow-copy">
+        <p class="flow-eyebrow">In the app</p>
+        <h2 id="flow-title">Watch a loan happen.</h2>
+        <ol class="flow-steps">
+          <li class="is-on"><button type="button"><span class="n">1</span><b>Ask for $15</b><span class="d">You see $16.50 and the date first.</span></button></li>
+          <li><button type="button"><span class="n">2</span><b>Real people fund it</b><span class="d">Usually in under an hour.</span></button></li>
+          <li><button type="button"><span class="n">3</span><b>Money sent</b><span class="d">It lands in a few minutes.</span></button></li>
+          <li><button type="button"><span class="n">4</span><b>Pay back, limit goes up</b><span class="d">$15, then $25, then $35.</span></button></li>
         </ol>
-        <!-- One constant-height caption slot (all captions stacked, crossfaded)
-             — the no-reflow half of the gap fix -->
-        <div class="story-caps">
-          <span class="is-active">A few questions, proof of income and a short video call — the first time only.</span>
-          <span>Not a company. Not an algorithm. Funders read your request and choose to help — usually within hours.</span>
-          <!-- Provider names in TEXT only, never logos; both verified against
-               the app's real withdraw picker (src/views/withdraw/Withdraw.tsx) -->
-          <span>$15 lands ready to spend — move it to pesos through GCash, PDAX, or Coins.ph.</span>
-          <!-- No numeric "+$5 every time" promise; "unlocks more" is the safe claim -->
-          <span>Pay back $16.50 in 30 days, on time — your next loan unlocks $10 more.</span>
-        </div>
-        <!-- Desktop-only (≥1024px) pin closer: on mobile this CTA + USDC
-             disclosure live in the standalone .sec-deal section below the
-             pin. At desktop that section floated as a third, disconnected
-             composition between the two pins (George, 2026-07-13) — folded
-             here into the same left column instead, as the list's closing
-             row. The $18-on-Jul-30 checkmark is dropped at this width since
-             it duplicates step 04's caption almost verbatim; the USDC line
-             stays (Critical UX-critique item: disclosed up front, not
-             FAQ-only), so .sec-deal is hidden entirely at ≥1024. -->
-        <div class="steps-closer">
-          <ul class="deal-list">
-            <li><span class="ok">✓</span><span>Funds arrive as <b>USDC</b> — a digital dollar built to stay worth $1. <a href="#faq-usdc">What’s USDC?</a></span></li>
-          </ul>
-          <a class="cta" data-start href="/request-board"><span class="btn-label">Ask for what you need <span class="arrow">→</span></span></a>
-          <p class="reassure">Start tiny, stress-free — your first loan is $15.</p>
-        </div>
+        <a class="flow-cta" data-start href="/request-board">Get your first loan <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="flow-stage">
+        <span class="flow-watch" aria-hidden="true">Watch this!<svg viewBox="0 0 34 44"><path d="M30 3C14 5 6 16 9 38" /><path d="M2 30l7 9 8-8" /></svg></span>
+        <figure class="flow-phone">
+          <img class="is-on" src="/landing/assets/app/real-loan-terms.png" alt="The Moodeng loan form: borrow 15, you pay back 16.50, with the due date" width="780" height="1458" loading="lazy" />
+          <img src="/landing/assets/app/real-request-sent-screen.png" alt="The Moodeng app: Request sent, with the team who passes it to lenders" width="853" height="1844" loading="lazy" />
+          <img src="/landing/assets/app/real-sent-screen.png" alt="The Moodeng app: Sent, 15 USDC, lands in a few minutes" width="853" height="1844" loading="lazy" />
+          <img src="/landing/assets/app/real-paid-screen.png" alt="The Moodeng app after repaying: You are paid, with a new higher limit" width="853" height="1844" loading="lazy" />
+        </figure>
+        <div class="flow-dots" aria-hidden="true"><i class="is-on"></i><i></i><i></i><i></i></div>
       </div>
     </div>
   </section>
@@ -2387,6 +2242,40 @@
 
 
   <!-- ============= TRUST Q3: HOW WE TREAT YOU (DARK) ============= -->
+  <!-- Throw these away / real people (2026-11-29). What borrowers tell us they are done with, and
+       what they say they like about Moodeng: real people. Bin animation follows MAKE by KBank. -->
+  <section class="trash" aria-labelledby="trash-title">
+    <div class="trash-inner">
+      <div class="trash-card trash-bin-card">
+        <p class="trash-eyebrow">Done with these?</p>
+        <h3>Throw them away.</h3>
+        <div class="trash-stage">
+          <span class="trash-chip">Scam lending apps</span>
+          <span class="trash-chip">Sky-high interest</span>
+          <span class="trash-chip">Bots that reject you for no reason</span>
+          <svg class="trash-bin" viewBox="0 0 96 112" aria-hidden="true">
+            <g class="trash-lid"><path d="M8 26h80" /><path d="M36 26v-8a6 6 0 0 1 6-6h12a6 6 0 0 1 6 6v8" /></g>
+            <path d="M16 38l5 60a8 8 0 0 0 8 8h38a8 8 0 0 0 8-8l5-60" />
+            <path d="M38 52v38M58 52v38" />
+          </svg>
+        </div>
+      </div>
+      <div class="trash-card trash-people-card">
+        <p class="trash-eyebrow">What you get instead</p>
+        <h2 id="trash-title">Real people. Not a bot.</h2>
+        <div class="trash-faces">
+          <img src="/team/emma-moodeng.jpeg" alt="Emma from Moodeng" width="56" height="56" loading="lazy" />
+          <img src="/team/george.jpeg" alt="George from Moodeng" width="56" height="56" loading="lazy" />
+          <span>Emma and George.<br />You will talk to us.</span>
+        </div>
+        <ul class="trash-list">
+          <li>A person reads your request</li>
+          <li>A person calls you, on video</li>
+          <li>A person answers you on Messenger</li>
+        </ul>
+      </div>
+    </div>
+  </section>
   <!-- Is it safe? (2026-11-28) Replaces the four "We never…" icon tiles. Shows the proof instead of
        describing it: what we ask for next to what we never touch, then one real reminder.
        Motion follows MAKE by KBank's two circles that slide in and meet at the app icon. -->
@@ -2398,9 +2287,9 @@
     <div class="safe-circles">
       <div class="safe-circle safe-circle-ask">
         <h3>We ask for</h3>
-        <p>Your ID</p>
-        <p>A short video call</p>
-        <p>Proof of income</p>
+        <p><span aria-hidden="true">🪪</span> Your ID</p>
+        <p><span aria-hidden="true">📹</span> A short video call</p>
+        <p><span aria-hidden="true">🧾</span> Proof of income</p>
       </div>
       <div class="safe-circle safe-circle-never">
         <h3>We never touch</h3>
@@ -2460,10 +2349,10 @@
            402 sign-ups, 42 of 43 due loans repaid (98%). Marketing-sized, but every figure is true:
            update them by hand and never round up. -->
       <div class="proof-nums">
-        <div><b>100+</b><span>loans funded</span></div>
-        <div><b>₱130,000+</b><span>lent so far</span></div>
-        <div><b>98%</b><span>of due loans paid back</span></div>
-        <div><b>400+</b><span>people signed up</span></div>
+        <div><b data-count="100" data-suffix="+">100+</b><span>loans funded</span></div>
+        <div><b data-count="130000" data-prefix="₱" data-suffix="+">₱130,000+</b><span>lent so far</span></div>
+        <div><b data-count="98" data-suffix="%">98%</b><span>of due loans paid back</span></div>
+        <div><b data-count="400" data-suffix="+">400+</b><span>people signed up</span></div>
       </div>
       <p class="stars-sub" style="margin-top:16px"><b>As of November 2026.</b> Typical wait to get funded: 22 minutes.</p>
     </div>
@@ -3149,6 +3038,8 @@
 <script src="/landing/start-links.js?v=20261128-1" defer></script>
 <script src="/landing/uses-section.js?v=20261128-2" defer></script>
 <script src="/landing/safe-section.js?v=20261128-1" defer></script>
+<script src="/landing/flow-section.js?v=20261129-1" defer></script>
+<script src="/landing/trash-section.js?v=20261129-1" defer></script>
 <script src="/landing/video-lightbox.js?v=20261128-1" defer></script>
 <script src="/landing/continue-banner.js?v=20261030-2" defer></script>
 <script src="/landing/open-in-browser.js?v=20261018-7" defer></script>
