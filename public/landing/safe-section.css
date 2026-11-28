@@ -49,8 +49,5 @@
 .safe-chat-row img { flex: none; width: 34px; height: 34px; border-radius: 50%; background: #f6f2e8; object-fit: contain; }
 .safe-bubble { margin: 0; border-radius: 18px 18px 18px 4px; background: #f1e9ff; padding: 12px 14px; font-size: 15.5px; line-height: 1.4; }
 .safe-chat-note { margin: 12px 0 0; font-size: 13px; font-weight: 600; color: #45413a; }
-@media (prefers-reduced-motion: reduce) {
-   .safe-circle, .safe-bit { opacity: 1; transform: none; transition: none; }
-   .safe-circle h3, .safe-circle p { opacity: 1; translate: 0 0; transition: none; }
-   .safe-lock { transform: translate(-50%, -50%) scale(1); transition: none; }
-}
+/* These animations play even when the device asks for reduced motion (George, 2026-11-29: his
+   Mac had Reduce Motion on and the page looked frozen; MAKE by KBank does the same). */

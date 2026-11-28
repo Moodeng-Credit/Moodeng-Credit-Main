@@ -1,9 +1,8 @@
-// "Watch a loan happen": the phone plays through four real app screens while the matching step
-// lights up; tapping a step jumps to it. Also counts the numbers block up when it scrolls into
+// "Watch a loan happen": as the visitor scrolls, the phone moves through four real app screens and
+// the matching step lights up (1, 2, 3, 4); tapping a step scrolls to it. Also counts the numbers block up when it scrolls into
 // view (elements with data-count). Without JavaScript the first screen and the final numbers show.
 // Loaded by both home pages.
 (function () {
-   var reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
    var hasObserver = 'IntersectionObserver' in window;
 
    var section = document.querySelector('.flow');
@@ -12,9 +11,8 @@
       var steps = Array.prototype.slice.call(section.querySelectorAll('.flow-steps li'));
       var dots = Array.prototype.slice.call(section.querySelectorAll('.flow-dots i'));
       var index = 0;
-      var timer = null;
       var show = function (next) {
-         index = (next + screens.length) % screens.length;
+         index = Math.max(0, Math.min(screens.length - 1, next));
          screens.forEach(function (el, i) {
             el.classList.toggle('is-on', i === index);
          });
@@ -26,50 +24,65 @@
             el.classList.toggle('is-done', i < index);
          });
       };
-      var play = function () {
-         if (reduce || timer) return;
-         section.classList.add('is-playing');
-         timer = window.setInterval(function () {
-            show(index + 1);
-         }, 2800);
+      // Scrolling drives it: the section is stretched by a little under one screen per step and its
+      // content sticks, so each stretch of scrolling moves to the next step.
+      var inner = section.querySelector('.flow-inner');
+      var header = document.querySelector('.site-head, .site-header, header');
+      var travel = 0;
+      var top = 84;
+      var measure = function () {
+         section.style.height = '';
+         top = (header ? Math.min(header.getBoundingClientRect().height, 120) : 64) + 12;
+         section.style.setProperty('--flow-top', top + 'px');
+         var stepLength = Math.round(window.innerHeight * 0.55);
+         travel = stepLength * (screens.length - 1);
+         section.style.height = section.offsetHeight + travel + 'px';
       };
-      var stop = function () {
-         window.clearInterval(timer);
-         timer = null;
+      var sync = function () {
+         if (!travel) return;
+         var start = inner.offsetTop === undefined ? 0 : section.getBoundingClientRect().top + parseFloat(getComputedStyle(section).paddingTop) - top;
+         var progress = Math.max(0, Math.min(1, -start / travel));
+         var next = Math.min(screens.length - 1, Math.floor(progress * screens.length));
+         if (next !== index) show(next);
       };
       steps.forEach(function (step, i) {
          var button = step.querySelector('button');
          if (!button) return;
          button.addEventListener('click', function () {
-            stop();
-            show(i);
-            play();
+            var sectionTop = section.getBoundingClientRect().top + window.scrollY + parseFloat(getComputedStyle(section).paddingTop) - top;
+            window.scrollTo({ top: sectionTop + (travel * (i + 0.5)) / screens.length, behavior: 'smooth' });
          });
       });
+      section.classList.add('flow-scroll', 'is-in');
       show(0);
-      if (hasObserver) {
-         new IntersectionObserver(
-            function (entries) {
-               entries.forEach(function (entry) {
-                  if (entry.isIntersecting) {
-                     section.classList.add('is-in');
-                     play();
-                  } else {
-                     stop();
-                  }
-               });
-            },
-            { threshold: 0.3 }
-         ).observe(section);
-      } else {
-         section.classList.add('is-in');
-         play();
-      }
+      measure();
+      sync();
+      var ticking = false;
+      window.addEventListener(
+         'scroll',
+         function () {
+            if (ticking) return;
+            ticking = true;
+            window.requestAnimationFrame(function () {
+               ticking = false;
+               sync();
+            });
+         },
+         { passive: true }
+      );
+      window.addEventListener('resize', function () {
+         measure();
+         sync();
+      });
+      window.addEventListener('load', function () {
+         measure();
+         sync();
+      });
    }
 
    // Numbers count up once, the first time they are seen.
    var counters = Array.prototype.slice.call(document.querySelectorAll('[data-count]'));
-   if (!counters.length || reduce || !hasObserver) return;
+   if (!counters.length || !hasObserver) return;
    var format = function (el, value) {
       return (el.getAttribute('data-prefix') || '') + Math.round(value).toLocaleString('en-US') + (el.getAttribute('data-suffix') || '');
    };

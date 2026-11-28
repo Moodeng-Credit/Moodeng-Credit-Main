@@ -24,10 +24,9 @@
       { threshold: 0.4 }
    );
    circleObserver.observe(circles);
-   // The reminder bubble types first (skipped when the visitor prefers less motion).
+   // The reminder bubble types first.
    var chat = section.querySelector('.safe-chat');
-   var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-   if (chat && !calm) section.classList.add('safe-motion');
+   if (chat) section.classList.add('safe-motion');
    var bitObserver = new IntersectionObserver(
       function (entries) {
          entries.forEach(function (entry) {

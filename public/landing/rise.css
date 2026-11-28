@@ -9,7 +9,5 @@
 /* The arrow on the main buttons nudges forward, so the next step is obvious. */
 @keyframes rise-arrow { 0%, 60%, 100% { transform: none; } 80% { transform: translateX(5px); } }
 .flow-cta span, a[data-start] .arrow { display: inline-block; animation: rise-arrow 2.4s ease-in-out infinite; }
-@media (prefers-reduced-motion: reduce) {
-   .rise-ready [data-rise] > * { opacity: 1; transform: none; transition: none; }
-   .flow-cta span, a[data-start] .arrow { animation: none; }
-}
+/* These animations play even when the device asks for reduced motion (George, 2026-11-29: his
+   Mac had Reduce Motion on and the page looked frozen; MAKE by KBank does the same). */
