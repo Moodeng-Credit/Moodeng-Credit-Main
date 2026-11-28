@@ -1717,10 +1717,11 @@
   })();
 </script>
 <link rel="stylesheet" href="/landing/uses-section.css?v=20261128-4" />
-<link rel="stylesheet" href="/landing/safe-section.css?v=20261129-2" />
+<link rel="stylesheet" href="/landing/safe-section.css?v=20261129-3" />
 <link rel="stylesheet" href="/landing/flow-section.css?v=20261129-1" />
 <link rel="stylesheet" href="/landing/trash-section.css?v=20261129-1" />
-<noscript><style>.uses-card, .uses-bit, .safe-circle, .safe-bit { opacity: 1; transform: none; }</style></noscript>
+<link rel="stylesheet" href="/landing/rise.css?v=20261129-1" />
+<noscript><style>.uses-card, .uses-bit, .safe-circle, .safe-bit { opacity: 1; transform: none; } .safe-circle h3, .safe-circle p { opacity: 1; translate: 0 0; } .safe-lock { transform: translate(-50%, -50%) scale(1); }</style></noscript>
 <link rel="stylesheet" href="/landing/mobile-professional.css?v=20260718-pin-gap-2" />
 <style>
   /* Phones: yellow CTAs so "Get your first loan" stands out (George, 2026-10-18). This page is
@@ -2245,7 +2246,7 @@
   <!-- Throw these away / real people (2026-11-29). What borrowers tell us they are done with, and
        what they say they like about Moodeng: real people. Bin animation follows MAKE by KBank. -->
   <section class="trash" aria-labelledby="trash-title">
-    <div class="trash-inner">
+    <div class="trash-inner" data-rise>
       <div class="trash-card trash-bin-card">
         <p class="trash-eyebrow">Done with these?</p>
         <h3>Throw them away.</h3>
@@ -2297,6 +2298,7 @@
         <p>Your photos</p>
         <p>Your messages</p>
       </div>
+      <span class="safe-lock" aria-hidden="true">🔒</span>
     </div>
     <div class="safe-bits">
       <div class="safe-lines">
@@ -2309,6 +2311,7 @@
         <p class="safe-chat-label">The only kind of reminder we send</p>
         <div class="safe-chat-row">
           <img src="/landing/assets/brand/moodeng-logo-small.png" alt="" />
+          <span class="safe-typing" aria-hidden="true"><i></i><i></i><i></i></span>
           <p class="safe-bubble">Hi! Your $16.50 is due in 3 days. If it is a hard week, message us and we will figure it out together.</p>
         </div>
         <p class="safe-chat-note">Sent to you, on Messenger. Nobody else sees it.</p>
@@ -2348,7 +2351,7 @@
            on 2026-11-28: 104 funded loans (non-test, non-refunded), $2,407 lent (about ₱137,000 at 57),
            402 sign-ups, 42 of 43 due loans repaid (98%). Marketing-sized, but every figure is true:
            update them by hand and never round up. -->
-      <div class="proof-nums">
+      <div class="proof-nums" data-rise>
         <div><b data-count="100" data-suffix="+">100+</b><span>loans funded</span></div>
         <div><b data-count="130000" data-prefix="₱" data-suffix="+">₱130,000+</b><span>lent so far</span></div>
         <div><b data-count="98" data-suffix="%">98%</b><span>of due loans paid back</span></div>
@@ -2363,7 +2366,7 @@
       <p class="label">Says who?</p>
       <h2 class="sec-h">People like you, who’ve <span class="accent">done it.</span></h2>
       <p class="rating-sub" style="margin-top:14px">No paid actors. No stock photos. Real borrowers, on camera.</p>
-      <div class="vidrow">
+      <div class="vidrow" data-rise>
         <a class="vid" href="https://youtube.com/shorts/2ZmuK7Vq40k" target="_blank" rel="noreferrer">
           <img src="https://i.ytimg.com/vi/2ZmuK7Vq40k/oar2.jpg" alt="Borrower video testimonial" loading="lazy" style="transform: scale(1.32); transform-origin: 50% 88%" />
           <span class="play"><span>▶</span></span>
@@ -3037,9 +3040,10 @@
 <script src="/landing/first-touch.js?v=20261018-1" defer></script>
 <script src="/landing/start-links.js?v=20261128-1" defer></script>
 <script src="/landing/uses-section.js?v=20261128-2" defer></script>
-<script src="/landing/safe-section.js?v=20261128-1" defer></script>
+<script src="/landing/safe-section.js?v=20261129-1" defer></script>
 <script src="/landing/flow-section.js?v=20261129-1" defer></script>
 <script src="/landing/trash-section.js?v=20261129-1" defer></script>
+<script src="/landing/rise.js?v=20261129-1" defer></script>
 <script src="/landing/video-lightbox.js?v=20261128-1" defer></script>
 <script src="/landing/continue-banner.js?v=20261030-2" defer></script>
 <script src="/landing/open-in-browser.js?v=20261018-7" defer></script>

@@ -91,10 +91,11 @@
       <link rel="icon" type="image/png" href="/landing/assets/brand/moodeng-logo-small.png" />
       <link rel="stylesheet" href="/landing/site.css?v=20260717-hero-note-1" />
       <link rel="stylesheet" href="/landing/uses-section.css?v=20261128-4" />
-<link rel="stylesheet" href="/landing/safe-section.css?v=20261129-2" />
+<link rel="stylesheet" href="/landing/safe-section.css?v=20261129-3" />
 <link rel="stylesheet" href="/landing/flow-section.css?v=20261129-1" />
 <link rel="stylesheet" href="/landing/trash-section.css?v=20261129-1" />
-<noscript><style>.uses-card, .uses-bit, .safe-circle, .safe-bit { opacity: 1; transform: none; }</style></noscript>
+<link rel="stylesheet" href="/landing/rise.css?v=20261129-1" />
+<noscript><style>.uses-card, .uses-bit, .safe-circle, .safe-bit { opacity: 1; transform: none; } .safe-circle h3, .safe-circle p { opacity: 1; translate: 0 0; } .safe-lock { transform: translate(-50%, -50%) scale(1); }</style></noscript>
       <style>
          /* First screen (2026-11-28) in the look George asked for (Tilt's home page + the Figma
             reference board): near-black, big cream headline, yellow button, a row of three
@@ -701,7 +702,7 @@
   <!-- Throw these away / real people (2026-11-29). What borrowers tell us they are done with, and
        what they say they like about Moodeng: real people. Bin animation follows MAKE by KBank. -->
   <section class="trash" aria-labelledby="trash-title">
-    <div class="trash-inner">
+    <div class="trash-inner" data-rise>
       <div class="trash-card trash-bin-card">
         <p class="trash-eyebrow">Done with these?</p>
         <h3>Throw them away.</h3>
@@ -753,6 +754,7 @@
         <p>Your photos</p>
         <p>Your messages</p>
       </div>
+      <span class="safe-lock" aria-hidden="true">🔒</span>
     </div>
     <div class="safe-bits">
       <div class="safe-lines">
@@ -765,6 +767,7 @@
         <p class="safe-chat-label">The only kind of reminder we send</p>
         <div class="safe-chat-row">
           <img src="/landing/assets/brand/moodeng-logo-small.png" alt="" />
+          <span class="safe-typing" aria-hidden="true"><i></i><i></i><i></i></span>
           <p class="safe-bubble">Hi! Your $16.50 is due in 3 days. If it is a hard week, message us and we will figure it out together.</p>
         </div>
         <p class="safe-chat-note">Sent to you, on Messenger. Nobody else sees it.</p>
@@ -776,7 +779,7 @@
               non-refunded), $2,407 lent (about ₱137,000 at 57), 402 sign-ups, 42 of 43 due loans repaid
               (98%). Update them by hand and never round up. Same four as the phone page. -->
          <section class="fact-strip numbers-strip" aria-label="Moodeng so far, as of November 2026">
-            <dl class="container fact-grid">
+            <dl class="container fact-grid" data-rise>
                <div class="fact">
                   <dt>Loans funded</dt>
                   <dd data-count="100" data-suffix="+">100+</dd>
@@ -808,7 +811,7 @@
                   <p class="lead">
                      These borrowers explain why they asked, what happened, and what building a repayment record means to them.
                   </p>
-                  <div class="video-grid">
+                  <div class="video-grid" data-rise>
                      <a
                         class="video-card"
                         href="https://youtube.com/shorts/2ZmuK7Vq40k"
@@ -1011,9 +1014,10 @@
 
       <script src="/landing/start-links.js?v=20261128-1" defer></script>
       <script src="/landing/uses-section.js?v=20261128-2" defer></script>
-      <script src="/landing/safe-section.js?v=20261128-1" defer></script>
+      <script src="/landing/safe-section.js?v=20261129-1" defer></script>
       <script src="/landing/flow-section.js?v=20261129-1" defer></script>
       <script src="/landing/trash-section.js?v=20261129-1" defer></script>
+      <script src="/landing/rise.js?v=20261129-1" defer></script>
       <script src="/landing/video-lightbox.js?v=20261128-1" defer></script>
       <script src="/landing/continue-banner.js?v=20261030-2" defer></script>
       <script src="/landing/open-in-browser.js?v=20261018-7" defer></script>

@@ -24,12 +24,21 @@
       { threshold: 0.4 }
    );
    circleObserver.observe(circles);
+   // The reminder bubble types first (skipped when the visitor prefers less motion).
+   var chat = section.querySelector('.safe-chat');
+   var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+   if (chat && !calm) section.classList.add('safe-motion');
    var bitObserver = new IntersectionObserver(
       function (entries) {
          entries.forEach(function (entry) {
             if (!entry.isIntersecting) return;
             bitObserver.unobserve(entry.target);
             entry.target.classList.add('is-in');
+            if (entry.target === chat) {
+               window.setTimeout(function () {
+                  chat.classList.add('is-typed');
+               }, 1500);
+            }
          });
       },
       { rootMargin: '0px 0px -14% 0px', threshold: 0.6 }
