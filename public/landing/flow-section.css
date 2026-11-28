@@ -1,0 +1,45 @@
+/* "Watch a loan happen" section, shared by the home page and its phone version (2026-11-29).
+   From George's MAKE by KBank recordings: a "Watch this!" arrow pointing at a phone that plays
+   through the real flow on its screen, with the matching step lighting up beside it. */
+.flow { background: linear-gradient(160deg, #fff6d6 0%, #ffe9d6 45%, #f1e9ff 100%); color: #141216; padding: 72px 0; overflow: hidden; }
+.flow-inner { width: min(100% - 40px, 1080px); margin: 0 auto; display: grid; gap: 44px; align-items: center; }
+@media (min-width: 900px) { .flow-inner { grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); gap: 64px; } }
+.flow-eyebrow { margin: 0 0 10px; font-size: 15px; font-weight: 700; color: #6b665c; }
+.flow h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(1.9rem, 4.6vw, 3.2rem); line-height: 1.04; letter-spacing: -0.035em; text-wrap: balance; }
+.flow-steps { list-style: none; margin: 26px 0 0; padding: 0; display: grid; gap: 8px; }
+.flow-steps button { all: unset; box-sizing: border-box; display: grid; grid-template-columns: 34px 1fr; column-gap: 12px; align-items: center; width: 100%; padding: 12px 14px; border-radius: 16px; cursor: pointer; opacity: 0.5; transition: opacity 0.35s ease, background 0.35s ease, box-shadow 0.35s ease; }
+.flow-steps button:focus-visible { outline: 2px solid #141216; outline-offset: 2px; }
+.flow-steps .n { grid-row: span 2; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: rgb(20 18 22 / 0.1); font-size: 15px; font-weight: 800; transition: background 0.35s ease; }
+.flow-steps b { font-size: 17px; font-weight: 700; line-height: 1.25; }
+.flow-steps span.d { font-size: 14px; font-weight: 500; color: #45413a; line-height: 1.35; }
+.flow-steps li.is-on button { opacity: 1; background: #fff; box-shadow: 0 10px 26px rgb(20 18 22 / 0.1); }
+.flow-steps li.is-on .n { background: #ffd43b; }
+.flow-cta { display: inline-flex; align-items: center; gap: 8px; margin-top: 24px; min-height: 52px; padding: 0 24px; border-radius: 999px; background: #141216; color: #fff9ec; font-size: 16px; font-weight: 700; text-decoration: none; }
+.flow-stage { position: relative; display: grid; justify-items: center; padding-top: 34px; }
+.flow-watch { position: absolute; top: 0; left: calc(50% - 190px); display: flex; align-items: flex-start; gap: 4px; font-family: Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 700; font-size: 17px; color: #2b1a52; transform: rotate(-6deg); }
+.flow-watch svg { width: 34px; height: 44px; margin-top: 12px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; order: -1; }
+.flow.is-in .flow-watch { animation: flow-nudge 1.6s ease-in-out infinite alternate; }
+@keyframes flow-nudge { from { translate: 0 0; } to { translate: 0 6px; } }
+.flow-phone { position: relative; margin: 0; width: min(64vw, 270px); aspect-ratio: 9 / 18.5; overflow: hidden; border: 10px solid #fff; border-radius: 40px; background: #fff; box-shadow: 0 30px 60px rgb(43 26 82 / 0.22), 0 0 0 1.5px rgb(20 18 22 / 0.08); }
+.flow-phone img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; opacity: 0; transform: translateX(26px); transition: opacity 0.45s ease, transform 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+.flow-phone img.is-on { opacity: 1; transform: none; }
+.flow-dots { display: flex; gap: 6px; margin-top: 16px; }
+.flow-dots i { width: 26px; height: 4px; border-radius: 4px; background: rgb(20 18 22 / 0.15); overflow: hidden; }
+.flow-dots i::after { content: ''; display: block; width: 0; height: 100%; background: #141216; }
+.flow.is-playing .flow-dots i.is-on::after { width: 100%; transition: width 2.8s linear; }
+.flow-dots i.is-done::after { width: 100%; }
+/* On phones the step list and the phone would not fit on screen together, so only the step that
+   is playing shows, right above the phone, and it changes in place. */
+@media (max-width: 899px) {
+   .flow { padding: 56px 0; }
+   .flow-inner { gap: 20px; }
+   .flow-steps { margin-top: 18px; }
+   .flow-steps li:not(.is-on) { display: none; }
+   .flow-cta { display: none; }
+   .flow-watch { left: calc(50% - 170px); }
+}
+@media (prefers-reduced-motion: reduce) {
+   .flow-phone img { transition: none; transform: none; }
+   .flow.is-in .flow-watch { animation: none; }
+   .flow.is-playing .flow-dots i.is-on::after { transition: none; }
+}

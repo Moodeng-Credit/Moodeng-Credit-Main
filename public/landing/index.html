@@ -92,6 +92,7 @@
       <link rel="stylesheet" href="/landing/site.css?v=20260717-hero-note-1" />
       <link rel="stylesheet" href="/landing/uses-section.css?v=20261128-4" />
 <link rel="stylesheet" href="/landing/safe-section.css?v=20261129-2" />
+<link rel="stylesheet" href="/landing/flow-section.css?v=20261129-1" />
 <noscript><style>.uses-card, .uses-bit, .safe-circle, .safe-bit { opacity: 1; transform: none; }</style></noscript>
       <style>
          /* First screen (2026-11-28) in the look George asked for (Tilt's home page + the Figma
@@ -113,6 +114,7 @@
          html[data-landing-version='2'] #main-content > .fact-strip.numbers-strip,
          html[data-landing-version='2'] #main-content > .life-section { display: block; }
          html[data-landing-version='2'] .numbers-strip .fact-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+         html[data-landing-version='2'] #main-content > .flow { order: 2; }
          /* MAKE-style app block */
          .ask-section.app-show, html[data-landing-version] #main-content > .ask-section.app-show { padding-block: 84px 96px; }
          .app-show-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; align-items: center; }
@@ -400,31 +402,33 @@
             </div>
          </section>
 
-         <!-- The app, shown the way MAKE by KBank shows theirs: copy on one side, real screens on the other.
-              Replaces the "See your first loan" widget (2026-11-28). Screens are real app screenshots. -->
-         <section class="ask-section app-show" aria-labelledby="app-show-title">
-            <div class="container app-show-grid">
-               <div class="app-show-copy stack-md">
-                  <p class="eyebrow">In the app</p>
-                  <h2 class="section-title" id="app-show-title">Your whole loan on one screen.</h2>
-                  <p class="lead">Type $15. See $16.50 and the date before you send. That is the whole form.</p>
-                  <ul class="app-show-list">
-                     <li>We never ask for your contacts, photos or messages</li>
-                     <li>A real person answers you on Messenger</li>
-                     <li>Pay on time and your limit goes up</li>
-                  </ul>
-                  <a class="button app-show-button" data-start href="/request-board">Get your first loan <span class="arrow" aria-hidden="true">→</span></a>
-               </div>
-               <div class="app-show-phones" aria-hidden="false">
-                  <figure class="app-phone app-phone-a">
-                     <img src="/landing/assets/app/real-loan-terms.png" alt="The Moodeng loan form: borrow 15, you pay back 16.50, with the due date" width="780" height="1458" loading="lazy" />
-                  </figure>
-                  <figure class="app-phone app-phone-b">
-                     <img src="/landing/assets/app/real-paid.png" alt="The Moodeng app after repaying: You are paid, new limit" width="750" height="700" loading="lazy" />
-                  </figure>
-               </div>
-            </div>
-         </section>
+  <!-- Watch a loan happen (2026-11-29). From George's MAKE by KBank recordings: a "Watch this!" arrow
+       and a phone that plays through the flow. The four screens are real app screenshots. -->
+  <section class="flow" aria-labelledby="flow-title">
+    <div class="flow-inner">
+      <div class="flow-copy">
+        <p class="flow-eyebrow">In the app</p>
+        <h2 id="flow-title">Watch a loan happen.</h2>
+        <ol class="flow-steps">
+          <li class="is-on"><button type="button"><span class="n">1</span><b>Ask for $15</b><span class="d">You see $16.50 and the date first.</span></button></li>
+          <li><button type="button"><span class="n">2</span><b>Real people fund it</b><span class="d">Usually in under an hour.</span></button></li>
+          <li><button type="button"><span class="n">3</span><b>Money sent</b><span class="d">It lands in a few minutes.</span></button></li>
+          <li><button type="button"><span class="n">4</span><b>Pay back, limit goes up</b><span class="d">$15, then $25, then $35.</span></button></li>
+        </ol>
+        <a class="flow-cta" data-start href="/request-board">Get your first loan <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="flow-stage">
+        <span class="flow-watch" aria-hidden="true">Watch this!<svg viewBox="0 0 34 44"><path d="M30 3C14 5 6 16 9 38" /><path d="M2 30l7 9 8-8" /></svg></span>
+        <figure class="flow-phone">
+          <img class="is-on" src="/landing/assets/app/real-loan-terms.png" alt="The Moodeng loan form: borrow 15, you pay back 16.50, with the due date" width="780" height="1458" loading="lazy" />
+          <img src="/landing/assets/app/real-request-sent-screen.png" alt="The Moodeng app: Request sent, with the team who passes it to lenders" width="853" height="1844" loading="lazy" />
+          <img src="/landing/assets/app/real-sent-screen.png" alt="The Moodeng app: Sent, 15 USDC, lands in a few minutes" width="853" height="1844" loading="lazy" />
+          <img src="/landing/assets/app/real-paid-screen.png" alt="The Moodeng app after repaying: You are paid, with a new higher limit" width="853" height="1844" loading="lazy" />
+        </figure>
+        <div class="flow-dots" aria-hidden="true"><i class="is-on"></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+  </section>
 
          <section class="fact-strip" aria-label="First loan facts">
             <dl class="container fact-grid">
@@ -740,22 +744,22 @@
             <dl class="container fact-grid">
                <div class="fact">
                   <dt>Loans funded</dt>
-                  <dd>100+</dd>
+                  <dd data-count="100" data-suffix="+">100+</dd>
                   <small>As of November 2026.</small>
                </div>
                <div class="fact">
                   <dt>Lent so far</dt>
-                  <dd>₱130,000+</dd>
+                  <dd data-count="130000" data-prefix="₱" data-suffix="+">₱130,000+</dd>
                   <small>All from real people.</small>
                </div>
                <div class="fact">
                   <dt>Paid back</dt>
-                  <dd>98%</dd>
+                  <dd data-count="98" data-suffix="%">98%</dd>
                   <small>Of the loans due so far.</small>
                </div>
                <div class="fact">
                   <dt>People signed up</dt>
-                  <dd>400+</dd>
+                  <dd data-count="400" data-suffix="+">400+</dd>
                   <small>Typical wait to get funded: 22 min.</small>
                </div>
             </dl>
@@ -973,6 +977,7 @@
       <script src="/landing/start-links.js?v=20261128-1" defer></script>
       <script src="/landing/uses-section.js?v=20261128-2" defer></script>
       <script src="/landing/safe-section.js?v=20261128-1" defer></script>
+      <script src="/landing/flow-section.js?v=20261129-1" defer></script>
       <script src="/landing/video-lightbox.js?v=20261128-1" defer></script>
       <script src="/landing/continue-banner.js?v=20261030-2" defer></script>
       <script src="/landing/open-in-browser.js?v=20261018-7" defer></script>
