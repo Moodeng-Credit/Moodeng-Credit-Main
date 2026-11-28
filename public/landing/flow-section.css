@@ -1,7 +1,7 @@
 /* "Watch a loan happen" section, shared by the home page and its phone version (2026-11-29).
    From George's MAKE by KBank recordings: a "Watch this!" arrow pointing at a phone that plays
    through the real flow on its screen, with the matching step lighting up beside it. */
-.flow { background: linear-gradient(160deg, #fff6d6 0%, #ffe9d6 45%, #f1e9ff 100%); color: #141216; padding: 72px 0; overflow: hidden; }
+.flow { background: linear-gradient(160deg, #fff6d6 0%, #ffe9d6 45%, #f1e9ff 100%); color: #141216; padding: 72px 0; overflow: clip; }
 .flow-inner { width: min(100% - 40px, 1080px); margin: 0 auto; display: grid; gap: 44px; align-items: center; }
 @media (min-width: 900px) { .flow-inner { grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr); gap: 64px; } }
 .flow-eyebrow { margin: 0 0 10px; font-size: 15px; font-weight: 700; color: #6b665c; }
@@ -26,7 +26,7 @@
 .flow-dots { display: flex; gap: 6px; margin-top: 16px; }
 .flow-dots i { width: 26px; height: 4px; border-radius: 4px; background: rgb(20 18 22 / 0.15); overflow: hidden; }
 .flow-dots i::after { content: ''; display: block; width: 0; height: 100%; background: #141216; }
-.flow.is-playing .flow-dots i.is-on::after { width: 100%; transition: width 2.8s linear; }
+.flow-dots i.is-on::after { width: 100%; transition: width 0.3s ease; }
 .flow-dots i.is-done::after { width: 100%; }
 /* On phones the step list and the phone would not fit on screen together, so only the step that
    is playing shows, right above the phone, and it changes in place. */
@@ -37,6 +37,15 @@
    .flow-steps li:not(.is-on) { display: none; }
    .flow-cta { display: none; }
    .flow-watch { left: calc(50% - 170px); }
+}
+/* Scroll-driven (George, 2026-11-29): the section is made taller by flow-section.js and its content
+   sticks in place, so scrolling down moves 1 to 2 to 3 to 4 before the page carries on. */
+.flow.flow-scroll .flow-inner { position: sticky; top: var(--flow-top, 84px); }
+@media (max-width: 899px) {
+   .flow.flow-scroll { padding: 28px 0; }
+   .flow.flow-scroll .flow-phone { width: min(50vw, 210px); }
+   .flow.flow-scroll .flow-stage { padding-top: 30px; }
+   .flow.flow-scroll .flow-dots { margin-top: 10px; }
 }
 /* These animations play even when the device asks for reduced motion (George, 2026-11-29: his
    Mac had Reduce Motion on and the page looked frozen; MAKE by KBank does the same). */
