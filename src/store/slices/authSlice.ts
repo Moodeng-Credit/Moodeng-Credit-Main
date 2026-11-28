@@ -313,24 +313,99 @@ const mapSupabaseRowToUser = (row: UserRow, avatarUrl?: string, displayName?: st
 const AUTH_SERVER_CHECK_MS = 5 * 60_000;
 let lastAuthServerCheck = { at: 0, userId: '' };
 
-const getAuthUser = async (supabase: ReturnType<typeof supabaseClient>) => {
-   if (Date.now() - lastAuthServerCheck.at < AUTH_SERVER_CHECK_MS) {
+type AuthClient = ReturnType<typeof supabaseClient>;
+type AuthUserResult = Awaited<ReturnType<AuthClient['auth']['getUser']>>;
+type AuthSession = Awaited<ReturnType<AuthClient['auth']['getSession']>>['data']['session'];
+
+// The session kept in this browser (no network unless its token has run out).
+const readSession = async (supabase: AuthClient): Promise<AuthSession> => {
+   try {
       const {
          data: { session }
       } = await supabase.auth.getSession();
-      if (session?.user && session.user.id === lastAuthServerCheck.userId) return { user: session.user, error: null };
+      return session ?? null;
+   } catch {
+      return null;
+   }
+};
+
+let authServerCheckInFlight: { token: string; request: Promise<AuthUserResult> } | null = null;
+
+/**
+ * Asks the auth server who is signed in. Callers that ask at the same moment (app boot: the session
+ * check plus every screen that refreshes the profile on mount) share ONE request instead of one each.
+ * Only a request still in the air is shared, and only between callers holding the same session token,
+ * so a new sign-in never gets the answer for the session before it. A failed answer is never kept.
+ */
+export const verifyAuthUser = async (supabase: AuthClient = supabaseClient(), knownSession?: AuthSession) => {
+   const session = knownSession === undefined ? await readSession(supabase) : knownSession;
+   const token = session?.access_token || null;
+   let request: Promise<AuthUserResult>;
+   if (token && authServerCheckInFlight?.token === token) {
+      request = authServerCheckInFlight.request;
+   } else {
+      request = supabase.auth.getUser();
+      if (token) {
+         const entry = { token, request };
+         authServerCheckInFlight = entry;
+         const release = () => {
+            if (authServerCheckInFlight === entry) authServerCheckInFlight = null;
+         };
+         request.then(release, release);
+      }
    }
    const {
       data: { user },
       error
-   } = await supabase.auth.getUser();
+   } = await request;
    lastAuthServerCheck = user && !error ? { at: Date.now(), userId: user.id } : { at: 0, userId: '' };
    return { user, error };
 };
 
+const getAuthUser = async (supabase: AuthClient, knownSession?: AuthSession) => {
+   let session = knownSession;
+   if (Date.now() - lastAuthServerCheck.at < AUTH_SERVER_CHECK_MS) {
+      if (session === undefined) session = await readSession(supabase);
+      if (session?.user && session.user.id === lastAuthServerCheck.userId) return { user: session.user, error: null };
+   }
+   return verifyAuthUser(supabase, session);
+};
+
+// Several screens ask for the signed-in profile in the same moment (app boot, coming back to the tab).
+// They share one read as long as that read has not been SENT yet, so everyone still gets data read
+// after they asked: a refresh right after a save never gets an answer from before the save. Shared
+// only between callers holding the same session token.
+type ProfileLoad = { token: string; promise: Promise<User>; sent: boolean };
+let profileLoadWaiting: ProfileLoad | null = null;
+
+/** Tests only: forget the shared auth check and profile read. */
+export const resetAuthRequestSharing = (): void => {
+   lastAuthServerCheck = { at: 0, userId: '' };
+   authServerCheckInFlight = null;
+   profileLoadWaiting = null;
+};
+
 const fetchCurrentUserProfile = async (): Promise<User> => {
    const supabase = supabaseClient();
-   const { user, error: sessionError } = await getAuthUser(supabase);
+   const session = await readSession(supabase);
+   const token = session?.access_token || null;
+   if (!token) return loadCurrentUserProfile(supabase, session, () => undefined);
+
+   const waiting = profileLoadWaiting;
+   if (waiting && !waiting.sent && waiting.token === token) return waiting.promise;
+
+   const entry: ProfileLoad = { token, promise: undefined as unknown as Promise<User>, sent: false };
+   const markSent = () => {
+      entry.sent = true;
+      if (profileLoadWaiting === entry) profileLoadWaiting = null;
+   };
+   profileLoadWaiting = entry;
+   entry.promise = loadCurrentUserProfile(supabase, session, markSent).finally(markSent);
+   return entry.promise;
+};
+
+const loadCurrentUserProfile = async (supabase: AuthClient, session: AuthSession, markSent: () => void): Promise<User> => {
+   const { user, error: sessionError } = await getAuthUser(supabase, session);
 
    if (sessionError || !user) {
       throw sessionError ?? new Error('Unable to resolve authenticated user');
@@ -338,8 +413,10 @@ const fetchCurrentUserProfile = async (): Promise<User> => {
 
    // Fire-and-forget: log a salted hash of this session's IP for out-of-band
    // fraud detection (borrower & lender from the same place). Throttled, never blocks.
-   recordSessionIp();
+   recordSessionIp(user.id);
 
+   // From here the read is on its way: later callers get a fresh one.
+   markSent();
    const { data: profile, error: profileError } = await supabase.from('users').select('*').eq('id', user.id).maybeSingle();
 
    if (profileError) {
