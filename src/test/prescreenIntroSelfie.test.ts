@@ -48,6 +48,30 @@ describe('selfie after a typed intro (page)', () => {
    });
 });
 
+// What pre_screening_start hands back on a reopen (another phone, a cleared page): the saved draft
+// answers with empty fields stripped (pre_screening_save keeps text, photo, skip, skip_reason…).
+describe('selfie after a typed intro (answers saved on the server, picked up again)', () => {
+   const text = 'Hello, I am a farmer and I am 30 years old.';
+
+   it('typed intro saved before the selfie: the selfie step is due again', () => {
+      expect(introSelfieDue(intro, { text })).toBe(true);
+      // The page fills the blanks in before it looks.
+      expect(introSelfieDue(intro, { text, video: null, audio: null })).toBe(true);
+   });
+
+   it('typed intro saved with its selfie: not asked again', () => {
+      expect(introSelfieDue(intro, { text, photo: `tok/${INTRO_SELFIE_FILE}-1.jpg` })).toBe(false);
+   });
+
+   it('typed intro saved with "I can’t take a selfie": not asked again on the new phone', () => {
+      expect(introSelfieDue(intro, { text, skip: true })).toBe(false);
+   });
+
+   it('recorded intro saved: never asked', () => {
+      expect(introSelfieDue(intro, { video: 'tok/intro-1.mp4', audio: 'tok/intro-1.wav' })).toBe(false);
+   });
+});
+
 describe('faces for the call hosts (admin)', () => {
    it('puts the selfie first, labelled Selfie, ahead of the job photos', () => {
       const media = screenFaceMedia([

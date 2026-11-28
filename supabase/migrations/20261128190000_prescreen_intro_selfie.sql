@@ -2,9 +2,13 @@
 -- Some phones (Messenger's Android browser) can't record, so the page lets people TYPE the intro. Then
 -- the team has no picture of who they will meet on the call. The page (src/app/screen/page.tsx) now asks
 -- those people for one selfie and sends its storage path as `photo` on the `intro` answer.
--- Same function as 20261128080000 (send error detail) with ONE change: the `intro` answer keeps `photo`
--- when the file is in this link's folder and really in storage. Anything else (no selfie, a path that
--- is not theirs, a file that never arrived) is dropped quietly: a missing selfie never stops a send.
+-- pre_screening_submit: same function as 20261128093000 (save as you go) with ONE change: the `intro`
+-- answer keeps `photo` when the file is in this link's folder and really in storage — whether the answer
+-- came from the phone or from the saved draft. Anything else (no selfie, a path that is not theirs, a
+-- file that never arrived) is dropped quietly: a missing selfie never stops a send.
+-- pre_screening_save / pre_screening_start are untouched: the saved draft already keeps `photo` and
+-- `skip` for every answer and start hands them back, so a reopened page knows the selfie was taken or
+-- skipped.
 -- The selfie is not a job photo: no ask time, no "late", and the AI grading never opens it (it only
 -- reads `photo` on kind 'photo' questions). Admin → Calls shows it first, as "Selfie".
 
@@ -19,8 +23,10 @@ declare
   q jsonb;
   f jsonb;
   d jsonb;
+  saved jsonb;
   clean jsonb := '[]'::jsonb;
   docs jsonb := '[]'::jsonb;
+  in_docs jsonb;
   dropped text[] := '{}';
   path text;
   kind text;
@@ -28,17 +34,31 @@ declare
   asked timestamptz;
   extra jsonb;
   selfie text;
+  watched_n integer;
+  video_n integer;
 begin
   select * into s from public.pre_screenings where token = p_token for update;
   if s.id is null then raise exception 'bad_link'; end if;
   if s.status <> 'open' then return jsonb_build_object('status', 'done'); end if;
   if jsonb_typeof(p_files) <> 'array' then raise exception 'bad_files'; end if;
-  if jsonb_typeof(coalesce(p_docs, '[]'::jsonb)) <> 'array' or jsonb_array_length(coalesce(p_docs, '[]'::jsonb)) > 6 then
+  -- No files from the phone (a new phone, a lost page): the ones saved as they went.
+  in_docs := coalesce(p_docs, '[]'::jsonb);
+  if jsonb_typeof(in_docs) = 'array' and jsonb_array_length(in_docs) = 0 and jsonb_typeof(s.draft_docs) = 'array' then
+    in_docs := s.draft_docs;
+  end if;
+  if jsonb_typeof(in_docs) <> 'array' or jsonb_array_length(in_docs) > 6 then
     raise exception 'bad_docs' using detail = 'proof';
   end if;
 
   for q in select * from jsonb_array_elements(s.questions) loop
     select x into f from jsonb_array_elements(p_files) x where x->>'q' = q->>'id' limit 1;
+    -- Not on the phone: the answer saved as they went, if it answered this same question.
+    if f is null then
+      saved := s.draft_answers->(q->>'id');
+      if saved is not null and saved->>'_text' is not distinct from q->>'text' then
+        f := saved - '_text';
+      end if;
+    end if;
     kind := coalesce(q->>'kind', 'video');
     extra := '{}'::jsonb;
 
@@ -103,6 +123,7 @@ begin
         end if;
       end loop;
       -- Typed intro: the selfie, kept only when it is really theirs and really there. Never an error.
+      -- (`f` is the phone's answer or the saved draft, so both paths keep it.)
       selfie := null;
       if q->>'id' = 'intro' and f->>'photo' like s.token || '/intro-selfie-%'
          and exists (select 1 from storage.objects o where o.bucket_id = 'pre-screenings' and o.name = f->>'photo') then
@@ -121,7 +142,7 @@ begin
     f := null;
   end loop;
 
-  for d in select * from jsonb_array_elements(coalesce(p_docs, '[]'::jsonb)) loop
+  for d in select * from jsonb_array_elements(in_docs) loop
     path := d->>'path';
     if path is null or path not like s.token || '/%'
        or not exists (select 1 from storage.objects o where o.bucket_id = 'pre-screenings' and o.name = path) then
@@ -134,9 +155,14 @@ begin
       'size', greatest(coalesce((d->>'size')::bigint, 0), 0)));
   end loop;
 
+  -- Videos watched: the most either the phone or the saved progress says.
+  watched_n := greatest(coalesce(p_videos, 0), coalesce(s.draft_videos, 0));
+  video_n := coalesce(array_length(string_to_array(nullif(s.video_id, ''), ','), 1), 0);
+
   update public.pre_screenings
-     set status = 'sent', answers = clean, income_files = docs, video_watched = coalesce(p_watched, false),
-         videos_watched = case when p_videos is null then null else least(greatest(p_videos, 0), 20) end,
+     set status = 'sent', answers = clean, income_files = docs,
+         video_watched = coalesce(p_watched, false) or (video_n > 0 and watched_n >= video_n),
+         videos_watched = case when p_videos is null and s.draft_videos is null then null else least(greatest(watched_n, 0), 20) end,
          questions = case when cardinality(dropped) = 0 then questions else
            coalesce((select jsonb_agg(x order by n) from jsonb_array_elements(questions) with ordinality t(x, n)
                       where not (x->>'id' = any(dropped))), '[]'::jsonb) end,

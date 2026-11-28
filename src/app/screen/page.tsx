@@ -137,6 +137,8 @@ const isAnswered = (q: ScreenQuestion, answers: UploadedAnswer[], strict = false
    if (!strict && (q.optional || /^money_q/.test(q.id))) return true;
    const a = answers.find((x) => x.q === q.id);
    if (!a) return false;
+   // Picking up a typed intro that has no selfie yet (and no "I can't"): land on it, the selfie step shows.
+   if (strict && introSelfieDue(q, a)) return false;
    if (a.skip && (q.optional || q.kind === 'photo')) return true;
    if (q.kind === 'photo') return Boolean(a.photo || a.skip);
    if (q.kind === 'doc') return Boolean(a.doc);
