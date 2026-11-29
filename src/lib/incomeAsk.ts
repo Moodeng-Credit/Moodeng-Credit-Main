@@ -26,8 +26,15 @@ export const INCOME_ASK_SNOOZE_MS = 7 * 86_400_000;
  */
 export type IncomeAskDocStatus = 'none' | 'waiting' | 'approved' | 'redo';
 
-/** `known: false` while the ceiling is loading or could not be read: never ask on a guess. */
-export type IncomeAskCeiling = { known: false } | { known: true; source: string; answered: boolean };
+/**
+ * `known: false` while the ceiling is loading or could not be read: never ask on a guess.
+ * `hasProof`: the server says they have shown their income (my_limit_ceiling `has_proof`: an approved
+ * document or AI-read evidence, not expired). The `source` alone cannot tell: an AI-read payslip is
+ * reported as 'sign_up'.
+ * `incomeAsk`: the server switch for these prompts (my_limit_ceiling `income_ask`). Anything but true,
+ * a missing key included, means nobody is asked: deploying the website alone never turns the prompts on.
+ */
+export type IncomeAskCeiling = { known: false } | { known: true; source: string; answered: boolean; hasProof: boolean; incomeAsk: boolean };
 
 export type IncomeAskInput = {
    signedIn: boolean;
@@ -58,6 +65,7 @@ export type IncomeAskDecision = {
       | 'not_ph'
       | 'joined_early'
       | 'ceiling_unknown'
+      | 'switched_off'
       | 'has_evidence'
       | 'income_unanswered'
       | 'doc_unknown'
@@ -79,8 +87,11 @@ export const shouldAskForIncomeProof = (input: IncomeAskInput): IncomeAskDecisio
    const joined = input.joinedAt == null ? Number.NaN : new Date(input.joinedAt).getTime();
    if (Number.isFinite(joined) && joined < INCOME_ASK_JOINED_FROM) return no('joined_early');
    if (!input.ceiling.known) return no('ceiling_unknown');
-   // A team decision, approved proof or evidence the AI read: nothing to ask for.
-   if (input.ceiling.source !== 'sign_up') return no('has_evidence');
+   // The server switch (telegram_bot_settings income_ask): off, or not sent at all, asks nobody.
+   if (input.ceiling.incomeAsk !== true) return no('switched_off');
+   // A team decision, approved proof or evidence the AI read (the server's own yes / no, since an AI-read
+   // payslip is reported with the source 'sign_up'): nothing to ask for.
+   if (input.ceiling.source !== 'sign_up' || input.ceiling.hasProof === true) return no('has_evidence');
    // Never answered "How much do you earn a month?": that one-tap card goes first, alone.
    if (!input.ceiling.answered) return no('income_unanswered');
    // Overdue: the only thing we ask for is the repayment.
@@ -106,10 +117,18 @@ export const incomeAskDocStatus = (stage: string | null | undefined): IncomeAskD
 /** my_limit_ceiling's raw answer → what the prompts need. Anything unreadable is "unknown". Pure. */
 export const incomeAskCeiling = (raw: unknown): IncomeAskCeiling => {
    if (!raw || typeof raw !== 'object') return { known: false };
-   const value = raw as { ceiling?: unknown; source?: unknown; answered?: unknown };
+   const value = raw as { ceiling?: unknown; source?: unknown; answered?: unknown; has_proof?: unknown; income_ask?: unknown };
    const ceiling = Number(value.ceiling);
    if (!Number.isFinite(ceiling) || ceiling <= 0 || typeof value.source !== 'string') return { known: false };
-   return { known: true, source: value.source, answered: value.answered !== false };
+   // Strict: only the boolean true counts, for both. (A missing `has_proof` reads as "no proof", which alone
+   // would ask; a missing `income_ask` reads as off, so an old server answer never asks anybody.)
+   return {
+      known: true,
+      source: value.source,
+      answered: value.answered !== false,
+      hasProof: value.has_proof === true,
+      incomeAsk: value.income_ask === true
+   };
 };
 
 const laterKey = (userId: string) => `md_income_ask_later:${userId}`;

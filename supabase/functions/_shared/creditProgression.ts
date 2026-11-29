@@ -1,31 +1,33 @@
 // Credit progression after a loan is fully repaid: what the repayment adds to the borrower's limit, by the
-// ladder group they are in (creditAndPoints LADDER_GROUPS). Called by runRepaymentFollowUps
+// tier they are in (creditAndPoints LADDER_GROUPS). Called by runRepaymentFollowUps
 // (_shared/repaymentFollowUps.ts) and by the admin "re-run growth" action (admin-call-approvals). Kept in
 // its own file with no Deno or network imports so the whole decision can be tested with a fake database
 // (src/test/limitSpinProgression.test.ts).
 //
-// This file DECIDES what the loan earns: verified, fully repaid, a full-limit loan, the timing, and the
-// kind of growth:
-//   'step'   +$10 (the track's next step) for a loan repaid in its 2nd half           (g3, g4, g5, legacy)
-//   'early'  monthly budget, repaid before the 2nd half: a small draw                  (g1, g2)
-//   'full'   monthly budget, repaid in the 2nd half: all that is left of the month     (g1, g2)
-//            (for these two the database decides which it is, from the loan's own repaid_at; what is sent
-//            here is only this file's reading, and a draw is always sent in case the database says 'early')
+// THE TIER RULE (tiers 2 to 5, a loan funded from LADDER5_FROM): this file only checks "verified and fully
+// repaid" and hands the loan to the database, which decides EVERYTHING else from the loan itself: a
+// full-limit loan or not, under 7 days (nothing), early (one spin, drawn there), held into its 2nd half and
+// on time (the tier's step), late (nothing), the month's cap and the limit cap. The kind sent ('early' or
+// 'full') is only this file's reading; the database ignores which of the two it is. Every fully repaid
+// loan is sent, also one smaller than the limit: the database counts it for the sure path (every 3rd
+// on-time repayment) and answers skip / not_full_limit, which is not a problem to report.
+// EVERYTHING ELSE: this file decides verified, fully repaid, a full-limit loan and the timing, and sends
+//   'step'   +$10 (the track's next step) for a loan repaid in its 2nd half (loans funded before the switch
+//            on the step rule, legacy joiners, Indonesia)
 //   'spin'   the first spin ladder (+$2 to +$5), only for a loan funded before LADDER5_FROM
 // The database CHECKS and WRITES, in one transaction, at most once per loan: public.apply_loan_progression
 // (migration 20261129100000_ladder_five_groups.sql). Under the borrower's row lock it reads paused / approved /
-// ceiling / group itself, refuses a kind that does not fit its own rule, enforces the monthly budget, saves
-// the spin row and the per-loan marker (public.loan_progressions), uses up the Shark bonus and raises
-// users.cs together. Nothing here writes users.cs or limit_boost_spins directly, and nothing here trusts its
-// own copy of paused / approved / ceiling for the write.
+// ceiling / tier itself, refuses a kind that does not fit its own rule, enforces the monthly cap, saves
+// the spin row and the per-loan marker (public.loan_progressions) and writes the raise: as a row the
+// borrower CLAIMS (spec 6p, public.limit_claims; the answer carries "claim": true) or straight onto
+// users.cs. Nothing here writes users.cs, limit_claims or limit_boost_spins, and nothing here trusts its own
+// copy of paused / approved / ceiling for the write.
 import {
-   drawEarlySpin,
    drawLimitSpin,
    evaluateCreditProgression,
    getEffectiveCreditLimit,
    getIncomeNextLimit,
    growthRuleFor,
-   LADDER_GROUPS,
    ladderGroup,
    MAX_CREDIT_LIMIT,
    MIN_CREDIT_LIMIT,
@@ -41,13 +43,15 @@ type Admin = any;
 export type SideEffectError = { type: 'award_points' | 'loan_notification' | 'credit_progression'; message: string };
 // unlocksAt: a spin that waits (72 hours after funding, 72 hours after their last spin, or the borrower
 // isn't approved right now): the limit isn't raised yet.
-export type CreditLevelUp = { fromLimit: number; toLimit: number; spin?: boolean; unlocksAt?: string };
+// claim: the raise was EARNED and waits for the borrower's "Claim" tap (spec 6p): the stored limit has not
+// moved; fromLimit / toLimit are the limit they have earned before and after.
+export type CreditLevelUp = { fromLimit: number; toLimit: number; spin?: boolean; unlocksAt?: string; claim?: boolean };
 
 /**
  * What happened, in one word (for the admin re-run tool and the tests):
  *   applied | waiting   the limit grew / a spin was saved to open later
  *   already             this loan had its growth before; nothing new
- *   none                looked at, nothing to add (at the ceiling, or the month's budget is used up)
+ *   none                looked at, nothing to add (at the cap, the month is used up, a lost spin, paid late, tier 1)
  *   not_eligible        the loan doesn't earn growth (not verified, not fully repaid, smaller than the limit, too early)
  *   paused | not_approved | held | failed   growth was due but NOT applied; the team was told
  */
@@ -93,6 +97,11 @@ export type ProgressionAnswer = {
    unlocks_at?: string | null;
    applied_at?: string | null;
    cs?: number | string;
+   /** The raise is a row the borrower claims (spec 6p), not yet on users.cs. */
+   claim?: boolean;
+   /** The sure path: a lost spin's notch, and the count of on-time repayments (with a guaranteed +$1 when due). */
+   notch?: { notches?: number; need?: number; bump?: { status?: string } | null } | null;
+   sure?: { count?: number; every?: number; bump?: { status?: string } | null } | null;
 };
 
 type Kind = 'step' | 'spin' | 'early' | 'full';
@@ -198,8 +207,9 @@ export const applyCreditProgression = async (
    const dueDate = String(loan.due_date);
    const dueTimezone = (loan.due_timezone as string | null | undefined) ?? null;
 
-   // Drawn once for this repayment; a retry after 'changed' keeps the same draw (per kind).
-   const drawn: { spin: number | null; early: number | null } = { spin: null, early: null };
+   // Drawn once for this repayment; a retry after 'changed' keeps the same draw. (Only the first spin ladder
+   // is drawn here; a tier spin is drawn by the database.)
+   const drawn: { spin: number | null } = { spin: null };
    let lastSeenLimit: number | null = null;
    let ruleChanged = false;
    for (let attempt = 1; attempt <= LIMIT_WRITE_ATTEMPTS; attempt += 1) {
@@ -226,16 +236,17 @@ export const applyCreditProgression = async (
       // we don't know the rule, so nothing is raised.
       const groupKnown = info !== null && Object.prototype.hasOwnProperty.call(info, 'group');
       const ceilingReadable = !ceilingError && capAt > 0 && groupKnown;
-      // Spec 6j: while the database says rule_override 'budget' (pace level 2+, or a team pin) the borrower
-      // grows by the lower bracket's rule whatever their group: pay any time, a spin, $5 a month (g2's numbers).
-      const overridden = info?.rule_override === 'budget';
-      const group = overridden && ladderGroup(info?.group)?.mode !== 'budget' ? LADDER_GROUPS.g2 : ladderGroup(info?.group);
+      // (Spec 6j, rule_override 'budget': the database swaps in tier 2's numbers itself; the rule is still
+      // the tier rule, so nothing changes here.)
+      const group = ladderGroup(info?.group);
       const joinedAt = (borrower.created_at as string | null | undefined) ?? null;
       const rule: GrowthRule = growthRuleFor(
-         { group: (group?.id ?? null) as LadderGroupId | null, mode: overridden ? 'budget' : undefined, oldRule: info?.old_rule === 'spin' ? 'spin' : 'step' },
+         { group: (group?.id ?? null) as LadderGroupId | null, oldRule: info?.old_rule === 'spin' ? 'spin' : 'step' },
          fundedAt,
          now()
       );
+      // The tier rule: the database decides full-limit, timing and amount (see the top of this file).
+      const tierRule = rule === 'budget' && ceilingReadable;
 
       const current = getEffectiveCreditLimit(borrower.cs, true);
       // The limit this loan is measured against: what was saved when they asked for it; for older loans,
@@ -271,7 +282,9 @@ export const applyCreditProgression = async (
          joinedAt
       });
 
-      if (!evaluation.shouldLevelUp) {
+      // The tier rule needs only "verified and fully repaid" from this file; everything else is the database's.
+      const proceed = tierRule ? evaluation.isFullyRepaid && (borrower.is_world_id === 'ACTIVE' || borrower.is_didit === 'ACTIVE') : evaluation.shouldLevelUp;
+      if (!proceed) {
          // First look: simply not a level-up. After 'changed': the limit (or the rule) moved under this
          // repayment and the loan no longer counts, so say so rather than drop it silently.
          if (attempt > 1) {
@@ -317,25 +330,25 @@ export const applyCreditProgression = async (
          draw = drawn.spin;
          target = capTo(current, draw, capAt);
       } else {
-         // Monthly budget. In the loan's 2nd half the repayment wins everything left of the month; earlier,
-         // a small draw. (The 2nd half is the same moment everyone else's repayments start to count.)
+         // The tier rule. Which case it is, is the database's decision (its own clock:
+         // app_private.loan_reward_from_at, the 7-day floor, on time or not); this is only our reading, for
+         // the team alerts below. No draw is sent: a tier spin is drawn by the database.
          const secondHalf = secondHalfStartAt(fundedAt, dueDate, dueTimezone);
          const paid = Date.parse(paidAtIso);
-         // A draw is made (once) and sent either way: the database decides early or full by its own clock
-         // (app_private.loan_reward_from_at) and needs the draw when it says 'early'.
-         if (drawn.early === null) drawn.early = drawEarlySpin(group, rng);
-         draw = drawn.early;
-         if (secondHalf !== null && Number.isFinite(paid) && paid >= secondHalf.getTime()) {
-            kind = 'full';
-            target = capTo(current, group?.budget ?? 0, capAt);
-         } else {
-            kind = 'early';
-            target = capTo(current, draw, capAt);
-         }
+         kind = secondHalf !== null && Number.isFinite(paid) && paid >= secondHalf.getTime() ? 'full' : 'early';
+         target = capTo(current, kind === 'full' ? (group?.step ?? 0) : (group?.earlyMax ?? 0), capAt);
       }
-      // Already at (or above) their ceiling: nothing to win (no spin row; a banked Shark bonus stays banked).
-      if (target <= current) return end('none');
-      const wouldBe = kind === 'step' || kind === 'spin' ? `$${current} → $${target}` : `$${current} → up to $${target}`;
+      // Already at (or above) their ceiling: nothing to win (no spin row; a banked +$1 stays banked). On the
+      // tier rule the loan still goes to the database: it counts the repayment for the sure path. Tier 1 (no
+      // growth) goes too: the database records on the loan that it earned nothing, so it can never be re-run
+      // into a raise after their tier changes.
+      if (target <= current && !tierRule && group?.id !== 'g1') return end('none');
+      const wouldBe =
+         kind === 'step' || kind === 'spin'
+            ? `$${current} → $${target}`
+            : kind === 'early'
+              ? `by one spin (at most $${current} → $${target}, and most spins add nothing)`
+              : `$${current} → up to $${target}`;
 
       const expected = toNumber(borrower.cs ?? STARTING_CREDIT_LIMIT);
       const { data, error } = await admin.rpc('apply_loan_progression', {
@@ -359,7 +372,7 @@ export const applyCreditProgression = async (
       const to = toNumber(answer.to_limit ?? target);
       switch (answer.status) {
          case 'applied':
-            return end('applied', { fromLimit: from, toLimit: to, spin: Boolean(answer.spin) });
+            return end('applied', { fromLimit: from, toLimit: to, spin: Boolean(answer.spin), ...(answer.claim ? { claim: true } : {}) });
          case 'waiting':
             return end('waiting', {
                fromLimit: from,
@@ -390,8 +403,9 @@ export const applyCreditProgression = async (
             else lastSeenLimit = borrower.cs ?? null;
             continue;
          case 'none':
-            // Nothing to add under the ceiling, or the month's budget is used up. Recorded on the loan.
-            return end('none');
+            // Nothing to add: at the cap, the month is used up, a lost spin, paid late, tier 1. Recorded on
+            // the loan. Under 7 days after funding: the loan simply does not count.
+            return end(answer.reason === 'too_early' || answer.reason === 'not_verified' ? 'not_eligible' : 'none');
          default: {
             // 'skip': the database would not touch this loan (refunded, not Paid, not a full-limit loan, no
             // funding time, no ceiling, or repaid before the new functions took over).
@@ -427,6 +441,9 @@ export const applyCreditProgression = async (
                   false
                );
             }
+            // The tier rule sends every fully repaid loan; one smaller than the limit is an ordinary answer
+            // (it was still counted for the sure path), not a problem.
+            if (tierRule && answer.reason === 'not_full_limit') return end('not_eligible');
             if (answer.reason && answer.reason !== 'loan') {
                const message = `level-up held: the database skipped this loan (${answer.reason})`;
                return hold(
@@ -495,14 +512,18 @@ export const rerunLoanGrowth = async (
    const up = result.levelUp;
    const last = result.errors.length ? result.errors[result.errors.length - 1].message : null;
    const summaries: Record<ProgressionOutcome, string> = {
-      applied: up ? `Limit grew $${up.fromLimit} → $${up.toLimit}.` : 'Applied.',
+      applied: up
+         ? up.claim
+            ? `Earned +$${up.toLimit - up.fromLimit} ($${up.fromLimit} → $${up.toLimit}). It is waiting for the borrower to tap Claim; the stored limit has not changed yet.`
+            : `Limit grew $${up.fromLimit} → $${up.toLimit}.`
+         : 'Applied.',
       waiting: up
          ? `A spin was saved; it opens ${up.unlocksAt ?? 'later'}. The limit has not changed yet.`
          : 'A spin was saved to open later.',
       already: up
          ? `This loan already had its growth ($${up.fromLimit} → $${up.toLimit}${up.unlocksAt ? ', spin still waiting' : ''}). Nothing changed.`
          : 'This loan was already looked at and had nothing to add. Nothing changed.',
-      none: 'Nothing to add: they are at their top, or this month’s growth is used up.',
+      none: 'Nothing to add: they are at their cap, this month’s growth is used up, the spin lost, the loan was paid late, or they are in the no-loan tier.',
       not_eligible: 'This loan does not grow the limit (not verified, smaller than their limit, or paid too early). Nothing changed.',
       paused: 'Growth is paused for this borrower. Unpause it first, then run this again. Nothing changed.',
       not_approved: 'The borrower is not approved right now, so the step was not applied. Nothing changed.',

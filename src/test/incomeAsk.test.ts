@@ -17,12 +17,13 @@ const DAY = 86_400_000;
 
 // A borrower we would ask: verified, Philippines, joined in November, ceiling from an answered sign-up
 // question, nothing sent, nothing overdue, never dismissed.
+const ASKABLE = { known: true, source: 'sign_up', answered: true, hasProof: false, incomeAsk: true } as const;
 const base: IncomeAskInput = {
    signedIn: true,
    verified: true,
    inPhilippines: true,
    joinedAt: '2026-11-10T09:00:00+07:00',
-   ceiling: { known: true, source: 'sign_up', answered: true },
+   ceiling: ASKABLE,
    docStatus: 'none',
    hasOpenOverdueLoan: false,
    lastAskedAt: null,
@@ -42,27 +43,52 @@ describe('who is asked to show their income', () => {
       ],
       [
          'ceiling set by the team',
-         { ceiling: { known: true, source: 'team', answered: true } },
+         { ceiling: { known: true, source: 'team', answered: true, hasProof: false, incomeAsk: true } },
          { dashboard: false, loanRequest: false, reason: 'has_evidence' }
       ],
       [
          'approved income proof',
-         { ceiling: { known: true, source: 'income_proof', answered: true } },
+         { ceiling: { known: true, source: 'income_proof', answered: true, hasProof: false, incomeAsk: true } },
          { dashboard: false, loanRequest: false, reason: 'has_evidence' }
       ],
       [
          'evidence the AI read',
-         { ceiling: { known: true, source: 'ai_evidence', answered: true } },
+         { ceiling: { known: true, source: 'ai_evidence', answered: true, hasProof: false, incomeAsk: true } },
          { dashboard: false, loanRequest: false, reason: 'has_evidence' }
       ],
       [
          'any other future source counts as evidence',
-         { ceiling: { known: true, source: 'prescreen', answered: true } },
+         { ceiling: { known: true, source: 'prescreen', answered: true, hasProof: false, incomeAsk: true } },
          { dashboard: false, loanRequest: false, reason: 'has_evidence' }
       ],
       [
+         'an AI-read payslip (the server reports the source as sign_up, has_proof true): never asked',
+         { ceiling: { ...ASKABLE, hasProof: true } },
+         { dashboard: false, loanRequest: false, reason: 'has_evidence' }
+      ],
+      [
+         'the server switch is off: nobody is asked',
+         { ceiling: { ...ASKABLE, incomeAsk: false } },
+         { dashboard: false, loanRequest: false, reason: 'switched_off' }
+      ],
+      [
+         'the server switch is off and they have proof: still nobody',
+         { ceiling: { ...ASKABLE, incomeAsk: false, hasProof: true } },
+         { dashboard: false, loanRequest: false, reason: 'switched_off' }
+      ],
+      [
+         'the server switch is off: a team ceiling is not asked either',
+         { ceiling: { known: true, source: 'team', answered: true, hasProof: false, incomeAsk: false } },
+         { dashboard: false, loanRequest: false, reason: 'switched_off' }
+      ],
+      [
+         'switched on, no proof, sign-up answer: asked',
+         { ceiling: { known: true, source: 'sign_up', answered: true, hasProof: false, incomeAsk: true } },
+         { dashboard: true, loanRequest: true, reason: 'ask' }
+      ],
+      [
          'never answered the income question: that card goes first',
-         { ceiling: { known: true, source: 'sign_up', answered: false } },
+         { ceiling: { known: true, source: 'sign_up', answered: false, hasProof: false, incomeAsk: true } },
          { dashboard: false, loanRequest: false, reason: 'income_unanswered' }
       ],
       ['document status not read yet', { docStatus: null }, { dashboard: false, loanRequest: false, reason: 'doc_unknown' }],
@@ -119,6 +145,15 @@ describe('who is asked to show their income', () => {
    ];
    it.each(cases)('%s', (_name, change, expected) => {
       expect(shouldAskForIncomeProof({ ...base, ...change })).toEqual(expected);
+   });
+
+   it('a server answer with no income_ask key (the website deployed before the switch exists) asks nobody', () => {
+      const ceiling = incomeAskCeiling({ ceiling: 25, source: 'sign_up', answered: true, has_proof: false });
+      expect(shouldAskForIncomeProof({ ...base, ceiling }).reason).toBe('switched_off');
+      const on = incomeAskCeiling({ ceiling: 25, source: 'sign_up', answered: true, has_proof: false, income_ask: true });
+      expect(shouldAskForIncomeProof({ ...base, ceiling: on })).toEqual({ dashboard: true, loanRequest: true, reason: 'ask' });
+      const proven = incomeAskCeiling({ ceiling: 25, source: 'sign_up', answered: true, has_proof: true, income_ask: true });
+      expect(shouldAskForIncomeProof({ ...base, ceiling: proven }).reason).toBe('has_evidence');
    });
 
    it('the cutoff is midnight on 1 September 2026 in Bangkok', () => {
@@ -194,24 +229,46 @@ describe('reading the server answers', () => {
 
    it.each([
       [
+         { ceiling: 60, source: 'sign_up', answered: true, has_proof: false, income_ask: true },
+         { known: true, source: 'sign_up', answered: true, hasProof: false, incomeAsk: true }
+      ],
+      [
+         { ceiling: 60, source: 'sign_up', answered: false, income_ask: true },
+         { known: true, source: 'sign_up', answered: false, hasProof: false, incomeAsk: true }
+      ],
+      [
+         { ceiling: 60, source: 'sign_up', income_ask: true },
+         { known: true, source: 'sign_up', answered: true, hasProof: false, incomeAsk: true }
+      ],
+      // An AI-read payslip: the source still says sign_up; has_proof is the fact.
+      [
+         { ceiling: 60, source: 'sign_up', answered: true, has_proof: true, income_ask: true },
+         { known: true, source: 'sign_up', answered: true, hasProof: true, incomeAsk: true }
+      ],
+      // The switch: off, missing (an answer from before the migration), or anything that is not the boolean true.
+      [
+         { ceiling: 60, source: 'sign_up', answered: true, has_proof: false, income_ask: false },
+         { known: true, source: 'sign_up', answered: true, hasProof: false, incomeAsk: false }
+      ],
+      [
          { ceiling: 60, source: 'sign_up', answered: true },
-         { known: true, source: 'sign_up', answered: true }
+         { known: true, source: 'sign_up', answered: true, hasProof: false, incomeAsk: false }
       ],
       [
-         { ceiling: 60, source: 'sign_up', answered: false },
-         { known: true, source: 'sign_up', answered: false }
+         { ceiling: 60, source: 'sign_up', answered: true, has_proof: 'true', income_ask: 'on' },
+         { known: true, source: 'sign_up', answered: true, hasProof: false, incomeAsk: false }
       ],
       [
-         { ceiling: 60, source: 'sign_up' },
-         { known: true, source: 'sign_up', answered: true }
+         { ceiling: 60, source: 'sign_up', answered: true, has_proof: 1, income_ask: 1 },
+         { known: true, source: 'sign_up', answered: true, hasProof: false, incomeAsk: false }
       ],
       [
-         { ceiling: 140, source: 'income_proof', proof_until: '2027-01-01' },
-         { known: true, source: 'income_proof', answered: true }
+         { ceiling: 140, source: 'income_proof', proof_until: '2027-01-01', has_proof: true, income_ask: true },
+         { known: true, source: 'income_proof', answered: true, hasProof: true, incomeAsk: true }
       ],
       [
          { ceiling: 60, source: 'ai_evidence' },
-         { known: true, source: 'ai_evidence', answered: true }
+         { known: true, source: 'ai_evidence', answered: true, hasProof: false, incomeAsk: false }
       ],
       [{ ceiling: 0, source: 'sign_up' }, { known: false }],
       [{ ceiling: 'x', source: 'sign_up' }, { known: false }],

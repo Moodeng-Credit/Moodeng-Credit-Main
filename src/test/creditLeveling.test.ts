@@ -849,7 +849,7 @@ describe('income ladders (2026-11-27): the income ceiling picks the steps', () =
       // read off the ceiling number.
       expect([15, 17, 25, 33, 34, 35].map((l) => getIncomeNextLimit(l, 35, newB, after, 'old_spin'))).toEqual([17, 19, 27, 35, 35, 35]);
    });
-   it('monthly budget: the sure next limit is +$1, never past the ceiling', async () => {
+   it('the tier rule: the sure next limit is +$1 (the least a raise gives), never past the ceiling', async () => {
       const { getIncomeNextLimit } = await import('@/config/creditTiers');
       expect([10, 11, 24, 25].map((l) => getIncomeNextLimit(l, 25, newB, '2026-12-10T00:00:00Z', 'budget'))).toEqual([11, 12, 25, 25]);
       expect([15, 34, 35, 40].map((l) => getIncomeNextLimit(l, 35, newB, '2026-12-10T00:00:00Z', 'budget'))).toEqual([16, 35, 35, 40]);
@@ -859,13 +859,13 @@ describe('income ladders (2026-11-27): the income ceiling picks the steps', () =
       expect([15, 25, 30, 35].map((l) => getIncomeNextLimit(l, 35, newB, after))).toEqual([25, 35, 35, 35]);
       expect([15, 25, 30, 35].map((l) => getIncomeNextLimit(l, 35, newB, after, 'step'))).toEqual([25, 35, 35, 35]);
    });
-   it('the new tops: +$10 steps stop at 45 / 60 / 80', async () => {
+   it('+$10 steps (loans funded before the switch, Indonesia) stop at whatever ceiling the database gives', async () => {
       const { getIncomeNextLimit } = await import('@/config/creditTiers');
       const late = '2026-12-10T00:00:00Z';
       expect([15, 25, 35, 40, 45].map((l) => getIncomeNextLimit(l, 45, newB, late))).toEqual([25, 35, 45, 45, 45]);
       expect([45, 55, 60].map((l) => getIncomeNextLimit(l, 60, newB, late))).toEqual([55, 60, 60]);
       expect([55, 65, 75, 80].map((l) => getIncomeNextLimit(l, 80, newB, late))).toEqual([65, 75, 80, 80]);
-      // An in-between limit (left by the monthly budget) steps to the next level of the ladder, not +$10.
+      // An in-between limit (left by a +$1 raise) steps by +$10 from the limit they have.
       expect([16, 17, 26].map((l) => getIncomeNextLimit(l, 60, newB, late))).toEqual([26, 27, 36]);
       // A non-whole ceiling counts in whole dollars.
       expect(getIncomeNextLimit(55, 60.9, newB, late)).toBe(60);
@@ -920,7 +920,7 @@ describe('income ladders (2026-11-27): the income ceiling picks the steps', () =
    });
 });
 
-describe('low income: pay anytime, the spin unlocks on day 3 (2026-11-28)', () => {
+describe('the first spin ladder (loans funded 2026-11-28 up to the switch): pay anytime, the spin unlocks on day 3', () => {
    const base = {
       currentLimit: 15,
       isVerified: true,
@@ -932,7 +932,7 @@ describe('low income: pay anytime, the spin unlocks on day 3 (2026-11-28)', () =
       fundedAt: '2026-12-01T01:00:00Z',
       joinedAt: '2026-11-20T00:00:00Z'
    };
-   it('day 1: counts for low income, still too early for the 2nd-half rule', () => {
+   it('day 1: counts on the first spin ladder, still too early for the 2nd-half rule', () => {
       expect(evaluateCreditProgression({ ...base, lowIncome: true, paidAt: '2026-12-01T06:00:00Z' }).shouldLevelUp).toBe(true);
       expect(evaluateCreditProgression({ ...base, paidAt: '2026-12-01T06:00:00Z' }).shouldLevelUp).toBe(false);
    });
@@ -953,12 +953,74 @@ describe('low income: pay anytime, the spin unlocks on day 3 (2026-11-28)', () =
    it('server and app agree on when it counts', async () => {
       const server = await import('../../supabase/functions/_shared/creditAndPoints.ts');
       for (const low of [true, false]) {
-         for (const funded of ['2026-11-26T01:00:00Z', '2026-11-27T12:00:00Z', '2026-12-01T01:00:00Z']) {
-            expect(server.countsFromAt(funded, base.dueDate, 'Asia/Manila', { lowIncome: low })?.toISOString()).toBe(
-               countsFromAt(funded, base.dueDate, 'Asia/Manila', { lowIncome: low })?.toISOString()
-            );
+         for (const funded of [
+            '2026-11-26T01:00:00Z',
+            '2026-11-27T12:00:00Z',
+            '2026-12-01T01:00:00Z',
+            '2026-12-07T16:59:59Z',
+            '2026-12-07T17:00:00Z',
+            '2026-12-10T02:00:00Z'
+         ]) {
+            for (const dueDate of [base.dueDate, '2027-01-09T00:00:00Z', '2026-12-18T00:00:00Z', null]) {
+               const app = countsFromAt(funded, dueDate, 'Asia/Manila', { lowIncome: low })?.toISOString();
+               expect(
+                  server.countsFromAt(funded, dueDate, 'Asia/Manila', { lowIncome: low })?.toISOString(),
+                  `${funded} ${dueDate} ${low}`
+               ).toBe(app);
+               for (const paidAt of ['2026-12-10T03:00:00Z', '2026-12-16T03:00:00Z', '2026-12-17T02:00:00Z', '2026-12-26T03:00:00Z']) {
+                  expect(server.isTooEarlyRepay(funded, paidAt, dueDate, 'Asia/Manila', { lowIncome: low })).toBe(
+                     isTooEarlyRepay(funded, paidAt, dueDate, 'Asia/Manila', { lowIncome: low })
+                  );
+               }
+            }
          }
       }
+   });
+});
+
+describe('the tier rule (loans funded from 2026-12-08 Bangkok): nothing is earned in the first 7 days', () => {
+   const base = {
+      currentLimit: 15,
+      isVerified: true,
+      repaidAmount: 16.5,
+      totalRepaymentAmount: 16.5,
+      loanAmount: 15,
+      dueDate: '2027-01-09T00:00:00Z',
+      dueTimezone: 'Asia/Manila',
+      fundedAt: '2026-12-10T02:00:00Z',
+      joinedAt: '2026-11-20T00:00:00Z'
+   };
+   const tier = { lowIncome: true };
+   it('the first moment anything is earned is funded + 7 days (a spin); the step still needs the 2nd half', () => {
+      expect(countsFromAt(base.fundedAt, base.dueDate, 'Asia/Manila', tier)?.toISOString()).toBe('2026-12-17T02:00:00.000Z');
+      // Without the flag (the plain rule) the same loan counts from its 2nd half, which is later.
+      const secondHalf = countsFromAt(base.fundedAt, base.dueDate, 'Asia/Manila')?.getTime() ?? 0;
+      expect(secondHalf).toBeGreaterThan(Date.parse('2026-12-17T02:00:00Z'));
+   });
+   it('day 1, day 3 and one minute before day 7: too early, even though the old rules paid any time', () => {
+      for (const paidAt of ['2026-12-10T08:00:00Z', '2026-12-13T02:00:00Z', '2026-12-17T01:59:00Z']) {
+         expect(isTooEarlyRepay(base.fundedAt, paidAt, base.dueDate, 'Asia/Manila', tier), paidAt).toBe(true);
+         expect(evaluateCreditProgression({ ...base, ...tier, paidAt }).shouldLevelUp, paidAt).toBe(false);
+      }
+   });
+   it('from day 7 the repayment is handed on (the database then decides: a spin, the step, or nothing)', () => {
+      for (const paidAt of ['2026-12-17T02:00:00Z', '2026-12-20T02:00:00Z', '2026-12-28T02:00:00Z']) {
+         expect(isTooEarlyRepay(base.fundedAt, paidAt, base.dueDate, 'Asia/Manila', tier), paidAt).toBe(false);
+         expect(evaluateCreditProgression({ ...base, ...tier, paidAt }).shouldLevelUp, paidAt).toBe(true);
+      }
+   });
+   it('a short loan: the 7 days hold even when its 2nd half starts sooner', () => {
+      // An 8-day loan: its 2nd half starts on day 4, but nothing is earned before day 7.
+      const short = { fundedAt: '2026-12-10T02:00:00Z', dueDate: '2026-12-18T00:00:00Z' };
+      const plain = countsFromAt(short.fundedAt, short.dueDate, 'Asia/Manila')?.getTime() ?? 0;
+      const tiered = countsFromAt(short.fundedAt, short.dueDate, 'Asia/Manila', tier)?.getTime() ?? 0;
+      expect(plain).toBeLessThan(tiered);
+      expect(new Date(tiered).toISOString()).toBe('2026-12-17T02:00:00.000Z');
+   });
+   it('a loan funded just before the switch keeps the rule it had (pay any time on the first spin ladder)', () => {
+      const before = '2026-12-07T16:59:59Z';
+      expect(countsFromAt(before, base.dueDate, 'Asia/Manila', tier)?.toISOString()).toBe('2026-12-07T16:59:59.000Z');
+      expect(countsFromAt('2026-12-07T17:00:00Z', base.dueDate, 'Asia/Manila', tier)?.toISOString()).toBe('2026-12-14T17:00:00.000Z');
    });
 });
 
@@ -993,7 +1055,8 @@ describe('the five-group ladder: the app, the edge functions and the database ho
    const read = async (path: string) => (await import('node:fs')).readFileSync(path, 'utf8');
    /** The body of the LAST "create or replace function <name>(" in a migration (what the database ends up with). */
    const sqlBody = (sql: string, name: string): string => {
-      const starts = [...sql.matchAll(new RegExp(`create\\s+or\\s+replace\\s+function\\s+${name.replace('.', '\\.')}\\s*\\(`, 'gi'))];
+      // ("create function" too: ladder_groups is dropped and created, because its columns changed.)
+      const starts = [...sql.matchAll(new RegExp(`create\\s+(?:or\\s+replace\\s+)?function\\s+${name.replace('.', '\\.')}\\s*\\(`, 'gi'))];
       const from = starts[starts.length - 1]?.index;
       if (from === undefined) throw new Error(`${name} not found`);
       const rest = sql.slice(from);
@@ -1019,25 +1082,112 @@ describe('the five-group ladder: the app, the edge functions and the database ho
    it('the database table (app_private.ladder_groups) has the same numbers, row for row', async () => {
       const { LADDER_GROUPS, LADDER_GROUP_IDS } = await import('@/config/creditTiers');
       const body = sqlBody(await read(MIGRATION), 'app_private.ladder_groups');
+      // ('g2', 2, 'STARTER', 10000, 10, 25, 'budget', 3, 1, 1)
+      //  id, pos, name, min_php, start_usd, top_usd, mode, budget_usd, step_usd, early_max (tier 1: nulls)
+      const num = String.raw`\s*(null|[\d.]+)(?:::numeric)?\s*`;
+      const text = String.raw`\s*'([^']+)'(?:::text)?\s*`;
       const rows = [
-         ...body.matchAll(
-            /\(\s*'(g\d)'(?:::text)?\s*,\s*(\d+)\s*,\s*([\d.]+)(?:::numeric)?\s*,\s*([\d.]+)(?:::numeric)?\s*,\s*([\d.]+)(?:::numeric)?\s*,\s*'(\w+)'(?:::text)?\s*,\s*(null|[\d.]+)(?:::numeric)?\s*,\s*(null|[\d.]+)(?:::numeric)?\s*\)/g
-         )
+         ...body.matchAll(new RegExp(String.raw`\(${text},\s*(\d+)\s*,${text},${num},${num},${num},${text},${num},${num},${num}\)`, 'g'))
       ];
+      const value = (cell: string) => (cell === 'null' ? null : Number(cell));
       expect(rows.map((row) => row[1])).toEqual([...LADDER_GROUP_IDS]);
+      expect(rows).toHaveLength(5);
       rows.forEach((row, index) => {
          const group = LADDER_GROUPS[row[1] as keyof typeof LADDER_GROUPS];
          expect(Number(row[2])).toBe(index + 1);
-         expect(Number(row[3])).toBe(group.minPhp);
-         expect(Number(row[4])).toBe(group.start);
-         expect(Number(row[5])).toBe(group.top);
-         expect(row[6]).toBe(group.mode);
-         expect(row[7] === 'null' ? null : Number(row[7])).toBe(group.budget);
-         // early_max = the biggest amount an early draw can give.
-         expect(row[8] === 'null' ? null : Number(row[8])).toBe(
-            group.earlyOdds ? Math.max(...group.earlyOdds.map((odd) => odd.amount)) : null
-         );
+         expect(Number(row[2])).toBe(group.tier);
+         expect(row[3]).toBe(group.name);
+         expect(value(row[4])).toBe(group.minPhp);
+         expect(value(row[5])).toBe(group.start);
+         expect(value(row[6])).toBe(group.top);
+         expect(row[7]).toBe(group.mode);
+         expect(value(row[8])).toBe(group.budget);
+         expect(value(row[9])).toBe(group.step);
+         expect(value(row[10])).toBe(group.earlyMax);
       });
+   });
+   it("the table is the owner's (2026-11-30): caps 25 / 35 / 60 / 80, a month 3 / 5 / 10 / 10, steps 1 / 5 / 10 / 10, tier 1 has nothing", async () => {
+      const { LADDER_GROUPS, LADDER_GROUP_IDS } = await import('@/config/creditTiers');
+      const column = <K extends keyof (typeof LADDER_GROUPS)['g1']>(key: K) => LADDER_GROUP_IDS.map((id) => LADDER_GROUPS[id][key]);
+      expect(column('tier')).toEqual([1, 2, 3, 4, 5]);
+      expect(column('name')).toEqual(['NO LOAN', 'STARTER', 'CORE', 'GROWTH', 'PRIME']);
+      expect(column('minPhp')).toEqual([0, 10_000, 14_000, 20_000, 25_000]);
+      expect(column('start')).toEqual([null, 10, 15, 15, 15]);
+      expect(column('top')).toEqual([null, 25, 35, 60, 80]);
+      expect(column('mode')).toEqual(['none', 'budget', 'budget', 'budget', 'budget']);
+      expect(column('budget')).toEqual([null, 3, 5, 10, 10]);
+      expect(column('step')).toEqual([null, 1, 5, 10, 10]);
+      expect(column('earlyMax')).toEqual([null, 1, 2, 5, 5]);
+      // One step never passes the month's cap, and the largest spin prize never passes the step.
+      for (const id of LADDER_GROUP_IDS) {
+         const group = LADDER_GROUPS[id];
+         if (group.mode !== 'budget') continue;
+         expect(group.step as number).toBeLessThanOrEqual(group.budget as number);
+         expect(group.earlyMax as number).toBeLessThanOrEqual(group.step as number);
+      }
+   });
+   it('a peso amount lands in the same tier in the app, the edge functions and the database (upper edges inclusive)', async () => {
+      const client = await import('@/config/creditTiers');
+      const server = await import('../../supabase/functions/_shared/creditAndPoints.ts');
+      const body = sqlBody(await read(MIGRATION), 'app_private.ladder_group_for_php');
+      // "when p_php is null or p_php < 10000 then 'g1'  when p_php <= 14000 then 'g2' ... else 'g5'"
+      const floor = /p_php\s*<\s*(\d+)\s+then\s+'(g\d)'/.exec(body);
+      const edges = [...body.matchAll(/p_php\s*<=\s*(\d+)\s+then\s+'(g\d)'/g)].map((m) => [Number(m[1]), m[2]] as const);
+      const last = /else\s+'(g\d)'/.exec(body)?.[1];
+      expect(floor?.slice(1)).toEqual(['10000', 'g1']);
+      expect(edges).toEqual([
+         [14_000, 'g2'],
+         [20_000, 'g3'],
+         [25_000, 'g4']
+      ]);
+      expect(last).toBe('g5');
+      const sqlTier = (php: number | null) =>
+         php === null || php < Number(floor![1]) ? floor![2] : (edges.find(([edge]) => php <= edge)?.[1] ?? last);
+      const cases: Array<[number | null, string]> = [
+         [null, 'g1'],
+         [-1, 'g1'],
+         [0, 'g1'],
+         [9_999, 'g1'],
+         [9_999.99, 'g1'],
+         [10_000, 'g2'],
+         [14_000, 'g2'],
+         [14_000.01, 'g3'],
+         [14_001, 'g3'],
+         [15_000, 'g3'],
+         [20_000, 'g3'],
+         [20_001, 'g4'],
+         [25_000, 'g4'],
+         [25_001, 'g5'],
+         [1e6, 'g5']
+      ];
+      for (const [php, want] of cases) {
+         expect(client.ladderGroupForMonthlyPhp(php).id, String(php)).toBe(want);
+         expect(server.ladderGroupForMonthlyPhp(php).id, String(php)).toBe(want);
+         expect(sqlTier(php), String(php)).toBe(want);
+      }
+      expect(client.ladderGroupForMonthlyPhp(Number.NaN).id).toBe('g1');
+      expect(client.ladderGroupForMonthlyPhp(undefined).id).toBe('g1');
+   });
+   it('"under 7 days earns nothing" is the same number in the app, the edge functions and the database settings', async () => {
+      const client = await import('@/config/creditTiers');
+      const server = await import('../../supabase/functions/_shared/creditAndPoints.ts');
+      expect(client.EARLY_MIN_DAYS).toBe(7);
+      expect(server.EARLY_MIN_DAYS).toBe(client.EARLY_MIN_DAYS);
+      const rules = sqlBody(await read(MIGRATION), 'app_private.ladder_rules');
+      expect(rules).toContain(`'early_min_days', ${client.EARLY_MIN_DAYS},`);
+      // A settings row can only make it longer, never shorter.
+      expect(rules).toContain(`'early_min_days', greatest(coalesce(floor(app_private.safe_num(m.r->>'early_min_days')), 7), 7)`);
+      // The default spin prizes in the settings never pass the tier's largest prize.
+      for (const id of ['g2', 'g3', 'g4', 'g5'] as const) {
+         const line = new RegExp(`'${id}', jsonb_build_array\\((.*)\\)`).exec(rules)?.[1] ?? '';
+         const prizes = [...line.matchAll(/'usd', (\d+)/g)].map((m) => Number(m[1]));
+         expect(prizes.length, id).toBeGreaterThan(0);
+         expect(Math.max(...prizes), id).toBeLessThanOrEqual(client.LADDER_GROUPS[id].earlyMax as number);
+         // Most spins lose: the chances of one tier add up to less than half.
+         const chance = [...line.matchAll(/'pct', (\d+)/g)].reduce((sum, m) => sum + Number(m[1]), 0);
+         expect(chance, id).toBeGreaterThan(0);
+         expect(chance, id).toBeLessThan(50);
+      }
    });
    it('the dates and the floor are the same in the database', async () => {
       const { LADDER5_FROM, LEGACY_JOINED_BEFORE, INCOME_LADDER_FROM, MIN_CREDIT_LIMIT, STARTING_CREDIT_LIMIT, MAX_CREDIT_LIMIT } =
@@ -1131,12 +1281,18 @@ describe('the five-group ladder: the app, the edge functions and the database ho
             }
          }
       }
-      for (const r of [0, 0.2, 0.5, 0.7499, 0.75, 0.9, 0.9999]) {
-         for (const id of client.LADDER_GROUP_IDS) {
-            expect(server.drawEarlySpin(server.LADDER_GROUPS[id], () => r)).toBe(client.drawEarlySpin(client.LADDER_GROUPS[id], () => r));
-         }
+      // The tier spin is drawn by the database only: neither copy can draw one, and neither keeps the chances.
+      for (const gone of ['drawEarlySpin', 'budgetGroupFor']) {
+         expect(Object.keys(client), gone).not.toContain(gone);
+         expect(Object.keys(server), gone).not.toContain(gone);
       }
-      for (const php of [null, -1, 0, 9_999, 10_000, 14_999, 15_000, 19_999, 20_000, 24_999, 25_000, 1e6]) {
+      for (const id of client.LADDER_GROUP_IDS) expect(Object.keys(client.LADDER_GROUPS[id])).not.toContain('earlyOdds');
+      // Tier 1 ('none') and no tier at all both read as the plain step rule; tiers 2 to 5 as the tier rule from the switch.
+      const late = '2027-01-01T00:00:00Z';
+      expect(client.growthRuleFor({ group: 'g1', oldRule: 'step' }, late)).toBe('step');
+      expect(client.growthRuleFor({ group: null, oldRule: 'step' }, late)).toBe('step');
+      for (const group of ['g2', 'g3', 'g4', 'g5'] as const) expect(client.growthRuleFor({ group, oldRule: 'step' }, late)).toBe('budget');
+      for (const php of [null, -1, 0, 9_999, 10_000, 14_000, 14_001, 14_999, 15_000, 19_999, 20_000, 20_001, 24_999, 25_000, 25_001, 1e6]) {
          expect(server.ladderGroupForMonthlyPhp(php).id).toBe(client.ladderGroupForMonthlyPhp(php).id);
       }
       expect(server.ladderGroup('g9')).toBeNull();
@@ -1195,12 +1351,26 @@ describe('the five-group ladder: the app, the edge functions and the database ho
             "OR (coalesce(NEW.loan_amount, 0) < 10 AND NEW.market IS DISTINCT FROM 'ID') THEN"
          ]
       ]);
-      // notify_limit_up: the live body is the repo's without one comment line; the number in "from" is the only change.
+      // notify_limit_up: the live body is the repo's without one comment line; the number in "from" is the only change
+      // to what it sends.
       const notifyBefore = sqlBody(await read('supabase/migrations/20261125180000_limit_up_messages.sql'), 'private.notify_limit_up')
          .split('\n')
          .filter((line) => !line.includes("Never block the limit change itself because a message couldn't be queued."))
          .join('\n');
-      expect(changed(notifyBefore, sqlBody(sql, 'private.notify_limit_up'))).toEqual([
+      // Spec 6p adds one guard at the top (a claim sends no "your limit went up": they are looking at it). It is
+      // checked word for word and taken out; the rest must still differ by the number alone.
+      const claimGuard = [
+         '   -- A claim (public.claim_limit_increase): the borrower was told when the raise was earned and is looking',
+         '   -- at it now. Nothing more is sent.',
+         "   if current_setting('moodeng.limit_claiming', true) = '1' then",
+         '      return new;',
+         '   end if;',
+         ''
+      ].join('\n');
+      const notifyNow = sqlBody(sql, 'private.notify_limit_up');
+      expect(notifyNow.split(claimGuard)).toHaveLength(2);
+      expect(notifyNow.indexOf(claimGuard)).toBe(notifyNow.indexOf('begin\n') + 'begin\n'.length);
+      expect(changed(notifyBefore, notifyNow.replace(claimGuard, ''))).toEqual([
          ["'from', greatest(coalesce(old.cs, 15), 15),", "'from', greatest(coalesce(old.cs, 15), 10),"]
       ]);
       // The loan-request gate was never in a migration (its live body was read from the database); here: its one rule.

@@ -17,8 +17,9 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /**
  * Should this borrower be invited to show their income (shouldAskForIncomeProof)? Reads their ceiling
- * (my_limit_ceiling, with the raw `source` so evidence of any kind counts) and, only when that says
- * "sign-up answer", their latest proof-of-income send. Loading or a failed read is "don't ask".
+ * (my_limit_ceiling: its `source`, the server's own `has_proof` and the server switch `income_ask`) and,
+ * only when that says "switched on, sign-up answer, no proof shown", their latest proof-of-income send.
+ * Loading or a failed read is "don't ask".
  *
  * `docStatus`: pass it when the caller already knows (the loan form reads it for its own gate), and
  * the document read is skipped.
@@ -50,7 +51,15 @@ export function useIncomeAsk(options: {
       staleTime: 60_000
    });
    const knownCeiling: IncomeAskCeiling = ceiling ?? { known: false };
-   const askable = on && knownCeiling.known && knownCeiling.source === 'sign_up' && knownCeiling.answered;
+   // The same exits as shouldAskForIncomeProof, so the two reads below never run for someone who is not asked
+   // anyway: the server switch off, proof already shown, a team or approved-document ceiling, no answer yet.
+   const askable =
+      on &&
+      knownCeiling.known &&
+      knownCeiling.incomeAsk === true &&
+      knownCeiling.hasProof !== true &&
+      knownCeiling.source === 'sign_up' &&
+      knownCeiling.answered;
    const needsDoc = askable && options.docStatus === undefined;
 
    const overdueRead = useQuery({

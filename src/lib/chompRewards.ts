@@ -12,9 +12,27 @@ import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/sup
 // answers only: won, the new limit (or banked: saved, they are at their top), and a luck level 1–3. The
 // chance itself never reaches the app. `bonus` / `banked` on the reward are always false now; they stay in
 // the type for older copies of the game.
+//
+// Since spec 6p (2026-11-30) a won +$1 may WAIT to be claimed: the answer then carries `claim: true` and
+// `amount` instead of `limit` (the limit has not moved; they tap "Claim" on Home). A lost try may carry the
+// bar to a sure +$1: `notches` of `notches_for`, and `sure` when this try filled it.
 
 /** One lucky try's result, exactly as much as the server tells the app. */
-export type LuckyTry = { won: boolean; luck: 1 | 2 | 3; limit?: number; banked?: boolean };
+export type LuckyTry = {
+   won: boolean;
+   luck: 1 | 2 | 3;
+   /** The new limit: only when the win went straight onto it. */
+   limit?: number;
+   banked?: boolean;
+   /** The win waits to be claimed (`amount` dollars): the limit has NOT moved. */
+   claim?: boolean;
+   amount?: number;
+   /** After a lost try: the bar to a sure +$1. */
+   notches?: number;
+   notchesFor?: number;
+   /** This lost try filled the bar: a sure +$1 was given (or saved for later). */
+   sure?: boolean;
+};
 export type LevelReward = { points: number; bonus: boolean; banked?: boolean; lucky?: LuckyTry };
 /** The luck meter (public.my_game_luck): a level and the borrower's own two inputs. Never a percentage. */
 export type GameLuck = { luck: 1 | 2 | 3; days: number; pandesal: number; triedToday: boolean };
@@ -24,15 +42,50 @@ const luckLevel = (value: unknown): 1 | 2 | 3 => (value === 3 ? 3 : value === 2 
 // The server's `lucky` object → LuckyTry. Anything else → undefined (no try happened).
 export function parseLuckyTry(data: unknown): LuckyTry | undefined {
    if (!data || typeof data !== 'object') return undefined;
-   const value = data as { won?: unknown; luck?: unknown; limit?: unknown; banked?: unknown };
+   const value = data as {
+      won?: unknown;
+      luck?: unknown;
+      limit?: unknown;
+      banked?: unknown;
+      claim?: unknown;
+      amount?: unknown;
+      notches?: unknown;
+      notches_for?: unknown;
+      sure?: unknown;
+   };
    if (typeof value.won !== 'boolean') return undefined;
    const limit = Number(value.limit);
+   const claim = value.won && value.claim === true;
+   const amount = Number(value.amount);
+   const whole = (raw: unknown): number | null => (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : null);
+   const notches = value.won ? null : whole(value.notches);
+   const notchesFor = value.won ? null : whole(value.notches_for);
    return {
       won: value.won,
       luck: luckLevel(value.luck),
-      ...(value.won && Number.isFinite(limit) && limit > 0 ? { limit } : {}),
-      ...(value.won && value.banked === true ? { banked: true } : {})
+      // A win that waits to be claimed never carries "the new limit": it has not moved.
+      ...(value.won && !claim && Number.isFinite(limit) && limit > 0 ? { limit } : {}),
+      ...(value.won && value.banked === true ? { banked: true } : {}),
+      ...(claim ? { claim: true, amount: Number.isFinite(amount) && amount > 0 ? amount : 1 } : {}),
+      ...(notches !== null && notchesFor !== null && notchesFor >= 1 ? { notches: Math.min(notches, notchesFor), notchesFor } : {}),
+      ...(!value.won && value.sure === true ? { sure: true } : {})
    };
+}
+
+/**
+ * The one line the game shows after a lucky try. A win that waits is never said as "your limit is now".
+ * `showLimit` false = don't name the new limit (the quest screen shows its own number).
+ */
+export function luckyTryLine(lucky: LuckyTry, showLimit = true): string {
+   if (lucky.won) {
+      if (lucky.banked) return '🍀 You won! +$1 is saved for you';
+      if (lucky.claim) return `🍀 You won! +$${lucky.amount ?? 1} is waiting. Claim it on Home`;
+      return lucky.limit && showLimit ? `🍀 You won! +$1. Your limit is now $${lucky.limit}` : '🍀 You won! +$1 on your limit';
+   }
+   if (lucky.sure) return '🍀 No win today. Your bar is full: you get +$1 for sure';
+   const have = lucky.notches ?? 0;
+   const more = lucky.notchesFor != null ? lucky.notchesFor - have : 0;
+   return have > 0 && more > 0 ? `🍀 No win today. ${more} more and you get +$1 for sure` : '🍀 No win today. Try again tomorrow';
 }
 
 export function parseGameLuck(data: unknown): GameLuck | null {

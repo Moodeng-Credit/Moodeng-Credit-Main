@@ -26,9 +26,29 @@ const stepCeiling: LimitCeiling = {
    mode: 'step',
    budget: null,
    budgetLeft: null,
+   step: null,
+   prizes: [],
+   earlyDays: null,
+   notches: null,
+   notchesFor: null,
+   prior: 'step',
+   hasProof: false,
+   incomeAsk: false
+};
+// On the rule since the switch: step $5, at most $5 in 30 days, $3 of it left.
+const budgetCeiling: LimitCeiling = {
+   ...stepCeiling,
+   ceiling: 35,
+   mode: 'budget',
+   budget: 5,
+   budgetLeft: 3,
+   step: 5,
+   prizes: [1, 2],
+   earlyDays: 7,
+   notches: 0,
+   notchesFor: 5,
    prior: 'step'
 };
-const budgetCeiling: LimitCeiling = { ...stepCeiling, ceiling: 35, mode: 'budget', budget: 5, budgetLeft: 3, prior: 'step' };
 
 const base: WhichLoanInput = {
    enabled: true,
@@ -90,10 +110,17 @@ describe('$X and the first option', () => {
       expect(model({ ceilingKnown: false })).toEqual({ amount: 25, full: 'top' });
       expect(model({ ceiling: null })).toEqual({ amount: 25, full: 'top' });
    });
-   it('monthly budget: "Pay it back and spin"; budget used up (or unknown) = no promise', () => {
-      expect(model({ storedLimit: 20, paceLimit: 20, ceiling: budgetCeiling })).toEqual({ amount: 20, full: 'spin' });
+   // 2026-11-30: was "Pay it back and spin". On the rule since the switch a spin is what an EARLY repayment
+   // gets, and it usually adds nothing: the promise is the growth of a loan held and paid on time.
+   it('the rule since the switch: "Pay it back and it grows", never "and spin"; the month used up (or unknown) = no promise', () => {
+      expect(model({ storedLimit: 20, paceLimit: 20, ceiling: budgetCeiling })).toEqual({ amount: 20, full: 'grow' });
+      expect(model({ storedLimit: 20, paceLimit: 20, ceiling: { ...budgetCeiling, budgetLeft: 1 } })).toEqual({ amount: 20, full: 'grow' });
       expect(model({ storedLimit: 20, paceLimit: 20, ceiling: { ...budgetCeiling, budgetLeft: 0 } })).toEqual({ amount: 20, full: 'top' });
+      // Less than a whole dollar left adds nothing either.
+      expect(model({ storedLimit: 20, paceLimit: 20, ceiling: { ...budgetCeiling, budgetLeft: 0.5 } })).toEqual({ amount: 20, full: 'top' });
       expect(model({ storedLimit: 20, paceLimit: 20, ceiling: { ...budgetCeiling, budgetLeft: null } })).toEqual({ amount: 20, full: 'top' });
+      // The same borrower was on the first spin ladder before: after the switch that changes nothing.
+      expect(model({ storedLimit: 20, paceLimit: 20, ceiling: { ...budgetCeiling, prior: 'spin' } })).toEqual({ amount: 20, full: 'grow' });
    });
    it('before the switch, a borrower on the first spin ladder also spins', () => {
       const before = Date.parse('2026-12-01T00:00:00+07:00');

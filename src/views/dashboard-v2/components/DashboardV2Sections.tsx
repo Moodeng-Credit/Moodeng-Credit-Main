@@ -408,7 +408,7 @@ export function UpcomingDuesSection({
    nextLimit?: number;
    /** Their limit has reached their income ceiling (useLimitCeiling). */
    atCeiling?: boolean;
-   /** Their own growth rule (useLimitCeiling): monthly budget or +$10 steps. Null = the +$10 steps. */
+   /** Their own growth rule (useLimitCeiling). Null = the +$10 steps. */
    ladder?: LadderRuleView | null;
    /** Their income ceiling (a spin only adds what fits under it). */
    ceiling?: number | null;
@@ -435,7 +435,7 @@ export function UpcomingDuesSection({
                />
             </Link>
          </div>
-         {/* "Your next loan": next limit + the pay window (their own rule: the 2nd half, or pay anytime). Shows the old
+         {/* "Your next loan": next limit + the pay window (their own rule). Shows the old
              "Pay on time" streak card only for someone without a limit yet. */}
          {limit > 0 ? (
             <NextLoanCard

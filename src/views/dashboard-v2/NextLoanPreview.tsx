@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { drawLimitSpin, INCOME_LADDER_FROM, LADDER5_FROM } from '@/config/creditTiers';
+import { drawLimitSpin, EARLY_MIN_DAYS, INCOME_LADDER_FROM, LADDER5_FROM } from '@/config/creditTiers';
 import LimitSpinWheel from '@/views/dashboard-v2/components/LimitSpinWheel';
 import NextLoanCard from '@/views/dashboard-v2/components/NextLoanCard';
 import type { DashboardV2Due } from '@/views/dashboard-v2/types';
@@ -8,7 +8,7 @@ import type { DashboardV2Due } from '@/views/dashboard-v2/types';
 const DAY = 86_400_000;
 
 // The rule of a loan goes by when it was funded, so each family of sample loans gets a "today" inside its
-// own period: the first spin ladder (2026-11-28 up to the switch) and the monthly budget (after it).
+// own period: the first spin ladder (2026-11-28 up to the switch) and the rule since the switch (after it).
 const SPIN_TODAY = INCOME_LADDER_FROM + 5 * DAY;
 const BUDGET_TODAY = Math.max(Date.now(), LADDER5_FROM + 40 * DAY);
 
@@ -95,8 +95,8 @@ export default function NextLoanPreview() {
       spin?: boolean;
       /** A pay-anytime borrower: limit and ceiling for the card. */
       anytime?: { limit: number; ceiling: number };
-      /** A monthly-budget borrower: limit, ceiling, budget and what is left of the month (null = not known). */
-      budget?: { limit: number; ceiling: number; budget: number; left: number | null };
+      /** A borrower on the rule since the switch: limit, ceiling, the month's cap, what is left of it (null = not known) and their step. */
+      budget?: { limit: number; ceiling: number; budget: number; left: number | null; step: number };
       unknown?: boolean;
    }[] = [
       { key: 'best', label: 'Best days (2nd half)', dues: [sampleDue(10, 20)] },
@@ -116,48 +116,54 @@ export default function NextLoanPreview() {
          dues: [sampleDue(29.9, 0.1, 10, SPIN_TODAY)],
          anytime: { limit: 15, ceiling: 35 }
       },
-      { key: 'budgetNone', label: 'Monthly budget $5: no loan out', dues: [], budget: { limit: 15, ceiling: 35, budget: 5, left: 5 } },
+      { key: 'budgetNone', label: 'Rule since the switch (step $5): no loan out', dues: [], budget: { limit: 15, ceiling: 35, budget: 5, left: 5, step: 5 } },
+      {
+         key: 'budgetTooEarly',
+         label: 'Rule since the switch: first days (nothing is earned yet)',
+         dues: [sampleDue(26, 4, 15, BUDGET_TODAY)],
+         budget: { limit: 15, ceiling: 35, budget: 5, left: 5, step: 5 }
+      },
       {
          key: 'budgetEarly',
-         label: 'Monthly budget $5: before the 2nd half',
-         dues: [sampleDue(26, 4, 15, BUDGET_TODAY)],
-         budget: { limit: 15, ceiling: 35, budget: 5, left: 5 }
+         label: 'Rule since the switch: after the first days, before the 2nd half (one spin)',
+         dues: [sampleDue(20, 10, 15, BUDGET_TODAY)],
+         budget: { limit: 15, ceiling: 35, budget: 5, left: 5, step: 5 }
       },
       {
          key: 'budgetFull',
-         label: 'Monthly budget $5: in the 2nd half',
+         label: 'Rule since the switch: in the 2nd half',
          dues: [sampleDue(10, 20, 15, BUDGET_TODAY)],
-         budget: { limit: 15, ceiling: 35, budget: 5, left: 5 }
+         budget: { limit: 15, ceiling: 35, budget: 5, left: 5, step: 5 }
       },
       {
          key: 'budgetLeft1',
-         label: 'Monthly budget $5: $1 left this month',
-         dues: [sampleDue(26, 4, 19, BUDGET_TODAY)],
-         budget: { limit: 19, ceiling: 35, budget: 5, left: 1 }
+         label: 'Rule since the switch: $1 left this month',
+         dues: [sampleDue(10, 20, 19, BUDGET_TODAY)],
+         budget: { limit: 19, ceiling: 35, budget: 5, left: 1, step: 5 }
       },
       {
          key: 'budgetUsed',
-         label: 'Monthly budget $5: used up this month',
+         label: 'Rule since the switch: the month is used up',
          dues: [sampleDue(26, 4, 20, BUDGET_TODAY)],
-         budget: { limit: 20, ceiling: 35, budget: 5, left: 0 }
+         budget: { limit: 20, ceiling: 35, budget: 5, left: 0, step: 5 }
       },
       {
          key: 'budgetUnknown',
-         label: 'Monthly budget $5: what is left is not known',
-         dues: [sampleDue(26, 4, 15, BUDGET_TODAY)],
-         budget: { limit: 15, ceiling: 35, budget: 5, left: null }
+         label: 'Rule since the switch: what is left is not known',
+         dues: [sampleDue(20, 10, 15, BUDGET_TODAY)],
+         budget: { limit: 15, ceiling: 35, budget: 5, left: null, step: 5 }
       },
       {
-         key: 'budget2Early',
-         label: 'Monthly budget $2 (starts $10): before the 2nd half',
-         dues: [sampleDue(26, 4, 10, BUDGET_TODAY)],
-         budget: { limit: 10, ceiling: 25, budget: 2, left: 2 }
+         key: 'budget1Early',
+         label: 'Rule since the switch (step $1, from $10): before the 2nd half',
+         dues: [sampleDue(20, 10, 10, BUDGET_TODAY)],
+         budget: { limit: 10, ceiling: 25, budget: 3, left: 3, step: 1 }
       },
       {
-         key: 'budget2Full',
-         label: 'Monthly budget $2: in the 2nd half',
+         key: 'budget1Full',
+         label: 'Rule since the switch (step $1): in the 2nd half',
          dues: [sampleDue(10, 20, 10, BUDGET_TODAY)],
-         budget: { limit: 10, ceiling: 25, budget: 2, left: 2 }
+         budget: { limit: 10, ceiling: 25, budget: 3, left: 3, step: 1 }
       },
       { key: 'unknown', label: 'Ceiling not loaded yet (facts only)', dues: [sampleDue(29, 1)], unknown: true }
    ];
@@ -191,7 +197,14 @@ export default function NextLoanPreview() {
                            limit={state.budget.limit}
                            nextLimit={state.budget.limit}
                            atCeiling={state.budget.limit >= state.budget.ceiling}
-                           ladder={{ mode: 'budget', prior: 'step', budget: state.budget.budget, budgetLeft: state.budget.left }}
+                           ladder={{
+                              mode: 'budget',
+                              prior: 'step',
+                              budget: state.budget.budget,
+                              budgetLeft: state.budget.left,
+                              step: state.budget.step,
+                              earlyDays: EARLY_MIN_DAYS
+                           }}
                            ceiling={state.budget.ceiling}
                            streak={STREAK}
                            now={BUDGET_TODAY}

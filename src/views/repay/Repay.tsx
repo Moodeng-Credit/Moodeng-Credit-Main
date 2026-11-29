@@ -66,15 +66,22 @@ import type { AppDispatch, RootState } from '@/store/store';
 import { ERROR_CODES } from '@/types/errorCodes';
 import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
 import type { Loan } from '@/types/loanTypes';
+import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import {
-   budgetAdviceLine,
-   budgetNextLoanLine,
-   getBudgetOffer,
+   capOldRuleNext,
+   capSpinOffer,
    getSpinOffer,
+   getTierOffer,
+   oldRuleRaiseCap,
    ruleForLoan,
    showRepaySpinNote,
-   spinNextLoanLine
+   spinNextLoanLine,
+   tierAdviceLine,
+   tierEarnsFrom,
+   tierNextLimit,
+   tierNextLoanLine,
+   tierPhaseAt
 } from '@/views/dashboard-v2/limitSpinDisplay';
 import { FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
 import { RepayStreakCelebration } from '@/views/dashboard-v2/components/RepayStreak';
@@ -584,7 +591,7 @@ export default function Repay() {
    const shownLimit = (value: number) => capUsableLimit(value, repayPace?.limit);
    const limitCeiling = limitCeilingRow?.ceiling ?? null;
    const queryClient = useQueryClient();
-   // The growth rule for one loan (monthly budget, first spin ladder, or the +$10 step), from the server's
+   // The growth rule for one loan (their rule since the switch, first spin ladder, or the +$10 step), from the server's
    // answer and the loan's funding date. Never worked out from the ceiling number. No loan = a loan taken now.
    const ruleOf = useCallback((fundedAt?: string | null) => ruleForLoan(limitCeilingRow, fundedAt ?? null), [limitCeilingRow]);
 
@@ -665,10 +672,15 @@ export default function Repay() {
       fastRepayLimit?: number | null;
       /** The loan is on the second-half rule (funded since SECOND_HALF_RULE_FROM), not the 48-hour one. */
       fastRepaySecondHalf?: boolean;
-      /** Low income (their next loan is pay-anytime): the "limit stays" note states this loan's fact only, no "next time". */
+      /** Their next loan is a first-spin-ladder one (pays any time): the "limit stays" note states this loan's fact only, no "next time". */
       fastRepayFactOnly?: boolean;
       /** This payment earned a Limit Spin: show the wheel (or its countdown). */
       limitSpin?: boolean;
+      /**
+       * A loan on their rule since the switch: the spin card is mounted whatever the server answered, because
+       * a spin that added nothing comes with no level-up at all (the card hides itself when there is none).
+       */
+      ownRuleLoan?: boolean;
    } | null>(() =>
       // Preview: ?paid=1 shows the "you're paid" screen (screenshots / design review).
       usePreviewLoans && new URLSearchParams(location.search).get('paid') === '1'
@@ -1420,12 +1432,14 @@ export default function Repay() {
                coin: transferCoin,
                trustPoints: earnedTrustPoints,
                // A spin paid before day 3 waits (unlocksAt): no "new limit" yet, the spin card counts down.
+               // A raise that waits to be claimed (claim) has not moved the limit either: the claim card shows it.
                creditLevelUp:
-                  serverLevelUp && !serverLevelUp.unlocksAt
+                  serverLevelUp && !serverLevelUp.unlocksAt && !serverLevelUp.claim
                      ? { toLevel: getCreditLevelNumber(serverLevelUp.toLimit), newLimit: serverLevelUp.toLimit }
                      : null,
-               // Only when we know their rule (ceiling loaded). A pay-anytime loan is never "too early"
-               // (isTooEarlyRepay), so this note is decided per loan, not per borrower.
+               // Only when we know their rule (ceiling loaded). Decided per loan, not per borrower: a
+               // first-spin-ladder loan is never "too early"; a loan on their rule since the switch is too
+               // early in its first days (isTooEarlyRepay).
                fastRepayLimit:
                   ceilingKnown &&
                   !serverLevelUp &&
@@ -1435,9 +1449,11 @@ export default function Repay() {
                      ? user.cs || STARTING_CREDIT_LIMIT
                      : null,
                fastRepaySecondHalf: Boolean(selectedLoan.fundedAt) && Date.parse(selectedLoan.fundedAt as string) >= SECOND_HALF_RULE_FROM,
-               // Their NEXT loan pays any time (monthly budget): no "next time, pay in the 2nd half" advice.
-               fastRepayFactOnly: ruleOf(null) !== 'step',
-               limitSpin: Boolean(serverLevelUp?.spin)
+               // Their NEXT loan pays any time (the first spin ladder, before the switch): no "next time, pay in
+               // the 2nd half" advice. On their rule since the switch that advice is exactly right.
+               fastRepayFactOnly: ruleOf(null) === 'old_spin',
+               limitSpin: Boolean(serverLevelUp?.spin),
+               ownRuleLoan: ruleOf(selectedLoan.fundedAt) === 'budget'
             });
          } else {
             // Partial payment: the loan stays active, so acknowledge it inline instead of
@@ -2163,7 +2179,7 @@ export default function Repay() {
                            data-testid="repay-fast-note"
                         >
                            <b>Your limit stays ${shownLimit(completion.fastRepayLimit)}.</b>
-                           {/* Low income: their next loan is pay-anytime, so no "next time" advice or general rule. */}
+                           {/* Their next loan pays any time (first spin ladder): no "next time" advice or general rule. */}
                            {completion.fastRepayFactOnly
                               ? null
                               : completion.fastRepaySecondHalf
@@ -2173,19 +2189,24 @@ export default function Repay() {
                      ) : null}
                      {completion.trustPoints > 0 ? <DoneRow>+{completion.trustPoints} Pandesal points</DoneRow> : null}
                   </div>
-                  {completion.limitSpin ? (
+                  {completion.limitSpin || completion.ownRuleLoan ? (
                      // Nothing to show (read failed, or already watched): the new limit row instead, never neither.
+                     // (It also holds the claim card: a raise that waits for the "Claim" tap.)
                      <LimitSpinPrompt
                         className="w-full"
+                        enabled={!usePreviewLoans}
                         fallback={
-                           completion.creditLevelUp ? (
+                           completion.limitSpin && completion.creditLevelUp ? (
                               <div className="flex w-full flex-col text-left">
                                  <DoneRow>New limit: ${shownLimit(completion.creditLevelUp.newLimit)}</DoneRow>
                               </div>
                            ) : null
                         }
                      />
-                  ) : null}
+                  ) : (
+                     // A raise earned earlier (or by this loan) that still waits to be claimed. Nothing when none.
+                     <LimitClaimCard className="w-full" enabled={!usePreviewLoans} />
+                  )}
                   {/* Only when this payment earned a spin: Shark Chomp adds +$1 to it. */}
                   {completion.limitSpin ? (
                      <a href="/game" className="text-[15px] font-semibold text-[#6010D2] dark:text-[#C4B8FF]">
@@ -2245,12 +2266,16 @@ export default function Repay() {
                      </span>
                   ) : null}
 
-                  {completion.limitSpin ? (
+                  {completion.limitSpin || completion.ownRuleLoan ? (
                      // The raise came from a Limit Spin: the wheel (or its countdown), not a "level unlocked" number.
                      // Nothing to show (read failed, or already watched): the level card instead, never neither.
-                     <LimitSpinPrompt className="mt-6 w-full" fallback={waltLevelCard} />
+                     // (It also holds the claim card: a raise that waits for the "Claim" tap.)
+                     <LimitSpinPrompt className="mt-6 w-full" enabled={!usePreviewLoans} fallback={waltLevelCard} />
                   ) : (
-                     waltLevelCard
+                     <>
+                        {waltLevelCard}
+                        <LimitClaimCard className="mt-6 w-full" enabled={!usePreviewLoans} />
+                     </>
                   )}
 
                   <div className="mt-5 w-full empty:hidden">
@@ -2425,37 +2450,72 @@ export default function Repay() {
          lowIncome: loanRule !== 'step'
       });
       const currentLimit = user.cs || STARTING_CREDIT_LIMIT;
-      // Monthly budget: what paying NOW adds (a small spin before the loan's 2nd half, the rest of the month
-      // from it). Only shown as a number when what is left of the month is known.
       const nowIso = new Date().toISOString();
-      const inSecondHalf = !isTooEarlyRepay(selectedLoan.fundedAt ?? null, nowIso, selectedLoan.dueDate, selectedLoan.dueTimezone);
-      const budgetOffer =
-         loanRule === 'budget' && progression.shouldLevelUp
-            ? getBudgetOffer({
+      const nowMs = Date.parse(nowIso);
+      // Their rule since the switch: where paying NOW falls for this loan (its first days: nothing; then one
+      // spin; from its 2nd half, on time: the limit grows; late: nothing), and what a held repayment adds.
+      // A number is only shown when their step and what is left of the month are known.
+      const ownRuleLoan = loanRule === 'budget';
+      const loanTz = getLoanTimezone(selectedLoan);
+      const secondHalfFrom = countsFromAt(selectedLoan.fundedAt, selectedLoan.dueDate, selectedLoan.dueTimezone);
+      const earnsFromMs = ownRuleLoan ? tierEarnsFrom(selectedLoan.fundedAt, limitCeilingRow?.earlyDays) : Number.NaN;
+      const growsFromMs = ownRuleLoan && secondHalfFrom ? Math.max(secondHalfFrom.getTime(), earnsFromMs) : Number.NaN;
+      const tierPhase = ownRuleLoan
+         ? tierPhaseAt({ now: nowMs, earnsFrom: earnsFromMs, growsFrom: growsFromMs, deadline: getDueDayEnd(selectedLoan.dueDate, loanTz).getTime() })
+         : null;
+      // Would this loan count at all (verified, a full-limit loan, paid in full)? Asked as if it were paid on
+      // its first growing day, so the answer does not depend on today.
+      const ownRuleCounts =
+         ownRuleLoan && Number.isFinite(growsFromMs)
+            ? evaluateCreditProgression({
+                 currentLimit: user.cs,
+                 isVerified: isWorldIdVerified,
+                 repaidAmount: toNumber(selectedLoan.repaidAmount) + payAmount,
+                 totalRepaymentAmount: toNumber(selectedLoan.totalRepaymentAmount),
+                 loanAmount: toNumber(selectedLoan.loanAmount),
+                 dueDate: selectedLoan.dueDate,
+                 dueTimezone: selectedLoan.dueTimezone,
+                 paidAt: new Date(growsFromMs).toISOString(),
+                 fundedAt: selectedLoan.fundedAt ?? null,
+                 joinedAt: user.createdAt ?? null,
+                 lowIncome: true
+              }).shouldLevelUp
+            : false;
+      const tierOffer =
+         tierPhase && ownRuleCounts
+            ? getTierOffer({
                  limit: currentLimit,
                  ceiling: limitCeiling,
                  budget: limitCeilingRow?.budget,
                  budgetLeft: limitCeilingRow?.budgetLeft,
-                 secondHalf: inSecondHalf
+                 step: limitCeilingRow?.step,
+                 phase: tierPhase
               })
             : null;
-      const cappedNext = limitCeiling
-         ? getIncomeNextLimit(currentLimit, limitCeiling, user.createdAt ?? null, selectedLoan.fundedAt ?? null, loanRule)
-         : progression.nextLimit;
-      const nextLimit = !progression.shouldLevelUp
-         ? currentLimit
-         : loanRule === 'budget'
-           ? budgetOffer?.known && budgetOffer.canGrow
-              ? currentLimit + budgetOffer.min
-              : currentLimit
-           : cappedNext;
+      // A loan from before the switch keeps its rule, but a raise written after the switch is cut to their
+      // month and their step (oldRuleRaiseCap): paying now is when it is written.
+      const oldRuleCap = ownRuleLoan ? null : oldRuleRaiseCap(limitCeilingRow, nowMs);
+      const cappedNext = capOldRuleNext(
+         currentLimit,
+         limitCeiling
+            ? getIncomeNextLimit(currentLimit, limitCeiling, user.createdAt ?? null, selectedLoan.fundedAt ?? null, loanRule)
+            : progression.nextLimit,
+         oldRuleCap
+      );
+      // Their rule since the switch: a next limit only when paying NOW grows it (2nd half, on time) and the
+      // amount is known. Before that a repayment gets a spin at most, which promises nothing.
+      const tierNext = tierOffer && tierOffer.phase === 'full' ? tierNextLimit(currentLimit, tierOffer) : null;
+      const nextLimit = ownRuleLoan ? (tierNext ?? currentLimit) : !progression.shouldLevelUp ? currentLimit : cappedNext;
       // A first-spin-ladder loan: the next limit is "$17 or more" (or their ceiling when that's all that fits).
-      const spinOffer = progression.shouldLevelUp && loanRule === 'old_spin' ? getSpinOffer(currentLimit, limitCeiling) : null;
-      const budgetChip = budgetOffer ? budgetNextLoanLine(currentLimit, budgetOffer, locale) : null;
+      const spinOffer =
+         progression.shouldLevelUp && loanRule === 'old_spin'
+            ? capSpinOffer(getSpinOffer(currentLimit, limitCeiling), currentLimit, oldRuleCap)
+            : null;
+      const tierChip = tierOffer ? tierNextLoanLine(currentLimit, tierOffer, locale) : null;
       // Too early to grow the limit (the second-half rule; older loans the 48-hour one): say so before they
-      // pay, with when it would.
+      // pay, with when it would. (A loan on their rule since the switch has its own line below.)
       const fastCountsFrom =
-         ceilingKnown && clearsLoan && isTooEarlyRepay(selectedLoan.fundedAt ?? null, nowIso, selectedLoan.dueDate, selectedLoan.dueTimezone, {
+         ceilingKnown && clearsLoan && !ownRuleLoan && isTooEarlyRepay(selectedLoan.fundedAt ?? null, nowIso, selectedLoan.dueDate, selectedLoan.dueTimezone, {
                      lowIncome: loanRule !== 'step'
                   })
             ? countsFromAt(selectedLoan.fundedAt, selectedLoan.dueDate, selectedLoan.dueTimezone, {
@@ -2474,9 +2534,9 @@ export default function Repay() {
             })}{' '}
             {loanRule === 'old_spin'
                ? 'to earn a spin 🎡'
-               : // An older loan of someone whose next loan pays any time: only this loan's fact, no general
-                 // rule (2nd half, 2 days) that isn't theirs.
-                 ruleOf(null) !== 'step'
+               : // An older loan of someone whose next loan pays any time (first spin ladder): only this loan's
+                 // fact, no general rule (2nd half, 2 days) that isn't theirs.
+                 ruleOf(null) === 'old_spin'
                  ? 'to raise your limit with this loan.'
                  : fastSecondHalf
                    ? 'to raise your limit: the 2nd half of your loan.'
@@ -2491,27 +2551,28 @@ export default function Repay() {
          ceilingKnown,
          clearsLoan,
          shouldLevelUp: progression.shouldLevelUp,
-         // The first spin ladder, or a monthly budget that still has something to give (known, not a guess).
-         earnsSpin: loanRule === 'old_spin' || Boolean(budgetOffer?.known && budgetOffer.canGrow),
+         // The first spin ladder only. (A spin on their rule since the switch usually adds nothing: it is
+         // said in that rule's own line, never as "paying earns a spin".)
+         earnsSpin: loanRule === 'old_spin',
          funded: Boolean(selectedLoan.fundedAt),
          limit: currentLimit,
          ceiling: limitCeiling
       }) ? (
          <RepaySpinNote loanId={selectedLoan.id} enabled={!usePreviewLoans} />
       ) : null;
-      // Monthly budget, before the loan's 2nd half: "Pay any time. Pay from Dec 25 for the full +$5." (their own
-      // numbers; nothing when what is left of the month isn't known or paying now already gets all of it).
-      const budgetFrom = countsFromAt(selectedLoan.fundedAt, selectedLoan.dueDate, selectedLoan.dueTimezone);
-      const budgetNote =
-         ceilingKnown && clearsLoan && budgetOffer?.known && budgetOffer.canGrow && budgetOffer.phase === 'early' && budgetOffer.full > budgetOffer.max && budgetFrom ? (
-            <span className="text-[13px] font-medium leading-[17px] text-[#7a6a4f] dark:text-[#bfb29a]" data-testid="repay-budget-note">
-               {budgetAdviceLine(
-                  budgetOffer,
-                  budgetFrom.toLocaleString('en-US', { month: 'short', day: 'numeric', timeZone: getLoanTimezone(selectedLoan) }),
-                  locale
-               )}
-            </span>
-         ) : null;
+      // Their rule since the switch, before the days that grow the limit: "Pay from Dec 25 to grow your limit.
+      // Pay now: one spin, no sure raise." (or, in the first days, "… Before Dec 15, paying adds nothing.").
+      // Only for a loan that would count and can still add something; nothing in the 2nd half or when late.
+      const shortDate = (at: number) => new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', timeZone: loanTz });
+      const tierLine =
+         ceilingKnown && clearsLoan && tierOffer?.canGrow && (tierOffer.phase === 'early' || tierOffer.phase === 'too_early')
+            ? tierAdviceLine(tierOffer.phase, { growsFrom: shortDate(growsFromMs), earnsFrom: shortDate(earnsFromMs) }, locale)
+            : null;
+      const tierNote = tierLine ? (
+         <span className="text-[13px] font-medium leading-[17px] text-[#7a6a4f] dark:text-[#bfb29a]" data-testid="repay-own-rule-note">
+            {tierLine}
+         </span>
+      ) : null;
       const goTo = (next: WizardStep) => {
          setWizardStep(next);
          window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2604,8 +2665,8 @@ export default function Repay() {
             🎁{' '}
             {!ceilingKnown || nextLimit <= currentLimit
                ? 'Borrow again right after'
-               : budgetChip
-                 ? budgetChip
+               : tierChip
+                 ? tierChip
                  : spinOffer?.canSpin
                    ? spinNextLoanLine(spinOffer, locale)
                    : `Next loan: up to $${nextLimit}`}
@@ -2652,7 +2713,7 @@ export default function Repay() {
                )}
                {dueLine}
                {earlyRewardNote}
-               {fastNote ?? budgetNote ?? spinNote}
+               {fastNote ?? tierNote ?? spinNote}
             </Card>
             {payLess ? (
                <Card>

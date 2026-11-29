@@ -1,15 +1,30 @@
 // Limit Spin: everything the screens SHOW, worked out in one place so the card, the wheel, "Your next loan"
 // and the repay page can never disagree (review 2026-11-28). Pure: no React, no network. The server draws
 // and applies the spin; nothing here changes a limit.
-import { budgetGroupFor, type GrowthRule, growthRuleFor, MIN_CREDIT_LIMIT } from '@/config/creditTiers';
-
-/** The borrower's own growth rule as the app knows it (useLimitCeiling LadderView; kept structural: no hook import here). */
-export type LadderRuleView = { mode: 'budget' | 'step'; prior: 'spin' | 'step'; budget?: number | null; budgetLeft?: number | null };
+import { EARLY_MIN_DAYS, type GrowthRule, growthRuleFor, LADDER5_FROM, MIN_CREDIT_LIMIT } from '@/config/creditTiers';
 
 /**
- * The growth rule for ONE loan (or, with no funding time, for a loan taken now): the monthly budget, the
- * first spin ladder, or the +$10 step. Unknown ladder = the +$10 step (callers also hold back rule-specific
- * words until the ceiling has loaded).
+ * The borrower's own growth rule as the app knows it (useLimitCeiling LadderView; kept structural: no hook
+ * import here). mode 'budget' = their rule since the switch (creditTiers LADDER5_FROM): a loan held into its
+ * 2nd half and paid on time adds up to `step`; paid earlier, `earlyDays` or more after funding, one spin for
+ * one of `prizes`; sooner, nothing; never more than `budget` in 30 days.
+ */
+export type LadderRuleView = {
+   mode: 'budget' | 'step';
+   prior: 'spin' | 'step';
+   budget?: number | null;
+   budgetLeft?: number | null;
+   step?: number | null;
+   prizes?: readonly number[] | null;
+   earlyDays?: number | null;
+   notches?: number | null;
+   notchesFor?: number | null;
+};
+
+/**
+ * The growth rule for ONE loan (or, with no funding time, for a loan taken now): 'budget' (their rule since
+ * the switch, see LadderRuleView), the first spin ladder, or the +$10 step. Unknown ladder = the +$10 step
+ * (callers also hold back rule-specific words until the ceiling has loaded).
  */
 export const ruleForLoan = (
    ladder: LadderRuleView | null | undefined,
@@ -38,45 +53,49 @@ const lang = (locale?: string): Locale => (locale === 'fil' ? 'fil' : 'en');
 // ── The saved spin row → what the wheel shows ──
 
 export type SpinView = {
-   /** False = nothing to show (bad row, or no raise): don't render a wheel. */
+   /** False = nothing to show (bad row, or an old spin closed with no raise): don't render a wheel. */
    show: boolean;
    fromLimit: number;
    toLimit: number;
-   /** What the wheel lands on. */
+   /** What the wheel lands on. 0 when `lost`. */
    amount: number;
    /** Shark Chomp's bonus on top (already inside toLimit). */
    bonus: number;
+   /** The spin was drawn and landed on nothing ("Try again next time"): the wheel still turns. */
+   lost: boolean;
 };
 
 export const getSpinView = (
-   row: { from_limit?: unknown; to_limit?: unknown; bonus?: unknown; kind?: unknown } | null | undefined
+   row: { from_limit?: unknown; to_limit?: unknown; bonus?: unknown; kind?: unknown; drawn?: unknown } | null | undefined
 ): SpinView => {
-   const none: SpinView = { show: false, fromLimit: 0, toLimit: 0, amount: 0, bonus: 0 };
+   const none: SpinView = { show: false, fromLimit: 0, toLimit: 0, amount: 0, bonus: 0, lost: false };
    if (!row || row.from_limit == null || row.to_limit == null) return none;
    const fromLimit = Number(row.from_limit);
    const toLimit = Number(row.to_limit);
    if (!Number.isFinite(fromLimit) || !Number.isFinite(toLimit)) return none;
    const raise = toLimit - fromLimit;
+   // A lost spin is its own row: an early-repayment spin the server drew as exactly 0, with nothing added.
+   // (A spin that drew something and was later closed with no raise is not a loss to show: nothing, as before.)
+   if (raise === 0 && row.kind === 'early' && row.drawn != null && row.drawn !== '' && Number(row.drawn) === 0) {
+      return { show: true, fromLimit, toLimit, amount: 0, bonus: 0, lost: true };
+   }
    if (!(raise > 0)) return none;
    const rawBonus = Number(row.bonus ?? 0);
    const bonus = Math.min(Number.isFinite(rawBonus) && rawBonus > 0 ? rawBonus : 0, raise);
-   return { show: true, fromLimit, toLimit, amount: raise - bonus, bonus };
+   return { show: true, fromLimit, toLimit, amount: raise - bonus, bonus, lost: false };
 };
 
 /**
  * Which slices the wheel may stop on for this amount. When no slice has that number (a +$1 just under the
- * ceiling), it stops on a +$2 slice and that slice is relabelled, so the wheel and the "+$1" always agree.
- * `top`: a 2nd-half repayment won the whole month: the wheel stops on its top (last) slice, relabelled when
- * what was left of the month is less than the slice says.
+ * ceiling), it stops on a +$2 slice (else the first number slice) and that slice is relabelled, so the wheel
+ * and the "+$1" always agree. A lost spin (amount 0) stops on a "try again" slice, never on a number.
  */
 export const pickLandingSlices = (
    sliceValues: ReadonlyArray<number | 'again'>,
-   amount: number,
-   opts: { top?: boolean } = {}
+   amount: number
 ): { indexes: number[]; relabel: number | null } => {
-   if (opts.top) {
-      const top = sliceValues.length - 1;
-      if (top >= 0 && sliceValues[top] !== 'again') return { indexes: [top], relabel: sliceValues[top] === amount ? null : amount };
+   if (!(amount > 0)) {
+      return { indexes: sliceValues.flatMap((value, index) => (value === 'again' ? [index] : [])), relabel: null };
    }
    const exact = sliceValues.flatMap((value, index) => (value === amount ? [index] : []));
    if (exact.length) return { indexes: exact, relabel: null };
@@ -85,7 +104,7 @@ export const pickLandingSlices = (
    return { indexes: twos.length ? twos : [Math.max(firstNumber, 0)], relabel: amount };
 };
 
-/** The saved spin row's kind: 'early' / 'full' = a monthly-budget spin; anything else = the first spin ladder. */
+/** The saved spin row's kind: 'early' (or 'full', never written any more) = a spin of their rule since the switch; anything else = the first spin ladder. */
 export const spinRowKind = (row: { kind?: unknown } | null | undefined): 'early' | 'full' | 'spin' =>
    row?.kind === 'early' || row?.kind === 'full' ? row.kind : 'spin';
 
@@ -350,7 +369,7 @@ export const getSpinResultView = ({
    toLimit: number;
    ceiling: number | null | undefined;
    ceilingKnown: boolean;
-   /** False on a monthly budget: Shark Chomp's +$1 counts inside the month, so "win +$1" can't be promised. */
+   /** False on their rule since the switch: no "win +$1 for your next spin" (that bonus is gone there). */
    sharkOffer?: boolean;
 }): { badge: Badge; upNext: (Badge & { progress: number }) | null; showTop: boolean; offerPlay: boolean } => {
    if (!ceilingKnown) {
@@ -380,126 +399,305 @@ export const SPIN_WAIT_COPY = {
    }
 } as const;
 
-// ── The monthly budget (creditTiers LADDER_GROUPS, mode 'budget') ──
-// What the screens may say to a borrower whose limit grows by a monthly budget. Their own rule only: the
-// amounts come from THEIR budget, the room under THEIR ceiling, and what is left of THEIR month. When what is
-// left isn't known, no number is promised.
+// ── Their rule since the switch (LadderRuleView mode 'budget') ──
+// What the screens may say to a borrower on it. Their own rule only: every amount comes from THEIR step, the
+// room under THEIR ceiling and what is left of THEIR month. When any of those isn't known, no number is
+// promised. Never a prize amount in a sentence: the wheel shows its own slices and nothing else does.
 
-export type BudgetOffer = {
-   /** False = this loan can't raise the limit right now (at their top, or the month's growth is used up). */
+/**
+ * Where paying NOW falls for one loan:
+ *   too_early  sooner than `earlyDays` after funding: nothing is earned
+ *   early      later than that, but before the days that grow the limit: one spin
+ *   full       in its 2nd half (and past the first `earlyDays`), on time: the limit grows
+ *   late       past the due day: nothing
+ */
+export type TierPhase = 'too_early' | 'early' | 'full' | 'late';
+
+/** When a loan funded at `fundedAt` starts to earn anything (a spin): `earlyDays` after funding. NaN when unreadable. */
+export const tierEarnsFrom = (fundedAt: string | number | Date | null | undefined, earlyDays?: number | null): number => {
+   const days = earlyDays && Number.isFinite(earlyDays) && earlyDays > EARLY_MIN_DAYS ? earlyDays : EARLY_MIN_DAYS;
+   return parseServerTime(fundedAt) + days * DAY_MS;
+};
+
+export const tierPhaseAt = ({
+   now,
+   earnsFrom,
+   growsFrom,
+   deadline
+}: {
+   now: number;
+   /** tierEarnsFrom. */
+   earnsFrom: number;
+   /** The start of the loan's 2nd half, never before `earnsFrom`. */
+   growsFrom: number;
+   /** The end of the due day. */
+   deadline: number;
+}): TierPhase => {
+   // A date that can't be read promises nothing.
+   if (![now, earnsFrom, growsFrom, deadline].every(Number.isFinite) || now >= deadline) return 'late';
+   if (now < earnsFrom) return 'too_early';
+   return now >= growsFrom ? 'full' : 'early';
+};
+
+export type TierOffer = {
+   /** False = a loan can't raise the limit right now (at their top, or the month's growth is used up). */
    canGrow: boolean;
    /** 'used' = the month's growth is used up (not the top). */
    why: 'ok' | 'top' | 'used';
-   /** Paid now, is it the loan's 2nd half (the full raise) or earlier (a small spin)? */
-   phase: 'early' | 'full';
-   /** We know what is left of the month: the numbers below are real. */
+   phase: TierPhase;
+   /** We know their step and what is left of the month: `full` is real. */
    known: boolean;
-   /** What paying NOW adds: the least and the most. Equal in the 2nd half. */
-   min: number;
-   max: number;
-   /** What paying from the 2nd half adds (the whole rest of the month). 0 when not known. */
+   /** What a held, on-time repayment adds: their step, cut to the month and to their ceiling. 0 when not known. */
    full: number;
 };
 
-export const getBudgetOffer = ({
+export const getTierOffer = ({
    limit,
    ceiling,
    budget,
    budgetLeft,
-   secondHalf
+   step,
+   phase
 }: {
    limit: number;
    ceiling: number | null | undefined;
-   /** Their monthly budget (useLimitCeiling). */
+   /** Their monthly cap (useLimitCeiling). */
    budget: number | null | undefined;
    /** What is left of it; null = not known. */
    budgetLeft: number | null | undefined;
-   /** Paying now is in the loan's 2nd half. */
-   secondHalf: boolean;
-}): BudgetOffer => {
-   const phase = secondHalf ? 'full' : 'early';
-   const none = (why: BudgetOffer['why']): BudgetOffer => ({ canGrow: false, why, phase, known: true, min: 0, max: 0, full: 0 });
-   const group = budgetGroupFor(budget);
+   /** The most one held, on-time repayment adds; null = not known. */
+   step: number | null | undefined;
+   phase: TierPhase;
+}): TierOffer => {
+   const none = (why: TierOffer['why']): TierOffer => ({ canGrow: false, why, phase, known: true, full: 0 });
    const room = ceiling && Number.isFinite(ceiling) && ceiling > 0 ? Math.floor(ceiling) - limit : Number.POSITIVE_INFINITY;
    if (!(room > 0)) return none('top');
-   if (!group || budgetLeft == null || !Number.isFinite(budgetLeft)) {
+   const known =
+      [budget, budgetLeft, step].every((value) => value != null && Number.isFinite(value)) && (budget ?? 0) > 0 && (step ?? 0) > 0;
+   if (!known) {
       // Not known: it can grow (there is room), but by how much is the server's to say.
-      return { canGrow: true, why: 'ok', phase, known: false, min: 0, max: 0, full: 0 };
+      return { canGrow: true, why: 'ok', phase, known: false, full: 0 };
    }
-   const cap = Math.floor(Math.min(budgetLeft, room));
+   const cap = Math.floor(Math.min(budgetLeft as number, room));
    if (!(cap > 0)) return none('used');
-   if (secondHalf) return { canGrow: true, why: 'ok', phase, known: true, min: cap, max: cap, full: cap };
-   const draws = (group.earlyOdds ?? []).map((odd) => Math.min(odd.amount, cap));
-   return { canGrow: true, why: 'ok', phase, known: true, min: Math.min(...draws), max: Math.max(...draws), full: cap };
+   return { canGrow: true, why: 'ok', phase, known: true, full: Math.min(Math.floor(step as number), cap) };
 };
 
-/** Chip: "Spin: +$1 or +$2" / "Spin: +$1" before the 2nd half; "Pay now: +$5 this month" from it. No number when not known. */
-export const budgetChipLabel = (offer: BudgetOffer, locale?: string): string => {
-   const fil = lang(locale) === 'fil';
-   if (!offer.known) return fil ? 'Mag-spin para tumaas ang limit' : 'Spin to grow your limit';
-   if (offer.phase === 'full') return fil ? `Magbayad na: +$${offer.full} ngayong buwan` : `Pay now: +$${offer.full} this month`;
-   return offer.max > offer.min ? `Spin: +$${offer.min} ${fil ? 'o' : 'or'} +$${offer.max}` : `Spin: +$${offer.min}`;
+/**
+ * A loan funded BEFORE the switch keeps the rule it was funded under (the +$10 step, or the first spin
+ * ladder). But when its raise is written after the switch to a borrower who is on the rule since the switch,
+ * the server cuts it to what is left of their month and to one step of theirs (apply_loan_progression).
+ * The most such a raise adds; null = no cut applies. `writtenAt`: when the repayment would count (now for a
+ * loan that pays any time; the start of its 2nd half for a +$10 loan still in its first half; with no loan
+ * out, LADDER5_FROM: a loan taken in the last days before the switch is repaid after it, so its promise is
+ * cut already).
+ * Not known (their step or what is left of the month): 0, so no number is promised.
+ */
+export const oldRuleRaiseCap = (ladder: LadderRuleView | null | undefined, writtenAt: number): number | null => {
+   if (!ladder || ladder.mode !== 'budget' || !(writtenAt >= LADDER5_FROM)) return null;
+   const { budgetLeft, step } = ladder;
+   if (budgetLeft == null || step == null || !Number.isFinite(budgetLeft) || !Number.isFinite(step)) return 0;
+   return Math.max(0, Math.min(Math.floor(budgetLeft), Math.floor(step)));
 };
 
-/** Under the dates: "Pay any time. Pay from Dec 25 for the full +$5." (no number when not known). */
-export const budgetAdviceLine = (offer: BudgetOffer, fromLabel: string, locale?: string): string => {
+/** A next limit under an older rule, cut by oldRuleRaiseCap (never below the limit they have). */
+export const capOldRuleNext = (limit: number, next: number, cap: number | null): number =>
+   cap === null ? next : Math.max(limit, Math.min(next, limit + cap));
+
+/** A first-spin-ladder offer, cut by oldRuleRaiseCap: nothing left = no spin to promise. */
+export const capSpinOffer = (offer: SpinOffer, limit: number, cap: number | null): SpinOffer => {
+   if (cap === null || !offer.canSpin) return offer;
+   if (!(cap > 0)) return { canSpin: false, min: 0, max: 0, nextLimit: limit, more: false };
+   const min = Math.min(offer.min, cap);
+   const max = Math.min(offer.max, cap);
+   return { canSpin: true, min, max, nextLimit: limit + min, more: max > min };
+};
+
+/** The limit a held, on-time repayment leads to. Null when it can't grow or the amount isn't known. */
+export const tierNextLimit = (limit: number, offer: TierOffer): number | null =>
+   offer.known && offer.canGrow && offer.full > 0 ? limit + offer.full : null;
+
+/**
+ * The one line under the dates. `growsFrom` / `earnsFrom` are short dates ("Dec 25"). Null when late (the
+ * screen has its own late line). No amounts: the number is the big one on the card.
+ */
+export const tierAdviceLine = (phase: TierPhase, dates: { growsFrom: string; earnsFrom: string }, locale?: string): string | null => {
    const fil = lang(locale) === 'fil';
-   if (offer.phase === 'full') {
-      if (!offer.known) return fil ? 'Magbayad na: ito ang pinakamagandang araw mo.' : 'Pay now: these are your best days.';
-      return fil ? `Magbayad na para sa +$${offer.full} ngayong buwan.` : `Pay now for +$${offer.full} this month.`;
-   }
-   if (!offer.known || !(offer.full > offer.max)) {
-      return fil ? `Puwede kang magbayad anumang oras. Pinakamaganda mula ${fromLabel}.` : `Pay any time. Best from ${fromLabel}.`;
+   if (phase === 'late') return null;
+   if (phase === 'full') return fil ? 'Magbayad na: ito ang pinakamagandang araw mo.' : 'Pay now: these are your best days.';
+   if (phase === 'early') {
+      return fil
+         ? `Magbayad mula ${dates.growsFrom} para tumaas ang limit mo. Kapag ngayon: isang spin, walang siguradong dagdag.`
+         : `Pay from ${dates.growsFrom} to grow your limit. Pay now: one spin, no sure raise.`;
    }
    return fil
-      ? `Puwede kang magbayad anumang oras. Magbayad mula ${fromLabel} para sa buong +$${offer.full}.`
-      : `Pay any time. Pay from ${fromLabel} for the full +$${offer.full}.`;
+      ? `Magbayad mula ${dates.growsFrom} para tumaas ang limit mo. Bago ang ${dates.earnsFrom}, walang dagdag.`
+      : `Pay from ${dates.growsFrom} to grow your limit. Before ${dates.earnsFrom}, paying adds nothing.`;
 };
 
 /**
- * Repay page chip: "Next loan: $16 or more" / "Next loan: $20". Null when it can't grow or what is left of the
- * month isn't known: the page then makes no promise about the next limit.
+ * Repay page chip, only when paying NOW grows the limit and by how much is known: "Next loan: $16".
+ * Null otherwise: the page then makes no promise about the next limit.
  */
-export const budgetNextLoanLine = (limit: number, offer: BudgetOffer, locale?: string): string | null => {
+export const tierNextLoanLine = (limit: number, offer: TierOffer, locale?: string): string | null => {
+   const next = offer.phase === 'full' ? tierNextLimit(limit, offer) : null;
+   if (next === null) return null;
+   return lang(locale) === 'fil' ? `Susunod na loan: $${next}` : `Next loan: $${next}`;
+};
+
+/**
+ * The wheel's eight slices, in the order they sit on the wheel: the prizes the server lists for THIS
+ * borrower, and "try again" on every other slice (most spins add nothing, and the picture says so). It is
+ * only a picture: the server drew the result. With no list (the answer hasn't loaded) a spin that won shows
+ * its own amount; a lost one has no wheel to show (null).
+ */
+export const tierWheelSlices = (prizes: readonly number[] | null | undefined, amount = 0): Array<number | 'again'> | null => {
+   const listed = [...new Set((prizes ?? []).filter((prize) => Number.isFinite(prize) && prize >= 1).map((prize) => Math.floor(prize)))]
+      .sort((a, b) => a - b)
+      .slice(0, 4);
+   const numbers = listed.length ? listed : amount > 0 ? [amount] : [];
+   if (!numbers.length) return null;
+   return Array.from({ length: 4 }, (_, index) => numbers[index] ?? numbers[0]).flatMap((value) => [value, 'again' as const]);
+};
+
+/**
+ * A lost spin's words: kind, short, and where the bar to a sure +$1 stands. `sureWaiting`: a guaranteed +$1
+ * is waiting to be claimed right now (public.my_limit_claims, what 'bonus'). Only then, and only when the
+ * bar reads empty on a fresh answer, do we say this spin filled it. The bar is hidden when its numbers
+ * aren't known, and when it reads empty without that +$1 (we can't tell why: say nothing).
+ */
+export const getLostSpinView = ({
+   notches,
+   notchesFor,
+   sureWaiting,
+   locale
+}: {
+   notches: number | null | undefined;
+   notchesFor: number | null | undefined;
+   sureWaiting: boolean;
+   locale?: string;
+}): { title: string; body: string; bar: { have: number; need: number; line: string } | null; sure: string | null } => {
    const fil = lang(locale) === 'fil';
-   if (!offer.known || !offer.canGrow) return null;
-   const next = limit + offer.min;
-   const more = offer.max > offer.min;
-   return fil ? `Susunod na loan: $${next}${more ? ' o higit pa' : ''}` : `Next loan: $${next}${more ? ' or more' : ''}`;
+   const title = fil ? 'Subukan ulit sa susunod' : 'Try again next time';
+   const body = fil ? 'Walang dagdag ngayon. Salamat sa pagbabayad.' : 'No raise this time. Thank you for paying.';
+   const need = notchesFor != null && Number.isFinite(notchesFor) && notchesFor >= 1 ? Math.floor(notchesFor) : null;
+   const have = notches != null && Number.isFinite(notches) && notches >= 0 ? Math.floor(notches) : null;
+   if (need === null || have === null) return { title, body, bar: null, sure: null };
+   if (have === 0) {
+      const sure = sureWaiting ? (fil ? 'Napuno mo ang bar: sa iyo na ang +$1.' : 'You filled the bar: +$1 is yours.') : null;
+      return { title, body, bar: sure ? { have: need, need, line: sure } : null, sure };
+   }
+   const more = need - have;
+   if (!(more > 0)) return { title, body, bar: null, sure: null };
+   return {
+      title,
+      body,
+      bar: { have, need, line: fil ? `${more} pa at sigurado na ang +$1 mo` : `${more} more and you get +$1 for sure` },
+      sure: null
+   };
 };
 
-/** The big number on "Your next loan": "$16+" while more is possible, "$20" when exact; null when not known. */
-export const budgetNextLabel = (limit: number, offer: BudgetOffer): string | null =>
-   offer.known && offer.canGrow ? `$${limit + offer.min}${offer.max > offer.min ? '+' : ''}` : null;
+// ── Earned raises are claimed (public.my_limit_claims / claim_limit_increase) ──
+// One sentence and ONE button. X is the server's total of what is waiting, never worked out here.
+export const LIMIT_CLAIM_COPY = {
+   en: {
+      earned: (amount: number) => `You earned +$${amount}`,
+      claim: (amount: number) => `Claim +$${amount}`,
+      claiming: 'One moment…',
+      newLimit: (limit: number) => `New limit: $${limit}`,
+      failed: 'That did not work. Tap again.'
+   },
+   fil: {
+      earned: (amount: number) => `Nakuha mo ang +$${amount}`,
+      claim: (amount: number) => `Kunin ang +$${amount}`,
+      claiming: 'Sandali lang…',
+      newLimit: (limit: number) => `Bagong limit: $${limit}`,
+      failed: 'Hindi gumana. I-tap ulit.'
+   }
+} as const;
+
+/** public.my_limit_claims → what the card needs. Anything unreadable = nothing waiting (the card stays hidden). */
+export type LimitClaims = { total: number; sureWaiting: boolean };
+export const parseLimitClaims = (raw: unknown): LimitClaims => {
+   const none: LimitClaims = { total: 0, sureWaiting: false };
+   if (!raw || typeof raw !== 'object') return none;
+   const value = raw as { total?: unknown; items?: unknown };
+   const total = typeof value.total === 'boolean' || value.total == null || value.total === '' ? Number.NaN : Number(value.total);
+   if (!Number.isFinite(total) || !(total > 0)) return none;
+   const items = Array.isArray(value.items) ? value.items : [];
+   return {
+      total,
+      sureWaiting: items.some((item) => Boolean(item) && typeof item === 'object' && (item as { what?: unknown }).what === 'bonus')
+   };
+};
 
 /**
- * The wheel's eight slices for a monthly budget, in the order they sit on the wheel. It is only a picture:
- * the server decides the amount, and the wheel lands on a slice with that number (a 2nd-half repayment that
- * won the whole month lands on the top slice). Null for a budget we don't know.
+ * Does the raise a wheel shows still WAIT for the "Claim" tap? Then the wheel must not say "New limit" (the
+ * limit has not moved): the claim card that follows has the one button. Any kind of spin can wait: a
+ * first-spin-ladder spin of a borrower who is on the rule since the switch is claimed too.
+ *   - a lost spin has no raise: nothing waits;
+ *   - with a fresh answer about what is waiting (read after this spin showed up): it waits when something is;
+ *   - without one (not read yet, or the read failed): assume it waits for a borrower on the rule since the
+ *     switch (never claim a limit moved on a guess), and that it does not for anyone else (their raises are
+ *     applied at once, as before).
  */
-export const budgetWheelSlices = (budget: number | null | undefined): Array<number | 'again'> | null => {
-   const group = budgetGroupFor(budget);
-   if (!group?.budget) return null;
-   const top = group.budget;
-   // The biggest early draw sits between the +$1s; the top slice is the whole month.
-   const second = Math.max(...(group.earlyOdds ?? []).map((odd) => odd.amount), 2);
-   return [1, 1, second, 1, 'again', 1, second === top ? 1 : second, top];
+export const spinRaiseWaits = ({
+   lost,
+   fresh,
+   claimsKnown,
+   claimsTotal,
+   onOwnRule
+}: {
+   lost: boolean;
+   /** The claims answer was read again after this spin showed up. */
+   fresh: boolean;
+   claimsKnown: boolean;
+   claimsTotal: number;
+   /** The spin is of the rule since the switch, or the borrower is on it. */
+   onOwnRule: boolean;
+}): boolean => {
+   if (lost) return false;
+   if (fresh && claimsKnown) return claimsTotal > 0;
+   return onOwnRule;
+};
+
+/** public.claim_limit_increase → the new limit to show, or null when nothing was claimed (no celebration then). */
+export const parseClaimResult = (raw: unknown): { claimed: number; newLimit: number } | null => {
+   if (!raw || typeof raw !== 'object') return null;
+   const value = raw as { claimed?: unknown; new_limit?: unknown };
+   const claimed = Number(value.claimed);
+   const newLimit = Number(value.new_limit);
+   if (!Number.isFinite(claimed) || !(claimed > 0) || !Number.isFinite(newLimit) || !(newLimit > 0)) return null;
+   return { claimed, newLimit };
 };
 
 /**
- * Preview pages only (?mode=budget&budget=5&left=3, or ?prior=spin for the first spin ladder): a made-up
- * growth rule for the sample dashboard. Null = the +$10 steps. Never used with a real borrower.
+ * Preview pages only (?mode=budget&budget=5&left=3&step=5&prizes=1,2&notches=2, or ?prior=spin for the first
+ * spin ladder): a made-up growth rule for the sample dashboard. Null = the +$10 steps. Never used with a real
+ * borrower.
  */
 export const previewLadder = (params: { get: (key: string) => string | null }): LadderRuleView | null => {
    const prior = params.get('prior') === 'spin' ? 'spin' : 'step';
    if (params.get('mode') === 'budget') {
-      const budget = budgetGroupFor(Number(params.get('budget')))?.budget ?? 5;
+      const asked = Number(params.get('budget'));
+      const budget = Number.isFinite(asked) && asked >= 1 && asked <= 10 ? Math.floor(asked) : 5;
       const left = params.get('left');
+      const step = Number(params.get('step'));
+      const prizes = (params.get('prizes') ?? '')
+         .split(',')
+         .map(Number)
+         .filter((prize) => Number.isFinite(prize) && prize >= 1);
+      const notches = Number(params.get('notches'));
       return {
          mode: 'budget',
          prior,
          budget,
-         budgetLeft: left === null || left === '' ? budget : Math.max(0, Math.min(Number(left) || 0, budget))
+         budgetLeft: left === null || left === '' ? budget : Math.max(0, Math.min(Number(left) || 0, budget)),
+         step: Number.isFinite(step) && step >= 1 ? Math.min(Math.floor(step), budget) : budget,
+         prizes: prizes.length ? prizes : [1],
+         earlyDays: EARLY_MIN_DAYS,
+         notches: Number.isFinite(notches) && notches >= 0 ? Math.min(Math.floor(notches), 5) : 0,
+         notchesFor: 5
       };
    }
    return prior === 'spin' ? { mode: 'step', prior, budget: null, budgetLeft: null } : null;

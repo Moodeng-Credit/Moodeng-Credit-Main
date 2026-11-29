@@ -7,6 +7,8 @@ import {
    limitUpFirstName,
    limitUpLang,
    limitUpMessengerText,
+   limitEarnedMessengerText,
+   limitEarnedWhatsAppLine,
    limitUpWhatsAppLine,
    spinReadyMessengerText,
    spinReadyWhatsAppLine
@@ -43,6 +45,9 @@ import {
 //   { action: 'send', userId, text } → sends the admin's message to that borrower on Messenger.
 //   { action: 'limit_up', userId, from, to } → "your credit limit went up" on Messenger + WhatsApp
 //                                      (from the DB trigger private.notify_limit_up).
+//   { action: 'limit_up', claim: true, claimId, userId, amount, from, to } → "Your +$X is waiting. Tap to
+//                                      claim." (spec 6p; from app_private.tell_limit_earned when a raise is
+//                                      EARNED. Same switch and channels. Nothing is sent on the claim itself.)
 //   { action: 'spin_held', items: [{ spinId, userId, loanId, reason }] } → tells the TEAM (Discord), one message, that Limit
 //                                      Spin is due but cannot open: growth is paused, or they are not approved
 //                                      (from app_private.unlock_limit_spins_at via pg_net). Nothing is sent
@@ -364,10 +369,63 @@ serve(async (req) => {
          .maybeSingle();
       if (!user) return json({ ok: false, reason: 'not_found' });
       if (user.user_role === 'lender') return json({ ok: false, reason: 'not_borrower' });
-      // Stale call (the limit moved again since the trigger fired): say nothing rather than a wrong number.
-      if (Number(user.cs) !== to) return json({ ok: false, reason: 'limit_changed' });
       const name = limitUpFirstName(user);
       const lang = limitUpLang(user.preferred_locale);
+      // Spec 6p: the raise was EARNED and waits for their tap. The stored limit has not moved, so there is no
+      // "limit changed" check; instead: still unclaimed? (a claim made in the meantime needs no message.)
+      if (body.claim === true) {
+         const amount = Number(body.amount);
+         const claimId = typeof body.claimId === 'string' ? body.claimId : '';
+         if (!(amount > 0) || !/^[0-9a-f-]{36}$/i.test(claimId)) return json({ ok: false, reason: 'bad_input' }, 400);
+         const { data: claim } = await svc
+            .from('limit_claims')
+            .select('id, source, claimed_at')
+            .eq('id', claimId)
+            .eq('user_id', user.id)
+            .maybeSingle();
+         if (!claim) return json({ ok: false, reason: 'claim_not_found' });
+         if (claim.claimed_at) return json({ ok: false, reason: 'already_claimed' });
+         // A won spin: "your spin is ready" (the wheel shows the amount; the claim button comes after it).
+         const fromSpin = claim.source === 'spin';
+         let messenger = 'no Messenger';
+         if (user.messenger_verified_at) {
+            const resolved = await resolveContact(svc, user.id, user.messenger_psid);
+            if (!resolved) messenger = 'contact not found';
+            else {
+               const sent = await sendMessengerMessage(resolved.id, {
+                  text: fromSpin ? spinReadyMessengerText(name, lang) : limitEarnedMessengerText(name, amount, lang)
+               });
+               // Outside 24h there is no approved template for "waiting to claim" (moodeng_limit_up says the
+               // limit HAS been updated, which is not true yet): WhatsApp below carries it.
+               messenger = sent.ok ? 'sent' : `not sent (${sent.reason === 'send_failed' ? 'outside 24h' : sent.reason}; no claim template)`;
+            }
+         }
+         let whatsapp = 'no WhatsApp';
+         if (user.whatsapp_contact_id && user.notif_whatsapp !== false) {
+            const sent = await sendWhatsAppTemplateTo(
+               { contactId: user.whatsapp_contact_id },
+               {
+                  name: FOLLOW_UP_TEMPLATE.name,
+                  language: FOLLOW_UP_TEMPLATE.language,
+                  params: [
+                     cleanTemplateParam(name),
+                     cleanTemplateParam(fromSpin ? spinReadyWhatsAppLine(lang) : limitEarnedWhatsAppLine(amount, lang))
+                  ]
+               }
+            );
+            whatsapp = sent.ok ? 'sent' : `not sent (${sent.reason})`;
+         }
+         const who = user.username ? `@${user.username}` : user.id;
+         await postDiscord(
+            {
+               content: `🎁 Earned +$${amount}${fromSpin ? ' (spin)' : ''}, waiting to be claimed, for ${who}${user.is_test ? ' (test)' : ''}. Messenger: ${messenger} · WhatsApp: ${whatsapp}`
+            },
+            { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] }
+         );
+         return json({ ok: true, claim: true, messenger, whatsapp });
+      }
+      // Stale call (the limit moved again since the trigger fired): say nothing rather than a wrong number.
+      if (Number(user.cs) !== to) return json({ ok: false, reason: 'limit_changed' });
       // A Limit Spin just raised this limit (one that waited and was opened by app_private.unlock_limit_spins,
       // or one applied right at repayment): "your spin is ready", without the amount, because the wheel in
       // the app shows it. Both paths save the spin row in the same transaction as the limit change, so it is

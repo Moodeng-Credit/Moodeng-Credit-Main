@@ -17,8 +17,17 @@ import { usePace } from '@/hooks/usePace';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 
-import { getIncomeNextLimit, getNextCreditTier } from '@/config/creditTiers';
-import { getBudgetOffer, type LadderRuleView, previewLadder, ruleForLoan } from '@/views/dashboard-v2/limitSpinDisplay';
+import { getIncomeNextLimit, getNextCreditTier, LADDER5_FROM } from '@/config/creditTiers';
+import {
+   capOldRuleNext,
+   getTierOffer,
+   type LadderRuleView,
+   oldRuleRaiseCap,
+   previewLadder,
+   ruleForLoan,
+   tierNextLimit
+} from '@/views/dashboard-v2/limitSpinDisplay';
+import { countsFromAt } from '@/lib/creditLeveling';
 import type { ClaimableVoucher } from '@/lib/friendReferrals';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { BORROWER_GUIDED_TOUR_ID, markGuidedTourCompleted, shouldShowGuidedTour } from '@/lib/guidedTourStorage';
@@ -185,17 +194,38 @@ export default function DashboardV2() {
    const previewCeiling = previewParams && !isReal && searchParams.get('ceiling') ? Number(searchParams.get('ceiling')) : null;
    const ceiling = previewCeiling && Number.isFinite(previewCeiling) ? previewCeiling : (liveCeiling?.ceiling ?? null);
    // Their own growth rule, as the server told it (never worked out from the ceiling number). Preview:
-   // ?mode=budget&budget=5&left=3 (a monthly budget) or ?prior=spin (the first spin ladder).
+   // ?mode=budget&budget=5&left=3&step=5&prizes=1,2 (their rule since the switch) or ?prior=spin (the first spin ladder).
    const ladder: LadderRuleView | null =
       previewParams && !isReal ? previewLadder(searchParams) : liveCeiling ? { ...liveCeiling } : null;
-   const openFullLimitFundedAt = findOpenFullLimitLoan(myLoans, payOnTimeLimit)?.fundedAt ?? null;
+   const openFullLimitLoan = findOpenFullLimitLoan(myLoans, payOnTimeLimit);
+   const openFullLimitFundedAt = openFullLimitLoan?.fundedAt ?? null;
    const rule = ruleForLoan(ladder, openFullLimitFundedAt);
+   // A loan from before the switch keeps its rule, but a raise written after the switch is cut to their month
+   // and their step (oldRuleRaiseCap). A +$10 loan counts from its 2nd half; a first-spin-ladder one now; with
+   // no full-limit loan out, a loan taken today would be repaid after the switch (the safe side: cut already).
+   const oldRuleWrittenAt = !openFullLimitLoan
+      ? LADDER5_FROM
+      : rule === 'step'
+        ? Math.max(
+             Date.now(),
+             countsFromAt(openFullLimitLoan.fundedAt, openFullLimitLoan.dueDate, openFullLimitLoan.dueTimezone)?.getTime() ?? 0
+          )
+        : Date.now();
+   const oldRuleCap = rule === 'budget' ? null : oldRuleRaiseCap(ladder, oldRuleWrittenAt);
    const rawNextLimit = payOnTimeLimit ? getNextCreditTier(payOnTimeLimit, authUser?.createdAt, openFullLimitFundedAt) : 0;
-   // On a monthly budget the next number is only known when what is left of the month is known; otherwise
-   // (and when nothing is left) the card shows the limit they have.
-   const budgetNow =
+   // On their rule since the switch the next number (what a loan held into its 2nd half and paid on time
+   // leads to) is only known when their step and what is left of the month are known; otherwise (and when
+   // nothing is left) the card shows the limit they have.
+   const tierNow =
       rule === 'budget'
-         ? getBudgetOffer({ limit: payOnTimeLimit, ceiling, budget: ladder?.budget, budgetLeft: ladder?.budgetLeft, secondHalf: false })
+         ? getTierOffer({
+              limit: payOnTimeLimit,
+              ceiling,
+              budget: ladder?.budget,
+              budgetLeft: ladder?.budgetLeft,
+              step: ladder?.step,
+              phase: 'full'
+           })
          : null;
    // The quest (spec 6f): "Do one thing, earn a higher limit". Same my_pace read as the model's limit.
    const { pace } = usePace(isReal && model.isVerified);
@@ -204,11 +234,16 @@ export default function DashboardV2() {
       : model.paceCapped
         ? // Below the stored limit right now: a loan at this limit does not grow it, so no next number.
           payOnTimeLimit
-        : budgetNow
-        ? budgetNow.known && budgetNow.canGrow
-           ? payOnTimeLimit + budgetNow.min
-           : payOnTimeLimit
-        : getIncomeNextLimit(payOnTimeLimit, ceiling, authUser?.createdAt, openFullLimitFundedAt, rule);
+        : tierNow
+        ? // A full-limit loan that is already late adds nothing on this rule: no next number while it is out.
+          model.dues.some((due) => due.isOverdue && (due.principal ?? 0) >= payOnTimeLimit - 0.01)
+           ? payOnTimeLimit
+           : (tierNextLimit(payOnTimeLimit, tierNow) ?? payOnTimeLimit)
+        : capOldRuleNext(
+             payOnTimeLimit,
+             getIncomeNextLimit(payOnTimeLimit, ceiling, authUser?.createdAt, openFullLimitFundedAt, rule),
+             oldRuleCap
+          );
    // Header = the card: a loan out that's below their limit can't grow it, so show their limit, not a next one.
    // Same while their ceiling isn't known yet: the next number depends on it.
    const heroNextLimit =
@@ -308,7 +343,7 @@ export default function DashboardV2() {
                <DashboardV2Skeleton />
             ) : (
                <div className="dv2-stack mt-[30px] flex flex-col gap-[30px]">
-                  {/* A Limit Spin they haven't watched yet, or one still waiting to open (it opens on day 3). */}
+                  {/* A Limit Spin they haven't watched yet, one still waiting to open, or a raise waiting to be claimed. */}
                   {isReal ? <LimitSpinPrompt className="mx-5" /> : null}
                   {isReal ? <PaceQuestCard className="mx-5" quest={pace?.quest ?? null} language={language} /> : null}
                   {/* Instant-wallet borrowers' balance + Cash out (renders nothing otherwise), as on /dashboard. */}

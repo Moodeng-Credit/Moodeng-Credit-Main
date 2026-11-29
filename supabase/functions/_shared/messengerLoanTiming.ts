@@ -6,8 +6,8 @@
 //   "I want to repay now" (in the first half)          → please pay in the 2nd half; paying in the first
 //                                                       half doesn't help your limit
 //   The answer follows the borrower's OWN rule for that loan (creditAndPoints growthRuleFor): 2nd half for
-//   the +$10 ladder; "pay any time, pay from <date> for your full raise this month" on a monthly budget; "pay
-//   any time, paying back earns a spin" on the first spin ladder. Never another rule's amounts, and never a
+//   the +$10 ladder AND on the tier rule (the five tiers of 2026-11-30: the sure raise needs the 2nd half, on
+//   time); "pay any time, paying back earns a spin" only on the first spin ladder (loans funded before the switch). Never another rule's amounts, and never a
 //   spin date worked out here (the app shows when a spin opens: spins are spaced 3 days apart).
 //   "can I borrow again?" / 2 loans in one month        → we're for long-term credit builders; fast
 //                                                       borrow-repay loops to push the limit don't work
@@ -80,7 +80,9 @@ export const payFromAt = (loan: Pick<OpenLoan, 'funded_at' | 'due_date' | 'due_t
  */
 export const isEarly = (loan: OpenLoan | null, now: number) => {
    if (!loan?.due_date) return false;
-   const from = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { lowIncome: (loan.rule ?? 'step') !== 'step' });
+   // The tier rule ('budget', the five tiers of 2026-11-30) grows the limit for sure only in the 2nd half,
+   // like the step rule: the bot gives the same advice for both. Only the first spin ladder paid any time.
+   const from = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { lowIncome: loan.rule === 'old_spin' });
    return from !== null && now < from.getTime();
 };
 
@@ -110,13 +112,10 @@ export const timingReply = (intent: Exclude<TimingIntent, 'other'>, loan: OpenLo
    // Their own rule for this loan. Monthly budget: pay any time; from the 2nd half the repayment earns the
    // full raise for the month. First spin ladder: pay any time, paying back earns a spin. No amounts: the
    // app shows theirs, and when a spin opens.
-   const rule: GrowthRule = loan?.rule ?? 'step';
+   // The tier rule reads like the step rule here (2nd half, on time); only the first spin ladder differs.
+   const rule: 'old_spin' | 'step' = loan?.rule === 'old_spin' ? 'old_spin' : 'step';
    const window = due
-      ? rule === 'budget'
-         ? fil
-            ? `Ang due date mo ay ${due}. Puwede kang magbayad anumang oras. Magbayad mula ${from} para sa buong taas ng limit mo ngayong buwan.`
-            : `Your due date is ${due}. You can pay any time. Pay from ${from} to get your full limit raise for this month.`
-         : rule === 'old_spin'
+      ? rule === 'old_spin'
            ? fil
               ? `Ang due date mo ay ${due}. Puwede kang magbayad anumang oras bago noon, at may spin ka 🎡 pagkabayad mo. Makikita sa Moodeng app kung kailan ito magbubukas.`
               : `Your due date is ${due}. You can pay any time before then, and paying back earns a spin 🎡. Your Moodeng app shows when it opens.`
@@ -131,11 +130,7 @@ export const timingReply = (intent: Exclude<TimingIntent, 'other'>, loan: OpenLo
           ? 'Puwede kang magbayad anumang oras, hanggang sa due date.'
           : 'You can pay any time, by your due date.';
    const builder =
-      rule === 'budget'
-         ? fil
-            ? 'Ganito tumataas ang limit mo: hiramin ang buong limit mo at bayaran ito. Paunti-unti itong tumataas bawat buwan.'
-            : 'This is how your limit grows: borrow your full limit and pay it back. It grows a little every month.'
-         : rule === 'old_spin'
+      rule === 'old_spin'
            ? fil
               ? 'Ganito tumataas ang limit mo: hiramin ang buong limit mo at bayaran ito. May spin ka pagkabayad ng loan na ito.'
               : 'This is how your limit grows: borrow your full limit and pay it back. Paying this loan back earns a spin.'
@@ -279,7 +274,7 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
          if (chat) {
             await sendTelegramMessage(
                chat,
-               `⚠️ ${who} ${why}. May be gaming the limit.\nThe bot told them their own rule (${rule === 'step' ? 'pay in the 2nd half; fast borrow-repay does not grow the limit' : 'pay any time; the limit grows a little each month'}).\nThey wrote: “${text.slice(0, 300)}”`
+               `⚠️ ${who} ${why}. May be gaming the limit.\nThe bot told them their own rule (${rule === 'old_spin' ? 'first spin ladder: pay any time, paying back earns a spin' : 'pay in the 2nd half; fast borrow-repay does not grow the limit'}).\nThey wrote: “${text.slice(0, 300)}”`
             ).catch(() => undefined);
          }
       }

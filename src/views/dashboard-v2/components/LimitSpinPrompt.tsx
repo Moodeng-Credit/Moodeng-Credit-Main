@@ -3,23 +3,27 @@ import { type ReactNode, useCallback, useEffect, useReducer, useRef, useState } 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDispatch } from 'react-redux';
 
-import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
+import { LIMIT_CEILING_QUERY_KEY, useLimitCeilingState } from '@/hooks/useLimitCeiling';
+import { LIMIT_CLAIMS_QUERY_KEY, useLimitClaims } from '@/hooks/useLimitClaims';
 
 import { useLocalization } from '@/i18n';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { fetchUser } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
+import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
 import LimitSpinWheel from '@/views/dashboard-v2/components/LimitSpinWheel';
 import {
-   budgetWheelSlices,
+   getLostSpinView,
    getSpinPromptState,
    getSpinView,
    getSpinWaitState,
    parseServerTime,
    shouldPollSpin,
    SPIN_WAIT_COPY,
+   spinRaiseWaits,
    spinRowKind,
-   spinUnlockLabel
+   spinUnlockLabel,
+   tierWheelSlices
 } from '@/views/dashboard-v2/limitSpinDisplay';
 
 // "You earned a spin!" (2026-11-27): shows the borrower's latest Limit Spin they haven't watched yet
@@ -31,8 +35,16 @@ import {
 // Review 2026-11-29: checks only while due, in the server's hours, on a visible page, at most 30 per mount;
 // `fallback` shows when there's nothing to show (the paid screen's "New limit"); a spin whose "seen" can't be
 // saved twice in a row is hidden for this session instead of coming back on every visit.
+// 2026-11-30: a spin of the borrower's rule since the switch is drawn by the server and usually adds nothing.
+// That lost spin is a row too (drawn 0): the wheel turns and lands on "Try again next time", with the bar to a
+// sure +$1. Its slices are the borrower's own list from the server (never anyone else's). And a raise now
+// waits to be claimed (spec 6p): the claim card (ONE purple button) shows here whenever no wheel is up, so
+// the two never show together.
 
 type UnseenSpin = { id: string; drawn: number; from_limit: number; to_limit: number; bonus?: number; kind?: string | null };
+
+/** How long a spin of their own rule waits for their own slice list before it shows without it. */
+const SLICES_WAIT_MS = 4000;
 
 export const UNSEEN_LIMIT_SPIN_KEY = ['my-unseen-limit-spin'] as const;
 export const NEXT_LIMIT_SPIN_KEY = ['my-next-limit-spin'] as const;
@@ -78,6 +90,8 @@ export default function LimitSpinPrompt({
    const { ceiling: ceilingRow, known: ceilingKnown } = useLimitCeilingState(enabled);
    const ceiling = ceilingRow?.ceiling ?? null;
    const onBudget = ceilingRow?.mode === 'budget';
+   // What is waiting to be claimed: a won spin of their rule must not read "New limit" while it waits.
+   const { claims, known: claimsKnown } = useLimitClaims(enabled);
    // `isFetchedAfterMount`: a "nothing" cached by another screen must not show the fallback before a fresh read.
    const {
       data: spin,
@@ -118,6 +132,40 @@ export default function LimitSpinPrompt({
       staleTime: 0,
       refetchOnMount: 'always'
    });
+
+   // A spin of their rule since the switch (the server drew it): its wheel is their own slice list.
+   const ownRuleSpin = wheelShown && spinRowKind(spin) !== 'spin';
+   // The list comes with the ceiling answer. Wait for it a moment (both reads start together), never forever.
+   const [waitedForSlices, setWaitedForSlices] = useState(false);
+   const waitingForSlices = ownRuleSpin && !ceilingKnown && !waitedForSlices;
+   useEffect(() => {
+      if (!waitingForSlices) return;
+      const timer = window.setTimeout(() => setWaitedForSlices(true), SLICES_WAIT_MS);
+      return () => window.clearTimeout(timer);
+   }, [waitingForSlices]);
+   // This spin changed what the server says about them: a won one may have left a raise waiting to be claimed
+   // (any kind of spin: a first-spin-ladder one too, for a borrower on the rule since the switch), a lost one
+   // moved the bar to a sure +$1 (and may have filled it). Read both again, and use only that fresh answer for
+   // the bar and for "does the raise wait?". The cached answers are from before this spin.
+   const shownSpinId = wheelShown ? (spin?.id ?? null) : null;
+   const [freshFor, setFreshFor] = useState<string | null>(null);
+   useEffect(() => {
+      if (!shownSpinId) return;
+      let alive = true;
+      void Promise.all([
+         queryClient.invalidateQueries({ queryKey: LIMIT_CEILING_QUERY_KEY }),
+         queryClient.invalidateQueries({ queryKey: LIMIT_CLAIMS_QUERY_KEY })
+      ])
+         .then(() => {
+            if (alive) setFreshFor(shownSpinId);
+         })
+         .catch(() => {
+            // No fresh answer: a lost spin shows without the bar, a won one without "New limit".
+         });
+      return () => {
+         alive = false;
+      };
+   }, [shownSpinId, queryClient]);
 
    // A saved spin with nothing to show (no raise, or a broken row): mark it seen so it never loops.
    const deadSpinId = spin && !view.show ? spin.id : null;
@@ -162,47 +210,68 @@ export default function LimitSpinPrompt({
    }, [visible, unlocksAt, wheelShown, tick]);
 
    const state = getSpinPromptState({ spin, spinFailed, spinFresh, spinShows: wheelShown, next, nextFailed, nextFresh });
-   if (state === 'loading') return null;
+   if (state === 'loading' || waitingForSlices) return null;
+   // An earned raise waiting to be claimed. Never beside the wheel: one purple button at a time.
+   const claimCard = <LimitClaimCard enabled={enabled} className={className} />;
 
    if (state === 'countdown' && next) {
       const wait = getSpinWaitState(unlocksAt, Date.now());
       const label = spinUnlockLabel(next.unlocks_at);
       return (
-         <section
-            className={`flex items-center gap-3 rounded-[20px] bg-white px-4 py-4 shadow-[var(--dv2-shadow)] dark:bg-dv2-card ${className}`}
-            aria-label="Limit spin"
-            data-testid="limit-spin-countdown"
-         >
-            <span className="text-[30px] leading-none" aria-hidden="true">
-               🎡
-            </span>
-            <div className="flex flex-col items-start gap-1 text-left">
-               <p className="text-[15px] font-semibold leading-5 text-[#040033] dark:text-[#F0EAFF]">
-                  {wait !== 'countdown' ? (
-                     <span>{wait === 'opens8' ? t.opens8 : t.almost}</span>
-                  ) : label ? (
-                     <>
-                        <span>{t.unlocks}</span> <span className="text-[#6010D2] dark:text-[#C4B8FF]">{label}</span>
-                     </>
-                  ) : (
-                     // The date couldn't be read: the sentence without a date, never an empty one.
-                     <span>{t.unlocksSoon}</span>
-                  )}
-               </p>
-               {/* The days they wait: something fun to do (2026-11-28). On a monthly budget the game is offered
-                   without the "+$1 on your spin" promise: the bonus counts inside the month, so it may add nothing. */}
-               <a href="/game" className="text-[14px] font-semibold text-[#6010D2] dark:text-[#C4B8FF]">
-                  {onBudget || !ceilingKnown ? t.chompPlain : t.chomp}
-               </a>
-            </div>
-         </section>
+         <>
+            {claimCard}
+            <section
+               className={`flex items-center gap-3 rounded-[20px] bg-white px-4 py-4 shadow-[var(--dv2-shadow)] dark:bg-dv2-card ${className}`}
+               aria-label="Limit spin"
+               data-testid="limit-spin-countdown"
+            >
+               <span className="text-[30px] leading-none" aria-hidden="true">
+                  🎡
+               </span>
+               <div className="flex flex-col items-start gap-1 text-left">
+                  <p className="text-[15px] font-semibold leading-5 text-[#040033] dark:text-[#F0EAFF]">
+                     {wait !== 'countdown' ? (
+                        <span>{wait === 'opens8' ? t.opens8 : t.almost}</span>
+                     ) : label ? (
+                        <>
+                           <span>{t.unlocks}</span> <span className="text-[#6010D2] dark:text-[#C4B8FF]">{label}</span>
+                        </>
+                     ) : (
+                        // The date couldn't be read: the sentence without a date, never an empty one.
+                        <span>{t.unlocksSoon}</span>
+                     )}
+                  </p>
+                  {/* The days they wait: something fun to do (2026-11-28). On their rule since the switch the game is
+                   offered without the "+$1 on your spin" promise: that bonus is not added to those spins. */}
+                  <a href="/game" className="text-[14px] font-semibold text-[#6010D2] dark:text-[#C4B8FF]">
+                     {onBudget || !ceilingKnown ? t.chompPlain : t.chomp}
+                  </a>
+               </div>
+            </section>
+         </>
       );
    }
 
-   if (state !== 'wheel' || !spin) return fallback;
+   if (state !== 'wheel' || !spin) {
+      return (
+         <>
+            {claimCard}
+            {fallback}
+         </>
+      );
+   }
    const spinId = spin.id;
-   const kind = spinRowKind(spin);
-   const budgetSpin = kind !== 'spin';
+   // Their own slices (the server's list for them, and "try again"); a won spin with no list shows its amount.
+   const ownSlices = ownRuleSpin ? tierWheelSlices(ceilingRow?.prizes, view.amount) : null;
+   const fresh = freshFor === spinId;
+   const lost = view.lost
+      ? getLostSpinView({
+           notches: fresh ? ceilingRow?.notches : null,
+           notchesFor: fresh ? ceilingRow?.notchesFor : null,
+           sureWaiting: fresh && claimsKnown && claims.sureWaiting,
+           locale
+        })
+      : null;
 
    // The wheel lands on the spin; Shark Chomp's bonus shows on top (both already in to_limit).
    const done = async (): Promise<boolean> => {
@@ -212,8 +281,10 @@ export default function LimitSpinPrompt({
       // Ask again instead of clearing: an older spin they haven't watched shows next, else the countdown.
       await queryClient.invalidateQueries({ queryKey: UNSEEN_LIMIT_SPIN_KEY });
       void queryClient.invalidateQueries({ queryKey: NEXT_LIMIT_SPIN_KEY });
-      void queryClient.invalidateQueries({ queryKey: ['my-limit-ceiling'] });
-      // The spin raised their limit on the server: show the new limit everywhere.
+      void queryClient.invalidateQueries({ queryKey: LIMIT_CEILING_QUERY_KEY });
+      // What the spin earned may be waiting to be claimed: the claim card shows next.
+      void queryClient.invalidateQueries({ queryKey: LIMIT_CLAIMS_QUERY_KEY });
+      // The spin may have raised their limit on the server: show the limit they have everywhere.
       void dispatch(fetchUser());
       return true;
    };
@@ -237,11 +308,20 @@ export default function LimitSpinPrompt({
             toLimit={view.toLimit}
             ceiling={ceiling}
             ceilingKnown={ceilingKnown}
-            // A monthly-budget spin: its own slices; a 2nd-half repayment (the whole month) lands on the top one.
-            // The server decided the amount; the wheel only shows it.
-            sliceValues={budgetSpin ? budgetWheelSlices(ceilingRow?.budget) : null}
-            landOnTop={kind === 'full'}
-            sharkOffer={!(budgetSpin || onBudget)}
+            // A spin of their rule since the switch: their own slices, no extra "spin again" turn (a spin can
+            // really land on "try again"). The server decided the result; the wheel only shows it.
+            sliceValues={ownSlices}
+            teaser={!ownRuleSpin}
+            lost={lost}
+            // Their raise waits for the Claim tap (or we can't tell yet): no "New limit" on the wheel.
+            claimWaits={spinRaiseWaits({
+               lost: view.lost,
+               fresh,
+               claimsKnown,
+               claimsTotal: claims.total,
+               onOwnRule: ownRuleSpin || onBudget
+            })}
+            sharkOffer={!(ownRuleSpin || onBudget)}
             onDone={done}
             onGiveUp={giveUp}
          />

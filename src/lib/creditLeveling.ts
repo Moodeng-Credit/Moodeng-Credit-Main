@@ -4,8 +4,10 @@ import { getLoanPastDueAt } from '@/utils/loanOverdue';
 
 import {
    CREDIT_TIERS,
+   EARLY_MIN_DAYS,
    getNextCreditTier,
    INCOME_LADDER_FROM,
+   LADDER5_FROM,
    MAX_CREDIT_LIMIT,
    MIN_CREDIT_LIMIT,
    STARTING_CREDIT_LIMIT
@@ -37,7 +39,12 @@ type CreditProgressionInput = {
    fundedAt?: string | null;
    /** When the borrower joined (users.created_at): before October 2026 = Track A, the old ladder. */
    joinedAt?: string | null;
-   /** This loan pays any time (growthRuleFor is 'budget' or 'old_spin'): the repayment counts whenever they pay, not only in the 2nd half. */
+   /**
+    * growthRuleFor says 'budget' (the tier rule) or 'old_spin' (the first spin ladder) for this loan: the
+    * repayment starts to earn something before the 2nd half (see countsFromAt). On the tier rule that is
+    * only a spin, from EARLY_MIN_DAYS after funding; the step itself still needs the 2nd half and an on-time
+    * repayment, which the database decides.
+    */
    lowIncome?: boolean;
    /**
     * The limit they had when they asked for THIS loan (loans.limit_when_requested), when it differs from
@@ -77,7 +84,13 @@ export const isFastRepay = (fundedAt: string | null | undefined, paidAt: string 
 // keep the 48-hour rule they were shown. Kept in sync with supabase/functions/_shared/creditAndPoints.ts.
 export const SECOND_HALF_RULE_FROM = Date.parse('2026-11-27T00:00:00+07:00');
 
-/** When paying this loan starts to grow the limit. Null when the loan has no funding time. */
+/**
+ * When paying this loan starts to earn anything. Null when the loan has no funding time.
+ * Loans funded before SECOND_HALF_RULE_FROM: 48h. `lowIncome` (growthRuleFor says 'budget' or 'old_spin'):
+ * on the tier rule (funded from LADDER5_FROM) EARLY_MIN_DAYS after funding, the first moment anything is
+ * earned (a spin; the step needs the 2nd half); on the first spin ladder right away. Everyone else: the
+ * 2nd half. Same as countsFromAt in supabase/functions/_shared/creditAndPoints.ts.
+ */
 export const countsFromAt = (
    fundedAt: string | null | undefined,
    dueDate?: string | Date | null,
@@ -88,7 +101,10 @@ export const countsFromAt = (
    if (!Number.isFinite(funded)) return null;
    const fast = new Date(funded + FAST_REPAY_HOURS * 3_600_000);
    if (funded < SECOND_HALF_RULE_FROM) return fast;
-   // Pay any time (growthRuleFor 'budget' or 'old_spin'): counts whenever they pay.
+   // The tier rule (a loan funded from the switch): the earliest a repayment earns anything is 7 days after
+   // funding (a spin; the step still needs the 2nd half, which the database decides).
+   if (opts.lowIncome && funded >= LADDER5_FROM) return new Date(funded + EARLY_MIN_DAYS * 86_400_000);
+   // The first spin ladder paid any time: counts whenever they pay.
    if (opts.lowIncome && funded >= INCOME_LADDER_FROM) return new Date(funded);
    if (!dueDate) return fast;
    return getRewardFromAt(new Date(funded), dueDate, dueTimezone || 'Asia/Manila') ?? fast;

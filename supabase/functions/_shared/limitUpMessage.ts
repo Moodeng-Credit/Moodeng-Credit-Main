@@ -39,3 +39,18 @@ export const spinReadyWhatsAppLine = (lang: LimitUpLang) =>
    lang === 'fil'
       ? 'Ready na ang spin mo 🎡 Buksan ang moodeng.app para mag-spin at makita kung magkano ang susunod mong loan'
       : 'Your spin is ready 🎡 Open moodeng.app to spin and see how much your next loan can be';
+
+// Spec 6p: a limit increase was EARNED and waits for the borrower's tap. Sent when the row is written
+// (app_private.tell_limit_earned -> admin-messenger limit_up with claim: true); nothing is sent on the claim.
+// One wording for every borrower: the amount is their own, nothing about tiers, caps or chances.
+/** Messenger free text (only lands inside Meta's 24h window). */
+export const limitEarnedMessengerText = (name: string, amount: number, lang: LimitUpLang) =>
+   lang === 'fil'
+      ? `🎁 ${name}, naghihintay ang +${money(amount)} mo. I-tap para i-claim: https://moodeng.app`
+      : `🎁 ${name}, your +${money(amount)} is waiting. Tap to claim: https://moodeng.app`;
+
+/** {{2}} of moodeng_follow_up for an earned increase (no "$": Meta template params reject it). */
+export const limitEarnedWhatsAppLine = (amount: number, lang: LimitUpLang) =>
+   lang === 'fil'
+      ? `May naghihintay kang dagdag sa credit limit: ${usdc(amount)}. Buksan ang moodeng.app at i-tap ang Claim`
+      : `A credit limit increase of ${usdc(amount)} is waiting for you. Open moodeng.app and tap Claim`;

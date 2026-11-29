@@ -1,23 +1,25 @@
 import { describe, expect, it } from 'vitest';
 
-import { getCreditTrack, INCOME_LADDER_FROM, LADDER5_FROM } from '@/config/creditTiers';
+import { EARLY_MIN_DAYS, getCreditTrack, INCOME_LADDER_FROM, LADDER5_FROM } from '@/config/creditTiers';
 import { getNextLoanCopyMode, getPayWindow, isPayAnytimeLoan } from '@/views/dashboard-v2/components/NextLoanCard';
 import {
    afterSpinSave,
-   budgetAdviceLine,
-   budgetChipLabel,
-   budgetNextLabel,
-   budgetNextLoanLine,
-   budgetWheelSlices,
-   getBudgetOffer,
+   capOldRuleNext,
+   capSpinOffer,
+   getLostSpinView,
    getSpinOffer,
    getSpinPromptState,
    getSpinResultView,
    getSpinView,
    getSpinWaitState,
+   getTierOffer,
    isSpinWindowOpen,
+   LIMIT_CLAIM_COPY,
    MAX_SPIN_POLLS,
    nextBadge,
+   oldRuleRaiseCap,
+   parseClaimResult,
+   parseLimitClaims,
    parseServerTime,
    pickLandingSlices,
    previewLadder,
@@ -29,9 +31,17 @@ import {
    spinNextLabel,
    spinNextLoanLine,
    spinOpensAt,
+   spinRaiseWaits,
    spinRangeLabel,
    spinRowKind,
-   spinUnlockLabel
+   spinUnlockLabel,
+   tierAdviceLine,
+   tierEarnsFrom,
+   tierNextLimit,
+   tierNextLoanLine,
+   type TierPhase,
+   tierPhaseAt,
+   tierWheelSlices
 } from '@/views/dashboard-v2/limitSpinDisplay';
 import { getTimingRule, TIMING_COPY } from '@/views/support/creditLevelsTiming';
 
@@ -359,8 +369,8 @@ describe('the help page states only the reader’s own rule (fix 10)', () => {
          return [copy.tip, copy.faqAnswer, copy.quiz.q, copy.quiz.correctLine, copy.quiz.wrongLine, ...copy.quiz.options].join(' ');
       };
       expect(text('anytime')).not.toMatch(/2nd half|first half/i);
-      // On a monthly budget a repayment may add nothing (the month is used up): no spin and no amount is promised.
-      expect(text('anytime')).not.toMatch(/spin|\$\d|\+\d/i);
+      // No spin and no amount is promised on the help page (the Dashboard shows what a repayment adds).
+      expect(text('anytime')).not.toMatch(/spin|\$\d|\+\d|each month/i);
       expect(text('neutral')).not.toMatch(/2nd half|first half|spin|any time/i);
       expect(text('second_half')).not.toMatch(/spin/i);
       for (const rule of ['anytime', 'neutral', 'second_half'] as const) {
@@ -613,14 +623,17 @@ describe('review 2026-11-29: a pay-anytime loan with a microsecond funding time 
    });
 });
 
-// ════ The monthly budget (the two groups that pay any time) ═════════════════════════════════════════════
+// ════ Their rule since the switch (my_limit_ceiling mode 'budget') ═══════════════════════════════════════
+// A full-limit loan held into its 2nd half and paid on time grows the limit by their step; paid earlier, but
+// `earlyDays` or more after funding, it gets ONE spin that usually adds nothing; sooner, nothing. Never more
+// than their month allows. (This replaced "pay any time, the whole month's budget in the 2nd half".)
 
 describe("the rule for one loan comes from the server's answer and the funding date, never from a ceiling number", () => {
    const before = new Date(LADDER5_FROM - HOUR).toISOString();
    const after = new Date(LADDER5_FROM).toISOString();
    const budget5 = { mode: 'budget', prior: 'spin', budget: 5, budgetLeft: 5 } as const;
    const step = { mode: 'step', prior: 'step', budget: null, budgetLeft: null } as const;
-   it('monthly budget from the switch; the first spin ladder before it (when the server says they were on it)', () => {
+   it('their rule of today from the switch; the first spin ladder before it (when the server says they were on it)', () => {
       expect(ruleForLoan(budget5, after)).toBe('budget');
       expect(ruleForLoan(budget5, before)).toBe('old_spin');
       expect(ruleForLoan({ ...budget5, prior: 'step' }, before)).toBe('step');
@@ -642,132 +655,147 @@ describe("the rule for one loan comes from the server's answer and the funding d
       expect(ruleForLoan(budget5, before.replace('Z', '123+00:00'))).toBe('old_spin');
    });
    it('the same ceiling number, two rules: only the mode decides', () => {
-      // Both have a $35 ceiling in real life; one is on a monthly budget, the other on +$10 steps.
       expect(ruleForLoan({ mode: 'budget', prior: 'step', budget: 5, budgetLeft: 5 }, after)).toBe('budget');
       expect(ruleForLoan({ mode: 'step', prior: 'step' }, after)).toBe('step');
    });
 });
 
-describe('monthly budget: what the card may promise', () => {
-   const offer = (limit: number, ceiling: number | null, budget: number | null, left: number | null, secondHalf: boolean) =>
-      getBudgetOffer({ limit, ceiling, budget, budgetLeft: left, secondHalf });
-   // [case, limit, ceiling, budget, left, 2nd half] → chip (en), chip (fil), big number
-   it.each([
-      ['$5 budget, nothing used, early', 15, 35, 5, 5, false, 'Spin: +$1 or +$2', 'Spin: +$1 o +$2', '$16+'],
-      ['$5 budget, nothing used, 2nd half', 15, 35, 5, 5, true, 'Pay now: +$5 this month', 'Magbayad na: +$5 ngayong buwan', '$20'],
-      ['$5 budget, $3 left, 2nd half', 17, 35, 5, 3, true, 'Pay now: +$3 this month', 'Magbayad na: +$3 ngayong buwan', '$20'],
-      ['$5 budget, $1 left, early', 19, 35, 5, 1, false, 'Spin: +$1', 'Spin: +$1', '$20'],
-      ['$5 budget, $1 of room under the top, early', 34, 35, 5, 5, false, 'Spin: +$1', 'Spin: +$1', '$35'],
-      [
-         '$5 budget, $2 of room under the top, 2nd half',
-         33,
-         35,
-         5,
-         5,
-         true,
-         'Pay now: +$2 this month',
-         'Magbayad na: +$2 ngayong buwan',
-         '$35'
-      ],
-      ['$2 budget, nothing used, early', 10, 25, 2, 2, false, 'Spin: +$1', 'Spin: +$1', '$11'],
-      ['$2 budget, nothing used, 2nd half', 10, 25, 2, 2, true, 'Pay now: +$2 this month', 'Magbayad na: +$2 ngayong buwan', '$12'],
-      ['$2 budget, $1 left, 2nd half', 11, 25, 2, 1, true, 'Pay now: +$1 this month', 'Magbayad na: +$1 ngayong buwan', '$12'],
-      [
-         'a non-whole ceiling counts in whole dollars',
-         34,
-         35.9,
-         5,
-         5,
-         true,
-         'Pay now: +$1 this month',
-         'Magbayad na: +$1 ngayong buwan',
-         '$35'
-      ]
-   ] as const)('%s', (_name, limit, ceiling, budget, left, secondHalf, en, fil, big) => {
-      const o = offer(limit, ceiling, budget, left, secondHalf);
-      expect(o.canGrow).toBe(true);
-      expect(o.known).toBe(true);
-      expect(budgetChipLabel(o, 'en')).toBe(en);
-      expect(budgetChipLabel(o, 'fil')).toBe(fil);
-      expect(budgetNextLabel(limit, o)).toBe(big);
-      // Never more than their budget, what is left of it, or the room under their top.
-      expect(o.max).toBeLessThanOrEqual(Math.min(budget, left, Math.floor(ceiling) - limit));
-      expect(o.full).toBe(Math.min(left, Math.floor(ceiling) - limit));
+describe('their rule since the switch: where paying now falls', () => {
+   const funded = LADDER5_FROM + 6 * HOUR;
+   const earnsFrom = tierEarnsFrom(new Date(funded).toISOString(), 7);
+   const growsFrom = funded + 15 * DAY;
+   const deadline = funded + 30 * DAY;
+   const at = (now: number) => tierPhaseAt({ now, earnsFrom, growsFrom, deadline });
+   it('the first 7 days: nothing is earned', () => {
+      expect(earnsFrom).toBe(funded + EARLY_MIN_DAYS * DAY);
+      expect(at(funded)).toBe('too_early');
+      expect(at(funded + 3 * DAY)).toBe('too_early');
+      expect(at(earnsFrom - 1)).toBe('too_early');
    });
-   it('what is left of the month is not known: no number anywhere', () => {
-      for (const secondHalf of [false, true]) {
-         const o = offer(15, 35, 5, null, secondHalf);
-         expect(o).toMatchObject({ canGrow: true, known: false, min: 0, max: 0, full: 0 });
-         expect(budgetChipLabel(o, 'en')).toBe('Spin to grow your limit');
-         expect(budgetChipLabel(o, 'fil')).toBe('Mag-spin para tumaas ang limit');
-         expect(budgetNextLabel(15, o)).toBeNull();
-         expect(budgetNextLoanLine(15, o, 'en')).toBeNull();
-         expect(budgetAdviceLine(o, 'Dec 25', 'en')).not.toMatch(/\$|\+\d/);
-         expect(budgetAdviceLine(o, 'Dec 25', 'fil')).not.toMatch(/\$|\+\d/);
-      }
-      // A budget we don't recognise is "not known" too (never a made-up number).
-      expect(offer(15, 35, 7, 7, false).known).toBe(false);
-      expect(offer(15, 35, null, null, true).known).toBe(false);
+   it('from day 7 to the 2nd half: one spin', () => {
+      expect(at(earnsFrom)).toBe('early');
+      expect(at(growsFrom - 1)).toBe('early');
    });
-   it('the month is used up, or they are at their top: nothing is promised', () => {
-      expect(offer(20, 35, 5, 0, false)).toMatchObject({ canGrow: false, why: 'used' });
-      expect(offer(20, 35, 5, 0, true)).toMatchObject({ canGrow: false, why: 'used' });
-      expect(offer(35, 35, 5, 5, true)).toMatchObject({ canGrow: false, why: 'top' });
-      expect(offer(40, 35, 5, 5, true)).toMatchObject({ canGrow: false, why: 'top' });
-      expect(offer(25, 25, 2, 2, false)).toMatchObject({ canGrow: false, why: 'top' });
-      expect(budgetNextLabel(20, offer(20, 35, 5, 0, true))).toBeNull();
-      expect(budgetNextLoanLine(20, offer(20, 35, 5, 0, true), 'en')).toBeNull();
+   it('the 2nd half, by the due day: the limit grows', () => {
+      expect(at(growsFrom)).toBe('full');
+      expect(at(deadline - 1)).toBe('full');
    });
-   it('the line under the dates: "Pay any time. Pay from {date} for the full +$N." only when the 2nd half really gives more', () => {
-      expect(budgetAdviceLine(offer(15, 35, 5, 5, false), 'Dec 25', 'en')).toBe('Pay any time. Pay from Dec 25 for the full +$5.');
-      expect(budgetAdviceLine(offer(15, 35, 5, 5, false), 'Dec 25', 'fil')).toBe(
-         'Puwede kang magbayad anumang oras. Magbayad mula Dec 25 para sa buong +$5.'
-      );
-      expect(budgetAdviceLine(offer(10, 25, 2, 2, false), 'Dec 25', 'en')).toBe('Pay any time. Pay from Dec 25 for the full +$2.');
-      expect(budgetAdviceLine(offer(17, 35, 5, 3, false), 'Dec 25', 'en')).toBe('Pay any time. Pay from Dec 25 for the full +$3.');
-      // $1 left: paying now already gets all of it, so no "for the full" promise.
-      expect(budgetAdviceLine(offer(19, 35, 5, 1, false), 'Dec 25', 'en')).toBe('Pay any time. Best from Dec 25.');
-      expect(budgetAdviceLine(offer(19, 35, 5, 1, false), 'Dec 25', 'fil')).toBe(
-         'Puwede kang magbayad anumang oras. Pinakamaganda mula Dec 25.'
-      );
-      expect(budgetAdviceLine(offer(15, 35, 5, 5, true), 'Dec 25', 'en')).toBe('Pay now for +$5 this month.');
-      expect(budgetAdviceLine(offer(15, 35, 5, 5, true), 'Dec 25', 'fil')).toBe('Magbayad na para sa +$5 ngayong buwan.');
+   it('past the due day: nothing (a late repayment adds nothing on this rule)', () => {
+      expect(at(deadline)).toBe('late');
+      expect(at(deadline + DAY)).toBe('late');
    });
-   it('the repay page chip', () => {
-      expect(budgetNextLoanLine(15, offer(15, 35, 5, 5, false), 'en')).toBe('Next loan: $16 or more');
-      expect(budgetNextLoanLine(15, offer(15, 35, 5, 5, false), 'fil')).toBe('Susunod na loan: $16 o higit pa');
-      expect(budgetNextLoanLine(15, offer(15, 35, 5, 5, true), 'en')).toBe('Next loan: $20');
-      expect(budgetNextLoanLine(10, offer(10, 25, 2, 2, false), 'en')).toBe('Next loan: $11');
-      expect(budgetNextLoanLine(10, offer(10, 25, 2, 2, true), 'en')).toBe('Next loan: $12');
+   it('the 7-day floor comes first: a short loan in its 2nd half but under 7 days is still too early', () => {
+      const shortGrows = funded + 5 * DAY;
+      expect(tierPhaseAt({ now: funded + 6 * DAY, earnsFrom, growsFrom: shortGrows, deadline })).toBe('too_early');
+      expect(tierPhaseAt({ now: funded + 7 * DAY, earnsFrom, growsFrom: shortGrows, deadline })).toBe('full');
    });
-   it('no wording names a wallet, another amount than their own, or another rule', () => {
-      const lines: string[] = [];
-      for (const [limit, ceiling, budget] of [
-         [15, 35, 5],
-         [10, 25, 2]
-      ] as const) {
-         for (const left of [null, 0, 1, budget]) {
-            for (const secondHalf of [false, true]) {
-               const o = offer(limit, ceiling, budget, left, secondHalf);
-               for (const locale of ['en', 'fil']) {
-                  lines.push(budgetChipLabel(o, locale), budgetAdviceLine(o, 'Dec 25', locale), budgetNextLoanLine(limit, o, locale) ?? '');
-               }
-               // Every dollar amount on screen is within their own budget.
-               for (const amount of lines.join(' ').matchAll(/\+\$(\d+)/g)) expect(Number(amount[1])).toBeLessThanOrEqual(budget);
-               lines.length = 0;
-            }
-         }
-      }
-      const all = [
-         budgetChipLabel(offer(15, 35, 5, 5, false)),
-         budgetAdviceLine(offer(15, 35, 5, 5, false), 'Dec 25'),
-         budgetAdviceLine(offer(15, 35, 5, 5, true), 'Dec 25', 'fil')
-      ].join(' ');
-      expect(all).not.toMatch(/wallet|2nd half|income|group|\+\$10/i);
+   it('never fewer days than the rule itself (7), whatever the answer says; more is taken', () => {
+      const iso = new Date(funded).toISOString();
+      expect(tierEarnsFrom(iso, 3)).toBe(funded + 7 * DAY);
+      expect(tierEarnsFrom(iso, null)).toBe(funded + 7 * DAY);
+      expect(tierEarnsFrom(iso, Number.NaN)).toBe(funded + 7 * DAY);
+      expect(tierEarnsFrom(iso, 10)).toBe(funded + 10 * DAY);
+   });
+   it('a date that cannot be read promises nothing', () => {
+      expect(Number.isNaN(tierEarnsFrom(null, 7))).toBe(true);
+      expect(tierPhaseAt({ now: funded + 20 * DAY, earnsFrom: Number.NaN, growsFrom, deadline })).toBe('late');
+      expect(tierPhaseAt({ now: funded + 20 * DAY, earnsFrom, growsFrom: Number.NaN, deadline })).toBe('late');
+      expect(tierPhaseAt({ now: funded + 20 * DAY, earnsFrom, growsFrom, deadline: Number.NaN })).toBe('late');
    });
 });
 
-describe('monthly budget: which words "Your next loan" may use', () => {
+describe('their rule since the switch: what the card may promise', () => {
+   const offer = (
+      limit: number,
+      ceiling: number | null,
+      budget: number | null,
+      left: number | null,
+      step: number | null,
+      phase: TierPhase = 'full'
+   ) => getTierOffer({ limit, ceiling, budget, budgetLeft: left, step, phase });
+   // [case, limit, ceiling, month cap, left, step] → what a held, on-time repayment adds
+   it.each([
+      ['step $1, cap $3, nothing used', 10, 25, 3, 3, 1, 1],
+      ['step $1, $1 left', 12, 25, 3, 1, 1, 1],
+      ['step $5, cap $5, nothing used', 15, 35, 5, 5, 5, 5],
+      ['step $5, $3 left this month', 17, 35, 5, 3, 5, 3],
+      ['step $5, $2 of room under the top', 33, 35, 5, 5, 5, 2],
+      ['step $10, cap $10', 15, 60, 10, 10, 10, 10],
+      ['step $10, $4 left', 21, 60, 10, 4, 10, 4],
+      ['step $10, $6 of room under the top', 74, 80, 10, 10, 10, 6],
+      ['a non-whole ceiling counts in whole dollars', 34, 35.9, 5, 5, 5, 1],
+      ['a non-whole rest of the month counts in whole dollars', 15, 35, 5, 2.5, 5, 2]
+   ] as const)('%s → +$%i', (_name, limit, ceiling, budget, left, step, adds) => {
+      for (const phase of ['too_early', 'early', 'full'] as const) {
+         const o = offer(limit, ceiling, budget, left, step, phase);
+         expect(o).toMatchObject({ canGrow: true, why: 'ok', known: true, full: adds, phase });
+         expect(tierNextLimit(limit, o)).toBe(limit + adds);
+         // Never more than their step, what is left of their month, or the room under their top.
+         expect(o.full).toBeLessThanOrEqual(Math.min(step, left, Math.floor(ceiling) - limit));
+      }
+   });
+   it('their step or what is left of the month is not known: no number anywhere', () => {
+      for (const o of [
+         offer(15, 35, 5, null, 5),
+         offer(15, 35, 5, 5, null),
+         offer(15, 35, null, null, null),
+         offer(15, 35, 5, Number.NaN, 5)
+      ]) {
+         expect(o).toMatchObject({ canGrow: true, known: false, full: 0 });
+         expect(tierNextLimit(15, o)).toBeNull();
+         expect(tierNextLoanLine(15, o, 'en')).toBeNull();
+      }
+   });
+   it('the month is used up, or they are at their top: nothing is promised', () => {
+      expect(offer(20, 35, 5, 0, 5)).toMatchObject({ canGrow: false, why: 'used' });
+      expect(offer(20, 35, 5, 0.9, 5)).toMatchObject({ canGrow: false, why: 'used' });
+      expect(offer(35, 35, 5, 5, 5)).toMatchObject({ canGrow: false, why: 'top' });
+      expect(offer(40, 35, 5, 5, 5)).toMatchObject({ canGrow: false, why: 'top' });
+      expect(offer(25, 25, 3, 3, 1)).toMatchObject({ canGrow: false, why: 'top' });
+      expect(tierNextLimit(20, offer(20, 35, 5, 0, 5))).toBeNull();
+      expect(tierNextLoanLine(20, offer(20, 35, 5, 0, 5), 'en')).toBeNull();
+   });
+   it('the line under the dates: hold it into the 2nd half; earlier, one spin with no sure raise; in the first days, nothing', () => {
+      const dates = { growsFrom: 'Dec 25', earnsFrom: 'Dec 17' };
+      expect(tierAdviceLine('too_early', dates, 'en')).toBe('Pay from Dec 25 to grow your limit. Before Dec 17, paying adds nothing.');
+      expect(tierAdviceLine('early', dates, 'en')).toBe('Pay from Dec 25 to grow your limit. Pay now: one spin, no sure raise.');
+      expect(tierAdviceLine('full', dates, 'en')).toBe('Pay now: these are your best days.');
+      expect(tierAdviceLine('late', dates, 'en')).toBeNull();
+      expect(tierAdviceLine('too_early', dates, 'fil')).toBe(
+         'Magbayad mula Dec 25 para tumaas ang limit mo. Bago ang Dec 17, walang dagdag.'
+      );
+      expect(tierAdviceLine('early', dates, 'fil')).toBe(
+         'Magbayad mula Dec 25 para tumaas ang limit mo. Kapag ngayon: isang spin, walang siguradong dagdag.'
+      );
+      expect(tierAdviceLine('full', dates, 'fil')).toBe('Magbayad na: ito ang pinakamagandang araw mo.');
+      expect(tierAdviceLine('late', dates, 'fil')).toBeNull();
+   });
+   it('the repay page chip: a next limit only when paying NOW grows it', () => {
+      expect(tierNextLoanLine(15, offer(15, 35, 5, 5, 5, 'full'), 'en')).toBe('Next loan: $20');
+      expect(tierNextLoanLine(15, offer(15, 35, 5, 5, 5, 'full'), 'fil')).toBe('Susunod na loan: $20');
+      expect(tierNextLoanLine(10, offer(10, 25, 3, 3, 1, 'full'), 'en')).toBe('Next loan: $11');
+      // Before the 2nd half a repayment gets a spin at most: no number, no "or more".
+      for (const phase of ['too_early', 'early', 'late'] as const) {
+         expect(tierNextLoanLine(15, offer(15, 35, 5, 5, 5, phase), 'en')).toBeNull();
+         expect(tierNextLoanLine(15, offer(15, 35, 5, 5, 5, phase), 'fil')).toBeNull();
+      }
+   });
+   it('no wording says "any time", names a prize, a wallet, an income, or anything about other borrowers', () => {
+      const dates = { growsFrom: 'Dec 25', earnsFrom: 'Dec 17' };
+      const lines = (['too_early', 'early', 'full'] as const).flatMap((phase) => [
+         tierAdviceLine(phase, dates, 'en') ?? '',
+         tierAdviceLine(phase, dates, 'fil') ?? '',
+         tierNextLoanLine(15, offer(15, 35, 5, 5, 5, phase), 'en') ?? '',
+         tierNextLoanLine(15, offer(15, 35, 5, 5, 5, phase), 'fil') ?? ''
+      ]);
+      const all = lines.join(' ');
+      expect(all).not.toMatch(/any ?time|anumang oras|wallet|income|kita|group|tier|others|iba|\+\$\d|this month|ngayong buwan/i);
+      // Spec 0 addendum: none of the banned words.
+      expect(all).not.toMatch(/bet|gambl|jackpot|cashback|win money|sugal|taya/i);
+   });
+});
+
+describe('their rule since the switch: which words "Your next loan" may use', () => {
    const mode = (o: Partial<Parameters<typeof getNextLoanCopyMode>[0]>) =>
       getNextLoanCopyMode({
          rulesKnown: true,
@@ -779,18 +807,18 @@ describe('monthly budget: which words "Your next loan" may use', () => {
          budgetCanGrow: true,
          ...o
       });
-   it('budget words only for a full-limit loan that can still add to the month', () => {
+   it('its own words only for a full-limit loan that can still add to the month', () => {
       expect(mode({})).toBe('budget');
       expect(mode({ budgetCanGrow: false })).toBe('neutral');
       expect(mode({ isFullLimit: false })).toBe('neutral');
       expect(mode({ rulesKnown: false })).toBe('neutral');
    });
-   it("a monthly-budget loan never gets the 2nd-half wording or the first spin ladder's", () => {
+   it("such a loan never gets the +$10 wording or the first spin ladder's", () => {
       expect(mode({ spinLoan: true })).toBe('budget');
       expect(mode({ budgetCanGrow: false, spinLoan: true })).toBe('neutral');
       expect(mode({ budgetLoan: false })).toBe('plain');
    });
-   it('the strip of a monthly-budget loan turns green at its 2nd half (when the full raise starts), not on day 3', () => {
+   it('the strip turns green at the 2nd half (when the limit grows), not on day 3 and not on day 7', () => {
       const funded = LADDER5_FROM + 6 * HOUR;
       const deadline = funded + 30 * DAY;
       const due = {
@@ -798,44 +826,77 @@ describe('monthly budget: which words "Your next loan" may use', () => {
          fundedAt: new Date(funded).toISOString(),
          rewardFrom: new Date(funded + 15 * DAY).toISOString()
       };
-      expect(getPayWindow(due, funded + DAY)?.start).toBe(funded + 15 * DAY);
-      expect(getPayWindow(due, funded + 4 * DAY)?.status).toBe('early');
-      expect(getPayWindow(due, funded + 16 * DAY)?.status).toBe('best');
+      const notBefore = tierEarnsFrom(due.fundedAt, 7);
+      expect(getPayWindow(due, funded + DAY, { notBefore })?.start).toBe(funded + 15 * DAY);
+      expect(getPayWindow(due, funded + 4 * DAY, { notBefore })?.status).toBe('early');
+      expect(getPayWindow(due, funded + 8 * DAY, { notBefore })?.status).toBe('early');
+      expect(getPayWindow(due, funded + 16 * DAY, { notBefore })?.status).toBe('best');
+   });
+   it('a very short loan: the green days never start before day 7', () => {
+      const funded = LADDER5_FROM + 6 * HOUR;
+      const due = {
+         deadline: new Date(funded + 10 * DAY).toISOString(),
+         fundedAt: new Date(funded).toISOString(),
+         rewardFrom: new Date(funded + 5 * DAY).toISOString()
+      };
+      expect(getPayWindow(due, funded + DAY)?.start).toBe(funded + 5 * DAY);
+      expect(getPayWindow(due, funded + DAY, { notBefore: tierEarnsFrom(due.fundedAt, 7) })?.start).toBe(funded + 7 * DAY);
    });
 });
 
-describe('monthly budget: the wheel is only a picture of what the server decided', () => {
-   it("the slices are the owner's lists", () => {
-      expect(budgetWheelSlices(5)).toEqual([1, 1, 2, 1, 'again', 1, 2, 5]);
-      expect(budgetWheelSlices(2)).toEqual([1, 1, 2, 1, 'again', 1, 1, 2]);
-      expect(budgetWheelSlices(null)).toBeNull();
-      expect(budgetWheelSlices(7)).toBeNull();
+describe('their rule since the switch: the wheel is only a picture of what the server decided', () => {
+   it('the slices are the borrower\'s own list from the server, and every other slice is "try again"', () => {
+      expect(tierWheelSlices([1])).toEqual([1, 'again', 1, 'again', 1, 'again', 1, 'again']);
+      expect(tierWheelSlices([1, 2])).toEqual([1, 'again', 2, 'again', 1, 'again', 1, 'again']);
+      expect(tierWheelSlices([3, 5])).toEqual([3, 'again', 5, 'again', 3, 'again', 3, 'again']);
+      // Unsorted, repeated or broken entries never add a slice of their own.
+      expect(tierWheelSlices([5, 3, 3, Number.NaN, 0, -1])).toEqual([3, 'again', 5, 'again', 3, 'again', 3, 'again']);
    });
-   it('an early spin lands on a slice with its amount; never on "try again"', () => {
-      for (const budget of [5, 2]) {
-         const wheel = budgetWheelSlices(budget) as Array<number | 'again'>;
-         for (const amount of [1, 2]) {
-            const landing = pickLandingSlices(wheel, amount);
-            expect(landing.relabel).toBeNull();
-            expect(landing.indexes.length).toBeGreaterThan(0);
-            for (const index of landing.indexes) expect(wheel[index]).toBe(amount);
-         }
+   it('no list: a won spin shows its own amount and nothing else; a lost one has no wheel', () => {
+      expect(tierWheelSlices(null, 2)).toEqual([2, 'again', 2, 'again', 2, 'again', 2, 'again']);
+      expect(tierWheelSlices([], 1)).toEqual([1, 'again', 1, 'again', 1, 'again', 1, 'again']);
+      expect(tierWheelSlices(null)).toBeNull();
+      expect(tierWheelSlices([], 0)).toBeNull();
+      expect(tierWheelSlices(undefined, 0)).toBeNull();
+   });
+   it("never anyone else's numbers: only what is in the list (or the amount they won)", () => {
+      for (const prizes of [[1], [1, 2], [3, 5]]) {
+         const numbers = (tierWheelSlices(prizes) ?? []).filter((value) => value !== 'again');
+         expect(numbers.every((value) => prizes.includes(value as number))).toBe(true);
+         // Always enough slices that the wheel never falls back to the first spin ladder's (+$2 to +$5).
+         expect(tierWheelSlices(prizes)?.length).toBe(8);
       }
    });
-   it('a 2nd-half repayment (the whole month) lands on the top slice; relabelled when less was left', () => {
-      const five = budgetWheelSlices(5) as Array<number | 'again'>;
-      expect(pickLandingSlices(five, 5, { top: true })).toEqual({ indexes: [7], relabel: null });
-      expect(pickLandingSlices(five, 3, { top: true })).toEqual({ indexes: [7], relabel: 3 });
-      expect(pickLandingSlices(five, 1, { top: true })).toEqual({ indexes: [7], relabel: 1 });
-      const two = budgetWheelSlices(2) as Array<number | 'again'>;
-      expect(pickLandingSlices(two, 2, { top: true })).toEqual({ indexes: [7], relabel: null });
-      expect(pickLandingSlices(two, 1, { top: true })).toEqual({ indexes: [7], relabel: 1 });
+   it('a won spin lands on a slice with its amount; never on "try again"', () => {
+      for (const [prizes, amount] of [
+         [[1], 1],
+         [[1, 2], 1],
+         [[1, 2], 2],
+         [[3, 5], 3],
+         [[3, 5], 5]
+      ] as const) {
+         const wheel = tierWheelSlices(prizes) as Array<number | 'again'>;
+         const landing = pickLandingSlices(wheel, amount);
+         expect(landing.relabel).toBeNull();
+         expect(landing.indexes.length).toBeGreaterThan(0);
+         for (const index of landing.indexes) expect(wheel[index]).toBe(amount);
+      }
    });
-   it('an amount no slice shows is relabelled on a number slice (never the "try again" one)', () => {
-      const five = budgetWheelSlices(5) as Array<number | 'again'>;
-      const landing = pickLandingSlices(five, 4);
-      expect(landing.relabel).toBe(4);
-      for (const index of landing.indexes) expect(five[index]).not.toBe('again');
+   it('a lost spin lands on "try again", never on a number', () => {
+      for (const prizes of [[1], [1, 2], [3, 5]]) {
+         const wheel = tierWheelSlices(prizes) as Array<number | 'again'>;
+         const landing = pickLandingSlices(wheel, 0);
+         expect(landing).toEqual({ indexes: [1, 3, 5, 7], relabel: null });
+         for (const index of landing.indexes) expect(wheel[index]).toBe('again');
+      }
+      // The first spin ladder's wheel has "try again" slices too; a zero lands there as well.
+      expect(pickLandingSlices(WHEEL, 0)).toEqual({ indexes: [1, 6], relabel: null });
+   });
+   it('a prize cut to what was left (an amount no slice shows) is relabelled on a number slice', () => {
+      const wheel = tierWheelSlices([3, 5]) as Array<number | 'again'>;
+      const landing = pickLandingSlices(wheel, 2);
+      expect(landing.relabel).toBe(2);
+      for (const index of landing.indexes) expect(wheel[index]).not.toBe('again');
       // The first spin ladder's wheel is unchanged.
       expect(pickLandingSlices(WHEEL, 3).relabel).toBeNull();
       expect(pickLandingSlices(WHEEL, 1).relabel).toBe(1);
@@ -848,18 +909,18 @@ describe('monthly budget: the wheel is only a picture of what the server decided
       expect(spinRowKind({})).toBe('spin');
       expect(spinRowKind(null)).toBe('spin');
    });
-   it('a monthly-budget result with the Shark bonus inside: the wheel shows the draw, the bonus on top, and the total is the raise', () => {
-      expect(getSpinView({ from_limit: 15, to_limit: 17, bonus: 1, kind: 'early' })).toEqual({
+   it('a won spin: the wheel shows the raise', () => {
+      expect(getSpinView({ from_limit: 15, to_limit: 16, drawn: 1, bonus: 0, kind: 'early' })).toEqual({
          show: true,
          fromLimit: 15,
-         toLimit: 17,
+         toLimit: 16,
          amount: 1,
-         bonus: 1
+         bonus: 0,
+         lost: false
       });
-      expect(getSpinView({ from_limit: 15, to_limit: 20, bonus: 0, kind: 'full' })).toMatchObject({ show: true, amount: 5, bonus: 0 });
-      expect(getSpinView({ from_limit: 10, to_limit: 11, kind: 'early' })).toMatchObject({ show: true, amount: 1 });
+      expect(getSpinView({ from_limit: 10, to_limit: 11, kind: 'early' })).toMatchObject({ show: true, amount: 1, lost: false });
    });
-   it('no "win +$1 for your next spin" on a monthly budget (the bonus counts inside the month)', () => {
+   it('no "win +$1 for your next spin" on this rule', () => {
       const base = { fromLimit: 15, toLimit: 16, ceiling: 35, ceilingKnown: true };
       expect(getSpinResultView(base).offerPlay).toBe(true);
       expect(getSpinResultView({ ...base, sharkOffer: false }).offerPlay).toBe(false);
@@ -872,12 +933,256 @@ describe('monthly budget: the wheel is only a picture of what the server decided
    });
 });
 
+describe('a lost spin: "Try again next time", kindly, with the bar to a sure +$1', () => {
+   it('the row the server writes for a lost spin (drawn 0, nothing added) is shown, not swallowed', () => {
+      expect(getSpinView({ from_limit: 15, to_limit: 15, drawn: 0, bonus: 0, kind: 'early' })).toEqual({
+         show: true,
+         fromLimit: 15,
+         toLimit: 15,
+         amount: 0,
+         bonus: 0,
+         lost: true
+      });
+      // Postgres numerics may arrive as text.
+      expect(getSpinView({ from_limit: '15', to_limit: '15', drawn: '0', kind: 'early' })).toMatchObject({ show: true, lost: true });
+   });
+   it('anything else with no raise is still nothing to show (as before)', () => {
+      // A first-spin-ladder spin the unlock job closed with no raise.
+      expect(getSpinView({ from_limit: 35, to_limit: 35, drawn: 3, kind: 'spin' })).toMatchObject({ show: false, lost: false });
+      expect(getSpinView({ from_limit: 35, to_limit: 35, drawn: 0, kind: 'spin' })).toMatchObject({ show: false });
+      expect(getSpinView({ from_limit: 35, to_limit: 35, drawn: 0 })).toMatchObject({ show: false });
+      // A spin that drew something and was cut to nothing when it opened.
+      expect(getSpinView({ from_limit: 35, to_limit: 35, drawn: 1, kind: 'early' })).toMatchObject({ show: false });
+      // No drawn value at all: we can't tell it was a lost spin.
+      expect(getSpinView({ from_limit: 35, to_limit: 35, kind: 'early' })).toMatchObject({ show: false });
+      expect(getSpinView({ from_limit: 35, to_limit: 35, drawn: null, kind: 'early' })).toMatchObject({ show: false });
+      expect(getSpinView({ from_limit: 35, to_limit: 35, drawn: '', kind: 'early' })).toMatchObject({ show: false });
+      // A lower limit is never "lost".
+      expect(getSpinView({ from_limit: 35, to_limit: 33, drawn: 0, kind: 'early' })).toMatchObject({ show: false });
+   });
+   it('says it kindly, in both languages, and never as a loss of money', () => {
+      const en = getLostSpinView({ notches: 2, notchesFor: 5, sureWaiting: false, locale: 'en' });
+      expect(en.title).toBe('Try again next time');
+      expect(en.body).toBe('No raise this time. Thank you for paying.');
+      const fil = getLostSpinView({ notches: 2, notchesFor: 5, sureWaiting: false, locale: 'fil' });
+      expect(fil.title).toBe('Subukan ulit sa susunod');
+      expect(fil.body).toBe('Walang dagdag ngayon. Salamat sa pagbabayad.');
+      expect(`${en.title} ${en.body} ${fil.title} ${fil.body}`).not.toMatch(/lost|lose|talo|bet|gambl|jackpot|cashback|sugal/i);
+   });
+   it.each([
+      [1, 5, 4],
+      [2, 5, 3],
+      [4, 5, 1],
+      [1, 3, 2]
+   ])('%i of %i: "%i more and you get +$1 for sure"', (notches, notchesFor, more) => {
+      const en = getLostSpinView({ notches, notchesFor, sureWaiting: false, locale: 'en' });
+      expect(en.bar).toEqual({ have: notches, need: notchesFor, line: `${more} more and you get +$1 for sure` });
+      expect(en.sure).toBeNull();
+      const fil = getLostSpinView({ notches, notchesFor, sureWaiting: false, locale: 'fil' });
+      expect(fil.bar).toEqual({ have: notches, need: notchesFor, line: `${more} pa at sigurado na ang +$1 mo` });
+   });
+   it('this spin filled the bar and the +$1 is waiting to be claimed: the +$1 is theirs, the bar shows full', () => {
+      const en = getLostSpinView({ notches: 0, notchesFor: 5, sureWaiting: true, locale: 'en' });
+      expect(en.sure).toBe('You filled the bar: +$1 is yours.');
+      expect(en.bar).toEqual({ have: 5, need: 5, line: 'You filled the bar: +$1 is yours.' });
+      expect(getLostSpinView({ notches: 0, notchesFor: 5, sureWaiting: true, locale: 'fil' }).sure).toBe(
+         'Napuno mo ang bar: sa iyo na ang +$1.'
+      );
+   });
+   it('the bar reads empty and no +$1 is waiting: we cannot tell why, so nothing is said about it', () => {
+      expect(getLostSpinView({ notches: 0, notchesFor: 5, sureWaiting: false, locale: 'en' })).toMatchObject({ bar: null, sure: null });
+   });
+   it('a +$1 waiting from before never turns "2 of 5" into "it is yours"', () => {
+      const view = getLostSpinView({ notches: 2, notchesFor: 5, sureWaiting: true, locale: 'en' });
+      expect(view.sure).toBeNull();
+      expect(view.bar?.line).toBe('3 more and you get +$1 for sure');
+   });
+   it('the numbers are not known (not loaded, not fresh, or nonsense): the kind words only, no bar', () => {
+      for (const [notches, notchesFor] of [
+         [null, null],
+         [2, null],
+         [null, 5],
+         [undefined, undefined],
+         [Number.NaN, 5],
+         [2, 0],
+         [-1, 5],
+         [5, 5],
+         [7, 5]
+      ] as const) {
+         const view = getLostSpinView({ notches, notchesFor, sureWaiting: true, locale: 'en' });
+         expect(view.title).toBe('Try again next time');
+         expect(view.bar).toBeNull();
+         expect(view.sure).toBeNull();
+      }
+   });
+});
+
+describe('earned raises are claimed: what the server says is waiting', () => {
+   it('reads the total and whether a sure +$1 is among it', () => {
+      expect(
+         parseLimitClaims({
+            total: 2,
+            items: [
+               { id: 'a', amount: 1, what: 'repaid' },
+               { id: 'b', amount: 1, what: 'spin' }
+            ]
+         })
+      ).toEqual({
+         total: 2,
+         sureWaiting: false
+      });
+      expect(parseLimitClaims({ total: 1, items: [{ id: 'a', amount: 1, what: 'bonus' }] })).toEqual({ total: 1, sureWaiting: true });
+      expect(parseLimitClaims({ total: '3', items: [] })).toEqual({ total: 3, sureWaiting: false });
+   });
+   it('anything unreadable, empty or zero is "nothing waiting" (the card stays hidden)', () => {
+      for (const raw of [
+         null,
+         undefined,
+         'x',
+         7,
+         {},
+         { total: 0, items: [] },
+         { total: -1 },
+         { total: null },
+         { total: true },
+         { total: 'abc' },
+         { total: '', items: [{ what: 'bonus' }] },
+         { items: [{ amount: 1, what: 'bonus' }] }
+      ]) {
+         expect(parseLimitClaims(raw)).toEqual({ total: 0, sureWaiting: false });
+      }
+   });
+   it("the amount is the server's total, never added up here from the items", () => {
+      expect(
+         parseLimitClaims({
+            total: 1,
+            items: [
+               { amount: 5, what: 'spin' },
+               { amount: 5, what: 'spin' }
+            ]
+         }).total
+      ).toBe(1);
+   });
+   it('the claim answer: the new limit only when something was really claimed', () => {
+      expect(parseClaimResult({ claimed: 2, new_limit: 17, remaining: 0 })).toEqual({ claimed: 2, newLimit: 17 });
+      expect(parseClaimResult({ claimed: '1', new_limit: '16', remaining: 0 })).toEqual({ claimed: 1, newLimit: 16 });
+      // Tapped twice, or claimed in another tab: nothing to celebrate.
+      expect(parseClaimResult({ claimed: 0, new_limit: 17, remaining: 0 })).toBeNull();
+      expect(parseClaimResult({ claimed: 1, new_limit: null, remaining: 0 })).toBeNull();
+      expect(parseClaimResult(null)).toBeNull();
+      expect(parseClaimResult('ok')).toBeNull();
+      expect(parseClaimResult({})).toBeNull();
+   });
+   it('the words: one sentence and one button, in both languages, with the amount', () => {
+      expect(LIMIT_CLAIM_COPY.en.earned(2)).toBe('You earned +$2');
+      expect(LIMIT_CLAIM_COPY.en.claim(2)).toBe('Claim +$2');
+      expect(LIMIT_CLAIM_COPY.en.newLimit(17)).toBe('New limit: $17');
+      expect(LIMIT_CLAIM_COPY.fil.earned(1)).toBe('Nakuha mo ang +$1');
+      expect(LIMIT_CLAIM_COPY.fil.claim(1)).toBe('Kunin ang +$1');
+      expect(LIMIT_CLAIM_COPY.fil.newLimit(16)).toBe('Bagong limit: $16');
+   });
+});
+
+describe('a wheel never says "New limit" for a raise that still waits to be claimed', () => {
+   const waits = (over: Partial<Parameters<typeof spinRaiseWaits>[0]>) =>
+      spinRaiseWaits({ lost: false, fresh: true, claimsKnown: true, claimsTotal: 0, onOwnRule: false, ...over });
+   it('a fresh answer decides: something is waiting = it waits, whatever kind of spin it is', () => {
+      expect(waits({ claimsTotal: 1, onOwnRule: true })).toBe(true);
+      // A first-spin-ladder spin (kind 'spin') of a borrower on the rule since the switch is claimed too.
+      expect(waits({ claimsTotal: 3, onOwnRule: true })).toBe(true);
+      expect(waits({ claimsTotal: 3, onOwnRule: false })).toBe(true);
+   });
+   it('a fresh answer with nothing waiting (claims are off, or it went straight onto the limit): "New limit" may show', () => {
+      expect(waits({ claimsTotal: 0, onOwnRule: true })).toBe(false);
+      expect(waits({ claimsTotal: 0, onOwnRule: false })).toBe(false);
+   });
+   it('no fresh answer (not read yet, or the read failed): assume it waits for a borrower on the rule since the switch', () => {
+      expect(waits({ fresh: false, onOwnRule: true })).toBe(true);
+      expect(waits({ claimsKnown: false, onOwnRule: true })).toBe(true);
+      // A stale "something is waiting" is not used either way.
+      expect(waits({ fresh: false, claimsTotal: 2, onOwnRule: true })).toBe(true);
+   });
+   it('no fresh answer, a borrower the claims never apply to (legacy, Indonesia, the +$10 steps): as before', () => {
+      expect(waits({ fresh: false, onOwnRule: false })).toBe(false);
+      expect(waits({ claimsKnown: false, onOwnRule: false })).toBe(false);
+   });
+   it('a lost spin has no raise: nothing waits', () => {
+      expect(waits({ lost: true, claimsTotal: 2, onOwnRule: true })).toBe(false);
+      expect(waits({ lost: true, fresh: false, onOwnRule: true })).toBe(false);
+   });
+});
+
+describe('a loan from before the switch, its raise written after it: cut to their month and their step', () => {
+   const AFTER = LADDER5_FROM + DAY;
+   const BEFORE = LADDER5_FROM - DAY;
+   const own = (over: Record<string, unknown> = {}) =>
+      ({ mode: 'budget', prior: 'spin', budget: 5, budgetLeft: 5, step: 5, ...over }) as const;
+   it('only for a borrower on the rule since the switch, and only once the switch has passed', () => {
+      expect(oldRuleRaiseCap(own(), AFTER)).toBe(5);
+      expect(oldRuleRaiseCap(own(), LADDER5_FROM)).toBe(5);
+      expect(oldRuleRaiseCap(own(), BEFORE)).toBeNull();
+      expect(oldRuleRaiseCap({ mode: 'step', prior: 'spin' }, AFTER)).toBeNull();
+      expect(oldRuleRaiseCap(null, AFTER)).toBeNull();
+      expect(oldRuleRaiseCap(undefined, AFTER)).toBeNull();
+      expect(oldRuleRaiseCap(own(), Number.NaN)).toBeNull();
+   });
+   it('the lower of what is left of the month and their step, in whole dollars', () => {
+      expect(oldRuleRaiseCap(own({ budget: 3, budgetLeft: 3, step: 1 }), AFTER)).toBe(1);
+      expect(oldRuleRaiseCap(own({ budgetLeft: 2 }), AFTER)).toBe(2);
+      expect(oldRuleRaiseCap(own({ budgetLeft: 2.9 }), AFTER)).toBe(2);
+      expect(oldRuleRaiseCap(own({ budgetLeft: 0 }), AFTER)).toBe(0);
+      expect(oldRuleRaiseCap(own({ budget: 10, budgetLeft: 10, step: 10 }), AFTER)).toBe(10);
+   });
+   it('their step or what is left is not known: 0, so no number is promised', () => {
+      expect(oldRuleRaiseCap(own({ budgetLeft: null }), AFTER)).toBe(0);
+      expect(oldRuleRaiseCap(own({ step: null }), AFTER)).toBe(0);
+      expect(oldRuleRaiseCap(own({ step: Number.NaN }), AFTER)).toBe(0);
+   });
+   it('the +$10 step: $15 → $25 becomes $15 → $20 (step $5), → $16 (step $1), or stays', () => {
+      expect(capOldRuleNext(15, 25, null)).toBe(25);
+      expect(capOldRuleNext(15, 25, 5)).toBe(20);
+      expect(capOldRuleNext(15, 25, 1)).toBe(16);
+      expect(capOldRuleNext(15, 25, 0)).toBe(15);
+      expect(capOldRuleNext(15, 25, 10)).toBe(25);
+      // Never below the limit they have, never above what the old rule gave.
+      expect(capOldRuleNext(15, 15, 5)).toBe(15);
+      expect(capOldRuleNext(15, 17, 5)).toBe(17);
+   });
+   it('the first spin ladder: "+$2 to +$5" is cut the same way; nothing left = no spin to promise', () => {
+      const offer = getSpinOffer(15, 35);
+      expect(capSpinOffer(offer, 15, null)).toEqual(offer);
+      expect(capSpinOffer(offer, 15, 5)).toEqual(offer);
+      expect(capSpinOffer(offer, 15, 3)).toEqual({ canSpin: true, min: 2, max: 3, nextLimit: 17, more: true });
+      expect(capSpinOffer(offer, 15, 1)).toEqual({ canSpin: true, min: 1, max: 1, nextLimit: 16, more: false });
+      expect(capSpinOffer(offer, 15, 0)).toEqual({ canSpin: false, min: 0, max: 0, nextLimit: 15, more: false });
+      // At the ceiling there was nothing to cut.
+      expect(capSpinOffer(getSpinOffer(35, 35), 35, 5).canSpin).toBe(false);
+   });
+});
+
 describe("the preview page's made-up rule (never used with a real borrower)", () => {
    const params = (query: string) => new URLSearchParams(query);
-   it('reads ?mode=budget&budget=&left= and ?prior=spin; anything else is the plain rule', () => {
-      expect(previewLadder(params('mode=budget&budget=5&left=3'))).toEqual({ mode: 'budget', prior: 'step', budget: 5, budgetLeft: 3 });
-      expect(previewLadder(params('mode=budget&budget=2'))).toEqual({ mode: 'budget', prior: 'step', budget: 2, budgetLeft: 2 });
-      expect(previewLadder(params('mode=budget&budget=99&left=50'))).toEqual({ mode: 'budget', prior: 'step', budget: 5, budgetLeft: 5 });
+   const budget = (over: Record<string, unknown>) => ({
+      mode: 'budget',
+      prior: 'step',
+      budget: 5,
+      budgetLeft: 5,
+      step: 5,
+      prizes: [1],
+      earlyDays: 7,
+      notches: 0,
+      notchesFor: 5,
+      ...over
+   });
+   it('reads ?mode=budget&budget=&left=&step=&prizes=&notches= and ?prior=spin; anything else is the plain rule', () => {
+      expect(previewLadder(params('mode=budget&budget=5&left=3'))).toEqual(budget({ budgetLeft: 3 }));
+      expect(previewLadder(params('mode=budget&budget=3&step=1&prizes=1'))).toEqual(budget({ budget: 3, budgetLeft: 3, step: 1 }));
+      expect(previewLadder(params('mode=budget&budget=10&step=10&prizes=3,5&notches=2'))).toEqual(
+         budget({ budget: 10, budgetLeft: 10, step: 10, prizes: [3, 5], notches: 2 })
+      );
+      // Nonsense falls back to the sample numbers; a step never passes the month.
+      expect(previewLadder(params('mode=budget&budget=99&left=50'))).toEqual(budget({}));
+      expect(previewLadder(params('mode=budget&budget=3&step=9'))).toEqual(budget({ budget: 3, budgetLeft: 3, step: 3 }));
       expect(previewLadder(params('prior=spin'))).toEqual({ mode: 'step', prior: 'spin', budget: null, budgetLeft: null });
       expect(previewLadder(params('ceiling=35'))).toBeNull();
       expect(previewLadder(params(''))).toBeNull();

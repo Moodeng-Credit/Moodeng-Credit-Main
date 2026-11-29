@@ -26,43 +26,53 @@ describe('proof of income → monthly amount for the credit ladder', () => {
 describe('team card line: said vs shows → ladder', () => {
    it('more than they said', () => {
       expect(incomeLadderLine('under_200', 18400)).toBe(
-         '🪜 Said: under ₱12k · Shows: about ₱18,400/month → if approved: +$10 steps, top $45 · ⚠️ more than they said'
+         '🪜 Said: under ₱12k · Shows: about ₱18,400/month → if approved: Tier 3 · CORE: starts $15, cap $35, at most +$5 in 30 days · ⚠️ more than they said'
       );
    });
    it('less than they said', () => {
       expect(incomeLadderLine('700_plus', 3000)).toBe(
-         '🪜 Said: ₱41k+ · Shows: about ₱3,000/month → if approved: starts $10, up to +$2 a month, top $25 · ⚠️ less than they said'
+         '🪜 Said: ₱41k+ · Shows: about ₱3,000/month → if approved: Tier 1 · NO LOAN: no loans (an existing borrower keeps their limit, no growth) · ⚠️ less than they said'
       );
    });
    it('matches', () => {
-      expect(incomeLadderLine('400_700', 30000)).toBe('🪜 Said: ₱23k–41k · Shows: about ₱30,000/month → if approved: +$10 steps, top $80');
+      expect(incomeLadderLine('400_700', 30000)).toBe(
+         '🪜 Said: ₱23k–41k · Shows: about ₱30,000/month → if approved: Tier 5 · PRIME: starts $15, cap $80, at most +$10 in 30 days'
+      );
    });
    it('nothing readable', () => {
       expect(incomeLadderLine(null, null)).toBe('🪜 Said: nothing · Shows: no monthly amount → their ladder stays on what they said');
    });
-   it("every group, in the team's words, straight from the ladder table", () => {
+   it("every tier, in the team's words, straight from the tier table (upper edges inclusive)", () => {
       const line = (php: number) => incomeLadderLine(null, php).split('→ if approved: ')[1];
-      expect([9_999, 10_000, 14_999, 15_000, 19_999, 20_000, 24_999, 25_000].map(line)).toEqual([
-         'starts $10, up to +$2 a month, top $25',
-         'up to +$5 a month, top $35',
-         'up to +$5 a month, top $35',
-         '+$10 steps, top $45',
-         '+$10 steps, top $45',
-         '+$10 steps, top $60',
-         '+$10 steps, top $60',
-         '+$10 steps, top $80'
+      expect([9_999, 10_000, 14_000, 14_001, 20_000, 20_001, 25_000, 25_001].map(line)).toEqual([
+         'Tier 1 · NO LOAN: no loans (an existing borrower keeps their limit, no growth)',
+         'Tier 2 · STARTER: starts $10, cap $25, at most +$3 in 30 days',
+         'Tier 2 · STARTER: starts $10, cap $25, at most +$3 in 30 days',
+         'Tier 3 · CORE: starts $15, cap $35, at most +$5 in 30 days',
+         'Tier 3 · CORE: starts $15, cap $35, at most +$5 in 30 days',
+         'Tier 4 · GROWTH: starts $15, cap $60, at most +$10 in 30 days',
+         'Tier 4 · GROWTH: starts $15, cap $60, at most +$10 in 30 days',
+         'Tier 5 · PRIME: starts $15, cap $80, at most +$10 in 30 days'
       ]);
    });
-   it('the new peso answers are named and compared like the old ones', () => {
+   it('the peso answers are named and compared like the old ones', () => {
       expect(incomeLadderLine('under_10k', 16_000)).toBe(
-         '🪜 Said: under ₱10k · Shows: about ₱16,000/month → if approved: +$10 steps, top $45 · ⚠️ more than they said'
+         '🪜 Said: under ₱10k · Shows: about ₱16,000/month → if approved: Tier 3 · CORE: starts $15, cap $35, at most +$5 in 30 days · ⚠️ more than they said'
       );
       expect(incomeLadderLine('20_25k', 12_000)).toBe(
-         '🪜 Said: ₱20k–25k · Shows: about ₱12,000/month → if approved: up to +$5 a month, top $35 · ⚠️ less than they said'
+         '🪜 Said: ₱20k–25k · Shows: about ₱12,000/month → if approved: Tier 2 · STARTER: starts $10, cap $25, at most +$3 in 30 days · ⚠️ less than they said'
       );
       expect(incomeLadderLine('10_15k', 12_000)).toBe(
-         '🪜 Said: ₱10k–15k · Shows: about ₱12,000/month → if approved: up to +$5 a month, top $35'
+         '🪜 Said: ₱10k–15k · Shows: about ₱12,000/month → if approved: Tier 2 · STARTER: starts $10, cap $25, at most +$3 in 30 days'
       );
-      expect(incomeLadderLine('25k_plus', 40_000)).toBe('🪜 Said: ₱25k+ · Shows: about ₱40,000/month → if approved: +$10 steps, top $80');
+      expect(incomeLadderLine('10_14k', 14_000)).toBe(
+         '🪜 Said: ₱10k–14k · Shows: about ₱14,000/month → if approved: Tier 2 · STARTER: starts $10, cap $25, at most +$3 in 30 days'
+      );
+      expect(incomeLadderLine('14_20k', 20_001)).toBe(
+         '🪜 Said: ₱14k–20k · Shows: about ₱20,001/month → if approved: Tier 4 · GROWTH: starts $15, cap $60, at most +$10 in 30 days · ⚠️ more than they said'
+      );
+      expect(incomeLadderLine('25k_plus', 40_000)).toBe(
+         '🪜 Said: ₱25k+ · Shows: about ₱40,000/month → if approved: Tier 5 · PRIME: starts $15, cap $80, at most +$10 in 30 days'
+      );
    });
 });

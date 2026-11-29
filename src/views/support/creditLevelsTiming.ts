@@ -3,6 +3,9 @@ import { type LadderRuleView, parseServerTime, ruleForLoan } from '@/views/dashb
 // "How Credit Levels work": WHEN to pay depends on the borrower's own rule, so the guide only ever states
 // theirs (review 2026-11-28). Signed out, or before we know, it stays neutral: pay by the due day, and the
 // Dashboard shows the rest. It never describes a rule the reader isn't on.
+// Since the switch (creditTiers LADDER5_FROM) every rule grows the limit in a loan's 2nd half: the +$10 steps
+// and the rule that replaced "pay any time" alike (there an earlier repayment gets a spin at most, which this
+// page never promises). Only a loan funded on the first spin ladder, before the switch, still pays any time.
 
 export type TimingRule = 'second_half' | 'anytime' | 'neutral';
 
@@ -18,15 +21,15 @@ export type TimingLoan = {
 const isOpenLoan = (loan: TimingLoan) => loan.loanStatus === 'Lent' && loan.repaymentStatus !== 'Paid' && !loan.refundedAt;
 
 /**
- * Does this loan pay any time? Its own rule, by when it was funded (monthly budget, or the first spin
- * ladder). No readable funding date: we can't tell, so it counts as "not any time".
+ * Does this loan pay any time? Its own rule, by when it was funded: only the first spin ladder. No readable
+ * funding date: we can't tell, so it counts as "not any time".
  */
 const paysAnytime = (ladder: LadderRuleView | null | undefined, loan: TimingLoan, now: number) =>
-   Number.isFinite(parseServerTime(loan.fundedAt)) && ruleForLoan(ladder, loan.fundedAt, now) !== 'step';
+   Number.isFinite(parseServerTime(loan.fundedAt)) && ruleForLoan(ladder, loan.fundedAt, now) === 'old_spin';
 
 /** The reader needs their loans read before the page can say which rule is theirs (see getTimingRule). */
 export const timingNeedsLoans = (ladder: LadderRuleView | null | undefined, now: number = Date.now()): boolean =>
-   Boolean(ladder) && (ruleForLoan(ladder, null, now) !== 'step' || ladder?.prior === 'spin');
+   Boolean(ladder) && (ruleForLoan(ladder, null, now) === 'old_spin' || ladder?.prior === 'spin');
 
 export const getTimingRule = ({
    signedIn,
@@ -47,7 +50,7 @@ export const getTimingRule = ({
    if (!signedIn || !ceilingKnown) return 'neutral';
    // The rule their next loan gets. The page states it only when every loan they have out follows the same
    // timing (any time, or the 2nd half): a loan funded under another rule would make the advice wrong for it.
-   const nextAnytime = ruleForLoan(ladder, null, now) !== 'step';
+   const nextAnytime = ruleForLoan(ladder, null, now) === 'old_spin';
    if (!timingNeedsLoans(ladder, now)) return 'second_half';
    if (!loans) return 'neutral';
    const open = loans.filter(isOpenLoan);
@@ -77,10 +80,11 @@ export const TIMING_COPY: Record<TimingRule, TimingCopy> = {
       }
    },
    anytime: {
-      // No spin and no amount is promised here: what a repayment adds depends on the month (the Dashboard shows it).
-      tip: 'Pay any time, by the due day. Paying back full-limit loans grows your limit a little each month.',
+      // The first spin ladder only (loans funded before the switch). No spin and no amount is promised here:
+      // the Dashboard shows what a repayment adds.
+      tip: 'Pay any time, by the due day. Paying back full-limit loans grows your limit a little.',
       faqAnswer:
-         'Take a Credit-Building Loan at your full current limit and repay it in full, any time by the due day. Your limit grows a little each month, and your Dashboard shows your best days to pay.',
+         'Take a Credit-Building Loan at your full current limit and repay it in full, any time by the due day. Your limit grows a little, and your Dashboard shows your best days to pay.',
       quiz: {
          q: 'When should you pay to grow your limit?',
          options: ['Only on weekends', 'Any time, by the due day', 'A week after the due date', 'Never'],

@@ -59,26 +59,27 @@ Deno.test('replies: set term, 2nd-half window, repay button only when in the win
    assert(timingReply('again', null, 'fil', NOW).includes('2 loan sa isang buwan'));
 });
 
-Deno.test('monthly budget: pay any time, the date the full raise starts, the due date, and no amounts', () => {
+Deno.test('the tier rule (loan funded after the switch): the 2nd half, like the step rule; never "pay any time", no amounts', () => {
    const now = Date.parse('2026-12-12T05:00:00Z');
-   assert(!isEarly(budgetLoan(), now));
-   assert(!isEarly(budgetLoan(), Date.parse('2026-12-10T03:00:00Z')));
+   // Before the 2nd half paying does not grow the limit for sure: the bot says so, also after day 7.
+   assert(isEarly(budgetLoan(), now));
+   assert(isEarly(budgetLoan(), Date.parse('2026-12-20T03:00:00Z')));
+   assert(!isEarly(budgetLoan(), Date.parse('2026-12-26T03:00:00Z')));
    for (const locale of ['en', 'fil'] as const) {
       for (const intent of ['term', 'again'] as const) {
          const reply = timingReply(intent, budgetLoan(), locale, now);
          // The due date and the first day of the 2nd half (Dec 25 in Manila).
          assert(reply.includes('Jan 9') || reply.includes('Ene 9'), reply);
          assert(reply.includes('Dec 25') || reply.includes('Dis 25'), reply);
-         assert(locale === 'en' ? reply.includes('pay any time') : reply.includes('anumang oras'), reply);
-         // Their own rule only: no "2nd half" lesson, no spin amounts, no dollar figures of any group.
-         assert(!reply.includes('2nd half'), reply);
-         assert(!/\$\s?\d|\+\d|spin for/.test(reply), reply);
+         assert(reply.includes('2nd half'), reply);
+         assert(!reply.includes('pay any time') && !reply.includes('anumang oras'), reply);
+         // Their own rule only: no spin amounts, no dollar figures of any tier, no tier names.
+         assert(!/\$\s?\d|\+\d|spin for|tier|STARTER|CORE|GROWTH|PRIME/i.test(reply), reply);
       }
    }
-   assert(timingReply('early', budgetLoan(), 'en', now).includes('good time to pay'));
-   // No loan out: still their own rule, and no dates.
+   // No loan out: still the 2nd-half rule, and no dates.
    const none = timingReply('again', { funded_at: null, due_date: null, due_timezone: null, owed: 0, rule: 'budget' }, 'en', now);
-   assert(none.includes('You can pay any time, by your due date.') && !none.includes('2nd half'), none);
+   assert(none.includes('2nd half of your loan, by your due date') && !none.includes('pay any time'), none);
    const stepNone = timingReply('again', null, 'en', now);
    assert(stepNone.includes('2nd half of your loan, by your due date'), stepNone);
 });
@@ -91,9 +92,10 @@ Deno.test('loanRuleFor: the rule comes from the group and the funding date; unre
    assertEquals(await loanRuleFor(svc({ ceiling: 35, group: 'g2', old_rule: 'spin' }), 'u', after), 'budget');
    assertEquals(await loanRuleFor(svc({ ceiling: 35, group: 'g2', old_rule: 'spin' }), 'u', before), 'old_spin');
    assertEquals(await loanRuleFor(svc({ ceiling: 25, group: 'g1', old_rule: 'step' }), 'u', before), 'step');
-   assertEquals(await loanRuleFor(svc({ ceiling: 60, group: 'g4', old_rule: 'step' }), 'u', after), 'step');
-   // The same ceiling number, another group: the rule follows the group, never the number.
-   assertEquals(await loanRuleFor(svc({ ceiling: 35, group: 'g4', old_rule: 'step' }), 'u', after), 'step');
+   // Tiers 2 to 5 are all on the tier rule after the switch; tier 1 (no growth) reads as the plain step rule.
+   assertEquals(await loanRuleFor(svc({ ceiling: 60, group: 'g4', old_rule: 'step' }), 'u', after), 'budget');
+   assertEquals(await loanRuleFor(svc({ ceiling: 35, group: 'g4', old_rule: 'step' }), 'u', after), 'budget');
+   assertEquals(await loanRuleFor(svc({ ceiling: 15, group: 'g1', old_rule: 'step' }), 'u', after), 'step');
    assertEquals(await loanRuleFor(svc({ ceiling: 60, group: 'g2', old_rule: 'step' }), 'u', after), 'budget');
    // Legacy joiner (group null): the +$10 path.
    assertEquals(await loanRuleFor(svc({ ceiling: 35, group: null }), 'u', after), 'step');

@@ -5,7 +5,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
 import { clarityEvent } from '@/lib/analytics/clarity';
-import { claimLevelReward, fetchGameLuck, type GameLuck, type LevelReward, startChompSession } from '@/lib/chompRewards';
+import { claimLevelReward, fetchGameLuck, type GameLuck, type LevelReward, luckyTryLine, startChompSession } from '@/lib/chompRewards';
 import {
    aimAt,
    applySnack,
@@ -1293,13 +1293,7 @@ function HouseRoom(props: {
                      <div className="flex flex-col items-center gap-1 rounded-[18px] border-2 border-[#3fb46a] bg-[#eefbf1] p-3 text-center text-[#2f7a3a] shadow-sm">
                         {reward.lucky ? (
                            <span className="text-[17px] font-bold">
-                              {reward.lucky.won
-                                 ? reward.lucky.banked
-                                    ? '🍀 You won! +$1 is saved for you'
-                                    : reward.lucky.limit && !hideLuckyLimit
-                                      ? `🍀 You won! +$1. Your limit is now $${reward.lucky.limit}`
-                                      : '🍀 You won! +$1 on your limit'
-                                 : '🍀 No win today. Try again tomorrow'}
+                              {luckyTryLine(reward.lucky, !hideLuckyLimit)}
                            </span>
                         ) : null}
                         {reward.points > 0 ? (

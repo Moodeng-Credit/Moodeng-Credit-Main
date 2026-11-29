@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { evaluateCreditProgression } from '@/lib/creditLeveling';
@@ -11,23 +13,32 @@ import {
    rerunLoanGrowth
 } from '../../supabase/functions/_shared/creditProgression.ts';
 
-// The whole credit-progression decision after a repayment (a +$10 step, the monthly budget, or the first
-// spin ladder), run against a tiny in-memory stand-in for the database: one named case per kind of
-// borrower. No real people, no network. The stand-in's growth step mirrors the SQL function line for line;
-// the SQL itself is tested in supabase/tests/ladder5.test.sql.
+// The whole credit-progression decision after a repayment (the tier rule, a +$10 step, or the first spin
+// ladder), run against a tiny in-memory stand-in for the database: one named case per kind of borrower. No
+// real people, no network. The stand-in's growth step follows the SQL function check for check, in the same
+// order; the SQL itself is tested in supabase/tests/ladder5.test.sql.
 
 type Row = Record<string, unknown>;
 type Tables = {
    users: Row[];
    limit_boost_spins: Row[];
+   /** One row per borrower with saved +$1s: { user_id, amount }. */
    limit_spin_bonus_bank: Row[];
    loans: Row[];
    loan_progressions: Row[];
+   /** Raises waiting for the borrower's "Claim" tap (spec 6p). Only written when db.claimsOn. */
+   limit_claims: Row[];
+   /** Raises that are neither a spin nor a step (here: the sure path's +$1): { user_id, kind, amount, created_at }. */
+   limit_budget_extras: Row[];
+   /** The sure path: { user_id, notches, repaid_count }. */
+   limit_sure_state: Row[];
+   /** The sure path's once-per-loan events: { kind, ref }. */
+   limit_sure_events: Row[];
 };
 type Db = Tables & {
    /** What app_private.limit_ceiling answers for the borrower: the database's own picture. */
    ceiling: number | null;
-   /** Their ladder group; null = a legacy joiner; undefined = the function from before the ladder migration (no "group" key). */
+   /** Their tier (g1..g5); null = a legacy joiner or Indonesia; undefined = the function from before the ladder migration (no "group" key). */
    group: server.LadderGroupId | null | undefined;
    oldRule: 'spin' | 'step';
    ceilingError?: { message: string } | null;
@@ -46,35 +57,111 @@ type Db = Tables & {
    gateAllowed?: boolean;
    /** true = "functions deployed at" is not set yet: the database holds every loan and raises nothing. */
    notDeployed?: boolean;
-   /** Holds recorded through record_loan_growth_hold. */
+   /** Holds (public.loan_growth_holds): recorded by the growth step itself or through record_loan_growth_hold. */
    holds: { loan: string; reason: string }[];
    /** How many times the list of spins was read (S5: once per attempt). */
    spinListReads: number;
    nowIso: string;
+   /**
+    * The tier spin's roll (0 <= roll < 1). The real function takes a random one (app_private.random_unit);
+    * here the test case says what it is. Default: LOSE.
+    */
+   roll?: number | (() => number);
+   /** Spec 6p switch (telegram_bot_settings limit_claims). Default here: OFF = every raise goes straight onto users.cs. */
+   claimsOn?: boolean;
 };
 
 const HOURS_72 = 72 * 3_600_000;
 const DAYS_30 = 30 * 86_400_000;
+const DAY_MS = 86_400_000;
 const num = (value: unknown) => Number(value ?? 0);
 
-// Mirrors app_private.ladder_groups() (migration 20261129100000_ladder_five_groups.sql); the "ladder copies
-// stay in sync" test in creditLeveling.test.ts checks the SQL table against LADDER_GROUPS itself.
-const SQL_GROUPS: Record<string, { top: number; mode: 'budget' | 'step'; budget: number | null; earlyMax: number | null }> = {
-   g1: { top: 25, mode: 'budget', budget: 2, earlyMax: 1 },
-   g2: { top: 35, mode: 'budget', budget: 5, earlyMax: 2 },
-   g3: { top: 45, mode: 'step', budget: null, earlyMax: null },
-   g4: { top: 60, mode: 'step', budget: null, earlyMax: null },
-   g5: { top: 80, mode: 'step', budget: null, earlyMax: null }
+// ── The numbers, read out of the migration itself (no further hand-written copy) ─────────────────────────
+const MIGRATION = readFileSync(join(__dirname, '../../supabase/migrations/20261129100000_ladder_five_groups.sql'), 'utf8');
+const sqlBetween = (from: string, to: string): string => {
+   const start = MIGRATION.indexOf(from);
+   const end = MIGRATION.indexOf(to, start + from.length);
+   if (start < 0 || end < 0) throw new Error(`migration text not found: ${from}`);
+   return MIGRATION.slice(start, end);
 };
+type SqlGroup = {
+   tier: number;
+   top: number | null;
+   mode: 'budget' | 'none';
+   budget: number | null;
+   step: number | null;
+   earlyMax: number | null;
+};
+const sqlValue = (text: string): number | null => {
+   const clean = text.trim().replace(/::\w+$/, '');
+   return clean === 'null' ? null : Number(clean);
+};
+// app_private.ladder_groups(): ('g2', 2, 'STARTER', 10000, 10, 25, 'budget', 3, 1, 1) = id, pos, name,
+// min_php, start_usd, top_usd, mode, budget_usd, step_usd, early_max.
+const SQL_GROUPS: Record<string, SqlGroup> = Object.fromEntries(
+   [
+      ...sqlBetween('create function app_private.ladder_groups()', '$function$;').matchAll(
+         /\('(g[1-5])'(?:::text)?, (\d), '[A-Z ]+'(?:::text)?, ([^)]+)\)/g
+      )
+   ].map((match) => {
+      const [, , top, mode, budget, step, earlyMax] = match[3].split(',');
+      return [
+         match[1],
+         {
+            tier: Number(match[2]),
+            top: sqlValue(top),
+            mode: mode.includes('budget') ? 'budget' : 'none',
+            budget: sqlValue(budget),
+            step: sqlValue(step),
+            earlyMax: sqlValue(earlyMax)
+         } satisfies SqlGroup
+      ];
+   })
+);
+// app_private.ladder_rules(): the default settings (no row in public.ladder_settings).
+const RULES_SQL = sqlBetween('create or replace function app_private.ladder_rules()', '$function$;');
+const sqlRule = (key: string): number => {
+   const found = RULES_SQL.match(new RegExp(`'${key}', (\\d+)`));
+   if (!found) throw new Error(`ladder_rules default not found: ${key}`);
+   return Number(found[1]);
+};
+const SQL_SPIN_ODDS: Record<string, { usd: number; pct: number }[]> = Object.fromEntries(
+   ['g2', 'g3', 'g4', 'g5'].map((id) => {
+      const line = RULES_SQL.match(new RegExp(`'${id}', jsonb_build_array\\((.*)`));
+      if (!line) throw new Error(`ladder_rules spin odds not found: ${id}`);
+      return [id, [...line[1].matchAll(/'usd', (\d+), 'pct', (\d+)/g)].map((odd) => ({ usd: Number(odd[1]), pct: Number(odd[2]) }))];
+   })
+);
+const SQL_EARLY_MIN_DAYS = sqlRule('early_min_days');
+const SQL_NOTCHES_FOR_BUMP = sqlRule('notches_for_bump');
+const SQL_REPAY_EVERY = sqlRule('repay_every');
 const SQL_LADDER5_FROM = Date.parse('2026-12-08T00:00:00+07:00');
 const SQL_FIRST_SPIN_FROM = Date.parse('2026-11-28T00:00:00+07:00');
+const SQL_SECOND_HALF_FROM = Date.parse('2026-11-27T00:00:00+07:00');
+const SQL_LEGACY_BEFORE = Date.parse('2026-09-01T00:00:00+07:00');
+/** A roll no tier wins on with the default odds (the largest winning share is 40%). */
+const LOSE = 0.9;
+
+// Mirrors app_private.spin_prize: the prize for a roll, 0 = "Try again next time".
+const spinPrize = (group: string | null, roll: number): number => {
+   const max = group ? (SQL_GROUPS[group]?.earlyMax ?? null) : null;
+   const odds = group ? SQL_SPIN_ODDS[group] : undefined;
+   if (max === null || max <= 0 || !(roll >= 0 && roll < 1) || !odds) return 0;
+   let at = 0;
+   for (const odd of odds) {
+      const pct = Math.min(Math.max(odd.pct, 0), 100 - at);
+      if (odd.usd >= 1 && roll * 100 >= at && roll * 100 < at + pct) return Math.min(odd.usd, max);
+      at += pct;
+   }
+   return 0;
+};
 
 // Mirrors app_private.effective_limit: none saved (or zero) = 15, never under 10, never over 135.
 const effectiveLimit = (cs: unknown): number => (cs == null || num(cs) <= 0 ? 15 : Math.min(Math.max(num(cs), 10), 135));
 
 // Mirrors app_private.next_spin_open_at (migration 20261128190100_limit_spin_hardening.sql): 72h after
 // funding, and 72h after the latest of the borrower's OTHER spins (applied with a raise -> applied_at;
-// waiting -> unlocks_at; closed with no raise -> not counted).
+// waiting -> unlocks_at; closed with no raise, a lost spin included -> not counted).
 const nextSpinOpenAt = (spins: Row[], userId: string, fundedAt: unknown, excludeLoan: unknown): number | null => {
    const funded = fundedAt ? Date.parse(String(fundedAt)) : Number.NaN;
    const marks = spins
@@ -87,13 +174,149 @@ const nextSpinOpenAt = (spins: Row[], userId: string, fundedAt: unknown, exclude
    return candidates.length ? Math.max(...candidates) : null;
 };
 
-// Mirrors app_private.spin_budget_used: every spin row counts. Opened in the last 30 days (applied_at later
-// than now - 30 days): the raise it gave. Still waiting (when withWaiting): drawn + bonus.
-const spinBudgetUsed = (spins: Row[], userId: string, now: number, exceptLoan: unknown, withWaiting: boolean): number =>
-   spins
-      .filter((s) => s.user_id === userId && (exceptLoan == null || s.loan_id !== exceptLoan))
-      .filter((s) => (s.applied_at == null ? withWaiting : Date.parse(String(s.applied_at)) > now - DAYS_30))
-      .reduce((sum, s) => sum + (s.applied_at == null ? num(s.drawn) + num(s.bonus) : Math.max(num(s.to_limit) - num(s.from_limit), 0)), 0);
+// Mirrors app_private.spin_budget_used ("used this month"), without app_private.unmarked_raises (raises the
+// old code made with no marker: deploy-window only, tested in SQL). The window is the last 30 days, CLOSED:
+// a raise exactly 30 days old still counts.
+//   spin rows opened in the window -> the raise each gave; still waiting (withWaiting) -> drawn + bonus;
+//   step markers -> the raise, by when it was written; limit_budget_extras -> their amount.
+const budgetUsed = (t: Tables, userId: unknown, now: number, exceptSpin: Row | null, withWaiting: boolean): number =>
+   t.limit_boost_spins
+      .filter((s) => s.user_id === userId && s !== exceptSpin)
+      .filter((s) => (s.applied_at == null ? withWaiting : Date.parse(String(s.applied_at)) >= now - DAYS_30))
+      .reduce(
+         (sum, s) => sum + (s.applied_at == null ? num(s.drawn) + num(s.bonus) : Math.max(num(s.to_limit) - num(s.from_limit), 0)),
+         0
+      ) +
+   t.loan_progressions
+      .filter((p) => p.user_id === userId && p.kind === 'step' && Date.parse(String(p.created_at)) >= now - DAYS_30)
+      .reduce((sum, p) => sum + Math.max(num(p.to_limit) - num(p.from_limit), 0), 0) +
+   t.limit_budget_extras
+      .filter((e) => e.user_id === userId && Date.parse(String(e.created_at)) >= now - DAYS_30)
+      .reduce((sum, e) => sum + num(e.amount), 0);
+
+// Mirrors app_private.budget_frees_at: 30 days (and a second) after the oldest raise still inside the window.
+const budgetFreesAt = (t: Tables, userId: unknown, now: number): number | null => {
+   const times = [
+      ...t.limit_boost_spins
+         .filter((s) => s.user_id === userId && s.applied_at != null && num(s.to_limit) > num(s.from_limit))
+         .map((s) => Date.parse(String(s.applied_at))),
+      ...t.loan_progressions
+         .filter((p) => p.user_id === userId && p.kind === 'step' && num(p.to_limit) > num(p.from_limit))
+         .map((p) => Date.parse(String(p.created_at))),
+      ...t.limit_budget_extras.filter((e) => e.user_id === userId).map((e) => Date.parse(String(e.created_at)))
+   ].filter((at) => at >= now - DAYS_30);
+   return times.length ? Math.min(...times) + DAYS_30 + 1000 : null;
+};
+
+// Mirrors app_private.pending_claims.
+const pendingClaims = (t: Tables, userId: unknown): number =>
+   t.limit_claims.filter((c) => c.user_id === userId && c.claimed_at == null).reduce((sum, c) => sum + num(c.amount), 0);
+
+// Mirrors app_private.growth_budget (without "rule_override", spec 6j: the pace engine is not modelled).
+// Null = no tier growth: tier 1, legacy joiners, Indonesia.
+const growthBudget = (db: Db): { budget: number; earlyMax: number; step: number; oddsGroup: string } | null => {
+   const group = db.group ? SQL_GROUPS[db.group] : null;
+   return group && group.mode === 'budget'
+      ? { budget: group.budget as number, earlyMax: group.earlyMax as number, step: group.step as number, oddsGroup: db.group as string }
+      : null;
+};
+
+// Mirrors app_private.grant_raise_at, THE ONE WRITER of an earned raise: a waiting claim (true) when the
+// borrower is on the tier rules and the switch is on, else straight onto users.cs (false).
+const grantRaise = (
+   db: Db,
+   t: Tables,
+   user: Row,
+   amount: number,
+   source: string,
+   ref: unknown,
+   nowIso: string,
+   claimable: boolean
+): boolean => {
+   if (!(amount > 0)) return false;
+   if (claimable && db.claimsOn) {
+      t.limit_claims.push({
+         id: `claim-${t.limit_claims.length + 1}`,
+         user_id: user.id,
+         amount,
+         source,
+         ref,
+         earned_at: nowIso,
+         claimed_at: null
+      });
+      return true;
+   }
+   user.cs = Math.min(effectiveLimit(user.cs) + amount, 135);
+   return false;
+};
+
+const bankAmount = (t: Tables, userId: unknown): number => num(t.limit_spin_bonus_bank.find((b) => b.user_id === userId)?.amount ?? 0);
+// Mirrors app_private.bank_take_one / bank_put_one.
+const bankTakeOne = (t: Tables, userId: unknown): boolean => {
+   const row = t.limit_spin_bonus_bank.find((b) => b.user_id === userId);
+   if (!row) return false;
+   if (num(row.amount ?? 1) <= 1) t.limit_spin_bonus_bank = t.limit_spin_bonus_bank.filter((b) => b !== row);
+   else row.amount = num(row.amount) - 1;
+   return true;
+};
+const bankPutOne = (t: Tables, userId: unknown): void => {
+   const row = t.limit_spin_bonus_bank.find((b) => b.user_id === userId);
+   if (row) row.amount = Math.min(num(row.amount ?? 1) + 1, 20);
+   else t.limit_spin_bonus_bank.push({ user_id: userId, amount: 1 });
+};
+
+// Mirrors app_private.sure_room_at, without "is a loan of theirs overdue" (the stand-in has no open loans).
+const sureRoom = (db: Db, t: Tables, user: Row, now: number): boolean => {
+   const budget = growthBudget(db);
+   if (user.credit_progression_paused === true || user.loan_access_status !== 'approved' || !budget) return false;
+   const at = effectiveLimit(user.cs) + pendingClaims(t, user.id);
+   return at + 1 <= Math.min(Math.floor(num(db.ceiling)), 135) && budgetUsed(t, user.id, now, null, true) + 1 <= budget.budget;
+};
+// Mirrors app_private.sure_bump_at: one guaranteed +$1, or saved in the bank when it cannot be given now.
+const sureBump = (db: Db, t: Tables, user: Row, ref: unknown, nowIso: string, bank: boolean): Row | null => {
+   if (!growthBudget(db)) return null;
+   const at = effectiveLimit(user.cs) + pendingClaims(t, user.id);
+   if (!bank && sureRoom(db, t, user, Date.parse(nowIso))) {
+      t.limit_budget_extras.push({ user_id: user.id, kind: 'sure', amount: 1, ref, created_at: nowIso });
+      return { status: 'applied', from: at, to: at + 1, claim: grantRaise(db, t, user, 1, 'sure', ref, nowIso, true) };
+   }
+   bankPutOne(t, user.id);
+   return { status: 'banked' };
+};
+// Mirrors app_private.sure_notch_at for a lost spin (notch_spin 1): each loan counts once; at
+// notches_for_bump the notches reset and a guaranteed +$1 is given.
+const sureNotch = (db: Db, t: Tables, user: Row, ref: unknown, nowIso: string): Row | null => {
+   if (!growthBudget(db) || t.limit_sure_events.some((e) => e.kind === 'notch_spin' && e.ref === ref)) return null;
+   t.limit_sure_events.push({ kind: 'notch_spin', ref });
+   let state = t.limit_sure_state.find((s) => s.user_id === user.id);
+   if (!state) t.limit_sure_state.push((state = { user_id: user.id, notches: 0, repaid_count: 0 }));
+   state.notches = num(state.notches) + 1;
+   if (num(state.notches) >= SQL_NOTCHES_FOR_BUMP) {
+      state.notches = 0;
+      return { notches: 0, need: SQL_NOTCHES_FOR_BUMP, bump: sureBump(db, t, user, ref, nowIso, false) };
+   }
+   return { notches: state.notches, need: SQL_NOTCHES_FOR_BUMP };
+};
+// Mirrors app_private.sure_repaid_at: a repaid loan counted once (a real loan funded from the switch, paid
+// on time, not sooner than 7 days after funding, whatever its size); every 3rd gives a guaranteed +$1.
+const sureRepaid = (db: Db, t: Tables, loanId: unknown, nowIso: string, bank: boolean): Row | null => {
+   const loan = t.loans.find((l) => l.id === loanId);
+   if (!loan || !loan.borrower_user_id || loan.refunded_at || loan.is_test === true) return null;
+   if (loan.repayment_status !== 'Paid' || !loan.repaid_at || !loan.funded_at) return null;
+   const funded = Date.parse(String(loan.funded_at));
+   const repaid = Date.parse(String(loan.repaid_at));
+   if (funded < SQL_LADDER5_FROM || repaid < funded + SQL_EARLY_MIN_DAYS * DAY_MS) return null;
+   if (!server.isRepaidOnTime(String(loan.repaid_at), String(loan.due_date), loan.due_timezone as string | null)) return null;
+   const user = t.users.find((u) => u.id === loan.borrower_user_id);
+   if (!user || !growthBudget(db) || t.limit_sure_events.some((e) => e.kind === 'repaid' && e.ref === loanId)) return null;
+   t.limit_sure_events.push({ kind: 'repaid', ref: loanId });
+   let state = t.limit_sure_state.find((s) => s.user_id === user.id);
+   if (!state) t.limit_sure_state.push((state = { user_id: user.id, notches: 0, repaid_count: 0 }));
+   state.repaid_count = num(state.repaid_count) + 1;
+   return num(state.repaid_count) % SQL_REPAY_EVERY === 0
+      ? { count: state.repaid_count, every: SQL_REPAY_EVERY, bump: sureBump(db, t, user, loanId, nowIso, bank) }
+      : { count: state.repaid_count, every: SQL_REPAY_EVERY };
+};
 
 class RpcError extends Error {
    constructor(
@@ -105,7 +328,7 @@ class RpcError extends Error {
 }
 
 // Mirrors public.loan_progression_done.
-const loanProgressionDone = (db: Db, pLoan: unknown): Row | null => {
+const loanProgressionDone = (db: Tables, pLoan: unknown): Row | null => {
    const spinRow = db.limit_boost_spins.find((s) => s.loan_id === pLoan);
    const done = db.loan_progressions.find((p) => p.loan_id === pLoan);
    if (!done && !spinRow) return null;
@@ -121,143 +344,294 @@ const loanProgressionDone = (db: Db, pLoan: unknown): Row | null => {
    };
 };
 
-// NOT a mirror of the database. A small stand-in for app_private.apply_loan_progression_at (migration
-// 20261129100000_ladder_five_groups.sql), enough to drive the edge function's own decisions (which kind it
-// sends, how it reacts to each answer, retries, alerts, holds). It does NOT implement the rules the database
-// added in the fix rounds: early / full decided from the loan, Paid / full-limit / verified / step-timing
-// checks, the +$10 step cap, budget cuts for steps and first-rules spins, unmarked raises, game wins. Those
-// are tested in real SQL (supabase/tests/ladder5.test.sql, game_lucky_try.test.sql). Originally written in the
-// same order, statement for statement, as close as JavaScript allows. Keep the two side by side when either
-// changes. One call is one transaction: it works on a copy of the tables and keeps the copy only if nothing
-// threw. The clock (p_now) is db.nowIso. The ceiling, the group and the old rule are the database's own
-// (db.ceiling / db.group / db.oldRule stand for app_private.limit_ceiling); the caller sends none of them.
-const applyLoanProgression = (db: Db, args: Row): Row => {
-   const tx: Tables = structuredClone({
-      users: db.users,
-      limit_boost_spins: db.limit_boost_spins,
-      limit_spin_bonus_bank: db.limit_spin_bonus_bank,
-      loans: db.loans,
-      loan_progressions: db.loan_progressions
-   });
+const recordHold = (db: Db, loan: unknown, reason: string, replace: boolean): void => {
+   const existing = db.holds.find((hold) => hold.loan === loan);
+   if (!existing) db.holds.push({ loan: String(loan), reason });
+   else if (replace) existing.reason = reason;
+};
+
+// A stand-in for app_private.apply_loan_progression_core_at (migration 20261129100000_ladder_five_groups.sql),
+// written in the SAME ORDER as the SQL, check for check. Keep the two side by side when either changes. It
+// works on `tx`, a copy of the tables the caller keeps only if nothing threw (one call = one transaction).
+// The clock (p_now) is db.nowIso, the tier spin's roll (p_roll) is db.roll. The ceiling, the tier and the
+// old rule are the database's own (db.ceiling / db.group / db.oldRule stand for app_private.limit_ceiling);
+// the caller sends none of them.
+// NOT modelled (tested in real SQL: supabase/tests/ladder5.test.sql, game_lucky_try.test.sql):
+//   - the pace engine (pace_growth_hook, rule_override "budget" = tier 2's numbers for a while);
+//   - 'backfill_pending' and raises the old code made with no marker (unmarked_raises);
+//   - game wins and admin steps in the month's cap (no rows are ever put into limit_budget_extras for them);
+//   - the 08:00-21:00 Manila window of the unlock job, held-spin alerts, test loans in limit_ceiling;
+//   - "a loan of theirs is overdue" in the sure path's room check;
+//   - two-payment schedules in "on time" (the loan's due_date is used);
+//   - resolving / stamping a recorded hold (only "a hold exists for this loan" is kept).
+const applyLoanProgressionCore = (db: Db, tx: Tables, args: Row): Row => {
    const pLoan = args.p_loan;
    const pKind = args.p_kind;
    const pDrawn = args.p_drawn == null ? null : num(args.p_drawn);
-   const now = Date.parse(db.nowIso);
+   const nowIso = db.nowIso;
+   const now = Date.parse(nowIso);
+   const roll = typeof db.roll === 'function' ? db.roll() : (db.roll ?? LOSE);
    if (pKind !== 'step' && pKind !== 'spin' && pKind !== 'early' && pKind !== 'full')
       throw new RpcError('p_kind must be step, spin, early or full', '22023');
    if (pKind === 'step' && args.p_step_to == null) throw new RpcError('p_step_to is required for a step', '22023');
-   if ((pKind === 'spin' || pKind === 'early') && (pDrawn === null || Math.floor(pDrawn) < 1))
-      throw new RpcError('p_drawn is required for a spin', '22023');
+   if (pKind === 'spin' && (pDrawn === null || Math.floor(pDrawn) < 1)) throw new RpcError('p_drawn is required for a spin', '22023');
+   if (!(roll >= 0 && roll < 1)) throw new RpcError('a roll in [0, 1) is required', '22023');
 
    const loan = tx.loans.find((l) => l.id === pLoan);
    if (!loan || !loan.borrower_user_id || loan.refunded_at) return { status: 'skip', reason: 'loan' };
    const user = tx.users.find((u) => u.id === loan.borrower_user_id);
    if (!user) return { status: 'skip', reason: 'borrower' };
+   // The limit as stored (none = 15) is what the caller's expectation is compared with; `at` is the limit
+   // they have EARNED (stored + waiting to be claimed): every cap is measured from it.
    const raw = user.cs == null ? 15 : num(user.cs);
    const cs = effectiveLimit(raw);
+   const at = cs + pendingClaims(tx, user.id);
    const paused = user.credit_progression_paused === true;
-   const status = user.loan_access_status as string | null;
+   const status = (user.loan_access_status ?? null) as string | null;
+   const legacy = user.created_at != null && Date.parse(String(user.created_at)) < SQL_LEGACY_BEFORE;
+   const verified = user.is_world_id === 'ACTIVE' || user.is_didit === 'ACTIVE';
 
-   const already = loanProgressionDone(tx as Db, pLoan);
+   const already = loanProgressionDone(tx, pLoan);
    if (already) return already;
 
+   if (loan.repayment_status !== 'Paid' || !loan.repaid_at) return { status: 'skip', reason: 'not_paid' };
+   const repaid = Date.parse(String(loan.repaid_at));
+
+   // The deploy window.
+   if (db.notDeployed) {
+      const first = !db.holds.some((hold) => hold.reason === 'not_deployed');
+      recordHold(db, pLoan, 'not_deployed', false);
+      return { status: 'skip', reason: 'not_deployed', first };
+   }
+   if (db.gateAllowed === false && !db.holds.some((hold) => hold.loan === pLoan)) return { status: 'skip', reason: 'before_deploy' };
+
+   if (!verified) return { status: 'none', reason: 'not_verified' };
    if (!loan.funded_at) return { status: 'skip', reason: 'no_funding_time' };
-   if (paused) return { status: 'paused', cs };
+   const funded = Date.parse(String(loan.funded_at));
+
+   // A full-limit loan: asked for at least the limit they had when they asked.
+   let atRequest = loan.limit_when_requested == null ? 0 : num(loan.limit_when_requested);
+   if (!(atRequest > 0)) {
+      const since = tx.limit_boost_spins
+         .filter((s) => s.user_id === user.id && s.applied_at != null && Date.parse(String(s.applied_at)) > funded)
+         .filter((s) => num(s.to_limit) > num(s.from_limit))
+         .reduce((sum, s) => sum + num(s.to_limit) - num(s.from_limit), 0);
+      atRequest = Math.max(cs - since, 10);
+   }
+   if (num(loan.loan_amount) < Math.min(cs, effectiveLimit(atRequest))) return { status: 'skip', reason: 'not_full_limit' };
+
+   if (paused) {
+      recordHold(db, pLoan, 'paused', true);
+      return { status: 'paused', cs };
+   }
 
    const ceiling = db.ceiling == null ? null : Math.floor(num(db.ceiling));
    if (ceiling === null || ceiling <= 0) return { status: 'skip', reason: 'no_ceiling' };
-   const group = db.group ? SQL_GROUPS[db.group] : null;
-   const budget = group?.mode === 'budget' ? (group.budget as number) : null;
-   const funded = Date.parse(String(loan.funded_at));
-   const rule =
-      funded < SQL_LADDER5_FROM
-         ? db.oldRule === 'spin' && funded >= SQL_FIRST_SPIN_FROM
-            ? 'spin'
-            : 'step'
-         : budget !== null
-           ? 'budget'
-           : 'step';
-
-   if (status !== 'approved' && rule === 'step') return { status: 'not_approved', access: status, cs };
-   if (raw !== num(args.p_expected_cs)) return { status: 'changed', cs: raw };
-   if ((pKind === 'early' || pKind === 'full' ? 'budget' : pKind) !== rule) return { status: 'changed', reason: 'rule', rule, cs: raw };
+   const growth = growthBudget(db);
 
    const mark = (kind: string, from: number, to: number) =>
-      tx.loan_progressions.push({ loan_id: pLoan, user_id: user.id, kind, from_limit: from, to_limit: to });
-   const commit = () => Object.assign(db, tx);
-   const banked = tx.limit_spin_bonus_bank.some((b) => b.user_id === user.id);
+      tx.loan_progressions.push({ loan_id: pLoan, user_id: user.id, kind, from_limit: from, to_limit: to, created_at: nowIso });
 
-   if (pKind === 'step') {
-      if (num(args.p_step_to) > cs + 20) throw new RpcError(`step from ${cs} to ${args.p_step_to} is larger than any ladder step`, '22023');
-      const to = Math.max(cs, Math.min(Math.floor(num(args.p_step_to)), ceiling, 135));
-      if (to <= cs) {
-         mark('none', cs, cs);
-         commit();
-         return { status: 'none', reason: 'ceiling' };
-      }
-      mark('step', cs, to);
-      user.cs = to;
-      commit();
-      return { status: 'applied', spin: false, from_limit: cs, to_limit: to };
+   // Tier 1 (NO LOAN): no growth, whatever the loan and whatever number the team set. Recorded on the loan.
+   if (db.group === 'g1') {
+      mark('none', at, at);
+      return { status: 'none', reason: 'tier1' };
    }
 
-   let drawnSaved: number;
+   const rule: 'spin' | 'step' | 'tier' =
+      funded < SQL_LADDER5_FROM ? (db.oldRule === 'spin' && funded >= SQL_FIRST_SPIN_FROM ? 'spin' : 'step') : growth ? 'tier' : 'step';
+
+   // The tier rule: which case this repayment is. The 7-day floor first.
+   const secondHalf = server.secondHalfStartAt(String(loan.funded_at), loan.due_date as string, loan.due_timezone as string | null);
+   const rewardFrom = secondHalf ? secondHalf.getTime() : funded + 48 * 3_600_000;
+   let tierCase: 'too_early' | 'full' | 'late' | 'early' | null = null;
+   if (rule === 'tier') {
+      tierCase =
+         repaid < funded + SQL_EARLY_MIN_DAYS * DAY_MS
+            ? 'too_early'
+            : repaid >= rewardFrom
+              ? server.isRepaidOnTime(String(loan.repaid_at), String(loan.due_date), loan.due_timezone as string | null)
+                 ? 'full'
+                 : 'late'
+              : 'early';
+   }
+
+   if (status !== 'approved' && (rule === 'step' || (rule === 'tier' && (tierCase === 'full' || tierCase === 'early')))) {
+      recordHold(db, pLoan, 'not_approved', true);
+      return { status: 'not_approved', access: status, cs };
+   }
+
+   if (raw !== num(args.p_expected_cs)) return { status: 'changed', cs: raw };
+
+   if ((pKind === 'early' || pKind === 'full' ? 'tier' : pKind) !== rule) return { status: 'changed', reason: 'rule', rule, cs: raw };
+
+   // From the switch, the month's cap covers every raise written to a borrower in tier 2 to 5.
+   const left =
+      growth && (rule === 'tier' || now >= SQL_LADDER5_FROM) ? Math.floor(growth.budget - budgetUsed(tx, user.id, now, null, true)) : null;
+   const room = Math.min(ceiling, 135) - at;
+
+   let kind: string = pKind;
+   let drawn = 0;
    let bonus = 0;
    let to: number;
-   if (pKind === 'spin') {
-      drawnSaved = Math.min(Math.floor(pDrawn as number), 5);
-      if (banked) bonus = 1;
-      to = Math.max(cs, Math.min(cs + drawnSaved + bonus, ceiling, 135));
-      if (to <= cs) {
-         mark('none', cs, cs);
-         commit();
+   let wait = false;
+   if (rule === 'tier') {
+      if (tierCase === 'too_early' || tierCase === 'late') {
+         mark('none', at, at);
+         return {
+            status: 'none',
+            reason: tierCase,
+            ...(tierCase === 'too_early' ? { counts_from: new Date(funded + SQL_EARLY_MIN_DAYS * DAY_MS).toISOString() } : {})
+         };
+      }
+      kind = tierCase as string;
+      const cap = Math.floor(Math.min(left as number, room));
+      if (cap <= 0) {
+         mark('none', at, at);
+         return { status: 'none', reason: (left as number) <= 0 ? 'budget' : 'ceiling', kind };
+      }
+      if (tierCase === 'full') {
+         // Held into its second half and paid on time: the tier's step, now.
+         to = at + Math.min((growth as { step: number }).step, cap);
+         mark('step', at, to);
+         const claim = grantRaise(db, tx, user, to - at, 'step', pLoan, nowIso, true);
+         return { status: 'applied', spin: false, kind: 'full', from_limit: at, to_limit: to, claim };
+      }
+      // Paid early (7 days or more after funding): one spin, drawn here.
+      drawn = Math.min(spinPrize((growth as { oddsGroup: string }).oddsGroup, roll), (growth as { earlyMax: number }).earlyMax, cap);
+      if (!(drawn > 0)) {
+         // "Try again next time": a spin row with nothing on it, and one notch.
+         if (db.spinInsertError) throw new RpcError(db.spinInsertError.message, db.spinInsertError.code);
+         tx.limit_boost_spins.push({
+            user_id: user.id,
+            loan_id: pLoan,
+            drawn: 0,
+            bonus: 0,
+            from_limit: at,
+            to_limit: at,
+            unlocks_at: nowIso,
+            applied_at: nowIso,
+            waited: false,
+            seen_at: null,
+            kind: 'early'
+         });
+         mark('spin', at, at);
+         const notch = sureNotch(db, tx, user, pLoan, nowIso);
+         return {
+            status: 'none',
+            reason: 'spin_lost',
+            spin: true,
+            kind: 'early',
+            from_limit: at,
+            to_limit: at,
+            ...(notch ? { notch } : {})
+         };
+      }
+      to = at + drawn;
+   } else if (pKind === 'step') {
+      // The database decides the timing of a step too: a loan funded before 2026-11-27 counts from 48 hours
+      // after funding; later ones from the start of their second half.
+      const countsFrom = funded >= SQL_SECOND_HALF_FROM ? rewardFrom : funded + 48 * 3_600_000;
+      if (repaid < countsFrom) return { status: 'none', reason: 'too_early', counts_from: new Date(countsFrom).toISOString() };
+      if (num(args.p_step_to) > cs + (legacy ? 20 : 10))
+         throw new RpcError(`step from ${cs} to ${args.p_step_to} is larger than this borrower's ladder allows`, '22023');
+      to = Math.max(at, Math.min(at + Math.floor(num(args.p_step_to)) - cs, ceiling, 135));
+      // A loan funded before the switch, written after it: what is left of the month, one tier step at most.
+      if (left !== null) to = Math.min(to, at + Math.max(Math.min(left, (growth as { step: number }).step), 0));
+      if (to <= at) {
+         mark('none', at, at);
+         return { status: 'none', reason: room > 0 && left !== null && left <= 0 ? 'budget' : 'ceiling' };
+      }
+      mark('step', at, to);
+      const claim = grantRaise(db, tx, user, to - at, 'step', pLoan, nowIso, growth !== null);
+      return { status: 'applied', spin: false, from_limit: at, to_limit: to, claim };
+   } else {
+      // The first spin rules (a loan funded before the switch): +$2 to +$5, one saved +$1 from the bank on top.
+      kind = 'spin';
+      drawn = Math.min(Math.floor(pDrawn as number), 5);
+      if (bankAmount(tx, user.id) > 0) bonus = 1;
+      if (room <= 0) {
+         mark('none', at, at);
          return { status: 'none', reason: 'ceiling' };
       }
-   } else {
-      const left = (budget as number) - spinBudgetUsed(tx.limit_boost_spins, user.id as string, now, null, true);
-      const cap = Math.floor(Math.min(left, Math.min(ceiling, 135) - cs));
-      if (cap <= 0) {
-         mark('none', cs, cs);
-         commit();
-         return { status: 'none', reason: left <= 0 ? 'budget' : 'ceiling' };
+      let cap = Math.min(drawn + bonus, room);
+      if (left !== null) {
+         // The month is used up: the spin is kept, waiting for the month to have room.
+         if (left <= 0) wait = true;
+         // Written after the switch: what is left of the month, one tier step at most.
+         else cap = Math.min(cap, left, (growth as { step: number }).step);
       }
-      drawnSaved = Math.min(pKind === 'full' ? (budget as number) : Math.min(Math.floor(pDrawn as number), group?.earlyMax as number), cap);
-      if (drawnSaved < cap && banked) bonus = 1;
-      to = cs + drawnSaved + bonus;
+      to = at + cap;
    }
 
+   // A spin row that carries a raise (a first-rules spin, or a won tier spin). It opens 72 hours after
+   // funding and 72 hours after their last spin; a borrower who is not approved right now always waits.
    const openAt = nextSpinOpenAt(tx.limit_boost_spins, user.id as string, loan.funded_at, pLoan) ?? now;
    const insertSpin = (row: Row) => {
       if (db.spinInsertError) throw new RpcError(db.spinInsertError.message, db.spinInsertError.code);
       tx.limit_boost_spins.push({
          user_id: user.id,
          loan_id: pLoan,
-         drawn: drawnSaved,
+         drawn,
          bonus,
-         from_limit: cs,
+         from_limit: at,
          to_limit: to,
          seen_at: null,
-         kind: pKind,
+         kind,
          ...row
       });
    };
-   const spendBank = () => {
-      if (bonus === 1) tx.limit_spin_bonus_bank = tx.limit_spin_bonus_bank.filter((b) => b.user_id !== user.id);
-   };
-   if (status !== 'approved' || openAt > now) {
+   if (wait || status !== 'approved' || openAt > now) {
       const unlocksAt = new Date(openAt).toISOString();
       insertSpin({ unlocks_at: unlocksAt, applied_at: null, waited: true });
-      mark('spin', cs, to);
-      spendBank();
-      commit();
-      return { status: 'waiting', spin: true, kind: pKind, from_limit: cs, to_limit: to, unlocks_at: unlocksAt };
+      mark('spin', at, to);
+      if (bonus === 1) bankTakeOne(tx, user.id);
+      return {
+         status: 'waiting',
+         spin: true,
+         kind,
+         from_limit: at,
+         to_limit: to,
+         unlocks_at: wait ? new Date(Math.max(openAt, budgetFreesAt(tx, user.id, now) ?? openAt)).toISOString() : unlocksAt
+      };
    }
-   insertSpin({ unlocks_at: db.nowIso, applied_at: db.nowIso, waited: false });
-   mark('spin', cs, to);
-   spendBank();
-   user.cs = to;
-   commit();
-   return { status: 'applied', spin: true, kind: pKind, from_limit: cs, to_limit: to };
+   insertSpin({ unlocks_at: nowIso, applied_at: nowIso, waited: false });
+   mark('spin', at, to);
+   if (bonus === 1) bankTakeOne(tx, user.id);
+   const claim = grantRaise(db, tx, user, to - at, 'spin', pLoan, nowIso, growth !== null);
+   return { status: 'applied', spin: true, kind, from_limit: at, to_limit: to, claim };
+};
+
+// Mirrors app_private.apply_loan_progression_roll_at (what public.apply_loan_progression runs): the step
+// above, then the sure path counts the repayment (app_private.sure_repaid_at, once per loan, whatever its
+// size). Every 3rd on-time one gives a guaranteed +$1; it is BANKED when this same repayment already raised
+// the limit. One transaction: nothing is kept if anything threw.
+const applyLoanProgression = (db: Db, args: Row): Row => {
+   const tx: Tables = structuredClone({
+      users: db.users,
+      limit_boost_spins: db.limit_boost_spins,
+      limit_spin_bonus_bank: db.limit_spin_bonus_bank,
+      loans: db.loans,
+      loan_progressions: db.loan_progressions,
+      limit_claims: db.limit_claims,
+      limit_budget_extras: db.limit_budget_extras,
+      limit_sure_state: db.limit_sure_state,
+      limit_sure_events: db.limit_sure_events
+   });
+   let answer = applyLoanProgressionCore(db, tx, args);
+   const reason = String(answer.reason ?? '');
+   if (
+      ['applied', 'waiting', 'already'].includes(String(answer.status)) ||
+      (answer.status === 'none' && reason !== 'not_verified') ||
+      (answer.status === 'skip' && reason === 'not_full_limit')
+   ) {
+      const notchBump = (answer.notch as { bump?: { status?: string } | null } | undefined)?.bump?.status === 'applied';
+      const raised = (answer.to_limit != null && num(answer.to_limit) > num(answer.from_limit)) || notchBump;
+      const sure = sureRepaid(db, tx, args.p_loan, db.nowIso, raised);
+      if (sure) answer = { ...answer, sure };
+   }
+   Object.assign(db, tx);
+   return answer;
 };
 
 const fakeAdmin = (db: Db) => {
@@ -316,16 +690,7 @@ const fakeAdmin = (db: Db) => {
             db.progressionCalls += 1;
             await db.beforeProgression?.(db, db.progressionCalls);
             if (db.rpcError) return { data: null, error: db.rpcError };
-            // "Functions deployed at" not set yet: the database holds the loan itself and says whether it is the first.
-            if (db.notDeployed) {
-               const first = !db.holds.some((hold) => hold.reason === 'not_deployed');
-               db.holds.push({ loan: String(args.p_loan), reason: 'not_deployed' });
-               return { data: { status: 'skip', reason: 'not_deployed', first }, error: null };
-            }
-            // The deploy window, as the database answers it (no hold recorded for the loan).
-            if (db.gateAllowed === false && !db.holds.some((hold) => hold.loan === args.p_loan)) {
-               return { data: { status: 'skip', reason: 'before_deploy' }, error: null };
-            }
+            // (The deploy window is answered inside the growth step, in the SQL's own order.)
             try {
                return { data: applyLoanProgression(db, args), error: null };
             } catch (err) {
@@ -338,7 +703,7 @@ const fakeAdmin = (db: Db) => {
          }
          if (name === 'record_loan_growth_hold') {
             if (db.gateAllowed === false) return { data: false, error: null };
-            db.holds.push({ loan: String(args.p_loan), reason: String(args.p_reason) });
+            recordHold(db, args.p_loan, String(args.p_reason), true);
             return { data: true, error: null };
          }
          return { data: null, error: { message: `unexpected rpc ${name}` } };
@@ -366,7 +731,7 @@ type Case = {
    verified?: boolean;
    paused?: boolean;
    ceiling?: number | null;
-   /** The borrower's ladder group. Default: worked out from the ceiling like a team number (25 g1, 35 g2, 45 g3, 60 g4, else g5); legacy joiners null. */
+   /** The borrower's tier. Default: worked out from the ceiling like a team number (25 g2, 35 g3, 60 g4, else g5); legacy joiners null. */
    group?: server.LadderGroupId | null;
    /** The rule before LADDER5_FROM. Default: 'spin' when the ceiling is 35 or less and they joined from October. */
    oldRule?: 'spin' | 'step';
@@ -384,6 +749,13 @@ type Case = {
    /** State before the repayment. */
    spins?: Row[];
    banked?: boolean;
+   /** The tier spin's roll (the database draws it; here the case says what it is). Default: LOSE. */
+   roll?: number;
+   /** Spec 6p: raises are claimed (default here: off, every raise goes straight onto the limit). */
+   claimsOn?: boolean;
+   /** Earlier raises that count in the month's cap: step markers and the sure path's +$1s. */
+   steps?: Row[];
+   extras?: Row[];
    /** loans.limit_when_requested as it sits in the database, when the caller's loan row doesn't carry it. */
    storedOnLoanRow?: number | null;
    /** users.loan_access_status (default 'approved'). */
@@ -403,8 +775,12 @@ type Case = {
       /** users.cs after. */
       cs: number | null;
       levelUp: null | { from: number; to: number; spin?: boolean; unlocksAt?: string | 'now' };
-      /** Spin rows that exist afterwards for this loan: 'none', 'waiting' or 'applied'. */
-      row?: 'none' | 'waiting' | 'applied';
+      /** Spin rows that exist afterwards for this loan: 'none', 'waiting', 'applied' or 'lost' (a tier spin that landed on "Try again next time"). */
+      row?: 'none' | 'waiting' | 'applied' | 'lost';
+      /** The level-up says the raise waits for the borrower's Claim tap, and this much is waiting. */
+      claim?: number;
+      /** The sure path afterwards. */
+      notches?: number;
       alerts?: number;
       bankLeft?: boolean;
       /** The per-loan marker (loan_progressions) afterwards. */
@@ -428,16 +804,23 @@ const run = async (c: Case) => {
    const ceiling = c.ceiling === undefined ? 35 : c.ceiling;
    const joined = c.joined ?? TRACK_B;
    const legacy = Date.parse(joined) < server.LEGACY_JOINED_BEFORE;
+   // Like app_private.ladder_group_for_ceiling: the lowest tier whose cap holds the number (never tier 1).
    const inferred: server.LadderGroupId =
-      ceiling !== null && ceiling <= 25
-         ? 'g1'
-         : ceiling !== null && ceiling <= 35
-           ? 'g2'
-           : ceiling !== null && ceiling <= 45
-             ? 'g3'
-             : ceiling !== null && ceiling <= 60
-               ? 'g4'
-               : 'g5';
+      ceiling !== null && ceiling <= 25 ? 'g2' : ceiling !== null && ceiling <= 35 ? 'g3' : ceiling !== null && ceiling <= 60 ? 'g4' : 'g5';
+   const loan: Row = {
+      id: 'loan-1',
+      tracking_id: 'TEST-1',
+      borrower_user_id: USER,
+      loan_amount: amount,
+      total_repayment_amount: total,
+      repaid_amount: c.repaid ?? total,
+      repayment_status: 'Paid',
+      due_date: c.due ?? DUE,
+      due_timezone: 'Asia/Manila',
+      funded_at: c.funded === undefined ? FUNDED : c.funded,
+      repaid_at: paidAt,
+      ...c.loan
+   };
    const db: Db = {
       users: [
          {
@@ -451,17 +834,22 @@ const run = async (c: Case) => {
          }
       ],
       limit_boost_spins: (c.spins ?? []).map((row) => ({ user_id: USER, seen_at: null, waited: false, bonus: 0, ...row })),
-      limit_spin_bonus_bank: c.banked ? [{ user_id: USER }] : [],
+      limit_spin_bonus_bank: c.banked ? [{ user_id: USER, amount: 1 }] : [],
+      // The loan as the database has it (the growth step reads it there, never from the caller).
       loans: [
          {
-            id: 'loan-1',
-            borrower_user_id: USER,
-            funded_at: c.funded === undefined ? FUNDED : c.funded,
+            ...loan,
             refunded_at: c.loan?.refunded_at ?? null,
             limit_when_requested: c.storedOnLoanRow ?? c.loan?.limit_when_requested ?? null
          }
       ],
-      loan_progressions: [],
+      loan_progressions: (c.steps ?? []).map((row) => ({ user_id: USER, kind: 'step', ...row })),
+      limit_claims: [],
+      limit_budget_extras: (c.extras ?? []).map((row) => ({ user_id: USER, kind: 'sure', amount: 1, ...row })),
+      limit_sure_state: [],
+      limit_sure_events: [],
+      roll: c.roll,
+      claimsOn: c.claimsOn,
       ceiling,
       group: c.noGroupKey ? undefined : c.group !== undefined ? c.group : legacy ? null : inferred,
       oldRule: c.oldRule ?? (ceiling !== null && ceiling <= 35 && server.getCreditTrack(joined) === 'B' ? 'spin' : 'step'),
@@ -478,20 +866,6 @@ const run = async (c: Case) => {
       nowIso: new Date(paidAt).toISOString()
    };
    const alerts: string[] = [];
-   const loan: Row = {
-      id: 'loan-1',
-      tracking_id: 'TEST-1',
-      borrower_user_id: USER,
-      loan_amount: amount,
-      total_repayment_amount: total,
-      repaid_amount: c.repaid ?? total,
-      repayment_status: 'Paid',
-      due_date: c.due ?? DUE,
-      due_timezone: 'Asia/Manila',
-      funded_at: c.funded === undefined ? FUNDED : c.funded,
-      repaid_at: paidAt,
-      ...c.loan
-   };
    const result = await applyCreditProgression(fakeAdmin(db), loan, {
       now: () => Date.parse(paidAt),
       rng: (() => {
@@ -576,7 +950,7 @@ const LOW_INCOME: Case[] = [
       expect: { cs: 18, levelUp: { from: 18, to: 21, spin: true, unlocksAt: '2026-12-09T00:00:00.000Z' }, row: 'waiting' }
    },
    {
-      name: 'second loan at the old full limit, repaid after the first spin opened: still earns its spin',
+      name: 'second loan at the old full limit, repaid after the first spin opened AND after the switch: still earns its spin, cut to what is left of the month (5 − 3 = +$2)',
       cs: 18,
       amount: 15,
       funded: '2026-12-01T08:00:00Z',
@@ -592,7 +966,7 @@ const LOW_INCOME: Case[] = [
             waited: true
          }
       ],
-      expect: { cs: 21, levelUp: { from: 18, to: 21, spin: true }, row: 'applied' }
+      expect: { cs: 20, levelUp: { from: 18, to: 20, spin: true }, row: 'applied', drawn: 3 }
    },
    {
       name: 'loan genuinely smaller than the limit at funding (spin opened before it was funded): no spin',
@@ -636,7 +1010,7 @@ const LOW_INCOME: Case[] = [
       expect: { cs: 28, levelUp: { from: 25, to: 28, spin: true }, row: 'applied' }
    },
    {
-      name: "older loan with no saved limit (null): falls back to today's limit minus spins since",
+      name: "older loan with no saved limit (null): falls back to today's limit minus spins since (written after the switch: +$2 is left of the month)",
       cs: 18,
       amount: 15,
       funded: '2026-12-01T08:00:00Z',
@@ -653,7 +1027,7 @@ const LOW_INCOME: Case[] = [
             waited: true
          }
       ],
-      expect: { cs: 21, levelUp: { from: 18, to: 21, spin: true }, row: 'applied' }
+      expect: { cs: 20, levelUp: { from: 18, to: 20, spin: true }, row: 'applied' }
    },
    { name: 'not verified: nothing', verified: false, expect: { cs: 15, levelUp: null, row: 'none' } },
    {
@@ -742,11 +1116,18 @@ const OTHERS: Case[] = [
       expect: { cs: 15, levelUp: null, row: 'none' }
    },
    {
-      name: 'low income, loan funded before the spin ladder, paid in its second half: +$10 step, no spin',
+      name: 'ceiling 35 (tier 3), loan funded before the spin ladder, paid in its second half AFTER the switch: the old +$10 step is cut to the tier step (+$5), no spin',
       funded: BEFORE_LADDER,
       due: '2026-12-27T00:00:00Z',
       paidAt: '2026-12-15T03:00:00Z',
-      expect: { cs: 25, levelUp: { from: 15, to: 25, spin: false }, row: 'none' }
+      expect: { cs: 20, levelUp: { from: 15, to: 20, spin: false }, row: 'none', marker: 'step' }
+   },
+   {
+      name: 'the same loan repaid in its second half BEFORE the switch (11 days, due Dec 8): the old +$10 step, uncut',
+      funded: BEFORE_LADDER,
+      due: '2026-12-08T00:00:00Z',
+      paidAt: '2026-12-05T03:00:00Z',
+      expect: { cs: 25, levelUp: { from: 15, to: 25, spin: false }, row: 'none', marker: 'step' }
    },
    { name: 'ceiling 60, paid in the first half: nothing', ceiling: 60, paidAt: FIRST_HALF, expect: { cs: 15, levelUp: null, row: 'none' } },
    {
@@ -806,17 +1187,17 @@ const OTHERS: Case[] = [
    },
    { name: 'ceiling 140, at 135: nothing', ceiling: 140, cs: 135, paidAt: SECOND_HALF, expect: { cs: 135, levelUp: null, row: 'none' } },
    {
-      name: 'September joiner (Track A, not legacy), ceiling 35, at 15: plain +$10 to 25, no spin',
+      name: 'September joiner (Track A, not legacy), ceiling 35 (tier 3), at 15, written after the switch: the +$10 step is cut to +$5, no spin',
       joined: TRACK_A,
       paidAt: SECOND_HALF,
-      expect: { cs: 25, levelUp: { from: 15, to: 25, spin: false }, row: 'none' }
+      expect: { cs: 20, levelUp: { from: 15, to: 20, spin: false }, row: 'none' }
    },
    {
-      name: 'September joiner, ceiling 35, at 20: +$10 to 30 (never the old $40 step), no spin',
+      name: 'September joiner, ceiling 35 (tier 3), at 20, written after the switch: +$5 to 25 (never the old $40 step), no spin',
       joined: TRACK_A,
       cs: 20,
       paidAt: SECOND_HALF,
-      expect: { cs: 30, levelUp: { from: 20, to: 30, spin: false }, row: 'none' }
+      expect: { cs: 25, levelUp: { from: 20, to: 25, spin: false }, row: 'none' }
    },
    {
       name: 'Track A, ceiling 35, paid on day 1: nothing (2nd-half rule applies to Track A)',
@@ -897,10 +1278,25 @@ const check = (cases: Case[]) =>
       if (c.expect.row === 'applied') {
          expect(mine).toHaveLength(1);
          expect(mine[0].applied_at).not.toBeNull();
-         // The saved row always says what really happened to the limit.
-         expect(mine[0].to_limit).toBe(db.users[0].cs);
+         // The saved row always says what really happened to the limit (with claims on: to the limit they have earned).
+         if (c.expect.claim === undefined) expect(mine[0].to_limit).toBe(db.users[0].cs);
          expect(mine[0].from_limit).toBe(c.expect.levelUp?.from);
       }
+      if (c.expect.row === 'lost') {
+         // "Try again next time": a row with nothing on it, already open (the wheel still turns), no raise.
+         expect(mine).toHaveLength(1);
+         expect(mine[0]).toMatchObject({ drawn: 0, bonus: 0, kind: 'early', waited: false });
+         expect(mine[0].applied_at).not.toBeNull();
+         expect(mine[0].to_limit).toBe(mine[0].from_limit);
+      }
+      if (c.expect.claim !== undefined) {
+         expect(result.levelUp?.claim).toBe(true);
+         expect(pendingClaims(db, USER)).toBe(c.expect.claim);
+      } else {
+         expect(result.levelUp?.claim).toBeUndefined();
+         expect(db.limit_claims).toHaveLength(0);
+      }
+      if (c.expect.notches !== undefined) expect(num(db.limit_sure_state[0]?.notches)).toBe(c.expect.notches);
       if (c.expect.alerts !== undefined) expect(alerts).toHaveLength(c.expect.alerts);
       if (c.expect.outcome !== undefined) expect(result.outcome).toBe(c.expect.outcome);
       if (c.expect.kind !== undefined) expect(mine[0]?.kind).toBe(c.expect.kind);
@@ -909,13 +1305,13 @@ const check = (cases: Case[]) =>
       if (c.expect.calls !== undefined) expect(db.progressionCalls).toBe(c.expect.calls);
       // Every alert tells the team what to do, and never to raise the limit by hand.
       for (const said of alerts) expect(said).toContain('do not raise the limit by hand');
-      if (c.expect.bankLeft !== undefined) expect(db.limit_spin_bonus_bank.length > 0).toBe(c.expect.bankLeft);
+      if (c.expect.bankLeft !== undefined) expect(bankAmount(db, USER) > 0).toBe(c.expect.bankLeft);
       const marker = db.loan_progressions.filter((row) => row.loan_id === 'loan-1');
       expect(marker.length).toBeLessThanOrEqual(1);
       if (c.expect.marker === 'absent') expect(marker).toHaveLength(0);
       else if (c.expect.marker) expect(marker[0]?.kind).toBe(c.expect.marker);
       // A raise on this loan always has its marker, and its marker always matches the limit.
-      if (c.expect.levelUp && !c.expect.levelUp.unlocksAt && c.expect.row !== 'waiting') {
+      if (c.expect.levelUp && !c.expect.levelUp.unlocksAt && c.expect.row !== 'waiting' && c.expect.marker !== 'absent') {
          expect(marker[0]).toMatchObject({ from_limit: c.expect.levelUp.from, to_limit: c.expect.levelUp.to });
       }
       // Never lowered, never past the ceiling by this code, never past the top.
@@ -1140,7 +1536,7 @@ describe('the growth step happens once per loan, all or nothing', () => {
       expect(alerts).toHaveLength(0);
    });
 
-   it('asked at 15, an earlier spin opened (18) before repaying: the loan still earns its spin (D6)', async () => {
+   it('asked at 15, an earlier spin opened (18) before repaying: the loan still earns its spin, inside the month (D6)', async () => {
       const { db, result } = await run({
          name: 'x',
          cs: 18,
@@ -1157,10 +1553,11 @@ describe('the growth step happens once per loan, all or nothing', () => {
                applied_at: '2026-11-30T01:10:00Z'
             }
          ],
-         expect: { cs: 21, levelUp: null }
+         expect: { cs: 20, levelUp: null }
       });
-      expect(result.levelUp).toEqual({ fromLimit: 18, toLimit: 21, spin: true });
-      expect(db.users[0].cs).toBe(21);
+      // Written after the switch by a tier-3 borrower: the +$3 draw is cut to what is left of the month (5 − 3).
+      expect(result.levelUp).toEqual({ fromLimit: 18, toLimit: 20, spin: true });
+      expect(db.users[0].cs).toBe(20);
    });
 
    it('a re-run after the unlock job closed the spin with no raise: nothing to report (the spin row wins)', async () => {
@@ -1261,66 +1658,88 @@ describe('admin +1 level never goes past the income ceiling', () => {
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════
-// The five groups (loans funded from LADDER5_FROM, 2026-12-08 Bangkok)
+// The five tiers (loans funded from LADDER5_FROM, 2026-12-08 Bangkok; owner decisions 2026-11-30)
 // ════════════════════════════════════════════════════════════════════════════════════════════════════════
+// One growth rule for tiers 2 to 5, decided by the DATABASE from the loan itself:
+//   held into its 2nd half and paid on time  -> the tier's step, at once (no wheel)
+//   paid earlier, 7 days or more after funding -> ONE spin, drawn by the database; most spins lose
+//   paid sooner than 7 days after funding    -> nothing
+//   paid late                                -> nothing
+//   never more than the month's cap in any 30 days, never past the limit cap.
+// Claims (spec 6p) are modelled OFF unless a case says claimsOn: a raise then goes straight onto users.cs,
+// which is what the database does with the switch off. The sure path (a notch for every lost spin, 5 notches
+// = +$1; every 3rd on-time repayment = +$1) IS modelled, the every-3rd count included (the SQL wrapper
+// apply_loan_progression_roll_at). Saved +$1s landing later (land_banked_at) are only in the long run below.
 
 const F5 = '2026-12-10T02:00:00Z'; // funded after the switch (09:00 on Dec 10 in Bangkok)
 const DUE5 = '2027-01-09T00:00:00Z'; // 30 days; the 2nd half starts 2026-12-24T16:00Z (00:00 Dec 25 in Manila)
-const HOURS2 = '2026-12-10T04:00:00Z'; // repaid within hours: the spin waits (72 hours after funding)
-const EARLY5 = '2026-12-14T03:00:00Z'; // day 4, first half: an early repayment whose spin can open at once
-const SECOND5 = '2026-12-26T03:00:00Z'; // in the 2nd half
-const OPENS5 = '2026-12-13T02:00:00.000Z'; // 72 hours after F5
+const UNDER7 = '2026-12-14T03:00:00Z'; // day 4: sooner than 7 days after funding
+const EARLY5 = '2026-12-18T03:00:00Z'; // day 8, first half: an early repayment (one spin)
+const SECOND5 = '2026-12-26T03:00:00Z'; // in the 2nd half, on time
+const LATE5 = '2027-01-15T03:00:00Z'; // after the due day
 const LEGACY = '2026-08-15T00:00:00Z'; // joined before 2026-09-01
-// g2's early odds: +$1 with weight 3, +$2 with weight 1 → +$1 below 0.75, +$2 from 0.75.
-const EARLY_DRAW = { one: 0.5, two: 0.9 };
 const after5 = (c: Omit<Case, 'name'> & { name: string }): Case => ({ funded: F5, due: DUE5, paidAt: EARLY5, ...c });
-const g1 = (c: Omit<Case, 'name'> & { name: string }): Case => after5({ group: 'g1', ceiling: 25, cs: 10, ...c });
-const g2 = (c: Omit<Case, 'name'> & { name: string }): Case => after5({ group: 'g2', ceiling: 35, ...c });
-/** A spin row of an EARLIER loan. `daysBefore` the repayment; null = still waiting. */
-const earlier = (raise: number, opened: { daysBefore: number; at?: string } | null, from = 15, extra: Row = {}): Row => {
-   const when = opened ? (opened.at ?? new Date(Date.parse(EARLY5) - opened.daysBefore * 86_400_000).toISOString()) : null;
-   return {
-      loan_id: `loan-${Math.random().toString(36).slice(2, 8)}`,
-      drawn: raise,
-      bonus: 0,
-      from_limit: from,
-      to_limit: from + raise,
-      unlocks_at: when ?? '2026-12-13T02:00:00.000Z',
-      applied_at: when,
-      waited: when === null,
-      kind: 'early',
-      ...extra
-   };
-};
+const t2 = (c: Omit<Case, 'name'> & { name: string }): Case => after5({ group: 'g2', ceiling: 25, cs: 10, ...c });
+const t3 = (c: Omit<Case, 'name'> & { name: string }): Case => after5({ group: 'g3', ceiling: 35, ...c });
+const t4 = (c: Omit<Case, 'name'> & { name: string }): Case => after5({ group: 'g4', ceiling: 60, ...c });
+/** An earlier +$N step marker (another loan), `at` an ISO time. */
+const stepAt = (from: number, raise: number, at: string): Row => ({
+   loan_id: `loan-step-${at}`,
+   from_limit: from,
+   to_limit: from + raise,
+   created_at: at
+});
 
-describe('the ladder table: one table, read by every rule', () => {
-   it("is exactly the owner's table", () => {
+describe('the tier table: one table, read by every rule', () => {
+   it("is exactly the owner's table (2026-11-30)", () => {
       expect(server.LADDER_GROUPS).toEqual({
-         g1: { id: 'g1', minPhp: 0, start: 10, top: 25, mode: 'budget', budget: 2, earlyOdds: [{ amount: 1, weight: 1 }] },
-         g2: {
-            id: 'g2',
-            minPhp: 10_000,
-            start: 15,
-            top: 35,
-            mode: 'budget',
-            budget: 5,
-            earlyOdds: [
-               { amount: 1, weight: 3 },
-               { amount: 2, weight: 1 }
-            ]
+         g1: {
+            id: 'g1',
+            tier: 1,
+            name: 'NO LOAN',
+            minPhp: 0,
+            start: null,
+            top: null,
+            mode: 'none',
+            budget: null,
+            step: null,
+            earlyMax: null
          },
-         g3: { id: 'g3', minPhp: 15_000, start: 15, top: 45, mode: 'step', budget: null, earlyOdds: null },
-         g4: { id: 'g4', minPhp: 20_000, start: 15, top: 60, mode: 'step', budget: null, earlyOdds: null },
-         g5: { id: 'g5', minPhp: 25_000, start: 15, top: 80, mode: 'step', budget: null, earlyOdds: null }
+         g2: { id: 'g2', tier: 2, name: 'STARTER', minPhp: 10_000, start: 10, top: 25, mode: 'budget', budget: 3, step: 1, earlyMax: 1 },
+         g3: { id: 'g3', tier: 3, name: 'CORE', minPhp: 14_000, start: 15, top: 35, mode: 'budget', budget: 5, step: 5, earlyMax: 2 },
+         g4: { id: 'g4', tier: 4, name: 'GROWTH', minPhp: 20_000, start: 15, top: 60, mode: 'budget', budget: 10, step: 10, earlyMax: 5 },
+         g5: { id: 'g5', tier: 5, name: 'PRIME', minPhp: 25_000, start: 15, top: 80, mode: 'budget', budget: 10, step: 10, earlyMax: 5 }
       });
       expect(new Date(server.LADDER5_FROM).toISOString()).toBe('2026-12-07T17:00:00.000Z');
       expect(new Date(server.LEGACY_JOINED_BEFORE).toISOString()).toBe('2026-08-31T17:00:00.000Z');
       expect(server.MIN_CREDIT_LIMIT).toBe(10);
       expect(server.STARTING_CREDIT_LIMIT).toBe(15);
+      expect(server.EARLY_MIN_DAYS).toBe(7);
    });
-   it('groups by monthly pesos at ₱10k / 15k / 20k / 25k', () => {
+   it("the stand-in's numbers are read from the migration and are the same table", () => {
+      expect(Object.keys(SQL_GROUPS)).toEqual(['g1', 'g2', 'g3', 'g4', 'g5']);
+      for (const id of server.LADDER_GROUP_IDS) {
+         const g = server.LADDER_GROUPS[id];
+         expect(SQL_GROUPS[id], id).toEqual({
+            tier: g.tier,
+            top: g.top,
+            mode: g.mode,
+            budget: g.budget,
+            step: g.step,
+            earlyMax: g.earlyMax
+         });
+      }
+      expect(SQL_EARLY_MIN_DAYS).toBe(server.EARLY_MIN_DAYS);
+      expect(SQL_NOTCHES_FOR_BUMP).toBe(5);
+      expect(SQL_REPAY_EVERY).toBe(3);
+      expect(SQL_LADDER5_FROM).toBe(server.LADDER5_FROM);
+      expect(SQL_LEGACY_BEFORE).toBe(server.LEGACY_JOINED_BEFORE);
+      expect(SQL_FIRST_SPIN_FROM).toBe(server.INCOME_LADDER_FROM);
+      expect(SQL_SECOND_HALF_FROM).toBe(server.SECOND_HALF_RULE_FROM);
+   });
+   it('tiers by proven monthly pesos: under 10,000 / to 14,000 / to 20,000 / to 25,000 / over (upper edges inclusive)', () => {
       const group = (php: number | null) => server.ladderGroupForMonthlyPhp(php).id;
-      expect([0, 9_999, 10_000, 14_999, 15_000, 19_999, 20_000, 24_999, 25_000, 145_000].map(group)).toEqual([
+      expect([0, 9_999, 10_000, 14_000, 14_001, 20_000, 20_001, 25_000, 25_001, 145_000].map(group)).toEqual([
          'g1',
          'g1',
          'g2',
@@ -1336,395 +1755,646 @@ describe('the ladder table: one table, read by every rule', () => {
       expect(group(-5)).toBe('g1');
       expect(group(Number.NaN)).toBe('g1');
    });
-   it('an early draw: g2 is +$1 three times in four and +$2 otherwise; g1 is always +$1; the +$10 groups have none', () => {
-      const draw = (id: server.LadderGroupId, r: number) => server.drawEarlySpin(server.LADDER_GROUPS[id], () => r);
-      expect([0, 0.25, 0.5, 0.7499].map((r) => draw('g2', r))).toEqual([1, 1, 1, 1]);
-      expect([0.75, 0.9, 0.9999].map((r) => draw('g2', r))).toEqual([2, 2, 2]);
-      expect([0, 0.5, 0.9999].map((r) => draw('g1', r))).toEqual([1, 1, 1]);
-      expect(draw('g3', 0.5)).toBe(0);
-      expect(server.drawEarlySpin(null, () => 0.5)).toBe(0);
-      // Over many draws g2 is about 3 to 1 and never anything but 1 or 2.
-      let seed = 7;
-      const rng = () => ((seed = (seed * 16807) % 2147483647), seed / 2147483647);
-      const counts: Record<number, number> = {};
-      for (let i = 0; i < 20_000; i += 1) {
-         const amount = server.drawEarlySpin(server.LADDER_GROUPS.g2, rng);
-         counts[amount] = (counts[amount] ?? 0) + 1;
+   it("the spin's prizes and chances live only in the database (ladder_rules): most rolls lose, prizes never pass the tier's largest", () => {
+      // The default settings row, as parsed from the migration.
+      expect(SQL_SPIN_ODDS).toEqual({
+         g2: [{ usd: 1, pct: 20 }],
+         g3: [
+            { usd: 1, pct: 20 },
+            { usd: 2, pct: 10 }
+         ],
+         g4: [
+            { usd: 3, pct: 25 },
+            { usd: 5, pct: 10 }
+         ],
+         g5: [
+            { usd: 3, pct: 28 },
+            { usd: 5, pct: 12 }
+         ]
+      });
+      const prizes = (id: string, rolls: number[]) => rolls.map((roll) => spinPrize(id, roll));
+      expect(prizes('g2', [0, 0.1999, 0.2, 0.5, 0.9999])).toEqual([1, 1, 0, 0, 0]);
+      expect(prizes('g3', [0, 0.1999, 0.2, 0.2999, 0.3, 0.9999])).toEqual([1, 1, 2, 2, 0, 0]);
+      expect(prizes('g4', [0, 0.2499, 0.25, 0.3499, 0.35, 0.9999])).toEqual([3, 3, 5, 5, 0, 0]);
+      expect(prizes('g5', [0, 0.2799, 0.28, 0.3999, 0.4, 0.9999])).toEqual([3, 3, 5, 5, 0, 0]);
+      // Tier 1, no tier, or a roll outside [0, 1): nothing.
+      expect(prizes('g1', [0, 0.5])).toEqual([0, 0]);
+      expect(spinPrize(null, 0)).toBe(0);
+      expect(spinPrize('g4', 1)).toBe(0);
+      expect(spinPrize('g4', -0.1)).toBe(0);
+      // Every tier loses more often than it wins, and never pays more than its largest prize.
+      for (const id of ['g2', 'g3', 'g4', 'g5']) {
+         let wins = 0;
+         for (let i = 0; i < 1000; i += 1) {
+            const prize = spinPrize(id, i / 1000);
+            if (prize > 0) wins += 1;
+            expect(prize).toBeLessThanOrEqual(SQL_GROUPS[id].earlyMax as number);
+         }
+         expect(wins, id).toBeLessThan(500);
+         expect(wins, id).toBeGreaterThan(0);
       }
-      expect(Object.keys(counts).sort()).toEqual(['1', '2']);
-      expect(counts[1] / (counts[1] + counts[2])).toBeGreaterThan(0.73);
-      expect(counts[1] / (counts[1] + counts[2])).toBeLessThan(0.77);
+      // The edge functions no longer draw a tier spin at all.
+      expect(Object.keys(server)).not.toContain('drawEarlySpin');
    });
    it('the rule for a loan goes by when it was funded', () => {
       const rule = server.growthRuleFor;
       const before = '2026-12-07T16:59:59Z'; // one second before the switch
       const at = '2026-12-07T17:00:00Z'; // the switch
-      expect(rule({ group: 'g2', oldRule: 'spin' }, before)).toBe('old_spin');
-      expect(rule({ group: 'g2', oldRule: 'spin' }, at)).toBe('budget');
-      expect(rule({ group: 'g1', oldRule: 'step' }, before)).toBe('step');
-      expect(rule({ group: 'g1', oldRule: 'step' }, at)).toBe('budget');
+      expect(rule({ group: 'g3', oldRule: 'spin' }, before)).toBe('old_spin');
+      expect(rule({ group: 'g3', oldRule: 'spin' }, at)).toBe('budget');
+      expect(rule({ group: 'g2', oldRule: 'step' }, before)).toBe('step');
+      expect(rule({ group: 'g2', oldRule: 'step' }, at)).toBe('budget');
+      // Tiers 4 and 5 are on the tier rule too (no more "+$10 groups").
       expect(rule({ group: 'g4', oldRule: 'spin' }, before)).toBe('old_spin');
-      expect(rule({ group: 'g4', oldRule: 'spin' }, at)).toBe('step');
-      expect(rule({ group: 'g3', oldRule: 'step' }, at)).toBe('step');
-      expect(rule({ group: 'g5', oldRule: 'step' }, at)).toBe('step');
+      expect(rule({ group: 'g4', oldRule: 'spin' }, at)).toBe('budget');
+      expect(rule({ group: 'g5', oldRule: 'step' }, at)).toBe('budget');
+      // Tier 1 has no growth: the plain path, where the database then gives nothing.
+      expect(rule({ group: 'g1', oldRule: 'step' }, at)).toBe('step');
       // The first spin ladder only covers loans funded from 2026-11-28 Bangkok.
-      expect(rule({ group: 'g2', oldRule: 'spin' }, '2026-11-27T16:59:59Z')).toBe('step');
-      expect(rule({ group: 'g2', oldRule: 'spin' }, '2026-11-27T17:00:00Z')).toBe('old_spin');
-      // Legacy joiners (no group) and anything unknown: the +$10 path, before and after.
+      expect(rule({ group: 'g3', oldRule: 'spin' }, '2026-11-27T16:59:59Z')).toBe('step');
+      expect(rule({ group: 'g3', oldRule: 'spin' }, '2026-11-27T17:00:00Z')).toBe('old_spin');
+      // Legacy joiners (no tier) and anything unknown: the +$10 path, before and after.
       expect(rule({ group: null, oldRule: 'step' }, at)).toBe('step');
       expect(rule({ group: null, oldRule: 'step' }, before)).toBe('step');
       expect(rule(null, at)).toBe('step');
       expect(rule(undefined, before)).toBe('step');
       // No loan out: "if their next loan were funded today".
-      expect(rule({ group: 'g2', oldRule: 'spin' }, null, Date.parse(before))).toBe('old_spin');
-      expect(rule({ group: 'g2', oldRule: 'spin' }, null, Date.parse(at))).toBe('budget');
+      expect(rule({ group: 'g3', oldRule: 'spin' }, null, Date.parse(before))).toBe('old_spin');
+      expect(rule({ group: 'g3', oldRule: 'spin' }, null, Date.parse(at))).toBe('budget');
    });
-   it('nothing reads the rule off a ceiling number: the same ceiling, different groups, different rules', () => {
+   it('nothing reads the rule off a ceiling number', () => {
       const at = '2026-12-10T00:00:00Z';
-      expect(server.growthRuleFor({ group: 'g2', oldRule: 'step' }, at)).toBe('budget');
-      expect(server.growthRuleFor({ group: 'g4', oldRule: 'step' }, at)).toBe('step');
+      expect(server.growthRuleFor({ group: 'g3', oldRule: 'step' }, at)).toBe('budget');
+      expect(server.growthRuleFor({ group: null, oldRule: 'step' }, at)).toBe('step');
       expect(Object.keys(server)).not.toContain('LOW_INCOME_CEILING');
       expect(Object.keys(server)).not.toContain('earnsLimitSpin');
       expect(Object.keys(server)).not.toContain('isLowIncomeLadder');
+      expect(Object.keys(server)).not.toContain('budgetGroupFor');
    });
 });
 
-const G2_CASES: Case[] = [
-   g2({
-      name: 'early repayment, draw +1: 15 → 16',
-      draw: EARLY_DRAW.one,
-      expect: {
-         cs: 16,
-         levelUp: { from: 15, to: 16, spin: true },
-         row: 'applied',
-         kind: 'early',
-         drawn: 1,
-         bonus: 0,
-         marker: 'spin',
-         outcome: 'applied',
-         alerts: 0
-      }
+// One row per tier: the cap, the start, the month's cap, the step, a roll that wins the small prize, and a
+// roll that wins the large one (tier 2 has only +$1).
+const TIER_ROWS = [
+   { id: 'g2', tier: 2, top: 25, start: 10, month: 3, step: 1, small: { roll: 0.1, prize: 1 }, big: null },
+   { id: 'g3', tier: 3, top: 35, start: 15, month: 5, step: 5, small: { roll: 0.1, prize: 1 }, big: { roll: 0.25, prize: 2 } },
+   { id: 'g4', tier: 4, top: 60, start: 15, month: 10, step: 10, small: { roll: 0.1, prize: 3 }, big: { roll: 0.3, prize: 5 } },
+   { id: 'g5', tier: 5, top: 80, start: 15, month: 10, step: 10, small: { roll: 0.1, prize: 3 }, big: { roll: 0.3, prize: 5 } }
+] as const;
+
+const TIER_CASES: Case[] = TIER_ROWS.flatMap((t) => {
+   const tier = (c: Omit<Case, 'name'> & { name: string }): Case =>
+      after5({ group: t.id, ceiling: t.top, cs: t.start, ...c, name: `tier ${t.tier}: ${c.name}` });
+   const s = t.start;
+   return [
+      tier({
+         name: `held into the 2nd half, paid on time: the step, +$${t.step} (${s} → ${s + t.step}), at once, no spin row`,
+         paidAt: SECOND5,
+         expect: {
+            cs: s + t.step,
+            levelUp: { from: s, to: s + t.step, spin: false },
+            row: 'none',
+            marker: 'step',
+            outcome: 'applied',
+            alerts: 0,
+            calls: 1,
+            notches: 0
+         }
+      }),
+      tier({
+         name: 'at the first minute of the 2nd half: the step',
+         paidAt: '2026-12-24T16:00:00Z',
+         expect: { cs: s + t.step, levelUp: { from: s, to: s + t.step, spin: false }, row: 'none', marker: 'step' }
+      }),
+      tier({
+         name: 'one minute before the 2nd half: a spin, not the step (this one lands on "Try again next time")',
+         paidAt: '2026-12-24T15:59:00Z',
+         expect: { cs: s, levelUp: null, row: 'lost', marker: 'spin', outcome: 'none', alerts: 0 }
+      }),
+      tier({
+         name: 'at the last on-time minute of the due day: still the step',
+         paidAt: '2027-01-09T15:59:00Z',
+         expect: { cs: s + t.step, levelUp: { from: s, to: s + t.step, spin: false }, row: 'none', marker: 'step' }
+      }),
+      tier({
+         name: 'one minute late: nothing, recorded on the loan, no alert',
+         paidAt: '2027-01-09T16:00:00Z',
+         expect: { cs: s, levelUp: null, row: 'none', marker: 'none', outcome: 'none', alerts: 0, calls: 1 }
+      }),
+      tier({
+         name: 'paid days late: nothing',
+         paidAt: LATE5,
+         expect: { cs: s, levelUp: null, row: 'none', marker: 'none', outcome: 'none', alerts: 0 }
+      }),
+      tier({
+         name: 'paid early (day 8), the roll loses: "Try again next time", the limit stays, one notch',
+         expect: { cs: s, levelUp: null, row: 'lost', marker: 'spin', outcome: 'none', alerts: 0, calls: 1, notches: 1 }
+      }),
+      tier({
+         name: `paid early (day 8), the roll wins the small prize: +$${t.small.prize} (${s} → ${s + t.small.prize})`,
+         roll: t.small.roll,
+         expect: {
+            cs: s + t.small.prize,
+            levelUp: { from: s, to: s + t.small.prize, spin: true },
+            row: 'applied',
+            kind: 'early',
+            drawn: t.small.prize,
+            bonus: 0,
+            marker: 'spin',
+            outcome: 'applied',
+            alerts: 0,
+            notches: 0
+         }
+      }),
+      t.big
+         ? tier({
+              name: `paid early (day 8), the roll wins the large prize: +$${t.big.prize} (${s} → ${s + t.big.prize})`,
+              roll: t.big.roll,
+              expect: {
+                 cs: s + t.big.prize,
+                 levelUp: { from: s, to: s + t.big.prize, spin: true },
+                 row: 'applied',
+                 kind: 'early',
+                 drawn: t.big.prize,
+                 outcome: 'applied'
+              }
+           })
+         : tier({
+              name: 'has no larger prize: a roll that wins +$2 one tier up loses here',
+              roll: 0.25,
+              expect: { cs: s, levelUp: null, row: 'lost', marker: 'spin', outcome: 'none' }
+           }),
+      tier({
+         name: 'paid exactly 7 days after funding: a spin (the floor is "sooner than 7 days")',
+         paidAt: '2026-12-17T02:00:00Z',
+         roll: t.small.roll,
+         expect: { cs: s + t.small.prize, levelUp: { from: s, to: s + t.small.prize, spin: true }, row: 'applied', kind: 'early' }
+      }),
+      tier({
+         name: 'paid one second sooner than 7 days after funding: nothing, even on a winning roll',
+         paidAt: '2026-12-17T01:59:59Z',
+         roll: t.small.roll,
+         expect: { cs: s, levelUp: null, row: 'none', marker: 'none', outcome: 'not_eligible', alerts: 0, calls: 1, notches: 0 }
+      }),
+      tier({
+         name: 'paid on day 4: nothing (no spin, no step, no notch), recorded on the loan, no alert',
+         paidAt: UNDER7,
+         expect: { cs: s, levelUp: null, row: 'none', marker: 'none', outcome: 'not_eligible', alerts: 0, calls: 1, notches: 0 }
+      }),
+      tier({
+         name: `at the cap ($${t.top}), 2nd half: nothing, recorded on the loan, no alert`,
+         cs: t.top,
+         paidAt: SECOND5,
+         expect: { cs: t.top, levelUp: null, row: 'none', marker: 'none', outcome: 'none', alerts: 0, calls: 1 }
+      }),
+      tier({
+         name: `at the cap ($${t.top}), paid early on a winning roll: nothing, no spin row`,
+         cs: t.top,
+         roll: t.small.roll,
+         expect: { cs: t.top, levelUp: null, row: 'none', marker: 'none', outcome: 'none', alerts: 0 }
+      }),
+      tier({
+         name: `$1 under the cap, 2nd half: stops at $${t.top}`,
+         cs: t.top - 1,
+         paidAt: SECOND5,
+         expect: { cs: t.top, levelUp: { from: t.top - 1, to: t.top, spin: false }, row: 'none', marker: 'step' }
+      }),
+      tier({
+         name: `the month's cap (+$${t.month}) was used up 10 days ago: a held, on-time loan adds nothing`,
+         cs: s + t.month,
+         steps: [stepAt(s, t.month, '2026-12-16T03:00:00.000Z')],
+         paidAt: SECOND5,
+         expect: { cs: s + t.month, levelUp: null, row: 'none', marker: 'none', outcome: 'none', alerts: 0 }
+      }),
+      tier({
+         name: `the month's cap was used up 10 days ago: an early repayment gets no spin either (no row, no notch)`,
+         cs: s + t.month,
+         steps: [stepAt(s, t.month, '2026-12-08T03:00:00.000Z')],
+         roll: t.small.roll,
+         expect: { cs: s + t.month, levelUp: null, row: 'none', marker: 'none', outcome: 'none', notches: 0 }
+      }),
+      tier({
+         name: `all but $1 of the month used: the step is cut to +$1`,
+         cs: s + t.month - 1,
+         extras: Array.from({ length: t.month - 1 }, (_, i) => ({ created_at: `2026-12-${11 + i}T03:00:00.000Z` })),
+         paidAt: SECOND5,
+         expect: { cs: s + t.month, levelUp: { from: s + t.month - 1, to: s + t.month, spin: false }, row: 'none', marker: 'step' }
+      }),
+      tier({
+         name: 'a loan smaller than the limit, 2nd half: no growth, not a problem (no alert, nothing recorded on the loan)',
+         cs: s + 5,
+         amount: s,
+         loan: { limit_when_requested: s + 5 },
+         paidAt: SECOND5,
+         expect: { cs: s + 5, levelUp: null, row: 'none', marker: 'absent', outcome: 'not_eligible', alerts: 0, calls: 1 }
+      }),
+      tier({
+         name: 'a loan smaller than the limit, paid early on a winning roll: no spin',
+         cs: s + 5,
+         amount: s,
+         loan: { limit_when_requested: s + 5 },
+         roll: t.small.roll,
+         expect: { cs: s + 5, levelUp: null, row: 'none', marker: 'absent', outcome: 'not_eligible', alerts: 0, calls: 1 }
+      }),
+      tier({
+         name: 'a saved +$1 in the bank is never added on top of the step; it stays saved',
+         banked: true,
+         paidAt: SECOND5,
+         expect: { cs: s + t.step, levelUp: { from: s, to: s + t.step, spin: false }, row: 'none', bankLeft: true }
+      }),
+      tier({
+         name: 'a saved +$1 in the bank is never added on top of a won spin; it stays saved',
+         banked: true,
+         roll: t.small.roll,
+         expect: {
+            cs: s + t.small.prize,
+            levelUp: { from: s, to: s + t.small.prize, spin: true },
+            row: 'applied',
+            bonus: 0,
+            bankLeft: true
+         }
+      }),
+      tier({
+         name: 'not verified: nothing, the database is not even asked',
+         verified: false,
+         paidAt: SECOND5,
+         expect: { cs: s, levelUp: null, row: 'none', marker: 'absent', outcome: 'not_eligible', calls: 0 }
+      }),
+      tier({
+         name: 'not fully repaid: nothing, the database is not even asked',
+         repaid: 5,
+         paidAt: SECOND5,
+         expect: { cs: s, levelUp: null, row: 'none', marker: 'absent', outcome: 'not_eligible', calls: 0 }
+      }),
+      tier({
+         name: 'no limit saved on the account: counted as 15',
+         cs: null,
+         amount: 15,
+         paidAt: SECOND5,
+         expect: { cs: 15 + t.step, levelUp: { from: 15, to: 15 + t.step, spin: false }, row: 'none', marker: 'step' }
+      })
+   ];
+});
+
+const TIER_MIXED: Case[] = [
+   // The month's cap: every raise counts, in a closed 30-day window.
+   t3({
+      name: 'tier 3, +$3 already this month (a step 10 days ago): the step is cut to the remaining +$2 (18 → 20)',
+      cs: 18,
+      steps: [stepAt(15, 3, '2026-12-16T03:00:00.000Z')],
+      paidAt: SECOND5,
+      expect: { cs: 20, levelUp: { from: 18, to: 20, spin: false }, row: 'none', marker: 'step' }
    }),
-   g2({
-      name: 'early repayment, draw +2: 15 → 17',
-      draw: EARLY_DRAW.two,
-      expect: { cs: 17, levelUp: { from: 15, to: 17, spin: true }, row: 'applied', kind: 'early', drawn: 2, outcome: 'applied' }
+   t4({
+      name: 'tier 4, +$4 already this month (a won spin and a guaranteed +$1): the step is cut to +$6 (19 → 25)',
+      cs: 19,
+      spins: [
+         {
+            loan_id: 'loan-0',
+            drawn: 3,
+            from_limit: 15,
+            to_limit: 18,
+            unlocks_at: '2026-12-12T03:00:00.000Z',
+            applied_at: '2026-12-12T03:00:00.000Z',
+            kind: 'early'
+         }
+      ],
+      extras: [{ created_at: '2026-12-13T03:00:00.000Z' }],
+      paidAt: SECOND5,
+      expect: { cs: 25, levelUp: { from: 19, to: 25, spin: false }, row: 'none', marker: 'step' }
    }),
-   g2({
-      name: 'early repayment within hours: the spin is saved and waits 72 hours from funding',
-      paidAt: HOURS2,
-      draw: EARLY_DRAW.two,
+   t3({
+      name: 'tier 3, the +$5 was written EXACTLY 30 days ago: it still counts (the window is closed), nothing',
+      cs: 20,
+      steps: [stepAt(15, 5, '2026-11-26T03:00:00.000Z')],
+      paidAt: SECOND5,
+      expect: { cs: 20, levelUp: null, row: 'none', marker: 'none', outcome: 'none' }
+   }),
+   t3({
+      name: 'tier 3, the +$5 was written 30 days and one second ago: free again, the whole step (20 → 25)',
+      cs: 20,
+      steps: [stepAt(15, 5, '2026-11-26T02:59:59.000Z')],
+      paidAt: SECOND5,
+      expect: { cs: 25, levelUp: { from: 20, to: 25, spin: false }, row: 'none', marker: 'step' }
+   }),
+   t3({
+      name: 'tier 3, a spin still waiting (+$2) counts as used: the step is cut to +$3',
+      spins: [
+         {
+            loan_id: 'loan-0',
+            drawn: 2,
+            from_limit: 15,
+            to_limit: 17,
+            unlocks_at: '2026-12-28T03:00:00.000Z',
+            applied_at: null,
+            waited: true,
+            kind: 'early'
+         }
+      ],
+      paidAt: SECOND5,
+      expect: { cs: 18, levelUp: { from: 15, to: 18, spin: false }, row: 'none', marker: 'step' }
+   }),
+   t3({
+      name: 'tier 3, $1 left of the month, the roll wins +$2: the spin gives the $1 that is left',
+      cs: 19,
+      steps: [stepAt(15, 4, '2026-12-08T03:00:00.000Z')],
+      roll: 0.25,
+      expect: { cs: 20, levelUp: { from: 19, to: 20, spin: true }, row: 'applied', kind: 'early', drawn: 1 }
+   }),
+   t4({
+      name: 'tier 4 at 59, the roll wins +$5: the spin stops at the cap (59 → 60)',
+      cs: 59,
+      roll: 0.3,
+      expect: { cs: 60, levelUp: { from: 59, to: 60, spin: true }, row: 'applied', kind: 'early', drawn: 1 }
+   }),
+   // A won spin opens at least 72 hours after their last spin that raised the limit.
+   t4({
+      name: 'tier 4, a spin raised the limit yesterday, this roll wins +$3: saved, opens 72 hours after that one',
+      cs: 18,
+      amount: 18,
+      spins: [
+         {
+            loan_id: 'loan-0',
+            drawn: 3,
+            from_limit: 15,
+            to_limit: 18,
+            unlocks_at: '2026-12-17T03:00:00.000Z',
+            applied_at: '2026-12-17T03:00:00.000Z',
+            kind: 'early'
+         }
+      ],
+      roll: 0.1,
       expect: {
-         cs: 15,
-         levelUp: { from: 15, to: 17, spin: true, unlocksAt: OPENS5 },
+         cs: 18,
+         levelUp: { from: 18, to: 21, spin: true, unlocksAt: '2026-12-20T03:00:00.000Z' },
          row: 'waiting',
          kind: 'early',
-         drawn: 2,
+         drawn: 3,
+         marker: 'spin',
          outcome: 'waiting'
       }
    }),
-   g2({
-      name: 'second-half repayment, nothing used this month: the whole +5 (15 → 20), whatever the wheel would draw',
-      paidAt: SECOND5,
-      draw: EARLY_DRAW.one,
-      expect: { cs: 20, levelUp: { from: 15, to: 20, spin: true }, row: 'applied', kind: 'full', drawn: 5, bonus: 0, outcome: 'applied' }
-   }),
-   g2({
-      name: 'repaid one minute before the 2nd half: still an early draw; at its first minute: the whole month',
-      paidAt: '2026-12-24T15:59:00Z',
-      draw: EARLY_DRAW.one,
-      expect: { cs: 16, levelUp: { from: 15, to: 16, spin: true }, row: 'applied', kind: 'early' }
-   }),
-   g2({
-      name: 'repaid at the first minute of the 2nd half: the whole month',
-      paidAt: '2026-12-24T16:00:00Z',
-      expect: { cs: 20, levelUp: { from: 15, to: 20, spin: true }, row: 'applied', kind: 'full' }
-   }),
-   g2({
-      name: 'repaid late (after the due day): counts like a second-half repayment',
-      paidAt: '2027-01-15T03:00:00Z',
-      expect: { cs: 20, levelUp: { from: 15, to: 20, spin: true }, row: 'applied', kind: 'full' }
-   }),
-   g2({
-      name: 'second-half repayment after an early +2 this month: the remaining +3 (17 → 20)',
-      cs: 17,
-      paidAt: SECOND5,
-      spins: [earlier(2, { daysBefore: 0, at: '2026-12-14T03:00:00.000Z' })],
-      expect: { cs: 20, levelUp: { from: 17, to: 20, spin: true }, row: 'applied', kind: 'full', drawn: 3 }
-   }),
-   g2({
-      name: 'third quick loan this month (two spins of +2 still waiting): only +1 is left, and it waits its turn',
-      paidAt: HOURS2,
-      draw: EARLY_DRAW.two,
+   t4({
+      name: 'tier 4, a spin LOST yesterday does not delay a win today',
       spins: [
-         earlier(2, null, 15, { unlocks_at: '2026-12-13T02:00:00.000Z' }),
-         earlier(2, null, 15, { unlocks_at: '2026-12-16T02:00:00.000Z' })
+         {
+            loan_id: 'loan-0',
+            drawn: 0,
+            from_limit: 15,
+            to_limit: 15,
+            unlocks_at: '2026-12-17T03:00:00.000Z',
+            applied_at: '2026-12-17T03:00:00.000Z',
+            kind: 'early'
+         }
       ],
-      expect: {
-         cs: 15,
-         levelUp: { from: 15, to: 16, spin: true, unlocksAt: '2026-12-19T02:00:00.000Z' },
-         row: 'waiting',
-         kind: 'early',
-         drawn: 1
-      }
+      roll: 0.1,
+      expect: { cs: 18, levelUp: { from: 15, to: 18, spin: true }, row: 'applied' }
    }),
-   g2({
-      name: 'waiting spins count: +3 and a Shark +1 waiting (4 of 5): a second-half repayment gets the last +1',
-      paidAt: SECOND5,
-      spins: [earlier(3, null, 15, { bonus: 1, unlocks_at: '2026-12-27T02:00:00.000Z' })],
-      expect: {
-         cs: 15,
-         levelUp: { from: 15, to: 16, spin: true, unlocksAt: '2026-12-30T02:00:00.000Z' },
-         row: 'waiting',
-         kind: 'full',
-         drawn: 1
-      }
-   }),
-   g2({
-      name: 'seventh quick loan: the month is used up (5 waiting): nothing, no spin row, marker "none", no alert',
-      paidAt: HOURS2,
-      draw: EARLY_DRAW.two,
-      spins: [1, 2, 3, 4, 5].map((i) => earlier(1, null, 15, { unlocks_at: `2026-12-${12 + i * 3}T02:00:00.000Z` })),
-      expect: { cs: 15, levelUp: null, row: 'none', marker: 'none', outcome: 'none', alerts: 0, calls: 1 }
-   }),
-   g2({
-      name: 'the month is used up by a +5 opened 29 days ago: a second-half repayment earns nothing',
-      cs: 20,
-      paidAt: SECOND5,
-      spins: [earlier(5, { daysBefore: 0, at: '2026-11-27T03:00:00.000Z' })],
-      expect: { cs: 20, levelUp: null, row: 'none', marker: 'none', outcome: 'none' }
-   }),
-   g2({
-      name: 'a +5 opened one second less than 30 days ago still counts: nothing',
-      cs: 20,
-      paidAt: SECOND5,
-      spins: [earlier(5, { daysBefore: 0, at: '2026-11-26T03:00:01.000Z' })],
-      expect: { cs: 20, levelUp: null, row: 'none', marker: 'none' }
-   }),
-   g2({
-      name: 'a +5 opened exactly 30 days ago is free again: the whole +5 (20 → 25)',
-      cs: 20,
-      paidAt: SECOND5,
-      spins: [earlier(5, { daysBefore: 0, at: '2026-11-26T03:00:00.000Z' })],
-      expect: { cs: 25, levelUp: { from: 20, to: 25, spin: true }, row: 'applied', kind: 'full', drawn: 5 }
-   }),
-   g2({
-      name: 'the oldest raise of two frees up first: +2 exactly 30 days ago (free), +3 from 10 days ago (counts): +2 left',
-      cs: 20,
-      paidAt: SECOND5,
-      spins: [
-         earlier(2, { daysBefore: 0, at: '2026-11-26T03:00:00.000Z' }),
-         earlier(3, { daysBefore: 0, at: '2026-12-16T03:00:00.000Z' }, 17)
-      ],
-      expect: { cs: 22, levelUp: { from: 20, to: 22, spin: true }, row: 'applied', kind: 'full', drawn: 2 }
-   }),
-   g2({
-      name: 'Shark bonus with room in the month: +1 drawn +1 bonus (15 → 17), the saved bonus is used',
-      banked: true,
-      draw: EARLY_DRAW.one,
-      expect: { cs: 17, levelUp: { from: 15, to: 17, spin: true }, row: 'applied', kind: 'early', drawn: 1, bonus: 1, bankLeft: false }
-   }),
-   g2({
-      name: 'Shark bonus with only $1 of the month left: the spin gives that $1; the bonus is not added on top and stays saved',
-      banked: true,
-      paidAt: HOURS2,
-      draw: EARLY_DRAW.two,
-      spins: [earlier(4, null, 15, { unlocks_at: '2026-12-13T02:00:00.000Z' })],
-      expect: {
-         cs: 15,
-         levelUp: { from: 15, to: 16, spin: true, unlocksAt: '2026-12-16T02:00:00.000Z' },
-         row: 'waiting',
-         drawn: 1,
-         bonus: 0,
-         bankLeft: true
-      }
-   }),
-   g2({
-      name: 'Shark bonus on a second-half repayment: +5 and no more (15 → 20); the bonus stays saved',
-      banked: true,
-      paidAt: SECOND5,
-      expect: { cs: 20, levelUp: { from: 15, to: 20, spin: true }, row: 'applied', kind: 'full', drawn: 5, bonus: 0, bankLeft: true }
-   }),
-   g2({
-      name: 'room under the top smaller than the draw: 34, draw +2 → 35',
-      cs: 34,
-      draw: EARLY_DRAW.two,
-      expect: { cs: 35, levelUp: { from: 34, to: 35, spin: true }, row: 'applied', kind: 'early', drawn: 1 }
-   }),
-   g2({
-      name: 'room under the top smaller than the month: 33, second half → 35',
-      cs: 33,
-      paidAt: SECOND5,
-      expect: { cs: 35, levelUp: { from: 33, to: 35, spin: true }, row: 'applied', kind: 'full', drawn: 2 }
-   }),
-   g2({
-      name: 'at the top (35): nothing, no spin row',
-      cs: 35,
-      paidAt: SECOND5,
-      expect: { cs: 35, levelUp: null, row: 'none', outcome: 'none', alerts: 0 }
-   }),
-   g2({
-      name: 'a loan smaller than the limit: nothing',
-      cs: 25,
-      amount: 15,
-      expect: { cs: 25, levelUp: null, row: 'none', outcome: 'not_eligible', calls: 0 }
-   }),
-   g2({ name: 'not fully repaid: nothing', repaid: 5, expect: { cs: 15, levelUp: null, row: 'none', outcome: 'not_eligible', calls: 0 } }),
-   g2({
-      name: 'not verified: nothing',
-      verified: false,
-      expect: { cs: 15, levelUp: null, row: 'none', outcome: 'not_eligible', calls: 0 }
-   }),
-   g2({
-      name: 'no limit saved: counted as 15 (15 → 16)',
-      cs: null,
-      amount: 15,
-      draw: EARLY_DRAW.one,
-      expect: { cs: 16, levelUp: { from: 15, to: 16, spin: true }, row: 'applied' }
-   }),
-   g2({
+   // Whole dollars, caps the team set, borrowers above their cap.
+   t3({
       name: 'non-whole ceiling 35.9 (an older team number): whole dollars, 34 → 35',
       ceiling: 35.9,
       cs: 34,
       paidAt: SECOND5,
-      expect: { cs: 35, levelUp: { from: 34, to: 35, spin: true }, row: 'applied' }
-   })
-];
-
-const G1_CASES: Case[] = [
-   g1({
-      name: 'early repayment: +1 (10 → 11), whatever the draw; never a jump to 15',
-      draw: EARLY_DRAW.two,
-      expect: { cs: 11, levelUp: { from: 10, to: 11, spin: true }, row: 'applied', kind: 'early', drawn: 1, outcome: 'applied' }
+      expect: { cs: 35, levelUp: { from: 34, to: 35, spin: false }, row: 'none' }
    }),
-   g1({
-      name: 'second-half repayment: the whole +2 (10 → 12)',
+   t3({
+      name: 'team number 50 with tier 3: the tier-3 step (+$5), above the tier cap (36 → 41)',
+      ceiling: 50,
+      cs: 36,
       paidAt: SECOND5,
-      expect: { cs: 12, levelUp: { from: 10, to: 12, spin: true }, row: 'applied', kind: 'full', drawn: 2 }
+      expect: { cs: 41, levelUp: { from: 36, to: 41, spin: false }, row: 'none', marker: 'step' }
    }),
-   g1({
-      name: 'second quick loan this month (+1 waiting): the last +1',
-      paidAt: HOURS2,
-      spins: [earlier(1, null, 10, { unlocks_at: '2026-12-13T02:00:00.000Z' })],
-      expect: { cs: 10, levelUp: { from: 10, to: 11, spin: true, unlocksAt: '2026-12-16T02:00:00.000Z' }, row: 'waiting', drawn: 1 }
+   after5({
+      name: 'team number 20, no tier named (tier 2 by its size): +$1 a step, stops at 20',
+      ceiling: 20,
+      cs: 19,
+      paidAt: SECOND5,
+      expect: { cs: 20, levelUp: { from: 19, to: 20, spin: false }, row: 'none', marker: 'step' }
    }),
-   g1({
-      name: 'third quick loan this month (+1 and +1 waiting): nothing',
-      paidAt: HOURS2,
-      spins: [
-         earlier(1, null, 10, { unlocks_at: '2026-12-13T02:00:00.000Z' }),
-         earlier(1, null, 10, { unlocks_at: '2026-12-16T02:00:00.000Z' })
+   t4({
+      name: 'team number 20 with tier 4: the step stops at 20 (15 → 20)',
+      ceiling: 20,
+      paidAt: SECOND5,
+      expect: { cs: 20, levelUp: { from: 15, to: 20, spin: false }, row: 'none', marker: 'step' }
+   }),
+   t3({
+      name: 'grandfathered tier-3 borrower with limit 50 (ceiling = the limit they have): keeps 50 and does not grow',
+      ceiling: 50,
+      cs: 50,
+      paidAt: SECOND5,
+      expect: { cs: 50, levelUp: null, row: 'none', marker: 'none', outcome: 'none', alerts: 0 }
+   }),
+   t3({
+      name: 'limit 50 above the tier-3 cap (ceiling 35): never lowered, no growth',
+      cs: 50,
+      paidAt: SECOND5,
+      expect: { cs: 50, levelUp: null, row: 'none', marker: 'none', outcome: 'none' }
+   }),
+   // September joiners are not legacy: they have a tier like everyone.
+   t4({
+      name: 'September joiner (Track A) in tier 4 at 20, 2nd half: the tier step (20 → 30), never the old 20 → 40',
+      joined: TRACK_A,
+      cs: 20,
+      paidAt: SECOND5,
+      expect: { cs: 30, levelUp: { from: 20, to: 30, spin: false }, row: 'none' }
+   }),
+   t3({
+      name: 'September joiner (Track A) in tier 3, paid early, the roll loses: "Try again next time" like anyone in tier 3',
+      joined: TRACK_A,
+      expect: { cs: 15, levelUp: null, row: 'lost', marker: 'spin', outcome: 'none' }
+   }),
+   // Loans funded BEFORE the switch keep their old rule, but a raise written after the switch to a borrower
+   // in tier 2 to 5 is cut to what is left of the month and to ONE tier step.
+   {
+      name: 'tier 2 borrower, loan funded before the switch on the +$10 rule, repaid (2nd half) after the switch: cut to the tier-2 step, +$1 (15 → 16)',
+      group: 'g2',
+      ceiling: 25,
+      oldRule: 'step',
+      paidAt: SECOND_HALF,
+      expect: { cs: 16, levelUp: { from: 15, to: 16, spin: false }, row: 'none', marker: 'step', outcome: 'applied' }
+   },
+   {
+      name: 'tier 2 borrower, first-spin-ladder loan drawn +5, written after the switch: the spin gives +$1 (one tier-2 step); the row keeps the draw',
+      group: 'g2',
+      ceiling: 25,
+      oldRule: 'spin',
+      paidAt: SECOND_HALF,
+      draw: DRAW.five,
+      expect: { cs: 16, levelUp: { from: 15, to: 16, spin: true }, row: 'applied', kind: 'spin', drawn: 5, marker: 'spin' }
+   },
+   {
+      name: 'tier 2 borrower, first-spin-ladder loan, the month already used up after the switch: the spin is saved and waits for the month to have room',
+      group: 'g2',
+      ceiling: 25,
+      oldRule: 'spin',
+      cs: 18,
+      amount: 15,
+      loan: { limit_when_requested: 15 },
+      extras: [
+         { created_at: '2026-12-15T00:00:00.000Z' },
+         { created_at: '2026-12-16T00:00:00.000Z' },
+         { created_at: '2026-12-17T00:00:00.000Z' }
       ],
-      expect: { cs: 10, levelUp: null, row: 'none', marker: 'none', outcome: 'none', alerts: 0 }
-   }),
-   g1({
-      name: 'second-half repayment after an early +1 this month: the remaining +1 (11 → 12)',
-      cs: 11,
+      paidAt: SECOND_HALF,
+      expect: {
+         cs: 18,
+         levelUp: { from: 18, to: 21, spin: true, unlocksAt: '2027-01-14T00:00:01.000Z' },
+         row: 'waiting',
+         kind: 'spin',
+         drawn: 3,
+         outcome: 'waiting',
+         alerts: 0
+      }
+   },
+   {
+      name: 'tier 3 borrower, first-spin-ladder loan repaid BEFORE the switch: the old odds, uncut (15 → 20 on a +5)',
+      group: 'g3',
+      draw: DRAW.five,
+      expect: { cs: 20, levelUp: { from: 15, to: 20, spin: true }, row: 'applied', kind: 'spin', drawn: 5 }
+   },
+   {
+      name: 'tier 4 borrower, loan funded BEFORE the switch, paid on day 4 (first half): nothing, as before',
+      group: 'g4',
+      ceiling: 60,
+      paidAt: DAY4,
+      expect: { cs: 15, levelUp: null, row: 'none', outcome: 'not_eligible', calls: 0 }
+   },
+   // Growth that is held, out loud.
+   t3({
+      name: 'growth paused, 2nd half: no raise, no marker, the team is told once what it would have been',
+      paused: true,
       paidAt: SECOND5,
-      spins: [earlier(1, { daysBefore: 0, at: '2026-12-14T03:00:00.000Z' }, 10)],
-      expect: { cs: 12, levelUp: { from: 11, to: 12, spin: true }, row: 'applied', kind: 'full', drawn: 1 }
+      expect: { cs: 15, levelUp: null, row: 'none', marker: 'absent', outcome: 'paused', alerts: 1, calls: 1 }
    }),
-   g1({
-      name: 'the +2 was opened exactly 30 days ago: free again (12 → 14)',
-      cs: 12,
+   t3({
+      name: 'not approved, 2nd half: the step is not applied, the team is told',
+      access: 'rejected',
       paidAt: SECOND5,
-      spins: [earlier(2, { daysBefore: 0, at: '2026-11-26T03:00:00.000Z' }, 10)],
-      expect: { cs: 14, levelUp: { from: 12, to: 14, spin: true }, row: 'applied' }
+      expect: { cs: 15, levelUp: null, row: 'none', marker: 'absent', outcome: 'not_approved', alerts: 1 }
    }),
-   g1({
-      name: 'the +2 was opened one second less than 30 days ago: nothing',
-      cs: 12,
+   t3({
+      name: 'not approved, paid early: NO spin is drawn or saved (a tier spin is not kept waiting); the team is told',
+      access: 'rejected',
+      roll: 0.1,
+      expect: { cs: 15, levelUp: null, row: 'none', marker: 'absent', outcome: 'not_approved', alerts: 1, notches: 0 }
+   }),
+   t3({
+      name: 'not approved, paid on day 4: there was nothing to earn, so nothing is held and nobody is told',
+      access: 'rejected',
+      paidAt: UNDER7,
+      expect: { cs: 15, levelUp: null, row: 'none', marker: 'none', outcome: 'not_eligible', alerts: 0 }
+   }),
+   t3({
+      name: 'not approved, paid late: nothing to earn, nothing held, nobody told',
+      access: 'rejected',
+      paidAt: LATE5,
+      expect: { cs: 15, levelUp: null, row: 'none', marker: 'none', outcome: 'none', alerts: 0 }
+   }),
+   t3({
+      name: 'the lost-spin row fails to save: nothing at all happens (one transaction), the team is told',
+      spinInsertError: { message: 'insert failed' },
+      expect: { cs: 15, levelUp: null, row: 'none', marker: 'absent', outcome: 'failed', alerts: 1, notches: 0 }
+   }),
+   t3({
+      name: 'the limit changes under the step once (changed): looked at again, the step lands on the new limit',
+      loan: { limit_when_requested: 15 },
       paidAt: SECOND5,
-      spins: [earlier(2, { daysBefore: 0, at: '2026-11-26T03:00:01.000Z' }, 10)],
-      expect: { cs: 12, levelUp: null, row: 'none', marker: 'none' }
+      beforeProgression: (db, call) => {
+         if (call === 1) db.users[0].cs = 17;
+      },
+      expect: { cs: 22, levelUp: { from: 17, to: 22, spin: false }, row: 'none', marker: 'step', alerts: 0, calls: 2 }
    }),
-   g1({
-      name: 'Shark bonus: +1 drawn +1 bonus = the whole month (10 → 12), never past $2',
-      banked: true,
-      expect: { cs: 12, levelUp: { from: 10, to: 12, spin: true }, row: 'applied', drawn: 1, bonus: 1, bankLeft: false }
-   }),
-   g1({
-      name: 'Shark bonus on a second-half repayment: +2 and no more; the bonus stays saved',
-      banked: true,
+   after5({
+      name: 'the ceiling answer has no tier (the ladder migration is not applied): held, the team is told, nothing raised',
+      noGroupKey: true,
       paidAt: SECOND5,
-      expect: { cs: 12, levelUp: { from: 10, to: 12, spin: true }, row: 'applied', drawn: 2, bonus: 0, bankLeft: true }
+      expect: { cs: 15, levelUp: null, row: 'none', alerts: 1, marker: 'absent', outcome: 'held', calls: 0 }
    }),
-   g1({
-      name: 'at 24, second half: stops at the top 25',
-      cs: 24,
+   t3({
+      name: 'the borrower cannot be read: the team is told (not a silent error)',
+      usersError: true,
+      expect: { cs: 15, levelUp: null, row: 'none', alerts: 1, marker: 'absent', outcome: 'failed', calls: 0 }
+   }),
+   t4({
+      name: 'no funding time on the loan: held, the team is told',
+      funded: null,
       paidAt: SECOND5,
-      expect: { cs: 25, levelUp: { from: 24, to: 25, spin: true }, row: 'applied', drawn: 1 }
-   }),
-   g1({ name: 'at the top (25): nothing', cs: 25, paidAt: SECOND5, expect: { cs: 25, levelUp: null, row: 'none', outcome: 'none' } }),
-   g1({
-      name: 'a limit under 10 reads as 10 (10 → 11), like everywhere else',
-      cs: 5,
-      amount: 10,
-      expect: { cs: 11, levelUp: { from: 10, to: 11, spin: true }, row: 'applied' }
-   }),
-   g1({
-      name: 'still on the default $15 (not yet placed at $10): grows from 15 (15 → 16)',
-      cs: 15,
-      expect: { cs: 16, levelUp: { from: 15, to: 16, spin: true }, row: 'applied' }
-   }),
-   g1({
-      name: 'a $10 loan against a $15 limit: smaller than the limit, nothing',
-      cs: 15,
-      amount: 10,
-      expect: { cs: 15, levelUp: null, row: 'none', outcome: 'not_eligible' }
+      expect: { cs: 15, levelUp: null, row: 'none', alerts: 1, outcome: 'held', calls: 0 }
    })
 ];
 
-const STEP_GROUPS: Case[] = (
-   [
-      ['g3', 45],
-      ['g4', 60],
-      ['g5', 80]
-   ] as const
-).flatMap(([group, top]) => [
+// Tier 1 (NO LOAN, proven income under P10,000): no growth at all. The database answers a ceiling equal to
+// the limit they have ("frozen"), so this code already sees nothing to add; when the team set a higher number
+// the database still refuses, and records it on the loan.
+const TIER1_CASES: Case[] = [
    after5({
-      name: `${group}: repaid in the first half: nothing`,
-      group,
-      ceiling: top,
-      paidAt: EARLY5,
-      expect: { cs: 15, levelUp: null, row: 'none', outcome: 'not_eligible', calls: 0 }
-   }),
-   after5({
-      name: `${group}: repaid in the second half: +$10 (15 → 25), no spin row`,
-      group,
-      ceiling: top,
+      name: 'frozen (ceiling = their limit), held and on time: nothing, and the database is still asked so it records that on the loan (it can never be re-run into a raise later)',
+      group: 'g1',
+      ceiling: 15,
       paidAt: SECOND5,
-      expect: { cs: 25, levelUp: { from: 15, to: 25, spin: false }, row: 'none', marker: 'step', outcome: 'applied' }
+      expect: { cs: 15, levelUp: null, row: 'none', marker: 'none', outcome: 'none', alerts: 0, calls: 1, notches: 0 }
    }),
    after5({
-      name: `${group}: $5 under the top (${top - 5}): stops at ${top}`,
-      group,
-      ceiling: top,
-      cs: top - 5,
+      name: 'the team set a higher number (40), held and on time: the database still gives nothing and records it on the loan',
+      group: 'g1',
+      ceiling: 40,
       paidAt: SECOND5,
-      expect: { cs: top, levelUp: { from: top - 5, to: top, spin: false }, row: 'none', marker: 'step' }
+      expect: { cs: 15, levelUp: null, row: 'none', marker: 'none', outcome: 'none', alerts: 0, calls: 1, notches: 0 }
    }),
    after5({
-      name: `${group}: at the top (${top}): nothing`,
-      group,
-      ceiling: top,
-      cs: top,
+      name: 'paid early (day 8), even with a winning roll: no spin, the database is not asked',
+      group: 'g1',
+      ceiling: 40,
+      roll: 0.1,
+      expect: { cs: 15, levelUp: null, row: 'none', marker: 'absent', outcome: 'not_eligible', alerts: 0, calls: 0 }
+   }),
+   after5({
+      name: 'a $10 limit, a $10 loan, held and on time: stays 10',
+      group: 'g1',
+      cs: 10,
+      ceiling: 10,
       paidAt: SECOND5,
-      expect: { cs: top, levelUp: null, row: 'none', outcome: 'none' }
+      expect: { cs: 10, levelUp: null, row: 'none', outcome: 'none', alerts: 0 }
+   }),
+   {
+      name: 'a loan funded BEFORE the switch on the +$10 rule, 2nd half, team number 40: tier 1 gives nothing for it either',
+      group: 'g1',
+      ceiling: 40,
+      oldRule: 'step',
+      paidAt: SECOND_HALF,
+      expect: { cs: 15, levelUp: null, row: 'none', marker: 'none', outcome: 'none', alerts: 0, calls: 1 }
+   },
+   {
+      name: 'a first-spin-ladder loan (funded before the switch), team number 40: tier 1 gives nothing, no spin row',
+      group: 'g1',
+      ceiling: 40,
+      oldRule: 'spin',
+      paidAt: DAY4,
+      draw: DRAW.five,
+      expect: { cs: 15, levelUp: null, row: 'none', marker: 'none', outcome: 'none', alerts: 0, calls: 1 }
+   },
+   after5({
+      name: 'not approved, team number 40: recorded as nothing-to-add, no "not approved" alert (there was nothing to apply)',
+      group: 'g1',
+      ceiling: 40,
+      access: 'rejected',
+      paidAt: SECOND5,
+      expect: { cs: 15, levelUp: null, row: 'none', marker: 'none', outcome: 'none', alerts: 0, calls: 1 }
    }),
    after5({
-      name: `${group}: a Shark bonus saved earlier is never used by a +$10 step`,
-      group,
-      ceiling: top,
+      name: 'a banked +$1 stays in the bank',
+      group: 'g1',
+      ceiling: 40,
       banked: true,
       paidAt: SECOND5,
-      expect: { cs: 25, levelUp: { from: 15, to: 25, spin: false }, row: 'none', bankLeft: true }
+      expect: { cs: 15, levelUp: null, row: 'none', bankLeft: true }
    })
-]);
+];
 
 // Legacy joiners (before 2026-09-01): the database answers the old ceiling and "group": null, and the growth is
-// what it was before the groups: Track A's old ladder ($15, $20, $40, $60 …) in the 2nd half, never a spin,
-// whether the loan was funded before or after the switch.
+// what it was before the tiers: the old ladder ($15, $20, $40, $60 …) in the 2nd half, never a spin, whether
+// the loan was funded before or after the switch. No month's cap, no claim.
 const LEGACY_CASES: Case[] = (
    [
       ['before the switch', FUNDED, DUE, DAY1, SECOND_HALF],
@@ -1753,7 +2423,9 @@ const LEGACY_CASES: Case[] = (
          funded,
          due,
          paidAt: late,
-         expect: { cs: to ?? cs, levelUp: to === null ? null : { from: cs, to, spin: false }, row: 'none' as const, alerts: 0 }
+         // (claims on: a legacy joiner's raise is still applied directly, never a claim)
+         claimsOn: true,
+         expect: { cs: to ?? cs, levelUp: to === null ? null : { from: cs, to, spin: false }, row: 'none' as const, alerts: 0, notches: 0 }
       },
       {
          name: `legacy joiner, loan funded ${when}, ceiling ${ceiling}, at ${cs}, repaid early: nothing, never a spin`,
@@ -1764,248 +2436,321 @@ const LEGACY_CASES: Case[] = (
          funded,
          due,
          paidAt: early,
+         roll: 0.1,
          expect: { cs, levelUp: null, row: 'none' as const, outcome: 'not_eligible', calls: 0 }
       }
    ])
 );
 
-const MIXED: Case[] = [
-   // A loan funded before the switch keeps the old odds, even when the borrower's group now has a monthly budget.
+// Spec 6p with the switch ON: the raise is written as a row the borrower claims; users.cs does not move.
+const CLAIM_CASES: Case[] = [
+   t3({
+      name: 'tier 3 step with claims on: earned 15 → 20, the stored limit stays 15, +$5 waits to be claimed',
+      claimsOn: true,
+      paidAt: SECOND5,
+      expect: { cs: 15, levelUp: { from: 15, to: 20, spin: false }, claim: 5, row: 'none', marker: 'step', outcome: 'applied', alerts: 0 }
+   }),
+   t4({
+      name: 'tier 4 won spin with claims on: the wheel row says 15 → 18, the stored limit stays 15, +$3 waits',
+      claimsOn: true,
+      roll: 0.1,
+      expect: { cs: 15, levelUp: { from: 15, to: 18, spin: true }, claim: 3, row: 'applied', kind: 'early', drawn: 3, marker: 'spin' }
+   }),
    {
-      name: 'g2 borrower, loan funded BEFORE the switch, draw +5: the old odds apply (15 → 20), kind spin',
+      name: 'tier 2 borrower, old +$10 loan written after the switch, claims on: the cut +$1 is a claim too',
       group: 'g2',
-      draw: DRAW.five,
-      expect: { cs: 20, levelUp: { from: 15, to: 20, spin: true }, row: 'applied', kind: 'spin', drawn: 5 }
-   },
-   {
-      name: 'g2 borrower, loan funded BEFORE the switch, +5 already opened this month: the old odds are not cut by the budget (20 → 23)',
-      group: 'g2',
-      cs: 20,
-      spins: [
-         {
-            loan_id: 'loan-0',
-            drawn: 5,
-            from_limit: 15,
-            to_limit: 20,
-            unlocks_at: '2026-11-30T00:00:00.000Z',
-            applied_at: '2026-11-30T00:00:00.000Z',
-            kind: 'spin'
-         }
-      ],
-      expect: { cs: 23, levelUp: { from: 20, to: 23, spin: true }, row: 'applied', kind: 'spin', drawn: 3 }
-   },
-   {
-      name: 'g1 borrower whose old rule was +$10 steps (old top 60), loan funded BEFORE the switch, 2nd half: +$10, capped at the ceiling',
-      group: 'g1',
+      ceiling: 25,
       oldRule: 'step',
-      ceiling: 60,
+      claimsOn: true,
       paidAt: SECOND_HALF,
-      expect: { cs: 25, levelUp: { from: 15, to: 25, spin: false }, row: 'none', marker: 'step' }
+      expect: { cs: 15, levelUp: { from: 15, to: 16, spin: false }, claim: 1, row: 'none', marker: 'step' }
    },
-   {
-      name: 'g4 borrower, loan funded BEFORE the switch, paid on day 4 (first half): nothing, as today',
-      group: 'g4',
-      ceiling: 60,
-      paidAt: DAY4,
-      expect: { cs: 15, levelUp: null, row: 'none', outcome: 'not_eligible' }
-   },
-   // September joiners: Track A, but not legacy, so they have a group.
-   after5({
-      name: 'September joiner (Track A) in g2, loan funded after the switch: the monthly budget like anyone in g2 (15 → 16)',
-      joined: TRACK_A,
-      group: 'g2',
-      draw: EARLY_DRAW.one,
-      expect: { cs: 16, levelUp: { from: 15, to: 16, spin: true }, row: 'applied', kind: 'early' }
-   }),
-   after5({
-      name: 'September joiner (Track A) in g4, 2nd half: plain +$10 like everyone (20 → 30), never the old 20 → 40',
-      joined: TRACK_A,
-      group: 'g4',
-      ceiling: 60,
-      cs: 20,
-      paidAt: SECOND5,
-      expect: { cs: 30, levelUp: { from: 20, to: 30, spin: false }, row: 'none' }
-   }),
-   after5({
-      name: 'September joiner (Track A) in g3 at 40: stops at the g3 top 45',
-      joined: TRACK_A,
-      group: 'g3',
-      ceiling: 45,
-      cs: 40,
-      paidAt: SECOND5,
-      expect: { cs: 45, levelUp: { from: 40, to: 45, spin: false }, row: 'none' }
-   }),
-   // Grandfathered: the ceiling is above the group's top; the rule is still the group's.
-   after5({
-      name: 'grandfathered g2 borrower with limit 50 (ceiling 50, above the g2 top 35): keeps 50 and does not grow',
-      group: 'g2',
-      ceiling: 50,
-      cs: 50,
-      paidAt: SECOND5,
-      expect: { cs: 50, levelUp: null, row: 'none', outcome: 'none', alerts: 0 }
-   }),
-   after5({
-      name: 'grandfathered g2 borrower at 40 with the old top 60: still grows, by the monthly budget (40 → 45), not by $10',
-      group: 'g2',
-      ceiling: 60,
-      cs: 40,
-      paidAt: SECOND5,
-      expect: { cs: 45, levelUp: { from: 40, to: 45, spin: true }, row: 'applied', kind: 'full', drawn: 5 }
-   }),
-   after5({
-      name: 'not grandfathered, limit 50 above the g2 top (ceiling 35): never lowered, no growth',
-      group: 'g2',
-      ceiling: 35,
-      cs: 50,
-      paidAt: SECOND5,
-      expect: { cs: 50, levelUp: null, row: 'none', outcome: 'none' }
-   }),
-   // The team's number, with and without a group.
-   after5({
-      name: 'team number 30, no group named (g2 by its size): the budget stops at 30 (28 → 30)',
-      ceiling: 30,
-      cs: 28,
-      paidAt: SECOND5,
-      expect: { cs: 30, levelUp: { from: 28, to: 30, spin: true }, row: 'applied', kind: 'full', drawn: 2 }
-   }),
-   after5({
-      name: 'team number 50 with group g2: the monthly budget, above the g2 top (36 → 41)',
-      group: 'g2',
-      ceiling: 50,
-      cs: 36,
-      paidAt: SECOND5,
-      expect: { cs: 41, levelUp: { from: 36, to: 41, spin: true }, row: 'applied', kind: 'full', drawn: 5 }
-   }),
-   after5({
-      name: 'team number 20 with group g4: a +$10 step that stops at 20 (15 → 20)',
-      group: 'g4',
-      ceiling: 20,
-      paidAt: SECOND5,
-      expect: { cs: 20, levelUp: { from: 15, to: 20, spin: false }, row: 'none', marker: 'step' }
-   }),
-   after5({
-      name: 'team number 20, no group named (g1 by its size): the $2 monthly budget (15 → 17)',
-      ceiling: 20,
-      paidAt: SECOND5,
-      expect: { cs: 17, levelUp: { from: 15, to: 17, spin: true }, row: 'applied', kind: 'full', drawn: 2 }
-   }),
-   // Held, out loud.
-   after5({
-      name: 'the ceiling answer has no group (the ladder migration is not applied): held, the team is told, nothing raised',
-      noGroupKey: true,
-      paidAt: SECOND5,
-      expect: { cs: 15, levelUp: null, row: 'none', alerts: 1, marker: 'absent', outcome: 'held', calls: 0 }
-   }),
-   after5({
-      name: 'the borrower cannot be read: the team is told (not a silent error)',
-      usersError: true,
-      group: 'g2',
-      expect: { cs: 15, levelUp: null, row: 'none', alerts: 1, marker: 'absent', outcome: 'failed', calls: 0 }
-   }),
-   after5({
-      name: 'no funding time on a g4 loan: held, the team is told',
-      group: 'g4',
-      ceiling: 60,
-      funded: null,
-      paidAt: SECOND5,
-      expect: { cs: 15, levelUp: null, row: 'none', alerts: 1, outcome: 'held', calls: 0 }
+   t3({
+      name: 'a lost spin with claims on: nothing to claim',
+      claimsOn: true,
+      expect: { cs: 15, levelUp: null, row: 'lost', marker: 'spin', outcome: 'none', notches: 1 }
    })
 ];
 
-describe('g2 (₱10,000–14,999): at most +$5 in any 30 days, pay any time', () => check(G2_CASES));
-describe('g1 (under ₱10,000): starts at $10, at most +$2 in any 30 days, pay any time', () => check(G1_CASES));
-describe('g3 / g4 / g5: +$10 for a loan repaid in its 2nd half, up to 45 / 60 / 80', () => check(STEP_GROUPS));
+describe('tiers 2 to 5 (loans funded from the switch): step for a held on-time loan, one spin for an early one, nothing under 7 days or late', () =>
+   check(TIER_CASES));
+describe('tiers 2 to 5: the month, the cap, old loans written after the switch, team numbers, and growth that is held', () =>
+   check(TIER_MIXED));
+describe('tier 1 (NO LOAN): no growth, whatever the loan', () => check(TIER1_CASES));
 describe('legacy joiners (before 2026-09-01): exactly as before, for ceilings 35 / 60 / 140', () => check(LEGACY_CASES));
-describe('old loans, September joiners, grandfathered borrowers, team numbers, and growth that is held', () => check(MIXED));
+describe('claimed raises (spec 6p, switch on): earned now, on the limit only when claimed', () => check(CLAIM_CASES));
 
-describe('every draw the server can make for an early repayment lands as that amount', () => {
-   it.each([
-      ['g2', 0, 1],
-      ['g2', 0.7499, 1],
-      ['g2', 0.75, 2],
-      ['g2', 0.9999, 2],
-      ['g1', 0, 1],
-      ['g1', 0.9999, 1]
-   ] as const)('%s, rng %f: +$%i', async (group, rng, add) => {
-      const start = group === 'g1' ? 10 : 15;
-      const { db, result } = await run((group === 'g1' ? g1 : g2)({ name: 'x', draw: rng, expect: { cs: start + add, levelUp: null } }));
-      expect(db.users[0].cs).toBe(start + add);
-      expect(result.levelUp).toEqual({ fromLimit: start, toLimit: start + add, spin: true });
-      expect(db.limit_boost_spins[0]).toMatchObject({ kind: 'early', drawn: add, bonus: 0 });
+/** A loan row as the caller and the database both have it. */
+const loanRowOf = (id: string, funded: string, paidAt: string, amount: number, extra: Row = {}): Row => ({
+   id,
+   tracking_id: id,
+   borrower_user_id: USER,
+   loan_amount: amount,
+   total_repayment_amount: Math.round(amount * 110) / 100,
+   repaid_amount: Math.round(amount * 110) / 100,
+   repayment_status: 'Paid',
+   due_date: new Date(Date.parse(funded) + 30 * DAY_MS).toISOString(),
+   due_timezone: 'Asia/Manila',
+   funded_at: funded,
+   repaid_at: paidAt,
+   refunded_at: null,
+   limit_when_requested: amount,
+   ...extra
+});
+/** The next repayment of the same borrower. */
+const nextLoan = async (db: Db, loan: Row, roll: number = LOSE) => {
+   db.loans.push({ ...loan });
+   db.nowIso = new Date(String(loan.repaid_at)).toISOString();
+   db.roll = roll;
+   const alerts: string[] = [];
+   const result = await applyCreditProgression(fakeAdmin(db), loan, {
+      now: () => Date.parse(String(loan.repaid_at)),
+      alert: async (content) => {
+         alerts.push(content);
+      }
+   });
+   return { result, alerts };
+};
+const iso = (base: string, days: number) => new Date(Date.parse(base) + days * DAY_MS).toISOString();
+
+describe('the sure path: a reliable borrower always sees progress', () => {
+   it('every lost spin adds a notch; the 5th gives a guaranteed +$1 and the notches start again (every 3rd on-time repayment gives one too)', async () => {
+      // Tier 3 at $15: loan after loan repaid on day 8, every spin lost.
+      const { db, result } = await run(t3({ name: 'x', expect: { cs: 15, levelUp: null } }));
+      expect(result.outcome).toBe('none');
+      expect(db.limit_sure_state[0]).toMatchObject({ notches: 1, repaid_count: 1 });
+      const limits: number[] = [num(db.users[0].cs)];
+      for (let i = 2; i <= 6; i += 1) {
+         const funded = iso(F5, (i - 1) * 9);
+         const step = await nextLoan(db, loanRowOf(`loan-${i}`, funded, iso(funded, 8), num(db.users[0].cs)));
+         expect(step.alerts).toHaveLength(0);
+         expect(step.result.levelUp).toBeNull();
+         limits.push(num(db.users[0].cs));
+      }
+      // Loan 3: the 3rd on-time repayment (+$1). Loan 5: the 5th notch (+$1). Loan 6: the 6th on-time repayment (+$1).
+      expect(limits).toEqual([15, 15, 16, 16, 17, 18]);
+      expect(db.limit_sure_state[0]).toMatchObject({ notches: 1, repaid_count: 6 });
+      expect(db.limit_budget_extras.map((e) => e.kind)).toEqual(['sure', 'sure', 'sure']);
+      // Six lost spins, six markers, never a raise recorded on a spin row.
+      expect(db.limit_boost_spins).toHaveLength(6);
+      expect(db.limit_boost_spins.every((s) => s.drawn === 0 && s.to_limit === s.from_limit)).toBe(true);
+      expect(bankAmount(db, USER)).toBe(0);
+   });
+   it('a lost spin answers with its notch (what the wheel shows under "Try again next time")', () => {
+      const db: Db = {
+         users: [
+            { id: USER, cs: 15, is_didit: 'ACTIVE', created_at: TRACK_B, credit_progression_paused: false, loan_access_status: 'approved' }
+         ],
+         limit_boost_spins: [],
+         limit_spin_bonus_bank: [],
+         loans: [loanRowOf('loan-1', F5, EARLY5, 15, { due_date: DUE5 })],
+         loan_progressions: [],
+         limit_claims: [],
+         limit_budget_extras: [],
+         limit_sure_state: [{ user_id: USER, notches: 3, repaid_count: 0 }],
+         limit_sure_events: [],
+         ceiling: 35,
+         group: 'g3',
+         oldRule: 'step',
+         progressionCalls: 0,
+         holds: [],
+         spinListReads: 0,
+         nowIso: EARLY5,
+         claimsOn: true
+      };
+      const fourth = applyLoanProgression(db, { p_loan: 'loan-1', p_kind: 'early', p_expected_cs: 15 });
+      expect(fourth).toMatchObject({ status: 'none', reason: 'spin_lost', spin: true, kind: 'early', from_limit: 15, to_limit: 15 });
+      expect(fourth.notch).toEqual({ notches: 4, need: 5 });
+      expect(fourth.sure).toEqual({ count: 1, every: 3 });
+      // The 5th notch: a guaranteed +$1, here as a claim (the switch is on); the stored limit has not moved.
+      db.loans.push(loanRowOf('loan-2', iso(F5, 9), iso(F5, 17), 15));
+      db.nowIso = iso(F5, 17);
+      const fifth = applyLoanProgression(db, { p_loan: 'loan-2', p_kind: 'early', p_expected_cs: 15 });
+      expect(fifth.notch).toEqual({ notches: 0, need: 5, bump: { status: 'applied', from: 15, to: 16, claim: true } });
+      expect(db.users[0].cs).toBe(15);
+      expect(pendingClaims(db, USER)).toBe(1);
+      // The same loan asked again: nothing counted twice.
+      expect(applyLoanProgression(db, { p_loan: 'loan-2', p_kind: 'early', p_expected_cs: 15 })).toMatchObject({ status: 'already' });
+      expect(db.limit_sure_state[0]).toMatchObject({ notches: 0, repaid_count: 2 });
+      expect(pendingClaims(db, USER)).toBe(1);
+   });
+   it('every 3rd on-time repayment gives +$1; when that same repayment already raised the limit it is saved for later (never two raises from one event)', async () => {
+      // Tier 3, three loans more than 30 days apart, each held into its 2nd half: +5, +5, +5.
+      const { db } = await run(t3({ name: 'x', paidAt: SECOND5, expect: { cs: 20, levelUp: null } }));
+      expect(db.users[0].cs).toBe(20);
+      const second = await nextLoan(db, loanRowOf('loan-2', '2027-01-20T02:00:00Z', '2027-02-06T03:00:00Z', 20));
+      expect(second.result.levelUp).toEqual({ fromLimit: 20, toLimit: 25, spin: false });
+      expect(bankAmount(db, USER)).toBe(0);
+      const third = await nextLoan(db, loanRowOf('loan-3', '2027-03-01T02:00:00Z', '2027-03-18T03:00:00Z', 25));
+      expect(third.result.levelUp).toEqual({ fromLimit: 25, toLimit: 30, spin: false });
+      expect(db.users[0].cs).toBe(30);
+      expect(bankAmount(db, USER)).toBe(1);
+      expect(db.limit_budget_extras).toHaveLength(0);
+   });
+   it('loans smaller than the limit still count for the sure path: the 3rd on-time one gives +$1, and none of them is a problem to report', async () => {
+      const first = await run(
+         t3({ name: 'x', amount: 10, loan: { limit_when_requested: 15 }, roll: 0.1, expect: { cs: 15, levelUp: null } })
+      );
+      const { db } = first;
+      expect(first.result.outcome).toBe('not_eligible');
+      const outcomes = [first.result.outcome];
+      const alerts = [...first.alerts];
+      for (let i = 2; i <= 3; i += 1) {
+         const funded = iso(F5, (i - 1) * 9);
+         const step = await nextLoan(db, loanRowOf(`loan-${i}`, funded, iso(funded, 8), 10, { limit_when_requested: 15 }), 0.1);
+         outcomes.push(step.result.outcome);
+         alerts.push(...step.alerts);
+      }
+      expect(outcomes).toEqual(['not_eligible', 'not_eligible', 'not_eligible']);
+      expect(alerts).toHaveLength(0);
+      expect(db.users[0].cs).toBe(16);
+      expect(db.limit_boost_spins).toHaveLength(0);
+      expect(db.loan_progressions).toHaveLength(0);
+      expect(db.limit_sure_state[0]).toMatchObject({ notches: 0, repaid_count: 3 });
+   });
+   it('a guaranteed +$1 never beats the month: tier 2 with its $3 used up saves it instead', async () => {
+      const { db } = await run(
+         t2({
+            name: 'x',
+            cs: 13,
+            extras: [
+               { created_at: '2026-12-11T00:00:00.000Z' },
+               { created_at: '2026-12-12T00:00:00.000Z' },
+               { created_at: '2026-12-13T00:00:00.000Z' }
+            ],
+            expect: { cs: 13, levelUp: null }
+         })
+      );
+      // (the month is used up, so the first early repayment gets no spin row at all)
+      expect(db.limit_boost_spins).toHaveLength(0);
+      await nextLoan(db, loanRowOf('loan-2', iso(F5, 9), iso(F5, 17), 13));
+      await nextLoan(db, loanRowOf('loan-3', iso(F5, 18), iso(F5, 26), 13));
+      expect(db.limit_sure_state[0]).toMatchObject({ repaid_count: 3 });
+      expect(db.users[0].cs).toBe(13);
+      expect(bankAmount(db, USER)).toBe(1);
+   });
+   it('paid under 7 days, paid late, a loan funded before the switch, tier 1 and legacy joiners: not counted', async () => {
+      for (const c of [
+         t3({ name: 'under 7 days', paidAt: UNDER7, expect: { cs: 15, levelUp: null } }),
+         t3({ name: 'late', paidAt: LATE5, expect: { cs: 15, levelUp: null } }),
+         {
+            name: 'before the switch',
+            group: 'g3' as const,
+            oldRule: 'step' as const,
+            paidAt: SECOND_HALF,
+            expect: { cs: 20, levelUp: null }
+         },
+         after5({ name: 'tier 1', group: 'g1', ceiling: 40, paidAt: SECOND5, expect: { cs: 15, levelUp: null } }),
+         after5({ name: 'legacy', joined: LEGACY, group: null, ceiling: 60, paidAt: SECOND5, expect: { cs: 20, levelUp: null } })
+      ]) {
+         const { db } = await run(c);
+         expect(db.limit_sure_state, c.name).toHaveLength(0);
+         expect(db.limit_sure_events, c.name).toHaveLength(0);
+      }
    });
 });
 
-describe('a group that changes between loans: each loan goes by the group at its own repayment', () => {
-   const loanRow = (id: string, funded: string, due: string, paidAt: string, amount: number, extra: Row = {}): Row => ({
-      id,
-      tracking_id: id,
-      borrower_user_id: USER,
-      loan_amount: amount,
-      total_repayment_amount: Math.round(amount * 110) / 100,
-      repaid_amount: Math.round(amount * 110) / 100,
-      repayment_status: 'Paid',
-      due_date: due,
-      due_timezone: 'Asia/Manila',
-      funded_at: funded,
-      repaid_at: paidAt,
-      limit_when_requested: amount,
-      ...extra
+describe('claimed raises: what is waiting counts as limit for every cap, never for "full-limit loan"', () => {
+   it('a second held loan is measured from the limit they have EARNED (15 stored, 20 earned → 25), and still judged full-limit against the stored 15', async () => {
+      const { db } = await run(t3({ name: 'x', claimsOn: true, paidAt: SECOND5, expect: { cs: 15, levelUp: null } }));
+      expect(db.users[0].cs).toBe(15);
+      const second = await nextLoan(db, loanRowOf('loan-2', '2027-01-20T02:00:00Z', '2027-02-06T03:00:00Z', 15));
+      expect(second.result.levelUp).toEqual({ fromLimit: 20, toLimit: 25, spin: false, claim: true });
+      expect(db.users[0].cs).toBe(15);
+      expect(pendingClaims(db, USER)).toBe(10);
+      expect(db.loan_progressions.map((p) => [p.from_limit, p.to_limit])).toEqual([
+         [15, 20],
+         [20, 25]
+      ]);
    });
-   const next = async (db: Db, loan: Row, rng = 0.5) => {
-      db.loans.push({
-         id: loan.id,
-         borrower_user_id: USER,
-         funded_at: loan.funded_at,
-         refunded_at: null,
-         limit_when_requested: loan.limit_when_requested
-      });
-      db.nowIso = new Date(String(loan.repaid_at)).toISOString();
-      const alerts: string[] = [];
-      const result = await applyCreditProgression(fakeAdmin(db), loan, {
-         now: () => Date.parse(String(loan.repaid_at)),
-         rng: () => rng,
-         alert: async (content) => {
-            alerts.push(content);
-         }
-      });
-      return { result, alerts };
-   };
+   it('waiting to claim never beats the cap: 30 stored + 5 waiting is already the tier-3 cap, so the next loan adds nothing', async () => {
+      const { db } = await run(t3({ name: 'x', cs: 30, claimsOn: true, paidAt: SECOND5, expect: { cs: 30, levelUp: null } }));
+      expect(pendingClaims(db, USER)).toBe(5);
+      const second = await nextLoan(db, loanRowOf('loan-2', '2027-01-20T02:00:00Z', '2027-02-06T03:00:00Z', 30));
+      expect(second.result.outcome).toBe('none');
+      expect(second.result.levelUp).toBeNull();
+      expect(second.alerts).toHaveLength(0);
+      expect(pendingClaims(db, USER)).toBe(5);
+      expect(db.users[0].cs).toBe(30);
+   });
+   it('waiting to claim never beats the month: +$5 waiting, a second held loan 10 days later adds nothing', async () => {
+      const { db } = await run(t3({ name: 'x', claimsOn: true, paidAt: SECOND5, expect: { cs: 15, levelUp: null } }));
+      const second = await nextLoan(db, loanRowOf('loan-2', '2026-12-18T02:00:00Z', '2027-01-05T03:00:00Z', 15));
+      expect(second.result.outcome).toBe('none');
+      expect(pendingClaims(db, USER)).toBe(5);
+   });
+   it('the re-run tool says the raise is waiting for the Claim tap, and repeats the saved numbers afterwards', async () => {
+      const held = await run(t3({ name: 'x', claimsOn: true, paused: true, paidAt: SECOND5, expect: { cs: 15, levelUp: null } }));
+      expect(held.result.outcome).toBe('paused');
+      expect(held.alerts[0]).toContain('This repayment would have grown their limit $15 → up to $20.');
+      held.db.users[0].credit_progression_paused = false;
+      const first = await rerunLoanGrowth(fakeAdmin(held.db), 'loan-1', { now: () => Date.parse(SECOND5) });
+      expect(first).toMatchObject({ ok: true, outcome: 'applied', levelUp: { fromLimit: 15, toLimit: 20, spin: false, claim: true } });
+      expect(first.summary).toBe(
+         'Earned +$5 ($15 → $20). It is waiting for the borrower to tap Claim; the stored limit has not changed yet.'
+      );
+      expect(held.db.users[0].cs).toBe(15);
+      const second = await rerunLoanGrowth(fakeAdmin(held.db), 'loan-1', { now: () => Date.parse(SECOND5) });
+      expect(second).toMatchObject({ ok: true, outcome: 'already' });
+      expect(pendingClaims(held.db, USER)).toBe(5);
+   });
+});
 
-   it('g2 then g4: an early +1, then the next step of the +$10 ladder: from an in-between limit ($16) that is $26 (+$10 from the limit they have)', async () => {
-      const { db } = await run(g2({ name: 'x', draw: EARLY_DRAW.one, expect: { cs: 16, levelUp: null } }));
-      expect(db.users[0].cs).toBe(16);
+describe('a tier that changes between loans: each loan goes by the tier at its own repayment', () => {
+   it('tier 2 then tier 4: an early +1 (10 → 11), then, 40 days later, the tier-4 step from the limit they have (11 → 21)', async () => {
+      const { db } = await run(t2({ name: 'x', roll: 0.1, expect: { cs: 11, levelUp: null } }));
+      expect(db.users[0].cs).toBe(11);
       db.group = 'g4';
       db.ceiling = 60;
-      const early = await next(db, loanRow('loan-2', '2026-12-20T02:00:00Z', '2027-01-19T00:00:00Z', '2026-12-24T03:00:00Z', 16));
-      expect(early.result.outcome).toBe('not_eligible'); // first half: a +$10 borrower's repayment doesn't count yet
-      const late = await next(db, loanRow('loan-3', '2026-12-25T02:00:00Z', '2027-01-24T00:00:00Z', '2027-01-12T03:00:00Z', 16));
-      expect(late.result.levelUp).toEqual({ fromLimit: 16, toLimit: 26, spin: false });
-      expect(db.users[0].cs).toBe(26);
+      const early = await nextLoan(db, loanRowOf('loan-2', '2027-01-05T02:00:00Z', '2027-01-09T03:00:00Z', 11), 0.1);
+      expect(early.result.outcome).toBe('not_eligible'); // day 4: nothing
+      const late = await nextLoan(db, loanRowOf('loan-3', '2027-01-12T02:00:00Z', '2027-01-30T03:00:00Z', 11));
+      expect(late.result.levelUp).toEqual({ fromLimit: 11, toLimit: 21, spin: false });
+      expect(db.users[0].cs).toBe(21);
    });
-   it('g4 then g1 (proof showed less): at the g1 top already, the limit stays and nothing more is added', async () => {
-      const { db } = await run(after5({ name: 'x', group: 'g4', ceiling: 60, cs: 15, paidAt: SECOND5, expect: { cs: 25, levelUp: null } }));
+   it('tier 4 then tier 2 inside the same 30 days: the earlier +$10 counts in the month, so tier 2 ($3 a month) adds nothing', async () => {
+      const { db } = await run(t4({ name: 'x', paidAt: SECOND5, expect: { cs: 25, levelUp: null } }));
       expect(db.users[0].cs).toBe(25);
-      db.group = 'g1';
+      db.group = 'g2';
       db.ceiling = 25;
-      const again = await next(db, loanRow('loan-2', '2026-12-27T02:00:00Z', '2027-01-26T00:00:00Z', '2027-01-14T03:00:00Z', 25));
+      const again = await nextLoan(db, loanRowOf('loan-2', '2026-12-27T02:00:00Z', '2027-01-14T03:00:00Z', 25));
       expect(again.result.outcome).toBe('none');
       expect(again.alerts).toHaveLength(0);
       expect(db.users[0].cs).toBe(25);
    });
-   it('g3 then g2: the earlier +$10 step is not a spin, so the whole month is still there (25 → 30)', async () => {
-      const { db } = await run(after5({ name: 'x', group: 'g3', ceiling: 45, cs: 15, paidAt: SECOND5, expect: { cs: 25, levelUp: null } }));
-      db.group = 'g2';
-      db.ceiling = 35;
-      const again = await next(db, loanRow('loan-2', '2026-12-27T02:00:00Z', '2027-01-26T00:00:00Z', '2027-01-14T03:00:00Z', 25));
-      expect(again.result.levelUp).toEqual({ fromLimit: 25, toLimit: 30, spin: true });
+   it('tier 4 then tier 1 (proof showed less): no more growth, no alert', async () => {
+      const { db } = await run(t4({ name: 'x', paidAt: SECOND5, expect: { cs: 25, levelUp: null } }));
+      db.group = 'g1';
+      db.ceiling = 25;
+      const again = await nextLoan(db, loanRowOf('loan-2', '2027-02-01T02:00:00Z', '2027-02-20T03:00:00Z', 25), 0.1);
+      expect(again.result.outcome).toBe('none');
+      expect(again.alerts).toHaveLength(0);
+      expect(db.users[0].cs).toBe(25);
    });
-   it("the group changes between our read and the database's lock, 2nd half (g2 → g4): looked at again, one +$10 step, no alert", async () => {
+   it("the tier becomes tier 1 between our read and the database's lock: the database gives nothing and records it; no alert", async () => {
       const { db, result, alerts } = await run(
-         g2({
+         t3({
             name: 'x',
             paidAt: SECOND5,
             beforeProgression: (d, call) => {
-               if (call === 1) Object.assign(d, { group: 'g4', ceiling: 60 });
+               if (call === 1) d.group = 'g1';
+            },
+            expect: { cs: 15, levelUp: null }
+         })
+      );
+      expect(result.outcome).toBe('none');
+      expect(result.levelUp).toBeNull();
+      expect(db.progressionCalls).toBe(1);
+      expect(db.loan_progressions).toMatchObject([{ kind: 'none', from_limit: 15, to_limit: 15 }]);
+      expect(alerts).toHaveLength(0);
+   });
+   it("the tiers stop applying between our read and the database's lock (rule changed), 2nd half: looked at again, one plain +$10 step, no alert", async () => {
+      const { db, result, alerts } = await run(
+         t3({
+            name: 'x',
+            paidAt: SECOND5,
+            beforeProgression: (d, call) => {
+               if (call === 1) Object.assign(d, { group: null, ceiling: 60 });
             },
             expect: { cs: 25, levelUp: null }
          })
@@ -2015,13 +2760,14 @@ describe('a group that changes between loans: each loan goes by the group at its
       expect(db.limit_boost_spins).toHaveLength(0);
       expect(alerts).toHaveLength(0);
    });
-   it("the group changes under an EARLY repayment (g2 → g4): under the new rule it doesn't count; nothing raised, the team is told", async () => {
+   it("the tiers stop applying under an EARLY repayment: under the plain rule it doesn't count; nothing raised, the team is told", async () => {
       const { db, result, alerts } = await run(
-         g2({
+         t3({
             name: 'x',
             paidAt: EARLY5,
+            roll: 0.1,
             beforeProgression: (d, call) => {
-               if (call === 1) Object.assign(d, { group: 'g4', ceiling: 60 });
+               if (call === 1) Object.assign(d, { group: null, ceiling: 60 });
             },
             expect: { cs: 15, levelUp: null }
          })
@@ -2030,23 +2776,30 @@ describe('a group that changes between loans: each loan goes by the group at its
       expect(result.outcome).toBe('held');
       expect(db.users[0].cs).toBe(15);
       expect(db.loan_progressions).toHaveLength(0);
+      expect(db.limit_boost_spins).toHaveLength(0);
       expect(alerts).toHaveLength(1);
       expect(alerts[0]).toContain("the borrower's rule changed");
    });
-   it("a kind the database's rule does not allow is never written, whatever the caller sends", () => {
-      const base = (): Db => ({
-         users: [{ id: USER, cs: 15, credit_progression_paused: false, loan_access_status: 'approved' }],
+   it("a kind the database's rule does not allow is never written, whatever the caller sends; and 'early' / 'full' are only the caller's reading", () => {
+      const base = (funded = F5, paidAt = EARLY5): Db => ({
+         users: [
+            { id: USER, cs: 15, is_didit: 'ACTIVE', created_at: TRACK_B, credit_progression_paused: false, loan_access_status: 'approved' }
+         ],
          limit_boost_spins: [],
          limit_spin_bonus_bank: [],
-         loans: [{ id: 'loan-1', borrower_user_id: USER, funded_at: F5, refunded_at: null }],
+         loans: [loanRowOf('loan-1', funded, paidAt, 15)],
          loan_progressions: [],
+         limit_claims: [],
+         limit_budget_extras: [],
+         limit_sure_state: [],
+         limit_sure_events: [],
          ceiling: 35,
-         group: 'g2',
+         group: 'g3',
          oldRule: 'spin',
          progressionCalls: 0,
          holds: [],
          spinListReads: 0,
-         nowIso: EARLY5
+         nowIso: paidAt
       });
       for (const [kind, args] of [
          ['step', { p_step_to: 25 }],
@@ -2056,21 +2809,68 @@ describe('a group that changes between loans: each loan goes by the group at its
          expect(applyLoanProgression(db, { p_loan: 'loan-1', p_kind: kind, p_expected_cs: 15, ...args })).toMatchObject({
             status: 'changed',
             reason: 'rule',
-            rule: 'budget'
+            rule: 'tier'
          });
          expect(db.users[0].cs).toBe(15);
          expect(db.loan_progressions).toHaveLength(0);
       }
-      const g4db = { ...base(), group: 'g4' as const, ceiling: 60 };
-      expect(applyLoanProgression(g4db, { p_loan: 'loan-1', p_kind: 'full', p_expected_cs: 15 })).toMatchObject({
+      const legacy = { ...base(), group: null, ceiling: 60 };
+      expect(applyLoanProgression(legacy, { p_loan: 'loan-1', p_kind: 'full', p_expected_cs: 15 })).toMatchObject({
          status: 'changed',
          rule: 'step'
       });
-      // A draw bigger than the rules allow is cut by the database, not trusted.
-      const big = base();
-      expect(applyLoanProgression(big, { p_loan: 'loan-1', p_kind: 'early', p_expected_cs: 15, p_drawn: 50 })).toMatchObject({
+      // The caller says 'full' for a loan repaid on day 8: the database goes by the loan and draws a spin.
+      const saysFull = { ...base(), roll: 0.1 };
+      expect(applyLoanProgression(saysFull, { p_loan: 'loan-1', p_kind: 'full', p_expected_cs: 15 })).toMatchObject({
          status: 'applied',
-         to_limit: 17
+         spin: true,
+         kind: 'early',
+         to_limit: 16
+      });
+      // The caller says 'early' for a loan held into its 2nd half: the database gives the step.
+      const saysEarly = { ...base(F5, SECOND5), roll: 0.1 };
+      expect(applyLoanProgression(saysEarly, { p_loan: 'loan-1', p_kind: 'early', p_expected_cs: 15 })).toMatchObject({
+         status: 'applied',
+         spin: false,
+         kind: 'full',
+         to_limit: 20
+      });
+      // A first-rules draw bigger than the rules allow is cut by the database, not trusted (+$5 at most).
+      const big = base(FUNDED, DAY4);
+      expect(applyLoanProgression(big, { p_loan: 'loan-1', p_kind: 'spin', p_expected_cs: 15, p_drawn: 50 })).toMatchObject({
+         status: 'applied',
+         to_limit: 20
+      });
+      // A step larger than +$10 for someone who is not a legacy joiner is refused loudly.
+      const tooBig = { ...base(FUNDED, SECOND_HALF), oldRule: 'step' as const, ceiling: 60, group: 'g4' as const };
+      expect(() => applyLoanProgression(tooBig, { p_loan: 'loan-1', p_kind: 'step', p_expected_cs: 15, p_step_to: 40 })).toThrow(
+         /larger than this borrower's ladder allows/
+      );
+      expect(tooBig.users[0].cs).toBe(15);
+      // The database's own order of checks: a loan smaller than the limit is skipped BEFORE "paused" is looked at.
+      const smallPaused = base(F5, SECOND5);
+      Object.assign(smallPaused.users[0], { cs: 25, credit_progression_paused: true });
+      Object.assign(smallPaused.loans[0], { limit_when_requested: 25 });
+      expect(applyLoanProgression(smallPaused, { p_loan: 'loan-1', p_kind: 'full', p_expected_cs: 25 })).toMatchObject({
+         status: 'skip',
+         reason: 'not_full_limit'
+      });
+      expect(smallPaused.holds).toHaveLength(0);
+      // Not verified: nothing, and nothing recorded (it can still grow once they are verified and it is re-run).
+      const unverified = base(F5, SECOND5);
+      unverified.users[0].is_didit = 'PENDING';
+      expect(applyLoanProgression(unverified, { p_loan: 'loan-1', p_kind: 'full', p_expected_cs: 15 })).toEqual({
+         status: 'none',
+         reason: 'not_verified'
+      });
+      expect(unverified.loan_progressions).toHaveLength(0);
+      expect(unverified.limit_sure_events).toHaveLength(0);
+      // Not Paid in the database, whatever the caller's row says.
+      const unpaid = base(F5, SECOND5);
+      unpaid.loans[0].repayment_status = 'Partial';
+      expect(applyLoanProgression(unpaid, { p_loan: 'loan-1', p_kind: 'full', p_expected_cs: 15 })).toEqual({
+         status: 'skip',
+         reason: 'not_paid'
       });
    });
 });
@@ -2103,17 +2903,12 @@ describe('review fixes S1-S5', () => {
 
    it.each([
       [
-         'a +10-dollar step',
-         after5({ name: 'x', group: 'g4', ceiling: 60, paidAt: SECOND5, expect: { cs: 25, levelUp: null } }),
+         'a tier step',
+         t4({ name: 'x', paidAt: SECOND5, expect: { cs: 25, levelUp: null } }),
          25,
          { fromLimit: 15, toLimit: 25, spin: false }
       ],
-      [
-         'a monthly-budget spin',
-         g2({ name: 'x', draw: EARLY_DRAW.one, expect: { cs: 16, levelUp: null } }),
-         16,
-         { fromLimit: 15, toLimit: 16, spin: true }
-      ]
+      ['a won tier spin', t3({ name: 'x', roll: 0.1, expect: { cs: 16, levelUp: null } }), 16, { fromLimit: 15, toLimit: 16, spin: true }]
    ] as const)(
       'S1: %s already grew; the follow-up runs again while growth is PAUSED: no alert, the saved numbers, nothing changes',
       async (_label, c, cs, saved) => {
@@ -2131,8 +2926,27 @@ describe('review fixes S1-S5', () => {
          expect(first.db.progressionCalls).toBe(1);
       }
    );
+   it('S1: a LOST spin is final too: the follow-up runs again (a winning roll this time): "already", no second spin, no second notch', async () => {
+      const first = await run(t3({ name: 'x', expect: { cs: 15, levelUp: null } }));
+      expect(first.db.limit_boost_spins).toHaveLength(1);
+      first.db.roll = 0.1;
+      const alerts: string[] = [];
+      const second = await again(first.db, EARLY5, alerts);
+      expect(second.outcome).toBe('already');
+      expect(second.levelUp).toBeNull();
+      expect(alerts).toHaveLength(0);
+      expect(first.db.users[0].cs).toBe(15);
+      expect(first.db.limit_boost_spins).toHaveLength(1);
+      expect(first.db.limit_sure_state[0]).toMatchObject({ notches: 1, repaid_count: 1 });
+      // Even when the "ask first" read fails, the growth step itself answers "already".
+      first.db.doneError = { message: 'down' };
+      const third = await again(first.db, EARLY5, alerts);
+      expect(third.outcome).toBe('already');
+      expect(first.db.limit_boost_spins).toHaveLength(1);
+      expect(first.db.limit_sure_state[0]).toMatchObject({ notches: 1, repaid_count: 1 });
+   });
    it('S1: the "ask first" read fails: the growth step still answers "already" before it looks at paused; no alert', async () => {
-      const first = await run(after5({ name: 'x', group: 'g4', ceiling: 60, paidAt: SECOND5, expect: { cs: 25, levelUp: null } }));
+      const first = await run(t4({ name: 'x', paidAt: SECOND5, expect: { cs: 25, levelUp: null } }));
       first.db.users[0].credit_progression_paused = true;
       first.db.doneError = { message: 'function public.loan_progression_done does not exist' };
       const alerts: string[] = [];
@@ -2143,15 +2957,9 @@ describe('review fixes S1-S5', () => {
    });
    it('S1: a loan that was looked at and had nothing to add (marker "none") stays silent on a re-run', async () => {
       const first = await run(
-         g2({
-            name: 'x',
-            cs: 20,
-            paidAt: SECOND5,
-            spins: [earlier(5, { daysBefore: 0, at: '2026-12-20T03:00:00.000Z' })],
-            expect: { cs: 20, levelUp: null }
-         })
+         t3({ name: 'x', cs: 20, paidAt: SECOND5, steps: [stepAt(15, 5, '2026-12-20T03:00:00.000Z')], expect: { cs: 20, levelUp: null } })
       );
-      expect(first.db.loan_progressions[0].kind).toBe('none');
+      expect(first.db.loan_progressions.find((p) => p.loan_id === 'loan-1')?.kind).toBe('none');
       first.db.users[0].credit_progression_paused = true;
       const alerts: string[] = [];
       const second = await applyCreditProgression(
@@ -2170,10 +2978,8 @@ describe('review fixes S1-S5', () => {
 
    it('fix round M1/S-d: the re-run tool refuses a loan repaid before the new functions took over (no hold, no marker), and says why', async () => {
       const held = await run(
-         after5({
+         t4({
             name: 'x',
-            group: 'g4',
-            ceiling: 60,
             paidAt: SECOND5,
             loan: { limit_when_requested: 15 },
             expect: { cs: 25, levelUp: { from: 15, to: 25, spin: false } }
@@ -2198,15 +3004,7 @@ describe('review fixes S1-S5', () => {
 
    it('fix round M1: a repayment follow-up for a loan repaid before the new functions took over is held, told to the team, and NOT recorded as a hold', async () => {
       const held = await run(
-         after5({
-            name: 'x',
-            group: 'g4',
-            ceiling: 60,
-            paidAt: SECOND5,
-            loan: { limit_when_requested: 15 },
-            gateAllowed: false,
-            expect: { cs: 15, levelUp: null }
-         })
+         t4({ name: 'x', paidAt: SECOND5, loan: { limit_when_requested: 15 }, gateAllowed: false, expect: { cs: 15, levelUp: null } })
       );
       expect(held.result.outcome).toBe('held');
       expect(held.db.holds).toEqual([]);
@@ -2214,19 +3012,12 @@ describe('review fixes S1-S5', () => {
       expect(held.alerts[0]).toContain('before the new growth functions took over');
       expect(held.alerts[0]).toContain('admin_allow_loan_growth');
       expect(held.db.users[0].cs).toBe(15);
+      expect(held.db.limit_sure_events).toHaveLength(0);
    });
 
    it('fix round 2 M2: before "functions deployed at" is set nothing is raised; the team is told once, not per repayment', async () => {
       const first = await run(
-         after5({
-            name: 'x',
-            group: 'g4',
-            ceiling: 60,
-            paidAt: SECOND5,
-            loan: { limit_when_requested: 15 },
-            notDeployed: true,
-            expect: { cs: 15, levelUp: null }
-         })
+         t4({ name: 'x', paidAt: SECOND5, loan: { limit_when_requested: 15 }, notDeployed: true, expect: { cs: 15, levelUp: null } })
       );
       expect(first.result.outcome).toBe('held');
       expect(first.alerts).toHaveLength(1);
@@ -2235,7 +3026,7 @@ describe('review fixes S1-S5', () => {
       expect(first.db.users[0].cs).toBe(15);
       // A second repayment while it is still not set: held again, no second message.
       const alerts: string[] = [];
-      const again = await applyCreditProgression(
+      const again2 = await applyCreditProgression(
          fakeAdmin(first.db),
          { ...first.db.loans[0], ...paidLoan(SECOND5) },
          {
@@ -2245,17 +3036,18 @@ describe('review fixes S1-S5', () => {
             }
          }
       );
-      expect(again.outcome).toBe('held');
+      expect(again2.outcome).toBe('held');
       expect(alerts).toHaveLength(0);
       expect(first.db.users[0].cs).toBe(15);
+      // Nothing was drawn, counted or recorded on the loan while it waits.
+      expect(first.db.loan_progressions).toHaveLength(0);
+      expect(first.db.limit_sure_events).toHaveLength(0);
    });
 
    it('fix round S-d: growth that was due but failed is recorded as a hold on the loan', async () => {
       const failed = await run(
-         after5({
+         t4({
             name: 'x',
-            group: 'g4',
-            ceiling: 60,
             paidAt: SECOND5,
             loan: { limit_when_requested: 15 },
             rpcError: { message: 'database is down' },
@@ -2268,21 +3060,16 @@ describe('review fixes S1-S5', () => {
 
    it('S2: a raise held because growth was paused is applied by the re-run tool exactly once, with its marker', async () => {
       const held = await run(
-         after5({
-            name: 'x',
-            group: 'g4',
-            ceiling: 60,
-            paused: true,
-            paidAt: SECOND5,
-            loan: { limit_when_requested: 15 },
-            expect: { cs: 15, levelUp: null }
-         })
+         t4({ name: 'x', paused: true, paidAt: SECOND5, loan: { limit_when_requested: 15 }, expect: { cs: 15, levelUp: null } })
       );
       expect(held.result.outcome).toBe('paused');
       expect(held.alerts).toHaveLength(1);
       expect(held.alerts[0]).toContain('Unpause growth');
+      expect(held.alerts[0]).toContain('This repayment would have grown their limit $15 → up to $25.');
       expect(held.alerts[0]).toContain(RERUN_HINT);
       expect(held.db.loan_progressions).toHaveLength(0);
+      // The database recorded the hold itself.
+      expect(held.db.holds).toEqual([{ loan: 'loan-1', reason: 'paused' }]);
       // The re-run reads the loan itself (all columns).
       Object.assign(held.db.loans[0], paidLoan(SECOND5));
       const stillPaused = await rerunLoanGrowth(fakeAdmin(held.db), 'loan-1', { now: () => Date.parse(SECOND5) });
@@ -2301,26 +3088,37 @@ describe('review fixes S1-S5', () => {
       expect(held.db.users[0].cs).toBe(25);
       expect(held.db.loan_progressions).toHaveLength(1);
    });
-   it('S2: the re-run tool applies a held monthly-budget raise once (a failed database step, then fixed)', async () => {
-      const held = await run(
-         g2({ name: 'x', rpcError: { message: 'connection reset' }, draw: EARLY_DRAW.one, expect: { cs: 15, levelUp: null } })
-      );
+   it('S2: the re-run tool applies a held tier spin once (a failed database step, then fixed); the spin is drawn by the database, once', async () => {
+      const held = await run(t3({ name: 'x', rpcError: { message: 'connection reset' }, roll: 0.1, expect: { cs: 15, levelUp: null } }));
       expect(held.result.outcome).toBe('failed');
       expect(held.alerts[0]).toContain(RERUN_HINT);
       held.db.rpcError = null;
       Object.assign(held.db.loans[0], paidLoan(EARLY5));
-      const first = await rerunLoanGrowth(fakeAdmin(held.db), 'loan-1', { now: () => Date.parse(EARLY5), rng: () => EARLY_DRAW.one });
-      const second = await rerunLoanGrowth(fakeAdmin(held.db), 'loan-1', { now: () => Date.parse(EARLY5), rng: () => EARLY_DRAW.two });
+      const first = await rerunLoanGrowth(fakeAdmin(held.db), 'loan-1', { now: () => Date.parse(EARLY5) });
+      // A different roll on the second press changes nothing: the saved spin is the only draw.
+      held.db.roll = 0.25;
+      const second = await rerunLoanGrowth(fakeAdmin(held.db), 'loan-1', { now: () => Date.parse(EARLY5) });
       expect(first).toMatchObject({ ok: true, outcome: 'applied', levelUp: { fromLimit: 15, toLimit: 16, spin: true } });
       expect(second).toMatchObject({ ok: true, outcome: 'already', levelUp: { fromLimit: 15, toLimit: 16 } });
       expect(held.db.users[0].cs).toBe(16);
       expect(held.db.limit_boost_spins).toHaveLength(1);
       expect(held.db.loan_progressions).toHaveLength(1);
    });
+   it('S2: the re-run tool on a spin that loses: not "ok", says nothing was added, and a second press cannot spin again', async () => {
+      const held = await run(t3({ name: 'x', rpcError: { message: 'connection reset' }, expect: { cs: 15, levelUp: null } }));
+      held.db.rpcError = null;
+      Object.assign(held.db.loans[0], paidLoan(EARLY5));
+      const first = await rerunLoanGrowth(fakeAdmin(held.db), 'loan-1', { now: () => Date.parse(EARLY5) });
+      expect(first).toMatchObject({ ok: false, outcome: 'none', levelUp: null });
+      expect(first.summary).toContain('the spin lost');
+      held.db.roll = 0.1;
+      const second = await rerunLoanGrowth(fakeAdmin(held.db), 'loan-1', { now: () => Date.parse(EARLY5) });
+      expect(second).toMatchObject({ ok: true, outcome: 'already', levelUp: null });
+      expect(held.db.users[0].cs).toBe(15);
+      expect(held.db.limit_boost_spins).toHaveLength(1);
+   });
    it('S2: the re-run tool refuses a loan that is not fully paid, a refunded loan, and a loan that does not exist', async () => {
-      const { db } = await run(
-         after5({ name: 'x', group: 'g4', ceiling: 60, paused: true, paidAt: SECOND5, expect: { cs: 15, levelUp: null } })
-      );
+      const { db } = await run(t4({ name: 'x', paused: true, paidAt: SECOND5, expect: { cs: 15, levelUp: null } }));
       db.users[0].credit_progression_paused = false;
       Object.assign(db.loans[0], paidLoan(SECOND5, { repayment_status: 'Partial' }));
       expect(await rerunLoanGrowth(fakeAdmin(db), 'loan-1')).toMatchObject({ ok: false, outcome: 'refused' });
@@ -2339,28 +3137,29 @@ describe('review fixes S1-S5', () => {
    });
    it('S2: no alert tells the team to raise by hand; every held raise points at the re-run', async () => {
       const cases: Case[] = [
-         after5({ name: 'paused', group: 'g4', ceiling: 60, paused: true, paidAt: SECOND5, expect: { cs: 15, levelUp: null } }),
-         after5({ name: 'not approved', group: 'g4', ceiling: 60, access: 'rejected', paidAt: SECOND5, expect: { cs: 15, levelUp: null } }),
-         after5({
-            name: 'rpc error',
-            group: 'g4',
-            ceiling: 60,
-            rpcError: { message: 'x' },
-            paidAt: SECOND5,
-            expect: { cs: 15, levelUp: null }
-         }),
-         after5({ name: 'ceiling', group: 'g4', ceilingError: true, paidAt: SECOND5, expect: { cs: 15, levelUp: null } }),
-         after5({
+         t4({ name: 'paused', paused: true, paidAt: SECOND5, expect: { cs: 15, levelUp: null } }),
+         t4({ name: 'not approved', access: 'rejected', paidAt: SECOND5, expect: { cs: 15, levelUp: null } }),
+         t3({ name: 'not approved, early', access: 'rejected', expect: { cs: 15, levelUp: null } }),
+         t4({ name: 'rpc error', rpcError: { message: 'x' }, paidAt: SECOND5, expect: { cs: 15, levelUp: null } }),
+         t4({ name: 'ceiling', ceilingError: true, paidAt: SECOND5, expect: { cs: 15, levelUp: null } }),
+         t4({
             name: 'changed',
-            group: 'g4',
-            ceiling: 60,
             cs: 25,
             paidAt: SECOND5,
             beforeProgression: (d, call) => {
                d.users[0].cs = 24 - call;
             },
             expect: { cs: 21, levelUp: null }
-         })
+         }),
+         {
+            name: 'legacy joiner, paused',
+            joined: LEGACY,
+            group: null,
+            ceiling: 60,
+            paused: true,
+            paidAt: SECOND_HALF,
+            expect: { cs: 15, levelUp: null }
+         }
       ];
       for (const c of cases) {
          const { alerts } = await run(c);
@@ -2374,10 +3173,8 @@ describe('review fixes S1-S5', () => {
    it('S3: paused is decided by the database under its lock, not by what this code read earlier', async () => {
       // Not paused when the repayment starts; the refund flow pauses growth just before the growth step.
       const { db, result, alerts } = await run(
-         after5({
+         t4({
             name: 'x',
-            group: 'g4',
-            ceiling: 60,
             paidAt: SECOND5,
             beforeProgression: (d) => {
                d.users[0].credit_progression_paused = true;
@@ -2390,29 +3187,34 @@ describe('review fixes S1-S5', () => {
       expect(db.loan_progressions).toHaveLength(0);
       expect(alerts).toHaveLength(1);
    });
-   it('S3: not-approved is decided by the database: a step is not applied; a budget spin is saved waiting', async () => {
+   it('S3: not-approved is decided by the database: neither a tier step nor a tier spin is applied (no spin is drawn or saved); the team is told', async () => {
       const flip = (d: Db) => {
          d.users[0].loan_access_status = 'rejected';
       };
-      const step = await run(
-         after5({ name: 'x', group: 'g4', ceiling: 60, paidAt: SECOND5, beforeProgression: flip, expect: { cs: 15, levelUp: null } })
-      );
+      const step = await run(t4({ name: 'x', paidAt: SECOND5, beforeProgression: flip, expect: { cs: 15, levelUp: null } }));
       expect(step.result.outcome).toBe('not_approved');
       expect(step.db.users[0].cs).toBe(15);
       expect(step.alerts).toHaveLength(1);
-      const spin = await run(g2({ name: 'x', draw: EARLY_DRAW.one, beforeProgression: flip, expect: { cs: 15, levelUp: null } }));
-      expect(spin.result.outcome).toBe('waiting');
+      expect(step.db.holds).toEqual([{ loan: 'loan-1', reason: 'not_approved' }]);
+      const spin = await run(t3({ name: 'x', roll: 0.1, beforeProgression: flip, expect: { cs: 15, levelUp: null } }));
+      expect(spin.result.outcome).toBe('not_approved');
       expect(spin.db.users[0].cs).toBe(15);
-      expect(spin.db.limit_boost_spins[0]).toMatchObject({ applied_at: null, waited: true, to_limit: 16 });
-      expect(spin.alerts).toHaveLength(0);
+      expect(spin.db.limit_boost_spins).toHaveLength(0);
+      expect(spin.db.loan_progressions).toHaveLength(0);
+      expect(spin.alerts).toHaveLength(1);
+      expect(spin.alerts[0]).toContain('not approved (rejected)');
+      // Approved again, re-run: the spin is drawn then, once.
+      spin.db.users[0].loan_access_status = 'approved';
+      spin.db.beforeProgression = undefined;
+      Object.assign(spin.db.loans[0], paidLoan(EARLY5));
+      const rerun = await rerunLoanGrowth(fakeAdmin(spin.db), 'loan-1', { now: () => Date.parse(EARLY5) });
+      expect(rerun).toMatchObject({ ok: true, outcome: 'applied', levelUp: { fromLimit: 15, toLimit: 16, spin: true } });
    });
    it("S3: the ceiling used for the write is the database's own, read at that moment", async () => {
       // This code read ceiling 60; the team lowers it to 20 just before the step. The step stops at 20.
       const { db, result } = await run(
-         after5({
+         t4({
             name: 'x',
-            group: 'g4',
-            ceiling: 60,
             paidAt: SECOND5,
             beforeProgression: (d) => {
                d.ceiling = 20;
@@ -2424,21 +3226,51 @@ describe('review fixes S1-S5', () => {
       expect(db.users[0].cs).toBe(20);
    });
    it('S3: this code no longer reads paused or the access status at all (it cannot disagree with the database)', async () => {
-      const { db, result } = await run(after5({ name: 'x', group: 'g4', ceiling: 60, paidAt: SECOND5, expect: { cs: 25, levelUp: null } }));
-      // The users rows it was given carried the fields; a successful raise proves the decision did not need them here.
-      delete db.users[0].credit_progression_paused;
+      const { result } = await run(t4({ name: 'x', paidAt: SECOND5, expect: { cs: 25, levelUp: null } }));
       expect(result.outcome).toBe('applied');
+      const source = readFileSync(join(__dirname, '../../supabase/functions/_shared/creditProgression.ts'), 'utf8');
+      expect(source).toContain(".select('id, cs, is_world_id, is_didit, created_at')");
+      expect(source).not.toMatch(/select\([^)]*credit_progression_paused/);
+      expect(source).not.toMatch(/select\([^)]*loan_access_status/);
+   });
+   it('S3: this code never draws a tier spin and never sends one (p_drawn is null on the tier rule)', async () => {
+      const sent: Row[] = [];
+      const { db } = await run(
+         t3({
+            name: 'x',
+            roll: 0.1,
+            draw: DRAW.five,
+            beforeProgression: () => undefined,
+            expect: { cs: 16, levelUp: null }
+         })
+      );
+      // Ask the stand-in's RPC layer what it was sent by running the same repayment for a second loan.
+      const admin = fakeAdmin(db);
+      const rpc = admin.rpc;
+      admin.rpc = async (name: string, args: Row = {}) => {
+         if (name === 'apply_loan_progression') sent.push(args);
+         return rpc(name, args);
+      };
+      const loan = loanRowOf('loan-2', iso(F5, 9), iso(F5, 17), 16);
+      db.loans.push({ ...loan });
+      db.nowIso = String(loan.repaid_at);
+      db.roll = LOSE;
+      const result = await applyCreditProgression(admin, loan, { now: () => Date.parse(String(loan.repaid_at)), rng: () => DRAW.five });
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ p_loan: 'loan-2', p_kind: 'early', p_expected_cs: 16, p_step_to: null, p_drawn: null });
+      // The caller's rng said "+5"; the database's roll lost: nothing.
+      expect(result.outcome).toBe('none');
+      expect(db.users[0].cs).toBe(16);
    });
 
    it('S5: an older loan (no limit saved at request): the list of spins is read again on every attempt', async () => {
-      // Attempt 1 reads no spins. Before the step, an earlier loan's spin opens (15 → 18). Attempt 2 must see
-      // it: against 18 a $15 loan would look "smaller than the limit"; with the fresh list it is still full-limit.
+      // Attempt 1 reads no spins. Before the step, an earlier loan's spin opens (15 → 18). Attempt 2 must see it.
       const { db, result, alerts } = await run(
-         g2({
+         t3({
             name: 'x',
             amount: 15,
             loan: { limit_when_requested: null },
-            draw: EARLY_DRAW.one,
+            roll: 0.1,
             beforeProgression: (d, call) => {
                if (call !== 1) return;
                d.limit_boost_spins.push({
@@ -2455,131 +3287,116 @@ describe('review fixes S1-S5', () => {
                });
                d.users[0].cs = 18;
             },
-            expect: { cs: 18, levelUp: null }
+            expect: { cs: 19, levelUp: null }
          })
       );
       expect(db.spinListReads).toBe(2);
       expect(alerts).toHaveLength(0);
-      // The month has $2 left after that +3; the draw was +1: saved waiting behind the spin that just opened.
+      // Still a full-limit loan (18 minus the +3 opened since funding = 15). The month has $2 left after that
+      // +3; the roll won +$1; the other spin opened more than 72 hours ago, so this one opens at once.
       expect(result.levelUp).toMatchObject({ fromLimit: 18, toLimit: 19, spin: true });
-      expect(db.limit_boost_spins.find((row) => row.loan_id === 'loan-1')).toMatchObject({ drawn: 1, applied_at: null });
+      expect(db.limit_boost_spins.find((row) => row.loan_id === 'loan-1')).toMatchObject({ drawn: 1, kind: 'early' });
+      expect(db.users[0].cs).toBe(19);
    });
    it('S5: with the limit saved on the loan, the list of spins is not needed and not read', async () => {
-      const { db } = await run(
-         g2({ name: 'x', loan: { limit_when_requested: 15 }, draw: EARLY_DRAW.one, expect: { cs: 16, levelUp: null } })
-      );
+      const { db } = await run(t3({ name: 'x', loan: { limit_when_requested: 15 }, roll: 0.1, expect: { cs: 16, levelUp: null } }));
       expect(db.spinListReads).toBe(0);
    });
 });
 
-// The unlock job, mirrored (app_private.unlock_limit_spins_at, the part that decides the raise), so that the
-// budget can be checked over whole months of made-up borrowing. The SQL tests check the real job.
+// The unlock job, mirrored (app_private.unlock_limit_spins_at: the part that decides the raise, and saved
+// +$1s landing), so that the month's cap can be checked over whole months of made-up borrowing. Not mirrored:
+// the 08:00-21:00 Manila window, refunded loans, held-spin alerts. The SQL tests check the real job.
 const unlockDue = (db: Db, nowIso: string): void => {
    const now = Date.parse(nowIso);
+   const user = db.users[0];
+   const growth = growthBudget(db);
+   const ceiling = Math.floor(num(db.ceiling));
+   let opened = false;
    const row = db.limit_boost_spins
       .filter((s) => s.applied_at == null && Date.parse(String(s.unlocks_at)) <= now)
       .sort((a, b) => Date.parse(String(a.unlocks_at)) - Date.parse(String(b.unlocks_at)))[0];
-   if (!row) return;
-   const user = db.users[0];
    const recent = db.limit_boost_spins.some(
       (o) => o !== row && o.applied_at != null && num(o.to_limit) > num(o.from_limit) && Date.parse(String(o.applied_at)) > now - HOURS_72
    );
-   if (recent) return;
-   const cs = effectiveLimit(user.cs);
-   const ceiling = Math.floor(num(db.ceiling));
-   let add = num(row.drawn) + num(row.bonus);
-   const group = db.group ? SQL_GROUPS[db.group] : null;
-   if ((row.kind === 'early' || row.kind === 'full') && group?.mode === 'budget') {
-      const usedByOthers = db.limit_boost_spins
-         .filter((s) => s !== row && s.applied_at != null && Date.parse(String(s.applied_at)) > now - DAYS_30)
-         .reduce((sum, s) => sum + Math.max(num(s.to_limit) - num(s.from_limit), 0), 0);
-      add = Math.min(add, (group.budget as number) - usedByOthers);
+   if (row && !recent && user.loan_access_status === 'approved' && user.credit_progression_paused !== true) {
+      const at = effectiveLimit(user.cs) + pendingClaims(db, user.id);
+      const first = row.kind == null || row.kind === 'spin';
+      let add = num(row.drawn) + num(row.bonus);
+      let waits = false;
+      if (growth && (!first || now >= SQL_LADDER5_FROM)) {
+         const left = Math.floor(growth.budget - budgetUsed(db, user.id, now, row, false));
+         if (first && left <= 0 && Math.min(ceiling, 135) > at) waits = true;
+         add = Math.min(add, left, first ? growth.step : growth.earlyMax);
+      }
+      if (!waits) {
+         const to = Math.max(at, Math.min(at + Math.max(Math.floor(add), 0), ceiling, 135));
+         Object.assign(row, { applied_at: nowIso, from_limit: at, to_limit: to });
+         if (to > at) grantRaise(db, db, user, to - at, 'spin', row.loan_id, nowIso, growth !== null);
+         opened = true;
+      }
    }
-   const to = Math.max(cs, Math.min(cs + Math.max(Math.floor(add), 0), ceiling, 135));
-   Object.assign(row, { applied_at: nowIso, from_limit: cs, to_limit: to });
-   user.cs = to;
+   // app_private.land_banked_at: one saved +$1 per run, never in the run that opened a spin, only with room.
+   if (!opened && bankAmount(db, user.id) > 0 && sureRoom(db, db, user, now) && bankTakeOne(db, user.id)) {
+      db.limit_budget_extras.push({ user_id: user.id, kind: 'sure', amount: 1, created_at: nowIso });
+      grantRaise(db, db, user, 1, 'bank', null, nowIso, true);
+   }
 };
 
-describe('the monthly budget holds over months of borrowing, however fast they repay', () => {
-   it.each([
-      ['g2', 5, 15, 35],
-      ['g1', 2, 10, 25]
-   ] as const)(
-      '%s: raises opened in any 30 days never pass %i dollars (seeded random borrowing, Shark bonuses included)',
-      async (group, budget, start, top) => {
-         for (let seed = 1; seed <= 40; seed += 1) {
+describe("the month's cap holds over months of borrowing, however they repay", () => {
+   it.each(TIER_ROWS.map((t) => [t.tier, t.month, t.id, t.start, t.top] as const))(
+      'tier %i: raises in any 30 days never pass %i dollars (seeded random borrowing: early, held, late, too soon; wins, losses, guaranteed +$1s)',
+      async (_tier, month, group, start, top) => {
+         for (let seed = 1; seed <= 25; seed += 1) {
             let state = seed * 7919;
             const rand = () => ((state = (state * 16807) % 2147483647), state / 2147483647);
             const first = await run(
-               (group === 'g1' ? g1 : g2)({
-                  name: 'x',
-                  cs: start,
-                  amount: start,
-                  paidAt: HOURS2,
-                  draw: rand(),
-                  expect: { cs: start, levelUp: null }
-               })
+               after5({ name: 'x', group, ceiling: top, cs: start, amount: start, roll: rand(), expect: { cs: start, levelUp: null } })
             );
             const db = first.db;
-            let clock = Date.parse(HOURS2);
-            for (let i = 2; i <= 40; i += 1) {
-               // Time passes: between 2 hours and 9 days, the unlock job runs every 12 hours on the way.
-               const gap = (2 + rand() * 214) * 3_600_000;
+            let clock = Date.parse(EARLY5);
+            for (let i = 2; i <= 36; i += 1) {
+               // Time passes: between 2 hours and 12 days, the unlock job runs every 12 hours on the way.
+               const gap = (2 + rand() * 286) * 3_600_000;
                for (let t = clock + 12 * 3_600_000; t <= clock + gap; t += 12 * 3_600_000) unlockDue(db, new Date(t).toISOString());
                clock += gap;
-               // Sometimes they beat Shark Chomp: +1 on a waiting spin, or saved for the next one.
-               if (rand() < 0.3) {
-                  const waiting = db.limit_boost_spins.find((s) => s.applied_at == null && num(s.bonus) === 0);
-                  if (waiting) waiting.bonus = 1;
-                  else if (!db.limit_spin_bonus_bank.length) db.limit_spin_bonus_bank.push({ user_id: USER });
-               }
-               // A new full-limit loan, funded 1 to 20 days before this repayment (so: early or 2nd half), and
-               // always after the switch: a loan funded before it keeps the old odds, which the budget does not cut.
-               const funded = new Date(Math.max(server.LADDER5_FROM, clock - (1 + rand() * 19) * 86_400_000)).toISOString();
+               // A new full-limit loan, funded 1 to 34 days before this repayment (too soon, early, held, or late),
+               // always after the switch.
+               const funded = new Date(Math.max(server.LADDER5_FROM, clock - (1 + rand() * 33) * DAY_MS)).toISOString();
                const amount = num(db.users[0].cs);
-               const id = `loan-${i}`;
-               db.loans.push({ id, borrower_user_id: USER, funded_at: funded, refunded_at: null, limit_when_requested: amount });
-               db.nowIso = new Date(clock).toISOString();
-               const draw = rand();
-               await applyCreditProgression(
-                  fakeAdmin(db),
-                  {
-                     id,
-                     tracking_id: id,
-                     borrower_user_id: USER,
-                     loan_amount: amount,
-                     total_repayment_amount: amount * 1.1,
-                     repaid_amount: amount * 1.1,
-                     repayment_status: 'Paid',
-                     due_date: new Date(Date.parse(funded) + 30 * 86_400_000).toISOString(),
-                     due_timezone: 'Asia/Manila',
-                     funded_at: funded,
-                     repaid_at: db.nowIso,
-                     limit_when_requested: amount
-                  },
-                  { now: () => clock, rng: () => draw }
-               );
+               const repaidAt = new Date(clock).toISOString();
+               const result = await nextLoan(db, loanRowOf(`loan-${i}`, funded, repaidAt, amount), rand());
+               expect(result.alerts, `seed ${seed}, loan ${i}`).toHaveLength(0);
             }
-            for (let t = clock; t <= clock + 40 * 86_400_000; t += 12 * 3_600_000) unlockDue(db, new Date(t).toISOString());
+            for (let t = clock; t <= clock + 40 * DAY_MS; t += 12 * 3_600_000) unlockDue(db, new Date(t).toISOString());
 
-            const opened = db.limit_boost_spins.filter((s) => s.applied_at != null && num(s.to_limit) > num(s.from_limit));
-            for (const a of opened) {
-               const at = Date.parse(String(a.applied_at));
-               const inWindow = opened
-                  .filter((b) => Date.parse(String(b.applied_at)) <= at && Date.parse(String(b.applied_at)) > at - DAYS_30)
-                  .reduce((sum, b) => sum + num(b.to_limit) - num(b.from_limit), 0);
-               expect(inWindow, `seed ${seed}: 30 days ending ${a.applied_at}`).toBeLessThanOrEqual(budget);
+            // Every raise there is: spin rows that raised, step markers, guaranteed +$1s.
+            const raises = [
+               ...db.limit_boost_spins
+                  .filter((s) => s.applied_at != null && num(s.to_limit) > num(s.from_limit))
+                  .map((s) => ({ at: Date.parse(String(s.applied_at)), amount: num(s.to_limit) - num(s.from_limit) })),
+               ...db.loan_progressions
+                  .filter((p) => p.kind === 'step' && num(p.to_limit) > num(p.from_limit))
+                  .map((p) => ({ at: Date.parse(String(p.created_at)), amount: num(p.to_limit) - num(p.from_limit) })),
+               ...db.limit_budget_extras.map((e) => ({ at: Date.parse(String(e.created_at)), amount: num(e.amount) }))
+            ];
+            for (const a of raises) {
+               const inWindow = raises.filter((b) => b.at <= a.at && b.at >= a.at - DAYS_30).reduce((sum, b) => sum + b.amount, 0);
+               expect(inWindow, `seed ${seed}: 30 days ending ${new Date(a.at).toISOString()}`).toBeLessThanOrEqual(month);
             }
-            // The limit only ever moved by those spins, never past the top, and it did move.
-            expect(num(db.users[0].cs)).toBe(start + opened.reduce((sum, s) => sum + num(s.to_limit) - num(s.from_limit), 0));
+            // The limit only ever moved by those raises, never past the cap, and it did move.
+            expect(num(db.users[0].cs)).toBe(start + raises.reduce((sum, r) => sum + r.amount, 0));
             expect(num(db.users[0].cs)).toBeLessThanOrEqual(top);
             expect(num(db.users[0].cs)).toBeGreaterThan(start);
-            // One marker per loan, at most one spin row per loan.
+            // One marker per loan, at most one spin row per loan; no spin row ever carries more than the tier's largest prize.
             expect(new Set(db.loan_progressions.map((p) => p.loan_id)).size).toBe(db.loan_progressions.length);
             expect(new Set(db.limit_boost_spins.map((s) => s.loan_id)).size).toBe(db.limit_boost_spins.length);
+            for (const s of db.limit_boost_spins) expect(num(s.drawn)).toBeLessThanOrEqual(SQL_GROUPS[group].earlyMax as number);
+            // Claims are off in this run: nothing is ever left waiting.
+            expect(db.limit_claims).toHaveLength(0);
          }
       },
-      // 40 made-up borrowers x 40 loans each: well under a second alone, slower when the whole suite runs at once.
-      60_000
+      // 4 tiers x 25 made-up borrowers x 36 loans each: quick alone, slower when the whole suite runs at once.
+      120_000
    );
 });

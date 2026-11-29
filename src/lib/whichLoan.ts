@@ -12,8 +12,11 @@ import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/sup
 // loan ("asked for at least the limit they had when they asked", apply_loan_progression), below their top,
 // and their own rule known. Otherwise it reads "My full limit" with no promise: at their top, paced (the
 // pace engine applies: never promise growth), something already in use (the rest is not a full-limit
-// loan), the ceiling not known yet, or a monthly budget with nothing left. Borrowers only ever see their
-// own rule; nothing here says that anyone else's differs.
+// loan), the ceiling not known yet, or nothing left of this month's growth. "Pay it back and spin" is only
+// for the first spin ladder (before the switch, creditTiers LADDER5_FROM): on their rule since the switch a
+// spin is what an EARLY repayment gets and it usually adds nothing, so it is never the promise; the promise
+// is the growth of a loan held and paid on time. Borrowers only ever see their own rule; nothing here says
+// that anyone else's differs.
 //
 // Behind a client flag, default OFF: VITE_WHICH_LOAN_CARD_ENABLED=true (needs a rebuild). Off = no card,
 // no extra request, the form exactly as before.
@@ -69,8 +72,8 @@ export function whichLoanModel(input: WhichLoanInput): WhichLoanModel | null {
 
    const rule = growthRuleFor({ mode: ceiling.mode, oldRule: ceiling.prior }, null, input.now ?? Date.now());
    if (rule === 'budget') {
-      // Nothing left of this month's budget = no spin for this repayment: no promise.
-      return ceiling.budgetLeft != null && ceiling.budgetLeft > 0 ? { amount, full: 'spin' } : { amount, full: 'top' };
+      // Nothing left of this month's growth (or not known) = this repayment can add nothing: no promise.
+      return ceiling.budgetLeft != null && ceiling.budgetLeft >= 1 ? { amount, full: 'grow' } : { amount, full: 'top' };
    }
    if (rule === 'old_spin') return { amount, full: 'spin' };
    return { amount, full: 'grow' };

@@ -32,8 +32,8 @@ export type LadderCardView = { title: string; body: string; button: string; step
 
 /**
  * What the card shows, or null for no card. Only legacy joiners get it: their steps are the old ladder's
- * and known here. Anyone on the ladder grows by a rule this card can't see (a monthly budget or +$10, by
- * income group), so a row of fixed steps would be wrong for some of them: they see their next limit on the
+ * and known here. Anyone else grows by their own step, which this card can't see (the server sends it:
+ * useLimitCeiling), so a row of fixed steps would be wrong for them: they see their next limit on the
  * Dashboard instead. Also no card at or above the top.
  */
 export function ladderCardView(joinedAt: string | number | Date | null | undefined, limit: number, language: LadderCardLanguage): LadderCardView | null {
