@@ -6,6 +6,7 @@ import { postDiscord } from '../_shared/discord.ts';
 import { computeYearOneIouPointsDelta, getYearOneIouBorrowerBonusPoints, LOAN_FUNDING_POINTS_PER_USDC } from '../_shared/creditAndPoints.ts';
 import { DEFAULT_TIMEZONE, loanTimezone, pastDueAt } from '../_shared/loanDeadline.ts';
 import { type CreditLevelUp, runRepaymentFollowUps, type SideEffectError } from '../_shared/repaymentFollowUps.ts';
+import { recordRepayPaymentFact } from '../_shared/repayPaymentFacts.ts';
 import { findVaultRepay, PaymentNotConfirmedError, RPC_URL, rpcCall, type VerifiedTransfer, verifyPayment } from '../_shared/usdcTransfer.ts';
 import { VAULT_OPERATOR } from '../_shared/vaultWatch.ts';
 
@@ -545,6 +546,17 @@ serve(async (req) => {
       const { error: notifyError } = await admin.functions.invoke('loan-funded-notification', { body: { loanId } });
       if (notifyError) sideEffectErrors.push({ type: 'loan_notification', message: notifyError.message });
    } else if (action === 'repay') {
+      // Data first (loan_behaviour): how this repayment was sent (method, whose wallet), never the address.
+      // Never throws; the payment is already recorded above.
+      await recordRepayPaymentFact(admin, {
+         loanId,
+         userId: loan.borrower_user_id,
+         method,
+         from: transfer.from,
+         senderIsKnown,
+         viaVault: Boolean(loan.vault_address) && expectedRecipient === String(loan.vault_address),
+         closedLoan: (updatedLoan as { repayment_status?: string }).repayment_status === 'Paid'
+      });
       // Guarded on action, not just status: a return-interest call also leaves the loan 'Paid', and
       // must NOT re-run credit progression / re-fire the repayment notification. Shared with the
       // Indonesia Walt → lender repayments (_shared/idRepayments.ts).
