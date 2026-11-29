@@ -1,199 +1,205 @@
-// "Watch a loan happen": as the visitor scrolls, the phone moves through seven real app screens, from sign-up to paying back, and
-// the matching step lights up (1 to 7), with a finger tap on the screen before each change; tapping a step scrolls to it. Also counts the numbers block up when it scrolls into
-// view (elements with data-count). Without JavaScript the first screen and the final numbers show.
-// Loaded by both home pages.
+// "How it works": five cards, one step each. Scrolling moves through them (the section sticks), and
+// so do the arrows, the dots' neighbours (tapping a faded card) and the keyboard. Inside each card
+// the phone screen does something: a reason is typed into the loan form, a finger taps, a second
+// screen arrives, confetti falls. Without JavaScript the first card shows and the rest can be
+// swiped to. Loaded by both home pages.
 (function () {
-   var hasObserver = 'IntersectionObserver' in window;
-
    var section = document.querySelector('.flow');
-   if (section) {
-      var screens = Array.prototype.slice.call(section.querySelectorAll('.flow-phone img'));
-      var steps = Array.prototype.slice.call(section.querySelectorAll('.flow-steps li'));
-      var dots = Array.prototype.slice.call(section.querySelectorAll('.flow-dots i'));
-      var index = 0;
-      // On the loan form screen a reason gets typed into the form, letter by letter, and starts again
-      // each time that screen comes back.
-      var typeTarget = section.querySelector('[data-flow-type]');
-      var typeText = 'Electric bill is due before my salary comes.';
-      var typeTimer = 0;
-      var typeAt = 0;
-      var typeIndex = screens.findIndex(function (el) {
-         return el.hasAttribute('data-flow-typing');
+   if (!section) return;
+   var track = section.querySelector('.flow-track');
+   var cards = Array.prototype.slice.call(section.querySelectorAll('.flow-card'));
+   var dots = Array.prototype.slice.call(section.querySelectorAll('.flow-dots i'));
+   var prev = section.querySelector('[data-flow-prev]');
+   var next = section.querySelector('[data-flow-next]');
+   var inner = section.querySelector('.flow-inner');
+   if (!track || !cards.length || !inner) return;
+   var index = -1;
+   var timers = [];
+   var later = function (fn, ms) {
+      timers.push(window.setTimeout(fn, ms));
+   };
+   var clearTimers = function () {
+      timers.forEach(function (id) {
+         window.clearTimeout(id);
+         window.clearInterval(id);
       });
-      var typing = function (on) {
-         if (!typeTarget) return;
-         window.clearInterval(typeTimer);
-         typeTarget.parentNode.parentNode.classList.toggle('is-typing', on);
-         if (!on) return;
-         typeAt = 0;
-         typeTarget.textContent = '';
-         typeTimer = window.setInterval(function () {
-            typeAt += 1;
-            typeTarget.textContent = typeText.slice(0, typeAt);
-            if (typeAt >= typeText.length) window.clearInterval(typeTimer);
-         }, 55);
-      };
-      // Confetti inside the phone on the two happy screens (approved, paid).
-      var partyColors = ['#ffd43b', '#5b21d6', '#17a34a', '#ff7a59', '#35b5ff'];
-      var party = function (on) {
-         var phoneEl = section.querySelector('.flow-phone');
-         var old = phoneEl && phoneEl.querySelector('.flow-confetti');
-         if (old) old.remove();
-         if (!on || !phoneEl) return;
-         var box = document.createElement('span');
-         box.className = 'flow-confetti';
-         box.setAttribute('aria-hidden', 'true');
-         for (var i = 0; i < 26; i++) {
-            var bit = document.createElement('i');
-            bit.style.left = 4 + ((i * 37) % 92) + '%';
-            bit.style.background = partyColors[i % partyColors.length];
-            bit.style.animationDelay = ((i * 53) % 400) + 'ms';
-            bit.style.setProperty('--spin', ((i % 2 ? 1 : -1) * (200 + ((i * 67) % 400))) + 'deg');
-            bit.style.setProperty('--sway', (((i * 29) % 60) - 30) + 'px');
-            box.appendChild(bit);
-         }
-         phoneEl.appendChild(box);
-      };
-      var show = function (next) {
-         var before = index;
-         index = Math.max(0, Math.min(screens.length - 1, next));
-         party(screens[index].hasAttribute('data-flow-party') && index !== before);
-         if (index !== typeIndex) typing(false);
-         else if (before !== typeIndex) typing(true);
-         screens.forEach(function (el, i) {
-            el.classList.toggle('is-on', i === index);
-         });
-         steps.forEach(function (el, i) {
-            el.classList.toggle('is-on', i === index);
-         });
-         dots.forEach(function (el, i) {
-            el.classList.toggle('is-on', i === index);
-            el.classList.toggle('is-done', i < index);
-         });
-      };
-      // Scrolling drives it: the section is stretched by a little under one screen per step and its
-      // content sticks, so each stretch of scrolling moves to the next step.
-      var inner = section.querySelector('.flow-inner');
-      var header = document.querySelector('.site-head, .site-header, header');
-      var travel = 0;
-      var top = 84;
-      var pending = -1;
-      var tapTimer = 0;
-      // Where the main button sits on each screenshot, from the top of the phone screen.
-      var tapSpots = ['75%', '86%', '13%', '93%', '63%', '86%', '86%'];
-      var phone = section.querySelector('.flow-phone');
-      var tap = null;
-      if (phone) {
-         tap = document.createElement('span');
-         tap.className = 'flow-tap';
-         tap.setAttribute('aria-hidden', 'true');
-         phone.appendChild(tap);
-      }
-      var measure = function () {
-         section.style.height = '';
-         top = (header ? Math.min(header.getBoundingClientRect().height, 120) : 64) + 12;
-         section.style.setProperty('--flow-top', top + 'px');
-         var stepLength = Math.round(window.innerHeight * 0.42);
-         travel = stepLength * (screens.length - 1);
-         section.style.height = section.offsetHeight + travel + 'px';
-      };
-      var sync = function () {
-         if (!travel) return;
-         var start = inner.offsetTop === undefined ? 0 : section.getBoundingClientRect().top + parseFloat(getComputedStyle(section).paddingTop) - top;
-         var progress = Math.max(0, Math.min(1, -start / travel));
-         var next = Math.min(screens.length - 1, Math.floor(progress * screens.length));
-         if (next === index || next === pending) return;
-         window.clearTimeout(tapTimer);
-         pending = -1;
-         if (next < index || !tap) return show(next);
-         // Going forward: a finger taps the button on the screen first, then the next screen comes,
-         // so the phone looks like someone is using it (as in MAKE by KBank's phone).
-         pending = next;
-         tap.style.top = tapSpots[index] || '80%';
-         tap.classList.remove('is-tap');
-         void tap.offsetWidth;
-         tap.classList.add('is-tap');
-         tapTimer = window.setTimeout(function () {
-            pending = -1;
-            show(next);
-         }, 420);
-      };
-      steps.forEach(function (step, i) {
-         var button = step.querySelector('button');
-         if (!button) return;
-         button.addEventListener('click', function () {
-            var sectionTop = section.getBoundingClientRect().top + window.scrollY + parseFloat(getComputedStyle(section).paddingTop) - top;
-            window.scrollTo({ top: sectionTop + (travel * (i + 0.5)) / screens.length, behavior: 'smooth' });
-         });
-      });
-      section.classList.add('flow-scroll', 'is-in');
-      show(0);
-      // Start typing when the phone is first seen, and again whenever it comes back into view.
-      if (hasObserver && typeTarget) {
-         new IntersectionObserver(
-            function (entries) {
-               entries.forEach(function (entry) {
-                  if (!entry.isIntersecting) typing(false);
-                  else if (entry.intersectionRatio >= 0.6 && index === typeIndex && !typeTarget.parentNode.parentNode.classList.contains('is-typing')) typing(true);
-               });
-            },
-            { threshold: [0, 0.6] }
-         ).observe(typeTarget.parentNode.parentNode);
-      }
-      measure();
-      sync();
-      var ticking = false;
-      window.addEventListener(
-         'scroll',
-         function () {
-            if (ticking) return;
-            ticking = true;
-            window.requestAnimationFrame(function () {
-               ticking = false;
-               sync();
-            });
-         },
-         { passive: true }
-      );
-      window.addEventListener('resize', function () {
-         measure();
-         sync();
-      });
-      window.addEventListener('load', function () {
-         measure();
-         sync();
-      });
-   }
+      timers = [];
+   };
 
-   // Numbers count up once, the first time they are seen.
-   var counters = Array.prototype.slice.call(document.querySelectorAll('[data-count]'));
-   if (!counters.length || !hasObserver) return;
-   var format = function (el, value) {
-      return (el.getAttribute('data-prefix') || '') + Math.round(value).toLocaleString('en-US') + (el.getAttribute('data-suffix') || '');
+   var confetti = function (phone) {
+      var colors = ['#ffd43b', '#5b21d6', '#17a34a', '#ff7a59', '#35b5ff'];
+      var box = document.createElement('span');
+      box.className = 'flow-confetti';
+      box.setAttribute('aria-hidden', 'true');
+      for (var i = 0; i < 26; i++) {
+         var bit = document.createElement('i');
+         bit.style.left = 4 + ((i * 37) % 92) + '%';
+         bit.style.background = colors[i % colors.length];
+         bit.style.animationDelay = ((i * 53) % 400) + 'ms';
+         bit.style.setProperty('--spin', (i % 2 ? 1 : -1) * (200 + ((i * 67) % 400)) + 'deg');
+         bit.style.setProperty('--sway', ((i * 29) % 60) - 30 + 'px');
+         box.appendChild(bit);
+      }
+      phone.appendChild(box);
    };
-   var run = function (el) {
-      var target = parseFloat(el.getAttribute('data-count'));
-      var start = null;
-      var tick = function (now) {
-         if (start === null) start = now;
-         var t = Math.min(1, (now - start) / 1400);
-         el.textContent = format(el, target * (1 - Math.pow(1 - t, 3)));
-         if (t < 1) window.requestAnimationFrame(tick);
-      };
-      el.textContent = format(el, 0);
-      window.requestAnimationFrame(tick);
+   var tap = function (phone, top) {
+      var dot = phone.querySelector('.flow-tap');
+      if (!dot) {
+         dot = document.createElement('span');
+         dot.className = 'flow-tap';
+         dot.setAttribute('aria-hidden', 'true');
+         phone.appendChild(dot);
+      }
+      dot.style.top = top;
+      dot.classList.remove('is-tap');
+      void dot.offsetWidth;
+      dot.classList.add('is-tap');
    };
-   var counterObserver = new IntersectionObserver(
-      function (entries) {
-         entries.forEach(function (entry) {
-            if (!entry.isIntersecting) return;
-            counterObserver.unobserve(entry.target);
-            run(entry.target);
+   var reset = function (card) {
+      var phone = card.querySelector('.flow-phone');
+      if (!phone) return;
+      Array.prototype.forEach.call(phone.querySelectorAll('img'), function (img, i) {
+         img.classList.toggle('is-on', i === 0);
+      });
+      Array.prototype.forEach.call(phone.querySelectorAll('.flow-confetti'), function (el) {
+         el.remove();
+      });
+      phone.classList.remove('is-switched');
+      var typed = phone.querySelector('[data-flow-type]');
+      if (typed) typed.textContent = '';
+   };
+   // What happens on the phone of the card that just became current.
+   var play = function (card) {
+      var phone = card.querySelector('.flow-phone');
+      if (!phone) return;
+      var screens = Array.prototype.slice.call(phone.querySelectorAll('img'));
+      var typed = phone.querySelector('[data-flow-type]');
+      var wait = 700;
+      if (typed) {
+         var text = typed.getAttribute('data-flow-type');
+         var at = 0;
+         later(function () {
+            var id = window.setInterval(function () {
+               at += 1;
+               typed.textContent = text.slice(0, at);
+               if (at >= text.length) window.clearInterval(id);
+            }, 50);
+            timers.push(id);
+         }, wait);
+         wait += text.length * 50 + 500;
+      }
+      var tapAt = phone.getAttribute('data-flow-tap');
+      if (tapAt) {
+         later(function () {
+            tap(phone, tapAt);
+         }, wait + 500);
+         wait += 950;
+      }
+      if (screens.length > 1) {
+         later(function () {
+            screens[0].classList.remove('is-on');
+            screens[1].classList.add('is-on');
+            phone.classList.add('is-switched');
+            if (screens[1].hasAttribute('data-flow-party')) confetti(phone);
+         }, wait);
+      }
+   };
+   var show = function (to) {
+      to = Math.max(0, Math.min(cards.length - 1, to));
+      if (to === index) return;
+      clearTimers();
+      if (index >= 0) reset(cards[index]);
+      index = to;
+      track.style.setProperty('--i', index);
+      cards.forEach(function (card, i) {
+         card.classList.toggle('is-on', i === index);
+         card.setAttribute('aria-hidden', i === index ? 'false' : 'true');
+      });
+      dots.forEach(function (dot, i) {
+         dot.classList.toggle('is-on', i === index);
+      });
+      if (prev) prev.disabled = index === 0;
+      if (next) next.disabled = index === cards.length - 1;
+      if (visible) play(cards[index]);
+   };
+
+   // Scrolling drives it: the section is stretched by a bit under half a screen per step and its
+   // content sticks, so each stretch of scrolling moves one card along.
+   var header = document.querySelector('.site-head, .site-header, header');
+   var travel = 0;
+   var top = 84;
+   var visible = false;
+   var measure = function () {
+      section.style.height = '';
+      top = (header ? Math.min(header.getBoundingClientRect().height, 120) : 64) + 12;
+      section.style.setProperty('--flow-top', top + 'px');
+      travel = Math.round(window.innerHeight * 0.45) * (cards.length - 1);
+      section.style.height = section.offsetHeight + travel + 'px';
+   };
+   var startOffset = function () {
+      return section.getBoundingClientRect().top + parseFloat(getComputedStyle(section).paddingTop) - top;
+   };
+   var sync = function () {
+      if (!travel) return;
+      var progress = Math.max(0, Math.min(1, -startOffset() / travel));
+      show(Math.min(cards.length - 1, Math.floor(progress * cards.length)));
+   };
+   var go = function (to) {
+      to = Math.max(0, Math.min(cards.length - 1, to));
+      window.scrollTo({ top: window.scrollY + startOffset() + (travel * (to + 0.5)) / cards.length, behavior: 'smooth' });
+   };
+   if (prev) prev.addEventListener('click', function () { go(index - 1); });
+   if (next) next.addEventListener('click', function () { go(index + 1); });
+   cards.forEach(function (card, i) {
+      card.addEventListener('click', function () {
+         if (i !== index) go(i);
+      });
+   });
+
+   section.classList.add('flow-scroll', 'flow-ready');
+   measure();
+   show(0);
+   sync();
+   var ticking = false;
+   window.addEventListener(
+      'scroll',
+      function () {
+         if (ticking) return;
+         ticking = true;
+         window.requestAnimationFrame(function () {
+            ticking = false;
+            sync();
          });
       },
-      { threshold: 0.6 }
+      { passive: true }
    );
-   counters.forEach(function (el) {
-      counterObserver.observe(el);
-   });
+   var remeasure = function () {
+      measure();
+      sync();
+   };
+   window.addEventListener('resize', remeasure);
+   window.addEventListener('load', remeasure);
+   // The phone only plays while it is on screen, and starts over when it comes back.
+   if ('IntersectionObserver' in window) {
+      new IntersectionObserver(
+         function (entries) {
+            entries.forEach(function (entry) {
+               var now = entry.isIntersecting && entry.intersectionRatio >= 0.4;
+               if (now === visible && entry.isIntersecting) return;
+               if (!entry.isIntersecting) {
+                  visible = false;
+                  clearTimers();
+                  if (index >= 0) reset(cards[index]);
+               } else if (now && !visible) {
+                  visible = true;
+                  if (index >= 0) play(cards[index]);
+               }
+            });
+         },
+         { threshold: [0, 0.4] }
+      ).observe(inner);
+   } else {
+      visible = true;
+      play(cards[0]);
+   }
 })();

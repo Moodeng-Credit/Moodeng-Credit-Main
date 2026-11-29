@@ -92,7 +92,7 @@
       <link rel="stylesheet" href="/landing/site.css?v=20261129-motion" />
       <link rel="stylesheet" href="/landing/uses-section.css?v=20261129-15" />
 <link rel="stylesheet" href="/landing/safe-section.css?v=20261129-11" />
-<link rel="stylesheet" href="/landing/flow-section.css?v=20261129-14" />
+<link rel="stylesheet" href="/landing/flow-section.css?v=20261129-18" />
 <link rel="stylesheet" href="/landing/trash-section.css?v=20261129-11" />
 <link rel="stylesheet" href="/landing/rise.css?v=20261129-11" />
 <link rel="stylesheet" href="/landing/live-section.css?v=20261129-11" />
@@ -192,6 +192,25 @@
          html[data-landing-version='2'] .hero-home .tilt-hero-photo-stock figcaption { right: 0; left: auto; text-align: right; }
          html[data-landing-version='2'] .hero-home .tilt-hero-photo figcaption b { font-weight: 800; }
          html[data-landing-version='2'] .hero-home .tilt-hero-photo figcaption i { font-family: Georgia, 'Times New Roman', serif; }
+         /* First screen after Tilt's newer desktop page (George, 2026-11-29): soft-cornered photos with no
+            frames or labels, placed unevenly; the second half of the headline in an italic serif; and
+            only a headline, one line and the button (the three numbers live in the closing card). */
+         @media (min-width: 1024px) {
+            html[data-landing-version='2'] .hero-home .display { max-width: none; line-height: 0.92; }
+            html[data-landing-version='2'] .hero-home .display em { display: block; margin-top: 0.08em; font-family: 'Playfair Display', 'Didot', 'Bodoni 72', Georgia, 'Times New Roman', serif; font-style: italic; font-weight: 500; font-size: 0.86em; letter-spacing: -0.03em; line-height: 1; }
+            html[data-landing-version='2'] .hero-home .hero-facts { display: none; }
+            html[data-landing-version='2'] .hero-home .tilt-hero-photo { --hero-photo-rotate: 0deg; border: 0; border-radius: 22px; overflow: hidden; background: #26222b; }
+            html[data-landing-version='2'] .hero-home .tilt-hero-video { width: clamp(170px, 15.5vw, 240px); height: auto; aspect-ratio: 4 / 5; }
+            html[data-landing-version='2'] .hero-home .tilt-hero-photo-school { top: 3%; left: 1%; }
+            html[data-landing-version='2'] .hero-home .tilt-hero-photo-rider { top: 15%; right: 3%; width: clamp(150px, 13vw, 200px); }
+            html[data-landing-version='2'] .hero-home .tilt-hero-photo-repair { bottom: 4%; left: 9%; width: clamp(150px, 13vw, 200px); }
+            html[data-landing-version='2'] .hero-home .tilt-hero-photo-stock { right: 0; bottom: -3%; }
+            html[data-landing-version='2'] .hero-home .tilt-hero-photo .tilt-hero-amount { right: auto; bottom: 12px; left: 12px; margin: 0; padding: 0; background: none; }
+            html[data-landing-version='2'] .hero-home .tilt-hero-photo .tilt-hero-amount > span:last-child { display: none; }
+            html[data-landing-version='2'] .hero-home .tilt-hero-amount-icon { width: 38px; height: 38px; box-shadow: 0 6px 16px rgb(0 0 0 / 0.3); }
+            html[data-landing-version='2'] .hero-home .tilt-hero-photo a img { transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
+            html[data-landing-version='2'] .hero-home .tilt-hero-photo:hover a img { transform: scale(1.06); }
+         }
       </style>
       <!-- wireboard tag -->
       <script type="text/javascript">
@@ -340,7 +359,7 @@
             <div class="container">
                <div class="hero-copy stack-lg">
                   <p class="eyebrow">Salary delayed? Bill due?</p>
-                  <h1 class="display">Small loans that <em>treat you right.</em></h1>
+                  <h1 class="display">Small loans <em>that treat you right.</em></h1>
                   <!-- What borrowers tell us they are running from (George, 2026-11-28): loan sharks and online
                        lending apps (OLAs) that message their phone contacts. We never ask for contacts. -->
                   <p class="hero-promise">Not a loan shark. Not an OLA. <b>We never touch your phone contacts.</b></p>
@@ -408,34 +427,85 @@
        and a phone that plays through the flow. The four screens are real app screenshots. -->
   <section class="flow" aria-labelledby="flow-title">
     <div class="flow-inner">
-      <div class="flow-copy">
-        <p class="flow-eyebrow">From sign-up to cash</p>
-        <h2 id="flow-title">How it works.</h2>
-        <ol class="flow-steps">
-          <li class="is-on"><button type="button"><span class="n">1</span><b>Sign up <i class="t">1 min</i></b><span class="d">Facebook or your mobile number. No password.</span></button></li>
-          <li><button type="button"><span class="n">2</span><b>Answer a few questions <i class="t">5 min</i></b><span class="d">Watch 3 short videos, tell us about your work.</span></button></li>
-          <li><button type="button"><span class="n">3</span><b>Say hi on a video call <i class="t">15 min</i></b><span class="d">Pick a time. You talk to a real person.</span></button></li>
-          <li><button type="button"><span class="n">4</span><b>You are approved 🎉</b><span class="d">Now you can ask for your loan.</span></button></li>
-          <li><button type="button"><span class="n">5</span><b>Ask for $15 <i class="t">3 min</i></b><span class="d">You see $16.50 and the date first. Verify your ID once.</span></button></li>
-          <li><button type="button"><span class="n">6</span><b>Get your cash</b><span class="d">Real people fund it. Cash out to GCash, Maya or a bank.</span></button></li>
-          <li><button type="button"><span class="n">7</span><b>Pay back, limit goes up</b><span class="d">Each loan you repay on time can raise it.</span></button></li>
+      <h2 id="flow-title">How it works.<span>From sign-up to cash.</span></h2>
+      <div class="flow-viewport">
+        <ol class="flow-track">
+          <li class="flow-card is-on">
+            <div class="flow-copy">
+              <p class="flow-step"><span class="n">1</span>Step 1 of 5 <i class="t">1 min</i></p>
+              <h3>Sign up</h3>
+              <ul class="flow-ticks"><li>Facebook or your mobile number</li><li>No password to remember</li></ul>
+              
+            </div>
+            <div class="flow-stage">
+            <span class="flow-watch" aria-hidden="true">Watch this!<svg viewBox="0 0 34 44"><path d="M30 3C14 5 6 16 9 38" /><path d="M2 30l7 9 8-8" /></svg></span>
+              <figure class="flow-phone" data-flow-tap="75%">
+              <img class="is-on" src="/landing/assets/app/journey-sign-up.jpg" alt="The Moodeng sign-up screen: continue with Facebook or a mobile number" width="780" height="1486" loading="lazy" />
+              </figure>
+            </div>
+          </li>
+          <li class="flow-card">
+            <div class="flow-copy">
+              <p class="flow-step"><span class="n">2</span>Step 2 of 5 <i class="t">5 min</i></p>
+              <h3>Answer a few questions</h3>
+              <ul class="flow-ticks"><li>Watch 3 short videos</li><li>Tell us about your work</li></ul>
+              
+            </div>
+            <div class="flow-stage">
+              <figure class="flow-phone" data-flow-tap="86%">
+              <img class="is-on" src="/landing/assets/app/journey-questions.jpg" alt="The questions step: watch a short video first, then answer" width="780" height="1449" loading="lazy" />
+              </figure>
+            </div>
+          </li>
+          <li class="flow-card">
+            <div class="flow-copy">
+              <p class="flow-step"><span class="n">3</span>Step 3 of 5 <i class="t">15 min</i></p>
+              <h3>Say hi on a video call</h3>
+              <ul class="flow-ticks"><li>You pick the time</li><li>You talk to a real person</li><li>Approved? You can ask right away</li></ul>
+              
+            </div>
+            <div class="flow-stage">
+              <figure class="flow-phone" data-flow-tap="13%">
+              <img class="is-on" src="/landing/assets/app/journey-call.jpg" alt="Picking a time for the video call" width="780" height="1463" loading="lazy" />
+              <img data-flow-party src="/landing/assets/app/journey-approved.jpg" alt="You are approved: ask for your loan, verify your ID, get your cash" width="780" height="1389" loading="lazy" />
+              </figure>
+            </div>
+          </li>
+          <li class="flow-card">
+            <div class="flow-copy">
+              <p class="flow-step"><span class="n">4</span>Step 4 of 5 <i class="t">3 min</i></p>
+              <h3>Ask for $15</h3>
+              <ul class="flow-ticks"><li>You see $16.50 and the date first</li><li>Verify your ID once</li></ul>
+              
+            </div>
+            <div class="flow-stage">
+              <figure class="flow-phone" data-flow-tap="63%">
+              <img class="is-on" src="/landing/assets/app/real-loan-terms.png" alt="The Moodeng loan form: borrow 15, you pay back 16.50, with the due date" width="780" height="1458" loading="lazy" />
+              <img src="/landing/assets/app/real-sent-screen.png" alt="The Moodeng app: Sent, 15 USDC, lands in a few minutes" width="853" height="1844" loading="lazy" />
+              <span class="flow-type" aria-hidden="true"><span data-flow-type="Electric bill is due before my salary comes."></span></span>
+              </figure>
+            </div>
+          </li>
+          <li class="flow-card">
+            <div class="flow-copy">
+              <p class="flow-step"><span class="n">5</span>Step 5 of 5</p>
+              <h3>Get your cash, pay it back</h3>
+              <ul class="flow-ticks"><li>Real people fund it</li><li>Cash out to GCash, Maya or a bank</li><li>Repay on time and your limit can go up</li></ul>
+              <a class="flow-cta" data-start href="/request-board">Get your first loan <span aria-hidden="true">→</span></a>
+            </div>
+            <div class="flow-stage">
+              <figure class="flow-phone" data-flow-tap="86%">
+              <img class="is-on" src="/landing/assets/app/real-sent-screen.png" alt="The Moodeng app: Sent, 15 USDC, lands in a few minutes" width="853" height="1844" loading="lazy" />
+              <img data-flow-party src="/landing/assets/app/real-paid-screen.png?v=2" alt="The Moodeng app after repaying: You are paid, with a higher limit" width="853" height="1844" loading="lazy" />
+              </figure>
+            </div>
+          </li>
         </ol>
-        <a class="flow-cta" data-start href="/request-board">Get your first loan <span aria-hidden="true">→</span></a>
       </div>
-      <div class="flow-stage">
-        <span class="flow-watch" aria-hidden="true">Watch this!<svg viewBox="0 0 34 44"><path d="M30 3C14 5 6 16 9 38" /><path d="M2 30l7 9 8-8" /></svg></span>
-        <figure class="flow-phone">
-          <!-- Typed on top of the first screenshot so the screen is doing something (George, 2026-11-29). -->
-          <span class="flow-type" aria-hidden="true"><span data-flow-type></span></span>
-          <img class="is-on" src="/landing/assets/app/journey-sign-up.jpg" alt="The Moodeng sign-up screen: continue with Facebook or a mobile number" width="780" height="1486" loading="lazy" />
-          <img src="/landing/assets/app/journey-questions.jpg" alt="The questions step: watch a short video first, then answer" width="780" height="1449" loading="lazy" />
-          <img src="/landing/assets/app/journey-call.jpg" alt="Picking a time for the video call" width="780" height="1463" loading="lazy" />
-          <img data-flow-party src="/landing/assets/app/journey-approved.jpg" alt="You are approved: ask for your loan, verify your ID, get your cash" width="780" height="1389" loading="lazy" />
-          <img data-flow-typing src="/landing/assets/app/real-loan-terms.png" alt="The Moodeng loan form: borrow 15, you pay back 16.50, with the due date" width="780" height="1458" loading="lazy" />
-          <img src="/landing/assets/app/real-sent-screen.png" alt="The Moodeng app: Sent, 15 USDC, lands in a few minutes" width="853" height="1844" loading="lazy" />
-          <img data-flow-party src="/landing/assets/app/real-paid-screen.png?v=2" alt="The Moodeng app after repaying: You are paid, with a new higher limit" width="853" height="1844" loading="lazy" />
-        </figure>
-        <div class="flow-dots" aria-hidden="true"><i class="is-on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="flow-nav">
+        <button type="button" data-flow-prev aria-label="Previous step">←</button>
+        <div class="flow-dots" aria-hidden="true"><i class="is-on"></i><i></i><i></i><i></i><i></i></div>
+        <button type="button" data-flow-next aria-label="Next step">→</button>
       </div>
     </div>
   </section>
@@ -900,7 +970,7 @@
       <script src="/landing/start-links.js?v=20261128-1" defer></script>
       <script src="/landing/uses-section.js?v=20261129-15" defer></script>
       <script src="/landing/safe-section.js?v=20261129-11" defer></script>
-      <script src="/landing/flow-section.js?v=20261129-14" defer></script>
+      <script src="/landing/flow-section.js?v=20261129-18" defer></script>
       <script src="/landing/trash-section.js?v=20261129-11" defer></script>
       <script src="/landing/rise.js?v=20261129-11" defer></script>
       <script src="/landing/live-section.js?v=20261129-11" defer></script>
