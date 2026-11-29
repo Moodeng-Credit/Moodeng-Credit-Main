@@ -16,7 +16,9 @@
       <link rel="stylesheet" href="/landing/site.css?v=20261129-motion" />
       <link rel="stylesheet" href="/landing/rise.css?v=20261129-11" />
       <link rel="stylesheet" href="/landing/chrome.css?v=20261129-16" />
-      <link rel="stylesheet" href="/landing/hiw.css?v=20261130-1" />
+      <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+      <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&display=swap" />
+      <link rel="stylesheet" href="/landing/hiw.css?v=20261130-2" />
       <script src="/meta-pixel.js"></script>
    </head>
    <body>
@@ -65,115 +67,113 @@
       </dialog>
 
       <main id="main-content" class="hiw">
-         <!-- Rebuilt 2026-11-30 in the look of Klarna's site (George): big tiles, big type, real screens. -->
+         <!-- Second pass, 2026-11-30, from George's capture and recording of klarna.com/au. -->
          <section class="hiw-top">
             <div class="hiw-wrap">
                <div class="hiw-hero">
+                  <img src="/landing/assets/promo/family-wide.jpg" alt="A family of three smiling together" width="1408" height="768" />
                   <div class="hiw-hero-copy">
-                     <p class="hiw-kicker">How Moodeng works</p>
-                     <h1>From sign&#8209;up to cash in five steps.</h1>
-                     <p class="hiw-lead">A small loan from real people, for the gap before payday. You see the whole cost before you ask.</p>
-                     <div class="hiw-actions">
-                        <a class="hiw-btn" data-start href="/request-board">Get your first loan <span aria-hidden="true">→</span></a>
-                        <a class="hiw-link" href="#steps">See the five steps</a>
+                     <h1>Small loans, treated right</h1>
+                     <p class="hiw-sub">From sign-up to cash in five steps. You see the whole cost before you ask.</p>
+                     <a class="hiw-btn" data-start href="/request-board">Get your first loan</a>
+                  </div>
+               </div>
+               <div class="hiw-trust">
+                  <p class="hiw-word">The whole cost, <mark>up front</mark></p>
+                  <ul class="hiw-nums" aria-label="Your first loan">
+                     <li class="hiw-num"><b>$15</b><span>your first loan</span></li>
+                     <li class="hiw-num"><b>$16.50</b><span>what you pay back</span></li>
+                     <li class="hiw-num"><b>30</b><span>days to pay</span></li>
+                     <li class="hiw-num"><b>$0</b><span>extra fees from Moodeng</span></li>
+                  </ul>
+               </div>
+            </div>
+         </section>
+
+         <section class="hiw-sec hiw-turn" aria-labelledby="why-heading">
+            <div class="hiw-turn-in">
+               <div class="hiw-narrow hiw-center">
+                  <h2 id="why-heading">Why borrow this way</h2>
+                  <p class="hiw-sub">You have a job or an income. Your pay is late, or a bill came early. Moodeng is for that gap.</p>
+               </div>
+               <div class="hiw-narrow hiw-turn-grid">
+                  <div class="hiw-turn-bar" aria-hidden="true"><i></i></div>
+                  <div class="hiw-turn-pic">
+                     <img class="is-on" src="/landing/assets/life/use-bills.jpg" alt="Hands holding an electricity bill and a water bill" width="900" height="672" loading="lazy" />
+                     <img src="/landing/assets/life/use-stock.jpg" alt="A small shop being restocked" width="900" height="672" loading="lazy" />
+                     <img src="/landing/assets/promo/family.jpg" alt="A family of three smiling together" width="887" height="768" loading="lazy" />
+                     <div class="hiw-chip" data-on="0" aria-hidden="true">
+                        <span data-for="0">Electric bill <b>due Friday</b></span><span data-for="0" class="is-main">Moodeng <b>$15</b></span>
+                        <span data-for="1">Loan repaid <b>on time</b></span><span data-for="1" class="is-main">New limit <b>it went up</b></span>
+                        <span data-for="2">Your contacts <b>never asked</b></span><span data-for="2" class="is-main">Your family <b>never told</b></span>
                      </div>
+                     <span class="hiw-pill" data-turn-pill>Cover the gap</span>
                   </div>
-                  <div class="hiw-hero-art">
-                     <figure class="hiw-phone"><img src="/landing/assets/app/real-loan-terms.png" alt="The Moodeng loan form: borrow 15, you pay back 16.50, with the due date" width="780" height="1458" /></figure>
-                  </div>
+                  <ul class="hiw-turn-list">
+                     <li class="is-on" data-pill="Cover the gap"><h3>Cover the gap</h3><p>Bills, rent, stock for your small business, food and fare. A small amount, paid back in 30 days.</p></li>
+                     <li data-pill="Build your record"><h3>Build your record</h3><p>Each loan you repay on time goes on your record, and can raise your limit.</p></li>
+                     <li data-pill="Keep it private"><h3>Keep it private</h3><p>We never ask for your phone contacts, photos or messages. Nobody else hears about your loan.</p></li>
+                  </ul>
                </div>
-               <ul class="hiw-nums" aria-label="Your first loan">
-                  <li><b>$15</b><span>Your first loan</span></li>
-                  <li><b>$16.50</b><span>What you pay back, in 30 days</span></li>
-                  <li><b>$0</b><span>Extra fees from Moodeng</span></li>
-               </ul>
             </div>
          </section>
 
-         <section class="hiw-why" aria-labelledby="why-heading">
-            <div class="hiw-wrap">
-               <div class="hiw-why-head">
-                  <h2 id="why-heading">Why borrow this way.</h2>
-                  <p>You have a job or an income. Your pay is late, or a bill came early. Moodeng is for that gap, and it is built so the next time is easier.</p>
+         <section class="hiw-sec" id="steps" aria-labelledby="steps-heading">
+            <div class="hiw-narrow">
+               <div class="hiw-center">
+                  <h2 id="steps-heading">Five steps to your first loan</h2>
+                  <p class="hiw-sub">Every screen below is the real app.</p>
                </div>
-               <ul class="hiw-cards" data-rise>
-                  <li><span class="ic" aria-hidden="true">💡</span><span><b>Cover the gap before payday</b><span class="t">Bills, rent, stock for your small business, food and fare. Small amounts, paid back in 30 days.</span></span></li>
-                  <li><span class="ic" aria-hidden="true">📈</span><span><b>Build a record that works for you</b><span class="t">Each loan you repay on time goes on your record, and can raise your limit.</span></span></li>
-                  <li><span class="ic" aria-hidden="true">🔒</span><span><b>Keep your contacts out of it</b><span class="t">We never ask for your phone contacts, photos or messages. Nobody else hears about your loan.</span></span></li>
-               </ul>
-            </div>
-         </section>
-
-         <section class="hiw-steps" id="steps" aria-labelledby="steps-heading">
-            <div class="hiw-wrap">
-               <h2 id="steps-heading">Five steps. Every screen is real.</h2>
-               <article class="hiw-step">
-                  <div class="hiw-tile">
-                     <span class="hiw-tag">1 minute</span>
-                     <figure class="hiw-phone"><img src="/landing/assets/app/journey-sign-up.jpg" alt="The Moodeng sign-up screen: continue with Facebook or a mobile number" width="780" height="1486" loading="lazy" /></figure>
-                  </div>
-                  <div class="hiw-step-copy">
-                     <span class="hiw-step-n">1</span>
+               <ul class="hiw-steps">
+                  <li>
+                     <div class="hiw-step-tile"><span class="hiw-step-n">1</span><figure class="hiw-phone"><img src="/landing/assets/app/journey-sign-up.jpg" alt="The Moodeng sign-up screen" width="780" height="1486" loading="lazy" /></figure><span class="hiw-pill">1 minute</span></div>
                      <h3>Sign up</h3>
-                     <p>Facebook or your mobile number. There is no password to remember.</p>
-                     <ul class="hiw-ticks"><li>No app to download</li><li>Free to join</li></ul>
-                  </div>
-               </article>
-               <article class="hiw-step">
-                  <div class="hiw-tile">
-                     <span class="hiw-tag">About 5 minutes</span>
-                     <figure class="hiw-phone"><img src="/landing/assets/app/journey-questions.jpg" alt="The questions step: watch a short video first, then answer" width="780" height="1449" loading="lazy" /></figure>
-                  </div>
-                  <div class="hiw-step-copy">
-                     <span class="hiw-step-n">2</span>
+                     <p>Facebook or your mobile number. No password to remember.</p>
+                  </li>
+                  <li>
+                     <div class="hiw-step-tile"><span class="hiw-step-n">2</span><figure class="hiw-phone"><img src="/landing/assets/app/journey-questions.jpg" alt="The questions step" width="780" height="1449" loading="lazy" /></figure><span class="hiw-pill">About 5 minutes</span></div>
                      <h3>Answer a few questions</h3>
-                     <p>Watch three short videos, then tell us about your work and how you earn.</p>
-                     <ul class="hiw-ticks"><li>Done on your phone</li><li>Only our team sees your answers</li></ul>
-                  </div>
-               </article>
-               <article class="hiw-step">
-                  <div class="hiw-tile">
-                     <span class="hiw-tag">15 minutes</span>
-                     <figure class="hiw-phone"><img src="/landing/assets/app/journey-call.jpg" alt="Picking a time for the video call" width="780" height="1463" loading="lazy" /></figure>
-                  </div>
-                  <div class="hiw-step-copy">
-                     <span class="hiw-step-n">3</span>
+                     <p>Watch three short videos and tell us about your work.</p>
+                  </li>
+                  <li>
+                     <div class="hiw-step-tile"><span class="hiw-step-n">3</span><figure class="hiw-phone"><img src="/landing/assets/app/journey-call.jpg" alt="Picking a time for the video call" width="780" height="1463" loading="lazy" /></figure><span class="hiw-pill">15 minutes</span></div>
                      <h3>Say hi on a video call</h3>
-                     <p>You pick the time. You talk to a real person from our team, with your ID ready.</p>
-                     <ul class="hiw-ticks"><li>You choose the time</li><li>If it is a yes, you can ask right away</li></ul>
-                  </div>
-               </article>
-               <article class="hiw-step">
-                  <div class="hiw-tile">
-                     <span class="hiw-tag">About 3 minutes</span>
-                     <figure class="hiw-phone"><img src="/landing/assets/app/real-loan-terms.png" alt="The Moodeng loan form: borrow 15, you pay back 16.50, with the due date" width="780" height="1458" loading="lazy" /></figure>
-                  </div>
-                  <div class="hiw-step-copy">
-                     <span class="hiw-step-n">4</span>
+                     <p>You pick the time and talk to a real person, with your ID ready.</p>
+                  </li>
+                  <li>
+                     <div class="hiw-step-tile"><span class="hiw-step-n">4</span><figure class="hiw-phone"><img src="/landing/assets/app/real-loan-terms.png" alt="The Moodeng loan form" width="780" height="1458" loading="lazy" /></figure><span class="hiw-pill">About 3 minutes</span></div>
                      <h3>Ask for $15</h3>
-                     <p>You see what you pay back and the date before you send anything. You verify your ID once.</p>
-                     <ul class="hiw-ticks"><li>$15 now, $16.50 back in 30 days</li><li>The number never grows</li></ul>
-                  </div>
-               </article>
-               <article class="hiw-step">
-                  <div class="hiw-tile">
-                     <span class="hiw-tag">Often the same day</span>
-                     <figure class="hiw-phone"><img src="/landing/assets/app/real-sent-screen.png" alt="The Moodeng app: Sent, 15 USDC, lands in a few minutes" width="853" height="1844" loading="lazy" /></figure>
-                  </div>
-                  <div class="hiw-step-copy">
-                     <span class="hiw-step-n">5</span>
+                     <p>You see what you pay back and the date before you send anything.</p>
+                  </li>
+                  <li>
+                     <div class="hiw-step-tile"><span class="hiw-step-n">5</span><figure class="hiw-phone"><img src="/landing/assets/app/real-sent-screen.png" alt="The Moodeng app: Sent" width="853" height="1844" loading="lazy" /></figure><span class="hiw-pill">Often the same day</span></div>
                      <h3>Get your cash, pay it back</h3>
-                     <p>Real people fund your request. You cash out to GCash, Maya or a bank, then pay back on time.</p>
-                     <ul class="hiw-ticks"><li>Paying on time can raise your limit</li><li>Late payments stay on your record</li></ul>
-                  </div>
-               </article>
+                     <p>Real people fund it. Cash out to GCash, Maya or a bank, then pay back on time.</p>
+                  </li>
+               </ul>
             </div>
          </section>
 
-         <section class="hiw-need" aria-label="What you need and what to know">
-            <div class="hiw-wrap hiw-need-grid">
-               <div class="hiw-box is-sand">
-                  <h2>What you need.</h2>
+         <section class="hiw-sec" aria-labelledby="loop-heading">
+            <div class="hiw-narrow hiw-loop">
+               <div>
+                  <h2 id="loop-heading">You see it before you send it</h2>
+                  <p class="hiw-sub">What you pay back and the date are on the screen before you ask. The number does not grow, and Moodeng adds no fees of its own.</p>
+                  <a class="hiw-btn" href="/how-to-repay">How repaying works</a>
+               </div>
+               <div class="hiw-loop-phone" data-loop aria-label="The loan form, then Sent, then You are paid">
+                  <img class="is-on" src="/landing/assets/app/real-loan-terms.png" alt="" width="780" height="1458" loading="lazy" />
+                  <img src="/landing/assets/app/real-sent-screen.png" alt="" width="853" height="1844" loading="lazy" />
+                  <img src="/landing/assets/app/real-paid-screen.png?v=2" alt="" width="853" height="1844" loading="lazy" />
+                  <div class="hiw-loop-logo"><span>Moodeng</span></div>
+               </div>
+            </div>
+         </section>
+
+         <section class="hiw-sec" aria-label="What you need and what to know">
+            <div class="hiw-narrow hiw-need-grid">
+               <div class="hiw-box">
+                  <h2>What you need</h2>
                   <ul class="hiw-list">
                      <li><span class="e" aria-hidden="true">💼</span><span>A job or a steady income<small>You show us how you earn.</small></span></li>
                      <li><span class="e" aria-hidden="true">👤</span><span>A Facebook account<small>It is how we know you are a real person.</small></span></li>
@@ -182,7 +182,7 @@
                   </ul>
                </div>
                <div class="hiw-box is-dark">
-                  <h2>Good to know.</h2>
+                  <h2>Good to know</h2>
                   <ul class="hiw-list">
                      <li><span class="e" aria-hidden="true">🙋</span><span>Not everyone is approved<small>The questions and the call come first.</small></span></li>
                      <li><span class="e" aria-hidden="true">⏳</span><span>Funding can take time, or not happen<small>Requests are funded by people. If yours expires unfunded, you owe nothing.</small></span></li>
@@ -193,9 +193,9 @@
             </div>
          </section>
 
-         <section class="hiw-faq" aria-labelledby="faq-heading">
-            <div class="hiw-wrap hiw-faq-grid">
-               <h2 id="faq-heading">Questions people ask first.</h2>
+         <section class="hiw-sec hiw-faq" aria-labelledby="faq-heading">
+            <div class="hiw-narrow hiw-faq-grid">
+               <h2 id="faq-heading">Questions people ask first</h2>
                <div>
                   <details><summary>How fast do I get the money?</summary><p>Most people who are approved get their money the same day they sign up. It is not instant: the questions and the call come first, and a person has to fund your request.</p></details>
                   <details><summary>How much does it cost?</summary><p>Your first loan is $15 and you pay back $16.50 in 30 days. You see that number and the date before you send your request, and it does not grow. Moodeng adds no fees of its own.</p></details>
@@ -207,15 +207,9 @@
          </section>
 
          <section class="hiw-end" aria-labelledby="end-heading">
-            <div class="hiw-wrap">
-               <div class="hiw-end-tile">
-                  <h2 id="end-heading">Start with $15.</h2>
-                  <p class="hiw-lead">Sign up takes a minute. You see every step and the whole cost before you ask.</p>
-                  <div class="hiw-actions">
-                     <a class="hiw-btn" data-start href="/request-board">Get your first loan <span aria-hidden="true">→</span></a>
-                     <a class="hiw-link" href="/how-to-repay">How repaying works</a>
-                  </div>
-               </div>
+            <div class="hiw-end-tile">
+               <h2 id="end-heading">Get started in minutes</h2>
+               <div><p>Sign-up takes about a minute</p><a class="hiw-btn" data-start href="/request-board">Get your first loan <span aria-hidden="true">→</span></a></div>
             </div>
          </section>
       </main>
@@ -249,6 +243,7 @@
                   </div>
                </div>
             </div>
+            <span class="hiw-foot-word" aria-hidden="true">Moodeng</span>
             <p class="footer-fine">
                © 2026 Moodeng Credit, operated by Building Credit Asia LLC, a Colorado limited liability company. Request funding is not guaranteed. Terms vary by request.
                <a href="/privacy-policy">Privacy policy</a> · <a href="/terms">Terms of service</a>
@@ -259,24 +254,97 @@
       <script src="/landing/start-links.js?v=20261128-1" defer></script>
       <script src="/landing/rise.js?v=20261129-11" defer></script>
       <script>
-         // Steps rise in as they are scrolled to (and again on the way back); the header floats after scrolling.
+         // How it works page: the header floats after scrolling; the three "why" headings take turns as
+         // you scroll (the picture follows); the dark phone plays its loop while on screen; the step
+         // tiles and the closing tile arrive when scrolled to, and again on the way back.
          (function () {
-            var steps = Array.prototype.slice.call(document.querySelectorAll('.hiw-step'));
+            var doc = document.documentElement;
             var header = document.querySelector('.site-header');
-            if (header) {
-               var sync = function () { header.classList.toggle('is-floating', window.scrollY > 60); };
-               window.addEventListener('scroll', sync, { passive: true });
-               sync();
+            var floatHeader = function () { if (header) header.classList.toggle('is-floating', window.scrollY > 60); };
+            doc.classList.add('hiw-ready');
+
+            // 1. Headings take turns
+            var turn = document.querySelector('.hiw-turn');
+            var items = turn ? Array.prototype.slice.call(turn.querySelectorAll('.hiw-turn-list li')) : [];
+            var pics = turn ? Array.prototype.slice.call(turn.querySelectorAll('.hiw-turn-pic img')) : [];
+            var chip = turn && turn.querySelector('.hiw-chip');
+            var pill = turn && turn.querySelector('[data-turn-pill]');
+            var bar = turn && turn.querySelector('.hiw-turn-bar i');
+            var at = -1;
+            var travel = 0;
+            var showTurn = function (i) {
+               if (i === at) return;
+               at = i;
+               items.forEach(function (el, k) { el.classList.toggle('is-on', k === i); });
+               pics.forEach(function (el, k) { el.classList.toggle('is-on', k === i); });
+               if (chip) chip.setAttribute('data-on', String(i));
+               if (pill) pill.textContent = items[i].getAttribute('data-pill');
+               if (bar) bar.style.setProperty('--p', ((i + 1) / items.length) * 100 + '%');
+            };
+            var wide = function () { return window.innerWidth >= 900; };
+            var measure = function () {
+               if (!turn) return;
+               turn.style.height = '';
+               turn.classList.remove('is-sticky');
+               travel = 0;
+               if (!wide()) return;
+               var inner = turn.querySelector('.hiw-turn-in');
+               var top = Math.max(96, Math.round((window.innerHeight - inner.offsetHeight) / 2));
+               turn.style.setProperty('--turn-top', top + 'px');
+               travel = Math.round(window.innerHeight * 0.5) * (items.length - 1);
+               turn.style.height = turn.offsetHeight + travel + 'px';
+               turn.classList.add('is-sticky');
+            };
+            var syncTurn = function () {
+               if (!turn || !travel) return;
+               var top = parseFloat(getComputedStyle(turn).getPropertyValue('--turn-top')) || 96;
+               var start = turn.getBoundingClientRect().top + parseFloat(getComputedStyle(turn).paddingTop) - top;
+               var p = Math.max(0, Math.min(1, -start / travel));
+               showTurn(Math.min(items.length - 1, Math.floor(p * items.length)));
+            };
+            items.forEach(function (el, i) { el.addEventListener('click', function () { showTurn(i); }); });
+            if (items.length) showTurn(0);
+            // On phones nothing sticks: the headings simply take turns every few seconds.
+            window.setInterval(function () { if (turn && !travel && items.length) showTurn((at + 1) % items.length); }, 3800);
+
+            // 2. The dark phone loop
+            var loop = document.querySelector('[data-loop]');
+            var loopTimer = 0;
+            var runLoop = function () {
+               var shots = Array.prototype.slice.call(loop.querySelectorAll('img'));
+               var logo = loop.querySelector('.hiw-loop-logo');
+               var n = 0;
+               var step = function () {
+                  n = (n + 1) % (shots.length + 1);
+                  shots.forEach(function (img, k) { img.classList.toggle('is-on', k === n); });
+                  logo.classList.toggle('is-on', n === shots.length);
+               };
+               window.clearInterval(loopTimer);
+               loopTimer = window.setInterval(step, 2200);
+            };
+
+            var onScroll = function () { floatHeader(); syncTurn(); };
+            window.addEventListener('scroll', onScroll, { passive: true });
+            window.addEventListener('resize', function () { measure(); syncTurn(); });
+            window.addEventListener('load', function () { measure(); syncTurn(); });
+            measure();
+            onScroll();
+
+            if (!('IntersectionObserver' in window)) {
+               Array.prototype.forEach.call(document.querySelectorAll('.hiw-steps, .hiw-end'), function (el) { el.classList.add('is-seen'); });
+               if (loop) runLoop();
+               return;
             }
-            if (!steps.length || !('IntersectionObserver' in window)) return steps.forEach(function (s) { s.classList.add('is-seen'); });
-            document.documentElement.classList.add('hiw-ready');
             var seen = new IntersectionObserver(function (entries) {
                entries.forEach(function (e) { if (e.isIntersecting) e.target.classList.add('is-seen'); });
-            }, { rootMargin: '0px 0px -12% 0px', threshold: 0.25 });
+            }, { rootMargin: '0px 0px -10% 0px', threshold: 0.15 });
             var gone = new IntersectionObserver(function (entries) {
                entries.forEach(function (e) { if (!e.isIntersecting) e.target.classList.remove('is-seen'); });
             });
-            steps.forEach(function (s) { seen.observe(s); gone.observe(s); });
+            Array.prototype.forEach.call(document.querySelectorAll('.hiw-steps, .hiw-end'), function (el) { seen.observe(el); gone.observe(el); });
+            if (loop) new IntersectionObserver(function (entries) {
+               entries.forEach(function (e) { if (e.isIntersecting) runLoop(); else window.clearInterval(loopTimer); });
+            }, { threshold: 0.3 }).observe(loop);
          })();
       </script>
       <script src="/landing/continue-banner.js?v=20261030-2" defer></script>
