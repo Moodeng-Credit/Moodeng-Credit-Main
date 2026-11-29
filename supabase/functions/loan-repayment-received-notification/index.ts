@@ -266,7 +266,8 @@ serve(async (req) => {
 
    // "Is everything okay?" on Messenger after a 2nd early repay in 30 days (switch repay_check_in, default
    // off: one settings read, nothing sent). Own try/catch inside; never blocks the messages below.
-   if (!loan.is_test) console.log('repay-check-in:', await sendRepayCheckIn(supabase, loan.id));
+   // Not on the fee discount's lender-only second look: the first run asks, and it may still be in flight.
+   if (!loan.is_test && !lenderOnly) console.log('repay-check-in:', await sendRepayCheckIn(supabase, loan.id));
 
    if (borrowerAlreadySent && lenderAlreadySent) {
       return new Response(
