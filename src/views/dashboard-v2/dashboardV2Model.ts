@@ -3,6 +3,7 @@ import { formatCurrency, formatNumber, toNumber } from '@/utils/decimalHelpers';
 import { getCreditLevelNumber, getCreditTrack, getNextCreditTier, MAX_CREDIT_LIMIT } from '@/config/creditTiers';
 import type { ClaimableVoucher, MyRewards, RepayStreak, VoucherClaimSummary, VoucherReward } from '@/lib/friendReferrals';
 import { trustPointMilestoneRuleById } from '@/shared/points';
+import { borrowerRemaining } from '@/lib/feeDiscount';
 import type { Loan } from '@/types/loanTypes';
 import type { CreditLevelHint, DashboardV2Milestone, MoodengMood, MoodengTierId } from '@/views/dashboard-v2/types';
 import type { DashboardMilestone } from '@/views/dashboard/dashboardHelpers';
@@ -258,7 +259,7 @@ export const getCreditLevelProgress = ({
    if (openLoan) {
       const total = toNumber(openLoan.totalRepaymentAmount);
       const repaid = toNumber(openLoan.repaidAmount);
-      const remaining = Math.max(total - repaid, 0);
+      const remaining = borrowerRemaining(openLoan); // total − repaid, less an attached fee discount
       const progress = total > 0 ? Math.min(Math.max(repaid / total, 0), 1) : 0;
       return { level, progress, hint: { highlight: `$${formatCurrency(remaining)}`, rest: ` left to repay for${nextLimit}` } };
    }

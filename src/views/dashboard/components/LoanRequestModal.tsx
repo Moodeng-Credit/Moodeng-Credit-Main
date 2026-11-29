@@ -53,6 +53,7 @@ import { useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
 import { INCOME_ASK_REQUIRED } from '@/lib/incomeAsk';
 import { gateMessage, type IncomeDocGate, incomeDocGate } from '@/lib/incomeDocSteps';
 import { buildTwoPartSchedule, canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
+import { FeeDiscountLine, useFeeDiscountForRequest } from '@/components/feeDiscount/FeeDiscountLine';
 import { fetchMySocialHandles, needsSocialHandles, SOCIAL_HANDLES_MIN_USD, type SocialHandles } from '@/lib/socialHandles';
 import type { LoanFlow } from '@/hooks/useLoanFlow';
 
@@ -2263,6 +2264,8 @@ export default function LoanRequestModal({
    // at their full limit; borrowing less is the only choice. Indonesia keeps its own fields.
    const fixedTermDate = formatDateInputValue(addDays(todayDate, FIXED_TERM_DAYS));
    const fixedTermTotal = isIdLoan ? null : fixedRepayment(Number(loanAmount), { split: splitOn });
+   // Fee discount (spec 6k): dollars off what THEY pay back on this request (0 = none). The request itself is unchanged.
+   const feeDiscount = useFeeDiscountForRequest(Number(loanAmount), fixedTermTotal ?? 0, splitOn, isOpen && !isIdLoan);
    useEffect(() => {
       if (!isOpen || isIdLoan) return;
       // "A smaller loan" opens the field empty: never refill it with the full limit.
@@ -3672,11 +3675,14 @@ export default function LoanRequestModal({
                                  }`}
                                  id="repayment-amount"
                                  type="text"
-                                 value={fixedTermTotal ? fixedTermTotal.toFixed(2) : ''}
+                                 value={fixedTermTotal ? (fixedTermTotal - feeDiscount).toFixed(2) : ''}
                               />
                               {termErrors.repayment ? <FieldError message={termErrors.repayment} /> : null}
                               {fixedTermTotal && Number(loanAmount) > 0 ? (
-                                 <PayBackLine amount={Number(loanAmount)} total={fixedTermTotal} />
+                                 <>
+                                    <PayBackLine amount={Number(loanAmount)} total={fixedTermTotal - feeDiscount} />
+                                    <FeeDiscountLine amount={Number(loanAmount)} total={fixedTermTotal} discount={feeDiscount} />
+                                 </>
                               ) : null}
                            </div>
 

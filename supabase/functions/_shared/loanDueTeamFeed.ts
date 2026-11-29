@@ -2,6 +2,7 @@
 // team group when a loan is due today or has gone overdue. The borrower reminders alone left the
 // team blind: nobody but the borrower was told a repayment was due.
 
+import { feeDiscountTeamNote } from './feeDiscountAmount.ts';
 import { postDiscord } from './discord.ts';
 import { formatDeadlineForTeam, formatPastDueForTeam, isUsableTimezone, loanTimezone, pastDueAt, resolveTimezone } from './loanDeadline.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -103,14 +104,16 @@ const dollars = (amount: number) => `$${amount.toFixed(2)}`;
  * "$5.00 left of $20.00 (borrowed $15.00, $15.00 paid so far)" or "$20.00 (borrowed $15.00)".
  */
 export const describeOwed = (loan: { loan_amount: number | null; total_repayment_amount: number | null; repaid_amount?: number | null }) => {
+   // A loan with a fee discount shows both sides (what the borrower pays + the reserve's top-up).
+   const bothSides = feeDiscountTeamNote(loan);
    const total = Number(loan.total_repayment_amount ?? 0);
    // Never show more paid than owed, even if a record is off.
    const paid = Math.min(Number(loan.repaid_amount ?? 0), total);
    const borrowed = Number(loan.loan_amount ?? 0);
    const left = Math.max(0, total - paid);
    return paid > 0
-      ? `${dollars(left)} left of ${dollars(total)} (borrowed ${dollars(borrowed)}, ${dollars(paid)} paid so far)`
-      : `${dollars(total)} (borrowed ${dollars(borrowed)})`;
+      ? `${dollars(left)} left of ${dollars(total)} (borrowed ${dollars(borrowed)}, ${dollars(paid)} paid so far)${bothSides}`
+      : `${dollars(total)} (borrowed ${dollars(borrowed)})${bothSides}`;
 };
 
 /** The zone the team reads deadlines in (setting team_timezone; Bangkok until someone changes it). */

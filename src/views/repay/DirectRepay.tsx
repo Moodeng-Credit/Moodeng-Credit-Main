@@ -5,9 +5,10 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useLoanData } from '@/hooks/useLoanData';
 import { confirmLoanPayment, PaymentNotConfirmedError } from '@/store/slices/loanSlice';
 import type { AppDispatch, RootState } from '@/store/store';
+import { borrowerRemaining } from '@/lib/feeDiscount';
 import type { Loan } from '@/types/loanTypes';
 import { parseDateSafely } from '@/utils/dateFormatters';
-import { formatCurrency, toNumber } from '@/utils/decimalHelpers';
+import { formatCurrency } from '@/utils/decimalHelpers';
 import { Card, DoneRow, ErrorText, GoldButton, StepHead } from '@/views/indonesia/ui';
 
 // /repay for a borrower whose wallet the team paused (users.wallet_suspended). No wallet, no
@@ -17,7 +18,8 @@ import { Card, DoneRow, ErrorText, GoldButton, StepHead } from '@/views/indonesi
 
 const HASH_RE = /0x[a-fA-F0-9]{64}/;
 
-const remainingOf = (loan: Loan) => Math.max(0, toNumber(loan.totalRepaymentAmount) - toNumber(loan.repaidAmount));
+// total − repaid, less an attached fee discount (src/lib/feeDiscount.ts)
+const remainingOf = (loan: Loan) => borrowerRemaining(loan);
 
 const PREVIEW_LOAN = {
    id: 'preview',

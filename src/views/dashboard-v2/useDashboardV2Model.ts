@@ -16,6 +16,7 @@ import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { capUsableLimit } from '@/lib/pace';
 import { getDaysUntilDueDay, getDueDayEnd, getLoanTimezone, getRewardFromAt } from '@/lib/loanDeadline';
+import { borrowerRemaining } from '@/lib/feeDiscount';
 import { currentDueDate, currentMilestone } from '@/lib/repaymentSchedule';
 import { getBaseWalletLockStatus } from '@/lib/walletProvider';
 import { fetchUserProfiles } from '@/store/slices/authSlice';
@@ -112,7 +113,8 @@ export function useDashboardV2Model(): { model: DashboardV2Model; isSignedIn: bo
          return {
             id: loan.id,
             // What's still owed (principal + interest − already repaid), not the amount borrowed.
-            amount: nextPayment ? nextPayment.amountLeft : Math.max(0, toNumber(loan.totalRepaymentAmount) - toNumber(loan.repaidAmount)),
+            // (less an attached fee discount: src/lib/feeDiscount.ts)
+            amount: nextPayment ? Math.min(nextPayment.amountLeft, borrowerRemaining(loan)) : borrowerRemaining(loan),
             // Calendar days in the borrower's zone: 0 = due today, negative = overdue.
             daysRemaining: getDaysUntilDueDay(dueDay, getLoanTimezone(loan)),
             deadline: getDueDayEnd(dueDay, getLoanTimezone(loan)).toISOString(),

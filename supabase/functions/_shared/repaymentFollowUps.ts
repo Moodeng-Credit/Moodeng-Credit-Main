@@ -14,6 +14,7 @@ import { toNumber } from './creditAndPoints.ts';
 import { applyCreditProgression as applyCreditProgressionWith } from './creditProgression.ts';
 import type { CreditLevelUp, SideEffectError } from './creditProgression.ts';
 import { postDiscord } from './discord.ts';
+import { feeDiscountTeamNote } from './feeDiscountAmount.ts';
 import { notifyBorrowerPartialRepayment } from './partialRepaymentNotice.ts';
 import { postPartialRepaymentToTeam } from './teamLoanFeed.ts';
 
@@ -42,6 +43,8 @@ export const postRepayFeed = async (details: {
    fullyRepaid: boolean;
    browser: { label: string; isInApp: boolean };
    userAgent: string | null;
+   /** Fee discount: both sides, e.g. " ($21.00 from borrower + $1.00 top-up, not sent yet)". */
+   note?: string;
 }) => {
    const webhook = Deno.env.get('DISCORD_REPAY_WEBHOOK_URL');
    if (!webhook) return;
@@ -54,7 +57,7 @@ export const postRepayFeed = async (details: {
          { name: 'User', value: `${username ?? '—'}\n${email ?? '—'}`, inline: true },
          {
             name: 'Amount',
-            value: `$${repaidAmount.toFixed(2)} / $${totalAmount.toFixed(2)} ${coin}${fullyRepaid ? ' ✅ paid in full' : ' (partial)'}`,
+            value: `$${repaidAmount.toFixed(2)} / $${totalAmount.toFixed(2)} ${coin}${fullyRepaid ? ' ✅ paid in full' : ' (partial)'}${details.note ?? ''}`,
             inline: true
          },
          { name: 'Browser', value: `${browser.isInApp ? '🚩 ' : ''}${browser.label}`, inline: true },
@@ -123,6 +126,7 @@ export const runRepaymentFollowUps = async (
          coin: (updatedLoan.coin as string | null)?.trim() || 'USDC',
          trackingId: (updatedLoan.tracking_id as string | null) ?? null,
          fullyRepaid: updatedLoan.repayment_status === 'Paid',
+         note: feeDiscountTeamNote(updatedLoan),
          browser: args.browser,
          userAgent: args.userAgent
       });

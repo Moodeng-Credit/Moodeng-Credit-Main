@@ -312,13 +312,13 @@ create table if not exists public.base_lesson_attempts (
   id uuid primary key default gen_random_uuid(), user_id uuid not null, kind text not null, shown_at text not null default 'cashout',
   status text not null default 'started', replay boolean not null default false, started_at timestamptz not null default now(),
   wrong_picks integer not null default 0, check_tries integer not null default 0);
-insert into public.base_lesson_attempts (user_id, kind, status, replay, started_at, wrong_picks, check_tries) values
-  (pg_temp.u(3), 'lesson', 'finished', false, now() - interval '9 days', 0, 1),       -- first-try pass
-  (pg_temp.u(3), 'lesson', 'finished', false, now() - interval '8 days', 2, 2),       -- passed on the 2nd try, 2 wrong
-  (pg_temp.u(3), 'pinball', 'abandoned', false, now() - interval '8 days', 3, 0),     -- game, 3 wrong
-  (pg_temp.u(3), 'pinball', 'finished', true, now() - interval '7 days', 5, 0),       -- replay for fun: left out
-  (pg_temp.u(3), 'lesson', 'finished', false, now() - interval '40 days', 0, 1),      -- before this loan was requested
-  (pg_temp.u(3), 'basket', 'finished', false, now() - interval '1 hour', 1, 0);       -- after this loan was repaid
+insert into public.base_lesson_attempts (user_id, kind, shown_at, status, replay, started_at, wrong_picks, check_tries) values
+  (pg_temp.u(3), 'lesson', 'cashout', 'finished', false, now() - interval '9 days', 0, 1),       -- first-try pass
+  (pg_temp.u(3), 'lesson', 'cashout', 'finished', false, now() - interval '8 days', 2, 2),       -- passed on the 2nd try, 2 wrong
+  (pg_temp.u(3), 'pinball', 'cashout', 'abandoned', false, now() - interval '8 days', 3, 0),     -- game, 3 wrong
+  (pg_temp.u(3), 'pinball', 'cashout', 'finished', true, now() - interval '7 days', 5, 0),       -- replay for fun: left out
+  (pg_temp.u(3), 'lesson', 'cashout', 'finished', false, now() - interval '40 days', 0, 1),      -- before this loan was requested
+  (pg_temp.u(3), 'basket', 'cashout', 'finished', false, now() - interval '1 hour', 1, 0);       -- after this loan was repaid
 insert into results select 'lessons columns fill from base_lesson_attempts inside the loan (no replays): 3 attempts, 1 first-try pass, 5 wrong picks',
   (select lessons_attempts = 3 and lessons_first_try_passes = 1 and learning_wrong_picks = 5 from public.loan_behaviour where loan_id = pg_temp.l(4)),
   (select lessons_attempts || '/' || lessons_first_try_passes || '/' || learning_wrong_picks from public.loan_behaviour where loan_id = pg_temp.l(4));

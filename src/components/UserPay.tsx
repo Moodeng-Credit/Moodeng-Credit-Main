@@ -20,6 +20,7 @@ import { confirmLoanPayment, getUserLoans } from '@/store/slices/loanSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import { ERROR_CODES } from '@/types/errorCodes';
 import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
+import { borrowerRemaining, borrowerTotal } from '@/lib/feeDiscount';
 import type { Loan } from '@/types/loanTypes';
 
 function UserPay({ loan }: { loan: Loan }) {
@@ -59,7 +60,7 @@ function UserPay({ loan }: { loan: Loan }) {
          }
 
          const newRepaidAmount = toNumber(loan.repaidAmount) + Number(amount);
-         const totalOwed = toNumber(loan.totalRepaymentAmount);
+         const totalOwed = borrowerTotal(loan); // their side of the total (less an attached fee discount)
          // Note: the final repaid amount / status is computed server-side in confirm-loan-payment
          // from the actual on-chain transfer; here we only gate against overpayment.
 
@@ -216,7 +217,7 @@ function UserPay({ loan }: { loan: Loan }) {
                <div className="flex flex-col self-stretch my-auto">
                   <div className="text-sm leading-loose text-black text-opacity-60 dark:text-[#9d88b8]">Total Due</div>
                   <div className="mt-1.5 text-base font-medium leading-loose text-black dark:text-[#f0e9f8]">
-                     ${formatNumber(loan.totalRepaymentAmount)}
+                     ${formatNumber(borrowerTotal(loan))}
                   </div>
                </div>
                <div className="flex flex-col self-stretch my-auto">
@@ -224,7 +225,7 @@ function UserPay({ loan }: { loan: Loan }) {
                   <div className="mt-1.5 text-base font-medium leading-loose text-black dark:text-[#f0e9f8]">
                      ${formatNumber(loan.repaidAmount)}
                      <span className="text-sm leading-6 text-black dark:text-[#9d88b8]">
-                        {' ($' + formatNumber(toNumber(loan.totalRepaymentAmount) - toNumber(loan.repaidAmount)) + ' Remaining)'}
+                        {' ($' + formatNumber(borrowerRemaining(loan)) + ' Remaining)'}
                      </span>
                   </div>
                </div>

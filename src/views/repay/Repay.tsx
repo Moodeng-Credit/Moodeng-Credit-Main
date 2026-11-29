@@ -58,6 +58,7 @@ import { getDueDayEnd, getLoanTimezone, getRewardFromAt, isPastDueDay } from '@/
 import { saveRepaySource, useRepaySourceCardOn } from '@/lib/repaySource';
 import { isRepaidBeforeSecondHalf, shouldAskRepaySource } from '@/lib/repaySourceCopy';
 import { formatIdr, remainingIdr } from '@/lib/loanMarket';
+import { borrowerPaidTotal, borrowerRemaining, borrowerTotal } from '@/lib/feeDiscount';
 import { currentDueDate, currentMilestone } from '@/lib/repaymentSchedule';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
 import { openSupportChat } from '@/lib/support/liveChat';
@@ -87,6 +88,7 @@ import {
 } from '@/views/dashboard-v2/limitSpinDisplay';
 import { FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
 import { RepayStreakCelebration } from '@/views/dashboard-v2/components/RepayStreak';
+import { EarlyPayerMedal } from '@/components/feeDiscount/EarlyPayerMedal';
 import { getRewardRuleCopy, getRewardWindow } from '@/views/dashboard-v2/dashboardV2Model';
 import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectKit';
 import { Card, DoneRow, GoldButton, SoftButton, StepHead, WaitRow } from '@/views/indonesia/ui';
@@ -407,10 +409,11 @@ const renderSourceLogo = (id: FundSourceId, isSelected = false) => {
    return null;
 };
 
-const getRemainingAmount = (loan: Loan): number => Math.max(0, toNumber(loan.totalRepaymentAmount) - toNumber(loan.repaidAmount));
+// What the borrower still pays: total − repaid, less an attached fee discount (src/lib/feeDiscount.ts).
+const getRemainingAmount = (loan: Loan): number => borrowerRemaining(loan);
 
 const getProgressPercent = (loan: Loan): number => {
-   const total = toNumber(loan.totalRepaymentAmount);
+   const total = borrowerTotal(loan); // their side of the total (less an attached fee discount)
    if (total <= 0) return 0;
 
    return Math.min(100, Math.round((toNumber(loan.repaidAmount) / total) * 100));
@@ -1288,7 +1291,7 @@ export default function Repay() {
          const remaining = getRemainingAmount(selectedLoan);
          const effectiveRepayment = Math.round(Math.min(parsedRepaymentAmount, remaining) * 1e6) / 1e6;
          const newRepaidAmount = toNumber(selectedLoan.repaidAmount) + effectiveRepayment;
-         const isFullyRepaid = newRepaidAmount >= toNumber(selectedLoan.totalRepaymentAmount) - 0.005;
+         const isFullyRepaid = newRepaidAmount >= borrowerTotal(selectedLoan) - 0.005; // fee discount: their side of the total
          const newRepaymentStatus = isFullyRepaid ? 'Paid' : 'Partial';
          const transferCoin = selectedLoan.coin?.trim() || 'USDC';
          const earnedTrustPoints = getEstimatedTrustPoints(selectedLoan, effectiveRepayment);
@@ -1306,13 +1309,13 @@ export default function Repay() {
                setShowCompletionDetails(false);
                setCompletion({
                   reason: selectedLoan.reason || 'your loan',
-                  paidAmount: toNumber(selectedLoan.totalRepaymentAmount),
+                  paidAmount: borrowerPaidTotal(selectedLoan),
                   coin: transferCoin,
                   trustPoints: earnedTrustPoints,
                   creditLevelUp: { toLevel: getCreditLevelNumber(demoNext), newLimit: demoNext }
                });
             } else {
-               const remainingAfter = Math.max(0, toNumber(selectedLoan.totalRepaymentAmount) - newRepaidAmount);
+               const remainingAfter = Math.max(0, borrowerTotal(selectedLoan) - newRepaidAmount);
                setPartialPaid({ paidAmount: effectiveRepayment, remaining: remainingAfter, coin: transferCoin });
             }
             return;
@@ -1441,7 +1444,7 @@ export default function Repay() {
             setShowCompletionDetails(false);
             setCompletion({
                reason: selectedLoan.reason || 'your loan',
-               paidAmount: toNumber(selectedLoan.totalRepaymentAmount),
+               paidAmount: borrowerPaidTotal(selectedLoan),
                coin: transferCoin,
                trustPoints: earnedTrustPoints,
                // A spin paid before day 3 waits (unlocksAt): no "new limit" yet, the spin card counts down.
@@ -1485,10 +1488,10 @@ export default function Repay() {
             // Partial payment: the loan stays active, so acknowledge it inline instead of
             // the full-payoff screen.
             // The server's total (a rupiah-pegged loan is re-priced when a part payment lands).
-            const remainingAfter = Math.max(
-               0,
-               toNumber(confirmedLoan.totalRepaymentAmount ?? selectedLoan.totalRepaymentAmount) - toNumber(confirmedLoan.repaidAmount)
-            );
+            const remainingAfter = borrowerRemaining({
+               ...confirmedLoan,
+               totalRepaymentAmount: confirmedLoan.totalRepaymentAmount ?? selectedLoan.totalRepaymentAmount
+            });
             setPartialPaid({ paidAmount: effectiveRepayment, remaining: remainingAfter, coin: transferCoin });
          }
          // A short success buzz on devices that support it makes the payoff feel tactile.
@@ -2257,6 +2260,8 @@ export default function Repay() {
                      </a>
                   ) : null}
                   <RepayStreakCelebration isPreview={usePreviewLoans} />
+                  {/* Fee discount: the Early Payer medal, only when this repayment just earned one. */}
+                  <EarlyPayerMedal isPreview={usePreviewLoans} />
                   <AffiliateUnlockedCard isPreview={usePreviewLoans} />
                   <div className="flex w-full flex-col gap-3">
                      {hasMoreLoans ? (
@@ -2483,7 +2488,7 @@ export default function Repay() {
          currentLimit: user.cs,
          isVerified: isWorldIdVerified,
          repaidAmount: toNumber(selectedLoan.repaidAmount) + payAmount,
-         totalRepaymentAmount: toNumber(selectedLoan.totalRepaymentAmount),
+         totalRepaymentAmount: borrowerTotal(selectedLoan), // fee discount: paying their side closes the loan
          loanAmount: toNumber(selectedLoan.loanAmount),
          dueDate: selectedLoan.dueDate,
          dueTimezone: selectedLoan.dueTimezone,
@@ -2514,7 +2519,7 @@ export default function Repay() {
                  currentLimit: user.cs,
                  isVerified: isWorldIdVerified,
                  repaidAmount: toNumber(selectedLoan.repaidAmount) + payAmount,
-                 totalRepaymentAmount: toNumber(selectedLoan.totalRepaymentAmount),
+                 totalRepaymentAmount: borrowerTotal(selectedLoan), // fee discount: paying their side closes the loan (as in `progression` above)
                  loanAmount: toNumber(selectedLoan.loanAmount),
                  dueDate: selectedLoan.dueDate,
                  dueTimezone: selectedLoan.dueTimezone,

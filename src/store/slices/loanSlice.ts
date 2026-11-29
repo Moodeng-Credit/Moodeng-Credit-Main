@@ -93,7 +93,10 @@ const mapSupabaseLoanToLoan = (row: LoanRow): Loan => ({
    market: (row as { market?: string | null }).market === 'ID' ? 'ID' : undefined,
    ...mapIdrPeg(row as IdrPegRow),
    repaymentSchedule: parseRepaymentSchedule((row as { repayment_schedule?: unknown }).repayment_schedule) ?? undefined,
-   repaymentScheduleLateAt: (row as { repayment_schedule_late_at?: string | null }).repayment_schedule_late_at ?? undefined
+   repaymentScheduleLateAt: (row as { repayment_schedule_late_at?: string | null }).repayment_schedule_late_at ?? undefined,
+   // Fee discount (src/lib/feeDiscount.ts). Absent on every loan while the switch is off.
+   feeDiscountAmount: Number((row as { fee_discount_amount?: number | string | null }).fee_discount_amount ?? 0) || undefined,
+   feeDiscountState: (row as { fee_discount_state?: string | null }).fee_discount_state ?? undefined
 });
 
 const initialState: LoanState = {

@@ -25,6 +25,7 @@ import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { type AiCostSummary, aiCostLines, buildSignalReport, type SignalRow } from '../_shared/signalReport.ts';
 import { bangkokDay, bangkokWeek, buildTeamLoansDue, type TeamDueLoan, UPCOMING_DAYS } from '../_shared/teamLoansDue.ts';
 import { nextMilestone, parseRepaymentSchedule } from '../_shared/repaymentSchedule.ts';
+import { feeDiscountTeamNote, feeDiscountView } from '../_shared/feeDiscountAmount.ts';
 import { buildUnsentRequestMessage, UNSENT_ADMIN_URL, UNSENT_IDLE_MINUTES, UNSENT_MAX_AGE_HOURS } from '../_shared/unsentLoanRequests.ts';
 
 const corsHeaders = {
@@ -132,7 +133,7 @@ const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = 
    // two-payment loan's due_date is its LAST part while its next part can be due much sooner.
    const { data: loans, error } = await supabase
       .from('loans')
-      .select('due_date, total_repayment_amount, repaid_amount, repayment_schedule, on_hold_since, borrower_user_id, market')
+      .select('*' /* incl. the fee-discount columns when they exist */)
       .eq('loan_status', 'Lent')
       .in('repayment_status', ['Unpaid', 'Partial'])
       .is('repaid_at', null)
@@ -143,7 +144,8 @@ const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = 
    if (error) throw new Error(error.message);
    const horizon = today.start.getTime() + UPCOMING_DAYS * 24 * 60 * 60 * 1000;
    const due = (loans ?? [])
-      .map((loan: any) => {
+      .map((raw: any) => {
+         const loan = feeDiscountView(raw); // fee discount: what the borrower will pay
          const schedule = parseRepaymentSchedule(loan.repayment_schedule);
          const next = schedule ? nextMilestone(schedule, Number(loan.repaid_amount ?? 0)) : null;
          return { loan, next, dueDate: next ? `${next.due}T00:00:00.000Z` : (loan.due_date as string) };
@@ -160,6 +162,7 @@ const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = 
       return {
          dueDate,
          owedUsd: next ? next.amountLeft : loanLeft,
+         note: feeDiscountTeamNote(loan),
          // 🇮🇩 = Indonesia track.
          name: `${loan.market === 'ID' ? '🇮🇩 ' : ''}${String(user.display_name ?? '').trim() || user.username || 'Someone'}`,
          username: user.username ?? null,
@@ -406,7 +409,7 @@ serve(async (req) => {
    const { data: loans, error } = await supabase
       .from('loans')
       .select(
-         'id, tracking_id, borrower_user_id, loan_amount, total_repayment_amount, repaid_amount, due_date, funded_at, lender_user_id, repayment_status'
+         '*' /* incl. the fee-discount columns when they exist */
       )
       .eq('loan_status', 'Lent')
       .in('repayment_status', ['Unpaid', 'Partial']);
@@ -428,7 +431,7 @@ serve(async (req) => {
       }
 
       const bucket = borrowerBuckets.get(loan.borrower_user_id) ?? [];
-      bucket.push(loan);
+      bucket.push(feeDiscountView(loan)); // fee discount: the borrower's side
       borrowerBuckets.set(loan.borrower_user_id, bucket);
    }
 

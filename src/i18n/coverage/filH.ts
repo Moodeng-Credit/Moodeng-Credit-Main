@@ -96,5 +96,21 @@ export const filipinoCoverageH: Record<string, string> = {
    'Tap Copy.': 'I-tap ang Copy.',
    'More than you have.': 'Sobra sa meron ka.',
    'That doesn’t look like an address.': 'Mukhang hindi ito address.',
-   'Taking a bit longer. It’s on its way.': 'Medyo natatagalan. Papunta na.'
+   'Taking a bit longer. It’s on its way.': 'Medyo natatagalan. Papunta na.',
+
+   // Fee discount (spec 6k). NEEDS A NATIVE CHECK: taken from the card designs (cards v2, C1 and F1), not yet
+   // read by a Filipino speaker.
+   // src/components/feeDiscount/FeeDiscountLine.tsx — the request form
+   '−$1 for paying early': '−$1 dahil maaga ang bayad',
+   'Your discount is used on this loan.': 'Gagamitin ang discount mo sa loan na ito.',
+   'The fee changed': 'Nagbago ang fee',
+   'Your discount is not available right now. Check the amount you pay back, then send again.':
+      'Hindi available ang discount mo ngayon. I-check ang babayaran mo, tapos i-send ulit.',
+   // src/components/feeDiscount/EarlyPayerMedal.tsx — after repaying early
+   'You paid early!': 'Maaga kang nagbayad!',
+   'Early Payer medal': 'Medalya: Maagang Bayad',
+   '−$1 on your next fee': '−$1 sa susunod mong fee',
+   'Use it within 60 days.': 'Gamitin sa loob ng 60 araw.',
+   // src/views/transactions/TransactionDetail.tsx — the borrower's own loan, next to "Payback Amount"
+   '−$1 discount': '−$1 discount'
 };

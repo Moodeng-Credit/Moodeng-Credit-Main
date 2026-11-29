@@ -12,6 +12,7 @@
 import { withToday } from './aiToday.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { fmtDate, loanRuleFor, payFromAt } from './messengerLoanTiming.ts';
+import { borrowerOwes } from './feeDiscountAmount.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -129,7 +130,7 @@ type LoanRow = {
 const loadLoan = async (svc: Svc, userId: string, locale: Locale): Promise<AckLoan | null> => {
    const { data } = await svc
       .from('loans')
-      .select('funded_at, due_date, due_timezone, total_repayment_amount, repaid_amount, repayment_status, loan_status, repayment_schedule')
+      .select('*' /* incl. the fee-discount columns when they exist */)
       .eq('borrower_user_id', userId)
       .is('refunded_at', null)
       .order('created_at', { ascending: false })
@@ -137,7 +138,7 @@ const loadLoan = async (svc: Svc, userId: string, locale: Locale): Promise<AckLo
    const open = ((data ?? []) as LoanRow[]).filter((l) => l.loan_status === 'Lent' && l.repayment_status !== 'Paid');
    if (open.length !== 1 || open[0].repayment_schedule || !open[0].due_date) return null;
    const loan = open[0];
-   const owed = Math.round(Math.max(0, Number(loan.total_repayment_amount ?? 0) - Number(loan.repaid_amount ?? 0)) * 100) / 100;
+   const owed = Math.round(borrowerOwes(loan) * 100) / 100; // total − repaid (− an attached fee discount)
    if (!owed) return null;
    // Their own rule for this loan. Not readable: no loan facts at all (the AI then mentions no dates).
    const rule = await loanRuleFor(svc, userId, loan.funded_at ?? null);

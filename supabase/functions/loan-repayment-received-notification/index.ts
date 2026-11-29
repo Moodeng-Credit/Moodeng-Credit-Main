@@ -1,3 +1,4 @@
+import { feeDiscountBorrowerPaidView, feeDiscountLenderView, feeDiscountSides } from '../_shared/feeDiscountAmount.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -131,7 +132,11 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401, headers: corsHeaders });
    }
 
-   const { loanId } = await req.json().catch(() => ({}));
+   // feeDiscountLenderNote: the hourly job's "tell the lender now" for a discounted loan whose top-up is still on its way.
+   // feeDiscountLenderOnly: a second look for the lender only (the borrower's email and the team posts were
+   // handled by the first run, which may still be in flight).
+   const { loanId, feeDiscountLenderNote, feeDiscountLenderOnly } = await req.json().catch(() => ({}));
+   const lenderOnly = feeDiscountLenderOnly === true;
 
    if (!loanId) {
       return new Response(JSON.stringify({ error: 'loanId is required' }), { status: 400, headers: corsHeaders });
@@ -139,9 +144,8 @@ serve(async (req) => {
 
    const { data: loan, error: loanError } = await supabase
       .from('loans')
-      .select(
-         'id, tracking_id, borrower_user_id, loan_amount, total_repayment_amount, repaid_amount, due_date, funded_at, lender_user_id, lender_wallet, hash, repayment_status, updated_at, market, repay_idr, repaid_idr, repaid_at, reason, referral_code_id, is_test'
-      )
+      // '*' so the two fee-discount columns are read when they exist and nothing breaks before they do.
+      .select('*')
       .eq('id', loanId)
       .maybeSingle();
 
@@ -196,10 +200,26 @@ serve(async (req) => {
 
    // Indonesia track: the borrower hears on Telegram (Bahasa), whatever their email looks like.
    const idTrack = borrower?.market === 'ID';
-   const borrowerAlreadySent = borrower?.email || idTrack
+   const borrowerAlreadySent = !lenderOnly && (borrower?.email || idTrack)
       ? await hasNotificationBeenSent(supabase, { loanId: loan.id, userId: borrower.id, type: 'repayment_received' })
       : true;
-   const lenderAlreadySent = lender?.id
+   // Fee discount (spec 6k). The borrower paid total − discount; the reserve sends the rest to the lender.
+   //   borrower: is told what THEY paid, with the discount line;
+   //   lender:   is told once our part has landed (the full amount). While it is still on its way the notice
+   //             waits; after 10 minutes the hourly job asks again with feeDiscountLenderNote and the lender
+   //             hears "$21 received, $1 on its way". No discount on the loan = nothing here changes.
+   const feeDiscount = feeDiscountSides(loan);
+   const lenderWaitsForTopUp = feeDiscount?.state === 'top_up_pending' && feeDiscountLenderNote !== true;
+   const borrowerLoan = feeDiscountBorrowerPaidView(loan);
+   const lenderLoan = feeDiscountLenderView(loan);
+   if (feeDiscount && !lenderWaitsForTopUp) {
+      // This run tells the lender (or finds they were told): the hourly job need not ask again.
+      await supabase.rpc('fee_discount_stamp', { p_loan_id: loan.id, p_what: 'lender_notified' }).then(
+         () => undefined,
+         () => undefined
+      );
+   }
+   const lenderAlreadySent = lender?.id && !lenderWaitsForTopUp
       ? await hasNotificationBeenSent(supabase, { loanId: loan.id, userId: lender.id, type: 'repayment_received' })
       : true;
 
@@ -216,7 +236,7 @@ serve(async (req) => {
          userId: borrower.id,
          type: 'repayment_team_feed'
       });
-      if (teamFeedEnabled && teamChatId && !teamAlreadySent) {
+      if (teamFeedEnabled && teamChatId && !teamAlreadySent && !lenderOnly) {
          const { text: feedText, actionUrl } = buildRepaymentTeamFeedMessage(loan, borrower, lender);
          // How long they held it; before the halfway day it earns no voucher, and the team can unlock it.
          const unlockHandle = borrower.username && !/\s/.test(borrower.username) ? `@${borrower.username}` : borrower.id;
@@ -242,7 +262,7 @@ serve(async (req) => {
       console.error('repayment team feed failed', teamFeedError instanceof Error ? teamFeedError.message : teamFeedError);
    }
 
-   await postLoanRepaidToTeam(supabase, loan.id);
+   if (!lenderOnly) await postLoanRepaidToTeam(supabase, loan.id);
 
    // "Is everything okay?" on Messenger after a 2nd early repay in 30 days (switch repay_check_in, default
    // off: one settings read, nothing sent). Own try/catch inside; never blocks the messages below.
@@ -274,7 +294,7 @@ serve(async (req) => {
          referenceDate: paidAt
       });
 
-      const { subject, text, html } = buildLoanNotificationEmail('repayment_received', loan, {
+      const { subject, text, html } = buildLoanNotificationEmail('repayment_received', borrowerLoan, {
          ...borrowerPayload,
          trust_points_reward: trustPointsReward,
          trust_points_reward_kind: 'earned'
@@ -300,7 +320,7 @@ serve(async (req) => {
 
    const lenderTelegramEnabled = await getLenderDirectNotificationsEnabled(supabase);
    if (lender?.chat_id && lenderTelegramEnabled && !lenderAlreadySent) {
-      const { text, actionUrl } = buildLenderRepaymentTelegram(loan, lender, borrower);
+      const { text, actionUrl } = buildLenderRepaymentTelegram(lenderLoan, lender, borrower);
       await sendTelegramMessage(lender.chat_id, text, {
          inlineKeyboard: [[{ text: 'Open Dashboard', url: actionUrl }]]
       });
@@ -316,7 +336,7 @@ serve(async (req) => {
    // lender without Telegram still isn't pinged twice.
    if (lender?.id && lender.notif_push !== false && !lenderAlreadySent) {
       try {
-         const amount = Number(loan.repaid_amount ?? loan.total_repayment_amount ?? 0);
+         const amount = Number(lenderLoan.repaid_amount ?? lenderLoan.total_repayment_amount ?? 0);
          const result = await sendPushToUser(supabase, lender.id, (locale) => buildRepaymentReceivedPushPayload({ amount }, locale), {
             urgency: 'normal'
          });
@@ -334,7 +354,7 @@ serve(async (req) => {
    let lenderEmailSent = false;
    if (lender?.email && lender.notif_transaction_activity !== false && !lenderAlreadySent) {
       try {
-         const { subject, text, html } = buildLenderRepaymentEmail(loan, lender, borrower);
+         const { subject, text, html } = buildLenderRepaymentEmail(lenderLoan, lender, borrower);
          await sendEmail(lender.email, subject, text, html);
          lenderEmailSent = true;
          if (!telegramSent && !pushSent) {

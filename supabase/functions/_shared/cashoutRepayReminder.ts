@@ -2,12 +2,16 @@
 // notice names the due date, but by cash-out time it's scrolled away. Pure helpers, used by
 // withdrawal-notification for the Messenger message and the repay line on email + Telegram.
 import { effectiveAmountDue, effectiveDueDate } from './repaymentSchedule.ts';
+import { feeDiscountView } from './feeDiscountAmount.ts';
 
 export type OpenLoan = {
    due_date: string | null;
    total_repayment_amount: number | string | null;
    repaid_amount: number | string | null;
    repayment_schedule?: unknown;
+   repayment_status?: string | null;
+   fee_discount_amount?: number | string | null;
+   fee_discount_state?: string | null;
 };
 
 export type NextRepay = { amount: number; dueIso: string };
@@ -22,7 +26,8 @@ const roundCents = (n: number) => Math.round(n * 100) / 100;
 /** The soonest payment still owed across the borrower's open loans, or null when nothing is owed. */
 export const pickNextRepay = (loans: OpenLoan[]): NextRepay | null => {
    let best: NextRepay | null = null;
-   for (const loan of loans) {
+   for (const raw of loans) {
+      const loan = feeDiscountView(raw); // fee discount: the borrower's side
       const left = roundCents(toNumber(loan.total_repayment_amount) - toNumber(loan.repaid_amount));
       if (left <= 0.005) continue;
       const dueIso = effectiveDueDate(loan);

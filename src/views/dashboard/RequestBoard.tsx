@@ -88,6 +88,7 @@ import { clearVerifyFlow, readVerifyFlow, type VerifyMethod } from '@/lib/verify
 import { hasWalletAddressOnAccount } from '@/lib/walletProvider';
 import { formatPointsMajor } from '@/shared/points';
 import { fetchUser, fetchUserProfiles, updateBorrowerContext } from '@/store/slices/authSlice';
+import { recheckFeeDiscountBeforeSubmit } from '@/lib/feeDiscountApi';
 import { buildTwoPartSchedule, canSplitRepayment } from '@/lib/repaymentSchedule';
 import { createLoan, deleteLoan, fetchLoanRequestRepostStatus, fetchLoans, getLenderRepaidCount } from '@/store/slices/loanSlice';
 import { saveWhyNowAnswer, takePendingWhyNow, useWhyNowCard } from '@/lib/whyNow';
@@ -1864,6 +1865,13 @@ function RequestBoard$() {
             payInParts && !isIdPegged && canSplitRepayment(parsedLoanAmount, today, days.slice(0, 10))
                ? buildTwoPartSchedule(parsedRepaymentAmount, today, days.slice(0, 10))
                : undefined;
+
+         // Fee discount (spec 6k): if the form showed a smaller fee, make sure it is still theirs before sending.
+         // Nothing on screen = nothing asked. Gone = stop: the form now shows the normal fee, they send again.
+         if ((await recheckFeeDiscountBeforeSubmit({ loanAmount: parsedLoanAmount, total: parsedRepaymentAmount, split: Boolean(repaymentSchedule) })) === 'gone') {
+            showToast(TOAST_TYPES.INFO, 'The fee changed', 'Your discount is not available right now. Check the amount you pay back, then send again.', 'OK', 'acknowledge');
+            return;
+         }
 
          const loanData = {
             borrowerUserId: borrowerUserId || '',

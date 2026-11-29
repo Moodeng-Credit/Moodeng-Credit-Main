@@ -11,6 +11,7 @@ import { APPLY_URL, CONNECT_URL, SITE_URL } from './loanAccess.ts';
 import { type BotLocale, borrowCardImage, signUpUrl, toBotLocale } from './messengerSupport.ts';
 import { bookingBotAnswers, loadBookingBotMode } from './bookingBotSwitch.ts';
 import { isKycVerified, kycTriesLeft, needsPreKycGate } from './preKycGate.ts';
+import { borrowerOwes } from './feeDiscountAmount.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -411,7 +412,7 @@ export const borrowReply = (
 const loadLoanState = async (svc: Svc, userId: string): Promise<LoanState> => {
    const { data, error } = await svc
       .from('loans')
-      .select('loan_status, repayment_status, funded_at, repaid_at, refunded_at, total_repayment_amount, repaid_amount, due_date, due_timezone, created_at')
+      .select('*' /* incl. the fee-discount columns when they exist */)
       .eq('borrower_user_id', userId)
       .or('is_test.is.null,is_test.eq.false')
       .order('created_at', { ascending: false });
@@ -426,7 +427,7 @@ const loadLoanState = async (svc: Svc, userId: string): Promise<LoanState> => {
       requested: live.some((l) => !l.funded_at && l.loan_status === 'Requested'),
       active: active
          ? {
-              owed: Math.max(0, Number(active.total_repayment_amount ?? 0) - Number(active.repaid_amount ?? 0)),
+              owed: borrowerOwes(active), // total − repaid (− an attached fee discount)
               due: (active.due_date as string | null) ?? null,
               timeZone: (active.due_timezone as string | null) ?? null
            }

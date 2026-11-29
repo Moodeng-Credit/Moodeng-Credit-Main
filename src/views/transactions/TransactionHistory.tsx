@@ -15,6 +15,7 @@ import { fetchUserProfiles } from '@/store/slices/authSlice';
 import { isIndonesianLoan } from '@/lib/loanMarket';
 import { getUserLoans } from '@/store/slices/loanSlice';
 import type { AppDispatch, RootState } from '@/store/store';
+import { borrowerPaidTotal } from '@/lib/feeDiscount';
 import type { Loan } from '@/types/loanTypes';
 import {
    DEFAULT_TRANSACTION_HISTORY_FILTERS,
@@ -162,7 +163,7 @@ function TransactionRow({ loan, counterpartyName, counterpartyAvatar, variant, s
                {amountPrefix}
                {formatCurrency(loan.loanAmount)}
             </span>
-            {showOutOf && isFunded ? <span className="text-md-b3 text-md-neutral-1200">out of {formatCurrency(loan.totalRepaymentAmount)}</span> : null}
+            {showOutOf && isFunded ? <span className="text-md-b3 text-md-neutral-1200">out of {formatCurrency(isBorrower ? borrowerPaidTotal(loan) : loan.totalRepaymentAmount)}</span> : null}
             {showBadge ? <StatusChip status={status} /> : null}
          </div>
       </div>

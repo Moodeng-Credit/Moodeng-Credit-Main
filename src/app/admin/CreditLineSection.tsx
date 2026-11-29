@@ -24,6 +24,7 @@ import {
 } from '@/app/admin/creditLineModel';
 import { useAdminLiveReload } from '@/app/admin/useAdminLive';
 import BitrepoReturnCard from '@/app/admin/BitrepoReturnCard';
+import FeeDiscountReserveSection from '@/app/admin/FeeDiscountReserveSection';
 import VaultLoansCard from '@/app/admin/VaultLoansCard';
 import { bareTxHash, isWaltTx, txExplorerUrl } from '@/lib/txExplorer';
 
@@ -214,6 +215,8 @@ export default function CreditLineSection() {
    return (
       <div className="space-y-6">
          <VaultLoansCard />
+         {/* Fee discount reserve (spec 6k): approve, status, waiting top-ups. */}
+         <FeeDiscountReserveSection />
          <BitrepoReturnCard facility={facility} ledger={data.ledger} loans={loans} onChanged={load} />
          <div className="flex flex-wrap items-end gap-3">
             {data.facilities.length > 1 ? (

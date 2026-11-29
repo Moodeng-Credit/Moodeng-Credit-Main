@@ -1,3 +1,4 @@
+import { runFeeDiscountTick } from '../_shared/feeDiscountHandler.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -404,15 +405,28 @@ serve(async (req) => {
       if (body.action === 'gate_digest') return await gateDigest(req, svc);
       if (body.action === 'book_nudge') {
          if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);
+         // Three jobs ride on this hourly run. Each one is on its own: a failure in one never stops the others,
+         // and never fails the reminders.
          const nudges = await runBookCallNudges(svc, Date.now(), { dry: body.dry === true });
-         // Same hourly run: the pace engine's first-time level-2 line to the team (_shared/paceTeamAlert.ts).
-         // Never breaks the reminders.
-         const pace = await runPaceLevel2Alerts(svc, { dry: body.dry === true }).catch((err: unknown) => ({
-            ok: false,
-            told: 0,
-            error: err instanceof Error ? err.message : String(err)
-         }));
-         return json({ ...nudges, pace });
+         // The pace engine's first-time level-2 line to the team (_shared/paceTeamAlert.ts).
+         let pace: unknown;
+         try {
+            pace = await runPaceLevel2Alerts(svc, { dry: body.dry === true });
+         } catch (err) {
+            pace = { ok: false, told: 0, error: err instanceof Error ? err.message : String(err) };
+         }
+         // Fee discount (spec 6k): retries waiting top-ups, repairs half-finished closes, tells lenders and
+         // re-alerts the team once a day. Does nothing when nothing is waiting; skipped on a dry run.
+         let feeDiscount: unknown = null;
+         if (body.dry !== true) {
+            try {
+               feeDiscount = await runFeeDiscountTick(svc);
+            } catch (err) {
+               console.error('book_nudge: fee discount tick failed', err);
+               feeDiscount = { ok: false, error: err instanceof Error ? err.message : String(err) };
+            }
+         }
+         return json({ ...nudges, pace, ...(feeDiscount ? { fee_discount: feeDiscount } : {}) });
       }
       if (body.action === 'start_nudge') {
          if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);

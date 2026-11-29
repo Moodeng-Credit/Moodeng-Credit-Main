@@ -17,6 +17,7 @@ import { getLoanRequestCooldownMessage } from '@/lib/loanRequestRepostStatus';
 import { fetchUserProfiles } from '@/store/slices/authSlice';
 import { confirmLoanPayment, deleteLoan, fetchLoanRequestRepostStatus, getUserLoans } from '@/store/slices/loanSlice';
 import type { AppDispatch, RootState } from '@/store/store';
+import { borrowerPaidTotal, borrowerRemaining, borrowerRepaidSoFar, returnableInterest, shortDollars, shownFeeDiscount } from '@/lib/feeDiscount';
 import type { Loan } from '@/types/loanTypes';
 import { isOffPlatformSettledRefund, LoanStatus as LoanStatusValue, RepaymentStatus } from '@/types/loanTypes';
 import DeleteLoanRequestModal from '@/views/dashboard/components/DeleteLoanRequestModal';
@@ -610,7 +611,8 @@ export default function TransactionDetail() {
       returnInFlightRef.current = true;
 
       try {
-         const interest = Math.round((loan.totalRepaymentAmount - loan.loanAmount) * 100) / 100;
+         // The fee the borrower paid (on a loan closed with a fee discount the reserve's part does not go to them).
+         const interest = returnableInterest(loan);
          const transferCoin = loan.coin?.trim() || 'USDC';
          const outcome = await payUsdc({
             method,
@@ -720,8 +722,10 @@ export default function TransactionDetail() {
    const counterpartyId = isLender ? loan.borrowerUser : loan.lenderUser;
    const counterpartyProfile = counterpartyId ? userProfiles[counterpartyId] : undefined;
    const counterpartyName = counterpartyProfile?.username ?? 'Unknown';
-   const outstanding = Math.max(0, loan.totalRepaymentAmount - loan.repaidAmount);
-   const interestAmount = Math.round((loan.totalRepaymentAmount - loan.loanAmount) * 100) / 100;
+   // Fee discount (src/lib/feeDiscount.ts): the borrower sees what THEY pay; the lender sees the full total.
+   const outstanding = isLender ? Math.max(0, loan.totalRepaymentAmount - loan.repaidAmount) : borrowerRemaining(loan);
+   const feeDiscountShown = isLender ? 0 : shownFeeDiscount(loan);
+   const interestAmount = returnableInterest(loan);
    const canReturnInterest = isLender && status === 'REPAID' && interestAmount > 0.005 && !loan.interestReturnedAt && !returnedTxHash;
    const didReturnInterest = isLender && status === 'REPAID' && interestAmount > 0.005 && (!!loan.interestReturnedAt || !!returnedTxHash);
 
@@ -797,14 +801,23 @@ export default function TransactionDetail() {
                      </div>
                      <div className="flex flex-col gap-1">
                         <span className="text-md-b3 text-md-neutral-1000">Payback Amount</span>
-                        <span className="text-md-b1 font-semibold text-md-primary-2000">{formatCurrency(loan.totalRepaymentAmount)}</span>
+                        <span className="text-md-b1 font-semibold text-md-primary-2000">
+                           {formatCurrency(isLender ? loan.totalRepaymentAmount : borrowerPaidTotal(loan))}
+                        </span>
+                        {feeDiscountShown > 0 ? (
+                           <span className="text-md-b3 font-semibold text-md-green-800" data-testid="fee-discount-history-line">
+                              −{shortDollars(feeDiscountShown)} discount
+                           </span>
+                        ) : null}
                      </div>
                      <div className="flex flex-col gap-1">
                         <span className="text-md-b3 text-md-neutral-1000">
                            {loan.refundedAt && !isOffPlatformSettledRefund(loan) ? 'Refunded' : 'Repaid'}
                         </span>
                         <span className={`text-md-b1 font-semibold ${loan.refundedAt || loan.repaidAmount > 0 ? 'text-md-green-800' : 'text-md-neutral-600'}`}>
-                           {formatCurrency(loan.refundedAt && !isOffPlatformSettledRefund(loan) ? loan.loanAmount : loan.repaidAmount)}
+                           {formatCurrency(
+                              loan.refundedAt && !isOffPlatformSettledRefund(loan) ? loan.loanAmount : isLender ? loan.repaidAmount : borrowerRepaidSoFar(loan)
+                           )}
                         </span>
                      </div>
                      <div className="flex flex-col gap-1">

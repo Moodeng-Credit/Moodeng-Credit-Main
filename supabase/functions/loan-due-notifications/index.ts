@@ -1,5 +1,6 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { type ScheduleView, reminderRowCounts, reminderView } from '../_shared/repaymentSchedule.ts';
+import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { getBorrowerTelegramNotificationsEnabled, isPlaceholderEmail, sendBorrowerLoanNotification } from '../_shared/borrowerNotificationDelivery.ts';
@@ -361,7 +362,7 @@ serve(async (req) => {
    const { data: loanRows, error } = await supabase
       .from('loans')
       .select(
-         'id, tracking_id, borrower_user_id, loan_amount, total_repayment_amount, repaid_amount, due_date, due_timezone, funded_at, lender_user_id, repayment_status, market, repay_idr, repaid_idr, repayment_schedule'
+         '*' /* incl. the fee-discount columns when they exist */
       )
       .eq('loan_status', 'Lent')
       .in('repayment_status', ['Unpaid', 'Partial'])
@@ -374,7 +375,7 @@ serve(async (req) => {
    }
 
    // Split loans (2 payments) are reminded about their next payment: its day and its amount.
-   const loans = (loanRows ?? []).map((loan) => reminderView(loan));
+   const loans = (loanRows ?? []).map((loan) => reminderView(feeDiscountView(loan))); // fee discount: the borrower's side
 
    const borrowerIds = Array.from(new Set((loans ?? []).map((loan) => loan.borrower_user_id).filter(Boolean))) as string[];
    const borrowers = await loadBorrowers(supabase, borrowerIds);
