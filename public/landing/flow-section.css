@@ -23,6 +23,13 @@
 .flow-phone { position: relative; margin: 0; width: min(64vw, 270px); aspect-ratio: 9 / 18.5; overflow: hidden; border: 10px solid #fff; border-radius: 40px; background: #fff; box-shadow: 0 30px 60px rgb(43 26 82 / 0.22), 0 0 0 1.5px rgb(20 18 22 / 0.08); }
 .flow-phone img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top; opacity: 0; transform: translateX(26px); transition: opacity 0.45s ease, transform 0.6s cubic-bezier(0.16, 1, 0.3, 1); }
 .flow-phone img.is-on { opacity: 1; transform: none; }
+/* The reason being typed into the form on the first screen. The box sits exactly over the grey
+   placeholder line of the screenshot (positions are a share of the phone screen). */
+.flow-type { position: absolute; z-index: 1; left: 5%; top: 61.2%; width: 88%; height: 8.6%; display: flex; align-items: flex-start; background: #fcfcfd; padding: 1.2% 3% 0; box-sizing: border-box; font-size: clamp(9px, 4.3cqw, 13px); line-height: 1.3; text-align: left; color: #141216; opacity: 0; transition: opacity 0.2s ease; container-type: normal; }
+.flow-phone { container-type: inline-size; }
+.flow-phone.is-typing .flow-type { opacity: 1; }
+.flow-type span::after { content: ''; display: inline-block; width: 1.5px; height: 1em; margin-left: 1px; background: #5b21d6; vertical-align: -0.15em; animation: flow-caret 0.8s steps(1) infinite; }
+@keyframes flow-caret { 50% { opacity: 0; } }
 /* The finger: a soft dot that presses the button on the screen just before the next screen comes. */
 .flow-tap { position: absolute; z-index: 2; left: 50%; top: 80%; width: 38px; height: 38px; margin: -19px 0 0 -19px; border-radius: 50%; background: rgb(20 18 22 / 0.28); border: 2px solid rgb(255 255 255 / 0.9); opacity: 0; pointer-events: none; }
 .flow-tap.is-tap { animation: flow-tap 0.75s ease-out; }

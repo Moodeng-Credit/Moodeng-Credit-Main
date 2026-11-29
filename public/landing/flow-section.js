@@ -11,8 +11,30 @@
       var steps = Array.prototype.slice.call(section.querySelectorAll('.flow-steps li'));
       var dots = Array.prototype.slice.call(section.querySelectorAll('.flow-dots i'));
       var index = 0;
+      // On the first screen a reason gets typed into the form, letter by letter, and starts again
+      // each time that screen comes back.
+      var typeTarget = section.querySelector('[data-flow-type]');
+      var typeText = 'Electric bill is due before my salary comes.';
+      var typeTimer = 0;
+      var typeAt = 0;
+      var typing = function (on) {
+         if (!typeTarget) return;
+         window.clearInterval(typeTimer);
+         typeTarget.parentNode.parentNode.classList.toggle('is-typing', on);
+         if (!on) return;
+         typeAt = 0;
+         typeTarget.textContent = '';
+         typeTimer = window.setInterval(function () {
+            typeAt += 1;
+            typeTarget.textContent = typeText.slice(0, typeAt);
+            if (typeAt >= typeText.length) window.clearInterval(typeTimer);
+         }, 55);
+      };
       var show = function (next) {
+         var before = index;
          index = Math.max(0, Math.min(screens.length - 1, next));
+         if (index !== 0) typing(false);
+         else if (before !== 0) typing(true);
          screens.forEach(function (el, i) {
             el.classList.toggle('is-on', i === index);
          });
@@ -81,6 +103,18 @@
       });
       section.classList.add('flow-scroll', 'is-in');
       show(0);
+      // Start typing when the phone is first seen, and again whenever it comes back into view.
+      if (hasObserver && typeTarget) {
+         new IntersectionObserver(
+            function (entries) {
+               entries.forEach(function (entry) {
+                  if (!entry.isIntersecting) typing(false);
+                  else if (entry.intersectionRatio >= 0.6 && index === 0 && !typeTarget.parentNode.parentNode.classList.contains('is-typing')) typing(true);
+               });
+            },
+            { threshold: [0, 0.6] }
+         ).observe(typeTarget.parentNode.parentNode);
+      }
       measure();
       sync();
       var ticking = false;
