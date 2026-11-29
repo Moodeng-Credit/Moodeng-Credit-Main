@@ -681,6 +681,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const [afterVideos, setAfterVideos] = useState<'question' | 'proof' | 'intake'>('question');
    // Income questions: offered by the start call; the saved answers + reads; the phone's view of the end.
    const [intakeOffered, setIntakeOffered] = useState(false);
+   // HOOK income interview: on only when the start reply says so (prescreen_config.interview); off = never mounted.
+   const [interviewOn, setInterviewOn] = useState(false);
    const [intakeBoot, setIntakeBoot] = useState<IntakeBoot | null>(null);
    const [intakeResult, setIntakeResult] = useState<IntakeResult | null>(null);
    const intakeEnd = useRef<IntakeResult | null>(null);
@@ -929,6 +931,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             proof?: boolean;
             v2?: boolean;
             intake?: boolean;
+            interview?: boolean; // HOOK income interview
          } | null;
          if (rpcError || res?.status !== 'ready') {
             setStage('closed');
@@ -939,6 +942,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          setQuestions(res.questions ?? []);
          setV2(res.v2 === true);
          setIntakeOffered(res.intake === true);
+         setInterviewOn(res.interview === true); // HOOK income interview
          setStage('intro');
       });
    };
@@ -962,6 +966,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          draft_docs?: UploadedDoc[] | null;
          draft_videos?: number | null;
          intake?: boolean;
+         interview?: boolean; // HOOK income interview
          draft_intake?: IntakeBoot['answers'] | null;
          intake_reads?: IntakeBoot['reads'] | null;
       } | null;
@@ -980,6 +985,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       setV2(res.v2 === true);
       const boot: IntakeBoot | null = res.intake ? { answers: res.draft_intake ?? {}, reads: res.intake_reads ?? {} } : null;
       setIntakeOffered(Boolean(boot));
+      setInterviewOn(Boolean(boot) && res.interview === true); // HOOK income interview
       setIntakeBoot(boot);
       // Picked up with every income card answered: don't send them through the cards again after medical.
       const doneBefore = boot && !firstOpenCard(boot.answers, boot.reads) ? evaluateIntake(boot.answers, boot.reads) : null;
@@ -2047,7 +2053,15 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
 
             {stage === 'intake' && intakeBoot && error ? <p className={errorClass}>{error}</p> : null}
             {stage === 'intake' && intakeBoot ? (
-               <IntakeFlow boot={intakeBoot} locale={locale} onExitBack={leaveIntake} onFinish={afterIntake} token={token} />
+               <IntakeFlow
+                  boot={intakeBoot}
+                  interview={interviewOn}
+                  locale={locale}
+                  onExitBack={leaveIntake}
+                  onFinish={afterIntake}
+                  recorder={AnswerRecorder}
+                  token={token}
+               />
             ) : null}
 
             {stage === 'intake_end' && intakeResult ? (

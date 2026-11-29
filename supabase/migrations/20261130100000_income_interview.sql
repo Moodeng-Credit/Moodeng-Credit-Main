@@ -422,6 +422,48 @@ begin
 end
 $wrap2$;
 
+-- ── 4c. the start reply says whether the interview is on ───────────────────────────────────────────────
+-- So the page knows at once, from the call it already makes, and never mounts the interview or waits on
+-- another call while the switch is off. pre_screening_start (20261129200000) is kept exactly as it is under
+-- a second name; the function the page calls adds one key, "interview": true, only when the reply says
+-- intake and the switch is on. If 20261129200000 is applied again it puts its own function back (the key is
+-- then missing = off, the safe side); run this file again after it.
+do $wrap3$
+begin
+  if to_regprocedure('public.pre_screening_start(text, text, text, text[])') is not null
+     and (to_regprocedure('public.pre_screening_start_base(text, text, text, text[])') is null
+          or (select prosrc not like '%pre_screening_start_base%' from pg_proc where oid = to_regprocedure('public.pre_screening_start(text, text, text, text[])'))) then
+    if to_regprocedure('public.pre_screening_start_base(text, text, text, text[])') is not null then
+      drop function public.pre_screening_start_base(text, text, text, text[]);
+    end if;
+    alter function public.pre_screening_start(text, text, text, text[]) rename to pre_screening_start_base;
+  end if;
+  if to_regprocedure('public.pre_screening_start_base(text, text, text, text[])') is not null then
+    execute $f$
+      create or replace function public.pre_screening_start(p_name text default null::text, p_ref text default null::text, p_browser text default null::text, p_caps text[] default null::text[])
+      returns jsonb
+      language plpgsql
+      security definer
+      set search_path to ''
+      as $body$
+      declare
+        r jsonb;
+      begin
+        r := public.pre_screening_start_base(p_name, p_ref, p_browser, p_caps);
+        if r->'intake' = 'true'::jsonb and app_private.interview_on() then
+          r := r || jsonb_build_object('interview', true);
+        end if;
+        return r;
+      end;
+      $body$;
+    $f$;
+    revoke all on function public.pre_screening_start(text, text, text, text[]) from public;
+    grant execute on function public.pre_screening_start(text, text, text, text[]) to anon, authenticated, service_role;
+    revoke all on function public.pre_screening_start_base(text, text, text, text[]) from public, anon, authenticated;
+  end if;
+end
+$wrap3$;
+
 -- ── 5. settings rows (only if missing; the team edits them, no deploy needed) ───────────────────────────
 insert into public.telegram_bot_settings (key, value)
 values (

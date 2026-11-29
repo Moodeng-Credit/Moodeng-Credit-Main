@@ -61,7 +61,8 @@ export default function IntakeFlow({
    locale,
    onFinish,
    onExitBack,
-   recorder
+   recorder,
+   interview = false
 }: {
    token: string | null;
    boot: IntakeBoot;
@@ -72,6 +73,8 @@ export default function IntakeFlow({
    onExitBack: () => void;
    /** HOOK income interview: the page's own answer recorder, for the interview's short video answers. */
    recorder?: ComponentType<RecorderProps>;
+   /** HOOK income interview: what the start reply said (prescreen_config.interview). False = the interview is never mounted. */
+   interview?: boolean;
 }) {
    const lang = langOf(locale);
    const [answers, setAnswers] = useState<IntakeAnswers>(boot.answers ?? {});
@@ -96,7 +99,7 @@ export default function IntakeFlow({
    // then the cards finish as before. Off, no link, or its start call fails → it calls back at once: today's flow.
    const [interviewed, setInterviewed] = useState(false);
    // "Not yet" (student, nothing coming in, an allowance) is closed kindly as before: no interview.
-   const noInterview = !token || evaluateIntake(answers, reads).outcome === 'not_yet';
+   const noInterview = !token || !interview || evaluateIntake(answers, reads).outcome === 'not_yet';
    useEffect(() => {
       if (nav.done && (interviewed || noInterview)) onFinish(evaluateIntake(answers, reads), { answers, reads });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finish

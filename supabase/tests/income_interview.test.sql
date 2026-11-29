@@ -185,6 +185,30 @@ select pg_temp.check('a history of up to 6 files passes the income questions'' o
         and app_private.intake_value_ok('work', '"job"'::jsonb, repeat('b', 32)))
   end);
 
+-- 6c. The start reply carries the switch (only where the real pre_screening_start exists).
+select pg_temp.check('the page still calls pre_screening_start; the kept original is not callable by borrowers',
+  case when to_regprocedure('public.pre_screening_start_base(text, text, text, text[])') is null then true else
+    has_function_privilege('authenticated', 'public.pre_screening_start(text, text, text, text[])', 'execute')
+    and has_function_privilege('anon', 'public.pre_screening_start(text, text, text, text[])', 'execute')
+    and not has_function_privilege('authenticated', 'public.pre_screening_start_base(text, text, text, text[])', 'execute')
+    and not has_function_privilege('anon', 'public.pre_screening_start_base(text, text, text, text[])', 'execute') end);
+do $$ begin
+  if to_regprocedure('public.pre_screening_start_base(text, text, text, text[])') is not null then
+    insert into public.users (id) values (pg_temp.u(9)) on conflict do nothing;
+    perform set_config('request.jwt.claim.sub', pg_temp.u(9)::text, false);
+    update public.telegram_bot_settings set value = (value::jsonb || '{"intake": true, "interview": false}')::text where key = 'prescreen_config';
+    perform pg_temp.check('switch off: the start reply has no "interview" key (the page never mounts it)',
+      (select r->'intake' = 'true'::jsonb and not (r ? 'interview') from (select public.pre_screening_start(null, null, null, array['v2', 'intake']) r) x));
+    update public.telegram_bot_settings set value = (value::jsonb || '{"interview": true}')::text where key = 'prescreen_config';
+    perform pg_temp.check('switch on: the start reply says interview',
+      (select r->'interview' = 'true'::jsonb from (select public.pre_screening_start(null, null, null, array['v2', 'intake']) r) x));
+    perform pg_temp.check('switch on, a page without the income questions: no interview either',
+      (select not (r ? 'interview') from (select public.pre_screening_start(null, null, null, array['v2']) r) x));
+    update public.telegram_bot_settings set value = (value::jsonb || '{"interview": false}')::text where key = 'prescreen_config';
+    perform set_config('request.jwt.claim.sub', '', false);
+  end if;
+end $$;
+
 -- 7. Settings rows: seeded once, never overwritten.
 select pg_temp.check('the betting names list is seeded', (select value::jsonb ? 'BingoPlus' and value::jsonb ? 'Casino Plus' and value::jsonb ? 'GGames' and jsonb_array_length(value::jsonb) > 40 from public.telegram_bot_settings where key = 'gambling_merchants'));
 select pg_temp.check('the bars are seeded: 85 / 80 / 75 / 70 / 65', (select (select array_agg((b->>'pass')::int order by n) from jsonb_array_elements(value::jsonb) with ordinality t(b, n)) = array[85, 80, 75, 70, 65] from public.telegram_bot_settings where key = 'interview_bars'));

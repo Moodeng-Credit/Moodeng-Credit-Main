@@ -62,9 +62,14 @@ describe('the switch: off = today’s flow', () => {
    it('the income cards only show the interview after the last card, and finish as before when it calls back', () => {
       const src = readFileSync('src/app/screen/intake/IntakeFlow.tsx', 'utf8');
       // The only changes to the copied file are marked hooks.
-      expect(src.match(/HOOK income interview|HOOK: income interview/g)?.length).toBe(4);
+      expect(src.match(/HOOK income interview|HOOK: income interview/g)?.length).toBe(5);
       // "Not yet" applicants never get the interview.
-      expect(src).toContain("const noInterview = !token || evaluateIntake(answers, reads).outcome === 'not_yet';");
+      expect(src).toContain("const noInterview = !token || !interview || evaluateIntake(answers, reads).outcome === 'not_yet';");
+      // Off is instant: the page reads the flag from the start reply it already has and never mounts the interview.
+      const page = readFileSync('src/app/screen/page.tsx', 'utf8');
+      expect(page).toContain('setInterviewOn(res.interview === true);');
+      expect(page).toContain('interview={interviewOn}');
+      expect(page).toContain('recorder={AnswerRecorder}');
       expect(src).toContain('if (nav.done && (interviewed || noInterview)) onFinish(evaluateIntake(answers, reads), { answers, reads });');
       expect(src).toContain('if (nav.done && token && !noInterview && !interviewed)');
       const flow = readFileSync('src/app/screen/intake/InterviewFlow.tsx', 'utf8');

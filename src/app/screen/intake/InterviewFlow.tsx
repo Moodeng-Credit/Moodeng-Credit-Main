@@ -60,7 +60,8 @@ const COPY = {
       en: 'That didn’t go through. Try again, or tap “I don’t have one right now”.',
       fil: 'Hindi naipadala. Subukan ulit, o i-tap ang “Wala ako ngayon”.'
    },
-   typeHere: { en: 'Type your answer', fil: 'I-type ang sagot mo' }
+   typeHere: { en: 'Type your answer', fil: 'I-type ang sagot mo' },
+   back: { en: 'Change my last answer', fil: 'Palitan ang huli kong sagot' }
 } as const;
 
 export default function InterviewFlow({
@@ -90,6 +91,9 @@ export default function InterviewFlow({
    const [recording, setRecording] = useState(false);
    const [text, setText] = useState('');
    const [note, setNote] = useState<string | null>(null);
+   // The state before the last answer, kept while that answer can still be changed (a tap or a typed answer the
+   // parser read; not once the server has read it: a recording, a photo, or an AI-read reply).
+   const [undo, setUndo] = useState<InterviewState | null>(null);
    const [wording, setWording] = useState<{ id: string; question: string; options: Array<{ id: string; label: string }> } | null>(null);
    const shownAt = useRef(performance.now());
    const finished = useRef(false);
@@ -175,6 +179,11 @@ export default function InterviewFlow({
             next = applyAnswer(state, evidence, withMs, await classifySaved(token, seq));
          } else next = applyAnswer(state, evidence, withMs);
          if (extra.evidence) setEv(extra.evidence);
+         setUndo(
+            raw.kind === 'option' || (raw.kind === 'text' && !next.last?.typedFallback && next.last?.how !== 'ai' && next.ai === state.ai)
+               ? state
+               : null
+         );
          setState(next);
          setBusy(false);
       },
@@ -323,6 +332,18 @@ export default function InterviewFlow({
             </GhostButton>
          ) : null}
 
+         {undo && !busy ? (
+            <GhostButton
+               onClick={() => {
+                  // Back: the question before shows again; the new answer replaces the saved one (marked revised).
+                  trackPrescreenStep('interview:back', { n: undo.asked + 1 });
+                  setState(undo);
+                  setUndo(null);
+               }}
+            >
+               {COPY.back[lang]}
+            </GhostButton>
+         ) : null}
          {note ? <p className="text-[14px] text-[#594d65] dark:text-[#d9cfe8]">{note}</p> : null}
       </div>
    );

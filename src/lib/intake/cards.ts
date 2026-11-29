@@ -332,6 +332,11 @@ const shortRoute = (a: IntakeAnswers, reads: IntakeReads) => {
    const b = routeBand(a, reads);
    return b === 'u10' || b === 'b10';
 };
+/** INTERVIEW (3.11): the bands that must show a 30-day history (the three lowest). */
+export const historyRoute = (a: IntakeAnswers, reads: IntakeReads) => {
+   const b = routeBand(a, reads);
+   return b === 'u10' || b === 'b10' || b === 'b15';
+};
 export const hasApp = (a: IntakeAnswers) => a.debts?.has === 'yes' && (a.debts.who ?? []).includes('app');
 /** Spec 3.7: the lending-app card asked of people who SAID ₱20,000+ (the "Other lending apps" version). */
 export const richAppCard = (a: IntakeAnswers) => a.band === 'b20' || a.band === 'b25';
@@ -345,6 +350,8 @@ export const sideNamed = (a: IntakeAnswers) => sideAsked(a) && a.side?.has === '
 /** Betting seen in money-in history: the family proof, or the GCash screenshot. */
 export const bettingRead = (a: IntakeAnswers, reads: IntakeReads) => {
    const r = isFamily(a) ? readFor(a, reads, 'proof') : readFor(a, reads, 'gcash');
+   // INTERVIEW (3.11): the code-computed read of the lines (history.bet) when there is one.
+   if (usable(r) && r?.history && r.history.bet.total > 0) return { total_php: r.history.bet.total, count: r.history.bet.count };
    return usable(r) && r?.betting && r.betting.count > 0 ? r.betting : null;
 };
 
@@ -551,6 +558,10 @@ export const CARDS: readonly CardDef[] = [
       options: appWhyOptions
    },
    { id: 'bill', kind: 'upload', showWhen: shortRoute, valid: uploadOk('bill') },
+   // INTERVIEW (spec 3.11, evidence by tier): NOT changed here. The three lowest bands are asked for the 30-day
+   // history by the interview itself (interview.ts limitsOf / photoDue), saved as this card's answer. To ask it on
+   // the cards instead, use historyRoute(a, r) in place of `routeBand(a, r) === 'u10'` on the next three lines
+   // (16 card-sequence tests in src/test/intakeCards.test.ts then need 'gcash' added).
    { id: 'gcash', kind: 'upload', showWhen: (a, r) => routeBand(a, r) === 'u10' && !isFamily(a), valid: uploadOk('gcash') },
    choice('g1', OPTIONS.g1, (a, r) => routeBand(a, r) === 'u10' && Boolean(bettingRead(a, r))),
    choice('g2', OPTIONS.g2, (a, r) => routeBand(a, r) === 'u10' && Boolean(bettingRead(a, r))),
