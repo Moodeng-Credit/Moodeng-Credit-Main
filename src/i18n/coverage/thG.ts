@@ -325,15 +325,11 @@ export const thaiCoverageG: Record<string, string> = {
 
    // src/views/support/HowCreditLevelsWork.tsx
    'Verify, then make your first request': 'ยืนยันตัวตน แล้วส่งคำขอแรกของคุณ',
-   'Repay your $15 loan on time': 'ชำระคืนเงินกู้ $15 ของคุณตรงเวลา',
-   'Repay your $20 loan on time': 'ชำระคืนเงินกู้ $20 ของคุณตรงเวลา',
-   'Repay your $40 loan on time': 'ชำระคืนเงินกู้ $40 ของคุณตรงเวลา',
-   'Repay your $60 loan on time': 'ชำระคืนเงินกู้ $60 ของคุณตรงเวลา',
-   'Repay your $80 loan on time': 'ชำระคืนเงินกู้ $80 ของคุณตรงเวลา',
-   'Repay your $100 loan on time': 'ชำระคืนเงินกู้ $100 ของคุณตรงเวลา',
-   'Repay your $120 loan on time': 'ชำระคืนเงินกู้ $120 ของคุณตรงเวลา',
-   'You start at $15. Each full-limit loan you repay on time raises your limit, and your Dashboard shows your next one.':
-      'คุณเริ่มที่ $15 ทุกครั้งที่คุณชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินของคุณจะเพิ่มขึ้น และแดชบอร์ดจะแสดงวงเงินถัดไปของคุณ',
+   'Repay your full limit on time': 'ชำระคืนเต็มวงเงินของคุณตรงเวลา',
+   'Small': 'น้อย',
+   'A bit more': 'มากขึ้นอีกนิด',
+   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows your next one.':
+      'วงเงินแรกของคุณจะน้อย วงเงินจะเพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระตรงเวลา และแดชบอร์ดจะแสดงวงเงินถัดไปของคุณ',
    'you need a smaller amount, or want to build trust first.': 'คุณต้องการเงินจำนวนน้อยกว่า หรืออยากสร้างความน่าเชื่อถือก่อน',
    'also called a Credit Growth Loan': 'หรือที่เรียกว่า Credit Growth Loan',
    'you’re ready to grow your limit and sure you can repay on time.': 'คุณพร้อมจะเพิ่มวงเงินและมั่นใจว่าชำระคืนได้ตรงเวลา',
@@ -345,9 +341,9 @@ export const thaiCoverageG: Record<string, string> = {
    'A full-limit Credit-Building Loan': 'Credit-Building Loan แบบเต็มวงเงิน',
    'Paying a fee': 'การจ่ายค่าธรรมเนียม',
    'Logging in daily': 'การเข้าสู่ระบบทุกวัน',
-   'You jump to $40': 'คุณข้ามไปที่ $40 ทันที',
+   'Your limit jumps up': 'วงเงินของคุณเพิ่มขึ้นทันที',
    'Limit stays $20, trust grows': 'วงเงินยังเป็น $20 แต่ความน่าเชื่อถือเพิ่มขึ้น',
-   'You drop to $15': 'คุณถูกลดลงไปที่ $15',
+   'Your limit drops': 'วงเงินของคุณลดลง',
    'Nothing, ever': 'ไม่มีผลอะไรเลย',
    'Yes, pay 4× up front': 'ได้ จ่าย 4× ล่วงหน้า',
    'No — one level at a time': 'ไม่ได้ — ทีละระดับเท่านั้น',
@@ -410,8 +406,7 @@ export const thaiCoverageG: Record<string, string> = {
       'คู่มือฉบับย่อว่า USDC ถูกใช้ในการกู้และการชำระคืนในแอปอย่างไร',
    'Your Instant Wallet is set up from your login (or connect a Base Account) — then send your first request.':
       'Instant Wallet ของคุณถูกตั้งค่าจากการเข้าสู่ระบบ (หรือเชื่อมต่อ Base Account) — จากนั้นส่งคำขอแรกของคุณ',
-   'How your borrowing limit grows $15 → $20 → $40 → $60 as you repay.':
-      'วงเงินกู้ของคุณเพิ่มขึ้น $15 → $20 → $40 → $60 เมื่อคุณชำระคืนอย่างไร',
+   'How your borrowing limit grows as you repay.': 'วงเงินกู้ของคุณเพิ่มขึ้นอย่างไรเมื่อคุณชำระคืน',
    'Why Moodeng uses USDC': 'ทำไม Moodeng จึงใช้ USDC',
    'Updated Jul 2026 · 6 min read': 'อัปเดต ก.ค. 2026 · อ่าน 6 นาที',
    'One USDC always equals one US dollar': '1 USDC มีค่าเท่ากับ 1 ดอลลาร์สหรัฐเสมอ',
@@ -698,7 +693,8 @@ export const thaiCoverageG: Record<string, string> = {
    // Credit ladder $15, $25, $35 … (Nov 2026).
    "full-limit loan unlocks a $25 limit": "เงินกู้เต็มวงเงินจะปลดล็อกวงเงิน $25",
    "left to repay for a $25 limit": "ที่เหลือต้องชำระเพื่อไปวงเงิน $25",
-   "…and $10 more for each level after that.": "…และเพิ่มอีก $10 ในแต่ละระดับถัดไป",
+   "…and a bit more for each level after that. Your Dashboard shows your next limit.":
+      "…และเพิ่มขึ้นอีกนิดในแต่ละระดับถัดไป แดชบอร์ดจะแสดงวงเงินถัดไปของคุณ",
    "Top level for now": "ระดับสูงสุดในตอนนี้",
    "Top level": "ระดับสูงสุด",
    "Example: borrowing the full $25 limit to unlock the $35 level.": "ตัวอย่าง: ยืมเต็มวงเงิน $25 เพื่อปลดล็อกระดับ $35",

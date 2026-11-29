@@ -2,14 +2,17 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { useDispatch, useSelector } from 'react-redux';
 
+import { usePace } from '@/hooks/usePace';
+
 import { formatDate } from '@/utils/dateFormatters';
 import { toNumber } from '@/utils/decimalHelpers';
 import { calculateLenderDiversity } from '@/utils/diversityScore';
 import { isLoanPastDue } from '@/utils/loanOverdue';
 
-import { getCreditTrack, getNextCreditTier, getPastNextCreditTier, visibleCreditTiers } from '@/config/creditTiers';
+import { getNextCreditTier, getPastNextCreditTier, isLegacyJoiner, visibleCreditTiers } from '@/config/creditTiers';
 import { CREDIT_TIERS, getEffectiveCreditLimit, getFullLimitLoans, MAX_CREDIT_LIMIT } from '@/lib/creditLeveling';
 import { isUserVerified } from '@/lib/isUserVerified';
+import { capUsableLimit, isPaceCapping } from '@/lib/pace';
 import { fetchUser } from '@/store/slices/authSlice';
 import { getUserLoans } from '@/store/slices/loanSlice';
 import type { AppDispatch, RootState } from '@/store/store';
@@ -44,7 +47,9 @@ export const buildCreditLevels = ({ user, loans }: CreditLevelInput): CreditLeve
 
    // The levels they have plus the next two: the whole ladder is a long row of locked cards (and would
    // show where it ends). A limit between levels ($20, $40 from before Nov 2026) gets its own card.
-   const tiers = visibleCreditTiers(isVerified ? currentLimit : CREDIT_TIERS[0], 2, getCreditTrack(user.createdAt));
+   // The steps shown are the steps they will really take: the old ladder only for legacy borrowers (joined
+   // before 2026-09-01); everyone else, September 2026 joiners included, sees plain +$10.
+   const tiers = visibleCreditTiers(isVerified ? currentLimit : CREDIT_TIERS[0], 2, isLegacyJoiner(user.createdAt) ? 'A' : 'B');
    if (isVerified && !tiers.includes(currentLimit))
       tiers.splice(
          tiers.findIndex((t) => t > currentLimit),
@@ -102,6 +107,22 @@ export const buildCreditLevels = ({ user, loans }: CreditLevelInput): CreditLeve
          requestable
       };
    });
+};
+
+/**
+ * Spec 6f: while my_pace's usable limit is below the stored one, no level card offers more than the usable
+ * limit: "Request Loan" only on a card at or under it, and the next level's "Borrow & repay the full $X"
+ * (X = the stored limit, which they can't request now) reads "Locked". Earned levels stay earned (the
+ * milestones read them). No usable limit = the cards exactly as before.
+ */
+export const withUsableLimit = (levels: CreditLevel[], storedLimit: number, usableLimit: number | null | undefined): CreditLevel[] => {
+   if (!isPaceCapping(storedLimit, usableLimit)) return levels;
+   const usable = capUsableLimit(storedLimit, usableLimit);
+   return levels.map((level) => ({
+      ...level,
+      requestable: Boolean(level.requestable) && level.amount <= usable,
+      unlockRequirement: !level.unlocked && level.unlockRequirement?.startsWith('Borrow & repay the full') ? 'Locked' : level.unlockRequirement
+   }));
 };
 
 export const useDashboardData = (activeRole: RoleType) => {
@@ -197,7 +218,12 @@ export const useDashboardData = (activeRole: RoleType) => {
       return calculateLenderDiversity(fundedLoans).score;
    }, [userLoans, activeRole]);
 
-   const creditLevels: CreditLevel[] = useMemo(() => buildCreditLevels({ user, loans: borrowerLoans }), [user, borrowerLoans]);
+   const { pace } = usePace(activeRole === 'borrower' && isUserVerified(user));
+   const paceLimit = pace?.limit ?? null;
+   const creditLevels: CreditLevel[] = useMemo(
+      () => withUsableLimit(buildCreditLevels({ user, loans: borrowerLoans }), getEffectiveCreditLimit(user.cs, isUserVerified(user)), paceLimit),
+      [user, borrowerLoans, paceLimit]
+   );
 
    return { stats, lenderDiversityScore, creditLevels, loanArrays, isReady };
 };

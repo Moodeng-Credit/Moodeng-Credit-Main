@@ -27,6 +27,7 @@ import {
    OWN_VOUCHER,
    type VoucherState
 } from '@/views/dashboard-v2/dashboardV2Model';
+import type { LadderRuleView } from '@/views/dashboard-v2/limitSpinDisplay';
 import type { DashboardV2Due, DashboardV2Milestone, DashboardV2Model } from '@/views/dashboard-v2/types';
 import { voucherMissingMessage } from '@/views/dashboard-v2/voucherMissingMessage';
 
@@ -397,7 +398,9 @@ export function UpcomingDuesSection({
    limit = 0,
    nextLimit = 0,
    atCeiling = false,
-   lowIncome = false,
+   ladder = null,
+   ceiling = null,
+   rulesKnown = true,
    proofUntil = null
 }: {
    model: DashboardV2Model;
@@ -405,8 +408,12 @@ export function UpcomingDuesSection({
    nextLimit?: number;
    /** Their limit has reached their income ceiling (useLimitCeiling). */
    atCeiling?: boolean;
-   /** On the low-income ladder: repayments count from day 7. */
-   lowIncome?: boolean;
+   /** Their own growth rule (useLimitCeiling): monthly budget or +$10 steps. Null = the +$10 steps. */
+   ladder?: LadderRuleView | null;
+   /** Their income ceiling (a spin only adds what fits under it). */
+   ceiling?: number | null;
+   /** False while the ceiling is still loading: the card shows facts only. */
+   rulesKnown?: boolean;
    /** Their approved income proof stops counting after this date. */
    proofUntil?: string | null;
 }) {
@@ -428,7 +435,7 @@ export function UpcomingDuesSection({
                />
             </Link>
          </div>
-         {/* "Your next loan": next limit + the pay window (one rule: pay in your last week). Shows the old
+         {/* "Your next loan": next limit + the pay window (their own rule: the 2nd half, or pay anytime). Shows the old
              "Pay on time" streak card only for someone without a limit yet. */}
          {limit > 0 ? (
             <NextLoanCard
@@ -436,7 +443,9 @@ export function UpcomingDuesSection({
                limit={limit}
                nextLimit={nextLimit}
                atCeiling={atCeiling}
-               lowIncome={lowIncome}
+               ladder={ladder}
+               ceiling={ceiling}
+               rulesKnown={rulesKnown}
                proofUntil={proofUntil}
                streak={model.rewards.streak}
             />

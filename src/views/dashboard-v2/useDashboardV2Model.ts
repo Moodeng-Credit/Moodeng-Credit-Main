@@ -3,6 +3,7 @@ import { useEffect, useMemo } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
 import { useFriendReferrals } from '@/hooks/useFriendReferrals';
+import { usePace } from '@/hooks/usePace';
 import { useRecordedMilestones } from '@/hooks/useRecordedMilestones';
 import { useVerificationStatusSync } from '@/hooks/useVerificationStatusSync';
 import { useWalletLast } from '@/hooks/useWalletLast';
@@ -13,6 +14,7 @@ import { toNumber } from '@/utils/decimalHelpers';
 import { getBorrowerUsedCreditAmount } from '@/lib/borrowerCreditUsage';
 import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
 import { isUserVerified } from '@/lib/isUserVerified';
+import { capUsableLimit } from '@/lib/pace';
 import { getDaysUntilDueDay, getDueDayEnd, getLoanTimezone, getRewardFromAt } from '@/lib/loanDeadline';
 import { currentDueDate, currentMilestone } from '@/lib/repaymentSchedule';
 import { getBaseWalletLockStatus } from '@/lib/walletProvider';
@@ -44,6 +46,10 @@ export function useDashboardV2Model(): { model: DashboardV2Model; isSignedIn: bo
    const isVerified = isUserVerified(user);
    const { inviteCode, rewards, error: referralError, isLoading: referralLoading } = useFriendReferrals(isSignedIn);
    const { pointsTotal } = useTrustPointTotal({ userId: user.id, fallbackPoints: 0, enabled: isSignedIn && isVerified });
+   // The usable limit (spec 6f): my_pace on every dashboard load. No answer = the stored limit, as before.
+   // Until that read answers (known), the dashboard stays in its loading state and promises no next limit.
+   const { pace, known: paceKnown } = usePace(isSignedIn && isVerified);
+   const paceLimit = pace?.limit ?? null;
 
    const borrowerLoans = useMemo(() => getBorrowerLoans(gloanRequests, user.id), [gloanRequests, user.id]);
    // Same rule as the live dashboard's "Withdraw your USDC" button.
@@ -86,12 +92,14 @@ export function useDashboardV2Model(): { model: DashboardV2Model; isSignedIn: bo
 
    const model = useMemo<DashboardV2Model>(() => {
       const pandesal = isVerified ? pointsTotal : 0;
-      const creditLimit = getEffectiveCreditLimit(user.cs, isVerified);
+      const storedLimit = getEffectiveCreditLimit(user.cs, isVerified);
+      const creditLimit = capUsableLimit(storedLimit, paceLimit);
       // Same expiry-aware helper and loan set as the Request Board, which enforces the limit: unpaid funded
       // loans plus open (unexpired) requests.
       const creditInUse = Math.min(getBorrowerUsedCreditAmount(borrowerLoans), creditLimit);
+      // Progress stays on the stored limit (it only feeds the level number and the unverified hint).
       const credit = getCreditLevelProgress({
-         creditLimit,
+         creditLimit: storedLimit,
          isVerified,
          loans: borrowerLoans,
          joinedAt: user.createdAt
@@ -133,6 +141,7 @@ export function useDashboardV2Model(): { model: DashboardV2Model; isSignedIn: bo
          }),
          creditLevel: credit.level,
          creditLimit,
+         paceCapped: creditLimit < storedLimit || !paceKnown,
          creditInUse,
          creditHint: credit.hint,
          showConnectWallet: !getBaseWalletLockStatus(user).isConfirmedBorrowerWallet && !(walletLast && borrowerLoans.length === 0),
@@ -161,6 +170,8 @@ export function useDashboardV2Model(): { model: DashboardV2Model; isSignedIn: bo
       inviteCode,
       isVerified,
       loanArrays,
+      paceKnown,
+      paceLimit,
       pointsTotal,
       referralError,
       referralLoading,
@@ -172,5 +183,5 @@ export function useDashboardV2Model(): { model: DashboardV2Model; isSignedIn: bo
       walletLast
    ]);
 
-   return { model, isSignedIn, isReady };
+   return { model, isSignedIn, isReady: isReady && paceKnown };
 }

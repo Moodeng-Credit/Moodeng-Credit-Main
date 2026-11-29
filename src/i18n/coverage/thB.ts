@@ -103,8 +103,8 @@ export const thaiCoverageB: Record<string, string> = {
    'Full limit': 'เต็มวงเงิน',
    'On-time repayment': 'ชำระคืนตรงเวลา',
    'Next level': 'ระดับถัดไป',
-   'If your limit is $15, a $15 credit-building loan can unlock $25. A smaller loan builds trust, but it does not level you up.':
-      'หากวงเงินของคุณคือ $15 การกู้ Credit-Building Loan จำนวน $15 จะปลดล็อกวงเงิน $25 ได้ เงินกู้ที่น้อยกว่านั้นช่วยสร้างความน่าเชื่อถือ แต่ไม่ได้เพิ่มระดับของคุณ',
+   'Example: if your limit is $15, a $15 credit-building loan can unlock a higher limit. A smaller loan builds trust, but it does not level you up.':
+      'ตัวอย่าง: หากวงเงินของคุณคือ $15 การกู้ Credit-Building Loan จำนวน $15 จะปลดล็อกวงเงินที่สูงขึ้นได้ เงินกู้ที่น้อยกว่านั้นช่วยสร้างความน่าเชื่อถือ แต่ไม่ได้เพิ่มระดับของคุณ',
    'The level-up path is simple': 'เส้นทางการเพิ่มระดับนั้นง่าย',
    'Credit Leveling rewards one specific pattern: a full-limit request followed by a clean repayment.':
       'การเพิ่มระดับเครดิตให้รางวัลกับรูปแบบเดียว: ขอกู้เต็มวงเงิน แล้วชำระคืนครบถ้วนตรงเวลา',
@@ -113,7 +113,7 @@ export const thaiCoverageB: Record<string, string> = {
    'Everyone starts small. Each successful credit-building loan unlocks the next borrowing limit.':
       'ทุกคนเริ่มจากวงเงินเล็ก ๆ ทุกครั้งที่ Credit-Building Loan สำเร็จ คุณจะปลดล็อกวงเงินกู้ถัดไป',
    Examples: 'ตัวอย่าง',
-   'If your current limit is $15': 'หากวงเงินปัจจุบันของคุณคือ $15',
+   'Example: if your current limit is $15': 'ตัวอย่าง: หากวงเงินปัจจุบันของคุณคือ $15',
    'The amount you request changes what kind of loan it is.': 'จำนวนเงินที่คุณขอเป็นตัวกำหนดว่าเงินกู้นั้นเป็นประเภทใด',
    'What counts': 'สิ่งที่นับ',
    'The clean version': 'สรุปสั้น ๆ',
@@ -127,18 +127,12 @@ export const thaiCoverageB: Record<string, string> = {
    'Keep building': 'สร้างต่อไป',
    'Current maximum': 'สูงสุดในปัจจุบัน',
    'Verify and make your first request': 'ยืนยันตัวตนและส่งคำขอแรกของคุณ',
-   'Borrow $15 and repay funded terms on time': 'ยืม $15 และชำระคืนตามเงื่อนไขให้ตรงเวลา',
-   'Borrow $20 and repay funded terms on time': 'ยืม $20 และชำระคืนตามเงื่อนไขให้ตรงเวลา',
-   'Borrow $40 and repay funded terms on time': 'ยืม $40 และชำระคืนตามเงื่อนไขให้ตรงเวลา',
-   'Borrow $60 and repay funded terms on time': 'ยืม $60 และชำระคืนตามเงื่อนไขให้ตรงเวลา',
-   'Borrow $80 and repay funded terms on time': 'ยืม $80 และชำระคืนตามเงื่อนไขให้ตรงเวลา',
-   'Borrow $100 and repay funded terms on time': 'ยืม $100 และชำระคืนตามเงื่อนไขให้ตรงเวลา',
-   'Borrow $120 and repay funded terms on time': 'ยืม $120 และชำระคืนตามเงื่อนไขให้ตรงเวลา',
+   'Borrow your full limit and repay funded terms on time': 'ยืมเต็มวงเงินของคุณและชำระคืนตามเงื่อนไขให้ตรงเวลา',
    '$10 of $15': '$10 จาก $15',
    'Useful when you need less than your full limit. It can help moo-lenders trust you, but it does not raise your credit level.':
       'เหมาะเมื่อคุณต้องการเงินน้อยกว่าวงเงินเต็ม ช่วยให้ Moo-lender ไว้วางใจคุณมากขึ้น แต่ไม่ได้เพิ่มระดับเครดิตของคุณ',
    '$15 of $15': '$15 จาก $15',
-   'Can unlock $20': 'ปลดล็อก $20 ได้',
+   'Can unlock a higher limit': 'ปลดล็อกวงเงินที่สูงขึ้นได้',
    'This is the level-up loan. You borrow your full current limit and repay the funded terms on time.':
       'นี่คือเงินกู้สำหรับเพิ่มระดับ คุณยืมเต็มวงเงินปัจจุบันและชำระคืนตามเงื่อนไขของเงินกู้ที่ได้รับให้ตรงเวลา',
    'Late or missed repayment': 'ชำระคืนล่าช้าหรือไม่ได้ชำระ',
@@ -152,8 +146,8 @@ export const thaiCoverageB: Record<string, string> = {
    'Paying extra does not skip levels. Moodeng moves one level at a time.':
       'การชำระเกินไม่ได้ช่วยให้ข้ามระดับ Moodeng เลื่อนระดับให้ทีละขั้น',
    'Use the full current limit': 'ใช้วงเงินปัจจุบันให้เต็ม',
-   'If your current level allows $15, the credit-building request is $15.':
-      'หากระดับปัจจุบันของคุณให้วงเงิน $15 คำขอ Credit-Building Loan ก็คือ $15',
+   'Example: if your current limit is $15, the credit-building request is $15.':
+      'ตัวอย่าง: หากวงเงินปัจจุบันของคุณคือ $15 คำขอ Credit-Building Loan ก็คือ $15',
    'Repay the accepted terms on time': 'ชำระคืนตามเงื่อนไขที่ตกลงไว้ให้ตรงเวลา',
    'The repayment has to match the funded loan and land before the due date.':
       'ยอดชำระคืนต้องตรงกับเงินกู้ที่ได้รับ และต้องชำระให้เสร็จก่อนวันครบกำหนด',
@@ -161,8 +155,8 @@ export const thaiCoverageB: Record<string, string> = {
    'A clean repayment can move you to the next borrowing limit. Smaller loans still build trust.':
       'การชำระคืนครบถ้วนตรงเวลาจะพาคุณไปสู่วงเงินกู้ถัดไป ส่วนเงินกู้ที่น้อยกว่านั้นก็ยังช่วยสร้างความน่าเชื่อถือ',
    'Credit Leveling Guide | Moodeng Credit': 'คู่มือการเพิ่มระดับเครดิต | Moodeng Credit',
-   'How Moodeng credit levels work: you start at $15 and your limit grows each time you repay a full-limit loan on time, plus trust-building vs credit-building loans.':
-      'ระดับเครดิตของ Moodeng ทำงานอย่างไร: คุณเริ่มที่ $15 และวงเงินจะเพิ่มขึ้นทุกครั้งที่คุณชำระคืนเงินกู้เต็มวงเงินตรงเวลา พร้อมเงินกู้ trust-building และ credit-building',
+   'How Moodeng credit levels work: your first limit is small and it grows a little each time you repay a full-limit loan on time, plus trust-building vs credit-building loans.':
+      'ระดับเครดิตของ Moodeng ทำงานอย่างไร: วงเงินแรกของคุณจะน้อย และจะเพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระคืนเงินกู้เต็มวงเงินตรงเวลา พร้อมเงินกู้ trust-building และ credit-building',
    'Main credit leveling rule': 'กฎหลักของการเพิ่มระดับเครดิต',
    'How credit leveling works': 'การเพิ่มระดับเครดิตทำงานอย่างไร',
    'Credit level progression': 'ลำดับขั้นของระดับเครดิต',
@@ -1167,8 +1161,8 @@ export const thaiCoverageB: Record<string, string> = {
    'Can I get a small loan?': 'ขอเงินกู้จำนวนน้อยได้ไหม?',
    'Yes — this is built for small loans': 'ได้ — เราสร้างมาเพื่อเงินกู้จำนวนน้อยโดยเฉพาะ',
    'Can I get a small loan with Moodeng?': 'ฉันขอเงินกู้จำนวนน้อยกับ Moodeng ได้ไหม?',
-   'Yes — small loans are exactly what Moodeng is for. New borrowers start at a $15 limit, with no minimum amount, no subscription, and no fees. You request what you need up to your current limit (in the Philippines every loan is 30 days with a flat 10%), and moo-lenders decide whether to fund you. Each full-limit loan you repay on time raises your limit, so you can start small and grow into larger loans only when you are ready.':
-      'ใช่ — Moodeng ทำมาเพื่อเงินกู้ก้อนเล็กโดยเฉพาะ ผู้กู้ใหม่เริ่มที่วงเงิน $15 ไม่มีขั้นต่ำ ไม่มีค่าสมาชิก และไม่มีค่าธรรมเนียม คุณขอกู้ตามที่ต้องการได้ไม่เกินวงเงินปัจจุบัน (ในฟิลิปปินส์ ทุกเงินกู้มีระยะ 30 วันและค่าใช้จ่ายคงที่ 10%) และ moo-lender จะตัดสินใจว่าจะให้กู้หรือไม่ ทุกครั้งที่คุณชำระคืนเงินกู้เต็มวงเงินตรงเวลา วงเงินจะเพิ่มขึ้น คุณจึงเริ่มจากน้อย ๆ แล้วค่อยขยับไปกู้ก้อนใหญ่เมื่อพร้อม',
+   'Yes — small loans are exactly what Moodeng is for. Your first loan is small, with no minimum amount, no subscription, and no fees. You request what you need up to your current limit (in the Philippines every loan is 30 days with a flat 10%), and moo-lenders decide whether to fund you. Your limit grows a little each time you pay on time, so you can start small and grow into larger loans only when you are ready.':
+      'ใช่ — Moodeng ทำมาเพื่อเงินกู้ก้อนเล็กโดยเฉพาะ เงินกู้แรกของคุณจะเป็นก้อนเล็ก ไม่มีขั้นต่ำ ไม่มีค่าสมาชิก และไม่มีค่าธรรมเนียม คุณขอกู้ตามที่ต้องการได้ไม่เกินวงเงินปัจจุบัน (ในฟิลิปปินส์ ทุกเงินกู้มีระยะ 30 วันและค่าใช้จ่ายคงที่ 10%) และ moo-lender จะตัดสินใจว่าจะให้กู้หรือไม่ วงเงินของคุณจะเพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระตรงเวลา คุณจึงเริ่มจากน้อย ๆ แล้วค่อยขยับไปกู้ก้อนใหญ่เมื่อพร้อม',
    'The quick 3-minute check': 'การตรวจสอบสั้น ๆ 3 นาที',
    'How do I verify my ID?': 'ฉันจะยืนยันตัวตนด้วยบัตรประชาชนได้อย่างไร?',
    'In the app, tap "Verify Yourself".': 'ในแอป แตะ "ยืนยันตัวตน"',
@@ -1400,8 +1394,8 @@ export const thaiCoverageB: Record<string, string> = {
    'More than one loan at a time': 'มีเงินกู้มากกว่าหนึ่งรายการพร้อมกัน',
    'Yes, within your available limit': 'ได้ ภายในวงเงินที่คุณใช้ได้',
    'Can I have more than one loan at a time?': 'ฉันสามารถมีเงินกู้มากกว่าหนึ่งรายการพร้อมกันได้ไหม',
-   "Yes — you can have more than one active loan at the same time, as long as the new amount fits within your available credit limit. Your available limit is your current level's limit (it starts at $15) minus what you already owe on active loans. If your current loans already use your whole limit, repay some or all before requesting more. Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum, repay one first.":
-      'ได้ — คุณสามารถมีเงินกู้ที่กำลังดำเนินอยู่มากกว่าหนึ่งรายการพร้อมกัน ตราบใดที่จำนวนใหม่ยังอยู่ในวงเงินที่คุณใช้ได้ วงเงินที่ใช้ได้ของคุณคือวงเงินของระดับปัจจุบัน (เริ่มต้นที่ $15) ลบด้วยยอดที่คุณเป็นหนี้อยู่แล้วในเงินกู้ที่กำลังดำเนินอยู่ หากเงินกู้ปัจจุบันของคุณใช้วงเงินเต็มแล้ว ให้ชำระคืนบางส่วนหรือทั้งหมดก่อนขอเพิ่ม บางบัญชีอาจมีการจำกัดจำนวนเงินกู้ที่เปิดพร้อมกันได้ด้วย — หากแอปแจ้งว่าคุณถึงจำนวนสูงสุดแล้ว ให้ชำระคืนสักรายการก่อน',
+   "Yes — you can have more than one active loan at the same time, as long as the new amount fits within your available credit limit. Your available limit is your current limit minus what you already owe on active loans. If your current loans already use your whole limit, repay some or all before requesting more. Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum, repay one first.":
+      'ได้ — คุณสามารถมีเงินกู้ที่กำลังดำเนินอยู่มากกว่าหนึ่งรายการพร้อมกัน ตราบใดที่จำนวนใหม่ยังอยู่ในวงเงินที่คุณใช้ได้ วงเงินที่ใช้ได้ของคุณคือวงเงินปัจจุบันของคุณ ลบด้วยยอดที่คุณเป็นหนี้อยู่แล้วในเงินกู้ที่กำลังดำเนินอยู่ หากเงินกู้ปัจจุบันของคุณใช้วงเงินเต็มแล้ว ให้ชำระคืนบางส่วนหรือทั้งหมดก่อนขอเพิ่ม บางบัญชีอาจมีการจำกัดจำนวนเงินกู้ที่เปิดพร้อมกันได้ด้วย — หากแอปแจ้งว่าคุณถึงจำนวนสูงสุดแล้ว ให้ชำระคืนสักรายการก่อน',
    'Cash out to GCash or a bank': 'ถอนเป็นเงินสดเข้า GCash หรือบัญชีธนาคาร',
    'USDC → pesos, step by step': 'USDC → เปโซ ทีละขั้นตอน',
    'How do I cash out to GCash or my bank?': 'ฉันจะถอนเป็นเงินสดเข้า GCash หรือบัญชีธนาคารได้อย่างไร',
@@ -1421,12 +1415,12 @@ export const thaiCoverageB: Record<string, string> = {
    'Your Pandesal points reflect how reliably you repay loans. They rise with on-time, in-full repayments and drop with late payments or defaults. Moo-lenders use them to gauge risk when deciding whether to fund your requests. Because they are tied to your wallet, they travel with you — they are not locked inside one app.':
       'แต้ม Pandesal ของคุณสะท้อนว่าคุณชำระคืนเงินกู้ได้น่าเชื่อถือแค่ไหน แต้มจะเพิ่มขึ้นเมื่อชำระคืนตรงเวลาและครบเต็มจำนวน และลดลงเมื่อชำระล่าช้าหรือผิดนัดชำระ Moo-lender ใช้แต้มนี้เพื่อประเมินความเสี่ยงเมื่อตัดสินใจว่าจะปล่อยกู้ตามคำขอของคุณหรือไม่ เนื่องจากแต้มนี้ผูกกับกระเป๋าเงินของคุณ จึงติดตัวคุณไปทุกที่ — ไม่ได้ถูกล็อกไว้ในแอปใดแอปหนึ่ง',
    'What is a Credit Level?': 'ระดับเครดิตคืออะไร',
-   'Start at $15 and grow as you repay': 'เริ่มที่ $15 และเพิ่มขึ้นเมื่อคุณชำระคืน',
+   'Start small and grow as you repay': 'เริ่มจากน้อย และเพิ่มขึ้นเมื่อคุณชำระคืน',
    'What is a Credit Level and how do I move up?': 'ระดับเครดิตคืออะไร และจะเลื่อนระดับได้อย่างไร',
-   'Credit Levels control how much you can borrow at a time. Everyone starts at Level 1 with a $15 limit. You move up by completing a Credit-Building Loan — a loan at your full current limit, repaid in full and on time, in the 2nd half of the loan. Each one raises your limit, and your Dashboard always shows your next limit.':
-      'ระดับเครดิตกำหนดว่าคุณกู้ได้ครั้งละเท่าไร ทุกคนเริ่มที่ระดับ 1 ด้วยวงเงิน $15 คุณจะเลื่อนระดับเมื่อทำ Credit-Building Loan สำเร็จ คือกู้เต็มวงเงินปัจจุบัน แล้วชำระคืนเต็มจำนวนตรงเวลาในครึ่งหลังของระยะเงินกู้ แต่ละครั้งจะเพิ่มวงเงินของคุณ และแดชบอร์ดจะแสดงวงเงินถัดไปของคุณเสมอ',
+   'Credit Levels control how much you can borrow at a time. Your first limit is small. It grows when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. Your limit grows a little each time, and your Dashboard always shows your next limit.':
+      'ระดับเครดิตกำหนดว่าคุณกู้ได้ครั้งละเท่าไร วงเงินแรกของคุณจะน้อย วงเงินจะเพิ่มขึ้นเมื่อคุณทำ Credit-Building Loan สำเร็จ คือกู้เต็มวงเงินปัจจุบัน แล้วชำระคืนเต็มจำนวนตรงเวลา วงเงินของคุณจะเพิ่มขึ้นทีละนิดในแต่ละครั้ง และแดชบอร์ดจะแสดงวงเงินถัดไปของคุณเสมอ',
    'Grow my credit limit': 'เพิ่มวงเงินเครดิตของฉัน',
-   'From $15 upward': 'จาก $15 ขึ้นไป',
+   'A little each time you pay on time': 'เพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระตรงเวลา',
    'Repay on time. On-time repayment earns Pandesal points, and repaying a full-limit loan on time moves you up a level.':
       'ชำระคืนตรงเวลา การชำระคืนตรงเวลาจะได้รับแต้ม Pandesal และการชำระคืนเงินกู้เต็มวงเงินตรงเวลาจะเลื่อนระดับของคุณขึ้นหนึ่งขั้น',
    'Credit-Building vs Trust-Building loans': 'Credit-Building Loan กับ Trust-Building Loan',

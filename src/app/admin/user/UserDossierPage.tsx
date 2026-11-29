@@ -13,6 +13,9 @@ import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import ProofHistory from '@/app/admin/ProofHistory';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
 import LadderRow from '@/app/admin/user/LadderRow';
+import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
+import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
+import PaceRow from '@/app/admin/user/PaceRow';
 import {
    aboutVsId,
    bkkDate,
@@ -893,6 +896,9 @@ function Approval({ d }: { d: Dossier }) {
          <Row label="Reject reason">{u.loan_access_reject_reason}</Row>
          <Row label="Credit limit">{u.cs != null ? `${usd(u.cs)}${u.credit_progression_paused ? ' (paused)' : ''}` : null}</Row>
          <LadderRow userId={u.id} joinedAt={u.created_at} />
+         <LimitGrowthRow userId={u.id} paused={u.credit_progression_paused} />
+         <GrowthHoldsPanel userId={u.id} />
+         <PaceRow userId={u.id} />
          <Row label="Loan cap">{d.loan_cap ? `${usd(d.loan_cap.cap_usd)}${d.loan_cap.note ? ` — ${d.loan_cap.note}` : ''}` : null}</Row>
          <Row label="Requests blocked">{u.loan_requests_blocked ? 'Yes' : null}</Row>
          {d.access_requests.length ? (

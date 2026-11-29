@@ -312,7 +312,7 @@ export default function DashboardV2Hero({ model, showRealAvatar, onVerify, nextL
             </div>
             <p className="min-w-0 whitespace-nowrap pb-2 text-right text-[clamp(14px,4.5vw,20px)] font-medium leading-4 tracking-[0.2px]">
                {/* Borrowing room, which is what a borrower actually needs here. Before a limit exists
-                   (unverified) it falls back to the "Verify to unlock your $15 loan" hint. */}
+                   (unverified) it falls back to the "Verify to unlock your first loan" hint. */}
                {model.creditLimit > 0 ? (
                   <>
                      <span className="text-[#4f36ef] dark:text-[#b3a6ff]">{formatUsd(creditAvailable)}</span>
@@ -355,7 +355,7 @@ export default function DashboardV2Hero({ model, showRealAvatar, onVerify, nextL
                   {/* Unverified people can't borrow yet, so "repay a loan" was the wrong next step for them. */}
                   {model.isVerified
                      ? 'Pay back a full-limit loan in its best days to grow your limit.'
-                     : 'Get verified to unlock your first $15 loan.'}
+                     : 'Get verified to unlock your first loan.'}
                </p>
             </div>
          ) : null}

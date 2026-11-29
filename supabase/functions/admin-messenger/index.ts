@@ -43,6 +43,10 @@ import {
 //   { action: 'send', userId, text } → sends the admin's message to that borrower on Messenger.
 //   { action: 'limit_up', userId, from, to } → "your credit limit went up" on Messenger + WhatsApp
 //                                      (from the DB trigger private.notify_limit_up).
+//   { action: 'spin_held', items: [{ spinId, userId, loanId, reason }] } → tells the TEAM (Discord), one message, that Limit
+//                                      Spin is due but cannot open: growth is paused, or they are not approved
+//                                      (from app_private.unlock_limit_spins_at via pg_net). Nothing is sent
+//                                      to the borrower.
 //   { action: 'sync_history', userIds? } → saves Facebook names + backfills messenger_contact_events
 //                                      from SendPulse's chat log (_shared/messengerContactLog.ts).
 //   { action: 'didit_media', userId } → their Didit sessions: method, document, scores + fresh photo links
@@ -278,6 +282,65 @@ serve(async (req) => {
       return json({ ...result, inWindow: isInsideMessagingWindow(resolved.contact) });
    }
 
+   // The unlock job (app_private.unlock_limit_spins_at, pg_net) found spins that are due but can't open: growth
+   // is paused or the borrower isn't approved. It sends ONE call per run with every stuck spin whose alert is
+   // not confirmed yet ({ items: [{ spinId, userId, loanId, reason }] }; the older single { userId, loanId,
+   // reason } shape still works). One Discord message for all of them; only when Discord accepted it are the
+   // spins confirmed (public.mark_spins_alerted), otherwise this answers 502 and the job tries again an hour
+   // later. Team only; the borrower hears nothing. Admin: public.admin_held_spins().
+   if (body.action === 'spin_held') {
+      type Held = { spinId: string; userId: string; loanId: string; reason: 'paused' | 'not_approved' };
+      const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value);
+      const raw: unknown[] = Array.isArray(body.items) ? (body.items as unknown[]) : [body];
+      const items: Held[] = raw
+         .map((entry) => (entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {}))
+         .filter((entry) => isId(entry.userId) && (entry.reason === 'paused' || entry.reason === 'not_approved'))
+         .slice(0, 200)
+         .map((entry) => ({
+            spinId: isId(entry.spinId) ? entry.spinId : '',
+            userId: entry.userId as string,
+            loanId: isId(entry.loanId) ? entry.loanId : '',
+            reason: entry.reason as Held['reason']
+         }));
+      if (!items.length) return json({ ok: false, reason: 'bad_input' }, 400);
+      const { data: users } = await svc
+         .from('users')
+         .select('id, username, is_test, loan_access_status')
+         .in('id', [...new Set(items.map((item) => item.userId))]);
+      const byId = new Map(
+         ((users ?? []) as { id: string; username: string | null; is_test: boolean | null; loan_access_status: string | null }[]).map(
+            (u) => [u.id, u]
+         )
+      );
+      const line = (item: Held) => {
+         const user = byId.get(item.userId);
+         const who = user?.username ? `@${user.username}` : item.userId;
+         const why =
+            item.reason === 'paused'
+               ? 'growth is paused for them. Unpause growth on their user page in admin and it opens by itself'
+               : `they are not approved (${user?.loan_access_status ?? 'no status'}). It opens by itself if they are approved again`;
+         return `${who}${user?.is_test ? ' (test)' : ''}: ${why}.${item.loanId ? ` Loan ${item.loanId}.` : ''}`;
+      };
+      const content =
+         items.length === 1
+            ? `🎡⏸️ A Limit Spin is due but cannot open. ${line(items[0])} Do not raise the limit by hand.`
+            : `🎡⏸️ ${items.length} Limit Spins are due but cannot open. Do not raise any limit by hand.\n${items
+                 .slice(0, 25)
+                 .map((item) => `• ${line(item)}`)
+                 .join('\n')}${items.length > 25 ? `\n… and ${items.length - 25} more (admin → held spins).` : ''}`;
+      const posted = await postDiscord(
+         { content: content.slice(0, 1900) },
+         { prefer: ['DISCORD_REPAY_WEBHOOK_URL', 'DISCORD_BOOKINGS_WEBHOOK_URL'] }
+      );
+      if (!posted) return json({ ok: false, reason: 'discord_failed' }, 502);
+      const spinIds = items.map((item) => item.spinId).filter(Boolean);
+      if (spinIds.length) {
+         const { error: markError } = await svc.rpc('mark_spins_alerted', { p_spins: spinIds });
+         if (markError) console.error('[admin-messenger] mark_spins_alerted failed:', markError.message);
+      }
+      return json({ ok: true, alerted: items.length });
+   }
+
    // DB trigger private.notify_limit_up (pg_net) when a borrower's limit goes up: tell them on Messenger
    // (free text, so only inside 24h) and WhatsApp (approved template moodeng_follow_up, works any time).
    // Switch limit_up_messages_enabled (telegram_bot_settings, 'true' = on). Posts the result to Discord.
@@ -305,18 +368,20 @@ serve(async (req) => {
       if (Number(user.cs) !== to) return json({ ok: false, reason: 'limit_changed' });
       const name = limitUpFirstName(user);
       const lang = limitUpLang(user.preferred_locale);
-      // A Limit Spin that waited for day 3 just unlocked (app_private.unlock_limit_spins): "your spin is
-      // ready", without the amount (the wheel shows it). Spins applied right at repayment keep the normal note.
-      const { data: readySpin } = await svc
+      // A Limit Spin just raised this limit (one that waited and was opened by app_private.unlock_limit_spins,
+      // or one applied right at repayment): "your spin is ready", without the amount, because the wheel in
+      // the app shows it. Both paths save the spin row in the same transaction as the limit change, so it is
+      // here by now. Only when THAT spin made this raise (its to_limit is this `to`): any other raise in the
+      // same 15 minutes (a referral boost, an admin step) gets the normal limit message.
+      const { data: readySpins } = await svc
          .from('limit_boost_spins')
-         .select('id')
+         .select('id, to_limit')
          .eq('user_id', user.id)
-         .eq('waited', true)
          .is('seen_at', null)
          .gte('applied_at', new Date(Date.now() - 15 * 60_000).toISOString())
-         .limit(1)
-         .maybeSingle();
-      const spinReady = Boolean(readySpin);
+         .order('applied_at', { ascending: false })
+         .limit(5);
+      const spinReady = (Array.isArray(readySpins) ? readySpins : []).some((row) => Number(row.to_limit) === to);
 
       let messenger = 'no Messenger';
       if (user.messenger_verified_at) {
@@ -333,12 +398,17 @@ serve(async (req) => {
                const psid =
                   (await metaPsidForContact(svc, resolved.id)) ??
                   (user.facebook_name ? await findPsidByName(svc, user.facebook_name) : null);
-               const viaMeta = psid
-                  ? await sendUtilityTemplate(svc, psid, { name: 'moodeng_limit_up', params: [name, `$${from}`, `$${to}`] })
-                  : null;
-               messenger = viaMeta?.ok
-                  ? 'sent (template)'
-                  : `not sent (${sent.reason === 'send_failed' ? 'outside 24h' : sent.reason}; template: ${viaMeta ? viaMeta.reason : 'no Messenger id'})`;
+               // A spin: that template names the new limit, which would spoil the wheel, and there is no approved
+               // "spin ready" Messenger template yet. WhatsApp below carries it (moodeng_follow_up has no amount).
+               if (spinReady) messenger = `not sent (${sent.reason === 'send_failed' ? 'outside 24h' : sent.reason}; no spin template)`;
+               else {
+                  const viaMeta = psid
+                     ? await sendUtilityTemplate(svc, psid, { name: 'moodeng_limit_up', params: [name, `$${from}`, `$${to}`] })
+                     : null;
+                  messenger = viaMeta?.ok
+                     ? 'sent (template)'
+                     : `not sent (${sent.reason === 'send_failed' ? 'outside 24h' : sent.reason}; template: ${viaMeta ? viaMeta.reason : 'no Messenger id'})`;
+               }
             }
          }
       }
@@ -362,7 +432,7 @@ serve(async (req) => {
       const who = user.username ? `@${user.username}` : user.id;
       await postDiscord(
          {
-            content: `${spinReady ? '🎡 Spin unlocked (day 3)' : '🎉 Limit up'} $${from} → $${to} for ${who}${user.is_test ? ' (test)' : ''}. Messenger: ${messenger} · WhatsApp: ${whatsapp}`
+            content: `${spinReady ? '🎡 Spin ready' : '🎉 Limit up'} $${from} → $${to} for ${who}${user.is_test ? ' (test)' : ''}. Messenger: ${messenger} · WhatsApp: ${whatsapp}`
          },
          { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] }
       );

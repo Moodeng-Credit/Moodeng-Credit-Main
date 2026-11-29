@@ -83,8 +83,8 @@ export const indonesianCoverageLanding: Record<string, string> = {
    // src/views/landing/sections/FinancialInclusionSection.tsx
    'POWER TOOLS FOR FINANCIAL INCLUSION': 'ALAT ANDAL UNTUK INKLUSI KEUANGAN',
    'BEST WAY TO BUILD CREDIT': 'CARA TERBAIK MEMBANGUN KREDIT',
-   'Direct Moo-lender-to-Borrower $15 microloans. Unlock more credit when you repay.':
-      'Pinjaman mikro $15 langsung dari moo-lender ke peminjam. Buka limit kredit lebih besar saat kamu membayar kembali.',
+   'Direct Moo-lender-to-Borrower small loans. Unlock more credit when you repay.':
+      'Pinjaman kecil langsung dari moo-lender ke peminjam. Buka limit kredit lebih besar saat kamu membayar kembali.',
    'CHEAPER LOANS': 'PINJAMAN LEBIH MURAH',
    'Enjoy lower rates as your credit score improves': 'Nikmati bunga lebih rendah seiring skor kreditmu membaik',
    'MICRO-LOAN MANAGEMENT': 'KELOLA PINJAMAN MIKRO',

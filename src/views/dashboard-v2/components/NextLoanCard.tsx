@@ -9,6 +9,20 @@ import type { RepayStreak } from '@/lib/friendReferrals';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import { getStreakCardCopy, hasStreakToShow } from '@/views/dashboard-v2/dashboardV2Model';
+import {
+   budgetAdviceLine,
+   budgetChipLabel,
+   budgetNextLabel,
+   getBudgetOffer,
+   getSpinOffer,
+   type LadderRuleView,
+   parseServerTime,
+   ruleForLoan,
+   SPIN_ZONE,
+   spinNextLabel,
+   spinOpensAt,
+   spinRangeLabel
+} from '@/views/dashboard-v2/limitSpinDisplay';
 import type { DashboardV2Due } from '@/views/dashboard-v2/types';
 
 const HOUR = 3_600_000;
@@ -31,18 +45,68 @@ export const getPayWindow = (
    // A two-payment loan's limit window runs to its FINAL due day, not the next part's (review 2026-11-27).
    const deadline = new Date(due.finalDeadline ?? due.deadline).getTime();
    if (!Number.isFinite(deadline)) return null;
-   const fundedRaw = due.fundedAt ? new Date(due.fundedAt).getTime() : Number.NaN;
+   // Server timestamps carry microseconds: parsed safely for old WebKit (a NaN here would hide the spin rule).
+   const fundedRaw = parseServerTime(due.fundedAt);
    const rewardFrom = due.rewardFrom ? new Date(due.rewardFrom).getTime() : Number.NaN;
    const funded = Number.isFinite(fundedRaw) ? fundedRaw : deadline - 30 * DAY;
-   // Low income (income ceiling $35): they can pay anytime; `start` is when the spin unlocks (day 3,
-   // creditTiers LIMIT_SPIN_UNLOCK_DAYS). Paying before that still earns it, it just waits until then.
+   // `lowIncome` = a first-spin-ladder loan (ruleForLoan 'old_spin'): they can pay anytime; `start` is when
+   // the spin unlocks (day 3, creditTiers LIMIT_SPIN_UNLOCK_DAYS). Paying before that still earns it, it just
+   // waits until then. (A monthly-budget loan uses the normal window: its 2nd half is when the full raise starts.)
    const lowIncomeStart =
-      opts.lowIncome && Number.isFinite(fundedRaw) && fundedRaw >= INCOME_LADDER_FROM
-         ? fundedRaw + LIMIT_SPIN_UNLOCK_DAYS * DAY
-         : null;
+      opts.lowIncome && Number.isFinite(fundedRaw) && fundedRaw >= INCOME_LADDER_FROM ? fundedRaw + LIMIT_SPIN_UNLOCK_DAYS * DAY : null;
    const start = Math.min(deadline - HOUR, lowIncomeStart ?? Math.max(funded + 48 * HOUR, Number.isFinite(rewardFrom) ? rewardFrom : 0));
    const status: PayWindowStatus = due.isOverdue || now >= deadline ? 'late' : now >= start ? 'best' : 'early';
    return { start, deadline, funded, status };
+};
+
+/**
+ * A first-spin-ladder loan, given that the borrower was on that ladder (`lowIncome`): funded from
+ * INCOME_LADDER_FROM (or no loan is out, so the next one will be). A loan funded earlier keeps the 2nd-half
+ * rule it was given. The card itself asks ruleForLoan, which also knows the switch to the monthly budget.
+ */
+export const isPayAnytimeLoan = (lowIncome: boolean, due?: Pick<DashboardV2Due, 'fundedAt'> | null): boolean => {
+   if (!lowIncome) return false;
+   if (!due) return true;
+   const funded = parseServerTime(due.fundedAt);
+   return Number.isFinite(funded) && funded >= INCOME_LADDER_FROM;
+};
+
+export type NextLoanCopyMode = 'spin' | 'budget' | 'plain' | 'neutral';
+
+/**
+ * Which words the card may use (review 2026-11-28):
+ * - 'neutral': only the facts (amount, pay-by date). Used while we don't know the borrower's rule yet, and for
+ *   a pay-anytime loan that can't earn anything (at their ceiling, or smaller than their limit).
+ * - 'spin': pay anytime, a spin is really earned by this loan (or by the next one, when none is out).
+ * - 'budget': pay any time; the limit grows by a monthly budget, and this loan can still add to it.
+ * - 'plain': the 2nd-half rule (and the 48-hour one on older loans).
+ */
+export const getNextLoanCopyMode = ({
+   rulesKnown,
+   spinLoan,
+   isFullLimit,
+   canGrow,
+   canSpin,
+   budgetLoan = false,
+   budgetCanGrow = false
+}: {
+   /** The income ceiling has loaded: we know which rule is theirs. */
+   rulesKnown: boolean;
+   /** A pay-anytime loan (or none out, for a borrower on the spin ladder). */
+   spinLoan: boolean;
+   isFullLimit: boolean;
+   canGrow: boolean;
+   /** There is room under their ceiling for a spin. */
+   canSpin: boolean;
+   /** A monthly-budget loan (or none out, for a borrower on a monthly budget). */
+   budgetLoan?: boolean;
+   /** The month's budget and their ceiling still leave something to add. */
+   budgetCanGrow?: boolean;
+}): NextLoanCopyMode => {
+   if (!rulesKnown) return 'neutral';
+   if (budgetLoan) return isFullLimit && budgetCanGrow ? 'budget' : 'neutral';
+   if (!spinLoan) return 'plain';
+   return isFullLimit && canGrow && canSpin ? 'spin' : 'neutral';
 };
 
 const dayLabel = (at: number, zone?: string) => {
@@ -57,11 +121,16 @@ const COPY = {
    en: {
       eyebrow: 'Your next loan',
       upFrom: (from: number) => `↑ from $${from}`,
-      spinChip: 'Spin: +$2 to +$5',
+      spinChip: (range: string) => `Spin: ${range}`,
       nowEarlySpin: (from: string) => `Pay anytime. Your spin unlocks ${from} 🎡`,
-      nowBestSpin: 'Pay now and spin for +$2 to +$5 🎡',
+      nowBestSpin: (range: string) => `Pay now and spin for ${range} 🎡`,
       earlySpin: 'Pay anytime',
       bestSpin: 'Spin ready',
+      earlyBudget: 'Small raise',
+      bestBudget: 'Full raise',
+      stepsBudget: (limit: number) => [`Borrow your full $${limit}`, 'Pay it back any time', 'Your limit grows'],
+      usedUp: 'Your limit already grew this month. Keep paying on time.',
+      notFullPlain: (limit: number) => `Borrow your full $${limit} next time to grow your limit.`,
       payBy: 'Pay by',
       playWhileWaiting: 'Waiting? Play Shark Chomp 🦈',
       stays: 'Stays the same',
@@ -75,7 +144,7 @@ const COPY = {
       nowEarlyPlain: (from: string) => `You can pay anytime. Your best days start ${from}.`,
       nowBest: 'Pay now: these are your best days.',
       nowLate: 'Your loan is late. Pay as soon as you can.',
-      notFull: (limit: number, next: number) => `Borrow your full $${limit} next time to reach $${next}.`,
+      notFull: (limit: number, next: string) => `Borrow your full $${limit} next time to reach ${next}.`,
       steps: (limit: number, spin = false) => [
          `Borrow your full $${limit}`,
          spin ? 'Pay back anytime, then spin 🎡' : 'Pay in the 2nd half of your loan',
@@ -91,11 +160,16 @@ const COPY = {
    fil: {
       eyebrow: 'Susunod mong loan',
       upFrom: (from: number) => `↑ mula $${from}`,
-      spinChip: 'Spin: +$2 hanggang +$5',
+      spinChip: (range: string) => `Spin: ${range}`,
       nowEarlySpin: (from: string) => `Puwede kang magbayad anumang oras. Magbubukas ang spin mo sa ${from} 🎡`,
-      nowBestSpin: 'Magbayad na at mag-spin para sa +$2 hanggang +$5 🎡',
+      nowBestSpin: (range: string) => `Magbayad na at mag-spin para sa ${range} 🎡`,
       earlySpin: 'Anumang oras',
       bestSpin: 'Ready ang spin',
+      earlyBudget: 'Maliit na taas',
+      bestBudget: 'Buong taas',
+      stepsBudget: (limit: number) => [`Hiramin ang buong $${limit}`, 'Bayaran anumang oras', 'Tataas ang limit mo'],
+      usedUp: 'Tumaas na ang limit mo ngayong buwan. Ituloy ang on-time na bayad.',
+      notFullPlain: (limit: number) => `Hiramin ang buong $${limit} sa susunod para tumaas ang limit mo.`,
       payBy: 'Magbayad bago',
       playWhileWaiting: 'Naghihintay? Laruin ang Shark Chomp 🦈',
       stays: 'Pareho pa rin',
@@ -110,7 +184,7 @@ const COPY = {
       nowEarlyPlain: (from: string) => `Puwede kang magbayad anumang oras. Simula ${from} ang pinakamagandang araw mo.`,
       nowBest: 'Magbayad na: ito ang pinakamagandang araw mo.',
       nowLate: 'Late na ang loan mo. Magbayad agad.',
-      notFull: (limit: number, next: number) => `Hiramin ang buong $${limit} sa susunod para umabot ng $${next}.`,
+      notFull: (limit: number, next: string) => `Hiramin ang buong $${limit} sa susunod para umabot ng ${next}.`,
       steps: (limit: number, spin = false) => [
          `Hiramin ang buong $${limit}`,
          spin ? 'Magbayad anumang oras, tapos mag-spin 🎡' : 'Magbayad sa 2nd half ng loan mo',
@@ -134,7 +208,9 @@ export default function NextLoanCard({
    limit,
    nextLimit,
    atCeiling = false,
-   lowIncome = false,
+   ladder = null,
+   ceiling = null,
+   rulesKnown = true,
    proofUntil = null,
    streak,
    now
@@ -144,8 +220,12 @@ export default function NextLoanCard({
    nextLimit: number;
    /** At their income ceiling: say why the limit stays, and invite proof of income. */
    atCeiling?: boolean;
-   /** On the low-income ladder: their repayment counts from day 7. */
-   lowIncome?: boolean;
+   /** Their own growth rule (useLimitCeiling): monthly budget or +$10 steps, and the rule for a loan from before the switch. Null = the +$10 steps. */
+   ladder?: LadderRuleView | null;
+   /** Their income ceiling: a spin can only add what fits under it. */
+   ceiling?: number | null;
+   /** False while the ceiling is still loading (or failed): show facts only, never a rule that may not be theirs. */
+   rulesKnown?: boolean;
    /** Approved income proof stops counting after this date (YYYY-MM-DD): warn 3 weeks ahead. */
    proofUntil?: string | null;
    streak?: RepayStreak;
@@ -163,15 +243,47 @@ export default function NextLoanCard({
 
    const pesos = (usd: number) => `₱${Math.round(usd * phpRate.value).toLocaleString()}`;
    const money = (usd: number) => (inPhilippines ? `≈ ${pesos(usd)}` : `$${usd.toFixed(2)}`);
-   const payWindow = due ? getPayWindow(due, today, { lowIncome }) : null;
-   // The spin is earned by a loan funded from INCOME_LADDER_FROM (or the next loan, when none is out). A loan
-   // funded earlier keeps its old rule: normal step capped at the ceiling, counted from the 2nd half.
-   const dueFunded = due?.fundedAt ? Date.parse(due.fundedAt) : Number.NaN;
-   const spinLoan = lowIncome && (!due || (Number.isFinite(dueFunded) && dueFunded >= INCOME_LADDER_FROM));
+   // The rule for THIS loan (or, with none out, for a loan taken today): chosen by when it was funded. Never
+   // read off the ceiling number.
+   const rule = ruleForLoan(ladder, due?.fundedAt ?? null, today);
+   // The first spin ladder (a loan funded from 2026-11-28 up to the switch): pay anytime, the spin opens on day 3.
+   const spinLoan = rule === 'old_spin';
+   // A monthly budget: pay any time; from the loan's 2nd half the repayment wins the rest of the month.
+   const budgetLoan = rule === 'budget';
+   const payWindow = due ? getPayWindow(due, today, { lowIncome: spinLoan }) : null;
    const isFullLimit = due ? (due.principal ?? 0) >= limit - 0.01 : true;
-   const canGrow = nextLimit > limit;
-   const showNext = canGrow && isFullLimit;
-   const bigLimit = showNext ? nextLimit : limit;
+   const budgetOffer = budgetLoan
+      ? getBudgetOffer({
+           limit,
+           ceiling,
+           budget: ladder?.budget,
+           budgetLeft: ladder?.budgetLeft,
+           secondHalf: payWindow ? payWindow.status !== 'early' : false
+        })
+      : null;
+   const canGrow = budgetOffer ? budgetOffer.canGrow : nextLimit > limit;
+   const offer = getSpinOffer(limit, ceiling);
+   const mode = getNextLoanCopyMode({
+      rulesKnown,
+      spinLoan,
+      isFullLimit,
+      canGrow,
+      canSpin: offer.canSpin,
+      budgetLoan,
+      budgetCanGrow: Boolean(budgetOffer?.canGrow)
+   });
+   const spinMode = mode === 'spin';
+   const budgetMode = mode === 'budget';
+   const spinRange = spinRangeLabel(offer, locale);
+   // Until we know their rule we don't know their next number either: show the limit they have. On a monthly
+   // budget the next number is only shown when what is left of the month is known.
+   const budgetNext = budgetOffer ? budgetNextLabel(limit, budgetOffer) : null;
+   const showNext = rulesKnown && canGrow && isFullLimit && (!budgetLoan || budgetNext !== null);
+   const bigLimit = showNext ? (budgetOffer ? limit + budgetOffer.min : nextLimit) : limit;
+   const nextLabel = spinLoan && offer.canSpin ? spinNextLabel(offer) : `$${nextLimit}`;
+   const usedUp = rulesKnown && budgetOffer?.why === 'used';
+   // A two-payment loan: the amount shown is the next part, so the date beside it is that part's day.
+   const partDeadline = due?.finalDeadline && due.finalDeadline !== due.deadline ? new Date(due.deadline).getTime() - 1 : null;
    const streakCopy = streak && hasStreakToShow(streak) ? getStreakCardCopy(streak, locale) : null;
 
    // Strip proportions: funded → window start (too early), window (best), a short late tail.
@@ -191,76 +303,94 @@ export default function NextLoanCard({
                <p className="mt-0.5 flex items-baseline gap-2">
                   <span className="text-[34px] font-bold leading-none tracking-[-0.04em] text-[#040033] tabular-nums dark:text-[#F0EAFF]">
                      ${bigLimit}
-                     {spinLoan && showNext ? '+' : null}
+                     {(spinMode && showNext && offer.more) || (budgetMode && showNext && budgetOffer && budgetOffer.max > budgetOffer.min)
+                        ? '+'
+                        : null}
                   </span>
                   {inPhilippines ? (
                      <span className="text-[14px] font-medium text-[#70617F] dark:text-[#A89BB8]">≈ {pesos(bigLimit)}</span>
                   ) : null}
                </p>
-               <span
-                  className={clsx(
-                     'mt-2 inline-flex rounded-full px-2.5 py-1 text-[12px] font-semibold leading-none',
-                     showNext
-                        ? 'bg-[#EAF7EC] text-[#2F7A3B] dark:bg-[#16301C] dark:text-[#8FDB9C]'
-                        : 'bg-[#F3EEFB] text-[#70617F] dark:bg-[#2A2138] dark:text-[#A89BB8]'
-                  )}
-               >
-                  {showNext ? (spinLoan ? t.spinChip : t.upFrom(limit)) : t.stays}
-               </span>
+               {rulesKnown ? (
+                  <span
+                     className={clsx(
+                        'mt-2 inline-flex rounded-full px-2.5 py-1 text-[12px] font-semibold leading-none',
+                        showNext || budgetMode
+                           ? 'bg-[#EAF7EC] text-[#2F7A3B] dark:bg-[#16301C] dark:text-[#8FDB9C]'
+                           : 'bg-[#F3EEFB] text-[#70617F] dark:bg-[#2A2138] dark:text-[#A89BB8]'
+                     )}
+                     data-testid="next-loan-chip"
+                  >
+                     {budgetMode && budgetOffer
+                        ? budgetChipLabel(budgetOffer, locale)
+                        : showNext
+                          ? spinMode
+                             ? t.spinChip(spinRange)
+                             : t.upFrom(limit)
+                          : t.stays}
+                  </span>
+               ) : null}
             </div>
             <img src="/icons/hippo-repaid-coin-3d.png" alt="" aria-hidden="true" className="h-[72px] w-[72px] shrink-0 object-contain" />
          </div>
 
          {due && payWindow ? (
             <>
-               {/* The pay window as one picture: grey too early, green best days, red late. */}
-               <div aria-hidden="true">
-                  <div className="relative h-5">
-                     {todayPct !== null ? (
-                        <span
-                           className="absolute -translate-x-1/2 rounded-full bg-[#040033] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white dark:bg-[#F0EAFF] dark:text-[#16112a]"
-                           style={{ left: `${Math.min(94, Math.max(6, todayPct))}%` }}
-                        >
-                           {t.today}
+               {/* The pay window as one picture: grey too early, green best days, red late. Not in 'neutral': with no
+                   rule to show (or none known yet) there are no "best days" to draw. */}
+               {mode === 'neutral' ? null : (
+                  <div aria-hidden="true">
+                     <div className="relative h-5">
+                        {todayPct !== null ? (
+                           <span
+                              className="absolute -translate-x-1/2 rounded-full bg-[#040033] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white dark:bg-[#F0EAFF] dark:text-[#16112a]"
+                              style={{ left: `${Math.min(94, Math.max(6, todayPct))}%` }}
+                           >
+                              {t.today}
+                           </span>
+                        ) : null}
+                     </div>
+                     <div className="relative mt-1 flex h-2.5 overflow-hidden rounded-full">
+                        <span className="h-full bg-[#E7E0F0] dark:bg-[#3A2F55]" style={{ width: `${earlyPct}%` }} />
+                        <span className="h-full bg-[#3FB561]" style={{ width: `${92 - earlyPct}%` }} />
+                        <span className="h-full flex-1 bg-[#F06A6A]" />
+                        {todayPct !== null ? (
+                           <span
+                              className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#FAF7FF] bg-[#040033] shadow dark:border-dv2-page dark:bg-[#F0EAFF]"
+                              style={{ left: `${todayPct}%` }}
+                           />
+                        ) : null}
+                     </div>
+                     {/* Two labels only, never wrapping: the red tail reads as late by itself. */}
+                     <div className="mt-1.5 flex justify-between whitespace-nowrap text-[11px] font-semibold leading-4">
+                        <span className="text-[#A89BB8]">{budgetMode ? t.earlyBudget : spinMode ? t.earlySpin : t.early}</span>
+                        <span className="text-[#2F7A3B] dark:text-[#8FDB9C]" style={{ marginRight: '8%' }}>
+                           {budgetMode ? `${t.bestBudget} ↑` : spinMode ? `${t.bestSpin} 🎡` : `${t.best} ↑`}
                         </span>
-                     ) : null}
+                     </div>
                   </div>
-                  <div className="relative mt-1 flex h-2.5 overflow-hidden rounded-full">
-                     <span className="h-full bg-[#E7E0F0] dark:bg-[#3A2F55]" style={{ width: `${earlyPct}%` }} />
-                     <span className="h-full bg-[#3FB561]" style={{ width: `${92 - earlyPct}%` }} />
-                     <span className="h-full flex-1 bg-[#F06A6A]" />
-                     {todayPct !== null ? (
-                        <span
-                           className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-[3px] border-[#FAF7FF] bg-[#040033] shadow dark:border-dv2-page dark:bg-[#F0EAFF]"
-                           style={{ left: `${todayPct}%` }}
-                        />
-                     ) : null}
-                  </div>
-                  {/* Two labels only, never wrapping: the red tail reads as late by itself. */}
-                  <div className="mt-1.5 flex justify-between whitespace-nowrap text-[11px] font-semibold leading-4">
-                     <span className="text-[#A89BB8]">{spinLoan ? t.earlySpin : t.early}</span>
-                     <span className="text-[#2F7A3B] dark:text-[#8FDB9C]" style={{ marginRight: '8%' }}>
-                        {spinLoan ? `${t.bestSpin} 🎡` : `${t.best} ↑`}
-                     </span>
-                  </div>
-               </div>
+               )}
 
                <div className="flex items-center justify-between rounded-[14px] bg-white px-3.5 py-3 shadow-[0_1px_3px_rgba(76,45,140,0.08)] dark:bg-[#221A30] dark:shadow-none">
                   <div>
-                     <p className="text-[12px] font-medium text-[#70617F] dark:text-[#A89BB8]">{spinLoan ? t.payBy : t.payBetween}</p>
-                     <p className="text-[16px] font-semibold tracking-[-0.02em] text-[#040033] dark:text-[#F0EAFF]">
-                        {spinLoan
-                           ? dayLabel(payWindow.deadline - 60_000, due.zone)
-                           : `${dayLabel(payWindow.start, due.zone)} – ${dayLabel(payWindow.deadline - 60_000, due.zone)}`}
+                     <p className="text-[12px] font-medium text-[#70617F] dark:text-[#A89BB8]">
+                        {mode === 'plain' ? t.payBetween : t.payBy}
+                     </p>
+                     <p
+                        className="text-[16px] font-semibold tracking-[-0.02em] text-[#040033] dark:text-[#F0EAFF]"
+                        data-testid="next-loan-dates"
+                     >
+                        {mode === 'plain'
+                           ? `${dayLabel(payWindow.start, due.zone)} – ${dayLabel(payWindow.deadline - 60_000, due.zone)}`
+                           : dayLabel(partDeadline ?? payWindow.deadline - 60_000, due.zone)}
                      </p>
                   </div>
                   <div className="text-right">
                      <p className="text-[12px] font-medium text-[#70617F] dark:text-[#A89BB8]">
                         {t.amount}
                         {/* Two-payment loan: this amount is the next part, due on its own day. */}
-                        {due.finalDeadline && due.finalDeadline !== due.deadline
-                           ? ` · ${dayLabel(new Date(due.deadline).getTime() - 1, due.zone)}`
-                           : ''}
+                        {/* With "Pay by", that day is already the date on the left. */}
+                        {partDeadline !== null && mode === 'plain' ? ` · ${dayLabel(partDeadline, due.zone)}` : ''}
                      </p>
                      <p className="text-[16px] font-bold tracking-[-0.02em] text-[#B07A00] tabular-nums dark:text-[#F5C451]">
                         {money(due.amount)}
@@ -268,50 +398,80 @@ export default function NextLoanCard({
                   </div>
                </div>
 
-               <p
-                  className={clsx(
-                     'text-[14px] font-medium leading-5',
-                     payWindow.status === 'best'
-                        ? 'text-[#2F7A3B] dark:text-[#8FDB9C]'
-                        : payWindow.status === 'late'
-                          ? 'text-[#D14B4B]'
-                          : 'text-[#40344F] dark:text-[#D9CFEA]'
-                  )}
-               >
-                  {payWindow.status === 'best'
-                     ? spinLoan && isFullLimit && canGrow
-                        ? t.nowBestSpin
-                        : t.nowBest
-                     : payWindow.status === 'late'
-                       ? t.nowLate
-                       : spinLoan && isFullLimit && canGrow
-                         ? t.nowEarlySpin(dayLabel(payWindow.start, due.zone))
-                         : isFullLimit && canGrow && payWindow.funded >= SECOND_HALF_RULE_FROM
-                           ? t.nowEarly(dayLabel(payWindow.start, due.zone), limit)
-                           : t.nowEarlyPlain(dayLabel(payWindow.start, due.zone))}
-               </p>
-               {spinLoan && payWindow.status === 'early' ? (
+               {mode === 'neutral' ? (
+                  // Facts only: the one thing always true is that a late loan should be paid now.
+                  payWindow.status === 'late' ? (
+                     <p className="text-[14px] font-medium leading-5 text-[#D14B4B]">{t.nowLate}</p>
+                  ) : null
+               ) : (
+                  <p
+                     className={clsx(
+                        'text-[14px] font-medium leading-5',
+                        payWindow.status === 'best'
+                           ? 'text-[#2F7A3B] dark:text-[#8FDB9C]'
+                           : payWindow.status === 'late'
+                             ? 'text-[#D14B4B]'
+                             : 'text-[#40344F] dark:text-[#D9CFEA]'
+                     )}
+                     data-testid="next-loan-advice"
+                  >
+                     {payWindow.status === 'late'
+                        ? t.nowLate
+                        : budgetMode && budgetOffer
+                          ? budgetAdviceLine(budgetOffer, dayLabel(payWindow.start, due.zone), locale)
+                          : spinMode
+                            ? payWindow.status === 'best'
+                               ? t.nowBestSpin(spinRange)
+                               : // The spin opens on Manila's calendar, whatever zone the loan is in, at the
+                                 // server's next run (8 AM–9 PM Manila).
+                                 t.nowEarlySpin(dayLabel(spinOpensAt(payWindow.start), SPIN_ZONE))
+                            : payWindow.status === 'best'
+                              ? t.nowBest
+                              : isFullLimit && canGrow && payWindow.funded >= SECOND_HALF_RULE_FROM
+                                ? t.nowEarly(dayLabel(payWindow.start, due.zone), limit)
+                                : t.nowEarlyPlain(dayLabel(payWindow.start, due.zone))}
+                  </p>
+               )}
+               {spinMode && payWindow.status === 'early' ? (
                   // The days before the spin unlocks: something fun to do instead of paying early (2026-11-28).
                   <a href="/game" className="text-[14px] font-semibold text-[#6010D2] dark:text-[#C4B8FF]">
                      {t.playWhileWaiting} ›
                   </a>
                ) : null}
-               {!isFullLimit && canGrow ? (
-                  <p className="text-[13px] leading-[18px] text-[#70617F] dark:text-[#A89BB8]">{t.notFull(limit, nextLimit)}</p>
+               {rulesKnown && !isFullLimit && canGrow ? (
+                  <p className="text-[13px] leading-[18px] text-[#70617F] dark:text-[#A89BB8]">
+                     {budgetLoan ? t.notFullPlain(limit) : t.notFull(limit, nextLabel)}
+                  </p>
+               ) : null}
+               {usedUp && isFullLimit ? (
+                  <p className="text-[13px] leading-[18px] text-[#70617F] dark:text-[#A89BB8]" data-testid="next-loan-used-up">
+                     {t.usedUp}
+                  </p>
                ) : null}
             </>
-         ) : canGrow ? (
+         ) : !rulesKnown ? null : canGrow ? (
             // No loan out: the whole rule in three steps, before they borrow.
             <ol className="flex flex-col gap-2">
-               {t.steps(limit, spinLoan).map((step, index) => (
+               {(budgetLoan ? t.stepsBudget(limit) : t.steps(limit, spinMode)).map((step, index) => (
                   <li key={step} className="flex items-center gap-3 text-[14px] font-medium text-[#040033] dark:text-[#F0EAFF]">
                      <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#F3EEFB] text-[12px] font-bold text-[#6010D2] dark:bg-[#2A2138] dark:text-[#C4B8FF]">
                         {index + 1}
                      </span>
-                     {index === 2 ? `${step}: $${nextLimit}` : step}
+                     {/* The number only when it is known (a monthly budget: when what is left of the month is known). */}
+                     {index !== 2
+                        ? step
+                        : budgetLoan
+                          ? budgetNext
+                             ? `${step}: ${budgetNext}`
+                             : step
+                          : `${step}: ${spinMode ? spinNextLabel(offer) : `$${nextLimit}`}`}
                   </li>
                ))}
             </ol>
+         ) : usedUp ? (
+            <p className="text-[14px] text-[#70617F] dark:text-[#A89BB8]" data-testid="next-loan-used-up">
+               {t.usedUp}
+            </p>
          ) : atCeiling ? null : (
             <p className="text-[14px] text-[#70617F] dark:text-[#A89BB8]">{t.top}</p>
          )}

@@ -7,13 +7,13 @@ import {
    getNextCreditTier,
    INCOME_LADDER_FROM,
    MAX_CREDIT_LIMIT,
+   MIN_CREDIT_LIMIT,
    STARTING_CREDIT_LIMIT
 } from '@/config/creditTiers';
 import { getRewardFromAt } from '@/lib/loanDeadline';
 import type { Loan } from '@/types/loanTypes';
 
-export const MIN_CREDIT_LIMIT = STARTING_CREDIT_LIMIT;
-export { CREDIT_TIERS, MAX_CREDIT_LIMIT };
+export { CREDIT_TIERS, MAX_CREDIT_LIMIT, MIN_CREDIT_LIMIT };
 
 /**
  * Whether a repayment made at `paidAt` counts as on time: before the end of the due day on the
@@ -37,8 +37,13 @@ type CreditProgressionInput = {
    fundedAt?: string | null;
    /** When the borrower joined (users.created_at): before October 2026 = Track A, the old ladder. */
    joinedAt?: string | null;
-   /** Income ceiling $35 (Track B): their repayment counts from day 7 instead of the 2nd half. */
+   /** This loan pays any time (growthRuleFor is 'budget' or 'old_spin'): the repayment counts whenever they pay, not only in the 2nd half. */
    lowIncome?: boolean;
+   /**
+    * The limit they had when they asked for THIS loan (loans.limit_when_requested), when it differs from
+    * `currentLimit` (a Limit Spin opened or another raise after they asked). "Full-limit loan" is judged against it; the new limit still builds on `currentLimit`.
+    */
+   fullLimitAgainst?: number | null;
 };
 
 type CreditProgressionResult = {
@@ -48,9 +53,13 @@ type CreditProgressionResult = {
    isFullyRepaid: boolean;
 };
 
+// A limit as every rule reads it: none saved (or zero) = $15, never under $10, never over $135. Same as
+// supabase/functions/_shared/creditAndPoints.ts and the database (app_private.effective_limit).
 export const getEffectiveCreditLimit = (cs: number | null | undefined, isVerified: boolean): number => {
    if (!isVerified) return 0;
-   return Math.min(Math.max(toNumber(cs ?? 0), MIN_CREDIT_LIMIT), MAX_CREDIT_LIMIT);
+   const saved = toNumber(cs ?? 0);
+   if (!(saved > 0)) return STARTING_CREDIT_LIMIT;
+   return Math.min(Math.max(saved, MIN_CREDIT_LIMIT), MAX_CREDIT_LIMIT);
 };
 
 // A loan repaid within 48 hours of getting it doesn't count (George, 2026-11-18): no level-up, no
@@ -79,7 +88,7 @@ export const countsFromAt = (
    if (!Number.isFinite(funded)) return null;
    const fast = new Date(funded + FAST_REPAY_HOURS * 3_600_000);
    if (funded < SECOND_HALF_RULE_FROM) return fast;
-   // Low income (ceiling $35): counts whenever they pay; the spin it earns unlocks on day 3 (creditTiers limitSpinUnlockAt).
+   // Pay any time (growthRuleFor 'budget' or 'old_spin'): counts whenever they pay.
    if (opts.lowIncome && funded >= INCOME_LADDER_FROM) return new Date(funded);
    if (!dueDate) return fast;
    return getRewardFromAt(new Date(funded), dueDate, dueTimezone || 'Asia/Manila') ?? fast;
@@ -109,7 +118,8 @@ export const evaluateCreditProgression = ({
    paidAt,
    fundedAt,
    joinedAt,
-   lowIncome = false
+   lowIncome = false,
+   fullLimitAgainst = null
 }: CreditProgressionInput): CreditProgressionResult => {
    const normalizedLimit = getEffectiveCreditLimit(currentLimit, isVerified);
    const repaid = toNumber(repaidAmount ?? 0);
@@ -121,7 +131,9 @@ export const evaluateCreditProgression = ({
    // A smaller request is a trust-building loan and never levels up, even when principal + interest
    // reaches the limit or several small loans add up to it. Lateness doesn't block it: most late
    // repayments are tech trouble (wallets, exchanges), not the borrower's fault.
-   const isFullLimitLoan = principal >= normalizedLimit;
+   const isFullLimitLoan =
+      principal >=
+      (fullLimitAgainst == null ? normalizedLimit : Math.min(normalizedLimit, getEffectiveCreditLimit(fullLimitAgainst, isVerified)));
    const canLevelUp =
       isVerified &&
       isFullyRepaid &&

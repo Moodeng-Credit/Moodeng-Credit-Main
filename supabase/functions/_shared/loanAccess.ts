@@ -308,7 +308,7 @@ const BORROWER_MESSAGES = {
    // Emma's "Post-meeting recap".
    approved: {
       title: "🎉 You're approved!",
-      body: 'Great meeting you! Tap to request your first $15 loan.\n⚠️ Pay on time: missed payments are flagged and close your account.\nPS: reply here with your other social media so we can reach you.',
+      body: 'Great meeting you! Tap to request your first loan.\n⚠️ Pay on time: missed payments are flagged and close your account.\nPS: reply here with your other social media so we can reach you.',
       url: APPLY_URL
    },
    // Rejected after the call. Rejected is final, so no "contact Emma for funding" line; invite them
@@ -420,7 +420,7 @@ type BorrowerMessage = { title: string; body: string; url: string };
 const PRE_KYC_MESSAGES: Partial<Record<BorrowerMessageKind, BorrowerMessage>> = {
    approved: {
       title: "🎉 You're approved!",
-      body: 'Great meeting you! Tap to request your first $15 loan (last step: a 2-min ID check).\n⚠️ Pay on time: missed payments are flagged and close your account.',
+      body: 'Great meeting you! Tap to request your first loan (last step: a 2-min ID check).\n⚠️ Pay on time: missed payments are flagged and close your account.',
       url: APPLY_URL
    },
    no_show: {
@@ -509,6 +509,26 @@ const ID_EVENT: Record<BorrowerMessageKind, IdEvent> = {
    expired: 'access_expired'
 };
 
+/**
+ * Their own first-loan amount (whole US dollars), or null when we can't be sure of it: the lookup failed,
+ * no group on file (members from before the groups), or the group is only the default for someone who
+ * never gave their income (which is also what a missing account reads as). Null = say no number at all.
+ */
+export const knownFirstLoanUsd = async (svc: SupabaseClient, userId: string): Promise<number | null> => {
+   try {
+      const { data, error } = await svc.rpc('limit_ceiling_for', { p_user: userId });
+      if (error) return null;
+      const ladder = data as { start?: number | string; group?: string | null; source?: string; answered?: boolean } | null;
+      if (!ladder?.group || (ladder.source === 'sign_up' && ladder.answered !== true)) return null;
+      const start = Number(ladder.start);
+      return Number.isInteger(start) && start > 0 ? start : null;
+   } catch {
+      return null;
+   }
+};
+/** "your first loan" → "your first $10 loan" (their own amount), for the approved message. */
+export const withFirstLoanAmount = (body: string, usd: number) => body.replace('your first loan', () => `your first $${usd} loan`);
+
 export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow, requestedKind: BorrowerMessageKind) => {
    const idTrack = await isIdTrackUser(svc, borrower.id);
    // The other-lenders list is Philippine apps: Indonesia-track people keep the plain closed message.
@@ -518,7 +538,10 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
       kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_linked';
    if (idTrack) await sendIdTelegram(svc, borrower.id, ID_EVENT[kind]);
    const preKycMsg = PRE_KYC_MESSAGES[kind] && (await loadNeedsIdCheck(svc, borrower.id, borrower)) ? PRE_KYC_MESSAGES[kind] : undefined;
-   const msg: BorrowerMessage = preKycMsg ?? BORROWER_MESSAGES[kind];
+   const baseMsg: BorrowerMessage = preKycMsg ?? BORROWER_MESSAGES[kind];
+   // "Your first loan" carries their own amount only when their group is known; otherwise no number.
+   const firstLoanUsd = kind === 'approved' && !idTrack ? await knownFirstLoanUsd(svc, borrower.id) : null;
+   const msg: BorrowerMessage = firstLoanUsd ? { ...baseMsg, body: withFirstLoanAmount(baseMsg.body, firstLoanUsd) } : baseMsg;
    if (preKycMsg && PRE_KYC_EMAIL.has(kind) && borrower.email) {
       try {
          await sendEmail(borrower.email, msg.title, `${msg.body}\n\n${msg.url}`);

@@ -99,7 +99,7 @@ export const describeTiming = (loan: Loan, now = new Date()) => {
    return { label, line, heldMs, share };
 };
 
-const SYSTEM_PROMPT = `You help a small micro-lender in the Philippines decide if a borrower who just repaid is ready for a bigger next loan. Loans are small ($15-$140 USDC, about 58 PHP per USD), 10% interest, usually 1 month. Each full repayment raises the limit.
+const SYSTEM_PROMPT = `You help a small micro-lender in the Philippines decide if a borrower who just repaid is ready for a bigger next loan. Loans are small ($10-$140 USDC, about 58 PHP per USD), 10% interest, usually 1 month. Each full repayment raises the limit.
 
 The known scam: a group of people (often recruited by one person via the same referral code) take the smallest loan and repay it within a day or two, just to climb to bigger limits, then stop paying. Real borrowers who need money for a business or bills usually hold it for a while and pay near the due date. Repaying early is NOT bad by itself — weigh it with the rest: does the call sheet story make sense for holding the money that briefly (e.g. stock bought and sold fast), do others on the same referral code show the same fast pattern, does the income cover the next loan. Very fast onboarding (signed up, approved and cashed out the same day) is normal for eager borrowers, but together with a very fast repay and a referral group doing the same it adds to the concern.
 
@@ -127,9 +127,11 @@ const loadContext = async (svc: SupabaseClient, loan: Loan) => {
    ]);
    const user = userRes.data ?? {};
 
-   // Next loan size = the credit-limit rule the app uses (cs clamped to $15–$140 once ID-verified), held to any team cap.
+   // Next loan size = the credit-limit rule the app uses (none saved = $15, never under $10, at most $140, once
+   // ID-verified), held to any team cap.
    const verified = String(user.is_didit) === 'ACTIVE' || String(user.is_world_id) === 'ACTIVE';
-   const limit = Math.min(Math.max(num(user.cs), 15), 140);
+   const savedLimit = num(user.cs);
+   const limit = savedLimit > 0 ? Math.min(Math.max(savedLimit, 10), 140) : 15;
    const cap = capRes.data?.cap_usd != null ? num(capRes.data.cap_usd) : null;
    const nextAmount = cap != null ? Math.min(limit, cap) : limit;
 

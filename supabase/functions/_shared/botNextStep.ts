@@ -285,7 +285,7 @@ const STEPS = {
       'Sign up',
       'Set up your wallet, connect Messenger, tell us about you',
       '15-min video call with George or Emma',
-      'Ask for your first $15 (verify your ID as the last step)',
+      'Ask for your first loan (verify your ID as the last step)',
       'A Moo-lender funds you',
       'Repay on time, your limit grows'
    ],
@@ -293,7 +293,7 @@ const STEPS = {
       'Mag-sign up',
       'I-set up ang wallet, i-connect ang Messenger, magkuwento tungkol sa iyo',
       '15-min video call kasama si George o Emma',
-      'Humiram ng unang $15 (i-verify ang ID sa huling hakbang)',
+      'Humiram ng unang loan mo (i-verify ang ID sa huling hakbang)',
       'Popondohan ka ng Moo-lender',
       'Magbayad sa oras, tataas ang limit mo'
    ]
@@ -335,8 +335,8 @@ export const borrowReply = (
    if (stage === 'unlinked' || stage === 'lender') {
       return {
          text: `${hi}${say(
-            "📝 Here's how your first loan works, step by step. Sign up free and ask for your first $15 👇",
-            '📝 Ganito gumagana ang unang loan mo, hakbang-hakbang. Mag-sign up nang libre at humiram ng unang $15 mo 👇'
+            "📝 Here's how your first loan works, step by step. Your first loan is small. Sign up free to start 👇",
+            '📝 Ganito gumagana ang unang loan mo, hakbang-hakbang. Maliit ang unang loan mo. Mag-sign up nang libre para magsimula 👇'
          )}\n\n${back}`,
          cardTitle: say('Your first loan in 6 steps', 'Unang loan mo sa 6 na hakbang'),
          imageUrl: borrowCardImage(locale),

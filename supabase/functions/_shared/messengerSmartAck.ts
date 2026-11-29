@@ -11,8 +11,7 @@
 // People without an account keep the canned reply + sign-up card (buildAutoReply).
 import { withToday } from './aiToday.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
-import { INCOME_LADDER_FROM } from './creditAndPoints.ts';
-import { fmtDate, isLowIncomeBorrower, payFromAt } from './messengerLoanTiming.ts';
+import { fmtDate, loanRuleFor, payFromAt } from './messengerLoanTiming.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -25,7 +24,7 @@ const CONTEXT_WINDOW_MS = 3 * DAY;
 const CONTEXT_MESSAGES = 6;
 const MAX_REPLY_CHARS = 280;
 
-// anytime: the low-income spin ladder, who can pay any time before the due date.
+// anytime: their rule for this loan lets them pay any time before the due date (monthly budget, first spin ladder).
 export type AckLoan = { owed: number; due: string; payFrom: string; anytime?: boolean };
 
 export type AckFacts = {
@@ -140,14 +139,15 @@ const loadLoan = async (svc: Svc, userId: string, locale: Locale): Promise<AckLo
    const loan = open[0];
    const owed = Math.round(Math.max(0, Number(loan.total_repayment_amount ?? 0) - Number(loan.repaid_amount ?? 0)) * 100) / 100;
    if (!owed) return null;
-   const { data: me } = await svc.from('users').select('created_at').eq('id', userId).maybeSingle();
-   const lowIncome = await isLowIncomeBorrower(svc, userId, (me as { created_at?: string | null } | null)?.created_at ?? null);
-   const from = payFromAt({ funded_at: loan.funded_at ?? null, due_date: loan.due_date, due_timezone: loan.due_timezone, low_income: lowIncome });
+   // Their own rule for this loan. Not readable: no loan facts at all (the AI then mentions no dates).
+   const rule = await loanRuleFor(svc, userId, loan.funded_at ?? null);
+   if (!rule) return null;
+   const from = payFromAt({ funded_at: loan.funded_at ?? null, due_date: loan.due_date, due_timezone: loan.due_timezone, rule });
    return {
       owed,
       due: fmtDate(loan.due_date!, loan.due_timezone, locale),
       payFrom: fmtDate((from ?? new Date(loan.due_date!)).toISOString(), loan.due_timezone, locale),
-      anytime: lowIncome && Boolean(loan.funded_at) && Date.parse(loan.funded_at as string) >= INCOME_LADDER_FROM
+      anytime: rule !== 'step'
    };
 };
 

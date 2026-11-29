@@ -96,7 +96,8 @@ import SignUp from '@/app/signup/page';
 import Simple from '@/app/simple/page';
 import SmsTestPage, { type SmsTestStage } from '@/app/sms-test/page';
 import SpinPage from '@/app/spin/page';
-import SharkChompPage from '@/app/chomp/page';
+import SharkChompRoute from '@/app/chomp/SharkChompRoute';
+import MoneyQuizPage from '@/app/money-quiz/page';
 import SupportFAQPage from '@/app/support/faq/page';
 import SupportGettingStartedPage from '@/app/support/getting-started/page';
 import SupportGuideDetailPage from '@/app/support/guides/[slug]/page';
@@ -141,6 +142,7 @@ import LoanRequestPreview from '@/views/dashboard/LoanRequestPreview';
 import RequestBoard from '@/views/dashboard/RequestBoard';
 import WhatsAppRemindersPreview from '@/views/dashboard/WhatsAppRemindersPreview';
 import NextLoanPreview from '@/views/dashboard-v2/NextLoanPreview';
+import { PreviewParamsRoute } from '@/views/dashboard-v2/previewParams';
 import FundWalletPreview from '@/views/fund/FundWalletPreview';
 import IdLanding from '@/views/indonesia/IdLanding';
 import IdOnboarding, { IdOnboardingPreview } from '@/views/indonesia/IdOnboarding';
@@ -588,9 +590,18 @@ export default function App() {
             />
             {/* Public: Shark Chomp. /game/CODE is the short link the call reminders send (CODE = the call's
                 start time); /chomp?at=&join= is the old long one, still working. */}
-            <Route path="/game" element={<SharkChompPage />} />
-            <Route path="/game/:code" element={<SharkChompPage />} />
-            <Route path="/chomp" element={<SharkChompPage />} />
+            <Route path="/game" element={<SharkChompRoute />} />
+            <Route path="/game/:code" element={<SharkChompRoute />} />
+            <Route path="/chomp" element={<SharkChompRoute />} />
+            {/* The money quiz: one of the "earn a higher limit" quests (spec 6f, src/lib/pace.ts). */}
+            <Route
+               path="/money-quiz"
+               element={
+                  <ProtectedRoute>
+                     <MoneyQuizPage />
+                  </ProtectedRoute>
+               }
+            />
             {/* Moo-Spin prize wheel; /spin/CODE is a Facebook post or video from Admin → Spin wheel. */}
             <Route
                path="/spin"
@@ -659,11 +670,33 @@ export default function App() {
                   }
                />
             ) : null}
-            <Route path="/dashboard-v2-preview" element={<DashboardV2 />} />
+            {/* Dedicated preview routes opt IN to the sample-data params (?state= …); the real /dashboard never does. */}
+            <Route
+               path="/dashboard-v2-preview"
+               element={
+                  <PreviewParamsRoute>
+                     <DashboardV2 />
+                  </PreviewParamsRoute>
+               }
+            />
             {/* Mock borrower dashboard (two loans, $15 + $20) for Emma's video — sample data only, never writes. */}
             <Route path="/borrower-demo" element={<Navigate to="/dashboard-v2-preview?state=demo" replace />} />
-            <Route path="/dashboard-v2-preview/milestones" element={<DashboardV2Milestones />} />
-            <Route path="/dashboard-v2-preview/refer" element={<DashboardV2Referral />} />
+            <Route
+               path="/dashboard-v2-preview/milestones"
+               element={
+                  <PreviewParamsRoute>
+                     <DashboardV2Milestones />
+                  </PreviewParamsRoute>
+               }
+            />
+            <Route
+               path="/dashboard-v2-preview/refer"
+               element={
+                  <PreviewParamsRoute>
+                     <DashboardV2Referral />
+                  </PreviewParamsRoute>
+               }
+            />
             <Route path="/dashboard-v2-preview/invite/:code" element={<DashboardV2InviteLanding />} />
             {/* Public: the friend-invite link people share (moodeng.app/invite/CODE). */}
             <Route path="/invite/:code" element={<DashboardV2InviteLanding />} />

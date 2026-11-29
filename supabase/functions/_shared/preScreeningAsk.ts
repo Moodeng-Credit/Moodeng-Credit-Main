@@ -197,7 +197,7 @@ export const messengerText = (name: string, qs: FollowupQuestion[], lang: Lang, 
 
 // ---- AI ---------------------------------------------------------------------------------------
 
-const DRAFT_SYSTEM = `You help a small lender (Moodeng Credit: first loans of about $15 to people in the Philippines and Indonesia) decide whether to lend to someone after a short pre-screening (recorded answers + a proof of income). The team wants to ask the person a few more questions by Facebook Messenger before deciding.
+const DRAFT_SYSTEM = `You help a small lender (Moodeng Credit: small first loans to people in the Philippines and Indonesia) decide whether to lend to someone after a short pre-screening (recorded answers + a proof of income). The team wants to ask the person a few more questions by Facebook Messenger before deciding.
 
 You get the person's answers, the AI grade (summary, flags, proof-of-income read) and maybe "team_wrote": questions the team typed.
 - If team_wrote is there: keep exactly the team's questions (same number, same meaning, same order). Only make each one short and simple and add the local version. Do not add questions of your own.
@@ -213,7 +213,7 @@ Each question: one short sentence, 8th-grade English, friendly and not accusing,
 "team" = what the question checks, in a few English words, for the team.
 Reply with only json: {"questions": [{"team": "...", "en": "...", "local": "..."}]}`;
 
-const READ_SYSTEM = `A small lender (first loans of about $15) asked someone a few more questions on Messenger after their pre-screening. You get the questions, what the AI already thought of them (summary, flags, score), any earlier rounds of questions and replies (judge them all together), and their replies so far (Tagalog, Taglish, Indonesian or English; may be split over several messages or not finished yet).
+const READ_SYSTEM = `A small lender (small first loans) asked someone a few more questions on Messenger after their pre-screening. You get the questions, what the AI already thought of them (summary, flags, score), any earlier rounds of questions and replies (judge them all together), and their replies so far (Tagalog, Taglish, Indonesian or English; may be split over several messages or not finished yet).
 "read": at most 2 short plain English sentences: do the replies answer the questions, and does anything make repaying more or less likely? Say plainly if they dodged a question or haven't answered it yet.
 "answered_all": true only if every question has a real answer (not a dodge, not "ok", not a question back).
 "score": 0-100, how good a fit they are to lend to now, taking the pre-screening AND these replies together (50 = borderline). Clear, specific, believable replies that explain the worries raise it; vague, copied-looking, contradicting or dodged replies don't. Never above 50 if answered_all is false.

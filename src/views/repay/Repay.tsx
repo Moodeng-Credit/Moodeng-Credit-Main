@@ -31,7 +31,8 @@ import UserAvatar from '@/components/UserAvatar';
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
 
 import { useGeoCheck } from '@/hooks/useGeoCheck';
-import { useLimitCeiling } from '@/hooks/useLimitCeiling';
+import { LIMIT_CEILING_QUERY_KEY, useLimitCeilingState } from '@/hooks/useLimitCeiling';
+import { PACE_QUERY_KEY, usePace } from '@/hooks/usePace';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useLoanData } from '@/hooks/useLoanData';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
@@ -41,21 +42,16 @@ import useWallet, { type PaymentMethod, toSettlementMethod, useActivePaymentMeth
 import { parseDateSafely } from '@/utils/dateFormatters';
 import { formatCurrency, toNumber } from '@/utils/decimalHelpers';
 
-import {
-   earnsLimitSpin,
-   getCreditLevelNumber,
-   getIncomeNextLimit,
-   getNextCreditTier,
-   isLowIncomeLadder,
-   limitSpinUnlockAt,
-   STARTING_CREDIT_LIMIT
-} from '@/config/creditTiers';
+import { getCreditLevelNumber, getIncomeNextLimit, getNextCreditTier, STARTING_CREDIT_LIMIT } from '@/config/creditTiers';
 import { COINS_PH_SUSPENDED, COINS_PH_SUSPENDED_MESSAGE, COINS_PH_SUSPENDED_TITLE } from '@/config/paymentRails';
 import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
+import { useQueryClient } from '@tanstack/react-query';
+
 import { useLocalization } from '@/i18n';
 import { clearPendingBasePayment, hasPendingPaymentForLoan, registerPendingBasePayment } from '@/lib/basePayReconciliation';
 import { countsFromAt, evaluateCreditProgression, isTooEarlyRepay, SECOND_HALF_RULE_FROM } from '@/lib/creditLeveling';
 import { ensureAllowedChain } from '@/lib/ensureAllowedChain';
+import { capUsableLimit } from '@/lib/pace';
 import { detectInAppBrowser, shouldBlockRepayForInAppBrowser } from '@/lib/inAppBrowser';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { getDueDayEnd, getLoanTimezone, getRewardFromAt, isPastDueDay } from '@/lib/loanDeadline';
@@ -71,6 +67,15 @@ import { ERROR_CODES } from '@/types/errorCodes';
 import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
 import type { Loan } from '@/types/loanTypes';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
+import {
+   budgetAdviceLine,
+   budgetNextLoanLine,
+   getBudgetOffer,
+   getSpinOffer,
+   ruleForLoan,
+   showRepaySpinNote,
+   spinNextLoanLine
+} from '@/views/dashboard-v2/limitSpinDisplay';
 import { FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
 import { RepayStreakCelebration } from '@/views/dashboard-v2/components/RepayStreak';
 import { getRewardRuleCopy, getRewardWindow } from '@/views/dashboard-v2/dashboardV2Model';
@@ -81,6 +86,7 @@ import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
 import AppGuideSteps from '@/views/repay/AppGuideSteps';
 import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/gcryptoBuyAmount';
 import GcryptoPictureSteps from '@/views/repay/GcryptoPictureSteps';
+import RepaySpinNote from '@/views/repay/RepaySpinNote';
 
 // The step-by-step repay (like onboarding): one small card per step, each ending in a green "done".
 // Already holding enough USDC: one screen with the Pay button (no steps).
@@ -569,7 +575,18 @@ export default function Repay() {
    const loans = useSelector((state: RootState) => state.loans.loans.gloans);
    const usePreviewLoans = shouldUsePreviewLoans(location.search, location.pathname);
    // Income ceiling (2026-11-27): "Next loan: up to $X" never shows past it (the server caps it too).
-   const limitCeiling = useLimitCeiling(!usePreviewLoans)?.ceiling ?? null;
+   // `ceilingKnown` is false while it loads or after a failed read: until then no pay-rule note is shown,
+   // because which rule is theirs depends on it.
+   const { ceiling: limitCeilingRow, known: ceilingKnown } = useLimitCeilingState(!usePreviewLoans);
+   // The usable limit (spec 6f, my_pace; refreshed after the repayment): the paid screen's limit numbers
+   // never go above it. No answer = the numbers as before.
+   const { pace: repayPace } = usePace(!usePreviewLoans);
+   const shownLimit = (value: number) => capUsableLimit(value, repayPace?.limit);
+   const limitCeiling = limitCeilingRow?.ceiling ?? null;
+   const queryClient = useQueryClient();
+   // The growth rule for one loan (monthly budget, first spin ladder, or the +$10 step), from the server's
+   // answer and the loan's funding date. Never worked out from the ceiling number. No loan = a loan taken now.
+   const ruleOf = useCallback((fundedAt?: string | null) => ruleForLoan(limitCeilingRow, fundedAt ?? null), [limitCeilingRow]);
 
    // A Base-Account borrower inside Facebook's in-app browser can't complete the Base wallet's
    // popup + passkey handshake, so repayment dead-spinners on "Sending payment…". Detect it and
@@ -648,10 +665,10 @@ export default function Repay() {
       fastRepayLimit?: number | null;
       /** The loan is on the second-half rule (funded since SECOND_HALF_RULE_FROM), not the 48-hour one. */
       fastRepaySecondHalf?: boolean;
-      /** The raise came from a Limit Spin (low income): show the wheel. */
+      /** Low income (their next loan is pay-anytime): the "limit stays" note states this loan's fact only, no "next time". */
+      fastRepayFactOnly?: boolean;
+      /** This payment earned a Limit Spin: show the wheel (or its countdown). */
       limitSpin?: boolean;
-      /** On the low-income ladder: no early-pay lesson. */
-      lowIncome?: boolean;
    } | null>(() =>
       // Preview: ?paid=1 shows the "you're paid" screen (screenshots / design review).
       usePreviewLoans && new URLSearchParams(location.search).get('paid') === '1'
@@ -1371,6 +1388,10 @@ export default function Repay() {
             })
          );
          const confirmedLoan = unwrapResult(confirmResult);
+         // The ceiling answer carries what is left of this month's growth: read it again after a repayment.
+         void queryClient.invalidateQueries({ queryKey: LIMIT_CEILING_QUERY_KEY });
+         // So is the usable limit and quest (my_pace, spec 6f): never kept across a repayment.
+         void queryClient.invalidateQueries({ queryKey: PACE_QUERY_KEY });
          // The server says whether THIS repayment raised the limit (a full-limit loan, repaid in full).
          const serverLevelUp = confirmLoanPayment.fulfilled.match(confirmResult) ? confirmResult.meta.creditLevelUp : null;
          // DB write landed — the reconciler has nothing left to finish for this payment.
@@ -1403,16 +1424,20 @@ export default function Repay() {
                   serverLevelUp && !serverLevelUp.unlocksAt
                      ? { toLevel: getCreditLevelNumber(serverLevelUp.toLimit), newLimit: serverLevelUp.toLimit }
                      : null,
+               // Only when we know their rule (ceiling loaded). A pay-anytime loan is never "too early"
+               // (isTooEarlyRepay), so this note is decided per loan, not per borrower.
                fastRepayLimit:
+                  ceilingKnown &&
                   !serverLevelUp &&
                   isTooEarlyRepay(selectedLoan.fundedAt ?? null, new Date().toISOString(), selectedLoan.dueDate, selectedLoan.dueTimezone, {
-                     lowIncome: isLowIncomeLadder(limitCeiling, user.createdAt)
+                     lowIncome: ruleOf(selectedLoan.fundedAt) !== 'step'
                   })
                      ? user.cs || STARTING_CREDIT_LIMIT
                      : null,
                fastRepaySecondHalf: Boolean(selectedLoan.fundedAt) && Date.parse(selectedLoan.fundedAt as string) >= SECOND_HALF_RULE_FROM,
-               limitSpin: Boolean(serverLevelUp?.spin),
-               lowIncome: isLowIncomeLadder(limitCeiling, user.createdAt)
+               // Their NEXT loan pays any time (monthly budget): no "next time, pay in the 2nd half" advice.
+               fastRepayFactOnly: ruleOf(null) !== 'step',
+               limitSpin: Boolean(serverLevelUp?.spin)
             });
          } else {
             // Partial payment: the loan stays active, so acknowledge it inline instead of
@@ -1478,7 +1503,12 @@ export default function Repay() {
       usePreviewLoans,
       blockForInAppBase,
       usdcBalance,
-      repayWalletAddress
+      repayWalletAddress,
+      // The paid screen's "limit stays" note reads these: never from a stale closure.
+      ruleOf,
+      queryClient,
+      limitCeiling,
+      ceilingKnown
    ]);
 
    const handleRepayRef = useRef(handleRepay);
@@ -2126,22 +2156,38 @@ export default function Repay() {
                      ) : null}
                   </div>
                   <div className="flex w-full flex-col gap-2 text-left">
-                     {completion.creditLevelUp && !completion.limitSpin ? <DoneRow>New limit: ${completion.creditLevelUp.newLimit}</DoneRow> : null}
-                     {completion.fastRepayLimit && !completion.lowIncome ? (
+                     {completion.creditLevelUp && !completion.limitSpin ? <DoneRow>New limit: ${shownLimit(completion.creditLevelUp.newLimit)}</DoneRow> : null}
+                     {completion.fastRepayLimit ? (
                         <p
                            className="rounded-[14px] bg-[#fff6dc] px-4 py-3 text-[14px] leading-[20px] text-[#6b4a00] dark:bg-[#3a2e10] dark:text-[#ffe27a]"
                            data-testid="repay-fast-note"
                         >
-                           <b>Your limit stays ${completion.fastRepayLimit}.</b>{' '}
-                           {completion.fastRepaySecondHalf
-                              ? 'Only payments in the 2nd half of a loan grow it. Next time, borrow your full limit and pay in the 2nd half.'
-                              : 'Loans paid back in under 2 days don’t count. Next time, keep it at least 2 days to level up.'}
+                           <b>Your limit stays ${shownLimit(completion.fastRepayLimit)}.</b>
+                           {/* Low income: their next loan is pay-anytime, so no "next time" advice or general rule. */}
+                           {completion.fastRepayFactOnly
+                              ? null
+                              : completion.fastRepaySecondHalf
+                                ? ' Only payments in the 2nd half of a loan grow it. Next time, borrow your full limit and pay in the 2nd half.'
+                                : ' Loans paid back in under 2 days don’t count. Next time, keep it at least 2 days to level up.'}
                         </p>
                      ) : null}
                      {completion.trustPoints > 0 ? <DoneRow>+{completion.trustPoints} Pandesal points</DoneRow> : null}
                   </div>
-                  {completion.limitSpin ? <LimitSpinPrompt className="w-full" /> : null}
-                  {completion.lowIncome ? (
+                  {completion.limitSpin ? (
+                     // Nothing to show (read failed, or already watched): the new limit row instead, never neither.
+                     <LimitSpinPrompt
+                        className="w-full"
+                        fallback={
+                           completion.creditLevelUp ? (
+                              <div className="flex w-full flex-col text-left">
+                                 <DoneRow>New limit: ${shownLimit(completion.creditLevelUp.newLimit)}</DoneRow>
+                              </div>
+                           ) : null
+                        }
+                     />
+                  ) : null}
+                  {/* Only when this payment earned a spin: Shark Chomp adds +$1 to it. */}
+                  {completion.limitSpin ? (
                      <a href="/game" className="text-[15px] font-semibold text-[#6010D2] dark:text-[#C4B8FF]">
                         Play Shark Chomp 🦈
                      </a>
@@ -2163,6 +2209,22 @@ export default function Repay() {
          );
       }
 
+      const waltLevelCard = completion.creditLevelUp ? (
+         <div className="mt-6 flex w-full items-center gap-3 rounded-md-lg bg-md-primary-100 px-4 py-4 text-left animate-[repaySuccessIn_0.4s_cubic-bezier(0.16,1,0.3,1)_0.2s_both]">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md-pill bg-md-primary-1200 text-md-neutral-100">
+               <TrendingUp className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <div className="min-w-0 flex-1">
+               <p className="text-md-b3 font-semibold text-md-primary-1500">New borrowing limit</p>
+               <p className="mt-0.5 text-md-b2 font-semibold text-md-heading">Credit Level {completion.creditLevelUp.toLevel} unlocked</p>
+            </div>
+            <div className="shrink-0 text-right">
+               <p className="text-md-h4 font-semibold text-md-primary-1500">${shownLimit(completion.creditLevelUp.newLimit)}</p>
+               <p className="text-md-b3 font-medium text-md-neutral-1200">limit</p>
+            </div>
+         </div>
+      ) : null;
+
       return (
          <main className="repay-page min-h-screen bg-md-neutral-200 px-4 pb-32 pt-5 text-md-heading sm:px-6">
             <div className="mx-auto flex w-full max-w-[400px] flex-col gap-3">
@@ -2183,23 +2245,13 @@ export default function Repay() {
                      </span>
                   ) : null}
 
-                  {completion.creditLevelUp ? (
-                     <div className="mt-6 flex w-full items-center gap-3 rounded-md-lg bg-md-primary-100 px-4 py-4 text-left animate-[repaySuccessIn_0.4s_cubic-bezier(0.16,1,0.3,1)_0.2s_both]">
-                        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md-pill bg-md-primary-1200 text-md-neutral-100">
-                           <TrendingUp className="h-5 w-5" aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                           <p className="text-md-b3 font-semibold text-md-primary-1500">New borrowing limit</p>
-                           <p className="mt-0.5 text-md-b2 font-semibold text-md-heading">
-                              Credit Level {completion.creditLevelUp.toLevel} unlocked
-                           </p>
-                        </div>
-                        <div className="shrink-0 text-right">
-                           <p className="text-md-h4 font-semibold text-md-primary-1500">${completion.creditLevelUp.newLimit}</p>
-                           <p className="text-md-b3 font-medium text-md-neutral-1200">limit</p>
-                        </div>
-                     </div>
-                  ) : null}
+                  {completion.limitSpin ? (
+                     // The raise came from a Limit Spin: the wheel (or its countdown), not a "level unlocked" number.
+                     // Nothing to show (read failed, or already watched): the level card instead, never neither.
+                     <LimitSpinPrompt className="mt-6 w-full" fallback={waltLevelCard} />
+                  ) : (
+                     waltLevelCard
+                  )}
 
                   <div className="mt-5 w-full empty:hidden">
                      <RepayStreakCelebration isPreview={usePreviewLoans} />
@@ -2358,6 +2410,7 @@ export default function Repay() {
       // Paying off a full-limit loan moves them up a tier ([[credit-leveling-rule]]).
       // Same rule the server applies when the loan is marked Paid (src/lib/creditLeveling.ts mirrors
       // supabase/functions/_shared/creditAndPoints.ts): a full-limit loan repaid in full → next tier.
+      const loanRule = ruleOf(selectedLoan.fundedAt);
       const progression = evaluateCreditProgression({
          currentLimit: user.cs,
          isVerified: isWorldIdVerified,
@@ -2369,21 +2422,44 @@ export default function Repay() {
          paidAt: new Date().toISOString(),
          fundedAt: selectedLoan.fundedAt ?? null,
          joinedAt: user.createdAt ?? null,
-         lowIncome: isLowIncomeLadder(limitCeiling, user.createdAt)
+         lowIncome: loanRule !== 'step'
       });
       const currentLimit = user.cs || STARTING_CREDIT_LIMIT;
+      // Monthly budget: what paying NOW adds (a small spin before the loan's 2nd half, the rest of the month
+      // from it). Only shown as a number when what is left of the month is known.
+      const nowIso = new Date().toISOString();
+      const inSecondHalf = !isTooEarlyRepay(selectedLoan.fundedAt ?? null, nowIso, selectedLoan.dueDate, selectedLoan.dueTimezone);
+      const budgetOffer =
+         loanRule === 'budget' && progression.shouldLevelUp
+            ? getBudgetOffer({
+                 limit: currentLimit,
+                 ceiling: limitCeiling,
+                 budget: limitCeilingRow?.budget,
+                 budgetLeft: limitCeilingRow?.budgetLeft,
+                 secondHalf: inSecondHalf
+              })
+            : null;
       const cappedNext = limitCeiling
-         ? getIncomeNextLimit(currentLimit, limitCeiling, user.createdAt ?? null, selectedLoan.fundedAt ?? null)
+         ? getIncomeNextLimit(currentLimit, limitCeiling, user.createdAt ?? null, selectedLoan.fundedAt ?? null, loanRule)
          : progression.nextLimit;
-      const nextLimit = progression.shouldLevelUp ? cappedNext : currentLimit;
+      const nextLimit = !progression.shouldLevelUp
+         ? currentLimit
+         : loanRule === 'budget'
+           ? budgetOffer?.known && budgetOffer.canGrow
+              ? currentLimit + budgetOffer.min
+              : currentLimit
+           : cappedNext;
+      // A first-spin-ladder loan: the next limit is "$17 or more" (or their ceiling when that's all that fits).
+      const spinOffer = progression.shouldLevelUp && loanRule === 'old_spin' ? getSpinOffer(currentLimit, limitCeiling) : null;
+      const budgetChip = budgetOffer ? budgetNextLoanLine(currentLimit, budgetOffer, locale) : null;
       // Too early to grow the limit (the second-half rule; older loans the 48-hour one): say so before they
       // pay, with when it would.
       const fastCountsFrom =
-         clearsLoan && isTooEarlyRepay(selectedLoan.fundedAt ?? null, new Date().toISOString(), selectedLoan.dueDate, selectedLoan.dueTimezone, {
-                     lowIncome: isLowIncomeLadder(limitCeiling, user.createdAt)
+         ceilingKnown && clearsLoan && isTooEarlyRepay(selectedLoan.fundedAt ?? null, nowIso, selectedLoan.dueDate, selectedLoan.dueTimezone, {
+                     lowIncome: loanRule !== 'step'
                   })
             ? countsFromAt(selectedLoan.fundedAt, selectedLoan.dueDate, selectedLoan.dueTimezone, {
-                 lowIncome: isLowIncomeLadder(limitCeiling, user.createdAt)
+                 lowIncome: loanRule !== 'step'
               })
             : null;
       const fastSecondHalf = Boolean(selectedLoan.fundedAt) && Date.parse(selectedLoan.fundedAt as string) >= SECOND_HALF_RULE_FROM;
@@ -2396,30 +2472,46 @@ export default function Repay() {
                ...(fastSecondHalf ? {} : { hour: 'numeric', minute: '2-digit' }),
                timeZone: getLoanTimezone(selectedLoan)
             })}{' '}
-            {earnsLimitSpin(limitCeiling, user.createdAt, selectedLoan.fundedAt)
+            {loanRule === 'old_spin'
                ? 'to earn a spin 🎡'
-               : fastSecondHalf
-                 ? 'to raise your limit: the 2nd half of your loan.'
-                 : 'to raise your limit — keep loans at least 2 days.'}
+               : // An older loan of someone whose next loan pays any time: only this loan's fact, no general
+                 // rule (2nd half, 2 days) that isn't theirs.
+                 ruleOf(null) !== 'step'
+                 ? 'to raise your limit with this loan.'
+                 : fastSecondHalf
+                   ? 'to raise your limit: the 2nd half of your loan.'
+                   : 'to raise your limit — keep loans at least 2 days.'}
          </span>
       ) : null;
-      // Low-income spin ladder: paying any time earns the spin; before day 3 it waits until then.
-      const spinUnlock =
-         clearsLoan && progression.shouldLevelUp && earnsLimitSpin(limitCeiling, user.createdAt, selectedLoan.fundedAt)
-            ? limitSpinUnlockAt(selectedLoan.fundedAt)
-            : null;
-      const spinNote = spinUnlock ? (
-         <span className="text-[13px] font-medium leading-[17px] text-[#7a6a4f] dark:text-[#bfb29a]" data-testid="repay-spin-note">
-            🎡 <span>Paying earns a spin.</span>
-            {spinUnlock.getTime() > Date.now() ? (
-               <>
-                  {' '}
-                  <span>It unlocks</span>{' '}
-                  {spinUnlock.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: getLoanTimezone(selectedLoan) })}
-               </>
-            ) : null}
-         </span>
+      // Low-income spin ladder: paying any time earns the spin; it opens on day 3 at the earliest, and never
+      // less than 3 days after their previous spin (the date comes from the server, RepaySpinNote).
+      // Only with room under their ceiling (like the reward chip) and once the ceiling is known: at 35/35 there
+      // is no spin to earn. Not shown = RepaySpinNote isn't mounted, so its server read doesn't run.
+      const spinNote = showRepaySpinNote({
+         ceilingKnown,
+         clearsLoan,
+         shouldLevelUp: progression.shouldLevelUp,
+         // The first spin ladder, or a monthly budget that still has something to give (known, not a guess).
+         earnsSpin: loanRule === 'old_spin' || Boolean(budgetOffer?.known && budgetOffer.canGrow),
+         funded: Boolean(selectedLoan.fundedAt),
+         limit: currentLimit,
+         ceiling: limitCeiling
+      }) ? (
+         <RepaySpinNote loanId={selectedLoan.id} enabled={!usePreviewLoans} />
       ) : null;
+      // Monthly budget, before the loan's 2nd half: "Pay any time. Pay from Dec 25 for the full +$5." (their own
+      // numbers; nothing when what is left of the month isn't known or paying now already gets all of it).
+      const budgetFrom = countsFromAt(selectedLoan.fundedAt, selectedLoan.dueDate, selectedLoan.dueTimezone);
+      const budgetNote =
+         ceilingKnown && clearsLoan && budgetOffer?.known && budgetOffer.canGrow && budgetOffer.phase === 'early' && budgetOffer.full > budgetOffer.max && budgetFrom ? (
+            <span className="text-[13px] font-medium leading-[17px] text-[#7a6a4f] dark:text-[#bfb29a]" data-testid="repay-budget-note">
+               {budgetAdviceLine(
+                  budgetOffer,
+                  budgetFrom.toLocaleString('en-US', { month: 'short', day: 'numeric', timeZone: getLoanTimezone(selectedLoan) }),
+                  locale
+               )}
+            </span>
+         ) : null;
       const goTo = (next: WizardStep) => {
          setWizardStep(next);
          window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -2509,7 +2601,14 @@ export default function Repay() {
       ) : null;
       const rewardChip = clearsLoan ? (
          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff1c2] px-3 py-1.5 text-[15px] font-extrabold text-[#6b4a00] dark:bg-[#3a2e10] dark:text-[#ffe27a]">
-            🎁 {nextLimit > currentLimit ? `Next loan: up to $${nextLimit}` : 'Borrow again right after'}
+            🎁{' '}
+            {!ceilingKnown || nextLimit <= currentLimit
+               ? 'Borrow again right after'
+               : budgetChip
+                 ? budgetChip
+                 : spinOffer?.canSpin
+                   ? spinNextLoanLine(spinOffer, locale)
+                   : `Next loan: up to $${nextLimit}`}
          </span>
       ) : null;
       // Two or more loans: simple tiles (name + amount), the picked one in gold.
@@ -2553,7 +2652,7 @@ export default function Repay() {
                )}
                {dueLine}
                {earlyRewardNote}
-               {fastNote ?? spinNote}
+               {fastNote ?? budgetNote ?? spinNote}
             </Card>
             {payLess ? (
                <Card>

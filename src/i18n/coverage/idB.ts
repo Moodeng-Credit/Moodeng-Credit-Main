@@ -75,23 +75,17 @@ export const indonesianCoverageB: Record<string, string> = {
    'Verify and make your first request': 'Verifikasi dan buat permintaan pertamamu',
    'Next unlock': 'Target berikutnya',
    Next: 'Berikutnya',
-   'Borrow $15 and repay funded terms on time': 'Pinjam $15 dan bayar kembali sesuai ketentuan tepat waktu',
+   'Borrow your full limit and repay funded terms on time': 'Pinjam sebesar limit penuhmu dan bayar kembali sesuai ketentuan tepat waktu',
    'After that': 'Setelah itu',
-   'Borrow $20 and repay funded terms on time': 'Pinjam $20 dan bayar kembali sesuai ketentuan tepat waktu',
    'Keep building': 'Terus naik',
-   'Borrow $40 and repay funded terms on time': 'Pinjam $40 dan bayar kembali sesuai ketentuan tepat waktu',
-   'Borrow $60 and repay funded terms on time': 'Pinjam $60 dan bayar kembali sesuai ketentuan tepat waktu',
-   'Borrow $80 and repay funded terms on time': 'Pinjam $80 dan bayar kembali sesuai ketentuan tepat waktu',
-   'Borrow $100 and repay funded terms on time': 'Pinjam $100 dan bayar kembali sesuai ketentuan tepat waktu',
    'Current maximum': 'Maksimum saat ini',
-   'Borrow $120 and repay funded terms on time': 'Pinjam $120 dan bayar kembali sesuai ketentuan tepat waktu',
    'Trust-building loan': 'Trust-Building Loan',
    '$10 of $15': '$10 dari $15',
    'Useful when you need less than your full limit. It can help moo-lenders trust you, but it does not raise your credit level.':
       'Berguna saat kamu butuh kurang dari limit penuhmu. Pinjaman ini bisa membantu moo-lender percaya padamu, tetapi tidak menaikkan Level Kredit kamu.',
    'Credit-building loan': 'Credit-Building Loan',
    '$15 of $15': '$15 dari $15',
-   'Can unlock $20': 'Bisa membuka $20',
+   'Can unlock a higher limit': 'Bisa membuka limit yang lebih tinggi',
    'This is the level-up loan. You borrow your full current limit and repay the funded terms on time.':
       'Inilah pinjaman untuk naik level. Kamu meminjam sebesar limit penuhmu saat ini dan membayar kembali sesuai ketentuan tepat waktu.',
    'Late or missed repayment': 'Pembayaran terlambat atau terlewat',
@@ -107,8 +101,8 @@ export const indonesianCoverageB: Record<string, string> = {
    'Paying extra does not skip levels. Moodeng moves one level at a time.':
       'Membayar lebih tidak membuatmu melompati level. Moodeng naik satu level setiap kali.',
    'Use the full current limit': 'Pakai limit penuhmu saat ini',
-   'If your current level allows $15, the credit-building request is $15.':
-      'Jika level kamu saat ini mengizinkan $15, permintaan Credit-Building Loan-nya adalah $15.',
+   'Example: if your current limit is $15, the credit-building request is $15.':
+      'Contoh: jika limit kamu saat ini $15, permintaan Credit-Building Loan-nya adalah $15.',
    'Repay the accepted terms on time': 'Bayar kembali sesuai ketentuan tepat waktu',
    'The repayment has to match the funded loan and land before the due date.':
       'Pembayaran kembali harus sesuai dengan pinjaman yang didanai dan diterima sebelum jatuh tempo.',
@@ -116,8 +110,8 @@ export const indonesianCoverageB: Record<string, string> = {
    'A clean repayment can move you to the next borrowing limit. Smaller loans still build trust.':
       'Pembayaran kembali yang lancar bisa menaikkanmu ke limit pinjaman berikutnya. Pinjaman yang lebih kecil tetap membangun kepercayaan.',
    'Credit Leveling Guide | Moodeng Credit': 'Panduan Naik Level Kredit | Moodeng Credit',
-   'How Moodeng credit levels work: you start at $15 and your limit grows each time you repay a full-limit loan on time, plus trust-building vs credit-building loans.':
-      'Cara kerja level kredit Moodeng: kamu mulai dari $15 dan limitmu naik setiap kali kamu melunasi pinjaman batas penuh tepat waktu, plus pinjaman trust-building vs credit-building.',
+   'How Moodeng credit levels work: your first limit is small and it grows a little each time you repay a full-limit loan on time, plus trust-building vs credit-building loans.':
+      'Cara kerja level kredit Moodeng: limit pertamamu kecil dan naik sedikit setiap kali kamu melunasi pinjaman batas penuh tepat waktu, plus pinjaman trust-building vs credit-building.',
    'How to unlock your next Credit Level': 'Cara membuka Level Kredit berikutnya',
    'Credit Leveling is not a list of buttons to press. It is one simple rule: use your full current limit, repay the funded terms on time, then unlock the next limit.':
       'Naik Level Kredit bukan soal menekan serangkaian tombol. Aturannya cuma satu: pakai limit penuhmu saat ini, bayar kembali sesuai ketentuan tepat waktu, lalu buka limit berikutnya.',
@@ -127,8 +121,8 @@ export const indonesianCoverageB: Record<string, string> = {
    'Full limit': 'Limit penuh',
    'On-time repayment': 'Pembayaran tepat waktu',
    'Next level': 'Level berikutnya',
-   'If your limit is $15, a $15 credit-building loan can unlock $25. A smaller loan builds trust, but it does not level you up.':
-      'Jika limit kamu $15, Credit-Building Loan sebesar $15 bisa membuka $25. Pinjaman yang lebih kecil membangun kepercayaan, tetapi tidak menaikkan level kamu.',
+   'Example: if your limit is $15, a $15 credit-building loan can unlock a higher limit. A smaller loan builds trust, but it does not level you up.':
+      'Contoh: jika limit kamu $15, Credit-Building Loan sebesar $15 bisa membuka limit yang lebih tinggi. Pinjaman yang lebih kecil membangun kepercayaan, tetapi tidak menaikkan level kamu.',
    'The level-up path is simple': 'Jalan naik level itu sederhana',
    'Credit Leveling rewards one specific pattern: a full-limit request followed by a clean repayment.':
       'Naik Level Kredit menghargai satu pola khusus: permintaan sebesar limit penuh, lalu pembayaran kembali yang lancar.',
@@ -139,7 +133,7 @@ export const indonesianCoverageB: Record<string, string> = {
       'Semua orang mulai dari kecil. Setiap Credit-Building Loan yang berhasil membuka limit pinjaman berikutnya.',
    'Credit level progression': 'Tahapan Level Kredit',
    Examples: 'Contoh',
-   'If your current limit is $15': 'Jika limit kamu saat ini $15',
+   'Example: if your current limit is $15': 'Contoh: jika limit kamu saat ini $15',
    'The amount you request changes what kind of loan it is.': 'Jumlah yang kamu minta menentukan jenis pinjamannya.',
    'What counts': 'Yang dihitung',
    'The clean version': 'Versi ringkasnya',
@@ -1086,8 +1080,8 @@ export const indonesianCoverageB: Record<string, string> = {
    'Can I get a small loan?': 'Bisakah aku mendapatkan pinjaman kecil?',
    'Yes — this is built for small loans': 'Bisa — ini memang dibuat untuk pinjaman kecil',
    'Can I get a small loan with Moodeng?': 'Bisakah aku mendapatkan pinjaman kecil dengan Moodeng?',
-   'Yes — small loans are exactly what Moodeng is for. New borrowers start at a $15 limit, with no minimum amount, no subscription, and no fees. You request what you need up to your current limit (in the Philippines every loan is 30 days with a flat 10%), and moo-lenders decide whether to fund you. Each full-limit loan you repay on time raises your limit, so you can start small and grow into larger loans only when you are ready.':
-      'Ya — pinjaman kecil memang tujuan Moodeng. Peminjam baru mulai dengan limit $15, tanpa jumlah minimum, tanpa langganan, dan tanpa biaya. Kamu mengajukan yang kamu butuhkan sampai limitmu saat ini (di Filipina setiap pinjaman berjangka 30 hari dengan biaya tetap 10%), dan moo-lender memutuskan apakah akan mendanaimu. Setiap pinjaman batas penuh yang kamu lunasi tepat waktu menaikkan limitmu, jadi kamu bisa mulai kecil dan naik ke pinjaman lebih besar saat sudah siap.',
+   'Yes — small loans are exactly what Moodeng is for. Your first loan is small, with no minimum amount, no subscription, and no fees. You request what you need up to your current limit (in the Philippines every loan is 30 days with a flat 10%), and moo-lenders decide whether to fund you. Your limit grows a little each time you pay on time, so you can start small and grow into larger loans only when you are ready.':
+      'Ya — pinjaman kecil memang tujuan Moodeng. Pinjaman pertamamu kecil, tanpa jumlah minimum, tanpa langganan, dan tanpa biaya. Kamu mengajukan yang kamu butuhkan sampai limitmu saat ini (di Filipina setiap pinjaman berjangka 30 hari dengan biaya tetap 10%), dan moo-lender memutuskan apakah akan mendanaimu. Limitmu naik sedikit setiap kali kamu membayar tepat waktu, jadi kamu bisa mulai kecil dan naik ke pinjaman lebih besar saat sudah siap.',
    'The quick 3-minute check': 'Pengecekan cepat 3 menit',
    'In the app, tap "Verify Yourself".': 'Di dalam aplikasi, ketuk "Verifikasi Diri".',
    'Your ID is checked by our secure verification partner and is never stored by Moodeng. If it gets stuck, retry in Chrome or Safari — not a browser inside Facebook or Messenger — with a clear, well-lit photo.':
@@ -1171,8 +1165,8 @@ export const indonesianCoverageB: Record<string, string> = {
    'More than one loan at a time': 'Lebih dari satu pinjaman sekaligus',
    'Yes, within your available limit': 'Bisa, selama masih dalam limit yang tersedia',
    'Can I have more than one loan at a time?': 'Bisakah aku punya lebih dari satu pinjaman sekaligus?',
-   "Yes — you can have more than one active loan at the same time, as long as the new amount fits within your available credit limit. Your available limit is your current level's limit (it starts at $15) minus what you already owe on active loans. If your current loans already use your whole limit, repay some or all before requesting more. Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum, repay one first.":
-      'Bisa — kamu bisa punya lebih dari satu pinjaman aktif sekaligus, selama jumlah barunya masih muat dalam limit kredit yang tersedia. Limit yang tersedia adalah limit level kamu saat ini (mulai dari $15) dikurangi apa yang sudah kamu utang di pinjaman aktif. Jika pinjaman aktifmu sudah memakai seluruh limitmu, bayar kembali sebagian atau semuanya sebelum mengajukan lagi. Beberapa akun juga mungkin punya batas berapa banyak pinjaman yang bisa aktif sekaligus — jika aplikasi bilang kamu sudah mencapai batas maksimum, bayar kembali salah satunya dulu.',
+   "Yes — you can have more than one active loan at the same time, as long as the new amount fits within your available credit limit. Your available limit is your current limit minus what you already owe on active loans. If your current loans already use your whole limit, repay some or all before requesting more. Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum, repay one first.":
+      'Bisa — kamu bisa punya lebih dari satu pinjaman aktif sekaligus, selama jumlah barunya masih muat dalam limit kredit yang tersedia. Limit yang tersedia adalah limit kamu saat ini dikurangi apa yang sudah kamu utang di pinjaman aktif. Jika pinjaman aktifmu sudah memakai seluruh limitmu, bayar kembali sebagian atau semuanya sebelum mengajukan lagi. Beberapa akun juga mungkin punya batas berapa banyak pinjaman yang bisa aktif sekaligus — jika aplikasi bilang kamu sudah mencapai batas maksimum, bayar kembali salah satunya dulu.',
    'Cash out to GCash or a bank': 'Cairkan dana ke GCash atau rekening bank',
    'USDC → pesos, step by step': 'USDC → peso, langkah demi langkah',
    'How do I cash out to GCash or my bank?': 'Bagaimana cara mencairkan dana ke GCash atau rekening bankku?',
@@ -1187,13 +1181,13 @@ export const indonesianCoverageB: Record<string, string> = {
    'Your Pandesal points reflect how reliably you repay loans. They rise with on-time, in-full repayments and drop with late payments or defaults. Moo-lenders use them to gauge risk when deciding whether to fund your requests. Because they are tied to your wallet, they travel with you — they are not locked inside one app.':
       'Poin Pandesal-mu mencerminkan seberapa bisa diandalkan kamu dalam membayar kembali pinjaman. Poin ini naik saat kamu membayar kembali tepat waktu dan lunas, dan turun saat pembayaran terlambat atau gagal bayar. Moo-lender memakainya untuk menilai risiko saat memutuskan apakah akan mendanai permintaanmu. Karena terhubung ke dompetmu, poin ini ikut ke mana pun kamu pergi — tidak terkunci di dalam satu aplikasi saja.',
    'What is a Credit Level?': 'Apa itu Level Kredit?',
-   'Start at $15 and grow as you repay':
-      'Mulai $15, naik saat kamu melunasi',
+   'Start small and grow as you repay':
+      'Mulai dari kecil, naik saat kamu melunasi',
    'What is a Credit Level and how do I move up?': 'Apa itu Level Kredit dan bagaimana cara naik level?',
-   'Credit Levels control how much you can borrow at a time. Everyone starts at Level 1 with a $15 limit. You move up by completing a Credit-Building Loan — a loan at your full current limit, repaid in full and on time, in the 2nd half of the loan. Each one raises your limit, and your Dashboard always shows your next limit.':
-      'Level Kredit mengatur berapa banyak yang bisa kamu pinjam sekaligus. Semua orang mulai di Level 1 dengan limit $15. Kamu naik level dengan menyelesaikan Credit-Building Loan — pinjaman sebesar limit penuhmu saat ini, dilunasi penuh dan tepat waktu, di paruh kedua masa pinjaman. Setiap pinjaman menaikkan limitmu, dan Dashboard selalu menunjukkan limit berikutnya.',
+   'Credit Levels control how much you can borrow at a time. Your first limit is small. It grows when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. Your limit grows a little each time, and your Dashboard always shows your next limit.':
+      'Level Kredit mengatur berapa banyak yang bisa kamu pinjam sekaligus. Limit pertamamu kecil. Limitnya naik saat kamu menyelesaikan Credit-Building Loan — pinjaman sebesar limit penuhmu saat ini, dilunasi penuh dan tepat waktu. Limitmu naik sedikit setiap kali, dan Dashboard selalu menunjukkan limit berikutnya.',
    'Grow my credit limit': 'Naikkan limit kreditku',
-   'From $15 upward': 'Mulai dari $15 ke atas',
+   'A little each time you pay on time': 'Naik sedikit setiap kali kamu bayar tepat waktu',
    'Repay on time. On-time repayment earns Pandesal points, and repaying a full-limit loan on time moves you up a level.':
       'Bayar kembali tepat waktu. Pembayaran kembali tepat waktu menghasilkan poin Pandesal, dan membayar kembali pinjaman sebesar limit penuh tepat waktu menaikkanmu satu level.',
    'Credit-Building vs Trust-Building loans': 'Credit-Building Loan vs Trust-Building Loan',

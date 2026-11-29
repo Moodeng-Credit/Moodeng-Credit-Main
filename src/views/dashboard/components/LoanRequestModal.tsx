@@ -82,6 +82,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { isValidInviteCode, redeemFriendInvite, type RedeemInviteResult } from '@/lib/friendReferrals';
 import { getVerificationUiState, VERIFICATION_STATE_CTA } from '@/lib/verificationUiState';
 import { fetchUser, updateBorrowerContext, updateProfession, updateUser } from '@/store/slices/authSlice';
+import { amountForChoice, isAboveSmallCap, isWhichLoanPending, smallLoanCap, type WhichLoanChoice, type WhichLoanView } from '@/lib/whichLoan';
 import type { AppDispatch } from '@/store/store';
 import { type User } from '@/types/authTypes';
 import AvatarUploadModal from '@/views/account/AvatarUploadModal';
@@ -91,6 +92,7 @@ import JobStep from '@/views/dashboard/components/JobStep';
 import ContactsStep from '@/views/dashboard/components/ContactsStep';
 import { SocialHandlesStep } from '@/views/dashboard/components/SocialHandlesStep';
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
+import WhichLoanCard from '@/views/dashboard/components/WhichLoanCard';
 
 import { termsTooltipIconSrc } from './termsTooltipIcon';
 
@@ -116,6 +118,13 @@ interface LoanRequestModalProps {
    onReferralRedeemed?: () => Promise<void>;
    isSubmitting: boolean;
    availableCreditLimit: number;
+   /** Shown at the top of the amount step (the pace engine's quest card, spec 6f). */
+   topNotice?: React.ReactNode;
+   /**
+    * "Which loan do you want?" (spec 6b, src/lib/whichLoan.ts): shown before the amount for a borrower with a
+    * repaid loan. Null (the default, and always with VITE_WHICH_LOAN_CARD_ENABLED off) = the form as before.
+    */
+   whichLoan?: WhichLoanView | null;
    canUseReferralBoost?: boolean;
    requireBorrowerContextStep?: boolean;
    startOnBorrowerContextStep?: boolean;
@@ -1545,6 +1554,8 @@ export default function LoanRequestModal({
    onReferralRedeemed,
    isSubmitting,
    availableCreditLimit,
+   topNotice = null,
+   whichLoan = null,
    canUseReferralBoost = true,
    requireBorrowerContextStep = true,
    startOnBorrowerContextStep = false,
@@ -1804,6 +1815,22 @@ export default function LoanRequestModal({
              ? 'This ID is already on another Moodeng account — message us to sort it out.'
              : 'Your verification is still being checked — you can send this request once it clears.';
    const limitAmount = Math.max(availableCreditLimit, 0);
+   // "Which loan?" (spec 6b): only on the Philippines form, never while the form is locked. A choice lasts
+   // until the form closes. No card (whichLoan null) = choice stays null = everything below is unchanged.
+   const [whichLoanChoice, setWhichLoanChoice] = useState<WhichLoanChoice | null>(null);
+   useEffect(() => {
+      if (!isOpen) setWhichLoanChoice(null);
+   }, [isOpen]);
+   const whichLoanView = !isIdLoan && !formLocked ? whichLoan : null;
+   const whichLoanPending = isWhichLoanPending(whichLoanView, whichLoanChoice);
+   // "A smaller loan": the amount must stay below $X (null = no extra cap).
+   const smallCap = smallLoanCap(whichLoanView, whichLoanChoice);
+   const chooseWhichLoan = (choice: WhichLoanChoice) => {
+      if (!whichLoanView) return;
+      setWhichLoanChoice(choice);
+      setLoanAmount(amountForChoice(whichLoanView, choice));
+      setTermErrors((prev) => ({ ...prev, amount: undefined }));
+   };
    const selectedDate = days ? days.slice(0, 10) : '';
    // "Pay in 2 parts" (loans over $60, at least 4 weeks): one loan, half back halfway, half on the date.
    const splitAvailable = !isIdLoan && Boolean(setPayInParts) && canSplitRepayment(Number(loanAmount), today, selectedDate);
@@ -2195,6 +2222,8 @@ export default function LoanRequestModal({
    const fixedTermTotal = isIdLoan ? null : fixedRepayment(Number(loanAmount), { split: splitOn });
    useEffect(() => {
       if (!isOpen || isIdLoan) return;
+      // "A smaller loan" opens the field empty: never refill it with the full limit.
+      if (smallCap != null) return;
       if (!loanAmount && limitAmount > 0) setLoanAmount(String(limitAmount));
       // eslint-disable-next-line react-hooks/exhaustive-deps -- on open (or a new limit) only; a cleared field stays cleared
    }, [isOpen, isIdLoan, limitAmount]);
@@ -2439,7 +2468,12 @@ export default function LoanRequestModal({
    // Per-field "valid" flags — drive the green success border so each box confirms when it's
    // correctly filled (feedback the borrower can see), separate from the red error state.
    const parsedAmountNum = Number(loanAmount);
-   const amountValid = Boolean(loanAmount) && !Number.isNaN(parsedAmountNum) && parsedAmountNum > 0 && parsedAmountNum <= limitAmount;
+   const amountValid =
+      Boolean(loanAmount) &&
+      !Number.isNaN(parsedAmountNum) &&
+      parsedAmountNum > 0 &&
+      parsedAmountNum <= limitAmount &&
+      !isAboveSmallCap(parsedAmountNum, smallCap);
    // Length is necessary but not sufficient: 46 characters of "dwadwadwad" used to earn a
    // green "Looks good". Two checks now stand between the borrower and that tick:
    //   1. checkReasonQuality — instant, offline, catches text that isn't words yet;
@@ -2590,6 +2624,10 @@ export default function LoanRequestModal({
       } else if (amount > limitAmount) {
          errors.amount = `That's above your current limit of $${limitAmount}.`;
          rules.amount = 'over_limit';
+      } else if (whichLoanView && isAboveSmallCap(amount, smallCap)) {
+         // "A smaller loan" was chosen: less than $X.
+         errors.amount = `${whichLoanView.lessThan}.`;
+         rules.amount = 'over_small_choice';
       }
 
       const repayment = Number(totalRepaymentAmount);
@@ -3374,8 +3412,20 @@ export default function LoanRequestModal({
                >
                   {showBorrowerContextStep ? (
                      renderBioStep({ onBack: handleBorrowerContextBack, onContinue: handleBorrowerContextContinue })
+                  ) : whichLoanPending && whichLoanView ? (
+                     // "Which loan do you want?" first (spec 6b); the fields below open once they choose.
+                     <WhichLoanCard view={whichLoanView} onChoose={chooseWhichLoan} />
                   ) : (
                      <>
+                        {whichLoanView && whichLoanChoice ? (
+                           <button
+                              type="button"
+                              className="w-fit text-md-b2 font-semibold text-md-primary-1200 underline-offset-2 hover:underline"
+                              onClick={() => setWhichLoanChoice(null)}
+                           >
+                              ‹ {whichLoanView.back}
+                           </button>
+                        ) : null}
                         {showVerify ? (
                            <div
                               className={`flex items-center gap-md-2 overflow-hidden rounded-md-lg border border-md-neutral-400 bg-[#fff6d0] px-md-3 py-md-2 ${
@@ -3421,6 +3471,7 @@ export default function LoanRequestModal({
                            </div>
                         ) : null}
                         {!isPending && verifyModal}
+                        {topNotice}
 
                         {/* Locked until verified: visible (so they see what they're working toward) but
                             greyed out; a tap anywhere on it points them at the card above. */}
@@ -3493,6 +3544,9 @@ export default function LoanRequestModal({
                                              () => setTermErrors((prev) => ({ ...prev, amount: `That's above your current limit of $${limitAmount}.` })),
                                              250
                                           );
+                                       } else if (loanAmount && whichLoanView && isAboveSmallCap(value, smallCap)) {
+                                          const lessThan = `${whichLoanView.lessThan}.`;
+                                          window.setTimeout(() => setTermErrors((prev) => ({ ...prev, amount: lessThan })), 250);
                                        }
                                     }}
                                     className="min-w-0 flex-1 bg-transparent px-md-3 py-md-2 text-md-b1 font-normal text-md-heading placeholder:text-md-neutral-1200 focus:outline-none"

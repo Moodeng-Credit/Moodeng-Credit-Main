@@ -587,13 +587,16 @@ export const thaiCoverageC: Record<string, string> = {
    // src/views/support/HowCreditLevelsWork.tsx
    'Play again': 'เล่นอีกครั้ง',
    'Your credit': 'เครดิตของคุณ',
+   'Example': 'ตัวอย่าง',
+   'Example: request a loan': 'ตัวอย่าง: ขอเงินกู้',
    'Level 1': 'ระดับ 1',
    'Apply for loan': 'ขอเงินกู้',
    'Repayment complete': 'ชำระคืนเรียบร้อย',
-   'Level 2 unlocked': 'ปลดล็อกระดับ 2 แล้ว',
+   'Example: repayment complete': 'ตัวอย่าง: ชำระคืนเรียบร้อย',
+   'Your limit grew': 'วงเงินของคุณเพิ่มขึ้นแล้ว',
    'How Credit Levels work': 'ระดับเครดิตทำงานอย่างไร',
-   'Your Credit Level is your borrowing limit. Everyone starts at $15 — and it grows each time you repay a full-limit loan on time.':
-      'ระดับเครดิตของคุณคือวงเงินกู้ของคุณ ทุกคนเริ่มต้นที่ $15 และวงเงินจะเพิ่มขึ้นทุกครั้งที่คุณชำระคืนเงินกู้เต็มวงเงินตรงเวลา',
+   'Your Credit Level is your borrowing limit. Your first limit is small — and it grows a little each time you repay a full-limit loan on time.':
+      'ระดับเครดิตของคุณคือวงเงินกู้ของคุณ วงเงินแรกของคุณจะน้อย และจะเพิ่มขึ้นทีละนิดทุกครั้งที่คุณชำระคืนเงินกู้เต็มวงเงินตรงเวลา',
    'Deep dive': 'เจาะลึก',
    'Credit limit climbing across four levels': 'วงเงินกู้ที่เพิ่มขึ้นตลอดสี่ระดับ',
    'Each Credit-Building Loan repaid on time steps your limit up to the next level.':
@@ -639,8 +642,8 @@ export const thaiCoverageC: Record<string, string> = {
    'What it is': 'คืออะไร',
    'A level is a limit': 'ระดับคือวงเงิน',
    'Your level sets the most you can borrow at once.': 'ระดับของคุณกำหนดจำนวนสูงสุดที่คุณกู้ได้ในครั้งเดียว',
-   'Level 1 unlocks $15 — small on purpose, since you have no history yet.':
-      'ระดับ 1 ปลดล็อกวงเงิน $15 ซึ่งตั้งใจให้น้อย เพราะคุณยังไม่มีประวัติ',
+   'Your first limit is small on purpose, since you have no history yet.':
+      'วงเงินแรกของคุณตั้งใจให้น้อย เพราะคุณยังไม่มีประวัติ',
    'How you grow': 'วิธีเพิ่มระดับ',
    'Repay your full limit': 'ชำระคืนเต็มวงเงินของคุณ',
    'A full-limit loan repaid on time raises your cap.': 'เงินกู้เต็มวงเงินที่ชำระคืนตรงเวลาจะเพิ่มเพดานวงเงินของคุณ',
@@ -669,8 +672,8 @@ export const thaiCoverageC: Record<string, string> = {
    'Trust-Building vs Credit-Building loans': 'Trust-Building Loan เทียบกับ Credit-Building Loan',
    'How repayments affect your Pandesal points': 'การชำระคืนส่งผลต่อแต้ม Pandesal ของคุณอย่างไร',
    'What is a Credit Level on Moodeng?': 'ระดับเครดิตบน Moodeng คืออะไร?',
-   'A Credit Level is your borrowing limit. Everyone starts at Level 1 with a $15 limit, and the limit grows as you complete Credit-Building Loans.':
-      'ระดับเครดิตคือวงเงินกู้ของคุณ ทุกคนเริ่มต้นที่ระดับ 1 ด้วยวงเงิน $15 และวงเงินจะเพิ่มขึ้นเมื่อคุณทำ Credit-Building Loan สำเร็จ',
+   'A Credit Level is your borrowing limit. Your first limit is small, and it grows as you complete Credit-Building Loans.':
+      'ระดับเครดิตคือวงเงินกู้ของคุณ วงเงินแรกของคุณจะน้อย และวงเงินจะเพิ่มขึ้นเมื่อคุณทำ Credit-Building Loan สำเร็จ',
    'How do I move to the next level?': 'ฉันจะไปสู่ระดับถัดไปได้อย่างไร?',
    'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your next limit.':
       'กู้ Credit-Building Loan เต็มวงเงินปัจจุบันของคุณ แล้วชำระคืนเต็มจำนวนตรงเวลาในครึ่งหลังของระยะเงินกู้ วงเงินของคุณจะเพิ่มขึ้นหลังจากแต่ละครั้ง และแดชบอร์ดจะแสดงวงเงินถัดไปของคุณเสมอ',
@@ -680,10 +683,10 @@ export const thaiCoverageC: Record<string, string> = {
    'Can I skip levels by repaying early or paying extra?': 'ฉันสามารถข้ามระดับได้หรือไม่ด้วยการชำระคืนก่อนกำหนดหรือชำระเพิ่ม?',
    'No. Moodeng advances one level at a time. Paying extra or repaying early does not skip a step — each new limit is earned by repaying the level before it.':
       'ไม่ได้ Moodeng จะเพิ่มระดับทีละขั้นเท่านั้น การชำระเพิ่มหรือชำระก่อนกำหนดจะไม่ข้ามขั้นตอนใด ๆ — วงเงินใหม่แต่ละระดับต้องได้มาจากการชำระคืนระดับก่อนหน้า',
-   'Why does the limit start at only $15?': 'ทำไมวงเงินเริ่มต้นเพียง $15?',
+   'Why does the limit start small?': 'ทำไมวงเงินแรกจึงน้อย?',
    'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.':
       'วงเงินเริ่มต้นที่น้อยช่วยลดความเสี่ยงให้ Moo-lender ที่ปล่อยกู้ให้กับผู้ที่ยังไม่มีประวัติ เมื่อคุณพิสูจน์ได้ว่าชำระคืนได้อย่างน่าเชื่อถือ วงเงินและความมั่นใจของ Moo-lender จะเพิ่มขึ้นไปพร้อมกัน',
-   'How long does it take to reach the $60 level?': 'ต้องใช้เวลานานแค่ไหนถึงจะถึงระดับวงเงิน $60?',
+   'How long does it take to reach a higher limit?': 'ต้องใช้เวลานานแค่ไหนถึงจะได้วงเงินที่สูงขึ้น?',
    'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay. Borrowers who repay cleanly can climb in just a few loan cycles.':
       'ไม่มีระยะเวลาที่แน่นอน แต่ละระดับต้องการเงินกู้เต็มวงเงินที่ชำระคืนตรงเวลาหนึ่งครั้ง ดังนั้นความเร็วจึงขึ้นอยู่กับว่าคุณยืมและชำระคืนเร็วแค่ไหน ผู้ยืมที่ชำระคืนได้อย่างราบรื่นสามารถไต่ระดับได้ภายในไม่กี่รอบการกู้',
    'What happens if I miss a repayment?': 'จะเกิดอะไรขึ้นถ้าฉันพลาดการชำระคืน?',
@@ -692,21 +695,27 @@ export const thaiCoverageC: Record<string, string> = {
    'Does my Credit Level ever reset?': 'ระดับเครดิตของฉันจะรีเซ็ตหรือไม่?',
    'Your progress is tied to your wallet and repayment history, so it travels with you. Missed repayments do not erase your level, but they reduce your Pandesal points and can slow further growth.':
       'ความก้าวหน้าของคุณผูกติดกับกระเป๋าเงินและประวัติการชำระคืน จึงติดตัวคุณไปด้วยเสมอ การชำระคืนที่พลาดจะไม่ลบล้างระดับของคุณ แต่จะลดแต้ม Pandesal และอาจทำให้การเติบโตช้าลง',
-   'What borrowing limit does everyone start with?': 'ทุกคนเริ่มต้นด้วยวงเงินกู้เท่าไร?',
-   'Yep — everyone starts at $15. Small, but the climb begins here.':
-      'ใช่แล้ว — ทุกคนเริ่มต้นที่ $15 น้อยก็จริง แต่การไต่ระดับเริ่มต้นที่นี่',
-   'Close, but no. Level 1 starts everyone at a $15 limit.': 'ใกล้เคียงแต่ไม่ถูกต้อง ระดับ 1 เริ่มต้นทุกคนด้วยวงเงิน $15',
+   'How big is your first limit?': 'วงเงินแรกของคุณมากแค่ไหน?',
+   'As big as you like': 'มากเท่าที่คุณต้องการ',
+   'Small, on purpose': 'น้อย โดยตั้งใจ',
+   'Whatever a friend has': 'เท่ากับของเพื่อน',
+   'It never changes': 'ไม่เปลี่ยนเลย',
+   'Yep — your first limit is small. Small, but the climb begins here.':
+      'ใช่แล้ว — วงเงินแรกของคุณน้อย น้อยก็จริง แต่การไต่ระดับเริ่มต้นที่นี่',
+   'Close, but no. Your first limit is small, and it grows as you pay on time.':
+      'ใกล้เคียงแต่ไม่ถูกต้อง วงเงินแรกของคุณน้อย และจะเพิ่มขึ้นเมื่อคุณชำระตรงเวลา',
    'Which loan actually levels you up?': 'เงินกู้แบบไหนที่ช่วยเพิ่มระดับของคุณจริง ๆ?',
    'Exactly — only a full-limit Credit-Building Loan, repaid on time, bumps your cap.':
       'ถูกต้อง — มีเพียง Credit-Building Loan แบบเต็มวงเงินที่ชำระคืนตรงเวลาเท่านั้นที่จะเพิ่มเพดานวงเงินของคุณ',
    'Nice try! Only a full-limit Credit-Building Loan raises your level.':
       'เกือบถูกแล้ว! มีเพียง Credit-Building Loan แบบเต็มวงเงินเท่านั้นที่เพิ่มระดับของคุณ',
-   'Your limit is $20. You borrow $10 and repay on time. What happens?': 'วงเงินของคุณคือ $20 คุณยืม $10 และชำระคืนตรงเวลา จะเกิดอะไรขึ้น?',
+   'Example: your limit is $25. You borrow $10 and repay on time. What happens?':
+      'ตัวอย่าง: วงเงินของคุณคือ $25 คุณยืม $10 และชำระคืนตรงเวลา จะเกิดอะไรขึ้น?',
    'Right! Small loans build trust — they just don’t raise your limit.':
       'ถูกต้อง! เงินกู้จำนวนน้อยช่วยสร้างความน่าเชื่อถือ แต่ไม่ได้เพิ่มวงเงินของคุณ',
    'Not quite — a sub-limit loan builds trust but keeps your limit at $20.':
       'ยังไม่ถูกต้อง — เงินกู้ที่ต่ำกว่าวงเงินช่วยสร้างความน่าเชื่อถือ แต่วงเงินของคุณยังคงอยู่ที่ $20',
-   'Can you skip from $15 straight to $60?': 'คุณสามารถข้ามจาก $15 ไปที่ $60 ได้โดยตรงหรือไม่?',
+   'Can you skip straight to a much higher limit?': 'คุณสามารถข้ามไปที่วงเงินที่สูงกว่ามากได้โดยตรงหรือไม่?',
    'Correct — Moodeng climbs one level at a time. No shortcuts.': 'ถูกต้อง — Moodeng ไต่ระดับทีละขั้นเท่านั้น ไม่มีทางลัด',
    'Nope — there are no shortcuts. It’s one level at a time.': 'ไม่ถูกต้อง — ไม่มีทางลัด ต้องไต่ระดับทีละขั้น',
    'What slows your climb the most?': 'อะไรที่ทำให้การไต่ระดับของคุณช้าลงมากที่สุด?',
@@ -721,7 +730,7 @@ export const thaiCoverageC: Record<string, string> = {
    'See your credit limit on the request board': 'ดูวงเงินกู้ของคุณบนกระดานคำขอ',
    'Apply for a loan on the request board': 'ขอเงินกู้บนกระดานคำขอ',
    'See live requests on the request board': 'ดูคำขอแบบเรียลไทม์บนกระดานคำขอ',
-   'Credit limit growing from fifteen to sixty dollars': 'วงเงินกู้ที่เพิ่มขึ้นจากสิบห้าเป็นหกสิบดอลลาร์',
+   'Credit limit growing step by step': 'วงเงินกู้ที่เพิ่มขึ้นทีละขั้น',
    'A borrower hippo at a Moodeng kiosk following the credit-building flow: request, repay on time, then level up':
       'ฮิปโปผู้ยืมที่คีออสก์ Moodeng ทำตามขั้นตอนการเพิ่มระดับเครดิต: ขอเงินกู้ ชำระคืนตรงเวลา แล้วเพิ่มระดับ',
    'A borrower hippo and a squirrel building trust with a moo-lender at the Moodeng lending desk':

@@ -555,7 +555,7 @@ export const insertPlan = (
    return [...withJob.slice(0, at + 1), ...planned, ...withJob.slice(at + 1)];
 };
 
-export const PLAN_SYSTEM = `You help a small lender (Moodeng Credit: first loans of about $15-$100 to people in the Philippines and Indonesia) check a new borrower's job before lending. They just typed their job. Pick what to ask next so the team understands the job and can see proof that it is real and current.
+export const PLAN_SYSTEM = `You help a small lender (Moodeng Credit: small first loans to people in the Philippines and Indonesia) check a new borrower's job before lending. They just typed their job. Pick what to ask next so the team understands the job and can see proof that it is real and current.
 
 Give:
 - "category": one short word for the job (farmer, teacher, driver_app, driver, store, online_seller, bpo, health, trades, household, student, freelancer, employee, ofw_worker, ofw_family, no_income, sensitive, other).
@@ -586,7 +586,7 @@ export const COACH_LANGUAGES: Record<string, string> = {
 
 export const coachSystem = (
    locale: string
-) => `You check one answer a borrower typed in a short pre-screening form for a small lender (first loans of about $15-$100, Philippines and Indonesia). Decide if the answer is useful for THAT question: does it tell the team what the question asks, specifically enough to understand?
+) => `You check one answer a borrower typed in a short pre-screening form for a small lender (small first loans, Philippines and Indonesia). Decide if the answer is useful for THAT question: does it tell the team what the question asks, specifically enough to understand?
 
 - Short is fine when it answers ("rice and corn" for "What do you farm?", "Grade 3, public school" for "Where do you teach?").
 - "No", "none", "wala", "hindi", "tidak" are complete answers to yes/no questions or "do you have…" questions.
@@ -765,7 +765,7 @@ export const sendHelpFallback = (problem: SendProblem, kind: string | null): str
    return 'We didn’t get your answer to this question. Please answer it again, then tap Next.';
 };
 
-const sendHelpSystem = (locale: string) => `A borrower is on the LAST step of a short pre-screening form for a small lender (Philippines and Indonesia, first loans of about $15-$100). They tapped Send and our server stopped it because one answer did not reach us. The page is now taking them back to that one question.
+const sendHelpSystem = (locale: string) => `A borrower is on the LAST step of a short pre-screening form for a small lender (Philippines and Indonesia, small first loans). They tapped Send and our server stopped it because one answer did not reach us. The page is now taking them back to that one question.
 
 Write "message": at most 2 short sentences (at most 30 words) in ${COACH_LANGUAGES[locale] ?? COACH_LANGUAGES.en} that:
 1. Say plainly what did not reach us, named the way they saw it ("your photo at work", "your answer about your job", "your proof of income"). Use the question text to name it.
@@ -898,7 +898,7 @@ export const insertMoney = (questions: StoredQuestion[], planned: V2Question[]):
    return at < 0 ? [...kept, ...planned] : [...kept.slice(0, at), ...planned, ...kept.slice(at)];
 };
 
-export const MONEY_SYSTEM = `You help a small lender (Moodeng Credit: first loans of about $15-$40 to people in the Philippines and Indonesia, many of them young or students) ask two short questions before they upload their proof of income. The goal: find out if the money to repay is really theirs (work, not only an allowance) and if this loan will be paid first.
+export const MONEY_SYSTEM = `You help a small lender (Moodeng Credit: small first loans to people in the Philippines and Indonesia, many of them young or students) ask two short questions before they upload their proof of income. The goal: find out if the money to repay is really theirs (work, not only an allowance) and if this loan will be paid first.
 
 You get what they typed so far: "borrowed" (have they borrowed before), "purpose" (what this loan is for), "grow" (do they have a side job or small business; "No" is fine), "job" and its follow-ups, and "category" (the kind of job).
 
@@ -986,7 +986,7 @@ export const MONEY_GRADE_PROMPT = `Money and willingness to repay (many applican
 - "money_q1" / "money_q2" (typed, only when present) ask how much they get a month from work vs from family, then one of: their debts now, how their last loan went, or their back-up plan if pay is late. Score them against their "good" line like any answer.
 - Money from family (allowance, remittance) next to their own work is fine. A student or young person whose money is ONLY an allowance or family support, with no income from their own work, is a flag: "money is only allowance / family support".
 - In the proof of income, look at where money comes FROM (an employer, an agency, many customers = earned; the same person, often with the same surname, sending regular round amounts = allowance or family) and where it GOES: payments to lending apps (Tala, GLoan, GGives, Billease, SLoan, Cashalo, Home Credit, JuanHand, Digido, Kredivo, Akulaku, Kredit Pintar…) mean other loans running now. Say what you see in the income note.
-- Flag "borrowing to repay another loan" when the loan is to pay off another loan or debt, and "pays other lending apps now" when the document or answers show it. These matter more than the size of their income: a $15 loan is affordable for almost anyone working; the risk is that this loan is not the one paid first.
+- Flag "borrowing to repay another loan" when the loan is to pay off another loan or debt, and "pays other lending apps now" when the document or answers show it. These matter more than the size of their income: a small first loan is affordable for almost anyone working; the risk is that this loan is not the one paid first.
 - Willingness: a clear back-up plan, debts they can name and afford, and a last loan paid on time raise "repay_chance"; dodging, "I don't know", paying late before, or another loan as the plan lower it.`;
 
 /**
@@ -1010,7 +1010,7 @@ export const STORY_CHECK_PROMPT = `Does their story hold together:
 
 export const docCoachSystem = (
    locale: string
-) => `A borrower just uploaded a document in a short pre-screening form for a small lender (first loans of about $15-$100, Philippines and Indonesia). You get the question, what a good document is, and the file. Decide if it is what we asked for and good enough for the team to use.
+) => `A borrower just uploaded a document in a short pre-screening form for a small lender (small first loans, Philippines and Indonesia). You get the question, what a good document is, and the file. Decide if it is what we asked for and good enough for the team to use.
 
 Flag it ("ok": false) only when:
 - it is not the document asked for (a selfie, a random photo, a different document), or
@@ -1026,7 +1026,7 @@ Reply with JSON only: {"ok": true} or {"ok": false, "hint": "..."}`;
 /** The same idea for a job photo they just took (George 2026-11-21: tell them before they move on). */
 export const photoCoachSystem = (
    locale: string
-) => `A borrower just took a photo for a short pre-screening form for a small lender (first loans of about $15-$100, Philippines and Indonesia). The photo is meant to show their real, current work. You get what we asked them to photograph, what a good photo shows, and the photo. Decide if it shows what we asked for.
+) => `A borrower just took a photo for a short pre-screening form for a small lender (small first loans, Philippines and Indonesia). The photo is meant to show their real, current work. You get what we asked them to photograph, what a good photo shows, and the photo. Decide if it shows what we asked for.
 
 Flag it ("ok": false) only when:
 - we asked for them (e.g. "you at your farm") and no person is in it, or
@@ -1087,7 +1087,7 @@ export async function coachDoc(svc: SupabaseClient, userId: string, token: strin
 /** What the AI checks in a recorded answer before they move on. Friendly, never blocking. */
 export const clipCoachSystem = (
    locale: string
-) => `A borrower just recorded a short video answer (or voice only) for a pre-screening form of a small lender (first loans of about $15-$100, Philippines and Indonesia). You get the question, what a good answer says, whether there is video, and the clip. Decide if the team will be able to use it.
+) => `A borrower just recorded a short video answer (or voice only) for a pre-screening form of a small lender (small first loans, Philippines and Indonesia). You get the question, what a good answer says, whether there is video, and the clip. Decide if the team will be able to use it.
 
 Flag it ("ok": false) only when:
 - there is video and their face can't be seen (off camera, only the ceiling, far too dark, covered), or

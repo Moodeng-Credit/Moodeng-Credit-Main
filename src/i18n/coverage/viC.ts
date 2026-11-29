@@ -607,12 +607,15 @@ export const vietnameseCoverageC: Record<string, string> = {
    // src/views/support/HowCreditLevelsWork.tsx
    'Play again': 'Chơi lại',
    'Your credit': 'Tín dụng của bạn',
+   'Example': 'Ví dụ',
+   'Example: request a loan': 'Ví dụ: yêu cầu khoản vay',
    'Apply for loan': 'Đăng ký vay',
    'Repayment complete': 'Đã trả xong nợ',
-   'Level 2 unlocked': 'Đã mở khóa Hạng 2',
+   'Example: repayment complete': 'Ví dụ: đã trả xong nợ',
+   'Your limit grew': 'Hạn mức của bạn đã tăng',
    'How Credit Levels work': 'Hạng tín dụng hoạt động như thế nào',
-   'Your Credit Level is your borrowing limit. Everyone starts at $15 — and it grows each time you repay a full-limit loan on time.':
-      'Hạng tín dụng chính là hạn mức vay của bạn. Mọi người đều bắt đầu ở $15 — và hạn mức này tăng lên mỗi khi bạn trả đúng hạn một khoản vay bằng toàn bộ hạn mức.',
+   'Your Credit Level is your borrowing limit. Your first limit is small — and it grows a little each time you repay a full-limit loan on time.':
+      'Hạng tín dụng chính là hạn mức vay của bạn. Hạn mức đầu tiên của bạn nhỏ — và tăng lên một chút mỗi khi bạn trả đúng hạn một khoản vay bằng toàn bộ hạn mức.',
    'Deep dive': 'Tìm hiểu chi tiết',
    'Credit limit climbing across four levels': 'Hạn mức tín dụng tăng dần qua bốn hạng',
    'Each Credit-Building Loan repaid on time steps your limit up to the next level.':
@@ -659,8 +662,8 @@ export const vietnameseCoverageC: Record<string, string> = {
    'What it is': 'Đây là gì',
    'A level is a limit': 'Một hạng chính là một hạn mức',
    'Your level sets the most you can borrow at once.': 'Hạng của bạn quyết định số tiền tối đa bạn có thể vay một lần.',
-   'Level 1 unlocks $15 — small on purpose, since you have no history yet.':
-      'Hạng 1 mở khóa $15 — cố tình nhỏ, vì bạn chưa có lịch sử vay.',
+   'Your first limit is small on purpose, since you have no history yet.':
+      'Hạn mức đầu tiên của bạn cố tình nhỏ, vì bạn chưa có lịch sử vay.',
    'How you grow': 'Cách bạn nâng hạng',
    'Repay your full limit': 'Vay và trả đủ toàn bộ hạn mức',
    'A full-limit loan repaid on time raises your cap.': 'Một khoản vay bằng toàn bộ hạn mức, trả đúng hạn, sẽ nâng mức trần của bạn.',
@@ -689,8 +692,8 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Trust-Building vs Credit-Building loans': 'Trust-Building Loan và Credit-Building Loan',
    'How repayments affect your Pandesal points': 'Việc trả nợ ảnh hưởng đến điểm Pandesal của bạn như thế nào',
    'What is a Credit Level on Moodeng?': 'Hạng tín dụng trên Moodeng là gì?',
-   'A Credit Level is your borrowing limit. Everyone starts at Level 1 with a $15 limit, and the limit grows as you complete Credit-Building Loans.':
-      'Hạng tín dụng chính là hạn mức vay của bạn. Mọi người đều bắt đầu ở Hạng 1 với hạn mức $15, và hạn mức này tăng lên khi bạn hoàn thành các Credit-Building Loan.',
+   'A Credit Level is your borrowing limit. Your first limit is small, and it grows as you complete Credit-Building Loans.':
+      'Hạng tín dụng chính là hạn mức vay của bạn. Hạn mức đầu tiên của bạn nhỏ, và hạn mức này tăng lên khi bạn hoàn thành các Credit-Building Loan.',
    'How do I move to the next level?': 'Làm sao để lên hạng tiếp theo?',
    'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your next limit.':
       'Vay Credit-Building Loan bằng toàn bộ hạn mức hiện tại và trả đủ, đúng hạn, trong nửa sau của khoản vay. Hạn mức của bạn tăng sau mỗi lần, và Bảng điều khiển luôn hiển thị hạn mức tiếp theo.',
@@ -700,10 +703,10 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Can I skip levels by repaying early or paying extra?': 'Tôi có thể bỏ qua các hạng bằng cách trả sớm hoặc trả thêm không?',
    'No. Moodeng advances one level at a time. Paying extra or repaying early does not skip a step — each new limit is earned by repaying the level before it.':
       'Không. Moodeng chỉ cho lên từng hạng một. Trả thêm hay trả sớm không giúp bỏ qua bước nào — mỗi hạn mức mới đều phải đạt được bằng cách hoàn thành hạng trước đó.',
-   'Why does the limit start at only $15?': 'Vì sao hạn mức chỉ bắt đầu ở $15?',
+   'Why does the limit start small?': 'Vì sao hạn mức đầu tiên lại nhỏ?',
    'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.':
       'Hạn mức khởi điểm nhỏ giúp giảm rủi ro cho moo-lender khi cấp vốn cho ai đó chưa có lịch sử vay. Khi bạn chứng minh được khả năng trả nợ đáng tin cậy, hạn mức của bạn và niềm tin của moo-lender sẽ cùng tăng lên.',
-   'How long does it take to reach the $60 level?': 'Mất bao lâu để đạt đến hạng $60?',
+   'How long does it take to reach a higher limit?': 'Mất bao lâu để đạt hạn mức cao hơn?',
    'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay. Borrowers who repay cleanly can climb in just a few loan cycles.':
       'Không có mốc thời gian cố định. Mỗi hạng cần một khoản vay bằng toàn bộ hạn mức được trả đúng hạn, nên tốc độ phụ thuộc vào việc bạn vay và trả nhanh thế nào. Người vay trả nợ đầy đủ, đúng hạn có thể lên hạng chỉ sau vài chu kỳ vay.',
    'What happens if I miss a repayment?': 'Điều gì xảy ra nếu tôi trễ hạn trả nợ?',
@@ -712,23 +715,27 @@ export const vietnameseCoverageC: Record<string, string> = {
    'Does my Credit Level ever reset?': 'Hạng tín dụng của tôi có bị đặt lại không?',
    'Your progress is tied to your wallet and repayment history, so it travels with you. Missed repayments do not erase your level, but they reduce your Pandesal points and can slow further growth.':
       'Tiến trình của bạn gắn liền với ví và lịch sử trả nợ, nên nó luôn theo bạn. Việc trễ hạn không xóa bỏ hạng của bạn, nhưng sẽ làm giảm điểm Pandesal và có thể làm chậm việc nâng hạng sau này.',
-   'What borrowing limit does everyone start with?': 'Mọi người bắt đầu với hạn mức vay là bao nhiêu?',
-   'Yep — everyone starts at $15. Small, but the climb begins here.':
-      'Đúng vậy — mọi người đều bắt đầu ở $15. Nhỏ thôi, nhưng hành trình nâng hạng bắt đầu từ đây.',
-   'Close, but no. Level 1 starts everyone at a $15 limit.':
-      'Gần đúng rồi, nhưng chưa chính xác. Hạng 1 bắt đầu với hạn mức $15 cho tất cả mọi người.',
+   'How big is your first limit?': 'Hạn mức đầu tiên của bạn lớn cỡ nào?',
+   'As big as you like': 'Lớn bao nhiêu tùy bạn',
+   'Small, on purpose': 'Nhỏ, có chủ đích',
+   'Whatever a friend has': 'Bằng của một người bạn',
+   'It never changes': 'Không bao giờ thay đổi',
+   'Yep — your first limit is small. Small, but the climb begins here.':
+      'Đúng vậy — hạn mức đầu tiên của bạn nhỏ. Nhỏ thôi, nhưng hành trình nâng hạng bắt đầu từ đây.',
+   'Close, but no. Your first limit is small, and it grows as you pay on time.':
+      'Gần đúng rồi, nhưng chưa chính xác. Hạn mức đầu tiên của bạn nhỏ, và nó tăng lên khi bạn trả đúng hạn.',
    'Which loan actually levels you up?': 'Khoản vay nào thực sự giúp bạn lên hạng?',
    'Exactly — only a full-limit Credit-Building Loan, repaid on time, bumps your cap.':
       'Chính xác — chỉ một Credit-Building Loan bằng toàn bộ hạn mức, trả đúng hạn, mới nâng mức trần của bạn.',
    'Nice try! Only a full-limit Credit-Building Loan raises your level.':
       'Tiếc quá! Chỉ Credit-Building Loan bằng toàn bộ hạn mức mới nâng hạng của bạn.',
-   'Your limit is $20. You borrow $10 and repay on time. What happens?':
-      'Hạn mức của bạn là $20. Bạn vay $10 và trả đúng hạn. Điều gì sẽ xảy ra?',
+   'Example: your limit is $25. You borrow $10 and repay on time. What happens?':
+      'Ví dụ: hạn mức của bạn là $25. Bạn vay $10 và trả đúng hạn. Điều gì sẽ xảy ra?',
    'Right! Small loans build trust — they just don’t raise your limit.':
       'Đúng rồi! Khoản vay nhỏ giúp xây dựng niềm tin — chỉ là chúng không nâng hạn mức của bạn.',
    'Not quite — a sub-limit loan builds trust but keeps your limit at $20.':
       'Chưa đúng lắm — khoản vay dưới hạn mức giúp xây dựng niềm tin nhưng hạn mức của bạn vẫn giữ ở $20.',
-   'Can you skip from $15 straight to $60?': 'Bạn có thể nhảy thẳng từ $15 lên $60 không?',
+   'Can you skip straight to a much higher limit?': 'Bạn có thể nhảy thẳng lên một hạn mức cao hơn nhiều không?',
    'Correct — Moodeng climbs one level at a time. No shortcuts.': 'Chính xác — Moodeng chỉ lên từng hạng một. Không có đường tắt.',
    'Nope — there are no shortcuts. It’s one level at a time.': 'Không đâu — không có đường tắt nào cả. Chỉ lên từng hạng một.',
    'What slows your climb the most?': 'Điều gì làm chậm việc nâng hạng của bạn nhiều nhất?',
@@ -743,7 +750,7 @@ export const vietnameseCoverageC: Record<string, string> = {
    'See your credit limit on the request board': 'Xem hạn mức tín dụng của bạn trên Bảng yêu cầu',
    'Apply for a loan on the request board': 'Đăng ký vay trên Bảng yêu cầu',
    'See live requests on the request board': 'Xem các yêu cầu đang mở trên Bảng yêu cầu',
-   'Credit limit growing from fifteen to sixty dollars': 'Hạn mức tín dụng tăng dần từ mười lăm lên sáu mươi đô la',
+   'Credit limit growing step by step': 'Hạn mức tín dụng tăng dần từng bước',
    'A borrower hippo at a Moodeng kiosk following the credit-building flow: request, repay on time, then level up':
       'Một chú hà mã người vay tại quầy Moodeng đang thực hiện quy trình xây dựng tín dụng: yêu cầu, trả nợ đúng hạn, rồi lên hạng',
    'A borrower hippo and a squirrel building trust with a moo-lender at the Moodeng lending desk':

@@ -1,8 +1,9 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useFloatingParticles } from '@/components/motion/TapDelight';
 
 import { useLocalization } from '@/i18n';
+import { afterSpinSave, getSpinResultView, pickLandingSlices } from '@/views/dashboard-v2/limitSpinDisplay';
 
 // Limit Spin wheel (2026-11-27): the server already drew the raise (limit_boost_spins); this only lands on it.
 // Mostly +$3, like the odds (+$2 25% · +$3 60% · +$4 10% · +$5 5%).
@@ -28,7 +29,13 @@ const SLICES: readonly Slice[] = [
    { value: 3, fill: '#8a2be2', light: '#b875ff', ink: '#fff' },
    { value: 5, fill: '#e6199b', light: '#ff62c6', ink: '#fff' }
 ];
-const SLICE_DEG = 360 / SLICES.length;
+// Other slice sets (the monthly budget's, limitSpinDisplay budgetWheelSlices) borrow these colours in order.
+const AGAIN_SLICE = SLICES.find((slice) => slice.value === 'again') as Slice;
+const COLOURS = SLICES.filter((slice) => slice.value !== 'again');
+const slicesFor = (values: ReadonlyArray<number | 'again'> | null | undefined): readonly Slice[] =>
+   values && values.length >= 4
+      ? values.map((value, index) => (value === 'again' ? AGAIN_SLICE : { ...COLOURS[(index * 3) % COLOURS.length], value }))
+      : SLICES;
 const SPIN_MS = 3600;
 const AGAIN_CHANCE = 0.35;
 const BULBS = 20;
@@ -54,22 +61,8 @@ const STYLES = `
 @keyframes lswBar { from { width: 0; } }
 `;
 
-// Achievement badges: a limit milestone they just reached, else "On-time payer" (every spin = a repayment).
-const MILESTONES = [
-   { at: 35, icon: '🏆', en: 'Top of the ladder', fil: 'Tuktok ng hagdan' },
-   { at: 30, icon: '🥇', en: '$30 club', fil: '$30 club' },
-   { at: 25, icon: '🥈', en: '$25 club', fil: '$25 club' },
-   { at: 20, icon: '🥉', en: '$20 club', fil: '$20 club' }
-];
-export const spinBadge = (fromLimit: number, toLimit: number) =>
-   MILESTONES.find((m) => fromLimit < m.at && toLimit >= m.at) ?? { at: 0, icon: '✅', en: 'On-time payer', fil: 'On-time na nagbayad' };
-// The next badge to aim for, and how far along they are (from the last milestone, or the $15 start). Null at the top.
-export const nextBadge = (toLimit: number) => {
-   const next = [...MILESTONES].reverse().find((m) => m.at > toLimit);
-   if (!next) return null;
-   const base = MILESTONES.find((m) => m.at <= toLimit)?.at ?? 15;
-   return { ...next, progress: Math.max(0.04, Math.min(1, (toLimit - base) / (next.at - base))) };
-};
+// Achievement badges (a limit milestone they just reached, else "On-time payer") live in limitSpinDisplay:
+// the top of the ladder is the borrower's own ceiling.
 
 // A short, warm "ta-da" (C–E–G–C) made in the browser: no sound file. Quiet; silently skipped if blocked.
 const playChime = () => {
@@ -111,7 +104,8 @@ const COPY = {
       top: 'You reached the top! 🏆',
       play: 'Win +$1 for your next spin 🦈',
       later: 'Later',
-      done: 'Keep it up 💪'
+      done: 'Keep it up 💪',
+      saveFailed: 'Couldn’t save. Try again.'
    },
    fil: {
       title: 'May spin ka!',
@@ -127,7 +121,8 @@ const COPY = {
       top: 'Naabot mo ang tuktok! 🏆',
       play: 'Manalo ng +$1 sa susunod mong spin 🦈',
       later: 'Mamaya',
-      done: 'Tuloy lang 💪'
+      done: 'Tuloy lang 💪',
+      saveFailed: 'Hindi na-save. Subukan ulit.'
    }
 };
 
@@ -140,29 +135,84 @@ export default function LimitSpinWheel({
    amount,
    toLimit,
    bonus = 0,
-   onDone
+   ceiling = null,
+   ceilingKnown = true,
+   sliceValues = null,
+   landOnTop = false,
+   sharkOffer = true,
+   onDone,
+   onGiveUp
 }: {
+   /** The wheel's slices in order; null = the first spin ladder's (+$2 to +$5). The wheel is only a picture. */
+   sliceValues?: ReadonlyArray<number | 'again'> | null;
+   /** A 2nd-half repayment that won the whole month: stop on the top slice. */
+   landOnTop?: boolean;
+   /** False on a monthly budget: no "win +$1 for your next spin" (it counts inside the month). */
+   sharkOffer?: boolean;
    /** The raise the server drew (to_limit − from_limit). */
    amount: number;
    toLimit: number;
    /** Shark Chomp's +$1 on top of the wheel (chomp_level_reward), shown after it lands. */
    bonus?: number;
-   /** After they've seen the result (mark it seen, close a sheet…). */
-   onDone?: () => void | Promise<void>;
+   /** The borrower's own ceiling: their "top". */
+   ceiling?: number | null;
+   /** False while the ceiling loads: the neutral result only (no "win +$1", no bar to the top). */
+   ceilingKnown?: boolean;
+   /** After they've seen the result (mark it seen, close a sheet…). Return false if it couldn't be saved: the card stays. */
+   onDone?: () => void | boolean | Promise<void | boolean>;
+   /** Saving failed twice in a row: stop trying (hide the card for this session); the tap then carries on. */
+   onGiveUp?: () => void;
 }) {
    const { locale } = useLocalization();
    const t = COPY[locale === 'fil' ? 'fil' : 'en'];
    const [rotation, setRotation] = useState(0);
-   const [phase, setPhase] = useState<'ready' | 'spinning' | 'again' | 'done'>('ready');
+   const slices = useMemo(() => slicesFor(sliceValues), [sliceValues]);
+   const sliceDeg = 360 / slices.length;
+   // The whole raise is the Shark bonus (the wheel itself adds $0): no spin to watch, straight to the result.
+   const bonusOnly = amount <= 0 && bonus > 0;
+   const [phase, setPhase] = useState<'ready' | 'spinning' | 'again' | 'done'>(bonusOnly ? 'done' : 'ready');
    const [retried, setRetried] = useState(false);
    const [landed, setLanded] = useState<number | null>(null);
+   // A raise no slice shows (+$1 just under the ceiling): the slice it stops on shows that exact amount.
+   const [relabel, setRelabel] = useState<{ index: number; value: number } | null>(null);
+   const [busy, setBusy] = useState(false);
    const fromLimit = Math.max(0, toLimit - amount - bonus);
    const [shownLimit, setShownLimit] = useState(fromLimit);
    const { burst, layer } = useFloatingParticles();
    const spinning = phase === 'spinning';
    const done = phase === 'done';
-   const badge = spinBadge(fromLimit, toLimit);
-   const upNext = nextBadge(toLimit);
+   const { badge, upNext, showTop, offerPlay } = getSpinResultView({ fromLimit, toLimit, ceiling, ceilingKnown, sharkOffer });
+   // Failed saves in a row: the first shows a line and lets them tap again; the second gives up (afterSpinSave).
+   const failures = useRef(0);
+   const [saveFailed, setSaveFailed] = useState(false);
+   // One tap only: the buttons wait while the result is being saved (a ref, so two fast taps can't both start).
+   const inFlight = useRef(false);
+   const finish = async (thenPlay: boolean) => {
+      if (inFlight.current) return;
+      inFlight.current = true;
+      setBusy(true);
+      let saved = true;
+      try {
+         saved = (await onDone?.()) !== false;
+      } catch {
+         saved = false;
+      }
+      const outcome = afterSpinSave(saved, failures.current);
+      failures.current = outcome.failures;
+      setSaveFailed(outcome.showError);
+      inFlight.current = false;
+      setBusy(false);
+      if (outcome.hide) onGiveUp?.();
+      if (outcome.proceed && thenPlay) window.location.href = '/game';
+   };
+   // The spin's landing timer: cleared on unmount, so no chime, buzz or confetti after they've left.
+   const spinTimer = useRef<number | null>(null);
+   useEffect(
+      () => () => {
+         if (spinTimer.current !== null) window.clearTimeout(spinTimer.current);
+      },
+      []
+   );
 
    // The new limit counts up ($15 → $18) once it lands.
    useEffect(() => {
@@ -185,18 +235,20 @@ export default function LimitSpinWheel({
       if (phase !== 'ready' && phase !== 'again') return;
       // The first spin sometimes lands on "Try again"; the next one always lands on their real result.
       const teaser = phase === 'ready' && !retried && Math.random() < AGAIN_CHANCE;
-      const indexes = SLICES.map((slice, index) => ({ value: slice.value, index }));
-      const matches = indexes.filter((slice) => slice.value === (teaser ? 'again' : amount));
-      // A capped raise smaller than every slice lands on +$2.
-      const pool = matches.length ? matches : indexes.filter((slice) => slice.value === 2);
-      const target = pool[Math.floor(Math.random() * pool.length)];
+      const values = slices.map((slice) => slice.value);
+      const landing = teaser
+         ? { indexes: values.flatMap((value, index) => (value === 'again' ? [index] : [])), relabel: null }
+         : pickLandingSlices(values, amount, { top: landOnTop });
+      const target = { index: landing.indexes[Math.floor(Math.random() * landing.indexes.length)] };
+      if (landing.relabel !== null) setRelabel({ index: target.index, value: landing.relabel });
       // Land inside the slice, not dead centre, so it feels like a real wheel.
-      const sliceCenter = target.index * SLICE_DEG + SLICE_DEG / 2 + (Math.random() - 0.5) * SLICE_DEG * 0.5;
+      const sliceCenter = target.index * sliceDeg + sliceDeg / 2 + (Math.random() - 0.5) * sliceDeg * 0.5;
       // Always forward: 6 more turns from wherever it stopped, then onto the slice.
       setRotation((current) => Math.ceil(current / 360) * 360 + 360 * 6 + (360 - sliceCenter));
       setLanded(target.index);
       setPhase('spinning');
-      window.setTimeout(() => {
+      spinTimer.current = window.setTimeout(() => {
+         spinTimer.current = null;
          if (teaser) {
             setRetried(true);
             setPhase('again');
@@ -223,7 +275,10 @@ export default function LimitSpinWheel({
       <div className="relative flex w-full flex-col items-center gap-3 text-center" data-testid="limit-spin">
          <style>{STYLES}</style>
          {done ? (
-            <p className="text-[24px] font-extrabold text-[#040033] dark:text-[#F0EAFF]" style={{ animation: 'lswPop 420ms ease-out both' }}>
+            <p
+               className="text-[24px] font-extrabold text-[#040033] dark:text-[#F0EAFF]"
+               style={{ animation: 'lswPop 420ms ease-out both' }}
+            >
                {t.paid}
             </p>
          ) : (
@@ -256,7 +311,11 @@ export default function LimitSpinWheel({
                style={done ? { opacity: 0.28, filter: 'blur(2px)' } : undefined}
             >
                {/* Gold rim + chasing bulbs (still). */}
-               <svg viewBox="0 0 240 240" className="absolute inset-0 h-full w-full drop-shadow-[0_12px_28px_rgba(0,0,0,0.45)]" aria-hidden="true">
+               <svg
+                  viewBox="0 0 240 240"
+                  className="absolute inset-0 h-full w-full drop-shadow-[0_12px_28px_rgba(0,0,0,0.45)]"
+                  aria-hidden="true"
+               >
                   <defs>
                      <linearGradient id="lswRim" x1="0" y1="0" x2="1" y2="1">
                         <stop offset="0%" stopColor="#fff3b0" />
@@ -295,7 +354,7 @@ export default function LimitSpinWheel({
                   aria-label="Limit spin wheel"
                >
                   <defs>
-                     {SLICES.map((slice, index) => (
+                     {slices.map((slice, index) => (
                         <radialGradient key={index} id={`lswS${index}`} cx="120" cy="120" r="104" gradientUnits="userSpaceOnUse">
                            <stop offset="25%" stopColor={slice.fill} />
                            <stop offset="100%" stopColor={slice.light} />
@@ -306,15 +365,20 @@ export default function LimitSpinWheel({
                         <stop offset="60%" stopColor="rgba(255,255,255,0)" />
                      </radialGradient>
                   </defs>
-                  {SLICES.map((slice, index) => {
-                     const start = index * SLICE_DEG;
+                  {slices.map((slice, index) => {
+                     const start = index * sliceDeg;
                      const [x1, y1] = point(start, 104);
-                     const [x2, y2] = point(start + SLICE_DEG, 104);
-                     const [tx, ty] = point(start + SLICE_DEG / 2, 75);
+                     const [x2, y2] = point(start + sliceDeg, 104);
+                     const [tx, ty] = point(start + sliceDeg / 2, 75);
                      const [px, py] = point(start, 101);
                      return (
                         <g key={index}>
-                           <path d={`M120,120 L${x1},${y1} A104,104 0 0,1 ${x2},${y2} Z`} fill={`url(#lswS${index})`} stroke="#f7c948" strokeWidth="1.6" />
+                           <path
+                              d={`M120,120 L${x1},${y1} A104,104 0 0,1 ${x2},${y2} Z`}
+                              fill={`url(#lswS${index})`}
+                              stroke="#f7c948"
+                              strokeWidth="1.6"
+                           />
                            {done && landed === index ? (
                               // The earned slice glows.
                               <path
@@ -328,7 +392,12 @@ export default function LimitSpinWheel({
                            {/* A gold peg at each slice edge. */}
                            <circle cx={px} cy={py} r="2.6" fill="#ffe27a" stroke="#a86b00" strokeWidth="0.8" />
                            <g transform={`translate(${tx} ${ty})`}>
-                              <g style={{ transform: `rotate(${-rotation}deg)`, transition: spinning ? `transform ${SPIN_MS}ms ${EASE}` : 'none' }}>
+                              <g
+                                 style={{
+                                    transform: `rotate(${-rotation}deg)`,
+                                    transition: spinning ? `transform ${SPIN_MS}ms ${EASE}` : 'none'
+                                 }}
+                              >
                                  {slice.value === 'again' ? (
                                     <text textAnchor="middle" fontWeight="900" fill={slice.ink} letterSpacing="0.5">
                                        <tspan x="0" dy="-8" fontSize="13">
@@ -352,7 +421,7 @@ export default function LimitSpinWheel({
                                        strokeWidth="3"
                                        paintOrder="stroke"
                                     >
-                                       +${slice.value}
+                                       +${relabel?.index === index ? relabel.value : slice.value}
                                     </text>
                                  )}
                               </g>
@@ -374,7 +443,11 @@ export default function LimitSpinWheel({
                <div
                   aria-hidden="true"
                   className="absolute left-1/2 top-[-5%] z-30 h-[15%] w-[11%] drop-shadow-[0_3px_3px_rgba(0,0,0,0.45)]"
-                  style={{ transformOrigin: '50% 20%', animation: spinning ? 'lswTick 140ms ease-in-out infinite' : 'none', transform: 'translateX(-50%)' }}
+                  style={{
+                     transformOrigin: '50% 20%',
+                     animation: spinning ? 'lswTick 140ms ease-in-out infinite' : 'none',
+                     transform: 'translateX(-50%)'
+                  }}
                >
                   <svg viewBox="0 0 30 42" className="h-full w-full">
                      <path d="M15 41 L3 12 A12 12 0 1 1 27 12 Z" fill="#e8243b" stroke="#fff3b0" strokeWidth="2.5" />
@@ -385,7 +458,10 @@ export default function LimitSpinWheel({
 
             {done ? (
                // The achievement moment, over the stage: the raise and the new limit counting up.
-               <div className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 bg-[radial-gradient(circle,rgba(30,10,70,0.55)_0%,rgba(30,10,70,0.3)_50%,rgba(30,10,70,0)_80%)] px-4 text-white" style={{ animation: 'lswFade 350ms ease-out both' }}>
+               <div
+                  className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-1 bg-[radial-gradient(circle,rgba(30,10,70,0.55)_0%,rgba(30,10,70,0.3)_50%,rgba(30,10,70,0)_80%)] px-4 text-white"
+                  style={{ animation: 'lswFade 350ms ease-out both' }}
+               >
                   {Array.from({ length: 16 }, (_, index) => (
                      <span
                         key={index}
@@ -399,13 +475,20 @@ export default function LimitSpinWheel({
                         {index % 3 === 0 ? '✨' : '⭐'}
                      </span>
                   ))}
-                  <span
-                     className="bg-[linear-gradient(180deg,#fffbe0_0%,#ffd84d_45%,#f5a400_100%)] bg-clip-text text-[76px] font-black leading-none text-transparent [filter:drop-shadow(0_0_14px_rgba(255,214,77,0.65))]"
-                     style={{ animation: 'lswSlam 650ms cubic-bezier(0.2, 0.9, 0.3, 1.2) 120ms both' }}
-                  >
-                     +${amount}
-                  </span>
-                  {bonus > 0 ? <span className="text-[16px] font-extrabold text-[#8fffb8]">{t.bonus(bonus)}</span> : null}
+                  {bonusOnly ? null : (
+                     <span
+                        className="bg-[linear-gradient(180deg,#fffbe0_0%,#ffd84d_45%,#f5a400_100%)] bg-clip-text text-[76px] font-black leading-none text-transparent [filter:drop-shadow(0_0_14px_rgba(255,214,77,0.65))]"
+                        style={{ animation: 'lswSlam 650ms cubic-bezier(0.2, 0.9, 0.3, 1.2) 120ms both' }}
+                        data-testid="limit-spin-amount"
+                     >
+                        +${amount}
+                     </span>
+                  )}
+                  {bonus > 0 ? (
+                     <span className={bonusOnly ? 'text-[30px] font-black text-[#8fffb8]' : 'text-[16px] font-extrabold text-[#8fffb8]'}>
+                        {t.bonus(bonus)}
+                     </span>
+                  ) : null}
                   <span className="mt-2 rounded-full bg-white/15 px-4 py-1.5 text-[16px] font-bold">
                      {t.newLimit}: <span className="tabular-nums text-[#ffe27a]">${shownLimit}</span>
                   </span>
@@ -426,18 +509,33 @@ export default function LimitSpinWheel({
                   style={{ animation: 'lswShine 1.3s ease-in-out 1.3s both' }}
                />
                {/* The medal: gold disc on a short ribbon. */}
-               <span className="relative flex h-[54px] w-[46px] shrink-0 justify-center" style={{ animation: 'lswMedal 600ms cubic-bezier(0.2, 0.9, 0.3, 1.3) 900ms both' }}>
-                  <span aria-hidden="true" className="absolute bottom-0 left-[8px] h-[22px] w-[11px] skew-x-[12deg] rounded-b-[2px] bg-[#6010d2]" />
-                  <span aria-hidden="true" className="absolute bottom-0 right-[8px] h-[22px] w-[11px] -skew-x-[12deg] rounded-b-[2px] bg-[#8a3ffc]" />
+               <span
+                  className="relative flex h-[54px] w-[46px] shrink-0 justify-center"
+                  style={{ animation: 'lswMedal 600ms cubic-bezier(0.2, 0.9, 0.3, 1.3) 900ms both' }}
+               >
+                  <span
+                     aria-hidden="true"
+                     className="absolute bottom-0 left-[8px] h-[22px] w-[11px] skew-x-[12deg] rounded-b-[2px] bg-[#6010d2]"
+                  />
+                  <span
+                     aria-hidden="true"
+                     className="absolute bottom-0 right-[8px] h-[22px] w-[11px] -skew-x-[12deg] rounded-b-[2px] bg-[#8a3ffc]"
+                  />
                   <span className="relative z-10 flex h-[42px] w-[42px] items-center justify-center rounded-full border-2 border-[#fff3b0] bg-[radial-gradient(circle_at_35%_30%,#fff6c2,#f5b700_58%,#a86b00)] text-[20px] shadow-[0_0_12px_rgba(255,214,77,0.7)]">
                      {badge.icon}
                   </span>
-                  <span aria-hidden="true" className="absolute right-[-6px] top-[-4px] z-20 text-[11px]" style={{ animation: 'lswTwinkle 1.6s ease-in-out 1.4s infinite' }}>
+                  <span
+                     aria-hidden="true"
+                     className="absolute right-[-6px] top-[-4px] z-20 text-[11px]"
+                     style={{ animation: 'lswTwinkle 1.6s ease-in-out 1.4s infinite' }}
+                  >
                      ✨
                   </span>
                </span>
                <span className="flex min-w-0 flex-1 flex-col gap-1.5">
-                  <span className="text-[17px] font-black leading-tight text-[#040033] dark:text-[#F0EAFF]">{locale === 'fil' ? badge.fil : badge.en}</span>
+                  <span className="text-[17px] font-black leading-tight text-[#040033] dark:text-[#F0EAFF]">
+                     {locale === 'fil' ? badge.fil : badge.en}
+                  </span>
                   {upNext ? (
                      <>
                         <span className="h-2 overflow-hidden rounded-full bg-[#ece4fb] dark:bg-[#3A2F55]">
@@ -455,40 +553,40 @@ export default function LimitSpinWheel({
                            </span>
                         </span>
                      </>
-                  ) : (
+                  ) : showTop ? (
                      <span className="text-[13px] font-bold text-[#2f7a3a] dark:text-[#8FDB9C]">{t.top}</span>
-                  )}
+                  ) : null}
                </span>
             </div>
          ) : null}
          {phase === 'done' ? (
             // The end of every spin offers the Shark bonus: beat level 3 of Shark Chomp → +$1 on the next spin
-            // (chomp_level_reward saves it). At the top there's nothing left to win, so just one plain button.
+            // (chomp_level_reward saves it). At their own top (or while their top isn't known) just one plain button.
             <>
                <button
                   type="button"
-                  onClick={async () => {
-                     if (!upNext) {
-                        await onDone?.();
-                        return;
-                     }
-                     await onDone?.();
-                     window.location.href = '/game';
-                  }}
-                  className="h-[52px] w-full rounded-2xl bg-[linear-gradient(180deg,#7a2cf0,#5a0fc8)] text-[17px] font-extrabold text-white shadow-[0_5px_0_#3d0890,0_10px_20px_rgba(96,16,210,0.3)] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3d0890]"
+                  disabled={busy}
+                  onClick={() => void finish(offerPlay)}
+                  className="h-[52px] w-full rounded-2xl bg-[linear-gradient(180deg,#7a2cf0,#5a0fc8)] text-[17px] font-extrabold text-white shadow-[0_5px_0_#3d0890,0_10px_20px_rgba(96,16,210,0.3)] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3d0890] disabled:opacity-70"
                   style={{ animation: 'lswBadge 400ms ease-out 1.1s both' }}
                >
-                  {upNext ? t.play : t.done}
+                  {offerPlay ? t.play : t.done}
                </button>
-               {upNext ? (
+               {offerPlay ? (
                   <button
                      type="button"
-                     onClick={() => void onDone?.()}
-                     className="text-[14px] font-semibold text-[#70617F] underline-offset-2 hover:underline dark:text-[#A89BB8]"
+                     disabled={busy}
+                     onClick={() => void finish(false)}
+                     className="text-[14px] font-semibold text-[#70617F] underline-offset-2 hover:underline disabled:opacity-60 dark:text-[#A89BB8]"
                      style={{ animation: 'lswBadge 400ms ease-out 1.3s both' }}
                   >
                      {t.later}
                   </button>
+               ) : null}
+               {saveFailed ? (
+                  <p role="alert" className="text-[13px] font-semibold text-[#D14B4B]" data-testid="limit-spin-save-failed">
+                     {t.saveFailed}
+                  </p>
                ) : null}
             </>
          ) : null}

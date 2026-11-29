@@ -3,19 +3,18 @@ import { Link } from 'react-router-dom';
 
 import { usePageSeo } from '@/hooks/usePageSeo';
 
-import { CREDIT_STEP, CREDIT_TIERS } from '@/config/creditTiers';
-
 import '@/views/academy/AcademyGuide.css';
 import '@/views/creditLevelingGuide/CreditLevelingGuide.css';
 
-// The first levels from the ladder (src/config/creditTiers.ts), then "and so on". The full list would
-// name the top limit, which borrower copy never does.
+// The first steps, with no dollar amounts (spec 2026-11-29): the first limit and the size of each step
+// depend on the borrower's own rule, and this page is public, so it never shows one fixed ladder. The
+// "$15" examples further down are labelled as examples.
 const NOTES = ['Start here', 'Next unlock', 'After that', 'Keep building', 'Keep building'];
-const levels = CREDIT_TIERS.slice(0, 4).map((amount, i) => ({
+const levels = [0, 1, 2, 3].map((i) => ({
    level: `Level ${i + 1}`,
-   limit: `$${amount}`,
+   limit: i === 0 ? 'Small' : 'A bit more',
    note: NOTES[i],
-   unlock: i === 0 ? 'Verify and make your first request' : `Borrow $${CREDIT_TIERS[i - 1]} and repay funded terms on time`,
+   unlock: i === 0 ? 'Verify and make your first request' : 'Borrow your full limit and repay funded terms on time',
    state: i === 0 ? 'Current' : i === 1 ? 'Next' : 'Locked'
 }));
 
@@ -30,7 +29,7 @@ const examples = [
    {
       title: 'Credit-building loan',
       amount: '$15 of $15',
-      result: 'Can unlock $25',
+      result: 'Can unlock a higher limit',
       body: 'This is the level-up loan. You borrow your full current limit and repay the funded terms on time.',
       tone: 'credit'
    },
@@ -54,7 +53,7 @@ const howItWorks = [
    {
       step: '01',
       title: 'Use the full current limit',
-      body: 'If your current level allows $15, the credit-building request is $15.'
+      body: 'Example: if your current limit is $15, the credit-building request is $15.'
    },
    {
       step: '02',
@@ -74,7 +73,7 @@ export default function CreditLevelingGuide(): JSX.Element {
    usePageSeo({
       title: 'Credit Leveling Guide | Moodeng Credit',
       description:
-         'How Moodeng credit levels work: you start at $15 and your limit grows each time you repay a full-limit loan on time, plus trust-building vs credit-building loans.',
+         'How Moodeng credit levels work: your first limit is small and it grows a little each time you repay a full-limit loan on time, plus trust-building vs credit-building loans.',
       canonicalPath: '/credit-leveling-guide'
    });
 
@@ -135,7 +134,7 @@ export default function CreditLevelingGuide(): JSX.Element {
                   <b>=</b>
                   <strong>Next level</strong>
                </div>
-               <p>If your limit is $15, a $15 credit-building loan can unlock $25. A smaller loan builds trust, but it does not level you up.</p>
+               <p>Example: if your limit is $15, a $15 credit-building loan can unlock a higher limit. A smaller loan builds trust, but it does not level you up.</p>
             </div>
          </section>
 
@@ -166,7 +165,7 @@ export default function CreditLevelingGuide(): JSX.Element {
             </div>
             <div className="credit-leveling-ladder" aria-label="Credit level progression">
                {levels.map((item, index) => (
-                  <article className={index === 0 ? 'is-current' : undefined} key={item.limit}>
+                  <article className={index === 0 ? 'is-current' : undefined} key={item.level}>
                      <div className="credit-leveling-ladder__top">
                         <span>{item.level}</span>
                         <b>{item.state}</b>
@@ -179,13 +178,13 @@ export default function CreditLevelingGuide(): JSX.Element {
                   </article>
                ))}
             </div>
-            <p className="credit-leveling-ladder__more">{`…and $${CREDIT_STEP} more for each level after that.`}</p>
+            <p className="credit-leveling-ladder__more">…and a bit more for each level after that. Your Dashboard shows your next limit.</p>
          </section>
 
          <section className="credit-leveling-section">
             <div className="credit-leveling-section__header">
                <div className="credit-leveling-kicker">Examples</div>
-               <h2>If your current limit is $15</h2>
+               <h2>Example: if your current limit is $15</h2>
                <p>The amount you request changes what kind of loan it is.</p>
             </div>
             <div className="credit-leveling-example-grid">

@@ -26,20 +26,43 @@ describe('proof of income → monthly amount for the credit ladder', () => {
 describe('team card line: said vs shows → ladder', () => {
    it('more than they said', () => {
       expect(incomeLadderLine('under_200', 18400)).toBe(
-         '🪜 Said: under ₱12k · Shows: about ₱18,400/month → if approved: normal steps, top $60 · ⚠️ more than they said'
+         '🪜 Said: under ₱12k · Shows: about ₱18,400/month → if approved: +$10 steps, top $45 · ⚠️ more than they said'
       );
    });
    it('less than they said', () => {
       expect(incomeLadderLine('700_plus', 3000)).toBe(
-         '🪜 Said: ₱41k+ · Shows: about ₱3,000/month → if approved: small steps, top $35 · ⚠️ less than they said'
+         '🪜 Said: ₱41k+ · Shows: about ₱3,000/month → if approved: starts $10, up to +$2 a month, top $25 · ⚠️ less than they said'
       );
    });
    it('matches', () => {
-      expect(incomeLadderLine('400_700', 30000)).toBe(
-         '🪜 Said: ₱23k–41k · Shows: about ₱30,000/month → if approved: normal steps, no $60 top'
-      );
+      expect(incomeLadderLine('400_700', 30000)).toBe('🪜 Said: ₱23k–41k · Shows: about ₱30,000/month → if approved: +$10 steps, top $80');
    });
    it('nothing readable', () => {
       expect(incomeLadderLine(null, null)).toBe('🪜 Said: nothing · Shows: no monthly amount → their ladder stays on what they said');
+   });
+   it("every group, in the team's words, straight from the ladder table", () => {
+      const line = (php: number) => incomeLadderLine(null, php).split('→ if approved: ')[1];
+      expect([9_999, 10_000, 14_999, 15_000, 19_999, 20_000, 24_999, 25_000].map(line)).toEqual([
+         'starts $10, up to +$2 a month, top $25',
+         'up to +$5 a month, top $35',
+         'up to +$5 a month, top $35',
+         '+$10 steps, top $45',
+         '+$10 steps, top $45',
+         '+$10 steps, top $60',
+         '+$10 steps, top $60',
+         '+$10 steps, top $80'
+      ]);
+   });
+   it('the new peso answers are named and compared like the old ones', () => {
+      expect(incomeLadderLine('under_10k', 16_000)).toBe(
+         '🪜 Said: under ₱10k · Shows: about ₱16,000/month → if approved: +$10 steps, top $45 · ⚠️ more than they said'
+      );
+      expect(incomeLadderLine('20_25k', 12_000)).toBe(
+         '🪜 Said: ₱20k–25k · Shows: about ₱12,000/month → if approved: up to +$5 a month, top $35 · ⚠️ less than they said'
+      );
+      expect(incomeLadderLine('10_15k', 12_000)).toBe(
+         '🪜 Said: ₱10k–15k · Shows: about ₱12,000/month → if approved: up to +$5 a month, top $35'
+      );
+      expect(incomeLadderLine('25k_plus', 40_000)).toBe('🪜 Said: ₱25k+ · Shows: about ₱40,000/month → if approved: +$10 steps, top $80');
    });
 });

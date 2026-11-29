@@ -7,6 +7,7 @@ import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { collectGateDigest, formatGateDigest } from '../_shared/gateDigest.ts';
 import { runBookCallNudges } from '../_shared/bookCallNudge.ts';
 import { runPrescreenStartNudges } from '../_shared/prescreenStartNudge.ts';
+import { runPaceLevel2Alerts } from '../_shared/paceTeamAlert.ts';
 import { cancelUpcomingCall } from '../_shared/callCancel.ts';
 import { cancelAndOfferRebook } from '../_shared/callRebook.ts';
 import { approveUser, BORROWER_COLUMNS, decideRejectFollowUp, getAdminChatId, ghostUser, notifyAdminsOfRequest, notifyBorrower, PAGE_INBOX_URL, rejectUser, REQUEST_COLUMNS, shortId, SITE_URL, unghostUser, who } from '../_shared/loanAccess.ts';
@@ -38,6 +39,8 @@ import { getMessengerContact } from '../_shared/sendpulse.ts';
 //   action=book_nudge (hourly cron) — passed the pre-screening but no call booked: up to two
 //                                   reminders (Messenger + push + text), 09:00–21:00 Manila
 //                                   (_shared/bookCallNudge.ts). Claimed per reminder, so extra calls are harmless.
+//                                   The same run posts the pace engine's first-time "level 2" team line
+//                                   (_shared/paceTeamAlert.ts; pace_state.told_at, any hour, switch-independent).
 //   action=start_nudge (hourly cron) — connected Facebook but never sent the pre-screening: up to two
 //                                   reminders (Messenger + push + text + WhatsApp), 09:00–21:00 Manila
 //                                   (_shared/prescreenStartNudge.ts). Claimed per reminder, like book_nudge.
@@ -401,7 +404,15 @@ serve(async (req) => {
       if (body.action === 'gate_digest') return await gateDigest(req, svc);
       if (body.action === 'book_nudge') {
          if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);
-         return json(await runBookCallNudges(svc, Date.now(), { dry: body.dry === true }));
+         const nudges = await runBookCallNudges(svc, Date.now(), { dry: body.dry === true });
+         // Same hourly run: the pace engine's first-time level-2 line to the team (_shared/paceTeamAlert.ts).
+         // Never breaks the reminders.
+         const pace = await runPaceLevel2Alerts(svc, { dry: body.dry === true }).catch((err: unknown) => ({
+            ok: false,
+            told: 0,
+            error: err instanceof Error ? err.message : String(err)
+         }));
+         return json({ ...nudges, pace });
       }
       if (body.action === 'start_nudge') {
          if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);

@@ -143,15 +143,9 @@ export const filipinoCoverageB: Record<string, string> = {
    'Next level': 'Susunod na level',
    'Current maximum': 'Kasalukuyang maximum',
    'Credit Leveling Guide | Moodeng Credit': 'Gabay sa Credit Leveling | Moodeng Credit',
-   'How Moodeng credit levels work: repay a full-limit loan on time to unlock the next level, from $15 up to $140, plus trust-building vs credit-building loans.':
-      'Paano gumagana ang Credit Level sa Moodeng: bayaran on time ang loan na katumbas ng buong limit mo para ma-unlock ang susunod na level, mula $15 hanggang $140, at ang pagkakaiba ng trust-building at credit-building loan.',
    'Main credit leveling rule': 'Pangunahing rule ng credit leveling',
    'How credit leveling works': 'Paano gumagana ang credit leveling',
    'Credit level progression': 'Pag-akyat ng Credit Level',
-   'Borrow $60 and repay funded terms on time': 'Humiram ng $60 at bayaran on time ang napondohang terms',
-   'Borrow $80 and repay funded terms on time': 'Humiram ng $80 at bayaran on time ang napondohang terms',
-   'Borrow $100 and repay funded terms on time': 'Humiram ng $100 at bayaran on time ang napondohang terms',
-   'Borrow $120 and repay funded terms on time': 'Humiram ng $120 at bayaran on time ang napondohang terms',
 
    // src/views/dashboard-v2/DashboardV2.tsx
    'Feed Moodeng Pandesal to grow your trust: verifying, repaying on time and milestones earn it, and Moodeng grows from Rookie to Apex.':

@@ -4,18 +4,12 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { ATTENDANCE_COLUMNS, describeAttendance, zoomActiveForHost } from '../_shared/attendance.ts';
 import { loadCallBrief, makeCallBrief } from '../_shared/callBrief.ts';
 import { checkCallForm } from '../_shared/callFormCheck.ts';
-import { getEffectiveCreditLimit, shiftCreditLevel } from '../_shared/creditAndPoints.ts';
+import { capLevelUpAtCeiling, getEffectiveCreditLimit, shiftCreditLevel, toNumber } from '../_shared/creditAndPoints.ts';
+import { rerunLoanGrowth } from '../_shared/creditProgression.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { fbStepsSentForCall } from '../_shared/facebookSteps.ts';
 import { sendFacebookSteps } from '../_shared/facebookStepsSend.ts';
-import {
-   approveUser,
-   BORROWER_COLUMNS,
-   decideLoanAccess,
-   rejectUser,
-   REQUEST_COLUMNS,
-   who
-} from '../_shared/loanAccess.ts';
+import { approveUser, BORROWER_COLUMNS, decideLoanAccess, rejectUser, REQUEST_COLUMNS, who } from '../_shared/loanAccess.ts';
 import { screenFaceMedia } from '../_shared/screenFaces.ts';
 import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
 
@@ -46,6 +40,11 @@ import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
 //                                       → { brief, createdAt } | { brief: null }
 //   { action: 'credit_level', userId, direction: 'up' | 'down' }  move their limit one ladder step
 //                                       (mistakes, early repay) → { ok, summary, cs }
+//   { action: 'rerun_growth', loanId }  run the growth step again for ONE fully paid loan, after its growth
+//                                       was held (paused, not approved, an error, an unreadable ceiling). A
+//                                       loan grows at most once, so pressing it twice is safe. Use this
+//                                       instead of raising a limit by hand (a hand raise leaves no marker on
+//                                       the loan). → { ok, outcome, summary, levelUp }
 // verify_jwt is on; the caller must also be an active admin.
 
 const CORS = {
@@ -180,7 +179,11 @@ serve(async (req) => {
       // took there. Facebook does not give us a Page contact's photo, so this is the closest we have.
       // Storage links are signed for an hour; the panel keeps them and asks again only for new people.
       if (body.action === 'faces') {
-         const ids = [...new Set((Array.isArray(body.userIds) ? body.userIds : []).filter((v): v is string => typeof v === 'string' && UUID_RE.test(v)))].slice(0, 40);
+         const ids = [
+            ...new Set(
+               (Array.isArray(body.userIds) ? body.userIds : []).filter((v): v is string => typeof v === 'string' && UUID_RE.test(v))
+            )
+         ].slice(0, 40);
          if (!ids.length) return json({ faces: {} });
          const [{ data: screens, error: screensError }, { data: docs }, avatars] = await Promise.all([
             svc
@@ -190,7 +193,12 @@ serve(async (req) => {
                .is('files_removed_at', null)
                .order('created_at', { ascending: false }),
             // Proof of income they sent (payslips, bank statements, Messenger photos), newest first.
-            svc.from('income_documents').select('user_id, files, doc_type, created_at').in('user_id', ids).order('created_at', { ascending: false }).limit(200),
+            svc
+               .from('income_documents')
+               .select('user_id, files, doc_type, created_at')
+               .in('user_id', ids)
+               .order('created_at', { ascending: false })
+               .limit(200),
             Promise.all(
                ids.map((id) =>
                   svc.auth.admin.getUserById(id).then(
@@ -217,7 +225,12 @@ serve(async (req) => {
             );
          for (const doc of (docs ?? []) as { user_id: string; files: unknown; doc_type: string | null }[]) {
             for (const f of fileList(doc.files)) {
-               addProof(doc.user_id, { bucket: 'income-docs', path: f.path, label: (doc.doc_type || 'Proof').replace(/_/g, ' '), mime: f.mime ?? null });
+               addProof(doc.user_id, {
+                  bucket: 'income-docs',
+                  path: f.path,
+                  label: (doc.doc_type || 'Proof').replace(/_/g, ' '),
+                  mime: f.mime ?? null
+               });
             }
          }
          for (const row of (screens ?? []) as { user_id: string; income_files: unknown }[]) {
@@ -247,7 +260,12 @@ serve(async (req) => {
          const avatarById = new Map(avatars);
          const faces: Record<
             string,
-            { avatar: string | null; clip: string | null; photos: { label: string; url: string }[]; proof: { label: string; url: string; image: boolean }[] }
+            {
+               avatar: string | null;
+               clip: string | null;
+               photos: { label: string; url: string }[];
+               proof: { label: string; url: string; image: boolean }[];
+            }
          > = {};
          for (const id of ids) {
             const m = media.get(id);
@@ -306,7 +324,20 @@ serve(async (req) => {
          };
          const before = person.cs;
          const shown = getEffectiveCreditLimit(before, true);
-         const next = shiftCreditLevel(before, body.direction, person.created_at);
+         const step = shiftCreditLevel(before, body.direction, person.created_at);
+         let next = step;
+         if (body.direction === 'up' && step > shown) {
+            // Never past their income ceiling (the same read the repayment path uses). Unreadable = no raise.
+            const { data: ceilingRow, error: ceilingError } = await svc.rpc('limit_ceiling_for', { p_user: person.id });
+            const ceiling = toNumber((ceilingRow as { ceiling?: number | string } | null)?.ceiling ?? 0);
+            if (ceilingError || !(ceiling > 0)) {
+               return json({ ok: false, summary: "Couldn't read their income ceiling, so nothing changed. Try again.", cs: before });
+            }
+            next = capLevelUpAtCeiling(shown, step, ceiling);
+            if (next === shown) {
+               return json({ ok: false, summary: `At their income ceiling ($${ceiling}). Raise the ceiling first.`, cs: before });
+            }
+         }
          if (next === shown) {
             return json({
                ok: false,
@@ -314,15 +345,76 @@ serve(async (req) => {
                cs: before
             });
          }
-         // Compare-and-set on the value we read, so a repayment level-up landing at the same moment
-         // isn't silently overwritten (same pattern as repaymentFollowUps.ts).
-         const update = svc.from('users').update({ cs: next }).eq('id', body.userId);
-         const { data: saved, error: saveError } = await (before === null ? update.is('cs', null) : update.eq('cs', before)).select('id');
-         if (saveError) throw new Error(saveError.message);
-         if (!saved?.length) return json({ ok: false, summary: 'Their limit just changed — reload and try again.' });
+         // The database writes it (public.admin_shift_limit): only if the limit is still the one we read, never
+         // past the ceiling, with an audit row, and a +1 is recorded as "used" for the monthly budget.
+         const { data: shifted, error: shiftError } = await svc.rpc('admin_shift_limit', {
+            p_user: body.userId,
+            p_expected_cs: before,
+            p_to: next,
+            p_actor: callerId,
+            p_note: decidedBy
+         });
+         if (shiftError) throw new Error(shiftError.message);
+         const shift = (shifted ?? {}) as { status?: string; to?: number | string; ceiling?: number | string };
+         if (shift.status === 'changed') return json({ ok: false, summary: 'Their limit just changed — reload and try again.' });
+         if (shift.status === 'ceiling') {
+            return json({ ok: false, summary: `At their income ceiling ($${shift.ceiling ?? '?'}). Raise the ceiling first.`, cs: before });
+         }
+         if (shift.status !== 'applied') return json({ ok: false, summary: 'Nothing changed.', cs: before });
+         next = toNumber(shift.to ?? next);
          const summary = `Credit limit $${shown} → $${next} for ${who(person)}.`;
          await postDiscord({ content: `🎚️ ${summary} (${decidedBy})` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
          return json({ ok: true, summary, cs: next });
+      }
+
+      if (body.action === 'rerun_growth' && typeof body.loanId === 'string' && UUID_RE.test(body.loanId)) {
+         // Raising a limit: owners and admins only (support staff can use the rest of this function).
+         const { data: growthRole } = await svc
+            .from('admin_users')
+            .select('role')
+            .eq('user_id', callerId)
+            .eq('active', true)
+            .in('role', ['owner', 'admin'])
+            .maybeSingle();
+         if (!growthRole)
+            return json({ ok: false, outcome: 'refused', summary: 'Only an owner or admin can re-run growth. Nothing changed.' }, 403);
+         const alerts: string[] = [];
+         const result = await rerunLoanGrowth(svc, body.loanId, {
+            // The same channel the repayment path alerts on, marked as a re-run and who pressed it.
+            alert: async (content) => {
+               alerts.push(content);
+               await postDiscord({ content: `${content}\n(re-run by ${decidedBy})` }, { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] });
+            }
+         });
+         if (result.outcome === 'applied' || result.outcome === 'waiting') {
+            await postDiscord(
+               { content: `🔁 Growth re-run for loan ${body.loanId}: ${result.summary} (${decidedBy})` },
+               { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }
+            );
+         }
+         const { error: auditError } = await svc.from('admin_audit_logs').insert({
+            actor_user_id: callerId,
+            action: 'loan_growth_rerun',
+            target_table: 'loans',
+            target_id: body.loanId,
+            metadata: { loan_id: body.loanId, outcome: result.outcome, summary: result.summary, level_up: result.levelUp }
+         });
+         // The re-run itself is done either way; a missing audit row must not pass unnoticed.
+         if (auditError) {
+            console.error('[admin-call-approvals] rerun_growth audit insert failed:', auditError.message);
+            await postDiscord(
+               {
+                  content: `⚠️ Growth re-run for loan ${body.loanId} (${result.outcome}, by ${decidedBy}) could NOT be written to the audit log: ${auditError.message}`
+               },
+               { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }
+            );
+         }
+         return json({
+            ok: result.ok,
+            outcome: result.outcome,
+            summary: auditError ? `${result.summary} (Audit log not written: ${auditError.message})` : result.summary,
+            levelUp: result.levelUp
+         });
       }
 
       if (body.action === 'approve_user' && typeof body.userId === 'string') {
