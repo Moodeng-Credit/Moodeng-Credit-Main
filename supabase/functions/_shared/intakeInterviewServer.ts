@@ -73,7 +73,7 @@ export type Loaded = {
    steps: StepRow[];
    contact: { psid: string | null; lang: 'en' | 'fil' } | null;
    /** What other checks already stored (edited / AI-made proof, linked accounts, the urgent / CAPS rule). */
-   extra: Partial<Evidence>;
+   extra: Partial<Evidence> & { accountName?: string | null };
 };
 export type Store = {
    settings(): Promise<{ on: boolean; bars: readonly Bar[] }>;

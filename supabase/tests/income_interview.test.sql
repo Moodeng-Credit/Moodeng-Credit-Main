@@ -166,6 +166,25 @@ select pg_temp.raises('as a borrower: writing a step directly is refused', $$ins
 select pg_temp.raises('as a borrower: the replay function is refused', $$select public.interview_place('00000000-0000-0000-0000-000000000102', '{}', '{"rank_score": 100}')$$, 'permission denied');
 reset role;
 
+-- 6b. The dataset columns, and a 6-file history (only where the income questions' own check exists).
+select pg_temp.check('the replay records tier, band, proven figure, score and time for the behaviour dataset',
+  public.interview_place(pg_temp.u(102), '{}', '{"tier": 2, "rank_score": 91, "interviewScore": 94, "explore_eligible": false, "provenPhp": 11800, "usedPhp": 11800, "bar": {"band": "₱10,000–12,000", "pass": 80}}'));
+select pg_temp.check('the dataset columns are filled',
+  (select interview_tier = 2 and interview_band = '₱10,000–12,000' and interview_proven_php = 11800 and interview_score = 94 and interview_rank_score = 91 and interview_at is not null
+     from public.pre_screenings where id = pg_temp.u(102)));
+select pg_temp.check('nothing proven is recorded as "not proven"',
+  public.interview_place(pg_temp.u(102), '{}', '{"tier": 2, "rank_score": 40, "interviewScore": 45, "provenPhp": null, "usedPhp": 12000, "bar": {"band": "under ₱10,000", "pass": 85}}'));
+select pg_temp.check('nothing proven: band "not proven", no proven figure',
+  (select interview_band = 'not proven' and interview_proven_php is null from public.pre_screenings where id = pg_temp.u(102)));
+select pg_temp.check('a history of up to 6 files passes the income questions'' own check; 7 does not; someone else''s file does not',
+  case when to_regprocedure('app_private.intake_value_ok_two(text, jsonb, text)') is null then true else
+    (select app_private.intake_value_ok('gcash', jsonb_build_object('files', (select jsonb_agg(jsonb_build_object('path', repeat('b', 32) || '/intake-gcash-' || n || '.jpg', 'name', 'h.jpg', 'mime', 'image/jpeg', 'size', 10)) from generate_series(1, 6) n)), repeat('b', 32))
+        and not app_private.intake_value_ok('gcash', jsonb_build_object('files', (select jsonb_agg(jsonb_build_object('path', repeat('b', 32) || '/intake-gcash-' || n || '.jpg', 'name', 'h.jpg', 'mime', 'image/jpeg', 'size', 10)) from generate_series(1, 7) n)), repeat('b', 32))
+        and not app_private.intake_value_ok('gcash', jsonb_build_object('files', (select jsonb_agg(jsonb_build_object('path', case when n = 5 then repeat('c', 32) else repeat('b', 32) end || '/intake-gcash-' || n || '.jpg', 'name', 'h.jpg', 'mime', 'image/jpeg', 'size', 10)) from generate_series(1, 6) n)), repeat('b', 32))
+        and app_private.intake_value_ok('gcash', jsonb_build_object('files', jsonb_build_array(jsonb_build_object('path', repeat('b', 32) || '/intake-gcash-1.jpg', 'name', 'h.jpg', 'mime', 'image/jpeg', 'size', 10))), repeat('b', 32))
+        and app_private.intake_value_ok('work', '"job"'::jsonb, repeat('b', 32)))
+  end);
+
 -- 7. Settings rows: seeded once, never overwritten.
 select pg_temp.check('the betting names list is seeded', (select value::jsonb ? 'BingoPlus' and value::jsonb ? 'Casino Plus' and value::jsonb ? 'GGames' and jsonb_array_length(value::jsonb) > 40 from public.telegram_bot_settings where key = 'gambling_merchants'));
 select pg_temp.check('the bars are seeded: 85 / 80 / 75 / 70 / 65', (select (select array_agg((b->>'pass')::int order by n) from jsonb_array_elements(value::jsonb) with ordinality t(b, n)) = array[85, 80, 75, 70, 65] from public.telegram_bot_settings where key = 'interview_bars'));

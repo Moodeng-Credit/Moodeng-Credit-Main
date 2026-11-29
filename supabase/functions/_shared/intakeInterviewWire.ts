@@ -110,6 +110,7 @@ const load = async (svc: SupabaseClient, ps: PsRow | null): Promise<Loaded | nul
          u && u.market !== 'ID' ? { psid: u.messenger_psid, lang: langOf(u.preferred_locale, u.market) === 'fil' ? 'fil' : 'en' } : null,
       extra: {
          ...extra,
+         accountName: ps.name,
          desperation: { ...(urgent ? { urgentMax: true } : {}), ...(extra.linkedDocument ? { linkedOrReRegistered: true } : {}) }
       }
    };

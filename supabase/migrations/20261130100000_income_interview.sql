@@ -99,11 +99,21 @@ begin
   end if;
   alter table public.pre_screenings
     add column if not exists interview_rank_score integer,
-    add column if not exists interview_explore_eligible boolean;
+    add column if not exists interview_explore_eligible boolean,
+    add column if not exists interview_tier integer,
+    add column if not exists interview_band text,
+    add column if not exists interview_proven_php integer,
+    add column if not exists interview_score integer,
+    add column if not exists interview_at timestamptz;
   perform set_config('lock_timeout', v_before, true);
 end
 $ddl$;
 comment on column public.pre_screenings.interview_rank_score is 'Income interview (3.12): rank 0–100 = interview score + data completeness (+ later the learned repay score). Team-only; for filling call slots.';
+comment on column public.pre_screenings.interview_tier is 'Income interview: the tier (1–5, spec 1d) the PROVEN figure pointed at when the interview was placed. Team-only. For the per-loan behaviour dataset.';
+comment on column public.pre_screenings.interview_band is 'Income interview: the proven-income band whose bar applied (3.12), e.g. "₱10,000–12,000"; "not proven" when no figure was proven.';
+comment on column public.pre_screenings.interview_proven_php is 'Income interview: the proven monthly figure used (the lower of said and shown), pesos.';
+comment on column public.pre_screenings.interview_score is 'Income interview: the interview score 0–100 (rank = 0.7 × this + 0.3 × data completeness).';
+comment on column public.pre_screenings.interview_at is 'When the interview result was last placed.';
 comment on column public.pre_screenings.interview_explore_eligible is 'Income interview (3.12): below their bar with no major flag — may be picked for an "explore" slot.';
 
 -- ── 2. the switch ───────────────────────────────────────────────────────────────────────────────────────
@@ -313,7 +323,12 @@ begin
   end loop;
   update public.pre_screenings
      set interview_rank_score = least(greatest((p_result->>'rank_score')::integer, 0), 100),
-         interview_explore_eligible = coalesce((p_result->>'explore_eligible')::boolean, false)
+         interview_explore_eligible = coalesce((p_result->>'explore_eligible')::boolean, false),
+         interview_tier = case when (p_result->>'tier') ~ '^[1-5]$' then (p_result->>'tier')::integer end,
+         interview_band = case when p_result->>'provenPhp' is null then 'not proven' else left(p_result->'bar'->>'band', 40) end,
+         interview_proven_php = case when (p_result->>'provenPhp') ~ '^\d{1,8}$' and (p_result->>'usedPhp') ~ '^\d{1,8}$' then (p_result->>'usedPhp')::integer end,
+         interview_score = least(greatest((p_result->>'interviewScore')::integer, 0), 100),
+         interview_at = now()
    where id = p_id and p_result ? 'rank_score';
   return true;
 end;
@@ -348,6 +363,64 @@ grant execute on function public.interview_step_server(uuid, text, integer, json
 grant execute on function public.interview_step_add(uuid, text, integer, text, text, text, integer, text, text, integer, jsonb) to service_role;
 grant execute on function public.interview_place(uuid, jsonb, jsonb, jsonb, jsonb, boolean) to service_role;
 grant execute on function public.interview_messenger_set(uuid, jsonb, jsonb) to service_role;
+
+-- ── 4b. a 30-day history may be up to 6 files ───────────────────────────────────────────────────────────
+-- The income questions' own check (app_private.intake_value_ok, 20261129200000) takes 2 files on the gcash
+-- card. It is kept as it is under a second name and called 2 files at a time, so 3–6 files pass the SAME
+-- checks (this link's own intake-gcash files, shape, sizes). If 20261129200000 is ever applied again it
+-- puts its own function back; run this file again after it.
+do $wrap$
+begin
+  if to_regprocedure('app_private.intake_value_ok(text, jsonb, text)') is not null
+     and (to_regprocedure('app_private.intake_value_ok_two(text, jsonb, text)') is null
+          or (select prosrc not like '%intake_value_ok_two%' from pg_proc where oid = to_regprocedure('app_private.intake_value_ok(text, jsonb, text)'))) then
+    -- First run, or the income-questions migration was applied again: its function becomes "…_two".
+    if to_regprocedure('app_private.intake_value_ok_two(text, jsonb, text)') is not null then
+      drop function app_private.intake_value_ok_two(text, jsonb, text);
+    end if;
+    alter function app_private.intake_value_ok(text, jsonb, text) rename to intake_value_ok_two;
+  end if;
+end
+$wrap$;
+do $wrap2$
+begin
+  if to_regprocedure('app_private.intake_value_ok_two(text, jsonb, text)') is not null then
+    execute $f$
+      create or replace function app_private.intake_value_ok(p_card text, v jsonb, p_token text)
+      returns boolean
+      language plpgsql
+      stable
+      security definer
+      set search_path to ''
+      as $body$
+      declare
+        n integer;
+        i integer := 0;
+      begin
+        if p_card <> 'gcash' or jsonb_typeof(v) <> 'object' or jsonb_typeof(v->'files') <> 'array' then
+          return app_private.intake_value_ok_two(p_card, v, p_token);
+        end if;
+        n := jsonb_array_length(v->'files');
+        if n <= 2 then return app_private.intake_value_ok_two(p_card, v, p_token); end if;
+        if n > 6 then return false; end if;
+        while i < n loop
+          if not coalesce(app_private.intake_value_ok_two(p_card,
+               jsonb_set(v, '{files}', (select coalesce(jsonb_agg(f order by o), '[]'::jsonb)
+                                          from jsonb_array_elements(v->'files') with ordinality t(f, o)
+                                         where o > i and o <= i + 2)), p_token), false) then
+            return false;
+          end if;
+          i := i + 2;
+        end loop;
+        return true;
+      end;
+      $body$;
+    $f$;
+    revoke all on function app_private.intake_value_ok(text, jsonb, text) from public, anon, authenticated;
+    revoke all on function app_private.intake_value_ok_two(text, jsonb, text) from public, anon, authenticated;
+  end if;
+end
+$wrap2$;
 
 -- ── 5. settings rows (only if missing; the team edits them, no deploy needed) ───────────────────────────
 insert into public.telegram_bot_settings (key, value)

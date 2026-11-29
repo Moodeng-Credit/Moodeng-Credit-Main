@@ -69,6 +69,35 @@ export type IntakeRead = {
    amount_due?: number | null;
    due_date?: string | null;
    months_late?: number | null;
+   // INTERVIEW (spec 3.10 / 3.11): worked out in code from the extracted lines (supabase/functions/_shared/intakeHistory.ts).
+   holder_name?: string | null;
+   /** Whole months between the document's last date and the day it was read (0 = this month). */
+   age_months?: number | null;
+   history?: {
+      lines: number;
+      from: string | null;
+      to: string | null;
+      span_days: number;
+      active_days: number;
+      longest_gap_days: number;
+      stops_early: boolean;
+      missing: boolean;
+      short: boolean;
+      largest_in: Array<{ php: number; date: string; text: string }>;
+      money_in: number;
+      bet: {
+         total: number;
+         shareOfIn: number | null;
+         days: number;
+         count: number;
+         names: string[];
+         patterns: { cashin_then_bet: number; late_night: number; after_loan: number };
+         lenderOut: number;
+         lenders: string[];
+         hold: boolean;
+         holdWhy: string[];
+      };
+   } | null;
 };
 /** extra = the other account sent on the "help us understand" card. */
 export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra', IntakeRead>>;
@@ -228,7 +257,8 @@ export const MAX_PESO = 9_999_999;
 const peso = (v: unknown, min = 1) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= MAX_PESO;
 const shortText = (v: unknown) => typeof v === 'string' && v.trim().length > 0 && v.length <= 60;
 /** Files per upload card (6 in all, like the rest of pre-screening). */
-export const MAX_FILES: Record<'proof' | 'bill' | 'gcash', number> = { proof: 3, bill: 1, gcash: 2 };
+// INTERVIEW (3.11): a 30-day history is several scrolling screenshots (was 2; the database takes 6 from migration 20261130100000).
+export const MAX_FILES: Record<'proof' | 'bill' | 'gcash', number> = { proof: 3, bill: 1, gcash: 6 };
 const uploadOk = (card: 'proof' | 'bill' | 'gcash') => (v: unknown) => {
    const files = (v as UploadValue | null)?.files;
    if ((v as UploadValue | null)?.skipped === true) return Array.isArray(files) && files.length === 0;

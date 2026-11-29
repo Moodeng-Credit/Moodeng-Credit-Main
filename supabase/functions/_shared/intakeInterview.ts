@@ -296,53 +296,92 @@ const said = (s: InterviewState, fact: FactId, value: FactValue, via: Via) => {
 // ── evidence from the income cards ──────────────────────────────────────────────────────────────────
 const NAME_WARN = /\b(name|someone else|another person|different person|not match|does not match|mismatch)\b/i;
 const OLD_WARN = /\b(old|older|outdated|expired|months ago|last year|not recent|stale)\b/i;
-/** The evidence the interview works from, out of the income cards' answers and the server's reads. */
-export const evidenceOf = (a: IntakeAnswers, reads: IntakeReads, extra: Partial<Evidence> = {}): Evidence => {
+/** Do the name on the proof and the account's name share a word of 3+ letters? Null when either is missing. */
+export const nameMatches = (holder: string | null | undefined, account: string | null | undefined): boolean | null => {
+   const words = (x: string) =>
+      x
+         .toLowerCase()
+         .normalize('NFKD')
+         .replace(/[\u0300-\u036f]/g, '')
+         .split(/[^a-z]+/)
+         .filter((w) => w.length >= 3);
+   if (!holder || !account) return null;
+   const a = words(holder);
+   const b = new Set(words(account));
+   if (!a.length || !b.size) return null;
+   return a.some((w) => b.has(w));
+};
+/**
+ * The evidence the interview works from, out of the income cards' answers and the server's reads (with the
+ * history facts the reader worked out in code: largest transfers in, dates covered, betting, lender
+ * repayments). `extra` = what other checks stored (edited / AI-made proof, linked accounts, urgency) and
+ * the account's name, to compare with the name on the proof.
+ */
+export const evidenceOf = (
+   a: IntakeAnswers,
+   reads: IntakeReads,
+   extra: Partial<Evidence> & { accountName?: string | null } = {}
+): Evidence => {
    const proof = readFor(a, reads, 'proof');
    const shown = proofRead(a, reads);
    const gcash = readFor(a, reads, a.work === 'family' ? 'proof' : 'gcash');
    const bill = readFor(a, reads, 'bill');
    const warnings = proof?.warnings ?? [];
-   const bet = gcash?.readable && gcash.betting && gcash.betting.count > 0 ? gcash.betting : null;
+   // The history with the most to say: the 30-day history when there is one, else a statement sent as the proof.
+   const hist = (gcash?.readable ? gcash.history : null) ?? (proof?.readable ? proof.history : null) ?? null;
+   const old = gcash?.readable && gcash.betting && gcash.betting.count > 0 ? gcash.betting : null;
    const rent = a.rent ? (a.rent.mode === 'none' ? 0 : (a.rent.amount ?? 0)) : null;
    const bills = a.bills ? (a.bills.none ? 0 : (a.bills.amount ?? 0)) : null;
    const debts = a.debts?.has === 'yes' ? (a.debts.monthly ?? 0) : 0;
    const income = (shown?.monthly_php as number | undefined) ?? (a.band ? BANDS[a.band].mid : null);
    const apps = a.debts?.has === 'yes' && (a.debts.who ?? []).includes('app');
+   const named = nameMatches(proof?.holder_name, extra.accountName);
+   const age = proof?.age_months ?? null;
+   const lump = (proof?.readable ? proof.history?.largest_in?.[0]?.php : null) ?? hist?.largest_in?.[0]?.php ?? null;
+   const rest: Partial<Evidence> & { accountName?: string | null } = { ...extra };
+   const extraPressure = extra.desperation;
+   delete rest.accountName;
+   delete rest.desperation;
    return {
       ...NO_EVIDENCE,
       hasProof: (a.proof?.files?.length ?? 0) > 0,
       readable: Boolean(proof?.readable),
       provenPhp: (shown?.monthly_php as number | undefined) ?? null,
       docType: proof?.doc_type ?? null,
-      own: warnings.some((w) => NAME_WARN.test(w)) ? false : null,
-      recent: warnings.some((w) => OLD_WARN.test(w)) ? false : null,
+      own: named === false || warnings.some((w) => NAME_WARN.test(w)) ? false : named === true ? true : null,
+      recent: age != null ? age <= 2 : warnings.some((w) => OLD_WARN.test(w)) ? false : null,
+      proofAgeMonths: age,
+      lumpPhp: lump,
       hasHistory: Boolean(gcash?.readable) || (a.gcash?.files?.length ?? 0) > 0,
       hasBill: Boolean(bill?.readable) || (a.bill?.files?.length ?? 0) > 0,
-      bet: bet
-         ? {
-              total: bet.total_php,
-              shareOfIn: null,
-              days: 0,
-              count: bet.count,
-              names: [],
-              patterns: { cashin_then_bet: 0, late_night: 0, after_loan: 0 },
-              lenderOut: 0,
-              lenders: [],
-              hold: false,
-              holdWhy: []
-           }
-         : null,
+      bet: hist
+         ? hist.bet
+         : old
+           ? {
+                total: old.total_php,
+                shareOfIn: null,
+                days: 0,
+                count: old.count,
+                names: [],
+                patterns: { cashin_then_bet: 0, late_night: 0, after_loan: 0 },
+                lenderOut: 0,
+                lenders: [],
+                hold: false,
+                holdWhy: []
+             }
+           : null,
+      history: hist ? { stopsEarly: hist.stops_early, missing: hist.missing, short: hist.short } : null,
       betSaid: (a.g1 as BetSaid | undefined) ?? null,
       leftOverPhp: income != null && rent != null && bills != null ? income - rent - bills - debts : null,
       lateBill: a.late ? (a.late.v === 'no' ? 'none' : a.late.v === 'little' ? 'under2' : 'over2') : null,
+      ...rest,
       desperation: {
          lateBills: a.late ? a.late.v !== 'no' : null,
-         lendingApps: apps ? 1 : a.debts ? 0 : null,
+         lendingApps: hist && hist.bet.lenders.length >= 2 ? hist.bet.lenders.length : apps ? 1 : a.debts ? 0 : null,
          lateWithLender: a.debts?.has === 'yes' ? a.debts.late === 'yes' || a.appdebt?.why === 'late' : null,
-         borrowToRepay: a.purpose?.v === 'loan' || a.backup === 'app' ? true : null
-      },
-      ...extra
+         borrowToRepay: a.purpose?.v === 'loan' || a.backup === 'app' ? true : null,
+         ...(extraPressure ?? {})
+      }
    };
 };
 
