@@ -18,9 +18,12 @@
 -- "Why now?" reaches the team AFTER the card: the card goes out at once, as before. When the borrower's
 -- answer is first saved (save_loan_request_context) and why_now_card is on, private.why_now_followup
 -- calls loan-request-telegram-notification with {loanId, action: 'why_now'} (pg_net, same vault secrets
--- as private.announce_loan_request). That posts "🕒 Why now: …" as a reply under the card (a standalone
--- line naming the request when the card id is unknown) and saves the verdict again with the answer. A
--- failure there never blocks the save. Adding the photo later does not post again.
+-- as private.announce_loan_request). That waits a few seconds for the card's id, posts "🕒 Why now: …" as a
+-- reply under the card (a standalone line naming the request when the card id is still unknown) and saves
+-- the verdict again with the answer. The card itself never carries the answer. A failure there never blocks
+-- the save. Adding the photo later does not post again.
+-- DEPLOY loan-request-telegram-notification BEFORE turning why_now_card on: an older copy ignores
+-- `action` and would post the whole request card a second time.
 --
 -- Switches (telegram_bot_settings key/value; missing or anything unexpected = off):
 --   repeat_autofund  off | observe | on   ('on' behaves as observe in this version)
@@ -131,7 +134,9 @@ begin
   perform net.http_post(
     url := project_url || '/functions/v1/loan-request-telegram-notification',
     headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || service_key),
-    body := jsonb_build_object('loanId', p_loan_id, 'action', 'why_now')
+    body := jsonb_build_object('loanId', p_loan_id, 'action', 'why_now'),
+    -- the function waits up to ~6 s for the card's id before it posts
+    timeout_milliseconds := 20000
   );
 end;
 $$;

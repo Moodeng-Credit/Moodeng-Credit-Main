@@ -104,14 +104,17 @@ Deno.test('why-now on, answer not saved yet: the card goes out at once (no wait)
    const lines = await repeatRequestLines(svc, req, NO_CAP, opts);
    assertEquals(lines, []);
    assert(Date.now() - started < 500);
-   assertEquals(svc.reads.filter((t) => t === 'loan_request_context').length, 1);
 });
 
-Deno.test('why-now on, answer already saved (request announced later): on the card', async () => {
+Deno.test('why-now on, answer already saved: never on the card (the follow-up posts it once)', async () => {
    const svc = fakeSvc({ telegram_bot_settings: settings({ why_now_card: 'on', repeat_autofund: 'observe' }), loans: recentRepay(), loan_request_context: [answer] });
-   const lines = await repeatRequestLines(svc, req, NO_CAP, opts);
-   assertEquals(lines[0], "🕒 Why now: Salary delayed — 'paid late'");
-   assertEquals(lines[1], '🤖 Would auto-approve: no — asked within 24h of repaying early');
+   assertEquals(await repeatRequestLines(svc, req, NO_CAP, opts), ['🤖 Would auto-approve: no — asked within 24h of repaying early']);
+});
+
+Deno.test('why-now on, repeat_autofund off: no lines, no loans or answers read', async () => {
+   const svc = fakeSvc({ telegram_bot_settings: settings({ why_now_card: 'on' }), loans: recentRepay(), loan_request_context: [answer] });
+   assertEquals(await repeatRequestLines(svc, req, NO_CAP, opts), []);
+   assertEquals(svc.reads, ['telegram_bot_settings']);
 });
 
 Deno.test('switches read by the caller are used as they are (no second settings read)', async () => {
@@ -134,6 +137,7 @@ const followDeps = (sent: Sent[]) => ({
    now: NOW,
    linkedBad: () => Promise.resolve(0),
    cap: () => Promise.resolve(NO_CAP),
+   sleep: () => Promise.resolve(),
    send: (chat: string, text: string, replyTo?: number) => (sent.push({ chat, text, replyTo }), Promise.resolve({ message_id: 7 }))
 });
 const requestRow = { ...loans()[1], tracking_id: 'MD-9' };
@@ -190,6 +194,30 @@ Deno.test('follow-up, card id unknown: a standalone line naming the request in t
    });
    assertEquals((await whyNowFollowUp(svc, 'req-1', followDeps(sent))).posted, 'standalone');
    assertEquals(sent, [{ chat: '-100', replyTo: undefined, text: "🕒 Why now (request MD-9, $25): Salary delayed — 'paid late'" }]);
+});
+
+Deno.test('follow-up: the card id lands while it waits (2nd poll) → a reply, verdict worked out after the wait', async () => {
+   const sent: Sent[] = [];
+   const rows: Record<string, Record<string, unknown>[]> = {
+      telegram_bot_settings: settings({ why_now_card: 'on', repeat_autofund: 'observe', kyc_alert_chat_id: '-100' }),
+      loans: [loans()[0], requestRow],
+      loan_request_context: [answer],
+      loan_request_cards: []
+   };
+   const svc = fakeSvc(rows);
+   let naps = 0;
+   const deps = {
+      ...followDeps(sent),
+      sleep: () => {
+         naps++;
+         if (naps === 2) rows.loan_request_cards.push({ loan_id: 'req-1', chat_id: '-100', message_id: 901 });
+         return Promise.resolve();
+      }
+   };
+   assertEquals((await whyNowFollowUp(svc, 'req-1', deps)).posted, 'reply');
+   assertEquals(naps, 2);
+   assertEquals(sent[0].replyTo, 901);
+   assertEquals(svc.writes.map((w) => w.table), ['repeat_autofund_verdicts']);
 });
 
 Deno.test('follow-up, no answer saved: nothing posted', async () => {

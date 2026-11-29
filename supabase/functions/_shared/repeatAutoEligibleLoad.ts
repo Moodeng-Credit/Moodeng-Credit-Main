@@ -1,5 +1,4 @@
-// Loads what repeatAutoEligible() needs for one request and returns the team-card lines (2026-11-29):
-//   "🕒 Why now: …"                (switch why_now_card = on, when the answer is already saved)
+// Loads what repeatAutoEligible() needs for one request and returns the team-card line (2026-11-29):
 //   "🤖 Would auto-approve: …"     (switch repeat_autofund = observe | on, borrowers with a funded loan before)
 // and saves the verdict in repeat_autofund_verdicts (not on a dry run). Both switches off (or missing)
 // → one settings read, no lines, nothing written. 'on' is not implemented: it behaves as observe and
@@ -9,7 +8,10 @@
 // the card went out; save_loan_request_context then calls loan-request-telegram-notification again with
 // action 'why_now' (migration 20261129210000), which runs whyNowFollowUp() below: the answer goes out as a
 // REPLY under the team card (its id is kept in loan_request_cards when the card is sent with the switch
-// on) and the stored verdict is worked out again with the answer.
+// on) and the stored verdict is worked out again with the answer. The card itself never carries the answer,
+// so each answer reaches the team exactly once. The save usually lands while the card is still being built,
+// so the follow-up waits a few seconds for the card's id before falling back to a standalone line, and
+// only then works out the verdict (so the card's own verdict, saved before its id, can't overwrite it).
 import { loadLinkedAccounts } from './linkedAccounts.ts';
 import type { CapStatus } from './loanCap.ts';
 import {
@@ -129,19 +131,14 @@ export async function repeatRequestLines(
 ): Promise<string[]> {
    try {
       if (!loan.borrower_user_id) return [];
-      const { mode, whyNow } = opts.switches ?? (await readSwitches(svc));
-      if (mode === 'off' && !whyNow) return [];
+      // The "Why now?" answer is never on the card: whyNowFollowUp posts it once, as a reply.
+      const { mode } = opts.switches ?? (await readSwitches(svc));
+      if (mode === 'off') return [];
       const uid = loan.borrower_user_id;
       const now = opts.now ?? Date.now();
       const loans = await loadLoans(svc, uid);
       const contexts = await loadContexts(svc, uid);
-      // Already saved (e.g. a request announced later, when its call hold lifts): on the card. Otherwise it
-      // comes as a reply when they save it (whyNowFollowUp). Never waited for.
-      const mine = contexts.find((c) => c.loan_id === loan.id);
       const lines: string[] = [];
-      if (whyNow && mine) lines.push(whyNowLine(mine));
-
-      if (mode === 'off') return lines;
       if (mode === 'on') console.log('repeat-autofund: "on" is not implemented yet, behaving as observe');
       const line = await verdictLine(svc, { ...loan, borrower_user_id: uid }, cap, loans, contexts, { dry: opts.dry, now, linkedBad: opts.linkedBad });
       if (line) lines.push(line);
@@ -173,7 +170,12 @@ export type WhyNowFollowUpDeps = {
    send: (chatId: string, text: string, replyTo?: number) => Promise<unknown>;
    cap: (loanId: string) => Promise<CapStatus | null>;
    now?: number;
+   sleep?: (ms: number) => Promise<void>;
 } & ObserveDeps;
+
+// How long the follow-up waits for the card's id (the card call is usually still running).
+const CARD_WAIT_MS = 6000;
+const CARD_POLL_MS = 750;
 
 export type WhyNowFollowUp = { posted: 'reply' | 'standalone' | null; reason?: string; lines?: string[] };
 
@@ -199,6 +201,18 @@ export async function whyNowFollowUp(svc: Svc, loanId: string, deps: WhyNowFollo
       const mine = contexts.find((c) => c.loan_id === row.id);
       if (!mine) return { posted: null, reason: 'no answer' };
 
+      const readCard = async () => {
+         const { data } = await svc.from('loan_request_cards').select('chat_id, message_id').eq('loan_id', row.id).maybeSingle();
+         const c = data as { chat_id?: string | null; message_id?: number | null } | null;
+         return c?.chat_id && typeof c.message_id === 'number' ? { chat_id: c.chat_id, message_id: c.message_id } : null;
+      };
+      const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+      let known = await readCard();
+      for (let waited = 0; !known && waited < CARD_WAIT_MS; waited += CARD_POLL_MS) {
+         await sleep(CARD_POLL_MS);
+         known = await readCard();
+      }
+
       const lines = [whyNowLine(mine)];
       if (switches.mode !== 'off') {
          const now = deps.now ?? Date.now();
@@ -210,9 +224,7 @@ export async function whyNowFollowUp(svc: Svc, loanId: string, deps: WhyNowFollo
          if (line) lines.push(line.replace('🤖 Would auto-approve:', '🤖 Would auto-approve (with the answer):'));
       }
 
-      const { data: card } = await svc.from('loan_request_cards').select('chat_id, message_id').eq('loan_id', row.id).maybeSingle();
-      const known = card as { chat_id?: string | null; message_id?: number | null } | null;
-      if (known?.chat_id && typeof known.message_id === 'number') {
+      if (known) {
          await deps.send(known.chat_id, lines.join('\n'), known.message_id);
          return { posted: 'reply', lines };
       }
