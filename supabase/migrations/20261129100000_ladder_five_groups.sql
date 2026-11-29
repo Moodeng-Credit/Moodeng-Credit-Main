@@ -113,21 +113,38 @@
 --
 -- Tests: supabase/tests/ladder5.test.sql, supabase/tests/game_lucky_try.test.sql (the long random run).
 
--- ── 1. the groups, the dates, the floor ─────────────────────────────────────────────────────────────────
--- Same numbers as LADDER_GROUPS (_shared/creditAndPoints.ts, src/config/creditTiers.ts). early_max is the
--- most an early repayment's spin may draw.
-create or replace function app_private.ladder_groups()
-returns table (id text, pos integer, min_php numeric, start_usd numeric, top_usd numeric, mode text, budget_usd numeric, early_max numeric)
+-- ── 1. the tiers, the dates, the floor ──────────────────────────────────────────────────────────────────
+-- THE FIVE TIERS (George, 2026-11-30; spec section 1d and its addenda). Admin-only names; a borrower never
+-- sees a tier and is never told that tiers differ. The ids g1..g5 are kept from the first build (columns,
+-- checks and team rows already use them): g1 = tier 1 ... g5 = tier 5.
+--   tier name      proven monthly income      limit cap  start  growth in any 30 days   full step  spin prizes
+--   1    NO LOAN   under P10,000              no loans   -      none                    -          -
+--   2    STARTER   P10,000 to P14,000         $25        $10    $3                      +$1        +$1
+--   3    CORE      over P14,000 to P20,000    $35        $15    $5                      up to +$5  +$1, +$2
+--   4    GROWTH    over P20,000 to P25,000    $60        $15    $10                     up to +$10 +$3, +$5
+--   5    PRIME     over P25,000               $80        $15    $10                     up to +$10 +$3, +$5
+-- min_php is the lower edge as written above (tier 2 starts AT P10,000; tiers 3 to 5 start just OVER their
+-- edge: exactly P14,000 is tier 2, exactly P20,000 tier 3, exactly P25,000 tier 4). ladder_group_for_php is
+-- the one function that reads an amount.
+-- budget_usd: the most the stored limit may grow in any rolling 30 days, whatever the reason.
+-- step_usd:   the most ONE repayment may add (a loan held into its second half, on time).
+-- early_max:  the largest spin prize (the settings row can only choose prizes up to it).
+-- Tier 1 has no growth and no top of its own: such a borrower keeps the limit they have (limit_ceiling).
+-- Same numbers as LADDER_TIERS in TypeScript (src/config/creditTiers.ts, _shared/creditAndPoints.ts).
+drop function if exists app_private.ladder_groups();
+create function app_private.ladder_groups()
+returns table (id text, pos integer, name text, min_php numeric, start_usd numeric, top_usd numeric, mode text,
+               budget_usd numeric, step_usd numeric, early_max numeric)
 language sql
 immutable
 set search_path to ''
 as $function$
   values
-    ('g1'::text, 1, 0::numeric, 10::numeric, 25::numeric, 'budget'::text, 2::numeric, 1::numeric),
-    ('g2', 2, 10000, 15, 35, 'budget', 5, 2),
-    ('g3', 3, 15000, 15, 45, 'step', null, null),
-    ('g4', 4, 20000, 15, 60, 'step', null, null),
-    ('g5', 5, 25000, 15, 80, 'step', null, null);
+    ('g1'::text, 1, 'NO LOAN'::text, 0::numeric, null::numeric, null::numeric, 'none'::text, null::numeric, null::numeric, null::numeric),
+    ('g2', 2, 'STARTER', 10000, 10, 25, 'budget', 3, 1, 1),
+    ('g3', 3, 'CORE', 14000, 15, 35, 'budget', 5, 5, 2),
+    ('g4', 4, 'GROWTH', 20000, 15, 60, 'budget', 10, 10, 5),
+    ('g5', 5, 'PRIME', 25000, 15, 80, 'budget', 10, 10, 5);
 $function$;
 
 -- Loans funded from this moment use the five-group growth rules; earlier loans keep the rules they had.
@@ -150,14 +167,19 @@ as $function$
   select timestamptz '2026-09-01 00:00:00+07';
 $function$;
 
--- The group a monthly peso income belongs to.
+-- The tier a PROVEN monthly peso income belongs to (upper edges are inclusive: the stricter reading).
 create or replace function app_private.ladder_group_for_php(p_php numeric)
 returns text
 language sql
 immutable
 set search_path to ''
 as $function$
-  select g.id from app_private.ladder_groups() g where g.min_php <= greatest(coalesce(p_php, 0), 0) order by g.min_php desc limit 1;
+  select case
+    when p_php is null or p_php < 10000 then 'g1'
+    when p_php <= 14000 then 'g2'
+    when p_php <= 20000 then 'g3'
+    when p_php <= 25000 then 'g4'
+    else 'g5' end;
 $function$;
 
 -- The group a team number stands for when the team did not name one: the lowest group whose top holds it.
@@ -170,6 +192,7 @@ as $function$
   select coalesce(
     (select g.id from app_private.ladder_groups() g where g.top_usd >= floor(p_ceiling) order by g.top_usd limit 1),
     'g5');
+  -- (tier 1 has no top, so a team number never stands for tier 1 on its own; the team names it explicitly.)
 $function$;
 
 -- A limit as every rule reads it: none saved (or zero) = $15, never under $10, never over $135.
@@ -284,9 +307,81 @@ begin
     ref uuid,
     created_at timestamptz not null default now()
   );
-  -- 'game' = a lucky-try win, 'quest' = a pace-engine bump, 'admin' = the team's +1 level button.
+  -- 'game' = a lucky-try win, 'quest' = a pace-engine bump, 'admin' = the team's +1 level button,
+  -- 'sure' = a guaranteed +$1 of the sure path (app_private.sure_bump_at, or a banked one landing).
   alter table public.limit_budget_extras drop constraint if exists limit_budget_extras_kind_check;
-  alter table public.limit_budget_extras add constraint limit_budget_extras_kind_check check (kind in ('game', 'quest', 'admin'));
+  alter table public.limit_budget_extras add constraint limit_budget_extras_kind_check check (kind in ('game', 'quest', 'admin', 'sure'));
+
+  -- The bank of saved +$1 raises (live since 20261128060000: one row per borrower = one saved +$1). It now
+  -- holds a COUNT: every existing row reads as 1 (the default), nothing is rewritten.
+  alter table public.limit_spin_bonus_bank add column if not exists amount integer not null default 1;
+  if not exists (select 1 from pg_constraint c
+                 where c.conrelid = 'public.limit_spin_bonus_bank'::regclass and c.conname = 'limit_spin_bonus_bank_amount_check') then
+    alter table public.limit_spin_bonus_bank add constraint limit_spin_bonus_bank_amount_check check (amount between 1 and 20);
+  end if;
+
+  -- A person confirmed a tier 1 borrower (proven income under P10,000) after the harsh check: they are
+  -- treated as tier 2 from then on. Written at approval for people the income questions placed in tier 1
+  -- (20261129200000) and by public.admin_set_tier1_pass. Team-only; the borrower is never told.
+  create table if not exists public.tier1_passes (
+    user_id uuid primary key references public.users(id) on delete cascade,
+    source text not null default 'admin',
+    note text,
+    passed_by uuid,
+    passed_at timestamptz not null default now()
+  );
+
+  -- Spec 6p: a raise the borrower EARNED (a step, a won spin, a lucky-try win, a guaranteed +$1) and has
+  -- not tapped "Claim" for yet. The monthly cap and the limit cap were checked and charged when the row was
+  -- written; claiming (public.claim_limit_increase) only moves the amount onto users.cs. No expiry.
+  -- source: 'step' | 'spin' | 'game' | 'sure' | 'bank'. ref: the loan, the lucky try, or nothing.
+  create table if not exists public.limit_claims (
+    id uuid primary key default gen_random_uuid(),
+    user_id uuid not null references public.users(id) on delete cascade,
+    amount numeric not null check (amount > 0),
+    source text not null check (source in ('step', 'spin', 'game', 'sure', 'bank')),
+    ref uuid,
+    earned_at timestamptz not null default now(),
+    claimed_at timestamptz,
+    from_limit numeric,
+    to_limit numeric
+  );
+  create index if not exists limit_claims_user_idx on public.limit_claims (user_id, earned_at desc);
+  create index if not exists limit_claims_waiting_idx on public.limit_claims (user_id) where claimed_at is null;
+
+  -- One row of tunable numbers (spin chances, the sure path, the 7-day rule). app_private.ladder_rules()
+  -- reads it over built-in defaults and clamps every number to the hard limits written there, so a wrong
+  -- row can make growth slower but never faster than the tier table allows.
+  create table if not exists public.ladder_settings (
+    id boolean primary key default true check (id),
+    rules jsonb not null default '{}'::jsonb,
+    updated_at timestamptz not null default now()
+  );
+  insert into public.ladder_settings (id, rules) values (true, '{}'::jsonb) on conflict (id) do nothing;
+
+  -- The sure path: notches from lost spins and lost lucky tries, and the count of on-time repayments.
+  create table if not exists public.limit_sure_state (
+    user_id uuid primary key references public.users(id) on delete cascade,
+    notches integer not null default 0 check (notches >= 0),
+    repaid_count integer not null default 0 check (repaid_count >= 0),
+    updated_at timestamptz not null default now()
+  );
+  -- One row per thing that happened on the sure path (the audit trail, and what makes each loan / spin /
+  -- lucky try count exactly once: a unique index on (kind, ref)).
+  --   notch_spin (ref = loan)  notch_game (ref = lucky try)  repaid (ref = loan)
+  --   bump (a guaranteed +$1 raised the limit)  banked (it was saved instead)  landed (a saved one raised it)
+  create table if not exists public.limit_sure_events (
+    id uuid primary key default gen_random_uuid(),
+    user_id uuid not null references public.users(id) on delete cascade,
+    kind text not null check (kind in ('notch_spin', 'notch_game', 'repaid', 'bump', 'banked', 'landed')),
+    ref uuid,
+    reason text,
+    amount numeric not null default 0,
+    created_at timestamptz not null default now()
+  );
+  create unique index if not exists limit_sure_events_once on public.limit_sure_events (kind, ref)
+    where kind in ('notch_spin', 'notch_game', 'repaid') and ref is not null;
+  create index if not exists limit_sure_events_user_idx on public.limit_sure_events (user_id, created_at desc);
   create index if not exists limit_budget_extras_user_idx on public.limit_budget_extras (user_id, created_at desc);
   create index if not exists loan_progressions_user_idx on public.loan_progressions (user_id, created_at desc);
 
@@ -305,7 +400,14 @@ $ddl$;
 alter table public.ladder_deploy_state enable row level security;
 alter table public.loan_growth_holds enable row level security;
 alter table public.limit_budget_extras enable row level security;
+alter table public.tier1_passes enable row level security;
+alter table public.ladder_settings enable row level security;
+alter table public.limit_sure_state enable row level security;
+alter table public.limit_sure_events enable row level security;
+alter table public.limit_claims enable row level security;
+revoke all on public.limit_claims from anon, authenticated;
 revoke all on public.ladder_deploy_state, public.loan_growth_holds, public.limit_budget_extras from anon, authenticated;
+revoke all on public.tier1_passes, public.ladder_settings, public.limit_sure_state, public.limit_sure_events from anon, authenticated;
 
 -- ── 3. AI-read evidence (from the branch income-evidence-rule, unchanged readers) ───────────────────────
 -- A number out of text, or null. Never raises.
@@ -445,14 +547,156 @@ revoke all on function app_private.safe_num(text) from public, anon, authenticat
 revoke all on function app_private.prescreen_payslip_monthly_php(jsonb) from public, anon, authenticated;
 revoke all on function app_private.limit_ai_evidence(uuid) from public, anon, authenticated;
 
--- ── 1b. hooks for the pace engine (20261129150000_pace_engine.sql replaces both) ───────────────────────
--- growth_rule_override(user): 'budget' = this borrower grows by the lower bracket's rule for now (pay any
---   time, a spin after each repayment, at most $5 of stored-limit growth in 30 days) whatever their group;
---   null = their own group's rule. Here: always null.
+-- ── 1c. the tunable numbers ─────────────────────────────────────────────────────────────────────────────
+-- Defaults (owner, 2026-11-30) with public.ladder_settings.rules laid over them, key by key:
+--   early_min_days   7    a loan repaid sooner than this after funding earns nothing (never read below 7)
+--   spin             per tier, in order: [{"usd": prize, "pct": chance}]; the rest of 100 loses
+--                    tier 2: +$1 20%   tier 3: +$1 20%, +$2 10%   tier 4: +$3 25%, +$5 10%   tier 5: +$3 28%, +$5 12%
+--   sure             notches_for_bump 5 (never read below 3), repay_every 3 (never below 2),
+--                    notch_spin 1 / notch_lucky_try 1 (notches a lost spin / a lost lucky try adds; 0 or 1)
+--   tier1_ai_bar     85   the AI pass bar of the harsh check (read by the edge functions; never below 85)
+-- To tune:  update public.ladder_settings set rules = rules || '{"spin": {"g2": [{"usd": 1, "pct": 15}]}}', updated_at = now();
+-- (a "spin" object replaces the whole default spin table: give all four tiers.)
+create or replace function app_private.ladder_rules()
+returns jsonb
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  with d as (
+    select jsonb_build_object(
+      'early_min_days', 7,
+      'spin', jsonb_build_object(
+        'g2', jsonb_build_array(jsonb_build_object('usd', 1, 'pct', 20)),
+        'g3', jsonb_build_array(jsonb_build_object('usd', 1, 'pct', 20), jsonb_build_object('usd', 2, 'pct', 10)),
+        'g4', jsonb_build_array(jsonb_build_object('usd', 3, 'pct', 25), jsonb_build_object('usd', 5, 'pct', 10)),
+        'g5', jsonb_build_array(jsonb_build_object('usd', 3, 'pct', 28), jsonb_build_object('usd', 5, 'pct', 12))),
+      'sure', jsonb_build_object('notches_for_bump', 5, 'repay_every', 3, 'notch_spin', 1, 'notch_lucky_try', 1),
+      'tier1_ai_bar', 85) as rules
+  ),
+  s as (
+    select coalesce((select case when jsonb_typeof(x.rules) = 'object' then x.rules end from public.ladder_settings x), '{}'::jsonb) as rules
+  ),
+  m as (
+    select d.rules || (s.rules - 'sure')
+      || jsonb_build_object('sure', (d.rules->'sure') || case when jsonb_typeof(s.rules->'sure') = 'object' then s.rules->'sure' else '{}'::jsonb end) as r
+    from d, s
+  )
+  select m.r || jsonb_build_object(
+    'early_min_days', greatest(coalesce(floor(app_private.safe_num(m.r->>'early_min_days')), 7), 7),
+    'tier1_ai_bar', least(greatest(coalesce(floor(app_private.safe_num(m.r->>'tier1_ai_bar')), 85), 85), 100),
+    'spin', case when jsonb_typeof(m.r->'spin') = 'object' then m.r->'spin' else '{}'::jsonb end,
+    'sure', jsonb_build_object(
+      'notches_for_bump', greatest(coalesce(floor(app_private.safe_num(m.r->'sure'->>'notches_for_bump')), 5), 3),
+      'repay_every', greatest(coalesce(floor(app_private.safe_num(m.r->'sure'->>'repay_every')), 3), 2),
+      'notch_spin', least(greatest(coalesce(floor(app_private.safe_num(m.r->'sure'->>'notch_spin')), 1), 0), 1),
+      'notch_lucky_try', least(greatest(coalesce(floor(app_private.safe_num(m.r->'sure'->>'notch_lucky_try')), 1), 0), 1)))
+  from m;
+$function$;
+
+-- 0 <= x < 1 from the last 48 random bits of a version-4 UUID (core Postgres, no extension).
+create or replace function app_private.random_unit()
+returns numeric
+language sql
+volatile
+set search_path to ''
+as $function$
+  select ('x' || right(replace(gen_random_uuid()::text, '-', ''), 12))::bit(48)::bigint / 281474976710656.0;
+$function$;
+
+-- What a spin lands on for a tier, from a roll (0 <= roll < 1): the prize in whole dollars, or 0 = "Try
+-- again next time". Chances come from the settings row; prizes above the tier's largest (early_max) are cut
+-- to it, a chance is never read as more than what is left of 100, and anything unreadable loses.
+create or replace function app_private.spin_prize(p_group text, p_roll numeric)
+returns numeric
+language plpgsql
+stable
+security definer
+set search_path to ''
+as $function$
+declare
+  v_odds jsonb := app_private.ladder_rules()->'spin'->p_group;
+  v_max numeric;
+  v_at numeric := 0;
+  v_pct numeric;
+  v_usd numeric;
+  o jsonb;
+begin
+  select g.early_max into v_max from app_private.ladder_groups() g where g.id = p_group;
+  if v_max is null or v_max <= 0 or p_roll is null or p_roll < 0 or p_roll >= 1
+     or v_odds is null or jsonb_typeof(v_odds) <> 'array' then
+    return 0;
+  end if;
+  for o in select * from jsonb_array_elements(v_odds) loop
+    v_pct := least(greatest(coalesce(app_private.safe_num(o->>'pct'), 0), 0), 100 - v_at);
+    v_usd := floor(coalesce(app_private.safe_num(o->>'usd'), 0));
+    if v_usd >= 1 and p_roll * 100 >= v_at and p_roll * 100 < v_at + v_pct then
+      return least(v_usd, v_max);
+    end if;
+    v_at := v_at + v_pct;
+  end loop;
+  return 0;
+end;
+$function$;
+
+-- The prizes a tier's wheel can show (cut to the tier's largest), smallest first. For the borrower's own
+-- wheel only; never the chances.
+create or replace function app_private.spin_prizes(p_group text)
+returns jsonb
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select coalesce((
+    select jsonb_agg(distinct least(floor(app_private.safe_num(o->>'usd')), g.early_max))
+    from app_private.ladder_groups() g,
+         jsonb_array_elements(case when jsonb_typeof(app_private.ladder_rules()->'spin'->p_group) = 'array'
+                                   then app_private.ladder_rules()->'spin'->p_group else '[]'::jsonb end) o
+    where g.id = p_group and g.early_max > 0
+      and floor(app_private.safe_num(o->>'usd')) >= 1 and app_private.safe_num(o->>'pct') > 0), '[]'::jsonb);
+$function$;
+
+revoke all on function app_private.ladder_rules() from public, anon, authenticated;
+revoke all on function app_private.random_unit() from public, anon, authenticated;
+revoke all on function app_private.spin_prize(text, numeric) from public, anon, authenticated;
+revoke all on function app_private.spin_prizes(text) from public, anon, authenticated;
+
+-- ── 1d. claimed raises: the switch and what is waiting (the rules are in section 6p below) ─────────────
+create or replace function app_private.limit_claims_on()
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select coalesce((select t.value from public.telegram_bot_settings t where t.key = 'limit_claims'), 'on') <> 'off';
+$function$;
+
+-- What is waiting to be claimed, in dollars.
+create or replace function app_private.pending_claims(p_user uuid)
+returns numeric
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select coalesce((select sum(c.amount) from public.limit_claims c where c.user_id = p_user and c.claimed_at is null), 0);
+$function$;
+
+revoke all on function app_private.limit_claims_on() from public, anon, authenticated;
+revoke all on function app_private.pending_claims(uuid) from public, anon, authenticated;
+
+-- ── 1b. hooks for later migrations ──────────────────────────────────────────────────────────────────────
+-- growth_rule_override(user): 'budget' = this borrower is treated with TIER 2's step, spin sizes and
+--   monthly cap for now (spec 6j: pace level 2+, until back to level 0; or a team pin), whatever their tier;
+--   null = their own tier's numbers. Here: always null. 20261129150000_pace_engine.sql replaces it.
 -- pace_growth_hook(user, loan, now): not null = the pace engine dealt with this loan's growth itself (the
---   stored limit is not raised); null = grow as usual. Here: always null.
--- Created ONLY when missing, so re-running this file never puts the do-nothing versions back over the pace
--- engine's.
+--   stored limit is not raised); null = grow as usual. Here: always null. The pace engine replaces it.
+-- limit_intake_evidence(user): the income the income questions PROVED for this borrower
+--   ({"monthly_php", "dated"}), or null. Here: always null. 20261129200000_income_intake.sql replaces it.
+-- Created ONLY when missing, so re-running this file never puts the do-nothing versions back.
 do $hooks$
 begin
   if to_regprocedure('app_private.growth_rule_override(uuid)') is null then
@@ -465,24 +709,33 @@ begin
       language sql security definer set search_path to '' as 'select null::jsonb'$f$;
     execute 'revoke all on function app_private.pace_growth_hook(uuid, uuid, timestamptz) from public, anon, authenticated';
   end if;
+  if to_regprocedure('app_private.limit_intake_evidence(uuid)') is null then
+    execute $f$create function app_private.limit_intake_evidence(p_user uuid) returns jsonb
+      language sql stable security definer set search_path to '' as 'select null::jsonb'$f$;
+    execute 'revoke all on function app_private.limit_intake_evidence(uuid) from public, anon, authenticated';
+  end if;
 end
 $hooks$;
 
--- The monthly budget that applies to a borrower, from limit_ceiling's answer: their group's when it is a
--- budget group, or the lower bracket's ($5 a month, early spin up to $2: g2's numbers) while the answer
--- carries "rule_override": "budget". No row = +$10 steps. The ONE place every rule asks.
-create or replace function app_private.growth_budget(p_info jsonb)
-returns table (budget_usd numeric, early_max numeric)
+-- The growth numbers that apply to a borrower, from limit_ceiling's answer: their tier's monthly cap, full
+-- step and largest spin prize, and the tier whose spin chances they draw from. While the answer carries
+-- "rule_override": "budget" (spec 6j) every number is the LOWER of their own and tier 2's, and the spin is
+-- tier 2's: the override can make growth slower, never faster. No row = no tier growth at all: tier 1
+-- (frozen), legacy joiners and Indonesia (their old rules). The ONE place every rule asks.
+drop function if exists app_private.growth_budget(jsonb);
+create function app_private.growth_budget(p_info jsonb)
+returns table (budget_usd numeric, early_max numeric, step_usd numeric, odds_group text)
 language sql
 immutable
 set search_path to ''
 as $function$
-  select g.budget_usd, g.early_max
+  select case when o.id is null then g.budget_usd else least(g.budget_usd, o.budget_usd) end,
+         case when o.id is null then g.early_max else least(g.early_max, o.early_max) end,
+         case when o.id is null then g.step_usd else least(g.step_usd, o.step_usd) end,
+         case when o.id is null then g.id else o.id end
   from app_private.ladder_groups() g
-  where g.mode = 'budget'
-    and g.id = case when p_info->>'rule_override' = 'budget'
-                         and not exists (select 1 from app_private.ladder_groups() o where o.id = p_info->>'group' and o.mode = 'budget')
-                    then 'g2' else p_info->>'group' end;
+  left join app_private.ladder_groups() o on o.id = 'g2' and p_info->>'rule_override' = 'budget'
+  where g.id = p_info->>'group' and g.mode = 'budget';
 $function$;
 
 revoke all on function app_private.growth_budget(jsonb) from public, anon, authenticated;
@@ -572,7 +825,7 @@ as $function$
   ),
   said as (
     select case when (select income_type from me) = 'none'
-                  or (select monthly_income from me) in ('under_200', 'under_10k', '10_15k') then 35 else 60 end as ceiling
+                  or (select monthly_income from me) in ('under_200', 'under_10k', '10_15k', '10_14k') then 35 else 60 end as ceiling
   ),
   tier as (
     select
@@ -586,13 +839,46 @@ $function$;
 
 revoke all on function app_private.limit_ceiling_prior(uuid) from public, anon, authenticated;
 
--- The borrower's group, start and ceiling.
---   {"ceiling": 35, "group": "g2", "start": 15, "source": "sign_up", "old_rule": "spin", "answered": true}
+-- Has this borrower shown their income? An approved document or AI-read evidence (a clean payslip, or what
+-- the income questions proved), not older than 90 days. True / false only: the one fact the borrower's app
+-- may know about their evidence (it decides whether "Show your income" is asked again).
+create or replace function app_private.has_income_proof(p_user uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select exists (
+      select 1 from public.income_documents d
+      where d.user_id = p_user and d.decision = 'approved'
+        and app_private.income_doc_monthly_php(d.metrics, d.extracted->>'currency', d.doc_type) > 0
+        and least(coalesce(app_private.safe_date(d.extracted->>'period_end'), d.created_at::date), d.created_at::date) >= current_date - 90)
+    or app_private.limit_ai_evidence(p_user) is not null
+    or app_private.limit_intake_evidence(p_user) is not null;
+$function$;
+
+revoke all on function app_private.has_income_proof(uuid) from public, anon, authenticated;
+
+-- The borrower's tier, start and ceiling.
+--   {"ceiling": 35, "group": "g3", "tier": 3, "name": "CORE", "start": 15, "source": "ai_evidence", "old_rule": "step"}
+-- The tier goes by PROVEN income (spec 1d): the lower of what they said and what was shown.
+--   1. a team-approved income document (90 days)      -> the tier of its amount, whatever they said (a
+--                                                        person looked at it); under P10,000 = tier 1
+--   2. AI-read evidence (a clean payslip, or what the income questions proved; the lowest figure when
+--      there are several) -> the lower of what they said and what it shows, at most tier 4. It never puts
+--      anyone BELOW what they would have with no proof at all (a half-month payslip read as a whole month
+--      must not push a borrower down: spec 0, "never lowers anyone").
+--   3. no proof -> what they said, at most tier 2. Saying "under P10,000" is tier 1.
+--   The team's number (borrower_limit_ceilings) replaces the ceiling; a group the team named replaces the tier.
+-- Tier 1 (NO LOAN): no growth. The ceiling is the limit they have ("frozen": true). With a recorded pass
+--   (public.tier1_passes: a person confirmed them after the harsh check) they are tier 2, "tier1_pass": true.
 -- source: 'team' | 'income_proof' | 'ai_evidence' | 'sign_up'.
 -- old_rule: 'spin' | 'step', the growth rule for a loan funded BEFORE ladder5_from (the first spin ladder:
---   prior ceiling $35 and joined from October 2026). Loans funded later go by the group.
--- grandfathered (+ group_top): the ceiling is above the group's top because of the floor described above.
--- Legacy joiners (before 2026-09-01): limit_ceiling_legacy's answer plus "group": null. Nothing else.
+--   prior ceiling $35 and joined from October 2026). Loans funded later go by the tier.
+-- grandfathered (+ group_top): the ceiling is the limit they have because it is above the tier's cap.
+-- Legacy joiners (before 2026-09-01) and Indonesia (users.market = 'ID'): limit_ceiling_legacy's answer plus
+--   "group": null. Nothing else: the tiers do not apply to them.
 create or replace function app_private.limit_ceiling(p_user uuid)
 returns jsonb
 language plpgsql
@@ -605,116 +891,151 @@ declare
   v_joined timestamptz;
   v_income text;
   v_type text;
+  v_market text;
   v_team_ceiling numeric;
   v_team_group text;
   v_has_team boolean := false;
   v_doc_php numeric;
   v_doc_dated date;
   v_ai jsonb;
+  v_intake jsonb;
+  v_ev jsonb;
   v_ai_php numeric;
   v_ai_group text;
   v_said text;
+  v_base text;
   v_group text;
+  v_pass boolean := false;
   v_top numeric;
   v_start numeric;
+  v_pos integer;
+  v_name text;
   v_ceiling numeric;
   v_prior numeric;
   v_floor numeric;
   v_out jsonb;
 begin
-  select u.cs, u.created_at, u.monthly_income, u.income_type into v_cs, v_joined, v_income, v_type
+  select u.cs, u.created_at, u.monthly_income, u.income_type, u.market into v_cs, v_joined, v_income, v_type, v_market
   from public.users u where u.id = p_user;
 
-  if v_joined is not null and v_joined < app_private.ladder_legacy_before() then
+  if (v_joined is not null and v_joined < app_private.ladder_legacy_before()) or v_market = 'ID' then
     return app_private.limit_ceiling_legacy(p_user) || jsonb_build_object('group', null);
   end if;
 
-  -- 4. What they said at sign-up. New answers name their group; the old answers keep what they gave before
-  --    (under_200 or no income: top $35 = g2; anything else, or no answer: top $60 = g4). Saying "25k+"
-  --    alone never reaches g5. "No income" never sits above g2, whatever amount was picked.
+  -- What they said (sign-up, the bio screen, or the income questions' placement). The old answers keep the
+  -- tier their words fit: under_200 or 10_15k = tier 2, 15_20k = tier 3, anything else (or no answer) = tier
+  -- 4. "No income" never sits above tier 2, whatever amount was picked.
   v_said := case v_income
     when 'under_10k' then 'g1'
+    when '10_14k' then 'g2'
     when '10_15k' then 'g2'
     when 'under_200' then 'g2'
+    when '14_20k' then 'g3'
     when '15_20k' then 'g3'
     else 'g4'
   end;
-  if v_type = 'none' and v_said in ('g3', 'g4') then
+  if v_type = 'none' and v_said > 'g2' then
     v_said := 'g2';
   end if;
+  -- With no proof nobody is above tier 2.
+  v_base := least(v_said, 'g2');
 
-  -- 1. The team's number.
   select c.ceiling_usd, c.group_id, true into v_team_ceiling, v_team_group, v_has_team
   from public.borrower_limit_ceilings c where c.user_id = p_user;
   v_has_team := coalesce(v_has_team, false);
 
-  begin
-    -- 2. A team-approved income document from the last 90 days (the latest one).
-    select x.php, x.dated into v_doc_php, v_doc_dated
-    from (
-      select app_private.income_doc_monthly_php(d.metrics, d.extracted->>'currency', d.doc_type) as php,
-        least(coalesce(app_private.safe_date(d.extracted->>'period_end'), d.created_at::date), d.created_at::date) as dated,
-        d.created_at
-      from public.income_documents d
-      where d.user_id = p_user and d.decision = 'approved'
-    ) x
-    where x.php > 0 and x.dated >= current_date - 90
-    order by x.dated desc, x.created_at desc
-    limit 1;
+  -- 1. A team-approved income document from the last 90 days (the latest one).
+  select x.php, x.dated into v_doc_php, v_doc_dated
+  from (
+    select app_private.income_doc_monthly_php(d.metrics, d.extracted->>'currency', d.doc_type) as php,
+      least(coalesce(app_private.safe_date(d.extracted->>'period_end'), d.created_at::date), d.created_at::date) as dated,
+      d.created_at
+    from public.income_documents d
+    where d.user_id = p_user and d.decision = 'approved'
+  ) x
+  where x.php > 0 and x.dated >= current_date - 90
+  order by x.dated desc, x.created_at desc
+  limit 1;
 
-    if v_doc_php is not null then
-      v_group := app_private.ladder_group_for_php(v_doc_php);
-      v_out := jsonb_build_object('source', 'income_proof', 'monthly_php', v_doc_php, 'proof_until', v_doc_dated + 90);
+  if v_doc_php is not null then
+    v_group := app_private.ladder_group_for_php(v_doc_php);
+    v_out := jsonb_build_object('source', 'income_proof', 'monthly_php', v_doc_php, 'proof_until', v_doc_dated + 90);
+  else
+    -- 2. AI-read evidence: the lowest figure of the two readers.
+    v_ai := app_private.limit_ai_evidence(p_user);
+    v_intake := app_private.limit_intake_evidence(p_user);
+    if app_private.safe_num(v_intake->>'monthly_php') > 0
+       and (app_private.safe_num(v_ai->>'monthly_php') is null or app_private.safe_num(v_ai->>'monthly_php') <= 0
+            or app_private.safe_num(v_intake->>'monthly_php') < app_private.safe_num(v_ai->>'monthly_php')) then
+      v_ev := v_intake || jsonb_build_object('evidence', 'intake');
     else
-      -- 3. A payslip the AI read. At most g4, and only when that is not below what they said.
-      v_ai := app_private.limit_ai_evidence(p_user);
-      v_ai_php := app_private.safe_num(v_ai->>'monthly_php');
-      if v_ai_php is not null and v_ai_php > 0 then
-        v_ai_group := app_private.ladder_group_for_php(v_ai_php);
-        if v_ai_group = 'g5' then
-          v_ai_group := 'g4';
-        end if;
-      end if;
-      if v_ai_group is not null and v_ai_group >= v_said then
-        v_group := v_ai_group;
-        v_out := jsonb_build_object(
-          'source', 'ai_evidence',
-          'monthly_php', v_ai_php,
-          'evidence', v_ai->>'evidence',
-          'proof_until', (v_ai->>'dated')::date + 90,
-          'base_ceiling', (select g.top_usd from app_private.ladder_groups() g where g.id = v_said))
-          || case when app_private.ladder_group_for_php(v_ai_php) = 'g5' then jsonb_build_object('review_for', 'g5') else '{}'::jsonb end;
-      else
-        v_group := v_said;
-        v_out := jsonb_build_object('source', 'sign_up', 'answered', v_income is not null);
-      end if;
+      v_ev := v_ai;
     end if;
-    select g.top_usd into v_ceiling from app_private.ladder_groups() g where g.id = v_group;
-    v_out := v_out || jsonb_build_object('ceiling', v_ceiling);
-  end;
-
-  -- 1. The team's number wins over all of that. It replaces the CEILING; the borrower stays in the group
-  --    their income put them in (and keeps that group's rule) unless the team named a group explicitly.
-  if v_has_team then
-    v_ceiling := floor(v_team_ceiling);
-    v_group := coalesce(v_team_group, v_group);
-    v_out := jsonb_build_object('ceiling', v_ceiling, 'source', 'team');
+    v_ai_php := app_private.safe_num(v_ev->>'monthly_php');
+    if v_ai_php is not null and v_ai_php > 0 then
+      -- At most tier 4 on an AI read, and never above what they said.
+      v_ai_group := least(app_private.ladder_group_for_php(v_ai_php), 'g4', v_said);
+    end if;
+    if v_ai_group is not null and v_ai_group >= v_base then
+      v_group := v_ai_group;
+      v_out := jsonb_build_object(
+        'source', 'ai_evidence',
+        'monthly_php', v_ai_php,
+        'evidence', v_ev->>'evidence',
+        'proof_until', app_private.safe_date(v_ev->>'dated') + 90,
+        'base_ceiling', (select g.top_usd from app_private.ladder_groups() g where g.id = v_base))
+        || case when app_private.ladder_group_for_php(v_ai_php) = 'g5' then jsonb_build_object('review_for', 'g5') else '{}'::jsonb end;
+    else
+      -- 3. No proof (or a read below the no-proof tier, which never lowers anyone).
+      v_group := v_base;
+      v_out := jsonb_build_object('source', 'sign_up', 'answered', v_income is not null);
+    end if;
   end if;
 
-  select g.top_usd, g.start_usd into v_top, v_start from app_private.ladder_groups() g where g.id = v_group;
+  -- The team named a tier: it replaces the one worked out above.
+  if v_has_team and v_team_group is not null then
+    v_group := v_team_group;
+  elsif v_group = 'g1' and exists (select 1 from public.tier1_passes t where t.user_id = p_user) then
+    -- A person confirmed this tier 1 borrower: treated as tier 2.
+    v_group := 'g2';
+    v_pass := true;
+  end if;
+
+  select g.top_usd, g.start_usd, g.pos, g.name into v_top, v_start, v_pos, v_name
+  from app_private.ladder_groups() g where g.id = v_group;
+
+  if v_group = 'g1' then
+    -- Tier 1: no growth. They keep the limit they have.
+    v_ceiling := floor(app_private.effective_limit(v_cs));
+    v_out := v_out || jsonb_build_object('frozen', true);
+  else
+    v_ceiling := v_top;
+  end if;
+  v_out := v_out || jsonb_build_object('ceiling', v_ceiling);
+
+  -- The team's number wins over all of that. It replaces the CEILING; the tier stays (and so do its rules).
+  if v_has_team then
+    v_ceiling := floor(v_team_ceiling);
+    v_out := jsonb_build_object('ceiling', v_ceiling, 'source', 'team')
+      || case when v_group = 'g1' then jsonb_build_object('frozen', true) else '{}'::jsonb end;
+  end if;
 
   v_prior := app_private.limit_ceiling_prior(p_user);
   v_out := v_out || jsonb_build_object(
     'group', v_group,
+    'tier', v_pos,
+    'name', v_name,
     'start', v_start,
     'old_rule', case when v_prior <= 35 and v_joined >= timestamptz '2026-10-01 00:00:00+07' then 'spin' else 'step' end);
+  if v_pass then
+    v_out := v_out || jsonb_build_object('tier1_pass', true);
+  end if;
 
-  -- Nobody's limit is cut, and nobody above their group's top grows (spec section 1: "keeps their limit
-  -- and stops growing"). A borrower who had a real funded loan before the switch (not refunded, not a test)
-  -- and whose limit is already above the group's top gets a ceiling equal to the limit they have: no
-  -- further raise until their group moves up. The old tops (35 / 60 / 140) are NOT kept. The team's number
-  -- is taken as it is.
-  if not v_has_team and v_cs is not null and exists (
+  -- Nobody's limit is cut, and nobody above their tier's cap grows (spec 1d: "keep their limit and stop
+  -- growing"). A borrower who had a real funded loan before the switch (not refunded, not a test) and whose
+  -- limit is already above the cap gets a ceiling equal to the limit they have: no further raise until
+  -- their tier moves up. The team's number is taken as it is.
+  if not v_has_team and v_group <> 'g1' and v_cs is not null and exists (
     select 1 from public.loans l
     where l.borrower_user_id = p_user and l.funded_at is not null and l.funded_at < app_private.ladder5_from()
       and l.refunded_at is null and not coalesce(l.is_test, false)
@@ -725,9 +1046,9 @@ begin
     end if;
   end if;
 
-  -- The growth rule may be switched to the lower bracket's for a while (pace level 2+, or a team pin):
-  -- group, top and limit stay as they are; only how the limit grows changes (app_private.growth_budget).
-  if app_private.growth_rule_override(p_user) = 'budget' then
+  -- Spec 6j: treated with tier 2's numbers for a while (pace level 2+ until back to 0, or a team pin):
+  -- tier, cap and limit stay as they are; only how the limit grows changes (app_private.growth_budget).
+  if v_group <> 'g1' and app_private.growth_rule_override(p_user) = 'budget' then
     v_out := v_out || jsonb_build_object('rule_override', 'budget');
   end if;
 
@@ -752,7 +1073,7 @@ set search_path to ''
 as $function$
   select coalesce((
     select greatest(
-      app_private.effective_limit(u.cs) - f.at_repay
+      app_private.effective_limit(u.cs) + app_private.pending_claims(u.id) - f.at_repay
       - coalesce((select sum(s.to_limit - s.from_limit) from public.limit_boost_spins s
                   where s.user_id = p_user and s.applied_at >= f.repaid_at and s.to_limit > s.from_limit), 0)
       - coalesce((select sum(p.to_limit - p.from_limit) from public.loan_progressions p
@@ -843,10 +1164,19 @@ revoke all on function app_private.budget_frees_at(uuid, timestamptz) from publi
 revoke all on function app_private.spin_budget_used(uuid, timestamptz, uuid, boolean) from public, anon, authenticated;
 
 -- ── 4. what the borrower's app sees ─────────────────────────────────────────────────────────────────────
--- Their own rule and nothing else: no peso figure, no group, no review, nothing that hints other rules exist.
---   mode: 'budget' (pay any time; the limit grows by at most `budget` a month) | 'step' (2nd half, +$10)
+-- Their own rule and nothing else: no peso figure, no tier, no name, no review, nothing that hints other
+-- rules exist.
+--   mode: 'budget' = the tier rule (a loan held into its second half and paid on time adds up to `step`; a
+--           loan paid earlier but at least `early_days` after funding gets one spin for one of `prizes`;
+--           sooner than that, nothing; never more than `budget` in any 30 days, `budget_left` of it now)
+--         'step'   = everything else (legacy joiners, Indonesia: 2nd half, +$10; tier 1: nothing grows)
 --   prior: 'spin' | 'step', for a loan funded before ladder5_from only
 --   source: 'team' | 'income_proof' | 'sign_up' (an AI-read payslip shows as 'sign_up', answered)
+--   has_proof: true when they have shown their income (an approved document or AI-read evidence, not
+--         expired). Only the yes / no: never an amount, never which document.
+--   income_ask: the server switch for the "Show your income" prompts (telegram_bot_settings income_ask,
+--         'on' | 'off', default off). The website asks nobody unless this is true.
+--   notches / notches_for: the sure path's bar ("3 more and you get +$1 for sure").
 create or replace function app_private.borrower_ceiling_view(p_user uuid)
 returns jsonb
 language plpgsql
@@ -857,27 +1187,34 @@ as $function$
 declare
   v jsonb := app_private.limit_ceiling(p_user);
   v_source text := v->>'source';
-  v_budget numeric;
+  g record;
   v_out jsonb;
 begin
   if v is null or app_private.safe_num(v->>'ceiling') is null then
     return null;
   end if;
-  select g.budget_usd into v_budget from app_private.growth_budget(v) g;
+  select b.budget_usd, b.step_usd, b.odds_group into g from app_private.growth_budget(v) b;
   v_out := jsonb_build_object(
     'ceiling', floor(app_private.safe_num(v->>'ceiling')),
-    'mode', case when v_budget is not null then 'budget' else 'step' end,
+    'mode', case when g.budget_usd is not null then 'budget' else 'step' end,
     'prior', coalesce(v->>'old_rule', 'step'),
     'source', case when v_source in ('team', 'income_proof') then v_source else 'sign_up' end,
-    'answered', case when v_source = 'sign_up' then coalesce((v->>'answered')::boolean, false) else true end);
+    'answered', case when v_source = 'sign_up' then coalesce((v->>'answered')::boolean, false) else true end,
+    'has_proof', app_private.has_income_proof(p_user),
+    'income_ask', coalesce((select t.value from public.telegram_bot_settings t where t.key = 'income_ask'), 'off') = 'on');
   if v_source = 'income_proof'
      or (v_source = 'ai_evidence' and app_private.safe_num(v->>'base_ceiling') < app_private.safe_num(v->>'ceiling')) then
     v_out := v_out || jsonb_build_object('proof_until', v->'proof_until');
   end if;
-  if v_budget is not null then
+  if g.budget_usd is not null then
     v_out := v_out || jsonb_build_object(
-      'budget', v_budget,
-      'budget_left', greatest(v_budget - app_private.spin_budget_used(p_user, now(), null, true), 0));
+      'budget', g.budget_usd,
+      'budget_left', greatest(g.budget_usd - app_private.spin_budget_used(p_user, now(), null, true), 0),
+      'step', g.step_usd,
+      'prizes', app_private.spin_prizes(g.odds_group),
+      'early_days', (app_private.ladder_rules()->>'early_min_days')::numeric,
+      'notches', coalesce((select s.notches from public.limit_sure_state s where s.user_id = p_user), 0),
+      'notches_for', (app_private.ladder_rules()->'sure'->>'notches_for_bump')::numeric);
   end if;
   return v_out;
 end;
@@ -899,6 +1236,10 @@ revoke all on function public.my_limit_ceiling() from public, anon;
 grant execute on function public.my_limit_ceiling() to authenticated;
 
 -- ── 5. admin: see and set a borrower's ladder ───────────────────────────────────────────────────────────
+-- Everything limit_ceiling says (tier number and admin name included), the team's row, and where the month
+-- and the sure path stand: month_cap / month_used / month_left (rolling 30 days, waiting spins counted),
+-- notches / notches_for, repaid_count / repay_every, banked (saved +$1 raises waiting for room), has_proof,
+-- tier1_pass_row (who confirmed a tier 1 borrower, when, and the note).
 create or replace function public.admin_limit_ceiling(p_user uuid)
 returns jsonb
 language plpgsql
@@ -908,16 +1249,74 @@ set search_path to ''
 as $function$
 declare
   v_team public.borrower_limit_ceilings%rowtype;
+  v jsonb;
+  v_budget numeric;
+  v_used numeric;
+  v_rules jsonb := app_private.ladder_rules();
 begin
   if not private.current_user_is_admin() then
     raise exception 'Admins only' using errcode = '42501';
   end if;
   select * into v_team from public.borrower_limit_ceilings where user_id = p_user;
-  return app_private.limit_ceiling(p_user)
+  v := app_private.limit_ceiling(p_user);
+  select b.budget_usd into v_budget from app_private.growth_budget(v) b;
+  v_used := app_private.spin_budget_used(p_user, now(), null, true);
+  return v
     || jsonb_build_object('team_ceiling', v_team.ceiling_usd, 'team_note', v_team.note, 'team_set_at', v_team.set_at,
-         'team_group', v_team.group_id);
+         'team_group', v_team.group_id,
+         'month_cap', v_budget, 'month_used', v_used, 'month_left', case when v_budget is null then null else greatest(v_budget - v_used, 0) end,
+         'notches', coalesce((select s.notches from public.limit_sure_state s where s.user_id = p_user), 0),
+         'notches_for', (v_rules->'sure'->>'notches_for_bump')::numeric,
+         'repaid_count', coalesce((select s.repaid_count from public.limit_sure_state s where s.user_id = p_user), 0),
+         'repay_every', (v_rules->'sure'->>'repay_every')::numeric,
+         'banked', coalesce((select b.amount from public.limit_spin_bonus_bank b where b.user_id = p_user), 0),
+         'has_proof', app_private.has_income_proof(p_user),
+         'claims_on', app_private.limit_claims_on(),
+         'claims_waiting', app_private.pending_claims(p_user),
+         'claims', (select coalesce(jsonb_agg(jsonb_build_object('amount', c.amount, 'source', c.source, 'earned_at', c.earned_at,
+                      'claimed_at', c.claimed_at, 'hours_to_claim', round(extract(epoch from (c.claimed_at - c.earned_at)) / 3600.0, 1))
+                      order by c.earned_at desc), '[]'::jsonb)
+                    from (select * from public.limit_claims x where x.user_id = p_user order by x.earned_at desc limit 40) c),
+         'tier1_pass_row', (select jsonb_build_object('source', t.source, 'note', t.note, 'passed_at', t.passed_at, 'passed_by', t.passed_by)
+                            from public.tier1_passes t where t.user_id = p_user));
 end;
 $function$;
+
+-- Admin: record (p_pass true) or take back (false) the "tier 1 pass": a person looked at a borrower whose
+-- proven income is under P10,000 (every proof there, no flag) and confirms them. From then on they are
+-- treated as tier 2. A note is required; written to the audit log. A never-funded borrower still on the
+-- default limit gets tier 2's start ($10) at once (app_private.apply_group_start).
+create or replace function public.admin_set_tier1_pass(p_user uuid, p_pass boolean, p_note text)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+begin
+  if not private.current_user_is_admin() then
+    raise exception 'Admins only' using errcode = '42501';
+  end if;
+  if p_pass is null or nullif(btrim(coalesce(p_note, '')), '') is null then
+    raise exception 'A note saying what was checked is required' using errcode = '22023';
+  end if;
+  if not exists (select 1 from public.users u where u.id = p_user) then
+    raise exception 'No such borrower' using errcode = 'P0002';
+  end if;
+  if p_pass then
+    insert into public.tier1_passes (user_id, source, note, passed_by) values (p_user, 'admin', left(btrim(p_note), 500), auth.uid())
+    on conflict (user_id) do update set source = excluded.source, note = excluded.note, passed_by = excluded.passed_by, passed_at = now();
+    perform app_private.apply_group_start(p_user);
+  else
+    delete from public.tier1_passes where user_id = p_user;
+  end if;
+  insert into public.admin_audit_logs (actor_user_id, action, target_table, target_user_id, metadata)
+  values (auth.uid(), 'tier1_pass_set', 'tier1_passes', p_user, jsonb_build_object('pass', p_pass, 'note', btrim(p_note)));
+  return public.admin_limit_ceiling(p_user);
+end;
+$function$;
+
+revoke all on function public.admin_set_tier1_pass(uuid, boolean, text) from public, anon;
+grant execute on function public.admin_set_tier1_pass(uuid, boolean, text) to authenticated;
 
 -- p_ceiling null = clear the team's number (back to proof / sign-up). Whole dollars, $10 to $80.
 -- p_group: the group the team wants (g1..g5); null = worked out from the number.
@@ -1037,8 +1436,8 @@ grant execute on function public.admin_ceiling_review_list() to authenticated;
 -- ── 6. the income answer can only move down from the app ────────────────────────────────────────────────
 -- Runs inside the borrower's own update, as the borrower: it must not call anything in app_private (they
 -- cannot, and every profile save would fail). So the order of the answers is written out here, by the
--- group each one leads to (same as limit_ceiling): 1 under_10k · 2 under_200, 10_15k · 3 15_20k ·
--- 4 everything else, including no answer. Answering for the first time is free; after that the answer may
+-- tier each one leads to (same as limit_ceiling): 1 under_10k · 2 under_200, 10_15k, 10_14k · 3 15_20k,
+-- 14_20k · 4 everything else, including no answer. Answering for the first time is free; after that the answer may
 -- stay in its group or move to a lower one. A blocked change is quietly kept as it was, so the bio form
 -- still saves everything else. income_type 'none' still cannot be undone from the app.
 create or replace function app_private.guard_ladder_inputs()
@@ -1059,8 +1458,8 @@ begin
   end if;
   new.created_at := old.created_at;
   if old.monthly_income is not null and new.monthly_income is distinct from old.monthly_income then
-    v_old := case old.monthly_income when 'under_10k' then 1 when 'under_200' then 2 when '10_15k' then 2 when '15_20k' then 3 else 4 end;
-    v_new := case new.monthly_income when 'under_10k' then 1 when 'under_200' then 2 when '10_15k' then 2 when '15_20k' then 3 else 4 end;
+    v_old := case old.monthly_income when 'under_10k' then 1 when 'under_200' then 2 when '10_15k' then 2 when '10_14k' then 2 when '15_20k' then 3 when '14_20k' then 3 else 4 end;
+    v_new := case new.monthly_income when 'under_10k' then 1 when 'under_200' then 2 when '10_15k' then 2 when '10_14k' then 2 when '15_20k' then 3 when '14_20k' then 3 else 4 end;
     if v_new > v_old then
       new.monthly_income := old.monthly_income;
     end if;
@@ -1073,9 +1472,10 @@ end;
 $function$;
 
 -- ── 11. the $10 start ───────────────────────────────────────────────────────────────────────────────────
--- Sets the limit to $10 for a borrower in g1 who has never had a funded loan and still has the default
--- limit (none, or $15). Anyone else is left alone. True when it changed something. Nothing calls this yet:
--- the income questions will, when they place a new borrower.
+-- Sets the limit to $10 for a borrower in tier 2 (a recorded tier 1 pass included) who has never had a
+-- funded loan and still has the default limit (none, or $15). Tiers 3 to 5 start at the default $15, so
+-- nothing is written for them; anyone else is left alone. True when it changed something. Called when the
+-- income questions' people are approved (20261129200000) and by public.admin_set_tier1_pass.
 create or replace function app_private.apply_group_start(p_user uuid)
 returns boolean
 language plpgsql
@@ -1089,7 +1489,7 @@ begin
   if not found or (v_cs is not null and v_cs <> 15) then
     return false;
   end if;
-  if (app_private.limit_ceiling(p_user)->>'group') is distinct from 'g1' then
+  if (app_private.limit_ceiling(p_user)->>'group') is distinct from 'g2' then
     return false;
   end if;
   if exists (select 1 from public.loans l where l.borrower_user_id = p_user and l.funded_at is not null) then
@@ -1126,41 +1526,447 @@ $function$;
 
 revoke all on function app_private.set_loan_limit_when_requested() from public, anon, authenticated;
 
+-- ── 6p. limit increases are CLAIMED ─────────────────────────────────────────────────────────────────────
+-- Spec 6p (owner, 2026-11-30). A raise earned by what the borrower did (the step after a held loan, a won
+-- spin, a lucky-try win, a guaranteed +$1 of the sure path, a banked +$1 landing) is written as a row in
+-- public.limit_claims and users.cs does NOT move until they tap "Claim" (public.claim_limit_increase).
+--   * The month's cap and the limit cap are checked and charged when the raise is EARNED: every rule reads
+--     "the limit they have earned" = users.cs + what is waiting to be claimed (app_private.pending_claims),
+--     and spin_budget_used counts the raise from the moment it is written. Waiting never beats a cap, and a
+--     claim never fails on one.
+--   * One loan still earns at most once (public.loan_progressions, unchanged).
+--   * What they may BORROW is users.cs only: a waiting claim is not usable until claimed (the request gate,
+--     the pace engine's paced limit and catch-up all read users.cs as before).
+--   * Applied directly, never as a claim: the team's number, the admin +1 level, the tier's start amount at
+--     approval, and every raise of borrowers the tiers do not apply to (legacy joiners, Indonesia).
+--   * Switch: telegram_bot_settings 'limit_claims' = 'on' (also when the row is missing) | 'off'. Off = every
+--     raise is applied at once, as before; rows already waiting stay claimable.
+--   * Message: "Your +$X is waiting. Tap to claim." goes out when the row is written (admin-messenger
+--     'limit_up' with "claim": true; the same switch and channels as "your limit went up"); nothing is sent
+--     when they claim.
+-- Tells the borrower a raise is waiting (pg_net; never raises: a missed message must not undo the raise).
+-- Only for approved borrowers, like "your limit went up".
+create or replace function app_private.tell_limit_earned(p_user uuid, p_amount numeric, p_claim uuid)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_cs numeric;
+begin
+  select app_private.effective_limit(u.cs) into v_cs from public.users u where u.id = p_user and u.loan_access_status::text = 'approved';
+  if not found then
+    return;
+  end if;
+  perform net.http_post(
+    url := (select decrypted_secret from vault.decrypted_secrets where name = 'SUPABASE_PROJECT_URL') || '/functions/v1/admin-messenger',
+    headers := jsonb_build_object(
+      'Content-Type', 'application/json',
+      'Authorization', 'Bearer ' || (select decrypted_secret from vault.decrypted_secrets where name = 'SUPABASE_SECRET_KEY'),
+      'apikey', (select decrypted_secret from vault.decrypted_secrets where name = 'SUPABASE_SECRET_KEY'),
+      'X-Admin-Token', (select decrypted_secret from vault.decrypted_secrets where name = 'ADMIN_API_TOKEN')),
+    body := jsonb_build_object('action', 'limit_up', 'claim', true, 'claimId', p_claim, 'userId', p_user,
+                               'amount', p_amount, 'from', v_cs, 'to', v_cs + p_amount),
+    timeout_milliseconds := 30000);
+exception when others then
+  raise warning 'tell_limit_earned failed: %', sqlerrm;
+end;
+$function$;
+
+-- THE ONE WRITER of an earned raise. The caller holds the borrower's row lock and has already cut p_amount
+-- to the month's cap and the limit cap. p_claimable: the borrower is on the tier rules.
+--   claimable and the switch on -> a waiting row in limit_claims (its id is returned), a message, cs untouched
+--   otherwise                   -> users.cs goes up now (null is returned), never past 135
+create or replace function app_private.grant_raise_at(p_user uuid, p_amount numeric, p_source text, p_ref uuid, p_now timestamptz, p_claimable boolean)
+returns uuid
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_id uuid;
+begin
+  if p_user is null or p_amount is null or p_amount <= 0 then
+    return null;
+  end if;
+  if coalesce(p_claimable, false) and app_private.limit_claims_on() then
+    insert into public.limit_claims (user_id, amount, source, ref, earned_at) values (p_user, p_amount, p_source, p_ref, p_now)
+    returning id into v_id;
+    perform app_private.tell_limit_earned(p_user, p_amount, v_id);
+    return v_id;
+  end if;
+  update public.users set cs = least(app_private.effective_limit(cs) + p_amount, 135) where id = p_user;
+  return null;
+end;
+$function$;
+
+-- The borrower taps "Claim": one waiting raise (p_id) or all of them (null) move onto their limit, in one
+-- transaction, under their row lock. Safe to tap twice: a row is claimed once; with nothing waiting it
+-- answers claimed 0. Never fails on a cap (the caps were charged when the raise was earned); the limit
+-- still never reads above 135.
+--   {"claimed": 2, "new_limit": 17, "remaining": 0}
+create or replace function public.claim_limit_increase(p_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_cs numeric;
+  v_sum numeric := 0;
+  v_at numeric;
+  r record;
+begin
+  if v_uid is null then
+    raise exception 'not authenticated' using errcode = '28000';
+  end if;
+  select app_private.effective_limit(u.cs) into v_cs from public.users u where u.id = v_uid for update;
+  if not found then
+    return jsonb_build_object('claimed', 0, 'new_limit', null, 'remaining', 0);
+  end if;
+  v_at := v_cs;
+  for r in
+    select c.id, c.amount from public.limit_claims c
+    where c.user_id = v_uid and c.claimed_at is null and (p_id is null or c.id = p_id)
+    order by c.earned_at, c.id
+    for update
+  loop
+    update public.limit_claims set claimed_at = now(), from_limit = v_at, to_limit = least(v_at + r.amount, 135) where id = r.id;
+    v_at := least(v_at + r.amount, 135);
+    v_sum := v_sum + r.amount;
+  end loop;
+  if v_sum > 0 then
+    -- No "your limit went up" message for a claim: they are looking at it (private.notify_limit_up reads this).
+    perform set_config('moodeng.limit_claiming', '1', true);
+    update public.users set cs = v_at where id = v_uid;
+    perform set_config('moodeng.limit_claiming', '', true);
+  end if;
+  return jsonb_build_object('claimed', v_sum, 'new_limit', v_at, 'remaining', app_private.pending_claims(v_uid));
+end;
+$function$;
+
+-- What is waiting for the signed-in borrower: {"total": 2, "items": [{"id", "amount", "what", "earned_at"}]}.
+-- "what" is a neutral word for the screen: 'repaid' (a loan paid back), 'spin', 'game', 'bonus'. Nothing
+-- about tiers, caps or chances.
+create or replace function public.my_limit_claims()
+returns jsonb
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select case when auth.uid() is null then null else jsonb_build_object(
+    'total', app_private.pending_claims(auth.uid()),
+    'items', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'amount', c.amount,
+                'what', case c.source when 'step' then 'repaid' when 'spin' then 'spin' when 'game' then 'game' else 'bonus' end,
+                'earned_at', c.earned_at) order by c.earned_at, c.id), '[]'::jsonb)
+              from public.limit_claims c where c.user_id = auth.uid() and c.claimed_at is null)) end;
+$function$;
+
+revoke all on function app_private.tell_limit_earned(uuid, numeric, uuid) from public, anon, authenticated;
+revoke all on function app_private.grant_raise_at(uuid, numeric, text, uuid, timestamptz, boolean) from public, anon, authenticated;
+revoke all on function public.claim_limit_increase(uuid) from public, anon;
+revoke all on function public.my_limit_claims() from public, anon;
+grant execute on function public.claim_limit_increase(uuid) to authenticated;
+grant execute on function public.my_limit_claims() to authenticated;
+
+-- ── 7a. the sure path ───────────────────────────────────────────────────────────────────────────────────
+-- So that a reliable borrower always sees progress (owner, 2026-11-30; numbers in app_private.ladder_rules):
+--   * every LOST spin and every LOST lucky try adds one notch; 5 notches = a guaranteed +$1 (notches reset);
+--   * every 3rd on-time repayment = a guaranteed +$1.
+-- A guaranteed +$1 is an ordinary raise: it counts inside the month's cap (limit_budget_extras, kind 'sure')
+-- and never passes the limit cap. When it cannot be given right now (the month is used up, the cap is
+-- reached, growth is paused, not approved, something is overdue, or the same repayment already raised the
+-- limit: never two raises from one event) it is BANKED (limit_spin_bonus_bank.amount) and lands later, one
+-- dollar at a time, when the unlock job finds room (app_private.land_banked_at). Only for borrowers on the
+-- tier rules (tiers 2 to 5); nobody else collects notches. Pandesal is only read elsewhere, never spent.
+
+-- Is a loan of theirs overdue at this moment? The shared definition (app_private.loan_past_due_at).
+create or replace function app_private.overdue_at(p_user uuid, p_now timestamptz)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select exists (
+    select 1 from public.loans l
+    where l.borrower_user_id = p_user and l.loan_status::text = 'Lent' and l.funded_at is not null
+      and l.refunded_at is null and coalesce(l.repayment_status::text, 'Unpaid') <> 'Paid'
+      and p_now >= app_private.loan_past_due_at(l));
+$function$;
+
+-- Takes one saved +$1 out of the bank (the row goes when it is the last one). True when there was one.
+create or replace function app_private.bank_take_one(p_user uuid)
+returns boolean
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_amount integer;
+begin
+  select b.amount into v_amount from public.limit_spin_bonus_bank b where b.user_id = p_user for update;
+  if not found then
+    return false;
+  end if;
+  if coalesce(v_amount, 1) <= 1 then
+    delete from public.limit_spin_bonus_bank where user_id = p_user;
+  else
+    update public.limit_spin_bonus_bank set amount = amount - 1 where user_id = p_user;
+  end if;
+  return true;
+end;
+$function$;
+
+-- Puts one +$1 into the bank (at most 20 saved).
+create or replace function app_private.bank_put_one(p_user uuid)
+returns void
+language sql
+security definer
+set search_path to ''
+as $function$
+  insert into public.limit_spin_bonus_bank (user_id, amount) values (p_user, 1)
+  on conflict (user_id) do update set amount = least(public.limit_spin_bonus_bank.amount + 1, 20);
+$function$;
+
+-- May one more dollar be added to this borrower's stored limit right now? (The caller holds the row lock.)
+-- Approved, growth not paused, nothing overdue, on the tier rules, under the limit cap, and the month's cap
+-- has a whole dollar left (waiting spins count as used; raises waiting to be claimed count as limit).
+create or replace function app_private.sure_room_at(p_user uuid, p_now timestamptz)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path to ''
+as $function$
+declare
+  v_cs numeric;
+  v_paused boolean;
+  v_status text;
+  v_info jsonb;
+  v_budget numeric;
+begin
+  select app_private.effective_limit(u.cs) + app_private.pending_claims(u.id), coalesce(u.credit_progression_paused, false), u.loan_access_status::text
+  into v_cs, v_paused, v_status
+  from public.users u where u.id = p_user;
+  if not found or v_paused or v_status is distinct from 'approved' then
+    return false;
+  end if;
+  v_info := app_private.limit_ceiling(p_user);
+  select b.budget_usd into v_budget from app_private.growth_budget(v_info) b;
+  if v_budget is null then
+    return false;
+  end if;
+  return v_cs + 1 <= least(coalesce(floor(app_private.safe_num(v_info->>'ceiling')), 0), 135)
+    and app_private.spin_budget_used(p_user, p_now, null, true) + 1 <= v_budget
+    and not app_private.overdue_at(p_user, p_now);
+end;
+$function$;
+
+-- One guaranteed +$1. p_bank true = do not raise now, save it (the same event already raised the limit).
+--   {"status": "applied", "from": 15, "to": 16} | {"status": "banked"} | null (not on the tier rules)
+create or replace function app_private.sure_bump_at(p_user uuid, p_reason text, p_ref uuid, p_now timestamptz, p_bank boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_cs numeric;
+begin
+  select app_private.effective_limit(u.cs) + app_private.pending_claims(u.id) into v_cs from public.users u where u.id = p_user for update;
+  if not found or not exists (select 1 from app_private.growth_budget(app_private.limit_ceiling(p_user))) then
+    return null;
+  end if;
+  if not coalesce(p_bank, false) and app_private.sure_room_at(p_user, p_now) then
+    insert into public.limit_budget_extras (user_id, kind, amount, ref, created_at) values (p_user, 'sure', 1, p_ref, p_now);
+    insert into public.limit_sure_events (user_id, kind, ref, reason, amount, created_at) values (p_user, 'bump', p_ref, p_reason, 1, p_now);
+    return jsonb_build_object('status', 'applied', 'from', v_cs, 'to', v_cs + 1,
+      'claim', app_private.grant_raise_at(p_user, 1, 'sure', p_ref, p_now, true) is not null);
+  end if;
+  perform app_private.bank_put_one(p_user);
+  insert into public.limit_sure_events (user_id, kind, ref, reason, amount, created_at) values (p_user, 'banked', p_ref, p_reason, 1, p_now);
+  return jsonb_build_object('status', 'banked');
+end;
+$function$;
+
+-- One notch for a lost spin (p_source 'spin', p_ref = the loan) or a lost lucky try ('game', p_ref = the
+-- try). Each loan / try counts once. At notches_for_bump the notches reset and a guaranteed +$1 is given.
+--   {"notches": 3, "need": 5} | {"notches": 0, "need": 5, "bump": {...}} | null (nothing counted)
+create or replace function app_private.sure_notch_at(p_user uuid, p_source text, p_ref uuid, p_now timestamptz, p_bank boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_rules jsonb := app_private.ladder_rules()->'sure';
+  v_add integer := case p_source when 'spin' then (v_rules->>'notch_spin')::integer when 'game' then (v_rules->>'notch_lucky_try')::integer else 0 end;
+  v_need integer := (v_rules->>'notches_for_bump')::integer;
+  v_rows integer;
+  v_n integer;
+begin
+  if p_user is null or p_ref is null or coalesce(v_add, 0) <= 0 then
+    return null;
+  end if;
+  perform 1 from public.users u where u.id = p_user for update;
+  if not found or not exists (select 1 from app_private.growth_budget(app_private.limit_ceiling(p_user))) then
+    return null;
+  end if;
+  insert into public.limit_sure_events (user_id, kind, ref, amount, created_at)
+  values (p_user, 'notch_' || p_source, p_ref, v_add, p_now)
+  on conflict (kind, ref) where kind in ('notch_spin', 'notch_game', 'repaid') and ref is not null do nothing;
+  get diagnostics v_rows = row_count;
+  if v_rows = 0 then
+    return null;
+  end if;
+  insert into public.limit_sure_state (user_id, notches, updated_at) values (p_user, v_add, p_now)
+  on conflict (user_id) do update set notches = public.limit_sure_state.notches + excluded.notches, updated_at = excluded.updated_at
+  returning notches into v_n;
+  if v_n >= v_need then
+    update public.limit_sure_state set notches = 0, updated_at = p_now where user_id = p_user;
+    return jsonb_build_object('notches', 0, 'need', v_need, 'bump', app_private.sure_bump_at(p_user, 'notches', p_ref, p_now, p_bank));
+  end if;
+  return jsonb_build_object('notches', v_n, 'need', v_need);
+end;
+$function$;
+
+-- A repaid loan, counted once for the sure path. It counts when it is a real loan (not a test, not
+-- refunded) funded from ladder5_from, fully paid ON TIME (app_private.is_loan_repaid_on_time, the rule
+-- Pandesal uses) and not sooner than early_min_days after funding (a loan repaid in under 7 days earns
+-- nothing anywhere). Its size does not matter. Every repay_every-th one gives a guaranteed +$1.
+--   {"count": 3, "every": 3, "bump": {...}} | {"count": 1, "every": 3} | null (not counted)
+create or replace function app_private.sure_repaid_at(p_loan uuid, p_now timestamptz, p_bank boolean default false)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  l public.loans%rowtype;
+  v_rules jsonb := app_private.ladder_rules();
+  v_every integer := (v_rules->'sure'->>'repay_every')::integer;
+  v_rows integer;
+  v_n integer;
+begin
+  select * into l from public.loans x where x.id = p_loan;
+  if not found or l.borrower_user_id is null or l.refunded_at is not null or coalesce(l.is_test, false)
+     or l.repayment_status::text is distinct from 'Paid' or l.repaid_at is null or l.funded_at is null
+     or l.funded_at < app_private.ladder5_from()
+     or l.repaid_at < l.funded_at + make_interval(days => (v_rules->>'early_min_days')::integer)
+     or not coalesce(app_private.is_loan_repaid_on_time(l), false) then
+    return null;
+  end if;
+  perform 1 from public.users u where u.id = l.borrower_user_id for update;
+  if not found or not exists (select 1 from app_private.growth_budget(app_private.limit_ceiling(l.borrower_user_id))) then
+    return null;
+  end if;
+  insert into public.limit_sure_events (user_id, kind, ref, amount, created_at)
+  values (l.borrower_user_id, 'repaid', p_loan, 1, p_now)
+  on conflict (kind, ref) where kind in ('notch_spin', 'notch_game', 'repaid') and ref is not null do nothing;
+  get diagnostics v_rows = row_count;
+  if v_rows = 0 then
+    return null;
+  end if;
+  insert into public.limit_sure_state (user_id, repaid_count, updated_at) values (l.borrower_user_id, 1, p_now)
+  on conflict (user_id) do update set repaid_count = public.limit_sure_state.repaid_count + 1, updated_at = excluded.updated_at
+  returning repaid_count into v_n;
+  if v_n % v_every = 0 then
+    return jsonb_build_object('count', v_n, 'every', v_every,
+      'bump', app_private.sure_bump_at(l.borrower_user_id, 'repaid', p_loan, p_now, p_bank));
+  end if;
+  return jsonb_build_object('count', v_n, 'every', v_every);
+end;
+$function$;
+
+-- A saved +$1 lands: one dollar, only when there is room for it (app_private.sure_room_at). True when it
+-- was given (as a waiting claim, or onto the limit when claims are off). Called by the unlock job, at most
+-- once per borrower per run.
+create or replace function app_private.land_banked_at(p_user uuid, p_now timestamptz)
+returns boolean
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_cs numeric;
+begin
+  perform 1 from public.users u where u.id = p_user for update;
+  if not found or not exists (select 1 from public.limit_spin_bonus_bank b where b.user_id = p_user)
+     or not app_private.sure_room_at(p_user, p_now) then
+    return false;
+  end if;
+  if not app_private.bank_take_one(p_user) then
+    return false;
+  end if;
+  insert into public.limit_budget_extras (user_id, kind, amount, created_at) values (p_user, 'sure', 1, p_now);
+  insert into public.limit_sure_events (user_id, kind, reason, amount, created_at) values (p_user, 'landed', 'bank', 1, p_now);
+  perform app_private.grant_raise_at(p_user, 1, 'bank', null, p_now, true);
+  return true;
+end;
+$function$;
+
+revoke all on function app_private.overdue_at(uuid, timestamptz) from public, anon, authenticated;
+revoke all on function app_private.bank_take_one(uuid) from public, anon, authenticated;
+revoke all on function app_private.bank_put_one(uuid) from public, anon, authenticated;
+revoke all on function app_private.sure_room_at(uuid, timestamptz) from public, anon, authenticated;
+revoke all on function app_private.sure_bump_at(uuid, text, uuid, timestamptz, boolean) from public, anon, authenticated;
+revoke all on function app_private.sure_notch_at(uuid, text, uuid, timestamptz, boolean) from public, anon, authenticated;
+revoke all on function app_private.sure_repaid_at(uuid, timestamptz, boolean) from public, anon, authenticated;
+revoke all on function app_private.land_banked_at(uuid, timestamptz) from public, anon, authenticated;
+
 -- ── 7. the growth step, atomically ──────────────────────────────────────────────────────────────────────
 -- The edge function (service role) proposes that a repaid loan earns growth; this function checks it
 -- against the database's own picture, under the borrower's row lock, and writes everything in one
 -- transaction, at most once per loan (public.loan_progressions).
+--
+-- THE TIER RULE (a loan funded from ladder5_from, borrower in tier 2 to 5). The caller's p_kind ('early' or
+-- 'full') only says "the tier rule"; WHICH case applies is decided here, from the loan itself:
+--   repaid sooner than 7 days after funding                 -> nothing ('none', reason 'too_early')
+--   repaid in its second half (app_private.loan_reward_from_at) and on time
+--                                                           -> the tier's step, applied now (kind 'full'):
+--                                                              tier 2 +$1, tier 3 up to +$5, tiers 4-5 up to +$10
+--   repaid in its second half but late                      -> nothing ('none', reason 'late')
+--   repaid earlier (but 7 days or more after funding)       -> ONE spin (kind 'early'), drawn HERE from the
+--                                                              settings row (app_private.spin_prize). Most
+--                                                              spins lose: a spin row with nothing on it
+--                                                              ("Try again next time") and one notch.
+--   Every raise is cut to what is left of the month's cap and of the limit cap. Nothing left -> 'none'.
+--   p_roll (0 <= roll < 1) is the spin's roll; the public function passes a random one.
+-- EVERYTHING ELSE:
 --   p_kind  'step'  raise to p_step_to (the next step), never past the ceiling. A step is at most +$10;
---                   only borrowers who joined before 2026-09-01 (legacy) may take an old-ladder step (+$20)
---           'spin'  the first spin rules, only for a loan funded before ladder5_from: p_drawn (+$1 Shark
---                   bonus on top), never past the ceiling
---           'early' | 'full'  the monthly budget. The caller's choice between the two is IGNORED: the
---                   database decides from the loan itself (repaid_at against app_private.loan_reward_from_at):
---                   before the second half = 'early' (p_drawn, at most the group's early_max; 1 when none is
---                   given), in the second half = 'full' (everything left of the month). The answer says which.
+--                   only borrowers who joined before 2026-09-01 (legacy) may take an old-ladder step (+$20).
+--                   For: loans funded before ladder5_from on the step rule, legacy joiners, Indonesia.
+--           'spin'  the first spin rules, only for a loan funded before ladder5_from: p_drawn (+$1 from the
+--                   bank on top), never past the ceiling.
+--   From ladder5_from on, a step or first-rules spin written to a borrower in tier 2 to 5 is cut to what is
+--   left of their month AND to their tier's step (tier 2: +$1 per event).
 --   p_expected_cs  the limit the decision was made on. If it moved, nothing is written ('changed').
 -- The database checks for itself that the loan is Paid, not refunded, was a full-limit loan (against
 -- loans.limit_when_requested) and was repaid after the new edge functions took over
 -- (public.ladder_deploy_state) or has a recorded hold (public.loan_growth_holds).
--- The budget (g1 $2, g2 $5 per rolling 30 days, app_private.spin_budget_used) applies to EVERY raise written
--- from ladder5_from to a borrower in a budget group: a +$10 step or a first-rules spin earned on a loan
--- funded before the switch is cut to what is left of the month. The Shark bonus counts INSIDE it.
 -- Answers {status}:
---   applied | waiting   written (the limit raised now / a spin saved to open later)
+--   applied | waiting   written (the limit raised now / a won spin saved to open later)
 --   already             this loan grew before: the saved numbers, nothing written
---   none                nothing to add (at the ceiling, or the month's budget is used up); recorded
+--   none                nothing to add (too early, late, a lost spin, at the cap, the month is used up,
+--                       tier 1); recorded on the loan
 --   changed             the limit moved, or (reason 'rule') the kind does not fit the database's rule
 --   paused              growth is paused for this borrower; a hold is recorded
---   not_approved        a step for a borrower who is not approved; a hold is recorded (a spin is saved waiting)
+--   not_approved        the borrower is not approved; a hold is recorded (a first-rules spin is saved waiting)
 --   skip                nothing written. reason: loan (no such loan, refunded, no borrower) | borrower |
 --                       not_paid | before_deploy | no_funding_time | not_full_limit | no_ceiling
+drop function if exists app_private.apply_loan_progression_core_at(uuid, text, numeric, numeric, numeric, timestamptz);
 create or replace function app_private.apply_loan_progression_core_at(
   p_loan uuid,
   p_kind text,
   p_expected_cs numeric,
   p_step_to numeric,
   p_drawn numeric,
-  p_now timestamptz
+  p_now timestamptz,
+  p_roll numeric
 )
 returns jsonb
 language plpgsql
@@ -1175,6 +1981,8 @@ declare
   v_funded timestamptz;
   v_raw numeric;
   v_cs numeric;
+  v_at numeric;
+  v_claim uuid;
   v_paused boolean;
   v_status text;
   v_joined timestamptz;
@@ -1191,9 +1999,13 @@ declare
   v_ceiling numeric;
   v_group text;
   v_rule text;
+  v_case text;
+  v_min_days integer;
   v_kind text := p_kind;
   v_budget numeric;
   v_early_max numeric;
+  v_step_max numeric;
+  v_odds_group text;
   v_left numeric;
   v_room numeric;
   v_cap numeric;
@@ -1202,6 +2014,7 @@ declare
   v_to numeric;
   v_open timestamptz;
   v_wait boolean := false;
+  v_notch jsonb;
 begin
   if p_kind is null or p_kind not in ('step', 'spin', 'early', 'full') then
     raise exception 'p_kind must be step, spin, early or full' using errcode = '22023';
@@ -1214,6 +2027,9 @@ begin
   end if;
   if p_now is null then
     raise exception 'p_now is required' using errcode = '22023';
+  end if;
+  if p_roll is null or p_roll < 0 or p_roll >= 1 then
+    raise exception 'a roll in [0, 1) is required' using errcode = '22023';
   end if;
 
   select * into l from public.loans x where x.id = p_loan;
@@ -1234,6 +2050,9 @@ begin
   -- starts from the limit as the rules read it (never under 10).
   v_raw := coalesce(v_raw, 15);
   v_cs := app_private.effective_limit(v_raw);
+  -- The limit they have EARNED: the stored limit plus what is waiting to be claimed (spec 6p). Every cap
+  -- below is measured from it; the caller's expectation and the full-limit check stay on the stored limit.
+  v_at := v_cs + app_private.pending_claims(v_user);
   v_legacy := v_joined is not null and v_joined < app_private.ladder_legacy_before();
 
   -- Already grew on this loan (or a spin saved before loan_progressions existed): the saved numbers. For a
@@ -1297,7 +2116,7 @@ begin
 
   -- A full-limit loan: asked for at least the limit they had when they asked (saved on the loan by trigger).
   -- Older loans have none saved: today's limit minus every Limit Spin raise opened since funding (the same
-  -- sum as limitWhenFunded in creditProgression.ts).
+  -- sum as limitWhenFunded in creditProgression.ts). The spin needs a full-limit loan too.
   v_at_request := l.limit_when_requested;
   if v_at_request is null or v_at_request <= 0 then
     select coalesce(sum(s.to_limit - s.from_limit), 0) into v_since
@@ -1318,28 +2137,49 @@ begin
     return jsonb_build_object('status', 'paused', 'cs', v_cs);
   end if;
 
-  -- The database's own ceiling and group, read now.
+  -- The database's own ceiling and tier, read now.
   v_info := app_private.limit_ceiling(v_user);
   v_ceiling := floor(app_private.safe_num(v_info->>'ceiling'));
   if v_ceiling is null or v_ceiling <= 0 then
     return jsonb_build_object('status', 'skip', 'reason', 'no_ceiling');
   end if;
   v_group := v_info->>'group';
-  select g.budget_usd, g.early_max into v_budget, v_early_max from app_private.growth_budget(v_info) g;
+  select g.budget_usd, g.early_max, g.step_usd, g.odds_group into v_budget, v_early_max, v_step_max, v_odds_group
+  from app_private.growth_budget(v_info) g;
 
-  -- The rule this loan goes by: before the switch, the rule it was funded under; after, the group's.
+  -- Tier 1 (NO LOAN): no growth, whatever the loan and whatever number the team set. Recorded on the loan.
+  if v_group = 'g1' then
+    insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
+    values (p_loan, v_user, 'none', v_at, v_at, p_now);
+    return jsonb_build_object('status', 'none', 'reason', 'tier1');
+  end if;
+
+  -- The rule this loan goes by: before the switch, the rule it was funded under; after, the tier rule for
+  -- tiers 2 to 5 and the plain step for everyone the tiers do not apply to (legacy joiners, Indonesia).
   if v_funded < app_private.ladder5_from() then
     v_rule := case when coalesce(v_info->>'old_rule', 'step') = 'spin' and v_funded >= timestamptz '2026-11-28 00:00:00+07'
                    then 'spin' else 'step' end;
   elsif v_budget is not null then
-    v_rule := 'budget';
+    v_rule := 'tier';
   else
     v_rule := 'step';
   end if;
 
-  -- Not an approved borrower right now: a step is not applied; a spin is saved waiting (below) and the
-  -- unlock job opens it only once they are approved again.
-  if v_status is distinct from 'approved' and v_rule = 'step' then
+  -- The tier rule: which case this repayment is. The 7-day floor is checked first (a short loan repaid in
+  -- its second half but under 7 days after funding still earns nothing).
+  if v_rule = 'tier' then
+    v_min_days := (app_private.ladder_rules()->>'early_min_days')::integer;
+    v_case := case
+      when l.repaid_at < v_funded + make_interval(days => v_min_days) then 'too_early'
+      when l.repaid_at >= coalesce(app_private.loan_reward_from_at(l), v_funded + interval '48 hours')
+        then case when coalesce(app_private.is_loan_repaid_on_time(l), false) then 'full' else 'late' end
+      else 'early' end;
+  end if;
+
+  -- Not an approved borrower right now: a step or a tier-rule spin is not applied (the hold is recorded and
+  -- the team re-runs it). A first-rules spin is saved waiting (below); the unlock job opens it only once
+  -- they are approved again.
+  if v_status is distinct from 'approved' and (v_rule = 'step' or (v_rule = 'tier' and v_case in ('full', 'early'))) then
     insert into public.loan_growth_holds (loan_id, user_id, reason, detail, created_at, updated_at)
     values (p_loan, v_user, 'not_approved', v_status, p_now, p_now)
     on conflict (loan_id) do update set reason = excluded.reason, detail = excluded.detail, updated_at = excluded.updated_at, resolved_at = null;
@@ -1355,22 +2195,57 @@ begin
   v_hook := app_private.pace_growth_hook(v_user, p_loan, p_now);
   if v_hook is not null then
     insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
-    values (p_loan, v_user, 'none', v_cs, v_cs, p_now);
+    values (p_loan, v_user, 'none', v_at, v_at, p_now);
     return jsonb_build_object('status', 'none', 'reason', 'pace') || v_hook;
   end if;
 
-  if (case when p_kind in ('early', 'full') then 'budget' else p_kind end) <> v_rule then
+  if (case when p_kind in ('early', 'full') then 'tier' else p_kind end) <> v_rule then
     return jsonb_build_object('status', 'changed', 'reason', 'rule', 'rule', v_rule, 'cs', v_raw);
   end if;
 
-  -- From the switch, the monthly budget covers every raise written to a borrower in a budget group,
-  -- whatever rule the loan was funded under. What is left of it (waiting spins count as used):
-  if v_budget is not null and (v_rule = 'budget' or p_now >= app_private.ladder5_from()) then
+  -- From the switch, the month's cap covers every raise written to a borrower in tier 2 to 5, whatever rule
+  -- the loan was funded under. What is left of it (waiting spins count as used):
+  if v_budget is not null and (v_rule = 'tier' or p_now >= app_private.ladder5_from()) then
     v_left := floor(v_budget - app_private.spin_budget_used(v_user, p_now, null, true));
   end if;
-  v_room := least(v_ceiling, 135) - v_cs;
+  v_room := least(v_ceiling, 135) - v_at;
 
-  if p_kind = 'step' then
+  if v_rule = 'tier' then
+    if v_case in ('too_early', 'late') then
+      insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
+      values (p_loan, v_user, 'none', v_at, v_at, p_now);
+      return jsonb_build_object('status', 'none', 'reason', v_case)
+        || case when v_case = 'too_early' then jsonb_build_object('counts_from', v_funded + make_interval(days => v_min_days)) else '{}'::jsonb end;
+    end if;
+    v_kind := v_case;
+    v_cap := floor(least(v_left, v_room));
+    if v_cap is null or v_cap <= 0 then
+      insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
+      values (p_loan, v_user, 'none', v_at, v_at, p_now);
+      return jsonb_build_object('status', 'none', 'reason', case when v_left <= 0 then 'budget' else 'ceiling' end, 'kind', v_kind);
+    end if;
+    if v_case = 'full' then
+      -- Held into its second half and paid on time: the tier's step, now.
+      v_to := v_at + least(v_step_max, v_cap);
+      insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
+      values (p_loan, v_user, 'step', v_at, v_to, p_now);
+      v_claim := app_private.grant_raise_at(v_user, v_to - v_at, 'step', p_loan, p_now, true);
+      return jsonb_build_object('status', 'applied', 'spin', false, 'kind', 'full', 'from_limit', v_at, 'to_limit', v_to, 'claim', v_claim is not null);
+    end if;
+    -- Paid early (7 days or more after funding): one spin, drawn here.
+    v_drawn := least(app_private.spin_prize(v_odds_group, p_roll), v_early_max, v_cap);
+    if v_drawn is null or v_drawn <= 0 then
+      -- "Try again next time": a spin row with nothing on it (the wheel still turns), and one notch.
+      insert into public.limit_boost_spins (user_id, loan_id, drawn, bonus, from_limit, to_limit, unlocks_at, applied_at, waited, kind)
+      values (v_user, p_loan, 0, 0, v_at, v_at, p_now, p_now, false, 'early');
+      insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
+      values (p_loan, v_user, 'spin', v_at, v_at, p_now);
+      v_notch := app_private.sure_notch_at(v_user, 'spin', p_loan, p_now, false);
+      return jsonb_build_object('status', 'none', 'reason', 'spin_lost', 'spin', true, 'kind', 'early', 'from_limit', v_at, 'to_limit', v_at)
+        || case when v_notch is null then '{}'::jsonb else jsonb_build_object('notch', v_notch) end;
+    end if;
+    v_to := v_at + v_drawn;
+  elsif p_kind = 'step' then
     -- The database decides the timing of a step too (the same rule as countsFromAt in creditAndPoints.ts and
     -- my_limit_notice): a loan funded before 2026-11-27 counts from 48 hours after funding; later ones from
     -- the start of their second half. A caller that sends 'step' for an earlier repayment gets 'none':
@@ -1386,25 +2261,25 @@ begin
     if p_step_to > v_cs + (case when v_legacy then 20 else 10 end) then
       raise exception 'step from % to % is larger than this borrower''s ladder allows', v_cs, p_step_to using errcode = '22023';
     end if;
-    v_to := greatest(v_cs, least(floor(p_step_to), v_ceiling, 135));
+    -- (the caller names the step from the stored limit; it is added to the limit they have earned)
+    v_to := greatest(v_at, least(v_at + floor(p_step_to) - v_cs, v_ceiling, 135));
     if v_left is not null then
-      v_to := least(v_to, v_cs + greatest(v_left, 0));
+      -- A loan funded before the switch, written after it: what is left of the month, one tier step at most.
+      v_to := least(v_to, v_at + greatest(least(v_left, v_step_max), 0));
     end if;
-    if v_to <= v_cs then
+    if v_to <= v_at then
       insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
-      values (p_loan, v_user, 'none', v_cs, v_cs, p_now);
+      values (p_loan, v_user, 'none', v_at, v_at, p_now);
       update public.loan_growth_holds set resolved_at = p_now where loan_id = p_loan and resolved_at is null;
       return jsonb_build_object('status', 'none', 'reason', case when v_room > 0 and v_left is not null and v_left <= 0 then 'budget' else 'ceiling' end);
     end if;
     insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
-    values (p_loan, v_user, 'step', v_cs, v_to, p_now);
+    values (p_loan, v_user, 'step', v_at, v_to, p_now);
     update public.loan_growth_holds set resolved_at = p_now where loan_id = p_loan and resolved_at is null;
-    update public.users set cs = v_to where id = v_user;
-    return jsonb_build_object('status', 'applied', 'spin', false, 'from_limit', v_cs, 'to_limit', v_to);
-  end if;
-
-  if p_kind = 'spin' then
-    -- The first spin rules (a loan funded before the switch): +$2 to +$5, the Shark bonus on top.
+    v_claim := app_private.grant_raise_at(v_user, v_to - v_at, 'step', p_loan, p_now, v_budget is not null);
+    return jsonb_build_object('status', 'applied', 'spin', false, 'from_limit', v_at, 'to_limit', v_to, 'claim', v_claim is not null);
+  else
+    -- The first spin rules (a loan funded before the switch): +$2 to +$5, one saved +$1 from the bank on top.
     v_kind := 'spin';
     v_drawn := least(floor(p_drawn), 5);
     if exists (select 1 from public.limit_spin_bonus_bank b where b.user_id = v_user) then
@@ -1412,7 +2287,7 @@ begin
     end if;
     if v_room <= 0 then
       insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
-      values (p_loan, v_user, 'none', v_cs, v_cs, p_now);
+      values (p_loan, v_user, 'none', v_at, v_at, p_now);
       update public.loan_growth_holds set resolved_at = p_now where loan_id = p_loan and resolved_at is null;
       return jsonb_build_object('status', 'none', 'reason', 'ceiling');
     end if;
@@ -1423,67 +2298,97 @@ begin
         -- it then, cut to what is left).
         v_wait := true;
       else
-        v_cap := least(v_cap, v_left);
+        -- Written after the switch: what is left of the month, one tier step at most.
+        v_cap := least(v_cap, v_left, v_step_max);
       end if;
     end if;
-    v_to := v_cs + v_cap;
-  else
-    -- The monthly budget. The database decides which of the two it is, from the loan.
-    v_kind := case when l.repaid_at >= app_private.loan_reward_from_at(l) then 'full' else 'early' end;
-    v_cap := floor(least(v_left, v_room));
-    if v_cap is null or v_cap <= 0 then
-      insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
-      values (p_loan, v_user, 'none', v_cs, v_cs, p_now);
-      update public.loan_growth_holds set resolved_at = p_now where loan_id = p_loan and resolved_at is null;
-      return jsonb_build_object('status', 'none', 'reason', case when v_left <= 0 then 'budget' else 'ceiling' end, 'kind', v_kind);
-    end if;
-    v_drawn := least(case when v_kind = 'full' then v_budget
-                          else least(greatest(floor(coalesce(p_drawn, 1)), 1), v_early_max) end, v_cap);
-    -- The Shark bonus counts inside the budget: used only when there is still $1 of budget and room for it.
-    if v_drawn < v_cap and exists (select 1 from public.limit_spin_bonus_bank b where b.user_id = v_user) then
-      v_bonus := 1;
-    end if;
-    v_to := v_cs + v_drawn + v_bonus;
+    v_to := v_at + v_cap;
   end if;
 
-  -- A spin row (any of the three spin kinds). It opens 72 hours after funding and 72 hours after their last
-  -- spin (next_spin_open_at); a borrower who is not approved right now always waits.
+  -- A spin row that carries a raise (a first-rules spin, or a won tier spin). It opens 72 hours after
+  -- funding and 72 hours after their last spin (next_spin_open_at); a borrower who is not approved right
+  -- now always waits.
   v_open := coalesce(app_private.next_spin_open_at(v_user, v_funded, p_loan), p_now);
   update public.loan_growth_holds set resolved_at = p_now where loan_id = p_loan and resolved_at is null;
   if v_wait or v_status is distinct from 'approved' or v_open > p_now then
     insert into public.limit_boost_spins (user_id, loan_id, drawn, bonus, from_limit, to_limit, unlocks_at, applied_at, waited, kind)
-    values (v_user, p_loan, v_drawn, v_bonus, v_cs, v_to, v_open, null, true, v_kind);
+    values (v_user, p_loan, v_drawn, v_bonus, v_at, v_to, v_open, null, true, v_kind);
     insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
-    values (p_loan, v_user, 'spin', v_cs, v_to, p_now);
+    values (p_loan, v_user, 'spin', v_at, v_to, p_now);
     if v_bonus = 1 then
-      delete from public.limit_spin_bonus_bank where user_id = v_user;
+      perform app_private.bank_take_one(v_user);
     end if;
-    -- A spin waiting for the month's budget: the answer names when the month next has room, not a time
+    -- A spin waiting for the month's cap: the answer names when the month next has room, not a time
     -- that has already passed (the repay screen and the team message show it).
-    return jsonb_build_object('status', 'waiting', 'spin', true, 'kind', v_kind, 'from_limit', v_cs, 'to_limit', v_to,
+    return jsonb_build_object('status', 'waiting', 'spin', true, 'kind', v_kind, 'from_limit', v_at, 'to_limit', v_to,
       'unlocks_at', case when v_wait then greatest(v_open, coalesce(app_private.budget_frees_at(v_user, p_now), v_open)) else v_open end);
   end if;
 
   -- Opens now. The spin row first: the limit-up message (pg_net, after commit) looks for it.
   insert into public.limit_boost_spins (user_id, loan_id, drawn, bonus, from_limit, to_limit, unlocks_at, applied_at, waited, kind)
-  values (v_user, p_loan, v_drawn, v_bonus, v_cs, v_to, p_now, p_now, false, v_kind);
+  values (v_user, p_loan, v_drawn, v_bonus, v_at, v_to, p_now, p_now, false, v_kind);
   insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
-  values (p_loan, v_user, 'spin', v_cs, v_to, p_now);
+  values (p_loan, v_user, 'spin', v_at, v_to, p_now);
   if v_bonus = 1 then
-    delete from public.limit_spin_bonus_bank where user_id = v_user;
+    perform app_private.bank_take_one(v_user);
   end if;
-  update public.users set cs = v_to where id = v_user;
-  return jsonb_build_object('status', 'applied', 'spin', true, 'kind', v_kind, 'from_limit', v_cs, 'to_limit', v_to);
+  v_claim := app_private.grant_raise_at(v_user, v_to - v_at, 'spin', p_loan, p_now, v_budget is not null);
+  return jsonb_build_object('status', 'applied', 'spin', true, 'kind', v_kind, 'from_limit', v_at, 'to_limit', v_to, 'claim', v_claim is not null);
 end;
 $function$;
 
-revoke all on function app_private.apply_loan_progression_core_at(uuid, text, numeric, numeric, numeric, timestamptz) from public, anon, authenticated;
+revoke all on function app_private.apply_loan_progression_core_at(uuid, text, numeric, numeric, numeric, timestamptz, numeric) from public, anon, authenticated;
 
--- What everything calls: the step above, and then the loan's recorded hold (if any) is CLOSED whenever the
--- answer is final (applied, waiting, already, none, or a skip that will never change: refunded, not paid,
--- not a full-limit loan, no funding time, no ceiling), with the answer saved on it (result). It stays open
--- for: changed (the caller retries), paused / not_approved (the team acts, then re-runs), not_deployed,
--- backfill_pending and before_deploy.
+-- The step above with the spin's roll passed in (the tests use this), and then:
+--   * the loan's recorded hold (if any) is CLOSED whenever the answer is final (applied, waiting, already,
+--     none, or a skip that will never change: refunded, not paid, not a full-limit loan, no funding time, no
+--     ceiling), with the answer saved on it (result). It stays open for: changed (the caller retries),
+--     paused / not_approved (the team acts, then re-runs), not_deployed, backfill_pending and before_deploy;
+--   * the sure path counts the repayment (once per loan, whatever its size): app_private.sure_repaid_at.
+--     Every 3rd on-time one gives a guaranteed +$1; it is BANKED when this same repayment already raised
+--     the limit (a step, a won spin, or the 5th notch), so one repayment never raises twice. Counted only
+--     once the loan passed the deploy window, the verified check and the pause (never for 'changed').
+create or replace function app_private.apply_loan_progression_roll_at(
+  p_loan uuid,
+  p_kind text,
+  p_expected_cs numeric,
+  p_step_to numeric,
+  p_drawn numeric,
+  p_now timestamptz,
+  p_roll numeric
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  r jsonb := app_private.apply_loan_progression_core_at(p_loan, p_kind, p_expected_cs, p_step_to, p_drawn, p_now, p_roll);
+  v_raised boolean;
+  v_sure jsonb;
+begin
+  if r->>'status' in ('applied', 'waiting', 'already', 'none')
+     or (r->>'status' = 'skip' and coalesce(r->>'reason', '') not in ('not_deployed', 'backfill_pending', 'before_deploy')) then
+    update public.loan_growth_holds
+    set resolved_at = coalesce(resolved_at, p_now), result = concat_ws(' / ', r->>'status', r->>'reason'), updated_at = p_now
+    where loan_id = p_loan and (resolved_at is null or result is null);
+  end if;
+  if (r->>'status' in ('applied', 'waiting', 'already') or (r->>'status' = 'none' and coalesce(r->>'reason', '') <> 'not_verified')
+      or (r->>'status' = 'skip' and r->>'reason' = 'not_full_limit')) then
+    v_raised := coalesce(app_private.safe_num(r->>'to_limit') > app_private.safe_num(r->>'from_limit'), false)
+      or coalesce(r->'notch'->'bump'->>'status', '') = 'applied';
+    v_sure := app_private.sure_repaid_at(p_loan, p_now, v_raised);
+    if v_sure is not null then
+      r := r || jsonb_build_object('sure', v_sure);
+    end if;
+  end if;
+  return r;
+end;
+$function$;
+
+revoke all on function app_private.apply_loan_progression_roll_at(uuid, text, numeric, numeric, numeric, timestamptz, numeric) from public, anon, authenticated;
+
+-- What everything calls (the clock passed in): the same with a random roll.
 create or replace function app_private.apply_loan_progression_at(
   p_loan uuid,
   p_kind text,
@@ -1493,21 +2398,11 @@ create or replace function app_private.apply_loan_progression_at(
   p_now timestamptz
 )
 returns jsonb
-language plpgsql
+language sql
 security definer
 set search_path to ''
 as $function$
-declare
-  r jsonb := app_private.apply_loan_progression_core_at(p_loan, p_kind, p_expected_cs, p_step_to, p_drawn, p_now);
-begin
-  if r->>'status' in ('applied', 'waiting', 'already', 'none')
-     or (r->>'status' = 'skip' and coalesce(r->>'reason', '') not in ('not_deployed', 'backfill_pending', 'before_deploy')) then
-    update public.loan_growth_holds
-    set resolved_at = coalesce(resolved_at, p_now), result = concat_ws(' / ', r->>'status', r->>'reason'), updated_at = p_now
-    where loan_id = p_loan and (resolved_at is null or result is null);
-  end if;
-  return r;
-end;
+  select app_private.apply_loan_progression_roll_at(p_loan, p_kind, p_expected_cs, p_step_to, p_drawn, p_now, app_private.random_unit());
 $function$;
 
 revoke all on function app_private.apply_loan_progression_at(uuid, text, numeric, numeric, numeric, timestamptz) from public, anon, authenticated;
@@ -1662,7 +2557,8 @@ begin
     if v_ceiling is null or v_ceiling <= 0 then
       return jsonb_build_object('status', 'none', 'reason', 'no_ceiling');
     end if;
-    v_to := least(v_to, v_ceiling);
+    -- (raises waiting to be claimed already hold their place under the ceiling)
+    v_to := least(v_to, v_ceiling - app_private.pending_claims(p_user));
     if v_to <= v_cs then
       return jsonb_build_object('status', 'ceiling', 'ceiling', v_ceiling, 'cs', v_cs);
     end if;
@@ -1795,7 +2691,7 @@ begin
     order by n.created_at
     limit 1;
     if v_after is null then
-      select app_private.effective_limit(u.cs), now() into v_after, v_bound from public.users u where u.id = r.user_id;
+      select app_private.effective_limit(u.cs) + app_private.pending_claims(u.id), now() into v_after, v_bound from public.users u where u.id = r.user_id;
     end if;
     select coalesce(sum(s.to_limit - s.from_limit), 0) into v_spins
     from public.limit_boost_spins s
@@ -1923,9 +2819,12 @@ declare
    v_info jsonb;
    v_ceiling numeric;
    v_budget numeric;
+   v_step_max numeric;
+   v_early_max numeric;
    v_left numeric;
    v_first boolean;
    v_add numeric;
+   b record;
    v_to numeric;
    v_reason text;
    v_alerts jsonb := '[]'::jsonb;
@@ -1946,10 +2845,11 @@ begin
       if r.user_id = any(v_opened) then
          continue;
       end if;
-      select app_private.effective_limit(u.cs), coalesce(u.credit_progression_paused, false), u.loan_access_status::text
+      -- v_cs: the limit they have earned (stored + waiting to be claimed, spec 6p).
+      select app_private.effective_limit(u.cs) + app_private.pending_claims(u.id), coalesce(u.credit_progression_paused, false), u.loan_access_status::text
       into v_cs, v_paused, v_status
       from public.users u where u.id = r.user_id
-      for update;
+      for update of u;
       if not found then
          continue;
       end if;
@@ -1994,16 +2894,19 @@ begin
       v_add := r.drawn + coalesce(r.bonus, 0);
       v_first := r.kind is null or r.kind = 'spin';
       v_budget := null;
-      select g.budget_usd into v_budget from app_private.growth_budget(v_info) g;
-      -- The monthly budget again, as it stands now. (A borrower who has since left the budget groups has
-      -- no monthly cap; the spin still adds no more than it was saved with.)
+      v_step_max := null;
+      v_early_max := null;
+      select g.budget_usd, g.step_usd, g.early_max into v_budget, v_step_max, v_early_max from app_private.growth_budget(v_info) g;
+      -- The month's cap again, as it stands now, and the tier's size for one event as it is NOW (a won
+      -- tier spin: the largest prize; a first-rules spin: one step). A borrower the tiers no longer apply
+      -- to has no monthly cap; the spin still adds no more than it was saved with, under their ceiling.
       if v_budget is not null and (not v_first or p_now >= app_private.ladder5_from()) then
          v_left := floor(v_budget - app_private.spin_budget_used(r.user_id, p_now, r.id, false));
          if v_first and v_left <= 0 and least(v_ceiling, 135) > v_cs then
             -- A first-rules spin and the month is used up: it waits for the month to have room.
             continue;
          end if;
-         v_add := least(v_add, v_left);
+         v_add := least(v_add, v_left, case when v_first then v_step_max else v_early_max end);
       end if;
       v_to := greatest(v_cs, least(v_cs + greatest(floor(v_add), 0), v_ceiling, 135));
       if v_to > v_cs then
@@ -2012,7 +2915,7 @@ begin
          set applied_at = p_now, from_limit = v_cs, to_limit = v_to,
              held_since = null, held_reason = null, held_alert_tried_at = null, held_alerted_at = null
          where id = r.id;
-         update public.users set cs = v_to where id = r.user_id;
+         perform app_private.grant_raise_at(r.user_id, v_to - v_cs, 'spin', r.loan_id, p_now, v_budget is not null);
       else
          update public.limit_boost_spins
          set applied_at = p_now, from_limit = v_cs, to_limit = v_cs, seen_at = p_now,
@@ -2021,6 +2924,16 @@ begin
       end if;
       v_opened := v_opened || r.user_id;
       v_done := v_done + 1;
+   end loop;
+   -- Saved +$1 raises (the sure path, a banked lucky-try win) land when there is room: one dollar per
+   -- borrower per run, and never in the run that opened a spin for them. Not counted in the answer.
+   for b in
+      select k.user_id from public.limit_spin_bonus_bank k
+      where not (k.user_id = any(v_opened))
+      order by k.banked_at, k.user_id
+      for update skip locked
+   loop
+      perform app_private.land_banked_at(b.user_id, p_now);
    end loop;
    -- One message for everything stuck and not yet confirmed.
    perform app_private.tell_team_spins_held(v_alerts);
@@ -2119,9 +3032,11 @@ grant execute on function public.my_next_limit_spin() to authenticated;
 
 -- ── 10b. "your limit stays" ─────────────────────────────────────────────────────────────────────────────
 -- A full-limit loan repaid too early to grow the limit. Same as before, except:
---   * "pays any time" is decided per loan by the group, not by a ceiling number: a loan funded from
---     ladder5_from by a borrower on a monthly budget, or a loan funded on the first spin ladder
---     (2026-11-28 up to ladder5_from) by a borrower whose old rule was the spin;
+--   * "too early" is decided per loan: on the tier rule (a loan funded from ladder5_from by a borrower in
+--     tier 2 to 5) it means repaid sooner than 7 days after funding (later ones got a spin or the step);
+--     a loan funded on the first spin ladder (2026-11-28 up to ladder5_from) by a borrower whose old rule
+--     was the spin paid any time; everyone else: before the second half (48 hours for loans funded before
+--     2026-11-27);
 --   * a missing limit is $15 and no limit reads under $10, as everywhere else;
 --   * "below the ceiling" is judged on the whole-dollar ceiling.
 create or replace function public.my_limit_notice()
@@ -2150,13 +3065,14 @@ as $function$
   fast as (
     select max(l.repaid_at) as at from public.loans l, rule
     where l.borrower_user_id = rule.id and l.repayment_status = 'Paid' and l.refunded_at is null
-      and not (rule.budget and l.funded_at >= app_private.ladder5_from())
       and not (rule.old_spin and l.funded_at >= timestamptz '2026-11-28 00:00:00+07' and l.funded_at < app_private.ladder5_from())
       and l.credit_limit_at_repayment is not null and l.loan_amount >= l.credit_limit_at_repayment
       and l.credit_limit_at_repayment >= rule.cs
       and rule.cs < rule.ceiling
       and l.funded_at is not null
       and l.repaid_at < case
+        when rule.budget and l.funded_at >= app_private.ladder5_from()
+          then l.funded_at + make_interval(days => (app_private.ladder_rules()->>'early_min_days')::integer)
         when l.funded_at >= timestamptz '2026-11-27 00:00:00+07' then app_private.loan_reward_from_at(l)
         else l.funded_at + interval '48 hours'
       end
@@ -2180,6 +3096,11 @@ create or replace function private.notify_limit_up()
 returns trigger language plpgsql security definer set search_path = ''
 as $$
 begin
+   -- A claim (public.claim_limit_increase): the borrower was told when the raise was earned and is looking
+   -- at it now. Nothing more is sent.
+   if current_setting('moodeng.limit_claiming', true) = '1' then
+      return new;
+   end if;
    perform net.http_post(
       url := (select decrypted_secret from vault.decrypted_secrets where name = 'SUPABASE_PROJECT_URL') || '/functions/v1/admin-messenger',
       headers := jsonb_build_object(
