@@ -22,6 +22,8 @@
 --   repay_payment_facts          what confirm-loan-payment already knew about each repayment (method, whose
 --                                wallet sent it: instant_wallet / own_wallet / unknown). Never the address.
 --   loan_behaviour (view)        one row per loan, ids only. Admins read it through admin_loan_behaviour().
+--                                Reads loans.tier_when_requested (the ladder, 20261129100000) and, when it
+--                                exists, base_lesson_attempts (20261130110000) via loan_lesson_signals().
 --   admin_user_auto_signals      + quick answers and repay sources (Admin → user page)
 --
 -- No trigger on loans (a borrower-invoked trigger that touched app_private broke every request on
@@ -29,7 +31,8 @@
 --
 -- APPLY: after 20261129210000_repeat_loan_observe.sql (and the ladder / pace / lucky-try migrations, whose
 -- tables the view reads). Safe to run twice.
--- ROLLBACK: drop view public.loan_behaviour; drop function public.admin_loan_behaviour(date, date),
+-- ROLLBACK: drop view public.loan_behaviour; drop function app_private.loan_lesson_signals(uuid, timestamptz, timestamptz),
+--   public.admin_loan_behaviour(date, date),
 --   public.why_now_card_info(), public.save_repay_source(uuid, text), public.repay_source_card_state(),
 --   public.income_refresh_state(); re-run the save_loan_request_context / why_now_card_state /
 --   admin_user_auto_signals blocks of 20261129210000 (after dropping the 6-argument save). The new tables
@@ -374,10 +377,39 @@ create index if not exists repay_check_ins_loan_idx on public.repay_check_ins (l
 -- ── 9. The dataset: one row per loan ──────────────────────────────────────────────────────────────────
 -- Ids only: no names, phones, emails, wallet addresses, typed notes, photo paths or loan reasons.
 -- Local times are Asia/Manila. Hours are rounded to 0.1. Read through admin_loan_behaviour() (admins).
--- group_now is the borrower's CURRENT group (borrower_limit_ceilings.group_id): the group at request time
--- is not stored anywhere today. limit_when_requested is the real limit at request time.
--- lessons_* / learning_* are NULL on purpose: the Base lessons events table (migration 20261130110000,
--- another branch) is not on this branch. Fill them from that table once it exists.
+-- tier_when_requested is the borrower's tier (1 to 5) when they asked: loans.tier_when_requested, saved by
+-- the ladder's insert trigger (20261129100000; NULL on loans requested before it, and for accounts without
+-- a tier). group_now is the borrower's CURRENT group (borrower_limit_ceilings.group_id), kept next to it.
+-- limit_when_requested is the real limit at request time.
+-- lessons_* / learning_* come from the Base lessons attempts table (20261130110000_base_lessons.sql) through
+-- app_private.loan_lesson_signals(): that table is looked up by name at run time (to_regclass), so this file
+-- applies before or after that migration, and the columns read NULL until the table exists.
+--   lessons_attempts          attempts (lesson, games, tick box, reminder; replays for fun left out) started
+--                             between the request and the repayment (or now)
+--   lessons_first_try_passes  of those: lessons finished with the check opened once and no wrong answer
+--   learning_wrong_picks      of those: wrong picks, all kinds together
+create or replace function app_private.loan_lesson_signals(p_user uuid, p_from timestamptz, p_to timestamptz)
+returns table (attempts integer, first_try_passes integer, wrong_picks integer)
+language plpgsql
+stable
+set search_path = ''
+as $function$
+begin
+  if p_user is null or p_from is null or to_regclass('public.base_lesson_attempts') is null then
+    return query select null::integer, null::integer, null::integer;
+    return;
+  end if;
+  return query execute
+    'select count(*)::integer,
+            (count(*) filter (where a.kind = ''lesson'' and a.status = ''finished'' and a.check_tries <= 1 and a.wrong_picks = 0))::integer,
+            coalesce(sum(a.wrong_picks), 0)::integer
+     from public.base_lesson_attempts a
+     where a.user_id = $1 and not a.replay and a.started_at >= $2 and a.started_at <= coalesce($3, now())'
+    using p_user, p_from, p_to;
+end;
+$function$;
+revoke all on function app_private.loan_lesson_signals(uuid, timestamptz, timestamptz) from public, anon, authenticated;
+
 drop view if exists public.loan_behaviour;
 create view public.loan_behaviour
 with (security_invoker = true)
@@ -393,6 +425,7 @@ select
   l.loan_amount,
   l.total_repayment_amount,
   l.limit_when_requested,
+  l.tier_when_requested,
   blc.group_id as group_now,
   pace.level as pace_level_at_request,
   v.eligible as auto_approve_eligible,
@@ -417,9 +450,9 @@ select
   case when l.funded_at is null then null else games.n end as game_days_in_loan,
   case when l.funded_at is null then null else act.n end as days_active_in_loan,
   chg.n as answer_changes_vs_previous,
-  null::integer as lessons_attempts,
-  null::integer as lessons_first_try_passes,
-  null::integer as learning_wrong_picks,
+  les.attempts as lessons_attempts,
+  les.first_try_passes as lessons_first_try_passes,
+  les.wrong_picks as learning_wrong_picks,
   -- outcome
   case
     when l.refunded_at is not null then 'refunded'
@@ -502,12 +535,14 @@ left join lateral (
              where p.user_id = l.borrower_user_id and p.created_at < ctx.created_at
                and ctx.quick_question is not null and p.quick_question = ctx.quick_question
              order by p.created_at desc limit 1) same_q on true
-) chg on true;
+) chg on true
+left join lateral app_private.loan_lesson_signals(l.borrower_user_id, l.created_at, l.repaid_at) les on true;
 
 comment on view public.loan_behaviour is
-  'Data first (spec 6m): one row per loan, ids only. Admins read it via admin_loan_behaviour(from, to). lessons_*/learning_* stay NULL until the Base lessons events table (20261130110000) lands.';
-comment on column public.loan_behaviour.group_now is 'The borrower''s group NOW, not at request time (not stored).';
-comment on column public.loan_behaviour.lessons_attempts is 'NULL: fill from the Base lessons events table (migration 20261130110000) once it exists.';
+  'Data first (spec 6m): one row per loan, ids only. Admins read it via admin_loan_behaviour(from, to). lessons_*/learning_* are NULL until the Base lessons attempts table (20261130110000) exists.';
+comment on column public.loan_behaviour.tier_when_requested is 'The borrower''s tier (1 to 5) when they asked (loans.tier_when_requested, set by the ladder''s insert trigger). NULL before the ladder.';
+comment on column public.loan_behaviour.group_now is 'The borrower''s group NOW, not at request time (see tier_when_requested).';
+comment on column public.loan_behaviour.lessons_attempts is 'Base lessons attempts (no replays) started between the request and the repayment. NULL while public.base_lesson_attempts does not exist.';
 revoke all on public.loan_behaviour from public, anon, authenticated;
 
 -- Admins: rows whose request date (Manila) is in [p_from, p_to], newest last. Returns {rows, count,

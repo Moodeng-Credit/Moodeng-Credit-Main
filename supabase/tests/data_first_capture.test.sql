@@ -268,7 +268,7 @@ insert into results select 'admin signals carry quick answers and repay sources'
 -- Exact column list, and no personal / free-text field.
 insert into results select 'view columns are exactly the documented list', (
   select string_agg(column_name::text, ',' order by ordinal_position) from information_schema.columns where table_schema = 'public' and table_name = 'loan_behaviour'
-) = 'loan_id,user_id,is_test,requested_at,funded_at,repaid_at,due_date,loan_amount,total_repayment_amount,limit_when_requested,group_now,pace_level_at_request,auto_approve_eligible,auto_approve_reasons,why_now_category,why_now_has_note,why_now_has_photo,quick_question,quick_answer,repay_source,check_in_answer,hours_fund_to_repay,hours_repay_to_next_request,request_hour_local,request_weekday_local,repay_hour_local,repay_weekday_local,repay_sender,repay_method,reminders_before_paid,game_days_in_loan,days_active_in_loan,answer_changes_vs_previous,lessons_attempts,lessons_first_try_passes,learning_wrong_picks,outcome,late_days',
+) = 'loan_id,user_id,is_test,requested_at,funded_at,repaid_at,due_date,loan_amount,total_repayment_amount,limit_when_requested,tier_when_requested,group_now,pace_level_at_request,auto_approve_eligible,auto_approve_reasons,why_now_category,why_now_has_note,why_now_has_photo,quick_question,quick_answer,repay_source,check_in_answer,hours_fund_to_repay,hours_repay_to_next_request,request_hour_local,request_weekday_local,repay_hour_local,repay_weekday_local,repay_sender,repay_method,reminders_before_paid,game_days_in_loan,days_active_in_loan,answer_changes_vs_previous,lessons_attempts,lessons_first_try_passes,learning_wrong_picks,outcome,late_days',
   (select string_agg(column_name::text, ',' order by ordinal_position) from information_schema.columns where table_schema = 'public' and table_name = 'loan_behaviour');
 insert into results select 'no personal or free-text field in the view', not exists (
   select 1 from information_schema.columns where table_schema = 'public' and table_name = 'loan_behaviour'
@@ -297,7 +297,39 @@ insert into results select 'l9: late by 3 days', (select outcome = 'late' and la
 insert into results select 'l10: unpaid after its due day', (select outcome = 'unpaid' and late_days >= 8 from b where loan_id = pg_temp.l(10)), (select outcome || ' ' || late_days from b where loan_id = pg_temp.l(10));
 insert into results select 'l11: refunded; l1: not funded; l8: open', (select outcome from b where loan_id = pg_temp.l(11)) = 'refunded' and (select outcome from b where loan_id = pg_temp.l(1)) = 'not_funded' and (select outcome from b where loan_id = pg_temp.l(8)) = 'open', null;
 insert into results select 'unpaid loans: no repay-time signals', (select reminders_before_paid is null and hours_fund_to_repay is null and repay_hour_local is null from b where loan_id = pg_temp.l(10)), null;
-insert into results select 'lessons columns are NULL (another branch builds that table)', (select bool_and(lessons_attempts is null) from b), null;
+insert into results select 'lessons columns are NULL while the Base lessons attempts table does not exist', (select bool_and(lessons_attempts is null) from b), null;
+
+-- The tier at request time comes from the loan itself (the ladder's insert trigger writes it); group_now stays.
+update public.loans set tier_when_requested = 3 where id = pg_temp.l(4);
+insert into results select 'tier_when_requested = the loan''s own column, NULL when the loan has none; group_now kept',
+  (select tier_when_requested = 3 and group_now = 'g3' from public.loan_behaviour where loan_id = pg_temp.l(4))
+  and (select tier_when_requested is null from public.loan_behaviour where loan_id = pg_temp.l(5)),
+  (select tier_when_requested::text from public.loan_behaviour where loan_id = pg_temp.l(4));
+
+-- Base lessons (20261130110000) lands later or earlier: the columns fill as soon as the table exists, with
+-- no change to the view. Stand-in table with the columns the signals read.
+create table if not exists public.base_lesson_attempts (
+  id uuid primary key default gen_random_uuid(), user_id uuid not null, kind text not null, shown_at text not null default 'cashout',
+  status text not null default 'started', replay boolean not null default false, started_at timestamptz not null default now(),
+  wrong_picks integer not null default 0, check_tries integer not null default 0);
+insert into public.base_lesson_attempts (user_id, kind, status, replay, started_at, wrong_picks, check_tries) values
+  (pg_temp.u(3), 'lesson', 'finished', false, now() - interval '9 days', 0, 1),       -- first-try pass
+  (pg_temp.u(3), 'lesson', 'finished', false, now() - interval '8 days', 2, 2),       -- passed on the 2nd try, 2 wrong
+  (pg_temp.u(3), 'pinball', 'abandoned', false, now() - interval '8 days', 3, 0),     -- game, 3 wrong
+  (pg_temp.u(3), 'pinball', 'finished', true, now() - interval '7 days', 5, 0),       -- replay for fun: left out
+  (pg_temp.u(3), 'lesson', 'finished', false, now() - interval '40 days', 0, 1),      -- before this loan was requested
+  (pg_temp.u(3), 'basket', 'finished', false, now() - interval '1 hour', 1, 0);       -- after this loan was repaid
+insert into results select 'lessons columns fill from base_lesson_attempts inside the loan (no replays): 3 attempts, 1 first-try pass, 5 wrong picks',
+  (select lessons_attempts = 3 and lessons_first_try_passes = 1 and learning_wrong_picks = 5 from public.loan_behaviour where loan_id = pg_temp.l(4)),
+  (select lessons_attempts || '/' || lessons_first_try_passes || '/' || learning_wrong_picks from public.loan_behaviour where loan_id = pg_temp.l(4));
+insert into results select 'a loan with no attempts in it reads 0, not NULL, once the table exists',
+  (select lessons_attempts = 0 and lessons_first_try_passes = 0 and learning_wrong_picks = 0 from public.loan_behaviour where loan_id = pg_temp.l(10)),
+  (select lessons_attempts::text from public.loan_behaviour where loan_id = pg_temp.l(10));
+select pg_temp.try('export: admin again', pg_temp.u(99), $q$select public.admin_loan_behaviour(current_date - 400, current_date + 1)::text$q$);
+insert into results select 'the admin export carries the same lesson numbers',
+  (select (r ->> 'lessons_attempts')::int = 3 and (r ->> 'tier_when_requested')::int = 3
+   from jsonb_array_elements(pg_temp.val('export: admin again')::jsonb -> 'rows') r where (r ->> 'loan_id')::uuid = pg_temp.l(4)),
+  null;
 
 -- ── Housekeeping ───────────────────────────────────────────────────────────────────────────────────────
 insert into results select 'every new public function has search_path set to empty',
@@ -338,7 +370,7 @@ create table public.loans (
   id uuid primary key, borrower_user_id uuid, loan_status text, repayment_status public.repayment_status,
   created_at timestamptz not null default now(), funded_at timestamptz, due_date timestamptz, due_timezone text,
   repaid_at timestamptz, updated_at timestamptz default now(), refunded_at timestamptz, is_test boolean default false,
-  loan_amount numeric, total_repayment_amount numeric, limit_when_requested numeric, repayment_schedule_late_at timestamptz,
+  loan_amount numeric, total_repayment_amount numeric, limit_when_requested numeric, tier_when_requested integer, repayment_schedule_late_at timestamptz,
   reason text, borrower_wallet text
 );
 create table public.telegram_bot_settings (key text primary key, value text not null);
