@@ -19,6 +19,7 @@ import {
    startFollowup,
    type StepRow,
    type Store,
+   videoAttempts,
    videoStep
 } from './intakeInterviewServer.ts';
 // ── help rounds, end to end through the server turn ─────────────────────────────────────────────────
@@ -333,6 +334,28 @@ Deno.test('video step: read once by the server; the phone gets no transcript and
    const z = world({}, { ...ANSWERS, band: 'b10', gcash: file('gcash'), bill: file('bill') }, { proof: read('proof', 12_000) });
    appStep(z, 1, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4` });
    assertEquals(await videoStep(store(z), deps(z), 'u1', TOKEN, 1), { ok: true, read: null });
+});
+
+Deno.test('video step: the retake limit (2 recordings per video question) is enforced on the server too', async () => {
+   const mk = () => world({}, { ...ANSWERS, band: 'b10', gcash: file('gcash'), bill: file('bill') }, { proof: read('proof', 12_000) });
+   // One retake (2 recordings): read as usual.
+   const ok = mk();
+   appStep(ok, 1, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4`, retakes: 1 });
+   ok.video = VIDEO;
+   assertEquals((await videoStep(store(ok), deps(ok), 'u1', TOKEN, 1)).read?.work, 'cashier');
+   // Two retakes (3 recordings) from a phone that ignored the limit: not read, no AI budget used.
+   const over = mk();
+   appStep(over, 1, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4`, retakes: 2 });
+   over.video = VIDEO;
+   assertEquals(await videoStep(store(over), deps(over), 'u1', TOKEN, 1), { ok: true, read: null });
+   assertEquals([over.budgets.video, (over.l.steps[0].server as { refused?: string }).refused], [14, 'retake_limit']);
+   // A failed first recording + a second one with a retake = 3: refused as well.
+   const again = mk();
+   appStep(again, 1, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4`, server: { read: null } });
+   appStep(again, 2, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-2.mp4`, retakes: 1 });
+   again.video = VIDEO;
+   assertEquals(await videoStep(store(again), deps(again), 'u1', TOKEN, 2), { ok: true, read: null });
+   assertEquals(videoAttempts(again.l.steps, again.l.steps[1]), 3);
 });
 
 Deno.test('a photo sent in the interview counts as evidence only through the saved card answer and the server’s own read', () => {

@@ -21,6 +21,7 @@ import {
    evidenceOf,
    type InterviewState,
    limitsOf,
+   MAX_VIDEO_TRIES,
    needsAi,
    nextQuestion,
    type Question,
@@ -268,6 +269,10 @@ export const classifyStep = async (
    return { ok: true, ai };
 };
 
+/** Recordings made for this video question up to and including `step` (earlier saved recordings + this one's retakes + 1). Pure. */
+export const videoAttempts = (steps: StepRow[], step: StepRow): number =>
+   steps.filter((s) => s.qid === step.qid && s.video_path && s.seq < step.seq && s.kind !== 'help').length + (step.retakes ?? 0) + 1;
+
 /** check-loan-input prescreen_interview_video: Gemini's read of ONE saved recorded answer. */
 export const videoStep = async (
    store: Store,
@@ -284,6 +289,12 @@ export const videoStep = async (
    const r = replay(l, { channel: 'app', seq });
    const q = nextQuestion(r.state, r.ev, 'en');
    if (q.done || q.id !== step.qid || !q.allowVideo) return { ok: false, error: 'not_asked' };
+   // The retake limit (MAX_VIDEO_TRIES recordings per video question, the phone enforces it too): a step past it
+   // is not read; the server's replay then treats it as a recording that did not work ("Type instead").
+   if (videoAttempts(l.steps, step) > MAX_VIDEO_TRIES) {
+      await store.stepServer(l.ps.id, 'app', seq, { read: null, refused: 'retake_limit' }, { read: null });
+      return { ok: true, read: null };
+   }
    const got = (await store.takeAi(l.ps.id, 'video'))
       ? await deps
            .readVideo(step.video_path, {
