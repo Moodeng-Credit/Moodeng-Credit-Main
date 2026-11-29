@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { docMonthlyPhp, incomeLadderLine } from '../../supabase/functions/_shared/incomeLadder.ts';
+import { docMonthlyPhp, incomeLadderLine, tier1RequestNote } from '../../supabase/functions/_shared/incomeLadder.ts';
 
 describe('proof of income → monthly amount for the credit ladder', () => {
    it('scales a half-month payslip to a month', () => {
@@ -74,5 +74,19 @@ describe('team card line: said vs shows → ladder', () => {
       expect(incomeLadderLine('25k_plus', 40_000)).toBe(
          '🪜 Said: ₱25k+ · Shows: about ₱40,000/month → if approved: Tier 5 · PRIME: starts $15, cap $80, at most +$10 in 30 days'
       );
+   });
+});
+
+describe('the team note on the loan request of a tier 1 borrower', () => {
+   it('tier 1: the harsh check is asked for, the request is not blocked, the borrower is not told', () => {
+      const note = tier1RequestNote({ group: 'g1' });
+      expect(note).toContain('TIER 1');
+      expect(note).toContain('income proof, one bill and e-wallet history');
+      expect(note).toContain('NOT blocked');
+      expect(note.endsWith('\n\n')).toBe(true);
+   });
+   it('a pass on file is said in one line; everyone else gets nothing', () => {
+      expect(tier1RequestNote({ group: 'g2', tier1_pass: true })).toBe('🧪 Tier 1 pass on file: a person confirmed them; treated as tier 2.\n\n');
+      for (const info of [{ group: 'g2' }, { group: 'g5' }, { group: null }, null, undefined, {}]) expect(tier1RequestNote(info)).toBe('');
    });
 });

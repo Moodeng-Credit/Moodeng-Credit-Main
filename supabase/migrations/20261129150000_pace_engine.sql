@@ -730,9 +730,16 @@ begin
       end if;
     end if;
     new.limit_when_requested := v_limit;
+    -- The tier at this moment, as in the ladder file's version (never breaks the request).
+    begin
+      new.tier_when_requested := (app_private.limit_ceiling(new.borrower_user_id)->>'tier')::integer;
+    exception when others then
+      new.tier_when_requested := null;
+    end;
   else
     new.limit_when_requested := old.limit_when_requested;
     new.pace_limit_at_request := old.pace_limit_at_request;
+    new.tier_when_requested := old.tier_when_requested;
   end if;
   return new;
 end;

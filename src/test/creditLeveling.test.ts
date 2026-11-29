@@ -1409,8 +1409,18 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       const guard = sqlBody(sql, 'app_private.guard_ladder_inputs');
       expect(guard).not.toMatch(/app_private\./);
       expect(sql).not.toMatch(/function app_private\.guard_ladder_inputs\(\)[\s\S]{0,120}security definer/);
-      // The limit-at-request trigger is security definer and self-contained.
-      expect(sqlBody(sql, 'app_private.set_loan_limit_when_requested')).not.toMatch(/app_private\./);
+      // The limit-at-request trigger is SECURITY DEFINER (it runs as its owner, who can reach app_private) and
+      // self-contained for the limit. Since 2026-11-30 it also saves the tier at request: exactly ONE read of
+      // app_private.limit_ceiling, inside its own block that swallows any error (the tier is then left empty
+      // and the request still goes through). supabase/tests/ladder5.test.sql proves it with a borrower's own insert.
+      const atRequest = sqlBody(sql, 'app_private.set_loan_limit_when_requested');
+      expect(sql).toMatch(/function app_private\.set_loan_limit_when_requested\(\)[\s\S]{0,120}security definer/);
+      expect(atRequest.match(/app_private\./g) ?? []).toHaveLength(1);
+      expect(atRequest).toMatch(
+         /begin\s+new\.tier_when_requested := \(app_private\.limit_ceiling\(new\.borrower_user_id\)->>'tier'\)::integer;\s+exception when others then\s+new\.tier_when_requested := null;\s+end;/
+      );
+      // The limit itself is still worked out with nothing from app_private.
+      expect(atRequest).toMatch(/new\.limit_when_requested := case when v_cs is null or v_cs <= 0 then 15 else greatest\(v_cs, 10\) end;/);
    });
    it('the 7-argument growth step and the 3-argument ceiling setter are dropped before their replacements exist', async () => {
       const sql = await read(MIGRATION);

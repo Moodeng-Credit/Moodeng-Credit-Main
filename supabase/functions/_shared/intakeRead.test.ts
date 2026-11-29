@@ -10,7 +10,8 @@ import {
    mismatchLine,
    PROOF_ASK_START,
    proofAskQuestion,
-   serverReads
+   serverReads,
+   tier1Line
 } from './intakePlacement.ts';
 import { bettingOf, intakeMonthlyPhp, sendersOf, toIntakeRead } from './intakeRead.ts';
 
@@ -131,7 +132,7 @@ Deno.test('the grader read fills a missing live proof read; the profile answers 
    const result = evaluateIntake(answers, reads);
    assertEquals([result.outcome, result.group, result.leftOverPhp], ['result', 'g2', 12000 - 3000 - 1000 - 1500]);
    assertEquals(intakeProfile(answers, result), {
-      monthly_income: '10_15k',
+      monthly_income: '10_14k',
       income_type: 'part-time',
       payday_type: 'end-of-month',
       payday_start: 25,
@@ -140,12 +141,12 @@ Deno.test('the grader read fills a missing live proof read; the profile answers 
       monthly_expenses: '50_150'
    });
    const lines = intakeCardLines(result);
-   assertEquals(lines[0], '💰 Income questions: said ₱10–15k · proof ₱12,000 · tier ₱10–15k → g2 (first loan $15)');
+   assertEquals(lines[0], '💰 Income questions: said ₱10–14k · proof ₱12,000 · counts as ₱10–14k → Tier 2 · STARTER (first loan $10)');
    assertEquals(lines.join('\n').length < 1500, true);
 });
 
-Deno.test('family money in the lowest group is written as under_10k with income type none', () => {
-   const fam: IntakeAnswers = { work: 'family', famwho: 'children', famoften: 'month', famwhen: 'end', band: 'b15' };
+Deno.test('family money (tier 1, the harsh check) is written as under_10k with income type none', () => {
+   const fam: IntakeAnswers = { work: 'family', famwho: 'children', famoften: 'month', famwhen: 'end', band: 'b14' };
    assertEquals(intakeProfile(fam, evaluateIntake(fam, {})).monthly_income, 'under_10k');
    assertEquals(intakeProfile(fam, evaluateIntake(fam, {})).income_type, 'none');
    assertEquals(intakeProfile({ work: 'student' }, evaluateIntake({ work: 'student' }, {})), {});
@@ -158,6 +159,44 @@ Deno.test('auto ✅ is blocked unless the income questions ended with a clean re
    assertEquals(intakeBlocksAutoGood({ flow: true, result: null }), true);
    assertEquals(intakeBlocksAutoGood({ flow: true, result: { ...clean, outcome: 'held' } }), true);
    assertEquals(intakeBlocksAutoGood({ flow: true, result: { ...clean, outcome: 'not_yet' } }), true);
+});
+
+Deno.test('tier 1 (under ₱10,000 proven): never automatic, and the team line carries the harsh check with the AI bar of 85', () => {
+   const poor: IntakeAnswers = {
+      ...answers,
+      band: 'u10',
+      side: { has: 'no', from: [], amount: null },
+      debts: { has: 'no', who: [], monthly: null, late: null },
+      gcash: { files: [{ path: 't/intake-gcash-1.jpg', name: 'g', mime: 'image/jpeg', size: 1 }] },
+      people: 'me'
+   };
+   const ok = (path: string, monthly: number | null) => ({
+      path,
+      status: 'read' as const,
+      readable: true,
+      doc_type: 'payslip',
+      monthly_php: monthly,
+      period_days: 30,
+      currency: 'PHP',
+      warnings: []
+   });
+   const reads = { proof: ok('t/intake-proof-1.jpg', 8000), bill: ok('t/intake-bill-1.jpg', null), gcash: ok('t/intake-gcash-1.jpg', 6000) };
+   const pass = evaluateIntake(poor, reads);
+   assertEquals([pass.outcome, pass.group, pass.start, pass.tier1], ['held', 'g2', 10, { pass: true, reasons: [] }]);
+   // A pass is still held: auto ✅ is blocked whatever the score.
+   assertEquals(intakeBlocksAutoGood({ flow: true, result: pass }), true);
+   assertEquals(tier1Line(pass, 90)!.includes('PASS') && tier1Line(pass, 90)!.includes('A person confirms'), true);
+   assertEquals(tier1Line(pass, 84), '🧪 Tier 1 harsh check: NOT NOW — AI score 84/100 is under the tier 1 bar of 85');
+   assertEquals(tier1Line(pass, 85)!.includes('PASS'), true);
+   // Any missing proof: not now, and the profile is written as under_10k (the ladder then keeps them tier 1 unless a person passes them).
+   const fail = evaluateIntake(poor, { proof: reads.proof, gcash: reads.gcash });
+   assertEquals([fail.outcome, fail.group, fail.start], ['held', 'g1', null]);
+   assertEquals(tier1Line(fail, 95), '🧪 Tier 1 harsh check: NOT NOW — No bill was read');
+   assertEquals(intakeProfile(poor, fail).monthly_income, 'under_10k');
+   assertEquals(intakeCardLines(pass)[0].includes('Tier 2 · STARTER (first loan $10)'), true);
+   assertEquals(intakeCardLines(fail)[0].includes('Tier 1 · NO LOAN'), true);
+   // Everyone else: no such line.
+   assertEquals(tier1Line(evaluateIntake(answers, serverReads(answers, {}, read({ net_pay: 12000 }))), 50), null);
 });
 
 Deno.test('spec 3.8: the worked case gets ONE specific Messenger request, and the team line says said / shown / answer', () => {

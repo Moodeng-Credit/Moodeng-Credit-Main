@@ -5,7 +5,7 @@
 // The server keeps a copy (supabase/functions/_shared/intakeCards.ts) that must stay identical apart from
 // the import lines; src/test/intakeSync.test.ts checks both the text and the results.
 
-export type BandId = 'u10' | 'b10' | 'b15' | 'b20' | 'b25';
+export type BandId = 'u10' | 'b10' | 'b14' | 'b20' | 'b25';
 export type WorkId = 'job' | 'sell' | 'family' | 'student' | 'none';
 export type GroupId = 'g1' | 'g2' | 'g3' | 'g4' | 'g5';
 export type CardKind = 'choice' | 'multi' | 'amount' | 'upload' | 'compound';
@@ -73,7 +73,11 @@ export type IntakeRead = {
 /** extra = the other account sent on the "help us understand" card. */
 export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra', IntakeRead>>;
 
-export const BAND_IDS: readonly BandId[] = ['u10', 'b10', 'b15', 'b20', 'b25'];
+// The bands follow the five tiers (George, 2026-11-30; spec 1d): under 10,000 / 10,000 to 14,000 / over
+// 14,000 to 20,000 / over 20,000 to 25,000 / over 25,000. The upper edges are inclusive (exactly 14,000 is
+// the second band), the same as app_private.ladder_group_for_php. `lo` is the round figure the band starts
+// from, as it is said back to them ("You told us ₱20,000 ...").
+export const BAND_IDS: readonly BandId[] = ['u10', 'b10', 'b14', 'b20', 'b25'];
 export const BANDS: Record<BandId, { label: Text; short: string; lo: number; hi: number | null; mid: number; slug: string }> = {
    u10: {
       label: { en: 'Under ₱10,000', fil: 'Mas mababa sa ₱10,000' },
@@ -84,33 +88,33 @@ export const BANDS: Record<BandId, { label: Text; short: string; lo: number; hi:
       slug: 'under_10k'
    },
    b10: {
-      label: { en: '₱10,000 – 15,000', fil: '₱10,000 – 15,000' },
-      short: '₱10–15k',
+      label: { en: '₱10,000 – 14,000', fil: '₱10,000 – 14,000' },
+      short: '₱10–14k',
       lo: 10_000,
-      hi: 15_000,
-      mid: 12_500,
-      slug: '10_15k'
+      hi: 14_000,
+      mid: 12_000,
+      slug: '10_14k'
    },
-   b15: {
-      label: { en: '₱15,000 – 20,000', fil: '₱15,000 – 20,000' },
-      short: '₱15–20k',
-      lo: 15_000,
+   b14: {
+      label: { en: '₱14,001 – 20,000', fil: '₱14,001 – 20,000' },
+      short: '₱14–20k',
+      lo: 14_000,
       hi: 20_000,
-      mid: 17_500,
-      slug: '15_20k'
+      mid: 17_000,
+      slug: '14_20k'
    },
    b20: {
-      label: { en: '₱20,000 – 25,000', fil: '₱20,000 – 25,000' },
+      label: { en: '₱20,001 – 25,000', fil: '₱20,001 – 25,000' },
       short: '₱20–25k',
       lo: 20_000,
       hi: 25_000,
       mid: 22_500,
       slug: '20_25k'
    },
-   b25: { label: { en: '₱25,000 or more', fil: '₱25,000 pataas' }, short: '₱25k+', lo: 25_000, hi: null, mid: 25_000, slug: '25k_plus' }
+   b25: { label: { en: 'More than ₱25,000', fil: 'Higit sa ₱25,000' }, short: '₱25k+', lo: 25_000, hi: null, mid: 25_000, slug: '25k_plus' }
 };
 export const bandOfPhp = (php: number): BandId =>
-   php < 10_000 ? 'u10' : php < 15_000 ? 'b10' : php < 20_000 ? 'b15' : php < 25_000 ? 'b20' : 'b25';
+   php < 10_000 ? 'u10' : php <= 14_000 ? 'b10' : php <= 20_000 ? 'b14' : php <= 25_000 ? 'b20' : 'b25';
 /** The lower of two bands (evidence can only shrink the start). */
 export const lowerBand = (a: BandId, b: BandId): BandId => (BAND_IDS.indexOf(a) <= BAND_IDS.indexOf(b) ? a : b);
 
@@ -241,7 +245,7 @@ const uploadOk = (card: 'proof' | 'bill' | 'gcash') => (v: unknown) => {
 };
 
 // ── Facts the "show when" rules use ─────────────────────────────────────────────────────────────────
-const usable = (r: IntakeRead | undefined) => Boolean(r && r.status === 'read' && r.readable);
+export const usable = (r: IntakeRead | undefined) => Boolean(r && r.status === 'read' && r.readable);
 /** A read counts only for the file the answer still points at (a new upload makes an old read stale). */
 export const readFor = (a: IntakeAnswers, reads: IntakeReads, card: 'proof' | 'bill' | 'gcash'): IntakeRead | undefined => {
    const r = reads[card];
@@ -303,14 +307,14 @@ const shortRoute = (a: IntakeAnswers, reads: IntakeReads) => {
    return b === 'u10' || b === 'b10';
 };
 export const hasApp = (a: IntakeAnswers) => a.debts?.has === 'yes' && (a.debts.who ?? []).includes('app');
-/** Spec 3.7: the lending-app card asked of people who SAID ₱20,000+ (the "Other lending apps" version). */
+/** Spec 3.7: the lending-app card asked of people who SAID more than ₱20,000 (the "Other lending apps" version). */
 export const richAppCard = (a: IntakeAnswers) => a.band === 'b20' || a.band === 'b25';
 export const appWhyOptions = (a: IntakeAnswers) => (richAppCard(a) ? OPTIONS.appwhyRich : OPTIONS.appwhy);
 export const appLate = (a: IntakeAnswers) => hasApp(a) && a.appdebt?.why === 'late';
 /** The stricter of the two "late" answers. */
 export const debtLate = (a: IntakeAnswers) => a.debts?.has === 'yes' && (a.debts.late === 'yes' || appLate(a));
 export const sideAsked = (a: IntakeAnswers) =>
-   (a.work === 'job' || a.work === 'sell') && (a.band === 'u10' || a.band === 'b10' || a.band === 'b15');
+   (a.work === 'job' || a.work === 'sell') && (a.band === 'u10' || a.band === 'b10' || a.band === 'b14');
 export const sideNamed = (a: IntakeAnswers) => sideAsked(a) && a.side?.has === 'yes';
 /** Betting seen in money-in history: the family proof, or the GCash screenshot. */
 export const bettingRead = (a: IntakeAnswers, reads: IntakeReads) => {

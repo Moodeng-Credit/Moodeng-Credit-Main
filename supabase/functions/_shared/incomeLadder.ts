@@ -78,3 +78,21 @@ export const incomeLadderLine = (signUpBand: string | null | undefined, monthlyP
       : '';
    return `🪜 ${said} · ${shows} → if approved: ${ladderForMonthlyPhp(monthlyPhp)}${mismatch}`;
 };
+
+/**
+ * The team-only note on a loan request card for a borrower in tier 1 (proven income under ₱10,000; spec 1d
+ * addendum): existing borrowers keep their limit and may still ask, the request is NOT blocked and they are
+ * never told, but the team runs the same harsh check before anyone funds it. Also says when a pass is
+ * already on file. '' for everyone else. `info` = app_private.limit_ceiling's answer. Pure.
+ */
+export const tier1RequestNote = (info: { group?: string | null; tier1_pass?: boolean | null } | null | undefined): string => {
+   if (info?.group === 'g1') {
+      return (
+         '🧪 TIER 1 (proven income under ₱10,000): no loan by default. Harsh check before anyone funds this: income proof, ' +
+         'one bill and e-wallet history all read, no flag of any kind, and a person confirms. If they pass: user page → Tier 1 pass ' +
+         '(with a note). The request is NOT blocked and the borrower is not told.\n\n'
+      );
+   }
+   if (info?.tier1_pass === true) return '🧪 Tier 1 pass on file: a person confirmed them; treated as tier 2.\n\n';
+   return '';
+};

@@ -1,7 +1,9 @@
--- The five-group credit ladder with a monthly growth budget (George, 2026-11-29;
--- docs/INCOME_INTAKE_AND_LADDER_SPEC_2026-11-29.md sections 0-2). Server side: _shared/creditAndPoints.ts
--- (LADDER_GROUPS) and _shared/creditProgression.ts. Builds on 20261128190100_limit_spin_hardening.sql: apply
--- that one first (it is not live yet either), then this one, then the edge functions.
+-- The credit ladder: FIVE TIERS by proven income, one growth rule, claimed raises (George, 2026-11-30;
+-- docs/INCOME_INTAKE_AND_LADDER_SPEC_2026-11-29.md sections 0, 1d and its addenda, 6p; first built as "five
+-- groups" on 2026-11-29 and reworked in place: nothing of it was ever applied). Server side:
+-- _shared/creditAndPoints.ts (LADDER_GROUPS) and _shared/creditProgression.ts. Builds on
+-- 20261128190100_limit_spin_hardening.sql: apply that one first (it is not live yet either), then this one,
+-- then the edge functions.
 --
 -- DEPLOY_NOTES (fix rounds 2026-11-29). One sitting, at a quiet hour, well before 2026-12-08 00:00 Bangkok
 -- (app_private.ladder5_from). The old edge code raises limits directly with NO per-loan marker. Until step 5
@@ -44,48 +46,67 @@
 --              one test repayment by a team account: a row in public.loan_progressions.
 --
 -- WHAT THIS CHANGES
---   1. app_private.ladder_groups(): the ONE table of groups in SQL (same numbers as LADDER_GROUPS in
---      TypeScript; src/test/creditLeveling.test.ts checks they match), plus ladder5_from() (the switch date,
---      2026-12-08 00:00 Bangkok) and ladder_legacy_before() (2026-09-01 00:00 Bangkok).
---   2. app_private.limit_ceiling: returns the borrower's GROUP (g1..g5), start and ceiling. Sources in order:
---      team number -> team-approved document (90 days) -> AI-read payslip (at most g4, never lowers) ->
---      sign-up answer (old and new answers). Borrowers who joined before 2026-09-01 get exactly what the old
---      function returned (kept as limit_ceiling_legacy), plus "group": null.
---      Nobody's limit is cut, and nobody above their new top grows: someone with a real loan funded before
---      the switch whose limit is above the group's top gets a ceiling equal to the limit they HAVE (the old
---      tops 35 / 60 / 140 are not kept; limit_ceiling_prior only picks the rule of loans funded before the
---      switch). A team-set row (borrower_limit_ceilings) wins over all of it.
---   3. AI-read evidence (folded in from the unmerged branch income-evidence-rule): safe_num,
---      prescreen_payslip_monthly_php, limit_ai_evidence, admin_ceiling_review_list.
---   4. public.my_limit_ceiling: what the borrower's app sees: ceiling, mode ('budget' | 'step'), budget,
---      budget_left, prior, source, answered, proof_until. Never the peso figure, the group, or the review.
---   5. borrower_limit_ceilings.group_id (new, nullable); ceiling check relaxed from >= 15 to >= 10;
---      admin_set_limit_ceiling takes whole dollars 10..80 and an optional group; admin_limit_ceiling shows it.
+--   1. The tiers. app_private.ladder_groups(): the ONE table in SQL (same numbers as LADDER_GROUPS in
+--      TypeScript; src/test/creditLeveling.test.ts checks they match). Ids g1..g5 = tiers 1..5:
+--        1 NO LOAN  under P10,000         no growth, keeps the limit they have
+--        2 STARTER  P10,000 to P14,000    cap $25, starts $10, at most $3 in any 30 days, step +$1, spin +$1
+--        3 CORE     over 14,000 to 20,000 cap $35, starts $15, $5 a month, step up to +$5, spin +$1 / +$2
+--        4 GROWTH   over 20,000 to 25,000 cap $60, starts $15, $10 a month, step up to +$10, spin +$3 / +$5
+--        5 PRIME    over P25,000          cap $80, starts $15, $10 a month, step up to +$10, spin +$3 / +$5
+--      Names are for the team only. ladder5_from() (the switch date, 2026-12-08 00:00 Bangkok) and
+--      ladder_legacy_before() (2026-09-01 00:00 Bangkok) are unchanged.
+--   2. app_private.limit_ceiling: the borrower's TIER by PROVEN income: a team-approved document (90 days)
+--      -> its tier; AI-read evidence (a clean payslip, or what the income questions proved) -> the lower of
+--      said and shown, at most tier 4, never below the no-proof tier; no proof -> what they said, at most
+--      tier 2. A team row wins. Tier 1 is frozen at the limit they have; with a recorded pass
+--      (public.tier1_passes, public.admin_set_tier1_pass) it is treated as tier 2. Borrowers who joined
+--      before 2026-09-01 and Indonesia (users.market = 'ID') get exactly what the old function returned
+--      (kept as limit_ceiling_legacy), plus "group": null: the tiers do not apply to them.
+--      Nobody's limit is cut, and nobody above their tier's cap grows.
+--   3. AI-read evidence (unchanged readers): safe_num, prescreen_payslip_monthly_php, limit_ai_evidence,
+--      admin_ceiling_review_list; plus the hook limit_intake_evidence (20261129200000 fills it in).
+--   4. public.my_limit_ceiling: what the borrower's app sees: ceiling, mode, budget, budget_left, step,
+--      prizes, early_days, notches, notches_for, prior, source, answered, proof_until, and two new facts:
+--      has_proof (yes / no only) and income_ask (the server switch telegram_bot_settings 'income_ask',
+--      'on' | 'off', default off). Never the peso figure, the tier, its name, or the review.
+--   5. borrower_limit_ceilings.group_id (nullable); ceiling check relaxed from >= 15 to >= 10;
+--      admin_set_limit_ceiling takes whole dollars 10..80 and an optional tier; admin_limit_ceiling shows
+--      the tier, the month (cap / used / left), notches, banked +$1s, claims, the tier 1 pass.
 --   6. guard_ladder_inputs: a borrower can only move their own income answer DOWN, new answers included.
---   7. public.apply_loan_progression: new signature (the 7-argument one from the hardening file is dropped).
---      Under the user-row lock it now reads paused / approved / ceiling / group itself, checks the kind it
---      was asked for against its own rule, and enforces the monthly budget. app_private.spin_budget_used is
---      the only definition of "used this month".
---   8. app_private.unlock_limit_spins_at: budget spins are capped again when they open; a spin that cannot
---      open because growth is paused or the borrower is not approved is marked once (held_since) and the team
---      is told once (admin-messenger 'spin_held'); public.admin_held_spins() lists them.
---   9. limit_boost_spins: new nullable columns kind, held_since, held_reason (no existing row changes).
+--   7. THE GROWTH RULE (section 7): one rule for tiers 2 to 5, decided by the database from the loan
+--      itself: under 7 days after funding nothing; held into its second half and on time -> the tier's
+--      step; earlier -> ONE spin drawn here from public.ladder_settings (most lose); late -> nothing. Every
+--      raise is cut to the month's cap and the limit cap. public.apply_loan_progression keeps its 5
+--      arguments (the 7-argument one from the hardening file is dropped).
+--   7a. THE SURE PATH: notches from lost spins / lost lucky tries (5 = a guaranteed +$1), every 3rd on-time
+--      repayment = a guaranteed +$1, banked when it cannot land (limit_spin_bonus_bank.amount) and landed
+--      by the unlock job.
+--   6p. CLAIMED RAISES (spec 6p): every earned raise of a tiered borrower is a row in public.limit_claims
+--      until they tap Claim (public.claim_limit_increase, public.my_limit_claims); caps are charged when it
+--      is earned. Switch telegram_bot_settings 'limit_claims' ('on' also when missing | 'off').
+--   8. app_private.unlock_limit_spins_at: waiting spins are capped again when they open; stuck spins are
+--      marked once and the team told once; banked +$1s land, one per borrower per run.
+--   9. limit_boost_spins: nullable columns kind, held_since, held_reason, held_alert_tried_at,
+--      held_alerted_at. loans.tier_when_requested (the tier when they asked, set by the insert trigger).
 --  10. The $10 floor: effective_limit(), the limit-at-request trigger, my_limit_notice, notify_limit_up (a rise
---      from $10 is announced), enforce_borrower_credit_limits, record_loan_payment and
---      apply_idr_peg_on_repayment (the limit they record), link_credit_facility_loan (loans under $10, not
---      $15, are skipped as tests). Those last five are the live bodies with only that number changed.
---  11. app_private.apply_group_start: sets a never-funded g1 borrower's limit to $10. Nothing calls it yet.
---  12. Fix round 2026-11-29: the budget counts every raise (spins, +$10 steps, game wins, quest bumps) in a
---      closed 30-day window and caps every raise written from the switch to a budget-group borrower; the
---      database decides early / full itself and checks the loan (Paid, not refunded, full-limit); a step is
---      +$10 at most unless the borrower joined before 2026-09-01; the deploy window (ladder_deploy_state,
---      loan_growth_holds, backfill_window_progressions); one confirmed alert for stuck spins; every limit
---      reads as at most $135 (the request gate and the two repayment recorders read 140 before).
---      New tables: ladder_deploy_state, loan_growth_holds, limit_budget_extras.
+--      from $10 is announced; nothing is sent for a claim), enforce_borrower_credit_limits,
+--      record_loan_payment and apply_idr_peg_on_repayment (the limit they record), link_credit_facility_loan
+--      (loans under $10, not $15, are skipped as tests). Those last five are the live bodies with only that
+--      number changed.
+--  11. app_private.apply_group_start: sets a never-funded tier 2 borrower's limit to $10 (called at approval
+--      by 20261129200000 and by admin_set_tier1_pass).
+--  12. Kept from the fix rounds of 2026-11-29: the month counts every raise in a closed 30-day window; the
+--      deploy window (ladder_deploy_state, loan_growth_holds, backfill_window_progressions); one confirmed
+--      alert for stuck spins; every limit reads as at most $135.
+--      New tables: ladder_deploy_state, loan_growth_holds, limit_budget_extras, tier1_passes,
+--      ladder_settings, limit_sure_state, limit_sure_events, limit_claims.
+--   Switches after this file: growth is HELD until ladder_mark_functions_deployed() (DEPLOY_NOTES 5);
+--   limit_claims reads ON (set 'off' to apply raises at once); income_ask reads OFF.
 --
--- Safe to run more than once. No existing row is rewritten: new nullable columns, one check constraint
+-- Safe to run more than once. No existing row is rewritten: new nullable columns (one with a default: the
+-- bank's amount = 1), one check constraint
 -- swapped for a looser one, functions replaced, one trigger re-created (its WHEN clause changes).
--- DDL on users / loans / limit_boost_spins / borrower_limit_ceilings gives up after 5 seconds if it cannot get
+-- DDL on users / loans / limit_boost_spins / limit_spin_bonus_bank / borrower_limit_ceilings gives up after 5 seconds if it cannot get
 -- its lock (error 55P03, nothing changed): run the migration again.
 --
 -- ROLLBACK ORDER (if ever needed; nothing here is destructive)
@@ -102,8 +123,11 @@
 --      record_loan_payment (20261107170000), apply_idr_peg_on_repayment (20261107200000),
 --      link_credit_facility_loan (20261107140000), enforce_borrower_credit_limits (the number 10 back to 15).
 --   d. Optional: drop the new functions, the columns on limit_boost_spins (kind, held_since, held_reason,
---      held_alert_tried_at, held_alerted_at), group_id, and the tables ladder_deploy_state,
---      loan_growth_holds, limit_budget_extras. Leaving them is harmless. Put the ceiling check back to >= 15
+--      held_alert_tried_at, held_alerted_at), group_id, loans.tier_when_requested, and the tables
+--      ladder_deploy_state, loan_growth_holds, limit_budget_extras, tier1_passes, ladder_settings,
+--      limit_sure_state, limit_sure_events. limit_claims: first make sure nothing is waiting
+--      (select count(*) from public.limit_claims where claimed_at is null), or set limit_claims 'off' and let
+--      borrowers claim what they earned. limit_spin_bonus_bank.amount: leave it (the old functions ignore it). Leaving them is harmless. Put the ceiling check back to >= 15
 --      only if no row is below 15. enforce_borrower_credit_limits: restore the body saved in DEPLOY_NOTES
 --      step 0 (10 back to 15, 135 back to 140).
 --   e. The game lucky try: re-run 20261128200000_chomp_bonus_proof.sql (restores chomp_level_reward).
@@ -130,7 +154,7 @@
 -- step_usd:   the most ONE repayment may add (a loan held into its second half, on time).
 -- early_max:  the largest spin prize (the settings row can only choose prizes up to it).
 -- Tier 1 has no growth and no top of its own: such a borrower keeps the limit they have (limit_ceiling).
--- Same numbers as LADDER_TIERS in TypeScript (src/config/creditTiers.ts, _shared/creditAndPoints.ts).
+-- Same numbers as LADDER_GROUPS in TypeScript (src/config/creditTiers.ts, _shared/creditAndPoints.ts).
 drop function if exists app_private.ladder_groups();
 create function app_private.ladder_groups()
 returns table (id text, pos integer, name text, min_php numeric, start_usd numeric, top_usd numeric, mode text,
@@ -330,6 +354,11 @@ begin
     passed_by uuid,
     passed_at timestamptz not null default now()
   );
+
+  -- The tier the borrower was in when they ASKED for the loan (1 to 5; null = no tier: legacy joiners,
+  -- Indonesia, or it could not be read). Set by the insert trigger beside limit_when_requested, never
+  -- changed afterwards. Team-only: for the loan behaviour dataset (spec 6m).
+  alter table public.loans add column if not exists tier_when_requested integer;
 
   -- Spec 6p: a raise the borrower EARNED (a step, a won spin, a lucky-try win, a guaranteed +$1) and has
   -- not tapped "Claim" for yet. The monthly cap and the limit cap were checked and charged when the row was
@@ -1502,9 +1531,11 @@ $function$;
 
 revoke all on function app_private.apply_group_start(uuid) from public, anon, authenticated;
 
--- ── 10a. the limit when the loan was requested: the floor is $10 ────────────────────────────────────────
--- Same trigger as in the hardening file; only the function body changes. Self-contained on purpose (it
--- runs inside the borrower's own insert): none saved = $15, never under $10.
+-- ── 10a. the limit when the loan was requested: the floor is $10; and the tier at that moment ───────────
+-- Same trigger as in the hardening file; only the function body changes: none saved = $15, never under $10.
+-- It also saves the borrower's tier (1 to 5) on the loan (loans.tier_when_requested). SECURITY DEFINER, so
+-- reading app_private.limit_ceiling works inside the borrower's own insert; and the read sits in its own
+-- block: whatever goes wrong there, the tier is left empty and the request goes through.
 create or replace function app_private.set_loan_limit_when_requested()
 returns trigger
 language plpgsql
@@ -1517,8 +1548,14 @@ begin
   if tg_op = 'INSERT' then
     select u.cs into v_cs from public.users u where u.id = new.borrower_user_id;
     new.limit_when_requested := case when v_cs is null or v_cs <= 0 then 15 else greatest(v_cs, 10) end;
+    begin
+      new.tier_when_requested := (app_private.limit_ceiling(new.borrower_user_id)->>'tier')::integer;
+    exception when others then
+      new.tier_when_requested := null;
+    end;
   else
     new.limit_when_requested := old.limit_when_requested;
+    new.tier_when_requested := old.tier_when_requested;
   end if;
   return new;
 end;

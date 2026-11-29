@@ -1,14 +1,16 @@
 // Income questions on the server, after the pre-screening is sent (gradePreScreening): work out the end
 // again from the SAVED answers and the server's own AI reads (never the phone's result), save it, and write
 // the answers through to the profile so the bio screen doesn't ask twice. The ladder (app_private.
-// limit_ceiling) then reads the group from users.monthly_income. Holds / "Not yet" are acted on in
-// preScreeningAsk.autoDecideOrAsk; the $10 start is a database trigger at approval (migration
-// 20261129200000).
+// limit_ceiling) then reads the tier from users.monthly_income (what they said, already lowered to what the
+// proof shows) together with the proven figure saved here (app_private.limit_intake_evidence): the lower
+// of said and shown, at most tier 4, and tier 2 at most when nothing was read. Holds / "Not yet" are acted
+// on in preScreeningAsk.autoDecideOrAsk; the start amount ($10 for tier 2 and a tier 1 pass) and the "tier
+// 1 pass" tag are written by a database trigger at approval (migration 20261129200000).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import type { IncomeProofRead } from './incomeDocs.ts';
 import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, OPTIONS, readFor } from './intakeCards.ts';
-import { evaluateIntake, HOLD_LABEL, type HoldCode, type IntakeMismatch, type IntakeResult } from './intakeEvaluate.ts';
+import { evaluateIntake, HOLD_LABEL, type HoldCode, type IntakeMismatch, type IntakeResult, TIER1_AI_BAR, TIER_NAME } from './intakeEvaluate.ts';
 import { intakeMonthlyPhp } from './intakeRead.ts';
 
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
@@ -143,6 +145,21 @@ export const proofAskQuestion = (r: IntakeResult | null): { team: string; en: st
    };
 };
 
+/**
+ * Tier 1 (proven income under ₱10,000): the harsh check in one team line, with the AI pass bar (85, not the
+ * usual one). It is only ever a recommendation: a person confirms every pass and decides every "not now".
+ * Null for everyone else. `score` = the pre-screening AI score (null when not known yet). Pure.
+ */
+export const tier1Line = (r: IntakeResult | null, score: number | null | undefined, bar: number = TIER1_AI_BAR): string | null => {
+   if (!r?.tier1) return null;
+   const reasons = [...r.tier1.reasons];
+   if (score != null && score < bar) reasons.unshift(`AI score ${score}/100 is under the tier 1 bar of ${bar}`);
+   if (reasons.length) return `🧪 Tier 1 harsh check: NOT NOW — ${reasons.slice(0, 5).join('; ')}`.slice(0, 600);
+   return score == null
+      ? `🧪 Tier 1 harsh check: every proof read, no flags. Needs an AI score of ${bar}+ and a person to confirm (never automatic). If approved: treated as tier 2, tagged "tier 1 pass".`
+      : `🧪 Tier 1 harsh check: PASS (every proof read, no flags, AI score ${score}/100, needs ${bar}). A person confirms. If approved: treated as tier 2, tagged "tier 1 pass".`;
+};
+
 /** The team card's compact block (tier, left over, holds / flags, the first call lines). Pure. */
 export const intakeCardLines = (r: IntakeResult | null): string[] => {
    if (!r) return [];
@@ -151,7 +168,8 @@ export const intakeCardLines = (r: IntakeResult | null): string[] => {
    const shown = r.shownPhp != null ? peso(r.shownPhp) : 'not read';
    const tier = r.tier ? BANDS[r.tier].short : '—';
    const lines = [
-      `💰 Income questions: said ${said} · proof ${shown} · tier ${tier} → ${r.group ?? '—'}${r.start ? ` (first loan $${r.start})` : ''}`,
+      `💰 Income questions: said ${said} · proof ${shown} · counts as ${tier} → ${r.group ? TIER_NAME[r.group] : '—'}${r.start ? ` (first loan $${r.start})` : ''}`,
+      ...(r.tier1 ? [tier1Line(r, null) as string] : []),
       ...(r.mismatch ? [mismatchLine(r.mismatch)] : []),
       ...(r.leftOverPhp != null ? [`🧮 Left over after rent, bills, debts: ${peso(r.leftOverPhp)}`] : []),
       r.holds.length

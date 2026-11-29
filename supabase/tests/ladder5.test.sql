@@ -2364,6 +2364,21 @@ select pg_temp.check('Indonesia: a held loan takes the plain +$10 step (15 -> 25
   and not app_private.apply_group_start(pg_temp.u(27040)) and pg_temp.cs(27040) = 15
   and (app_private.borrower_ceiling_view(pg_temp.u(27041))->>'mode') = 'step', (select r::text from v6));
 
+-- V7. the tier at request time is saved on the loan (for the behaviour dataset), and never changes afterwards
+select pg_temp.tier(27050, 3); select pg_temp.loan(270501, 27050, timestamptz '2026-12-10 10:00+08');
+select pg_temp.tier(27051, 1); select pg_temp.loan(270511, 27051, timestamptz '2026-12-10 10:00+08');
+select pg_temp.mk(27052, '10_14k', 15, 'approved', '2026-08-15+07'); select pg_temp.loan(270521, 27052, timestamptz '2026-12-10 10:00+08');
+select pg_temp.loan(270401, 27040, timestamptz '2026-12-10 10:00+08');                                  -- Indonesia
+update public.users set monthly_income = '10_14k' where id = pg_temp.u(27050);                          -- now tier 2
+update public.loans set loan_amount = 16, tier_when_requested = 5 where id = pg_temp.l(270501);         -- an update cannot change it
+select pg_temp.check('tier at request: 3 for a tier 3 borrower (kept when their tier and the loan change later), 1 for tier 1, 2 for a plain sign-up answer, empty for a legacy joiner and for Indonesia',
+  (select tier_when_requested = 3 from public.loans where id = pg_temp.l(270501))
+  and (select tier_when_requested = 1 from public.loans where id = pg_temp.l(270511))
+  and (select tier_when_requested = 2 from public.loans where id = pg_temp.l(3001))
+  and (select tier_when_requested is null from public.loans where id = pg_temp.l(270521))
+  and (select tier_when_requested is null from public.loans where id = pg_temp.l(270401)),
+  (select string_agg(coalesce(tier_when_requested::text, 'null'), ',') from public.loans where id in (pg_temp.l(270501), pg_temp.l(270511), pg_temp.l(270521))));
+
 -- ════ W. limit increases are CLAIMED (spec 6p): the switch ON ════════════════════════════════════════════
 update public.telegram_bot_settings set value = 'on' where key = 'limit_claims';
 select pg_temp.check('claims: the switch reads on; a missing row reads on too (the default); only "off" is off',
@@ -2469,6 +2484,10 @@ select set_config('request.jwt.claims', '', false);
 select pg_temp.check('claims: a waiting raise is not usable until claimed: asking for 16 is refused, 15 is accepted',
   (select failed from asks where name = 'unclaimed asks 16') and (select not failed from asks where name = 'unclaimed asks 15'),
   (select string_agg(name || ':' || coalesce(msg, 'ok'), ' | ') from asks where name like 'unclaimed%'));
+select pg_temp.check('tier at request, inside the BORROWER''S OWN insert (their role cannot reach app_private; the trigger function is security definer): the request went through and the tier (4) was saved',
+  not has_schema_privilege('authenticated', 'app_private', 'usage')
+  and (select count(*) = 1 and max(tier_when_requested) = 4 and max(limit_when_requested) = 15
+       from public.loans where borrower_user_id = pg_temp.u(28003) and loan_status = 'Requested'));
 -- W4. applied directly, never as a claim: the admin +1, a tier's start amount, legacy joiners, Indonesia
 delete from public.test_http;
 select pg_temp.tier(28004, 4);

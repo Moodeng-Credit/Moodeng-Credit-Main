@@ -10,8 +10,8 @@ import { evaluateIntake } from '@/lib/intake/evaluate';
 // check in creditLeveling.test.ts.
 const withoutImports = (text: string) => text.replace(/^import[\s\S]*?from '[^']+';\n/gm, '');
 
-const BANDS: BandId[] = ['u10', 'b10', 'b15', 'b20', 'b25'];
-const PHP: Record<BandId, number> = { u10: 8_000, b10: 12_000, b15: 17_000, b20: 22_000, b25: 30_000 };
+const BANDS: BandId[] = ['u10', 'b10', 'b14', 'b20', 'b25'];
+const PHP: Record<BandId, number> = { u10: 8_000, b10: 12_000, b14: 17_000, b20: 22_000, b25: 30_000 };
 const f = (card: string) => ({ files: [{ path: `t/intake-${card}-1.jpg`, name: 'a.jpg', mime: 'image/jpeg', size: 1 }] });
 
 /** A deterministic table of states: every work type × band × proof read, with answers switched on and off. */

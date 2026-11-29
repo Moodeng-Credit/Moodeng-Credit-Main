@@ -279,7 +279,7 @@ select pg_temp.check('not yet rule (same as notYetReason)',
   and not app_private.intake_not_yet('{"work":"family","famwho":"children","famoften":"changes"}')
   and not app_private.intake_not_yet('{"work":"job"}') and not app_private.intake_not_yet('{}'));
 
--- ════ C. placement + the $10 start ═════════════════════════════════════════════════════════════════════
+-- ════ C. placement, the tier, the tier 1 pass and the start amount ═════════════════════════════════════════════════════════════════════
 create temp table place3 as select public.intake_place((pg_temp.row_of(3)).id, '{"outcome":"result","tier":"b20","group":"g4"}'::jsonb,
   '{"monthly_income":"20_25k","income_type":"full-time","payday_type":"end-of-month","payday_start":25,"payday_end":30,"profession":"x","monthly_expenses":"lots","other_income":"Selling things, about ₱2,000 a month"}'::jsonb) r;
 select pg_temp.check('place: whitelisted profile answers are written, others skipped',
@@ -294,22 +294,89 @@ select pg_temp.check('place: an unstamped pre-screening is left alone',
   and (select monthly_income is null from public.users where id = pg_temp.u(1)));
 -- the service role may move the income answer UP (the borrower guard is for anon / authenticated only)
 update public.users set monthly_income = 'under_10k' where id = pg_temp.u(3);
-select public.intake_place((pg_temp.row_of(3)).id, '{"outcome":"result"}'::jsonb, '{"monthly_income":"15_20k"}'::jsonb);
-select pg_temp.check('place: the server can set the answer above an earlier one', (select monthly_income = '15_20k' from public.users where id = pg_temp.u(3)));
--- g1 by the income questions: approved → $10
-select public.intake_place((pg_temp.row_of(4)).id, '{"outcome":"held","tier":"u10","group":"g1"}'::jsonb, '{"monthly_income":"under_10k","income_type":"none"}'::jsonb);
+select public.intake_place((pg_temp.row_of(3)).id, '{"outcome":"result"}'::jsonb, '{"monthly_income":"14_20k"}'::jsonb);
+select pg_temp.check('place: the server can set the answer above an earlier one', (select monthly_income = '14_20k' from public.users where id = pg_temp.u(3)));
+select pg_temp.check('place: the five tiers'' band answers are accepted (under_10k, 10_14k, 14_20k, 20_25k, 25k_plus); the first build''s 15_20k / 10_15k are skipped',
+  (select bool_and((public.intake_place((pg_temp.row_of(3)).id, '{"outcome":"result"}'::jsonb, jsonb_build_object('monthly_income', v))->'skipped') = '[]'::jsonb)
+   from unnest(array['under_10k', '10_14k', '20_25k', '25k_plus', '14_20k']) v)
+  and (select bool_and((public.intake_place((pg_temp.row_of(3)).id, '{"outcome":"result"}'::jsonb, jsonb_build_object('monthly_income', v))->'skipped') = '["monthly_income"]'::jsonb)
+       from unnest(array['15_20k', '10_15k', 'b14']) v)
+  and (select monthly_income = '14_20k' from public.users where id = pg_temp.u(3)));
+select pg_temp.check('the band card takes the new ids (b14) and no longer the old one (b15)',
+  app_private.intake_value_ok('band', '"b14"'::jsonb, 'tok') and not app_private.intake_value_ok('band', '"b15"'::jsonb, 'tok'));
+
+-- ── placement -> the ladder: the tier is the lower of said and what the SERVER read, at most tier 4 ──
+create temp table tiers (name text, c jsonb);
+do $$
+declare
+  r record;
+begin
+  for r in select * from (values
+      ('said 14_20k, proof 17,000', '14_20k', '{"outcome":"result","shownPhp":17000}'),
+      ('said 20_25k, proof 22,000', '20_25k', '{"outcome":"result","shownPhp":22000}'),
+      ('said 25k_plus, proof 30,000', '25k_plus', '{"outcome":"result","shownPhp":30000}'),
+      ('said 20_25k, proof 12,000 (held)', '20_25k', '{"outcome":"held","shownPhp":12000}'),
+      ('said 10_14k, proof 22,000', '10_14k', '{"outcome":"result","shownPhp":22000}'),
+      ('said 20_25k, nothing read', '20_25k', '{"outcome":"held","shownPhp":null}'),
+      ('said 20_25k, proof 22,000, not yet', '20_25k', '{"outcome":"not_yet","shownPhp":22000}'),
+      ('said under_10k, proof 8,000', 'under_10k', '{"outcome":"held","shownPhp":8000,"tier1":{"pass":true,"reasons":[]}}')) v(name, said, result)
+  loop
+    perform public.intake_place((pg_temp.row_of(3)).id, r.result::jsonb, jsonb_build_object('monthly_income', r.said));
+    insert into tiers values (r.name, app_private.limit_ceiling(pg_temp.u(3)));
+  end loop;
+end $$;
+select pg_temp.check('placement to tier: ' || t.name || ' -> ' || v.want, t.c->>'group' = v.want and (t.c->>'ceiling')::numeric = v.cap and t.c->>'source' = v.source, t.c::text)
+from tiers t join (values
+  ('said 14_20k, proof 17,000', 'g3', 35, 'ai_evidence'),
+  ('said 20_25k, proof 22,000', 'g4', 60, 'ai_evidence'),
+  ('said 25k_plus, proof 30,000', 'g4', 60, 'ai_evidence'),
+  ('said 20_25k, proof 12,000 (held)', 'g2', 25, 'ai_evidence'),
+  ('said 10_14k, proof 22,000', 'g2', 25, 'ai_evidence'),
+  ('said 20_25k, nothing read', 'g2', 25, 'sign_up'),
+  ('said 20_25k, proof 22,000, not yet', 'g2', 25, 'sign_up'),
+  ('said under_10k, proof 8,000', 'g1', 15, 'ai_evidence')) v(name, want, cap, source) on v.name = t.name;
+select pg_temp.check('placement to tier: the evidence is named "intake", over 25,000 is flagged for a person (tier 5), and it counts for has_proof',
+  (select c->>'evidence' = 'intake' and c->>'review_for' = 'g5' from tiers where name = 'said 25k_plus, proof 30,000')
+  and (select c->>'evidence' = 'intake' and not (c ? 'review_for') from tiers where name = 'said 14_20k, proof 17,000'));
+select public.intake_place((pg_temp.row_of(3)).id, '{"outcome":"result","shownPhp":17000}'::jsonb, '{"monthly_income":"14_20k"}'::jsonb);
+select pg_temp.check('has_proof: true once the income questions proved a figure; the team turning the pre-screening down takes it away again',
+  app_private.has_income_proof(pg_temp.u(3)) and not app_private.has_income_proof(pg_temp.u(7)));
+update public.pre_screenings set team_decision = 'not_fit' where id = (pg_temp.row_of(3)).id;
+select pg_temp.check('placement to tier: a pre-screening the team turned down proves nothing (back to tier 2, no proof)',
+  app_private.limit_ceiling(pg_temp.u(3))->>'group' = 'g2' and not app_private.has_income_proof(pg_temp.u(3)), app_private.limit_ceiling(pg_temp.u(3))::text);
+update public.pre_screenings set team_decision = null where id = (pg_temp.row_of(3)).id;
+
+-- tier 1 by the income questions (the harsh check passed): a person approves -> the pass is recorded, tier 2, $10
+select public.intake_place((pg_temp.row_of(4)).id, '{"outcome":"held","tier":"u10","group":"g2","start":10,"shownPhp":8000,"tier1":{"pass":true,"reasons":[]}}'::jsonb, '{"monthly_income":"under_10k","income_type":"none"}'::jsonb);
 update public.users set loan_access_status = 'pending' where id in (pg_temp.u(4), pg_temp.u(3), pg_temp.u(7), pg_temp.u(6));
+select pg_temp.check('tier 1 before approval: no loan tier, frozen, no pass yet',
+  app_private.limit_ceiling(pg_temp.u(4))->>'group' = 'g1' and not exists (select 1 from public.tier1_passes where user_id = pg_temp.u(4)), app_private.limit_ceiling(pg_temp.u(4))::text);
 update public.users set loan_access_status = 'approved' where id = pg_temp.u(4);
-select pg_temp.check('$10 start: placed in g1 by the income questions, approved → limit $10', (select cs = 10 from public.users where id = pg_temp.u(4)));
+select pg_temp.check('tier 1, the harsh check passed, approved by a person: the "tier 1 pass" is recorded (source intake), they are treated as tier 2, limit $10',
+  (select cs = 10 from public.users where id = pg_temp.u(4))
+  and (select source = 'intake' and note like 'approved by a person; the harsh check had passed%' from public.tier1_passes where user_id = pg_temp.u(4))
+  and app_private.limit_ceiling(pg_temp.u(4))->>'group' = 'g2' and (app_private.limit_ceiling(pg_temp.u(4))->>'tier1_pass')::boolean
+  and (app_private.limit_ceiling(pg_temp.u(4))->>'ceiling')::numeric = 25, app_private.limit_ceiling(pg_temp.u(4))::text);
 update public.users set loan_access_status = 'approved' where id = pg_temp.u(3);
-select pg_temp.check('$10 start: placed in g3 → limit stays $15', (select cs = 15 from public.users where id = pg_temp.u(3)));
+select pg_temp.check('start amount: placed in tier 3 (said 14_20k, proof 17,000) -> the limit stays $15, no pass row',
+  (select cs = 15 from public.users where id = pg_temp.u(3)) and app_private.limit_ceiling(pg_temp.u(3))->>'group' = 'g3'
+  and not exists (select 1 from public.tier1_passes where user_id = pg_temp.u(3)));
 update public.users set monthly_income = 'under_10k' where id = pg_temp.u(7);
 update public.users set loan_access_status = 'approved' where id = pg_temp.u(7);
-select pg_temp.check('$10 start: someone NOT placed by the income questions is untouched (switch-off path)', (select cs = 15 from public.users where id = pg_temp.u(7)));
+select pg_temp.check('start amount: someone NOT placed by the income questions is untouched (switch-off path): no $10, no pass row',
+  (select cs = 15 from public.users where id = pg_temp.u(7)) and not exists (select 1 from public.tier1_passes where user_id = pg_temp.u(7)));
 select public.intake_place((pg_temp.row_of(6)).id, '{"outcome":"not_yet"}'::jsonb, '{}'::jsonb);
 update public.users set monthly_income = 'under_10k' where id = pg_temp.u(6);
 update public.users set loan_access_status = 'approved' where id = pg_temp.u(6);
-select pg_temp.check('$10 start: a "Not yet" row does not count', (select cs = 15 from public.users where id = pg_temp.u(6)));
+select pg_temp.check('start amount: a "Not yet" row does not count (no $10, no pass row)',
+  (select cs = 15 from public.users where id = pg_temp.u(6)) and not exists (select 1 from public.tier1_passes where user_id = pg_temp.u(6)));
+-- tier 1 where the harsh check said NOT NOW, and a person approved anyway: recorded as such
+update public.users set loan_access_status = 'pending', monthly_income = 'under_10k' where id = pg_temp.u(6);
+select public.intake_place((pg_temp.row_of(6)).id, '{"outcome":"held","tier":"u10","group":"g1","start":null,"shownPhp":7000,"tier1":{"pass":false,"reasons":["No bill was read"]}}'::jsonb, '{"monthly_income":"under_10k"}'::jsonb);
+update public.users set loan_access_status = 'approved' where id = pg_temp.u(6);
+select pg_temp.check('tier 1, the harsh check said not now, a person approved anyway: the pass row says so (with the reasons), tier 2, $10',
+  (select note like 'approved by a person although the harsh check said not now:%No bill was read%' from public.tier1_passes where user_id = pg_temp.u(6))
+  and (select cs = 10 from public.users where id = pg_temp.u(6)) and app_private.limit_ceiling(pg_temp.u(6))->>'group' = 'g2');
 update public.users set loan_access_status = 'pending' where id = pg_temp.u(4);
 update public.users set cs = 15 where id = pg_temp.u(4);
 update public.users set loan_access_status = 'approved' where id = pg_temp.u(4);
@@ -317,7 +384,10 @@ insert into public.loans (borrower_user_id, loan_amount, loan_status, funded_at)
 update public.users set loan_access_status = 'pending' where id = pg_temp.u(4);
 update public.users set cs = 15 where id = pg_temp.u(4);
 update public.users set loan_access_status = 'approved' where id = pg_temp.u(4);
-select pg_temp.check('$10 start: never after a funded loan', (select cs = 15 from public.users where id = pg_temp.u(4)));
+select pg_temp.check('start amount: never after a funded loan', (select cs = 15 from public.users where id = pg_temp.u(4)));
+
+-- (row 6 back to "Not yet", as the admin list below expects one of each outcome)
+select public.intake_place((pg_temp.row_of(6)).id, '{"outcome":"not_yet"}'::jsonb, '{}'::jsonb);
 
 -- ════ D. admin ════════════════════════════════════════════════════════════════════════════════════════
 select pg_temp.as_user(pg_temp.u(5));
@@ -463,6 +533,11 @@ begin
 end;
 $function$;
 -- The real one returns the start of the loan's second half; here: halfway between funding and the due date.
+-- Live helpers the tier rules read (20261109160000): the end of the due day, and "fully repaid on time".
+create or replace function app_private.loan_past_due_at(p_loan public.loans) returns timestamptz language sql stable set search_path to '' as $$
+  select (((p_loan.due_date at time zone 'UTC')::date + 1)::timestamp at time zone 'Asia/Manila') $$;
+create or replace function app_private.is_loan_repaid_on_time(p_loan public.loans) returns boolean language sql stable set search_path to '' as $$
+  select p_loan.repayment_status::text = 'Paid' and p_loan.repaid_at < app_private.loan_past_due_at(p_loan) $$;
 create or replace function app_private.loan_reward_from_at(l public.loans) returns timestamptz language sql stable as $$
   select l.funded_at + (l.due_date - l.funded_at) / 2 $$;
 -- The ceiling as it is live today (20261128030000), twice: under its real name (the migration replaces it)

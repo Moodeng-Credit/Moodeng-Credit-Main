@@ -73,10 +73,12 @@ describe('income question screens render', () => {
          expect(html).not.toMatch(/proof|read|hold|incomplete/i);
       });
    }
-   it('"You\'re set" shows the first loan and the group\'s one growth line', () => {
+   it('"You\'re set" shows their own first loan and one growth line that is the same for everyone (no cap, no step, nothing about tiers)', () => {
+      // No proof read: nobody is placed above the second band, so the first loan is $10 whatever they said.
       const result = { ...evaluateIntake({ work: 'job', band: 'b20' }), outcome: 'result' as const, holds: [] };
       const html = renderToStaticMarkup(createElement(IntakeEnd, { result, locale: 'en', onDone: noop }));
-      expect(html).toMatch(/>\$(<!-- -->)?15</);
-      expect(html).toContain('up to $60');
+      expect(html).toMatch(/>\$(<!-- -->)?10</);
+      expect(html).toContain('Pay it back on time and it can grow, little by little.');
+      expect(html).not.toMatch(/up to \$|tier|STARTER|CORE|GROWTH|PRIME|\$25|\$35|\$60|\$80/i);
    });
 });

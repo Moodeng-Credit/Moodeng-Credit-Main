@@ -14,6 +14,7 @@ import {
    type IntakeAnswers,
    type IntakeReads,
    isAnswered,
+   lowerBand,
    isFamily,
    keptPhp,
    notYetReason,
@@ -26,6 +27,7 @@ import {
    shownBand,
    sideNamed,
    tierOf,
+   usable,
    visibleAnswers,
    visibleCards
 } from '@/lib/intake/cards';
@@ -47,7 +49,9 @@ export type HoldCode =
    | 'betmiss'
    | 'no_read'
    | 'incomplete'
-   | 'unproven';
+   | 'unproven'
+   | 'tier1_pass'
+   | 'tier1_not_now';
 
 /** Team-only wording for each hold (never shown to the borrower). */
 export const HOLD_LABEL: Record<HoldCode, string> = {
@@ -64,7 +68,9 @@ export const HOLD_LABEL: Record<HoldCode, string> = {
    betmiss: 'Betting often made them miss a bill',
    no_read: 'Proof could not be read',
    incomplete: 'Some answers are missing for the income the proof shows',
-   unproven: 'Said at least twice what the proof shows'
+   unproven: 'Said at least twice what the proof shows',
+   tier1_pass: 'Tier 1 (under ₱10,000 proven): the harsh check found nothing against them — a person confirms every pass',
+   tier1_not_now: 'Tier 1 (under ₱10,000 proven): the harsh check says not now'
 };
 
 /** Spec 3.8: what they said, what is proven, and their answer on the "help us understand" card(s). */
@@ -94,10 +100,17 @@ export type IntakeResult = {
    shown: BandId | null;
    shownPhp: number | null;
    tier: BandId | null;
-   /** The ladder group the result places them in (null for "Not yet"). */
+   /** The tier the result places them in, as its id g1..g5 (null for "Not yet"). g1 = tier 1, no loan. */
    group: GroupId | null;
+   /** Their first limit (null for tier 1 without a pass, and for "Not yet"). */
    start: number | null;
    mode: 'budget' | 'step' | null;
+   /**
+    * Tier 1 only (proven income under ₱10,000; spec 1d addendum): the harsh check. pass = every proof was read
+    * (income, one bill, e-wallet history) and there is no hold and no flag. Never an automatic yes: a person
+    * confirms a pass, and decides a fail too ("not now" is the recommendation). Team-only.
+    */
+   tier1: { pass: boolean; reasons: string[] } | null;
    holds: HoldCode[];
    flags: string[];
    /** Income (proof, else the middle of their band) − rent − bills − monthly debt payments; null when not asked. */
@@ -112,11 +125,24 @@ export type IntakeResult = {
 };
 
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
-/** Group for a tier. ₱25k+ alone stays at g4: higher than $60 needs a person (spec 0). */
-export const GROUP_FOR_TIER: Record<BandId, GroupId> = { u10: 'g1', b10: 'g2', b15: 'g3', b20: 'g4', b25: 'g4' };
-const START: Record<GroupId, number> = { g1: 10, g2: 15, g3: 15, g4: 15, g5: 15 };
-export const GROUP_TOP: Record<GroupId, number> = { g1: 25, g2: 35, g3: 45, g4: 60, g5: 80 };
-const MODE: Record<GroupId, 'budget' | 'step'> = { g1: 'budget', g2: 'budget', g3: 'step', g4: 'step', g5: 'step' };
+/**
+ * The tier (as its id) for a band of proven income. Over ₱25,000 alone stays at tier 4: the cap above $60
+ * needs a person (spec 0). Under ₱10,000 is tier 1 (no loan by default; the harsh check, spec 1d addendum).
+ */
+export const GROUP_FOR_TIER: Record<BandId, GroupId> = { u10: 'g1', b10: 'g2', b14: 'g3', b20: 'g4', b25: 'g4' };
+/** Tier 2 (and a tier 1 pass) starts at $10, tiers 3 to 5 at $15 (spec "1d start amounts"). */
+const START: Record<GroupId, number | null> = { g1: null, g2: 10, g3: 15, g4: 15, g5: 15 };
+export const GROUP_TOP: Record<GroupId, number | null> = { g1: null, g2: 25, g3: 35, g4: 60, g5: 80 };
+/** Team-only names. Never shown to the borrower. */
+export const TIER_NAME: Record<GroupId, string> = {
+   g1: 'Tier 1 · NO LOAN',
+   g2: 'Tier 2 · STARTER',
+   g3: 'Tier 3 · CORE',
+   g4: 'Tier 4 · GROWTH',
+   g5: 'Tier 5 · PRIME'
+};
+/** The AI pass bar of the harsh check (the pre-screening score; the database's copy: ladder_rules tier1_ai_bar). */
+export const TIER1_AI_BAR = 85;
 
 /** What the income proof is called for this person (team wording). */
 export const proofNoun = (a: IntakeAnswers) => (a.work === 'job' ? 'payslip' : a.work === 'family' ? 'history' : 'proof');
@@ -198,8 +224,8 @@ const flagsOf = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[]): strin
    if (lastAnswer(a) === 'sales' && keptPhp(a)) out.push(`Said the first figure was sales; keeps about ${peso(keptPhp(a) as number)}`);
    if (shown && shown.doc_type === 'payslip' && typeof shown.period_days === 'number' && shown.period_days >= 13 && shown.period_days <= 16)
       out.push('Half-month payslip (doubled)');
-   if (a.band === 'b25' && shown && (shown.monthly_php as number) >= 25_000)
-      out.push('Shows ₱25k+ — a person can move them to the top group');
+   if (a.band === 'b25' && shown && (shown.monthly_php as number) > 25_000)
+      out.push('Shows more than ₱25,000 — a person can move them to tier 5');
    if (isFamily(a) && proof?.readable && a.famoften) {
       if (a.famoften === 'changes' && proof.regular === true) out.push('Said it changes, history showed it regular');
       else if (a.famoften !== 'changes' && proof.regular === false) out.push('Said it comes regularly, history showed it irregular');
@@ -345,13 +371,20 @@ export const evaluateIntake = (all: IntakeAnswers, reads: IntakeReads = {}): Int
          outcome: 'not_yet',
          notYetReason: why,
          appCard: null,
-         mismatch: null
+         mismatch: null,
+         tier1: null
       };
    }
    const open = visibleCards(a, reads).some((c) => !isAnswered(c, a));
-   const tier = isFamily(a) ? (said ? 'u10' : null) : tierOf(a, reads);
-   const group = tier ? GROUP_FOR_TIER[tier] : null;
-   const holds = holdsOf(a, reads, open);
+   const routed = isFamily(a) ? (said ? 'u10' : null) : tierOf(a, reads);
+   // No proof, nobody above the second band (spec 1d: unproven income never lifts a tier).
+   const tier: BandId | null = routed && !shownPhp ? lowerBand(routed, 'b10') : routed;
+   const baseHolds = holdsOf(a, reads, open);
+   const flags = flagsOf(a, reads, baseHolds);
+   const tier1 = tier === 'u10' ? tier1Check(a, reads, baseHolds, flags) : null;
+   const holds: HoldCode[] = tier1 ? [...baseHolds, tier1.pass ? 'tier1_pass' : 'tier1_not_now'] : baseHolds;
+   // A tier 1 pass is treated as tier 2 (start $10) once a person confirms it; a fail stays tier 1 (no loan).
+   const group = tier ? (tier1 ? (tier1.pass ? 'g2' : 'g1') : GROUP_FOR_TIER[tier]) : null;
    return {
       said,
       shown,
@@ -359,9 +392,9 @@ export const evaluateIntake = (all: IntakeAnswers, reads: IntakeReads = {}): Int
       tier,
       group,
       start: group ? START[group] : null,
-      mode: group ? MODE[group] : null,
+      mode: group && group !== 'g1' ? 'budget' : null,
       holds,
-      flags: flagsOf(a, reads, holds),
+      flags,
       leftOverPhp: leftOverOf(a, reads),
       callLines: callLinesOf(a, reads),
       outcome: holds.length ? 'held' : 'result',
@@ -369,15 +402,40 @@ export const evaluateIntake = (all: IntakeAnswers, reads: IntakeReads = {}): Int
       appCard: a.appdebt ? (richAppCard(a) ? 'rich' : 'standard') : null,
       mismatch: a.mismatch
          ? { saidPhp: saidLowPhp(a) ?? 0, shownPhp, answer: a.mismatch.v, again: a.mismatch2?.v ?? null, keptPhp: keptPhp(a) }
-         : null
+         : null,
+      tier1
    };
 };
 
-/** The one growth line under the first loan on the result screen (the group's own rule only). */
+/**
+ * The harsh check for tier 1 (proven income under ₱10,000; spec 1d addendum): every proof must have been
+ * READ (income proof, one bill, e-wallet history: the GCash screenshot, or the money-in history itself for
+ * family money), and any hold or flag means "not now". "Money from family, a person approves" is not counted
+ * against them (it is the route, not a finding). The AI pass bar (TIER1_AI_BAR) is checked where the
+ * pre-screening score is known (preScreeningAsk). Pure.
+ */
+export const tier1Check = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[], flags: string[]): { pass: boolean; reasons: string[] } => {
+   const reasons: string[] = [];
+   if (!proofRead(a, reads)) reasons.push('No income proof was read');
+   if (!usable(readFor(a, reads, 'bill'))) reasons.push('No bill was read');
+   if (!usable(readFor(a, reads, isFamily(a) ? 'proof' : 'gcash'))) reasons.push('No e-wallet history was read');
+   for (const h of holds) if (h !== 'remit' && h !== 'no_read') reasons.push(HOLD_LABEL[h]);
+   for (const f of flags) if (f !== 'Proof could not be read') reasons.push(`Flag: ${f}`);
+   return { pass: reasons.length === 0, reasons: [...new Set(reasons)].slice(0, 12) };
+};
+
+/**
+ * The one line under the first loan on the result screen. The SAME words for everyone: no amounts, nothing
+ * that could differ between people (a borrower is never told that others get different numbers).
+ */
+const RESULT_WORDS = {
+   en: 'Pay it back on time and it can grow, little by little.',
+   fil: 'Bayaran ito sa oras at puwede itong lumaki, paunti-unti.'
+};
 export const RESULT_LINE: Record<GroupId, { en: string; fil: string }> = {
-   g1: { en: 'Pay it back and spin to grow it, up to $25.', fil: 'Bayaran ito at mag-spin para lumaki, hanggang $25.' },
-   g2: { en: 'Pay it back and spin to grow it, up to $35.', fil: 'Bayaran ito at mag-spin para lumaki, hanggang $35.' },
-   g3: { en: 'Pay on time and it grows $10 at a time, up to $45.', fil: 'Magbayad sa oras at lalaki ito ng $10, hanggang $45.' },
-   g4: { en: 'Pay on time and it grows $10 at a time, up to $60.', fil: 'Magbayad sa oras at lalaki ito ng $10, hanggang $60.' },
-   g5: { en: 'Pay on time and it grows $10 at a time, up to $80.', fil: 'Magbayad sa oras at lalaki ito ng $10, hanggang $80.' }
+   g1: RESULT_WORDS,
+   g2: RESULT_WORDS,
+   g3: RESULT_WORDS,
+   g4: RESULT_WORDS,
+   g5: RESULT_WORDS
 };

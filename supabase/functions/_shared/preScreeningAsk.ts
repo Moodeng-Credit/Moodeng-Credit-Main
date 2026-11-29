@@ -20,7 +20,7 @@ import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { blockRows, hasLinkedFlag } from './blockForGood.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
 import { HOLD_LABEL, type HoldCode } from './intakeEvaluate.ts';
-import { intakeBlocksAutoGood, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion } from './intakePlacement.ts';
+import { intakeBlocksAutoGood, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion, tier1Line } from './intakePlacement.ts';
 import { autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
@@ -668,9 +668,11 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
             bar: bar ?? 0,
             flags: holds.map((h) => `income questions: ${h}`)
          });
+         // Tier 1 (proven income under ₱10,000): the harsh check's line, with the AI bar of 85. Still a person's call.
+         const harsh = tier1Line(intake.result, row.score);
          await sendTelegramMessage(
             card.chat,
-            `⏸ Income questions: a person decides — ${holds.join('; ')}. Not auto-approved. Your call: ✅ or ❌ on the card.`,
+            `⏸ Income questions: a person decides — ${holds.join('; ')}. Not auto-approved. Your call: ✅ or ❌ on the card.${harsh ? `\n${harsh}` : ''}`,
             {
                replyToMessageId: card.msg
             }

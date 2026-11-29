@@ -22,8 +22,16 @@
 --   5. Service-role only: intake_save_read (the AI read of one upload), intake_place (the server's result +
 --      the profile answers it writes through: monthly_income, income_type, payday_*, other_income,
 --      monthly_expenses).
---   6. The $10 start: when someone placed by the income questions becomes an approved borrower
---      (users.loan_access_status -> 'approved', from any path), app_private.apply_group_start runs.
+--   6. At approval (users.loan_access_status -> 'approved', from any path) for someone the income questions
+--      placed: (a) tier 1 (proven income under P10,000, the harsh check; spec 1d addendum): a person just
+--      approved them, so the "tier 1 pass" is recorded (public.tier1_passes, source 'intake') and they are
+--      treated as tier 2; (b) the start amount: app_private.apply_group_start sets $10 for tier 2 (a tier 1
+--      pass included); tiers 3 to 5 keep the default $15.
+--   6b. app_private.limit_intake_evidence(user): what the income questions PROVED (the server's own read of
+--      the proof, intake_result.shownPhp), for the ladder (app_private.limit_ceiling reads it as AI-read
+--      evidence: the lower of said and shown, at most tier 4, 90 days). Replaces the do-nothing version the
+--      ladder file creates. The band edges are the five tiers' (2026-11-30): u10 / b10 / b14 / b20 / b25,
+--      profile answers under_10k / 10_14k / 14_20k / 20_25k / 25k_plus.
 --   7. Admin only: admin_income_checks(p_status, p_limit), admin_income_check(p_id) for the Income check page.
 --
 -- Safe to run more than once. No existing row is rewritten (new columns have defaults or are null).
@@ -178,7 +186,7 @@ begin
     when 'famoften' then return s in ('month', 'weeks', 'changes');
     when 'famwhen' then return s in ('start', 'd15', 'end', 'changes');
     when 'payday' then return s in ('d1530', 'end', 'week', 'day', 'changes');
-    when 'band' then return s in ('u10', 'b10', 'b15', 'b20', 'b25');
+    when 'band' then return s in ('u10', 'b10', 'b14', 'b20', 'b25');
     when 'g1' then return s in ('low', 'mid', 'high');
     when 'g2' then return s in ('no', 'some', 'often');
     when 'people' then return s in ('me', 'few', 'many');
@@ -631,7 +639,7 @@ begin
     return jsonb_build_object('ok', true, 'wrote', '[]'::jsonb);
   end if;
   for k, v in select * from jsonb_each(p_profile) loop
-    if (k = 'monthly_income' and v #>> '{}' in ('under_10k', '10_15k', '15_20k', '20_25k', '25k_plus'))
+    if (k = 'monthly_income' and v #>> '{}' in ('under_10k', '10_14k', '14_20k', '20_25k', '25k_plus'))
        or (k = 'income_type' and v #>> '{}' in ('full-time', 'part-time', 'freelance', 'none'))
        or (k = 'payday_type' and v #>> '{}' in ('end-of-month', 'mid-month', 'irregular'))
        or (k in ('payday_start', 'payday_end') and (v = 'null'::jsonb or (jsonb_typeof(v) = 'number' and (v #>> '{}') ~ '^\d{1,2}$' and (v #>> '{}')::int between 1 and 31)))
@@ -661,22 +669,67 @@ grant execute on function public.intake_save_read(uuid, text, jsonb) to service_
 revoke all on function public.intake_place(uuid, jsonb, jsonb) from public, anon, authenticated;
 grant execute on function public.intake_place(uuid, jsonb, jsonb) to service_role;
 
--- ── 6. the $10 start when they become an approved borrower ──────────────────────────────────────────────
+-- ── 6b. what the income questions proved, for the ladder ────────────────────────────────────────────────
+-- {"monthly_php": 12000, "dated": "2026-12-01"} or null. From their LATEST pre-screening that asked the
+-- income questions and was placed: the proven monthly figure the SERVER read from the proof (never the
+-- phone's), unless the answer was "Not yet" or the team turned the pre-screening down. Counts for 90 days
+-- from the placement. (limit_ceiling takes the lower of this and what they said, at most tier 4.)
+create or replace function app_private.limit_intake_evidence(p_user uuid)
+returns jsonb
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select case when x.php > 0 and x.dated >= current_date - 90 then jsonb_build_object('monthly_php', x.php, 'dated', x.dated) end
+  from (
+    select app_private.safe_num(p.intake_result->>'shownPhp') as php,
+           coalesce(app_private.safe_date(left(p.intake_result->>'at', 10)), p.created_at::date) as dated,
+           p.intake_result->>'outcome' as outcome, p.team_decision, p.team_rejected_at
+    from public.pre_screenings p
+    where p.user_id = p_user and p.intake_flow and p.intake_result is not null
+    order by p.created_at desc
+    limit 1
+  ) x
+  where x.outcome in ('result', 'held') and x.team_rejected_at is null and coalesce(x.team_decision, '') <> 'not_fit';
+$function$;
+
+revoke all on function app_private.limit_intake_evidence(uuid) from public, anon, authenticated;
+
+-- ── 6. approval: the tier 1 pass and the start amount ──────────────────────────────────────────────────
 -- Any path that approves (the call's ✅ Showed up, approve after all, admin approve, SQL) changes
 -- users.loan_access_status, so the trigger catches them all. Only people placed by the income questions
--- (a pre-screening with an intake result that is not "Not yet") — everyone else is left exactly as today.
--- apply_group_start itself only acts on a never-funded g1 borrower still on the default $15.
+-- (their latest pre-screening has an intake result that is not "Not yet") — everyone else is left exactly
+-- as today.
+--   * Tier 1 (the result carries "tier1": proven income under P10,000). Nothing approves such a person
+--     automatically (the result is always "a person decides"), so an approval IS a person's confirmation:
+--     the pass is recorded with what the harsh check had said, and they are treated as tier 2 from now on.
+--   * apply_group_start then sets $10 for a never-funded tier 2 borrower still on the default limit.
 create or replace function app_private.intake_group_start_on_approve()
 returns trigger
 language plpgsql
 security definer
 set search_path to ''
 as $function$
+declare
+  v_result jsonb;
 begin
-  if exists (select 1 from public.pre_screenings p
-             where p.user_id = new.id and p.intake_result is not null and p.intake_result->>'outcome' <> 'not_yet') then
-    perform app_private.apply_group_start(new.id);
+  select p.intake_result into v_result
+  from public.pre_screenings p
+  where p.user_id = new.id and p.intake_result is not null
+  order by p.created_at desc
+  limit 1;
+  if v_result is null or v_result->>'outcome' = 'not_yet' then
+    return null;
   end if;
+  if jsonb_typeof(v_result->'tier1') = 'object' then
+    insert into public.tier1_passes (user_id, source, note)
+    values (new.id, 'intake', left(case when (v_result->'tier1'->>'pass')::boolean
+      then 'approved by a person; the harsh check had passed'
+      else 'approved by a person although the harsh check said not now: ' || coalesce(v_result->'tier1'->>'reasons', '') end, 500))
+    on conflict (user_id) do nothing;
+  end if;
+  perform app_private.apply_group_start(new.id);
   return null;
 end;
 $function$;
