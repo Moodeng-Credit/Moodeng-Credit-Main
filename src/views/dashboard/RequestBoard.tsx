@@ -90,7 +90,7 @@ import { formatPointsMajor } from '@/shared/points';
 import { fetchUser, fetchUserProfiles, updateBorrowerContext } from '@/store/slices/authSlice';
 import { buildTwoPartSchedule, canSplitRepayment } from '@/lib/repaymentSchedule';
 import { createLoan, deleteLoan, fetchLoanRequestRepostStatus, fetchLoans, getLenderRepaidCount } from '@/store/slices/loanSlice';
-import { saveWhyNowAnswer, takePendingWhyNow, useWhyNowCardState } from '@/lib/whyNow';
+import { saveWhyNowAnswer, takePendingWhyNow, useWhyNowCard } from '@/lib/whyNow';
 import type { AppDispatch, RootState } from '@/store/store';
 import type { User } from '@/types/authTypes';
 import { ERROR_CODES } from '@/types/errorCodes';
@@ -1559,7 +1559,7 @@ function RequestBoard$() {
    const loanFlow = useLoanFlow();
    // "Why now?" card in the request form (switch why_now_card, default off): asked once when the board
    // loads for a signed-in borrower, so the form opens on the right first screen with no flash.
-   const whyNowCard = useWhyNowCardState(Boolean(user?.id) && isBorrower);
+   const whyNowCard = useWhyNowCard(Boolean(user?.id) && isBorrower);
    const loanAccessStatus = effectiveUser?.loanAccessStatus;
    const isFreshlyApproved = isBorrower && loanAccessStatus === 'approved' && !effectiveUser?.loanAccessSeenAt;
    const isLoanAccessPending = isBorrower && loanFlow !== 'open' && loanAccessStatus === 'pending';
@@ -2864,7 +2864,8 @@ function RequestBoard$() {
             <>
                <LoanRequestModal
                   isOpen={showModal && !idNeedsOnboarding && !isIdOnboardingLoading}
-                  whyNowCard={whyNowCard === true}
+                  whyNowCard={whyNowCard.show === true}
+                  whyNowQuestion={whyNowCard.question}
                   idLoanRules={isGuestBorrowerTour ? null : idLoanRules}
                   repayIdr={repayIdr}
                   setRepayIdr={setRepayIdr}

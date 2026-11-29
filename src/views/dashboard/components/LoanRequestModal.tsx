@@ -98,6 +98,7 @@ import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
 import WhichLoanCard from '@/views/dashboard/components/WhichLoanCard';
 import WhyNowStep from '@/views/dashboard/components/WhyNowStep';
 import { setPendingWhyNow } from '@/lib/whyNow';
+import { type QuickQuestion } from '@/lib/quickQuestions';
 import { shouldShowWhyNow } from '@/lib/whyNowCopy';
 
 import { termsTooltipIconSrc } from './termsTooltipIcon';
@@ -166,6 +167,8 @@ interface LoanRequestModalProps {
     * Default false: the form is exactly as before.
     */
    whyNowCard?: boolean;
+   /** Data first: the one rotating quick question the server picked for this request (null = none). */
+   whyNowQuestion?: QuickQuestion | null;
    /**
     * Indonesia track (users.market = 'ID'): the server's loan rules. When set the form shows $5/$10
     * chips, 7/14-day terms and capped repayment chips, and skips the referral, bio, contacts, video
@@ -1580,6 +1583,7 @@ export default function LoanRequestModal({
    onAutoSubmitStarted,
    onBackdropPress,
    whyNowCard = false,
+   whyNowQuestion = null,
    idLoanRules = null,
    repayIdr = '',
    setRepayIdr = noopSetString,
@@ -3421,7 +3425,9 @@ export default function LoanRequestModal({
             ) : showIncomeAsk ? (
                <IncomeAskStep
                   language={reasonLocale === 'fil' ? 'fil' : 'en'}
-                  required={INCOME_ASK_REQUIRED}
+                  // A proof older than the refresh window (data first) cannot be skipped.
+                  required={INCOME_ASK_REQUIRED || incomeAsk.required === true}
+                  fresh={incomeAsk.reason === 'refresh'}
                   onAdd={() => {
                      onLeaveForDocuments?.();
                      navigate(`/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`);
@@ -3467,6 +3473,7 @@ export default function LoanRequestModal({
                />
             ) : showWhyNowStep ? (
                <WhyNowStep
+                  question={whyNowQuestion}
                   onNext={(answer) => {
                      setPendingWhyNow(answer);
                      setWhyNowAnswered(true);
