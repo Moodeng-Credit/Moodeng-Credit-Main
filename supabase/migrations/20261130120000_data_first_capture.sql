@@ -311,8 +311,9 @@ grant execute on function public.save_repay_source(uuid, text) to authenticated;
 
 -- ── 6. Proof of income freshness ──────────────────────────────────────────────────────────────────────
 -- {days, stale, proof_at}. stale = their newest approved or AI-read ("looks good", undecided) proof is older
--- than income_refresh_days, and nothing newer is being read or with the team (so sending a fresh one
--- clears it at once). No proof at all = not stale (the usual income ask covers that).
+-- than income_refresh_days, and nothing newer is waiting: any newer send nobody has decided that was not
+-- sent back ("resend") clears it at once, even when the AI read failed or was skipped (the team reads it),
+-- so the required step can never trap someone who just sent one. No proof at all = not stale.
 create or replace function public.income_refresh_state()
 returns jsonb
 language plpgsql
@@ -336,7 +337,7 @@ begin
   v_newer := v_proof is not null and exists (
     select 1 from public.income_documents d
     where d.user_id = me and d.created_at > v_proof and d.decision is null
-      and (d.status in ('pending', 'processing') or (d.status = 'done' and coalesce(d.verdict, '') <> 'resend')));
+      and coalesce(d.verdict, '') <> 'resend');
   return jsonb_build_object(
     'days', v_days,
     'stale', v_proof is not null and v_proof < now() - make_interval(days => v_days) and not v_newer,
@@ -528,9 +529,10 @@ begin
   if p_from is null or p_to is null or p_to < p_from then
     raise exception 'Pick a date range' using errcode = '22023';
   end if;
-  select count(*) into v_count from public.loan_behaviour b
-  where b.requested_at >= (p_from::timestamp at time zone 'Asia/Manila')
-    and b.requested_at < ((p_to + 1)::timestamp at time zone 'Asia/Manila');
+  -- counted on loans itself (one row per loan, same filter): cheap, the view runs once below
+  select count(*) into v_count from public.loans l
+  where l.created_at >= (p_from::timestamp at time zone 'Asia/Manila')
+    and l.created_at < ((p_to + 1)::timestamp at time zone 'Asia/Manila');
   select coalesce(jsonb_agg(to_jsonb(x) order by x.requested_at), '[]'::jsonb) into v_rows from (
     select b.* from public.loan_behaviour b
     where b.requested_at >= (p_from::timestamp at time zone 'Asia/Manila')

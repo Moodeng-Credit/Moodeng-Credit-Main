@@ -99,7 +99,7 @@ export default function WhyNowStep({ onNext, question = null }: { onNext: (answe
    if (compact) {
       return (
          <div
-            className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-4 text-md-b2 text-md-heading"
+            className="flex min-h-0 flex-col gap-3 overflow-y-auto overscroll-contain px-5 py-3 text-md-b2 text-md-heading"
             data-step="why-now"
          >
             <div>
@@ -112,7 +112,7 @@ export default function WhyNowStep({ onNext, question = null }: { onNext: (answe
                   return (
                      <button
                         aria-checked={on}
-                        className={`flex min-h-[46px] items-center justify-between rounded-[14px] border-2 px-4 text-left text-[16px] font-semibold transition duration-100 ${
+                        className={`flex min-h-[44px] items-center justify-between rounded-[14px] border-2 px-4 text-left text-[16px] font-semibold transition duration-100 ${
                            on
                               ? 'border-[#6b55f7] bg-[#f3efff] text-[#3b2f4a] dark:bg-[#2a2142] dark:text-[#f5f0ff]'
                               : 'border-[#e2dcee] bg-white text-[#3b2f4a] dark:border-[#3a2d4f] dark:bg-[#1b1526] dark:text-[#f5f0ff]'

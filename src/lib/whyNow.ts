@@ -67,6 +67,9 @@ export const setPendingWhyNow = (answer: WhyNowAnswer | null) => {
    pending = answer;
 };
 
+/** The answer waiting to be saved, without taking it (the form keeps it when it reopens to send). */
+export const peekPendingWhyNow = (): WhyNowAnswer | null => pending;
+
 export const takePendingWhyNow = (): WhyNowAnswer | null => {
    const a = pending;
    pending = null;

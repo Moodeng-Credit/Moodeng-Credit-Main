@@ -180,7 +180,11 @@ insert into public.income_documents (user_id, status, verdict, decision, created
   (pg_temp.u(2), 'processing', null, null, now() - interval '1 hour'),
   (pg_temp.u(3), 'done', 'looks_good', null, now() - interval '10 days'),         -- u3: AI-read 10 days ago
   (pg_temp.u(4), 'done', 'looks_good', 'approved', now() - interval '90 days'),   -- u4: old approved, newer declined
-  (pg_temp.u(4), 'done', 'resend', 'declined', now() - interval '2 days');
+  (pg_temp.u(4), 'done', 'resend', 'declined', now() - interval '2 days'),
+  (pg_temp.u(6), 'done', 'looks_good', 'approved', now() - interval '80 days'),   -- u6: old approved, newer AI read FAILED
+  (pg_temp.u(6), 'failed', null, null, now() - interval '1 day'),
+  (pg_temp.u(7), 'done', 'looks_good', 'approved', now() - interval '80 days'),   -- u7: old approved, newer sent back (resend)
+  (pg_temp.u(7), 'done', 'resend', null, now() - interval '1 day');
 truncate tries;
 begin;
 select pg_temp.try('fresh: off', pg_temp.u(1), $q$select public.income_refresh_state()::text$q$);
@@ -192,6 +196,8 @@ select pg_temp.try('fresh: u2 newer being read', pg_temp.u(2), $q$select (public
 select pg_temp.try('fresh: u3 recent AI read', pg_temp.u(3), $q$select (public.income_refresh_state() ->> 'stale')$q$);
 select pg_temp.try('fresh: u4 newer declined', pg_temp.u(4), $q$select (public.income_refresh_state() ->> 'stale')$q$);
 select pg_temp.try('fresh: u5 no proof', pg_temp.u(5), $q$select (public.income_refresh_state() ->> 'stale')$q$);
+select pg_temp.try('fresh: u6 newer failed read', pg_temp.u(6), $q$select (public.income_refresh_state() ->> 'stale')$q$);
+select pg_temp.try('fresh: u7 newer sent back', pg_temp.u(7), $q$select (public.income_refresh_state() ->> 'stale')$q$);
 select pg_temp.try('fresh: anon', null, $q$select public.income_refresh_state()::text$q$, 'anon');
 commit;
 update public.telegram_bot_settings set value = 'sixty' where key = 'income_refresh_days';
@@ -203,6 +209,8 @@ insert into results select 'approved proof 70 days old (N=60) is stale', pg_temp
 insert into results select 'a newer proof being read clears it (no loop after uploading)', pg_temp.val('fresh: u2 newer being read') = 'false', pg_temp.val('fresh: u2 newer being read');
 insert into results select 'AI-read 10 days ago is fresh', pg_temp.val('fresh: u3 recent AI read') = 'false', pg_temp.val('fresh: u3 recent AI read');
 insert into results select 'a newer declined send does not clear it', pg_temp.val('fresh: u4 newer declined') = 'true', pg_temp.val('fresh: u4 newer declined');
+insert into results select 'a newer send whose AI read failed still clears it (never trapped)', pg_temp.val('fresh: u6 newer failed read') = 'false', pg_temp.val('fresh: u6 newer failed read');
+insert into results select 'a newer send that was sent back (resend) does not clear it', pg_temp.val('fresh: u7 newer sent back') = 'true', pg_temp.val('fresh: u7 newer sent back');
 insert into results select 'no proof at all: not stale (the usual ask covers it)', pg_temp.val('fresh: u5 no proof') = 'false', pg_temp.val('fresh: u5 no proof');
 insert into results select 'freshness: anon refused', (select failed and err ilike '%permission denied%' from tries where name = 'fresh: anon'), pg_temp.val('fresh: anon');
 insert into results select 'junk days value = off', (pg_temp.val('fresh: junk value')::jsonb ->> 'stale') = 'false', pg_temp.val('fresh: junk value');

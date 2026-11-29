@@ -19,7 +19,7 @@ import { answerChanges, distinctManilaDays, hoursBetween, manilaDateTime, manila
 import { isQuickQuestion, nextQuickQuestion, QUICK_OPTIONS, QUICK_QUESTIONS, RATHER_NOT, REPAY_SOURCES } from '@/lib/quickQuestions';
 import { saveRepaySource } from '@/lib/repaySource';
 import { isRepaidBeforeSecondHalf, REPAY_SOURCE_FIL, REPAY_SOURCE_OPTIONS, REPAY_SOURCE_SUBTITLE, REPAY_SOURCE_TITLE, shouldAskRepaySource } from '@/lib/repaySourceCopy';
-import { parseWhyNowCardInfo, saveWhyNowAnswer } from '@/lib/whyNow';
+import { parseWhyNowCardInfo, peekPendingWhyNow, saveWhyNowAnswer, setPendingWhyNow, takePendingWhyNow } from '@/lib/whyNow';
 import {
    parseWhyNowMode,
    QUICK_TITLE,
@@ -177,6 +177,22 @@ describe('Why now? card with a question (DOM)', () => {
       click(buttonWith(WHY_NOW_MORE_LABEL));
       expect(host.querySelector('input[type="text"]')).not.toBeNull();
       expect(host.textContent).toContain('Add a photo (optional)');
+   });
+});
+
+describe('the pending answer survives a reopen to send', () => {
+   it('peek keeps it (the form reopened from /documents keeps the answer); take hands it over once', () => {
+      const answer = { category: 'emergency' as const, note: '', photo: null, quick: { question: 'new_debt' as const, answer: 'none' } };
+      setPendingWhyNow(answer);
+      expect(peekPendingWhyNow()).toBe(answer);
+      expect(peekPendingWhyNow()).toBe(answer);
+      expect(takePendingWhyNow()).toBe(answer);
+      expect(peekPendingWhyNow()).toBeNull();
+   });
+   it('the modal keeps it only when reopened to send (autoSubmit)', () => {
+      const src = readFileSync('src/views/dashboard/components/LoanRequestModal.tsx', 'utf8');
+      expect(src).toContain('const keepWhyNow = autoSubmitAtOpenRef.current && peekPendingWhyNow() !== null;');
+      expect(src).toContain('if (!keepWhyNow) setPendingWhyNow(null);');
    });
 });
 

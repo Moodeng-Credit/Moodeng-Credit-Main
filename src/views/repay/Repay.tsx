@@ -1530,7 +1530,10 @@ export default function Repay() {
       ruleOf,
       queryClient,
       limitCeiling,
-      ceilingKnown
+      ceilingKnown,
+      // "Where did the money come from?" is decided in here too.
+      repaySourceOn,
+      isWaltRepay
    ]);
 
    const handleRepayRef = useRef(handleRepay);
