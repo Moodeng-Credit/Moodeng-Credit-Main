@@ -116,7 +116,8 @@ export type Deps = {
 
 const rawOf = (step: StepRow): RawAnswer => {
    const ms = step.ms ?? null;
-   if (step.kind === 'video' && step.video_path)
+   // A recorded answer: a video question, or a follow-up answered by video.
+   if (step.video_path)
       return { kind: 'video', read: (step.server?.read as VideoRead | undefined) ?? null, retakes: step.retakes ?? 0, ms };
    // A photo sent as the answer (the proof reader's own saved read is what counts as evidence, not this mark).
    if (step.option_id === 'photo_read' || step.option_id === 'photo_unread')
