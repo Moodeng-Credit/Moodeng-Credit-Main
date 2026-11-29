@@ -412,6 +412,9 @@ async function sendFollowup(
    const text = messengerText(row.name, questions, langOf(m?.preferred_locale, m?.market), round);
    const sent = await sendMessengerMessage(m?.messenger_psid, { text }).catch(() => ({ ok: false, reason: 'error' }));
    if (!sent.ok) return { ok: false, why: (sent as { reason?: string }).reason ?? 'failed', text, pushed: false };
+   // The team asking again restarts the loop on this row (it may have stopped: team stepped in, red flag…).
+   const teamAsk = !/^AI\b/.test(by);
+   const loop = loopOf(row.asks, row.score);
    await svc
       .from('pre_screenings')
       .update({
@@ -419,7 +422,8 @@ async function sendFollowup(
          followup_sent_at: new Date().toISOString(),
          followup_sent_by: by,
          followup_card: card,
-         followup_draft: null
+         followup_draft: null,
+         ...(teamAsk && loop.stopped ? { asks: { ...(row.asks ?? {}), _loop: { ...loop, stopped: null, evaluated_through: null } }, followup_answers: [] } : {})
       })
       .eq('id', row.id);
    const push = row.user_id
@@ -477,14 +481,16 @@ const FLAG_SYSTEM = `A small lender auto-approves people whose pre-screening sco
 - "sick_family": the loan is for a sick or hospitalised family member's medical costs (their OWN illness does not count)
 - "debt_cycle": this loan is to pay off another loan or debt, or they are paying other lending apps now (Tala, GLoan, Billease, SLoan…), from their answers or the proof of income
 - "allowance_only": their money is ONLY an allowance or family support, with no income from their own work (work plus some family money is fine)
-Reply with only json: {"red_flags": [{"code": "name_mismatch" | "fake_document" | "sick_family" | "debt_cycle" | "allowance_only", "why": "a few plain words"}]} — an empty list when there are none.`;
+- "mule_or_gambling": money in their account doesn't fit the person: far MORE coming in than they said or than their job could make (e.g. ₱100k+ a month for someone who says ₱15k, or a small "business" with huge flows), money that comes in and goes straight out to others, or gambling (Casino Plus, BingoPlus, Arena Plus, OKBet, e-sabong…) — a possible mule or gambling account
+Reply with only json: {"red_flags": [{"code": "name_mismatch" | "fake_document" | "sick_family" | "debt_cycle" | "allowance_only" | "mule_or_gambling", "why": "a few plain words"}]} — an empty list when there are none.`;
 
 const FLAG_LABEL: Record<string, string> = {
    name_mismatch: 'name on the document doesn’t match',
    fake_document: 'document looks fake or edited',
    sick_family: 'loan for a sick family member',
    debt_cycle: 'borrowing to repay other loans',
-   allowance_only: 'money is only allowance / family support'
+   allowance_only: 'money is only allowance / family support',
+   mule_or_gambling: 'possible mule / gambling account (money doesn’t fit them)'
 };
 
 /**
@@ -905,8 +911,9 @@ export const handlePreScreeningAnswer = async (svc: SupabaseClient, userId: stri
       // The team took over the chat (typed in the Page inbox / Discord ticket): their conversation now.
       if (await teamStepIn(svc, contactId, row.followup_sent_at!)) return false;
 
-      const answers: FollowupAnswer[] = [...(row.followup_answers ?? []), { text: text.slice(0, 2000), at: new Date().toISOString() }];
-      await svc.from('pre_screenings').update({ followup_answers: answers }).eq('id', row.id);
+      const item: FollowupAnswer = { text: text.slice(0, 2000), at: new Date().toISOString() };
+      const { data: appended } = await svc.rpc('append_followup_answers', { p_id: row.id, p_items: [item] });
+      const answers: FollowupAnswer[] = Array.isArray(appended) ? (appended as FollowupAnswer[]) : [...(row.followup_answers ?? []), item];
       const card = row.followup_card!;
       await sendTelegramMessage(card.chat, [`💬 ${row.name} replied on Messenger:`, `“${text.slice(0, 1500)}”`].join('\n'), {
          replyToMessageId: card.msg
@@ -964,10 +971,10 @@ export const handlePreScreeningPhotos = async (
          saved.push({ photo: path, at: new Date().toISOString() });
       }
       if (!saved.length) return already >= MAX_ROUND_PHOTOS; // over the cap: still ours, just not kept
-      // Re-read so photos arriving seconds apart don't overwrite each other.
-      const fresh = await loadRow(svc, row.id);
-      const before = fresh?.followup_answers ?? row.followup_answers ?? [];
-      await svc.from('pre_screenings').update({ followup_answers: [...before, ...saved] }).eq('id', row.id);
+      // Appended in SQL: photos arriving seconds apart never overwrite each other.
+      const { data: appended } = await svc.rpc('append_followup_answers', { p_id: row.id, p_items: saved });
+      const all = Array.isArray(appended) ? (appended as FollowupAnswer[]) : [...(row.followup_answers ?? []), ...saved];
+      const before = all.slice(0, all.length - saved.length);
       // One "got it" and one card line per batch (photos sent together arrive as separate messages).
       const last = lastAnswerAt(before);
       const firstOfBatch = !before.length || !before[before.length - 1].photo || last == null || Date.now() - last > 60_000;
@@ -986,6 +993,19 @@ export const handlePreScreeningPhotos = async (
       return false;
    }
 };
+
+const AI_MADE_SYSTEM = `You check photos a stranger sent a small lender. Was any of them plainly made by an AI image generator (garbled or made-up printed text, fake brand labels, a too-perfect studio flat-lay, impossible details)? A real photo, a screenshot, a real stock photo or a saved internet picture is NOT AI-made. Reply with only json: {"ai_made": true | false}`;
+
+/** A 2nd, separate look before an automatic ❌ for an AI-made photo (one read alone isn't enough). */
+async function confirmAiMade(svc: SupabaseClient, photos: string[]) {
+   if (!photos.length) return false;
+   try {
+      const raw = (await geminiJson(svc, AI_MADE_SYSTEM, { photos: photos.length }, 30_000, await photosInline(svc, photos))) as { ai_made?: unknown };
+      return raw?.ai_made === true;
+   } catch {
+      return false;
+   }
+}
 
 /** Everything else they wrote us on Messenger since applying (for desperation), newest 15. */
 async function otherMessages(svc: SupabaseClient, userId: string, since: string, skip: string[]) {
@@ -1040,6 +1060,9 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
       if (loop.stopped) return { done: 'stopped' };
       const answers = row.followup_answers ?? [];
       if (!opts.closing && !readyToRead(answers, loop.evaluated_through, now)) return { done: 'not_ready' };
+      // Still typing / uploading photos: don't close the round on them.
+      const lastAt = lastAnswerAt(answers);
+      if (opts.closing && lastAt != null && now - lastAt < 5 * 60_000) return { done: 'not_quiet' };
       const card = row.followup_card;
       const { data: u } = await svc.from('users').select('messenger_psid').eq('id', row.user_id).maybeSingle();
       const contactId = (u as { messenger_psid?: string | null } | null)?.messenger_psid ?? null;
@@ -1078,8 +1101,9 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
             );
          } catch (err) {
             console.warn('pre-screening loop: read failed', err instanceof Error ? err.message : err);
-            if (!opts.closing) return { done: 'read_failed' };
          }
+         // They did reply: a failed read must never count as "no reply". Try again next run.
+         if (!read) return { done: 'read_failed' };
       }
       const through = lastAnswerAt(answers);
       const seenLoop: LoopState = {
@@ -1101,7 +1125,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
 
       const rejectMode = autoRejectMode(await setting(svc, 'prescreen_auto_reject'));
       // A photo plainly made by an AI image generator → ❌.
-      if (read?.ai_made && rejectMode !== 'off') {
+      if (read?.ai_made && rejectMode !== 'off' && (await confirmAiMade(svc, photos))) {
          await saveLoop(svc, row, seenLoop);
          if (await autoRejectPreScreening(svc, row, card, `sent an AI-made photo on Messenger${read.ai_made_why ? ` (${read.ai_made_why})` : ''}`, rejectMode)) return { done: 'rejected' };
       }
@@ -1175,6 +1199,11 @@ async function askAgain(
       at: new Date().toISOString()
    };
    const asks = { ...(row.asks ?? {}), _followups: [...earlierRounds(row.asks), round], _loop: { ...loop, evaluated_through: null } };
+   const next = { ...row, asks, followup_answers: [] };
+   const n = earlierRounds(asks).length + 1;
+   const missing = read?.missing?.length ? read.missing : read ? [] : round.questions;
+   // Questions first, then claim the round and send right away (no window with replies cleared but nothing sent).
+   const qs = await draftQuestions(svc, next, null, missing);
    const { data: claimed } = await svc
       .from('pre_screenings')
       .update({ asks, followup_answers: [] })
@@ -1184,10 +1213,6 @@ async function askAgain(
       .select('id')
       .maybeSingle();
    if (!claimed) return false;
-   const next = { ...row, asks, followup_answers: [] };
-   const n = earlierRounds(asks).length + 1;
-   const missing = read?.missing?.length ? read.missing : read ? [] : round.questions;
-   const qs = await draftQuestions(svc, next, null, missing);
    const why = `${read ? `${read.quality === 'none' ? 'no real reply' : read.answered_all ? 'answered' : 'not everything answered'}` : 'no reply'} → ${loop.score}/100 (auto ✅ needs ${bar}; ${loop.failed} round${loop.failed === 1 ? '' : 's'} without good answers)`;
    if (!qs.length) {
       await saveLoop(svc, next, { ...loop, stopped: 'could not write questions' });
@@ -1337,25 +1362,6 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    }
    const rows = dry ? all : all.filter((x) => !autoDeclineDue(x, now));
 
-   // 0b) The follow-up loop: a round whose daytime wait is over is closed (no / bad answers count against
-   //     them → next round, ❌ or the team); replies the 75-s read missed are read now.
-   // At most 3 AI reads per run (each can take ~45 s); the rest wait for the next run.
-   let reads = 0;
-   for (const r of rows.filter((x) => loopActive(x, now))) {
-      if (reads >= 3) break;
-      const loop = loopOf(r.asks, r.score);
-      const closing = borrowerDaytime(now) && roundExpired(r.followup_sent_at, now);
-      const late = readyToRead(r.followup_answers, loop.evaluated_through, now - 9 * 60_000);
-      if (!closing && !late) continue;
-      if (dry) {
-         out.loop.push(`${r.name}: ${closing ? 'close round' : 'read replies'}`);
-         continue;
-      }
-      reads++;
-      const res = await evaluateFollowup(svc, r.id, { closing, now });
-      out.loop.push(`${r.name}: ${res.done}`);
-   }
-
    // 1) Nudge them on Messenger.
    if (borrowerDaytime(now)) {
       for (const r of rows.filter((x) => needsNudge(x, now))) {
@@ -1394,9 +1400,33 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       }
    }
 
+   const runLoop = async () => {
+   // 0b) The follow-up loop: a round whose daytime wait is over is closed (no / bad answers count against
+   //     them → next round, ❌ or the team); replies the 75-s read missed are read now.
+   // At most 3 AI reads and ~70 s per run (the call has 150 s); the rest wait for the next run.
+   let reads = 0;
+   const started = Date.now();
+   for (const r of rows.filter((x) => loopActive(x, now))) {
+      if (reads >= 3 || Date.now() - started > 70_000) break;
+      const loop = loopOf(r.asks, r.score);
+      const closing = borrowerDaytime(now) && roundExpired(r.followup_sent_at, now);
+      const late = readyToRead(r.followup_answers, loop.evaluated_through, now - 9 * 60_000);
+      if (!closing && !late) continue;
+      if (dry) {
+         out.loop.push(`${r.name}: ${closing ? 'close round' : 'read replies'}`);
+         continue;
+      }
+      reads++;
+      const res = await evaluateFollowup(svc, r.id, { closing, now });
+      out.loop.push(`${r.name}: ${res.done}`);
+   }
+
+   };
+
    // 2) Remind the team about cards still without ✅/❌.
    if (!teamDaytime(now)) {
       out.skipped_night = true;
+      await runLoop();
       return { ok: true, dry, ...out };
    }
    const due = rows.filter(
@@ -1442,5 +1472,6 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
          ).catch(() => undefined);
       }
    }
+   await runLoop();
    return { ok: true, dry, ...out };
 }
