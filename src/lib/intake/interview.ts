@@ -1779,6 +1779,9 @@ export type Decision = {
    ended: 'complete' | 'cap' | 'silence' | 'open';
 };
 
+/** The team's status note when a tier 1–2 video question was only typed (3.10 addendum 2). */
+export const COULDNT_RECORD = 'Couldn’t record: a video question was answered only by typing — ask it live on the call';
+
 const PAYDAY_WORDS: Record<string, string> = {
    d1530: 'Paid 15th/30th',
    end: 'Paid at the end of the month',
@@ -1982,6 +1985,11 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
    if (ev.desperation.lateWithLender && !personWhy.includes('Late with a lender')) personWhy.push('Late with a lender');
    // Under ₱10,000 stays with a person even on a pass (1d: no loans by default; the stricter choice).
    if (tier === 1 && passes) personWhy.push('Under ₱10,000: passes the strict bar — a person confirms');
+   // RULE (3.10 addendum 2, George 2026-11-30): for tiers 1–2 a video question answered only by typing does not
+   // satisfy the video ask. The typed text is kept as context; the interview cannot reach auto ✅ and goes to a
+   // person / the call queue, where the same questions are asked live. Not a major flag: help rounds still run.
+   const couldntRecord = lim.tier <= 2 && s.video.typed > 0;
+   if (couldntRecord) personWhy.push(COULDNT_RECORD);
    const route: Decision['route'] = passes && personWhy.length === 0 ? 'auto_ok' : 'person';
    const explore_eligible = !passes && majorFlags.length === 0 && proven != null;
 
@@ -2038,7 +2046,7 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
       usedPhp: used,
       confidence,
       facts,
-      flags: [...s.flags],
+      flags: couldntRecord ? [...s.flags, 'couldnt_record'] : [...s.flags],
       route,
       personWhy,
       bar: { band: bar.band, pass: bar.pass, allProofs: bar.allProofs, minorAllowed: bar.minorAllowed, passes },
