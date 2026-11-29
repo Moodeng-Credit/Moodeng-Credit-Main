@@ -34,6 +34,8 @@ import {
    loanOutcome,
    loanStats,
    loadAutoSignals,
+   quickAdminLine,
+   REPAY_SOURCE_ADMIN_LABEL,
    photoEstimateText,
    usd,
    WHY_NOW_ADMIN_LABEL
@@ -1051,7 +1053,7 @@ function RepeatSignals({ userId }: { userId: string }) {
          live = false;
       };
    }, [userId]);
-   if (!s || (!s.why_now.length && !s.check_ins.length && !s.verdicts.length)) return null;
+   if (!s || (!s.why_now.length && !s.check_ins.length && !s.verdicts.length && !s.repay_sources.length)) return null;
    return (
       <Card title="🤖 Repeat loans (observe only)">
          {s.verdicts.length ? (
@@ -1073,6 +1075,9 @@ function RepeatSignals({ userId }: { userId: string }) {
                   <Row key={w.loan_id} label={bkkDateTime(w.created_at)}>
                      {WHY_NOW_ADMIN_LABEL[w.category] ?? w.category}
                      {w.note ? ` — “${w.note}”` : ''}
+                     {quickAdminLine(w.quick_question, w.quick_answer) ? (
+                        <span className="ml-2 text-[#c9a7ff]">❓ {quickAdminLine(w.quick_question, w.quick_answer)}</span>
+                     ) : null}
                      {w.photo_path ? (
                         <button
                            className="ml-2 font-black text-[#c9a7ff] underline"
@@ -1090,6 +1095,16 @@ function RepeatSignals({ userId }: { userId: string }) {
                            📷 Photo
                         </button>
                      ) : null}
+                  </Row>
+               ))}
+            </div>
+         ) : null}
+         {s.repay_sources.length ? (
+            <div className="mb-3">
+               <p className="mb-1 text-xs font-black uppercase tracking-wide text-[#a89bb8]">Early repay: where the money came from</p>
+               {s.repay_sources.map((r) => (
+                  <Row key={r.loan_id} label={bkkDateTime(r.created_at)}>
+                     {r.source === 'borrowed_elsewhere' ? <Pill tone="warn">{REPAY_SOURCE_ADMIN_LABEL[r.source]}</Pill> : (REPAY_SOURCE_ADMIN_LABEL[r.source] ?? r.source)}
                   </Row>
                ))}
             </div>

@@ -5,6 +5,7 @@ import { Fragment, useCallback, useEffect, useMemo, useState } from 'react';
 import { deriveLoanStatus } from '@/app/admin/adminStatus';
 import AdminStatusBadge from '@/app/admin/AdminStatusBadge';
 import { dueWording, summarizeLoans } from '@/app/admin/loanExplorerModel';
+import LoanBehaviourExport from '@/app/admin/LoanBehaviourExport';
 import { AdminLiveRow, useAdminLiveReload } from '@/app/admin/useAdminLive';
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 
@@ -113,6 +114,7 @@ export default function LoanExplorerSection() {
 
    return (
       <div className="space-y-4">
+         <LoanBehaviourExport />
          <div className="flex flex-wrap items-center justify-between gap-3">
             <h3 className="text-3xl font-black">
                Loans <span className="text-xl font-bold text-[#a89bb8]">({shown.length})</span>

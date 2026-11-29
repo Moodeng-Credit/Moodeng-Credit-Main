@@ -525,7 +525,16 @@ export const facebookLinks = (u: Pick<DossierUser, 'facebook_name' | 'facebook_p
 
 // ── Repeat-loan signals (admin_user_auto_signals, 2026-11-29): why-now answers, check-ins, verdicts ──
 export type AutoSignals = {
-   why_now: Array<{ loan_id: string; category: string; note: string | null; photo_path: string | null; created_at: string }>;
+   why_now: Array<{
+      loan_id: string;
+      category: string;
+      note: string | null;
+      photo_path: string | null;
+      /** Data first (2026-11-30): the rotating quick question and its one-tap answer, when asked. */
+      quick_question?: string | null;
+      quick_answer?: string | null;
+      created_at: string;
+   }>;
    check_ins: Array<{
       loan_id: string | null;
       sent_at: string;
@@ -534,7 +543,30 @@ export type AutoSignals = {
       answered_at: string | null;
    }>;
    verdicts: Array<{ loan_id: string; mode: string; eligible: boolean; reasons: string[]; created_at: string }>;
+   /** "Where did the money come from?" after an early repayment (last 5). */
+   repay_sources: Array<{ loan_id: string; source: string; created_at: string }>;
 };
+
+export const QUICK_ADMIN_LABEL: Record<string, string> = {
+   repay_plan: 'Repays with',
+   what_changed: 'Since last loan',
+   next_payday: 'Next payday',
+   new_debt: 'New debt',
+   dependents: 'Depends on it'
+};
+export const REPAY_SOURCE_ADMIN_LABEL: Record<string, string> = {
+   salary: 'Salary came in',
+   sold_something: 'Sold something',
+   business: 'Business income',
+   family: 'Family helped',
+   borrowed_elsewhere: 'Borrowed elsewhere',
+   other: 'Other'
+};
+/** "Next payday: this week" ("rather not say" for rather_not); null without a quick answer. Pure. */
+export const quickAdminLine = (question?: string | null, answer?: string | null): string | null =>
+   question && answer
+      ? `${QUICK_ADMIN_LABEL[question] ?? question}: ${answer === 'rather_not' ? 'rather not say' : answer.replace(/_/g, ' ')}`
+      : null;
 
 export const WHY_NOW_ADMIN_LABEL: Record<string, string> = {
    salary_delayed: 'Salary delayed',
@@ -553,6 +585,7 @@ export async function loadAutoSignals(userId: string): Promise<AutoSignals | nul
    return {
       why_now: d.why_now ?? [],
       check_ins: d.check_ins ?? [],
-      verdicts: (d.verdicts ?? []).map((v) => ({ ...v, reasons: Array.isArray(v.reasons) ? v.reasons : [] }))
+      verdicts: (d.verdicts ?? []).map((v) => ({ ...v, reasons: Array.isArray(v.reasons) ? v.reasons : [] })),
+      repay_sources: d.repay_sources ?? []
    };
 }
