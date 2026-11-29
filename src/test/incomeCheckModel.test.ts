@@ -20,7 +20,9 @@ import {
    DETAIL_HALF,
    DETAIL_MISMATCH,
    DETAIL_NOT_YET,
+   DETAIL_OFF_ROUTE,
    DETAIL_PASSED,
+   DETAIL_PROOF_RIGHT,
    DETAIL_STANDARD_APP,
    DETAIL_UNREADABLE,
    FIX_IDS,
@@ -48,7 +50,7 @@ describe('income check adapter: the list', () => {
    });
 
    it('said vs shown: a different band is a mismatch, the same band is not', () => {
-      expect(rows[0]).toMatchObject({ saidLabel: '₱20–25k', shownPhp: 18000, mismatch: true, tier: '₱15–20k', group: 'g3' });
+      expect(rows[0]).toMatchObject({ saidLabel: '₱20–25k', shownPhp: 12000, mismatch: true, tier: '₱10–15k', group: 'g2' });
       expect(rows[2]).toMatchObject({ shownPhp: 22000, mismatch: false });
       expect(rows[3]).toMatchObject({ saidLabel: null, shownPhp: null, mismatch: false });
    });
@@ -157,14 +159,14 @@ describe('income check adapter: one applicant', () => {
       expect(d.verdict).toBe('Held for a person: Nothing left after rent, bills and debts.');
       const proof = d.docs[0];
       expect(proof.halfMonth).toBe(true);
-      expect(proof.lines).toContain('Half a month (15 days) → about ₱18,000 a month (doubled)');
+      expect(proof.lines).toContain('Half a month (15 days) → about ₱12,000 a month (doubled)');
       expect(proof.tags.map((t) => t.t)).toContain('Half-month payslip');
       const bill = d.docs[1];
       expect(bill.isImage).toBe(false);
       expect(bill.lines).toEqual(expect.arrayContaining(['Amount due ₱1,240', 'Due 2026-11-20', '1 month unpaid']));
       expect(bill.tags.map((t) => t.t)).toEqual(['A little late', 'Name not visible']);
       expect(d.costs).toMatchObject({ php: 18500, note: 'rent ₱9,000 + bills ₱4,500 + debts ₱5,000' });
-      expect(d.left).toMatchObject({ php: -500, tone: 'bad', note: 'nothing left each month' });
+      expect(d.left).toMatchObject({ php: -6500, tone: 'bad', note: 'nothing left each month' });
       expect(d.answers.find((a) => a.card === 'debts')?.value).toBe('A bank or motorcycle loan · ₱5,000 a month · a payment is late');
    });
 
@@ -240,6 +242,22 @@ describe('income check adapter: one applicant', () => {
       expect(d.docs[0].lines).toEqual(expect.arrayContaining(['Looks like: pay_stub', 'holder_match: true']));
    });
 
+   it('answers left behind on cards off their final route are marked and not counted', () => {
+      const d = toDetail(DETAIL_OFF_ROUTE, [], NOW)!;
+      const rent = d.answers.find((a) => a.card === 'rent')!;
+      expect(rent.note).toBe('Left behind: not on their final route, not counted');
+      expect(d.answers.find((a) => a.card === 'band')?.note).toBeUndefined();
+      expect(d.costs.php).toBeNull();
+      expect(d.left.php).toBeNull();
+   });
+
+   it('"The proof is right" on the help-us-understand card: no mismatch marker', () => {
+      const d = toDetail(DETAIL_PROOF_RIGHT, [], NOW)!;
+      expect(d.mismatch).toBe(false);
+      expect(d.saidVsShown).toBe('Said ₱20–25k → proof shows ₱9,000 · they said the proof is right');
+      expect(d.helpCard).toContain('“The proof is right”');
+   });
+
    it('nothing usable → null, not a crash', () => {
       expect(toDetail(null)).toBeNull();
       expect(toDetail({ name: 'x' })).toBeNull();
@@ -249,6 +267,8 @@ describe('income check adapter: one applicant', () => {
    it('small helpers', () => {
       expect(nameMatch(null, ['a'])).toBeNull();
       expect(nameMatch('Someone Else', ['Test Person'])).toMatch(/does not match/);
+      expect(nameMatch('TEST OTHER', ['Test Person'])).toMatch(/only partly matches/);
+      expect(nameMatch('Person, Test M.', ['Test Person'])).toMatch(/· matches the name/);
       expect(readLines('nope', 'proof').lines).toEqual(['No AI read saved for this file']);
       expect(readLines({ status: 'timeout', readable: false }, 'proof').lines[0]).toBe('The AI read did not finish in time');
       expect(

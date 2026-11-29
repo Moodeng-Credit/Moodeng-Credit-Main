@@ -45,12 +45,12 @@ export const LIST_ROWS = [
       user_id: FIX_USERS.half,
       finished_at: at(40),
       said: 'b20',
-      shown_php: 18000,
-      tier: 'b15',
-      group: 'g3',
-      left_over: -500,
+      shown_php: 12000,
+      tier: 'b10',
+      group: 'g2',
+      left_over: -6500,
       holds: ['costs'],
-      flags: ['Half-month payslip (doubled)', 'Said ₱20–25k, payslip showed ₱18,000'],
+      flags: ['Half-month payslip (doubled)', 'Said ₱20–25k, payslip showed ₱12,000'],
       outcome: 'held',
       team_status: 'pending'
    },
@@ -189,7 +189,7 @@ export const DETAIL_HALF = {
       bill: { files: [{ path: halfBill.path, name: 'b.pdf', mime: 'application/pdf', size: 1 }] }
    },
    reads: {
-      proof: read(halfProof.path, { monthly_php: 18000, period_days: 15 }),
+      proof: read(halfProof.path, { monthly_php: 12000, period_days: 15 }),
       bill: read(halfBill.path, {
          doc_type: 'bill',
          amount_due: 1240,
@@ -200,15 +200,15 @@ export const DETAIL_HALF = {
    },
    result: {
       said: 'b20',
-      shown: 'b15',
-      shownPhp: 18000,
-      tier: 'b15',
-      group: 'g3',
+      shown: 'b10',
+      shownPhp: 12000,
+      tier: 'b10',
+      group: 'g2',
       start: 15,
       holds: ['costs'],
       flags: ['A debt payment is late', 'Half-month payslip (doubled)'],
-      leftOverPhp: -500,
-      callLines: ['Your payslip shows about ₱18,000 a month, not ₱20–25k — right?'],
+      leftOverPhp: -6500,
+      callLines: ['Your payslip shows about ₱12,000 a month, not ₱20–25k — right?'],
       outcome: 'held',
       appCard: null,
       mismatch: null
@@ -368,4 +368,50 @@ export const DETAIL_FUTURE = {
    result: { outcome: 'interview', group: 'tier-3', tier: 'tier7', holds: ['interview_needed'], flags: 'x', interviewScore: 7 },
    files: [futureProof, 'junk', { nopath: true }],
    team_decision: 'maybe'
+};
+
+// Answers left behind on cards the final route no longer shows (rent / bills asked before the proof raised
+// the route), and a "The proof is right" answer on the help-us-understand card.
+const offProof = file(9, 'proof');
+export const DETAIL_OFF_ROUTE = {
+   id: ps(9),
+   user_id: null,
+   intake: {
+      work: 'job',
+      band: 'b20',
+      proof: { files: [{ path: offProof.path, name: 'p', mime: 'image/jpeg', size: 1 }] },
+      rent: { mode: 'pay', amount: 9000 },
+      bills: { none: false, amount: 3000 },
+      mismatch: { v: 'proof_right' },
+      debts: { has: 'no', who: [], monthly: null, late: null }
+   },
+   reads: { proof: read(offProof.path, { monthly_php: 21000 }) },
+   result: {
+      said: 'b20',
+      shownPhp: 21000,
+      tier: 'b20',
+      group: 'g4',
+      holds: [],
+      flags: [],
+      leftOverPhp: null,
+      outcome: 'result',
+      mismatch: { saidPhp: 20000, shownPhp: 21000, answer: 'proof_right', again: null, keptPhp: null }
+   },
+   files: [offProof]
+};
+export const DETAIL_PROOF_RIGHT = {
+   id: ps(10),
+   user_id: null,
+   intake: { work: 'sell', band: 'b20' },
+   reads: {},
+   result: {
+      said: 'b20',
+      shownPhp: 9000,
+      tier: 'u10',
+      group: 'g1',
+      holds: [],
+      flags: [],
+      outcome: 'result',
+      mismatch: { saidPhp: 20000, shownPhp: 9000, answer: 'proof_right', again: null, keptPhp: null }
+   }
 };

@@ -18,7 +18,8 @@ import {
    type IntakeReads,
    isCardId,
    OPTIONS,
-   paybackOptions
+   paybackOptions,
+   visibleCards
 } from '@/lib/intake/cards';
 import { HOLD_LABEL } from '@/lib/intake/evaluate';
 
@@ -564,10 +565,29 @@ const titleOf = (card: string, a: IntakeAnswers, reads: IntakeReads, appCard: st
    }
 };
 
+/**
+ * The cards on their final route (the server only counts answers there). Null when it can't be worked out
+ * (answers of a shape the card list doesn't know yet): then every answer is shown as counted.
+ */
+export const routeCards = (a: IntakeAnswers, reads: IntakeReads): Set<string> | null => {
+   try {
+      return new Set(visibleCards(a, reads).map((c) => c.id));
+   } catch {
+      return null;
+   }
+};
+/** Only the answers on their final route (unknown future cards are kept). */
+const onRoute = (a: IntakeAnswers, route: Set<string> | null): IntakeAnswers => {
+   if (!route) return a;
+   return Object.fromEntries(Object.entries(a).filter(([k]) => !isCardId(k) || route.has(k))) as IntakeAnswers;
+};
+export const OFF_ROUTE_NOTE = 'Left behind: not on their final route, not counted';
+
 /** Every answer in card order, then any card the page does not know yet. */
 export const answerLines = (intake: unknown, readsRaw: unknown, appCard: string | null): AnswerLine[] => {
    const a = asAnswers(intake);
    const reads = asReads(readsRaw);
+   const route = routeCards(a, reads);
    const keys = Object.keys(a);
    const order = [...CARD_IDS.filter((c) => keys.includes(c)), ...keys.filter((k) => !isCardId(k))];
    return order
@@ -581,6 +601,7 @@ export const answerLines = (intake: unknown, readsRaw: unknown, appCard: string 
                   : appCard === 'standard'
                     ? 'Asked the standard version'
                     : undefined;
+         if (route && isCardId(card) && !route.has(card)) line.note = OFF_ROUTE_NOTE;
          return line;
       });
 };
@@ -601,8 +622,10 @@ export const nameMatch = (holder: string | null, names: Array<string | null>): s
    const h = new Set(words(holder));
    const theirs = names.filter((n): n is string => Boolean(n));
    if (!theirs.length) return `Name on the proof: ${holder}`;
-   const hit = theirs.some((n) => words(n).some((w) => h.has(w)));
-   return `Name on the proof: ${holder} · ${hit ? 'matches the name they gave' : 'does not match the name they gave'}`;
+   // Every word of a name they gave must be on the proof; a shared first name alone is only "partly".
+   const full = theirs.some((n) => words(n).length > 0 && words(n).every((w) => h.has(w)));
+   const some = theirs.some((n) => words(n).some((w) => h.has(w)));
+   return `Name on the proof: ${holder} · ${full ? 'matches the name they gave' : some ? 'only partly matches the name they gave' : 'does not match the name they gave'}`;
 };
 
 export const toDetail = (raw: unknown, people?: unknown, now = Date.now()): IncomeCheckDetail | null => {
@@ -629,7 +652,13 @@ export const toDetail = (raw: unknown, people?: unknown, now = Date.now()): Inco
    const flags = strList(res.flags);
    const appCard = str(res.appCard);
    const noun = proofNoun(a.work);
-   const mismatch = mismatchOf(said, shownPhp);
+   const mmRaw = isObj(res.mismatch) ? res.mismatch : null;
+   // "The proof is right" on the help-us-understand card: they agree with the proof, no said-vs-shown flag (spec 3.8).
+   const agreed = (mmRaw?.again ?? mmRaw?.answer) === 'proof_right';
+   const bandsDiffer = mismatchOf(said, shownPhp);
+   const mismatch = bandsDiffer && !agreed;
+   const matchWords = mismatch ? ' ≠ mismatch' : bandsDiffer ? ' · they said the proof is right' : ' · matches';
+   const counted = onRoute(a, routeCards(a, reads));
 
    // Three numbers
    const mid = isBand(said) ? BANDS[said].mid : null;
@@ -638,7 +667,7 @@ export const toDetail = (raw: unknown, people?: unknown, now = Date.now()): Inco
          ? {
               php: shownPhp,
               said: false,
-              note: saidLabel ? `said ${saidLabel}${mismatch ? ' ≠ mismatch' : ' · matches'}` : `from the ${noun}`
+              note: saidLabel ? `said ${saidLabel}${matchWords}` : `from the ${noun}`
            }
          : {
               php: outcome === 'not_yet' ? null : mid,
@@ -650,9 +679,9 @@ export const toDetail = (raw: unknown, people?: unknown, now = Date.now()): Inco
                       ? `said ${saidLabel}, middle of it · ${noun} not read`
                       : 'not asked'
            };
-   const rent = rentOf(a);
-   const bills = billsOf(a);
-   const debt = debtOf(a);
+   const rent = rentOf(counted);
+   const bills = billsOf(counted);
+   const debt = debtOf(counted);
    const costsPhp = rent != null || bills != null ? (rent ?? 0) + (bills ?? 0) + debt : null;
    const costNote =
       costsPhp == null
@@ -684,7 +713,7 @@ export const toDetail = (raw: unknown, people?: unknown, now = Date.now()): Inco
    const saidVsShown =
       outcome === 'not_yet'
          ? 'No income of their own'
-         : `Said ${saidLabel ?? '—'} → ${noun} ${shownPhp != null ? `shows ${peso(shownPhp)}` : 'not read'}${mismatch ? ' ≠ mismatch' : shownPhp != null && saidLabel ? ' · matches' : ''}`;
+         : `Said ${saidLabel ?? '—'} → ${noun} ${shownPhp != null ? `shows ${peso(shownPhp)}` : 'not read'}${shownPhp != null && saidLabel ? matchWords : ''}`;
    const why =
       outcome === 'not_yet'
          ? `${workLabel(a.work) ?? 'No work'}, ${notYet} → not yet.`
@@ -693,7 +722,7 @@ export const toDetail = (raw: unknown, people?: unknown, now = Date.now()): Inco
       outcome === 'not_yet'
          ? 'Students, people with nothing coming in, allowances and irregular help from relatives wait for now.'
          : 'Tier is the lower of what they said and what the proof shows; unproven income never raises it. Any hold → a person decides.';
-   const mm = isObj(res.mismatch) ? res.mismatch : null;
+   const mm = mmRaw;
    const mmAnswer = (v: unknown) => (v ? `“${optionLabel(OPTIONS.mismatch, v)}”` : '—');
    const helpCard = mm
       ? `Help us understand: said ${num(mm.saidPhp) != null ? `${peso(num(mm.saidPhp) as number)}+` : '—'}, proof ${num(mm.shownPhp) != null ? peso(num(mm.shownPhp) as number) : 'no figure'} → ${mmAnswer(mm.answer)}${mm.again ? `, then ${mmAnswer(mm.again)}` : ''}${num(mm.keptPhp) != null ? ` (keeps ${peso(num(mm.keptPhp) as number)})` : ''}`
@@ -727,11 +756,11 @@ export const toDetail = (raw: unknown, people?: unknown, now = Date.now()): Inco
    const income = shownPhp ?? mid;
    const share = bet && income ? (num(bet.total_php) ?? 0) / income : null;
    const gambling: Array<[string, string]> | null =
-      bet || a.g1 || a.g2
+      bet || counted.g1 || counted.g2
          ? [
               ['Found in their history', bet ? `${peso(num(bet.total_php) ?? 0)} · ${num(bet.count)} payments` : 'Nothing found'],
-              ['“About how much a month?”', a.g1 ? optionLabel(OPTIONS.g1, a.g1) : 'Not asked'],
-              ['“Ever made you miss a bill?”', a.g2 ? optionLabel(OPTIONS.g2, a.g2) : 'Not asked']
+              ['“About how much a month?”', counted.g1 ? optionLabel(OPTIONS.g1, counted.g1) : 'Not asked'],
+              ['“Ever made you miss a bill?”', counted.g2 ? optionLabel(OPTIONS.g2, counted.g2) : 'Not asked']
            ]
          : null;
 

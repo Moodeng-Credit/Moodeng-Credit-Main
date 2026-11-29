@@ -91,12 +91,12 @@ describe('Income check list', () => {
       const half = q(`[data-testid="row-${FIX_IDS.half}"]`)!;
       expect(half.getAttribute('href')).toBe(`/admin/income-checks/${FIX_IDS.half}`);
       expect(half.textContent).toContain('@test_half');
-      expect(half.textContent).toContain('₱20–25k→₱18,000 ≠');
+      expect(half.textContent).toContain('₱20–25k→₱12,000 ≠');
       expect(half.querySelector('.ic-mis')).not.toBeNull();
-      expect(half.textContent).toContain('−₱500');
+      expect(half.textContent).toContain('−₱6,500');
       expect(half.textContent).toContain('1 hold');
       expect(half.textContent).toContain('2 flags');
-      expect(half.textContent).toContain('g3');
+      expect(half.textContent).toContain('g2');
       expect(half.querySelector('[data-testid="status"]')?.textContent).toBe('Needs a person');
       const passed = q(`[data-testid="row-${FIX_IDS.passed}"]`)!;
       expect(passed.querySelector('.ic-mis')).toBeNull();
@@ -192,7 +192,7 @@ describe('Income check detail', () => {
    it('half-month payslip and a late bill PDF (open-only, no thumbnail); holds and flags listed', async () => {
       await view(DETAIL_HALF);
       expect(text('[data-testid="status"]')).toBe('Needs a person');
-      expect(text('[data-testid="doc-proof"]')).toContain('Half a month (15 days) → about ₱18,000 a month (doubled)');
+      expect(text('[data-testid="doc-proof"]')).toContain('Half a month (15 days) → about ₱12,000 a month (doubled)');
       expect(text('[data-testid="doc-proof"]')).toContain('Half-month payslip');
       expect(q('[data-testid="doc-bill"] img')).toBeNull();
       expect(text('[data-testid="doc-bill"]')).toContain('PDF');
@@ -201,7 +201,7 @@ describe('Income check detail', () => {
       expect(text('[data-testid="holds"]')).toBe('Nothing left after rent, bills and debts');
       expect(host.querySelectorAll('[data-testid="flags"] li')).toHaveLength(2);
       expect(q('[data-testid="mismatch"]')).not.toBeNull();
-      expect(q('.ic-stat.bad [data-testid="left"]')?.textContent).toBe('−₱500');
+      expect(q('.ic-stat.bad [data-testid="left"]')?.textContent).toBe('−₱6,500');
    });
 
    it('mismatch: said vs shown, the help-us-understand line, the other account, team decision', async () => {
