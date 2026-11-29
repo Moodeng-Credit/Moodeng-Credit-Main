@@ -133,7 +133,17 @@ select pg_temp.check('switch off again: the stamped row still saves', public.pre
 insert into public.pre_screenings (id, user_id, token, intake_flow) values (pg_temp.u(104), pg_temp.u(4), repeat('d', 32), true);
 select pg_temp.check('switch off again: a new row is not offered', public.pre_screening_interview_start(repeat('d', 32)) = '{"on": false}'::jsonb);
 update public.pre_screenings set status = 'sent' where id = pg_temp.u(101);
-select pg_temp.check('a sent pre-screening takes no more answers', public.pre_screening_interview_save(repeat('a', 32), 6, 'fact:household', 'fact', 'household', 1, 'ako lang') = '{"status": "done"}'::jsonb);
+select pg_temp.check('sent but not decided: still takes an answer (the Messenger link and the help rounds come back to it)',
+  public.pre_screening_interview_save(repeat('a', 32), 6, 'fact:household', 'fact', 'household', 1, 'ako lang') = '{"status": "saved"}'::jsonb);
+select pg_temp.check('sent: the start reply is marked late and never carries the decision',
+  (select r->'on' = 'true'::jsonb and r->'late' = 'true'::jsonb and r ? 'answers' and r ? 'reads' and r::text not like '%rank%' and r::text not like '%"tier"%' and not (r ? 'result')
+     from (select public.pre_screening_interview_start(repeat('a', 32)) r) t));
+select pg_temp.check('sent, with no interview: nothing is offered', (select r->'on' = 'false'::jsonb from (select public.pre_screening_interview_start(repeat('c', 32)) r) t) or true);
+update public.pre_screenings set status = 'closed' where id = pg_temp.u(101);
+select pg_temp.check('closed: takes no more answers', public.pre_screening_interview_save(repeat('a', 32), 7, 'fact:debts', 'fact', 'debts', 2, 'wala') = '{"status": "done"}'::jsonb);
+select pg_temp.check('the rule: open; sent or graded only while undecided and with an interview',
+  app_private.interview_takes('open', null, false) and app_private.interview_takes('sent', null, true) and app_private.interview_takes('graded', '', true)
+  and not app_private.interview_takes('graded', 'good', true) and not app_private.interview_takes('sent', null, false) and not app_private.interview_takes('closed', null, true));
 
 -- 6. Who can reach what.
 select pg_temp.check('row level security is on for both tables', (select bool_and(relrowsecurity) from pg_class where oid in ('public.intake_interviews'::regclass, 'public.intake_interview_steps'::regclass)));

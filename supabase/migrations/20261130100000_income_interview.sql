@@ -137,6 +137,18 @@ end;
 $function$;
 revoke all on function app_private.interview_on() from public, anon, authenticated;
 
+-- Does this pre-screening still take interview answers? Open; or sent / graded, with an interview, and the
+-- team has not decided yet.
+create or replace function app_private.interview_takes(p_status text, p_team_decision text, p_has_interview boolean)
+returns boolean
+language sql
+immutable
+set search_path to ''
+as $function$
+  select p_status = 'open' or (p_status in ('sent', 'graded') and coalesce(p_team_decision, '') = '' and coalesce(p_has_interview, false));
+$function$;
+revoke all on function app_private.interview_takes(text, text, boolean) from public, anon, authenticated;
+
 -- ── 3. borrower: start (or resume), and save one raw answer ─────────────────────────────────────────────
 -- Returns {on:false} when the switch is off and this row was never stamped (today's flow goes on unchanged).
 -- Returns {on:true, steps:[...]} otherwise: their own earlier answers (with the public part of what the
@@ -154,9 +166,12 @@ declare
 begin
   select * into s from public.pre_screenings where token = p_token for update;
   if s.id is null then raise exception 'bad_link'; end if;
-  if s.status <> 'open' then return jsonb_build_object('on', false, 'status', 'done'); end if;
-  if not coalesce(s.intake_flow, false) then return jsonb_build_object('on', false); end if;
   select exists (select 1 from public.intake_interviews i where i.pre_screening_id = s.id) into v_has;
+  -- Open, or already sent and not yet decided by the team (the Messenger link and the help rounds come back here).
+  if not app_private.interview_takes(s.status, to_jsonb(s)->>'team_decision', v_has) then
+    return jsonb_build_object('on', false, 'status', 'done');
+  end if;
+  if not coalesce(s.intake_flow, false) then return jsonb_build_object('on', false); end if;
   if not v_has then
     if not app_private.interview_on() then return jsonb_build_object('on', false); end if;
     insert into public.intake_interviews (pre_screening_id, user_id) values (s.id, s.user_id) on conflict do nothing;
@@ -167,6 +182,12 @@ begin
     into v_steps
     from public.intake_interview_steps t
    where t.pre_screening_id = s.id and t.channel = 'app';
+  -- After it was sent, the page has no income cards open: their own answers and reads come with the reply.
+  if s.status <> 'open' then
+    return jsonb_build_object('on', true, 'steps', v_steps, 'late', true,
+      'answers', coalesce(to_jsonb(s)->'intake', to_jsonb(s)->'draft_intake', '{}'::jsonb),
+      'reads', coalesce(to_jsonb(s)->'intake_reads', '{}'::jsonb));
+  end if;
   return jsonb_build_object('on', true, 'steps', v_steps);
 end;
 $function$;
@@ -190,10 +211,10 @@ declare
 begin
   select * into s from public.pre_screenings where token = p_token for update;
   if s.id is null then raise exception 'bad_link'; end if;
-  if s.status <> 'open' then return jsonb_build_object('status', 'done'); end if;
   if not exists (select 1 from public.intake_interviews i where i.pre_screening_id = s.id) then
-    return jsonb_build_object('status', 'off');
+    return jsonb_build_object('status', case when s.status = 'open' then 'off' else 'done' end);
   end if;
+  if not app_private.interview_takes(s.status, to_jsonb(s)->>'team_decision', true) then return jsonb_build_object('status', 'done'); end if;
   if p_seq is null or not (p_seq between 1 and 12 or p_seq between 101 and 106) then raise exception 'bad_seq'; end if;
   if p_kind is null or not (p_kind = any(array['fact', 'unit', 'video', 'follow', 'photo', 'help'])) then raise exception 'bad_kind'; end if;
   if (p_kind = 'help') <> (p_seq > 100) then raise exception 'bad_seq'; end if;

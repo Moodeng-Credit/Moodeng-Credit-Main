@@ -26,7 +26,14 @@ export type SavedStep = {
    retakes: number | null;
    pub: { ai?: AiRead; read?: VideoRead | null } | null;
 };
-export type StartReply = { on?: boolean; status?: string; steps?: SavedStep[] } | null;
+export type StartReply = {
+   on?: boolean;
+   status?: string;
+   steps?: SavedStep[];
+   late?: boolean;
+   answers?: IntakeAnswers;
+   reads?: IntakeReads;
+} | null;
 
 /**
  * What happens after the income cards: 'skip' = today's flow, exactly as before (the switch is off, the

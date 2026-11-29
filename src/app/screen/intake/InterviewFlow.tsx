@@ -8,6 +8,9 @@
 import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { langOf } from '@/app/screen/intake/copy';
+import { AskCard, PhotoCard, type RecorderProps, VideoCard } from '@/app/screen/intake/interviewCards/cards';
+import DialogueBox from '@/app/screen/intake/interviewCards/DialogueBox';
+import { CARD_STRINGS } from '@/app/screen/intake/interviewCards/strings';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { readIntakeCard, saveIntakeCard, uploadIntakeFiles } from '@/lib/intake/api';
 import { type IntakeAnswers, type IntakeReads, MAX_FILES } from '@/lib/intake/cards';
@@ -32,37 +35,14 @@ import {
    uploadInterviewClip
 } from '@/lib/intake/interviewApi';
 import { afterCards, PHOTO_CARD, progressText, resumeState } from '@/lib/intake/interviewUi';
-import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
+import { GhostButton } from '@/views/dashboard/components/connectKit';
+
+export type { RecorderProps };
 
 type Ask = Extract<Question, { done: false }>;
-/** The pre-screening page's own recorder (AnswerRecorder in src/app/screen/page.tsx), passed in so it is reused, not copied. */
-export type RecorderProps = {
-   busy: boolean;
-   onUse: (clip: { video: Blob | null; audio: Blob | null; seconds: number; url: string | null }) => void;
-   maxSeconds?: number;
-   useLabel?: string;
-   onTypeInstead?: (text: string) => void;
-};
 
 const cardClass = 'flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card';
-const optionClass =
-   'w-full rounded-[14px] border-2 border-[#e2dcee] bg-white px-4 py-3 text-left text-[15px] font-semibold text-[#594d65] transition active:scale-[0.99] disabled:opacity-60 dark:border-[#3a2d4f] dark:bg-[#1b1526] dark:text-[#d9cfe8]';
-const fieldClass =
-   'w-full rounded-[12px] border-2 border-[#e2dcee] bg-white px-3 py-2.5 text-[16px] text-[#3b2f4a] placeholder:text-[#b3a9c2] focus:border-[#7661f9] focus:outline-none dark:border-[#3a2d4f] dark:bg-[#1b1526] dark:text-[#f5f0ff]';
 const DOC_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
-const COPY = {
-   send: { en: 'Send', fil: 'I-send' },
-   checking: { en: 'One moment…', fil: 'Sandali lang…' },
-   cantRecord: { en: 'I can’t record right now', fil: 'Hindi ako makapag-record ngayon' },
-   recordInstead: { en: 'Record a short answer instead', fil: 'Mag-record na lang ng maikling sagot' },
-   useVideo: { en: 'Send this answer', fil: 'I-send ang sagot na ito' },
-   uploadFailed: {
-      en: 'That didn’t go through. Try again, or tap “I don’t have one right now”.',
-      fil: 'Hindi naipadala. Subukan ulit, o i-tap ang “Wala ako ngayon”.'
-   },
-   typeHere: { en: 'Type your answer', fil: 'I-type ang sagot mo' },
-   back: { en: 'Change my last answer', fil: 'Palitan ang huli kong sagot' }
-} as const;
 
 export default function InterviewFlow({
    token,
@@ -73,8 +53,9 @@ export default function InterviewFlow({
    onDone
 }: {
    token: string;
-   answers: IntakeAnswers;
-   reads: IntakeReads;
+   /** Missing on the resume page (after the pre-screening was sent): they come with the start reply. */
+   answers?: IntakeAnswers;
+   reads?: IntakeReads;
    locale: string;
    /** Missing (or the camera is blocked): the video cards offer typing after one failed try, so nobody is stuck. */
    Recorder?: ComponentType<RecorderProps>;
@@ -83,13 +64,11 @@ export default function InterviewFlow({
 }) {
    const lang = langOf(locale);
    const [state, setState] = useState<InterviewState | null>(null);
-   const [ev, setEv] = useState<Evidence>(() => evidenceOf(answers, reads));
-   const [liveReads, setLiveReads] = useState<IntakeReads>(reads);
-   const [liveAnswers, setLiveAnswers] = useState<IntakeAnswers>(answers);
+   const [ev, setEv] = useState<Evidence>(() => evidenceOf(answers ?? {}, reads ?? {}));
+   const [liveReads, setLiveReads] = useState<IntakeReads>(reads ?? {});
+   const [liveAnswers, setLiveAnswers] = useState<IntakeAnswers>(answers ?? {});
    const [busy, setBusy] = useState(false);
-   const [typing, setTyping] = useState(false);
    const [recording, setRecording] = useState(false);
-   const [text, setText] = useState('');
    const [note, setNote] = useState<string | null>(null);
    // The state before the last answer, kept while that answer can still be changed (a tap or a typed answer the
    // parser read; not once the server has read it: a recording, a photo, or an AI-read reply).
@@ -97,7 +76,6 @@ export default function InterviewFlow({
    const [wording, setWording] = useState<{ id: string; question: string; options: Array<{ id: string; label: string }> } | null>(null);
    const shownAt = useRef(performance.now());
    const finished = useRef(false);
-   const fileInput = useRef<HTMLInputElement>(null);
 
    // Is it on for this pre-screening? Off (or the call failed) → today's flow, at once.
    useEffect(() => {
@@ -105,7 +83,12 @@ export default function InterviewFlow({
       void startInterview(token).then((reply) => {
          if (!alive) return;
          if (afterCards(reply, reply === null) === 'skip') return onDone();
-         const resumed = resumeState(answers, reads, reply?.steps ?? []);
+         // The resume page has no income cards open: their saved answers and reads come with the reply.
+         const a = answers ?? reply?.answers ?? {};
+         const r = reads ?? reply?.reads ?? {};
+         setLiveAnswers(a);
+         setLiveReads(r);
+         const resumed = resumeState(a, r, reply?.steps ?? []);
          setEv(resumed.ev);
          setState(resumed.state);
          trackPrescreenStep('interview:start', { resumed: resumed.used });
@@ -132,9 +115,7 @@ export default function InterviewFlow({
    useEffect(() => {
       if (!q || q.done) return;
       shownAt.current = performance.now();
-      setTyping(false);
       setRecording(false);
-      setText('');
       setNote(null);
       setWording(null);
       trackPrescreenStep(`interview:${q.id}`, { level: q.level, n: q.progress.n });
@@ -193,13 +174,13 @@ export default function InterviewFlow({
    const onPhoto = async (ask: Ask, files: File[]) => {
       const card = PHOTO_CARD[ask.photo ?? 'proof'] ?? 'extra';
       if (!files.length) return;
-      if (files.some((f) => !DOC_TYPES.has(f.type) || f.size > 10 * 1024 * 1024)) return setNote(COPY.uploadFailed[lang]);
+      if (files.some((f) => !DOC_TYPES.has(f.type) || f.size > 10 * 1024 * 1024)) return setNote(CARD_STRINGS.uploadFailed[lang]);
       setBusy(true);
-      setNote(COPY.checking[lang]);
+      setNote(CARD_STRINGS.checking[lang]);
       const sent = await uploadIntakeFiles(token, card, files.slice(0, card === 'extra' ? 2 : MAX_FILES[card]));
       if (!sent) {
          setBusy(false);
-         return setNote(COPY.uploadFailed[lang]);
+         return setNote(CARD_STRINGS.uploadFailed[lang]);
       }
       const read = await readIntakeCard(token, card, sent);
       const nextReads = { ...liveReads, [card]: read };
@@ -219,7 +200,7 @@ export default function InterviewFlow({
    const onClip = async (ask: Ask, clip: { video: Blob | null; audio: Blob | null }, retakes: number) => {
       const blob = clip.video ?? clip.audio;
       setBusy(true);
-      setNote(COPY.checking[lang]);
+      setNote(CARD_STRINGS.checking[lang]);
       const path = blob ? await uploadInterviewClip(token, ask.video ?? ask.contra ?? 'answer', blob) : null;
       setBusy(false);
       setNote(null);
@@ -232,105 +213,52 @@ export default function InterviewFlow({
       wording && wording.id === q.id
          ? { text: `${q.last ? UI_COPY.last[lang] : ''}${wording.question}`, options: wording.options }
          : { text: q.text, options: q.options };
-   const typeBox = (
-      <form
-         className="flex flex-col gap-2"
-         onSubmit={(e) => {
-            e.preventDefault();
-            if (text.trim()) void answer(q, { kind: 'text', text: text.trim() });
-         }}
-      >
-         <input
-            aria-label={COPY.typeHere[lang]}
-            autoFocus
-            className={fieldClass}
-            maxLength={500}
-            onChange={(e) => setText(e.target.value)}
-            placeholder={COPY.typeHere[lang]}
-            value={text}
-         />
-         <PrimaryButton disabled={busy || !text.trim()} type="submit">
-            {busy ? COPY.checking[lang] : COPY.send[lang]}
-         </PrimaryButton>
-      </form>
-   );
+   const L = (k: keyof typeof CARD_STRINGS) => CARD_STRINGS[k][lang];
+   const typeLabels = { typeInstead: L('typeInstead'), placeholder: L('typeHere'), send: L('send'), busy: L('checking') };
    const isVideoCard = q.kind === 'video';
-   const showRecorder = Boolean(Recorder) && (isVideoCard || recording);
+   const clip = (c: { video: Blob | null; audio: Blob | null }) => void onClip(q, c, 0);
 
    return (
       <div className={cardClass} key={qid}>
          <p aria-live="polite" className="text-[13px] font-semibold text-[#8a7f99] dark:text-[#b3a9c2]">
             {progressText(UI_COPY.progress[lang], q.progress.n, q.progress.of)}
          </p>
-         <ConnectHero image={CONNECT_HIPPOS.hello} subtitle={q.sub ?? ''} title={shown.text} />
+         <DialogueBox line={shown.text} name={L('name')} sub={q.sub} />
 
-         {showRecorder && Recorder ? (
-            <Recorder
+         {isVideoCard || recording ? (
+            <VideoCard
+               Recorder={Recorder}
+               allowType={isVideoCard ? q.allowType : false}
                busy={busy}
+               labels={{ use: L('useVideo'), cant: L('cantRecord'), placeholder: L('typeHere'), send: L('send'), busy: L('checking') }}
                maxSeconds={q.maxSeconds ?? 45}
-               onTypeInstead={(typed) => void answer(q, { kind: 'text', text: typed })}
-               onUse={(clip) => void onClip(q, clip, 0)}
-               useLabel={COPY.useVideo[lang]}
+               onCant={() => (isVideoCard ? void answer(q, { kind: 'video', read: null, retakes: 0 }) : setRecording(false))}
+               onClip={clip}
+               onType={(typed) => void answer(q, { kind: 'text', text: typed })}
             />
-         ) : null}
-
-         {q.kind === 'photo' ? (
-            <>
-               <input
-                  accept="image/jpeg,image/png,image/webp,application/pdf"
-                  className="hidden"
-                  multiple={q.photo === 'history'}
-                  onChange={(e) => {
-                     void onPhoto(q, Array.from(e.target.files ?? []));
-                     e.target.value = '';
-                  }}
-                  ref={fileInput}
-                  type="file"
-               />
-               <PrimaryButton disabled={busy} onClick={() => fileInput.current?.click()}>
-                  {busy ? COPY.checking[lang] : UI_COPY.addPhoto[lang]}
-               </PrimaryButton>
-               <GhostButton disabled={busy} onClick={() => void answer(q, { kind: 'option', id: 'none' })}>
-                  {UI_COPY.noPhoto[lang]}
-               </GhostButton>
-            </>
-         ) : null}
-
-         {q.kind !== 'photo' && !isVideoCard && !typing && !recording ? (
-            <div className="flex flex-col gap-2" role="group">
-               {shown.options.map((o) => (
-                  <button
-                     className={optionClass}
-                     disabled={busy}
-                     key={o.id}
-                     onClick={() => void answer(q, { kind: 'option', id: o.id })}
-                     type="button"
-                  >
-                     {o.label}
-                  </button>
-               ))}
-            </div>
-         ) : null}
-
-         {/* Typing: under the options on a question card; on a video card only after a recording that did not work. */}
-         {q.allowType && !isVideoCard && !recording ? (
-            typing ? (
-               typeBox
-            ) : (
-               <GhostButton onClick={() => setTyping(true)}>{UI_COPY.typeInstead[lang]}</GhostButton>
-            )
-         ) : null}
-         {isVideoCard && q.allowType ? typeBox : null}
-         {q.kind === 'follow' && q.allowVideo && Recorder && !recording && !typing ? (
-            <GhostButton onClick={() => setRecording(true)}>{COPY.recordInstead[lang]}</GhostButton>
-         ) : null}
-
-         {/* A video card always has a way forward, with or without a working camera. */}
-         {isVideoCard && !q.allowType ? (
-            <GhostButton disabled={busy} onClick={() => void answer(q, { kind: 'video', read: null, retakes: 0 })}>
-               {COPY.cantRecord[lang]}
-            </GhostButton>
-         ) : null}
+         ) : q.kind === 'photo' ? (
+            <PhotoCard
+               busy={busy}
+               labels={{ add: L('addPhoto'), none: L('noPhoto'), busy: L('checking') }}
+               multiple={q.photo === 'history'}
+               onFiles={(files) => void onPhoto(q, files)}
+               onNone={() => void answer(q, { kind: 'option', id: 'none' })}
+            />
+         ) : (
+            <AskCard
+               allowType={q.allowType}
+               busy={busy}
+               extra={
+                  q.kind === 'follow' && q.allowVideo && Recorder ? (
+                     <GhostButton onClick={() => setRecording(true)}>{L('recordInstead')}</GhostButton>
+                  ) : null
+               }
+               labels={typeLabels}
+               onPick={(id) => void answer(q, { kind: 'option', id })}
+               onType={(typed) => void answer(q, { kind: 'text', text: typed })}
+               options={shown.options}
+            />
+         )}
 
          {undo && !busy ? (
             <GhostButton
@@ -341,7 +269,7 @@ export default function InterviewFlow({
                   setUndo(null);
                }}
             >
-               {COPY.back[lang]}
+               {L('back')}
             </GhostButton>
          ) : null}
          {note ? <p className="text-[14px] text-[#594d65] dark:text-[#d9cfe8]">{note}</p> : null}

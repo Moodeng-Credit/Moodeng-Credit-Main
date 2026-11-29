@@ -304,7 +304,8 @@ type RecorderState = 'idle' | 'starting' | 'recording' | 'review';
  * One question: Record → Stop → watch it back → Next (or record again). Records in the page when the
  * browser allows it; otherwise (some in-app browsers) the same button opens the phone's own camera.
  */
-function AnswerRecorder({
+// HOOK income interview: exported so the interview's resume page records with the same recorder.
+export function AnswerRecorder({
    busy,
    onUse,
    previewState,

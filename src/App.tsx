@@ -91,6 +91,7 @@ import { PROOF_PAGE_SAMPLE } from '@/app/proof/sample';
 import ResetPassword from '@/app/reset-password/page';
 import RoleSelection from '@/app/role-selection/page';
 import type { PhotoPreview } from '@/app/screen/LivePhoto';
+import InterviewResumePage from '@/app/screen/InterviewResumePage';
 import PreScreeningPage, { type ScreenStage } from '@/app/screen/page';
 import SignOutPage from '@/app/sign-out/page';
 import SignUp from '@/app/signup/page';
@@ -635,6 +636,8 @@ export default function App() {
             <Route path="/creator" element={<CreatorApplyPage />} />
             <Route path="/screen" element={<PreScreeningPage />} />
             <Route path="/screen/:code" element={<PreScreeningPage />} />
+            {/* Income interview: the link from Messenger and the help rounds (token-based, like the pre-screening itself). */}
+            <Route path="/screen-interview/:token" element={<InterviewResumePage />} />
             {import.meta.env.DEV ? (
                <Route
                   path="/screen-preview"
