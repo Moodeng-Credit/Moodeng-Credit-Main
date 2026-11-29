@@ -522,3 +522,37 @@ export const facebookLinks = (u: Pick<DossierUser, 'facebook_name' | 'facebook_p
    const search = !profile && name ? `https://www.facebook.com/search/people/?q=${encodeURIComponent(name)}` : null;
    return { profile, chat, search, main: profile ?? chat ?? search };
 };
+
+// ── Repeat-loan signals (admin_user_auto_signals, 2026-11-29): why-now answers, check-ins, verdicts ──
+export type AutoSignals = {
+   why_now: Array<{ loan_id: string; category: string; note: string | null; photo_path: string | null; created_at: string }>;
+   check_ins: Array<{
+      loan_id: string | null;
+      sent_at: string;
+      answer: number | null;
+      raw_text: string | null;
+      answered_at: string | null;
+   }>;
+   verdicts: Array<{ loan_id: string; mode: string; eligible: boolean; reasons: string[]; created_at: string }>;
+};
+
+export const WHY_NOW_ADMIN_LABEL: Record<string, string> = {
+   salary_delayed: 'Salary delayed',
+   emergency: 'Emergency',
+   business_stock: 'Stock for business',
+   bills_due: 'Bills due',
+   keep_building: 'Keep building'
+};
+export const CHECK_IN_ADMIN_LABEL: Record<number, string> = { 1: '1 – All good', 2: '2 – Money is tight', 3: "3 – I'd like a call" };
+
+/** Null when the RPC isn't there yet or fails: the page just leaves the card out. */
+export async function loadAutoSignals(userId: string): Promise<AutoSignals | null> {
+   const { data, error } = await getSupabaseBrowserClient().rpc('admin_user_auto_signals' as never, { p_user_id: userId } as never);
+   if (error || !data) return null;
+   const d = data as Partial<AutoSignals>;
+   return {
+      why_now: d.why_now ?? [],
+      check_ins: d.check_ins ?? [],
+      verdicts: (d.verdicts ?? []).map((v) => ({ ...v, reasons: Array.isArray(v.reasons) ? v.reasons : [] }))
+   };
+}

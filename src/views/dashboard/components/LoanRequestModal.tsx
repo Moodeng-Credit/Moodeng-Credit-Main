@@ -96,6 +96,9 @@ import ContactsStep from '@/views/dashboard/components/ContactsStep';
 import { SocialHandlesStep } from '@/views/dashboard/components/SocialHandlesStep';
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
 import WhichLoanCard from '@/views/dashboard/components/WhichLoanCard';
+import WhyNowStep from '@/views/dashboard/components/WhyNowStep';
+import { setPendingWhyNow } from '@/lib/whyNow';
+import { shouldShowWhyNow } from '@/lib/whyNowCopy';
 
 import { termsTooltipIconSrc } from './termsTooltipIcon';
 
@@ -158,6 +161,11 @@ interface LoanRequestModalProps {
    onAutoSubmitStarted?: () => void;
    /** A tap on the dimmed backdrop itself (not the form, its popups, toasts or other dialogs). */
    onBackdropPress?: () => void;
+   /**
+    * "Why now?" card first (RequestBoard asks why_now_card_state: switch on + repaid in the last 48h).
+    * Default false: the form is exactly as before.
+    */
+   whyNowCard?: boolean;
    /**
     * Indonesia track (users.market = 'ID'): the server's loan rules. When set the form shows $5/$10
     * chips, 7/14-day terms and capped repayment chips, and skips the referral, bio, contacts, video
@@ -1571,6 +1579,7 @@ export default function LoanRequestModal({
    autoSubmit = false,
    onAutoSubmitStarted,
    onBackdropPress,
+   whyNowCard = false,
    idLoanRules = null,
    repayIdr = '',
    setRepayIdr = noopSetString,
@@ -1704,6 +1713,10 @@ export default function LoanRequestModal({
    // $60 and up: Instagram / TikTok as more ways to reach them (asked once; "I don't use these" is saved too).
    const [showSocialStep, setShowSocialStep] = useState(false);
    const [socialStepDone, setSocialStepDone] = useState(false);
+   // "Why now?" (switch why_now_card, default off): one card before the terms for a re-request within 48h
+   // of repaying. The server decides (why_now_card_state); off / loading / error = not shown, modal unchanged.
+   const [whyNowAnswered, setWhyNowAnswered] = useState(false);
+   const showWhyNowStep = shouldShowWhyNow({ serverSaysShow: whyNowCard, isIdLoan, answered: whyNowAnswered }) && !showBorrowerContextStep;
    const [socialHandles, setSocialHandles] = useState<SocialHandles | null>(null);
    useEffect(() => {
       if (!isOpen) return;
@@ -2043,6 +2056,8 @@ export default function LoanRequestModal({
       setBorrowerContextPromptSeen(false);
       setShowJobStep(false);
       setJobStepDone(false);
+      setWhyNowAnswered(false);
+      setPendingWhyNow(null);
       setBorrowerProfileName(user.displayName ?? user.username ?? '');
       setBorrowerProfileError('');
       setShowBorrowerAvatarModal(false);
@@ -3218,6 +3233,9 @@ export default function LoanRequestModal({
                   ) : isLoanAccessGated || showContactsStep || showJobStep || showSocialStep || showIncomeGate ? (
                      // These screens carry their own hippo hero + title (Figma style) — no duplicate header.
                      <h2 className="sr-only">{showIncomeGate ? 'Last step: your income' : isLoanAccessPending ? 'Almost there' : showJobStep ? 'Your job' : showSocialStep ? 'More ways to reach you' : showContactsStep ? (isExistingBorrower ? 'Add your Facebook and WhatsApp' : 'How can we reach you') : "Let's connect"}</h2>
+                  ) : showWhyNowStep && !showVideoCallStep && !showSocialStep && !showJobStep && !showContactsStep ? (
+                     // The card carries its own "Why now?" title.
+                     <h2 className="sr-only">Why now?</h2>
                   ) : showVideoCallStep ? (
                      <h2 className="text-[22px] font-[590] leading-[26px] tracking-[-0.44px] text-md-heading">
                         Schedule a video call
@@ -3446,6 +3464,13 @@ export default function LoanRequestModal({
                   onBack={handleVideoCallStepBack}
                   onContinue={handleVideoCallStepContinue}
                   isSubmitting={isSubmitting}
+               />
+            ) : showWhyNowStep ? (
+               <WhyNowStep
+                  onNext={(answer) => {
+                     setPendingWhyNow(answer);
+                     setWhyNowAnswered(true);
+                  }}
                />
             ) : (
                <form

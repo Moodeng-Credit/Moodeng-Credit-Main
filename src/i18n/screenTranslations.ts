@@ -1,3 +1,5 @@
+import { WHY_NOW_FIL } from '@/lib/whyNowCopy';
+
 export const filipinoScreenTranslations: Record<string, string> = {
    '0% collateral': '0% collateral',
    '0% to 5%': '0% hanggang 5%',
@@ -954,7 +956,9 @@ export const filipinoScreenTranslations: Record<string, string> = {
       'Lalabas ang moo-lender diversity score kapag may sapat nang borrower history para ikumpara.',
    'Once this borrower receives funded loans, the moo-lender distribution will appear here.':
       'Kapag may napondohan nang loan ang borrower na ito, lalabas dito ang distribusyon ng mga moo-lender.',
-   'No funded loans have been recorded for this borrower yet.': 'Wala pang napondohang loan na naka-record para sa borrower na ito.'
+   'No funded loans have been recorded for this borrower yet.': 'Wala pang napondohang loan na naka-record para sa borrower na ito.',
+   // "Why now?" loan-request card (2026-11-29). Filipino NEEDS A NATIVE CHECK (see src/lib/whyNowCopy.ts).
+   ...WHY_NOW_FIL
 };
 
 export const indonesianScreenTranslations: Record<string, string> = {

@@ -248,6 +248,36 @@ export const buildNextLoanReadText = (args: {
       .join('\n');
 };
 
+/** This loan's Why-now answer as one line, or null (no row, table missing, any error). */
+const loadWhyNow = async (svc: SupabaseClient, loanId: string): Promise<string | null> => {
+   try {
+      const { data } = await svc.from('loan_request_context').select('category, note').eq('loan_id', loanId).maybeSingle();
+      return data?.category ? `${String(data.category).replace(/_/g, ' ')}${data.note ? ` — "${String(data.note).slice(0, 200)}"` : ''}` : null;
+   } catch {
+      return null;
+   }
+};
+
+/** The read as a repay_next_loan_reads row (the repeat-request check reads its verdict). Pure. */
+export const nextLoanReadRow = (loan: Loan, read: Read) => ({
+   loan_id: loan.id,
+   user_id: loan.borrower_user_id,
+   verdict: typeof read.verdict === 'string' ? read.verdict.slice(0, 20) : null,
+   timing: typeof read.timing === 'string' ? read.timing.slice(0, 40) : null,
+   afford: typeof read.afford === 'string' ? read.afford.slice(0, 20) : null,
+   reasons: Array.isArray(read.reasons) ? read.reasons.filter((r) => typeof r === 'string').slice(0, 3) : []
+});
+
+/** Saves the read (2026-11-29). A failure is only logged: the Telegram reply still goes. */
+const storeNextLoanRead = async (svc: SupabaseClient, loan: Loan, read: Read) => {
+   try {
+      const { error } = await svc.from('repay_next_loan_reads').upsert(nextLoanReadRow(loan, read));
+      if (error) console.error('repayNextLoanRead: not stored', loan.id, error.message);
+   } catch (err) {
+      console.error('repayNextLoanRead: not stored', loan.id, err instanceof Error ? err.message : err);
+   }
+};
+
 /** Post the read as a reply to the "Loan repaid" card. Never throws. */
 export const postRepayNextLoanRead = async (
    svc: SupabaseClient,
@@ -263,6 +293,7 @@ export const postRepayNextLoanRead = async (
       if (!apiKey) return false;
 
       const ctx = await loadContext(svc, loan);
+      const whyNow = await loadWhyNow(svc, loan.id);
       const timing = describeTiming(loan);
       const loanAmount = num(loan.loan_amount);
       const s = ctx.siblings;
@@ -281,11 +312,15 @@ export const postRepayNextLoanRead = async (
          `HOST CALL SHEET: ${ctx.sheet ? JSON.stringify(ctx.sheet) : 'none'}`,
          `ZOOM CALL SUMMARY: ${ctx.transcript ? JSON.stringify(ctx.transcript) : 'none'}`,
          `PROOF OF INCOME: ${ctx.doc ? JSON.stringify(ctx.doc) : 'none'}`,
-         `SAME REFERRAL CODE: ${s ? JSON.stringify(s) : 'no referral code'}`
+         `SAME REFERRAL CODE: ${s ? JSON.stringify(s) : 'no referral code'}`,
+         // Their "Why now?" answer when they asked for this loan soon after repaying (only exists while
+         // the why_now_card switch is on; nothing added otherwise).
+         ...(whyNow ? [`WHY THEY ASKED AGAIN SO SOON (borrower's own answer): ${whyNow}`] : [])
       ].join('\n\n');
 
       const read = await askDeepSeek(apiKey, content);
       if (!read) return false;
+      await storeNextLoanRead(svc, loan, read);
 
       const text = buildNextLoanReadText({
          username: String(ctx.user.username ?? 'borrower'),

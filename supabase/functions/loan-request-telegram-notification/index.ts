@@ -3,6 +3,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { adminUserUrl } from '../_shared/adminCards.ts';
 import { capStatus } from '../_shared/loanCap.ts';
+import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
+import { repeatRequestLines } from '../_shared/repeatAutoEligibleLoad.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { buildTelegramLoanRequestMessage } from '../_shared/telegramLoanNotifications.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
@@ -217,7 +219,9 @@ serve(async (req) => {
               (cap.note ? ` Cap note: ${cap.note}` : '') +
               '\nStill shown to lenders and the borrower is not told. Check before anyone funds it.\n\n'
             : '';
-      const adminMessage = softCapNote + (income ? `${income.line}\n\n${message}` : message);
+      // Observe-only lines (switches repeat_autofund / why_now_card; both off → none, card unchanged).
+      const autoLines = await repeatRequestLines(supabase, loan, cap, { dry: Boolean(dryRun) });
+      const adminMessage = composeAdminMessage(softCapNote, income?.line, autoLines, message);
 
       if (dryRun) {
          return new Response(JSON.stringify({ message, adminMessage, loanUrl }), {

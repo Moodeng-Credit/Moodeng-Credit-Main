@@ -271,6 +271,10 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
             asked === 'early'
                ? `wants to repay now${fundedDays != null ? `, ${fundedDays} day${fundedDays === 1 ? '' : 's'} after funding` : ''}${open?.due_date ? ` (due ${fmtDate(open.due_date, open.due_timezone, 'en')})` : ''}`
                : `asks for another loan — ${recentRepaid} repaid in the last 30 days`;
+         // Stored too (2026-11-29): the repeat-request check (repeatAutoEligible) reads it. Never blocks the alert.
+         await Promise.resolve(svc.from('loan_timing_flags').insert({ user_id: userId, kind: asked, detail: why.slice(0, 300) }))
+            .then((r: { error?: { message: string } | null }) => r?.error && console.error('messenger-loan-timing: flag not stored', r.error.message))
+            .catch(() => undefined);
          const chat = await getAdminChatId(svc);
          if (chat) {
             await sendTelegramMessage(

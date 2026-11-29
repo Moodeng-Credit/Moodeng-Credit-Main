@@ -60,3 +60,13 @@ Deno.test('onboarding line: sign-up → call → approval → first loan', () =>
 Deno.test('onboarding line without a call', () => {
    assertStringIncludes(describeOnboarding({ signedUpAt: '2026-11-16T09:00:00Z' }), 'no call on record');
 });
+
+Deno.test('stored read row: verdict/timing/afford/reasons, junk dropped (2026-11-29)', async () => {
+   const { nextLoanReadRow } = await import('./repayNextLoanRead.ts');
+   const row = nextLoanReadRow({ id: 'loan-x', borrower_user_id: 'user-x' }, { verdict: 'hold', timing: 'suspicious_early', afford: 'tight', reasons: ['a', 2, 'b', 'c', 'd'] });
+   if (JSON.stringify(row) !== JSON.stringify({ loan_id: 'loan-x', user_id: 'user-x', verdict: 'hold', timing: 'suspicious_early', afford: 'tight', reasons: ['a', 'b', 'c'] })) {
+      throw new Error(JSON.stringify(row));
+   }
+   const empty = nextLoanReadRow({ id: 'loan-y', borrower_user_id: 'user-y' }, {});
+   if (empty.verdict !== null || empty.reasons.length !== 0) throw new Error(JSON.stringify(empty));
+});

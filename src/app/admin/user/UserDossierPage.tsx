@@ -7,7 +7,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Bar, BarChart, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 
 import { BorrowerTimeline } from '@/app/admin/AdminHistory';
-import { type AdminCallFace, approveAdminUser, rejectAdminUser } from '@/app/admin/adminSupabase';
+import { type AdminCallFace, approveAdminUser, incomeDocumentUrl, rejectAdminUser } from '@/app/admin/adminSupabase';
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import ProofHistory from '@/app/admin/ProofHistory';
@@ -18,7 +18,9 @@ import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
 import PaceRow from '@/app/admin/user/PaceRow';
 import {
    aboutVsId,
+   type AutoSignals,
    bkkDate,
+   CHECK_IN_ADMIN_LABEL,
    bkkDateTime,
    daysEarly,
    facebookLinks,
@@ -31,8 +33,10 @@ import {
    type LoanOutcome,
    loanOutcome,
    loanStats,
+   loadAutoSignals,
    photoEstimateText,
-   usd
+   usd,
+   WHY_NOW_ADMIN_LABEL
 } from '@/app/admin/user/userDossierModel';
 
 // Admin → Users → click a name: one person's whole account on one page, like a bank's customer view.
@@ -1036,6 +1040,74 @@ function Rewards({ d }: { d: Dossier }) {
    );
 }
 
+// Why-now answers, check-in answers and the last 5 would-auto-approve verdicts (observe only). Hidden
+// when there's nothing yet or the RPC isn't deployed.
+function RepeatSignals({ userId }: { userId: string }) {
+   const [s, setS] = useState<AutoSignals | null>(null);
+   useEffect(() => {
+      let live = true;
+      void loadAutoSignals(userId).then((r) => live && setS(r));
+      return () => {
+         live = false;
+      };
+   }, [userId]);
+   if (!s || (!s.why_now.length && !s.check_ins.length && !s.verdicts.length)) return null;
+   return (
+      <Card title="🤖 Repeat loans (observe only)">
+         {s.verdicts.length ? (
+            <div className="mb-3">
+               <p className="mb-1 text-xs font-black uppercase tracking-wide text-[#a89bb8]">Would auto-approve (last 5)</p>
+               {s.verdicts.map((v) => (
+                  <div className="flex flex-wrap items-center gap-2 border-b border-[#2a1453] py-1.5 text-sm last:border-b-0" key={v.loan_id}>
+                     <span className="w-32 shrink-0 text-[#a89bb8]">{bkkDateTime(v.created_at)}</span>
+                     <Pill tone={v.eligible ? 'good' : 'warn'}>{v.eligible ? 'yes' : 'no'}</Pill>
+                     <span className="min-w-0 flex-1 text-[#d9c9f5]">{v.reasons.join('; ')}</span>
+                  </div>
+               ))}
+            </div>
+         ) : null}
+         {s.why_now.length ? (
+            <div className="mb-3">
+               <p className="mb-1 text-xs font-black uppercase tracking-wide text-[#a89bb8]">Why now?</p>
+               {s.why_now.map((w) => (
+                  <Row key={w.loan_id} label={bkkDateTime(w.created_at)}>
+                     {WHY_NOW_ADMIN_LABEL[w.category] ?? w.category}
+                     {w.note ? ` — “${w.note}”` : ''}
+                     {w.photo_path ? (
+                        <button
+                           className="ml-2 font-black text-[#c9a7ff] underline"
+                           onClick={() => {
+                              // Private bucket: a 10-minute link, opened in a new tab.
+                              const tab = window.open('', '_blank');
+                              void incomeDocumentUrl(w.photo_path!)
+                                 .then((url) => {
+                                    if (tab) tab.location.href = url;
+                                 })
+                                 .catch(() => tab?.close());
+                           }}
+                           type="button"
+                        >
+                           📷 Photo
+                        </button>
+                     ) : null}
+                  </Row>
+               ))}
+            </div>
+         ) : null}
+         {s.check_ins.length ? (
+            <div>
+               <p className="mb-1 text-xs font-black uppercase tracking-wide text-[#a89bb8]">Check-ins</p>
+               {s.check_ins.map((c) => (
+                  <Row key={c.sent_at} label={bkkDateTime(c.sent_at)}>
+                     {c.answer ? CHECK_IN_ADMIN_LABEL[c.answer] ?? String(c.answer) : 'No answer yet'}
+                  </Row>
+               ))}
+            </div>
+         ) : null}
+      </Card>
+   );
+}
+
 function DossierBody({ userId }: { userId: string }) {
    const [d, setD] = useState<Dossier | null | undefined>(undefined);
    const [error, setError] = useState<string | null>(null);
@@ -1128,6 +1200,7 @@ function DossierBody({ userId }: { userId: string }) {
                <Risk d={d} />
                <Activity d={d} />
                <Rewards d={d} />
+               <RepeatSignals userId={userId} />
             </div>
          </div>
          <section>

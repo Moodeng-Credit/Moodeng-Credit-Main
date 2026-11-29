@@ -473,6 +473,62 @@ describe('LoanRequestModal borrowing gate', () => {
          expect(markup).toContain('Step 1 of 2');
       });
 
+      // "Why now?" (switch why_now_card): off = the same form as always; on = the card first, no form yet.
+      const repeatBorrower = {
+         ...baseUser,
+         loanAccessStatus: 'approved',
+         incomeType: 'full-time',
+         profession: 'call center agent',
+         hasVerifiedContact: true,
+         hasMessengerLink: true,
+         whatsappVerified: true
+      } as User;
+      const renderWhyNow = (whyNowCard?: boolean) =>
+         renderToStaticMarkup(
+            createElement(LoanRequestModal, {
+               ...sharedProps,
+               showVerify: false,
+               availableCreditLimit: 15,
+               startOnReferralStep: false,
+               loanFlow: 'open',
+               user: repeatBorrower,
+               ...(whyNowCard === undefined ? {} : { whyNowCard })
+            } as unknown as Parameters<typeof LoanRequestModal>[0])
+         );
+
+      it('why-now off (prop missing or false): identical markup, terms form, no card', () => {
+         const before = renderWhyNow();
+         expect(renderWhyNow(false)).toBe(before);
+         expect(before).toContain('Set your loan terms');
+         expect(before).toContain('id="reason"');
+         expect(before).not.toContain('Why now?');
+         expect(before).not.toContain('data-step="why-now"');
+      });
+
+      it('why-now on: the card comes first, before the reason step, with its own title', () => {
+         const markup = renderWhyNow(true);
+         expect(markup).toContain('data-step="why-now"');
+         expect(markup).toContain('No wrong answers. It helps us say yes faster.');
+         expect(markup).not.toContain('id="reason"');
+         expect(markup).not.toContain('Set your loan terms');
+      });
+
+      it('why-now on but an Indonesia loan: never shown', () => {
+         const markup = renderToStaticMarkup(
+            createElement(LoanRequestModal, {
+               ...sharedProps,
+               showVerify: false,
+               availableCreditLimit: 15,
+               startOnReferralStep: false,
+               loanFlow: 'open',
+               user: repeatBorrower,
+               whyNowCard: true,
+               idLoanRules: { amounts: [5, 10], maxTermDays: 14 }
+            } as unknown as Parameters<typeof LoanRequestModal>[0])
+         );
+         expect(markup).not.toContain('data-step="why-now"');
+      });
+
       it('lets an approved borrower apply without a referral', () => {
          const markup = render({ ...baseUser, loanAccessStatus: 'approved' }, 'call');
          expect(markup).toContain('Set your loan terms');

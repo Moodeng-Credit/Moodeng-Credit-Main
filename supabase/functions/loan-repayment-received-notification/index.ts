@@ -16,6 +16,7 @@ import { sendPushToUser } from '../_shared/pushDelivery.ts';
 import { buildRepaymentReceivedPushPayload } from '../_shared/pushMessages.ts';
 import { postLoanRepaidToTeam } from '../_shared/teamLoanFeed.ts';
 import { postRepayNextLoanRead } from '../_shared/repayNextLoanRead.ts';
+import { sendRepayCheckIn } from '../_shared/repayCheckIn.ts';
 import { loadRewardTiming, repaidTimingLines } from '../_shared/rewardTiming.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import {
@@ -242,6 +243,10 @@ serve(async (req) => {
    }
 
    await postLoanRepaidToTeam(supabase, loan.id);
+
+   // "Is everything okay?" on Messenger after a 2nd early repay in 30 days (switch repay_check_in, default
+   // off: one settings read, nothing sent). Own try/catch inside; never blocks the messages below.
+   if (!loan.is_test) console.log('repay-check-in:', await sendRepayCheckIn(supabase, loan.id));
 
    if (borrowerAlreadySent && lenderAlreadySent) {
       return new Response(

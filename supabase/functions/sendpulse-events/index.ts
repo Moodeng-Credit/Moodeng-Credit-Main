@@ -6,6 +6,7 @@ import { postDiscord } from '../_shared/discord.ts';
 import { PAGE_INBOX_URL } from '../_shared/loanAccess.ts';
 import { decideAutoMatch, MATCH_WINDOW_MS, type OpenAttempt } from '../_shared/messengerAutoMatch.ts';
 import { handleCashOutMessage } from '../_shared/messengerCashOutHelp.ts';
+import { handleCheckInReply } from '../_shared/repayCheckIn.ts';
 import { handleBookingMessage, handleKeepSpotReply, handleReminderNumber } from '../_shared/messengerBookingBot.ts';
 import { handleReminderChannelReply } from '../_shared/callReminderChannel.ts';
 import { logMessengerContact, rememberMessengerContact, saveFacebookName } from '../_shared/messengerContactLog.ts';
@@ -353,7 +354,11 @@ serve(async (req) => {
          if (typed && (await handleRewardMessage(svc, known!.userId, contactId, typed))) continue;
          // "SPIN" / "SPIN CODE" (Facebook posts ask for it): a button to their Moo-Spin. Their message reopened the 24 hours.
          if (typed && (await handleSpinMessage(svc, known!.userId, contactId, typed))) continue;
-         // "1"–"4" / QR / GCrypto / PDAX / Maya: their answer to the funded message's "How will you cash out?".
+         // "1"/"2"/"3" (typed, or a quick-reply tap, which arrives as its title) to the repay check-in "Is
+         // everything okay?" within 48h. Before the cash-out answers: an early repayer is often inside their
+         // 3-day number window; a loan funded after the check-in hands the number back to cash-out.
+         if (typed && (await handleCheckInReply(svc, known!.userId, contactId, typed))) continue;
+         // "1"–"3" / QR / GCrypto / PDAX (or Maya): their answer to the funded message's "How will you cash out?".
          if (typed && (await handleCashOutMessage(svc, known!.userId, contactId, typed))) continue;
          // Their reply to the team's 💬 Ask more questions after pre-screening: posted under the Telegram card.
          if (typed && (await handlePreScreeningAnswer(svc, known!.userId, contactId, typed))) continue;
