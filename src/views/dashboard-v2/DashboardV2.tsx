@@ -28,6 +28,7 @@ import { getVerificationUiState } from '@/lib/verificationUiState';
 import type { RootState } from '@/store/store';
 import WalletBalanceCard from '@/views/account/WalletBalanceCard';
 import AddIncomeCard from '@/views/dashboard-v2/components/AddIncomeCard';
+import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import {
    ConnectFacebookBanner,
@@ -352,6 +353,7 @@ export default function DashboardV2() {
                   {isReal && userId && model.isVerified && liveCeiling?.source === 'sign_up' && !liveCeiling.answered ? (
                      <AddIncomeCard userId={userId} language={language} />
                   ) : null}
+                  {isReal && userId ? <ShowIncomeCard userId={userId} language={language} verified={model.isVerified} joinedAt={authUser?.createdAt} hasOpenOverdueLoan={model.dues.some((due) => due.isOverdue)} /> : null}
                   {/* Anything to repay sits near the top, with the streak and what paying on time earns. */}
                   {model.dues.length ? (
                      <UpcomingDuesSection

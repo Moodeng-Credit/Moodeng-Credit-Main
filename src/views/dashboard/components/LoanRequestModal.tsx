@@ -48,7 +48,9 @@ import UserAvatar, { PLACEHOLDER_AVATAR } from '@/components/UserAvatar';
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 
+import { useIncomeAsk } from '@/hooks/useIncomeAsk';
 import { useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
+import { INCOME_ASK_REQUIRED } from '@/lib/incomeAsk';
 import { gateMessage, type IncomeDocGate, incomeDocGate } from '@/lib/incomeDocSteps';
 import { buildTwoPartSchedule, canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
 import { fetchMySocialHandles, needsSocialHandles, SOCIAL_HANDLES_MIN_USD, type SocialHandles } from '@/lib/socialHandles';
@@ -88,6 +90,7 @@ import { type User } from '@/types/authTypes';
 import AvatarUploadModal from '@/views/account/AvatarUploadModal';
 import ConnectStep, { LoanAccessPendingCard, LoanAccessRejectedCard } from '@/views/dashboard/components/ConnectStep';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton, stepAnimationClass, useStepDirection } from '@/views/dashboard/components/connectKit';
+import IncomeAskStep from '@/views/dashboard/components/IncomeAskStep';
 import JobStep from '@/views/dashboard/components/JobStep';
 import ContactsStep from '@/views/dashboard/components/ContactsStep';
 import { SocialHandlesStep } from '@/views/dashboard/components/SocialHandlesStep';
@@ -1694,6 +1697,9 @@ export default function LoanRequestModal({
    // telegram_bot_settings.income_doc_tiers). The card says what this amount still needs.
    const [incomeGate, setIncomeGate] = useState<Extract<IncomeDocGate, { ok: false }> | null>(null);
    const showIncomeGate = incomeGate !== null;
+   // "Before you send: show your income" (IncomeAskStep): an invitation, once per open of the form.
+   const [showIncomeAsk, setShowIncomeAsk] = useState(false);
+   const incomeAskSkippedRef = useRef(false);
    const incomeDocFacts = useIncomeDocFacts(isOpen);
    // $60 and up: Instagram / TikTok as more ways to reach them (asked once; "I don't use these" is saved too).
    const [showSocialStep, setShowSocialStep] = useState(false);
@@ -1782,6 +1788,16 @@ export default function LoanRequestModal({
    const historyExcluding = useCallback((text: string) => flaggedAttemptsRef.current.filter((a) => a.text !== text.trim()), []);
 
    const isVerified = !showVerify;
+   // No income evidence on file yet (ceiling from the sign-up answer, nothing sent): @/lib/incomeAsk. The
+   // document read is the form's own (incomeDocFacts): a usable send, read fresh, means nothing to ask.
+   const incomeAsk = useIncomeAsk({
+      enabled: isOpen && !isIdLoan,
+      userId: user.id,
+      verified: isVerified,
+      joinedAt: user.createdAt,
+      locale: reasonLocale,
+      docStatus: incomeDocFacts.fresh ? (incomeDocFacts.doc ? 'waiting' : 'none') : null
+   });
    const verifyUiState = getVerificationUiState(user);
    const verifyPendingTitle =
       verifyUiState === 'review'
@@ -2020,6 +2036,8 @@ export default function LoanRequestModal({
       setShowBorrowerContextStep(startOnBorrowerContextStep);
       setBioPage(1);
       setIncomeGate(null);
+      setShowIncomeAsk(false);
+      incomeAskSkippedRef.current = false;
       setTermErrors({});
       setBorrowerContext(emptyBorrowerContext);
       setBorrowerContextPromptSeen(false);
@@ -2817,6 +2835,17 @@ export default function LoanRequestModal({
          return;
       }
 
+      // Nothing required for this amount, but we hold no income evidence for them: invite them to add it
+      // before the request goes out. "Not now" comes straight back here and sends.
+      if (!isIdLoan && incomeAsk.loanRequest && !incomeAskSkippedRef.current) {
+         event.preventDefault();
+         setShowBorrowerContextStep(false);
+         setShowContactsStep(false);
+         setShowVideoCallStep(false);
+         setShowIncomeAsk(true);
+         return;
+      }
+
       // The bio answers ride along whenever the bio was completed in this flow — the contacts and
       // video-call steps come after it, so by submit time the bio step is no longer on screen.
       handleSubmit(event, showBorrowerContextStep || borrowerContextPromptSeen ? borrowerContext : undefined);
@@ -3370,6 +3399,20 @@ export default function LoanRequestModal({
                         />
                      ) : undefined
                   }
+               />
+            ) : showIncomeAsk ? (
+               <IncomeAskStep
+                  language={reasonLocale === 'fil' ? 'fil' : 'en'}
+                  required={INCOME_ASK_REQUIRED}
+                  onAdd={() => {
+                     onLeaveForDocuments?.();
+                     navigate(`/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`);
+                  }}
+                  onSkip={() => {
+                     incomeAskSkippedRef.current = true;
+                     setShowIncomeAsk(false);
+                     window.requestAnimationFrame(() => submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>));
+                  }}
                />
             ) : showIncomeGate ? (
                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-5 text-md-b2 text-md-heading">

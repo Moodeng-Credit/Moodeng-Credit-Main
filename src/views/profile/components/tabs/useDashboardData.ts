@@ -7,7 +7,7 @@ import { usePace } from '@/hooks/usePace';
 import { formatDate } from '@/utils/dateFormatters';
 import { toNumber } from '@/utils/decimalHelpers';
 import { calculateLenderDiversity } from '@/utils/diversityScore';
-import { isLoanPastDue } from '@/utils/loanOverdue';
+import { isOpenFundedLoan, isOpenOverdueLoan } from '@/utils/loanOverdue';
 
 import { getNextCreditTier, getPastNextCreditTier, isLegacyJoiner, visibleCreditTiers } from '@/config/creditTiers';
 import { CREDIT_TIERS, getEffectiveCreditLimit, getFullLimitLoans, MAX_CREDIT_LIMIT } from '@/lib/creditLeveling';
@@ -182,10 +182,10 @@ export const useDashboardData = (activeRole: RoleType) => {
    const loanArrays = useMemo(() => {
       const repayments = userLoans.filter((loan) => loan.repaymentStatus === 'Paid' && !loan.refundedAt);
       // Partly repaid loans are still active (and can still be overdue).
-      const activeLoans = userLoans.filter((loan) => loan.loanStatus === 'Lent' && loan.repaymentStatus !== 'Paid' && !loan.refundedAt);
+      const activeLoans = userLoans.filter((loan) => isOpenFundedLoan(loan));
       // Only a funded loan can be overdue: a request nobody funded has nothing to repay. Past due at
       // the same moment as everywhere else (src/utils/loanOverdue.ts), not at midnight UTC.
-      const defaultedLoans = activeLoans.filter((loan) => isLoanPastDue(loan.dueDate, new Date(), loan.dueTimezone));
+      const defaultedLoans = activeLoans.filter((loan) => isOpenOverdueLoan(loan));
       const pendingLoans = userLoans.filter((loan) => loan.loanStatus === 'Requested');
 
       return { repayments, activeLoans, defaultedLoans, pendingLoans };
