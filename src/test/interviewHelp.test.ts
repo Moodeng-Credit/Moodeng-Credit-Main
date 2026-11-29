@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 
 import { decide, emptyState, type Evidence, type InterviewState } from '@/lib/intake/interview';
-import { emptyHelp, HELP_ITEMS, helpApply, helpNext, helpNudged, helpNudgeDue, helpStrings, helpTeamLines, type HelpState, whatWouldHelp } from '@/lib/intake/interviewHelp';
+import {
+   emptyHelp,
+   HELP_ITEMS,
+   helpApply,
+   helpNext,
+   helpNudged,
+   helpNudgeDue,
+   type HelpState,
+   helpStrings,
+   helpTeamLines,
+   whatWouldHelp
+} from '@/lib/intake/interviewHelp';
 import { hasBannedWord } from '@/lib/intake/interviewSignals';
 import { ev, proven } from '@/test/interviewSim';
 
@@ -12,13 +23,18 @@ const stateWith = (given: Array<'proof_own' | 'source' | 'payday' | 'debts' | 'h
    s.story.saidMonthly = kept;
    s.facts.kept = { ...s.facts.kept, status: 'said', value: kept };
    const v = { proof_own: 'mine_recent', source: 'job', payday: 'd1530', debts: 0, household: 'few' } as const;
-   for (const f of ['proof_own', 'source', 'payday', 'debts', 'household'] as const) s.facts[f] = given.includes(f) ? { ...s.facts[f], status: 'said', value: v[f] } : { ...s.facts[f], status: 'not_given', tries: 3 };
+   for (const f of ['proof_own', 'source', 'payday', 'debts', 'household'] as const)
+      s.facts[f] = given.includes(f) ? { ...s.facts[f], status: 'said', value: v[f] } : { ...s.facts[f], status: 'not_given', tries: 3 };
    s.closed = 'complete';
    return s;
 };
 type Ask = Extract<ReturnType<typeof helpNext>, { done: false }>;
 /** Drives the help rounds with a scripted applicant: for each ask, what they do and the evidence / state after it. */
-const drive = (s0: InterviewState, e0: Evidence, act: (a: Ask) => { result: 'given' | 'cant' | 'answered'; ev?: Evidence; state?: InterviewState }) => {
+const drive = (
+   s0: InterviewState,
+   e0: Evidence,
+   act: (a: Ask) => { result: 'given' | 'cant' | 'answered'; ev?: Evidence; state?: InterviewState }
+) => {
    let s = s0;
    let e = e0;
    let h: HelpState = emptyHelp();
@@ -45,7 +61,14 @@ describe('"what would help": the ordering', () => {
       const d2 = decide(stateWith([], 17_000), e2);
       expect(d2.bar.passes).toBe(false);
       // Over ₱14,000 the history and the bill are not required: facts come before them.
-      expect(whatWouldHelp(d2, e2).map((x) => x.item)).toEqual(['fact:source', 'fact:payday', 'fact:debts', 'fact:household', 'history', 'bill']);
+      expect(whatWouldHelp(d2, e2).map((x) => x.item)).toEqual([
+         'fact:source',
+         'fact:payday',
+         'fact:debts',
+         'fact:household',
+         'history',
+         'bill'
+      ]);
    });
    it('a minor flag over the band’s allowance asks for something that explains it', () => {
       const e = proven(9_000, { lateBill: 'under2' });
@@ -58,7 +81,13 @@ describe('"what would help": the ordering', () => {
       const bad = proven(11_000, { editedProof: true, hasBill: false });
       const d = decide(stateWith(['source'], 11_000), bad);
       expect(whatWouldHelp(d, bad)).toEqual([]);
-      expect(helpNext(d, bad, emptyHelp(), 'en', TODAY)).toEqual({ done: true, outcome: 'major', text: null, wouldChange: [], retryOn: null });
+      expect(helpNext(d, bad, emptyHelp(), 'en', TODAY)).toEqual({
+         done: true,
+         outcome: 'major',
+         text: null,
+         wouldChange: [],
+         retryOn: null
+      });
    });
 });
 
@@ -86,8 +115,12 @@ describe('help rounds: the three evaluation cases', () => {
       expect(h.closed).toBe('passed');
       expect(h.viaAlt).toEqual({ history: 'passbook', bill: 'landlord_or_barangay' });
       // 6m: which ask lifted them over.
-      expect(h.log.filter((l) => l.lifted)).toEqual([{ round: 2, item: 'bill', alt: 'landlord_or_barangay', result: 'given', scoreBefore: 77, scoreAfter: 82, lifted: true }]);
-      expect(helpTeamLines(h, end)[0]).toContain('one bill (alternative: landlord chat or barangay certificate) → given ✔ lifted over the bar');
+      expect(h.log.filter((l) => l.lifted)).toEqual([
+         { round: 2, item: 'bill', alt: 'landlord_or_barangay', result: 'given', scoreBefore: 77, scoreAfter: 82, lifted: true }
+      ]);
+      expect(helpTeamLines(h, end)[0]).toContain(
+         'one bill (alternative: landlord chat or barangay certificate) → given ✔ lifted over the bar'
+      );
    });
    it('cannot provide anything: three rounds of two asks, then a kind "not now" with what would change it and a date', () => {
       const e0 = ev({ hasProof: true, readable: true, provenPhp: 11_000, docType: 'payslip', own: true, recent: true });
@@ -98,15 +131,29 @@ describe('help rounds: the three evaluation cases', () => {
       expect(asked.map((a) => a.item)).toEqual(['history', 'history', 'bill', 'bill', 'fact:source', 'fact:payday']);
       expect(end).toMatchObject({ done: true, outcome: 'not_now', retryOn: '2026-12-30' });
       if (end.done) {
-         expect(end.wouldChange).toEqual(['your e-wallet or bank history for a full month', 'one bill at home', 'answers to all the questions']);
-         expect(end.text).toBe('Thank you for trying. It’s a “not now” for this time. What would help next time: your e-wallet or bank history for a full month, one bill at home, answers to all the questions. You can try again from 2026-12-30.');
+         expect(end.wouldChange).toEqual([
+            'your e-wallet or bank history for a full month',
+            'one bill at home',
+            'answers to all the questions'
+         ]);
+         expect(end.text).toBe(
+            'Thank you for trying. It’s a “not now” for this time. What would help next time: your e-wallet or bank history for a full month, one bill at home, answers to all the questions. You can try again from 2026-12-30.'
+         );
          expect(end.text).not.toMatch(/\d+\s*\/\s*\d+|score|bar|80|72/i);
       }
       expect(h.log.every((l) => !l.lifted)).toBe(true);
       expect(helpTeamLines(h, end).at(-1)).toContain('can try again 2026-12-30');
    });
    it('a major flag: no help rounds at all', () => {
-      const e0 = ev({ hasProof: true, readable: true, provenPhp: 11_000, docType: 'payslip', own: true, recent: true, linkedDocument: true });
+      const e0 = ev({
+         hasProof: true,
+         readable: true,
+         provenPhp: 11_000,
+         docType: 'payslip',
+         own: true,
+         recent: true,
+         linkedDocument: true
+      });
       const { end, asked } = drive(stateWith(['source'], 11_000), e0, () => ({ result: 'cant' }));
       expect(asked).toEqual([]);
       expect(end).toMatchObject({ outcome: 'major', text: null });

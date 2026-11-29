@@ -18,7 +18,10 @@ export type HelpItem = 'proof' | 'history' | 'bill' | 'late_bill' | 'lending_app
  * THE ALTERNATIVES TABLE: what is asked for, and what is taken instead when they cannot give it.
  * An accepted alternative counts as that evidence (the reader still has to read it).
  */
-export const HELP_ITEMS: Record<Exclude<HelpItem, `fact:${string}`>, { label: string; ask: T; alt: { id: string; label: string; ask: T } }> = {
+export const HELP_ITEMS: Record<
+   Exclude<HelpItem, `fact:${string}`>,
+   { label: string; ask: T; alt: { id: string; label: string; ask: T } }
+> = {
    proof: {
       label: 'income proof',
       ask: {
@@ -119,7 +122,15 @@ const WHAT: Record<string, T> = {
    fact: { en: 'answers to all the questions', fil: 'sagot sa lahat ng tanong' }
 };
 
-export type HelpLog = { round: number; item: HelpItem; alt: string | null; result: 'given' | 'cant' | 'later' | 'answered'; scoreBefore: number; scoreAfter: number | null; lifted: boolean };
+export type HelpLog = {
+   round: number;
+   item: HelpItem;
+   alt: string | null;
+   result: 'given' | 'cant' | 'later' | 'answered';
+   scoreBefore: number;
+   scoreAfter: number | null;
+   lifted: boolean;
+};
 export type HelpState = {
    /** Asks made so far (2 per round, 6 in all). */
    asks: number;
@@ -143,7 +154,11 @@ export const helpRound = (h: HelpState) => Math.floor(h.asks / HELP_ASKS_PER_ROU
  * something that explains it; (4) facts not given, most important first (+6 each); (5) history / bill
  * the band does not require (+5 each). Major flags: nothing is offered.
  */
-export const whatWouldHelp = (d: Decision, ev: Evidence, h: HelpState = emptyHelp()): Array<{ item: HelpItem; gain: number; required: boolean }> => {
+export const whatWouldHelp = (
+   d: Decision,
+   ev: Evidence,
+   h: HelpState = emptyHelp()
+): Array<{ item: HelpItem; gain: number; required: boolean }> => {
    if (d.majorFlags.length || d.bar.passes) return [];
    const out: Array<{ item: HelpItem; gain: number; required: boolean }> = [];
    const open = (i: HelpItem) => !h.cantAlt.includes(i);
@@ -165,8 +180,25 @@ export const whatWouldHelp = (d: Decision, ev: Evidence, h: HelpState = emptyHel
 };
 
 export type HelpAsk =
-   | { done: false; item: HelpItem; alt: string | null; round: number; kind: 'photo' | 'fact'; fact: FactId | null; text: string; options: Array<{ id: string; label: string }>; allowPhoto: boolean; allowType: boolean }
-   | { done: true; outcome: 'passed' | 'not_now' | 'major' | 'nothing_fixable'; text: string | null; wouldChange: string[]; retryOn: string | null };
+   | {
+        done: false;
+        item: HelpItem;
+        alt: string | null;
+        round: number;
+        kind: 'photo' | 'fact';
+        fact: FactId | null;
+        text: string;
+        options: Array<{ id: string; label: string }>;
+        allowPhoto: boolean;
+        allowType: boolean;
+     }
+   | {
+        done: true;
+        outcome: 'passed' | 'not_now' | 'major' | 'nothing_fixable';
+        text: string | null;
+        wouldChange: string[];
+        retryOn: string | null;
+     };
 
 const addDays = (ymd: string, days: number) => {
    const t = Date.parse(`${ymd}T00:00:00Z`);
@@ -188,7 +220,9 @@ export const helpNext = (d: Decision, ev: Evidence, h: HelpState, lang: ILang, t
    const notNow = (): HelpAsk => ({
       done: true,
       outcome: 'not_now',
-      text: HELP_COPY.notNow[lang].replace('{what}', would.map((w) => WHAT[w][lang]).join(', ') || WHAT.fact[lang]).replace('{date}', retryOn),
+      text: HELP_COPY.notNow[lang]
+         .replace('{what}', would.map((w) => WHAT[w][lang]).join(', ') || WHAT.fact[lang])
+         .replace('{date}', retryOn),
       wouldChange: would.map((w) => WHAT[w].en),
       retryOn
    });
@@ -235,7 +269,13 @@ export const helpNext = (d: Decision, ev: Evidence, h: HelpState, lang: ILang, t
  * Records one help ask's result. `after` = the decision re-worked AFTER the new item was read (null when
  * nothing new came). "later" does not use up the ask: they come back to the same one.
  */
-export const helpApply = (h: HelpState, ask: Extract<HelpAsk, { done: false }>, result: 'given' | 'cant' | 'later' | 'answered', before: Decision, after: Decision | null): HelpState => {
+export const helpApply = (
+   h: HelpState,
+   ask: Extract<HelpAsk, { done: false }>,
+   result: 'given' | 'cant' | 'later' | 'answered',
+   before: Decision,
+   after: Decision | null
+): HelpState => {
    const n: HelpState = JSON.parse(JSON.stringify(h)) as HelpState;
    if (result === 'later') return n;
    n.asks += 1;
@@ -245,22 +285,38 @@ export const helpApply = (h: HelpState, ask: Extract<HelpAsk, { done: false }>, 
    }
    if (result === 'given' && ask.alt) n.viaAlt[ask.item] = ask.alt;
    const lifted = Boolean(after && !before.bar.passes && after.bar.passes);
-   n.log.push({ round: ask.round, item: ask.item, alt: ask.alt, result, scoreBefore: before.interviewScore, scoreAfter: after?.interviewScore ?? null, lifted });
+   n.log.push({
+      round: ask.round,
+      item: ask.item,
+      alt: ask.alt,
+      result,
+      scoreBefore: before.interviewScore,
+      scoreAfter: after?.interviewScore ?? null,
+      lifted
+   });
    if (after?.bar.passes) n.closed = 'passed';
    else if (after?.majorFlags.length) n.closed = 'major';
    return n;
 };
 /** One kind Messenger nudge per round, and only while their 24-hour window is open (the caller checks the window). */
-export const helpNudgeDue = (h: HelpState, windowOpen: boolean): boolean => windowOpen && !h.closed && h.asks < HELP_ROUNDS * HELP_ASKS_PER_ROUND && !h.nudged.includes(helpRound(h));
+export const helpNudgeDue = (h: HelpState, windowOpen: boolean): boolean =>
+   windowOpen && !h.closed && h.asks < HELP_ROUNDS * HELP_ASKS_PER_ROUND && !h.nudged.includes(helpRound(h));
 export const helpNudged = (h: HelpState): HelpState => ({ ...h, nudged: [...h.nudged, helpRound(h)] });
 
 /** The team's lines about the help rounds (which asks lifted them over; what "not now" would need). */
 export const helpTeamLines = (h: HelpState, end: Extract<HelpAsk, { done: true }> | null): string[] => {
    if (!h.log.length && !end) return [];
-   const asks = h.log.map((l) => `${l.item.startsWith('fact:') ? `asked ${l.item.slice(5)}` : (HELP_ITEMS[l.item as keyof typeof HELP_ITEMS]?.label ?? l.item)}${l.alt ? ` (alternative: ${HELP_ITEMS[l.item as keyof typeof HELP_ITEMS]?.alt.label})` : ''} → ${l.result}${l.lifted ? ' ✔ lifted over the bar' : ''}`);
+   const asks = h.log.map(
+      (l) =>
+         `${l.item.startsWith('fact:') ? `asked ${l.item.slice(5)}` : (HELP_ITEMS[l.item as keyof typeof HELP_ITEMS]?.label ?? l.item)}${l.alt ? ` (alternative: ${HELP_ITEMS[l.item as keyof typeof HELP_ITEMS]?.alt.label})` : ''} → ${l.result}${l.lifted ? ' ✔ lifted over the bar' : ''}`
+   );
    return [
-      ...(asks.length ? [`🤝 Help rounds (${Math.min(HELP_ROUNDS, Math.ceil(h.log.length / HELP_ASKS_PER_ROUND))}): ${asks.join(' · ')}`.slice(0, 600)] : []),
-      ...(end?.outcome === 'not_now' ? [`🕓 Not now — would change it: ${end.wouldChange.join(', ') || 'nothing more to add'} · can try again ${end.retryOn}`] : [])
+      ...(asks.length
+         ? [`🤝 Help rounds (${Math.min(HELP_ROUNDS, Math.ceil(h.log.length / HELP_ASKS_PER_ROUND))}): ${asks.join(' · ')}`.slice(0, 600)]
+         : []),
+      ...(end?.outcome === 'not_now'
+         ? [`🕓 Not now — would change it: ${end.wouldChange.join(', ') || 'nothing more to add'} · can try again ${end.retryOn}`]
+         : [])
    ];
 };
 /** Every string an applicant can be shown by the help rounds (for the banned-words test). */

@@ -112,10 +112,58 @@ describe('income interview parser: amounts', () => {
    });
 });
 
-const YES = ['oo', 'Oo po', 'opo', 'yes', 'Yes po', 'yup', 'sige', 'tama', 'meron', 'meron po', 'mayroon', 'naa', 'o', 'ok', '👍', '✅', 'oo naman'];
+const YES = [
+   'oo',
+   'Oo po',
+   'opo',
+   'yes',
+   'Yes po',
+   'yup',
+   'sige',
+   'tama',
+   'meron',
+   'meron po',
+   'mayroon',
+   'naa',
+   'o',
+   'ok',
+   '👍',
+   '✅',
+   'oo naman'
+];
 const NO = ['hindi', 'Hindi po', 'di', 'dili', 'wala', 'wala po', 'wla', 'none', 'no', 'nope', 'wala pa', '👎', '❌'];
-const DONT = ['di ko alam', 'hindi ko alam', 'Hindi ko po alam', 'ewan', 'ewan ko', 'ewan ko po', 'idk', 'i dont know', "I don't know", 'not sure', 'di sure', 'hindi ako sigurado', 'ambot', 'ambot lang', 'wa ko kabalo', 'di ko matandaan', '🤷'];
-const SAME = ['same', 'same pa rin', 'ganun pa rin', 'ganon pa rin', 'ganun parin po', 'pareho', 'parehas lang', 'mao gihapon', 'as before', 'yung dati', 'walang pagbabago'];
+const DONT = [
+   'di ko alam',
+   'hindi ko alam',
+   'Hindi ko po alam',
+   'ewan',
+   'ewan ko',
+   'ewan ko po',
+   'idk',
+   'i dont know',
+   "I don't know",
+   'not sure',
+   'di sure',
+   'hindi ako sigurado',
+   'ambot',
+   'ambot lang',
+   'wa ko kabalo',
+   'di ko matandaan',
+   '🤷'
+];
+const SAME = [
+   'same',
+   'same pa rin',
+   'ganun pa rin',
+   'ganon pa rin',
+   'ganun parin po',
+   'pareho',
+   'parehas lang',
+   'mao gihapon',
+   'as before',
+   'yung dati',
+   'walang pagbabago'
+];
 
 describe('income interview parser: yes / no / don’t know / same', () => {
    it.each(YES)('yes: %s', (t) => expect(parseYesNo(t)).toBe('yes'));
@@ -243,6 +291,11 @@ describe('income interview parser: payday, source, household, proof, gap', () =>
          'As a dedicated office staff member, I consistently fulfil my professional responsibilities; furthermore, I am committed to meeting all of my financial obligations responsibly. My employer compensates me on a semi-monthly basis.';
       expect(looksPasted(ai, 4000)).toBe(true);
       expect(looksPasted('mga 12k po kada buwan', 3000)).toBe(false);
-      expect(looksPasted('nagtitinda po ako ng ulam sa palengke araw araw tapos yung kita ko mga 500 kada araw depende sa dami ng bumibili minsan mas mababa pag maulan kasi konti tao', 60_000)).toBe(false);
+      expect(
+         looksPasted(
+            'nagtitinda po ako ng ulam sa palengke araw araw tapos yung kita ko mga 500 kada araw depende sa dami ng bumibili minsan mas mababa pag maulan kasi konti tao',
+            60_000
+         )
+      ).toBe(false);
    });
 });

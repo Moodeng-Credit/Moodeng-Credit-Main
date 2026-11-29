@@ -6,8 +6,8 @@ import {
    betSaidLess,
    bettingRead,
    CONTRADICTION_RULES,
-   desperationScore,
    type DesperationInput,
+   desperationScore,
    EMPTY_STORY,
    type FalsehoodInput,
    falsehoodSignals,
@@ -84,11 +84,26 @@ describe('the betting read', () => {
       expect(r.holdWhy).toHaveLength(2);
    });
    it('thresholds: a fifth of proven income, or 8 days', () => {
-      const day = (d: number, amount: number): TxLine => ({ date: `2026-11-${String(d).padStart(2, '0')}`, amount, dir: 'out', text: 'OKBet' });
+      const day = (d: number, amount: number): TxLine => ({
+         date: `2026-11-${String(d).padStart(2, '0')}`,
+         amount,
+         dir: 'out',
+         text: 'OKBet'
+      });
       expect(bettingRead([day(1, 2_000)], 10_000).hold).toBe(false); // exactly a fifth: not above
       expect(bettingRead([day(1, 2_001)], 10_000).hold).toBe(true);
-      expect(bettingRead([1, 2, 3, 4, 5, 6, 7].map((d) => day(d, 20)), 10_000).hold).toBe(false);
-      expect(bettingRead([1, 2, 3, 4, 5, 6, 7, 8].map((d) => day(d, 20)), 10_000).hold).toBe(true);
+      expect(
+         bettingRead(
+            [1, 2, 3, 4, 5, 6, 7].map((d) => day(d, 20)),
+            10_000
+         ).hold
+      ).toBe(false);
+      expect(
+         bettingRead(
+            [1, 2, 3, 4, 5, 6, 7, 8].map((d) => day(d, 20)),
+            10_000
+         ).hold
+      ).toBe(true);
       // No proven income: the share of money-in is used.
       expect(bettingRead([day(1, 300), { date: '2026-11-01', amount: 1_000, dir: 'in', text: 'cash in' }], null).hold).toBe(true);
       expect(bettingRead(CLEAN_VENDOR_LINES, 13_000)).toMatchObject({ total: 0, days: 0, hold: false, names: [] });
@@ -159,7 +174,21 @@ describe('the contradiction rules table', () => {
       expect(c.ask[0].en).toBe('We see about ₱3,200 going to BingoPlus this month. Is that right?');
    });
    it('every rule has two wordings in both languages and 2–4 tap answers', () => {
-      const story = { ...EMPTY_STORY, saidMonthly: 18_000, provenMonthly: 9_000, salesMonthly: 18_000, videoMonthly: 40_000, lumpPhp: 100_000, lumpMonths: 3, workKind: 'construction', pattern: 'project', tenureMonths: 1, proofAgeMonths: 6, showVisible: 'office', bet: { total: 3_200, days: 9, top: 'BingoPlus' } };
+      const story = {
+         ...EMPTY_STORY,
+         saidMonthly: 18_000,
+         provenMonthly: 9_000,
+         salesMonthly: 18_000,
+         videoMonthly: 40_000,
+         lumpPhp: 100_000,
+         lumpMonths: 3,
+         workKind: 'construction',
+         pattern: 'project',
+         tenureMonths: 1,
+         proofAgeMonths: 6,
+         showVisible: 'office',
+         bet: { total: 3_200, days: 9, top: 'BingoPlus' }
+      };
       const found = findContradictions(story);
       expect(found.map((c) => c.id)).toEqual(CONTRADICTION_RULES.map((r) => r.id));
       for (const c of found) {
@@ -173,14 +202,70 @@ describe('the contradiction rules table', () => {
 });
 
 describe('falsehood signals and the desperation score', () => {
-   const none: FalsehoodInput = { saidVsShown: null, saidPhp: null, shownPhp: null, unresolved: [], nameMismatch: false, history: null, editedProof: false, aiMadeProof: false, linkedDocument: false, betSaidLess: false, videoReading: false, videoPrompted: false, pastedAnswer: false, changedAnswers: 0 };
+   const none: FalsehoodInput = {
+      saidVsShown: null,
+      saidPhp: null,
+      shownPhp: null,
+      unresolved: [],
+      nameMismatch: false,
+      history: null,
+      editedProof: false,
+      aiMadeProof: false,
+      linkedDocument: false,
+      betSaidLess: false,
+      videoReading: false,
+      videoPrompted: false,
+      pastedAnswer: false,
+      changedAnswers: 0
+   };
    it('one list, heaviest first', () => {
       expect(falsehoodSignals({ ...none })).toEqual([]);
-      const all = falsehoodSignals({ ...none, saidVsShown: 'twice', saidPhp: 40_000, shownPhp: 11_773, unresolved: ['₱18,000 × 3 = ₱54,000 ≠ ₱100,000'], nameMismatch: true, history: { stopsEarly: true, missing: true, short: true }, editedProof: true, aiMadeProof: true, linkedDocument: true, betSaidLess: true, videoReading: true, videoPrompted: true, pastedAnswer: true, changedAnswers: 2 });
-      expect(all.map((s) => s.code)).toEqual(['ai_made_proof', 'edited_proof', 'linked_document', 'name_mismatch', 'unresolved', 'said_twice_shown', 'bet_said_less', 'video_prompted', 'history_stops', 'history_gap', 'video_reading', 'pasted_answer', 'changed_answers']);
+      const all = falsehoodSignals({
+         ...none,
+         saidVsShown: 'twice',
+         saidPhp: 40_000,
+         shownPhp: 11_773,
+         unresolved: ['₱18,000 × 3 = ₱54,000 ≠ ₱100,000'],
+         nameMismatch: true,
+         history: { stopsEarly: true, missing: true, short: true },
+         editedProof: true,
+         aiMadeProof: true,
+         linkedDocument: true,
+         betSaidLess: true,
+         videoReading: true,
+         videoPrompted: true,
+         pastedAnswer: true,
+         changedAnswers: 2
+      });
+      expect(all.map((s) => s.code)).toEqual([
+         'ai_made_proof',
+         'edited_proof',
+         'linked_document',
+         'name_mismatch',
+         'unresolved',
+         'said_twice_shown',
+         'bet_said_less',
+         'video_prompted',
+         'history_stops',
+         'history_gap',
+         'video_reading',
+         'pasted_answer',
+         'changed_answers'
+      ]);
       expect(all.find((s) => s.code === 'said_twice_shown')?.line).toContain('said ₱40,000, shown ₱11,773');
    });
-   const calm: DesperationInput = { leftOverPhp: 3_000, lateBills: false, lendingApps: 0, lateWithLender: false, lenderRepayments: false, urgentMax: false, needToday: false, borrowToRepay: false, linkedOrReRegistered: false, messageBurst: false };
+   const calm: DesperationInput = {
+      leftOverPhp: 3_000,
+      lateBills: false,
+      lendingApps: 0,
+      lateWithLender: false,
+      lenderRepayments: false,
+      urgentMax: false,
+      needToday: false,
+      borrowToRepay: false,
+      linkedOrReRegistered: false,
+      messageBurst: false
+   };
    it.each([
       [{ leftOverPhp: 0 }, 3],
       [{ leftOverPhp: -200 }, 3],
@@ -194,7 +279,9 @@ describe('falsehood signals and the desperation score', () => {
       [{ borrowToRepay: true }, 3],
       [{ linkedOrReRegistered: true }, 2],
       [{ messageBurst: true }, 1]
-   ] as Array<[Partial<DesperationInput>, number]>)('input %o scores %i', (x, score) => expect(desperationScore({ ...calm, ...x }).score).toBe(score));
+   ] as Array<[Partial<DesperationInput>, number]>)('input %o scores %i', (x, score) =>
+      expect(desperationScore({ ...calm, ...x }).score).toBe(score)
+   );
    it('bands: calm 0–2, stretched 3–5, desperate 6+', () => {
       expect(desperationScore(calm)).toMatchObject({ score: 0, band: 'calm', note: null });
       expect(desperationScore({ ...calm, lateBills: true }).band).toBe('calm');
@@ -204,10 +291,31 @@ describe('falsehood signals and the desperation score', () => {
       expect(d).toMatchObject({ score: 10, band: 'desperate', note: 'If approved: start amount only; pace rules from day one.' });
       expect(d.reasons.slice(0, 2)).toEqual(['nothing left after rent, bills and debts', '2 lending apps']);
       // Unknown inputs count as no.
-      expect(desperationScore({ leftOverPhp: null, lateBills: null, lendingApps: null, lateWithLender: null, lenderRepayments: null, urgentMax: null, needToday: null, borrowToRepay: null, linkedOrReRegistered: null, messageBurst: null }).score).toBe(0);
+      expect(
+         desperationScore({
+            leftOverPhp: null,
+            lateBills: null,
+            lendingApps: null,
+            lateWithLender: null,
+            lenderRepayments: null,
+            urgentMax: null,
+            needToday: null,
+            borrowToRepay: null,
+            linkedOrReRegistered: null,
+            messageBurst: null
+         }).score
+      ).toBe(0);
    });
    it('"need it today" wording', () => {
-      for (const t of ['KAILANGAN KO NA NGAYON please', 'need it today', 'i need the money now', 'asap po', 'urgent', 'kinahanglan nako karon']) expect(needTodayWording(t), t).toBe(true);
+      for (const t of [
+         'KAILANGAN KO NA NGAYON please',
+         'need it today',
+         'i need the money now',
+         'asap po',
+         'urgent',
+         'kinahanglan nako karon'
+      ])
+         expect(needTodayWording(t), t).toBe(true);
       for (const t of ['mga 12k', 'ngayong buwan', 'last month lang']) expect(needTodayWording(t), t).toBe(false);
    });
 });

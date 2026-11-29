@@ -66,7 +66,9 @@ describe('income interview evaluation', () => {
    it('₱40,000 said, ₱11,773 shown, "that was sales": tier follows the lower figure', () => {
       const r = byName('"benta yun"');
       expect(r.shown.map((q) => q.id)).toContain('follow:said_vs_shown');
-      expect(r.shown.find((q) => q.id === 'follow:said_vs_shown')!.text).toBe('Your proof shows about ₱11,773 a month. You told us ₱40,000. Help us understand.');
+      expect(r.shown.find((q) => q.id === 'follow:said_vs_shown')!.text).toBe(
+         'Your proof shows about ₱11,773 a month. You told us ₱40,000. Help us understand.'
+      );
       expect(r.decision).toMatchObject({ tier: 2, usedPhp: 11_000, provenPhp: 11_773, saidPhp: 11_000 });
       expect(r.decision.summary[0]).toBe('Keeps about ₱11,000 a month (bank statement).');
       expect(r.decision.summary[2]).toBe('Said ₱40,000 — that was sales.');
@@ -77,7 +79,11 @@ describe('income interview evaluation', () => {
       expect(asked[0]).toBe('You said ₱18,000 a month. The transfer was ₱100,000. Is that pay for more months, or for a whole team?');
       expect(asked[1]).toBe('Are you the foreman who pays others from the ₱100,000? You said ₱18,000 is yours each month.');
       expect(foreman.decision.unresolved).toEqual([]);
-      expect(foreman.steps.find((s) => s.contra === 'lump_vs_rate' && s.resolved)).toMatchObject({ level: 2, how: 'parser', parsed: 'team' });
+      expect(foreman.steps.find((s) => s.contra === 'lump_vs_rate' && s.resolved)).toMatchObject({
+         level: 2,
+         how: 'parser',
+         parsed: 'team'
+      });
       expect(foreman.decision.summary[2]).toBe('Big transfer explained: money for a team.');
       const six = byName('it’s 6 months');
       expect(six.state.contras.lump_vs_rate).toMatchObject({ status: 'resolved', answer: '6 months' });
@@ -111,12 +117,17 @@ describe('income interview evaluation', () => {
       const clean = byName('3.11 clean vendor');
       expect(clean.decision.extra).toEqual(['🎲 Betting: none seen', '🧾 Falsehood signals: none', '🌡 calm']);
       const bet = byName('₱3,200 betting on 9 days');
-      expect(bet.shown.find((q) => q.contra === 'betting_seen')!.text).toBe('We see about ₱3,200 going to BingoPlus this month. Is that right?');
+      expect(bet.shown.find((q) => q.contra === 'betting_seen')!.text).toBe(
+         'We see about ₱3,200 going to BingoPlus this month. Is that right?'
+      );
       expect(bet.decision.betting).toMatchObject({ total: 3_200, days: 9, hold: true, saidLess: true });
       expect(bet.decision.extra[0]).toBe('🎲 Betting: ₱3,200 · 9 days · BingoPlus · said much less');
       expect(bet.decision.extra[1]).toBe('🧾 Falsehood signals: 1 · Said much less betting than the history shows');
       const pressed = byName('two lending apps');
-      expect(pressed.decision.desperation).toMatchObject({ band: 'desperate', note: 'If approved: start amount only; pace rules from day one.' });
+      expect(pressed.decision.desperation).toMatchObject({
+         band: 'desperate',
+         note: 'If approved: start amount only; pace rules from day one.'
+      });
       expect(pressed.decision.extra[2]).toMatch(/^🌡 desperate: /);
       expect(pressed.state.needToday).toBe(true);
       expect(pressed.decision.route).toBe('person');

@@ -4,14 +4,14 @@ import type { IntakeAnswers, IntakeReads } from '@/lib/intake/cards';
 import {
    type AiRead,
    applyAnswer,
+   barFor,
    blocksAuto,
    closeInterview,
-   barFor,
    decide,
    DEFAULT_BARS,
    emptyState,
-   evidenceOf,
    type Evidence,
+   evidenceOf,
    FACT_COPY,
    FACTS,
    type InterviewState,
@@ -42,7 +42,17 @@ const full = ev({ hasHistory: true, hasBill: true });
 /** Past the video route: a proven tier-4 applicant has no base videos, so the plain fact questions show. */
 const t4 = proven(22_000);
 const file = (card: string) => ({ files: [{ path: `t/intake-${card}-1.jpg`, name: 'a.jpg', mime: 'image/jpeg', size: 1 }] });
-const read = (card: string, php: number | null, x: Record<string, unknown> = {}) => ({ path: `t/intake-${card}-1.jpg`, status: 'read' as const, readable: true, doc_type: 'payslip', monthly_php: php, period_days: 30, currency: 'PHP', warnings: [], ...x });
+const read = (card: string, php: number | null, x: Record<string, unknown> = {}) => ({
+   path: `t/intake-${card}-1.jpg`,
+   status: 'read' as const,
+   readable: true,
+   doc_type: 'payslip',
+   monthly_php: php,
+   period_days: 30,
+   currency: 'PHP',
+   warnings: [],
+   ...x
+});
 
 describe('tiers follow the spec edges', () => {
    it.each([
@@ -59,7 +69,16 @@ describe('tiers follow the spec edges', () => {
 });
 
 describe('the interview starts from what the income cards already answered', () => {
-   const answers: IntakeAnswers = { work: 'job', payday: 'd1530', worktime: { type: 'full', days: 6 }, band: 'b20', proof: file('proof'), debts: { has: 'no', who: [], monthly: null, late: null }, purpose: { v: 'food' }, payback: 'payday' };
+   const answers: IntakeAnswers = {
+      work: 'job',
+      payday: 'd1530',
+      worktime: { type: 'full', days: 6 },
+      band: 'b20',
+      proof: file('proof'),
+      debts: { has: 'no', who: [], monthly: null, late: null },
+      purpose: { v: 'food' },
+      payback: 'payday'
+   };
    const reads: IntakeReads = { proof: read('proof', 22_400) };
    it('a clean proof and answered cards: two short taps, then done', () => {
       const e = evidenceOf(answers, reads);
@@ -172,7 +191,8 @@ describe('three wordings per fact, then on', () => {
 });
 
 describe('caps: nobody is stuck, nobody is asked forever', () => {
-   const garbage = (s: InterviewState, e: Evidence, reply: (q: Ask) => RawAnswer, ai?: AiRead) => {
+   const garbage = (start: InterviewState, e: Evidence, reply: (q: Ask) => RawAnswer, ai?: AiRead) => {
+      let s = start;
       const shown: Ask[] = [];
       for (let i = 0; i < 40; i += 1) {
          const q = nextQuestion(s, e, 'en');
@@ -217,18 +237,36 @@ describe('caps: nobody is stuck, nobody is asked forever', () => {
       expect(needsAi(emptyState(), full, text('minimum lang po sa NCR'))).toBe(true);
    });
    it('the AI classifies; an answer to a different question is kept for that fact', () => {
-      let s = applyAnswer(emptyState(), full, text('minimum lang po sa NCR'), { fact: 'kept', value: 15_000, answered: true, off_topic: false, note: '' });
+      let s = applyAnswer(emptyState(), full, text('minimum lang po sa NCR'), {
+         fact: 'kept',
+         value: 15_000,
+         answered: true,
+         off_topic: false,
+         note: ''
+      });
       expect(s.story.saidMonthly).toBe(15_000);
       expect(s.last).toMatchObject({ how: 'ai', parsed: 15_000 });
       s = emptyState();
       s.story.saidMonthly = 22_000;
       s.facts.kept.status = 'said';
       s.facts.proof_own.status = 'said';
-      s = applyAnswer(s, t4, text('tuwing a-trenta po dumadating'), { fact: 'payday', value: 'end', answered: true, off_topic: false, note: '' });
+      s = applyAnswer(s, t4, text('tuwing a-trenta po dumadating'), {
+         fact: 'payday',
+         value: 'end',
+         answered: true,
+         off_topic: false,
+         note: ''
+      });
       expect(s.facts.payday).toMatchObject({ status: 'said', value: 'end', via: 'ai' });
       expect(s.facts.source.tries).toBe(1);
       // A value that does not fit the fact is thrown away.
-      const bad = applyAnswer(emptyState(), full, text('medyo mahirap sabihin eh'), { fact: 'kept', value: 'lots', answered: true, off_topic: false, note: '' });
+      const bad = applyAnswer(emptyState(), full, text('medyo mahirap sabihin eh'), {
+         fact: 'kept',
+         value: 'lots',
+         answered: true,
+         off_topic: false,
+         note: ''
+      });
       expect(bad.story.saidMonthly).toBeNull();
    });
    it('after a silence the same question comes back', () => {
@@ -244,8 +282,55 @@ describe('caps: nobody is stuck, nobody is asked forever', () => {
          seed = (seed * 1103515245 + 12345) % 2147483648;
          return seed % n;
       };
-      const junk = ['', '🙏', 'ok', 'oo', 'hindi', 'ewan', 'secret', 'same', '12', '500', '12k', '40,000', 'benta', 'cash', 'foreman ako', '3 months', 'kinsenas', 'asawa at 2 anak', 'wala', 'x'.repeat(400), '9', '1', 'ay mali 15k pala sweldo ko', 'KAILANGAN KO NA NGAYON'];
-      const evs: Evidence[] = [NO_EVIDENCE, full, t4, proven(8_000), proven(30_000), proven(11_773, { lumpPhp: 100_000 }), ev({ hasProof: true, readable: true, provenPhp: null, lumpPhp: 100_000 }), proven(13_000, { bet: { total: 3_200, shareOfIn: 0.2, days: 9, count: 9, names: ['BingoPlus'], patterns: { cashin_then_bet: 0, late_night: 0, after_loan: 0 }, lenderOut: 0, lenders: [], hold: true, holdWhy: [] } })];
+      const junk = [
+         '',
+         '🙏',
+         'ok',
+         'oo',
+         'hindi',
+         'ewan',
+         'secret',
+         'same',
+         '12',
+         '500',
+         '12k',
+         '40,000',
+         'benta',
+         'cash',
+         'foreman ako',
+         '3 months',
+         'kinsenas',
+         'asawa at 2 anak',
+         'wala',
+         'x'.repeat(400),
+         '9',
+         '1',
+         'ay mali 15k pala sweldo ko',
+         'KAILANGAN KO NA NGAYON'
+      ];
+      const evs: Evidence[] = [
+         NO_EVIDENCE,
+         full,
+         t4,
+         proven(8_000),
+         proven(30_000),
+         proven(11_773, { lumpPhp: 100_000 }),
+         ev({ hasProof: true, readable: true, provenPhp: null, lumpPhp: 100_000 }),
+         proven(13_000, {
+            bet: {
+               total: 3_200,
+               shareOfIn: 0.2,
+               days: 9,
+               count: 9,
+               names: ['BingoPlus'],
+               patterns: { cashin_then_bet: 0, late_night: 0, after_loan: 0 },
+               lenderOut: 0,
+               lenders: [],
+               hold: true,
+               holdWhy: []
+            }
+         })
+      ];
       for (let run = 0; run < 400; run += 1) {
          const e = evs[rnd(evs.length)];
          let s = emptyState();
@@ -259,7 +344,10 @@ describe('caps: nobody is stuck, nobody is asked forever', () => {
             if (q.done) break;
             shown += 1;
             expect(shown).toBeLessThanOrEqual(12);
-            expect(q.options.length + (q.allowType ? 1 : 0) + (q.allowVideo ? 1 : 0) + (q.allowPhoto ? 1 : 0), `${q.id}: a way forward`).toBeGreaterThan(0);
+            expect(
+               q.options.length + (q.allowType ? 1 : 0) + (q.allowVideo ? 1 : 0) + (q.allowPhoto ? 1 : 0),
+               `${q.id}: a way forward`
+            ).toBeGreaterThan(0);
             const k = rnd(10);
             const raw: RawAnswer =
                k < 4
@@ -269,11 +357,38 @@ describe('caps: nobody is stuck, nobody is asked forever', () => {
                     : k < 7
                       ? tap('nope')
                       : k < 8
-                        ? { kind: 'video', read: rnd(2) ? null : videoRead({ answers: rnd(2) === 1, months: rnd(8), role: rnd(3) ? null : 'foreman', amounts: [{ php: 500 * (1 + rnd(40)), per: (['day', 'week', 'month', null] as const)[rnd(4)], what: (['pay', 'sales', 'debt'] as const)[rnd(3)] }], show: rnd(2) ? { visible: 'office', matches: rnd(2) === 1 } : null }) }
+                        ? {
+                             kind: 'video',
+                             read: rnd(2)
+                                ? null
+                                : videoRead({
+                                     answers: rnd(2) === 1,
+                                     months: rnd(8),
+                                     role: rnd(3) ? null : 'foreman',
+                                     amounts: [
+                                        {
+                                           php: 500 * (1 + rnd(40)),
+                                           per: (['day', 'week', 'month', null] as const)[rnd(4)],
+                                           what: (['pay', 'sales', 'debt'] as const)[rnd(3)]
+                                        }
+                                     ],
+                                     show: rnd(2) ? { visible: 'office', matches: rnd(2) === 1 } : null
+                                  })
+                          }
                         : k < 9
                           ? { kind: 'photo', ok: rnd(2) === 1 }
                           : text('medyo mahirap sabihin eh');
-            const ai: AiRead | undefined = needsAi(s, e, raw) ? (rnd(2) ? { failed: true } : { fact: FACTS[rnd(FACTS.length)], value: rnd(2) ? 12_000 : 'job', answered: rnd(2) === 1, off_topic: rnd(3) === 0, note: '' }) : undefined;
+            const ai: AiRead | undefined = needsAi(s, e, raw)
+               ? rnd(2)
+                  ? { failed: true }
+                  : {
+                       fact: FACTS[rnd(FACTS.length)],
+                       value: rnd(2) ? 12_000 : 'job',
+                       answered: rnd(2) === 1,
+                       off_topic: rnd(3) === 0,
+                       note: ''
+                    }
+               : undefined;
             const next = applyAnswer(s, e, raw, ai);
             expect(next.asked).toBe(s.asked + 1);
             s = next;
@@ -336,7 +451,11 @@ describe('the decision', () => {
       for (let i = 0; i < 12; i += 1) {
          const q = nextQuestion(s, e);
          if (q.done) break;
-         s = applyAnswer(s, e, q.kind === 'video' ? { kind: 'video', read: videoRead({ pattern: 'd1530', work: 'office' }) } : tap(q.options[0].id));
+         s = applyAnswer(
+            s,
+            e,
+            q.kind === 'video' ? { kind: 'video', read: videoRead({ pattern: 'd1530', work: 'office' }) } : tap(q.options[0].id)
+         );
       }
       return s;
    };
@@ -371,7 +490,14 @@ describe('the decision', () => {
    it('a clean applicant passes their bar; rank = interview score + data completeness', () => {
       const e = proven(13_000);
       const d = decide(finish(e), e);
-      expect(d).toMatchObject({ interviewScore: 100, completeness: 100, rank_score: 100, learned_score: null, explore_eligible: false, route: 'auto_ok' });
+      expect(d).toMatchObject({
+         interviewScore: 100,
+         completeness: 100,
+         rank_score: 100,
+         learned_score: null,
+         explore_eligible: false,
+         route: 'auto_ok'
+      });
       expect(d.bar.passes).toBe(true);
       // No history and no bill on file: completeness drops, rank follows.
       const thin = decide(finish(e), { ...e, hasHistory: false, hasBill: false });
@@ -395,7 +521,20 @@ describe('the decision', () => {
       const low = proven(9_000, { lateBill: 'under2' });
       expect(decide(finish(low), low)).toMatchObject({ route: 'person', explore_eligible: true });
       // Small betting under the hold line is minor.
-      const bet = proven(17_000, { bet: { total: 300, shareOfIn: 0.02, days: 2, count: 2, names: ['Lotto'], patterns: { cashin_then_bet: 0, late_night: 0, after_loan: 0 }, lenderOut: 0, lenders: [], hold: false, holdWhy: [] } });
+      const bet = proven(17_000, {
+         bet: {
+            total: 300,
+            shareOfIn: 0.02,
+            days: 2,
+            count: 2,
+            names: ['Lotto'],
+            patterns: { cashin_then_bet: 0, late_night: 0, after_loan: 0 },
+            lenderOut: 0,
+            lenders: [],
+            hold: false,
+            holdWhy: []
+         }
+      });
       const sBet = finish(bet);
       expect(decide(sBet, bet).minorFlags).toEqual(['small betting (₱300)']);
    });
@@ -404,7 +543,23 @@ describe('the decision', () => {
          ['edited proof', proven(22_000, { editedProof: true })],
          ['linked account', proven(22_000, { linkedDocument: true })],
          ['bill over 2 months late', proven(22_000, { lateBill: 'over2' })],
-         ['betting over the line', proven(22_000, { bet: { total: 6_000, shareOfIn: 0.3, days: 3, count: 3, names: ['OKBet'], patterns: { cashin_then_bet: 0, late_night: 0, after_loan: 0 }, lenderOut: 0, lenders: [], hold: true, holdWhy: [] } })]
+         [
+            'betting over the line',
+            proven(22_000, {
+               bet: {
+                  total: 6_000,
+                  shareOfIn: 0.3,
+                  days: 3,
+                  count: 3,
+                  names: ['OKBet'],
+                  patterns: { cashin_then_bet: 0, late_night: 0, after_loan: 0 },
+                  lenderOut: 0,
+                  lenders: [],
+                  hold: true,
+                  holdWhy: []
+               }
+            })
+         ]
       ];
       for (const [name, e] of cases) {
          const d = decide(finish(e), e);
@@ -413,7 +568,16 @@ describe('the decision', () => {
          expect(d.bar.passes, name).toBe(false);
       }
       // An unresolved contradiction.
-      const e = ev({ hasProof: true, readable: true, provenPhp: 22_000, lumpPhp: 100_000, hasHistory: true, hasBill: true, own: true, recent: true });
+      const e = ev({
+         hasProof: true,
+         readable: true,
+         provenPhp: 22_000,
+         lumpPhp: 100_000,
+         hasHistory: true,
+         hasBill: true,
+         own: true,
+         recent: true
+      });
       let s = emptyState();
       s.story.saidMonthly = 22_000;
       s.facts.kept.status = 'said';
@@ -453,14 +617,20 @@ describe('the decision', () => {
       const d = decide(s, proven(11_773, { docType: 'bank_statement' }));
       expect(d).toMatchObject({ tier: 2, usedPhp: 11_773, route: 'person' });
       expect(d.personWhy).toContain('Said at least twice what the proof shows (₱40,000 vs ₱11,773)');
-      expect(d.summary).toEqual(['Keeps about ₱11,773 a month (bank statement).', 'Payday, household and debts not given.', 'Said ₱40,000 — says the rest is cash (not counted).']);
+      expect(d.summary).toEqual([
+         'Keeps about ₱11,773 a month (bank statement).',
+         'Payday, household and debts not given.',
+         'Said ₱40,000 — says the rest is cash (not counted).'
+      ]);
       expect(d.falsehoods[0].code).toBe('said_twice_shown');
    });
    it('never shows the applicant a tier: no question text or option names one', () => {
       const s = emptyState();
       for (const e of [full, t4, proven(8_000)]) {
          const q = ask(s, e);
-         expect(`${q.text} ${q.sub ?? ''} ${q.options.map((o) => o.label).join(' ')}`).not.toMatch(/tier|STARTER|CORE|GROWTH|PRIME|NO LOAN/i);
+         expect(`${q.text} ${q.sub ?? ''} ${q.options.map((o) => o.label).join(' ')}`).not.toMatch(
+            /tier|STARTER|CORE|GROWTH|PRIME|NO LOAN/i
+         );
       }
    });
    it('the team card: summary, 🎲 🧾 🌡, one combined video block, then a line per video', () => {
@@ -468,8 +638,24 @@ describe('the decision', () => {
       s.story.saidMonthly = 12_000;
       s.facts.kept.status = 'said';
       const lines = teamCardLines(decide(s, proven(12_000)), [
-         { qid: 'video:v_work', question: 'Tell us about a normal work day', english: 'Packs orders in a warehouse, paid by the agency.\nSpeaks freely.', lang: 'tl', seconds: 24, answers: true, url: 'https://example.test/v/1' },
-         { qid: 'video:v_pay', question: 'How and when do you get paid?', english: 'Paid every 15th and 30th, about ₱6,000 each.\nSpeaks freely.', lang: 'tl', seconds: 19, answers: true, url: 'https://example.test/v/2' }
+         {
+            qid: 'video:v_work',
+            question: 'Tell us about a normal work day',
+            english: 'Packs orders in a warehouse, paid by the agency.\nSpeaks freely.',
+            lang: 'tl',
+            seconds: 24,
+            answers: true,
+            url: 'https://example.test/v/1'
+         },
+         {
+            qid: 'video:v_pay',
+            question: 'How and when do you get paid?',
+            english: 'Paid every 15th and 30th, about ₱6,000 each.\nSpeaks freely.',
+            lang: 'tl',
+            seconds: 19,
+            answers: true,
+            url: 'https://example.test/v/2'
+         }
       ]);
       expect(lines[0]).toBe('🗣 Income interview: tier 2 STARTER (proven) · confidence medium · 0 questions');
       expect(lines.slice(4, 7).map((l) => l.slice(0, 2))).toEqual(['🎲', '🧾', '🌡']);

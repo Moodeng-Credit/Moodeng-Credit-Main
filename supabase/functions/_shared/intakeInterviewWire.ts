@@ -8,7 +8,20 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { type Bar, type Decision, type Evidence, type InterviewState, toBars } from './intakeInterview.ts';
 import { classifyAnswer, readVideoAnswer, writeFollowUp } from './intakeInterviewAi.ts';
-import { classifyStep, type Deps, finishInterview, followWording, handleMessage, interviewGate, type Loaded, type MessengerState, startFollowup, type StepRow, type Store, videoStep } from './intakeInterviewServer.ts';
+import {
+   classifyStep,
+   type Deps,
+   finishInterview,
+   followWording,
+   handleMessage,
+   interviewGate,
+   type Loaded,
+   type MessengerState,
+   startFollowup,
+   type StepRow,
+   type Store,
+   videoStep
+} from './intakeInterviewServer.ts';
 import { linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
 import { langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { aiMadeEvidence } from './preScreenLoop.ts';
@@ -28,7 +41,11 @@ type PsRow = {
    intake: IntakeAnswers | null;
    draft_intake: IntakeAnswers | null;
    intake_reads: IntakeReads | null;
-   grade: { income?: { read?: Record<string, unknown> | null } | null; urgency?: { urgent: string | null; caps: boolean } | null; answers?: unknown[] } | null;
+   grade: {
+      income?: { read?: Record<string, unknown> | null } | null;
+      urgency?: { urgent: string | null; caps: boolean } | null;
+      answers?: unknown[];
+   } | null;
 };
 
 const setting = async (svc: SupabaseClient, key: string): Promise<unknown> => {
@@ -42,7 +59,9 @@ const setting = async (svc: SupabaseClient, key: string): Promise<unknown> => {
 
 /** What the existing checks already stored about this person (read, never re-run here except the linked-accounts lookup). */
 const extraOf = async (svc: SupabaseClient, ps: PsRow): Promise<Partial<Evidence>> => {
-   const warnings = Array.isArray(ps.grade?.income?.read?.warnings) ? (ps.grade!.income!.read!.warnings as unknown[]).filter((w): w is string => typeof w === 'string') : [];
+   const warnings = Array.isArray(ps.grade?.income?.read?.warnings)
+      ? (ps.grade!.income!.read!.warnings as unknown[]).filter((w): w is string => typeof w === 'string')
+      : [];
    const linked = ps.user_id ? Boolean(linkedRedFlag(await loadLinkedAccounts(svc, ps.user_id).catch(() => []))) : false;
    return {
       aiMadeProof: Boolean(aiMadeEvidence(ps.grade as Parameters<typeof aiMadeEvidence>[0])),
@@ -55,8 +74,14 @@ const load = async (svc: SupabaseClient, ps: PsRow | null): Promise<Loaded | nul
    if (!ps) return null;
    const [{ data: iv }, { data: steps }, { data: user }, extra] = await Promise.all([
       svc.from('intake_interviews').select('state, result, messenger, finished_at').eq('pre_screening_id', ps.id).maybeSingle(),
-      svc.from('intake_interview_steps').select('channel, seq, qid, kind, fact, raw, option_id, ms, video_path, retakes, server, created_at').eq('pre_screening_id', ps.id).order('created_at', { ascending: true }),
-      ps.user_id ? svc.from('users').select('messenger_psid, preferred_locale, market').eq('id', ps.user_id).maybeSingle() : Promise.resolve({ data: null }),
+      svc
+         .from('intake_interview_steps')
+         .select('channel, seq, qid, kind, fact, raw, option_id, ms, video_path, retakes, server, created_at')
+         .eq('pre_screening_id', ps.id)
+         .order('created_at', { ascending: true }),
+      ps.user_id
+         ? svc.from('users').select('messenger_psid, preferred_locale, market').eq('id', ps.user_id).maybeSingle()
+         : Promise.resolve({ data: null }),
       extraOf(svc, ps)
    ]);
    const u = user as { messenger_psid: string | null; preferred_locale: string | null; market: string | null } | null;
@@ -73,10 +98,20 @@ const load = async (svc: SupabaseClient, ps: PsRow | null): Promise<Loaded | nul
          answers: (ps.status === 'open' ? ps.draft_intake : (ps.intake ?? ps.draft_intake)) ?? {},
          reads: ps.intake_reads ?? {}
       },
-      iv: (iv as { state: InterviewState | null; result: Decision | null; messenger: MessengerState | null; finished_at: string | null } | null) ?? null,
+      iv:
+         (iv as {
+            state: InterviewState | null;
+            result: Decision | null;
+            messenger: MessengerState | null;
+            finished_at: string | null;
+         } | null) ?? null,
       steps: (steps as StepRow[] | null) ?? [],
-      contact: u && u.market !== 'ID' ? { psid: u.messenger_psid, lang: langOf(u.preferred_locale, u.market) === 'fil' ? 'fil' : 'en' } : null,
-      extra: { ...extra, desperation: { ...(urgent ? { urgentMax: true } : {}), ...(extra.linkedDocument ? { linkedOrReRegistered: true } : {}) } }
+      contact:
+         u && u.market !== 'ID' ? { psid: u.messenger_psid, lang: langOf(u.preferred_locale, u.market) === 'fil' ? 'fil' : 'en' } : null,
+      extra: {
+         ...extra,
+         desperation: { ...(urgent ? { urgentMax: true } : {}), ...(extra.linkedDocument ? { linkedOrReRegistered: true } : {}) }
+      }
    };
 };
 
@@ -85,15 +120,36 @@ export const supabaseStore = (svc: SupabaseClient): Store => ({
       const cfg = (await setting(svc, 'prescreen_config')) as { interview?: unknown } | null;
       return { on: cfg?.interview === true, bars: toBars(await setting(svc, 'interview_bars')) as readonly Bar[] };
    },
-   byId: async (id) => load(svc, ((await svc.from('pre_screenings').select(PS_FIELDS).eq('id', id).maybeSingle()).data as PsRow | null) ?? null),
+   byId: async (id) =>
+      load(svc, ((await svc.from('pre_screenings').select(PS_FIELDS).eq('id', id).maybeSingle()).data as PsRow | null) ?? null),
    ownOpen: async (userId, token) =>
       /^[0-9a-f]{32}$/.test(token)
-         ? load(svc, ((await svc.from('pre_screenings').select(PS_FIELDS).eq('token', token).eq('user_id', userId).eq('status', 'open').maybeSingle()).data as PsRow | null) ?? null)
+         ? load(
+              svc,
+              ((
+                 await svc
+                    .from('pre_screenings')
+                    .select(PS_FIELDS)
+                    .eq('token', token)
+                    .eq('user_id', userId)
+                    .eq('status', 'open')
+                    .maybeSingle()
+              ).data as PsRow | null) ?? null
+           )
          : null,
    activeForUser: async (userId) => {
-      const { data } = await svc.from('intake_interviews').select('pre_screening_id').eq('user_id', userId).eq('messenger->>active', 'true').order('updated_at', { ascending: false }).limit(1).maybeSingle();
+      const { data } = await svc
+         .from('intake_interviews')
+         .select('pre_screening_id')
+         .eq('user_id', userId)
+         .eq('messenger->>active', 'true')
+         .order('updated_at', { ascending: false })
+         .limit(1)
+         .maybeSingle();
       const id = (data as { pre_screening_id?: string } | null)?.pre_screening_id;
-      return id ? load(svc, ((await svc.from('pre_screenings').select(PS_FIELDS).eq('id', id).maybeSingle()).data as PsRow | null) ?? null) : null;
+      return id
+         ? load(svc, ((await svc.from('pre_screenings').select(PS_FIELDS).eq('id', id).maybeSingle()).data as PsRow | null) ?? null)
+         : null;
    },
    takeAi: async (id, kind) => (await svc.rpc('interview_ai_take', { p_id: id, p_kind: kind })).data === true,
    stepServer: async (id, channel, seq, server, pub) => {
@@ -101,11 +157,30 @@ export const supabaseStore = (svc: SupabaseClient): Store => ({
       if (error) console.warn('interview: step read not saved', error.message);
    },
    stepAdd: async (id, s) => {
-      const { error } = await svc.rpc('interview_step_add', { p_id: id, p_channel: s.channel, p_seq: s.seq, p_qid: s.qid, p_kind: s.kind, p_fact: s.fact, p_level: s.level, p_raw: s.raw, p_option: s.option, p_ms: s.ms, p_server: s.server });
+      const { error } = await svc.rpc('interview_step_add', {
+         p_id: id,
+         p_channel: s.channel,
+         p_seq: s.seq,
+         p_qid: s.qid,
+         p_kind: s.kind,
+         p_fact: s.fact,
+         p_level: s.level,
+         p_raw: s.raw,
+         p_option: s.option,
+         p_ms: s.ms,
+         p_server: s.server
+      });
       if (error) console.warn('interview: step not saved', error.message);
    },
    place: async (id, state, result, steps, finished) => {
-      const { error } = await svc.rpc('interview_place', { p_id: id, p_state: state, p_result: result, p_help: null, p_steps: steps, p_finished: finished });
+      const { error } = await svc.rpc('interview_place', {
+         p_id: id,
+         p_state: state,
+         p_result: result,
+         p_help: null,
+         p_steps: steps,
+         p_finished: finished
+      });
       if (error) console.error('interview: placement not saved', error.message);
    },
    messengerSet: async (id, m) => (await svc.rpc('interview_messenger_set', { p_id: id, p_messenger: m })).data === true
@@ -130,7 +205,11 @@ export const realDeps = (svc: SupabaseClient): Deps => {
          if (!mime || typeof key !== 'string' || !key.trim()) return null;
          const { data: blob, error } = await svc.storage.from('pre-screenings').download(path);
          if (error || !blob || blob.size > MAX_VIDEO_BYTES) return null;
-         return readVideoAnswer(key.trim(), { ...input, file: { mime, data: base64Of(new Uint8Array(await blob.arrayBuffer())) } }, geminiSmallJson);
+         return readVideoAnswer(
+            key.trim(),
+            { ...input, file: { mime, data: base64Of(new Uint8Array(await blob.arrayBuffer())) } },
+            geminiSmallJson
+         );
       },
       sendMessenger: async (psid, content) => {
          const r = await sendMessengerMessage(psid, content);
@@ -145,7 +224,12 @@ export const realDeps = (svc: SupabaseClient): Deps => {
    };
 };
 
-export const INTERVIEW_KINDS = new Set(['prescreen_interview_read', 'prescreen_interview_video', 'prescreen_interview_follow', 'prescreen_interview_finish']);
+export const INTERVIEW_KINDS = new Set([
+   'prescreen_interview_read',
+   'prescreen_interview_video',
+   'prescreen_interview_follow',
+   'prescreen_interview_finish'
+]);
 /** check-loan-input: the four interview kinds, for the caller's own open pre-screening (token + user). */
 export const handleInterviewKind = async (svc: SupabaseClient, userId: string, body: Record<string, unknown>) => {
    const token = typeof body.token === 'string' ? body.token : '';

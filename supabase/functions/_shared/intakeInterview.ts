@@ -39,8 +39,8 @@ import {
    type BetSaid,
    betSaidLess,
    type BettingRead,
-   type ContraId,
    type Contradiction,
+   type ContraId,
    type Desperation,
    type DesperationInput,
    desperationScore,
@@ -114,7 +114,11 @@ export type VideoRead = {
    transcript: string;
    /** Two short English lines for the team. */
    english: string;
-   amounts: Array<{ php: number; per: 'day' | 'week' | 'half' | 'month' | 'year' | 'project' | 'total' | null; what: 'pay' | 'sales' | 'keep' | 'costs' | 'debt' | 'transfer' | null }>;
+   amounts: Array<{
+      php: number;
+      per: 'day' | 'week' | 'half' | 'month' | 'year' | 'project' | 'total' | null;
+      what: 'pay' | 'sales' | 'keep' | 'costs' | 'debt' | 'transfer' | null;
+   }>;
    months: number | null;
    work: string | null;
    role: 'worker' | 'foreman' | 'owner' | null;
@@ -239,7 +243,15 @@ export type InterviewState = {
 const openFact = (): FactState => ({ status: null, value: null, tries: 0, via: null, partial: null, explicit: false });
 export const emptyState = (): InterviewState => ({
    v: 1,
-   facts: { kept: openFact(), gap: openFact(), proof_own: openFact(), source: openFact(), payday: openFact(), debts: openFact(), household: openFact() },
+   facts: {
+      kept: openFact(),
+      gap: openFact(),
+      proof_own: openFact(),
+      source: openFact(),
+      payday: openFact(),
+      debts: openFact(),
+      household: openFact()
+   },
    vids: {},
    contras: {},
    story: {
@@ -371,7 +383,8 @@ export const seedState = (a: IntakeAnswers = {}, ev: Evidence = NO_EVIDENCE): In
 
 // ── what the engine derives ─────────────────────────────────────────────────────────────────────────
 /** The proof's monthly figure, unless they told us the big transfer is not (all) their pay. */
-export const provenOf = (s: InterviewState, ev: Evidence): number | null => (ev.provenPhp && ev.provenPhp > 0 && !s.story.lumpExcluded ? ev.provenPhp : null);
+export const provenOf = (s: InterviewState, ev: Evidence): number | null =>
+   ev.provenPhp && ev.provenPhp > 0 && !s.story.lumpExcluded ? ev.provenPhp : null;
 /** The figure the tier follows: the LOWER of said and shown; said alone is capped at tier 2. Null = nothing to go on. */
 export const usedPhp = (s: InterviewState, ev: Evidence): number | null => {
    const p = provenOf(s, ev);
@@ -411,9 +424,18 @@ export const openContradictions = (s: InterviewState, ev: Evidence): Contradicti
 export const limitsOf = (s: InterviewState, ev: Evidence) => {
    const tier = proposedTier(s, ev) ?? 2;
    const contra = Object.keys(s.contras).length > 0 || openContradictions(s, ev).length > 0;
-   if (tier <= 2) return { tier, total: 12, videoCeiling: 7, base: ['v_work', 'v_pay', 'v_costs'] as VideoId[], show: true, history: true, bill: true };
+   if (tier <= 2)
+      return { tier, total: 12, videoCeiling: 7, base: ['v_work', 'v_pay', 'v_costs'] as VideoId[], show: true, history: true, bill: true };
    if (tier === 3) return { tier, total: 10, videoCeiling: 3, base: ['v_workpay'] as VideoId[], show: false, history: true, bill: false };
-   return { tier, total: s.videos > 0 || contra ? 10 : 8, videoCeiling: 2, base: [] as VideoId[], show: false, history: contra, bill: false };
+   return {
+      tier,
+      total: s.videos > 0 || contra ? 10 : 8,
+      videoCeiling: 2,
+      base: [] as VideoId[],
+      show: false,
+      history: contra,
+      bill: false
+   };
 };
 
 // ── wording ─────────────────────────────────────────────────────────────────────────────────────────
@@ -454,11 +476,16 @@ export const FACT_OPTIONS: Record<Exclude<FactId, 'gap'>, Opt[]> = {
       o('d2', 'Yes, ₱1,000 to ₱3,000', 'Meron, ₱1,000 hanggang ₱3,000'),
       o('d3', 'Yes, more than ₱3,000', 'Meron, higit ₱3,000')
    ],
-   household: [o('me', 'Just me', 'Ako lang'), o('few', '1 or 2 more people', '1 o 2 pang tao'), o('many', '3 or more people', '3 o higit pa')]
+   household: [
+      o('me', 'Just me', 'Ako lang'),
+      o('few', '1 or 2 more people', '1 o 2 pang tao'),
+      o('many', '3 or more people', '3 o higit pa')
+   ]
 };
 /** A debts button as pesos a month, on the high side (the stricter reading). */
 export const DEBT_BAND_PHP: Record<string, number> = { d0: 0, d1: 1000, d2: 3000, d3: 5000 };
-export const debtsMonthly = (v: FactValue): number | null => (typeof v === 'number' ? v : typeof v === 'string' && v in DEBT_BAND_PHP ? DEBT_BAND_PHP[v] : null);
+export const debtsMonthly = (v: FactValue): number | null =>
+   typeof v === 'number' ? v : typeof v === 'string' && v in DEBT_BAND_PHP ? DEBT_BAND_PHP[v] : null;
 
 /** Level 1 = the simple question, 2 = simpler with an example, 3 = buttons only. */
 export const FACT_COPY: Record<Exclude<FactId, 'gap'>, [T, T, T]> = {
@@ -471,7 +498,10 @@ export const FACT_COPY: Record<Exclude<FactId, 'gap'>, [T, T, T]> = {
       { en: 'Tap the one closest to what you keep in a month.', fil: 'Piliin ang pinakamalapit sa naiiwan sa’yo sa isang buwan.' }
    ],
    proof_own: [
-      { en: 'Is the proof you sent yours, from the last 2 months?', fil: 'Sa’yo ba ang patunay na pinadala mo, at mula sa huling 2 buwan?' },
+      {
+         en: 'Is the proof you sent yours, from the last 2 months?',
+         fil: 'Sa’yo ba ang patunay na pinadala mo, at mula sa huling 2 buwan?'
+      },
       {
          en: 'Whose name is on that paper? Is it from this month or last month? Example: mine, last month',
          fil: 'Kaninong pangalan ang nasa papel? Ngayong buwan ba o nakaraang buwan? Halimbawa: akin, last month'
@@ -513,7 +543,10 @@ export const FACT_COPY: Record<Exclude<FactId, 'gap'>, [T, T, T]> = {
 };
 /** Sellers are asked what is left after costs (spec 3.8: only that is income). */
 export const KEPT_SELLER: [T, T, T] = [
-   { en: 'After your costs, about how much is left for you each month?', fil: 'Pagkatapos ng gastos sa paninda, mga magkano ang naiiwan sa’yo kada buwan?' },
+   {
+      en: 'After your costs, about how much is left for you each month?',
+      fil: 'Pagkatapos ng gastos sa paninda, mga magkano ang naiiwan sa’yo kada buwan?'
+   },
    {
       en: 'Take your sales, then take away what you spend on goods. How many pesos are left? Example: 9000',
       fil: 'Kunin ang benta, tapos ibawas ang puhunan sa paninda. Ilang piso ang natitira? Halimbawa: 9000'
@@ -522,20 +555,41 @@ export const KEPT_SELLER: [T, T, T] = [
 ];
 export const VIDEO_COPY: Record<VideoId, [T, T]> = {
    v_work: [
-      { en: 'Tell us about a normal work day: what you do and who pays you.', fil: 'Ikuwento ang karaniwang araw mo sa trabaho: ano ang ginagawa mo at sino ang nagbabayad sa’yo.' },
-      { en: 'In your own words: what is your work, and who gives you your pay?', fil: 'Sa sarili mong salita: ano ang trabaho mo, at sino ang nagbibigay ng bayad mo?' }
+      {
+         en: 'Tell us about a normal work day: what you do and who pays you.',
+         fil: 'Ikuwento ang karaniwang araw mo sa trabaho: ano ang ginagawa mo at sino ang nagbabayad sa’yo.'
+      },
+      {
+         en: 'In your own words: what is your work, and who gives you your pay?',
+         fil: 'Sa sarili mong salita: ano ang trabaho mo, at sino ang nagbibigay ng bayad mo?'
+      }
    ],
    v_pay: [
-      { en: 'How and when do you get paid? Daily, weekly, or at the end?', fil: 'Paano at kailan ka binabayaran? Arawan, lingguhan, o sa dulo?' },
+      {
+         en: 'How and when do you get paid? Daily, weekly, or at the end?',
+         fil: 'Paano at kailan ka binabayaran? Arawan, lingguhan, o sa dulo?'
+      },
       { en: 'Say how much you get each time, and how often.', fil: 'Sabihin kung magkano ang natatanggap mo kada bayad, at gaano kadalas.' }
    ],
    v_costs: [
-      { en: 'What do you have to pay each month, and what is left?', fil: 'Ano ang mga binabayaran mo kada buwan, at magkano ang natitira?' },
-      { en: 'Name your monthly payments one by one, then say what is left for you.', fil: 'Isa-isahin ang binabayaran mo kada buwan, tapos sabihin kung magkano ang natitira sa’yo.' }
+      {
+         en: 'What do you have to pay each month, and what is left?',
+         fil: 'Ano ang mga binabayaran mo kada buwan, at magkano ang natitira?'
+      },
+      {
+         en: 'Name your monthly payments one by one, then say what is left for you.',
+         fil: 'Isa-isahin ang binabayaran mo kada buwan, tapos sabihin kung magkano ang natitira sa’yo.'
+      }
    ],
    v_workpay: [
-      { en: 'Tell us what work you do, who pays you, and when you get paid.', fil: 'Sabihin kung ano ang trabaho mo, sino ang nagbabayad, at kailan ka binabayaran.' },
-      { en: 'In your own words: your work, and how often you get paid.', fil: 'Sa sarili mong salita: ang trabaho mo, at gaano kadalas ang bayad sa’yo.' }
+      {
+         en: 'Tell us what work you do, who pays you, and when you get paid.',
+         fil: 'Sabihin kung ano ang trabaho mo, sino ang nagbabayad, at kailan ka binabayaran.'
+      },
+      {
+         en: 'In your own words: your work, and how often you get paid.',
+         fil: 'Sa sarili mong salita: ang trabaho mo, at gaano kadalas ang bayad sa’yo.'
+      }
    ],
    v_show: [
       {
@@ -571,7 +625,10 @@ export const UI_COPY = {
    tapOrNumber: { en: 'Tap one, or type the number.', fil: 'Pumili ng isa, o i-type ang number.' },
    sellerHelp: { en: 'Sales are not the same as what you keep.', fil: 'Iba ang benta sa naiiwan sa’yo.' },
    video: { en: 'Record 15 to 45 seconds. Any language.', fil: 'Mag-record ng 15 hanggang 45 segundo. Kahit anong wika.' },
-   show: { en: 'Record 15 to 30 seconds. No other people need to be in it.', fil: 'Mag-record ng 15 hanggang 30 segundo. Hindi kailangang may ibang tao.' },
+   show: {
+      en: 'Record 15 to 30 seconds. No other people need to be in it.',
+      fil: 'Mag-record ng 15 hanggang 30 segundo. Hindi kailangang may ibang tao.'
+   },
    followSub: { en: 'Tap one, or record a short answer.', fil: 'Pumili ng isa, o mag-record ng maikling sagot.' },
    last: { en: 'One last thing and we’re done. ', fil: 'Isa na lang at tapos na tayo. ' },
    unit: { en: 'Is {x} for one day, one week, or one month?', fil: 'Ang {x} ba ay para sa isang araw, isang linggo, o isang buwan?' },
@@ -658,7 +715,8 @@ const coveredByVideo = (s: InterviewState, ev: Evidence, f: FactId): boolean =>
    (Object.keys(VIDEO_FACTS) as VideoId[]).some((v) => VIDEO_FACTS[v].includes(f) && videoDue(s, ev, v));
 const photoDue = (s: InterviewState, ev: Evidence): string | null => {
    const lim = limitsOf(s, ev);
-   if (s.contras.said_vs_shown?.answer === 'other_account' && s.facts.gap.via !== 'card' && !s.photoAsked.includes('other_account')) return 'other_account';
+   if (s.contras.said_vs_shown?.answer === 'other_account' && s.facts.gap.via !== 'card' && !s.photoAsked.includes('other_account'))
+      return 'other_account';
    if (lim.history && !ev.hasHistory && !s.photoAsked.includes('history')) return 'history';
    if (lim.bill && !ev.hasBill && !s.photoAsked.includes('bill')) return 'bill';
    return null;
@@ -683,7 +741,14 @@ const factAsk = (s: InterviewState, f: Exclude<FactId, 'gap'>, lang: ILang, last
       level,
       mode: 'tap',
       text: `${last ? UI_COPY.last[lang] : ''}${copy[level - 1][lang]}`,
-      sub: level === 3 ? null : seller && level === 1 ? UI_COPY.sellerHelp[lang] : f === 'kept' || f === 'debts' ? UI_COPY.tapOrNumber[lang] : UI_COPY.tapOrType[lang],
+      sub:
+         level === 3
+            ? null
+            : seller && level === 1
+              ? UI_COPY.sellerHelp[lang]
+              : f === 'kept' || f === 'debts'
+                ? UI_COPY.tapOrNumber[lang]
+                : UI_COPY.tapOrType[lang],
       options: labels(opts, lang),
       allowType: level < 3,
       allowVideo: false,
@@ -739,7 +804,7 @@ const videoAsk = (s: InterviewState, v: VideoId, lang: ILang): Omit<Ask, 'progre
       video: v,
       contra: null,
       photo: null,
-      level: (Math.min(2, tries + 1)) as 1 | 2,
+      level: Math.min(2, tries + 1) as 1 | 2,
       mode: 'video',
       text: VIDEO_COPY[v][Math.min(1, tries)][lang],
       sub: v === 'v_show' ? UI_COPY.show[lang] : UI_COPY.video[lang],
@@ -829,10 +894,19 @@ const pick = (s: InterviewState, ev: Evidence, lang: ILang): Omit<Ask, 'progress
    if (!s.lastAsk && s.asked < lim.total) {
       const kept = s.facts.kept;
       if (s.story.saidMonthly == null && provenOf(s, ev) == null && !kept.explicit) return factAsk(s, 'kept', lang, true);
-      if (provenOf(s, ev) == null && !s.story.lumpExcluded && !s.photoAsked.includes('proof') && !ev.hasProof) return photoAsk('proof', lang, true);
+      if (provenOf(s, ev) == null && !s.story.lumpExcluded && !s.photoAsked.includes('proof') && !ev.hasProof)
+         return photoAsk('proof', lang, true);
       const c = s.follows < MAX_FOLLOWS ? openContradictions(s, ev)[0] : null;
       if (c) return followAsk(s, ev, c, lang, true);
-      const f = FACTS.find((x) => x !== 'gap' && x !== 'kept' && s.facts[x].status === null && !s.facts[x].explicit && s.facts[x].tries < MAX_TRIES && (x !== 'proof_own' || factNeeded(s, ev, x)));
+      const f = FACTS.find(
+         (x) =>
+            x !== 'gap' &&
+            x !== 'kept' &&
+            s.facts[x].status === null &&
+            !s.facts[x].explicit &&
+            s.facts[x].tries < MAX_TRIES &&
+            (x !== 'proof_own' || factNeeded(s, ev, x))
+      );
       if (f) return factAsk(s, f as Exclude<FactId, 'gap'>, lang, true);
    }
    return null;
@@ -866,7 +940,9 @@ export type RawAnswer =
    /** A photo instead of words: the caller sent it to the proof reader and passes the evidence WITH it. */
    | { kind: 'photo'; ok: boolean; ms?: number | null };
 /** The AI's classification of one typed answer (strict JSON; see intakeInterviewAi.ts). failed = no usable reply. */
-export type AiRead = { failed: true } | { failed?: false; fact: string | null; value: string | number | null; answered: boolean; off_topic: boolean; note: string };
+export type AiRead =
+   | { failed: true }
+   | { failed?: false; fact: string | null; value: string | number | null; answered: boolean; off_topic: boolean; note: string };
 
 const INCOME_WORDS = /\b(sweldo|sahod|suweldo|salary|kita ko|kinikita|income|naiiwan|take ?home|sweldo ko|sahod ko)\b/i;
 const CORRECTION = /\b(mali|pala|correction|i mean|ibig kong sabihin|sorry|ay|actually|hindi pala|di pala|sayop)\b/i;
@@ -889,8 +965,18 @@ export const coerce = (fact: FactId, v: unknown): FactValue | undefined => {
    if (fact === 'gap') return ['proof_right', 'sales', 'cash', 'other_account'].includes(text) ? text : (parseGap(text) ?? undefined);
    if (fact === 'proof_own') return ['mine_recent', 'mine_old', 'not_mine'].includes(text) ? text : (parseProofOwn(text)?.id ?? undefined);
    if (fact === 'source') return ['job', 'sell', 'family', 'pension', 'none'].includes(text) ? text : (parseSource(text) ?? undefined);
-   if (fact === 'payday') return ['d1530', 'end', 'week', 'day', 'changes', 'project'].includes(text) ? text : (parsePayday(text) ?? undefined);
-   if (fact === 'household') return ['me', 'few', 'many'].includes(text) ? text : typeof v === 'number' ? (v <= 0 ? 'me' : v <= 2 ? 'few' : 'many') : (parseHousehold(text)?.id ?? undefined);
+   if (fact === 'payday')
+      return ['d1530', 'end', 'week', 'day', 'changes', 'project'].includes(text) ? text : (parsePayday(text) ?? undefined);
+   if (fact === 'household')
+      return ['me', 'few', 'many'].includes(text)
+         ? text
+         : typeof v === 'number'
+           ? v <= 0
+              ? 'me'
+              : v <= 2
+                ? 'few'
+                : 'many'
+           : (parseHousehold(text)?.id ?? undefined);
    return undefined;
 };
 
@@ -924,7 +1010,15 @@ const failTry = (s: InterviewState, f: FactId, opts: { explicit?: boolean; toBut
    }
 };
 
-type Understood = { value?: FactValue; partial?: FactValue; unit?: number; note?: string[]; dontKnow?: boolean; refuse?: boolean; same?: boolean };
+type Understood = {
+   value?: FactValue;
+   partial?: FactValue;
+   unit?: number;
+   note?: string[];
+   dontKnow?: boolean;
+   refuse?: boolean;
+   same?: boolean;
+};
 /** The parser's reading of a typed answer to a fact question. Empty = not understood. */
 export const understand = (fact: FactId, text: string): Understood => {
    if (isDontKnow(text)) return { dontKnow: true };
@@ -933,7 +1027,11 @@ export const understand = (fact: FactId, text: string): Understood => {
    if (fact === 'kept') {
       const a = parseAmount(text);
       if (a) {
-         const note = [...(a.range ? ['range_lower'] : []), ...(a.assumedK ? ['assumed_thousands'] : []), ...(a.per && a.per !== 'month' ? [`per_${a.per}`] : [])];
+         const note = [
+            ...(a.range ? ['range_lower'] : []),
+            ...(a.assumedK ? ['assumed_thousands'] : []),
+            ...(a.per && a.per !== 'month' ? [`per_${a.per}`] : [])
+         ];
          return a.monthly == null ? { unit: a.php, note } : { value: a.monthly, note };
       }
       if (parseYesNo(text) === 'no' || parseSource(text) === 'none') return { value: 0 };
@@ -972,7 +1070,14 @@ export const needsAi = (s: InterviewState, ev: Evidence, raw: RawAnswer): boolea
    if (raw.kind !== 'text' || s.ai >= MAX_AI || isEmojiOnly(raw.text) || raw.text.trim().length < 2) return false;
    const q = nextQuestion(s, ev, 'en');
    if (q.done) return false;
-   if (raw.numbered && parseOptionPick(raw.text, q.options.map((x) => x.label)) != null) return false;
+   if (
+      raw.numbered &&
+      parseOptionPick(
+         raw.text,
+         q.options.map((x) => x.label)
+      ) != null
+   )
+      return false;
    if (q.kind === 'fact' && q.fact) {
       if (crossFact(q.fact, raw.text)) return false;
       const u = understand(q.fact, raw.text);
@@ -998,7 +1103,8 @@ const followPick = (q: Ask, text: string): { id: string; months?: number } | nul
    if (q.contra === 'betting_seen') {
       const yn = parseYesNo(text);
       if (/\b(mas mababa|less|hindi ganyan kalaki|di ganyan|konti lang|maliit lang)\b/i.test(text)) return { id: 'bet_less' };
-      if (/\b(hindi ako|di ako|not me|someone else|iba ang gumamit|kapatid|asawa|pinsan|anak ko|hiniram)\b/i.test(text)) return { id: 'bet_not_me' };
+      if (/\b(hindi ako|di ako|not me|someone else|iba ang gumamit|kapatid|asawa|pinsan|anak ko|hiniram)\b/i.test(text))
+         return { id: 'bet_not_me' };
       return yn === 'yes' ? { id: 'bet_yes' } : yn === 'no' ? { id: 'bet_not_me' } : null;
    }
    if (q.contra === 'video_vs_said') {
@@ -1038,10 +1144,12 @@ const absorb = (s: InterviewState, ev: Evidence, r: VideoRead) => {
       if (s.facts.payday.status === null) said(s, 'payday', r.pattern, 'video');
    }
    if (kind && s.facts.source.status === null) said(s, 'source', kind === 'vendor' ? 'sell' : 'job', 'video');
-   if (r.people != null && s.facts.household.status === null) said(s, 'household', r.people <= 0 ? 'me' : r.people <= 2 ? 'few' : 'many', 'video');
+   if (r.people != null && s.facts.household.status === null)
+      said(s, 'household', r.people <= 0 ? 'me' : r.people <= 2 ? 'few' : 'many', 'video');
    for (const a of r.amounts ?? []) {
       if (!Number.isFinite(a.php) || a.php <= 0) continue;
-      const monthly = a.per && a.per !== 'project' && a.per !== 'total' ? toMonthly(a.php, a.per) : a.per == null && a.php >= 3000 ? a.php : null;
+      const monthly =
+         a.per && a.per !== 'project' && a.per !== 'total' ? toMonthly(a.php, a.per) : a.per == null && a.php >= 3000 ? a.php : null;
       if ((a.what === 'pay' || a.what === 'keep') && monthly != null) {
          s.story.videoMonthly = s.story.videoMonthly == null ? monthly : Math.min(s.story.videoMonthly, monthly);
          if (s.story.saidMonthly == null) setKept(s, monthly, 'video');
@@ -1199,7 +1307,14 @@ export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer,
       contra: q.contra,
       level: q.level,
       mode: raw.kind === 'video' ? 'video' : q.mode,
-      raw: raw.kind === 'text' ? raw.text.slice(0, 500) : raw.kind === 'option' ? `[${raw.id}]` : raw.kind === 'video' ? '[video]' : '[photo]',
+      raw:
+         raw.kind === 'text'
+            ? raw.text.slice(0, 500)
+            : raw.kind === 'option'
+              ? `[${raw.id}]`
+              : raw.kind === 'video'
+                ? '[video]'
+                : '[photo]',
       parsed: null,
       how: 'not_given',
       ms: raw.ms ?? null,
@@ -1219,7 +1334,13 @@ export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer,
          flag(s, 'pasted_answer');
       }
       // A numbered Messenger reply, or the option's own words.
-      const at = q.options.length && (raw.numbered || q.kind !== 'fact' || q.fact !== 'kept') ? parseOptionPick(raw.text, q.options.map((x) => x.label)) : null;
+      const at =
+         q.options.length && (raw.numbered || q.kind !== 'fact' || q.fact !== 'kept')
+            ? parseOptionPick(
+                 raw.text,
+                 q.options.map((x) => x.label)
+              )
+            : null;
       if (at != null && (raw.numbered || !/^\s*\d+\s*$/.test(raw.text))) answer = { kind: 'option', id: q.options[at].id, ms: raw.ms };
    }
 
@@ -1231,7 +1352,8 @@ export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer,
       if (q.kind === 'photo' && q.photo) s.photoAsked.push(q.photo);
       else if (q.kind === 'fact' && q.fact && q.fact !== 'kept') failTry(s, q.fact);
       else if (q.kind === 'fact' && q.fact === 'kept' && !answer.ok) failTry(s, 'kept');
-      else if (q.kind === 'fact' && q.fact === 'kept' && provenOf(s, ev) != null && s.story.saidMonthly == null) setKept(s, provenOf(s, ev) as number, 'tap');
+      else if (q.kind === 'fact' && q.fact === 'kept' && provenOf(s, ev) != null && s.story.saidMonthly == null)
+         setKept(s, provenOf(s, ev) as number, 'tap');
       else if (q.kind === 'fact' && q.fact === 'kept') failTry(s, 'kept');
       if (q.kind === 'video' && q.video) bumpVideo(s, q.video, false, true);
       if (q.kind === 'follow' && q.contra) bumpContra(s, ev, q.contra);
@@ -1249,7 +1371,12 @@ export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer,
    if (q.kind === 'unit') {
       const php = s.story.unitPhp as number;
       s.story.unitPhp = null;
-      const per = answer.kind === 'option' ? answer.id : answer.kind === 'text' ? (perOf(answer.text.toLowerCase()) ?? perOf(`per ${answer.text.toLowerCase()}`)) : null;
+      const per =
+         answer.kind === 'option'
+            ? answer.id
+            : answer.kind === 'text'
+              ? (perOf(answer.text.toLowerCase()) ?? perOf(`per ${answer.text.toLowerCase()}`))
+              : null;
       const ok = per === 'day' || per === 'week' || per === 'half' || per === 'month' || per === 'year';
       if (!ok) flag(s, 'unit_unclear');
       const monthly = toMonthly(php, ok ? per : 'month');
@@ -1335,7 +1462,10 @@ export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer,
             log.seconds = Math.round(answer.read.seconds || 0);
             log.lang = answer.read.lang;
             absorb(s, ev, answer.read);
-            const picked = answer.read.pick && c.options.some((x) => x.id === answer.read!.pick) ? { id: answer.read.pick } : followPick(q, `${answer.read.english} ${answer.read.transcript}`);
+            const picked =
+               answer.read.pick && c.options.some((x) => x.id === answer.read!.pick)
+                  ? { id: answer.read.pick }
+                  : followPick(q, `${answer.read.english} ${answer.read.transcript}`);
             id = picked?.id ?? (answer.read.role === 'foreman' && c.options.some((x) => x.id === 'team') ? 'team' : null);
             months = (picked as { months?: number } | null)?.months ?? answer.read.months ?? undefined;
             if (!id && months != null && (c.id === 'lump_vs_rate' || c.id === 'dates')) id = 'months';
@@ -1485,7 +1615,8 @@ function bumpVideo(s: InterviewState, v: VideoId, ok: boolean, failed: boolean) 
       st.ok = true;
    } else if (st.tries >= MAX_VIDEO_TRIES) st.done = true;
    s.vids[v] = st;
-   if (v === 'v_show' && ok && s.contras.show_mismatch?.status === 'open') s.contras.show_mismatch.status = s.story.showMatches === false ? 'unresolved' : 'resolved';
+   if (v === 'v_show' && ok && s.contras.show_mismatch?.status === 'open')
+      s.contras.show_mismatch.status = s.story.showMatches === false ? 'unresolved' : 'resolved';
 }
 function bumpContra(s: InterviewState, ev: Evidence, id: ContraId) {
    const c = findContradictions(storyOf(s, ev)).find((x) => x.id === id);
@@ -1507,7 +1638,8 @@ export const reopenFact = (state: InterviewState, f: FactId): InterviewState => 
    return s;
 };
 /** Stop here (long silence, the window closed, they sent the pre-screening): what is open stays "not given". */
-export const closeInterview = (state: InterviewState, why: 'complete' | 'cap' | 'silence'): InterviewState => (state.closed ? state : { ...clone(state), closed: why });
+export const closeInterview = (state: InterviewState, why: 'complete' | 'cap' | 'silence'): InterviewState =>
+   state.closed ? state : { ...clone(state), closed: why };
 
 // ── graduated strictness (spec 3.12) ────────────────────────────────────────────────────────────────
 /** One band of proven income and its bar. `upTo` is inclusive; null = no upper end. */
@@ -1531,14 +1663,21 @@ export const toBars = (raw: unknown): readonly Bar[] => {
       const pass = Number(r?.pass);
       const upTo = r?.upTo == null ? null : Number(r.upTo);
       if (!Number.isFinite(pass) || pass < 0 || pass > 100 || (upTo != null && !Number.isFinite(upTo))) return DEFAULT_BARS;
-      out.push({ band: String(r.band ?? '').slice(0, 40) || 'band', upTo, pass, allProofs: r.allProofs === true, minorAllowed: r.minorAllowed == null ? null : Math.max(0, Number(r.minorAllowed) || 0) });
+      out.push({
+         band: String(r.band ?? '').slice(0, 40) || 'band',
+         upTo,
+         pass,
+         allProofs: r.allProofs === true,
+         minorAllowed: r.minorAllowed == null ? null : Math.max(0, Number(r.minorAllowed) || 0)
+      });
    }
    const sorted = out.filter((b) => b.upTo != null).sort((a, b) => (a.upTo as number) - (b.upTo as number));
    const open = out.filter((b) => b.upTo == null);
    return open.length === 1 ? [...sorted, open[0]] : DEFAULT_BARS;
 };
 /** The bar for a monthly figure. Nothing to go on = the strictest bar. */
-export const barFor = (php: number | null, bars: readonly Bar[] = DEFAULT_BARS): Bar => (php == null ? bars[0] : (bars.find((b) => b.upTo == null || php <= b.upTo) ?? bars[bars.length - 1]));
+export const barFor = (php: number | null, bars: readonly Bar[] = DEFAULT_BARS): Bar =>
+   php == null ? bars[0] : (bars.find((b) => b.upTo == null || php <= b.upTo) ?? bars[bars.length - 1]);
 
 // ── the decision ────────────────────────────────────────────────────────────────────────────────────
 export type FactReport = { status: FactStatus; value: FactValue; tries: number; via: Via | 'proof' | null };
@@ -1585,10 +1724,28 @@ export type Decision = {
    ended: 'complete' | 'cap' | 'silence' | 'open';
 };
 
-const PAYDAY_WORDS: Record<string, string> = { d1530: 'Paid 15th/30th', end: 'Paid at the end of the month', week: 'Paid weekly', day: 'Paid daily', changes: 'Pay day changes', project: 'Paid in one lump at the end of a job' };
-const SOURCE_WORDS: Record<string, string> = { job: 'a job', sell: 'selling / freelance', family: 'family', pension: 'pension or government help', none: 'nothing right now' };
+const PAYDAY_WORDS: Record<string, string> = {
+   d1530: 'Paid 15th/30th',
+   end: 'Paid at the end of the month',
+   week: 'Paid weekly',
+   day: 'Paid daily',
+   changes: 'Pay day changes',
+   project: 'Paid in one lump at the end of a job'
+};
+const SOURCE_WORDS: Record<string, string> = {
+   job: 'a job',
+   sell: 'selling / freelance',
+   family: 'family',
+   pension: 'pension or government help',
+   none: 'nothing right now'
+};
 const HOUSE_WORDS: Record<string, string> = { me: 'Lives on it alone', few: '1–2 others live on it', many: '3 or more others live on it' };
-const GAP_WORDS: Record<string, string> = { proof_right: 'agreed the proof is right', sales: 'that was sales', cash: 'says the rest is cash (not counted)', other_account: 'says the rest is in another account' };
+const GAP_WORDS: Record<string, string> = {
+   proof_right: 'agreed the proof is right',
+   sales: 'that was sales',
+   cash: 'says the rest is cash (not counted)',
+   other_account: 'says the rest is in another account'
+};
 
 /**
  * The decision-ready outcome, from PROVEN income only. Can be worked out at any moment (a silent
@@ -1602,11 +1759,17 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
    const lim = limitsOf(s, ev);
    const report = (f: FactId): FactReport => {
       const st = s.facts[f];
-      return { status: st.status ?? (st.partial != null ? 'said' : 'not_given'), value: st.status ? st.value : st.partial, tries: st.tries, via: st.via };
+      return {
+         status: st.status ?? (st.partial != null ? 'said' : 'not_given'),
+         value: st.status ? st.value : st.partial,
+         tries: st.tries,
+         via: st.via
+      };
    };
    const facts = Object.fromEntries(FACTS.map((f) => [f, report(f)])) as Record<FactId, FactReport>;
    if (proven != null) facts.kept = { status: 'proven', value: used, tries: s.facts.kept.tries, via: 'proof' };
-   if (facts.source.value === 'job' && ev.docType === 'payslip' && proven != null) facts.source = { ...facts.source, status: 'proven', via: 'proof' };
+   if (facts.source.value === 'job' && ev.docType === 'payslip' && proven != null)
+      facts.source = { ...facts.source, status: 'proven', via: 'proof' };
    if (ev.own === true && ev.recent === true) facts.proof_own = { status: 'proven', value: 'mine_recent', tries: 0, via: 'proof' };
 
    const gapNow = proven != null && claim != null && claim > 1.5 * proven;
@@ -1614,16 +1777,36 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
    const unresolved = [
       ...Object.values(s.contras)
          .filter((c) => c && c.status === 'unresolved')
-         .map((c) => `${(c as { line: string }).line}${(c as { answer: string | null }).answer ? `; says ${(c as { answer: string }).answer}` : '; no clear answer'}`),
+         .map(
+            (c) =>
+               `${(c as { line: string }).line}${(c as { answer: string | null }).answer ? `; says ${(c as { answer: string }).answer}` : '; no clear answer'}`
+         ),
       ...openContradictions(s, ev)
          .filter((c) => s.contras[c.id]?.status !== 'unresolved')
          .map((c) => `${c.line}; not asked or not answered`)
    ];
    const saidLess = Boolean(ev.bet) && betSaidLess(ev.betSaid, ev.bet?.total ?? 0);
-   const betting = ev.bet && ev.bet.total > 0 ? { total: ev.bet.total, days: ev.bet.days, names: ev.bet.names.slice(0, 3), hold: ev.bet.hold || (proven != null && ev.bet.total > proven / 5) || ev.bet.days >= 8, saidLess } : null;
+   const betting =
+      ev.bet && ev.bet.total > 0
+         ? {
+              total: ev.bet.total,
+              days: ev.bet.days,
+              names: ev.bet.names.slice(0, 3),
+              hold: ev.bet.hold || (proven != null && ev.bet.total > proven / 5) || ev.bet.days >= 8,
+              saidLess
+           }
+         : null;
    const nameMismatch = ev.own === false || facts.proof_own.value === 'not_mine';
    const falsehoods = falsehoodSignals({
-      saidVsShown: gapNow ? (claim! >= 2 * proven! && gapAnswer !== 'proof_right' ? 'twice' : gapAnswer === 'cash' ? 'cash' : gapAnswer ? null : 'unanswered') : null,
+      saidVsShown: gapNow
+         ? claim! >= 2 * proven! && gapAnswer !== 'proof_right'
+            ? 'twice'
+            : gapAnswer === 'cash'
+              ? 'cash'
+              : gapAnswer
+                ? null
+                : 'unanswered'
+         : null,
       saidPhp: claim,
       shownPhp: proven,
       unresolved: unresolved.filter((u) => !u.startsWith('Said ₱')),
@@ -1661,9 +1844,13 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
    ];
    const why: string[] = [];
    if (used == null) why.push('No monthly figure given and no readable proof');
-   else if (proven == null) why.push(s.story.lumpExcluded ? 'The proof includes money that is not their pay: income not proven' : 'Income is said only, not proven');
+   else if (proven == null)
+      why.push(
+         s.story.lumpExcluded ? 'The proof includes money that is not their pay: income not proven' : 'Income is said only, not proven'
+      );
    if (tier === 5) why.push('Shows over ₱25,000: the top tier needs a person');
-   if (gapNow && claim! >= 2 * proven! && gapAnswer !== 'proof_right') why.push(`Said at least twice what the proof shows (${peso(claim!)} vs ${peso(proven!)})`);
+   if (gapNow && claim! >= 2 * proven! && gapAnswer !== 'proof_right')
+      why.push(`Said at least twice what the proof shows (${peso(claim!)} vs ${peso(proven!)})`);
    for (const u of unresolved) why.push(`Does not add up: ${u}`);
    if (nameMismatch) why.push('The proof is not in their name');
    if (facts.proof_own.value === 'mine_old' || ev.recent === false) why.push('The proof is older than 2 months');
@@ -1673,17 +1860,29 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
    if (s.flags.includes('bet_says_not_them')) why.push('Says someone else made the betting payments from their account');
    if (s.flags.includes('unusual_pay')) why.push('Day/week work paid in one lump: check who the money is for');
    if (s.flags.includes('show_mismatch') || s.story.showMatches === false) why.push('The "show me" video does not fit the stated work');
-   if (s.video.reading || s.video.prompted) why.push(s.video.prompted ? 'Someone was prompting them on video' : 'Reading from a screen on video');
+   if (s.video.reading || s.video.prompted)
+      why.push(s.video.prompted ? 'Someone was prompting them on video' : 'Reading from a screen on video');
    if (s.video.lyingDown) why.push('Recorded lying down');
    if (s.pasted) why.push('A typed answer looks pasted from an AI tool');
-   if (falsehoods.some((f) => f.weight >= 9)) why.push(falsehoods.filter((f) => f.weight >= 9).map((f) => f.line).join('; '));
+   if (falsehoods.some((f) => f.weight >= 9))
+      why.push(
+         falsehoods
+            .filter((f) => f.weight >= 9)
+            .map((f) => f.line)
+            .join('; ')
+      );
    if (desperation.band === 'desperate') why.push(`Under heavy money pressure: ${desperation.reasons.slice(0, 2).join(', ')}`);
    if (tier != null && tier <= 3 && missingEvidence.length) why.push(`Missing for this income level: ${missingEvidence.join(', ')}`);
    if (debts != null && used != null && debts >= used) why.push('Monthly debt payments are at or above what they keep');
    const personWhy = [...new Set(why)];
 
    const notGiven = FACTS.filter((f) => f !== 'gap' && facts[f].status === 'not_given' && !(f === 'proof_own' && !ev.hasProof));
-   const confidence: Decision['confidence'] = proven == null || used == null || falsehoods.length >= 2 ? 'low' : falsehoods.length === 0 && unresolved.length === 0 && notGiven.length <= 1 ? 'high' : 'medium';
+   const confidence: Decision['confidence'] =
+      proven == null || used == null || falsehoods.length >= 2
+         ? 'low'
+         : falsehoods.length === 0 && unresolved.length === 0 && notGiven.length <= 1
+           ? 'high'
+           : 'medium';
 
    // Spec 3.12: minor flags (a late bill under 2 months, one lending app not late, small betting under the
    // hold line) may be allowed by the band's bar; everything else that sends it to a person is major.
@@ -1693,22 +1892,38 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
       ...(betting && !betting.hold ? [`small betting (${peso(betting.total)})`] : [])
    ];
    const SOFT = /^(Income is said only|No monthly figure|Missing for this income level|Shows over ₱25,000|Money from family)/;
-   const majorFlags = [...(ev.lateBill === 'over2' ? ['A bill is more than 2 months late'] : []), ...(ev.desperation.lateWithLender ? ['Late with a lender'] : []), ...personWhy.filter((w) => !SOFT.test(w))];
+   const majorFlags = [
+      ...(ev.lateBill === 'over2' ? ['A bill is more than 2 months late'] : []),
+      ...(ev.desperation.lateWithLender ? ['Late with a lender'] : []),
+      ...personWhy.filter((w) => !SOFT.test(w))
+   ];
    const bar = barFor(proven != null ? used : null, bars);
    // Interview score: money proven 40 (said only 15) + 6 for each of the five other facts + consistency 20
    // + evidence 10 (the 30-day history 5, one bill 5; an accepted alternative counts the same).
    const given = FACTS.filter((f) => f !== 'gap' && f !== 'kept' && facts[f].status !== 'not_given').length;
    const consistency = Math.max(0, 20 - 10 * unresolved.length - 5 * falsehoods.length - (s.changed >= 2 ? 5 : 0));
-   const interviewScore = Math.min(100, (proven != null ? 40 : used != null ? 15 : 0) + 6 * given + consistency + (ev.hasHistory ? 5 : 0) + (ev.hasBill ? 5 : 0));
+   const interviewScore = Math.min(
+      100,
+      (proven != null ? 40 : used != null ? 15 : 0) + 6 * given + consistency + (ev.hasHistory ? 5 : 0) + (ev.hasBill ? 5 : 0)
+   );
    // Data completeness: the three proofs (income, 30-day history, one bill) and the base videos answered.
    const proofs = [ev.hasProof && ev.readable, ev.hasHistory, ev.hasBill].filter(Boolean).length;
    const baseDone = lim.base.length ? lim.base.filter((v) => s.vids[v]?.ok).length / lim.base.length : 1;
    const completeness = Math.round((proofs / 3) * 70 + baseDone * 30);
    const rank_score = Math.round(0.7 * interviewScore + 0.3 * completeness);
    const allProofs = ev.hasProof && ev.readable && ev.hasHistory && ev.hasBill;
-   const passes = proven != null && interviewScore >= bar.pass && majorFlags.length === 0 && (bar.minorAllowed == null || minorFlags.length <= bar.minorAllowed) && (!bar.allProofs || allProofs);
-   if (!passes && proven != null && majorFlags.length === 0) personWhy.push(`Below the bar for ${bar.band}: ${interviewScore}/${bar.pass}${bar.allProofs && !allProofs ? ', a proof is missing' : ''}${bar.minorAllowed != null && minorFlags.length > bar.minorAllowed ? `, ${minorFlags.length} minor flag${minorFlags.length === 1 ? '' : 's'}` : ''}`);
-   if (ev.lateBill === 'over2' && !personWhy.includes('A bill is more than 2 months late')) personWhy.push('A bill is more than 2 months late');
+   const passes =
+      proven != null &&
+      interviewScore >= bar.pass &&
+      majorFlags.length === 0 &&
+      (bar.minorAllowed == null || minorFlags.length <= bar.minorAllowed) &&
+      (!bar.allProofs || allProofs);
+   if (!passes && proven != null && majorFlags.length === 0)
+      personWhy.push(
+         `Below the bar for ${bar.band}: ${interviewScore}/${bar.pass}${bar.allProofs && !allProofs ? ', a proof is missing' : ''}${bar.minorAllowed != null && minorFlags.length > bar.minorAllowed ? `, ${minorFlags.length} minor flag${minorFlags.length === 1 ? '' : 's'}` : ''}`
+      );
+   if (ev.lateBill === 'over2' && !personWhy.includes('A bill is more than 2 months late'))
+      personWhy.push('A bill is more than 2 months late');
    if (ev.desperation.lateWithLender && !personWhy.includes('Late with a lender')) personWhy.push('Late with a lender');
    // Under ₱10,000 stays with a person even on a pass (1d: no loans by default; the stricter choice).
    if (tier === 1 && passes) personWhy.push('Under ₱10,000: passes the strict bar — a person confirms');
@@ -1726,9 +1941,17 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
    const l2 =
       [
          typeof facts.payday.value === 'string' ? PAYDAY_WORDS[facts.payday.value] : null,
-         src ? `From ${src}${s.story.workKind && s.story.workKind !== 'other' ? ` (${s.story.workKind}${s.story.role === 'foreman' ? ', foreman' : ''})` : ''}` : null,
+         src
+            ? `From ${src}${s.story.workKind && s.story.workKind !== 'other' ? ` (${s.story.workKind}${s.story.role === 'foreman' ? ', foreman' : ''})` : ''}`
+            : null,
          typeof facts.household.value === 'string' ? HOUSE_WORDS[facts.household.value] : null,
-         debts != null ? (debts === 0 ? 'No monthly debts' : `Pays about ${peso(debts)} a month in debts`) : facts.debts.value === 'yes' ? 'Has monthly debts (amount not given)' : null
+         debts != null
+            ? debts === 0
+               ? 'No monthly debts'
+               : `Pays about ${peso(debts)} a month in debts`
+            : facts.debts.value === 'yes'
+              ? 'Has monthly debts (amount not given)'
+              : null
       ]
          .filter(Boolean)
          .join('. ') || 'Payday, household and debts not given';
@@ -1790,7 +2013,16 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
 export const blocksAuto = (d: Decision | null): boolean => !d || d.route !== 'auto_ok';
 
 /** One recorded answer as the team sees it. */
-export type VideoLine = { qid: string; question: string; english: string; lang: string; seconds: number; answers: boolean; url: string | null; typed?: boolean };
+export type VideoLine = {
+   qid: string;
+   question: string;
+   english: string;
+   lang: string;
+   seconds: number;
+   answers: boolean;
+   url: string | null;
+   typed?: boolean;
+};
 /**
  * The team card block: the tier line, the three summary lines, 🎲 🧾 🌡, then ONE combined summary across
  * all videos (at most 5 lines) and a line per video with its link.
@@ -1798,12 +2030,17 @@ export type VideoLine = { qid: string; question: string; english: string; lang: 
 export const teamCardLines = (d: Decision, videos: VideoLine[] = []): string[] => {
    const head = `🗣 Income interview: ${d.tier ? `tier ${d.tier} ${d.tierName}` : 'no tier'} (${d.basis === 'proven' ? 'proven' : d.basis === 'said_capped' ? 'said only, capped' : 'nothing to go on'}) · confidence ${d.confidence} · ${d.questions} question${d.questions === 1 ? '' : 's'}`;
    const rank = `📊 rank ${d.rank_score} · bar ${d.bar.pass} · score ${d.interviewScore} · minor: ${d.minorFlags.length}${d.majorFlags.length ? ` · major: ${d.majorFlags.length}` : ''}${d.explore_eligible ? ' · explore-eligible' : ''}`;
-   const decision = d.route === 'person' ? `⏸ A person decides: ${d.personWhy.slice(0, 3).join('; ')}` : '✅ Nothing from the interview stops an automatic ✅';
+   const decision =
+      d.route === 'person'
+         ? `⏸ A person decides: ${d.personWhy.slice(0, 3).join('; ')}`
+         : '✅ Nothing from the interview stops an automatic ✅';
    const combined: string[] = [];
    if (videos.length) {
       const langs = [...new Set(videos.map((v) => v.lang).filter(Boolean))].join(', ');
       const secs = videos.reduce((n, v) => n + (v.seconds || 0), 0);
-      combined.push(`🎥 ${videos.length} video${videos.length === 1 ? '' : 's'} · ${secs}s spoken · ${langs || 'language not read'}${videos.some((v) => v.typed) ? ' · some typed instead' : ''}`);
+      combined.push(
+         `🎥 ${videos.length} video${videos.length === 1 ? '' : 's'} · ${secs}s spoken · ${langs || 'language not read'}${videos.some((v) => v.typed) ? ' · some typed instead' : ''}`
+      );
       const noAnswer = videos.filter((v) => !v.answers).length;
       const story = videos
          .filter((v) => v.answers)

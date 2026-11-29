@@ -48,9 +48,26 @@ export type StepRow = {
    server: Record<string, unknown> | null;
    created_at: string;
 };
-export type MessengerState = { active: boolean; card: { chat: number | string; msg: number } | null; lang: 'en' | 'fil'; asked_at: string | null; qid: string | null; started_at: string };
+export type MessengerState = {
+   active: boolean;
+   card: { chat: number | string; msg: number } | null;
+   lang: 'en' | 'fil';
+   asked_at: string | null;
+   qid: string | null;
+   started_at: string;
+};
 export type Loaded = {
-   ps: { id: string; user_id: string | null; token: string; status: string; name: string; team_decision: string | null; intake_flow: boolean; answers: IntakeAnswers; reads: IntakeReads };
+   ps: {
+      id: string;
+      user_id: string | null;
+      token: string;
+      status: string;
+      name: string;
+      team_decision: string | null;
+      intake_flow: boolean;
+      answers: IntakeAnswers;
+      reads: IntakeReads;
+   };
    iv: { state: InterviewState | null; result: Decision | null; messenger: MessengerState | null; finished_at: string | null } | null;
    steps: StepRow[];
    contact: { psid: string | null; lang: 'en' | 'fil' } | null;
@@ -64,7 +81,21 @@ export type Store = {
    activeForUser(userId: string): Promise<Loaded | null>;
    takeAi(id: string, kind: 'classify' | 'follow' | 'video'): Promise<boolean>;
    stepServer(id: string, channel: string, seq: number, server: unknown, pub: unknown): Promise<void>;
-   stepAdd(id: string, step: { channel: string; seq: number; qid: string; kind: string; fact: string | null; level: number; raw: string | null; option: string | null; ms: number | null; server: unknown }): Promise<void>;
+   stepAdd(
+      id: string,
+      step: {
+         channel: string;
+         seq: number;
+         qid: string;
+         kind: string;
+         fact: string | null;
+         level: number;
+         raw: string | null;
+         option: string | null;
+         ms: number | null;
+         server: unknown;
+      }
+   ): Promise<void>;
    place(id: string, state: InterviewState, result: Decision, steps: unknown[], finished: boolean): Promise<void>;
    messengerSet(id: string, m: MessengerState): Promise<boolean>;
 };
@@ -72,7 +103,10 @@ export type Deps = {
    now(): number;
    classify(input: { fact: string; question: string; answer: string; options?: Array<{ id: string; label: string }> }): Promise<AiRead>;
    followUp(t: NonNullable<Ask['template']>): Promise<FollowUp>;
-   readVideo(path: string, input: { kind: 'answer' | 'show'; question: string; work: string | null; options: Array<{ id: string; label: string }> }): Promise<VideoRead | null>;
+   readVideo(
+      path: string,
+      input: { kind: 'answer' | 'show'; question: string; work: string | null; options: Array<{ id: string; label: string }> }
+   ): Promise<VideoRead | null>;
    sendMessenger(psid: string, content: { text: string; quickReplies?: string[] }): Promise<{ ok: boolean; reason?: string }>;
    sendTeam(chat: number | string, text: string, replyTo: number): Promise<void>;
    teamStepIn(psid: string, since: string): Promise<boolean>;
@@ -81,8 +115,11 @@ export type Deps = {
 
 const rawOf = (step: StepRow): RawAnswer => {
    const ms = step.ms ?? null;
-   if (step.kind === 'video' && step.video_path) return { kind: 'video', read: (step.server?.read as VideoRead | undefined) ?? null, retakes: step.retakes ?? 0, ms };
-   if (step.server?.photo !== undefined) return { kind: 'photo', ok: step.server.photo === true, ms };
+   if (step.kind === 'video' && step.video_path)
+      return { kind: 'video', read: (step.server?.read as VideoRead | undefined) ?? null, retakes: step.retakes ?? 0, ms };
+   // A photo sent as the answer (the proof reader's own saved read is what counts as evidence, not this mark).
+   if (step.option_id === 'photo_read' || step.option_id === 'photo_unread')
+      return { kind: 'photo', ok: step.option_id === 'photo_read', ms };
    if (step.option_id) return { kind: 'option', id: step.option_id, ms };
    return { kind: 'text', text: step.raw ?? '', ms, numbered: step.channel === 'messenger' };
 };
@@ -99,7 +136,9 @@ export const replay = (l: Loaded, upTo: { channel: string; seq: number } | null 
    let state = seedState(l.ps.answers, ev);
    const logs: Replay['logs'] = [];
    let skipped = 0;
-   const steps = l.steps.filter((s) => s.kind !== 'help').sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.seq - b.seq);
+   const steps = l.steps
+      .filter((s) => s.kind !== 'help')
+      .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.seq - b.seq);
    for (const step of steps) {
       if (upTo && step.channel === upTo.channel && step.seq === upTo.seq) break;
       const q = nextQuestion(state, ev, 'en');
@@ -119,19 +158,36 @@ export const replay = (l: Loaded, upTo: { channel: string; seq: number } | null 
 };
 
 const stepUpdates = (r: Replay) =>
-   r.logs.map((g) => ({ channel: g.channel, seq: g.step_seq, level: g.level, parsed: g.parsed, how: g.how, resolved: g.resolved, seconds: g.seconds, lang: g.lang, typed_fallback: g.typedFallback }));
+   r.logs.map((g) => ({
+      channel: g.channel,
+      seq: g.step_seq,
+      level: g.level,
+      parsed: g.parsed,
+      how: g.how,
+      resolved: g.resolved,
+      seconds: g.seconds,
+      lang: g.lang,
+      typed_fallback: g.typedFallback
+   }));
 
 /** Works out and saves the decision for one pre-screening. Null when it has no interview. Never throws. */
-export const placeInterview = async (store: Store, id: string, finished = true): Promise<{ decision: Decision; replay: Replay; loaded: Loaded } | null> => {
+export const placeInterview = async (
+   store: Store,
+   id: string,
+   finished = true
+): Promise<{ decision: Decision; replay: Replay; loaded: Loaded } | null> => {
    try {
       const l = await store.byId(id);
       if (!l?.iv) return null;
       const { bars } = await store.settings();
       const r = replay(l);
-      const state = finished && !r.state.closed ? closeInterview(r.state, nextQuestion(r.state, r.ev).done ? 'complete' : 'silence') : r.state;
+      const state =
+         finished && !r.state.closed ? closeInterview(r.state, nextQuestion(r.state, r.ev).done ? 'complete' : 'silence') : r.state;
       const d = decide(state, r.ev, bars);
       // A replay that dropped steps never clears anyone by itself.
-      const decision: Decision = r.skipped ? { ...d, route: 'person', personWhy: [...d.personWhy, 'Some answers could not be matched to their questions: read the steps'] } : d;
+      const decision: Decision = r.skipped
+         ? { ...d, route: 'person', personWhy: [...d.personWhy, 'Some answers could not be matched to their questions: read the steps'] }
+         : d;
       await store.place(id, state, decision, stepUpdates(r), finished);
       return { decision, replay: { ...r, state }, loaded: l };
    } catch (err) {
@@ -147,7 +203,13 @@ export const publicRead = (r: VideoRead | null): VideoRead | null =>
    r ? { ...r, transcript: '', english: '', auth: { reading: false, prompted: false, lying_down: false, person_visible: null } } : null;
 
 /** check-loan-input prescreen_interview_read: the AI's classification of ONE saved typed answer (budget 4, counted in the database). */
-export const classifyStep = async (store: Store, deps: Deps, userId: string, token: string, seq: number): Promise<{ ok: boolean; error?: string; ai?: AiRead }> => {
+export const classifyStep = async (
+   store: Store,
+   deps: Deps,
+   userId: string,
+   token: string,
+   seq: number
+): Promise<{ ok: boolean; error?: string; ai?: AiRead }> => {
    const l = await store.ownOpen(userId, token);
    if (!mine(l)) return { ok: false, error: 'not_found' };
    const step = l.steps.find((s) => s.channel === 'app' && s.seq === seq);
@@ -158,13 +220,26 @@ export const classifyStep = async (store: Store, deps: Deps, userId: string, tok
    const raw: RawAnswer = { kind: 'text', text: step.raw, ms: step.ms };
    if (q.done || q.id !== step.qid || !needsAi(r.state, r.ev, raw)) return { ok: true, ai: { failed: true } };
    if (!(await store.takeAi(l.ps.id, 'classify'))) return { ok: true, ai: { failed: true } };
-   const ai = await deps.classify({ fact: q.kind === 'follow' ? 'follow' : (q.fact ?? 'kept'), question: q.text, answer: step.raw, options: q.kind === 'follow' ? q.options : undefined }).catch((): AiRead => ({ failed: true }));
+   const ai = await deps
+      .classify({
+         fact: q.kind === 'follow' ? 'follow' : (q.fact ?? 'kept'),
+         question: q.text,
+         answer: step.raw,
+         options: q.kind === 'follow' ? q.options : undefined
+      })
+      .catch((): AiRead => ({ failed: true }));
    await store.stepServer(l.ps.id, 'app', seq, { ai }, { ai });
    return { ok: true, ai };
 };
 
 /** check-loan-input prescreen_interview_video: Gemini's read of ONE saved recorded answer. */
-export const videoStep = async (store: Store, deps: Deps, userId: string, token: string, seq: number): Promise<{ ok: boolean; error?: string; read?: VideoRead | null }> => {
+export const videoStep = async (
+   store: Store,
+   deps: Deps,
+   userId: string,
+   token: string,
+   seq: number
+): Promise<{ ok: boolean; error?: string; read?: VideoRead | null }> => {
    const l = await store.ownOpen(userId, token);
    if (!mine(l)) return { ok: false, error: 'not_found' };
    const step = l.steps.find((s) => s.channel === 'app' && s.seq === seq);
@@ -174,23 +249,39 @@ export const videoStep = async (store: Store, deps: Deps, userId: string, token:
    const q = nextQuestion(r.state, r.ev, 'en');
    if (q.done || q.id !== step.qid || !q.allowVideo) return { ok: false, error: 'not_asked' };
    const read = (await store.takeAi(l.ps.id, 'video'))
-      ? await deps.readVideo(step.video_path, { kind: q.video === 'v_show' ? 'show' : 'answer', question: q.text, work: r.state.story.workKind, options: q.options }).catch(() => null)
+      ? await deps
+           .readVideo(step.video_path, {
+              kind: q.video === 'v_show' ? 'show' : 'answer',
+              question: q.text,
+              work: r.state.story.workKind,
+              options: q.options
+           })
+           .catch(() => null)
       : null;
    await store.stepServer(l.ps.id, 'app', seq, { read }, { read: publicRead(read) });
    return { ok: true, read: publicRead(read) };
 };
 
 /** check-loan-input prescreen_interview_follow: the wording of the follow-up now on screen (AI from the template, else the rule-written one). */
-export const followWording = async (store: Store, deps: Deps, userId: string, token: string, lang: 'en' | 'fil'): Promise<{ ok: boolean; error?: string; question?: string; options?: Array<{ id: string; label: string }>; source?: string }> => {
+export const followWording = async (
+   store: Store,
+   deps: Deps,
+   userId: string,
+   token: string,
+   lang: 'en' | 'fil'
+): Promise<{ ok: boolean; error?: string; question?: string; options?: Array<{ id: string; label: string }>; source?: string }> => {
    const l = await store.ownOpen(userId, token);
    if (!mine(l)) return { ok: false, error: 'not_found' };
    const r = replay(l);
    const q = nextQuestion(r.state, r.ev, lang);
    if (q.done || q.kind !== 'follow' || !q.template) return { ok: false, error: 'no_follow' };
    // The 3.8 card keeps its fixed wording; the others may be re-worded, while the budget lasts.
-   if (q.contra === 'said_vs_shown' || q.last || !(await store.takeAi(l.ps.id, 'follow'))) return { ok: true, question: q.text, options: q.options, source: 'fallback' };
+   if (q.contra === 'said_vs_shown' || q.last || !(await store.takeAi(l.ps.id, 'follow')))
+      return { ok: true, question: q.text, options: q.options, source: 'fallback' };
    const f = await deps.followUp(q.template).catch(() => null);
-   return f ? { ok: true, question: f.question, options: f.options, source: f.source } : { ok: true, question: q.text, options: q.options, source: 'fallback' };
+   return f
+      ? { ok: true, question: f.question, options: f.options, source: f.source }
+      : { ok: true, question: q.text, options: q.options, source: 'fallback' };
 };
 
 /** check-loan-input prescreen_interview_finish: the decision is worked out and saved. The phone is told nothing about it. */
@@ -229,7 +320,12 @@ export const FOLLOWUP_OPEN_MS = 7 * 24 * 3_600_000;
 /** One question as a Messenger message: the text, the numbered options, and "1"…"n" as quick replies. Pure. */
 export const messengerQuestion = (q: Ask, lead: string | null = null, lang: 'en' | 'fil' = 'en') => {
    const lines = q.options.map((o, i) => `${i + 1}. ${o.label}`);
-   const text = [...(lead ? [lead, ''] : []), `(${UI_COPY.progress[lang].replace('{n}', String(q.progress.n)).replace('{of}', String(q.progress.of))}) ${q.text}`, ...(q.sub && !q.options.length ? [q.sub] : []), ...(lines.length ? ['', ...lines] : [])].join('\n');
+   const text = [
+      ...(lead ? [lead, ''] : []),
+      `(${UI_COPY.progress[lang].replace('{n}', String(q.progress.n)).replace('{of}', String(q.progress.of))}) ${q.text}`,
+      ...(q.sub && !q.options.length ? [q.sub] : []),
+      ...(lines.length ? ['', ...lines] : [])
+   ].join('\n');
    return { text: text.slice(0, 1900), quickReplies: q.options.map((_, i) => String(i + 1)) };
 };
 
@@ -238,7 +334,13 @@ export const messengerQuestion = (q: Ask, lead: string | null = null, lang: 'en'
  * instead of video), which the engine only allows after a recording that did not work. So the missing
  * recording is written down first. Returns the next question that can be asked on Messenger, or null.
  */
-const messengerNext = async (store: Store, l: Loaded, r: { state: InterviewState; ev: Evidence }, lang: 'en' | 'fil', seqFrom: number): Promise<{ q: Ask | null; state: InterviewState; seq: number }> => {
+const messengerNext = async (
+   store: Store,
+   l: Loaded,
+   r: { state: InterviewState; ev: Evidence },
+   lang: 'en' | 'fil',
+   seqFrom: number
+): Promise<{ q: Ask | null; state: InterviewState; seq: number }> => {
    let state = r.state;
    let seq = seqFrom;
    for (let i = 0; i < 12; i += 1) {
@@ -246,14 +348,36 @@ const messengerNext = async (store: Store, l: Loaded, r: { state: InterviewState
       if (q.done) return { q: null, state, seq };
       if (q.kind === 'video' && !q.allowType) {
          seq += 1;
-         await store.stepAdd(l.ps.id, { channel: 'messenger', seq, qid: q.id, kind: 'video', fact: null, level: q.level, raw: '[no recording on Messenger]', option: null, ms: null, server: { read: null } });
+         await store.stepAdd(l.ps.id, {
+            channel: 'messenger',
+            seq,
+            qid: q.id,
+            kind: 'video',
+            fact: null,
+            level: q.level,
+            raw: '[no recording on Messenger]',
+            option: null,
+            ms: null,
+            server: { read: null }
+         });
          state = applyAnswer(state, r.ev, { kind: 'video', read: null });
          continue;
       }
       if (q.kind === 'photo') {
          // Photos sent in the chat go to the existing proof reader; here the ask is noted as not given.
          seq += 1;
-         await store.stepAdd(l.ps.id, { channel: 'messenger', seq, qid: q.id, kind: 'photo', fact: null, level: 1, raw: null, option: 'none', ms: null, server: null });
+         await store.stepAdd(l.ps.id, {
+            channel: 'messenger',
+            seq,
+            qid: q.id,
+            kind: 'photo',
+            fact: null,
+            level: 1,
+            raw: null,
+            option: 'none',
+            ms: null,
+            server: null
+         });
          state = applyAnswer(state, r.ev, { kind: 'option', id: 'none' });
          continue;
       }
@@ -268,14 +392,30 @@ const lastSeq = (l: Loaded) => Math.max(0, ...l.steps.filter((s) => s.channel ==
  * "Ask more" questions. True when a question went out. False = nothing to ask or cannot ask (then the
  * caller's usual path goes on). Never throws.
  */
-export const startFollowup = async (store: Store, deps: Deps, id: string, card: { chat: number | string; msg: number }): Promise<boolean> => {
+export const startFollowup = async (
+   store: Store,
+   deps: Deps,
+   id: string,
+   card: { chat: number | string; msg: number }
+): Promise<boolean> => {
    try {
       const l = await store.byId(id);
       if (!l || !l.ps.intake_flow || l.ps.team_decision || !l.contact?.psid) return false;
       const { on } = await store.settings();
       if (!l.iv && !on) return false;
       if (l.iv?.messenger?.active) return true;
-      if (!l.iv && !(await store.messengerSet(id, { active: false, card, lang: l.contact.lang, asked_at: null, qid: null, started_at: new Date(deps.now()).toISOString() }))) return false;
+      if (
+         !l.iv &&
+         !(await store.messengerSet(id, {
+            active: false,
+            card,
+            lang: l.contact.lang,
+            asked_at: null,
+            qid: null,
+            started_at: new Date(deps.now()).toISOString()
+         }))
+      )
+         return false;
       const fresh = (await store.byId(id)) ?? l;
       const r = replay(fresh);
       const next = await messengerNext(store, fresh, r, l.contact.lang, lastSeq(fresh));
@@ -283,8 +423,21 @@ export const startFollowup = async (store: Store, deps: Deps, id: string, card: 
       const sent = await deps.sendMessenger(l.contact.psid, messengerQuestion(next.q, null, l.contact.lang));
       if (!sent.ok) return false;
       const at = new Date(deps.now()).toISOString();
-      await store.messengerSet(id, { active: true, card, lang: l.contact.lang, asked_at: at, qid: next.q.id, started_at: fresh.iv?.messenger?.started_at ?? at });
-      await deps.sendTeam(card.chat, `🗣 Income interview: asking on Messenger, one short question at a time (at most ${12 - next.state.asked} more). The summary posts here when they finish.`, card.msg).catch(() => undefined);
+      await store.messengerSet(id, {
+         active: true,
+         card,
+         lang: l.contact.lang,
+         asked_at: at,
+         qid: next.q.id,
+         started_at: fresh.iv?.messenger?.started_at ?? at
+      });
+      await deps
+         .sendTeam(
+            card.chat,
+            `🗣 Income interview: asking on Messenger, one short question at a time (at most ${12 - next.state.asked} more). The summary posts here when they finish.`,
+            card.msg
+         )
+         .catch(() => undefined);
       return true;
    } catch (err) {
       console.error('interview: start follow-up failed', err instanceof Error ? err.message : err);
@@ -333,10 +486,28 @@ export const handleMessage = async (store: Store, deps: Deps, userId: string, co
       }
       let ai: AiRead | undefined;
       if (wantsAi && (await store.takeAi(l.ps.id, 'classify'))) {
-         ai = await deps.classify({ fact: cur.q.kind === 'follow' ? 'follow' : (cur.q.fact ?? 'kept'), question: cur.q.text, answer: text, options: cur.q.kind === 'follow' ? cur.q.options : undefined }).catch((): AiRead => ({ failed: true }));
+         ai = await deps
+            .classify({
+               fact: cur.q.kind === 'follow' ? 'follow' : (cur.q.fact ?? 'kept'),
+               question: cur.q.text,
+               answer: text,
+               options: cur.q.kind === 'follow' ? cur.q.options : undefined
+            })
+            .catch((): AiRead => ({ failed: true }));
       }
       const seq = cur.seq + 1;
-      await store.stepAdd(l.ps.id, { channel: 'messenger', seq, qid: cur.q.id, kind: cur.q.kind, fact: cur.q.fact, level: cur.q.level, raw: text.slice(0, 500), option: null, ms: raw.ms ?? null, server: ai ? { ai } : null });
+      await store.stepAdd(l.ps.id, {
+         channel: 'messenger',
+         seq,
+         qid: cur.q.id,
+         kind: cur.q.kind,
+         fact: cur.q.fact,
+         level: cur.q.level,
+         raw: text.slice(0, 500),
+         option: null,
+         ms: raw.ms ?? null,
+         server: ai ? { ai } : null
+      });
       const state = applyAnswer(cur.state, r.ev, raw, ai);
       const next = await messengerNext(store, l, { state, ev: r.ev }, m.lang, seq);
       if (!next.q) {
@@ -358,13 +529,24 @@ export const handleMessage = async (store: Store, deps: Deps, userId: string, co
  * its summary goes under the card, anything still to ask goes out on Messenger, and the caller is told
  * whether the interview stops an automatic ✅ (true). False for rows with no interview: nothing changes.
  */
-export const interviewGate = async (store: Store, deps: Deps, id: string, card: { chat: number | string; msg: number }): Promise<boolean> => {
+export const interviewGate = async (
+   store: Store,
+   deps: Deps,
+   id: string,
+   card: { chat: number | string; msg: number }
+): Promise<boolean> => {
    const placed = await placeInterview(store, id, false);
    if (!placed) return false;
    const { decision, replay: r, loaded } = placed;
    const asking = !nextQuestion(r.state, r.ev).done && (await startFollowup(store, deps, id, card));
    const lines = teamCardLines(decision, await videoLines(deps, r, loaded));
-   await deps.sendTeam(card.chat, [...lines, ...(asking ? ['', '💬 Still asking on Messenger; this updates when they finish.'] : [])].join('\n').slice(0, 3900), card.msg).catch(() => undefined);
+   await deps
+      .sendTeam(
+         card.chat,
+         [...lines, ...(asking ? ['', '💬 Still asking on Messenger; this updates when they finish.'] : [])].join('\n').slice(0, 3900),
+         card.msg
+      )
+      .catch(() => undefined);
    return asking || blocksAuto(decision);
 };
 

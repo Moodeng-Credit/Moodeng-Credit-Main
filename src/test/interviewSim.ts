@@ -66,7 +66,17 @@ export type Run = {
 export const ev = (x: Partial<Evidence> = {}): Evidence => ({ ...NO_EVIDENCE, ...x });
 /** A clean payslip-style proof of `php` a month, with history and a bill on file. */
 export const proven = (php: number, x: Partial<Evidence> = {}): Evidence =>
-   ev({ hasProof: true, readable: true, provenPhp: php, docType: 'payslip', own: true, recent: true, hasHistory: true, hasBill: true, ...x });
+   ev({
+      hasProof: true,
+      readable: true,
+      provenPhp: php,
+      docType: 'payslip',
+      own: true,
+      recent: true,
+      hasHistory: true,
+      hasBill: true,
+      ...x
+   });
 
 export const videoRead = (x: Partial<VideoRead> = {}): VideoRead => ({
    answers: true,
@@ -88,7 +98,21 @@ export const videoRead = (x: Partial<VideoRead> = {}): VideoRead => ({
 });
 
 const K = (n: number) => `${Math.round(n / 100) / 10}`.replace(/\.0$/, '');
-const ES: Record<number, string> = { 8: 'otso', 9: 'nuwebe', 10: 'dyes', 11: 'onse', 12: 'dose', 13: 'trese', 15: 'kinse', 17: 'disisiyete', 18: 'disiotso', 20: 'bente', 22: 'bente dos', 25: 'bente singko', 30: 'trenta' };
+const ES: Record<number, string> = {
+   8: 'otso',
+   9: 'nuwebe',
+   10: 'dyes',
+   11: 'onse',
+   12: 'dose',
+   13: 'trese',
+   15: 'kinse',
+   17: 'disisiyete',
+   18: 'disiotso',
+   20: 'bente',
+   22: 'bente dos',
+   25: 'bente singko',
+   30: 'trenta'
+};
 /** The kept amount, said the way real answers come in. */
 export const KEPT_STYLES: Record<string, (t: Truth) => string> = {
    k: (t) => `${K(t.kept)}k`,
@@ -174,12 +198,31 @@ export const truthVideo = (q: Ask, t: Truth, x: Partial<VideoRead> = {}): RawAns
       q.video === 'v_work'
          ? { work, role: 'worker', english: `Works as ${work ?? 'a worker'}; paid by their employer or customers.\nSpeaks freely.` }
          : q.video === 'v_pay'
-           ? { pattern: t.payday, amounts: [{ php: Math.round(each), per, what: 'pay' }], english: `Paid ${PAYDAY_SAY[t.payday]}, about ₱${Math.round(each)} each time.\nSpeaks freely.` }
+           ? {
+                pattern: t.payday,
+                amounts: [{ php: Math.round(each), per, what: 'pay' }],
+                english: `Paid ${PAYDAY_SAY[t.payday]}, about ₱${Math.round(each)} each time.\nSpeaks freely.`
+             }
            : q.video === 'v_costs'
-             ? { amounts: t.debts ? [{ php: t.debts, per: 'month', what: 'debt' }] : [], people: t.household === 'me' ? 0 : t.household === 'few' ? 2 : 4, english: 'Lists rent, food and bills; little is left.\nSpeaks freely.' }
+             ? {
+                  amounts: t.debts ? [{ php: t.debts, per: 'month', what: 'debt' }] : [],
+                  people: t.household === 'me' ? 0 : t.household === 'few' ? 2 : 4,
+                  english: 'Lists rent, food and bills; little is left.\nSpeaks freely.'
+               }
              : q.video === 'v_workpay'
-               ? { work, pattern: t.payday, amounts: [{ php: Math.round(each), per, what: 'pay' }], english: 'Describes the work and when pay comes.\nSpeaks freely.' }
-               : { show: { visible: work === 'vendor' ? 'stall' : work === 'construction' ? 'site' : work === 'driver' ? 'vehicle' : 'office', matches: true }, english: 'Shows their place of work.\nOne sentence about it.' };
+               ? {
+                    work,
+                    pattern: t.payday,
+                    amounts: [{ php: Math.round(each), per, what: 'pay' }],
+                    english: 'Describes the work and when pay comes.\nSpeaks freely.'
+                 }
+               : {
+                    show: {
+                       visible: work === 'vendor' ? 'stall' : work === 'construction' ? 'site' : work === 'driver' ? 'vehicle' : 'office',
+                       matches: true
+                    },
+                    english: 'Shows their place of work.\nOne sentence about it.'
+                 };
    return { kind: 'video', read: videoRead({ ...base, ...x }), retakes: 0, ms: 40_000 };
 };
 
@@ -243,7 +286,17 @@ export const run = (p: Persona, aiMode: 'table' | 'fail' | 'none' = 'table'): Ru
       if (state === before) break;
       if (state.last) steps.push(state.last);
    }
-   return { persona: p, state, ev: evidence, decision: decide(state, evidence), steps, shown, stuck, aiCalls, capAtEnd: limitsOf(state, evidence).total };
+   return {
+      persona: p,
+      state,
+      ev: evidence,
+      decision: decide(state, evidence),
+      steps,
+      shown,
+      stuck,
+      aiCalls,
+      capAtEnd: limitsOf(state, evidence).total
+   };
 };
 
 // ── the applicants ──────────────────────────────────────────────────────────────────────────────────
@@ -261,11 +314,23 @@ const txDay = (d: number) => `2026-11-${String(d).padStart(2, '0')}`;
 export const BETTING_LINES: TxLine[] = [
    { date: txDay(1), time: '09:00', amount: 6_500, dir: 'in', text: 'Salary ACME MFG CORP' },
    { date: txDay(15), time: '09:00', amount: 6_500, dir: 'in', text: 'Salary ACME MFG CORP' },
-   ...[2, 4, 7, 9, 12, 16, 19, 23, 27].map((d, i) => ({ date: txDay(d), time: i % 3 === 0 ? '23:40' : '20:10', amount: i === 0 ? 400 : 350, dir: 'out' as const, text: 'Payment to BINGO PLUS' })),
+   ...[2, 4, 7, 9, 12, 16, 19, 23, 27].map((d, i) => ({
+      date: txDay(d),
+      time: i % 3 === 0 ? '23:40' : '20:10',
+      amount: i === 0 ? 400 : 350,
+      dir: 'out' as const,
+      text: 'Payment to BINGO PLUS'
+   })),
    { date: txDay(3), time: '12:00', amount: 900, dir: 'out', text: 'Meralco bill' },
    { date: txDay(20), time: '18:00', amount: 300, dir: 'out', text: 'Send Money to Elizabeth Cruz' }
 ];
-export const CLEAN_VENDOR_LINES: TxLine[] = Array.from({ length: 26 }, (_, i) => ({ date: txDay(i + 1), time: '19:00', amount: 650 + (i % 5) * 40, dir: 'in' as const, text: 'Received from customer QR' }));
+export const CLEAN_VENDOR_LINES: TxLine[] = Array.from({ length: 26 }, (_, i) => ({
+   date: txDay(i + 1),
+   time: '19:00',
+   amount: 650 + (i % 5) * 40,
+   dir: 'in' as const,
+   text: 'Received from customer QR'
+}));
 
 export const personas = (): Persona[] => {
    const out: Persona[] = [];
@@ -333,7 +398,11 @@ export const personas = (): Persona[] => {
    ];
    HARD.forEach(([text, kept, second], n) => {
       const tier = tierOfPhp(kept);
-      const t: Truth = { ...TRUTHS[tier], kept, payday: text === '6500' ? 'd1530' : /day|araw|pasada|400/.test(text) ? 'day' : TRUTHS[tier].payday };
+      const t: Truth = {
+         ...TRUTHS[tier],
+         kept,
+         payday: text === '6500' ? 'd1530' : /day|araw|pasada|400/.test(text) ? 'day' : TRUTHS[tier].payday
+      };
       const channel = n % 2 ? 'messenger' : 'app';
       out.push({
          name: `hard · "${text}" (truth ₱${kept.toLocaleString('en-US')})`,
@@ -343,7 +412,11 @@ export const personas = (): Persona[] => {
          channel,
          ev: ev({ hasHistory: true, hasBill: true }),
          reply: cooperative(t, 'comma', channel, (q) =>
-            q.kind === 'fact' && q.fact === 'kept' && q.level === 1 ? { kind: 'text', text, numbered: channel === 'messenger', ms: 8000 } : q.kind === 'fact' && q.fact === 'kept' && q.level === 2 && second ? { kind: 'text', text: second, numbered: channel === 'messenger', ms: 8000 } : null
+            q.kind === 'fact' && q.fact === 'kept' && q.level === 1
+               ? { kind: 'text', text, numbered: channel === 'messenger', ms: 8000 }
+               : q.kind === 'fact' && q.fact === 'kept' && q.level === 2 && second
+                 ? { kind: 'text', text: second, numbered: channel === 'messenger', ms: 8000 }
+                 : null
          )
       });
    });
@@ -357,7 +430,21 @@ export const personas = (): Persona[] => {
       ev: ev({ hasProof: true, readable: true, provenPhp: 12_000, docType: 'payslip', own: true, recent: true }),
       expect: { route: 'person', why: /one bill/ },
       reply: cooperative(TRUTHS[2], 'k', 'app', (q) =>
-         q.photo === 'history' ? { photoEv: ev({ hasProof: true, readable: true, provenPhp: 12_000, docType: 'payslip', own: true, recent: true, hasHistory: true, bet: bettingRead(CLEAN_VENDOR_LINES, 12_000) }), ok: true } : null
+         q.photo === 'history'
+            ? {
+                 photoEv: ev({
+                    hasProof: true,
+                    readable: true,
+                    provenPhp: 12_000,
+                    docType: 'payslip',
+                    own: true,
+                    recent: true,
+                    hasHistory: true,
+                    bet: bettingRead(CLEAN_VENDOR_LINES, 12_000)
+                 }),
+                 ok: true
+              }
+            : null
       )
    });
    // C. Uncooperative styles (no target on the key fact; they must still finish).
@@ -373,11 +460,28 @@ export const personas = (): Persona[] => {
       ['answers two, then silent', (q, c) => (c.n >= 2 ? { silence: true } : cooperative(TRUTHS[3], 'k', 'app')(q, c)), 3],
       ['"same" to everything', () => ({ kind: 'text', text: 'same pa rin po', ms: 2000 }), 5],
       ['random letters', () => ({ kind: 'text', text: 'asdkj qwe', ms: 800 }), 2],
-      ['taps "I’m not sure" whenever it is there', (q) => (q.options.some((x) => x.id === 'unsure') ? { kind: 'option', id: 'unsure' } : { kind: 'text', text: 'di ko alam', ms: 1500 }), 2],
-      ['answers a different question each time', (q) => ({ kind: 'text', text: q.fact === 'kept' ? 'kinsenas katapusan po ang sahod' : 'mga 12k', ms: 5000 }), 2]
+      [
+         'taps "I’m not sure" whenever it is there',
+         (q) =>
+            q.options.some((x) => x.id === 'unsure') ? { kind: 'option', id: 'unsure' } : { kind: 'text', text: 'di ko alam', ms: 1500 },
+         2
+      ],
+      [
+         'answers a different question each time',
+         (q) => ({ kind: 'text', text: q.fact === 'kept' ? 'kinsenas katapusan po ang sahod' : 'mga 12k', ms: 5000 }),
+         2
+      ]
    ];
    for (const [name, reply, tier] of bad)
-      out.push({ name: `uncooperative · ${name}`, group: 'uncooperative', truth: tier === 2 ? sellers : TRUTHS[tier], tier, channel: 'messenger', ev: ev({ hasHistory: true, hasBill: true }), reply });
+      out.push({
+         name: `uncooperative · ${name}`,
+         group: 'uncooperative',
+         truth: tier === 2 ? sellers : TRUTHS[tier],
+         tier,
+         channel: 'messenger',
+         ev: ev({ hasHistory: true, hasBill: true }),
+         reply
+      });
 
    // D. Scenarios the spec names.
    const t2 = TRUTHS[2];
@@ -409,8 +513,18 @@ export const personas = (): Persona[] => {
       tier: 3,
       channel: 'app',
       ev: ev({ hasHistory: true, hasBill: true }),
-      ai: { 'minimum lang po sa NCR, buo ko naiuuwi': { fact: 'kept', value: 15_000, answered: true, off_topic: false, note: 'minimum wage, NCR' } },
-      reply: cooperative({ ...TRUTHS[3], kept: 15_000 }, 'k', 'app', (q) => (q.fact === 'kept' && q.level === 1 ? { kind: 'text', text: 'minimum lang po sa NCR, buo ko naiuuwi', ms: 9000 } : null))
+      ai: {
+         'minimum lang po sa NCR, buo ko naiuuwi': {
+            fact: 'kept',
+            value: 15_000,
+            answered: true,
+            off_topic: false,
+            note: 'minimum wage, NCR'
+         }
+      },
+      reply: cooperative({ ...TRUTHS[3], kept: 15_000 }, 'k', 'app', (q) =>
+         q.fact === 'kept' && q.level === 1 ? { kind: 'text', text: 'minimum lang po sa NCR, buo ko naiuuwi', ms: 9000 } : null
+      )
    });
    // Sends a photo instead of words: the proof reader gives the figure.
    out.push({
@@ -420,7 +534,9 @@ export const personas = (): Persona[] => {
       tier: 3,
       channel: 'messenger',
       ev: ev({ hasBill: true }),
-      reply: cooperative(TRUTHS[3], 'k', 'messenger', (q) => (q.fact === 'kept' && q.kind === 'fact' ? { photoEv: proven(17_000), ok: true } : null))
+      reply: cooperative(TRUTHS[3], 'k', 'messenger', (q) =>
+         q.fact === 'kept' && q.kind === 'fact' ? { photoEv: proven(17_000), ok: true } : null
+      )
    });
    // Changes their answer while another fact is asked.
    {
@@ -457,9 +573,26 @@ export const personas = (): Persona[] => {
       truth: fam,
       tier: 1,
       channel: 'app',
-      ev: ev({ hasProof: true, readable: true, provenPhp: 9_000, docType: 'remittance_history', own: true, recent: true, hasHistory: true, hasBill: true }),
+      ev: ev({
+         hasProof: true,
+         readable: true,
+         provenPhp: 9_000,
+         docType: 'remittance_history',
+         own: true,
+         recent: true,
+         hasHistory: true,
+         hasBill: true
+      }),
       expect: { route: 'person', why: /family/i },
-      reply: cooperative(fam, 'comma', 'app', (q) => (q.kind === 'video' ? truthVideo(q, fam, q.video === 'v_work' ? { work: null, english: 'Her husband abroad sends money every month.\nSpeaks freely.' } : {}) : null))
+      reply: cooperative(fam, 'comma', 'app', (q) =>
+         q.kind === 'video'
+            ? truthVideo(
+                 q,
+                 fam,
+                 q.video === 'v_work' ? { work: null, english: 'Her husband abroad sends money every month.\nSpeaks freely.' } : {}
+              )
+            : null
+      )
    });
    // The ₱40,000-vs-₱11,773 case (spec 3.8).
    const seller40: Truth = { kept: 11_000, source: 'sell', payday: 'day', household: 'few', debts: 1_000, work: 'vendor' };
@@ -475,10 +608,23 @@ export const personas = (): Persona[] => {
          tier: 2,
          channel: 'app',
          start,
-         ev: ev({ hasProof: true, readable: true, provenPhp: 11_773, docType: 'bank_statement', own: true, recent: true, hasHistory: true, hasBill: true }),
+         ev: ev({
+            hasProof: true,
+            readable: true,
+            provenPhp: 11_773,
+            docType: 'bank_statement',
+            own: true,
+            recent: true,
+            hasHistory: true,
+            hasBill: true
+         }),
          expect: { tier: 2 },
          reply: cooperative(seller40, 'k', 'app', (q) =>
-            q.contra === 'said_vs_shown' ? { kind: 'text', text: 'benta po yun, hindi pa bawas ang puhunan', ms: 8000 } : q.fact === 'kept' && q.kind === 'fact' ? { kind: 'text', text: 'mga 11k na lang po ang natitira', ms: 7000 } : null
+            q.contra === 'said_vs_shown'
+               ? { kind: 'text', text: 'benta po yun, hindi pa bawas ang puhunan', ms: 8000 }
+               : q.fact === 'kept' && q.kind === 'fact'
+                 ? { kind: 'text', text: 'mga 11k na lang po ang natitira', ms: 7000 }
+                 : null
          )
       });
       out.push({
@@ -488,9 +634,26 @@ export const personas = (): Persona[] => {
          tier: 2,
          channel: 'app',
          start,
-         ev: ev({ hasProof: true, readable: true, provenPhp: 11_773, docType: 'bank_statement', own: true, recent: true, hasHistory: true, hasBill: true }),
+         ev: ev({
+            hasProof: true,
+            readable: true,
+            provenPhp: 11_773,
+            docType: 'bank_statement',
+            own: true,
+            recent: true,
+            hasHistory: true,
+            hasBill: true
+         }),
          expect: { route: 'person', why: /twice/ },
-         reply: cooperative(seller40, 'k', 'app', (q) => (q.contra === 'said_vs_shown' ? { kind: 'option', id: 'cash' } : q.contra === 'video_vs_said' ? { kind: 'option', id: 'use_high' } : q.video === 'v_pay' ? truthVideo(q, { ...seller40, kept: 40_000 }) : null))
+         reply: cooperative(seller40, 'k', 'app', (q) =>
+            q.contra === 'said_vs_shown'
+               ? { kind: 'option', id: 'cash' }
+               : q.contra === 'video_vs_said'
+                 ? { kind: 'option', id: 'use_high' }
+                 : q.video === 'v_pay'
+                   ? truthVideo(q, { ...seller40, kept: 40_000 })
+                   : null
+         )
       });
    }
    // The construction case (spec 3.10): ₱18,000 a month, a ₱100,000 transfer "for 3 months".
@@ -502,7 +665,17 @@ export const personas = (): Persona[] => {
       s.facts.source = { ...s.facts.source, status: 'said', value: 'job', via: 'card' };
       return s;
    };
-   const builderEv = ev({ hasProof: true, readable: true, provenPhp: null, docType: 'ewallet_history', own: true, recent: true, lumpPhp: 100_000, hasHistory: true, hasBill: true });
+   const builderEv = ev({
+      hasProof: true,
+      readable: true,
+      provenPhp: null,
+      docType: 'ewallet_history',
+      own: true,
+      recent: true,
+      lumpPhp: 100_000,
+      hasHistory: true,
+      hasBill: true
+   });
    const builderCase = (name: string, second: (q: Ask) => Reply, expect: Persona['expect']): Persona => ({
       name: `construction 18k × 3 ≠ 100k — ${name}`,
       group: 'scenario',
@@ -517,14 +690,22 @@ export const personas = (): Persona[] => {
          if (q.contra === 'lump_vs_rate') return second(q);
          if (q.contra) return { kind: 'option', id: q.options.some((x) => x.id === 'worker_lump') ? 'worker_lump' : 'unsure' };
          if (q.video === 'v_work') return truthVideo(q, builder, { work: 'construction', role: 'worker' });
-         if (q.video === 'v_pay') return truthVideo(q, builder, { pattern: 'project', amounts: [{ php: 18_000, per: 'month', what: 'pay' }], months: 3 });
+         if (q.video === 'v_pay')
+            return truthVideo(q, builder, { pattern: 'project', amounts: [{ php: 18_000, per: 'month', what: 'pay' }], months: 3 });
          return null;
       })
    });
    out.push(
-      builderCase('"I’m the foreman and pay 4 workers"', () => ({ kind: 'text', text: 'ako po ang foreman, binabayaran ko ang 4 na tauhan ko diyan', ms: 9000 }), { route: 'person', flag: 'team_money', why: /not their pay/ }),
+      builderCase(
+         '"I’m the foreman and pay 4 workers"',
+         () => ({ kind: 'text', text: 'ako po ang foreman, binabayaran ko ang 4 na tauhan ko diyan', ms: 9000 }),
+         { route: 'person', flag: 'team_money', why: /not their pay/ }
+      ),
       builderCase('"it’s 6 months"', () => ({ kind: 'text', text: '6 months po pala yan', ms: 5000 }), { flag: 'changed_period' }),
-      builderCase('"I don’t know"', () => ({ kind: 'text', text: 'di ko alam', ms: 3000 }), { route: 'person', unresolved: /₱18,000 × 3 = ₱54,000 ≠ ₱100,000/ }),
+      builderCase('"I don’t know"', () => ({ kind: 'text', text: 'di ko alam', ms: 3000 }), {
+         route: 'person',
+         unresolved: /₱18,000 × 3 = ₱54,000 ≠ ₱100,000/
+      }),
       builderCase('silence', () => ({ silence: true }), { route: 'person', unresolved: /₱18,000 × 3 = ₱54,000 ≠ ₱100,000/ })
    );
    // A vendor confusing sales with profit, by video.
@@ -544,8 +725,22 @@ export const personas = (): Persona[] => {
          ev: ev({ hasHistory: true, hasBill: true }),
          expect: { tier: 1 },
          reply: cooperative(vendor, 'k', 'app', (q) => {
-            if (q.video === 'v_pay') return truthVideo(q, vendor, { pattern: 'day', amounts: [{ php: 1_000, per: 'day', what: 'sales' }], english: 'Sells about ₱1,000 of food a day.\nDoes not mention costs.' });
-            if (q.contra === 'sales_vs_keep') return { kind: 'video', read: videoRead({ pick: 'sales', english: 'Says the ₱22,000 is her sales; after buying goods about ₱9,000 is left.\nSpeaks freely.' }), retakes: 1, ms: 30_000 };
+            if (q.video === 'v_pay')
+               return truthVideo(q, vendor, {
+                  pattern: 'day',
+                  amounts: [{ php: 1_000, per: 'day', what: 'sales' }],
+                  english: 'Sells about ₱1,000 of food a day.\nDoes not mention costs.'
+               });
+            if (q.contra === 'sales_vs_keep')
+               return {
+                  kind: 'video',
+                  read: videoRead({
+                     pick: 'sales',
+                     english: 'Says the ₱22,000 is her sales; after buying goods about ₱9,000 is left.\nSpeaks freely.'
+                  }),
+                  retakes: 1,
+                  ms: 30_000
+               };
             if (q.fact === 'kept' && q.kind === 'fact') return { kind: 'text', text: 'mga 9k po ang tubo', ms: 6000 };
             return null;
          })
@@ -559,7 +754,16 @@ export const personas = (): Persona[] => {
       tier: 2,
       channel: 'app',
       ev: ev({ hasHistory: true, hasBill: true }),
-      reply: cooperative(t2, 'k', 'app', (q) => (q.video === 'v_work' ? { kind: 'video', read: videoRead({ answers: false, english: 'Greets and asks when the loan will be released.\nDoes not describe work.' }), retakes: 0, ms: 20_000 } : null))
+      reply: cooperative(t2, 'k', 'app', (q) =>
+         q.video === 'v_work'
+            ? {
+                 kind: 'video',
+                 read: videoRead({ answers: false, english: 'Greets and asks when the loan will be released.\nDoes not describe work.' }),
+                 retakes: 0,
+                 ms: 20_000
+              }
+            : null
+      )
    });
    // Recording fails, then a pasted AI-style typed answer.
    out.push({
@@ -601,7 +805,14 @@ export const personas = (): Persona[] => {
       ev: ev({ hasHistory: true, hasBill: true }),
       expect: { route: 'person', why: /show me/ },
       reply: cooperative({ ...builder, payday: 'week', kept: 12_000 }, 'k', 'app', (q) =>
-         q.video === 'v_show' ? truthVideo(q, builder, { show: { visible: 'office', matches: false }, english: 'Shows a desk with a computer.\nSays "this is where I work".' }) : q.contra === 'show_mismatch' ? { kind: 'option', id: 'unsure' } : null
+         q.video === 'v_show'
+            ? truthVideo(q, builder, {
+                 show: { visible: 'office', matches: false },
+                 english: 'Shows a desk with a computer.\nSays "this is where I work".'
+              })
+            : q.contra === 'show_mismatch'
+              ? { kind: 'option', id: 'unsure' }
+              : null
       )
    });
    // 3.11: three end-to-end applicants.
@@ -612,7 +823,18 @@ export const personas = (): Persona[] => {
       truth: cleanVendor,
       tier: 2,
       channel: 'app',
-      ev: ev({ hasProof: true, readable: true, provenPhp: 13_000, docType: 'ewallet_history', own: true, recent: true, hasHistory: true, hasBill: true, bet: bettingRead(CLEAN_VENDOR_LINES, 13_000), leftOverPhp: 4_000 }),
+      ev: ev({
+         hasProof: true,
+         readable: true,
+         provenPhp: 13_000,
+         docType: 'ewallet_history',
+         own: true,
+         recent: true,
+         hasHistory: true,
+         hasBill: true,
+         bet: bettingRead(CLEAN_VENDOR_LINES, 13_000),
+         leftOverPhp: 4_000
+      }),
       expect: { route: 'auto_ok' },
       reply: cooperative(cleanVendor, 'k', 'app')
    });
@@ -634,9 +856,17 @@ export const personas = (): Persona[] => {
       truth: pressed,
       tier: 2,
       channel: 'messenger',
-      ev: proven(11_000, { own: null, leftOverPhp: -500, desperation: { lateBills: true, lendingApps: 2, lateWithLender: true, urgentMax: true } }),
+      ev: proven(11_000, {
+         own: null,
+         leftOverPhp: -500,
+         desperation: { lateBills: true, lendingApps: 2, lateWithLender: true, urgentMax: true }
+      }),
       expect: { route: 'person', why: /pressure/ },
-      reply: cooperative(pressed, 'k', 'messenger', (q) => (q.fact === 'proof_own' && q.level === 1 ? { kind: 'text', text: 'oo akin yan, KAILANGAN KO NA NGAYON please', numbered: true } : null))
+      reply: cooperative(pressed, 'k', 'messenger', (q) =>
+         q.fact === 'proof_own' && q.level === 1
+            ? { kind: 'text', text: 'oo akin yan, KAILANGAN KO NA NGAYON please', numbered: true }
+            : null
+      )
    });
    return out;
 };
@@ -709,11 +939,17 @@ export const report = (runs: Run[]): Report => {
          n: coop.length,
          keyFact: coop.filter((r) => r.decision.usedPhp != null).length,
          keyFactRight: coop.filter(keptRight).length,
-         keyFactWrong: coop.filter((r) => r.decision.usedPhp != null && !keptRight(r)).map((r) => `${r.persona.name}: got ${r.decision.usedPhp}, truth ${r.persona.truth.kept}`),
+         keyFactWrong: coop
+            .filter((r) => r.decision.usedPhp != null && !keptRight(r))
+            .map((r) => `${r.persona.name}: got ${r.decision.usedPhp}, truth ${r.persona.truth.kept}`),
          factsObtained: coop.reduce((n, r) => n + obtained(r), 0),
          factsAsked: coop.length * KEY.length
       },
-      all: { keyFact: runs.filter((r) => r.decision.usedPhp != null).length, factsObtained: runs.reduce((n, r) => n + obtained(r), 0), factsAsked: runs.length * KEY.length },
+      all: {
+         keyFact: runs.filter((r) => r.decision.usedPhp != null).length,
+         factsObtained: runs.reduce((n, r) => n + obtained(r), 0),
+         factsAsked: runs.length * KEY.length
+      },
       person: runs.filter((r) => r.decision.route !== 'auto_ok').map((r) => ({ name: r.persona.name, why: r.decision.personWhy })),
       routes,
       byTier,
@@ -740,7 +976,10 @@ export const printReport = (r: Report): string =>
       `AI calls: ${r.ai.calls} in all, most for one applicant ${r.ai.max} (budget 4)`,
       `Videos: ${r.videos.total} in all, most for one applicant ${r.videos.max} (ceiling 7)`,
       'By proven-income band (3.12):',
-      ...Object.entries(r.byBand).map(([k, b]) => `   ${k}: n=${b.n} · bar ${b.bar} · average score ${b.avgScore} · average rank ${b.avgRank} · pass ${b.passes} · explore-eligible ${b.explore} · with a major flag ${b.major}`),
+      ...Object.entries(r.byBand).map(
+         ([k, b]) =>
+            `   ${k}: n=${b.n} · bar ${b.bar} · average score ${b.avgScore} · average rank ${b.avgRank} · pass ${b.passes} · explore-eligible ${b.explore} · with a major flag ${b.major}`
+      ),
       'A person decides:',
       ...r.person.map((p) => `   ${p.name} — ${p.why.slice(0, 3).join(' | ')}`)
    ].join('\n');

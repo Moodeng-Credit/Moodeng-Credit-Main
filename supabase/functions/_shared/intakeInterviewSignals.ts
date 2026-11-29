@@ -14,14 +14,7 @@ const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 
 // ── 1. contradictions ───────────────────────────────────────────────────────────────────────────────
 export type ContraId =
-   | 'lump_vs_rate'
-   | 'said_vs_shown'
-   | 'betting_seen'
-   | 'sales_vs_keep'
-   | 'pay_pattern'
-   | 'video_vs_said'
-   | 'dates'
-   | 'show_mismatch';
+   'lump_vs_rate' | 'said_vs_shown' | 'betting_seen' | 'sales_vs_keep' | 'pay_pattern' | 'video_vs_said' | 'dates' | 'show_mismatch';
 
 /** Everything known about their story at one moment (said on cards / taps / typed, said on video, read from proofs). */
 export type Story = {
@@ -133,7 +126,9 @@ export const CONTRADICTION_RULES: readonly Rule[] = [
             id: 'lump_vs_rate',
             a: { what: 'said per month', php: m },
             b: { what: 'one transfer in the proof', php: s.lumpPhp },
-            line: n ? `${peso(m)} × ${n} = ${peso(m * n)} ≠ ${peso(s.lumpPhp)}` : `One transfer of ${peso(s.lumpPhp)}; says ${peso(m)} a month`,
+            line: n
+               ? `${peso(m)} × ${n} = ${peso(m * n)} ≠ ${peso(s.lumpPhp)}`
+               : `One transfer of ${peso(s.lumpPhp)}; says ${peso(m)} a month`,
             ask: [
                {
                   en: `You said ${peso(m)} a month. The transfer was ${peso(s.lumpPhp)}. Is that pay for more months, or for a whole team?`,
@@ -269,8 +264,14 @@ export const CONTRADICTION_RULES: readonly Rule[] = [
                         : 'Sabi mo isang bagsakan ang bayad sa’yo. Doon mo ba binabayaran ang ibang trabahador?'
                },
                {
-                  en: big && m ? `Is the ${peso(big)} all yours, or only ${peso(m)} of it each month?` : 'Are you paid daily, weekly, or once at the end of the job?',
-                  fil: big && m ? `Sa’yo ba lahat ang ${peso(big)}, o ${peso(m)} lang kada buwan?` : 'Arawan, lingguhan, o isang bagsakan sa dulo ang bayad sa’yo?'
+                  en:
+                     big && m
+                        ? `Is the ${peso(big)} all yours, or only ${peso(m)} of it each month?`
+                        : 'Are you paid daily, weekly, or once at the end of the job?',
+                  fil:
+                     big && m
+                        ? `Sa’yo ba lahat ang ${peso(big)}, o ${peso(m)} lang kada buwan?`
+                        : 'Arawan, lingguhan, o isang bagsakan sa dulo ang bayad sa’yo?'
                }
             ],
             options: [
@@ -389,20 +390,101 @@ export type TxLine = { date: string; time?: string | null; amount: number; dir: 
 
 /** The seed for telegram_bot_settings.gambling_merchants (a JSON list the team maintains). */
 export const GAMBLING_SEED: readonly string[] = [
-   'BingoPlus', 'Bingo Plus', 'Casino Plus', 'ArenaPlus', 'Arena Plus', 'OKBet', 'OK Bet', 'Scatter', 'Color Game', 'ColorGame',
-   'Perya Game', 'Peryahan', 'e-Sabong', 'eSabong', 'Sabong', 'Pitmasters', 'PAGCOR', 'GGames', 'G Games', 'GLife Games',
-   'JILI', 'Bet88', 'Betso88', 'PHLWin', 'Lucky Cola', 'LuckyCola', 'Okada Online', 'Solaire Online', 'Mega Sportsworld', 'MSW',
-   'Sportsbook', '1xBet', 'Fachai', 'Tongits Go', 'PlayTime', 'Play Time', 'GameZone', 'Game Zone', '747Live', 'Nustar Online',
-   'Winford', 'InPlay', 'BetPH', 'Bet PH', 'PBA Bet', 'Lotto', 'PCSO', 'Slots', 'Slot', 'Casino', 'Baccarat', 'Poker'
+   'BingoPlus',
+   'Bingo Plus',
+   'Casino Plus',
+   'ArenaPlus',
+   'Arena Plus',
+   'OKBet',
+   'OK Bet',
+   'Scatter',
+   'Color Game',
+   'ColorGame',
+   'Perya Game',
+   'Peryahan',
+   'e-Sabong',
+   'eSabong',
+   'Sabong',
+   'Pitmasters',
+   'PAGCOR',
+   'GGames',
+   'G Games',
+   'GLife Games',
+   'JILI',
+   'Bet88',
+   'Betso88',
+   'PHLWin',
+   'Lucky Cola',
+   'LuckyCola',
+   'Okada Online',
+   'Solaire Online',
+   'Mega Sportsworld',
+   'MSW',
+   'Sportsbook',
+   '1xBet',
+   'Fachai',
+   'Tongits Go',
+   'PlayTime',
+   'Play Time',
+   'GameZone',
+   'Game Zone',
+   '747Live',
+   'Nustar Online',
+   'Winford',
+   'InPlay',
+   'BetPH',
+   'Bet PH',
+   'PBA Bet',
+   'Lotto',
+   'PCSO',
+   'Slots',
+   'Slot',
+   'Casino',
+   'Baccarat',
+   'Poker'
 ];
 /** Generic words: counted only as whole words, and never inside what looks like a person's name. */
 export const GAMBLING_GENERIC: readonly string[] = ['bet', 'bets', 'betting', 'taya', 'pusta', 'sugal', 'wager', 'casino', 'slot', 'slots'];
 /** Lending apps and lenders seen in histories (disbursements coming in, repayments going out). */
 export const LENDER_SEED: readonly string[] = [
-   'GLoan', 'GGives', 'GCredit', 'JuanHand', 'Tala', 'Cashalo', 'BillEase', 'Home Credit', 'MocaMoca', 'Moca Moca', 'Digido',
-   'Finbro', 'Online Loans Pilipinas', 'OLP', 'Mabilis Cash', 'PesoLoan', 'Peso Loan', 'Tonik', 'Maya Credit', 'SLoan',
-   'SPayLater', 'Atome', 'Kviku', 'Zuki', 'Fuse Lending', 'Cashme', 'Pera247', 'PeraMoo', 'UnaCash', 'Lista Loan', 'Skyro',
-   'TendoPay', 'Plentina', 'Blend PH', 'Lendpinoy', 'Crezu', 'Vidalia', 'OKPeso'
+   'GLoan',
+   'GGives',
+   'GCredit',
+   'JuanHand',
+   'Tala',
+   'Cashalo',
+   'BillEase',
+   'Home Credit',
+   'MocaMoca',
+   'Moca Moca',
+   'Digido',
+   'Finbro',
+   'Online Loans Pilipinas',
+   'OLP',
+   'Mabilis Cash',
+   'PesoLoan',
+   'Peso Loan',
+   'Tonik',
+   'Maya Credit',
+   'SLoan',
+   'SPayLater',
+   'Atome',
+   'Kviku',
+   'Zuki',
+   'Fuse Lending',
+   'Cashme',
+   'Pera247',
+   'PeraMoo',
+   'UnaCash',
+   'Lista Loan',
+   'Skyro',
+   'TendoPay',
+   'Plentina',
+   'Blend PH',
+   'Lendpinoy',
+   'Crezu',
+   'Vidalia',
+   'OKPeso'
 ];
 
 const spaced = (s: string) =>
@@ -413,7 +495,8 @@ const spaced = (s: string) =>
       .replace(/[^a-z0-9]+/g, ' ')
       .trim()} `;
 const squash = (s: string) => spaced(s).replace(/ /g, '');
-const PERSON_TRANSFER = /\b(send money|express send|sent to|transfer(?:red)? to|received from|receive money from|fund transfer to|padala kay|from|to) [a-z]+(?: [a-z]\.?)? [a-z]+\s*$/;
+const PERSON_TRANSFER =
+   /\b(send money|express send|sent to|transfer(?:red)? to|received from|receive money from|fund transfer to|padala kay|from|to) [a-z]+(?: [a-z]\.?)? [a-z]+\s*$/;
 
 /**
  * Does `key` (a name with its spaces removed) appear in the line starting at the start of a word and
@@ -620,13 +703,16 @@ export const falsehoodSignals = (f: FalsehoodInput): Signal[] => {
    if (f.nameMismatch) out.push({ code: 'name_mismatch', line: 'Name on the proof is not the account’s name', weight: 8 });
    for (const line of f.unresolved) out.push({ code: 'unresolved', line: `Does not add up: ${line}`, weight: 7 });
    const gap = f.saidPhp != null && f.shownPhp != null ? ` (said ${peso(f.saidPhp)}, shown ${peso(f.shownPhp)})` : '';
-   if (f.saidVsShown === 'twice') out.push({ code: 'said_twice_shown', line: `Still says at least twice what the proof shows${gap}`, weight: 7 });
-   if (f.saidVsShown === 'unanswered') out.push({ code: 'said_vs_shown', line: `Said more than the proof shows and did not explain${gap}`, weight: 6 });
+   if (f.saidVsShown === 'twice')
+      out.push({ code: 'said_twice_shown', line: `Still says at least twice what the proof shows${gap}`, weight: 7 });
+   if (f.saidVsShown === 'unanswered')
+      out.push({ code: 'said_vs_shown', line: `Said more than the proof shows and did not explain${gap}`, weight: 6 });
    if (f.saidVsShown === 'cash') out.push({ code: 'rest_in_cash', line: `Says the rest comes in cash (not counted)${gap}`, weight: 4 });
    if (f.betSaidLess) out.push({ code: 'bet_said_less', line: 'Said much less betting than the history shows', weight: 6 });
    if (f.history?.stopsEarly) out.push({ code: 'history_stops', line: 'History stops abruptly before the upload date', weight: 5 });
    if (f.history?.missing) out.push({ code: 'history_gap', line: 'History is missing a week or more', weight: 5 });
-   if (f.history?.short && !f.history.missing && !f.history.stopsEarly) out.push({ code: 'history_short', line: 'History covers less than 25 days', weight: 2 });
+   if (f.history?.short && !f.history.missing && !f.history.stopsEarly)
+      out.push({ code: 'history_short', line: 'History covers less than 25 days', weight: 2 });
    if (f.videoPrompted) out.push({ code: 'video_prompted', line: 'Someone was prompting them on video', weight: 6 });
    if (f.videoReading) out.push({ code: 'video_reading', line: 'Reading from a screen on video', weight: 5 });
    if (f.pastedAnswer) out.push({ code: 'pasted_answer', line: 'A typed answer looks pasted from an AI tool', weight: 4 });
@@ -690,7 +776,8 @@ export const desperationScore = (d: DesperationInput): Desperation => {
    if (d.messageBurst) hits.push([w.message_burst, 'many messages in a short span']);
    hits.sort((a, b) => b[0] - a[0]);
    const score = hits.reduce((s, h) => s + h[0], 0);
-   const band: DesperationBand = score >= DESPERATION_BANDS.desperate ? 'desperate' : score >= DESPERATION_BANDS.stretched ? 'stretched' : 'calm';
+   const band: DesperationBand =
+      score >= DESPERATION_BANDS.desperate ? 'desperate' : score >= DESPERATION_BANDS.stretched ? 'stretched' : 'calm';
    return {
       score,
       band,
@@ -702,9 +789,35 @@ export const desperationScore = (d: DesperationInput): Desperation => {
 // ── words that never reach an applicant ─────────────────────────────────────────────────────────────
 /** Checked on every applicant-facing string (ours and anything the AI writes). */
 export const BANNED_WORDS: readonly string[] = [
-   'lie', 'lies', 'lying', 'liar', 'lied', 'fake', 'faked', 'fraud', 'fraudulent', 'scam', 'cheat', 'cheating', 'suspicious',
-   'gambling problem', 'gambling', 'gambler', 'addict', 'addiction', 'desperate', 'desperation', 'sinungaling', 'nagsisinungaling',
-   'peke', 'manloloko', 'sugarol', 'adik', 'dishonest', 'false', 'tier'
+   'lie',
+   'lies',
+   'lying',
+   'liar',
+   'lied',
+   'fake',
+   'faked',
+   'fraud',
+   'fraudulent',
+   'scam',
+   'cheat',
+   'cheating',
+   'suspicious',
+   'gambling problem',
+   'gambling',
+   'gambler',
+   'addict',
+   'addiction',
+   'desperate',
+   'desperation',
+   'sinungaling',
+   'nagsisinungaling',
+   'peke',
+   'manloloko',
+   'sugarol',
+   'adik',
+   'dishonest',
+   'false',
+   'tier'
 ];
 export const hasBannedWord = (text: string): string | null => {
    const sp = spaced(text);

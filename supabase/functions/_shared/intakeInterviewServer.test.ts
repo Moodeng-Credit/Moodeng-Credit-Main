@@ -1,14 +1,49 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
+
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { type AiRead, type Decision, DEFAULT_BARS, type InterviewState, type VideoRead } from './intakeInterview.ts';
-import { classifyStep, type Deps, finishInterview, followWording, handleMessage, interviewGate, type Loaded, type MessengerState, messengerQuestion, placeInterview, publicRead, replay, RESUME_GAP_MS, startFollowup, type StepRow, type Store, videoStep } from './intakeInterviewServer.ts';
+import {
+   classifyStep,
+   type Deps,
+   finishInterview,
+   followWording,
+   handleMessage,
+   interviewGate,
+   type Loaded,
+   messengerQuestion,
+   type MessengerState,
+   placeInterview,
+   publicRead,
+   replay,
+   RESUME_GAP_MS,
+   startFollowup,
+   type StepRow,
+   type Store,
+   videoStep
+} from './intakeInterviewServer.ts';
 
 const T0 = Date.UTC(2026, 10, 30, 3);
 const TOKEN = 'a'.repeat(32);
 const file = (card: string) => ({ files: [{ path: `${TOKEN}/intake-${card}-1.jpg`, name: 'a.jpg', mime: 'image/jpeg', size: 1 }] });
-const read = (card: string, php: number | null) => ({ path: `${TOKEN}/intake-${card}-1.jpg`, status: 'read' as const, readable: true, doc_type: 'payslip', monthly_php: php, period_days: 30, currency: 'PHP', warnings: [] });
+const read = (card: string, php: number | null) => ({
+   path: `${TOKEN}/intake-${card}-1.jpg`,
+   status: 'read' as const,
+   readable: true,
+   doc_type: 'payslip',
+   monthly_php: php,
+   period_days: 30,
+   currency: 'PHP',
+   warnings: []
+});
 /** A made-up applicant: job, ₱20–25k said, payslip shows ₱22,400, cards answered. Asked next: proof_own, household. */
-const ANSWERS: IntakeAnswers = { work: 'job', payday: 'd1530', worktime: { type: 'full', days: 6 }, band: 'b20', proof: file('proof'), debts: { has: 'no', who: [], monthly: null, late: null } };
+const ANSWERS: IntakeAnswers = {
+   work: 'job',
+   payday: 'd1530',
+   worktime: { type: 'full', days: 6 },
+   band: 'b20',
+   proof: file('proof'),
+   debts: { has: 'no', who: [], monthly: null, late: null }
+};
 const READS: IntakeReads = { proof: read('proof', 22_400) };
 
 type World = {
@@ -27,7 +62,18 @@ type World = {
 };
 const world = (over: Partial<Loaded['ps']> = {}, answers: IntakeAnswers = ANSWERS, reads: IntakeReads = READS): World => ({
    l: {
-      ps: { id: 'ps1', user_id: 'u1', token: TOKEN, status: 'open', name: 'Applicant One', team_decision: null, intake_flow: true, answers, reads, ...over },
+      ps: {
+         id: 'ps1',
+         user_id: 'u1',
+         token: TOKEN,
+         status: 'open',
+         name: 'Applicant One',
+         team_decision: null,
+         intake_flow: true,
+         answers,
+         reads,
+         ...over
+      },
       iv: { state: null, result: null, messenger: null, finished_at: null },
       steps: [],
       contact: { psid: 'psid1', lang: 'en' },
@@ -48,7 +94,8 @@ const world = (over: Partial<Loaded['ps']> = {}, answers: IntakeAnswers = ANSWER
 const store = (w: World): Store => ({
    settings: () => Promise.resolve({ on: w.on, bars: DEFAULT_BARS }),
    byId: (id) => Promise.resolve(id === w.l.ps.id ? structuredClone(w.l) : null),
-   ownOpen: (userId, token) => Promise.resolve(userId === w.l.ps.user_id && token === w.l.ps.token && w.l.ps.status === 'open' ? structuredClone(w.l) : null),
+   ownOpen: (userId, token) =>
+      Promise.resolve(userId === w.l.ps.user_id && token === w.l.ps.token && w.l.ps.status === 'open' ? structuredClone(w.l) : null),
    activeForUser: (userId) => Promise.resolve(userId === w.l.ps.user_id && w.l.iv?.messenger?.active ? structuredClone(w.l) : null),
    takeAi: (_id, kind) => {
       if (w.budgets[kind] <= 0) return Promise.resolve(false);
@@ -62,7 +109,20 @@ const store = (w: World): Store => ({
    },
    stepAdd: (_id, s) => {
       if (!w.l.steps.some((x) => x.channel === s.channel && x.seq === s.seq))
-         w.l.steps.push({ channel: s.channel as 'messenger', seq: s.seq, qid: s.qid, kind: s.kind, fact: s.fact, raw: s.raw, option_id: s.option, ms: s.ms, video_path: null, retakes: null, server: s.server as Record<string, unknown> | null, created_at: new Date(w.now + w.l.steps.length).toISOString() });
+         w.l.steps.push({
+            channel: s.channel as 'messenger',
+            seq: s.seq,
+            qid: s.qid,
+            kind: s.kind,
+            fact: s.fact,
+            raw: s.raw,
+            option_id: s.option,
+            ms: s.ms,
+            video_path: null,
+            retakes: null,
+            server: s.server as Record<string, unknown> | null,
+            created_at: new Date(w.now + w.l.steps.length).toISOString()
+         });
       return Promise.resolve();
    },
    place: (_id, state, result, steps, finished) => {
@@ -82,7 +142,14 @@ const deps = (w: World): Deps => ({
       w.classified.push({ fact: input.fact, answer: input.answer });
       return Promise.resolve(w.ai);
    },
-   followUp: (t) => Promise.resolve({ question: `AI: ${t.fallback}`, options: t.options, followups_left: t.followups_left, source: 'ai' as const, why: null }),
+   followUp: (t) =>
+      Promise.resolve({
+         question: `AI: ${t.fallback}`,
+         options: t.options,
+         followups_left: t.followups_left,
+         source: 'ai' as const,
+         why: null
+      }),
    readVideo: () => Promise.resolve(w.video),
    sendMessenger: (psid, content) => {
       if (w.sendOk) w.sent.push({ psid, ...content });
@@ -96,7 +163,21 @@ const deps = (w: World): Deps => ({
    videoUrl: (path) => Promise.resolve(`https://example.test/${path}`)
 });
 const appStep = (w: World, seq: number, qid: string, x: Partial<StepRow>) =>
-   w.l.steps.push({ channel: 'app', seq, qid, kind: qid.split(':')[0], fact: qid.startsWith('fact:') ? qid.slice(5) : null, raw: null, option_id: null, ms: 3000, video_path: null, retakes: null, server: null, created_at: new Date(T0 + seq * 1000).toISOString(), ...x });
+   w.l.steps.push({
+      channel: 'app',
+      seq,
+      qid,
+      kind: qid.split(':')[0],
+      fact: qid.startsWith('fact:') ? qid.slice(5) : null,
+      raw: null,
+      option_id: null,
+      ms: 3000,
+      video_path: null,
+      retakes: null,
+      server: null,
+      created_at: new Date(T0 + seq * 1000).toISOString(),
+      ...x
+   });
 const CARD = { chat: -100, msg: 7 };
 
 Deno.test('replay: raw answers go through the server’s engine; the phone’s claims are not trusted', () => {
@@ -106,7 +187,13 @@ Deno.test('replay: raw answers go through the server’s engine; the phone’s c
    const r = replay(w.l);
    assertEquals(r.skipped, 0);
    assertEquals([r.state.facts.proof_own.value, r.state.facts.household.value], ['mine_recent', 'many']);
-   assertEquals(r.logs.map((g) => [g.step_seq, g.how, g.parsed]), [[1, 'buttons', 'mine_recent'], [2, 'parser', 'many']]);
+   assertEquals(
+      r.logs.map((g) => [g.step_seq, g.how, g.parsed]),
+      [
+         [1, 'buttons', 'mine_recent'],
+         [2, 'parser', 'many']
+      ]
+   );
    // A step that claims to answer a question the server would not ask is dropped and flagged.
    const bad = world();
    appStep(bad, 1, 'fact:kept', { raw: '90k' });
@@ -128,7 +215,17 @@ Deno.test('place: the decision is saved with per-step meaning; a dropped step se
    assertEquals([out?.decision.tier, out?.decision.rank_score, out?.decision.bar.pass], [4, 79, 65]);
    assertEquals(w.placed[0].finished, true);
    assertEquals(w.placed[0].steps, [
-      { channel: 'app', seq: 1, level: 1, parsed: 'mine_recent', how: 'buttons', resolved: false, seconds: null, lang: null, typed_fallback: false },
+      {
+         channel: 'app',
+         seq: 1,
+         level: 1,
+         parsed: 'mine_recent',
+         how: 'buttons',
+         resolved: false,
+         seconds: null,
+         lang: null,
+         typed_fallback: false
+      },
       { channel: 'app', seq: 2, level: 1, parsed: 'few', how: 'buttons', resolved: false, seconds: null, lang: null, typed_fallback: false }
    ]);
    const bad = world();
@@ -155,7 +252,14 @@ Deno.test('classify step: only their own open row, only when the parser cannot r
    // Asked again: the stored read comes back, no second call.
    await classifyStep(store(w), deps(w), 'u1', TOKEN, 1);
    assertEquals([w.classified.length, w.budgets.classify], [1, 3]);
-   assertEquals(replay(w.l).state.facts.proof_own, { status: 'said', value: 'mine_recent', tries: 0, via: 'ai', partial: null, explicit: false });
+   assertEquals(replay(w.l).state.facts.proof_own, {
+      status: 'said',
+      value: 'mine_recent',
+      tries: 0,
+      via: 'ai',
+      partial: null,
+      explicit: false
+   });
    // The parser reads it: the AI is not called and no budget is used.
    const p = world();
    appStep(p, 1, 'fact:proof_own', { raw: 'oo akin yan' });
@@ -175,7 +279,23 @@ Deno.test('classify step: only their own open row, only when the parser cannot r
    assertEquals(await classifyStep(store(sent), deps(sent), 'u1', TOKEN, 1), { ok: false, error: 'not_found' });
 });
 
-const VIDEO: VideoRead = { answers: true, lang: 'tl', seconds: 22, transcript: 'Kahera po ako…', english: 'Cashier at a grocery; paid by the store.\nSpeaks freely.', amounts: [], months: null, work: 'cashier', role: 'worker', pattern: 'd1530', people: null, tenure_months: null, pick: null, auth: { reading: true, prompted: false, lying_down: false, person_visible: true }, show: null };
+const VIDEO: VideoRead = {
+   answers: true,
+   lang: 'tl',
+   seconds: 22,
+   transcript: 'Kahera po ako…',
+   english: 'Cashier at a grocery; paid by the store.\nSpeaks freely.',
+   amounts: [],
+   months: null,
+   work: 'cashier',
+   role: 'worker',
+   pattern: 'd1530',
+   people: null,
+   tenure_months: null,
+   pick: null,
+   auth: { reading: true, prompted: false, lying_down: false, person_visible: true },
+   show: null
+};
 
 Deno.test('video step: read once by the server; the phone gets no transcript and no authenticity flags', async () => {
    // Said ₱12k, proof ₱12k: the two lowest tiers get the recorded questions.
@@ -224,7 +344,11 @@ Deno.test('finish: the phone is told only that it is saved', async () => {
 Deno.test('Messenger: numbered quick replies, typed answers, the summary under the card at the end', async () => {
    const w = world({ status: 'graded' });
    assertEquals(await startFollowup(store(w), deps(w), 'ps1', CARD), true);
-   assertEquals(w.sent[0], { psid: 'psid1', text: '(1 of about 2) Is the proof you sent yours, from the last 2 months?\n\n1. Yes, mine and recent\n2. It’s mine but older\n3. It belongs to someone else', quickReplies: ['1', '2', '3'] });
+   assertEquals(w.sent[0], {
+      psid: 'psid1',
+      text: '(1 of about 2) Is the proof you sent yours, from the last 2 months?\n\n1. Yes, mine and recent\n2. It’s mine but older\n3. It belongs to someone else',
+      quickReplies: ['1', '2', '3']
+   });
    assert(w.team[0].text.startsWith('🗣 Income interview: asking on Messenger'));
    assertEquals(w.l.iv?.messenger?.active, true);
    // Starting twice does not ask twice.
@@ -242,8 +366,14 @@ Deno.test('Messenger: numbered quick replies, typed answers, the summary under t
    assertEquals(w.sent[2].text, 'Thank you. That’s all we need for now.');
    assertEquals(w.l.iv?.messenger?.active, false);
    const d = w.placed.at(-1)!;
-   assertEquals([d.finished, d.result.route, d.result.facts.proof_own.value, d.result.facts.household.value], [true, 'auto_ok', 'mine_recent', 'few']);
-   assertEquals(d.steps.map((s) => (s as { how: string }).how), ['buttons', 'parser']);
+   assertEquals(
+      [d.finished, d.result.route, d.result.facts.proof_own.value, d.result.facts.household.value],
+      [true, 'auto_ok', 'mine_recent', 'few']
+   );
+   assertEquals(
+      d.steps.map((s) => (s as { how: string }).how),
+      ['buttons', 'parser']
+   );
    const summary = w.team.at(-1)!;
    assertEquals([summary.chat, summary.replyTo], [-100, 7]);
    assert(summary.text.startsWith('🗣 Income interview: tier 4 GROWTH (proven)'));
@@ -265,7 +395,8 @@ Deno.test('Messenger: an unreadable reply gets the simpler wording, then buttons
    assertEquals(w.sent[2].quickReplies, ['1', '2', '3', '4']);
    await handleMessage(store(w), deps(w), 'u1', 'psid1', '4');
    assert(w.sent[3].text.includes('Who else lives on this money?'));
-   for (let i = 0; i < 12 && w.l.iv?.messenger?.active; i += 1) await handleMessage(store(w), deps(w), 'u1', 'psid1', 'medyo mahirap sabihin eh');
+   for (let i = 0; i < 12 && w.l.iv?.messenger?.active; i += 1)
+      await handleMessage(store(w), deps(w), 'u1', 'psid1', 'medyo mahirap sabihin eh');
    assertEquals(w.l.iv?.messenger?.active, false);
    assertEquals(w.budgets.classify, 0);
    assert(w.l.steps.length <= 8);
@@ -322,7 +453,11 @@ Deno.test('Messenger: yields to the team, to a decision, to the switch, and to a
 });
 
 Deno.test('Messenger: recorded questions are asked as typed ones there, tagged typed', async () => {
-   const w = world({ status: 'graded' }, { ...ANSWERS, band: 'b10', gcash: file('gcash'), bill: file('bill'), people: 'few' }, { proof: read('proof', 12_000) });
+   const w = world(
+      { status: 'graded' },
+      { ...ANSWERS, band: 'b10', gcash: file('gcash'), bill: file('bill'), people: 'few' },
+      { proof: read('proof', 12_000) }
+   );
    w.l.extra = { own: true, recent: true };
    await startFollowup(store(w), deps(w), 'ps1', CARD);
    assert(w.sent[0].text.includes('In your own words: what is your work, and who gives you your pay?'), w.sent[0].text);
@@ -346,11 +481,18 @@ Deno.test('the team card gate: summary under the card; says whether an automatic
    assertEquals(open.sent.length, 1);
    assert(open.team.at(-1)!.text.includes('Still asking on Messenger'));
    // A person decides: blocked, with the reason on the card.
-   const held = world({ status: 'graded' }, { ...ANSWERS, band: 'b25', people: 'few', mismatch: { v: 'cash' } }, { proof: read('proof', 11_773) });
+   const held = world(
+      { status: 'graded' },
+      { ...ANSWERS, band: 'b25', people: 'few', mismatch: { v: 'cash' } },
+      { proof: read('proof', 11_773) }
+   );
    held.l.extra = { own: true, recent: true, hasHistory: true, hasBill: true };
    held.l.contact = { psid: null, lang: 'en' };
    assertEquals(await interviewGate(store(held), deps(held), 'ps1', CARD), true);
-   assert(held.team[0].text.includes('⏸ A person decides: Said at least twice what the proof shows (₱25,000 vs ₱11,773)'), held.team[0].text);
+   assert(
+      held.team[0].text.includes('⏸ A person decides: Said at least twice what the proof shows (₱25,000 vs ₱11,773)'),
+      held.team[0].text
+   );
    // No interview on this pre-screening: nothing is posted and nothing changes.
    const none = world({ status: 'graded' });
    none.l.iv = null;
@@ -359,6 +501,32 @@ Deno.test('the team card gate: summary under the card; says whether an automatic
 });
 
 Deno.test('a Messenger question: numbered, with quick replies, in their language', () => {
-   const q = { done: false as const, id: 'fact:debts', kind: 'fact' as const, fact: 'debts' as const, video: null, contra: null, photo: null, level: 1 as const, mode: 'tap' as const, text: 'May binabayaran ka bang utang kada buwan?', sub: null, options: [{ id: 'd0', label: 'Walang utang' }, { id: 'd1', label: 'Meron' }], allowType: true, allowVideo: false, allowPhoto: false, maxSeconds: null, last: false, progress: { n: 2, of: 5 }, template: null };
-   assertEquals(messengerQuestion(q, null, 'fil'), { text: '(2 sa mga 5) May binabayaran ka bang utang kada buwan?\n\n1. Walang utang\n2. Meron', quickReplies: ['1', '2'] });
+   const q = {
+      done: false as const,
+      id: 'fact:debts',
+      kind: 'fact' as const,
+      fact: 'debts' as const,
+      video: null,
+      contra: null,
+      photo: null,
+      level: 1 as const,
+      mode: 'tap' as const,
+      text: 'May binabayaran ka bang utang kada buwan?',
+      sub: null,
+      options: [
+         { id: 'd0', label: 'Walang utang' },
+         { id: 'd1', label: 'Meron' }
+      ],
+      allowType: true,
+      allowVideo: false,
+      allowPhoto: false,
+      maxSeconds: null,
+      last: false,
+      progress: { n: 2, of: 5 },
+      template: null
+   };
+   assertEquals(messengerQuestion(q, null, 'fil'), {
+      text: '(2 sa mga 5) May binabayaran ka bang utang kada buwan?\n\n1. Walang utang\n2. Meron',
+      quickReplies: ['1', '2']
+   });
 });
