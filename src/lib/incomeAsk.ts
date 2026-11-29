@@ -43,6 +43,12 @@ export type IncomeAskInput = {
    /** When they last tapped "Later" on the dashboard card (ms), or null. */
    lastAskedAt?: number | null;
    now?: number;
+   /**
+    * Proof freshness (income_refresh_state, switch income_refresh_days; data first 2026-11-30): stale = their
+    * newest approved / AI-read proof is older than N days and nothing newer is being read. Missing, loading
+    * or failed = not stale (the usual rule decides).
+    */
+   refresh?: { stale: boolean } | null;
 };
 
 export type IncomeAskDecision = {
@@ -50,9 +56,12 @@ export type IncomeAskDecision = {
    dashboard: boolean;
    /** The step before a loan request is sent. Ignores the dashboard snooze. */
    loanRequest: boolean;
+   /** Only for a stale proof: the loan-request step cannot be skipped. Absent otherwise. */
+   required?: true;
    /** Why not, for tests and tracking. */
    reason:
       | 'ask'
+      | 'refresh'
       | 'signed_out'
       | 'unverified'
       | 'not_ph'
@@ -78,6 +87,14 @@ export const shouldAskForIncomeProof = (input: IncomeAskInput): IncomeAskDecisio
    if (!input.inPhilippines) return no('not_ph');
    const joined = input.joinedAt == null ? Number.NaN : new Date(input.joinedAt).getTime();
    if (Number.isFinite(joined) && joined < INCOME_ASK_JOINED_FROM) return no('joined_early');
+   // Proof older than the refresh window: every tier, light on the dashboard, required at the next
+   // request. Overdue still comes first (the only thing we ask for then is the repayment).
+   if (input.refresh?.stale === true) {
+      if (input.hasOpenOverdueLoan) return no('overdue');
+      if (input.hasOpenOverdueLoan === undefined) return no('overdue_unknown');
+      const snoozedRefresh = input.lastAskedAt != null && now - input.lastAskedAt < INCOME_ASK_SNOOZE_MS;
+      return { dashboard: !snoozedRefresh, loanRequest: true, required: true, reason: 'refresh' };
+   }
    if (!input.ceiling.known) return no('ceiling_unknown');
    // A team decision, approved proof or evidence the AI read: nothing to ask for.
    if (input.ceiling.source !== 'sign_up') return no('has_evidence');
@@ -146,6 +163,8 @@ export const INCOME_ASK_COPY: Record<
       cardButton: string;
       cardLater: string;
       stepTitle: string;
+      /** The title when their proof is too old (proof freshness). */
+      stepTitleFresh: string;
       stepBody: string;
       stepFacts: [string, string, string];
       stepButton: string;
@@ -159,6 +178,7 @@ export const INCOME_ASK_COPY: Record<
       cardButton: 'Show my income',
       cardLater: 'Later',
       stepTitle: 'Before you send: show your income',
+      stepTitleFresh: 'Before you send: show your latest income',
       stepBody: 'It helps your limit grow.',
       stepFacts: ['A payslip, or your GCash or Maya history', 'A photo or a screenshot is fine', 'It takes about a minute'],
       stepButton: 'Add it now',
@@ -171,6 +191,8 @@ export const INCOME_ASK_COPY: Record<
       cardButton: 'Ipakita ang kita ko',
       cardLater: 'Mamaya na',
       stepTitle: 'Bago mo i-send: ipakita ang kita mo',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
+      stepTitleFresh: 'Bago mo i-send: ipakita ang pinakabago mong kita',
       stepBody: 'Makakatulong ito para lumaki ang limit mo.',
       stepFacts: ['Payslip, o GCash o Maya history mo', 'Pwede ang photo o screenshot', 'Mga isang minuto lang'],
       stepButton: 'Idagdag ngayon',
