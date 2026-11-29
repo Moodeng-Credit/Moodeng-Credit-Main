@@ -8,7 +8,8 @@
 --   psql -d interviewtest -f supabase/migrations/20261130100000_income_interview.sql        -- again: safe twice
 --   psql -d interviewtest -v run_tests=1 -f supabase/tests/income_interview.test.sql
 --
--- (or with PGlite: node run.mjs supabase/tests/income_interview.test.sql <migration> <migration>)
+-- On the real chain: first income_intake.test.sql's part 1, then 20261128190100, 20261129100000, 20261129200000, then this
+-- file's part 1, this migration (once or twice), and this file with run_tests=1.
 -- Expected final line: "N/N passed". Everyone here is made up (numbered).
 
 \if :{?run_tests}
@@ -33,6 +34,7 @@ create or replace function pg_temp.switch(p_on boolean) returns void language sq
   update public.telegram_bot_settings set value = (value::jsonb || jsonb_build_object('interview', p_on))::text where key = 'prescreen_config' $$;
 
 -- Three made-up applicants: 1 and 2 on the income questions, 3 not.
+insert into public.users (id) select pg_temp.u(n) from generate_series(1, 4) n on conflict do nothing;
 insert into public.pre_screenings (id, user_id, token, intake_flow) values
   (pg_temp.u(101), pg_temp.u(1), repeat('a', 32), true),
   (pg_temp.u(102), pg_temp.u(2), repeat('b', 32), true),
@@ -179,12 +181,15 @@ do $$ begin
 end $$;
 create schema if not exists app_private;
 grant usage on schema public to anon, authenticated, service_role;
--- pre_screenings with the columns this migration uses (as after 20261129200000_income_intake.sql).
-create table public.pre_screenings (
+-- Everything below is "if not exists": on the real chain (income_intake.test.sql's stand-ins + the ladder and
+-- income-questions migrations) these tables are already there and are left as they are.
+create table if not exists public.users (id uuid primary key);
+create table if not exists public.pre_screenings (
   id uuid primary key default gen_random_uuid(), user_id uuid, created_at timestamptz not null default now(),
   token text not null unique default replace(gen_random_uuid()::text, '-', ''), status text not null default 'open',
   intake_flow boolean not null default false);
-create table public.telegram_bot_settings (key text primary key, value text);
-insert into public.telegram_bot_settings values ('prescreen_config', '{"v2": true, "intake": true}'), ('lender_names', '["TeamEdit"]');
+create table if not exists public.telegram_bot_settings (key text primary key, value text);
+insert into public.telegram_bot_settings values ('prescreen_config', '{"v2": true, "intake": true}') on conflict (key) do nothing;
+insert into public.telegram_bot_settings values ('lender_names', '["TeamEdit"]') on conflict (key) do update set value = excluded.value;
 revoke all on public.pre_screenings, public.telegram_bot_settings from anon, authenticated;
 \endif
