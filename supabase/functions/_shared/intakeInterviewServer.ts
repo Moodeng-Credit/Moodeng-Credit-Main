@@ -604,6 +604,36 @@ export const interviewGate = async (
 // ── help rounds (spec 3.12 addendum) ────────────────────────────────────────────────────────────────
 /** The upload card a help item's photo goes to (the same reader and evidence as the income cards). */
 export const HELP_CARD: Record<string, 'proof' | 'gcash' | 'bill'> = { proof: 'proof', history: 'gcash', bill: 'bill' };
+/**
+ * The two minor flags that can be explained (3.12: "a minor flag that can be explained"): a bill late under
+ * 2 months, one lending app not late. Taken: a receipt / payment-plan screenshot (the help table's ask and its
+ * alternative), or a short typed or recorded explanation. Saved as a help step (seq 101–106, qid help:<item>);
+ * the files go to the link's "extra" folder and never replace an income card's answer.
+ * OWNER TO CONFIRM: once explained, that flag no longer counts against the bar (the team still sees it).
+ */
+export const HELP_EXPLAIN = new Set(['late_bill', 'lending_app']);
+const EXPLAIN_OPTIONS = new Set(['receipt', 'plan']);
+/** Did they leave something for this explain item? (a typed explanation of 8+ characters, a recording, or a picture). Pure. */
+export const explained = (steps: StepRow[], item: string): boolean =>
+   steps.some(
+      (s) =>
+         s.kind === 'help' &&
+         s.qid === `help:${item}` &&
+         ((s.raw ?? '').trim().length >= 8 || Boolean(s.video_path) || EXPLAIN_OPTIONS.has(s.option_id ?? ''))
+   );
+/** The evidence with the explained minor flags taken out (through Loaded.extra, which evidenceOf already honours). Pure. */
+const withExplained = (l: Loaded, h: HelpState): Loaded => {
+   const done = new Set(h.log.filter((x) => x.result === 'given' && HELP_EXPLAIN.has(x.item)).map((x) => x.item));
+   if (!done.size) return l;
+   return {
+      ...l,
+      extra: {
+         ...l.extra,
+         ...(done.has('late_bill') ? { lateBill: 'none' as const } : {}),
+         desperation: { ...(l.extra.desperation ?? {}), ...(done.has('lending_app') ? { lendingApps: 0 } : {}) } as Evidence['desperation']
+      }
+   };
+};
 export type HelpReply =
    | { ok: false; error: string }
    | {
@@ -613,18 +643,31 @@ export type HelpReply =
         alt: string | null;
         round: number;
         text: string;
-        card: 'proof' | 'gcash' | 'bill';
+        /** Where its files go: an income card, or "extra" for an explain item (never an income card's answer). */
+        card: 'proof' | 'gcash' | 'bill' | 'extra';
         multiple: boolean;
         options: Array<{ id: string; label: string }>;
+        /** The help step's number for pre_screening_interview_save (101–106). */
+        seq: number;
+        /** A minor flag to explain: a picture, or a short typed / recorded explanation. */
+        explain: boolean;
      }
-   | { ok: true; done: true; outcome: 'passed' | 'not_now' | 'major' | 'nothing_fixable'; text: string | null; link: string | null };
+   | {
+        ok: true;
+        done: true;
+        outcome: 'passed' | 'not_now' | 'major' | 'nothing_fixable';
+        text: string | null;
+        link: string | null;
+        retry_on?: string | null;
+     };
 
 /**
  * check-loan-input prescreen_interview_help: one turn of the help rounds. With no `input` it says what to
  * ask now (or that there is nothing to ask); with `input` it records what they did with the ask
- * ('given' = they added it and the reader has read it; 'cant'; 'later'), re-scores from the server's own
- * evidence, and says what comes next. Only the three proofs are asked here (income proof, 30-day history,
- * one bill, each with its alternative). The phone is told the words to show, never a score or a bar.
+ * ('given' = they added it and the reader has read it, or left their explanation; 'cant'; 'later'),
+ * re-scores from the server's own evidence, and says what comes next. Asked here: the three proofs (income
+ * proof, 30-day history, one bill) and the two explainable minor flags, each with its alternative. The
+ * phone is told the words to show, never a score or a bar.
  */
 export const helpTurn = async (
    store: Store,
@@ -639,13 +682,13 @@ export const helpTurn = async (
    const { bars } = await store.settings();
    const today = new Date(deps.now() + 7 * 3_600_000).toISOString().slice(0, 10);
    const work = (h: HelpState) => {
-      const r = replay(l);
+      const r = replay(withExplained(l, h));
       const state = r.state.closed ? r.state : closeInterview(r.state, 'complete');
       const d = decide(state, r.ev, bars);
-      // Only evidence items are asked in the wired rounds: an item with no upload card is treated as not available.
+      // Only evidence items and the explainable flags are asked in the wired rounds; fact asks are not (yet).
       let help = h;
       let ask = helpNext(d, r.ev, help, lang, today);
-      for (let i = 0; i < 8 && !ask.done && !(ask.item in HELP_CARD); i += 1) {
+      for (let i = 0; i < 8 && !ask.done && !(ask.item in HELP_CARD) && !HELP_EXPLAIN.has(ask.item); i += 1) {
          help = { ...help, cantAlt: [...help.cantAlt, ask.item] };
          ask = helpNext(d, r.ev, help, lang, today);
       }
@@ -657,12 +700,13 @@ export const helpTurn = async (
    const saved = (l.iv?.help ?? emptyHelp()) as Saved;
    let help: HelpState = saved;
    const pending = saved.pending ?? null;
-   if (input && pending && pending.item === input.item) {
+   // "Given" for an explain item counts only when their explanation or picture is saved.
+   const given = input?.result === 'given' && pending && HELP_EXPLAIN.has(pending.item) ? explained(l.steps, pending.item) : true;
+   if (input && pending && pending.item === input.item && given) {
       if (input.result === 'later') {
          return { ok: true, done: true, outcome: 'nothing_fixable', text: null, link: deps.resumeUrl(token) };
       }
       const before = l.iv?.result ?? work(saved).d;
-      const after = input.result === 'given' ? work(saved).d : null;
       const asked = {
          done: false as const,
          item: pending.item as Parameters<typeof helpApply>[1]['item'],
@@ -675,6 +719,8 @@ export const helpTurn = async (
          allowPhoto: true,
          allowType: false
       };
+      // Re-scored with what was just added (for an explain item, the explanation itself).
+      const after = input.result === 'given' ? work(helpApply(saved, asked, 'given', before, null)).d : null;
       help = helpApply(saved, asked, input.result, before, after);
    }
    const cur = work(help);
@@ -697,10 +743,12 @@ export const helpTurn = async (
          done: true,
          outcome: end.outcome,
          text: end.outcome === 'major' || end.outcome === 'nothing_fixable' ? null : end.text,
-         link: null
+         link: null,
+         ...(end.outcome === 'not_now' ? { retry_on: end.retryOn } : {})
       };
    }
    const ask = cur.ask as Extract<typeof cur.ask, { done: false }>;
+   const explain = HELP_EXPLAIN.has(ask.item);
    return {
       ok: true,
       done: false,
@@ -708,9 +756,11 @@ export const helpTurn = async (
       alt: ask.alt,
       round: ask.round,
       text: ask.text,
-      card: HELP_CARD[ask.item],
+      card: explain ? 'extra' : HELP_CARD[ask.item],
       multiple: ask.item === 'history',
-      options: ask.options
+      options: ask.options,
+      seq: 101 + Math.min(5, cur.help.asks),
+      explain
    };
 };
 

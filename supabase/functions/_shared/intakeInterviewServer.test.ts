@@ -5,6 +5,7 @@ import { type AiRead, type Decision, DEFAULT_BARS, type InterviewState, type Vid
 import {
    classifyStep,
    type Deps,
+   explained,
    finishInterview,
    followWording,
    handleMessage,
@@ -795,3 +796,80 @@ Deno.test(
       assertEquals(await turn(store(w), deps(w), 'someone-else', TOKEN, 'en', null), { ok: false, error: 'not_found' });
    }
 );
+
+/** ₱11,000 proven, every proof on file, but two minor flags (a bill late under 2 months, one lending app not late) where the band allows one. */
+const flagWorld = () => {
+   const w = helpWorld();
+   w.l.ps.answers = {
+      ...w.l.ps.answers,
+      late: { v: 'little', amount: 800 },
+      debts: { has: 'yes', who: ['app'], monthly: 1000, late: 'no' }
+   };
+   give(w, 'gcash');
+   give(w, 'bill');
+   return w;
+};
+const helpStep = (w: World, seq: number, item: string, x: Partial<StepRow>) =>
+   appStep(w, seq, `help:${item}`, { kind: 'help', ...x });
+
+Deno.test('help rounds: "bill late under 2 months" is asked, explained in words, saved and re-scored over the bar', async () => {
+   const w = flagWorld();
+   assertEquals((await placeInterview(store(w), 'ps1'))!.decision.minorFlags, ['a bill late under 2 months', 'one lending app, not late']);
+   const first = await turn(store(w), deps(w), 'u1', TOKEN, 'en', null);
+   assert(first.ok && !first.done);
+   if (!first.ok || first.done) return;
+   assertEquals([first.item, first.alt, first.card, first.explain, first.seq], ['late_bill', null, 'extra', true, 101]);
+   assertEquals(first.text, 'This helps us say yes: a photo that shows your late bill is now paid.');
+   // "Given" with nothing saved: not counted, the same ask comes back.
+   const nothing = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'late_bill', result: 'given' });
+   assert(nothing.ok && !nothing.done && nothing.item === 'late_bill' && nothing.seq === 101);
+   assertEquals(w.l.iv?.help?.asks ?? 0, 0);
+   // Too short to be an explanation: still not counted.
+   helpStep(w, 101, 'late_bill', { raw: 'ok' });
+   assert((await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'late_bill', result: 'given' })).ok);
+   assertEquals(w.l.iv?.help?.asks ?? 0, 0);
+   w.l.steps.find((s) => s.seq === 101)!.raw = 'Paid it last Friday, they gave me until the 15th for the rest';
+   const end = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'late_bill', result: 'given' });
+   assertEquals(end, { ok: true, done: true, outcome: 'passed', text: 'Thank you. That’s all we need for now.', link: null });
+   assertEquals(
+      w.l.iv?.help?.log.map((x) => [x.item, x.result, x.lifted]),
+      [['late_bill', 'given', true]]
+   );
+   assertEquals(w.placed.at(-1)!.result.minorFlags, ['one lending app, not late']);
+   // The help step is not an interview answer: the replay is the same with or without it.
+   assertEquals(replay(w.l).skipped, replay({ ...w.l, steps: w.l.steps.filter((x) => x.kind !== 'help') }).skipped);
+});
+
+Deno.test('help rounds: "one lending app, not late" — the alternative from the table, then a receipt picture or a recording', async () => {
+   const w = flagWorld();
+   await turn(store(w), deps(w), 'u1', TOKEN, 'en', null);
+   const alt = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'late_bill', result: 'cant' });
+   assert(alt.ok && !alt.done && alt.item === 'late_bill' && alt.alt === 'payment_plan' && alt.explain && alt.seq === 102);
+   if (alt.ok && !alt.done) assert(alt.text.startsWith('Not paid in full yet? That’s okay.'));
+   const app = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'late_bill', result: 'cant' });
+   assert(app.ok && !app.done);
+   if (!app.ok || app.done) return;
+   assertEquals([app.item, app.alt, app.card, app.explain, app.round, app.seq], ['lending_app', null, 'extra', true, 2, 103]);
+   assertEquals(app.text, 'One more thing would help: a screenshot of your lending app that shows your payments are on time.');
+   const appAlt = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'lending_app', result: 'cant' });
+   assert(appAlt.ok && !appAlt.done && appAlt.alt === 'last_payment');
+   if (appAlt.ok && !appAlt.done) assert(appAlt.text.startsWith('Can’t open it? That’s okay.'));
+   // A picture of the last payment receipt (saved as a help step, the files in the link's "extra" folder).
+   helpStep(w, 104, 'lending_app', { option_id: 'receipt', raw: `${TOKEN}/intake-extra-1.jpg` });
+   const end = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'lending_app', result: 'given' });
+   assert(end.ok && end.done);
+   assertEquals(
+      w.l.iv?.help?.log.map((x) => [x.item, x.alt, x.result]),
+      [
+         ['late_bill', null, 'cant'],
+         ['late_bill', 'payment_plan', 'cant'],
+         ['lending_app', null, 'cant'],
+         ['lending_app', 'last_payment', 'given']
+      ]
+   );
+   assertEquals(w.placed.at(-1)!.result.minorFlags, ['a bill late under 2 months']);
+   // The income cards' answers were never touched by these asks.
+   assertEquals(w.l.ps.answers.bill, file('bill'));
+   // A recorded explanation counts too.
+   assertEquals(explained([{ ...w.l.steps[0], kind: 'help', qid: 'help:late_bill', raw: null, option_id: null, video_path: `${TOKEN}/interview-help_late_bill-1.mp4` }], 'late_bill'), true);
+});
