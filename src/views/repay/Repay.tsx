@@ -55,6 +55,8 @@ import { capUsableLimit } from '@/lib/pace';
 import { detectInAppBrowser, shouldBlockRepayForInAppBrowser } from '@/lib/inAppBrowser';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { getDueDayEnd, getLoanTimezone, getRewardFromAt, isPastDueDay } from '@/lib/loanDeadline';
+import { saveRepaySource, useRepaySourceCardOn } from '@/lib/repaySource';
+import { isRepaidBeforeSecondHalf, shouldAskRepaySource } from '@/lib/repaySourceCopy';
 import { formatIdr, remainingIdr } from '@/lib/loanMarket';
 import { currentDueDate, currentMilestone } from '@/lib/repaymentSchedule';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
@@ -93,6 +95,7 @@ import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
 import AppGuideSteps from '@/views/repay/AppGuideSteps';
 import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/gcryptoBuyAmount';
 import GcryptoPictureSteps from '@/views/repay/GcryptoPictureSteps';
+import RepaySourceCard from '@/views/repay/RepaySourceCard';
 import RepaySpinNote from '@/views/repay/RepaySpinNote';
 
 // The step-by-step repay (like onboarding): one small card per step, each ending in a green "done".
@@ -681,6 +684,9 @@ export default function Repay() {
        * a spin that added nothing comes with no level-up at all (the card hides itself when there is none).
        */
       ownRuleLoan?: boolean;
+      /** Data first: the loan just repaid, and whether "Where did the money come from?" shows first. */
+      loanId?: string;
+      askSource?: boolean;
    } | null>(() =>
       // Preview: ?paid=1 shows the "you're paid" screen (screenshots / design review).
       usePreviewLoans && new URLSearchParams(location.search).get('paid') === '1'
@@ -688,6 +694,9 @@ export default function Repay() {
          : null
    );
    const [showCompletionDetails, setShowCompletionDetails] = useState(false);
+   // "Where did the money come from?" (switch repay_source_card, default off): read once when the page opens,
+   // so the paid screen never waits for it. Loading / error = no card.
+   const repaySourceOn = useRepaySourceCardOn(Boolean(user?.id) && !usePreviewLoans && !isWaltRepay);
    // Acknowledge a partial payment inline (the loan stays active). Shown until the borrower's
    // next interaction so there's no timer to leak; full payoffs use `completion` instead.
    const [partialPaid, setPartialPaid] = useState<{ paidAmount: number; remaining: number; coin: string } | null>(null);
@@ -1453,7 +1462,20 @@ export default function Repay() {
                // the 2nd half" advice. On their rule since the switch that advice is exactly right.
                fastRepayFactOnly: ruleOf(null) === 'old_spin',
                limitSpin: Boolean(serverLevelUp?.spin),
-               ownRuleLoan: ruleOf(selectedLoan.fundedAt) === 'budget'
+               ownRuleLoan: ruleOf(selectedLoan.fundedAt) === 'budget',
+               loanId: selectedLoan.id,
+               // Repaid before its 2nd half: one tap first (the payment above is already confirmed).
+               askSource: shouldAskRepaySource({
+                  switchOn: repaySourceOn,
+                  fullyRepaid: true,
+                  early: isRepaidBeforeSecondHalf({
+                     fundedAt: selectedLoan.fundedAt ?? null,
+                     dueDate: selectedLoan.dueDate,
+                     dueTimezone: selectedLoan.dueTimezone,
+                     paidAt: Date.now()
+                  }),
+                  indonesia: isWaltRepay || selectedLoan.market === 'ID'
+               })
             });
          } else {
             // Partial payment: the loan stays active, so acknowledge it inline instead of
@@ -1524,7 +1546,10 @@ export default function Repay() {
       ruleOf,
       queryClient,
       limitCeiling,
-      ceilingKnown
+      ceilingKnown,
+      // "Where did the money come from?" is decided in here too.
+      repaySourceOn,
+      isWaltRepay
    ]);
 
    const handleRepayRef = useRef(handleRepay);
@@ -2153,6 +2178,20 @@ export default function Repay() {
 
    if (completion) {
       const hasMoreLoans = activeLoans.length > 0;
+
+      // Early repayment: "Where did the money come from?" first. The answer is saved in the background and
+      // the paid screen follows at once, whether the save works or not.
+      if (completion.askSource && completion.loanId) {
+         const repaidLoanId = completion.loanId;
+         return (
+            <RepaySourceCard
+               onPick={(source) => {
+                  void saveRepaySource(repaidLoanId, source);
+                  setCompletion((current) => (current ? { ...current, askSource: false } : current));
+               }}
+            />
+         );
+      }
 
       // Step-by-step repay: a big, clear "you're paid" with the next thing to do.
       if (!isWaltRepay) {

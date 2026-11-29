@@ -231,3 +231,53 @@ Deno.test('cap lookup failed (null): "no", never a silent yes', async () => {
    const svc = fakeSvc({ telegram_bot_settings: settings({ repeat_autofund: 'observe' }), loans: loans() });
    assertEquals(await repeatRequestLines(svc, req, null, opts), ["🤖 Would auto-approve: no — couldn't check their cap"]);
 });
+
+// ── Data first (2026-11-30): why_now_card modes, the quick answer on the reply, repay source ─────────
+Deno.test('why_now_card recent / always also post the follow-up; the quick answer rides on the reply line', async () => {
+   for (const mode of ['recent', ' Always ']) {
+      const sent: Sent[] = [];
+      const rows = recentRepay();
+      const svc = fakeSvc({
+         telegram_bot_settings: settings({ why_now_card: mode, kyc_alert_chat_id: '-100' }),
+         loans: [rows[0], { ...rows[1], tracking_id: 'MD-9' }],
+         loan_request_context: [{ ...answer, quick_question: 'next_payday', quick_answer: 'this_week' }],
+         loan_request_cards: [{ loan_id: 'req-1', chat_id: '-100', message_id: 555 }]
+      });
+      const r = await whyNowFollowUp(svc, 'req-1', followDeps(sent));
+      assertEquals(r.posted, 'reply');
+      assertEquals(sent[0].text, "🕒 Why now: Salary delayed — 'paid late' · ❓ Next payday: this week");
+   }
+});
+
+Deno.test('"I\'d rather not" shows as such on the reply', async () => {
+   const sent: Sent[] = [];
+   const rows = recentRepay();
+   const svc = fakeSvc({
+      telegram_bot_settings: settings({ why_now_card: 'always', kyc_alert_chat_id: '-100' }),
+      loans: [rows[0], { ...rows[1], tracking_id: 'MD-9' }],
+      loan_request_context: [{ ...answer, note: null, quick_question: 'new_debt', quick_answer: 'rather_not' }],
+      loan_request_cards: [{ loan_id: 'req-1', chat_id: '-100', message_id: 555 }]
+   });
+   await whyNowFollowUp(svc, 'req-1', followDeps(sent));
+   assertEquals(sent[0].text, '🕒 Why now: Salary delayed · ❓ New debt: rather not say');
+});
+
+Deno.test('"Borrowed elsewhere" on the last loan is a reason in the verdict (never a reject); none = unchanged', async () => {
+   const withSource = fakeSvc({
+      telegram_bot_settings: settings({ repeat_autofund: 'observe' }),
+      loans: loans(),
+      repay_sources: [{ loan_id: 'loan-a', source: 'borrowed_elsewhere' }]
+   });
+   assertEquals(await repeatRequestLines(withSource, req, NO_CAP, opts), ['🤖 Would auto-approve: no — repaid last loan with borrowed money']);
+   const other = fakeSvc({ telegram_bot_settings: settings({ repeat_autofund: 'observe' }), loans: loans(), repay_sources: [{ loan_id: 'loan-a', source: 'salary' }] });
+   assertEquals(await repeatRequestLines(other, req, NO_CAP, opts), ['🤖 Would auto-approve: yes']);
+   const none = fakeSvc({ telegram_bot_settings: settings({ repeat_autofund: 'observe' }), loans: loans() });
+   assertEquals(await repeatRequestLines(none, req, NO_CAP, opts), ['🤖 Would auto-approve: yes']);
+});
+
+Deno.test('repay_sources read failing (table not there yet) = no source, verdict as before', async () => {
+   const svc = fakeSvc({ telegram_bot_settings: settings({ repeat_autofund: 'observe' }), loans: loans() });
+   const from = svc.from;
+   svc.from = (t: string) => (t === 'repay_sources' ? { select: () => ({ eq: () => ({ maybeSingle: () => Promise.reject(new Error('42P01')) }) }) } : from(t));
+   assertEquals(await repeatRequestLines(svc, req, NO_CAP, opts), ['🤖 Would auto-approve: yes']);
+});

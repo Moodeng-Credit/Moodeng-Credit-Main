@@ -28,19 +28,31 @@ import {
 // deno-lint-ignore no-explicit-any
 type Svc = any;
 
-type Ctx = { loan_id: string; category: string; note: string | null; photo_path: string | null };
+type Ctx = {
+   loan_id: string;
+   category: string;
+   note: string | null;
+   photo_path: string | null;
+   quick_question?: string | null;
+   quick_answer?: string | null;
+};
 type RequestLoan = { id: string; borrower_user_id: string | null; loan_amount: number | string | null; created_at?: string | null };
 export type Switches = { mode: ReturnType<typeof parseAutoFundMode>; whyNow: boolean };
+
+/** why_now_card: 'on' (the first version, no quick question) | 'recent' | 'always'; anything else = off. */
+export const parseWhyNowMode = (value: unknown): 'off' | 'on' | 'recent' | 'always' => {
+   const v = String(value ?? '')
+      .trim()
+      .toLowerCase();
+   return v === 'on' || v === 'recent' || v === 'always' ? v : 'off';
+};
 
 export const readSwitches = async (svc: Svc): Promise<Switches> => {
    const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['repeat_autofund', 'why_now_card']);
    const byKey = new Map<string, string>(((data ?? []) as Array<{ key: string; value: string }>).map((r) => [r.key, r.value]));
    return {
       mode: parseAutoFundMode(byKey.get('repeat_autofund')),
-      whyNow:
-         String(byKey.get('why_now_card') ?? '')
-            .trim()
-            .toLowerCase() === 'on'
+      whyNow: parseWhyNowMode(byKey.get('why_now_card')) !== 'off'
    };
 };
 
@@ -64,11 +76,12 @@ const loadLoans = async (svc: Svc, uid: string): Promise<EligLoan[]> => {
    return (data ?? []) as EligLoan[];
 };
 
-// Why-now answers (all of theirs: the streak rule reads earlier requests too).
+// Why-now answers (all of theirs: the streak rule reads earlier requests too). '*' so a copy deployed
+// before migration 20261130120000 (quick_question / quick_answer) still reads the answers.
 const loadContexts = async (svc: Svc, uid: string): Promise<Ctx[]> => {
    const { data } = await svc
       .from('loan_request_context')
-      .select('loan_id, category, note, photo_path')
+      .select('*')
       .eq('user_id', uid)
       .order('created_at', { ascending: false })
       .limit(20);
@@ -90,11 +103,16 @@ const verdictLine = async (
    const uid = loan.borrower_user_id;
    if (!loans.some((l) => l.id !== loan.id && l.funded_at && !l.is_test)) return null;
    const last = lastRepaidLoan(loans.filter((l) => l.id !== loan.id));
-   const [{ data: read, error: readError }, { data: flags, error: flagsError }, linkedBad] = await Promise.all([
+   const [{ data: read, error: readError }, { data: flags, error: flagsError }, linkedBad, { data: source }] = await Promise.all([
       last ? svc.from('repay_next_loan_reads').select('verdict').eq('loan_id', last.id).maybeSingle() : Promise.resolve({ data: null }),
       svc.from('loan_timing_flags').select('created_at').eq('user_id', uid).order('created_at', { ascending: false }).limit(20),
-      (opts.linkedBad ?? defaultLinkedBad)(svc, uid)
+      (opts.linkedBad ?? defaultLinkedBad)(svc, uid),
+      // The early-repay source answer for the last repaid loan (none, or the table not there yet = nothing).
+      last
+         ? Promise.resolve(svc.from('repay_sources').select('loan_id, source').eq('loan_id', last.id).maybeSingle()).catch(() => ({ data: null }))
+         : Promise.resolve({ data: null })
    ]);
+   const src = source as { loan_id?: string; source?: string } | null;
    const context: Record<string, WhyNowCategory | undefined> = {};
    for (const c of contexts) if (isWhyNowCategory(c.category)) context[c.loan_id] = c.category;
 
@@ -107,7 +125,8 @@ const verdictLine = async (
       lastRead: (read as { verdict: string | null } | null) ?? null,
       timingFlagsAt: ((flags ?? []) as Array<{ created_at: string }>).map((f) => f.created_at),
       failed: { read: Boolean(readError), flags: Boolean(flagsError) },
-      context
+      context,
+      repaySources: src?.loan_id && src.source ? { [src.loan_id]: src.source } : {}
    });
    if (!opts.dry) {
       const { error: saveError } = await svc.from('repeat_autofund_verdicts').upsert({

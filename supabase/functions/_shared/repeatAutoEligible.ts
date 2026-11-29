@@ -16,8 +16,11 @@
 //   8. no loan-timing ⚠️ (Messenger "may be gaming the limit") since the last funding
 //   9. not asked within 24h of an early repayment (paid a day or more before the due day)
 //  10. not "salary delayed" as the Why-now answer on 2+ requests in a row (a reason, never a reject)
+//  11. the last loan was not repaid early with "Borrowed elsewhere" money (the repay source card, data
+//      first 2026-11-30; a reason, never a reject; no answer = nothing)
 // Pure: no Supabase, no Deno, so vitest (src/test/repeatAutoEligible.test.ts) runs it too.
 import { isRepaidOnTime, isTooEarlyRepay } from './creditAndPoints.ts';
+import { quickAnswerLine } from './quickQuestions.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -66,6 +69,8 @@ export type EligInput = {
    failed?: { read?: boolean; flags?: boolean };
    /** Why-now answers by loan id. */
    context: Record<string, WhyNowCategory | undefined>;
+   /** "Where did the money come from?" answers by loan id (repay_sources). Missing = none given. */
+   repaySources?: Record<string, string | undefined>;
 };
 
 export type EligResult = { eligible: boolean; reasons: string[] };
@@ -160,6 +165,9 @@ export const repeatAutoEligible = (input: EligInput): EligResult => {
    const streak = salaryDelayedStreak(input.request.id, input.loans, input.context);
    if (streak >= 2) reasons.push(`said salary delayed ${streak} times in a row`);
 
+   // 11. Repaid the last loan early with borrowed money.
+   if (input.repaySources?.[last.id] === 'borrowed_elsewhere') reasons.push('repaid last loan with borrowed money');
+
    return { eligible: reasons.length === 0, reasons };
 };
 
@@ -178,11 +186,21 @@ export const WHY_NOW_LABEL: Record<WhyNowCategory, string> = {
 
 export const isWhyNowCategory = (v: unknown): v is WhyNowCategory => typeof v === 'string' && v in WHY_NOW_LABEL;
 
-/** "🕒 Why now: Salary delayed — 'they paid us late'" (+ 📷 when a photo came). Pure. */
-export const whyNowLine = (c: { category: string; note?: string | null; photo_path?: string | null }) => {
+/**
+ * "🕒 Why now: Salary delayed — 'they paid us late'" (+ 📷 when a photo came, + " · ❓ Next payday: this
+ * week" when the rotating quick question was answered). Pure.
+ */
+export const whyNowLine = (c: {
+   category: string;
+   note?: string | null;
+   photo_path?: string | null;
+   quick_question?: string | null;
+   quick_answer?: string | null;
+}) => {
    const label = isWhyNowCategory(c.category) ? WHY_NOW_LABEL[c.category] : c.category;
    const note = c.note?.trim() ? ` — '${c.note.trim().replace(/\s+/g, ' ').slice(0, 200)}'` : '';
-   return `🕒 Why now: ${label}${note}${c.photo_path ? ' · 📷 photo' : ''}`;
+   const quick = quickAnswerLine(c.quick_question, c.quick_answer);
+   return `🕒 Why now: ${label}${note}${c.photo_path ? ' · 📷 photo' : ''}${quick ? ` · ${quick}` : ''}`;
 };
 
 /**

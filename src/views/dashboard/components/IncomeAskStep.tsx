@@ -22,10 +22,13 @@ export default function IncomeAskStep({
    language,
    required,
    onAdd,
-   onSkip
+   onSkip,
+   fresh = false
 }: {
    language: IncomeAskLanguage;
    required: boolean;
+   /** Their proof is too old (proof freshness): "show your latest income". */
+   fresh?: boolean;
    onAdd: () => void;
    onSkip: () => void;
 }) {
@@ -39,7 +42,7 @@ export default function IncomeAskStep({
          className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-5 text-md-b2 text-md-heading"
          data-testid="income-ask-step"
       >
-         <ConnectHero image={CONNECT_HIPPOS.hello} title={copy.stepTitle} subtitle={copy.stepBody} />
+         <ConnectHero image={CONNECT_HIPPOS.hello} title={fresh ? copy.stepTitleFresh : copy.stepTitle} subtitle={copy.stepBody} />
          <ul className="flex flex-col gap-2">
             {copy.stepFacts.map((fact) => (
                <li

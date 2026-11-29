@@ -19,6 +19,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
  * Should this borrower be invited to show their income (shouldAskForIncomeProof)? Reads their ceiling
  * (my_limit_ceiling: its `source`, the server's own `has_proof` and the server switch `income_ask`) and,
  * only when that says "switched on, sign-up answer, no proof shown", their latest proof-of-income send.
+ * With the switch on it also reads income_refresh_state (proof freshness, data first).
  * Loading or a failed read is "don't ask".
  *
  * `docStatus`: pass it when the caller already knows (the loan form reads it for its own gate), and
@@ -51,16 +52,32 @@ export function useIncomeAsk(options: {
       staleTime: 60_000
    });
    const knownCeiling: IncomeAskCeiling = ceiling ?? { known: false };
+   // The server switch (my_limit_ceiling `income_ask`) gates every prompt, the freshness one included: off,
+   // or not sent at all, and none of the reads below run.
+   const switchOn = on && knownCeiling.known && knownCeiling.incomeAsk === true;
+   // Proof freshness (data first): their newest proof older than income_refresh_days (off = 0) asks again,
+   // whatever the ceiling's source or has_proof says. The RPC missing or failing = not stale.
+   // Read fresh on every mount (never an old cached "stale"): coming back from sending a new proof must
+   // not ask again.
+   const refreshRead = useQuery({
+      queryKey: ['income-ask-refresh', userId],
+      queryFn: async (): Promise<{ stale: boolean } | null> => {
+         const { data, error } = await getSupabaseBrowserClient().rpc('income_refresh_state' as never);
+         return error ? null : { stale: (data as { stale?: unknown } | null)?.stale === true };
+      },
+      enabled: switchOn,
+      staleTime: 0,
+      refetchOnMount: 'always'
+   });
+   const refresh = refreshRead.isFetchedAfterMount && refreshRead.status === 'success' && !refreshRead.isFetching ? refreshRead.data : null;
+   const refreshStale = switchOn && refresh?.stale === true;
    // The same exits as shouldAskForIncomeProof, so the two reads below never run for someone who is not asked
-   // anyway: the server switch off, proof already shown, a team or approved-document ceiling, no answer yet.
+   // anyway: the server switch off, proof already shown (and still fresh), a team or approved-document
+   // ceiling, no answer yet.
    const askable =
-      on &&
-      knownCeiling.known &&
-      knownCeiling.incomeAsk === true &&
-      knownCeiling.hasProof !== true &&
-      knownCeiling.source === 'sign_up' &&
-      knownCeiling.answered;
-   const needsDoc = askable && options.docStatus === undefined;
+      switchOn &&
+      ((knownCeiling.known && knownCeiling.hasProof !== true && knownCeiling.source === 'sign_up' && knownCeiling.answered) || refreshStale);
+   const needsDoc = askable && !refreshStale && options.docStatus === undefined;
 
    const overdueRead = useQuery({
       queryKey: ['income-ask-open-overdue', userId],
@@ -115,6 +132,7 @@ export function useIncomeAsk(options: {
       ceiling: knownCeiling,
       docStatus,
       hasOpenOverdueLoan,
-      lastAskedAt: userId ? readIncomeAskLater(userId) : null
+      lastAskedAt: userId ? readIncomeAskLater(userId) : null,
+      refresh: refresh ?? null
    });
 }

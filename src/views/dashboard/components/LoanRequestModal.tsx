@@ -97,7 +97,8 @@ import { SocialHandlesStep } from '@/views/dashboard/components/SocialHandlesSte
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
 import WhichLoanCard from '@/views/dashboard/components/WhichLoanCard';
 import WhyNowStep from '@/views/dashboard/components/WhyNowStep';
-import { setPendingWhyNow } from '@/lib/whyNow';
+import { peekPendingWhyNow, setPendingWhyNow } from '@/lib/whyNow';
+import { type QuickQuestion } from '@/lib/quickQuestions';
 import { shouldShowWhyNow } from '@/lib/whyNowCopy';
 
 import { termsTooltipIconSrc } from './termsTooltipIcon';
@@ -166,6 +167,8 @@ interface LoanRequestModalProps {
     * Default false: the form is exactly as before.
     */
    whyNowCard?: boolean;
+   /** Data first: the one rotating quick question the server picked for this request (null = none). */
+   whyNowQuestion?: QuickQuestion | null;
    /**
     * Indonesia track (users.market = 'ID'): the server's loan rules. When set the form shows $5/$10
     * chips, 7/14-day terms and capped repayment chips, and skips the referral, bio, contacts, video
@@ -1580,6 +1583,7 @@ export default function LoanRequestModal({
    onAutoSubmitStarted,
    onBackdropPress,
    whyNowCard = false,
+   whyNowQuestion = null,
    idLoanRules = null,
    repayIdr = '',
    setRepayIdr = noopSetString,
@@ -2006,6 +2010,9 @@ export default function LoanRequestModal({
    // A resume snapshot is applied at most once per mount: after that, a normal reopen in the same
    // session resets cleanly like it always did.
    const resumeConsumedRef = useRef(false);
+   // Read at open: reopened only to send (back from /documents), the "Why now?" answer already given stays.
+   const autoSubmitAtOpenRef = useRef(autoSubmit);
+   autoSubmitAtOpenRef.current = autoSubmit;
    useEffect(() => {
       if (!isOpen) {
          wasOpenRef.current = false;
@@ -2056,8 +2063,11 @@ export default function LoanRequestModal({
       setBorrowerContextPromptSeen(false);
       setShowJobStep(false);
       setJobStepDone(false);
-      setWhyNowAnswered(false);
-      setPendingWhyNow(null);
+      // Back from sending proof of income to send the request (autoSubmit): their "Why now?" answer from
+      // before is kept, so the card is not asked again and the answer is still saved with the request.
+      const keepWhyNow = autoSubmitAtOpenRef.current && peekPendingWhyNow() !== null;
+      setWhyNowAnswered(keepWhyNow);
+      if (!keepWhyNow) setPendingWhyNow(null);
       setBorrowerProfileName(user.displayName ?? user.username ?? '');
       setBorrowerProfileError('');
       setShowBorrowerAvatarModal(false);
@@ -3421,7 +3431,9 @@ export default function LoanRequestModal({
             ) : showIncomeAsk ? (
                <IncomeAskStep
                   language={reasonLocale === 'fil' ? 'fil' : 'en'}
-                  required={INCOME_ASK_REQUIRED}
+                  // A proof older than the refresh window (data first) cannot be skipped.
+                  required={INCOME_ASK_REQUIRED || incomeAsk.required === true}
+                  fresh={incomeAsk.reason === 'refresh'}
                   onAdd={() => {
                      onLeaveForDocuments?.();
                      navigate(`/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`);
@@ -3467,6 +3479,7 @@ export default function LoanRequestModal({
                />
             ) : showWhyNowStep ? (
                <WhyNowStep
+                  question={whyNowQuestion}
                   onNext={(answer) => {
                      setPendingWhyNow(answer);
                      setWhyNowAnswered(true);
