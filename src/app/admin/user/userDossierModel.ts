@@ -42,6 +42,10 @@ export interface DossierUser {
    is_test: boolean | null;
    facebook_name: string | null;
    facebook_profile_url: string | null;
+   /** SendPulse contact id of their Messenger chat with our Page. */
+   messenger_psid?: string | null;
+   /** Their MDNG-XXXXXX Messenger confirm code: search it in SendPulse / the Page inbox to find the chat. */
+   facebook_code?: string | null;
    messenger_verified_at: string | null;
    instagram_handle: string | null;
    tiktok_handle: string | null;
@@ -506,3 +510,15 @@ export const bkkDateTime = (iso: string | null | undefined) =>
 
 export const usd = (n: number | null | undefined) =>
    n == null ? '—' : `$${Number(n).toLocaleString('en-US', { maximumFractionDigits: 2, minimumFractionDigits: Number(n) % 1 ? 2 : 0 })}`;
+
+// Same links as the team Telegram "👤 Facebook" line (supabase/functions/_shared/teamFacebook.ts): the
+// profile when we have it (rare), else their Messenger chat with our Page in SendPulse. Plus a Facebook
+// people search by their Facebook name when we don't have the profile. Pure.
+export const facebookLinks = (u: Pick<DossierUser, 'facebook_name' | 'facebook_profile_url' | 'messenger_psid'>) => {
+   const profile = u.facebook_profile_url?.trim() || null;
+   const psid = u.messenger_psid?.trim() || null;
+   const name = u.facebook_name?.trim() || null;
+   const chat = psid ? `https://login.sendpulse.com/chatbots/chats?contact_id=${encodeURIComponent(psid)}&channel=messenger` : null;
+   const search = !profile && name ? `https://www.facebook.com/search/people/?q=${encodeURIComponent(name)}` : null;
+   return { profile, chat, search, main: profile ?? chat ?? search };
+};
