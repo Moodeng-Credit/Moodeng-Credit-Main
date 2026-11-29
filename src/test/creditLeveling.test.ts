@@ -34,6 +34,10 @@ vi.mock('@/hooks/useWalletLast', () => ({
 vi.mock('@/hooks/useIncomeDocRequirement', () => ({
    useIncomeDocFacts: () => ({ steps: [], doc: null, lastFundedAt: null })
 }));
+// "Before you send: show your income": never asked in these tests (it fetches through React Query).
+vi.mock('@/hooks/useIncomeAsk', () => ({
+   useIncomeAsk: () => ({ dashboard: false, loanRequest: false, reason: 'signed_out' })
+}));
 vi.mock('@/hooks/usePushNotifications', () => ({
    usePushNotifications: () => ({
       isSupported: false,

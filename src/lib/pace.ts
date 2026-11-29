@@ -1,6 +1,6 @@
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 
-// The borrower's side of the pace engine (spec 6f, migration 20261129120000_pace_engine.sql).
+// The borrower's side of the pace engine (spec 6f, migration 20261129150000_pace_engine.sql).
 // public.my_pace() → { limit, quest }: `limit` is what they may ask for right now ("your limit"), `quest` is
 // the one thing they can do to earn a little more (or null: no card). The server never sends anything else,
 // and the app never shows anything about why. Every string here follows the spec's wording rule: only

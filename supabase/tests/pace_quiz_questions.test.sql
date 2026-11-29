@@ -1,9 +1,9 @@
--- Tests for migration 20261129130000_pace_quiz_questions.sql (spec 6f): the twelve real quiz questions and
+-- Tests for migration 20261129160000_pace_quiz_questions.sql (spec 6f): the twelve real quiz questions and
 -- pace_state.told_at. Run against a THROWAWAY Postgres database only (never production), after the same
 -- steps as supabase/tests/pace_engine.test.sql, then this migration (twice, to prove that is safe):
 --
---   psql -d pacetest -f supabase/migrations/20261129130000_pace_quiz_questions.sql
---   psql -d pacetest -f supabase/migrations/20261129130000_pace_quiz_questions.sql
+--   psql -d pacetest -f supabase/migrations/20261129160000_pace_quiz_questions.sql
+--   psql -d pacetest -f supabase/migrations/20261129160000_pace_quiz_questions.sql
 --   psql -d pacetest -v run_tests=1 -f supabase/tests/pace_quiz_questions.test.sql
 --
 -- Expected final line: "N/N passed". No people in here.

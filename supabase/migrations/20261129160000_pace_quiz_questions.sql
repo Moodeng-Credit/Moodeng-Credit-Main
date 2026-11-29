@@ -1,5 +1,5 @@
 -- Pace engine, part 2 (George, 2026-11-29; docs/INCOME_INTAKE_AND_LADDER_SPEC_2026-11-29.md section 6f).
--- APPLY ORDER: after 20261129120000_pace_engine.sql (pace_quiz_questions, pace_state). Safe to run more than once.
+-- APPLY ORDER: after 20261129150000_pace_engine.sql (pace_quiz_questions, pace_state). Safe to run more than once.
 --
 -- 1. The money quiz's real questions: the three PLACEHOLDER rows go, twelve real ones come in (4 about paying on
 --    time and the due date, 4 about sending USDC on the Base network only, 4 about simple budgeting). Plain

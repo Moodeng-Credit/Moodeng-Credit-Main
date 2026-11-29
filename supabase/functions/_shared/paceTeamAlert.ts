@@ -1,7 +1,7 @@
 // Pace engine team line (spec 6f "Team"): the FIRST time a borrower reaches pace level 2, one Telegram line
 // to the team, no action needed. Hook: public.pace_state.first_level2_at (set once by
 // app_private.pace_refresh_at). Rows are CLAIMED first (public.pace_claim_level2_alerts, migration
-// 20261129140000) so two overlapping runs never post the same line; told_at is stamped only after the post
+// 20261129170000) so two overlapping runs never post the same line; told_at is stamped only after the post
 // went out, so a failed send is tried again once the 10-minute claim has run out. The first run after the
 // engine is switched on posts ONE summary line instead of a flood (pace_alert_summary_due / _done).
 //
@@ -52,7 +52,7 @@ export const runPaceLevel2Alerts = async (
    // Not deployed yet (no function): nothing to do.
    if (dueError) return { ok: false, told: 0, error: dueError.message };
    const summary = due === true;
-   // The claim (migration 20261129140000): each untold borrower is handed to ONE run for 10 minutes, so two
+   // The claim (migration 20261129170000): each untold borrower is handed to ONE run for 10 minutes, so two
    // overlapping runs can never post the same line twice.
    const { data, error } = await svc.rpc('pace_claim_level2_alerts', { p_limit: summary ? MAX_IN_SUMMARY : MAX_PER_RUN });
    if (error) return { ok: false, told: 0, error: error.message };

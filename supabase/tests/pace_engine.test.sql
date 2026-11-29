@@ -1,4 +1,4 @@
--- Behaviour tests for migration 20261129120000_pace_engine.sql (spec section 6f).
+-- Behaviour tests for migration 20261129150000_pace_engine.sql (spec section 6f).
 --
 -- Run against a THROWAWAY Postgres database only (never production):
 --
@@ -8,7 +8,7 @@
 --   psql -d pacetest -f supabase/migrations/20261128190100_limit_spin_hardening.sql
 --   psql -d pacetest -f supabase/migrations/20261129100000_ladder_five_groups.sql
 --   psql -d pacetest -f supabase/migrations/20261129110000_game_lucky_try.sql
---   psql -d pacetest -f supabase/migrations/20261129120000_pace_engine.sql
+--   psql -d pacetest -f supabase/migrations/20261129150000_pace_engine.sql
 --   (the four migrations again, to prove that is safe)
 --   psql -d pacetest -v run_tests=1 -f supabase/tests/pace_engine.test.sql
 --
@@ -52,7 +52,7 @@ create or replace function pg_temp.form(n int, p_at timestamptz) returns int lan
 create or replace function pg_temp.done(n int, p_quest text, p_now timestamptz) returns jsonb language sql as $$
   select app_private.pace_complete_at(pg_temp.u(n), p_quest, gen_random_uuid(), p_now) $$;
 -- The answers to a started quiz, read from the table (so this file passes with the three placeholder
--- questions and with the real ones of 20261129130000_pace_quiz_questions.sql). p_wrong: the first answer is
+-- questions and with the real ones of 20261129160000_pace_quiz_questions.sql). p_wrong: the first answer is
 -- a wrong option. SECURITY DEFINER: the borrower's role cannot read the questions table.
 create or replace function pg_temp.answers(p_start jsonb, p_wrong boolean default false) returns integer[]
 language sql security definer as $$
@@ -605,12 +605,12 @@ select pg_temp.check('6j in the growth step: a g4 borrower on the lower bracket'
   and (select r->>'kind' = 'full' and (r->>'to_limit')::numeric = 30 from j3 where n = 3) and pg_temp.cs(813) = 30
   and app_private.limit_ceiling(pg_temp.u(813))->>'group' = 'g4', (select jsonb_agg(r order by n)::text from j3));
 
--- the level-2 team alert claim (20261129140000_pace_team_alert_claim.sql; skipped when it is not applied)
+-- the level-2 team alert claim (20261129170000_pace_team_alert_claim.sql; skipped when it is not applied)
 create temp table claim (step text, r jsonb);
 do $$
 begin
   if to_regprocedure('public.pace_claim_level2_alerts(integer)') is null then
-    insert into results values ('team alert claim (skipped: 20261129140000 is not applied)', true, null);
+    insert into results values ('team alert claim (skipped: 20261129170000 is not applied)', true, null);
     return;
   end if;
   execute 'update public.pace_state set told_at = now() where first_level2_at is not null and user_id <> ' || quote_literal(pg_temp.u(705));

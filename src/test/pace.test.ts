@@ -347,7 +347,7 @@ describe('wording rule (spec 6f): never limited / slowed / level / pace / fees /
    });
 
    it('the twelve quiz questions in the migration', () => {
-      const sql = readFileSync('supabase/migrations/20261129130000_pace_quiz_questions.sql', 'utf8');
+      const sql = readFileSync('supabase/migrations/20261129160000_pace_quiz_questions.sql', 'utf8');
       const values = sql.slice(sql.indexOf('from (values'), sql.indexOf(') q(question, options, correct)'));
       const rows = [...values.matchAll(/\('((?:[^']|'')+)',\s*'(\[.*?\])'::jsonb,\s*(\d)\)/gs)];
       expect(rows).toHaveLength(12);

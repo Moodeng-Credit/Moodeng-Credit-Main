@@ -19,7 +19,7 @@
 --   2. Apply 20261128190100_limit_spin_hardening.sql (once: it refuses to run again after step 3).
 --   3. Apply, in this order: this file (it notes "migrated_at" in public.ladder_deploy_state),
 --      20261128200000_chomp_bonus_proof.sql, 20261129110000_game_lucky_try.sql,
---      20261129120000_pace_engine.sql (switched off).
+--      20261129150000_pace_engine.sql (switched off).
 --   4. Deploy EVERY edge function that grows a limit or imports _shared/creditProgression.ts /
 --      _shared/repaymentFollowUps.ts: confirm-loan-payment, telegram-webhook, video-call-reminders,
 --      admin-call-approvals (and any other the import search finds on the day). Check each one is live.
@@ -445,7 +445,7 @@ revoke all on function app_private.safe_num(text) from public, anon, authenticat
 revoke all on function app_private.prescreen_payslip_monthly_php(jsonb) from public, anon, authenticated;
 revoke all on function app_private.limit_ai_evidence(uuid) from public, anon, authenticated;
 
--- ── 1b. hooks for the pace engine (20261129120000_pace_engine.sql replaces both) ───────────────────────
+-- ── 1b. hooks for the pace engine (20261129150000_pace_engine.sql replaces both) ───────────────────────
 -- growth_rule_override(user): 'budget' = this borrower grows by the lower bracket's rule for now (pay any
 --   time, a spin after each repayment, at most $5 of stored-limit growth in 30 days) whatever their group;
 --   null = their own group's rule. Here: always null.
@@ -1350,7 +1350,7 @@ begin
     return jsonb_build_object('status', 'changed', 'cs', v_raw);
   end if;
 
-  -- The pace engine first (20261129120000): a loan asked for at a paced limit below the stored limit does
+  -- The pace engine first (20261129150000): a loan asked for at a paced limit below the stored limit does
   -- not raise the STORED limit; the engine gives its own catch-up instead and says what it did.
   v_hook := app_private.pace_growth_hook(v_user, p_loan, p_now);
   if v_hook is not null then

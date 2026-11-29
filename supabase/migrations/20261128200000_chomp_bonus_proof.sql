@@ -1,5 +1,10 @@
 -- Shark Chomp: the +$1 Shark bonus now needs proof the game was played (2026-11-29).
 --
+-- APPLY ORDER: its timestamp sorts before migrations already on staging; apply it by hand in the order of
+-- 20261129100000_ladder_five_groups.sql DEPLOY_NOTES step 3 (after the ladder file, before
+-- 20261129110000_game_lucky_try.sql). Re-running it AFTER game_lucky_try puts its own chomp_level_reward
+-- back (that is the ladder file's rollback step e), so don't re-run it by accident.
+--
 -- Until now chomp_level_reward(p_level) trusted the level number from the browser, so one console call
 -- (rpc('chomp_level_reward', { p_level: 3 })) collected the +$1 on a Limit Spin. Now:
 --   * The game calls chomp_start() when a run begins (Play / Play again) and gets a session id.

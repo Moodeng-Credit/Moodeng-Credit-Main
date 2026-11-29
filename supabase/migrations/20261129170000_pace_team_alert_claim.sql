@@ -1,6 +1,6 @@
 -- Pace engine: claim the "first time at level 2" team alerts before posting them (2026-11-29).
 --
--- APPLY ORDER: after 20261129130000_pace_quiz_questions.sql (it adds pace_state.told_at). Safe to run more
+-- APPLY ORDER: after 20261129160000_pace_quiz_questions.sql (it adds pace_state.told_at). Safe to run more
 -- than once. One new nullable column, one function; no existing row changes.
 --
 -- The team alert (_shared/paceTeamAlert.ts) reads the borrowers with first_level2_at set and told_at empty,
