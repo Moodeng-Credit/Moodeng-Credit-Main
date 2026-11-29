@@ -20,6 +20,7 @@ import { postDiscord } from './discord.ts';
 import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, settingCut } from './geminiPreScreen.ts';
 import { type IncomeProofRead, parseRepayChance, readIncomeProof } from './incomeDocs.ts';
 import { intakeCardLines, placeIntake } from './intakePlacement.ts';
+import { incomeCheckRow } from './incomeCheckLink.ts';
 import {
    MEDICAL_PROMPT,
    medicalFromAnswer,
@@ -599,7 +600,9 @@ async function tellTeam(
    decide = false,
    accountId: string | null = null,
    // v2 job photos / COE: posted as a reply to the card so the team sees them in the chat.
-   files: TelegramUpload[] = []
+   files: TelegramUpload[] = [],
+   // The income questions were asked: a link to the admin Income check page.
+   intake = false
 ) {
    const url = `${ADMIN_URL}?screen=${id}`;
    // Done after sign-up (the normal path since 2026-11-18): say whose account it is.
@@ -615,7 +618,11 @@ async function tellTeam(
    const chat = await teamChat(svc);
    let card: { chat: string; msg: number } | null = null;
    if (chat) {
-      const keyboard: TelegramInlineKeyboard = [...(decide ? preScreeningDecisionRows(id) : []), [{ text: '▶️ Watch the answers', url }]];
+      const keyboard: TelegramInlineKeyboard = [
+         ...(decide ? preScreeningDecisionRows(id) : []),
+         [{ text: '▶️ Watch the answers', url }],
+         ...(intake ? [incomeCheckRow(id)] : [])
+      ];
       const sent = (await sendTelegramMessage(chat, text, { inlineKeyboard: keyboard }).catch((err) => {
          console.error('pre-screening telegram failed', err);
          return null;
@@ -990,7 +997,8 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
          id,
          true,
          row.user_id,
-         await jobFiles(svc, row)
+         await jobFiles(svc, row),
+         Boolean(intakeResult)
       );
    }
    await removeOldFiles(svc).catch((err) => console.error('pre-screening cleanup failed', err));
