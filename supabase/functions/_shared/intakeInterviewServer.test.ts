@@ -95,7 +95,7 @@ const store = (w: World): Store => ({
    settings: () => Promise.resolve({ on: w.on, bars: DEFAULT_BARS }),
    byId: (id) => Promise.resolve(id === w.l.ps.id ? structuredClone(w.l) : null),
    ownOpen: (userId, token) =>
-      Promise.resolve(userId === w.l.ps.user_id && token === w.l.ps.token && w.l.ps.status === 'open' ? structuredClone(w.l) : null),
+      Promise.resolve(userId === w.l.ps.user_id && token === w.l.ps.token && ['open', 'sent', 'graded'].includes(w.l.ps.status) ? structuredClone(w.l) : null),
    activeForUser: (userId) => Promise.resolve(userId === w.l.ps.user_id && w.l.iv?.messenger?.active ? structuredClone(w.l) : null),
    takeAi: (_id, kind) => {
       if (w.budgets[kind] <= 0) return Promise.resolve(false);
@@ -160,7 +160,8 @@ const deps = (w: World): Deps => ({
       return Promise.resolve();
    },
    teamStepIn: () => Promise.resolve(w.stepIn),
-   videoUrl: (path) => Promise.resolve(`https://example.test/${path}`)
+   videoUrl: (path) => Promise.resolve(`https://example.test/${path}`),
+   resumeUrl: (token) => `https://example.test/screen-interview/${token}`
 });
 const appStep = (w: World, seq: number, qid: string, x: Partial<StepRow>) =>
    w.l.steps.push({
@@ -275,7 +276,8 @@ Deno.test('classify step: only their own open row, only when the parser cannot r
    const t = world();
    appStep(t, 1, 'fact:proof_own', { option_id: 'mine_recent' });
    assertEquals(await classifyStep(store(t), deps(t), 'u1', TOKEN, 1), { ok: false, error: 'no_step' });
-   const sent = world({ status: 'sent' });
+   // Sent and already decided by the team: nothing more is taken.
+   const sent = world({ status: 'graded', team_decision: 'good' });
    assertEquals(await classifyStep(store(sent), deps(sent), 'u1', TOKEN, 1), { ok: false, error: 'not_found' });
 });
 
@@ -380,9 +382,9 @@ Deno.test('follow-up wording: the 3.8 card keeps its fixed text; others may be r
 Deno.test('finish: the phone is told only that it is saved', async () => {
    const w = world();
    appStep(w, 1, 'fact:proof_own', { option_id: 'mine_recent' });
-   assertEquals(await finishInterview(store(w), 'u1', TOKEN), { ok: true });
+   assertEquals(await finishInterview(store(w), deps(w), 'u1', TOKEN), { ok: true });
    assertEquals(w.placed.length, 1);
-   assertEquals(await finishInterview(store(w), 'someone-else', TOKEN), { ok: false });
+   assertEquals(await finishInterview(store(w), deps(w), 'someone-else', TOKEN), { ok: false });
 });
 
 Deno.test('Messenger: numbered quick replies, typed answers, the summary under the card at the end', async () => {
@@ -401,7 +403,7 @@ Deno.test('Messenger: numbered quick replies, typed answers, the summary under t
    // A quick-reply tap comes back as the number.
    w.now += 60_000;
    assertEquals(await handleMessage(store(w), deps(w), 'u1', 'psid1', '1'), true);
-   assertEquals(w.l.steps[0].raw, '1');
+   assertEquals([w.l.steps[0].option_id, w.l.steps[0].raw], ['mine_recent', null]);
    assertEquals(w.l.steps[0].ms, 60_000);
    assert(w.sent[1].text.includes('Who else lives on this money?'));
    // A typed answer in Taglish.
@@ -496,19 +498,54 @@ Deno.test('Messenger: yields to the team, to a decision, to the switch, and to a
    assertEquals(closed.l.iv?.messenger?.active ?? false, false);
 });
 
-Deno.test('Messenger: recorded questions are asked as typed ones there, tagged typed', async () => {
-   const w = world(
-      { status: 'graded' },
-      { ...ANSWERS, band: 'b10', gcash: file('gcash'), bill: file('bill'), people: 'few' },
-      { proof: read('proof', 12_000) }
-   );
+Deno.test('Messenger: a recorded answer or a photo goes out as a link back to the app card and uses no question until answered there', async () => {
+   const w = world({ status: 'graded' }, { ...ANSWERS, band: 'b10', gcash: file('gcash'), bill: file('bill'), people: 'few' }, { proof: read('proof', 12_000) });
    w.l.extra = { own: true, recent: true };
    await startFollowup(store(w), deps(w), 'ps1', CARD);
-   assert(w.sent[0].text.includes('In your own words: what is your work, and who gives you your pay?'), w.sent[0].text);
-   assertEquals(w.l.steps[0].raw, '[no recording on Messenger]');
-   await handleMessage(store(w), deps(w), 'u1', 'psid1', 'kahera po ako sa grocery, yung may-ari ang nagpapasahod');
-   const r = replay(w.l);
-   assertEquals([r.state.video.typed, r.state.flags.includes('typed_instead_of_video'), r.state.story.workKind], [1, true, 'office']);
+   assertEquals(w.sent[0].text, `Tell us about a normal work day: what you do and who pays you.\n\nThis one is a short video answer. Tap to record it in the app: https://example.test/screen-interview/${TOKEN}`);
+   assertEquals(w.sent[0].quickReplies, undefined);
+   // Typing in the chat does not answer it and does not use a question: the link comes again.
+   await handleMessage(store(w), deps(w), 'u1', 'psid1', 'kahera po ako sa grocery');
+   assertEquals([w.l.steps.length, w.sent.length, replay(w.l).state.asked], [0, 2, 0]);
+   assert(w.sent[1].text.includes('/screen-interview/'));
+   // They record it in the app (a step saved there, read by the server): the chat moves on to the next question.
+   appStep(w, 1, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4`, server: { read: VIDEO } });
+   await handleMessage(store(w), deps(w), 'u1', 'psid1', 'done na po');
+   assert(w.sent[2].text.startsWith('How and when do you get paid?'), w.sent[2].text);
+   // A photo ask is a link too.
+   const p = world({ status: 'graded' }, { ...ANSWERS, band: 'b10', people: 'few' }, { proof: read('proof', 12_000) });
+   p.l.extra = { own: true, recent: true };
+   await startFollowup(store(p), deps(p), 'ps1', CARD);
+   assert(p.sent[0].text.startsWith('Send screenshots of your GCash or bank history for the last 30 days.'));
+   assert(p.sent[0].text.includes('Tap to add it in the app: https://example.test/screen-interview/'));
+});
+
+Deno.test('Messenger: finishing in the app after a link closes the follow-up and posts the summary under the card', async () => {
+   const w = world({ status: 'graded' });
+   await startFollowup(store(w), deps(w), 'ps1', CARD);
+   appStep(w, 1, 'fact:proof_own', { option_id: 'mine_recent' });
+   appStep(w, 2, 'fact:household', { option_id: 'few' });
+   assertEquals(await finishInterview(store(w), deps(w), 'u1', TOKEN), { ok: true });
+   assertEquals(w.l.iv?.messenger?.active, false);
+   assert(w.team.at(-1)!.text.startsWith('🗣 Income interview: tier 4 GROWTH (proven)'));
+});
+
+Deno.test('Messenger: a follow-up is worded by the AI from the validated template; numbers pick from OUR numbering', async () => {
+   // Sells, says ₱20,000+ kept on sales of ₱22,000: the sales-vs-keep follow-up.
+   const w = world({ status: 'graded' }, { ...ANSWERS, work: 'sell', band: 'b20', sales: 22_000, gcash: file('gcash'), bill: file('bill'), proof: { files: [], skipped: true } }, {});
+   await startFollowup(store(w), deps(w), 'ps1', CARD);
+   const first = w.sent[0];
+   assert(first.text.includes('AI: You said sales of ₱22,000 and that you keep ₱20,000.'), first.text);
+   assertEquals(w.budgets.follow, 2);
+   assertEquals(w.l.iv?.messenger?.opts, ['sales', 'keep', 'unsure']);
+   await handleMessage(store(w), deps(w), 'u1', 'psid1', '1');
+   assertEquals([w.l.steps[0].option_id, w.l.steps[0].raw], ['sales', null]);
+   assertEquals(replay(w.l).state.contras.sales_vs_keep?.status, 'resolved');
+   // The 3.8 card keeps its fixed wording and never uses the AI.
+   const gap = world({ status: 'graded' }, { ...ANSWERS, band: 'b25', gcash: file('gcash'), bill: file('bill') }, { proof: read('proof', 11_773) });
+   await startFollowup(store(gap), deps(gap), 'ps1', CARD);
+   assert(gap.sent[0].text.includes('Your proof shows about ₱11,773 a month. You told us ₱25,000. Help us understand.'));
+   assertEquals(gap.budgets.follow, 3);
 });
 
 Deno.test('the team card gate: summary under the card; says whether an automatic ✅ may go on', async () => {

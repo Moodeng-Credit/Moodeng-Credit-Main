@@ -131,9 +131,7 @@ export const supabaseStore = (svc: SupabaseClient): Store => ({
                  await svc
                     .from('pre_screenings')
                     .select(PS_FIELDS)
-                    .eq('token', token)
-                    .eq('user_id', userId)
-                    .eq('status', 'open')
+                    .eq('token', token).eq('user_id', userId).in('status', ['open', 'sent', 'graded'])
                     .maybeSingle()
               ).data as PsRow | null) ?? null
            )
@@ -221,6 +219,7 @@ export const realDeps = (svc: SupabaseClient): Deps => {
       },
       teamStepIn: (psid, since) => teamStepIn(svc, psid, since),
       // A week-long link for the team card ("link to watch").
+      resumeUrl: (token) => `https://moodeng.app/screen-interview/${token}`,
       videoUrl: async (path) => (await svc.storage.from('pre-screenings').createSignedUrl(path, 7 * 24 * 3600)).data?.signedUrl ?? null
    };
 };
@@ -240,7 +239,7 @@ export const handleInterviewKind = async (svc: SupabaseClient, userId: string, b
    if (body.kind === 'prescreen_interview_read') return classifyStep(store, deps, userId, token, seq);
    if (body.kind === 'prescreen_interview_video') return videoStep(store, deps, userId, token, seq);
    if (body.kind === 'prescreen_interview_follow') return followWording(store, deps, userId, token, body.locale === 'fil' ? 'fil' : 'en');
-   return finishInterview(store, userId, token);
+   return finishInterview(store, deps, userId, token);
 };
 /** preScreeningAsk.autoDecideOrAsk: true = the interview stops an automatic ✅ (its summary is already under the card). */
 export const interviewGateFor = (svc: SupabaseClient, id: string, card: { chat: number | string; msg: number }) =>

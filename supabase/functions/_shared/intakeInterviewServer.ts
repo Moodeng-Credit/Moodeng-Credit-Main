@@ -20,6 +20,7 @@ import {
    type Evidence,
    evidenceOf,
    type InterviewState,
+   limitsOf,
    needsAi,
    nextQuestion,
    type Question,
@@ -56,6 +57,8 @@ export type MessengerState = {
    asked_at: string | null;
    qid: string | null;
    started_at: string;
+   /** The option ids in the order they were numbered in our last message. */
+   opts?: string[];
 };
 export type Loaded = {
    ps: {
@@ -112,6 +115,8 @@ export type Deps = {
    sendTeam(chat: number | string, text: string, replyTo: number): Promise<void>;
    teamStepIn(psid: string, since: string): Promise<boolean>;
    videoUrl(path: string): Promise<string | null>;
+   /** The link back into the app's interview card (token-based, like the pre-screening's own resume). */
+   resumeUrl(token: string): string;
 };
 
 const rawOf = (step: StepRow): RawAnswer => {
@@ -198,7 +203,8 @@ export const placeInterview = async (
    }
 };
 
-const mine = (l: Loaded | null): l is Loaded => Boolean(l?.iv && l.ps.status === 'open' && l.ps.intake_flow);
+/** Their own pre-screening with an interview: open, or already sent and not yet decided (the Messenger link and the help rounds come back to it). */
+const mine = (l: Loaded | null): l is Loaded => Boolean(l?.iv && l.ps.intake_flow && (l.ps.status === 'open' || ((l.ps.status === 'sent' || l.ps.status === 'graded') && !l.ps.team_decision)));
 
 /** What the phone may have back of a video read: no transcript, no authenticity flags. Pure. */
 export const publicRead = (r: VideoRead | null): VideoRead | null =>
@@ -288,9 +294,14 @@ export const followWording = async (
 };
 
 /** check-loan-input prescreen_interview_finish: the decision is worked out and saved. The phone is told nothing about it. */
-export const finishInterview = async (store: Store, userId: string, token: string): Promise<{ ok: boolean }> => {
+export const finishInterview = async (store: Store, deps: Deps, userId: string, token: string): Promise<{ ok: boolean }> => {
    const l = await store.ownOpen(userId, token);
    if (!mine(l)) return { ok: false };
+   // Finished in the app after a Messenger link: the follow-up is closed and the summary goes under the team card.
+   if (l.iv?.messenger?.active) {
+      await wrapUp(store, deps, l, null);
+      return { ok: true };
+   }
    return { ok: Boolean(await placeInterview(store, l.ps.id, true)) };
 };
 
@@ -319,6 +330,10 @@ const videoLines = async (deps: Deps, r: Replay, l: Loaded): Promise<VideoLine[]
 export const RESUME_GAP_MS = 6 * 3_600_000;
 /** The follow-up stays open this long after it started. */
 export const FOLLOWUP_OPEN_MS = 7 * 24 * 3_600_000;
+const LINK_COPY = {
+   video: { en: 'This one is a short video answer. Tap to record it in the app:', fil: 'Maikling video ang sagot dito. I-tap para mag-record sa app:' },
+   photo: { en: 'Tap to add it in the app:', fil: 'I-tap para i-add ito sa app:' }
+} as const;
 
 /** One question as a Messenger message: the text, the numbered options, and "1"…"n" as quick replies. Pure. */
 export const messengerQuestion = (q: Ask, lead: string | null = null, lang: 'en' | 'fil' = 'en') => {
@@ -331,76 +346,35 @@ export const messengerQuestion = (q: Ask, lead: string | null = null, lang: 'en'
    ].join('\n');
    return { text: text.slice(0, 1900), quickReplies: q.options.map((_, i) => String(i + 1)) };
 };
+/** Recorded answers and photos are given in the app (a link back to that card); they use no question until answered there. */
+export const inApp = (q: Ask) => (q.kind === 'video' && !q.allowType) || q.kind === 'photo';
+const lastSeq = (l: Loaded) => Math.max(0, ...l.steps.filter((s) => s.channel === 'messenger').map((s) => s.seq));
 
 /**
- * Messenger cannot record the short videos: a video question is asked there as a typed one (tagged typed
- * instead of video), which the engine only allows after a recording that did not work. So the missing
- * recording is written down first. Returns the next question that can be asked on Messenger, or null.
+ * Sends one question on Messenger. A recorded answer or a photo goes out as a link back to the app's card.
+ * A follow-up is worded by the AI from the same validated template as in the app (rule-written when that
+ * fails or the budget is used). Returns the option ids in the order they were numbered.
  */
-const messengerNext = async (
-   store: Store,
-   l: Loaded,
-   r: { state: InterviewState; ev: Evidence },
-   lang: 'en' | 'fil',
-   seqFrom: number
-): Promise<{ q: Ask | null; state: InterviewState; seq: number }> => {
-   let state = r.state;
-   let seq = seqFrom;
-   for (let i = 0; i < 12; i += 1) {
-      const q = nextQuestion(state, r.ev, lang);
-      if (q.done) return { q: null, state, seq };
-      if (q.kind === 'video' && !q.allowType) {
-         seq += 1;
-         await store.stepAdd(l.ps.id, {
-            channel: 'messenger',
-            seq,
-            qid: q.id,
-            kind: 'video',
-            fact: null,
-            level: q.level,
-            raw: '[no recording on Messenger]',
-            option: null,
-            ms: null,
-            server: { read: null }
-         });
-         state = applyAnswer(state, r.ev, { kind: 'video', read: null });
-         continue;
-      }
-      if (q.kind === 'photo') {
-         // Photos sent in the chat go to the existing proof reader; here the ask is noted as not given.
-         seq += 1;
-         await store.stepAdd(l.ps.id, {
-            channel: 'messenger',
-            seq,
-            qid: q.id,
-            kind: 'photo',
-            fact: null,
-            level: 1,
-            raw: null,
-            option: 'none',
-            ms: null,
-            server: null
-         });
-         state = applyAnswer(state, r.ev, { kind: 'option', id: 'none' });
-         continue;
-      }
-      return { q, state, seq };
+const sendQuestion = async (store: Store, deps: Deps, l: Loaded, psid: string, q: Ask, lang: 'en' | 'fil', lead: string | null): Promise<{ ok: boolean; opts: string[] }> => {
+   if (inApp(q)) {
+      const text = [...(lead ? [lead, ''] : []), q.text, '', `${LINK_COPY[q.kind === 'photo' ? 'photo' : 'video'][lang]} ${deps.resumeUrl(l.ps.token)}`].join('\n');
+      return { ok: (await deps.sendMessenger(psid, { text })).ok, opts: [] };
    }
-   return { q: null, state, seq };
+   let shown = q;
+   if (q.kind === 'follow' && q.template && q.contra !== 'said_vs_shown' && !q.last && (await store.takeAi(l.ps.id, 'follow'))) {
+      const f = await deps.followUp(q.template).catch(() => null);
+      if (f?.source === 'ai') shown = { ...q, text: f.question, options: f.options };
+   }
+   const sent = await deps.sendMessenger(psid, messengerQuestion(shown, lead, lang));
+   return { ok: sent.ok, opts: shown.options.map((o) => o.id) };
 };
-const lastSeq = (l: Loaded) => Math.max(0, ...l.steps.filter((s) => s.channel === 'messenger').map((s) => s.seq));
 
 /**
  * Starts (or picks up) the interview as the Messenger follow-up for one pre-screening, instead of open
  * "Ask more" questions. True when a question went out. False = nothing to ask or cannot ask (then the
  * caller's usual path goes on). Never throws.
  */
-export const startFollowup = async (
-   store: Store,
-   deps: Deps,
-   id: string,
-   card: { chat: number | string; msg: number }
-): Promise<boolean> => {
+export const startFollowup = async (store: Store, deps: Deps, id: string, card: { chat: number | string; msg: number }): Promise<boolean> => {
    try {
       const l = await store.byId(id);
       // "Not yet" (student, nothing coming in, an allowance) is closed kindly by the income questions: no interview.
@@ -408,45 +382,31 @@ export const startFollowup = async (
       const { on } = await store.settings();
       if (!l.iv && !on) return false;
       if (l.iv?.messenger?.active) return true;
-      if (
-         !l.iv &&
-         !(await store.messengerSet(id, {
-            active: false,
-            card,
-            lang: l.contact.lang,
-            asked_at: null,
-            qid: null,
-            started_at: new Date(deps.now()).toISOString()
-         }))
-      )
-         return false;
+      const at = new Date(deps.now()).toISOString();
+      if (!l.iv && !(await store.messengerSet(id, { active: false, card, lang: l.contact.lang, asked_at: null, qid: null, started_at: at }))) return false;
       const fresh = (await store.byId(id)) ?? l;
       const r = replay(fresh);
-      const next = await messengerNext(store, fresh, r, l.contact.lang, lastSeq(fresh));
-      if (!next.q) return false;
-      const sent = await deps.sendMessenger(l.contact.psid, messengerQuestion(next.q, null, l.contact.lang));
+      const q = nextQuestion(r.state, r.ev, l.contact.lang);
+      if (q.done) return false;
+      const sent = await sendQuestion(store, deps, fresh, l.contact.psid, q, l.contact.lang, null);
       if (!sent.ok) return false;
-      const at = new Date(deps.now()).toISOString();
-      await store.messengerSet(id, {
-         active: true,
-         card,
-         lang: l.contact.lang,
-         asked_at: at,
-         qid: next.q.id,
-         started_at: fresh.iv?.messenger?.started_at ?? at
-      });
-      await deps
-         .sendTeam(
-            card.chat,
-            `🗣 Income interview: asking on Messenger, one short question at a time (at most ${12 - next.state.asked} more). The summary posts here when they finish.`,
-            card.msg
-         )
-         .catch(() => undefined);
+      await store.messengerSet(id, { active: true, card, lang: l.contact.lang, asked_at: at, qid: q.id, started_at: fresh.iv?.messenger?.started_at ?? at, opts: sent.opts });
+      await deps.sendTeam(card.chat, `🗣 Income interview: asking on Messenger, one short question at a time (at most ${limitsOf(r.state, r.ev).total - r.state.asked} more). The summary posts here when they finish.`, card.msg).catch(() => undefined);
       return true;
    } catch (err) {
       console.error('interview: start follow-up failed', err instanceof Error ? err.message : err);
       return false;
    }
+};
+
+/** The end, from either channel: decision saved, the Messenger follow-up closed, the summary under the team card. */
+const wrapUp = async (store: Store, deps: Deps, l: Loaded, thank: string | null): Promise<void> => {
+   const placed = await placeInterview(store, l.ps.id, true);
+   const m = l.iv?.messenger;
+   if (!placed || !m) return;
+   await store.messengerSet(l.ps.id, { ...m, active: false, qid: null });
+   if (thank) await deps.sendMessenger(thank, { text: UI_COPY.thanks[m.lang] }).catch(() => undefined);
+   if (m.card) await deps.sendTeam(m.card.chat, teamCardLines(placed.decision, await videoLines(deps, placed.replay, placed.loaded)).join('\n').slice(0, 3900), m.card.msg).catch(() => undefined);
 };
 
 /**
@@ -465,62 +425,44 @@ export const handleMessage = async (store: Store, deps: Deps, userId: string, co
       // The team took over the chat: their conversation now.
       if (await deps.teamStepIn(contactId, m.asked_at)) return false;
       const r = replay(l);
-      const cur = await messengerNext(store, l, r, m.lang, lastSeq(l));
-      const { bars } = await store.settings();
-      const finish = async (state: InterviewState) => {
-         const closed = closeInterview(state, 'complete');
-         const d = decide(closed, r.ev, bars);
-         const again = replay({ ...l, steps: (await store.byId(l.ps.id))?.steps ?? l.steps });
-         await store.place(l.ps.id, closed, d, stepUpdates(again), true);
-         await store.messengerSet(l.ps.id, { ...m, active: false, qid: null });
-         await deps.sendMessenger(contactId, { text: UI_COPY.thanks[m.lang] }).catch(() => undefined);
-         if (m.card) await deps.sendTeam(m.card.chat, teamCardLines(d).join('\n'), m.card.msg).catch(() => undefined);
-      };
-      if (!cur.q) {
-         await finish(cur.state);
+      const cur = nextQuestion(r.state, r.ev, m.lang);
+      if (cur.done) {
+         await wrapUp(store, deps, l, contactId);
          return true;
       }
-      const raw: RawAnswer = { kind: 'text', text, numbered: true, ms: Math.max(0, now - Date.parse(m.asked_at)) };
-      const wantsAi = needsAi(cur.state, r.ev, raw);
-      // Back after a long silence with something that is not an answer: the open question again, no try used.
-      if (now - Date.parse(m.asked_at) > RESUME_GAP_MS && wantsAi) {
-         const again = await deps.sendMessenger(contactId, messengerQuestion(cur.q, UI_COPY.welcomeBack[m.lang], m.lang));
-         if (again.ok) await store.messengerSet(l.ps.id, { ...m, asked_at: new Date(now).toISOString(), qid: cur.q.id });
-         return again.ok;
+      const ask = async (q: Ask, lead: string | null) => {
+         const sent = await sendQuestion(store, deps, l, contactId, q, m.lang, lead);
+         if (sent.ok) await store.messengerSet(l.ps.id, { ...m, asked_at: new Date(now).toISOString(), qid: q.id, opts: sent.opts });
+         else console.warn('interview: question not sent');
+         return sent.ok;
+      };
+      // Waiting on a recording or a photo in the app (or the question changed since we asked, e.g. they
+      // answered in the app): whatever they type, the current question goes out; no try is used.
+      if (inApp(cur) || m.qid !== cur.id) {
+         await ask(cur, null);
+         return true;
       }
+      // A numbered reply picks from the options as they were numbered in OUR message.
+      const pick = /^\s*#?(\d{1,2})[.)]?\s*$/.exec(text);
+      const picked = pick && m.opts?.[Number(pick[1]) - 1];
+      const raw: RawAnswer = picked ? { kind: 'option', id: picked, ms: Math.max(0, now - Date.parse(m.asked_at)) } : { kind: 'text', text, numbered: !m.opts?.length, ms: Math.max(0, now - Date.parse(m.asked_at)) };
+      const wantsAi = needsAi(r.state, r.ev, raw);
+      // Back after a long silence with something that is not an answer: the open question again, no try used.
+      if (now - Date.parse(m.asked_at) > RESUME_GAP_MS && wantsAi) return await ask(cur, UI_COPY.welcomeBack[m.lang]);
       let ai: AiRead | undefined;
       if (wantsAi && (await store.takeAi(l.ps.id, 'classify'))) {
          ai = await deps
-            .classify({
-               fact: cur.q.kind === 'follow' ? 'follow' : (cur.q.fact ?? 'kept'),
-               question: cur.q.text,
-               answer: text,
-               options: cur.q.kind === 'follow' ? cur.q.options : undefined
-            })
+            .classify({ fact: cur.kind === 'follow' ? 'follow' : (cur.fact ?? 'kept'), question: cur.text, answer: text, options: cur.kind === 'follow' ? cur.options : undefined })
             .catch((): AiRead => ({ failed: true }));
       }
-      const seq = cur.seq + 1;
-      await store.stepAdd(l.ps.id, {
-         channel: 'messenger',
-         seq,
-         qid: cur.q.id,
-         kind: cur.q.kind,
-         fact: cur.q.fact,
-         level: cur.q.level,
-         raw: text.slice(0, 500),
-         option: null,
-         ms: raw.ms ?? null,
-         server: ai ? { ai } : null
-      });
-      const state = applyAnswer(cur.state, r.ev, raw, ai);
-      const next = await messengerNext(store, l, { state, ev: r.ev }, m.lang, seq);
-      if (!next.q) {
-         await finish(next.state);
+      await store.stepAdd(l.ps.id, { channel: 'messenger', seq: lastSeq(l) + 1, qid: cur.id, kind: cur.kind, fact: cur.fact, level: cur.level, raw: picked ? null : text.slice(0, 500), option: picked || null, ms: raw.ms ?? null, server: ai ? { ai } : null });
+      const state = applyAnswer(r.state, r.ev, raw, ai);
+      const next = nextQuestion(state, r.ev, m.lang);
+      if (next.done) {
+         await wrapUp(store, deps, (await store.byId(l.ps.id)) ?? l, contactId);
          return true;
       }
-      const sent = await deps.sendMessenger(contactId, messengerQuestion(next.q, null, m.lang));
-      await store.messengerSet(l.ps.id, { ...m, asked_at: new Date(now).toISOString(), qid: next.q.id });
-      if (!sent.ok) console.warn('interview: next question not sent', sent.reason);
+      await ask(next, null);
       return true;
    } catch (err) {
       console.error('interview: message failed', err instanceof Error ? err.message : err);
