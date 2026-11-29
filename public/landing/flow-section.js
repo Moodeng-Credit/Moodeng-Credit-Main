@@ -1,5 +1,5 @@
-// "Watch a loan happen": as the visitor scrolls, the phone moves through four real app screens and
-// the matching step lights up (1, 2, 3, 4), with a finger tap on the screen before each change; tapping a step scrolls to it. Also counts the numbers block up when it scrolls into
+// "Watch a loan happen": as the visitor scrolls, the phone moves through seven real app screens, from sign-up to paying back, and
+// the matching step lights up (1 to 7), with a finger tap on the screen before each change; tapping a step scrolls to it. Also counts the numbers block up when it scrolls into
 // view (elements with data-count). Without JavaScript the first screen and the final numbers show.
 // Loaded by both home pages.
 (function () {
@@ -11,12 +11,15 @@
       var steps = Array.prototype.slice.call(section.querySelectorAll('.flow-steps li'));
       var dots = Array.prototype.slice.call(section.querySelectorAll('.flow-dots i'));
       var index = 0;
-      // On the first screen a reason gets typed into the form, letter by letter, and starts again
+      // On the loan form screen a reason gets typed into the form, letter by letter, and starts again
       // each time that screen comes back.
       var typeTarget = section.querySelector('[data-flow-type]');
       var typeText = 'Electric bill is due before my salary comes.';
       var typeTimer = 0;
       var typeAt = 0;
+      var typeIndex = screens.findIndex(function (el) {
+         return el.hasAttribute('data-flow-typing');
+      });
       var typing = function (on) {
          if (!typeTarget) return;
          window.clearInterval(typeTimer);
@@ -30,11 +33,33 @@
             if (typeAt >= typeText.length) window.clearInterval(typeTimer);
          }, 55);
       };
+      // Confetti inside the phone on the two happy screens (approved, paid).
+      var partyColors = ['#ffd43b', '#5b21d6', '#17a34a', '#ff7a59', '#35b5ff'];
+      var party = function (on) {
+         var phoneEl = section.querySelector('.flow-phone');
+         var old = phoneEl && phoneEl.querySelector('.flow-confetti');
+         if (old) old.remove();
+         if (!on || !phoneEl) return;
+         var box = document.createElement('span');
+         box.className = 'flow-confetti';
+         box.setAttribute('aria-hidden', 'true');
+         for (var i = 0; i < 26; i++) {
+            var bit = document.createElement('i');
+            bit.style.left = 4 + ((i * 37) % 92) + '%';
+            bit.style.background = partyColors[i % partyColors.length];
+            bit.style.animationDelay = ((i * 53) % 400) + 'ms';
+            bit.style.setProperty('--spin', ((i % 2 ? 1 : -1) * (200 + ((i * 67) % 400))) + 'deg');
+            bit.style.setProperty('--sway', (((i * 29) % 60) - 30) + 'px');
+            box.appendChild(bit);
+         }
+         phoneEl.appendChild(box);
+      };
       var show = function (next) {
          var before = index;
          index = Math.max(0, Math.min(screens.length - 1, next));
-         if (index !== 0) typing(false);
-         else if (before !== 0) typing(true);
+         party(screens[index].hasAttribute('data-flow-party') && index !== before);
+         if (index !== typeIndex) typing(false);
+         else if (before !== typeIndex) typing(true);
          screens.forEach(function (el, i) {
             el.classList.toggle('is-on', i === index);
          });
@@ -55,7 +80,7 @@
       var pending = -1;
       var tapTimer = 0;
       // Where the main button sits on each screenshot, from the top of the phone screen.
-      var tapSpots = ['63%', '86%', '86%', '86%'];
+      var tapSpots = ['75%', '86%', '13%', '93%', '63%', '86%', '86%'];
       var phone = section.querySelector('.flow-phone');
       var tap = null;
       if (phone) {
@@ -68,7 +93,7 @@
          section.style.height = '';
          top = (header ? Math.min(header.getBoundingClientRect().height, 120) : 64) + 12;
          section.style.setProperty('--flow-top', top + 'px');
-         var stepLength = Math.round(window.innerHeight * 0.55);
+         var stepLength = Math.round(window.innerHeight * 0.42);
          travel = stepLength * (screens.length - 1);
          section.style.height = section.offsetHeight + travel + 'px';
       };
@@ -109,7 +134,7 @@
             function (entries) {
                entries.forEach(function (entry) {
                   if (!entry.isIntersecting) typing(false);
-                  else if (entry.intersectionRatio >= 0.6 && index === 0 && !typeTarget.parentNode.parentNode.classList.contains('is-typing')) typing(true);
+                  else if (entry.intersectionRatio >= 0.6 && index === typeIndex && !typeTarget.parentNode.parentNode.classList.contains('is-typing')) typing(true);
                });
             },
             { threshold: [0, 0.6] }
