@@ -458,7 +458,7 @@ export const personas = (): Persona[] => {
       tier: 1,
       channel: 'app',
       ev: ev({ hasProof: true, readable: true, provenPhp: 9_000, docType: 'remittance_history', own: true, recent: true, hasHistory: true, hasBill: true }),
-      expect: { route: 'harsh', why: /family/i },
+      expect: { route: 'person', why: /family/i },
       reply: cooperative(fam, 'comma', 'app', (q) => (q.kind === 'video' ? truthVideo(q, fam, q.video === 'v_work' ? { work: null, english: 'Her husband abroad sends money every month.\nSpeaks freely.' } : {}) : null))
    });
    // The ₱40,000-vs-₱11,773 case (spec 3.8).
@@ -490,7 +490,7 @@ export const personas = (): Persona[] => {
          start,
          ev: ev({ hasProof: true, readable: true, provenPhp: 11_773, docType: 'bank_statement', own: true, recent: true, hasHistory: true, hasBill: true }),
          expect: { route: 'person', why: /twice/ },
-         reply: cooperative(seller40, 'k', 'app', (q) => (q.contra === 'said_vs_shown' ? { kind: 'option', id: 'cash' } : null))
+         reply: cooperative(seller40, 'k', 'app', (q) => (q.contra === 'said_vs_shown' ? { kind: 'option', id: 'cash' } : q.contra === 'video_vs_said' ? { kind: 'option', id: 'use_high' } : q.video === 'v_pay' ? truthVideo(q, { ...seller40, kept: 40_000 }) : null))
       });
    }
    // The construction case (spec 3.10): ₱18,000 a month, a ₱100,000 transfer "for 3 months".
@@ -658,6 +658,8 @@ export type Report = {
    byTier: Record<number, { n: number; avg: number; max: number }>;
    ai: { calls: number; max: number };
    videos: { total: number; max: number };
+   /** Spec 3.12: per proven-income band. */
+   byBand: Record<string, { n: number; passes: number; explore: number; major: number; avgRank: number; avgScore: number; bar: number }>;
 };
 /** Is the figure the interview ended with right for this applicant? (Same tier as the truth, or within 15%.) */
 export const keptRight = (r: Run) => {
@@ -678,7 +680,24 @@ export const report = (runs: Run[]): Report => {
    for (const b of Object.values(byTier)) b.avg = Math.round((b.avg / b.n) * 10) / 10;
    const routes: Record<string, number> = {};
    for (const r of runs) routes[r.decision.route] = (routes[r.decision.route] ?? 0) + 1;
+   const byBand: Report['byBand'] = {};
+   for (const r of runs) {
+      const d = r.decision;
+      const key = d.provenPhp == null ? `not proven (bar ${d.bar.pass})` : d.bar.band;
+      const b = (byBand[key] ??= { n: 0, passes: 0, explore: 0, major: 0, avgRank: 0, avgScore: 0, bar: d.bar.pass });
+      b.n += 1;
+      b.passes += d.bar.passes ? 1 : 0;
+      b.explore += d.explore_eligible ? 1 : 0;
+      b.major += d.majorFlags.length ? 1 : 0;
+      b.avgRank += d.rank_score;
+      b.avgScore += d.interviewScore;
+   }
+   for (const b of Object.values(byBand)) {
+      b.avgRank = Math.round(b.avgRank / b.n);
+      b.avgScore = Math.round(b.avgScore / b.n);
+   }
    return {
+      byBand,
       applicants: runs.length,
       finished: runs.filter((r) => !r.stuck).length,
       stuck: runs.filter((r) => r.stuck).map((r) => r.persona.name),
@@ -720,6 +739,8 @@ export const printReport = (r: Report): string =>
          .join(' · ')}`,
       `AI calls: ${r.ai.calls} in all, most for one applicant ${r.ai.max} (budget 4)`,
       `Videos: ${r.videos.total} in all, most for one applicant ${r.videos.max} (ceiling 7)`,
+      'By proven-income band (3.12):',
+      ...Object.entries(r.byBand).map(([k, b]) => `   ${k}: n=${b.n} · bar ${b.bar} · average score ${b.avgScore} · average rank ${b.avgRank} · pass ${b.passes} · explore-eligible ${b.explore} · with a major flag ${b.major}`),
       'A person decides:',
-      ...r.person.map((p) => `   ${p.name} — ${p.why.slice(0, 3).join(' | ') || '(tier-1 route)'}`)
+      ...r.person.map((p) => `   ${p.name} — ${p.why.slice(0, 3).join(' | ')}`)
    ].join('\n');

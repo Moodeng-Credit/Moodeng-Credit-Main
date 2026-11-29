@@ -9,6 +9,7 @@ import {
    desperationScore,
    type DesperationInput,
    EMPTY_STORY,
+   type FalsehoodInput,
    falsehoodSignals,
    findContradictions,
    GAMBLING_SEED,
@@ -172,7 +173,7 @@ describe('the contradiction rules table', () => {
 });
 
 describe('falsehood signals and the desperation score', () => {
-   const none = { saidVsShown: null, saidPhp: null, shownPhp: null, unresolved: [], nameMismatch: false, history: null, editedProof: false, aiMadeProof: false, linkedDocument: false, betSaidLess: false, videoReading: false, videoPrompted: false, pastedAnswer: false, changedAnswers: 0 } as const;
+   const none: FalsehoodInput = { saidVsShown: null, saidPhp: null, shownPhp: null, unresolved: [], nameMismatch: false, history: null, editedProof: false, aiMadeProof: false, linkedDocument: false, betSaidLess: false, videoReading: false, videoPrompted: false, pastedAnswer: false, changedAnswers: 0 };
    it('one list, heaviest first', () => {
       expect(falsehoodSignals({ ...none })).toEqual([]);
       const all = falsehoodSignals({ ...none, saidVsShown: 'twice', saidPhp: 40_000, shownPhp: 11_773, unresolved: ['₱18,000 × 3 = ₱54,000 ≠ ₱100,000'], nameMismatch: true, history: { stopsEarly: true, missing: true, short: true }, editedProof: true, aiMadeProof: true, linkedDocument: true, betSaidLess: true, videoReading: true, videoPrompted: true, pastedAnswer: true, changedAnswers: 2 });

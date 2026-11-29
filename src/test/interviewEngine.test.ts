@@ -6,7 +6,9 @@ import {
    applyAnswer,
    blocksAuto,
    closeInterview,
+   barFor,
    decide,
+   DEFAULT_BARS,
    emptyState,
    evidenceOf,
    type Evidence,
@@ -23,7 +25,8 @@ import {
    reopenFact,
    seedState,
    teamCardLines,
-   tierOfPhp
+   tierOfPhp,
+   toBars
 } from '@/lib/intake/interview';
 import { ev, proven, videoRead } from '@/test/interviewSim';
 
@@ -279,7 +282,10 @@ describe('caps: nobody is stuck, nobody is asked forever', () => {
          expect(s.follows).toBeLessThanOrEqual(3);
          expect(s.videos).toBeLessThanOrEqual(7);
          const d = decide(s, e);
-         expect(['auto_ok', 'person', 'harsh']).toContain(d.route);
+         expect(['auto_ok', 'person']).toContain(d.route);
+         expect(d.rank_score).toBeGreaterThanOrEqual(0);
+         expect(d.rank_score).toBeLessThanOrEqual(100);
+         if (d.majorFlags.length) expect(d.explore_eligible).toBe(false);
          expect(d.summary).toHaveLength(3);
       }
    });
@@ -325,23 +331,110 @@ describe('changing an answer', () => {
 });
 
 describe('the decision', () => {
-   it('under ₱10,000 proven: the strict route, never an automatic ✅', () => {
-      const e = proven(8_000);
+   const finish = (e: Evidence) => {
       let s = emptyState();
       for (let i = 0; i < 12; i += 1) {
          const q = nextQuestion(s, e);
          if (q.done) break;
-         s = applyAnswer(s, e, q.kind === 'video' ? { kind: 'video', read: videoRead({ pattern: 'day', work: 'vendor' }) } : tap(q.options[0].id));
+         s = applyAnswer(s, e, q.kind === 'video' ? { kind: 'video', read: videoRead({ pattern: 'd1530', work: 'office' }) } : tap(q.options[0].id));
       }
+      return s;
+   };
+   it.each([
+      [9_999, 'under ₱10,000', 85, true, 0],
+      [10_000, '₱10,000–12,000', 80, true, 1],
+      [12_000, '₱10,000–12,000', 80, true, 1],
+      [12_001, '₱12,000–14,000', 75, false, 1],
+      [14_000, '₱12,000–14,000', 75, false, 1],
+      [14_001, '₱14,000–20,000', 70, false, null],
+      [20_000, '₱14,000–20,000', 70, false, null],
+      [20_001, 'over ₱20,000', 65, false, null]
+   ] as Array<[number, string, number, boolean, number | null]>)('₱%i → %s: pass %i', (php, band, pass, allProofs, minorAllowed) => {
+      expect(barFor(php)).toMatchObject({ band, pass, allProofs, minorAllowed });
+      const e = proven(php);
+      expect(decide(finish(e), e).bar).toMatchObject({ band, pass });
+   });
+   it('bars come from a settings row; a broken row falls back to the defaults', () => {
+      expect(toBars(null)).toBe(DEFAULT_BARS);
+      expect(toBars([{ pass: 'x' }, { pass: 2 }])).toBe(DEFAULT_BARS);
+      const custom = toBars([
+         { band: 'low', upTo: 11_000, pass: 90, allProofs: true, minorAllowed: 0 },
+         { band: 'rest', upTo: null, pass: 60 }
+      ]);
+      expect(barFor(11_000, custom).pass).toBe(90);
+      expect(barFor(11_001, custom)).toMatchObject({ pass: 60, minorAllowed: null });
+      const e = proven(10_500);
+      expect(decide(finish(e), e, custom).bar).toMatchObject({ band: 'low', pass: 90 });
+      // Nothing proven: the strictest bar.
+      expect(decide(emptyState(), full).bar.pass).toBe(85);
+   });
+   it('a clean applicant passes their bar; rank = interview score + data completeness', () => {
+      const e = proven(13_000);
+      const d = decide(finish(e), e);
+      expect(d).toMatchObject({ interviewScore: 100, completeness: 100, rank_score: 100, learned_score: null, explore_eligible: false, route: 'auto_ok' });
+      expect(d.bar.passes).toBe(true);
+      // No history and no bill on file: completeness drops, rank follows.
+      const thin = decide(finish(e), { ...e, hasHistory: false, hasBill: false });
+      expect(thin.completeness).toBe(53);
+      expect(thin.interviewScore).toBe(90);
+      expect(thin.rank_score).toBe(79);
+   });
+   it('minor flags: allowed up to the band’s number', () => {
+      const one = proven(11_000, { lateBill: 'under2' });
+      expect(decide(finish(one), one)).toMatchObject({ minorFlags: ['a bill late under 2 months'], majorFlags: [], route: 'auto_ok' });
+      const two = proven(11_000, { lateBill: 'under2', desperation: { lendingApps: 1, lateWithLender: false } });
+      const d2 = decide(finish(two), two);
+      expect(d2.minorFlags).toHaveLength(2);
+      expect(d2).toMatchObject({ route: 'person', explore_eligible: true });
+      expect(d2.bar.passes).toBe(false);
+      expect(d2.personWhy.join(' ')).toContain('Below the bar for ₱10,000–12,000: 100/80, 2 minor flags');
+      // The same two minor flags over ₱14,000: not counted against them.
+      const mid = proven(17_000, { lateBill: 'under2', desperation: { lendingApps: 1, lateWithLender: false } });
+      expect(decide(finish(mid), mid)).toMatchObject({ route: 'auto_ok' });
+      // Under ₱10,000: no flag at all is allowed.
+      const low = proven(9_000, { lateBill: 'under2' });
+      expect(decide(finish(low), low)).toMatchObject({ route: 'person', explore_eligible: true });
+      // Small betting under the hold line is minor.
+      const bet = proven(17_000, { bet: { total: 300, shareOfIn: 0.02, days: 2, count: 2, names: ['Lotto'], patterns: { cashin_then_bet: 0, late_night: 0, after_loan: 0 }, lenderOut: 0, lenders: [], hold: false, holdWhy: [] } });
+      const sBet = finish(bet);
+      expect(decide(sBet, bet).minorFlags).toEqual(['small betting (₱300)']);
+   });
+   it('major flags always stop an automatic ✅, whatever the score, and are never explore-eligible', () => {
+      const cases: Array<[string, Evidence]> = [
+         ['edited proof', proven(22_000, { editedProof: true })],
+         ['linked account', proven(22_000, { linkedDocument: true })],
+         ['bill over 2 months late', proven(22_000, { lateBill: 'over2' })],
+         ['betting over the line', proven(22_000, { bet: { total: 6_000, shareOfIn: 0.3, days: 3, count: 3, names: ['OKBet'], patterns: { cashin_then_bet: 0, late_night: 0, after_loan: 0 }, lenderOut: 0, lenders: [], hold: true, holdWhy: [] } })]
+      ];
+      for (const [name, e] of cases) {
+         const d = decide(finish(e), e);
+         expect(d.majorFlags.length, name).toBeGreaterThan(0);
+         expect(d, name).toMatchObject({ route: 'person', explore_eligible: false });
+         expect(d.bar.passes, name).toBe(false);
+      }
+      // An unresolved contradiction.
+      const e = ev({ hasProof: true, readable: true, provenPhp: 22_000, lumpPhp: 100_000, hasHistory: true, hasBill: true, own: true, recent: true });
+      let s = emptyState();
+      s.story.saidMonthly = 22_000;
+      s.facts.kept.status = 'said';
+      s = applyAnswer(applyAnswer(s, e, tap('unsure')), e, tap('unsure'));
+      const d = decide(closeInterview(s, 'silence'), e);
+      expect(d.majorFlags.join(' ')).toContain('Does not add up');
+      expect(d.explore_eligible).toBe(false);
+   });
+   it('under ₱10,000 proven: bar 85, every proof, no flag; a pass still goes to a person', () => {
+      const e = proven(8_000);
+      const s = finish(e);
       const d = decide(s, e);
-      expect(d).toMatchObject({ tier: 1, tierName: 'NO LOAN', route: 'harsh' });
-      expect(d.harsh).toEqual({ required: ['income proof', '30-day e-wallet / bank history', 'one bill'], missing: [], notNow: false });
+      expect(d).toMatchObject({ tier: 1, tierName: 'NO LOAN', route: 'person' });
+      expect(d.bar).toEqual({ band: 'under ₱10,000', pass: 85, allProofs: true, minorAllowed: 0, passes: true });
+      expect(d.personWhy).toEqual(['Under ₱10,000: passes the strict bar — a person confirms']);
       expect(blocksAuto(d)).toBe(true);
-      // Any flag = not now.
-      const flagged = decide({ ...s, flags: [...s.flags, 'rest_in_cash'] }, e);
-      expect(flagged.harsh?.notNow).toBe(true);
-      // A proof missing = not now.
-      expect(decide(s, { ...e, hasBill: false }).harsh).toMatchObject({ missing: ['one bill'], notNow: true });
+      expect(limitsOf(s, e).videoCeiling).toBe(7);
+      // A proof missing = below the bar.
+      const noBill = decide(s, { ...e, hasBill: false });
+      expect(noBill.bar.passes).toBe(false);
+      expect(noBill.explore_eligible).toBe(true);
    });
    it('over ₱25,000 proven: the top tier needs a person', () => {
       const s = emptyState();
@@ -380,6 +473,7 @@ describe('the decision', () => {
       ]);
       expect(lines[0]).toBe('🗣 Income interview: tier 2 STARTER (proven) · confidence medium · 0 questions');
       expect(lines.slice(4, 7).map((l) => l.slice(0, 2))).toEqual(['🎲', '🧾', '🌡']);
+      expect(lines[7]).toBe('📊 rank 74 · bar 80 · score 76 · minor: 0 · explore-eligible');
       const combined = lines.findIndex((l) => l.startsWith('🎥'));
       expect(lines[combined]).toBe('🎥 2 videos · 43s spoken · tl');
       const per = lines.findIndex((l) => l.startsWith('▶️'));

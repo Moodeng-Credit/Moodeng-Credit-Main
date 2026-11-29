@@ -146,6 +146,8 @@ export type Evidence = {
    aiMadeProof: boolean;
    linkedDocument: boolean;
    leftOverPhp: number | null;
+   /** A late bill from the cards: none / under 2 months / more than 2 months. */
+   lateBill: 'none' | 'under2' | 'over2' | null;
    desperation: Partial<DesperationInput>;
 };
 export const NO_EVIDENCE: Evidence = {
@@ -166,6 +168,7 @@ export const NO_EVIDENCE: Evidence = {
    aiMadeProof: false,
    linkedDocument: false,
    leftOverPhp: null,
+   lateBill: null,
    desperation: {}
 };
 
@@ -320,6 +323,7 @@ export const evidenceOf = (a: IntakeAnswers, reads: IntakeReads, extra: Partial<
          : null,
       betSaid: (a.g1 as BetSaid | undefined) ?? null,
       leftOverPhp: income != null && rent != null && bills != null ? income - rent - bills - debts : null,
+      lateBill: a.late ? (a.late.v === 'no' ? 'none' : a.late.v === 'little' ? 'under2' : 'over2') : null,
       desperation: {
          lateBills: a.late ? a.late.v !== 'no' : null,
          lendingApps: apps ? 1 : a.debts ? 0 : null,
@@ -1505,6 +1509,37 @@ export const reopenFact = (state: InterviewState, f: FactId): InterviewState => 
 /** Stop here (long silence, the window closed, they sent the pre-screening): what is open stays "not given". */
 export const closeInterview = (state: InterviewState, why: 'complete' | 'cap' | 'silence'): InterviewState => (state.closed ? state : { ...clone(state), closed: why });
 
+// ── graduated strictness (spec 3.12) ────────────────────────────────────────────────────────────────
+/** One band of proven income and its bar. `upTo` is inclusive; null = no upper end. */
+export type Bar = { band: string; upTo: number | null; pass: number; allProofs: boolean; minorAllowed: number | null };
+/**
+ * The default bars (telegram_bot_settings.interview_bars holds the live list, same shape, so they can be
+ * tuned without a deploy). minorAllowed null = minor flags never stop it on their own.
+ */
+export const DEFAULT_BARS: readonly Bar[] = [
+   { band: 'under ₱10,000', upTo: 9_999, pass: 85, allProofs: true, minorAllowed: 0 },
+   { band: '₱10,000–12,000', upTo: 12_000, pass: 80, allProofs: true, minorAllowed: 1 },
+   { band: '₱12,000–14,000', upTo: 14_000, pass: 75, allProofs: false, minorAllowed: 1 },
+   { band: '₱14,000–20,000', upTo: 20_000, pass: 70, allProofs: false, minorAllowed: null },
+   { band: 'over ₱20,000', upTo: null, pass: 65, allProofs: false, minorAllowed: null }
+];
+/** A settings value as bars, or the defaults when it is missing or malformed. */
+export const toBars = (raw: unknown): readonly Bar[] => {
+   if (!Array.isArray(raw) || raw.length < 2) return DEFAULT_BARS;
+   const out: Bar[] = [];
+   for (const r of raw as Array<Record<string, unknown>>) {
+      const pass = Number(r?.pass);
+      const upTo = r?.upTo == null ? null : Number(r.upTo);
+      if (!Number.isFinite(pass) || pass < 0 || pass > 100 || (upTo != null && !Number.isFinite(upTo))) return DEFAULT_BARS;
+      out.push({ band: String(r.band ?? '').slice(0, 40) || 'band', upTo, pass, allProofs: r.allProofs === true, minorAllowed: r.minorAllowed == null ? null : Math.max(0, Number(r.minorAllowed) || 0) });
+   }
+   const sorted = out.filter((b) => b.upTo != null).sort((a, b) => (a.upTo as number) - (b.upTo as number));
+   const open = out.filter((b) => b.upTo == null);
+   return open.length === 1 ? [...sorted, open[0]] : DEFAULT_BARS;
+};
+/** The bar for a monthly figure. Nothing to go on = the strictest bar. */
+export const barFor = (php: number | null, bars: readonly Bar[] = DEFAULT_BARS): Bar => (php == null ? bars[0] : (bars.find((b) => b.upTo == null || php <= b.upTo) ?? bars[bars.length - 1]));
+
 // ── the decision ────────────────────────────────────────────────────────────────────────────────────
 export type FactReport = { status: FactStatus; value: FactValue; tries: number; via: Via | 'proof' | null };
 export type Decision = {
@@ -1518,10 +1553,22 @@ export type Decision = {
    confidence: 'high' | 'medium' | 'low';
    facts: Record<FactId, FactReport>;
    flags: string[];
-   /** auto_ok = nothing here stops the usual automatic ✅; person = a person decides; harsh = the tier-1 route. */
-   route: 'auto_ok' | 'person' | 'harsh';
+   /** auto_ok = nothing here stops the usual automatic ✅; person = a person decides. The interview never approves by itself. */
+   route: 'auto_ok' | 'person';
    personWhy: string[];
-   harsh: { required: string[]; missing: string[]; notNow: boolean } | null;
+   /** Spec 3.12: the bar for their proven-income band and how they did against it. */
+   bar: { band: string; pass: number; allProofs: boolean; minorAllowed: number | null; passes: boolean };
+   /** Interview score 0–100 (money proven, facts given, consistency) and data completeness 0–100. */
+   interviewScore: number;
+   completeness: number;
+   /** rank = interview score + data completeness (+ later the learned repay score). For filling call slots; never shown to applicants. */
+   rank_score: number;
+   /** Hook for the future scorecard (3.12 "Learning"): always null until a model exists and is validated. */
+   learned_score: number | null;
+   /** Below their bar with no major flag: may be picked for an "explore" slot. */
+   explore_eligible: boolean;
+   minorFlags: string[];
+   majorFlags: string[];
    missingEvidence: string[];
    unresolved: string[];
    betting: { total: number; days: number; names: string[]; hold: boolean; saidLess: boolean } | null;
@@ -1547,7 +1594,7 @@ const GAP_WORDS: Record<string, string> = { proof_right: 'agreed the proof is ri
  * The decision-ready outcome, from PROVEN income only. Can be worked out at any moment (a silent
  * applicant still gets one): what is open counts as not given. Team-only; nothing here is shown to the applicant.
  */
-export const decide = (s: InterviewState, ev: Evidence): Decision => {
+export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = DEFAULT_BARS): Decision => {
    const proven = provenOf(s, ev);
    const claim = s.story.saidMonthly;
    const used = usedPhp(s, ev);
@@ -1635,11 +1682,38 @@ export const decide = (s: InterviewState, ev: Evidence): Decision => {
    if (debts != null && used != null && debts >= used) why.push('Monthly debt payments are at or above what they keep');
    const personWhy = [...new Set(why)];
 
-   const anyFlag = personWhy.length > 0 || s.flags.some((f) => !['range_lower', 'assumed_thousands', 'band_only', 'per_day', 'per_week', 'per_half', 'per_year'].includes(f)) || falsehoods.length > 0 || Boolean(betting);
-   const harsh = tier === 1 ? { required: ['income proof', '30-day e-wallet / bank history', 'one bill'], missing: missingEvidence, notNow: anyFlag || missingEvidence.length > 0 || proven == null } : null;
-   const route: Decision['route'] = tier === 1 ? 'harsh' : personWhy.length ? 'person' : 'auto_ok';
    const notGiven = FACTS.filter((f) => f !== 'gap' && facts[f].status === 'not_given' && !(f === 'proof_own' && !ev.hasProof));
    const confidence: Decision['confidence'] = proven == null || used == null || falsehoods.length >= 2 ? 'low' : falsehoods.length === 0 && unresolved.length === 0 && notGiven.length <= 1 ? 'high' : 'medium';
+
+   // Spec 3.12: minor flags (a late bill under 2 months, one lending app not late, small betting under the
+   // hold line) may be allowed by the band's bar; everything else that sends it to a person is major.
+   const minorFlags = [
+      ...(ev.lateBill === 'under2' ? ['a bill late under 2 months'] : []),
+      ...(ev.desperation.lendingApps === 1 && !ev.desperation.lateWithLender ? ['one lending app, not late'] : []),
+      ...(betting && !betting.hold ? [`small betting (${peso(betting.total)})`] : [])
+   ];
+   const SOFT = /^(Income is said only|No monthly figure|Missing for this income level|Shows over ₱25,000|Money from family)/;
+   const majorFlags = [...(ev.lateBill === 'over2' ? ['A bill is more than 2 months late'] : []), ...(ev.desperation.lateWithLender ? ['Late with a lender'] : []), ...personWhy.filter((w) => !SOFT.test(w))];
+   const bar = barFor(proven != null ? used : null, bars);
+   // Interview score: money proven 40 (said only 15) + 6 for each of the five other facts + consistency 20
+   // + evidence 10 (the 30-day history 5, one bill 5; an accepted alternative counts the same).
+   const given = FACTS.filter((f) => f !== 'gap' && f !== 'kept' && facts[f].status !== 'not_given').length;
+   const consistency = Math.max(0, 20 - 10 * unresolved.length - 5 * falsehoods.length - (s.changed >= 2 ? 5 : 0));
+   const interviewScore = Math.min(100, (proven != null ? 40 : used != null ? 15 : 0) + 6 * given + consistency + (ev.hasHistory ? 5 : 0) + (ev.hasBill ? 5 : 0));
+   // Data completeness: the three proofs (income, 30-day history, one bill) and the base videos answered.
+   const proofs = [ev.hasProof && ev.readable, ev.hasHistory, ev.hasBill].filter(Boolean).length;
+   const baseDone = lim.base.length ? lim.base.filter((v) => s.vids[v]?.ok).length / lim.base.length : 1;
+   const completeness = Math.round((proofs / 3) * 70 + baseDone * 30);
+   const rank_score = Math.round(0.7 * interviewScore + 0.3 * completeness);
+   const allProofs = ev.hasProof && ev.readable && ev.hasHistory && ev.hasBill;
+   const passes = proven != null && interviewScore >= bar.pass && majorFlags.length === 0 && (bar.minorAllowed == null || minorFlags.length <= bar.minorAllowed) && (!bar.allProofs || allProofs);
+   if (!passes && proven != null && majorFlags.length === 0) personWhy.push(`Below the bar for ${bar.band}: ${interviewScore}/${bar.pass}${bar.allProofs && !allProofs ? ', a proof is missing' : ''}${bar.minorAllowed != null && minorFlags.length > bar.minorAllowed ? `, ${minorFlags.length} minor flag${minorFlags.length === 1 ? '' : 's'}` : ''}`);
+   if (ev.lateBill === 'over2' && !personWhy.includes('A bill is more than 2 months late')) personWhy.push('A bill is more than 2 months late');
+   if (ev.desperation.lateWithLender && !personWhy.includes('Late with a lender')) personWhy.push('Late with a lender');
+   // Under ₱10,000 stays with a person even on a pass (1d: no loans by default; the stricter choice).
+   if (tier === 1 && passes) personWhy.push('Under ₱10,000: passes the strict bar — a person confirms');
+   const route: Decision['route'] = passes && personWhy.length === 0 ? 'auto_ok' : 'person';
+   const explore_eligible = !passes && majorFlags.length === 0 && proven != null;
 
    const proofWord = ev.docType === 'payslip' ? 'payslip' : ev.docType ? ev.docType.replace(/_/g, ' ') : 'proof';
    const l1 =
@@ -1689,7 +1763,14 @@ export const decide = (s: InterviewState, ev: Evidence): Decision => {
       flags: [...s.flags],
       route,
       personWhy,
-      harsh,
+      bar: { band: bar.band, pass: bar.pass, allProofs: bar.allProofs, minorAllowed: bar.minorAllowed, passes },
+      interviewScore,
+      completeness,
+      rank_score,
+      learned_score: null,
+      explore_eligible,
+      minorFlags,
+      majorFlags,
       missingEvidence,
       unresolved,
       betting,
@@ -1716,12 +1797,8 @@ export type VideoLine = { qid: string; question: string; english: string; lang: 
  */
 export const teamCardLines = (d: Decision, videos: VideoLine[] = []): string[] => {
    const head = `🗣 Income interview: ${d.tier ? `tier ${d.tier} ${d.tierName}` : 'no tier'} (${d.basis === 'proven' ? 'proven' : d.basis === 'said_capped' ? 'said only, capped' : 'nothing to go on'}) · confidence ${d.confidence} · ${d.questions} question${d.questions === 1 ? '' : 's'}`;
-   const decision =
-      d.route === 'harsh'
-         ? `⏸ Under ₱10,000 route: ${d.harsh?.notNow ? 'not now' : 'passes the strict check'} — a person confirms. ${d.personWhy.slice(0, 2).join('; ')}`.trim()
-         : d.route === 'person'
-           ? `⏸ A person decides: ${d.personWhy.slice(0, 3).join('; ')}`
-           : '✅ Nothing from the interview stops an automatic ✅';
+   const rank = `📊 rank ${d.rank_score} · bar ${d.bar.pass} · score ${d.interviewScore} · minor: ${d.minorFlags.length}${d.majorFlags.length ? ` · major: ${d.majorFlags.length}` : ''}${d.explore_eligible ? ' · explore-eligible' : ''}`;
+   const decision = d.route === 'person' ? `⏸ A person decides: ${d.personWhy.slice(0, 3).join('; ')}` : '✅ Nothing from the interview stops an automatic ✅';
    const combined: string[] = [];
    if (videos.length) {
       const langs = [...new Set(videos.map((v) => v.lang).filter(Boolean))].join(', ');
@@ -1744,7 +1821,7 @@ export const teamCardLines = (d: Decision, videos: VideoLine[] = []): string[] =
          .slice(0, 2)
          .map((l) => `   ${l}`.slice(0, 220))
    ]);
-   return [head, ...d.summary, ...d.extra, decision, ...combined.slice(0, 5), ...per];
+   return [head, ...d.summary, ...d.extra, rank, decision, ...combined.slice(0, 5), ...per];
 };
 
 /** Every string an applicant can be shown by the engine (for the banned-words test and the report). */

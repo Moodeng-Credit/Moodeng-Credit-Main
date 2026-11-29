@@ -124,7 +124,8 @@ describe('income interview evaluation', () => {
    it('prints the report', () => {
       const text = printReport(rep);
       expect(text).toContain('Reached a decision');
-      expect(teamCardLines(byName('3.11 clean vendor').decision)).toHaveLength(8);
-      console.log(text.split('\n').slice(0, 11).join('\n'));
+      expect(teamCardLines(byName('3.11 clean vendor').decision)).toHaveLength(9);
+      expect(Object.keys(rep.byBand).length).toBeGreaterThanOrEqual(5);
+      console.log(text.split('\n').slice(0, 18).join('\n'));
    });
 });

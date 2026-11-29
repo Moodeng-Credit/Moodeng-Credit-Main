@@ -8,7 +8,8 @@ const withoutImports = (text: string) => text.replace(/^import[\s\S]*?from '[^']
 const PAIRS: Array<[string, string]> = [
    ['src/lib/intake/interviewParse.ts', 'supabase/functions/_shared/intakeInterviewParse.ts'],
    ['src/lib/intake/interviewSignals.ts', 'supabase/functions/_shared/intakeInterviewSignals.ts'],
-   ['src/lib/intake/interview.ts', 'supabase/functions/_shared/intakeInterview.ts']
+   ['src/lib/intake/interview.ts', 'supabase/functions/_shared/intakeInterview.ts'],
+   ['src/lib/intake/interviewHelp.ts', 'supabase/functions/_shared/intakeInterviewHelp.ts']
 ];
 
 describe('income interview: phone and server copies', () => {
@@ -21,7 +22,7 @@ describe('income interview: phone and server copies', () => {
    it('the server copies import only each other and the cards', () => {
       for (const [, server] of PAIRS) {
          const froms = [...readFileSync(server, 'utf8').matchAll(/from '([^']+)';/g)].map((m) => m[1]);
-         for (const f of froms) expect(['./intakeCards.ts', './intakeInterviewParse.ts', './intakeInterviewSignals.ts']).toContain(f);
+         for (const f of froms) expect(['./intakeCards.ts', './intakeInterviewParse.ts', './intakeInterviewSignals.ts', './intakeInterview.ts']).toContain(f);
       }
    });
 });
