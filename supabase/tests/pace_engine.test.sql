@@ -28,10 +28,22 @@ create or replace function pg_temp.u(n int) returns uuid language sql immutable 
   select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
 create or replace function pg_temp.l(n int) returns uuid language sql immutable as $$
   select ('11111111-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid $$;
+-- A made-up borrower. Someone who says 20-25k also gets the proof tier 4 needs (a clean payslip of 22,000):
+-- with no proof nobody is above tier 2 (the five tiers of 2026-11-30). '10_15k' = tier 2 (cap 25, 3 a month).
 create or replace function pg_temp.mk(n int, p_income text, p_cs int default 15, p_status text default 'approved', p_joined timestamptz default '2026-11-10+07')
-returns void language sql as $$
+returns void language plpgsql as $$
+begin
   insert into public.users (id, cs, monthly_income, income_type, created_at, loan_access_status, credit_progression_paused)
-  values (pg_temp.u(n), p_cs, p_income, 'full-time', p_joined, p_status, false) $$;
+  values (pg_temp.u(n), p_cs, p_income, 'full-time', p_joined, p_status, false);
+  if p_income = '20_25k' then
+    insert into public.pre_screenings (user_id, grade, graded_at, verdict)
+    values (pg_temp.u(n), jsonb_build_object('income', jsonb_build_object('score', 9, 'read', jsonb_build_object('doc_type', 'payslip',
+      'currency', 'PHP', 'readable', true, 'problem', null, 'warnings', '[]'::jsonb, 'net_pay', 22000))), now() - interval '2 days', 'good');
+  end if;
+end $$;
+-- Sections A to L check the engine with claimed raises OFF (a raise goes straight onto the stored limit);
+-- section M switches them on.
+insert into public.telegram_bot_settings (key, value) values ('limit_claims', 'off') on conflict (key) do update set value = excluded.value;
 create or replace function pg_temp.cs(n int) returns numeric language sql as $$ select cs::numeric from public.users where id = pg_temp.u(n) $$;
 create or replace function pg_temp.check(p_name text, p_ok boolean, p_detail text default null) returns void language sql as $$
   insert into results values (p_name, coalesce(p_ok, false), p_detail) $$;
@@ -244,14 +256,14 @@ select pg_temp.paid(4021, 402, 40, '2026-11-20 10:00+08', 1); select pg_temp.pai
 create temp table d2 as select pg_temp.done(402, 'chomp3', '2026-12-11 12:00+08') as r;
 select pg_temp.check('a quest bump is not charged to the monthly budget (g2, level 2: +1, 40 -> 41, "used" stays 0)',
   (select (r->>'earned')::numeric = 1 from d2) and app_private.spin_budget_used(pg_temp.u(402), '2026-12-11 13:00+08', null, true) = 0, (select r::text from d2));
-select pg_temp.mk(403, '10_15k', 30);                                           -- g2, budget 5
+select pg_temp.mk(403, '20_25k', 30);                                           -- tier 4: 10 a month
 select pg_temp.paid(4031, 403, 20, '2026-12-10 10:00+08', 1);
 insert into public.loans (id, borrower_user_id, loan_amount, loan_status, created_at) values (pg_temp.l(4032), pg_temp.u(403), 5, 'Cancelled', '2026-12-11 11:00+08');
 insert into public.limit_boost_spins (user_id, loan_id, drawn, bonus, from_limit, to_limit, unlocks_at, applied_at, waited, kind)
   values (pg_temp.u(403), null, 4, 0, 26, 30, '2026-12-05 10:00+08', '2026-12-05 10:00+08', false, 'full');   -- $4 of the month used
 create temp table d3 as select pg_temp.done(403, 'chomp3', '2026-12-11 12:00+08') as r;
 create temp table d4 as select pg_temp.done(403, 'quiz', '2026-12-13 12:00+08') as r;
-select pg_temp.check('g2 with $4 of the month already used by a spin: quests still earn their full +2 (20 -> 22 -> 24); "used" stays 4',
+select pg_temp.check('tier 4 with $4 of the month already used by a spin: quests still earn their full +2 (20 -> 22 -> 24); "used" stays 4',
   (select (r->>'earned')::numeric = 2 and (r->>'limit')::numeric = 22 from d3) and (select (r->>'earned')::numeric = 2 and (r->>'limit')::numeric = 24 from d4)
   and app_private.spin_budget_used(pg_temp.u(403), '2026-12-13 13:00+08', null, true) = 4, (select r::text from d3) || (select r::text from d4));
 -- with the game lucky try: both count as used; only the game win may go $2 over
@@ -263,15 +275,15 @@ select pg_temp.check('quests + game wins: game wins raise the STORED limit and c
   pg_temp.cs(403) = 32 and app_private.spin_budget_used(pg_temp.u(403), '2026-12-15 13:00+08', null, true) = 6, (select jsonb_agg(r)::text from d5));
 select pg_temp.check('quests + game wins: the next quest earns +2 again (24 -> 26); the paced limit did not move with the game wins',
   (select (r->>'earned')::numeric = 2 and (r->>'limit')::numeric = 26 from d6) and pg_temp.lim(403, '2026-12-16 13:00+08') = 26, (select r::text from d6));
-select pg_temp.mk(404, '10_15k', 30);
+select pg_temp.mk(404, '20_25k', 30);
 select pg_temp.paid(4041, 404, 20, '2026-12-10 10:00+08', 1);
 select pg_temp.form(404, '2026-12-11 11:00+08');
 create temp table d7 as select pg_temp.done(404, 'chomp3', '2026-12-11 12:00+08') as r;                       -- quest +2: used 2
 insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date, repayment_status, repaid_at, created_at)
   values (pg_temp.l(4042), pg_temp.u(404), 30, 'Lent', '2026-12-11 13:00+08', '2026-12-21 13:00+08', 'Paid', '2026-12-18 13:00+08', '2026-12-11 12:30+08');
 create temp table d8 as select app_private.apply_loan_progression_at(pg_temp.l(4042), 'full', 30, null, null, '2026-12-18 13:00+08') as r;
-select pg_temp.check('a quest bump is not "used": a second-half repayment afterwards still gets the whole month''s $5 on the stored limit (30 -> 35)',
-  (select (r->>'earned')::numeric = 2 from d7) and (select (r->>'to_limit')::numeric = 35 from d8) and pg_temp.cs(404) = 35, (select r::text from d8));
+select pg_temp.check('a quest bump is not "used": a held loan afterwards still gets tier 4''s whole step, the month''s $10, on the stored limit (30 -> 40)',
+  (select (r->>'earned')::numeric = 2 from d7) and (select (r->>'to_limit')::numeric = 40 from d8) and pg_temp.cs(404) = 40, (select r::text from d8));
 select pg_temp.mk(405, '20_25k', 35);
 select pg_temp.paid(4051, 405, 25, '2026-12-01 10:00+08', 1); select pg_temp.paid(4052, 405, 25, '2026-12-03 10:00+08', 1); select pg_temp.paid(4053, 405, 25, '2026-12-05 10:00+08', 1);
 create temp table d9 as select pg_temp.done(405, 'chomp3', '2026-12-11 12:00+08') as r;
@@ -559,17 +571,17 @@ select pg_temp.check('pB4 E2, the path back: level 3 at 15 -> one held loan: cat
 select pg_temp.check('S-A: quest and catch-up bumps never appear in the monthly budget (no limit_budget_extras row of kind quest anywhere)',
   not exists (select 1 from public.limit_budget_extras where kind = 'quest'));
 
--- ════ J. spec 6j: at pace level 2+ the growth rule is the lower bracket's ════════════════════════════════
+-- ════ J. spec 6j: from pace level 2, tier 2's step, spin and monthly cap, until back at level 0 ════ ════════════════════════════════
 select pg_temp.mk(811, '20_25k', 25);                                            -- g4, two early repayments now: level 2
 select pg_temp.paid(8111, 811, 25, now() - interval '5 days', 1); select pg_temp.paid(8112, 811, 25, now() - interval '3 days', 1);
 create temp table j1 as select 'level2' as step, pg_temp.lvl(811, now()) as lvl, app_private.limit_ceiling(pg_temp.u(811)) as c, app_private.borrower_ceiling_view(pg_temp.u(811)) as v;
-select pg_temp.check('6j: a g4 fast repayer at level 2: still g4, top 60, limit 25, but the growth rule is the lower bracket''s (rule_override budget; their app: pay any time, $5 a month)',
+select pg_temp.check('6j: a tier 4 fast repayer at level 2: still tier 4, cap 60, limit 25, but treated with tier 2''s numbers (rule_override budget; their app: 3 a month, step 1, the wheel shows +1 only)',
   (select lvl = 2 and c->>'group' = 'g4' and (c->>'ceiling')::numeric = 60 and c->>'rule_override' = 'budget'
-          and v->>'mode' = 'budget' and (v->>'budget')::numeric = 5 and (v->>'ceiling')::numeric = 60 from j1) and pg_temp.cs(811) = 25, (select c::text || v::text from j1));
+          and v->>'mode' = 'budget' and (v->>'budget')::numeric = 3 and (v->>'step')::numeric = 1 and v->'prizes' = '[1]'::jsonb and (v->>'ceiling')::numeric = 60 from j1) and pg_temp.cs(811) = 25, (select c::text || v::text from j1));
 select pg_temp.paid(8113, 811, 25, now() - interval '20 days', 19.9); select pg_temp.paid(8114, 811, 25, now() - interval '19 days', 18.9);   -- two loans held into their second half, repaid just now
 insert into j1 select 'back', pg_temp.lvl(811, now()), app_private.limit_ceiling(pg_temp.u(811)), app_private.borrower_ceiling_view(pg_temp.u(811));
-select pg_temp.check('6j: after two loans held into their second half (level 0): back to their own rule, +$10 steps',
-  (select lvl = 0 and not (c ? 'rule_override') and v->>'mode' = 'step' and not (v ? 'budget') from j1 where step = 'back'), (select c::text || v::text from j1 where step = 'back'));
+select pg_temp.check('6j: after two loans held into their second half (level 0): back to tier 4''s own numbers (10 a month, step 10, +3 / +5)',
+  (select lvl = 0 and not (c ? 'rule_override') and (v->>'budget')::numeric = 10 and (v->>'step')::numeric = 10 and v->'prizes' = '[3, 5]'::jsonb from j1 where step = 'back'), (select c::text || v::text from j1 where step = 'back'));
 select pg_temp.mk(812, '20_25k', 25, 'approved', '2026-08-15+07');               -- legacy, the same two early repayments
 select pg_temp.paid(8121, 812, 25, now() - interval '5 days', 1); select pg_temp.paid(8122, 812, 25, now() - interval '3 days', 1);
 select pg_temp.check('6j: a legacy borrower with the same history is untouched (no group, no override, the old ceiling)',
@@ -590,20 +602,77 @@ select pg_temp.as_user(pg_temp.u(98));
 insert into j2 select 'pin_budget', public.admin_set_pace_rule_pin(pg_temp.u(813), 'budget', 'watch'), false;
 insert into j2 select 'pin_own', public.admin_set_pace_rule_pin(pg_temp.u(814), 'own'), false;
 reset role;
-select pg_temp.check('6j team pin: admins only; "budget" forces the lower bracket''s rule at level 0; "own" keeps a level-2 borrower on their own rule; audit-logged',
+select pg_temp.check('6j team pin: admins only; "budget" forces tier 2''s numbers at level 0; "own" keeps a level-2 borrower on their own rule; audit-logged',
   (select failed from j2 where step = 'borrower') and app_private.limit_ceiling(pg_temp.u(813))->>'rule_override' = 'budget' and pg_temp.lvl(813, now()) = 0
   and pg_temp.lvl(814, now()) = 2 and not (app_private.limit_ceiling(pg_temp.u(814)) ? 'rule_override')
   and (select count(*) = 2 from public.admin_audit_logs where action = 'pace_rule_pin_set'));
 insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date, repayment_status, repaid_at, created_at) values
-  (pg_temp.l(8131), pg_temp.u(813), 25, 'Lent', '2026-12-10 10:00+08', '2027-01-09 10:00+08', 'Paid', '2026-12-14 10:00+08', '2026-12-10 09:00+08'),
+  (pg_temp.l(8131), pg_temp.u(813), 25, 'Lent', '2026-12-10 10:00+08', '2027-01-09 10:00+08', 'Paid', '2026-12-18 10:00+08', '2026-12-10 09:00+08'),
   (pg_temp.l(8132), pg_temp.u(813), 25, 'Lent', '2026-12-15 10:00+08', '2027-01-14 10:00+08', 'Paid', '2027-01-02 10:00+08', '2026-12-15 09:00+08');
-create temp table j3 as select 1 as n, app_private.apply_loan_progression_at(pg_temp.l(8131), 'step', 25, 35, null, '2026-12-14 10:00+08') as r;
-insert into j3 select 2, app_private.apply_loan_progression_at(pg_temp.l(8131), 'early', 25, null, 2, '2026-12-14 10:00+08');
-insert into j3 select 3, app_private.apply_loan_progression_at(pg_temp.l(8132), 'full', 27, null, 1, '2027-01-02 10:00+08');
-select pg_temp.check('6j in the growth step: a g4 borrower on the lower bracket''s rule: "step" is refused (rule = budget); an early repayment spins (+2, pay any time); a second-half one gets the rest of the $5 (27 -> 30), never +$10',
-  (select r->>'status' = 'changed' and r->>'rule' = 'budget' from j3 where n = 1) and (select r->>'status' = 'applied' and r->>'kind' = 'early' and (r->>'to_limit')::numeric = 27 from j3 where n = 2)
-  and (select r->>'kind' = 'full' and (r->>'to_limit')::numeric = 30 from j3 where n = 3) and pg_temp.cs(813) = 30
+create temp table j3 as select 1 as n, app_private.apply_loan_progression_roll_at(pg_temp.l(8131), 'step', 25, 35, null, '2026-12-18 10:00+08', 0.29) as r;
+-- roll 0.29 is tier 4's +5; on tier 2's chances it loses. roll 0.10 wins tier 2's +1.
+insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date, repayment_status, repaid_at, created_at) values
+  (pg_temp.l(8133), pg_temp.u(813), 25, 'Lent', '2026-12-10 11:00+08', '2027-01-09 11:00+08', 'Paid', '2026-12-18 11:00+08', '2026-12-10 09:30+08');
+insert into j3 select 2, app_private.apply_loan_progression_roll_at(pg_temp.l(8131), 'early', 25, null, 2, '2026-12-18 10:00+08', 0.29);
+insert into j3 select 4, app_private.apply_loan_progression_roll_at(pg_temp.l(8133), 'early', 25, null, 2, '2026-12-18 11:00+08', 0.10);
+insert into j3 select 3, app_private.apply_loan_progression_roll_at(pg_temp.l(8132), 'full', 26, null, 1, '2027-01-02 10:00+08', 0.999);
+select pg_temp.check('6j in the growth step: a tier 4 borrower treated as tier 2: a roll that is +5 on tier 4''s wheel loses on tier 2''s; a winning roll gives +1 only (25 -> 26); a held loan gives tier 2''s +1 (26 -> 27), never +$10; "step" is refused (rule = tier)',
+  (select r->>'status' = 'changed' and r->>'rule' = 'tier' from j3 where n = 1) and (select r->>'status' = 'none' and r->>'reason' = 'spin_lost' from j3 where n = 2)
+  and (select r->>'status' = 'applied' and r->>'kind' = 'early' and (r->>'to_limit')::numeric = 26 from j3 where n = 4)
+  and (select r->>'kind' = 'full' and (r->>'to_limit')::numeric = 27 from j3 where n = 3) and pg_temp.cs(813) = 27
   and app_private.limit_ceiling(pg_temp.u(813))->>'group' = 'g4', (select jsonb_agg(r order by n)::text from j3));
+-- 6j is sticky: level 2 -> 1 keeps tier 2's numbers; only level 0 gives their own back
+select pg_temp.mk(815, '20_25k', 25);
+select pg_temp.paid(8151, 815, 25, now() - interval '25 days', 1); select pg_temp.paid(8152, 815, 25, now() - interval '23 days', 1);
+create temp table j4 (step text, lvl int, c jsonb, switched boolean);
+select app_private.pace_refresh_at(pg_temp.u(815), now() - interval '21 days', false, 'repaid');
+insert into j4 select 'level 2', pg_temp.lvl(815, now()), app_private.limit_ceiling(pg_temp.u(815)), (select rule_switched from public.pace_state where user_id = pg_temp.u(815));
+select pg_temp.paid(8153, 815, 25, now() - interval '20 days', 19.5, now() - interval '22 days' + interval '2 hours');   -- asked again 2 hours after the second early repayment, then held into its second half: level 2 -> 1
+select app_private.pace_refresh_at(pg_temp.u(815), now() - interval '10 hours', false, 'repaid');
+insert into j4 select 'level 1', pg_temp.lvl(815, now()), app_private.limit_ceiling(pg_temp.u(815)), (select rule_switched from public.pace_state where user_id = pg_temp.u(815));
+select pg_temp.paid(8154, 815, 25, now() - interval '19 days', 18.8);                    -- a second one: level 0
+select app_private.pace_refresh_at(pg_temp.u(815), now() - interval '1 hour', false, 'repaid');
+insert into j4 select 'level 0', pg_temp.lvl(815, now()), app_private.limit_ceiling(pg_temp.u(815)), (select rule_switched from public.pace_state where user_id = pg_temp.u(815));
+select pg_temp.check('6j is kept until level 0: at level 2 switched; down at level 1 STILL on tier 2''s numbers; at level 0 back on their own (and the flag is cleared)',
+  (select lvl = 2 and c->>'rule_override' = 'budget' and switched from j4 where step = 'level 2')
+  and (select lvl = 1 and c->>'rule_override' = 'budget' and switched from j4 where step = 'level 1')
+  and (select lvl = 0 and not (c ? 'rule_override') and not switched from j4 where step = 'level 0'), (select jsonb_agg(to_jsonb(j4))::text from j4));
+select pg_temp.mk(816, '20_25k', 25);
+select pg_temp.paid(8161, 816, 25, now() - interval '3 days', 1);
+select pg_temp.form(816, now() - interval '47 hours');
+select pg_temp.check('6j: someone who only ever reached level 1 (never 2) keeps their own numbers',
+  pg_temp.lvl(816, now()) = 1 and not (app_private.limit_ceiling(pg_temp.u(816)) ? 'rule_override'), app_private.limit_ceiling(pg_temp.u(816))::text);
+select pg_temp.mk(817, 'under_10k', 25);
+select pg_temp.paid(8171, 817, 25, now() - interval '5 days', 1); select pg_temp.paid(8172, 817, 25, now() - interval '3 days', 1);
+select pg_temp.check('6j never makes anyone grow who could not: a tier 1 borrower at level 2 stays tier 1, frozen, no override, no growth numbers',
+  pg_temp.lvl(817, now()) = 2 and app_private.limit_ceiling(pg_temp.u(817))->>'group' = 'g1' and not (app_private.limit_ceiling(pg_temp.u(817)) ? 'rule_override')
+  and not exists (select 1 from app_private.growth_budget(app_private.limit_ceiling(pg_temp.u(817)))), app_private.limit_ceiling(pg_temp.u(817))::text);
+
+-- ════ M. claimed raises (spec 6p) and the pace engine: what they may ask for is the STORED limit only ════
+update public.telegram_bot_settings set value = 'on' where key = 'limit_claims';
+select pg_temp.mk(901, '20_25k', 35);
+select pg_temp.paid(9011, 901, 25, now() - interval '30 hours', 1);                       -- one early repayment
+select pg_temp.form(901, now() - interval '5 hours');                                     -- level 1: paced at 25
+insert into public.limit_claims (user_id, amount, source, earned_at) values (pg_temp.u(901), 5, 'step', now() - interval '1 hour');   -- +5 earned, not claimed
+create temp table m1 as select pg_temp.lim(901, now()) as paced, app_private.pending_claims(pg_temp.u(901)) as waiting,
+  pg_temp.done(901, 'chomp3', now()) as quest;
+select pg_temp.check('pace + claims: with +5 earned but not claimed the paced limit is still 25 (last loan), the quest bump works as before (+2 -> 27), and the stored limit is 35',
+  (select paced = 25 and waiting = 5 and (quest->>'earned')::numeric = 2 and (quest->>'limit')::numeric = 27 from m1) and pg_temp.cs(901) = 35, (select to_jsonb(m1)::text from m1));
+set role authenticated;
+select pg_temp.as_user(pg_temp.u(901));
+create temp table m2 as select public.claim_limit_increase() as r, public.my_pace() as pace;
+reset role;
+select pg_temp.check('pace + claims: claiming raises the STORED limit (35 -> 40); the paced limit stays where the quests put it (27), never above the stored limit',
+  (select (r->>'new_limit')::numeric = 40 and (pace->>'limit')::numeric = 27 from m2) and pg_temp.cs(901) = 40, (select to_jsonb(m2)::text from m2));
+select pg_temp.mk(902, '20_25k', 26);                                                    -- stored 26, last loan 25
+select pg_temp.paid(9021, 902, 25, now() - interval '30 hours', 1);
+select pg_temp.form(902, now() - interval '5 hours');
+insert into public.limit_claims (user_id, amount, source, earned_at) values (pg_temp.u(902), 10, 'step', now() - interval '1 hour');
+create temp table m3 as select pg_temp.done(902, 'chomp3', now()) as quest;
+select pg_temp.check('pace + claims: a quest bump is capped by the STORED limit (26), not by stored + waiting: +2 becomes +1',
+  (select (quest->>'earned')::numeric = 1 and (quest->>'limit')::numeric = 26 from m3), (select quest::text from m3));
+update public.telegram_bot_settings set value = 'off' where key = 'limit_claims';
+
 
 -- the level-2 team alert claim (20261129170000_pace_team_alert_claim.sql; skipped when it is not applied)
 create temp table claim (step text, r jsonb);

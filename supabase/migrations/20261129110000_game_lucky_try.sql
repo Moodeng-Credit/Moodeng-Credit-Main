@@ -23,11 +23,14 @@
 --     Pandesal is only READ here: never spent, never changed.
 --   * Prize: +$1 on the limit. At most 2 wins in any rolling 30 days (a third try in that time plays with
 --     no chance and is recorded as such).
---   * Never past the ceiling: at the ceiling the win is banked as a boost (limit_spin_bonus_bank, the same
---     +$1 the next Limit Spin uses, inside the month's budget).
---   * Monthly budget (g1 $2, g2 $5): a game win may take the month to at most budget + $2. Spins and steps
---     still stop at the budget, and a game win counts as used for them (limit_budget_extras, kind 'game').
---     A win that would pass budget + $2 is banked instead.
+--   * Never past the limit cap: at the cap the win is banked (limit_spin_bonus_bank; it lands on its own
+--     when there is room, inside the month's cap: app_private.land_banked_at in the ladder file).
+--   * Monthly cap (tier 2 $3, tier 3 $5, tiers 4-5 $10; the five tiers of 2026-11-30): a game win may take
+--     the month to at most cap + $2. Spins, steps and guaranteed +$1s still stop at the cap, and a game win
+--     counts as used for them (limit_budget_extras, kind 'game'). A win that would pass cap + $2 is banked.
+--   * A win is EARNED and then claimed like every other raise (spec 6p, app_private.grant_raise_at): with
+--     claims on, the limit moves when the borrower taps Claim; the caps are charged at the win.
+--   * The sure path: every LOST try adds one notch (app_private.sure_notch_at; 5 notches = a guaranteed +$1).
 --   * Not for: borrowers who are not approved, growth paused, an overdue loan, joined before 2026-09-01.
 --     They simply get no try (no row). Overdue is the shared definition (app_private.loan_past_due_at, the
 --     same test as app_private.has_overdue_loan): a late first part of a two-payment loan counts.
@@ -162,6 +165,8 @@ declare
   v_day date := (p_now at time zone 'Asia/Manila')::date;
   v_raw numeric;
   v_cs numeric;
+  v_claim uuid;
+  v_notch jsonb;
   v_paused boolean;
   v_status text;
   v_joined timestamptz;
@@ -212,7 +217,8 @@ begin
     v_note := 'win_cap';
   end if;
   v_won := p_roll < v_chance / 100.0;
-  v_cs := app_private.effective_limit(v_raw);
+  -- The limit they have earned: stored plus what waits to be claimed (spec 6p).
+  v_cs := app_private.effective_limit(v_raw) + app_private.pending_claims(p_user);
   v_to := v_cs;
 
   if v_won then
@@ -239,12 +245,16 @@ begin
 
   if v_applied > 0 then
     insert into public.limit_budget_extras (user_id, kind, amount, ref, created_at) values (p_user, 'game', v_applied, v_id, p_now);
-    update public.users set cs = v_to where id = p_user;
+    v_claim := app_private.grant_raise_at(p_user, v_applied, 'game', v_id, p_now, v_budget is not null);
   elsif v_banked then
-    insert into public.limit_spin_bonus_bank (user_id) values (p_user) on conflict (user_id) do nothing;
+    perform app_private.bank_put_one(p_user);
+  elsif not v_won then
+    -- A lost try: one notch on the sure path (tiers 2 to 5 only; nobody else collects them).
+    v_notch := app_private.sure_notch_at(p_user, 'game', v_id, p_now, false);
   end if;
 
   return jsonb_build_object('id', v_id, 'won', v_won, 'applied', v_applied, 'banked', v_banked, 'from_limit', v_cs, 'to_limit', v_to,
+    'claim', v_claim is not null, 'notch', v_notch,
     'chance', v_chance, 'days', (v_luck->>'days')::integer, 'pandesal', (v_luck->>'pandesal')::numeric,
     'bonus', (v_luck->>'bonus')::integer, 'level', (v_luck->>'level')::integer, 'note', v_note);
 end;
@@ -256,7 +266,8 @@ revoke all on function app_private.pandesal_luck_bonus(numeric) from public, ano
 revoke all on function app_private.game_luck(uuid, timestamptz) from public, anon, authenticated;
 revoke all on function app_private.game_lucky_try_at(uuid, uuid, timestamptz, numeric) from public, anon, authenticated;
 
--- What the borrower's app may know about a try: won, the new limit or "banked", the luck level. Nothing else.
+-- What the borrower's app may know about a try: won, the new limit (or "claim": the +$1 waits for their tap,
+-- or "banked"), the luck level, and where their notch bar stands after a lost one. Nothing else.
 create or replace function app_private.lucky_try_view(p_try jsonb)
 returns jsonb
 language sql
@@ -265,8 +276,15 @@ set search_path to ''
 as $function$
   select case when p_try is null then null else
     jsonb_build_object('won', (p_try->>'won')::boolean, 'luck', (p_try->>'level')::integer)
-    || case when (p_try->>'won')::boolean and (p_try->>'applied')::numeric > 0 then jsonb_build_object('limit', (p_try->>'to_limit')::numeric) else '{}'::jsonb end
+    || case when (p_try->>'won')::boolean and (p_try->>'applied')::numeric > 0 and not coalesce((p_try->>'claim')::boolean, false)
+            then jsonb_build_object('limit', (p_try->>'to_limit')::numeric) else '{}'::jsonb end
+    || case when (p_try->>'won')::boolean and (p_try->>'applied')::numeric > 0 and coalesce((p_try->>'claim')::boolean, false)
+            then jsonb_build_object('claim', true, 'amount', (p_try->>'applied')::numeric) else '{}'::jsonb end
     || case when (p_try->>'won')::boolean and (p_try->>'banked')::boolean then jsonb_build_object('banked', true) else '{}'::jsonb end
+    || case when jsonb_typeof(p_try->'notch') = 'object'
+            then jsonb_build_object('notches', (p_try->'notch'->>'notches')::integer, 'notches_for', (p_try->'notch'->>'need')::integer,
+                                    'sure', coalesce(p_try->'notch'->'bump'->>'status', '') in ('applied', 'banked'))
+            else '{}'::jsonb end
   end;
 $function$;
 
@@ -293,7 +311,7 @@ grant execute on function public.my_game_luck() to authenticated;
 
 -- Same session proof as 20261128200000, except: no Shark bonus and no Pandesal any more. A level 3+ cleared
 -- in a checked session gives one lucky try a day instead.
---   { points: 0, bonus: false, banked: false, lucky?: { won, luck, limit? | banked? } }
+--   { points: 0, bonus: false, banked: false, lucky?: { won, luck, limit? | claim? + amount | banked?, notches?, notches_for?, sure? } }
 -- points / bonus / banked stay in the answer (always 0 / false) so older copies of the game keep working.
 create or replace function public.chomp_level_reward(p_level integer, p_session uuid default null)
 returns jsonb

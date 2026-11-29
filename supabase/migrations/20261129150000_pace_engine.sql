@@ -31,8 +31,10 @@
 --   Quests: one per cooldown (level 1: 48 hours, levels 2 and 3: 72 hours), never the same quest twice in a
 --   row. Bump on completion: level 1 +$2, level 2 +$1, level 3 +$0 (level 3 instead adds one game day to the
 --   luck meter and, where Moo-Spin allows it, its one game ticket). A bump never lifts the paced limit past
---   the stored limit or the ceiling. Bumps do NOT count toward the g1 / g2 monthly budget: they never raise
+--   the stored limit or the ceiling. Bumps do NOT count toward the tier's monthly cap: they never raise
 --   the stored limit; only raises of users.cs count (review 5).
+--   Claimed raises (spec 6p): the paced limit and the catch-up read the STORED limit (users.cs) as before. A
+--   raise that is earned but not yet claimed is not part of what they may ask for, paced or not.
 --   Growth while paced (review 5): the insert trigger saves the PACED limit as the loan's limit at request,
 --   so a loan at the paced limit is a full-limit loan. When such a loan earns growth:
 --     no gap (paced = stored)  -> the stored limit grows exactly as for anyone;
@@ -40,10 +42,12 @@
 --                                 the borrower gets a catch-up of up to +$10 on the paced limit (recorded
 --                                 like a bump, quest 'held', capped at the stored limit). That is how "the
 --                                 limit moves again after a loan held into its second half".
---   Rule switch (spec 6j): at pace level 2+ the growth rule is the lower bracket's (pay any time, a spin
---   after each repayment, at most $5 of stored-limit growth in 30 days) whatever the income group; group, top
---   and stored limit unchanged; back to their own rule at level 0 or 1. A team pin (pace_rule_pins) forces
---   either rule. Not for legacy joiners or team-set tops (the engine does not apply to them).
+--   Rule switch (spec 6j, the five tiers of 2026-11-30): from pace level 2 the borrower is treated with
+--   TIER 2's step (+$1), spin (+$1 only, tier 2's chances) and monthly cap ($3) whatever their own tier, and
+--   stays so UNTIL THEY ARE BACK AT LEVEL 0 (level 1 on the way down keeps it: pace_state.rule_switched).
+--   Tier, limit cap and stored limit are unchanged, and the numbers are never more generous than their own
+--   tier's (app_private.growth_budget takes the lower of the two). A team pin (pace_rule_pins) forces either
+--   rule. Not for legacy joiners or team-set tops (the engine does not apply to them).
 --   v1 quests: 'chomp3' (Shark Chomp level 3 in a checked play session) and 'quiz' (3 questions, all right,
 --   answers checked here; at most 3 tries in any 24 hours; a wrong answer is only told "wrong").
 --   The borrower's app (public.my_pace) gets: the paced limit, and the quest (which, available or when it
@@ -58,8 +62,12 @@
 --     the request form, and that call establishes the level in its own transaction. Only a borrower whose
 --     app never called my_pace inside the 24 hours (an old cached copy that posts a request directly, is
 --     refused, and tries again a day later) is missed.
---   * For the two lower groups (pay any time) an early repayment is normal; it raises their pace level like
---     anyone's. Decide before 'all' whether that is wanted.
+--   * Since the five tiers there is one rule for everyone: an early repayment (before the second half)
+--     raises the pace level in every tier.
+--   * "Back at level 0" is seen when the level is next saved (a repayment, opening the request form, a
+--     quest). A level that fell to 0 only because the 30 days ran out, with nothing saved in between, is
+--     not seen: if the next early repayment lifts them to level 1 they are still on tier 2's numbers (the
+--     stricter side).
 --
 -- BEFORE SWITCHING ON (test or all)
 --   1. Replace the three PLACEHOLDER quiz questions (public.pace_quiz_questions, placeholder = true): they
@@ -124,6 +132,9 @@ create table if not exists public.pace_state (
 -- 24 hours of it. From then on level 1 holds for as long as that repayment is the one that counts: until a
 -- loan held into its second half takes it off, or it leaves the 30-day window.
 alter table public.pace_state add column if not exists established_early_at timestamptz;
+-- Spec 6j: set when the saved level reaches 2 or more, cleared when it is saved as 0. While it is set, level
+-- 1 still means "tier 2's numbers" (app_private.growth_rule_override).
+alter table public.pace_state add column if not exists rule_switched boolean not null default false;
 
 create table if not exists public.pace_level_history (
   id uuid primary key default gen_random_uuid(),
@@ -332,11 +343,12 @@ begin
     end if;
   end if;
   if v_old is distinct from v_level then
-    insert into public.pace_state (user_id, level, level_since, first_level2_at, updated_at)
-    values (p_user, v_level, p_now, case when v_level >= 2 then p_now end, p_now)
+    insert into public.pace_state (user_id, level, level_since, first_level2_at, rule_switched, updated_at)
+    values (p_user, v_level, p_now, case when v_level >= 2 then p_now end, v_level >= 2, p_now)
     on conflict (user_id) do update
       set level = excluded.level, level_since = excluded.level_since, updated_at = excluded.updated_at,
-          first_level2_at = coalesce(public.pace_state.first_level2_at, excluded.first_level2_at);
+          first_level2_at = coalesce(public.pace_state.first_level2_at, excluded.first_level2_at),
+          rule_switched = case when excluded.level >= 2 then true when excluded.level = 0 then false else public.pace_state.rule_switched end;
     insert into public.pace_level_history (user_id, from_level, to_level, reason, created_at)
     values (p_user, coalesce(v_old, 0), v_level, p_reason, p_now);
   end if;
@@ -677,6 +689,7 @@ begin
     'first_level2_at', (select st.first_level2_at from public.pace_state st where st.user_id = p_user),
     'rule', coalesce(app_private.growth_rule_override(p_user), 'own'),
     'rule_pin', (select p.rule from public.pace_rule_pins p where p.user_id = p_user),
+    'rule_switched', coalesce((select st.rule_switched from public.pace_state st where st.user_id = p_user), false),
     'quests_done', (select coalesce(jsonb_agg(to_jsonb(c) order by c.created_at desc), '[]'::jsonb)
                     from (select x.quest, x.level, x.bump, x.limit_from, x.limit_to, x.note, x.created_at
                           from public.pace_quest_completions x where x.user_id = p_user order by x.created_at desc limit 50) c),
@@ -766,9 +779,10 @@ $function$;
 
 revoke all on function app_private.pace_growth_hook(uuid, uuid, timestamptz) from public, anon, authenticated;
 
--- Spec 6j. 'budget' = grow by the lower bracket's rule for now; null = their own group's rule.
--- A team pin wins; otherwise pace level 2 or 3. (Legacy joiners and team-set tops: the engine does not
--- apply, the level is 0; and limit_ceiling never asks for legacy joiners at all.)
+-- Spec 6j. 'budget' = treated with tier 2's step, spin and monthly cap for now; null = their own tier's.
+-- A team pin wins; otherwise pace level 2 or 3, and level 1 while they have not been back at level 0 since
+-- (pace_state.rule_switched). (Legacy joiners and team-set tops: the engine does not apply, the level is 0;
+-- and limit_ceiling never asks for legacy joiners at all.)
 create or replace function app_private.growth_rule_override(p_user uuid)
 returns text
 language sql
@@ -780,6 +794,8 @@ as $function$
     when (select p.rule from public.pace_rule_pins p where p.user_id = p_user) = 'budget' then 'budget'
     when (select p.rule from public.pace_rule_pins p where p.user_id = p_user) = 'own' then null
     when app_private.pace_level_at(p_user, now(), false) >= 2 then 'budget'
+    when app_private.pace_level_at(p_user, now(), false) = 1
+         and coalesce((select st.rule_switched from public.pace_state st where st.user_id = p_user), false) then 'budget'
   end;
 $function$;
 
