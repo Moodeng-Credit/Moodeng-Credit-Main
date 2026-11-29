@@ -5,6 +5,7 @@ import { adminUserUrl, OPEN_IN_ADMIN_TEXT, sendAdminCard } from '../_shared/admi
 import { postDiscord } from '../_shared/discord.ts';
 import { PAGE_INBOX_URL } from '../_shared/loanAccess.ts';
 import { decideAutoMatch, MATCH_WINDOW_MS, type OpenAttempt } from '../_shared/messengerAutoMatch.ts';
+import { handleInterviewMessage } from '../_shared/intakeInterviewWire.ts'; // HOOK: income interview
 import { handleCashOutMessage } from '../_shared/messengerCashOutHelp.ts';
 import { handleCheckInReply } from '../_shared/repayCheckIn.ts';
 import { handleBookingMessage, handleKeepSpotReply, handleReminderNumber } from '../_shared/messengerBookingBot.ts';
@@ -360,6 +361,8 @@ serve(async (req) => {
          if (typed && (await handleCheckInReply(svc, known!.userId, contactId, typed))) continue;
          // "1"–"3" / QR / GCrypto / PDAX (or Maya): their answer to the funded message's "How will you cash out?".
          if (typed && (await handleCashOutMessage(svc, known!.userId, contactId, typed))) continue;
+         // HOOK income interview: their answer to the interview's Messenger follow-up (numbered quick replies or typed).
+         if (typed && (await handleInterviewMessage(svc, known!.userId, contactId, typed))) continue;
          // Their reply to the team's 💬 Ask more questions after pre-screening: posted under the Telegram card.
          if (typed && (await handlePreScreeningAnswer(svc, known!.userId, contactId, typed))) continue;
          // "DOCS" (sent from /documents) and their answers to the AI's questions about their proof of income.

@@ -283,7 +283,7 @@ const WORK_KINDS: Array<[WorkKind, RegExp]> = [
    ['driver', /\b(driver|drayber|tricycle|trike|jeep|jeepney|grab|angkas|joyride|move ?it|rider|delivery|lalamove|pasada|habal|taxi|truck|pedicab|padyak)\b/],
    ['vendor', /\b(vendor|tinda|tindahan|nagtitinda|nagtinda|sari-?sari|benta|nagbebenta|nagbenta|online sell\w*|seller|ukay|karinderya|carinderia|palengke|buy and sell|paninda|reseller|baligya|namaligya|street food|food cart|lako|naglalako)\b/],
    ['farm', /\b(farmer|magsasaka|mangingisda|fisherman|fisher|bukid|palayan|mag-?uuma|mananagat)\b/],
-   ['office', /\b(office|opisina|bpo|call ?center|agent|clerk|admin|teacher|guro|nurse|guard|security|staff|cashier|crew|factory|pabrika|company|kumpanya|kompanya|empleyado|employee|sales ?lady|saleslady|merchandiser|promodiser|encoder|va|virtual assistant|government|lgu|barangay)\b/]
+   ['office', /\b(office|opisina|bpo|call ?center|agent|clerk|admin|teacher|guro|nurse|guard|security|staff|cashier|kahera|kahero|crew|factory|pabrika|company|kumpanya|kompanya|empleyado|employee|sales ?lady|saleslady|merchandiser|promodiser|encoder|va|virtual assistant|government|lgu|barangay)\b/]
 ];
 export const parseWorkKind = (raw: string): WorkKind | null => WORK_KINDS.find(([, re]) => re.test(plain(raw)))?.[0] ?? null;
 
