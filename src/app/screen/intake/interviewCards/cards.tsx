@@ -130,6 +130,63 @@ export function VideoCard({
    );
 }
 
+/** The help rounds' card ("Almost there"): one ask, with "I can't send that" (an alternative follows) and "I'll send it later". */
+export function AlmostCard({
+   busy,
+   multiple,
+   labels,
+   onFiles,
+   onCant,
+   onLater
+}: {
+   busy: boolean;
+   multiple: boolean;
+   labels: { add: string; cant: string; later: string; busy: string };
+   onFiles: (files: File[]) => void;
+   onCant: () => void;
+   onLater: () => void;
+}) {
+   const input = useRef<HTMLInputElement>(null);
+   return (
+      <>
+         <input
+            accept="image/jpeg,image/png,image/webp,application/pdf"
+            className="hidden"
+            multiple={multiple}
+            onChange={(e) => {
+               onFiles(Array.from(e.target.files ?? []));
+               e.target.value = '';
+            }}
+            ref={input}
+            type="file"
+         />
+         <PrimaryButton disabled={busy} onClick={() => input.current?.click()}>
+            {busy ? labels.busy : labels.add}
+         </PrimaryButton>
+         <GhostButton disabled={busy} onClick={onCant}>
+            {labels.cant}
+         </GhostButton>
+         <GhostButton disabled={busy} onClick={onLater}>
+            {labels.later}
+         </GhostButton>
+      </>
+   );
+}
+
+/** An ending line with one button (the help rounds' "not now" / thank-you, and "come back with this link"). */
+export function EndCard({ link, label, onDone }: { link?: string | null; label: string; onDone: () => void }) {
+   return (
+      <>
+         {link ? (
+            <p className="break-all rounded-[12px] bg-[#f4f1fb] px-3 py-2 text-[14px] font-semibold text-[#3b2f4a] dark:bg-[#2a2140] dark:text-[#f5f0ff]">
+               {link}
+            </p>
+         ) : null}
+         <PrimaryButton onClick={onDone}>{label}</PrimaryButton>
+      </>
+   );
+}
+
 /** A photo or a history (several files): add, or "I don't have one right now". */
 export function PhotoCard({
    busy,

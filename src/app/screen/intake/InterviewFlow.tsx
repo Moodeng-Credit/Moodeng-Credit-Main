@@ -8,7 +8,7 @@
 import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { langOf } from '@/app/screen/intake/copy';
-import { AskCard, PhotoCard, type RecorderProps, VideoCard } from '@/app/screen/intake/interviewCards/cards';
+import { AlmostCard, AskCard, EndCard, PhotoCard, type RecorderProps, VideoCard } from '@/app/screen/intake/interviewCards/cards';
 import DialogueBox from '@/app/screen/intake/interviewCards/DialogueBox';
 import { CARD_STRINGS } from '@/app/screen/intake/interviewCards/strings';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
@@ -29,6 +29,8 @@ import {
    classifySaved,
    finishInterview,
    followWording,
+   type HelpTurn,
+   helpTurn,
    readSavedVideo,
    saveStep,
    startInterview,
@@ -73,6 +75,8 @@ export default function InterviewFlow({
    // The state before the last answer, kept while that answer can still be changed (a tap or a typed answer the
    // parser read; not once the server has read it: a recording, a photo, or an AI-read reply).
    const [undo, setUndo] = useState<InterviewState | null>(null);
+   // The help rounds: the server's current ask (or its ending line). Null = not in the help rounds.
+   const [help, setHelp] = useState<HelpTurn | null>(null);
    const [wording, setWording] = useState<{ id: string; question: string; options: Array<{ id: string; label: string }> } | null>(null);
    const shownAt = useRef(performance.now());
    const finished = useRef(false);
@@ -106,7 +110,11 @@ export default function InterviewFlow({
       if (!q?.done || finished.current) return;
       finished.current = true;
       trackPrescreenStep('interview:done', { asked: state?.asked ?? 0, why: q.why });
-      void finishInterview(token).finally(onDone);
+      // Then the help rounds, if the server has one thing to ask ("Almost there"); otherwise straight on.
+      void finishInterview(token)
+         .then(() => helpTurn(token, lang))
+         .then((h) => (h && (!h.done || h.text) ? setHelp(h) : onDone()))
+         .catch(onDone);
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finish
    }, [q?.done]);
 
@@ -208,6 +216,49 @@ export default function InterviewFlow({
       await answer(ask, { kind: 'video', read: null, retakes }, { videoPath: path });
    };
 
+   if (help) {
+      const H = (k: keyof typeof CARD_STRINGS) => CARD_STRINGS[k][lang];
+      const turn = async (input: { item: string; result: 'given' | 'cant' | 'later' }) => {
+         setBusy(true);
+         const next = await helpTurn(token, lang, input);
+         setBusy(false);
+         setNote(null);
+         if (!next || (next.done && !next.text && !next.link)) return onDone();
+         setHelp(next);
+      };
+      const add = async (files: File[]) => {
+         if (help.done || !files.length) return;
+         if (files.some((f) => !DOC_TYPES.has(f.type) || f.size > 10 * 1024 * 1024)) return setNote(H('uploadFailed'));
+         setBusy(true);
+         setNote(H('checking'));
+         const sent = await uploadIntakeFiles(token, help.card, files.slice(0, MAX_FILES[help.card]));
+         if (!sent) {
+            setBusy(false);
+            return setNote(H('uploadFailed'));
+         }
+         saveIntakeCard(token, help.card, { files: sent });
+         await readIntakeCard(token, help.card, sent);
+         await turn({ item: help.item, result: 'given' });
+      };
+      return (
+         <div className={cardClass} key={help.done ? 'help-end' : `${help.item}:${help.alt ?? ''}`}>
+            <DialogueBox line={help.done ? (help.text ?? H('laterLine')) : help.text} name={H('name')} />
+            {help.done ? (
+               <EndCard label={H('goOn')} link={help.link} onDone={onDone} />
+            ) : (
+               <AlmostCard
+                  busy={busy}
+                  labels={{ add: H('addPhoto'), cant: H('cant'), later: H('later'), busy: H('checking') }}
+                  multiple={help.multiple}
+                  onCant={() => void turn({ item: help.item, result: 'cant' })}
+                  onFiles={(files) => void add(files)}
+                  onLater={() => void turn({ item: help.item, result: 'later' })}
+               />
+            )}
+            {note ? <p className="text-[14px] text-[#594d65] dark:text-[#d9cfe8]">{note}</p> : null}
+         </div>
+      );
+   }
    if (!state || !q || q.done) return null;
    const shown =
       wording && wording.id === q.id

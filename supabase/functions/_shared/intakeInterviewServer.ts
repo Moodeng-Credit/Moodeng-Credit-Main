@@ -34,6 +34,16 @@ import {
    type VideoRead
 } from './intakeInterview.ts';
 import type { FollowUp } from './intakeInterviewAi.ts';
+import {
+   emptyHelp,
+   HELP_COPY,
+   helpApply,
+   helpNext,
+   helpNudged,
+   helpNudgeDue,
+   type HelpState,
+   helpTeamLines
+} from './intakeInterviewHelp.ts';
 
 type Ask = Extract<Question, { done: false }>;
 export type StepRow = {
@@ -72,7 +82,13 @@ export type Loaded = {
       answers: IntakeAnswers;
       reads: IntakeReads;
    };
-   iv: { state: InterviewState | null; result: Decision | null; messenger: MessengerState | null; finished_at: string | null } | null;
+   iv: {
+      state: InterviewState | null;
+      result: Decision | null;
+      messenger: MessengerState | null;
+      finished_at: string | null;
+      help?: HelpState | null;
+   } | null;
    steps: StepRow[];
    contact: { psid: string | null; lang: 'en' | 'fil' } | null;
    /** What other checks already stored (edited / AI-made proof, linked accounts, the urgent / CAPS rule). */
@@ -100,7 +116,14 @@ export type Store = {
          server: unknown;
       }
    ): Promise<void>;
-   place(id: string, state: InterviewState, result: Decision, steps: unknown[], finished: boolean): Promise<void>;
+   place(
+      id: string,
+      state: InterviewState,
+      result: Decision,
+      steps: unknown[],
+      finished: boolean,
+      help?: (HelpState & { retry_on?: string | null; would_change?: string[] }) | null
+   ): Promise<void>;
    messengerSet(id: string, m: MessengerState): Promise<boolean>;
 };
 export type Deps = {
@@ -117,6 +140,8 @@ export type Deps = {
    videoUrl(path: string): Promise<string | null>;
    /** The link back into the app's interview card (token-based, like the pre-screening's own resume). */
    resumeUrl(token: string): string;
+   /** Is their Messenger 24-hour window open right now? (Only then may a nudge go out.) */
+   windowOpen(psid: string): Promise<boolean>;
 };
 
 const rawOf = (step: StepRow): RawAnswer => {
@@ -204,7 +229,10 @@ export const placeInterview = async (
 };
 
 /** Their own pre-screening with an interview: open, or already sent and not yet decided (the Messenger link and the help rounds come back to it). */
-const mine = (l: Loaded | null): l is Loaded => Boolean(l?.iv && l.ps.intake_flow && (l.ps.status === 'open' || ((l.ps.status === 'sent' || l.ps.status === 'graded') && !l.ps.team_decision)));
+const mine = (l: Loaded | null): l is Loaded =>
+   Boolean(
+      l?.iv && l.ps.intake_flow && (l.ps.status === 'open' || ((l.ps.status === 'sent' || l.ps.status === 'graded') && !l.ps.team_decision))
+   );
 
 /** What the phone may have back of a video read: no transcript, no authenticity flags. Pure. */
 export const publicRead = (r: VideoRead | null): VideoRead | null =>
@@ -331,7 +359,10 @@ export const RESUME_GAP_MS = 6 * 3_600_000;
 /** The follow-up stays open this long after it started. */
 export const FOLLOWUP_OPEN_MS = 7 * 24 * 3_600_000;
 const LINK_COPY = {
-   video: { en: 'This one is a short video answer. Tap to record it in the app:', fil: 'Maikling video ang sagot dito. I-tap para mag-record sa app:' },
+   video: {
+      en: 'This one is a short video answer. Tap to record it in the app:',
+      fil: 'Maikling video ang sagot dito. I-tap para mag-record sa app:'
+   },
    photo: { en: 'Tap to add it in the app:', fil: 'I-tap para i-add ito sa app:' }
 } as const;
 
@@ -355,9 +386,22 @@ const lastSeq = (l: Loaded) => Math.max(0, ...l.steps.filter((s) => s.channel ==
  * A follow-up is worded by the AI from the same validated template as in the app (rule-written when that
  * fails or the budget is used). Returns the option ids in the order they were numbered.
  */
-const sendQuestion = async (store: Store, deps: Deps, l: Loaded, psid: string, q: Ask, lang: 'en' | 'fil', lead: string | null): Promise<{ ok: boolean; opts: string[] }> => {
+const sendQuestion = async (
+   store: Store,
+   deps: Deps,
+   l: Loaded,
+   psid: string,
+   q: Ask,
+   lang: 'en' | 'fil',
+   lead: string | null
+): Promise<{ ok: boolean; opts: string[] }> => {
    if (inApp(q)) {
-      const text = [...(lead ? [lead, ''] : []), q.text, '', `${LINK_COPY[q.kind === 'photo' ? 'photo' : 'video'][lang]} ${deps.resumeUrl(l.ps.token)}`].join('\n');
+      const text = [
+         ...(lead ? [lead, ''] : []),
+         q.text,
+         '',
+         `${LINK_COPY[q.kind === 'photo' ? 'photo' : 'video'][lang]} ${deps.resumeUrl(l.ps.token)}`
+      ].join('\n');
       return { ok: (await deps.sendMessenger(psid, { text })).ok, opts: [] };
    }
    let shown = q;
@@ -374,7 +418,12 @@ const sendQuestion = async (store: Store, deps: Deps, l: Loaded, psid: string, q
  * "Ask more" questions. True when a question went out. False = nothing to ask or cannot ask (then the
  * caller's usual path goes on). Never throws.
  */
-export const startFollowup = async (store: Store, deps: Deps, id: string, card: { chat: number | string; msg: number }): Promise<boolean> => {
+export const startFollowup = async (
+   store: Store,
+   deps: Deps,
+   id: string,
+   card: { chat: number | string; msg: number }
+): Promise<boolean> => {
    try {
       const l = await store.byId(id);
       // "Not yet" (student, nothing coming in, an allowance) is closed kindly by the income questions: no interview.
@@ -383,15 +432,33 @@ export const startFollowup = async (store: Store, deps: Deps, id: string, card: 
       if (!l.iv && !on) return false;
       if (l.iv?.messenger?.active) return true;
       const at = new Date(deps.now()).toISOString();
-      if (!l.iv && !(await store.messengerSet(id, { active: false, card, lang: l.contact.lang, asked_at: null, qid: null, started_at: at }))) return false;
+      if (
+         !l.iv &&
+         !(await store.messengerSet(id, { active: false, card, lang: l.contact.lang, asked_at: null, qid: null, started_at: at }))
+      )
+         return false;
       const fresh = (await store.byId(id)) ?? l;
       const r = replay(fresh);
       const q = nextQuestion(r.state, r.ev, l.contact.lang);
       if (q.done) return false;
       const sent = await sendQuestion(store, deps, fresh, l.contact.psid, q, l.contact.lang, null);
       if (!sent.ok) return false;
-      await store.messengerSet(id, { active: true, card, lang: l.contact.lang, asked_at: at, qid: q.id, started_at: fresh.iv?.messenger?.started_at ?? at, opts: sent.opts });
-      await deps.sendTeam(card.chat, `🗣 Income interview: asking on Messenger, one short question at a time (at most ${limitsOf(r.state, r.ev).total - r.state.asked} more). The summary posts here when they finish.`, card.msg).catch(() => undefined);
+      await store.messengerSet(id, {
+         active: true,
+         card,
+         lang: l.contact.lang,
+         asked_at: at,
+         qid: q.id,
+         started_at: fresh.iv?.messenger?.started_at ?? at,
+         opts: sent.opts
+      });
+      await deps
+         .sendTeam(
+            card.chat,
+            `🗣 Income interview: asking on Messenger, one short question at a time (at most ${limitsOf(r.state, r.ev).total - r.state.asked} more). The summary posts here when they finish.`,
+            card.msg
+         )
+         .catch(() => undefined);
       return true;
    } catch (err) {
       console.error('interview: start follow-up failed', err instanceof Error ? err.message : err);
@@ -406,7 +473,16 @@ const wrapUp = async (store: Store, deps: Deps, l: Loaded, thank: string | null)
    if (!placed || !m) return;
    await store.messengerSet(l.ps.id, { ...m, active: false, qid: null });
    if (thank) await deps.sendMessenger(thank, { text: UI_COPY.thanks[m.lang] }).catch(() => undefined);
-   if (m.card) await deps.sendTeam(m.card.chat, teamCardLines(placed.decision, await videoLines(deps, placed.replay, placed.loaded)).join('\n').slice(0, 3900), m.card.msg).catch(() => undefined);
+   if (m.card)
+      await deps
+         .sendTeam(
+            m.card.chat,
+            teamCardLines(placed.decision, await videoLines(deps, placed.replay, placed.loaded))
+               .join('\n')
+               .slice(0, 3900),
+            m.card.msg
+         )
+         .catch(() => undefined);
 };
 
 /**
@@ -445,17 +521,35 @@ export const handleMessage = async (store: Store, deps: Deps, userId: string, co
       // A numbered reply picks from the options as they were numbered in OUR message.
       const pick = /^\s*#?(\d{1,2})[.)]?\s*$/.exec(text);
       const picked = pick && m.opts?.[Number(pick[1]) - 1];
-      const raw: RawAnswer = picked ? { kind: 'option', id: picked, ms: Math.max(0, now - Date.parse(m.asked_at)) } : { kind: 'text', text, numbered: !m.opts?.length, ms: Math.max(0, now - Date.parse(m.asked_at)) };
+      const raw: RawAnswer = picked
+         ? { kind: 'option', id: picked, ms: Math.max(0, now - Date.parse(m.asked_at)) }
+         : { kind: 'text', text, numbered: !m.opts?.length, ms: Math.max(0, now - Date.parse(m.asked_at)) };
       const wantsAi = needsAi(r.state, r.ev, raw);
       // Back after a long silence with something that is not an answer: the open question again, no try used.
       if (now - Date.parse(m.asked_at) > RESUME_GAP_MS && wantsAi) return await ask(cur, UI_COPY.welcomeBack[m.lang]);
       let ai: AiRead | undefined;
       if (wantsAi && (await store.takeAi(l.ps.id, 'classify'))) {
          ai = await deps
-            .classify({ fact: cur.kind === 'follow' ? 'follow' : (cur.fact ?? 'kept'), question: cur.text, answer: text, options: cur.kind === 'follow' ? cur.options : undefined })
+            .classify({
+               fact: cur.kind === 'follow' ? 'follow' : (cur.fact ?? 'kept'),
+               question: cur.text,
+               answer: text,
+               options: cur.kind === 'follow' ? cur.options : undefined
+            })
             .catch((): AiRead => ({ failed: true }));
       }
-      await store.stepAdd(l.ps.id, { channel: 'messenger', seq: lastSeq(l) + 1, qid: cur.id, kind: cur.kind, fact: cur.fact, level: cur.level, raw: picked ? null : text.slice(0, 500), option: picked || null, ms: raw.ms ?? null, server: ai ? { ai } : null });
+      await store.stepAdd(l.ps.id, {
+         channel: 'messenger',
+         seq: lastSeq(l) + 1,
+         qid: cur.id,
+         kind: cur.kind,
+         fact: cur.fact,
+         level: cur.level,
+         raw: picked ? null : text.slice(0, 500),
+         option: picked || null,
+         ms: raw.ms ?? null,
+         server: ai ? { ai } : null
+      });
       const state = applyAnswer(r.state, r.ev, raw, ai);
       const next = nextQuestion(state, r.ev, m.lang);
       if (next.done) {
@@ -494,6 +588,134 @@ export const interviewGate = async (
       )
       .catch(() => undefined);
    return asking || blocksAuto(decision);
+};
+
+// ── help rounds (spec 3.12 addendum) ────────────────────────────────────────────────────────────────
+/** The upload card a help item's photo goes to (the same reader and evidence as the income cards). */
+export const HELP_CARD: Record<string, 'proof' | 'gcash' | 'bill'> = { proof: 'proof', history: 'gcash', bill: 'bill' };
+export type HelpReply =
+   | { ok: false; error: string }
+   | {
+        ok: true;
+        done: false;
+        item: string;
+        alt: string | null;
+        round: number;
+        text: string;
+        card: 'proof' | 'gcash' | 'bill';
+        multiple: boolean;
+        options: Array<{ id: string; label: string }>;
+     }
+   | { ok: true; done: true; outcome: 'passed' | 'not_now' | 'major' | 'nothing_fixable'; text: string | null; link: string | null };
+
+/**
+ * check-loan-input prescreen_interview_help: one turn of the help rounds. With no `input` it says what to
+ * ask now (or that there is nothing to ask); with `input` it records what they did with the ask
+ * ('given' = they added it and the reader has read it; 'cant'; 'later'), re-scores from the server's own
+ * evidence, and says what comes next. Only the three proofs are asked here (income proof, 30-day history,
+ * one bill, each with its alternative). The phone is told the words to show, never a score or a bar.
+ */
+export const helpTurn = async (
+   store: Store,
+   deps: Deps,
+   userId: string,
+   token: string,
+   lang: 'en' | 'fil',
+   input: { item: string; result: 'given' | 'cant' | 'later' } | null
+): Promise<HelpReply> => {
+   const l = await store.ownOpen(userId, token);
+   if (!mine(l)) return { ok: false, error: 'not_found' };
+   const { bars } = await store.settings();
+   const today = new Date(deps.now() + 7 * 3_600_000).toISOString().slice(0, 10);
+   const work = (h: HelpState) => {
+      const r = replay(l);
+      const state = r.state.closed ? r.state : closeInterview(r.state, 'complete');
+      const d = decide(state, r.ev, bars);
+      // Only evidence items are asked in the wired rounds: an item with no upload card is treated as not available.
+      let help = h;
+      let ask = helpNext(d, r.ev, help, lang, today);
+      for (let i = 0; i < 8 && !ask.done && !(ask.item in HELP_CARD); i += 1) {
+         help = { ...help, cantAlt: [...help.cantAlt, ask.item] };
+         ask = helpNext(d, r.ev, help, lang, today);
+      }
+      return { r, state, d, help, ask };
+   };
+   // The ask they are answering is the one we last sent (kept with the help state): by now the evidence may
+   // already hold what they added, so it cannot be worked out again from the evidence.
+   type Saved = HelpState & { pending?: { item: string; alt: string | null } | null };
+   const saved = (l.iv?.help ?? emptyHelp()) as Saved;
+   let help: HelpState = saved;
+   const pending = saved.pending ?? null;
+   if (input && pending && pending.item === input.item) {
+      if (input.result === 'later') {
+         return { ok: true, done: true, outcome: 'nothing_fixable', text: null, link: deps.resumeUrl(token) };
+      }
+      const before = l.iv?.result ?? work(saved).d;
+      const after = input.result === 'given' ? work(saved).d : null;
+      const asked = {
+         done: false as const,
+         item: pending.item as Parameters<typeof helpApply>[1]['item'],
+         alt: pending.alt,
+         round: Math.floor(saved.asks / 2) + 1,
+         kind: 'photo' as const,
+         fact: null,
+         text: '',
+         options: [],
+         allowPhoto: true,
+         allowType: false
+      };
+      help = helpApply(saved, asked, input.result, before, after);
+   }
+   const cur = work(help);
+   const end = cur.ask.done ? cur.ask : null;
+   const next = cur.ask.done ? null : { item: cur.ask.item, alt: cur.ask.alt };
+   await store.place(l.ps.id, cur.state, cur.d, [], true, {
+      ...cur.help,
+      closed: end ? end.outcome : null,
+      retry_on: end?.retryOn ?? null,
+      would_change: end?.wouldChange ?? [],
+      pending: next
+   } as HelpState);
+   if (end) {
+      // The team sees which asks lifted them over, or what "not now" would need.
+      const card = l.iv?.messenger?.card;
+      const lines = helpTeamLines(cur.help, end);
+      if (card && lines.length && input) await deps.sendTeam(card.chat, lines.join('\n'), card.msg).catch(() => undefined);
+      return {
+         ok: true,
+         done: true,
+         outcome: end.outcome,
+         text: end.outcome === 'major' || end.outcome === 'nothing_fixable' ? null : end.text,
+         link: null
+      };
+   }
+   const ask = cur.ask as Extract<typeof cur.ask, { done: false }>;
+   return {
+      ok: true,
+      done: false,
+      item: ask.item,
+      alt: ask.alt,
+      round: ask.round,
+      text: ask.text,
+      card: HELP_CARD[ask.item],
+      multiple: ask.item === 'history',
+      options: ask.options
+   };
+};
+
+/**
+ * One kind Messenger nudge per help round, only while their 24-hour window is open (otherwise nothing is
+ * sent at all). True when it went out. Called per pre-screening by whatever schedules it.
+ */
+export const helpNudge = async (store: Store, deps: Deps, id: string): Promise<boolean> => {
+   const l = await store.byId(id);
+   const h = l?.iv?.help;
+   if (!l || !h || h.closed || !h.asks || l.ps.team_decision || !l.contact?.psid) return false;
+   if (!helpNudgeDue(h, await deps.windowOpen(l.contact.psid).catch(() => false))) return false;
+   const sent = await deps.sendMessenger(l.contact.psid, { text: `${HELP_COPY.nudge[l.contact.lang]}\n${deps.resumeUrl(l.ps.token)}` });
+   if (!sent.ok || !l.iv?.state || !l.iv.result) return false;
+   await store.place(id, l.iv.state, l.iv.result, [], true, helpNudged(h));
+   return true;
 };
 
 export { DEFAULT_BARS };

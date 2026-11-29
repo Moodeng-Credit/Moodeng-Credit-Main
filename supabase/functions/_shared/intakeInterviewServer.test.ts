@@ -21,6 +21,8 @@ import {
    type Store,
    videoStep
 } from './intakeInterviewServer.ts';
+// ── help rounds, end to end through the server turn ─────────────────────────────────────────────────
+import { helpNudge as nudge, helpTurn as turn } from './intakeInterviewServer.ts';
 
 const T0 = Date.UTC(2026, 10, 30, 3);
 const TOKEN = 'a'.repeat(32);
@@ -59,6 +61,7 @@ type World = {
    ai: AiRead;
    video: VideoRead | null;
    sendOk: boolean;
+   windowOpen: boolean;
 };
 const world = (over: Partial<Loaded['ps']> = {}, answers: IntakeAnswers = ANSWERS, reads: IntakeReads = READS): World => ({
    l: {
@@ -89,13 +92,18 @@ const world = (over: Partial<Loaded['ps']> = {}, answers: IntakeAnswers = ANSWER
    stepIn: false,
    ai: { failed: true },
    video: null,
-   sendOk: true
+   sendOk: true,
+   windowOpen: true
 });
 const store = (w: World): Store => ({
    settings: () => Promise.resolve({ on: w.on, bars: DEFAULT_BARS }),
    byId: (id) => Promise.resolve(id === w.l.ps.id ? structuredClone(w.l) : null),
    ownOpen: (userId, token) =>
-      Promise.resolve(userId === w.l.ps.user_id && token === w.l.ps.token && ['open', 'sent', 'graded'].includes(w.l.ps.status) ? structuredClone(w.l) : null),
+      Promise.resolve(
+         userId === w.l.ps.user_id && token === w.l.ps.token && ['open', 'sent', 'graded'].includes(w.l.ps.status)
+            ? structuredClone(w.l)
+            : null
+      ),
    activeForUser: (userId) => Promise.resolve(userId === w.l.ps.user_id && w.l.iv?.messenger?.active ? structuredClone(w.l) : null),
    takeAi: (_id, kind) => {
       if (w.budgets[kind] <= 0) return Promise.resolve(false);
@@ -125,9 +133,9 @@ const store = (w: World): Store => ({
          });
       return Promise.resolve();
    },
-   place: (_id, state, result, steps, finished) => {
+   place: (_id, state, result, steps, finished, help) => {
       w.placed.push({ state, result, steps, finished });
-      if (w.l.iv) w.l.iv = { ...w.l.iv, state, result };
+      if (w.l.iv) w.l.iv = { ...w.l.iv, state, result, ...(help ? { help } : {}) };
       return Promise.resolve();
    },
    messengerSet: (_id, m: MessengerState) => {
@@ -161,7 +169,8 @@ const deps = (w: World): Deps => ({
    },
    teamStepIn: () => Promise.resolve(w.stepIn),
    videoUrl: (path) => Promise.resolve(`https://example.test/${path}`),
-   resumeUrl: (token) => `https://example.test/screen-interview/${token}`
+   resumeUrl: (token) => `https://example.test/screen-interview/${token}`,
+   windowOpen: () => Promise.resolve(w.windowOpen)
 });
 const appStep = (w: World, seq: number, qid: string, x: Partial<StepRow>) =>
    w.l.steps.push({
@@ -498,27 +507,37 @@ Deno.test('Messenger: yields to the team, to a decision, to the switch, and to a
    assertEquals(closed.l.iv?.messenger?.active ?? false, false);
 });
 
-Deno.test('Messenger: a recorded answer or a photo goes out as a link back to the app card and uses no question until answered there', async () => {
-   const w = world({ status: 'graded' }, { ...ANSWERS, band: 'b10', gcash: file('gcash'), bill: file('bill'), people: 'few' }, { proof: read('proof', 12_000) });
-   w.l.extra = { own: true, recent: true };
-   await startFollowup(store(w), deps(w), 'ps1', CARD);
-   assertEquals(w.sent[0].text, `Tell us about a normal work day: what you do and who pays you.\n\nThis one is a short video answer. Tap to record it in the app: https://example.test/screen-interview/${TOKEN}`);
-   assertEquals(w.sent[0].quickReplies, undefined);
-   // Typing in the chat does not answer it and does not use a question: the link comes again.
-   await handleMessage(store(w), deps(w), 'u1', 'psid1', 'kahera po ako sa grocery');
-   assertEquals([w.l.steps.length, w.sent.length, replay(w.l).state.asked], [0, 2, 0]);
-   assert(w.sent[1].text.includes('/screen-interview/'));
-   // They record it in the app (a step saved there, read by the server): the chat moves on to the next question.
-   appStep(w, 1, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4`, server: { read: VIDEO } });
-   await handleMessage(store(w), deps(w), 'u1', 'psid1', 'done na po');
-   assert(w.sent[2].text.startsWith('How and when do you get paid?'), w.sent[2].text);
-   // A photo ask is a link too.
-   const p = world({ status: 'graded' }, { ...ANSWERS, band: 'b10', people: 'few' }, { proof: read('proof', 12_000) });
-   p.l.extra = { own: true, recent: true };
-   await startFollowup(store(p), deps(p), 'ps1', CARD);
-   assert(p.sent[0].text.startsWith('Send screenshots of your GCash or bank history for the last 30 days.'));
-   assert(p.sent[0].text.includes('Tap to add it in the app: https://example.test/screen-interview/'));
-});
+Deno.test(
+   'Messenger: a recorded answer or a photo goes out as a link back to the app card and uses no question until answered there',
+   async () => {
+      const w = world(
+         { status: 'graded' },
+         { ...ANSWERS, band: 'b10', gcash: file('gcash'), bill: file('bill'), people: 'few' },
+         { proof: read('proof', 12_000) }
+      );
+      w.l.extra = { own: true, recent: true };
+      await startFollowup(store(w), deps(w), 'ps1', CARD);
+      assertEquals(
+         w.sent[0].text,
+         `Tell us about a normal work day: what you do and who pays you.\n\nThis one is a short video answer. Tap to record it in the app: https://example.test/screen-interview/${TOKEN}`
+      );
+      assertEquals(w.sent[0].quickReplies, undefined);
+      // Typing in the chat does not answer it and does not use a question: the link comes again.
+      await handleMessage(store(w), deps(w), 'u1', 'psid1', 'kahera po ako sa grocery');
+      assertEquals([w.l.steps.length, w.sent.length, replay(w.l).state.asked], [0, 2, 0]);
+      assert(w.sent[1].text.includes('/screen-interview/'));
+      // They record it in the app (a step saved there, read by the server): the chat moves on to the next question.
+      appStep(w, 1, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4`, server: { read: VIDEO } });
+      await handleMessage(store(w), deps(w), 'u1', 'psid1', 'done na po');
+      assert(w.sent[2].text.startsWith('How and when do you get paid?'), w.sent[2].text);
+      // A photo ask is a link too.
+      const p = world({ status: 'graded' }, { ...ANSWERS, band: 'b10', people: 'few' }, { proof: read('proof', 12_000) });
+      p.l.extra = { own: true, recent: true };
+      await startFollowup(store(p), deps(p), 'ps1', CARD);
+      assert(p.sent[0].text.startsWith('Send screenshots of your GCash or bank history for the last 30 days.'));
+      assert(p.sent[0].text.includes('Tap to add it in the app: https://example.test/screen-interview/'));
+   }
+);
 
 Deno.test('Messenger: finishing in the app after a link closes the follow-up and posts the summary under the card', async () => {
    const w = world({ status: 'graded' });
@@ -532,7 +551,19 @@ Deno.test('Messenger: finishing in the app after a link closes the follow-up and
 
 Deno.test('Messenger: a follow-up is worded by the AI from the validated template; numbers pick from OUR numbering', async () => {
    // Sells, says ₱20,000+ kept on sales of ₱22,000: the sales-vs-keep follow-up.
-   const w = world({ status: 'graded' }, { ...ANSWERS, work: 'sell', band: 'b20', sales: 22_000, gcash: file('gcash'), bill: file('bill'), proof: { files: [], skipped: true } }, {});
+   const w = world(
+      { status: 'graded' },
+      {
+         ...ANSWERS,
+         work: 'sell',
+         band: 'b20',
+         sales: 22_000,
+         gcash: file('gcash'),
+         bill: file('bill'),
+         proof: { files: [], skipped: true }
+      },
+      {}
+   );
    await startFollowup(store(w), deps(w), 'ps1', CARD);
    const first = w.sent[0];
    assert(first.text.includes('AI: You said sales of ₱22,000 and that you keep ₱20,000.'), first.text);
@@ -542,7 +573,11 @@ Deno.test('Messenger: a follow-up is worded by the AI from the validated templat
    assertEquals([w.l.steps[0].option_id, w.l.steps[0].raw], ['sales', null]);
    assertEquals(replay(w.l).state.contras.sales_vs_keep?.status, 'resolved');
    // The 3.8 card keeps its fixed wording and never uses the AI.
-   const gap = world({ status: 'graded' }, { ...ANSWERS, band: 'b25', gcash: file('gcash'), bill: file('bill') }, { proof: read('proof', 11_773) });
+   const gap = world(
+      { status: 'graded' },
+      { ...ANSWERS, band: 'b25', gcash: file('gcash'), bill: file('bill') },
+      { proof: read('proof', 11_773) }
+   );
    await startFollowup(store(gap), deps(gap), 'ps1', CARD);
    assert(gap.sent[0].text.includes('Your proof shows about ₱11,773 a month. You told us ₱25,000. Help us understand.'));
    assertEquals(gap.budgets.follow, 3);
@@ -611,3 +646,120 @@ Deno.test('a Messenger question: numbered, with quick replies, in their language
       quickReplies: ['1', '2']
    });
 });
+
+/** ₱11,000 proven, every question answered, but no history and no bill on file: below the 10–12k bar only for the proofs. */
+const helpWorld = () => {
+   const w = world({ status: 'graded' }, { ...ANSWERS, band: 'b10', people: 'few' }, { proof: read('proof', 11_000) });
+   w.l.extra = { own: true, recent: true };
+   w.l.steps = [];
+   appStep(w, 1, 'photo:history', { kind: 'photo', option_id: 'none' });
+   appStep(w, 2, 'photo:bill', { kind: 'photo', option_id: 'none' });
+   for (const [i, v] of (['v_work', 'v_pay', 'v_costs', 'v_show'] as const).entries())
+      appStep(w, 3 + i, `video:${v}`, {
+         kind: 'video',
+         video_path: `${TOKEN}/interview-${v}-1.mp4`,
+         server: {
+            read: {
+               ...VIDEO,
+               auth: { ...VIDEO.auth, reading: false },
+               pattern: 'd1530',
+               work: 'cashier',
+               show: v === 'v_show' ? { visible: 'office', matches: true } : null
+            }
+         }
+      });
+   w.l.iv = {
+      ...w.l.iv!,
+      messenger: { active: false, card: CARD, lang: 'en', asked_at: null, qid: null, started_at: new Date(T0).toISOString() }
+   };
+   return w;
+};
+const give = (w: World, card: 'gcash' | 'bill') => {
+   w.l.ps.answers = { ...w.l.ps.answers, [card]: file(card) };
+   w.l.ps.reads = { ...w.l.ps.reads, [card]: read(card, null) };
+};
+
+Deno.test('help rounds: one ask, an alternative when they cannot, re-scored from the server’s evidence, over the bar', async () => {
+   const w = helpWorld();
+   const first = await turn(store(w), deps(w), 'u1', TOKEN, 'en', null);
+   assert(first.ok && !first.done);
+   if (!first.ok || first.done) return;
+   assertEquals([first.item, first.alt, first.card, first.multiple, first.round], ['history', null, 'gcash', true, 1]);
+   assertEquals(first.text, 'One more thing would help: a screenshot of your GCash history for this month.');
+   assert(!/score|bar|\d+\s*\/\s*\d+/i.test(JSON.stringify(first)));
+   const alt = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'history', result: 'cant' });
+   assert(alt.ok && !alt.done && alt.alt === 'passbook' && alt.text.startsWith('No e-wallet history? That’s okay.'));
+   give(w, 'gcash');
+   const bill = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'history', result: 'given' });
+   assert(bill.ok && !bill.done && bill.item === 'bill' && bill.round === 2);
+   give(w, 'bill');
+   const end = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'bill', result: 'given' });
+   assertEquals(end, { ok: true, done: true, outcome: 'passed', text: 'Thank you. That’s all we need for now.', link: null });
+   assertEquals(
+      w.l.iv?.help?.log.map((x) => [x.item, x.alt, x.result, x.lifted]),
+      [
+         ['history', null, 'cant', false],
+         ['history', 'passbook', 'given', false],
+         ['bill', null, 'given', true]
+      ]
+   );
+   assert(w.team.at(-1)!.text.includes('lifted over the bar'));
+   assertEquals(w.placed.at(-1)!.result.bar.passes, true);
+});
+
+Deno.test('help rounds: cannot provide anything → a kind "not now" with what would help and the date, stored', async () => {
+   const w = helpWorld();
+   let r = await turn(store(w), deps(w), 'u1', TOKEN, 'en', null);
+   const asked: string[] = [];
+   for (let i = 0; i < 10 && r.ok && !r.done; i += 1) {
+      asked.push(`${r.item}${r.alt ? '*' : ''}`);
+      r = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: r.item, result: 'cant' });
+   }
+   assertEquals(asked, ['history', 'history*', 'bill', 'bill*']);
+   assert(r.ok && r.done && r.outcome === 'not_now');
+   if (r.ok && r.done)
+      assertEquals(
+         r.text,
+         'Thank you for trying. It’s a “not now” for this time. What would help next time: your e-wallet or bank history for a full month, one bill at home. You can try again from 2026-12-30.'
+      );
+   assertEquals([w.l.iv?.help?.closed, (w.l.iv?.help as { retry_on?: string }).retry_on], ['not_now', '2026-12-30']);
+   assert(w.team.at(-1)!.text.includes('Not now — would change it'));
+});
+
+Deno.test(
+   'help rounds: a major flag gets none; "later" keeps the ask and gives the link; one nudge per round inside the window',
+   async () => {
+      const major = helpWorld();
+      major.l.extra = { ...major.l.extra, linkedDocument: true };
+      assertEquals(await turn(store(major), deps(major), 'u1', TOKEN, 'en', null), {
+         ok: true,
+         done: true,
+         outcome: 'major',
+         text: null,
+         link: null
+      });
+      const w = helpWorld();
+      await turn(store(w), deps(w), 'u1', TOKEN, 'en', null);
+      const later = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'history', result: 'later' });
+      assertEquals(later, {
+         ok: true,
+         done: true,
+         outcome: 'nothing_fixable',
+         text: null,
+         link: `https://example.test/screen-interview/${TOKEN}`
+      });
+      const again = await turn(store(w), deps(w), 'u1', TOKEN, 'en', null);
+      assert(again.ok && !again.done && again.item === 'history' && again.alt === null);
+      // No ask answered yet: no nudge. After one, a nudge goes out once for that round, and only inside the window.
+      assertEquals(await nudge(store(w), deps(w), 'ps1'), false);
+      await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'history', result: 'cant' });
+      w.windowOpen = false;
+      assertEquals(await nudge(store(w), deps(w), 'ps1'), false);
+      w.windowOpen = true;
+      assertEquals(await nudge(store(w), deps(w), 'ps1'), true);
+      assert(w.sent.at(-1)!.text.includes(`https://example.test/screen-interview/${TOKEN}`));
+      assertEquals(await nudge(store(w), deps(w), 'ps1'), false);
+      // Someone else cannot take a turn on this link.
+      assertEquals(await turn(store(w), deps(w), 'someone-else', TOKEN, 'en', null), { ok: false, error: 'not_found' });
+   }
+);

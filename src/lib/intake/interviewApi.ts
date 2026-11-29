@@ -82,6 +82,32 @@ export const finishInterview = async (token: string) => {
    await invoke<{ ok?: boolean }>({ kind: 'prescreen_interview_finish', token }, 8000);
 };
 
+export type HelpTurn =
+   | {
+        ok: true;
+        done: false;
+        item: string;
+        alt: string | null;
+        round: number;
+        text: string;
+        card: 'proof' | 'gcash' | 'bill';
+        multiple: boolean;
+        options: Array<{ id: string; label: string }>;
+     }
+   | { ok: true; done: true; outcome: string; text: string | null; link: string | null };
+/**
+ * One turn of the help rounds ("Almost there"): what to ask now, or how it ends. With `input`, what they did
+ * with the last ask. Null when the call failed or there is nothing to show (the page then just goes on).
+ */
+export const helpTurn = async (
+   token: string,
+   locale: string,
+   input: { item: string; result: 'given' | 'cant' | 'later' } | null = null
+): Promise<HelpTurn | null> => {
+   const res = await invoke<HelpTurn | { ok: false }>({ kind: 'prescreen_interview_help', token, locale, ...(input ?? {}) }, 12_000);
+   return res && res.ok ? res : null;
+};
+
 /** Uploads one recorded answer into this link's folder. Null when it failed. */
 export const uploadInterviewClip = async (token: string, video: string, clip: Blob): Promise<string | null> => {
    const type = clip.type.split(';')[0].trim().toLowerCase() || 'video/mp4';

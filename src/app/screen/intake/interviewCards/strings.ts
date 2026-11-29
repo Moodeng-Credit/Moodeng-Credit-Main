@@ -20,6 +20,10 @@ export const CARD_STRINGS = {
       fil: 'Hindi naipadala. Subukan ulit, o i-tap ang “Wala ako ngayon”.'
    },
    back: { en: 'Change my last answer', fil: 'Palitan ang huli kong sagot' },
+   cant: { en: 'I can’t send that', fil: 'Hindi ko iyan maipapadala' },
+   later: { en: 'I’ll send it later', fil: 'Ipapadala ko mamaya' },
+   laterLine: { en: 'No problem. Come back any time with this link:', fil: 'Walang problema. Bumalik anumang oras gamit ang link na ito:' },
+   goOn: { en: 'Continue', fil: 'Magpatuloy' },
    retakesLeft: { en: 'You can record again {n} more time(s).', fil: 'Puwede ka pang mag-record ulit nang {n} beses.' }
 } as const satisfies Record<string, T>;
 /** A recording may be redone this many times before it is sent as it is. */

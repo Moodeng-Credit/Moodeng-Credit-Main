@@ -1,4 +1,5 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
+
 import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
 import type { IntakeAnswers } from './intakeCards.ts';
 import { ageMonths, DEFAULT_LISTS, historyFacts, mergeTransactions, toLines, toList } from './intakeHistory.ts';
@@ -7,7 +8,14 @@ import { toIntakeRead } from './intakeRead.ts';
 
 // Invented statements. Amounts are signed the way the reader returns them: + in, − out.
 type Tx = Extracted['transactions'][number];
-const tx = (date: string, amount: number, description: string, time = ''): Tx => ({ date, description, amount, balance: null, page: 1, source_text: `${date} ${time} ${description}`.replace(/\s+/g, ' ') });
+const tx = (date: string, amount: number, description: string, time = ''): Tx => ({
+   date,
+   description,
+   amount,
+   balance: null,
+   page: 1,
+   source_text: `${date} ${time} ${description}`.replace(/\s+/g, ' ')
+});
 const day = (d: number) => `2026-11-${String(d).padStart(2, '0')}`;
 const TODAY = '2026-11-30';
 
@@ -22,7 +30,9 @@ const CONSTRUCTION: Tx[] = [
 const BETTING: Tx[] = [
    tx(day(1), 6_500, 'Salary ACME MFG CORP', '09:00'),
    tx(day(15), 6_500, 'Salary ACME MFG CORP', '09:00'),
-   ...[2, 4, 7, 9, 12, 16, 19, 23, 27].map((d, i) => tx(day(d), i === 0 ? -400 : -350, 'Payment to BINGO PLUS', i % 3 === 0 ? '11:40 PM' : '8:10 PM')),
+   ...[2, 4, 7, 9, 12, 16, 19, 23, 27].map((d, i) =>
+      tx(day(d), i === 0 ? -400 : -350, 'Payment to BINGO PLUS', i % 3 === 0 ? '11:40 PM' : '8:10 PM')
+   ),
    tx(day(5), 3_000, 'GLoan disbursement', '10:00'),
    tx(day(5), -500, 'Casino Plus top up', '10:20'),
    tx(day(25), -800, 'Payment to Home Credit', '14:00'),
@@ -31,23 +41,54 @@ const BETTING: Tx[] = [
 
 Deno.test('lines: amount positive, direction separate, the time read from the row', () => {
    const lines = toLines({ transactions: BETTING });
-   assertEquals(lines[0], { date: '2026-11-01', time: '09:00', amount: 6500, dir: 'in', text: 'Salary ACME MFG CORP 2026-11-01 09:00 Salary ACME MFG CORP' });
+   assertEquals(lines[0], {
+      date: '2026-11-01',
+      time: '09:00',
+      amount: 6500,
+      dir: 'in',
+      text: 'Salary ACME MFG CORP 2026-11-01 09:00 Salary ACME MFG CORP'
+   });
    assertEquals(lines.find((l) => l.text.includes('BINGO'))?.time, '23:40');
    assertEquals(toLines({ transactions: [tx('bad date', 5, 'x'), tx(day(1), 0, 'zero')] }), []);
 });
 
 Deno.test('the construction case: the ₱100,000 transfer is found, and the interview asks about it', () => {
    const h = historyFacts({ transactions: CONSTRUCTION }, DEFAULT_LISTS, null, TODAY);
-   assertEquals(h.largest_in[0], { php: 100_000, date: '2026-11-03', text: 'Received from RVM BUILDERS 2026-11-03 Received from RVM BUIL' });
+   assertEquals(h.largest_in[0], {
+      php: 100_000,
+      date: '2026-11-03',
+      text: 'Received from RVM BUILDERS 2026-11-03 Received from RVM BUIL'
+   });
    assertEquals([h.from, h.to, h.bet.total, h.missing, h.stops_early], ['2026-11-03', '2026-11-27', 0, false, false]);
    // Through the cards' read and the engine: said ₱18,000 a month → the rule fires with the exact numbers.
    const path = 't/intake-proof-1.jpg';
-   const read: IncomeProofRead = { readable: true, problem: null, doc_type: 'gcash_history', holder_name: 'Applicant One', institution: 'GCash', currency: 'PHP', period_start: day(3), period_end: day(27), months_covered: 1, transactions: CONSTRUCTION.length, monthly_in: null, monthly_income_usd: null, net_pay: null, warnings: [] };
+   const read: IncomeProofRead = {
+      readable: true,
+      problem: null,
+      doc_type: 'gcash_history',
+      holder_name: 'Applicant One',
+      institution: 'GCash',
+      currency: 'PHP',
+      period_start: day(3),
+      period_end: day(27),
+      months_covered: 1,
+      transactions: CONSTRUCTION.length,
+      monthly_in: null,
+      monthly_income_usd: null,
+      net_pay: null,
+      warnings: []
+   };
    const doc = { transactions: CONSTRUCTION, fields: [], doc_type: 'gcash_history' } as unknown as Extracted;
    const r = toIntakeRead('proof', path, read, doc, { today: TODAY });
    assertEquals([r.history?.largest_in[0].php, r.age_months, r.holder_name], [100_000, 0, 'Applicant One']);
    assert(JSON.stringify(r).length < 8000, 'fits intake_save_read');
-   const answers: IntakeAnswers = { work: 'job', band: 'b15', proof: { files: [{ path, name: 'a.jpg', mime: 'image/jpeg', size: 1 }] }, gcash: { files: [{ path: 't/intake-gcash-1.jpg', name: 'g.jpg', mime: 'image/jpeg', size: 1 }] }, bill: { files: [{ path: 't/intake-bill-1.jpg', name: 'b.jpg', mime: 'image/jpeg', size: 1 }] } };
+   const answers: IntakeAnswers = {
+      work: 'job',
+      band: 'b15',
+      proof: { files: [{ path, name: 'a.jpg', mime: 'image/jpeg', size: 1 }] },
+      gcash: { files: [{ path: 't/intake-gcash-1.jpg', name: 'g.jpg', mime: 'image/jpeg', size: 1 }] },
+      bill: { files: [{ path: 't/intake-bill-1.jpg', name: 'b.jpg', mime: 'image/jpeg', size: 1 }] }
+   };
    const ev = evidenceOf(answers, { proof: { ...r, monthly_php: null } }, { accountName: 'Applicant One' });
    assertEquals([ev.lumpPhp, ev.own, ev.recent, ev.proofAgeMonths], [100_000, true, true, 0]);
    let s = seedState(answers, ev);
@@ -84,19 +125,39 @@ Deno.test('the team’s lists come from settings; a broken value falls back to t
    assertEquals(toList('BingoPlus', ['seed']), ['seed']);
    assertEquals(toList([], ['seed']), ['seed']);
    const custom = { merchants: ['LuckyDuck88'], lenders: ['PautangPH'] };
-   const h = historyFacts({ transactions: [tx(day(2), -700, 'LUCKY DUCK 88 deposit'), tx(day(3), -900, 'PautangPH repayment'), tx(day(4), -350, 'Payment to BINGO PLUS')] }, custom, 10_000, TODAY);
+   const h = historyFacts(
+      {
+         transactions: [
+            tx(day(2), -700, 'LUCKY DUCK 88 deposit'),
+            tx(day(3), -900, 'PautangPH repayment'),
+            tx(day(4), -350, 'Payment to BINGO PLUS')
+         ]
+      },
+      custom,
+      10_000,
+      TODAY
+   );
    assertEquals([h.bet.total, h.bet.names, h.bet.lenderOut], [700, ['LuckyDuck88'], 900]);
 });
 
 Deno.test('dates covered, missing days, a history that stops early, proof age', () => {
    const full = Array.from({ length: 28 }, (_, i) => tx(day(i + 1), 500, 'Received from customer'));
-   assertEquals([historyFacts({ transactions: full }, DEFAULT_LISTS, null, TODAY).span_days, historyFacts({ transactions: full }, DEFAULT_LISTS, null, TODAY).short], [28, false]);
+   assertEquals(
+      [
+         historyFacts({ transactions: full }, DEFAULT_LISTS, null, TODAY).span_days,
+         historyFacts({ transactions: full }, DEFAULT_LISTS, null, TODAY).short
+      ],
+      [28, false]
+   );
    const gap = full.filter((t) => t.date < day(8) || t.date > day(18));
    const g = historyFacts({ transactions: gap }, DEFAULT_LISTS, null, TODAY);
    assertEquals([g.missing, g.longest_gap_days, g.stops_early], [true, 11, false]);
    const early = historyFacts({ transactions: full.slice(0, 10) }, DEFAULT_LISTS, null, TODAY);
    assertEquals([early.stops_early, early.short, early.to], [true, true, '2026-11-10']);
-   assertEquals([ageMonths('2026-11-27', TODAY), ageMonths('2026-08-15', TODAY), ageMonths(null, TODAY), ageMonths('soon', TODAY)], [0, 3, null, null]);
+   assertEquals(
+      [ageMonths('2026-11-27', TODAY), ageMonths('2026-08-15', TODAY), ageMonths(null, TODAY), ageMonths('soon', TODAY)],
+      [0, 3, null, null]
+   );
 });
 
 Deno.test('several screenshots of one history: overlapping rows are kept once', () => {

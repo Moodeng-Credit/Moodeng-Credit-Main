@@ -14,6 +14,8 @@ import {
    finishInterview,
    followWording,
    handleMessage,
+   helpNudge,
+   helpTurn,
    interviewGate,
    type Loaded,
    type MessengerState,
@@ -73,7 +75,7 @@ const extraOf = async (svc: SupabaseClient, ps: PsRow): Promise<Partial<Evidence
 const load = async (svc: SupabaseClient, ps: PsRow | null): Promise<Loaded | null> => {
    if (!ps) return null;
    const [{ data: iv }, { data: steps }, { data: user }, extra] = await Promise.all([
-      svc.from('intake_interviews').select('state, result, messenger, finished_at').eq('pre_screening_id', ps.id).maybeSingle(),
+      svc.from('intake_interviews').select('state, result, messenger, finished_at, help').eq('pre_screening_id', ps.id).maybeSingle(),
       svc
          .from('intake_interview_steps')
          .select('channel, seq, qid, kind, fact, raw, option_id, ms, video_path, retakes, server, created_at')
@@ -131,7 +133,9 @@ export const supabaseStore = (svc: SupabaseClient): Store => ({
                  await svc
                     .from('pre_screenings')
                     .select(PS_FIELDS)
-                    .eq('token', token).eq('user_id', userId).in('status', ['open', 'sent', 'graded'])
+                    .eq('token', token)
+                    .eq('user_id', userId)
+                    .in('status', ['open', 'sent', 'graded'])
                     .maybeSingle()
               ).data as PsRow | null) ?? null
            )
@@ -171,12 +175,12 @@ export const supabaseStore = (svc: SupabaseClient): Store => ({
       });
       if (error) console.warn('interview: step not saved', error.message);
    },
-   place: async (id, state, result, steps, finished) => {
+   place: async (id, state, result, steps, finished, help) => {
       const { error } = await svc.rpc('interview_place', {
          p_id: id,
          p_state: state,
          p_result: result,
-         p_help: null,
+         p_help: help ?? null,
          p_steps: steps,
          p_finished: finished
       });
@@ -219,6 +223,18 @@ export const realDeps = (svc: SupabaseClient): Deps => {
       },
       teamStepIn: (psid, since) => teamStepIn(svc, psid, since),
       // A week-long link for the team card ("link to watch").
+      // Their last message to the Page inside 24 hours (messenger_contact_events has every contact).
+      windowOpen: async (psid) => {
+         const { data } = await svc
+            .from('messenger_contact_events')
+            .select('occurred_at')
+            .eq('contact_id', psid)
+            .order('occurred_at', { ascending: false })
+            .limit(1)
+            .maybeSingle();
+         const at = (data as { occurred_at?: string } | null)?.occurred_at;
+         return Boolean(at && Date.now() - Date.parse(at) < 23 * 3_600_000);
+      },
       resumeUrl: (token) => `https://moodeng.app/screen-interview/${token}`,
       videoUrl: async (path) => (await svc.storage.from('pre-screenings').createSignedUrl(path, 7 * 24 * 3600)).data?.signedUrl ?? null
    };
@@ -228,7 +244,8 @@ export const INTERVIEW_KINDS = new Set([
    'prescreen_interview_read',
    'prescreen_interview_video',
    'prescreen_interview_follow',
-   'prescreen_interview_finish'
+   'prescreen_interview_finish',
+   'prescreen_interview_help'
 ]);
 /** check-loan-input: the four interview kinds, for the caller's own open pre-screening (token + user). */
 export const handleInterviewKind = async (svc: SupabaseClient, userId: string, body: Record<string, unknown>) => {
@@ -239,6 +256,13 @@ export const handleInterviewKind = async (svc: SupabaseClient, userId: string, b
    if (body.kind === 'prescreen_interview_read') return classifyStep(store, deps, userId, token, seq);
    if (body.kind === 'prescreen_interview_video') return videoStep(store, deps, userId, token, seq);
    if (body.kind === 'prescreen_interview_follow') return followWording(store, deps, userId, token, body.locale === 'fil' ? 'fil' : 'en');
+   if (body.kind === 'prescreen_interview_help') {
+      const input =
+         typeof body.item === 'string' && (body.result === 'given' || body.result === 'cant' || body.result === 'later')
+            ? { item: body.item, result: body.result as 'given' | 'cant' | 'later' }
+            : null;
+      return helpTurn(store, deps, userId, token, body.locale === 'fil' ? 'fil' : 'en', input);
+   }
    return finishInterview(store, deps, userId, token);
 };
 /** preScreeningAsk.autoDecideOrAsk: true = the interview stops an automatic ✅ (its summary is already under the card). */
@@ -247,6 +271,28 @@ export const interviewGateFor = (svc: SupabaseClient, id: string, card: { chat: 
 /** preScreeningAsk.autoAskIfWeak: true = the interview went out on Messenger instead of open questions. */
 export const interviewFollowupFor = (svc: SupabaseClient, id: string, card: { chat: number | string; msg: number }) =>
    startFollowup(supabaseStore(svc), realDeps(svc), id, card).catch(() => false);
+/**
+ * The sweep (preScreeningSweep): one kind Messenger nudge per help round for people who stopped part-way,
+ * only inside their 24-hour window. At most 20 a run. Returns the pre-screenings nudged.
+ */
+export const interviewHelpNudges = async (svc: SupabaseClient): Promise<string[]> => {
+   try {
+      const { data } = await svc
+         .from('intake_interviews')
+         .select('pre_screening_id, help')
+         .not('help', 'is', null)
+         .is('help->>closed', null)
+         .order('updated_at', { ascending: true })
+         .limit(20);
+      const out: string[] = [];
+      for (const row of (data as Array<{ pre_screening_id: string }> | null) ?? []) {
+         if (await helpNudge(supabaseStore(svc), realDeps(svc), row.pre_screening_id).catch(() => false)) out.push(row.pre_screening_id);
+      }
+      return out;
+   } catch {
+      return [];
+   }
+};
 /** sendpulse-events: true = the message was an interview answer. */
 export const handleInterviewMessage = (svc: SupabaseClient, userId: string, contactId: string, text: string) =>
    handleMessage(supabaseStore(svc), realDeps(svc), userId, contactId, text).catch(() => false);

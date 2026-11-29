@@ -288,7 +288,7 @@ export const parseAmount = (raw: string): AmountRead | null => {
    const approx = APPROX.test(t);
    const months = monthsOf(raw);
    // "5-6" is a kind of lender, not an amount.
-   t = t.replace(/\b5 ?[-\/] ?6\b/g, ' ');
+   t = t.replace(/\b5 ?[-/] ?6\b/g, ' ');
    let per = perOf(t);
    // Payday dates are not money: "every 15 and 30", "15/30", "15th".
    const dates = /\b(?:every|kada|tuwing|a-?|ika-?)? ?(15|kinse)(?:th)? ?(?:and|at|&|\/|,|ug|-) ?(30|31|katapusan|end)(?:th|st)?\b/;

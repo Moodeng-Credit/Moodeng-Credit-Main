@@ -35,7 +35,9 @@ export type Lists = { merchants: readonly string[]; lenders: readonly string[] }
 export const DEFAULT_LISTS: Lists = { merchants: GAMBLING_SEED, lenders: LENDER_SEED };
 /** A settings value as a list of names, or the seed when it is missing or malformed. Pure. */
 export const toList = (raw: unknown, seed: readonly string[]): readonly string[] => {
-   const list = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string' && x.trim().length >= 2 && x.length <= 60).map((x) => x.trim()) : [];
+   const list = Array.isArray(raw)
+      ? raw.filter((x): x is string => typeof x === 'string' && x.trim().length >= 2 && x.length <= 60).map((x) => x.trim())
+      : [];
    return list.length ? list.slice(0, 400) : seed;
 };
 
@@ -54,7 +56,13 @@ export const toLines = (doc: Pick<Extracted, 'transactions'>): TxLine[] =>
             if (m[3]?.toLowerCase() === 'am' && h === 12) h = 0;
             time = `${String(h).padStart(2, '0')}:${m[2]}`;
          }
-         return { date: t.date.slice(0, 10), time, amount: Math.abs(t.amount), dir: t.amount > 0 ? ('in' as const) : ('out' as const), text: `${t.description} ${t.source_text}`.slice(0, 200) };
+         return {
+            date: t.date.slice(0, 10),
+            time,
+            amount: Math.abs(t.amount),
+            dir: t.amount > 0 ? ('in' as const) : ('out' as const),
+            text: `${t.description} ${t.source_text}`.slice(0, 200)
+         };
       });
 
 /** Rows from several reads of the same history (overlapping screenshots): the same row is kept once. Pure. */
@@ -76,7 +84,12 @@ export const mergeTransactions = (docs: Array<Pick<Extracted, 'transactions'>>):
  * Everything the interview needs from one history. `provenMonthly` = their proven income when known (the
  * betting hold compares against it), `today` = YYYY-MM-DD (to see a history that stops early). Pure.
  */
-export const historyFacts = (doc: Pick<Extracted, 'transactions'>, lists: Lists = DEFAULT_LISTS, provenMonthly: number | null = null, today: string | null = null): HistoryFacts => {
+export const historyFacts = (
+   doc: Pick<Extracted, 'transactions'>,
+   lists: Lists = DEFAULT_LISTS,
+   provenMonthly: number | null = null,
+   today: string | null = null
+): HistoryFacts => {
    const lines = toLines(doc);
    const gaps = historyGaps(lines, today);
    const dates = lines.map((l) => l.date).sort();

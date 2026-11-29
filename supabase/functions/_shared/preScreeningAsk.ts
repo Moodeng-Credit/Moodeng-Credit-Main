@@ -21,7 +21,7 @@ import { blockRows, hasLinkedFlag } from './blockForGood.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
 import { HOLD_LABEL, type HoldCode } from './intakeEvaluate.ts';
 import { intakeBlocksAutoGood, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion } from './intakePlacement.ts';
-import { interviewFollowupFor, interviewGateFor } from './intakeInterviewWire.ts'; // HOOK: income interview
+import { interviewFollowupFor, interviewGateFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
 import { autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
@@ -1408,6 +1408,8 @@ export const costsWhy = (m: MedicalRead) =>
 export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boolean; now?: number } = {}) {
    const now = opts.now ?? Date.now();
    const dry = opts.dry === true;
+   // HOOK income interview: one kind nudge per help round, only inside their Messenger window.
+   if (!dry) await interviewHelpNudges(svc).catch(() => []);
    const out = {
       nudged: [] as string[],
       nudge_failed: [] as string[],
