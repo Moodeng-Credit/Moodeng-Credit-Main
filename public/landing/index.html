@@ -98,6 +98,7 @@
 <link rel="stylesheet" href="/landing/live-section.css?v=20261129-11" />
 <link rel="stylesheet" href="/landing/videos-section.css?v=20261129-11" />
 <link rel="stylesheet" href="/landing/team-section.css?v=20261129-12" />
+<link rel="stylesheet" href="/landing/chrome.css?v=20261129-16" />
 <noscript><style>.uses-card, .uses-bit, .safe-circle, .safe-bit { opacity: 1; transform: none; } .safe-circle h3, .safe-circle p { opacity: 1; translate: 0 0; } .safe-lock { transform: translate(-50%, -50%) scale(1); }</style></noscript>
       <style>
          /* First screen (2026-11-28) in the look George asked for (Tilt's home page + the Figma
@@ -416,7 +417,7 @@
           <li><button type="button"><span class="n">4</span><b>You are approved 🎉</b><span class="d">Now you can ask for your loan.</span></button></li>
           <li><button type="button"><span class="n">5</span><b>Ask for $15 <i class="t">3 min</i></b><span class="d">You see $16.50 and the date first. Verify your ID once.</span></button></li>
           <li><button type="button"><span class="n">6</span><b>Get your cash</b><span class="d">Real people fund it. Cash out to GCash, Maya or a bank.</span></button></li>
-          <li><button type="button"><span class="n">7</span><b>Pay back, limit goes up</b><span class="d">$15, then $25, then $35.</span></button></li>
+          <li><button type="button"><span class="n">7</span><b>Pay back, limit goes up</b><span class="d">Each loan you repay on time can raise it.</span></button></li>
         </ol>
         <a class="flow-cta" data-start href="/request-board">Get your first loan <span aria-hidden="true">→</span></a>
       </div>
@@ -431,7 +432,7 @@
           <img data-flow-party src="/landing/assets/app/journey-approved.jpg" alt="You are approved: ask for your loan, verify your ID, get your cash" width="780" height="1389" loading="lazy" />
           <img data-flow-typing src="/landing/assets/app/real-loan-terms.png" alt="The Moodeng loan form: borrow 15, you pay back 16.50, with the due date" width="780" height="1458" loading="lazy" />
           <img src="/landing/assets/app/real-sent-screen.png" alt="The Moodeng app: Sent, 15 USDC, lands in a few minutes" width="853" height="1844" loading="lazy" />
-          <img data-flow-party src="/landing/assets/app/real-paid-screen.png" alt="The Moodeng app after repaying: You are paid, with a new higher limit" width="853" height="1844" loading="lazy" />
+          <img data-flow-party src="/landing/assets/app/real-paid-screen.png?v=2" alt="The Moodeng app after repaying: You are paid, with a new higher limit" width="853" height="1844" loading="lazy" />
         </figure>
         <div class="flow-dots" aria-hidden="true"><i class="is-on"></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       </div>
@@ -509,7 +510,7 @@
       </div>
       <div class="uses-bitgroup">
         <p class="uses-bit uses-bit-label">What you get</p>
-        <p class="uses-bit uses-bit-line">$15 now, $25 next, then $35</p>
+        <p class="uses-bit uses-bit-line">$15 now, more as you repay on time</p>
         <p class="uses-bit uses-bit-line">$0 fees from us</p>
         <p class="uses-bit uses-bit-line">Your contacts stay yours</p>
       </div>
@@ -845,7 +846,8 @@
                   <a class="brand" href="/"
                      ><img src="/landing/assets/brand/moodeng-logo-small.png" alt="" width="34" height="34" />Moodeng Credit</a
                   >
-                  <p>Small person-to-person loans with terms you can understand before you ask.</p>
+                  <p>Small loans from real people. You see the full cost before you ask.</p>
+                  <a class="footer-go" data-start href="/request-board">Get your first loan <span class="arrow" aria-hidden="true">→</span></a>
                </div>
                <div class="footer-links">
                   <div>
@@ -879,6 +881,16 @@
       <script src="https://web-iota-sage-38.vercel.app/widget.js" data-launcher="hidden" data-title="Moodeng Support" data-accent="#16a34a" defer></script>
       <script src="/landing/messenger-chat.js?v=20261023-2" defer></script>
 
+      <script>
+         // The header turns into a floating pill once the page is scrolled (see chrome.css).
+         (function () {
+            var header = document.querySelector('.site-header');
+            if (!header) return;
+            var sync = function () { header.classList.toggle('is-floating', window.scrollY > 60); };
+            window.addEventListener('scroll', sync, { passive: true });
+            sync();
+         })();
+      </script>
       <script src="/landing/start-links.js?v=20261128-1" defer></script>
       <script src="/landing/uses-section.js?v=20261129-15" defer></script>
       <script src="/landing/safe-section.js?v=20261129-11" defer></script>
