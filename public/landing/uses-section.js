@@ -9,15 +9,51 @@
    var bits = Array.prototype.slice.call(section.querySelectorAll('.uses-bit'));
    var stage = section.querySelector('.uses-stage') || section;
    var driftTimer = 0;
+   // The phone: reasons get typed into the form one after another, and coins float out of it.
+   var phone = section.querySelector('.uses-phone');
+   var reasons = ['Electric bill is due before my salary comes.', 'Stock for my small store this week.', 'Food and fare until payday.'];
+   var typeTimer = 0;
+   var typeSpan = null;
+   if (phone) {
+      var typeBox = document.createElement('span');
+      typeBox.className = 'uses-type';
+      typeBox.setAttribute('aria-hidden', 'true');
+      typeSpan = document.createElement('span');
+      typeBox.appendChild(typeSpan);
+      phone.appendChild(typeBox);
+      var glow = document.createElement('span');
+      glow.className = 'uses-glow';
+      phone.appendChild(glow);
+      var coins = document.createElement('span');
+      coins.className = 'uses-coins';
+      coins.setAttribute('aria-hidden', 'true');
+      coins.innerHTML = '<i>$</i><i>$</i><i>$</i>';
+      stage.appendChild(coins);
+   }
+   var typeLoop = function (which, at) {
+      if (!typeSpan) return;
+      var text = reasons[which % reasons.length];
+      typeSpan.textContent = text.slice(0, at);
+      typeTimer = window.setTimeout(
+         function () {
+            if (at < text.length) typeLoop(which, at + 1);
+            else typeLoop(which + 1, 0);
+         },
+         at < text.length ? 55 : 2200
+      );
+   };
    var showCards = function () {
       if (section.classList.contains('is-in')) return;
       section.classList.add('is-in');
+      window.clearTimeout(typeTimer);
+      typeLoop(0, 0);
       driftTimer = window.setTimeout(function () {
          section.classList.add('is-drifting');
       }, 1500);
    };
    var hideCards = function () {
       window.clearTimeout(driftTimer);
+      window.clearTimeout(typeTimer);
       section.classList.remove('is-in', 'is-drifting');
    };
    if (!('IntersectionObserver' in window)) {

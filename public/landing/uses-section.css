@@ -56,5 +56,29 @@
 .uses-bit-line { display: flex; align-items: center; gap: 12px; font-size: clamp(1.1rem, 4.4vw, 1.35rem); font-weight: 600; line-height: 1.25; }
 .uses-bit-line::before { content: '✓'; flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #ffd43b; font-size: 14px; font-weight: 800; }
 .uses-note { width: min(100% - 40px, 1180px); margin: 48px auto 0; font-size: 12.5px; color: #6b665c; }
+/* The phone is alive (George, 2026-11-29: "something cute"): it bobs, a reason gets typed into
+   the form on its screen, the button glows, and little coins float up out of it. */
+.uses-phone { container-type: inline-size; }
+.uses.is-in .uses-phone { animation: uses-bob 4.5s ease-in-out infinite alternate; }
+@keyframes uses-bob { from { translate: 0 0; } to { translate: 0 -10px; } }
+.uses-type { position: absolute; left: 5%; top: 114.4cqw; width: 88%; height: 16cqw; box-sizing: border-box; background: #fcfcfd; padding: 1.2cqw 3cqw 0; font-size: 4.3cqw; line-height: 1.3; text-align: left; color: #141216; }
+.uses-type span::after { content: ''; display: inline-block; width: 1.5px; height: 1em; margin-left: 1px; background: #5b21d6; vertical-align: -0.15em; animation: uses-caret 0.8s steps(1) infinite; }
+@keyframes uses-caret { 50% { opacity: 0; } }
+.uses-glow { position: absolute; left: 4%; top: 146cqw; width: 92%; height: 15cqw; border-radius: 4cqw; pointer-events: none; }
+.uses.is-in .uses-glow { animation: uses-glow 2.4s ease-in-out infinite; }
+@keyframes uses-glow { 0%, 100% { box-shadow: 0 0 0 0 rgb(255 212 59 / 0); } 50% { box-shadow: 0 0 0 5px rgb(255 212 59 / 0.85); } }
+.uses-coins { position: absolute; z-index: 4; top: 10px; left: 50%; width: 0; height: 0; pointer-events: none; }
+@media (min-width: 900px) { .uses-coins { top: 40px; left: auto; right: 96px; } }
+.uses-coins i { position: absolute; display: grid; place-items: center; width: 34px; height: 34px; margin: -17px; border-radius: 50%; background: #ffd43b; border: 2.5px solid #e0a800; color: #7a5a00; font-size: 16px; font-weight: 800; font-style: normal; box-shadow: 0 6px 14px rgb(20 18 22 / 0.16); opacity: 0; }
+.uses.is-in .uses-coins i { animation: uses-coin 3.6s ease-out infinite; }
+.uses-coins i:nth-child(1) { --x: -64px; --r: -24deg; }
+.uses-coins i:nth-child(2) { --x: 8px; --r: 16deg; animation-delay: 1.2s !important; }
+.uses-coins i:nth-child(3) { --x: 70px; --r: 30deg; animation-delay: 2.4s !important; }
+@keyframes uses-coin {
+   0% { opacity: 0; transform: translate(0, 30px) scale(0.3); }
+   18% { opacity: 1; transform: translate(calc(var(--x) * 0.4), -24px) scale(1.1) rotate(var(--r)); }
+   70% { opacity: 1; }
+   100% { opacity: 0; transform: translate(var(--x), -120px) scale(0.9) rotate(calc(var(--r) * -1)); }
+}
 /* These animations play even when the device asks for reduced motion (George, 2026-11-29: his
    Mac had Reduce Motion on and the page looked frozen; MAKE by KBank does the same). */
