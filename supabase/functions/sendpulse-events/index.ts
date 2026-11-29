@@ -10,8 +10,8 @@ import { handleBookingMessage, handleKeepSpotReply, handleReminderNumber } from 
 import { handleReminderChannelReply } from '../_shared/callReminderChannel.ts';
 import { logMessengerContact, rememberMessengerContact, saveFacebookName } from '../_shared/messengerContactLog.ts';
 import { handleIncomeDocMessage } from '../_shared/messengerIncomeDocReply.ts';
-import { handleProofKeyword, intakeMessengerPhotos, photoIntakeReason } from '../_shared/messengerPhotoIntake.ts';
-import { handlePreScreeningAnswer } from '../_shared/preScreeningAsk.ts';
+import { download as downloadMessengerPhoto, handleProofKeyword, intakeMessengerPhotos, photoIntakeReason } from '../_shared/messengerPhotoIntake.ts';
+import { handlePreScreeningAnswer, handlePreScreeningPhotos } from '../_shared/preScreeningAsk.ts';
 import { handleRewardMessage } from '../_shared/messengerRewardReply.ts';
 import { handleSpinMessage } from '../_shared/messengerSpinReply.ts';
 import { CONNECTED_BY_TIMING_TEXT } from '../_shared/messengerStatusFollowUp.ts';
@@ -371,6 +371,8 @@ serve(async (req) => {
          if (typed) await handleLoanTimingMessage(svc, known!.userId, contactId, typed);
          // Photos from someone we're expecting proof of income from (couldn't upload in Messenger's browser):
          // straight into an income document + its checks (messengerPhotoIntake.ts), not a support ticket.
+         // Photos while we wait for their follow-up answers: part of the answers (read with the text).
+         if (known?.userId && event.imageUrls.length && (await handlePreScreeningPhotos(svc, known.userId, contactId, event.imageUrls, downloadMessengerPhoto))) continue;
          if (known?.userId && event.imageUrls.length) {
             const reason = await photoIntakeReason(svc, known.userId).catch(() => null);
             const taken =

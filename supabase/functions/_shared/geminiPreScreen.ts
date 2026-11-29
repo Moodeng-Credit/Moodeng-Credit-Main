@@ -82,7 +82,8 @@ Score each answer 0-10 against its description only:
 - 0-1: does not answer, nonsense, silence, or nobody on camera
 Being clearly scripted, prompted by someone else, or not a live person lowers the video score; say why in the note. Do not reward long answers.
 
-They were also asked for about 1 month of proof of income (e-wallet or bank history, payslip, earnings screen) — the files follow the answers. Read them into "income.read": readable (false if blurry, cut off or not a document; give the reason in problem), doc_type (one of gcash_history, maya_history, bank_statement, payslip, remittance, business_permit, gig_earnings, seller_payout, freelance_earnings, sss_contributions, other), holder_name, institution, currency, period_start / period_end (YYYY-MM-DD), months_covered, transactions (incoming payments counted), monthly_in (average money in per month, in the document's currency), monthly_income_usd (same in US dollars, PHP 58 = $1, IDR 16000 = $1), net_pay (payslip only), warnings (signs of an edited or AI-made file: mismatched fonts, totals that don't add up, impossible dates). No files = income null. When it was read, score it 0-10:
+They were also asked for about 1 month of proof of income (e-wallet or bank history, payslip, earnings screen) — the files follow the answers. Read them into "income.read": readable (false if blurry, cut off or not a document; give the reason in problem), doc_type (one of gcash_history, maya_history, bank_statement, payslip, remittance, business_permit, gig_earnings, seller_payout, freelance_earnings, sss_contributions, other), holder_name, institution, currency, period_start / period_end (YYYY-MM-DD), months_covered, transactions (incoming payments counted), monthly_in (average money in per month, in the document's currency), monthly_income_usd (same in US dollars, PHP 58 = $1, IDR 16000 = $1), net_pay (payslip only), warnings (signs of an edited or AI-made file: mismatched fonts, totals that don't add up, impossible dates), ai_made (true ONLY when the file was plainly made by an AI generator or a template app, not just blurry, cropped or with a small math slip). No files = income null.
+Pay twice a month is normal here (the 15th and the 30th, "every 15 days", "kinsenas"): one deposit or one payslip is often HALF the monthly pay. Count both halves when both are there. When only one half is in the files and it is about half of what they said, that fits — do not flag a mismatch; say "only one half-month pay shown" in the income note instead. When it was read, score it 0-10:
 - 8-10: about a month of real income in their name that fits the job and income they described
 - 5-7: real income but thin, short, someone else's name, or only partly fits what they said
 - 2-4: barely any income, or it clearly contradicts what they said
@@ -128,6 +129,9 @@ const DOC_TYPES = new Set([
    'other'
 ]);
 
+/** More than half of all reads (not just those that answered) said yes. Pure. */
+export const majority = (votes: boolean[], reads: number) => votes.filter(Boolean).length * 2 > Math.max(reads, votes.length);
+
 /** Gemini's document read → the same shape /documents and the DeepSeek path use. Pure. */
 export const toIncomeRead = (raw: unknown): IncomeProofRead | null => {
    if (!raw || typeof raw !== 'object') return null;
@@ -148,6 +152,7 @@ export const toIncomeRead = (raw: unknown): IncomeProofRead | null => {
       monthly_in: num(r.monthly_in),
       monthly_income_usd: num(r.monthly_income_usd),
       net_pay: num(r.net_pay),
+      ai_made: r.ai_made === true,
       warnings: Array.isArray(r.warnings) ? (r.warnings.filter((w) => typeof w === 'string' && w.trim()) as string[]).slice(0, 6) : []
    };
 };
@@ -339,7 +344,10 @@ export async function gradeWithGemini(
          transcripts[q.id] = null;
          seen[q.id] = null;
          const fromReads = reads.map((r) => (Array.isArray(r.answers) ? r.answers.find((x) => x?.q === q.id) : undefined)).filter(Boolean);
-         photoSeen[q.id] = fromReads.map((x) => toPhotoCheck(x?.seen)).find(Boolean) ?? null;
+         const checks = fromReads.map((x) => toPhotoCheck(x?.seen)).filter((c): c is PhotoCheck => !!c);
+         const first = checks[0] ?? null;
+         // "Made by AI" can mean an automatic ❌, so it needs most of the reads, not just the first one.
+         photoSeen[q.id] = first ? { ...first, ai_made: majority(checks.map((c) => c.ai_made === true), reads.length) } : null;
          continue;
       }
       if (q.kind === 'text' || a?.text?.trim()) {
@@ -351,10 +359,12 @@ export async function gradeWithGemini(
       transcripts[q.id] = a?.video ? (fromReads.map((x) => str(x?.transcript)).find(Boolean) ?? null) : null;
       seen[q.id] = a?.video ? (fromReads.map((x) => toClipCheck(x?.seen)).find(Boolean) ?? null) : null;
    }
-   const income = input.incomeFiles.length
-      ? (reads
-           .map((r) => toIncomeRead(r.income && typeof r.income === 'object' ? (r.income as { read?: unknown }).read : null))
-           .find(Boolean) ?? null)
+   const incomeReads = input.incomeFiles.length
+      ? reads.map((r) => toIncomeRead(r.income && typeof r.income === 'object' ? (r.income as { read?: unknown }).read : null))
+      : [];
+   const firstIncome = incomeReads.find(Boolean) ?? null;
+   const income = firstIncome
+      ? { ...firstIncome, ai_made: majority(incomeReads.map((r) => r?.ai_made === true), reads.length) }
       : null;
    const medical = input.questions.some((q) => q.kind === 'medical') ? worstMedical(reads.map((r) => toMedical(r.medical))) : null;
    return {

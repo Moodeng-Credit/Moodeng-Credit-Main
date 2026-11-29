@@ -1000,7 +1000,7 @@ export const TEAM_ONLY_FLAG = '👪';
 export const STORY_CHECK_PROMPT = `Does their story hold together:
 - "other_names" (when present) are the names on their account and Facebook. A nickname, short form, married name or a missing middle name is fine. A clearly different person's name across their account, Facebook, intro and the document is a flag: "different names: <the names>". Ask, don't accuse: there can be an honest reason.
 - "about_you" (when present) is what they tapped at sign-up: gender, age and how many kids. When the video, answers or document clearly say otherwise (0 kids but "I support my 3 children"; age 22 but 15 years at the same job), flag it, starting with 👪: "👪 said <x> at sign-up, <y> later". An age a year or two off is fine. This is a note for the team only: do not lower "repay_chance" for it or count it toward the "two or more" below.
-- When the income they SAID is about double or more what the document shows coming in, that clearly contradicts it: score the document 2-4 and flag "says <amount>, document shows about <amount>".
+- When the income they SAID is about double or more what the document shows coming in, that clearly contradicts it: score the document 2-4 and flag "says <amount>, document shows about <amount>". EXCEPT pay twice a month (15th/30th, "every 15 days"): a single payslip or one deposit that is about HALF what they said fits — do not flag it; note "only one half-month pay shown, ask for the other". Only flag when the full month (both halves) is still clearly short.
 - A steady salary (same employer or client, about the same amount, on about the same days) is the best proof. Money mostly from friends, family or their own other accounts, or that comes in uneven bursts with no clear employer or client, shows less: say so in the income note. It is not a reason to fail them alone.
 - A job they describe only in general words, with no client, place or real detail, and no photo or document that shows it, is unproven: say so.
 - One thing not adding up can be a mistake. Two or more (names, job, income, a photo that isn't what was asked) mean the story may not be true: bring "repay_chance" clearly below this lender's average and say so in "reasons". Honest answers matter more than a big income.`;
@@ -1279,9 +1279,10 @@ export const medicalRedFlag = (m: MedicalRead | null | undefined): string | null
 // ---- Grading: photos ----------------------------------------------------------------------------
 
 /** What Gemini saw in one job photo. */
-export type PhotoCheck = { fits_ask: boolean | null; live_scene: boolean | null; screen_or_print: boolean | null; note: string };
+/** ai_made: made by an AI image generator (2 of the 3 reads must say so; geminiPreScreen.ts). */
+export type PhotoCheck = { fits_ask: boolean | null; live_scene: boolean | null; screen_or_print: boolean | null; ai_made?: boolean | null; note: string };
 
-export const PHOTO_PROMPT = `Job photos (kind "photo"; the photo follows its question) were taken with the phone camera inside the page, within 5 minutes of the ask, to prove the job is real and current. For each, "seen" is {"fits_ask": bool (shows what was asked, or the "alt" when "used_alt" is true, and fits the job they typed), "live_scene": bool (a real place photographed now, not a stock image, not a photo of a screen or a printed photo), "screen_or_print": bool (a photo of another screen, a printout or an old photo), "note": "<one short sentence on what the photo shows>"}, and score it 0-10 against its description: 8-10 clearly real and fits the job; 5-7 real but thin (only tools, unclear); 2-4 does not really prove the job; 0-1 unrelated, a screen/printout, or fake-looking. Its "timing" (when it was asked and uploaded, "late" = after the 5 minutes) is for the team; do not score it.
+export const PHOTO_PROMPT = `Job photos (kind "photo"; the photo follows its question) were taken with the phone camera inside the page, within 5 minutes of the ask, to prove the job is real and current. For each, "seen" is {"fits_ask": bool (shows what was asked, or the "alt" when "used_alt" is true, and fits the job they typed), "live_scene": bool (a real place photographed now, not a stock image, not a photo of a screen or a printed photo), "screen_or_print": bool (a photo of another screen, a printout or an old photo), "ai_made": bool (true ONLY when it was plainly made by an AI image generator: garbled or generic made-up printed text, logos or labels that are not a real brand, a too-perfect studio flat-lay, impossible details. A real photo, a real stock photo or a picture saved from the internet is NOT ai_made — say "stock" in the note instead), "note": "<one short sentence on what the photo shows>"}, and score it 0-10 against its description: 8-10 clearly real and fits the job; 5-7 real but thin (only tools, unclear); 2-4 does not really prove the job; 0-1 unrelated, a screen/printout, or fake-looking. Its "timing" (when it was asked and uploaded, "late" = after the 5 minutes) is for the team; do not score it.
 A certificate of employment (kind "doc", optional) follows its question when sent: say in the note what it shows (employer, name, date) and score it 0-10 against its description.`;
 
 /** One read's photo "seen" → PhotoCheck, or null. Pure. */
@@ -1289,7 +1290,7 @@ export const toPhotoCheck = (raw: unknown): PhotoCheck | null => {
    if (!raw || typeof raw !== 'object') return null;
    const r = raw as Record<string, unknown>;
    const b = (v: unknown) => (typeof v === 'boolean' ? v : null);
-   return { fits_ask: b(r.fits_ask), live_scene: b(r.live_scene), screen_or_print: b(r.screen_or_print), note: s(r.note, 200) ?? '' };
+   return { fits_ask: b(r.fits_ask), live_scene: b(r.live_scene), screen_or_print: b(r.screen_or_print), ai_made: b(r.ai_made), note: s(r.note, 200) ?? '' };
 };
 
 /** The submit-side facts about a photo answer (migration 20261120170500). */
@@ -1335,6 +1336,7 @@ export const photoWarnings = (meta: PhotoMeta | null | undefined, check: PhotoCh
    // From the gallery: fine when taken in the last 2 months (the browser's file date; can be off).
    const fileAge = secondsBetween(meta.file_modified_at, meta.asked_at);
    if (meta.source === 'file' && fileAge != null && fileAge > 60 * 86400) out.push('photo is older than 2 months');
+   if (check?.ai_made === true) out.push('looks made by an AI image generator');
    if (check?.screen_or_print === true) out.push('looks like a photo of a screen or a printout');
    else if (check?.live_scene === false) out.push('may not be a live photo');
    if (check?.fits_ask === false) out.push('doesn’t show what was asked');

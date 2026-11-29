@@ -5,7 +5,8 @@ import { postDiscord } from '../_shared/discord.ts';
 import { analyseIncomeDocument, backfillBorrowerQuestions, notifyIncomeDecision, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
 import { linkedSweep } from '../_shared/linkedAccounts.ts';
-import { preScreeningSweep } from '../_shared/preScreeningAsk.ts';
+import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.ts';
+import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
 import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
 import { pingProofRequest, sendProofRequest } from '../_shared/proofRequests.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
@@ -320,6 +321,8 @@ serve(async (req) => {
       prescreen_decided?: string;
       prescreen_weekly?: boolean;
       prescreen_sweep?: boolean;
+      prescreen_daily?: boolean;
+      prescreen_followup_read?: string;
       linked_sweep?: boolean;
       quiet?: boolean;
    };
@@ -337,6 +340,17 @@ serve(async (req) => {
    if (body.linked_sweep === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await linkedSweep(svc, { dry: body.dry === true }));
+   }
+   // 03:30 Bangkok (cron prescreen-daily): who from the last 24 hours nobody decided yet. {"dry": true} = text only.
+   if (body.prescreen_daily === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await preScreeningDaily(svc, { dry: body.dry === true }));
+   }
+   // ~75 s after a follow-up reply on Messenger (sendpulse-events): read the round (preScreenLoop.ts).
+   if (typeof body.prescreen_followup_read === 'string') {
+      if (!UUID_RE.test(body.prescreen_followup_read)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await evaluateFollowup(svc, body.prescreen_followup_read));
    }
    if (body.prescreen_sweep === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
