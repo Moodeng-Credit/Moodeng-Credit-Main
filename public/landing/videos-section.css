@@ -20,4 +20,11 @@
 .vids-label { position: absolute; right: 14px; bottom: 14px; left: 14px; z-index: 1; display: grid; gap: 3px; }
 .vids-label b { font-size: 16.5px; font-weight: 700; line-height: 1.2; }
 .vids-label span { font-size: 13px; font-weight: 600; opacity: 0.8; }
+/* Last card: where the rest of the videos live. */
+.vids-more { display: grid; place-items: center; background: linear-gradient(150deg, #7b3ff2 0%, #ff5d8f 55%, #ffd43b 100%); text-align: center; }
+.vids-more::after { content: none; }
+.vids-more-in { display: grid; gap: 6px; padding: 18px; }
+.vids-more-in b { font-size: 21px; font-weight: 800; line-height: 1.15; }
+.vids-more-in span { font-size: 14.5px; font-weight: 600; opacity: 0.9; }
+.vids-more-in i { justify-self: center; margin-top: 10px; border-radius: 999px; background: #fff; color: #141216; padding: 9px 16px; font-size: 14.5px; font-weight: 700; font-style: normal; }
 /* These animations play even when the device asks for reduced motion (George, 2026-11-29). */
