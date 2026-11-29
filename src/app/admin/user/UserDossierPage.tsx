@@ -16,6 +16,7 @@ import LadderRow from '@/app/admin/user/LadderRow';
 import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
 import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
 import PaceRow from '@/app/admin/user/PaceRow';
+import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
 import {
    aboutVsId,
    type AutoSignals,
@@ -905,6 +906,7 @@ function Approval({ d }: { d: Dossier }) {
          <LimitGrowthRow userId={u.id} paused={u.credit_progression_paused} />
          <GrowthHoldsPanel userId={u.id} />
          <PaceRow userId={u.id} />
+         <IncomeCheckUserRow userId={u.id} />
          <Row label="Loan cap">{d.loan_cap ? `${usd(d.loan_cap.cap_usd)}${d.loan_cap.note ? ` — ${d.loan_cap.note}` : ''}` : null}</Row>
          <Row label="Requests blocked">{u.loan_requests_blocked ? 'Yes' : null}</Row>
          {d.access_requests.length ? (

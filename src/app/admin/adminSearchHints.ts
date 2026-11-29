@@ -23,6 +23,7 @@ export const TAB_HINTS: Record<AdminTab, string> = {
    risk: 'Risk scores for borrowers; risk assessment, watchlist, blocked',
    'self-lending': 'Spot people lending to themselves; borrower and lender wallets linked',
    'mule-risk': 'Money-mule risk: borrowers sharing payout destinations; fraud',
+   'income-checks': 'Income check: what applicants said and showed in the income questions, said vs shown, holds, flags, group, left over',
    marketing: 'Monthly lending goal, weekly targets, marketing spend, CAC, who to contact today',
    signups: 'Where sign-ups come from: browser, device, login method, source of each new account',
    'post-links': 'Make a tracked link for a Facebook post; UTM link, campaign link',

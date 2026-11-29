@@ -36,6 +36,7 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useRecordDeviceTimezone } from '@/hooks/useRecordDeviceTimezone';
 
 import AccountRestrictedPage from '@/app/account-restricted/page';
+import IncomeCheckDetailPage from '@/app/admin/incomeCheck/IncomeCheckDetailPage';
 import LessonsPreviewPage from '@/app/admin/LessonsPreviewPage';
 import AdminPanel from '@/app/admin/page';
 import PricingHealthPreview from '@/app/admin/PricingHealthPreview';
@@ -881,6 +882,15 @@ export default function App() {
                element={
                   <AdminGuard>
                      <UserDossierPage />
+                  </AdminGuard>
+               }
+            />
+            {/* Admin → Risk → Income check → one applicant (the list is the /admin/income-checks tab) */}
+            <Route
+               path="/admin/income-checks/:id"
+               element={
+                  <AdminGuard>
+                     <IncomeCheckDetailPage />
                   </AdminGuard>
                }
             />
