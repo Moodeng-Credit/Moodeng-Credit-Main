@@ -5706,8 +5706,7 @@ li {
 
 /* =====================================================================
    Motion pass — animations restored from the previous landing page and
-   adapted to the new content. The prefers-reduced-motion block at the end
-   of this file force-disables all of it.
+   adapted to the new content.
    ===================================================================== */
 
 /* ---- Tap feedback: a navigating button acknowledges the tap with a
@@ -5934,48 +5933,9 @@ a.button.is-loading::after {
    }
 }
 
-@media (prefers-reduced-motion: reduce) {
-   html {
-      scroll-behavior: auto;
-   }
-
-   *,
-   *::before,
-   *::after {
-      animation-duration: 0.01ms !important;
-      animation-iteration-count: 1 !important;
-      scroll-behavior: auto !important;
-      transition-duration: 0.01ms !important;
-   }
-
-   .reveal {
-      opacity: 1;
-      transform: none;
-   }
-
-   /* infinite animations still loop at 0.01ms above — stop the hero float
-      outright so it can't shimmer */
-   .tilt-hero-photo {
-      animation-name: tilt-hero-photo-in !important;
-   }
-
-   /* grouped-cascade children must not stay hidden when transitions are
-      disabled */
-   .faq-list.reveal details {
-      opacity: 1;
-      transform: none;
-      transition-delay: 0s !important;
-   }
-
-   /* growth-rail build hides milestones until their keyframes run — the
-      0.01ms duration above finishes them instantly, but the stagger
-      delays would still leave the numbers invisible for ~1.5s */
-   .deal-panel.is-active .deal-growth-rail span,
-   .deal-panel.is-active .deal-growth-rail span:nth-of-type(3) b,
-   .deal-panel.is-active .deal-growth-rail i {
-      animation-delay: 0s !important;
-   }
-}
+/* No "reduced motion" switch-off here any more (George, 2026-11-29): this block used to cut every
+   animation and transition on the desktop pages to 0.01ms, so on a Mac with Reduce Motion on
+   (his) nothing moved at all: no cards out of the phone, no bin, no steps. */
 
 /* TikTok login (shown only when public/landing/auth-providers.json enables it) */
 .tiktok-login {

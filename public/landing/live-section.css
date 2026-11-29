@@ -20,5 +20,16 @@
 .live-stats { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
 .live-stats span { border-radius: 999px; background: #f6f2e8; padding: 8px 14px; font-size: 14.5px; font-weight: 700; }
 .live-note { margin: 14px 0 0; font-size: 13px; color: #6b665c; }
+/* One loan at a time, rolling up like a slot reel (George, 2026-11-29). live-section.js adds
+   .is-reel; without JavaScript the plain list above stays. */
+.live-list.is-reel { display: block; position: relative; height: 76px; min-height: 0; overflow: hidden; border-radius: 18px; }
+.live-list.is-reel .live-row { position: absolute; inset: 0; border-color: #17a34a; opacity: 0; transform: translateY(105%); transition: none; }
+.live-list.is-reel .live-row .live-when { color: #0d7a3c; }
+.live-list.is-reel .live-row.is-on { opacity: 1; transform: none; transition: opacity 0.25s ease, transform 0.6s cubic-bezier(0.3, 1.45, 0.5, 1); }
+.live-list.is-reel .live-row.is-off { opacity: 0; transform: translateY(-105%); transition: opacity 0.35s ease, transform 0.45s cubic-bezier(0.5, 0, 0.9, 0.4); }
+@media (max-width: 560px) { .live-list.is-reel { height: 96px; } }
+.live-reel-dots { display: flex; gap: 6px; margin-top: 12px; }
+.live-reel-dots i { width: 7px; height: 7px; border-radius: 50%; background: #e3dccb; transition: background-color 0.3s ease, width 0.3s ease; }
+.live-reel-dots i.is-on { width: 20px; border-radius: 999px; background: #17a34a; }
 /* These animations play even when the device asks for reduced motion (George, 2026-11-29: his
    Mac had Reduce Motion on and the page looked frozen; MAKE by KBank does the same). */

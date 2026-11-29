@@ -1,5 +1,5 @@
 // "Watch a loan happen": as the visitor scrolls, the phone moves through four real app screens and
-// the matching step lights up (1, 2, 3, 4); tapping a step scrolls to it. Also counts the numbers block up when it scrolls into
+// the matching step lights up (1, 2, 3, 4), with a finger tap on the screen before each change; tapping a step scrolls to it. Also counts the numbers block up when it scrolls into
 // view (elements with data-count). Without JavaScript the first screen and the final numbers show.
 // Loaded by both home pages.
 (function () {
@@ -30,6 +30,18 @@
       var header = document.querySelector('.site-head, .site-header, header');
       var travel = 0;
       var top = 84;
+      var pending = -1;
+      var tapTimer = 0;
+      // Where the main button sits on each screenshot, from the top of the phone screen.
+      var tapSpots = ['63%', '86%', '86%', '86%'];
+      var phone = section.querySelector('.flow-phone');
+      var tap = null;
+      if (phone) {
+         tap = document.createElement('span');
+         tap.className = 'flow-tap';
+         tap.setAttribute('aria-hidden', 'true');
+         phone.appendChild(tap);
+      }
       var measure = function () {
          section.style.height = '';
          top = (header ? Math.min(header.getBoundingClientRect().height, 120) : 64) + 12;
@@ -43,7 +55,21 @@
          var start = inner.offsetTop === undefined ? 0 : section.getBoundingClientRect().top + parseFloat(getComputedStyle(section).paddingTop) - top;
          var progress = Math.max(0, Math.min(1, -start / travel));
          var next = Math.min(screens.length - 1, Math.floor(progress * screens.length));
-         if (next !== index) show(next);
+         if (next === index || next === pending) return;
+         window.clearTimeout(tapTimer);
+         pending = -1;
+         if (next < index || !tap) return show(next);
+         // Going forward: a finger taps the button on the screen first, then the next screen comes,
+         // so the phone looks like someone is using it (as in MAKE by KBank's phone).
+         pending = next;
+         tap.style.top = tapSpots[index] || '80%';
+         tap.classList.remove('is-tap');
+         void tap.offsetWidth;
+         tap.classList.add('is-tap');
+         tapTimer = window.setTimeout(function () {
+            pending = -1;
+            show(next);
+         }, 420);
       };
       steps.forEach(function (step, i) {
          var button = step.querySelector('button');
