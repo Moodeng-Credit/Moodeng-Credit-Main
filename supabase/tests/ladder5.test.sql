@@ -2195,6 +2195,423 @@ select pg_temp.check('the invariant, over every borrower in this file whose tier
            where b.user_id = a.user_id and b.applied_at is not null and b.loan_id is not null and b.kind = 'early' and b.applied_at <= a.applied_at
              and b.applied_at > a.applied_at - interval '30 days') > g.budget_usd)));
 
+-- ════ V. the sure path: notches, every 3rd on-time repayment, the bank ═══════════════════════════════════
+-- (claims still off here: a guaranteed +$1 goes straight onto the limit)
+create or replace function pg_temp.sure(n int) returns jsonb language sql as $$
+  select jsonb_build_object('notches', coalesce((select notches from public.limit_sure_state where user_id = pg_temp.u(n)), 0),
+    'repaid', coalesce((select repaid_count from public.limit_sure_state where user_id = pg_temp.u(n)), 0),
+    'bank', coalesce((select amount from public.limit_spin_bonus_bank where user_id = pg_temp.u(n)), 0),
+    'cs', pg_temp.cs(n)) $$;
+-- V1. tier 3, six early repayments (8 days each), every spin lost
+select pg_temp.tier(27001, 3);
+select pg_temp.loan(270010 + i, 27001, timestamptz '2026-12-10 10:00+08' + (i || ' hours')::interval, 15) from generate_series(1, 6) i;
+create temp table v1 (i int, r jsonb, s jsonb);
+do $$ declare i int; v jsonb; begin
+  for i in 1..6 loop
+    update public.loans set loan_amount = pg_temp.cs(27001) where id = pg_temp.l(270010 + i);
+    v := pg_temp.tr(270010 + i, interval '8 days', 0.999);
+    insert into v1 values (i, v, pg_temp.sure(27001));
+  end loop;
+end $$;
+select pg_temp.check('sure path: lost spins add one notch each (1, 2); the 3rd on-time repayment gives the guaranteed +1 (15 -> 16) and its lost spin a 3rd notch',
+  (select array_agg((s->>'notches')::int order by i) from v1 where i <= 3) = array[1, 2, 3]
+  and (select (s->>'cs')::numeric from v1 where i = 2) = 15 and (select (s->>'cs')::numeric from v1 where i = 3) = 16
+  and (select r->'sure'->'bump'->>'status' = 'applied' and (r->'sure'->>'count')::int = 3 from v1 where i = 3), (select jsonb_agg(s order by i)::text from v1));
+select pg_temp.check('sure path: the 5th lost spin is the 5th notch: a guaranteed +1 (16 -> 17) and the notches start again at 0',
+  (select (s->>'notches')::int = 4 and (s->>'cs')::numeric = 16 from v1 where i = 4)
+  and (select (s->>'notches')::int = 0 and (s->>'cs')::numeric = 17 and r->'notch'->'bump'->>'status' = 'applied' from v1 where i = 5), (select r::text from v1 where i = 5));
+select pg_temp.check('sure path: the 6th repayment (again every 3rd) gives +1 (17 -> 18); its lost spin is notch 1 of the next five',
+  (select (s->>'notches')::int = 1 and (s->>'cs')::numeric = 18 and (s->>'repaid')::int = 6 from v1 where i = 6), (select s::text from v1 where i = 6));
+select pg_temp.check('sure path: every guaranteed +1 is written as used (limit_budget_extras kind sure) and counts in the month: 3 used, 2 of tier 3''s 5 left',
+  (select count(*) = 3 and sum(amount) = 3 from public.limit_budget_extras where user_id = pg_temp.u(27001) and kind = 'sure')
+  and app_private.spin_budget_used(pg_temp.u(27001), timestamptz '2026-12-18 17:00+08', null, true) = 3
+  and (app_private.borrower_ceiling_view(pg_temp.u(27001))->>'notches')::int = 1 and (app_private.borrower_ceiling_view(pg_temp.u(27001))->>'notches_for')::int = 5);
+select pg_temp.check('sure path: the audit trail has one row per notch, per counted repayment and per bump',
+  (select count(*) filter (where kind = 'notch_spin') = 6 and count(*) filter (where kind = 'repaid') = 6 and count(*) filter (where kind = 'bump') = 3
+   from public.limit_sure_events where user_id = pg_temp.u(27001)));
+create temp table v1b as select app_private.apply_loan_progression_roll_at(pg_temp.l(270016), 'early', 18, null, null, timestamptz '2026-12-19 10:00+08', 0.999) as r, pg_temp.sure(27001) as s;
+select pg_temp.check('sure path: the same loan run again counts nothing twice (already; notches, count and limit as they were)',
+  (select r->>'status' = 'already' and not (r ? 'sure') and (s->>'notches')::int = 1 and (s->>'repaid')::int = 6 and (s->>'cs')::numeric = 18 from v1b), (select r::text from v1b));
+
+-- V2. one repayment never raises twice: a step that is also the 3rd repayment -> the guaranteed +1 is banked
+select pg_temp.tier(27002, 3);
+insert into public.limit_sure_state (user_id, notches, repaid_count) values (pg_temp.u(27002), 0, 2);
+select pg_temp.loan(270021, 27002, timestamptz '2026-12-10 10:00+08');
+create temp table v2 as select pg_temp.tr(270021, interval '20 days', 0.999) as r, pg_temp.sure(27002) as s;
+select pg_temp.check('sure path: the held loan gives its step (+5, 15 -> 20) AND is the 3rd repayment: the guaranteed +1 is banked, not added on top',
+  (select r->>'kind' = 'full' and r->'sure'->'bump'->>'status' = 'banked' and (s->>'cs')::numeric = 20 and (s->>'bank')::int = 1 from v2)
+  and not exists (select 1 from public.limit_budget_extras where user_id = pg_temp.u(27002)), (select r::text || s::text from v2));
+-- a lost spin that is the 5th notch AND the 3rd repayment: the notch bump applies, the repayment one is banked
+select pg_temp.tier(27003, 3);
+insert into public.limit_sure_state (user_id, notches, repaid_count) values (pg_temp.u(27003), 4, 2);
+select pg_temp.loan(270031, 27003, timestamptz '2026-12-10 10:00+08');
+create temp table v2b as select pg_temp.tr(270031, interval '8 days', 0.999) as r, pg_temp.sure(27003) as s;
+select pg_temp.check('sure path: a lost spin that is the 5th notch and the 3rd repayment at once: +1 only (15 -> 16), the second one banked',
+  (select r->'notch'->'bump'->>'status' = 'applied' and r->'sure'->'bump'->>'status' = 'banked' and (s->>'cs')::numeric = 16 and (s->>'bank')::int = 1 and (s->>'notches')::int = 0 from v2b),
+  (select r::text || s::text from v2b));
+-- a WON spin that is the 3rd repayment: banked too
+select pg_temp.tier(27004, 2);
+insert into public.limit_sure_state (user_id, notches, repaid_count) values (pg_temp.u(27004), 0, 2);
+select pg_temp.loan(270041, 27004, timestamptz '2026-12-10 10:00+08');
+create temp table v2c as select pg_temp.tr(270041, interval '8 days', 0) as r, pg_temp.sure(27004) as s;
+select pg_temp.check('sure path, tier 2: a won +1 spin on the 3rd repayment: 15 -> 16 only, the guaranteed one banked',
+  (select r->>'status' = 'applied' and r->'sure'->'bump'->>'status' = 'banked' and (s->>'cs')::numeric = 16 and (s->>'bank')::int = 1 from v2c), (select r::text from v2c));
+
+-- V3. banked when the month is used up; it lands when the window has room (the unlock job), one dollar at a time
+select pg_temp.tier(27005, 2);
+insert into public.limit_sure_state (user_id, notches, repaid_count) values (pg_temp.u(27005), 4, 0);
+insert into public.limit_budget_extras (user_id, kind, amount, created_at) values (pg_temp.u(27005), 'game', 3, timestamptz '2026-12-15 12:00+08');   -- the month's 3, used
+select pg_temp.loan(270051, 27005, timestamptz '2026-12-10 10:00+08');
+create temp table v3 as select pg_temp.tr(270051, interval '8 days', 0) as r, pg_temp.sure(27005) as s;
+select pg_temp.check('sure path: the month is used up: no spin at all for the early repayment (none / budget), so no notch either',
+  (select r->>'status' = 'none' and r->>'reason' = 'budget' and (s->>'notches')::int = 4 and (s->>'cs')::numeric = 15 from v3), (select r::text from v3));
+create temp table v3b as select app_private.sure_notch_at(pg_temp.u(27005), 'game', gen_random_uuid(), timestamptz '2026-12-19 12:00+08') as r, pg_temp.sure(27005) as s;
+select pg_temp.check('sure path: the 5th notch (a lost lucky try) while the month is used up: the guaranteed +1 is BANKED (limit 15), notches back to 0',
+  (select r->'bump'->>'status' = 'banked' and (s->>'bank')::int = 1 and (s->>'cs')::numeric = 15 and (s->>'notches')::int = 0 from v3b), (select r::text || s::text from v3b));
+create temp table v3c (at timestamptz, cs numeric, bank int);
+do $$ declare d timestamptz; begin
+  foreach d in array array[timestamptz '2026-12-20 12:00+08', '2027-01-14 12:00+08', '2027-01-14 12:00:01+08', '2027-01-14 13:00+08'] loop
+    perform app_private.unlock_limit_spins_at(d);
+    insert into v3c select d, pg_temp.cs(27005), (pg_temp.sure(27005)->>'bank')::int;
+  end loop;
+end $$;
+select pg_temp.check('sure path: the banked +1 waits while the month is full (even exactly 30 days later), lands one second after (15 -> 16), once',
+  (select array_agg(cs order by at) from v3c) = array[15, 15, 16, 16]::numeric[] and (select array_agg(bank order by at) from v3c) = array[1, 1, 0, 0]
+  and (select count(*) = 1 from public.limit_budget_extras where user_id = pg_temp.u(27005) and kind = 'sure')
+  and exists (select 1 from public.limit_sure_events where user_id = pg_temp.u(27005) and kind = 'landed'), (select jsonb_agg(to_jsonb(v3c))::text from v3c));
+-- several banked: one per run; never past the cap; paused / not approved / overdue / tier 1 / legacy: nothing lands
+select pg_temp.tier(27006, 2, 24); insert into public.limit_spin_bonus_bank (user_id, amount) values (pg_temp.u(27006), 3);
+select pg_temp.tier(27007, 2); insert into public.limit_spin_bonus_bank (user_id, amount) values (pg_temp.u(27007), 2);
+update public.users set credit_progression_paused = true where id = pg_temp.u(27007);
+select pg_temp.tier(27008, 2, 15, 'rejected'); insert into public.limit_spin_bonus_bank (user_id) values (pg_temp.u(27008));
+select pg_temp.tier(27009, 1); insert into public.limit_spin_bonus_bank (user_id) values (pg_temp.u(27009));
+select pg_temp.mk(27010, '10_14k', 15, 'approved', '2026-08-15+07'); insert into public.limit_spin_bonus_bank (user_id) values (pg_temp.u(27010));
+select pg_temp.tier(27011, 2); insert into public.limit_spin_bonus_bank (user_id) values (pg_temp.u(27011));
+insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date) values (pg_temp.l(270111), pg_temp.u(27011), 15, 'Lent', '2026-12-01 10:00+08', '2026-12-10 10:00+08');
+select pg_temp.tier(27012, 2); insert into public.limit_spin_bonus_bank (user_id, amount) values (pg_temp.u(27012), 4);
+create temp table v3d (run int, a numeric, b numeric);
+insert into v3d select 1, (app_private.unlock_limit_spins_at(timestamptz '2027-02-01 12:00+08'))::numeric, pg_temp.cs(27012);
+insert into v3d select 2, (app_private.unlock_limit_spins_at(timestamptz '2027-02-01 13:00+08'))::numeric, pg_temp.cs(27012);
+insert into v3d select 3, (app_private.unlock_limit_spins_at(timestamptz '2027-02-01 14:00+08'))::numeric, pg_temp.cs(27012);
+insert into v3d select 4, (app_private.unlock_limit_spins_at(timestamptz '2027-02-01 15:00+08'))::numeric, pg_temp.cs(27012);
+select pg_temp.check('bank: four saved, tier 2: one lands per run, three in all (the month''s 3), the fourth waits: 16, 17, 18, 18',
+  (select array_agg(b order by run) from v3d) = array[16, 17, 18, 18]::numeric[] and (pg_temp.sure(27012)->>'bank')::int = 1, (select jsonb_agg(b order by run)::text from v3d));
+select pg_temp.check('bank: at 24 only one fits under the cap 25; the other two stay saved',
+  pg_temp.cs(27006) = 25 and (pg_temp.sure(27006)->>'bank')::int = 2);
+select pg_temp.check('bank: nothing lands while growth is paused, not approved, tier 1, a legacy joiner, or with a loan overdue',
+  pg_temp.cs(27007) = 15 and pg_temp.cs(27008) = 15 and pg_temp.cs(27009) = 15 and pg_temp.cs(27010) = 15 and pg_temp.cs(27011) = 15
+  and (pg_temp.sure(27007)->>'bank')::int = 2 and (pg_temp.sure(27011)->>'bank')::int = 1);
+
+-- V4. which repayments count toward "every 3rd"
+select pg_temp.tier(27020, 3);
+select pg_temp.loan(270200 + i, 27020, timestamptz '2026-12-10 10:00+08' + (i || ' hours')::interval, case when i = 5 then 10 else 15 end) from generate_series(1, 7) i;
+update public.loans set funded_at = timestamptz '2026-12-07 10:00+07' where id = pg_temp.l(270206);        -- funded before the switch
+update public.loans set is_test = true where id = pg_temp.l(270207);
+create temp table v4 (name text, r jsonb, repaid int);
+insert into v4 select 'under 7 days', pg_temp.tr(270201, interval '6 days', 0.999), (pg_temp.sure(27020)->>'repaid')::int;
+insert into v4 select 'late', pg_temp.tr(270202, interval '33 days', 0.999), (pg_temp.sure(27020)->>'repaid')::int;
+insert into v4 select 'early, 8 days', pg_temp.tr(270203, interval '8 days', 0.999), (pg_temp.sure(27020)->>'repaid')::int;
+insert into v4 select 'held, on time', pg_temp.tr(270204, interval '20 days', 0.999), (pg_temp.sure(27020)->>'repaid')::int;
+insert into v4 select 'a smaller loan, on time', pg_temp.tr(270205, interval '20 days', 0.999), (pg_temp.sure(27020)->>'repaid')::int;
+insert into v4 select 'funded before the switch', pg_temp.ap(270206, 'step', 20, 30, null, timestamptz '2026-12-30 10:00+07'), (pg_temp.sure(27020)->>'repaid')::int;
+select pg_temp.check('sure path: a repayment under 7 days and a late one are not counted; an early one (8 days) and a held one are',
+  (select array_agg(repaid order by name) from v4 where name in ('under 7 days', 'late', 'early, 8 days', 'held, on time')) = array[1, 2, 0, 0], (select jsonb_agg(to_jsonb(v4))::text from v4));
+select pg_temp.check('sure path: a loan smaller than the limit earns no step or spin (skip / not_full_limit) but IS a counted on-time repayment: it is the 3rd; the month''s 5 was just used by the step, so the guaranteed +1 is banked (20 stays 20)',
+  (select r->>'status' = 'skip' and r->>'reason' = 'not_full_limit' and r->'sure'->'bump'->>'status' = 'banked' and repaid = 3 from v4 where name = 'a smaller loan, on time')
+  and pg_temp.cs(27020) = 20 and (pg_temp.sure(27020)->>'bank')::int = 1, (select r::text from v4 where name = 'a smaller loan, on time'));
+select pg_temp.check('sure path: a loan funded before the switch is never counted (its old rule applies, cut to the month)',
+  (select repaid = 3 and not (r ? 'sure') from v4 where name = 'funded before the switch'), (select r::text from v4 where name = 'funded before the switch'));
+select pg_temp.check('sure path: a test loan is not counted; tier 1 and legacy joiners collect nothing',
+  app_private.sure_repaid_at(pg_temp.l(270207), timestamptz '2027-01-01 10:00+08') is null
+  and app_private.sure_notch_at(pg_temp.u(27009), 'spin', gen_random_uuid(), now()) is null
+  and app_private.sure_notch_at(pg_temp.u(27010), 'game', gen_random_uuid(), now()) is null
+  and app_private.sure_bump_at(pg_temp.u(27009), 'x', null, now()) is null);
+
+-- V5. the settings row: tunable, but never looser than the hard limits
+select pg_temp.check('settings: the defaults (7 days, 5 notches, every 3rd, bar 85) with an empty row',
+  (select (r->>'early_min_days')::int = 7 and (r->'sure'->>'notches_for_bump')::int = 5 and (r->'sure'->>'repay_every')::int = 3
+     and (r->>'tier1_ai_bar')::int = 85 and (r->'sure'->>'notch_spin')::int = 1 and (r->'sure'->>'notch_lucky_try')::int = 1 from (select app_private.ladder_rules() r) x));
+update public.ladder_settings set rules = '{"early_min_days": 2, "tier1_ai_bar": 50, "sure": {"notches_for_bump": 1, "repay_every": 1, "notch_lucky_try": 0},
+  "spin": {"g2": [{"usd": 5, "pct": 100}], "g3": [{"usd": 2, "pct": 70}, {"usd": 1, "pct": 70}], "g4": "nonsense", "g5": [{"usd": 0, "pct": 50}, {"usd": -3, "pct": 50}]}}'::jsonb;
+select pg_temp.check('settings: a loose row is clamped: never under 7 days, never fewer than 3 notches, never more often than every 2nd, never a bar under 85; a kind can be switched off',
+  (select (r->>'early_min_days')::int = 7 and (r->'sure'->>'notches_for_bump')::int = 3 and (r->'sure'->>'repay_every')::int = 2
+     and (r->>'tier1_ai_bar')::int = 85 and (r->'sure'->>'notch_lucky_try')::int = 0 and (r->'sure'->>'notch_spin')::int = 1 from (select app_private.ladder_rules() r) x),
+  app_private.ladder_rules()::text);
+select pg_temp.check('settings: a prize above the tier''s largest is cut to it (tier 2: +5 at 100% is still +1); chances past 100 are cut; nonsense and zero prizes never win',
+  app_private.spin_prize('g2', 0) = 1 and app_private.spin_prize('g2', 0.999) = 1 and app_private.spin_prizes('g2') = '[1]'::jsonb
+  and app_private.spin_prize('g3', 0.69) = 2 and app_private.spin_prize('g3', 0.71) = 1 and app_private.spin_prize('g3', 0.9999) = 1
+  and app_private.spin_prize('g4', 0) = 0 and app_private.spin_prizes('g4') = '[]'::jsonb and app_private.spin_prize('g5', 0) = 0 and app_private.spin_prize('g5', 0.6) = 0);
+select pg_temp.tier(27030, 2); select pg_temp.loan(270301, 27030, timestamptz '2026-12-10 10:00+08');
+create temp table v5 as select pg_temp.tr(270301, interval '8 days', 0.999) as r;
+select pg_temp.check('settings: with tier 2 set to always win, the spin still gives +1 and no more (15 -> 16)', pg_temp.cs(27030) = 16, (select r::text from v5));
+update public.ladder_settings set rules = '{}'::jsonb;
+select pg_temp.check('settings: the table is closed to borrowers', not has_table_privilege('authenticated', 'public.ladder_settings', 'select')
+  and not has_table_privilege('authenticated', 'public.limit_sure_state', 'select') and not has_table_privilege('authenticated', 'public.limit_claims', 'select')
+  and not has_table_privilege('anon', 'public.limit_claims', 'select'));
+
+-- V6. Indonesia keeps today's rules: the old ceiling answer, no tier, +$10 steps, no claims, no sure path
+select pg_temp.mk(27040, 'under_200'); update public.users set market = 'ID' where id = pg_temp.u(27040);
+select pg_temp.mk(27041, null); update public.users set market = 'ID' where id = pg_temp.u(27041);
+select pg_temp.screening(27041, pg_temp.slip(30000, 30));
+select pg_temp.check('Indonesia: limit_ceiling is the old function''s answer plus "group": null (35 / 60), whatever proof there is',
+  pg_temp.c(27040)::text = (public.old_limit_ceiling(pg_temp.u(27040)) || jsonb_build_object('group', null))::text
+  and pg_temp.c(27041)::text = (public.old_limit_ceiling(pg_temp.u(27041)) || jsonb_build_object('group', null))::text
+  and (pg_temp.c(27040)->>'ceiling')::numeric = 35 and (pg_temp.c(27041)->>'ceiling')::numeric = 60, pg_temp.c(27041)::text);
+select pg_temp.loan(270411, 27041, timestamptz '2026-12-10 10:00+08');
+create temp table v6 as select pg_temp.ap(270411, 'step', 15, 25, null, timestamptz '2026-12-28 10:00+08') as r;
+select pg_temp.check('Indonesia: a held loan takes the plain +$10 step (15 -> 25), not cut to any monthly cap; the tier kinds are refused; nothing on the sure path; the start amount is not touched',
+  (select r->>'status' = 'applied' from v6) and pg_temp.cs(27041) = 25 and not exists (select 1 from public.limit_sure_state where user_id = pg_temp.u(27041))
+  and not app_private.apply_group_start(pg_temp.u(27040)) and pg_temp.cs(27040) = 15
+  and (app_private.borrower_ceiling_view(pg_temp.u(27041))->>'mode') = 'step', (select r::text from v6));
+
+-- ════ W. limit increases are CLAIMED (spec 6p): the switch ON ════════════════════════════════════════════
+update public.telegram_bot_settings set value = 'on' where key = 'limit_claims';
+select pg_temp.check('claims: the switch reads on; a missing row reads on too (the default); only "off" is off',
+  app_private.limit_claims_on());
+delete from public.test_http;
+-- W1. earn -> the limit does not move -> claim -> it does
+select pg_temp.tier(28001, 3); select pg_temp.loan(280011, 28001, timestamptz '2026-12-10 10:00+08'); select pg_temp.loan(280012, 28001, timestamptz '2026-12-10 11:00+08');
+create temp table w1 as select pg_temp.tr(280011, interval '20 days', 0.999) as r;
+select pg_temp.check('claims: a held loan EARNS the step (+5): the answer says applied with claim true, a marker is written, the stored limit stays 15, one waiting row (5, source step, the loan as ref)',
+  (select r->>'status' = 'applied' and (r->>'claim')::boolean and (r->>'from_limit')::numeric = 15 and (r->>'to_limit')::numeric = 20 from w1)
+  and pg_temp.cs(28001) = 15 and pg_temp.mark(280011) = 'step'
+  and (select count(*) = 1 and max(amount) = 5 and max(source) = 'step' and bool_and(claimed_at is null and ref = pg_temp.l(280011)) from public.limit_claims where user_id = pg_temp.u(28001)),
+  (select r::text from w1));
+select pg_temp.check('claims: the month is charged when the raise is EARNED: 5 of 5 used while it waits, budget_left 0',
+  app_private.spin_budget_used(pg_temp.u(28001), timestamptz '2026-12-30 12:00+08', null, true) = 5
+  and (app_private.borrower_ceiling_view(pg_temp.u(28001))->>'budget_left')::numeric = 0);
+select pg_temp.check('claims: the message goes out when it is earned: one limit_up call with claim true, the amount and the claim id; the plain "limit went up" message is not sent',
+  (select count(*) = 1 and bool_and((body->>'claim')::boolean and (body->>'amount')::numeric = 5 and body->>'userId' = pg_temp.u(28001)::text
+          and body->>'claimId' = (select id::text from public.limit_claims where user_id = pg_temp.u(28001))
+          and (body->>'from')::numeric = 15 and (body->>'to')::numeric = 20)
+   from public.test_http where body->>'action' = 'limit_up'), (select jsonb_agg(body)::text from public.test_http));
+create temp table w1b as select pg_temp.tr(280012, interval '21 days', 0.999) as r;
+select pg_temp.check('claims: waiting to claim never beats the month: a second held loan the same month earns nothing (none / budget), still one waiting row',
+  (select r->>'status' = 'none' and r->>'reason' = 'budget' from w1b) and (select count(*) = 1 from public.limit_claims where user_id = pg_temp.u(28001)), (select r::text from w1b));
+create temp table w1c as select app_private.apply_loan_progression_roll_at(pg_temp.l(280011), 'early', 15, null, null, timestamptz '2026-12-31 10:00+08', 0) as r;
+select pg_temp.check('claims: the marker still stops a second earn: the same loan again answers already, still one waiting row',
+  (select r->>'status' = 'already' from w1c) and (select count(*) = 1 from public.limit_claims where user_id = pg_temp.u(28001)), (select r::text from w1c));
+create temp table claims_seen (name text, v jsonb);
+grant all on claims_seen to authenticated;
+delete from public.test_http;
+set role authenticated;
+select pg_temp.as_user(pg_temp.u(28001));
+insert into claims_seen select 'waiting', public.my_limit_claims();
+insert into claims_seen select 'claim', public.claim_limit_increase();
+insert into claims_seen select 'again', public.claim_limit_increase();
+insert into claims_seen select 'after', public.my_limit_claims();
+reset role;
+select pg_temp.check('claims: my_limit_claims shows what is waiting in neutral words (5, "repaid"), no tier, no source name, no chance',
+  (select (v->>'total')::numeric = 5 and jsonb_array_length(v->'items') = 1 and v->'items'->0->>'what' = 'repaid' and (v->'items'->0->>'amount')::numeric = 5
+     and not (v::text ~ 'g[1-5]|tier|step|source|pct') from claims_seen where name = 'waiting'), (select v::text from claims_seen where name = 'waiting'));
+select pg_temp.check('claims: claim -> the limit goes up (15 -> 20), {claimed 5, new_limit 20, remaining 0}; the row keeps when and from / to',
+  (select v = jsonb_build_object('claimed', 5, 'new_limit', 20, 'remaining', 0) from claims_seen where name = 'claim') and pg_temp.cs(28001) = 20
+  and (select claimed_at is not null and from_limit = 15 and to_limit = 20 from public.limit_claims where user_id = pg_temp.u(28001)), (select v::text from claims_seen where name = 'claim'));
+select pg_temp.check('claims: a second tap is a no-op (claimed 0, the limit stays 20); nothing is waiting any more',
+  (select (v->>'claimed')::numeric = 0 and (v->>'new_limit')::numeric = 20 from claims_seen where name = 'again') and pg_temp.cs(28001) = 20
+  and (select (v->>'total')::numeric = 0 and v->'items' = '[]'::jsonb from claims_seen where name = 'after'));
+select pg_temp.check('claims: NOTHING is sent when they claim (no limit_up call at all)', not exists (select 1 from public.test_http where body->>'action' = 'limit_up'),
+  (select jsonb_agg(body)::text from public.test_http));
+-- W2. the limit cap is charged at earn too; claim one by id, then all; someone else's id does nothing
+select pg_temp.tier(28002, 2, 23);
+select pg_temp.loan(280020 + i, 28002, timestamptz '2026-12-10 10:00+08' + (i || ' hours')::interval, 23) from generate_series(1, 3) i;
+create temp table w2 as select i, pg_temp.tr(280020 + i, interval '20 days', 0.999) as r from generate_series(1, 3) i order by i;
+select pg_temp.check('claims: tier 2 at 23 (cap 25): two held loans earn +1 each (the earned limit is 25), the third finds the cap reached (none / ceiling) although the stored limit is still 23',
+  (select array_agg(r->>'status' order by i) from w2) = array['applied', 'applied', 'none'] and (select r->>'reason' = 'ceiling' from w2 where i = 3)
+  and pg_temp.cs(28002) = 23 and app_private.pending_claims(pg_temp.u(28002)) = 2
+  and (select (r->>'from_limit')::numeric = 24 and (r->>'to_limit')::numeric = 25 from w2 where i = 2), (select jsonb_agg(r order by i)::text from w2));
+create temp table w2id as select id from public.limit_claims where user_id = pg_temp.u(28002) order by earned_at limit 1;
+grant select on w2id to authenticated;
+set role authenticated;
+select pg_temp.as_user(pg_temp.u(28001));
+insert into claims_seen select 'someone else', public.claim_limit_increase((select id from w2id));
+select pg_temp.as_user(pg_temp.u(28002));
+insert into claims_seen select 'one', public.claim_limit_increase((select id from w2id));
+insert into claims_seen select 'one again', public.claim_limit_increase((select id from w2id));
+insert into claims_seen select 'all', public.claim_limit_increase();
+select pg_temp.as_user(null);
+create temp table w2x (failed boolean);
+grant all on w2x to authenticated;
+do $$ begin perform public.claim_limit_increase(); insert into w2x values (false); exception when others then insert into w2x values (true); end $$;
+reset role;
+select pg_temp.check('claims: another borrower''s claim id does nothing (claimed 0); signed out is refused; anon cannot call either function',
+  (select (v->>'claimed')::numeric = 0 from claims_seen where name = 'someone else') and (select failed from w2x)
+  and not has_function_privilege('anon', 'public.claim_limit_increase(uuid)', 'execute') and not has_function_privilege('anon', 'public.my_limit_claims()', 'execute')
+  and has_function_privilege('authenticated', 'public.claim_limit_increase(uuid)', 'execute'));
+select pg_temp.check('claims: one by its id (23 -> 24, 1 remaining), the same id again nothing, then all (24 -> 25, 0 remaining)',
+  (select v = jsonb_build_object('claimed', 1, 'new_limit', 24, 'remaining', 1) from claims_seen where name = 'one')
+  and (select (v->>'claimed')::numeric = 0 and (v->>'remaining')::numeric = 1 from claims_seen where name = 'one again')
+  and (select v = jsonb_build_object('claimed', 1, 'new_limit', 25, 'remaining', 0) from claims_seen where name = 'all') and pg_temp.cs(28002) = 25);
+-- W3. spins, the sure path and the bank earn claims too; what they may borrow is the stored limit only
+select pg_temp.tier(28003, 4);
+select pg_temp.loan(280031, 28003, timestamptz '2026-12-10 10:00+08'); select pg_temp.loan(280032, 28003, timestamptz '2026-12-19 10:00+08');
+insert into public.limit_sure_state (user_id, notches, repaid_count) values (pg_temp.u(28003), 4, 0);
+create temp table w3 (name text, r jsonb);
+insert into w3 select 'won spin', pg_temp.tr(280031, interval '8 days', 0);
+insert into w3 select 'lost spin, 5th notch', pg_temp.tr(280032, interval '8 days', 0.999);
+insert into public.limit_spin_bonus_bank (user_id) values (pg_temp.u(28003));
+insert into w3 select 'unlock', to_jsonb(app_private.unlock_limit_spins_at(timestamptz '2026-12-28 12:00+08'));
+select pg_temp.check('claims: a won spin (+3), the 5th-notch guaranteed +1 and a banked +1 landing are each a waiting row (spin 3, sure 1, bank 1); the stored limit is still 15; 5 of the month''s 10 are used',
+  pg_temp.cs(28003) = 15
+  and (select array_agg(source || ':' || amount order by earned_at, source) from public.limit_claims where user_id = pg_temp.u(28003)) = array['spin:3', 'sure:1', 'bank:1']
+  and app_private.spin_budget_used(pg_temp.u(28003), timestamptz '2026-12-28 12:00+08', null, true) = 5
+  and (select (r->>'claim')::boolean from w3 where name = 'won spin') and (select (r->'notch'->'bump'->>'claim')::boolean from w3 where name = 'lost spin, 5th notch'),
+  (select jsonb_agg(to_jsonb(c))::text from public.limit_claims c where c.user_id = pg_temp.u(28003)));
+select pg_temp.check('claims: the saved numbers read from the limit they had EARNED (15 -> 18 for the spin), and the request gate still reads the stored limit: 16 refused, 15 accepted',
+  (select from_limit = 15 and to_limit = 18 from public.limit_boost_spins where loan_id = pg_temp.l(280031)) and app_private.effective_limit((select cs from public.users where id = pg_temp.u(28003))) = 15);
+grant select, insert on public.loans to authenticated;
+select set_config('request.jwt.claims', '{"role":"authenticated"}', false);
+set role authenticated;
+select pg_temp.ask('unclaimed asks 16', 28003, 16);
+select pg_temp.ask('unclaimed asks 15', 28003, 15);
+reset role;
+select set_config('request.jwt.claims', '', false);
+select pg_temp.check('claims: a waiting raise is not usable until claimed: asking for 16 is refused, 15 is accepted',
+  (select failed from asks where name = 'unclaimed asks 16') and (select not failed from asks where name = 'unclaimed asks 15'),
+  (select string_agg(name || ':' || coalesce(msg, 'ok'), ' | ') from asks where name like 'unclaimed%'));
+-- W4. applied directly, never as a claim: the admin +1, a tier's start amount, legacy joiners, Indonesia
+delete from public.test_http;
+select pg_temp.tier(28004, 4);
+create temp table w4 as select public.admin_shift_limit(pg_temp.u(28004), 15, 25, pg_temp.u(99), 'trusted') as r;
+select pg_temp.tier(28005, 2); select app_private.apply_group_start(pg_temp.u(28005));
+select pg_temp.mk(28006, '10_14k', 20, 'approved', '2026-08-15+07'); select pg_temp.loan(280061, 28006, timestamptz '2026-12-10 10:00+08', 20);
+create temp table w4b as select pg_temp.ap(280061, 'step', 20, 40, null, timestamptz '2026-12-28 10:00+08') as r;
+select pg_temp.check('claims on: the admin +1 goes straight onto the limit (15 -> 25) with the ordinary "limit went up" message (no claim flag); the start amount is set directly (10); a legacy joiner''s step is applied directly (20 -> 40); no waiting rows for any of them',
+  (select r->>'status' = 'applied' from w4) and pg_temp.cs(28004) = 25 and pg_temp.cs(28005) = 10 and pg_temp.cs(28006) = 40
+  and (select (r->>'claim')::boolean = false from w4b)
+  and not exists (select 1 from public.limit_claims where user_id in (pg_temp.u(28004), pg_temp.u(28005), pg_temp.u(28006)))
+  and (select count(*) = 1 and bool_and(not (body ? 'claim') and (body->>'to')::numeric = 25) from public.test_http where body->>'action' = 'limit_up' and body->>'userId' = pg_temp.u(28004)::text),
+  (select jsonb_agg(body)::text from public.test_http));
+select pg_temp.tier(28007, 4, 55); select pg_temp.loan(280071, 28007, timestamptz '2026-12-10 10:00+08', 55);
+create temp table w4c as select pg_temp.tr(280071, interval '20 days', 0.999) as r;
+create temp table w4d as select public.admin_shift_limit(pg_temp.u(28007), 55, 65, pg_temp.u(99)) as r;
+select pg_temp.check('claims: the admin +1 leaves room for what is waiting: at 55 with +5 earned (cap 60) it answers "ceiling" and changes nothing',
+  (select (r->>'to_limit')::numeric = 60 from w4c) and (select r->>'status' = 'ceiling' from w4d) and pg_temp.cs(28007) = 55, (select r::text from w4d));
+-- W5. a not-approved borrower is not told; the admin view
+select pg_temp.tier(28008, 3); select pg_temp.loan(280081, 28008, timestamptz '2026-12-10 10:00+08');
+delete from public.test_http;
+create temp table w5 as select pg_temp.tr(280081, interval '20 days', 0.999) as r;
+update public.limit_claims set earned_at = now() - interval '5 hours' where user_id = pg_temp.u(28008);
+set role authenticated;
+select pg_temp.as_user(pg_temp.u(28008));
+insert into claims_seen select 'w5', public.claim_limit_increase();
+select pg_temp.as_user(pg_temp.u(99));
+insert into claims_seen select 'admin', public.admin_limit_ceiling(pg_temp.u(28008));
+insert into claims_seen select 'admin waiting', public.admin_limit_ceiling(pg_temp.u(28003));
+reset role;
+select pg_temp.check('claims: the admin user page shows earned vs claimed and the time to claim (5 hours), the switch, and what is still waiting for another borrower (5)',
+  (select (v->>'claims_on')::boolean and (v->>'claims_waiting')::numeric = 0 and jsonb_array_length(v->'claims') = 1
+     and (v->'claims'->0->>'amount')::numeric = 5 and v->'claims'->0->>'source' = 'step' and (v->'claims'->0->>'hours_to_claim')::numeric between 4.9 and 5.1
+     and (v->>'tier')::int = 3 and v->>'name' = 'CORE' and (v->>'month_cap')::numeric = 5 from claims_seen where name = 'admin')
+  and (select (v->>'claims_waiting')::numeric = 5 and (v->>'month_cap')::numeric = 10 and (v->>'month_used')::numeric = 5 and (v->>'month_left')::numeric = 5
+     and (v->>'notches')::int = 0 and (v->>'banked')::int = 0 from claims_seen where name = 'admin waiting'),
+  (select v::text from claims_seen where name = 'admin'));
+-- W6. the switch off again: applied at once; what was already waiting stays claimable
+update public.telegram_bot_settings set value = 'off' where key = 'limit_claims';
+select pg_temp.loan(280033, 28003, timestamptz '2026-12-29 10:00+08');
+create temp table w6 as select pg_temp.tr(280033, interval '20 days', 0.999) as r;
+select pg_temp.check('claims off again: a held loan is applied at once: what the month leaves (tier 4: 10, less the 2 still inside the 30 days = +8), measured from the earned limit (20 -> 28): the stored limit goes 15 -> 23 and the 5 still wait',
+  (select r->>'status' = 'applied' and (r->>'claim')::boolean = false and (r->>'from_limit')::numeric = 20 and (r->>'to_limit')::numeric = 28 from w6)
+  and pg_temp.cs(28003) = 23 and app_private.pending_claims(pg_temp.u(28003)) = 5, (select r::text from w6));
+set role authenticated;
+select pg_temp.as_user(pg_temp.u(28003));
+insert into claims_seen select 'w6', public.claim_limit_increase();
+reset role;
+select pg_temp.check('claims off: the rows that were waiting are still claimable (23 -> 28); everything earned is on the limit; exactly the month''s 10 is used, never more',
+  (select (v->>'claimed')::numeric = 5 and (v->>'new_limit')::numeric = 28 from claims_seen where name = 'w6') and pg_temp.cs(28003) = 28
+  and app_private.spin_budget_used(pg_temp.u(28003), timestamptz '2027-01-18 10:00+08', null, true) = 10);
+delete from public.telegram_bot_settings where key = 'limit_claims';
+
+-- ════ X. each tier's 90 days, at random, claims ON: nothing ever passes the monthly cap or the limit cap ═══
+-- Three borrowers per tier (2 to 5). Each takes loan after loan at the limit they can borrow (the stored
+-- limit), holds it a random time (under 7 days / early / second half on time / late), the spin's roll is
+-- random, the unlock job runs every day at noon, and they claim at random moments (or never). A saved +$1
+-- is dropped into the bank now and then (a banked lucky-try win). Then every raise EARNED is added up.
+select setseed(0.4242);
+do $$
+declare
+  v_tier int; k int; n int; v_now timestamptz; v_end timestamptz; v_hold interval; v_loan int := 900000; v_cs numeric; v_day timestamptz;
+begin
+  for v_tier in 2..5 loop
+    for k in 1..3 loop
+      n := 9000 + v_tier * 10 + k;
+      perform pg_temp.tier(n, v_tier, case v_tier when 2 then 10 else 15 end);
+      v_now := timestamptz '2026-12-09 10:00+08' + (k || ' hours')::interval;
+      v_end := v_now + interval '90 days';
+      v_day := v_now;
+      while v_now < v_end loop
+        v_loan := v_loan + 1;
+        select coalesce(cs, 15) into v_cs from public.users where id = pg_temp.u(n);
+        perform pg_temp.loan(v_loan, n, v_now, v_cs);
+        v_hold := case floor(random() * 6)::int
+          when 0 then interval '1 day' * (1 + floor(random() * 5)) when 1 then interval '7 days' when 2 then interval '1 day' * (8 + floor(random() * 6))
+          when 3 then interval '15 days' when 4 then interval '1 day' * (16 + floor(random() * 14)) else interval '32 days' end;
+        perform pg_temp.tr(v_loan, v_hold, random()::numeric * 0.9999);
+        v_now := v_now + v_hold + interval '1 hour';
+        -- the days in between: the unlock job at noon, a saved +$1 now and then, a claim now and then
+        while v_day < v_now loop
+          v_day := v_day + interval '1 day';
+          if random() < 0.08 then perform app_private.bank_put_one(pg_temp.u(n)); end if;
+          perform app_private.unlock_limit_spins_at(date_trunc('day', v_day at time zone 'Asia/Manila') at time zone 'Asia/Manila' + interval '12 hours');
+          if k < 3 and random() < 0.3 then
+            perform set_config('request.jwt.claim.sub', pg_temp.u(n)::text, false);
+            perform public.claim_limit_increase();
+          end if;
+        end loop;
+      end loop;
+    end loop;
+  end loop;
+  perform set_config('request.jwt.claim.sub', '', false);
+end $$;
+create temp table earned as
+  select s.user_id, s.applied_at as at, s.to_limit - s.from_limit as amount, 'spin' as what from public.limit_boost_spins s
+  where s.applied_at is not null and s.to_limit > s.from_limit and s.user_id in (select pg_temp.u(9000 + t * 10 + k) from generate_series(2, 5) t, generate_series(1, 3) k)
+  union all
+  select p.user_id, p.created_at, p.to_limit - p.from_limit, 'step' from public.loan_progressions p
+  where p.kind = 'step' and p.to_limit > p.from_limit and p.user_id in (select pg_temp.u(9000 + t * 10 + k) from generate_series(2, 5) t, generate_series(1, 3) k)
+  union all
+  select e.user_id, e.created_at, e.amount, e.kind from public.limit_budget_extras e
+  where e.user_id in (select pg_temp.u(9000 + t * 10 + k) from generate_series(2, 5) t, generate_series(1, 3) k);
+create temp table sim as
+  select t as tier, k, pg_temp.u(9000 + t * 10 + k) as id, g.budget_usd, g.top_usd, g.step_usd, g.early_max
+  from generate_series(2, 5) t, generate_series(1, 3) k, app_private.ladder_groups() g where g.pos = t;
+select pg_temp.check('90 days at random: the run did something in every tier (loans, steps, spins won and lost, guaranteed +1s, claims)',
+  (select count(distinct s.tier) = 4 from sim s join earned e on e.user_id = s.id)
+  and (select count(*) > 20 from earned) and exists (select 1 from earned where what = 'spin') and exists (select 1 from earned where what = 'step')
+  and exists (select 1 from earned where what = 'sure')
+  and exists (select 1 from public.limit_boost_spins x join sim s on s.id = x.user_id where x.drawn = 0)
+  and exists (select 1 from public.limit_claims c join sim s on s.id = c.user_id where c.claimed_at is not null)
+  and exists (select 1 from public.limit_claims c join sim s on s.id = c.user_id where c.claimed_at is null),
+  (select string_agg(what || ':' || n, ' ') from (select what, count(*) n from earned group by what) x));
+select pg_temp.check('90 days at random, tier ' || s.tier || ' borrower ' || s.k || ': what was EARNED in any rolling 30 days never passes the monthly cap of ' || s.budget_usd,
+  not exists (select 1 from earned a where a.user_id = s.id
+              and (select sum(b.amount) from earned b where b.user_id = s.id and b.at <= a.at and b.at >= a.at - interval '30 days') > s.budget_usd),
+  (select max((select sum(b.amount) from earned b where b.user_id = s.id and b.at <= a.at and b.at >= a.at - interval '30 days'))::text from earned a where a.user_id = s.id))
+from sim s order by s.tier, s.k;
+select pg_temp.check('90 days at random: the stored limit plus what waits to be claimed never passes the limit cap (25 / 35 / 60 / 80), and equals the start plus everything earned',
+  not exists (select 1 from sim s join public.users u on u.id = s.id
+              where app_private.effective_limit(u.cs) + app_private.pending_claims(u.id) > s.top_usd
+                 or app_private.effective_limit(u.cs) + app_private.pending_claims(u.id)
+                    <> (case s.tier when 2 then 10 else 15 end) + coalesce((select sum(e.amount) from earned e where e.user_id = s.id), 0)),
+  (select string_agg(s.tier || ':' || u.cs || '+' || app_private.pending_claims(u.id), ' ') from sim s join public.users u on u.id = s.id));
+select pg_temp.check('90 days at random: no single event is larger than the tier allows (a step: 1 / 5 / 10 / 10; a spin: 1 / 2 / 5 / 5; a guaranteed or banked +1: 1), and what was claimed equals the claim rows',
+  not exists (select 1 from earned e join sim s on s.id = e.user_id
+              where e.amount > case e.what when 'step' then s.step_usd when 'spin' then s.early_max else 1 end)
+  and not exists (select 1 from sim s join public.users u on u.id = s.id
+                  where app_private.effective_limit(u.cs) <> (case s.tier when 2 then 10 else 15 end)
+                    + coalesce((select sum(c.amount) from public.limit_claims c where c.user_id = s.id and c.claimed_at is not null), 0)));
+select pg_temp.check('90 days at random, tier 2: every single raise is exactly +1', not exists (select 1 from earned e join sim s on s.id = e.user_id where s.tier = 2 and e.amount <> 1),
+  (select string_agg(e.what || ':' || e.amount, ' ') from earned e join sim s on s.id = e.user_id where s.tier = 2));
+select pg_temp.check('90 days at random: one loan never earned twice (one marker a loan at most, one spin row a loan at most, one counted repayment a loan at most)',
+  not exists (select 1 from public.loan_progressions p join sim s on s.id = p.user_id group by p.loan_id having count(*) > 1)
+  and not exists (select 1 from public.limit_boost_spins x join sim s on s.id = x.user_id where x.loan_id is not null group by x.loan_id having count(*) > 1)
+  and not exists (select 1 from public.limit_sure_events v join sim s on s.id = v.user_id where v.kind = 'repaid' group by v.ref having count(*) > 1)
+  and not exists (select 1 from public.limit_claims c join sim s on s.id = c.user_id where c.source in ('step', 'spin') group by c.ref having count(*) > 1));
+select pg_temp.check('90 days at random: nothing was earned on a loan repaid under 7 days after funding or after its due day',
+  not exists (select 1 from public.loans l join sim s on s.id = l.borrower_user_id join public.loan_progressions p on p.loan_id = l.id
+              where p.to_limit > p.from_limit and (l.repaid_at < l.funded_at + interval '7 days' or l.repaid_at >= l.due_date + interval '2 days'))
+  and exists (select 1 from public.loans l join sim s on s.id = l.borrower_user_id where l.repaid_at < l.funded_at + interval '7 days'));
+
 select name, ok, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;
 \else
