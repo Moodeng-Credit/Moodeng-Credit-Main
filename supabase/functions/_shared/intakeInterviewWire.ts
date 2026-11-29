@@ -19,10 +19,12 @@ import {
    interviewGate,
    type Loaded,
    type MessengerState,
+   messengerVideo,
    startFollowup,
    type StepRow,
    type Store,
-   videoStep
+   videoStep,
+   waitVideo
 } from './intakeInterviewServer.ts';
 import { linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
 import { langOf, teamStepIn } from './messengerIncomeDocReply.ts';
@@ -154,6 +156,20 @@ export const supabaseStore = (svc: SupabaseClient): Store => ({
          ? load(svc, ((await svc.from('pre_screenings').select(PS_FIELDS).eq('id', id).maybeSingle()).data as PsRow | null) ?? null)
          : null;
    },
+   waitingForUser: async (userId) => {
+      const { data } = await svc
+         .from('intake_interviews')
+         .select('pre_screening_id')
+         .eq('user_id', userId)
+         .not('messenger->>wait_video', 'is', null) // ->> : a cleared (JSON null) marker is SQL NULL
+         .order('updated_at', { ascending: false })
+         .limit(1)
+         .maybeSingle();
+      const id = (data as { pre_screening_id?: string } | null)?.pre_screening_id;
+      return id
+         ? load(svc, ((await svc.from('pre_screenings').select(PS_FIELDS).eq('id', id).maybeSingle()).data as PsRow | null) ?? null)
+         : null;
+   },
    takeAi: async (id, kind) => (await svc.rpc('interview_ai_take', { p_id: id, p_kind: kind })).data === true,
    stepServer: async (id, channel, seq, server, pub) => {
       const { error } = await svc.rpc('interview_step_server', { p_id: id, p_channel: channel, p_seq: seq, p_server: server, p_pub: pub });
@@ -235,6 +251,44 @@ export const realDeps = (svc: SupabaseClient): Deps => {
          const at = (data as { occurred_at?: string } | null)?.occurred_at;
          return Boolean(at && Date.now() - Date.parse(at) < 23 * 3_600_000);
       },
+      // Same limits as the reader takes (14 MB) and the photo intake's download (15 s, here 30 s for a video).
+      fetchVideo: async (url) => {
+         try {
+            const res = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+            if (!res.ok) return null;
+            const mime = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+            if (!/^video\/(mp4|quicktime|webm|3gpp)$/.test(mime)) return null;
+            const len = Number(res.headers.get('content-length') ?? '0');
+            if (len > MAX_VIDEO_BYTES) return null;
+            const bytes = new Uint8Array(await res.arrayBuffer());
+            return bytes.length && bytes.length <= MAX_VIDEO_BYTES ? { bytes, mime } : null;
+         } catch {
+            return null;
+         }
+      },
+      putClip: async (token, video, bytes, mime) => {
+         const ext = mime.includes('webm') ? 'webm' : mime.includes('quicktime') ? 'mov' : 'mp4';
+         const path = `${token}/interview-${video.replace(/[^a-z0-9_]/g, '')}-${crypto.randomUUID()}.${ext}`;
+         const { error } = await svc.storage.from('pre-screenings').upload(path, bytes, { contentType: mime === 'video/3gpp' ? 'video/mp4' : mime, upsert: false });
+         return error ? null : path;
+      },
+      saveAppStep: async (token, st) => {
+         const { data, error } = await svc.rpc('pre_screening_interview_save', {
+            p_token: token,
+            p_seq: st.seq,
+            p_qid: st.qid,
+            p_kind: st.kind,
+            p_fact: st.fact,
+            p_level: st.level,
+            p_raw: null,
+            p_option: null,
+            p_ms: null,
+            p_revised: false,
+            p_video_path: st.videoPath,
+            p_retakes: 0
+         });
+         return !error && (data as { status?: string } | null)?.status === 'saved';
+      },
       resumeUrl: (token) => `https://moodeng.app/screen-interview/${token}`,
       videoUrl: async (path) => (await svc.storage.from('pre-screenings').createSignedUrl(path, 7 * 24 * 3600)).data?.signedUrl ?? null
    };
@@ -245,7 +299,8 @@ export const INTERVIEW_KINDS = new Set([
    'prescreen_interview_video',
    'prescreen_interview_follow',
    'prescreen_interview_finish',
-   'prescreen_interview_help'
+   'prescreen_interview_help',
+   'prescreen_interview_wait_video'
 ]);
 /** check-loan-input: the four interview kinds, for the caller's own open pre-screening (token + user). */
 export const handleInterviewKind = async (svc: SupabaseClient, userId: string, body: Record<string, unknown>) => {
@@ -256,6 +311,7 @@ export const handleInterviewKind = async (svc: SupabaseClient, userId: string, b
    if (body.kind === 'prescreen_interview_read') return classifyStep(store, deps, userId, token, seq);
    if (body.kind === 'prescreen_interview_video') return videoStep(store, deps, userId, token, seq);
    if (body.kind === 'prescreen_interview_follow') return followWording(store, deps, userId, token, body.locale === 'fil' ? 'fil' : 'en');
+   if (body.kind === 'prescreen_interview_wait_video') return waitVideo(store, deps, userId, token);
    if (body.kind === 'prescreen_interview_help') {
       const input =
          typeof body.item === 'string' && (body.result === 'given' || body.result === 'cant' || body.result === 'later')
@@ -296,3 +352,6 @@ export const interviewHelpNudges = async (svc: SupabaseClient): Promise<string[]
 /** sendpulse-events: true = the message was an interview answer. */
 export const handleInterviewMessage = (svc: SupabaseClient, userId: string, contactId: string, text: string) =>
    handleMessage(supabaseStore(svc), realDeps(svc), userId, contactId, text).catch(() => false);
+/** sendpulse-events: true = the attachment was a video for (or meant for) an interview waiting for one on Messenger. */
+export const handleInterviewVideo = (svc: SupabaseClient, userId: string, contactId: string, videoUrls: string[]) =>
+   messengerVideo(supabaseStore(svc), realDeps(svc), userId, contactId, videoUrls).catch(() => false);

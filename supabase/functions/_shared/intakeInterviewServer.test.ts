@@ -23,6 +23,8 @@ import {
    videoAttempts,
    videoStep
 } from './intakeInterviewServer.ts';
+import { MESSENGER_VIDEO_WAIT_MS, messengerVideo, messengerVideoStrings, waitVideo } from './intakeInterviewServer.ts';
+import { hasBannedWord } from './intakeInterviewSignals.ts';
 // ── help rounds, end to end through the server turn ─────────────────────────────────────────────────
 import { helpNudge as nudge, helpTurn as turn } from './intakeInterviewServer.ts';
 
@@ -64,6 +66,7 @@ type World = {
    video: VideoRead | null;
    sendOk: boolean;
    windowOpen: boolean;
+   fetched?: boolean;
 };
 const world = (over: Partial<Loaded['ps']> = {}, answers: IntakeAnswers = ANSWERS, reads: IntakeReads = READS): World => ({
    l: {
@@ -107,6 +110,7 @@ const store = (w: World): Store => ({
             : null
       ),
    activeForUser: (userId) => Promise.resolve(userId === w.l.ps.user_id && w.l.iv?.messenger?.active ? structuredClone(w.l) : null),
+   waitingForUser: (userId) => Promise.resolve(userId === w.l.ps.user_id && w.l.iv?.messenger?.wait_video ? structuredClone(w.l) : null),
    takeAi: (_id, kind) => {
       if (w.budgets[kind] <= 0) return Promise.resolve(false);
       w.budgets[kind] -= 1;
@@ -172,7 +176,13 @@ const deps = (w: World): Deps => ({
    teamStepIn: () => Promise.resolve(w.stepIn),
    videoUrl: (path) => Promise.resolve(`https://example.test/${path}`),
    resumeUrl: (token) => `https://example.test/screen-interview/${token}`,
-   windowOpen: () => Promise.resolve(w.windowOpen)
+   windowOpen: () => Promise.resolve(w.windowOpen),
+   fetchVideo: (url) => Promise.resolve(w.fetched === false || !url.startsWith('https://') ? null : { bytes: new Uint8Array(2048), mime: 'video/mp4' }),
+   putClip: (token, video) => Promise.resolve(`${token}/interview-${video}-mv1.mp4`),
+   saveAppStep: (_token, st) => {
+      appStep(w, st.seq, st.qid, { kind: st.kind, video_path: st.videoPath, retakes: 0, created_at: new Date(w.now).toISOString() });
+      return Promise.resolve(true);
+   }
 });
 const appStep = (w: World, seq: number, qid: string, x: Partial<StepRow>) =>
    w.l.steps.push({
@@ -872,4 +882,56 @@ Deno.test('help rounds: "one lending app, not late" — the alternative from the
    assertEquals(w.l.ps.answers.bill, file('bill'));
    // A recorded explanation counts too.
    assertEquals(explained([{ ...w.l.steps[0], kind: 'help', qid: 'help:late_bill', raw: null, option_id: null, video_path: `${TOKEN}/interview-help_late_bill-1.mp4` }], 'late_bill'), true);
+});
+
+// ── 3.10 addendum 2: a video sent on Messenger when the app could not record ─────────────────────────
+const tier2 = () => world({}, { ...ANSWERS, band: 'b10', gcash: file('gcash'), bill: file('bill') }, { proof: read('proof', 12_000) });
+
+Deno.test('Messenger video: the waiting question gets the video, read by the same reader; the bot thanks them with the link', async () => {
+   const w = tier2();
+   assertEquals(await waitVideo(store(w), deps(w), 'u1', TOKEN), { ok: true });
+   // The question and step number come from the server's replay, not the phone.
+   assertEquals([w.l.iv?.messenger?.wait_video?.qid, w.l.iv?.messenger?.wait_video?.seq], ['video:v_work', 1]);
+   w.video = VIDEO;
+   w.now += 60_000;
+   assertEquals(await messengerVideo(store(w), deps(w), 'u1', 'psid1', ['https://video.xx.fbcdn.net/v/a.mp4']), true);
+   const step = w.l.steps.find((x) => x.seq === 1)!;
+   assertEquals([step.qid, step.video_path, (step.server as { via?: string }).via], ['video:v_work', `${TOKEN}/interview-v_work-mv1.mp4`, 'messenger_video']);
+   assertEquals((step.server as { read: VideoRead }).read.work, 'cashier');
+   assertEquals(w.sent.at(-1)!.text, `Got it. Thank you! Tap to go on in the app:\nhttps://example.test/screen-interview/${TOKEN}`);
+   assertEquals(w.l.iv?.messenger?.wait_video, null);
+   // A real video arrived: the "couldn't record" rule does not fire, and the replay counts it as a video.
+   const r = replay(w.l);
+   assertEquals([r.state.vids.v_work?.ok, r.state.video.typed], [true, 0]);
+   // Nothing waits any more: the next attachment is not ours.
+   assertEquals(await messengerVideo(store(w), deps(w), 'u1', 'psid1', ['https://video.xx.fbcdn.net/v/b.mp4']), false);
+});
+
+Deno.test('Messenger video: an unknown attachment shape or a failed download → "tap the link and type instead"; stale or expired waits', async () => {
+   const w = tier2();
+   await waitVideo(store(w), deps(w), 'u1', TOKEN);
+   // No URL in the payload (the shape is unverified): asked to type in the app; the wait stays for a real video.
+   assertEquals(await messengerVideo(store(w), deps(w), 'u1', 'psid1', []), true);
+   assert(w.sent.at(-1)!.text.startsWith('I couldn’t open that video here. Tap the link and type your answer instead:'));
+   assert(w.l.iv?.messenger?.wait_video);
+   w.fetched = false;
+   assertEquals(await messengerVideo(store(w), deps(w), 'u1', 'psid1', ['https://video.xx.fbcdn.net/v/a.mp4']), true);
+   assertEquals(w.l.steps.length, 0);
+   // Answered in the app meanwhile (typed after a failed try): nothing to attach to, the wait is cleared.
+   const s = tier2();
+   await waitVideo(store(s), deps(s), 'u1', TOKEN);
+   appStep(s, 1, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4`, server: { read: null } });
+   appStep(s, 2, 'video:v_work', { kind: 'video', raw: 'cashier sa grocery, kinsenas' });
+   assertEquals(await messengerVideo(store(s), deps(s), 'u1', 'psid1', ['https://video.xx.fbcdn.net/v/a.mp4']), true);
+   assert(s.sent.at(-1)!.text.startsWith('Thank you! Please open the link'));
+   assertEquals(s.l.iv?.messenger?.wait_video, null);
+   // Too long ago: not handled here (falls through to the usual photo / support paths).
+   const old = tier2();
+   await waitVideo(store(old), deps(old), 'u1', TOKEN);
+   old.now += MESSENGER_VIDEO_WAIT_MS + 1;
+   assertEquals(await messengerVideo(store(old), deps(old), 'u1', 'psid1', ['https://video.xx.fbcdn.net/v/a.mp4']), false);
+   // Not a recorded question now (tier 4, no base videos): no wait.
+   const t4 = world();
+   assertEquals(await waitVideo(store(t4), deps(t4), 'u1', TOKEN), { ok: false, error: 'not_asked' });
+   for (const t of messengerVideoStrings()) assertEquals(hasBannedWord(t), null);
 });

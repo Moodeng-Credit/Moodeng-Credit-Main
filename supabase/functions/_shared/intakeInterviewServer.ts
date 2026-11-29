@@ -70,6 +70,8 @@ export type MessengerState = {
    started_at: string;
    /** The option ids in the order they were numbered in our last message. */
    opts?: string[];
+   /** 3.10 addendum 2: the app could not record, they chose "send a short video to Moodeng on Messenger" for this question. */
+   wait_video?: { qid: string; seq: number; at: string } | null;
 };
 export type Loaded = {
    ps: {
@@ -100,6 +102,8 @@ export type Store = {
    byId(id: string): Promise<Loaded | null>;
    ownOpen(userId: string, token: string): Promise<Loaded | null>;
    activeForUser(userId: string): Promise<Loaded | null>;
+   /** Their interview waiting for a Messenger video (messenger.wait_video set), if any. */
+   waitingForUser(userId: string): Promise<Loaded | null>;
    takeAi(id: string, kind: 'classify' | 'follow' | 'video'): Promise<boolean>;
    stepServer(id: string, channel: string, seq: number, server: unknown, pub: unknown): Promise<void>;
    stepAdd(
@@ -143,6 +147,12 @@ export type Deps = {
    resumeUrl(token: string): string;
    /** Is their Messenger 24-hour window open right now? (Only then may a nudge go out.) */
    windowOpen(psid: string): Promise<boolean>;
+   /** A Messenger video (fbcdn URL, it expires): downloaded at once, within the size and time limits. Null = could not. */
+   fetchVideo(url: string): Promise<{ bytes: Uint8Array; mime: string } | null>;
+   /** Puts a recorded answer in the link's folder (the same bucket and path rule as the phone's uploads). Null = failed. */
+   putClip(token: string, video: string, bytes: Uint8Array, mime: string): Promise<string | null>;
+   /** Saves a step exactly as the phone would (pre_screening_interview_save, by the service role). */
+   saveAppStep(token: string, step: { seq: number; qid: string; kind: string; fact: string | null; level: number; videoPath: string }): Promise<boolean>;
 };
 
 const rawOf = (step: StepRow): RawAnswer => {
@@ -283,6 +293,17 @@ export const videoStep = async (
 ): Promise<{ ok: boolean; error?: string; read?: VideoRead | null }> => {
    const l = await store.ownOpen(userId, token);
    if (!mine(l)) return { ok: false, error: 'not_found' };
+   return readVideoOf(store, deps, l, seq);
+};
+/** The read of one saved recorded answer (from the phone, or a video sent on Messenger): `server` in full, `pub` for the phone. */
+const readVideoOf = async (
+   store: Store,
+   deps: Deps,
+   l: Loaded,
+   seq: number,
+   note: Record<string, unknown> = {}
+): Promise<{ ok: boolean; error?: string; read?: VideoRead | null }> => {
+   const token = l.ps.token;
    const step = l.steps.find((s) => s.channel === 'app' && s.seq === seq);
    if (!step?.video_path || !step.video_path.startsWith(`${token}/interview-`)) return { ok: false, error: 'no_step' };
    if (step.server && 'read' in step.server) return { ok: true, read: publicRead(step.server.read as VideoRead | null) };
@@ -292,7 +313,7 @@ export const videoStep = async (
    // The retake limit (MAX_VIDEO_TRIES recordings per video question, the phone enforces it too): a step past it
    // is not read; the server's replay then treats it as a recording that did not work ("Type instead").
    if (videoAttempts(l.steps, step) > MAX_VIDEO_TRIES) {
-      await store.stepServer(l.ps.id, 'app', seq, { read: null, refused: 'retake_limit' }, { read: null });
+      await store.stepServer(l.ps.id, 'app', seq, { read: null, refused: 'retake_limit', ...note }, { read: null });
       return { ok: true, read: null };
    }
    const got = (await store.takeAi(l.ps.id, 'video'))
@@ -306,8 +327,104 @@ export const videoStep = async (
            .catch(() => null)
       : null;
    const read = got ? settleVideoPick(q, got) : null;
-   await store.stepServer(l.ps.id, 'app', seq, { read }, { read: publicRead(read) });
+   await store.stepServer(l.ps.id, 'app', seq, { read, ...note }, { read: publicRead(read) });
    return { ok: true, read: publicRead(read) };
+};
+
+// ── a video sent on Messenger when the app could not record (3.10 addendum 2) ───────────────────────
+/** How long a "send it on Messenger" stays open. */
+export const MESSENGER_VIDEO_WAIT_MS = 2 * 3_600_000;
+const MV_COPY = {
+   got: { en: 'Got it. Thank you! Tap to go on in the app:', fil: 'Nakuha ko. Salamat! I-tap para ituloy sa app:' },
+   unknown: {
+      en: 'I couldn’t open that video here. Tap the link and type your answer instead:',
+      fil: 'Hindi ko mabuksan ang video dito. I-tap ang link at i-type na lang ang sagot mo:'
+   },
+   stale: { en: 'Thank you! Please open the link to go on:', fil: 'Salamat! Buksan ang link para ituloy:' }
+} as const;
+export const messengerVideoStrings = (): string[] => Object.values(MV_COPY).flatMap((t) => [t.en, t.fil]);
+
+/**
+ * check-loan-input prescreen_interview_wait_video: the phone could not record; they chose to send a short
+ * video on Messenger for the question now on screen. The question and its step number are worked out here
+ * from the server's own replay (never taken from the phone).
+ */
+export const waitVideo = async (store: Store, deps: Deps, userId: string, token: string): Promise<{ ok: boolean; error?: string }> => {
+   const l = await store.ownOpen(userId, token);
+   if (!mine(l)) return { ok: false, error: 'not_found' };
+   const r = replay(l);
+   const q = nextQuestion(r.state, r.ev, 'en');
+   if (q.done || !q.allowVideo) return { ok: false, error: 'not_asked' };
+   const m: MessengerState = l.iv?.messenger ?? {
+      active: false,
+      card: null,
+      lang: l.contact?.lang ?? 'en',
+      asked_at: null,
+      qid: null,
+      started_at: new Date(deps.now()).toISOString()
+   };
+   const ok = await store.messengerSet(l.ps.id, {
+      ...m,
+      wait_video: { qid: q.id, seq: r.state.asked + 1, at: new Date(deps.now()).toISOString() }
+   });
+   return ok ? { ok: true } : { ok: false, error: 'not_saved' };
+};
+
+/**
+ * sendpulse-events: an attachment from someone whose interview waits for a Messenger video. A video (Messenger's
+ * shape: type "video", payload.url) is downloaded into the link's folder, saved as their answer to the waiting
+ * question and read by the same video reader; the bot thanks them and sends the link back. Anything it cannot
+ * use (no URL: the payload shape is unverified) → they are asked to tap the link and type instead.
+ * True = handled. Never throws.
+ */
+export const messengerVideo = async (
+   store: Store,
+   deps: Deps,
+   userId: string,
+   contactId: string,
+   videoUrls: string[]
+): Promise<boolean> => {
+   try {
+      const l = await store.waitingForUser(userId);
+      const m = l?.iv?.messenger;
+      const w = m?.wait_video;
+      if (!l || !m || !w || l.ps.team_decision || !mine(l)) return false;
+      if (deps.now() - Date.parse(w.at) > MESSENGER_VIDEO_WAIT_MS) return false;
+      const lang = m.lang ?? 'en';
+      const link = deps.resumeUrl(l.ps.token);
+      const say = (k: keyof typeof MV_COPY) => deps.sendMessenger(contactId, { text: `${MV_COPY[k][lang]}\n${link}` }).catch(() => undefined);
+      const clear = () => store.messengerSet(l.ps.id, { ...m, wait_video: null });
+      const r = replay(l);
+      const q = nextQuestion(r.state, r.ev, 'en');
+      // Answered some other way since (or the question changed): nothing to attach it to.
+      if (q.done || q.id !== w.qid || r.state.asked + 1 !== w.seq || !q.allowVideo) {
+         await clear();
+         await say('stale');
+         return true;
+      }
+      const got = videoUrls.length ? await deps.fetchVideo(videoUrls[0]).catch(() => null) : null;
+      if (!got) {
+         console.warn('interview: Messenger video not usable', videoUrls.length ? 'download_failed' : 'no_url');
+         await say('unknown');
+         return true;
+      }
+      const path = await deps.putClip(l.ps.token, q.video ?? q.contra ?? 'answer', got.bytes, got.mime);
+      const saved =
+         path &&
+         (await deps.saveAppStep(l.ps.token, { seq: w.seq, qid: q.id, kind: q.kind, fact: q.fact, level: q.level, videoPath: path }));
+      if (!saved) {
+         await say('unknown');
+         return true;
+      }
+      const fresh = (await store.byId(l.ps.id)) ?? l;
+      await readVideoOf(store, deps, fresh, w.seq, { via: 'messenger_video', mime: got.mime, bytes: got.bytes.length });
+      await clear();
+      await say('got');
+      return true;
+   } catch (err) {
+      console.error('interview: Messenger video failed', err instanceof Error ? err.message : err);
+      return false;
+   }
 };
 
 /** check-loan-input prescreen_interview_follow: the wording of the follow-up now on screen (AI from the template, else the rule-written one). */
