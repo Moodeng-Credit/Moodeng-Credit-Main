@@ -64,7 +64,7 @@ export const saveWhyNowAnswer = async (loanId: string, answer: WhyNowAnswer): Pr
                p_photo_path: photoPath
             } as never
          );
-      // The answer first (the team card waits a few seconds for it), then the photo.
+      // The answer first (saving it posts it under the team card; the card never waits for it), then the photo.
       const { error } = await save(null);
       if (error) return false;
       if (answer.photo && answer.photo.size <= MAX_BYTES) {

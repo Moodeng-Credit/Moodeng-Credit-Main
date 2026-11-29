@@ -1980,7 +1980,7 @@ function RequestBoard$() {
          }
          cancelTeamDraft();
          const createdLoan = await dispatch(createLoan(loanData)).unwrap();
-         // Their "Why now?" answer (only when that card showed): saved straight away, the team card waits for it.
+         // Their "Why now?" answer (only when that card showed): saved straight away; the server posts it as a reply under the team card.
          const whyNow = takePendingWhyNow();
          if (whyNow) void saveWhyNowAnswer(createdLoan.id, whyNow);
          cancelTeamDraft();

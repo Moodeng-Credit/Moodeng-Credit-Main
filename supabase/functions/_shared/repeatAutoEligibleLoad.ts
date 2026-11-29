@@ -1,9 +1,15 @@
 // Loads what repeatAutoEligible() needs for one request and returns the team-card lines (2026-11-29):
-//   "🕒 Why now: …"                (switch why_now_card = on, when the borrower answered the card)
+//   "🕒 Why now: …"                (switch why_now_card = on, when the answer is already saved)
 //   "🤖 Would auto-approve: …"     (switch repeat_autofund = observe | on, borrowers with a funded loan before)
 // and saves the verdict in repeat_autofund_verdicts (not on a dry run). Both switches off (or missing)
 // → one settings read, no lines, nothing written. 'on' is not implemented: it behaves as observe and
 // logs so. Never throws; any failure → no lines, so the card goes out exactly as before.
+//
+// The card never waits for the "Why now?" answer. The borrower's answer is usually saved a moment AFTER
+// the card went out; save_loan_request_context then calls loan-request-telegram-notification again with
+// action 'why_now' (migration 20261129210000), which runs whyNowFollowUp() below: the answer goes out as a
+// REPLY under the team card (its id is kept in loan_request_cards when the card is sent with the switch
+// on) and the stored verdict is worked out again with the answer.
 import { loadLinkedAccounts } from './linkedAccounts.ts';
 import type { CapStatus } from './loanCap.ts';
 import {
@@ -11,7 +17,6 @@ import {
    type EligLoan,
    isWhyNowCategory,
    lastRepaidLoan,
-   paidAtOf,
    parseAutoFundMode,
    repeatAutoEligible,
    type WhyNowCategory,
@@ -21,15 +26,11 @@ import {
 // deno-lint-ignore no-explicit-any
 type Svc = any;
 
-const HOUR = 3_600_000;
-// The borrower's "Why now?" answer is saved right after their request is inserted, so it can land a
-// moment after this function starts (pg_net fires on commit). Wait this long for it, at most.
-const CONTEXT_WAIT_MS = 4000;
-const CONTEXT_POLL_MS = 800;
-
 type Ctx = { loan_id: string; category: string; note: string | null; photo_path: string | null };
+type RequestLoan = { id: string; borrower_user_id: string | null; loan_amount: number | string | null; created_at?: string | null };
+export type Switches = { mode: ReturnType<typeof parseAutoFundMode>; whyNow: boolean };
 
-export const readSwitches = async (svc: Svc) => {
+export const readSwitches = async (svc: Svc): Promise<Switches> => {
    const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['repeat_autofund', 'why_now_card']);
    const byKey = new Map<string, string>(((data ?? []) as Array<{ key: string; value: string }>).map((r) => [r.key, r.value]));
    return {
@@ -41,7 +42,7 @@ export const readSwitches = async (svc: Svc) => {
    };
 };
 
-export type ObserveDeps = { sleep?: (ms: number) => Promise<void>; linkedBad?: (svc: Svc, userId: string) => Promise<number | null> };
+export type ObserveDeps = { linkedBad?: (svc: Svc, userId: string) => Promise<number | null> };
 
 const defaultLinkedBad = async (svc: Svc, userId: string): Promise<number | null> => {
    try {
@@ -52,91 +53,178 @@ const defaultLinkedBad = async (svc: Svc, userId: string): Promise<number | null
    }
 };
 
+const loadLoans = async (svc: Svc, uid: string): Promise<EligLoan[]> => {
+   const { data, error } = await svc
+      .from('loans')
+      .select('id, loan_amount, loan_status, repayment_status, created_at, funded_at, due_date, due_timezone, repaid_at, updated_at, refunded_at, is_test')
+      .eq('borrower_user_id', uid);
+   if (error) throw new Error(error.message);
+   return (data ?? []) as EligLoan[];
+};
+
+// Why-now answers (all of theirs: the streak rule reads earlier requests too).
+const loadContexts = async (svc: Svc, uid: string): Promise<Ctx[]> => {
+   const { data } = await svc
+      .from('loan_request_context')
+      .select('loan_id, category, note, photo_path')
+      .eq('user_id', uid)
+      .order('created_at', { ascending: false })
+      .limit(20);
+   return (data ?? []) as Ctx[];
+};
+
+/**
+ * The would-auto-approve verdict for a repeat request, saved (unless dry). Null for a first-time borrower
+ * (no funded loan before this one): no line, nothing saved.
+ */
+const verdictLine = async (
+   svc: Svc,
+   loan: RequestLoan & { borrower_user_id: string },
+   cap: CapStatus | null,
+   loans: EligLoan[],
+   contexts: Ctx[],
+   opts: { dry?: boolean; now: number } & ObserveDeps
+): Promise<string | null> => {
+   const uid = loan.borrower_user_id;
+   if (!loans.some((l) => l.id !== loan.id && l.funded_at && !l.is_test)) return null;
+   const last = lastRepaidLoan(loans.filter((l) => l.id !== loan.id));
+   const [{ data: read, error: readError }, { data: flags, error: flagsError }, linkedBad] = await Promise.all([
+      last ? svc.from('repay_next_loan_reads').select('verdict').eq('loan_id', last.id).maybeSingle() : Promise.resolve({ data: null }),
+      svc.from('loan_timing_flags').select('created_at').eq('user_id', uid).order('created_at', { ascending: false }).limit(20),
+      (opts.linkedBad ?? defaultLinkedBad)(svc, uid)
+   ]);
+   const context: Record<string, WhyNowCategory | undefined> = {};
+   for (const c of contexts) if (isWhyNowCategory(c.category)) context[c.loan_id] = c.category;
+
+   const result = repeatAutoEligible({
+      now: opts.now,
+      request: { id: loan.id, loan_amount: loan.loan_amount, created_at: loan.created_at ?? null },
+      loans,
+      cap: cap ? { capped: cap.capped, soft: cap.soft, over: cap.over, cap: cap.cap } : null,
+      linkedBad,
+      lastRead: (read as { verdict: string | null } | null) ?? null,
+      timingFlagsAt: ((flags ?? []) as Array<{ created_at: string }>).map((f) => f.created_at),
+      failed: { read: Boolean(readError), flags: Boolean(flagsError) },
+      context
+   });
+   if (!opts.dry) {
+      const { error: saveError } = await svc.from('repeat_autofund_verdicts').upsert({
+         loan_id: loan.id,
+         user_id: uid,
+         mode: 'observe',
+         eligible: result.eligible,
+         reasons: result.reasons,
+         created_at: new Date(opts.now).toISOString()
+      });
+      if (saveError) console.error('repeat-autofund: verdict not saved', saveError.message);
+   }
+   return autoApproveLine(result);
+};
+
 export async function repeatRequestLines(
    svc: Svc,
-   loan: { id: string; borrower_user_id: string | null; loan_amount: number | string | null; created_at?: string | null },
+   loan: RequestLoan,
    cap: CapStatus | null,
-   opts: { dry?: boolean; now?: number } & ObserveDeps = {}
+   opts: { dry?: boolean; now?: number; switches?: Switches } & ObserveDeps = {}
 ): Promise<string[]> {
    try {
       if (!loan.borrower_user_id) return [];
-      const { mode, whyNow } = await readSwitches(svc);
+      const { mode, whyNow } = opts.switches ?? (await readSwitches(svc));
       if (mode === 'off' && !whyNow) return [];
       const uid = loan.borrower_user_id;
       const now = opts.now ?? Date.now();
-      const sleep = opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
-
-      const { data: loanRows, error } = await svc
-         .from('loans')
-         .select(
-            'id, loan_amount, loan_status, repayment_status, created_at, funded_at, due_date, due_timezone, repaid_at, updated_at, refunded_at, is_test'
-         )
-         .eq('borrower_user_id', uid);
-      if (error) throw new Error(error.message);
-      const loans = (loanRows ?? []) as EligLoan[];
-      const last = lastRepaidLoan(loans.filter((l) => l.id !== loan.id));
-
-      // Why-now answers (all of theirs: the streak rule reads earlier requests too).
-      const loadContext = async () => {
-         const { data } = await svc
-            .from('loan_request_context')
-            .select('loan_id, category, note, photo_path')
-            .eq('user_id', uid)
-            .order('created_at', { ascending: false })
-            .limit(20);
-         return (data ?? []) as Ctx[];
-      };
-      let contexts = await loadContext();
-      const repaidRecently = last && now - Date.parse(paidAtOf(last)!) < 48 * HOUR;
-      if (whyNow && repaidRecently && !contexts.some((c) => c.loan_id === loan.id)) {
-         for (let waited = 0; waited < CONTEXT_WAIT_MS && !contexts.some((c) => c.loan_id === loan.id); waited += CONTEXT_POLL_MS) {
-            await sleep(CONTEXT_POLL_MS);
-            contexts = await loadContext();
-         }
-      }
+      const loans = await loadLoans(svc, uid);
+      const contexts = await loadContexts(svc, uid);
+      // Already saved (e.g. a request announced later, when its call hold lifts): on the card. Otherwise it
+      // comes as a reply when they save it (whyNowFollowUp). Never waited for.
       const mine = contexts.find((c) => c.loan_id === loan.id);
       const lines: string[] = [];
       if (whyNow && mine) lines.push(whyNowLine(mine));
 
       if (mode === 'off') return lines;
       if (mode === 'on') console.log('repeat-autofund: "on" is not implemented yet, behaving as observe');
-      // Only repeat borrowers (a funded loan before this one).
-      if (!loans.some((l) => l.id !== loan.id && l.funded_at && !l.is_test)) return lines;
-
-      const [{ data: read, error: readError }, { data: flags, error: flagsError }, linkedBad] = await Promise.all([
-         last ? svc.from('repay_next_loan_reads').select('verdict').eq('loan_id', last.id).maybeSingle() : Promise.resolve({ data: null }),
-         svc.from('loan_timing_flags').select('created_at').eq('user_id', uid).order('created_at', { ascending: false }).limit(20),
-         (opts.linkedBad ?? defaultLinkedBad)(svc, uid)
-      ]);
-      const context: Record<string, WhyNowCategory | undefined> = {};
-      for (const c of contexts) if (isWhyNowCategory(c.category)) context[c.loan_id] = c.category;
-
-      const result = repeatAutoEligible({
-         now,
-         request: { id: loan.id, loan_amount: loan.loan_amount, created_at: loan.created_at ?? null },
-         loans,
-         cap: cap ? { capped: cap.capped, soft: cap.soft, over: cap.over, cap: cap.cap } : null,
-         linkedBad,
-         lastRead: (read as { verdict: string | null } | null) ?? null,
-         timingFlagsAt: ((flags ?? []) as Array<{ created_at: string }>).map((f) => f.created_at),
-         failed: { read: Boolean(readError), flags: Boolean(flagsError) },
-         context
-      });
-      lines.push(autoApproveLine(result));
-      if (!opts.dry) {
-         const { error: saveError } = await svc.from('repeat_autofund_verdicts').upsert({
-            loan_id: loan.id,
-            user_id: uid,
-            mode: 'observe',
-            eligible: result.eligible,
-            reasons: result.reasons,
-            created_at: new Date(now).toISOString()
-         });
-         if (saveError) console.error('repeat-autofund: verdict not saved', saveError.message);
-      }
+      const line = await verdictLine(svc, { ...loan, borrower_user_id: uid }, cap, loans, contexts, { dry: opts.dry, now, linkedBad: opts.linkedBad });
+      if (line) lines.push(line);
       return lines;
    } catch (err) {
       console.error('repeat-autofund: skipped', loan.id, err instanceof Error ? err.message : err);
       return [];
+   }
+}
+
+/** Keeps the team card's Telegram message id for this request (only sent with why_now_card on). Never throws. */
+export const rememberRequestCard = async (svc: Svc, loanId: string, chatId: string | number, sent: unknown) => {
+   const messageId = (sent as { message_id?: unknown } | null)?.message_id;
+   if (typeof messageId !== 'number') return false;
+   try {
+      const { error } = await svc
+         .from('loan_request_cards')
+         .upsert({ loan_id: loanId, chat_id: String(chatId), message_id: messageId, created_at: new Date().toISOString() });
+      if (error) console.error('why-now: card id not saved', error.message);
+      return !error;
+   } catch (err) {
+      console.error('why-now: card id not saved', err instanceof Error ? err.message : err);
+      return false;
+   }
+};
+
+export type WhyNowFollowUpDeps = {
+   /** Posts one Telegram line; replyTo = the card's message id. */
+   send: (chatId: string, text: string, replyTo?: number) => Promise<unknown>;
+   cap: (loanId: string) => Promise<CapStatus | null>;
+   now?: number;
+} & ObserveDeps;
+
+export type WhyNowFollowUp = { posted: 'reply' | 'standalone' | null; reason?: string; lines?: string[] };
+
+/**
+ * action 'why_now': the borrower just saved their answer. Switch off → nothing (no read past the
+ * settings, no message, no write). Otherwise: "🕒 Why now: …" as a reply under the request's team card
+ * (a standalone line naming the request when the card's id is unknown), plus, when repeat_autofund is
+ * observe / on, the verdict worked out again with the answer (saved over the card-time one).
+ */
+export async function whyNowFollowUp(svc: Svc, loanId: string, deps: WhyNowFollowUpDeps): Promise<WhyNowFollowUp> {
+   try {
+      const switches = await readSwitches(svc);
+      if (!switches.whyNow) return { posted: null, reason: 'switch off' };
+      const { data: loan } = await svc
+         .from('loans')
+         .select('id, tracking_id, loan_amount, created_at, borrower_user_id, loan_status')
+         .eq('id', loanId)
+         .maybeSingle();
+      const row = loan as (RequestLoan & { tracking_id?: string | null; loan_status?: string | null }) | null;
+      if (!row?.borrower_user_id) return { posted: null, reason: 'no request' };
+      const uid = row.borrower_user_id;
+      const contexts = await loadContexts(svc, uid);
+      const mine = contexts.find((c) => c.loan_id === row.id);
+      if (!mine) return { posted: null, reason: 'no answer' };
+
+      const lines = [whyNowLine(mine)];
+      if (switches.mode !== 'off') {
+         const now = deps.now ?? Date.now();
+         const loans = await loadLoans(svc, uid);
+         const line = await verdictLine(svc, { ...row, borrower_user_id: uid }, await deps.cap(row.id).catch(() => null), loans, contexts, {
+            now,
+            linkedBad: deps.linkedBad
+         });
+         if (line) lines.push(line.replace('🤖 Would auto-approve:', '🤖 Would auto-approve (with the answer):'));
+      }
+
+      const { data: card } = await svc.from('loan_request_cards').select('chat_id, message_id').eq('loan_id', row.id).maybeSingle();
+      const known = card as { chat_id?: string | null; message_id?: number | null } | null;
+      if (known?.chat_id && typeof known.message_id === 'number') {
+         await deps.send(known.chat_id, lines.join('\n'), known.message_id);
+         return { posted: 'reply', lines };
+      }
+      const { data: chat } = await svc.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle();
+      const chatId = (chat as { value?: string | null } | null)?.value;
+      if (!chatId) return { posted: null, reason: 'no team chat', lines };
+      const name = row.tracking_id ? `request ${row.tracking_id}` : `request ${row.id}`;
+      const head = `${lines[0].replace('🕒 Why now:', `🕒 Why now (${name}, $${row.loan_amount ?? '?'}):`)}`;
+      await deps.send(chatId, [head, ...lines.slice(1)].join('\n'));
+      return { posted: 'standalone', lines };
+   } catch (err) {
+      console.error('why-now: follow-up skipped', loanId, err instanceof Error ? err.message : err);
+      return { posted: null, reason: 'error' };
    }
 }

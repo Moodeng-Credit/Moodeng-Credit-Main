@@ -12,6 +12,15 @@
 --                             days, and the borrower's 1 / 2 / 3 answer.
 --   loan_timing_flags         the ⚠️ "may be gaming the limit" flags the Messenger loan-timing bot already
 --                             posts to the team, now also stored so the eligibility check can read them.
+--   loan_request_cards        the team Telegram card's message id per request (kept only while
+--                             why_now_card is on), so the "Why now?" answer can be posted as a reply.
+--
+-- "Why now?" reaches the team AFTER the card: the card goes out at once, as before. When the borrower's
+-- answer is first saved (save_loan_request_context) and why_now_card is on, private.why_now_followup
+-- calls loan-request-telegram-notification with {loanId, action: 'why_now'} (pg_net, same vault secrets
+-- as private.announce_loan_request). That posts "🕒 Why now: …" as a reply under the card (a standalone
+-- line naming the request when the card id is unknown) and saves the verdict again with the answer. A
+-- failure there never blocks the save. Adding the photo later does not post again.
 --
 -- Switches (telegram_bot_settings key/value; missing or anything unexpected = off):
 --   repeat_autofund  off | observe | on   ('on' behaves as observe in this version)
@@ -74,6 +83,15 @@ revoke all on public.repeat_autofund_verdicts from public, anon, authenticated;
 revoke all on public.repay_check_ins from public, anon, authenticated;
 revoke all on public.loan_timing_flags from public, anon, authenticated;
 
+create table if not exists public.loan_request_cards (
+  loan_id uuid primary key references public.loans (id) on delete cascade,
+  chat_id text not null,
+  message_id bigint not null,
+  created_at timestamptz not null default now()
+);
+alter table public.loan_request_cards enable row level security;
+revoke all on public.loan_request_cards from public, anon, authenticated;
+
 -- ── "Why now?" answers: owner can read their own, nobody else (service role bypasses RLS) ──────
 create table if not exists public.loan_request_context (
   loan_id uuid primary key references public.loans (id) on delete cascade,
@@ -92,6 +110,33 @@ create policy "loan request context: owner reads" on public.loan_request_context
   for select to authenticated
   using (user_id = (select auth.uid()));
 
+-- ── private.why_now_followup: one call to loan-request-telegram-notification (action 'why_now') ────
+create schema if not exists private;
+create or replace function private.why_now_followup(p_loan_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path to 'public', 'vault', 'net'
+as $$
+declare
+  project_url text;
+  service_key text;
+begin
+  select decrypted_secret into project_url from vault.decrypted_secrets where name = 'SUPABASE_PROJECT_URL' limit 1;
+  select decrypted_secret into service_key from vault.decrypted_secrets where name = 'SUPABASE_SECRET_KEY' limit 1;
+  if project_url is null or service_key is null then
+    raise warning 'Why-now follow-up skipped: Supabase project URL or secret key missing from vault.';
+    return;
+  end if;
+  perform net.http_post(
+    url := project_url || '/functions/v1/loan-request-telegram-notification',
+    headers := jsonb_build_object('Content-Type', 'application/json', 'Authorization', 'Bearer ' || service_key),
+    body := jsonb_build_object('loanId', p_loan_id, 'action', 'why_now')
+  );
+end;
+$$;
+revoke all on function private.why_now_followup(uuid) from public, anon, authenticated;
+
 -- ── save_loan_request_context: the borrower saves their answer for their own open request ───────
 create or replace function public.save_loan_request_context(p_loan_id uuid, p_category text, p_note text default null, p_photo_path text default null)
 returns boolean
@@ -103,6 +148,7 @@ declare
   me uuid := auth.uid();
   note text := nullif(btrim(coalesce(p_note, '')), '');
   photo text := nullif(btrim(coalesce(p_photo_path, '')), '');
+  fresh boolean;
 begin
   if me is null then
     raise exception 'Sign in first' using errcode = '42501';
@@ -123,13 +169,22 @@ begin
   if photo is not null and (position(me::text || '/why-now/' in photo) <> 1 or position('..' in photo) > 0) then
     raise exception 'Bad photo path' using errcode = '22023';
   end if;
+  fresh := not exists (select 1 from public.loan_request_context c where c.loan_id = p_loan_id);
   insert into public.loan_request_context (loan_id, user_id, category, note, photo_path)
   values (p_loan_id, me, p_category, note, photo)
   -- One answer per request. A second call can only add the photo (the app saves the answer first, then
-  -- the photo once it has uploaded, so the team card isn't kept waiting for the upload).
+  -- the photo once it has uploaded).
   on conflict (loan_id) do update
     set photo_path = coalesce(public.loan_request_context.photo_path, excluded.photo_path)
     where public.loan_request_context.user_id = me;
+  -- The first answer goes to the team as a reply under the request's card (switch why_now_card on).
+  if fresh and coalesce((select lower(btrim(s.value)) from public.telegram_bot_settings s where s.key = 'why_now_card'), 'off') = 'on' then
+    begin
+      perform private.why_now_followup(p_loan_id);
+    exception when others then
+      raise warning 'why-now follow-up not sent: %', sqlerrm;
+    end;
+  end if;
   return true;
 end;
 $$;

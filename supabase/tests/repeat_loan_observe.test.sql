@@ -139,6 +139,47 @@ insert into results select 'admin sees why-now, check-ins and verdicts',
   and (val::jsonb -> 'why_now' -> 0 ->> 'photo_path') = '00000000-0000-0000-0000-000000000001/why-now/p1.jpg',
   coalesce(err, val) from tries where name = 'admin rpc: admin';
 
+-- ── "Why now?" follow-up to the team card (private.why_now_followup → action 'why_now') ───────────
+truncate tries;
+select pg_temp.try('follow-up: borrower cannot call it', pg_temp.u(1), $q$select private.why_now_followup('11111111-0000-0000-0000-000000000001')::text$q$);
+select pg_temp.try('card ids hidden', pg_temp.u(1), $q$select count(*)::text from public.loan_request_cards$q$);
+select pg_temp.try('card ids hidden from anon', null, $q$select count(*)::text from public.loan_request_cards$q$, 'anon');
+-- Stand-in that records each call instead of pg_net (the grants on the real one stay as the migration set them).
+create table public.followup_calls (loan_id uuid);
+create or replace function private.why_now_followup(p_loan_id uuid) returns void language plpgsql security definer set search_path to '' as $$
+begin insert into public.followup_calls (loan_id) values (p_loan_id); end $$;
+insert into public.loans (id, borrower_user_id, loan_status) values
+  (pg_temp.l(5), pg_temp.u(1), 'Requested'), (pg_temp.l(6), pg_temp.u(1), 'Requested'), (pg_temp.l(7), pg_temp.u(1), 'Requested');
+-- the switch is ' ON ' here (set above)
+begin;
+select pg_temp.try('follow-up: on, first answer', pg_temp.u(1), $q$select public.save_loan_request_context('11111111-0000-0000-0000-000000000005', 'emergency', 'roof', null)::text$q$);
+select pg_temp.try('follow-up: on, photo added after', pg_temp.u(1), $q$select public.save_loan_request_context('11111111-0000-0000-0000-000000000005', 'emergency', null, '00000000-0000-0000-0000-000000000001/why-now/r.jpg')::text$q$);
+commit;
+update public.telegram_bot_settings set value = 'off' where key = 'why_now_card';
+begin;
+select pg_temp.try('follow-up: off', pg_temp.u(1), $q$select public.save_loan_request_context('11111111-0000-0000-0000-000000000006', 'bills_due', null, null)::text$q$);
+commit;
+update public.telegram_bot_settings set value = 'on' where key = 'why_now_card';
+create or replace function private.why_now_followup(p_loan_id uuid) returns void language plpgsql security definer set search_path to '' as $$
+begin raise exception 'pg_net is down'; end $$;
+begin;
+select pg_temp.try('follow-up: failing call', pg_temp.u(1), $q$select public.save_loan_request_context('11111111-0000-0000-0000-000000000007', 'keep_building', null, null)::text$q$);
+commit;
+insert into results select name, failed and err ilike '%permission denied%', err from tries
+  where name in ('follow-up: borrower cannot call it', 'card ids hidden', 'card ids hidden from anon');
+insert into results select 'switch on: the first answer calls the follow-up once (not again for the photo)',
+  (select count(*) from public.followup_calls where loan_id = pg_temp.l(5)) = 1
+  and (select bool_and(not failed) from tries where name in ('follow-up: on, first answer', 'follow-up: on, photo added after')), null;
+insert into results select 'switch off: answer saved, no follow-up',
+  (select count(*) from public.followup_calls where loan_id = pg_temp.l(6)) = 0
+  and exists (select 1 from public.loan_request_context where loan_id = pg_temp.l(6)), null;
+insert into results select 'a failing follow-up never blocks the save',
+  not failed and exists (select 1 from public.loan_request_context where loan_id = pg_temp.l(7)), coalesce(err, val)
+  from tries where name = 'follow-up: failing call';
+insert into results select 'the real follow-up is SECURITY DEFINER, not executable by anon/authenticated',
+  not has_function_privilege('authenticated', 'private.why_now_followup(uuid)', 'execute')
+  and not has_function_privilege('anon', 'private.why_now_followup(uuid)', 'execute'), null;
+
 -- ── Migration applies twice ──────────────────────────────────────────────────────────────────────
 insert into results select 'every new function has search_path set to empty',
   not exists (select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
