@@ -1,20 +1,25 @@
-// Groups marked data-rise: their children rise in one after another the first time the group is
-// scrolled into view. Loaded by both home pages.
+// Groups marked data-rise: their children rise in one after another each time the group is
+// scrolled into view, and go back once it has fully left the screen so it plays again
+// (George, 2026-11-29). Loaded by both home pages.
 (function () {
    var groups = Array.prototype.slice.call(document.querySelectorAll('[data-rise]'));
    if (!groups.length || !('IntersectionObserver' in window)) return;
    document.documentElement.classList.add('rise-ready');
-   var observer = new IntersectionObserver(
+   var riseIn = new IntersectionObserver(
       function (entries) {
          entries.forEach(function (entry) {
-            if (!entry.isIntersecting) return;
-            observer.unobserve(entry.target);
-            entry.target.classList.add('is-risen');
+            if (entry.isIntersecting) entry.target.classList.add('is-risen');
          });
       },
       { rootMargin: '0px 0px -10% 0px', threshold: 0.15 }
    );
+   var riseOut = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+         if (!entry.isIntersecting) entry.target.classList.remove('is-risen');
+      });
+   });
    groups.forEach(function (group) {
-      observer.observe(group);
+      riseIn.observe(group);
+      riseOut.observe(group);
    });
 })();

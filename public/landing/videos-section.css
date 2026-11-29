@@ -1,0 +1,23 @@
+/* "Watch how it works": a swipe carousel of short videos from Emma and the team, at the bottom of
+   both home pages (George, 2026-11-29). The links open in the on-page pop-up (video-lightbox.js). */
+.vids { background: #f1e9ff; color: #141216; padding: 72px 0; overflow: hidden; }
+.vids-head { width: min(100% - 40px, 1040px); margin: 0 auto; display: flex; align-items: end; justify-content: space-between; gap: 16px; }
+.vids-eyebrow { margin: 0 0 8px; font-size: 15px; font-weight: 700; color: #5a4a7a; }
+.vids h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(1.9rem, 4.6vw, 3rem); line-height: 1.04; letter-spacing: -0.035em; }
+.vids-arrows { display: flex; gap: 8px; flex: none; }
+.vids-arrows button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: #141216; color: #fff; font-size: 20px; line-height: 1; cursor: pointer; transition: opacity 0.2s ease, transform 0.2s ease; }
+.vids-arrows button:active { transform: scale(0.92); }
+.vids-arrows button:disabled { opacity: 0.25; cursor: default; }
+.vids-track { display: flex; gap: 16px; margin: 26px 0 0; padding: 4px max(20px, (100vw - 1040px) / 2) 18px; list-style: none; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: max(20px, (100vw - 1040px) / 2); scroll-behavior: smooth; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+.vids-track::-webkit-scrollbar { display: none; }
+.vids-item { flex: 0 0 min(64vw, 250px); scroll-snap-align: start; }
+.vids-card { position: relative; display: block; aspect-ratio: 9 / 16; overflow: hidden; border-radius: 24px; background: #141216; color: #fff; text-decoration: none; box-shadow: 0 16px 34px rgb(60 30 110 / 0.2); transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
+.vids-card:hover { transform: translateY(-6px) rotate(-1deg); }
+.vids-card img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.vids-card::after { content: ''; position: absolute; inset: 45% 0 0; background: linear-gradient(180deg, rgb(20 18 22 / 0), rgb(20 18 22 / 0.86)); }
+.vids-play { position: absolute; top: 12px; left: 12px; z-index: 1; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: #ffd43b; color: #141216; font-size: 15px; padding-left: 3px; animation: vids-pulse 2.2s ease-out infinite; }
+@keyframes vids-pulse { 0% { box-shadow: 0 0 0 0 rgb(255 212 59 / 0.6); } 100% { box-shadow: 0 0 0 14px rgb(255 212 59 / 0); } }
+.vids-label { position: absolute; right: 14px; bottom: 14px; left: 14px; z-index: 1; display: grid; gap: 3px; }
+.vids-label b { font-size: 16.5px; font-weight: 700; line-height: 1.2; }
+.vids-label span { font-size: 13px; font-weight: 600; opacity: 0.8; }
+/* These animations play even when the device asks for reduced motion (George, 2026-11-29). */

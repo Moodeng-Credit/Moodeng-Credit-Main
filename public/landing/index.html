@@ -89,13 +89,14 @@
          })();
       </script>
       <link rel="icon" type="image/png" href="/landing/assets/brand/moodeng-logo-small.png" />
-      <link rel="stylesheet" href="/landing/site.css?v=20260717-hero-note-1" />
-      <link rel="stylesheet" href="/landing/uses-section.css?v=20261129-9" />
-<link rel="stylesheet" href="/landing/safe-section.css?v=20261129-9" />
-<link rel="stylesheet" href="/landing/flow-section.css?v=20261129-10" />
-<link rel="stylesheet" href="/landing/trash-section.css?v=20261129-9" />
-<link rel="stylesheet" href="/landing/rise.css?v=20261129-9" />
-<link rel="stylesheet" href="/landing/live-section.css?v=20261129-9" />
+      <link rel="stylesheet" href="/landing/site.css?v=20261129-motion" />
+      <link rel="stylesheet" href="/landing/uses-section.css?v=20261129-11" />
+<link rel="stylesheet" href="/landing/safe-section.css?v=20261129-11" />
+<link rel="stylesheet" href="/landing/flow-section.css?v=20261129-11" />
+<link rel="stylesheet" href="/landing/trash-section.css?v=20261129-11" />
+<link rel="stylesheet" href="/landing/rise.css?v=20261129-11" />
+<link rel="stylesheet" href="/landing/live-section.css?v=20261129-11" />
+<link rel="stylesheet" href="/landing/videos-section.css?v=20261129-11" />
 <noscript><style>.uses-card, .uses-bit, .safe-circle, .safe-bit { opacity: 1; transform: none; } .safe-circle h3, .safe-circle p { opacity: 1; translate: 0 0; } .safe-lock { transform: translate(-50%, -50%) scale(1); }</style></noscript>
       <style>
          /* First screen (2026-11-28) in the look George asked for (Tilt's home page + the Figma
@@ -601,7 +602,7 @@
       <!-- One saved day, shown until the live rows load and kept if they cannot (George, 2026-11-29).
            Real loans from that day, without initials. Replace it with a newer day now and then. -->
       <p class="live-day" data-live-day>Saturday, 28 November</p>
-      <ul class="live-list" data-live-list aria-live="polite">
+      <ul class="live-list" data-live-list >
         <li class="live-row is-in"><span class="live-icon">💡</span><div class="live-main"><b>$15 for bills and rent</b><span>funded in 25 min</span></div><span class="live-when">6:07 pm</span></li>
         <li class="live-row is-in"><span class="live-icon">🙂</span><div class="live-main"><b>$15 for personal need</b><span>funded in 5 min</span></div><span class="live-when">12:56 pm</span></li>
         <li class="live-row is-in"><span class="live-icon">💡</span><div class="live-main"><b>$15 for bills and rent</b><span>funded in 27 min</span></div><span class="live-when">12:39 pm</span></li>
@@ -770,6 +771,28 @@
             </div>
          </section>
 
+  <!-- Watch how it works (George, 2026-11-29): Emma's how-to videos first, then borrowers, as a
+       swipe carousel. Shorts open in the on-page pop-up. -->
+  <section class="vids" aria-labelledby="vids-title">
+    <div class="vids-head" data-rise>
+      <div>
+        <p class="vids-eyebrow">Short videos from Emma and the team</p>
+        <h2 id="vids-title">Watch how it works.</h2>
+      </div>
+      <div class="vids-arrows">
+        <button type="button" data-vids-prev aria-label="Previous video">←</button>
+        <button type="button" data-vids-next aria-label="Next video">→</button>
+      </div>
+    </div>
+    <ul class="vids-track">
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/fKpBC9zD6Hk" target="_blank" rel="noreferrer" aria-label="Watch: Sign up and get a loan"><img src="https://i.ytimg.com/vi/fKpBC9zD6Hk/hqdefault.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>Sign up and get a loan</b><span>Emma shows you</span></span></a></li>
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/Eu9JzDMOSmw" target="_blank" rel="noreferrer" aria-label="Watch: Pay your loan in 1 minute"><img src="https://i.ytimg.com/vi/Eu9JzDMOSmw/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>Pay your loan in 1 minute</b><span>With Coins.ph</span></span></a></li>
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/IyObBHW3Sbg" target="_blank" rel="noreferrer" aria-label="Watch: Turn your loan into pesos"><img src="https://i.ytimg.com/vi/IyObBHW3Sbg/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>Turn your loan into pesos</b><span>Cash out with PDAX</span></span></a></li>
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/2ZmuK7Vq40k" target="_blank" rel="noreferrer" aria-label="Watch: A borrower’s story"><img src="https://i.ytimg.com/vi/2ZmuK7Vq40k/oar2.jpg" style="transform: scale(1.8); transform-origin: 50% 38%" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>A borrower’s story</b><span>In their own words</span></span></a></li>
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/DRAVbsiSPrA" target="_blank" rel="noreferrer" aria-label="Watch: A borrower’s story"><img src="https://i.ytimg.com/vi/DRAVbsiSPrA/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>A borrower’s story</b><span>In their own words</span></span></a></li>
+        <li class="vids-item"><a class="vids-card" href="https://youtube.com/shorts/t8dnE2h4mNk" target="_blank" rel="noreferrer" aria-label="Watch: A borrower’s story"><img src="https://i.ytimg.com/vi/t8dnE2h4mNk/oar2.jpg" alt="" loading="lazy" /><span class="vids-play" aria-hidden="true">▶</span><span class="vids-label"><b>A borrower’s story</b><span>In their own words</span></span></a></li>
+    </ul>
+  </section>
          <section class="final-cta" aria-labelledby="final-heading">
             <div class="narrow stack-lg reveal">
                <p class="eyebrow">Start small</p>
@@ -825,12 +848,13 @@
       <script src="/landing/messenger-chat.js?v=20261023-2" defer></script>
 
       <script src="/landing/start-links.js?v=20261128-1" defer></script>
-      <script src="/landing/uses-section.js?v=20261129-9" defer></script>
-      <script src="/landing/safe-section.js?v=20261129-9" defer></script>
-      <script src="/landing/flow-section.js?v=20261129-10" defer></script>
-      <script src="/landing/trash-section.js?v=20261129-9" defer></script>
-      <script src="/landing/rise.js?v=20261129-9" defer></script>
-      <script src="/landing/live-section.js?v=20261129-9" defer></script>
+      <script src="/landing/uses-section.js?v=20261129-11" defer></script>
+      <script src="/landing/safe-section.js?v=20261129-11" defer></script>
+      <script src="/landing/flow-section.js?v=20261129-11" defer></script>
+      <script src="/landing/trash-section.js?v=20261129-11" defer></script>
+      <script src="/landing/rise.js?v=20261129-11" defer></script>
+      <script src="/landing/live-section.js?v=20261129-11" defer></script>
+      <script src="/landing/videos-section.js?v=20261129-11" defer></script>
       <script src="/landing/video-lightbox.js?v=20261128-1" defer></script>
       <script src="/landing/continue-banner.js?v=20261030-2" defer></script>
       <script src="/landing/open-in-browser.js?v=20261018-7" defer></script>
