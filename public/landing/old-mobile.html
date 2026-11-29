@@ -2103,6 +2103,8 @@
       <div class="deal-panel compact">
         <ul class="deal-list">
           <li><span class="ok">✓</span><span>You’d give back <b>$16.50 in 30 days</b> — shown before you confirm.</span></li>
+          <li><span class="ok">✓</span><span><b>$0 fees from Moodeng.</b> The extra $1.50 goes to the person who funds you.</span></li>
+          <li><span class="ok">✓</span><span><b>The number never grows.</b> $16.50 today is $16.50 on the due date.</span></li>
           <!-- "No APR, no growing fees" checkmark removed 07-12 (panel got step 4;
                George: drop one line) — the claim lives on in story beats 3-5. -->
           <!-- UX critique 2026-07-11: USDC disclosed up front, not FAQ-only -->
@@ -2133,105 +2135,9 @@
        terms-before-confirm.) Every beat's panel is the SAME fixed size
        (George's "square behind it" = Klarna's constant frame); minis float
        centered inside. Without JS it degrades to a stacked page. -->
-  <section class="sec-story sec-promises">
-    <div class="wrap story-lead reveal">
-      <p class="label">Why this is different</p>
-      <!-- copy strawman — George/Emma to approve -->
-      <h2 class="sec-h">Not like the loan apps you’ve <span class="accent">met.</span></h2>
-    </div>
-    <div class="story-run">
-      <div class="story-pin">
-        <span class="story-rail" aria-hidden="true"><i></i></span>
-        <!-- Desktop-only (≥1024px) duplicate of .story-lead above, placed in
-             the SAME left column as the promise list instead of as a
-             separate centered block above the two-column pin (Fruitful
-             anatomy — see the identical .steps-intro pattern on .sec-steps). -->
-        <div class="steps-intro">
-          <p class="label">Why this is different</p>
-          <h2 class="sec-h">Not like the loan apps you’ve <span class="accent">met.</span></h2>
-        </div>
-        <div class="story-screens">
-
-          <!-- Beat 1: no APR / no rate surprises (replaces "you know everything") -->
-          <div class="story-screen is-active">
-            <div class="stage">
-              <div class="stage-panel dark story-mini-panel">
-                <!-- 3D magnifier over a gold coin — "we looked, nothing hidden" (George, 07-11) -->
-                <img class="tile-obj" src="/landing/assets/icons/magnifier-coin.png" alt="" style="width:48px; top:2px" />
-                <div class="mini" style="padding-top:38px">
-                  <div class="k">The whole deal</div>
-                  <div class="big">$15 → $16.50</div>
-                  <div class="tiny">the same for everyone — it never grows</div>
-                  <div class="row" style="margin-top:10px"><span class="when">You ask</span><span class="amt">$15</span></div>
-                  <div class="row"><span class="when">You pay back</span><span class="amt">$16.50</span></div>
-                  <div class="row"><span class="when">High APRs</span><span class="amt">none</span></div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Beat 2: no rollover (was the due-date lock tile; overnight-penalty tile folded in) -->
-          <div class="story-screen">
-            <div class="stage">
-              <div class="stage-panel story-mini-panel">
-                <img class="tile-obj" src="/landing/assets/icons/lock-closed.png" alt="" style="width:34px; top:0" />
-                <!-- Clarity pass 07-12 (George: "I think it says fees don't change…
-                     but it's not clear") — bare tonight/tomorrow rows had no frame;
-                     now a labeled ledger shows time passing while the amount stays frozen. -->
-                <div class="mini" style="padding-top:40px">
-                  <div class="k">Due date</div>
-                  <div class="big">30 days</div>
-                  <div class="tiny">one date, set when you ask — it never moves</div>
-                  <div class="k" style="margin-top:14px">What you owe</div>
-                  <div class="row" style="margin-top:6px"><span class="when">today</span><span class="amt">$16.50</span></div>
-                  <div class="row"><span class="when">next week</span><span class="amt">$16.50</span></div>
-                  <div class="row"><span class="when">on day 30</span><span class="amt">$16.50</span></div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Beat 3: no fees from our side (copy strawman — George to approve) -->
-          <div class="story-screen">
-            <div class="stage">
-              <div class="stage-panel story-mini-panel">
-                <img class="tile-obj" src="/landing/assets/icons/price-tag.png" alt="" style="width:46px; top:4px" />
-                <div class="mini" style="padding-top:36px">
-                  <div class="k">Our fees</div>
-                  <div class="big">$0</div>
-                  <div class="tiny">that’s not a promo — it’s how we’re built</div>
-                  <!-- the "0%-interest" apps hide cost as service fees (the /about
-                       story) — this ledger names the places they hide it -->
-                  <div class="row" style="margin-top:10px"><span class="when">Service fee</span><span class="amt">$0</span></div>
-                  <div class="row"><span class="when">Processing fee</span><span class="amt">$0</span></div>
-                  <div class="row"><span class="when">Hidden charges</span><span class="amt">$0</span></div>
-                </div>
-              </div>
-            </div>
-          </div>
-
-        </div>
-
-        <ol class="story-titles">
-          <li class="is-active"><button type="button">
-            <span class="story-t"><span class="accent">No</span> APR. No rate surprises.</span>
-          </button></li>
-          <li><button type="button">
-            <span class="story-t"><span class="accent">No</span> rollover.</span>
-          </button></li>
-          <li><button type="button">
-            <span class="story-t"><span class="accent">No</span> fees from our side.</span>
-          </button></li>
-        </ol>
-        <!-- One constant-height caption slot — the no-reflow half of the gap fix -->
-        <div class="story-caps">
-          <span class="is-active">Other apps’ numbers grow every week. Yours is set the moment you ask — $16.50, and it stays $16.50.</span>
-          <span>The due date doesn’t move, and neither does the price — nothing is added while you sleep.</span>
-          <span>The extra $1.50 goes to the person who funded you — not to us. Our side adds nothing: no service fee, no processing fee, no hidden charges.</span>
-        </div>
-      </div>
-    </div>
-  </section>
+  <!-- The pinned "Not like the loan apps you've met" story (drawn cards: no APR, no rollover, no
+       fees) was removed 2026-11-29: the bin, the circles and the checks above now say it in a
+       fifth of the space. Its fee facts moved into the checklist before this point. -->
 
   <!-- ============= REAL DEMO (Klarna video-in-phone, right below the scroll story) =============
        George's screen recording of an actual loan on the real app (request → funded →
@@ -2376,7 +2282,7 @@
       <p class="rating-sub" style="margin-top:14px">No paid actors. No stock photos. Real borrowers, on camera.</p>
       <div class="vidrow" data-rise>
         <a class="vid" href="https://youtube.com/shorts/2ZmuK7Vq40k" target="_blank" rel="noreferrer">
-          <img src="https://i.ytimg.com/vi/2ZmuK7Vq40k/oar2.jpg" alt="Borrower video testimonial" loading="lazy" style="transform: scale(1.32); transform-origin: 50% 88%" />
+          <img src="https://i.ytimg.com/vi/2ZmuK7Vq40k/oar2.jpg" alt="Borrower video testimonial" loading="lazy" style="transform: scale(1.8); transform-origin: 50% 38%" />
           <span class="play"><span>▶</span></span>
           <span class="tag">Real borrower</span>
         </a>
@@ -2425,7 +2331,7 @@
       <!-- hippo OFF for now (George 2026-07-05: all mascots off until placement is decided)
       <img class="hippo" src="/landing/assets/hippos/thumb-up-right.png" alt="" /> -->
       <p class="label">Talk to us</p>
-      <h3 class="tile-h">Real people work here, too.</h3>
+      <h3 class="tile-h">Message us any time.</h3>
       <p class="tile-cap" style="margin:8px auto 0">Message us any time — a human answers, usually the same day.</p>
       <div class="talk-cards">
         <a class="talk-card" href="https://www.facebook.com/profile.php?id=61589106561061" target="_blank" rel="noreferrer">
