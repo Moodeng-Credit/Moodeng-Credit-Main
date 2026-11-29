@@ -435,10 +435,9 @@ function AdminPanel() {
       if (result.kind === 'page' || result.kind === 'ai') {
          setActiveTab(result.id as AdminTab);
       } else if (result.kind === 'user') {
-         clearDirectoryFilters();
-         setSelectedUserId(result.id);
-         setActiveTab('users');
-         window.setTimeout(() => document.getElementById(`admin-user-${result.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+         // Straight to their full account page (everything about them, call sheet, approve / reject),
+         // not a scroll down the directory.
+         navigate(`/admin/user/${result.id}`);
       } else {
          setSelectedRequestId(result.id);
          setActiveTab('requests');
@@ -1033,12 +1032,18 @@ function AdminPanel() {
                                       {formatDate(user.pointsUpdatedAt)}
                                    </p>
                                    <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                                      <a
-                                         href={`/user/${encodeURIComponent(user.username)}`}
+                                      <Link
+                                         to={`/admin/user/${user.id}`}
                                          className="rounded-2xl bg-[#34234f] px-5 py-4 text-center text-xl font-black text-white no-underline"
                                       >
-                                         Open profile
-                                      </a>
+                                         👤 Full account
+                                      </Link>
+                                      <Link
+                                         to={`/admin/calls?sheet=${user.id}`}
+                                         className="rounded-2xl bg-[#34234f] px-5 py-4 text-center text-xl font-black text-white no-underline"
+                                      >
+                                         📋 Call sheet
+                                      </Link>
                                       <button
                                          type="button"
                                          onClick={() => {

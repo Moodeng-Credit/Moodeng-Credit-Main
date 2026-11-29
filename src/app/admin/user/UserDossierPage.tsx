@@ -316,6 +316,12 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
                >
                   Manage
                </Link>
+               <Link
+                  to={`/admin/calls?sheet=${u.id}`}
+                  className="rounded-2xl bg-[#34234f] px-4 py-2 text-center text-sm font-black text-white no-underline"
+               >
+                  📋 Call sheet
+               </Link>
                <AccessButtons userId={u.id} name={realName || u.display_name || u.username} status={u.loan_access_status} onChanged={onChanged} />
             </div>
          </div>
