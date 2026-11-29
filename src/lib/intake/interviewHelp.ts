@@ -103,10 +103,9 @@ export const HELP_COPY = {
    add: { en: 'Add a photo', fil: 'Mag-add ng photo' },
    cant: { en: 'I can’t send that', fil: 'Hindi ko iyan maipapadala' },
    later: { en: 'I’ll send it later', fil: 'Ipapadala ko mamaya' },
-   nudge: {
-      en: 'Hi! You’re almost done with Moodeng. One more thing would help us say yes. Tap to continue.',
-      fil: 'Hi! Malapit ka nang matapos sa Moodeng. Isa na lang ang makakatulong para maka-oo kami. I-tap para ituloy.'
-   },
+   // Always true, even when a second help round follows (never "one more thing and we're done").
+   // Taglish from the approved cards (al_q_*): needs a native check.
+   nudge: { en: 'One more thing would help.', fil: 'Isa pa sanang tulong.' },
    passed: { en: 'Thank you. That’s all we need for now.', fil: 'Salamat. Iyan lang ang kailangan namin sa ngayon.' },
    notNow: {
       en: 'Thank you for trying. It’s a “not now” for this time. What would help next time: {what}. You can try again from {date}.',

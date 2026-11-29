@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { decide, emptyState, type Evidence, type InterviewState } from '@/lib/intake/interview';
 import {
    emptyHelp,
+   HELP_COPY,
    HELP_ITEMS,
    helpApply,
    helpNext,
@@ -188,6 +189,9 @@ describe('help rounds: the three evaluation cases', () => {
       // A new round: one more nudge.
       const two = { ...n, asks: 2 };
       expect(helpNudgeDue(two, true)).toBe(true);
+   });
+   it('the Messenger nudge is always true: "One more thing would help." (never "and we’re done")', () => {
+      expect(HELP_COPY.nudge).toEqual({ en: 'One more thing would help.', fil: 'Isa pa sanang tulong.' });
    });
    it('never shows a score or a bar, and uses no banned word; every item has an alternative', () => {
       for (const t of helpStrings()) {

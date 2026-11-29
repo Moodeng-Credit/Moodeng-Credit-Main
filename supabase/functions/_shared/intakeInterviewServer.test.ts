@@ -757,8 +757,17 @@ Deno.test(
       assertEquals(await nudge(store(w), deps(w), 'ps1'), false);
       w.windowOpen = true;
       assertEquals(await nudge(store(w), deps(w), 'ps1'), true);
-      assert(w.sent.at(-1)!.text.includes(`https://example.test/screen-interview/${TOKEN}`));
+      // Always true, even when another round follows; then the link.
+      assertEquals(w.sent.at(-1)!.text, `One more thing would help.\nhttps://example.test/screen-interview/${TOKEN}`);
       assertEquals(await nudge(store(w), deps(w), 'ps1'), false);
+      // Taglish (draft, needs a native check).
+      const fil = helpWorld();
+      fil.l.contact = { psid: 'psid1', lang: 'fil' };
+      await turn(store(fil), deps(fil), 'u1', TOKEN, 'fil', null);
+      await turn(store(fil), deps(fil), 'u1', TOKEN, 'fil', { item: 'history', result: 'cant' });
+      assertEquals(await nudge(store(fil), deps(fil), 'ps1'), true);
+      assertEquals(fil.sent.at(-1)!.text, `Isa pa sanang tulong.\nhttps://example.test/screen-interview/${TOKEN}`);
+      assert(!/done|tapos/i.test(fil.sent.at(-1)!.text + w.sent.at(-1)!.text));
       // Someone else cannot take a turn on this link.
       assertEquals(await turn(store(w), deps(w), 'someone-else', TOKEN, 'en', null), { ok: false, error: 'not_found' });
    }
