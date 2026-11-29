@@ -287,6 +287,8 @@ export const parseAmount = (raw: string): AmountRead | null => {
    if (!t) return null;
    const approx = APPROX.test(t);
    const months = monthsOf(raw);
+   // "5-6" is a kind of lender, not an amount.
+   t = t.replace(/\b5 ?[-\/] ?6\b/g, ' ');
    let per = perOf(t);
    // Payday dates are not money: "every 15 and 30", "15/30", "15th".
    const dates = /\b(?:every|kada|tuwing|a-?|ika-?)? ?(15|kinse)(?:th)? ?(?:and|at|&|\/|,|ug|-) ?(30|31|katapusan|end)(?:th|st)?\b/;
@@ -334,14 +336,33 @@ export const parseAmount = (raw: string): AmountRead | null => {
       php *= 1000;
       assumedK = true;
    }
+   // A rate AND the month's total in one answer ("400 per day, 12200", "10.5k, kinsenas ko 5k"): the total they
+   // stated is used, not the rate multiplied out.
+   let stated: number | null = null;
+   if (!range && (per === 'day' || per === 'week' || per === 'half') && all.length >= 2) {
+      const least = per === 'day' ? 10 : per === 'week' ? 3 : 1.5;
+      const vals = all.map((x) => x.v).filter((v) => v > 0);
+      const lo = Math.min(...vals);
+      const hi = Math.max(...vals);
+      if (hi >= 3000 && hi >= least * lo && hi <= 40 * lo) stated = hi;
+   }
    php = Math.round(php);
    // "below 10k", "wala pang 10k": an upper limit, so just under it.
    if (BELOW.test(t) && !range && php > 1) php -= 1;
    if (!Number.isFinite(php) || php < 0 || php > MAX_AMOUNT) return null;
    // No unit and too small to be a month's money: the unit is asked back.
    const unclear = per == null && php >= 100 && php < 3000;
-   const monthly = unclear ? null : toMonthly(php, per ?? 'month');
-   return { php, per, monthly, range, approx, assumedK, count: r ? Math.max(1, all.length - 1) : all.length, months };
+   const monthly = stated != null ? Math.round(stated) : unclear ? null : toMonthly(php, per ?? 'month');
+   return {
+      php: stated != null ? Math.round(stated) : php,
+      per: stated != null ? 'month' : per,
+      monthly,
+      range,
+      approx,
+      assumedK,
+      count: r ? Math.max(1, all.length - 1) : all.length,
+      months
+   };
 };
 
 // ── yes / no / don't know / same ────────────────────────────────────────────────────────────────────
@@ -382,7 +403,7 @@ export type PaydayId = 'd1530' | 'end' | 'week' | 'day' | 'changes' | 'project';
 export const parsePayday = (raw: string): PaydayId | null => {
    const t = plain(raw);
    if (
-      /\b(pabago-?bago|paiba-?iba|iba-?iba|depende|depends|it changes|changes|irregular|walang fixed|no fixed|hindi regular|di regular|di pareho|walay tino|usahay)\b/.test(
+      /\b(pabago-?bago|paiba-?iba|iba-?iba|depende|depends|it changes|changes|varies|irregular|walang fixed|no fixed|not fixed|di fixed|hindi fixed|di sigurado|hindi sigurado|pag dumating|kapag may|pag may (order|pumasok|byahe|client|kliyente|trabaho)|kung kailan|pag nabayaran|minsan late|hindi regular|di regular|di pareho|walay tino|usahay)\b/.test(
          t
       )
    )
@@ -427,16 +448,16 @@ const WORK_KINDS: Array<[WorkKind, RegExp]> = [
    ['helper', /\b(helper|katulong|kasambahay|yaya|stay-?in|boy|houseboy|labandera|labada|tagalaba|taga-?linis)\b/],
    [
       'driver',
-      /\b(driver|drayber|tricycle|trike|jeep|jeepney|grab|angkas|joyride|move ?it|rider|delivery|lalamove|pasada|habal|taxi|truck|pedicab|padyak)\b/
+      /\b(driver|drayber|tricycle|trike|jeep|jeepney|grab|angkas|joyride|move ?it|rider|delivery|lalamove|foodpanda|pasada|habal|taxi|truck|pedicab|padyak)\b/
    ],
    [
       'vendor',
-      /\b(vendor|tinda|tindahan|nagtitinda|nagtinda|sari-?sari|benta|nagbebenta|nagbenta|online sell\w*|seller|ukay|karinderya|carinderia|palengke|buy and sell|paninda|reseller|baligya|namaligya|street food|food cart|lako|naglalako)\b/
+      /\b(vendor|tinda|tindahan|nagtitinda|nagtinda|sari-?sari|sari sari|store|benta|nagbebenta|nagbenta|\w*online sell\w*|sell \w+ online|seller|tindera|tindero|resto namin|own a small|small (store|restaurant|business)|ukay|karinderya|carinderia|palengke|buy and sell|paninda|reseller|baligya|namaligya|street food|food cart|lako|naglalako)\b/
    ],
    ['farm', /\b(farmer|magsasaka|mangingisda|fisherman|fisher|bukid|palayan|mag-?uuma|mananagat)\b/],
    [
       'office',
-      /\b(office|opisina|bpo|call ?center|agent|clerk|admin|teacher|guro|nurse|guard|security|staff|cashier|kahera|kahero|crew|factory|pabrika|company|kumpanya|kompanya|empleyado|employee|sales ?lady|saleslady|merchandiser|promodiser|encoder|va|virtual assistant|government|lgu|barangay)\b/
+      /\b(office|opisina|bpo|call ?center|agent|clerk|admin|teacher|guro|nurse|guard|security|staff|cashier|kahera|kahero|waiter|waitress|teller|bank|bangko|crew|factory|pabrika|company|kumpanya|kompanya|empleyado|employee|sales ?lady|saleslady|merchandiser|promodiser|encoder|va|virtual assistant|government|lgu|barangay)\b/
    ]
 ];
 export const parseWorkKind = (raw: string): WorkKind | null => WORK_KINDS.find(([, re]) => re.test(plain(raw)))?.[0] ?? null;
@@ -460,8 +481,20 @@ export const parseSource = (raw: string): SourceId | null => {
    if (kind === 'vendor') return 'sell';
    if (/\b(negosyo|business|freelance\w*|sideline|raket|self-?employed|sariling|own shop|commission|komisyon|extra extra)\b/.test(t))
       return 'sell';
-   if (kind === 'driver' && /\b(sarili|own|boundary|pasada|grab|angkas|joyride|move ?it|lalamove|habal)\b/.test(t)) return 'sell';
+   // Tricycle drivers and delivery / ride riders earn for themselves (boundary, per trip), not a wage.
+   if (
+      kind === 'driver' &&
+      /\b(sarili|own|boundary|pasada|grab|angkas|joyride|move ?it|lalamove|foodpanda|habal|tricycle|trike|pedicab|padyak|rider)\b/.test(t)
+   )
+      return 'sell';
    if (kind) return 'job';
+   // A bare relative as the whole answer ("asawa", "kuya ko po"): the money comes from them.
+   if (
+      /^(asawa|mister|misis|anak|mga anak|nanay|tatay|magulang|kuya|ate|kapatid|partner|bana|asawa ko|kuya ko|ate ko|anak ko|nanay ko|tatay ko)$/.test(
+         t
+      )
+   )
+      return 'family';
    if (
       /\b(trabaho|work|working|job|employed|sweldo|sahod|suweldo|salary|nagtatrabaho|nagtrabaho|namamasukan|nagtrabaho|amo|employer)\b/.test(
          t
@@ -474,24 +507,20 @@ export const parseSource = (raw: string): SourceId | null => {
 // ── who lives on it ─────────────────────────────────────────────────────────────────────────────────
 export type HouseholdId = 'me' | 'few' | 'many';
 const RELATIVES =
-   /\b(asawa|mister|misis|bana|partner|husband|wife|nanay|tatay|mama|papa|mother|father|inahan|amahan|lola|lolo|live-?in|gf|bf|girlfriend|boyfriend)\b/g;
+   /\b(asawa|mister|misis|bana|partner|husband|wife|nanay|tatay|mama|papa|mother|father|inahan|amahan|lola|lolo|apo|live-?in|gf|bf|girlfriend|boyfriend)\b/g;
 /** People besides them who live on the money: "ako lang" → 0, "asawa at 2 anak" → 3. */
 export const parseHousehold = (raw: string): { others: number; id: HouseholdId } | null => {
    // Not plain(): "lang" matters here ("ako lang").
-   const t = wordsToDigits(
+   const t0 = wordsToDigits(
       normalize(raw)
          .replace(/[.,!?;:()"]/g, ' ')
          .replace(/\b(po|ho|naman|sir|maam|ma'am)\b/g, ' ')
          .replace(/\s+/g, ' ')
          .trim()
    );
+   // "anak ko 1" → "1 anak".
+   const t = t0.replace(/\b(anak|kapatid|apo|kids?)( ko| nako)? (\d{1,2})\b/g, '$3 $1');
    const band = (n: number) => ({ others: n, id: (n <= 0 ? 'me' : n <= 2 ? 'few' : 'many') as HouseholdId });
-   if (
-      /\b(ako lang|ako ra|ako lng|just me|only me|mag-?isa|myself|me only|sarili ko lang|wala nang iba|walang iba|no one else|nobody|ako ra usa|single)\b/.test(
-         t
-      )
-   )
-      return band(0);
    let n = 0;
    let found = false;
    for (const m of t.matchAll(
@@ -505,6 +534,11 @@ export const parseHousehold = (raw: string): { others: number; id: HouseholdId }
       n += new Set(rel).size;
       found = true;
    }
+   // "Ako lang" only means alone when nobody else is named ("ako lng at anak ko 1" is two people).
+   const ALONE =
+      /\b(ako lang|ako ra|ako lng|just me|only me|mag-?isa|myself|me only|sarili ko lang|wala nang iba|walang iba|no one else|nobody|ako ra usa|single)\b/;
+   if (!found && (ALONE.test(t) || /^(ako|me|sarili ko)$/.test(t))) return band(0);
+   if (!found && /\b(madami|marami|dami|daghan) ?(kami|sila|kaming)?\b|\bbig family\b/.test(t)) return band(3);
    if (!found && /\b(anak ko|mga anak|my kids|my children|pamilya ko|my family|buong pamilya|magulang|parents)\b/.test(t))
       return band(/\b(mga anak|my kids|my children|buong pamilya|my family|pamilya ko)\b/.test(t) ? 3 : 2);
    if (!found) {

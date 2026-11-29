@@ -23,3 +23,13 @@ if (verbose) {
    }
 }
 console.log(`\nAI mode: ${mode}\n${printReport(report(runs))}`);
+
+// The independent applicants (written by a separate agent that never saw the parser), reported separately.
+{
+   const { independentReport, parserScore, printIndependent, printParserScore, runIndependent } =
+      await import('@/test/interviewIndependent');
+   console.log(`\n${printParserScore(parserScore())}`);
+   const ind = runIndependent();
+   console.log(`\n${printIndependent('INDEPENDENT, cold (no proof)', independentReport(ind.cold))}`);
+   console.log(`\n${printIndependent('INDEPENDENT, with a clean proof', independentReport(ind.proof))}`);
+}
