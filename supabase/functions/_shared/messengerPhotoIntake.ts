@@ -156,7 +156,7 @@ export async function handleProofKeyword(svc: Svc, userId: string, contactId: st
 }
 
 /** Download one Messenger photo. Null when it isn't a usable image. */
-async function download(url: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+export async function download(url: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
    try {
       const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
       if (!res.ok) return null;

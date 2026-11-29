@@ -323,3 +323,59 @@ They were told it's because their costs are high compared with their income (no 
    }
    return result;
 }
+
+/**
+ * ❌ by the automation (preScreenLoop.ts: AI-made proof, or the Messenger follow-ups failed twice).
+ * Only while nobody has decided; turns them down with the normal rejection message, takes the ✅/❌
+ * buttons off the card and says why under it. 'dry' only says what it would do. Never throws.
+ */
+export async function autoRejectPreScreening(
+   svc: SupabaseClient,
+   row: { id: string; name: string; user_id: string | null },
+   card: { chat: number | string; msg: number } | null,
+   why: string,
+   mode: 'on' | 'dry'
+): Promise<boolean> {
+   try {
+      if (mode === 'dry') {
+         if (card) {
+            await sendTelegramMessage(card.chat, `🧪 Would auto-reject (test mode, nothing done): ${why}. Your call: ✅ or ❌ on the card.`, {
+               replyToMessageId: card.msg
+            }).catch(() => undefined);
+         }
+         return false;
+      }
+      const { data: saved } = await svc
+         .from('pre_screenings')
+         .update({
+            team_decision: 'not_fit',
+            team_decided_by: `AI (auto ❌: ${why})`.slice(0, 120),
+            team_decided_at: new Date().toISOString(),
+            team_reason: `Auto: ${why}`.slice(0, 200)
+         })
+         .eq('id', row.id)
+         .is('team_decision', null)
+         .select('id')
+         .maybeSingle();
+      if (!saved) return false;
+      const result = await applyPreScreeningDecision(svc, row.id);
+      const { data: u } = row.user_id ? await svc.from('users').select('username').eq('id', row.user_id).maybeSingle() : { data: null };
+      const handle = (u as { username?: string | null } | null)?.username;
+      if (card) {
+         await callTelegramApi('editMessageReplyMarkup', {
+            chat_id: card.chat,
+            message_id: card.msg,
+            reply_markup: { inline_keyboard: [[{ text: '❌ AUTO NOT A FIT · ▶️ Watch the answers', url: `https://moodeng.app/admin/pre-screening?screen=${row.id}` }]] }
+         }).catch(() => undefined);
+         await sendTelegramMessage(
+            card.chat,
+            `❌ Auto not a fit — ${why}. ${result.summary}${handle ? `\nWrong? /reopen @${handle}` : ''}`,
+            { replyToMessageId: card.msg }
+         ).catch(() => undefined);
+      }
+      return true;
+   } catch (err) {
+      console.error('pre-screening auto-reject failed', err instanceof Error ? err.message : err);
+      return false;
+   }
+}

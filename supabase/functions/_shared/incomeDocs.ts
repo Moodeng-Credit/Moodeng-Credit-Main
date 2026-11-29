@@ -1043,6 +1043,8 @@ const extract = async (apiKey: string, files: LoadedFile[]): Promise<Extracted> 
 /** What the pre-screening (no account yet, _shared/preScreening.ts) keeps from a proof-of-income read. */
 export type IncomeProofRead = {
    readable: boolean;
+   /** Pre-screening (Gemini): 2 of the 3 reads say the file was made by an AI generator. */
+   ai_made?: boolean;
    problem: string | null;
    doc_type: Extracted['doc_type'] | null;
    holder_name: string | null;

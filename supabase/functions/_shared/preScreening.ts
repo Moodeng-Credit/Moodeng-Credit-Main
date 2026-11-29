@@ -329,6 +329,9 @@ type ModelRead = { summary?: unknown; answers?: unknown; income?: unknown; flags
  *  not their answers, so it's left out of the AI's examples and the AI-vs-team report. */
 export const BLOCKED_FOR_GOOD_REASON = 'Blocked for good — same person as a rejected account';
 const notBlocked = (r: { team_reason: string | null }) => r.team_reason !== BLOCKED_FOR_GOOD_REASON;
+/** Decided by the automation itself ("AI (…)", "auto: …"): not the team's judgement, so never an example
+ *  (else the AI would learn from its own calls). Pure. */
+export const decidedByAi = (by: string | null | undefined) => /^\s*(ai\b|auto\b)/i.test(by ?? '');
 
 export type TeamExample = {
    decision: 'good' | 'not_fit';
@@ -345,13 +348,13 @@ export type TeamExample = {
 export async function loadTeamExamples(svc: SupabaseClient, excludeId: string): Promise<TeamExample[]> {
    const { data } = await svc
       .from('pre_screenings')
-      .select('id, team_decision, team_reason, score, grade, questions')
+      .select('id, team_decision, team_reason, team_decided_by, score, grade, questions')
       .not('team_decision', 'is', null)
       .neq('id', excludeId)
       .not('grade', 'is', null)
       .order('team_decided_at', { ascending: false })
-      .limit(40);
-   const rows = (data ?? []) as Array<{
+      .limit(60);
+   const rows = ((data ?? []) as Array<{ team_decided_by: string | null }>).filter((r) => !decidedByAi(r.team_decided_by)) as unknown as Array<{
       team_decision: 'good' | 'not_fit';
       team_reason: string | null;
       score: number | null;
