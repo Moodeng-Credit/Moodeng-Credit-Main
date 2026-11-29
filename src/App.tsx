@@ -36,6 +36,7 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useRecordDeviceTimezone } from '@/hooks/useRecordDeviceTimezone';
 
 import AccountRestrictedPage from '@/app/account-restricted/page';
+import LessonsPreviewPage from '@/app/admin/LessonsPreviewPage';
 import AdminPanel from '@/app/admin/page';
 import PricingHealthPreview from '@/app/admin/PricingHealthPreview';
 import UserDossierPage from '@/app/admin/user/UserDossierPage';
@@ -880,6 +881,15 @@ export default function App() {
                element={
                   <AdminGuard>
                      <UserDossierPage />
+                  </AdminGuard>
+               }
+            />
+            {/* Team-only preview of the borrower lessons (static page in public/lessons/) */}
+            <Route
+               path="/admin/lessons-preview"
+               element={
+                  <AdminGuard>
+                     <LessonsPreviewPage />
                   </AdminGuard>
                }
             />
