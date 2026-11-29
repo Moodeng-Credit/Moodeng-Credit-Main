@@ -92,7 +92,7 @@
       <link rel="stylesheet" href="/landing/site.css?v=20261129-motion" />
       <link rel="stylesheet" href="/landing/uses-section.css?v=20261129-15" />
 <link rel="stylesheet" href="/landing/safe-section.css?v=20261129-11" />
-<link rel="stylesheet" href="/landing/flow-section.css?v=20261129-19" />
+<link rel="stylesheet" href="/landing/flow-section.css?v=20261130-1" />
 <link rel="stylesheet" href="/landing/trash-section.css?v=20261129-11" />
 <link rel="stylesheet" href="/landing/rise.css?v=20261129-11" />
 <link rel="stylesheet" href="/landing/promo-section.css?v=20261129-23" />
@@ -950,6 +950,16 @@
             .closer-tiktok { display: grid; align-content: space-between; gap: 22px; background: #141216; color: #fff9ec; text-decoration: none; transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1); }
             .closer-tiktok:hover { transform: translateY(-6px) rotate(1deg); }
             .closer-tiktok svg { width: 46px; height: 46px; }
+            .closer-tiktok { position: relative; }
+            .closer-fan { position: absolute; top: 26px; left: 96px; right: 18px; display: flex; justify-content: flex-start; pointer-events: none; }
+            .closer-fan img { width: 23%; aspect-ratio: 9 / 16; margin-right: -4%; border-radius: 14px; border: 3px solid #fff9ec; object-fit: cover; box-shadow: 0 12px 26px rgb(0 0 0 / 0.45); opacity: 0; transform: translate(-90px, 30px) rotate(-18deg) scale(0.3); transition: opacity 0.3s ease, transform 0.65s cubic-bezier(0.34, 1.56, 0.64, 1); }
+            .closer-fan img:nth-child(1) { --r: -9deg; --y: 6px; }
+            .closer-fan img:nth-child(2) { --r: -3deg; --y: -6px; transition-delay: 0.08s; }
+            .closer-fan img:nth-child(3) { --r: 4deg; --y: -4px; transition-delay: 0.16s; }
+            .closer-fan img:nth-child(4) { --r: 10deg; --y: 8px; transition-delay: 0.24s; }
+            .closer-tiktok:hover .closer-fan img, .closer-tiktok:focus-visible .closer-fan img { opacity: 1; transform: translateY(var(--y)) rotate(var(--r)); }
+            @media (hover: none) { .closer-inner.is-risen .closer-fan img { opacity: 1; transform: translateY(var(--y)) rotate(var(--r)); } }
+            .closer-tiktok > span:not(.closer-fan):not(.go) { padding-top: 150px; }
             .closer-tiktok b { display: block; font-size: clamp(1.4rem, 2.4vw, 1.9rem); font-weight: 700; line-height: 1.15; }
             .closer-tiktok span.h { display: block; margin-top: 8px; font-size: 15.5px; opacity: 0.75; }
             .closer-tiktok span.go { justify-self: start; border-radius: 999px; background: #fff9ec; color: #141216; padding: 10px 18px; font-size: 15px; font-weight: 700; }
@@ -969,6 +979,9 @@
                </div>
                <a class="closer-card closer-tiktok" href="https://www.tiktok.com/@moodeng.credit" target="_blank" rel="noreferrer">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><rect width="24" height="24" rx="6" fill="#fff9ec" /><path fill="#141216" d="M16.6 5.8c-.9-.6-1.5-1.5-1.7-2.6h-2.9v11.6c0 1.2-1 2.2-2.2 2.2s-2.2-1-2.2-2.2 1-2.2 2.2-2.2c.2 0 .5 0 .7.1V9.7c-.2 0-.5-.1-.7-.1-2.8 0-5.1 2.3-5.1 5.1s2.3 5.1 5.1 5.1 5.1-2.3 5.1-5.1V9.2c1 .8 2.3 1.2 3.6 1.2V7.5c-.8 0-1.6-.3-2.2-.8z" transform="translate(2.4 2.4) scale(.8)" /></svg>
+                  <!-- Hover (or scroll to it on a phone): four of our videos fan out of the card, left to right.
+                       Stills come from the same videos on our YouTube channel. -->
+                  <span class="closer-fan" aria-hidden="true"><img src="https://i.ytimg.com/vi/T8f-nQXa4VM/oar2.jpg" alt="" loading="lazy" /><img src="https://i.ytimg.com/vi/kOWDnSTf0mA/oar2.jpg" alt="" loading="lazy" /><img src="https://i.ytimg.com/vi/EoO5bK6n_tg/oar2.jpg" alt="" loading="lazy" /><img src="https://i.ytimg.com/vi/GFyQ-WH4yUQ/oar2.jpg" alt="" loading="lazy" /></span>
                   <span><b>Short money lessons, on TikTok.</b><span class="h">@moodeng.credit</span></span>
                   <span class="go">Watch on TikTok →</span>
                </a>
@@ -1032,7 +1045,7 @@
       <script src="/landing/promo-section.js?v=20261129-22" defer></script>
       <script src="/landing/uses-section.js?v=20261129-15" defer></script>
       <script src="/landing/safe-section.js?v=20261129-11" defer></script>
-      <script src="/landing/flow-section.js?v=20261129-18" defer></script>
+      <script src="/landing/flow-section.js?v=20261130-1" defer></script>
       <script src="/landing/trash-section.js?v=20261129-11" defer></script>
       <script src="/landing/rise.js?v=20261129-11" defer></script>
       <script src="/landing/live-section.js?v=20261129-11" defer></script>

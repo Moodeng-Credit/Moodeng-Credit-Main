@@ -63,10 +63,13 @@
 .flow-cta { display: none; }
 @media (min-width: 900px) {
    .flow-inner { --card-w: min(100% - 150px, 900px); }
-   .flow-card { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); align-items: center; gap: 30px; padding: 40px 48px 0; min-height: 440px; }
+   /* The card and its phone grow with the height of the window, so a tall screen is filled. */
+   .flow-card { grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr); align-items: center; gap: 30px; padding: 40px 48px 0; min-height: clamp(440px, 60vh, 860px); }
    .flow-copy { padding-bottom: 40px; }
    .flow-ticks li { font-size: 17.5px; }
-   .flow-phone { width: 232px; margin-bottom: -84px; }
+   .flow-phone { width: clamp(232px, 29vh, 400px); margin-bottom: -84px; }
+   .flow-card h3 { font-size: clamp(1.5rem, 3.4vw, 2.3rem); }
+   @media (min-height: 1000px) { .flow-inner { width: min(100% - 40px, 1320px); --card-w: min(100% - 170px, 1160px); } .flow h2 { font-size: 3.8rem; } .flow-card h3 { font-size: 2.8rem; } .flow-ticks li { font-size: 20px; } .flow-step { font-size: 16px; } }
       .flow-cta { display: inline-flex; align-items: center; gap: 8px; margin-top: 22px; min-height: 50px; padding: 0 22px; border-radius: 999px; background: #141216; color: #fff9ec; font-size: 15.5px; font-weight: 700; text-decoration: none; }
 }
 @media (max-width: 899px) {
