@@ -18,6 +18,7 @@ import {
    bkkDate,
    bkkDateTime,
    daysEarly,
+   facebookLinks,
    type DiditSessionMedia,
    type Dossier,
    type DossierLoan,
@@ -207,21 +208,44 @@ function AccessButtons({ userId, name, status, onChanged }: { userId: string; na
    );
 }
 
+// Their MDNG-XXXXXX Messenger code: tap to copy, then search it in SendPulse / the Page inbox.
+function CopyCodeChip({ code }: { code: string }) {
+   const [copied, setCopied] = useState(false);
+   return (
+      <button
+         type="button"
+         title="Copy their Messenger code, then search it in SendPulse or the Page inbox to find them"
+         onClick={() => {
+            void navigator.clipboard?.writeText(code).then(() => {
+               setCopied(true);
+               window.setTimeout(() => setCopied(false), 1500);
+            });
+         }}
+         className="rounded-xl border border-[#3d1f6e] bg-[#241044] px-3 py-1.5 font-mono text-sm font-bold text-[#d9c9f5] hover:border-[#8336f0]"
+      >
+         {copied ? '✅ Copied' : `📋 ${code}`}
+      </button>
+   );
+}
+
 function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | null; face?: AdminCallFace; onChanged: () => void }) {
    const u = d.user;
    const kyc = d.kyc[0];
    const sheetName = d.call_screenings[0]?.answers?.fullName;
    const realName = kyc?.full_name ?? (typeof sheetName === 'string' ? sheetName : null);
    const verified = u.is_didit === 'ACTIVE' || u.is_world_id;
-   const contacts: Array<{ label: string; href?: string; ok?: boolean }> = [
+   const fb = facebookLinks(u);
+   const contacts: Array<{ label: string; href?: string; title?: string; ok?: boolean }> = [
       u.email && !u.email.endsWith('.invalid') && !u.email.endsWith('@moodeng.app') ? { label: u.email, href: `mailto:${u.email}` } : null,
-      u.facebook_name || u.facebook_profile_url
+      u.facebook_name || fb.main
          ? {
               label: `Facebook: ${u.facebook_name ?? 'profile'}`,
-              href: u.facebook_profile_url ?? undefined,
+              href: fb.main ?? undefined,
+              title: fb.profile ? 'Open their Facebook profile' : fb.chat ? 'Open their Messenger chat in SendPulse' : 'Search Facebook for this name',
               ok: Boolean(u.messenger_verified_at)
            }
          : null,
+      fb.search && fb.main !== fb.search ? { label: '🔎 Search Facebook', href: fb.search, title: 'Search Facebook for their Facebook name' } : null,
       u.whatsapp_number
          ? {
               label: `WhatsApp ${u.whatsapp_number}`,
@@ -235,7 +259,7 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
          : null,
       u.instagram_handle ? { label: `IG @${u.instagram_handle}`, href: `https://instagram.com/${u.instagram_handle}` } : null,
       u.tiktok_handle ? { label: `TikTok @${u.tiktok_handle}`, href: `https://tiktok.com/@${u.tiktok_handle}` } : null
-   ].filter(Boolean) as Array<{ label: string; href?: string; ok?: boolean }>;
+   ].filter(Boolean) as Array<{ label: string; href?: string; title?: string; ok?: boolean }>;
 
    return (
       <section className="rounded-3xl border border-[#2a1453] bg-gradient-to-br from-[#2a1060] to-[#1c0a3a] p-6">
@@ -284,6 +308,7 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
                            <a
                               key={c.label}
                               href={c.href}
+                              title={c.title}
                               target="_blank"
                               rel="noreferrer"
                               className="rounded-xl border border-[#3d1f6e] bg-[#241044] px-3 py-1.5 text-sm font-bold text-[#d9c9f5] no-underline hover:border-[#8336f0]"
@@ -300,6 +325,7 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
                            </span>
                         )
                      )}
+                     {u.facebook_code ? <CopyCodeChip code={u.facebook_code} /> : null}
                   </div>
                ) : null}
             </div>
