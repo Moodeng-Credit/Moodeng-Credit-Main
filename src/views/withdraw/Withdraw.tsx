@@ -47,6 +47,9 @@ import { useUsdcRate } from '@/lib/useUsdcRate';
 import { getBaseWalletLockStatus } from '@/lib/walletProvider';
 import { CashoutGateError, startCashoutFaceCheck } from '@/lib/withdraw/cashoutFaceGate';
 import type { RootState } from '@/store/store';
+// Base lessons hook (base-lessons branch): off = this flow is unchanged.
+import { BaseLessonGate, useBaseLessons, useCashOutBaseTick } from '@/views/baseLessons/BaseLessonGate';
+import { cashoutVariant } from '@/views/baseLessons/placement';
 import { CONNECT_HIPPOS, StepCelebration } from '@/views/dashboard/components/connectKit';
 import { DoneRow, GoldButton, Card as GoldCard, StepHead, WaitRow } from '@/views/indonesia/ui';
 import WaltCashoutFlow from '@/views/indonesia/walt/WaltCashoutFlow';
@@ -1705,6 +1708,8 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
    const { status: sentStatus, txHash, chainTxHash, onSent, reset } = useSendStatus(isPreview);
    const arrived = sentStatus === 'arrived';
    const addrValid = isValidAddress(address);
+   // Base lessons hook: returning borrowers tick "I chose Base" before the paste box unlocks (null / unlocked when off).
+   const baseTick = useCashOutBaseTick();
    const amtNum = parseFloat(amount);
    // The cap is the verified on-chain balance — never the loan estimate. Until it
    // loads (`spendable == null`) the amount can't be validated, so send stays off.
@@ -1794,10 +1799,12 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
    // Step 1 cards: the app's own "find your address" steps, then a paste box.
    const pasteBox = (
       <div className="flex flex-col gap-2">
+         {baseTick.node}
          <div
             className={`flex min-h-[56px] items-center rounded-[14px] border-2 bg-white px-3 dark:bg-[#1a1524] ${
                address && !addrValid ? 'border-[#e5484d]' : addrValid ? 'border-[#2f9e44]' : 'border-[#ecdfb8] dark:border-[#4a3d1c]'
             }`}
+            {...(baseTick.locked ? { inert: true, 'aria-disabled': true, style: { opacity: 0.5 } } : {})}
          >
             <input
                ref={addressInputRef}
@@ -1833,7 +1840,7 @@ function AppFlow({ cfg, onConfirmed, onDone }: { cfg: AppFlowConfig; onConfirmed
          title: `Paste your ${cfg.short} address`,
          content: pasteBox,
          danger: cfg.coinName ? `${cfg.coinName} only` : 'Base network only',
-         canContinue: addrValid,
+         canContinue: addrValid && !baseTick.locked,
          doneLabel: 'Next'
       }
    ];
@@ -2776,10 +2783,11 @@ function WithdrawScreen({
                   <DirectQrFlow onDone={onDone} onUseBank={() => onSwitch('bank')} />
                ) : provider === 'binance' ? (
                   <BinanceFlow onConfirmed={onConfirmed} onDone={onDone} />
-               ) : provider === 'gcash' ? (
-                  <AppFlow cfg={GCASH_FLOW} onConfirmed={onConfirmed} onDone={onDone} />
-               ) : provider === 'pdax' ? (
-                  <AppFlow cfg={PDAX_FLOW} onConfirmed={onConfirmed} onDone={onDone} />
+               ) : provider === 'gcash' || provider === 'pdax' ? (
+                  // Base lessons hook: first cash-out = lesson + pinball first; returning = tick box in the address step.
+                  <BaseLessonGate key={provider} where="cashout" app={cashoutVariant(provider)}>
+                     <AppFlow cfg={provider === 'gcash' ? GCASH_FLOW : PDAX_FLOW} onConfirmed={onConfirmed} onDone={onDone} />
+                  </BaseLessonGate>
                ) : provider === 'kraken' ? (
                   <AppFlow cfg={KRAKEN_FLOW} onConfirmed={onConfirmed} onDone={onDone} />
                ) : provider === 'coinbase' ? (
@@ -2799,6 +2807,7 @@ function WithdrawFlow() {
    const navigate = useNavigate();
    const location = useLocation();
    const { showToast } = useToast();
+   useBaseLessons(); // Base lessons hook: fetch early (no effect on this screen)
    // /withdraw?to=bank (from the /money screen's Cash out) skips the provider list and goes straight to
    // the GCash / bank payout; Back returns to /money.
    const directBank = new URLSearchParams(location.search).get('to') === 'bank';

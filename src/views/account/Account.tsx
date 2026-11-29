@@ -17,6 +17,8 @@ import type { AppDispatch, RootState } from '@/store/store';
 import { getAccountFaqsForLocale } from '@/views/account/data/accountFaqs';
 import WalletActivity from '@/views/account/WalletActivity';
 import WalletBalanceCard from '@/views/account/WalletBalanceCard';
+// Base lessons hook: "Play: Base games" row, shown only while the base_lessons switch is on for this account.
+import BasePlayRow from '@/views/baseLessons/BasePlayRow';
 
 // TODO: Replace with YouTube video URL when available
 const CREDIT_GUIDE_URL = '/credit-leveling-guide';
@@ -482,6 +484,7 @@ export default function Account() {
                         <PlayIcon />
                      </button>
                   ) : null}
+                  {!isLender ? <BasePlayRow /> : null}
 
                   {/* FAQ accordion */}
                   {faqs.map((item) => {

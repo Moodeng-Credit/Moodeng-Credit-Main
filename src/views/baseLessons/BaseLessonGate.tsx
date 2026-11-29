@@ -1,0 +1,154 @@
+// The one hook the cash-out and repay flows use. It decides once, when it mounts, from public.my_base_lessons():
+//  - nothing to show (switch off, not in the test list, still loading, RPC error / missing / timed out, an
+//    exchange without a lesson): it returns its children untouched. No wrapper element, so the flow renders
+//    byte-for-byte as before (src/test/baseLessonsGate.test.ts);
+//  - first-timer steps (lesson, pinball, basket): shown in front of the flow, one at a time, each with a
+//    "Skip for now" after 60 s that records `abandoned`; then the flow;
+//  - returning borrowers: the flow, plus a context that the address step reads (useCashOutBaseTick /
+//    BaseAddressReveal) for the tick box or the one-tap reminder.
+// The games load as their own chunk. If that chunk fails or takes more than 8 s, the flow shows without them.
+
+import './baseLessons.css';
+
+import { Component, createContext, lazy, type ReactNode, Suspense, useContext, useEffect, useState } from 'react';
+
+import { useBaseLessons, useRefreshBaseLessons } from '@/views/baseLessons/api';
+import CashOutBaseTick from '@/views/baseLessons/CashOutBaseTick';
+import BaseOnlyReminder from '@/views/baseLessons/BaseOnlyReminder';
+import type { BaseApp } from '@/views/baseLessons/networks';
+import {
+   type BaseLessonsServerState,
+   type BaseStep,
+   type BaseWhere,
+   decideBaseLessons,
+   isBlockingStep,
+   type QueryStatus
+} from '@/views/baseLessons/placement';
+
+const BaseLessonSteps = lazy(() => import('@/views/baseLessons/BaseLessonSteps'));
+
+export { useBaseLessons };
+
+// `revealed` lives here, not in the address card: the repay guide unmounts a card when they move on, and the
+// reminder must stay one tap.
+type FlowCtx = { where: BaseWhere; app: BaseApp | null; inFlow: 'tick' | 'reminder' | null; revealed: boolean; reveal: () => void };
+const BaseFlowContext = createContext<FlowCtx | null>(null);
+
+const SESSION_KEY = (where: BaseWhere) => `base_lessons_shown:${where}`;
+function shownThisSession(where: BaseWhere): boolean {
+   try {
+      return window.sessionStorage?.getItem(SESSION_KEY(where)) === '1';
+   } catch {
+      return false;
+   }
+}
+function markShown(where: BaseWhere) {
+   try {
+      window.sessionStorage?.setItem(SESSION_KEY(where), '1');
+   } catch {
+      // fine: the server state still moves on
+   }
+}
+
+class StepsBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
+   state = { failed: false };
+   static getDerivedStateFromError() {
+      return { failed: true };
+   }
+   render() {
+      return this.state.failed ? this.props.fallback : this.props.children;
+   }
+}
+
+export function BaseLessonGateView({
+   where,
+   app,
+   status,
+   state,
+   children,
+   onFinished
+}: {
+   where: BaseWhere;
+   app: BaseApp | null;
+   status: QueryStatus;
+   state: BaseLessonsServerState | null | undefined;
+   children: ReactNode;
+   onFinished?: () => void;
+}) {
+   // Decided once, at mount: a flow already on screen is never replaced when data arrives later.
+   const [plan] = useState<BaseStep[]>(() => {
+      if (!app) return [];
+      const steps = decideBaseLessons({ where, status, state });
+      // A flow resumed in the same browser session (face-check return, reload mid-send) never gets games in front.
+      return shownThisSession(where) ? steps.filter((s) => !isBlockingStep(s)) : steps;
+   });
+   const blocking = plan.filter(isBlockingStep);
+   const inFlow = (plan.find((s) => s === 'tick' || s === 'reminder') as 'tick' | 'reminder' | undefined) ?? null;
+   const [stepsDone, setStepsDone] = useState(blocking.length === 0);
+   const [gaveUp, setGaveUp] = useState(false);
+   const [stepsReady, setStepsReady] = useState(false);
+   const [revealed, setRevealed] = useState(false);
+
+   // Shown without a decision (still loading / error): the flow is on screen, so this session it stays that way,
+   // even if the answer arrives before a remount (face-check return, reload mid-send).
+   useEffect(() => {
+      if (app && status !== 'success') markShown(where);
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, []);
+
+   useEffect(() => {
+      if (stepsDone || stepsReady) return;
+      const t = setTimeout(() => setGaveUp(true), 8000);
+      return () => clearTimeout(t);
+   }, [stepsDone, stepsReady]);
+
+   if (plan.length === 0 || (!stepsDone && gaveUp && !stepsReady)) return <>{children}</>;
+   if (!stepsDone) {
+      const done = () => {
+         markShown(where);
+         setStepsDone(true);
+         onFinished?.();
+      };
+      return (
+         <StepsBoundary fallback={children}>
+            <Suspense fallback={null}>
+               <BaseLessonSteps steps={blocking} where={where} app={app} onReady={() => setStepsReady(true)} onAllDone={done} />
+            </Suspense>
+         </StepsBoundary>
+      );
+   }
+   if (!inFlow) return <>{children}</>;
+   return (
+      <BaseFlowContext.Provider value={{ where, app, inFlow, revealed, reveal: () => setRevealed(true) }}>{children}</BaseFlowContext.Provider>
+   );
+}
+
+/** Wrap the part of a flow that sends money to an exchange address (cash-out) or shows the pay-to address (repay). */
+export function BaseLessonGate({ where, app, children }: { where: BaseWhere; app: BaseApp | null; children: ReactNode }) {
+   const q = useBaseLessons();
+   const refresh = useRefreshBaseLessons();
+   return (
+      <BaseLessonGateView where={where} app={app} status={q.status} state={q.data} onFinished={refresh}>
+         {children}
+      </BaseLessonGateView>
+   );
+}
+
+/** Cash-out address step: the tick box node (or null) and whether the paste box is locked. */
+export function useCashOutBaseTick(): { node: ReactNode; locked: boolean } {
+   const ctx = useContext(BaseFlowContext);
+   const [ticked, setTicked] = useState(false);
+   if (!ctx || ctx.inFlow !== 'tick') return { node: null, locked: false };
+   return { node: <CashOutBaseTick app={ctx.app} ticked={ticked} onTick={setTicked} />, locked: !ticked };
+}
+
+/** Repay address card: returning borrowers tap BASE first; everyone else sees the card as it was. */
+export function BaseAddressReveal({ children }: { children: ReactNode }) {
+   const ctx = useContext(BaseFlowContext);
+   if (!ctx || ctx.inFlow !== 'reminder') return <>{children}</>;
+   return (
+      <BaseOnlyReminder app={ctx.app} revealed={ctx.revealed} onReveal={ctx.reveal}>
+         {children}
+      </BaseOnlyReminder>
+   );
+}

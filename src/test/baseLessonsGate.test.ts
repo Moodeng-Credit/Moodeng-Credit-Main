@@ -1,0 +1,158 @@
+// Off = the cash-out and repay flows render byte-for-byte as before. The hooks in Withdraw.tsx / Repay.tsx are
+// BaseLessonGate (around the GCrypto / PDAX cash-out and the repay guide), useCashOutBaseTick (paste box) and
+// BaseAddressReveal (repay address card). Here each is rendered around stand-in flow markup and compared with the
+// same markup alone, for every "nothing to show" case. Audio is never touched (no AudioContext in these tests).
+import { createElement as h, type ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { BaseAddressReveal, BaseLessonGateView, useCashOutBaseTick } from '@/views/baseLessons/BaseLessonGate';
+import type { BaseLessonsServerState, QueryStatus } from '@/views/baseLessons/placement';
+import { bookedGain, bookVoice, MAX_GAIN, pop, resetVoices, setSoundOn, tone } from '@/views/baseLessons/sound';
+
+vi.mock('@/i18n', () => ({ useLocalization: () => ({ locale: 'en' }) }));
+
+const fresh: BaseLessonsServerState = {
+   enabled: true,
+   lesson_passed_at: null,
+   pinball_done_at: null,
+   basket_done_at: null,
+   history_cashout: false,
+   history_repay: false
+};
+const at = '2026-11-30T03:00:00Z';
+
+// Stand-in for AppFlow's paste box, written exactly like the hook in Withdraw.tsx.
+function PasteBox() {
+   const baseTick = useCashOutBaseTick();
+   return h(
+      'div',
+      { className: 'flex flex-col gap-2' },
+      baseTick.node,
+      h(
+         'div',
+         { className: 'paste', ...(baseTick.locked ? { inert: true, 'aria-disabled': true, style: { opacity: 0.5 } } : {}) },
+         h('input', { placeholder: 'Paste your GCrypto address' })
+      )
+   );
+}
+const flow = () => h('section', { 'data-flow': 'cashout' }, h('h2', null, 'Cash out with GCrypto'), h(PasteBox));
+const addressCard = () => h('button', { type: 'button', className: 'addr' }, '0x12…ab', h('span', null, 'Copy'));
+
+const gate = (where: 'cashout' | 'repay', status: QueryStatus, state: BaseLessonsServerState | null | undefined, app: 'GCrypto' | 'PDAX' | null, child: ReactNode) =>
+   renderToStaticMarkup(h(BaseLessonGateView, { where, app, status, state, children: child }));
+
+afterEach(() => {
+   try {
+      window.sessionStorage.clear();
+   } catch {
+      // fine
+   }
+});
+
+describe('switch off / unknown = flows exactly as today', () => {
+   const plain = renderToStaticMarkup(flow());
+   const plainCard = renderToStaticMarkup(addressCard());
+   const cases: [string, QueryStatus, BaseLessonsServerState | null | undefined][] = [
+      ['switch off', 'success', { ...fresh, enabled: false }],
+      ['still loading', 'pending', undefined],
+      ['RPC error / missing / timed out', 'error', undefined],
+      ['RPC returned nothing', 'success', null]
+   ];
+   for (const [name, status, state] of cases) {
+      it(`cash-out, ${name}: identical markup`, () => {
+         expect(gate('cashout', status, state, 'GCrypto', flow())).toBe(plain);
+         expect(gate('cashout', status, state, 'PDAX', flow())).toBe(plain);
+      });
+      it(`repay, ${name}: identical markup, address card included`, () => {
+         const repay = () => h('div', null, h(BaseAddressReveal, null, addressCard()));
+         expect(gate('repay', status, state, 'GCrypto', repay())).toBe(renderToStaticMarkup(h('div', null, addressCard())));
+      });
+   }
+   it('an exchange without a lesson (app null) is never touched, even for a first-timer with the switch on', () => {
+      expect(gate('cashout', 'success', fresh, null, flow())).toBe(plain);
+      expect(gate('repay', 'success', fresh, null, h(BaseAddressReveal, null, addressCard()))).toBe(plainCard);
+   });
+   it('the hooks used outside any gate (Kraken, Coinbase, Coins.ph cash-out) are no-ops', () => {
+      expect(renderToStaticMarkup(flow())).toBe(renderToStaticMarkup(h('section', { 'data-flow': 'cashout' }, h('h2', null, 'Cash out with GCrypto'), h('div', { className: 'flex flex-col gap-2' }, h('div', { className: 'paste' }, h('input', { placeholder: 'Paste your GCrypto address' }))))));
+      expect(renderToStaticMarkup(h(BaseAddressReveal, null, addressCard()))).toBe(plainCard);
+   });
+});
+
+describe('switch on', () => {
+   it('first-timer: the flow is held back (the lesson loads in front of it)', () => {
+      const out = gate('cashout', 'success', fresh, 'GCrypto', flow());
+      expect(out).not.toContain('Cash out with GCrypto');
+   });
+   it('returning borrower at cash-out: the flow shows, with the tick box and the paste box locked', () => {
+      const out = gate('cashout', 'success', { ...fresh, lesson_passed_at: at, pinball_done_at: at }, 'PDAX', flow());
+      expect(out).toContain('Cash out with GCrypto');
+      expect(out).toContain('data-testid="cashout-base-tick"');
+      expect(out).toContain('I chose Base (USDCBASE)');
+      expect(out).toContain("Wrong network = money lost. We can&#x27;t get it back.");
+      expect(out).toMatch(/class="paste"[^>]*inert=""/);
+   });
+   it('returning borrower at repay: the address is hidden until they tap BASE', () => {
+      const out = gate('repay', 'success', { ...fresh, lesson_passed_at: at, basket_done_at: at }, 'GCrypto', h(BaseAddressReveal, null, addressCard()));
+      expect(out).toContain('data-testid="base-only-reminder"');
+      expect(out).toContain('Which network will you send on?');
+      expect(out).not.toContain('0x12…ab');
+   });
+   it('a flow resumed in the same browser session never gets the games in front again', () => {
+      window.sessionStorage.setItem('base_lessons_shown:cashout', '1');
+      expect(gate('cashout', 'success', fresh, 'GCrypto', flow())).toContain('Cash out with GCrypto');
+   });
+});
+
+describe('sound: one shared limiter, never louder than 0.12', () => {
+   it('overlapping sounds never add up past MAX_GAIN', () => {
+      resetVoices();
+      const t = 1000;
+      const gains = [bookVoice('win', 0.12, 0.5, t), bookVoice('right', 0.12, 0.5, t + 10), bookVoice('bump', 0.05, 0.1, t + 20)];
+      expect(gains[0]).toBe(0.12);
+      expect(gains[1]).toBe(0);
+      expect(gains[2]).toBe(0);
+      expect(bookedGain(t + 30)).toBeLessThanOrEqual(MAX_GAIN);
+      expect(bookVoice('right', 0.12, 0.2, t + 600)).toBe(0.12);
+   });
+   it('with a stub AudioContext, a burst of every sound stays at or under 0.12 and sound off plays nothing', () => {
+      resetVoices();
+      const peaks: number[] = [];
+      class FakeParam {
+         setValueAtTime() {}
+         linearRampToValueAtTime(v: number) {
+            peaks.push(v);
+         }
+      }
+      class FakeCtx {
+         state = 'running';
+         currentTime = 0;
+         destination = {};
+         resume() {}
+         createOscillator() {
+            return { type: '', frequency: new FakeParam(), connect() {}, start() {}, stop() {} };
+         }
+         createGain() {
+            return { gain: new FakeParam(), connect() {} };
+         }
+      }
+      vi.stubGlobal('AudioContext', FakeCtx);
+      for (let i = 0; i < 5; i++) {
+         pop('win');
+         pop('bad');
+         tone('lane');
+         tone('bump');
+         tone('tick');
+      }
+      expect(Math.max(...peaks)).toBeLessThanOrEqual(MAX_GAIN);
+      expect(bookedGain()).toBeLessThanOrEqual(MAX_GAIN + 1e-9);
+      const n = peaks.length;
+      resetVoices();
+      setSoundOn(false);
+      pop('win');
+      tone('lane');
+      expect(peaks.length).toBe(n);
+      setSoundOn(true);
+      vi.unstubAllGlobals();
+   });
+});

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 import posthog from 'posthog-js';
@@ -159,6 +159,9 @@ import TransactionDetail from '@/views/transactions/TransactionDetail';
 import TransactionHistory from '@/views/transactions/TransactionHistory';
 import CashoutFaceCheck from '@/views/withdraw/CashoutFaceCheck';
 import Withdraw from '@/views/withdraw/Withdraw';
+
+// Base lessons hook: the Play list loads as its own chunk.
+const BasePlayPage = lazy(() => import('@/views/baseLessons/BasePlayPage'));
 
 function Layout({ children }: { children: React.ReactNode }) {
    return (
@@ -864,6 +867,17 @@ export default function App() {
                element={
                   <ProtectedRoute>
                      <Account />
+                  </ProtectedRoute>
+               }
+            />
+            {/* Base lessons hook: the Play list (three Base games, replay for fun), opened from Account. */}
+            <Route
+               path="/base-games"
+               element={
+                  <ProtectedRoute>
+                     <Suspense fallback={null}>
+                        <BasePlayPage />
+                     </Suspense>
                   </ProtectedRoute>
                }
             />

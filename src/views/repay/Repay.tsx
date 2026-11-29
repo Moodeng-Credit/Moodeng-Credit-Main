@@ -92,6 +92,9 @@ import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectKit';
 import { Card, DoneRow, GoldButton, SoftButton, StepHead, WaitRow } from '@/views/indonesia/ui';
 import WaltRepaySteps from '@/views/indonesia/walt/WaltRepaySteps';
 import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
+// Base lessons hook (base-lessons branch): off = this flow is unchanged.
+import { BaseAddressReveal, BaseLessonGate, useBaseLessons } from '@/views/baseLessons/BaseLessonGate';
+import { repayVariant } from '@/views/baseLessons/placement';
 import AppGuideSteps from '@/views/repay/AppGuideSteps';
 import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/gcryptoBuyAmount';
 import GcryptoPictureSteps from '@/views/repay/GcryptoPictureSteps';
@@ -572,6 +575,7 @@ export default function Repay() {
    const { showToast, showToastByConfig } = useToast();
    const { payUsdc } = useWallet();
    const vaultDirectRepay = useVaultDirectRepay();
+   useBaseLessons(); // Base lessons hook: fetch early, before the address step
    const account = useAccount();
    // Openfort-locked borrowers send via their embedded wallet; everyone else keeps wallet/Base.
    const activePaymentMethod = useActivePaymentMethod();
@@ -3069,20 +3073,24 @@ export default function Repay() {
                      {amountFunded ? (
                         arrivalCheck
                      ) : (
-                        <AppGuideSteps
-                           key={activeSource.id}
-                           appId={activeSource.id}
-                           appName={appName}
-                           appLogo={renderSourceLogo(activeSource.id)}
-                           path={FUND_SOURCE_PATHS[activeSource.id]}
-                           buyTip={buyTip}
-                           money={inIndonesia ? 'rupiah' : activeSource.id === 'binance' ? 'your money' : 'pesos'}
-                           openApp={openSourceApp}
-                           addressCard={addressCard}
-                           finalStep={arrivalCheck}
-                           memoryKey={repayGuideMemoryKey(selectedLoan.id, activeSource.id)}
-                           onStep={(index, key) => trackRepay('repay_guide_step', { app: activeSource.id, step: key, index })}
-                        />
+                        // Base lessons hook: first repayment = lesson (if never passed) + basket before the guide shows the
+                        // address; returning borrowers tap BASE once in the address card. Unchanged when off.
+                        <BaseLessonGate key={activeSource.id} where="repay" app={inIndonesia ? null : repayVariant(activeSource.id)}>
+                           <AppGuideSteps
+                              key={activeSource.id}
+                              appId={activeSource.id}
+                              appName={appName}
+                              appLogo={renderSourceLogo(activeSource.id)}
+                              path={FUND_SOURCE_PATHS[activeSource.id]}
+                              buyTip={buyTip}
+                              money={inIndonesia ? 'rupiah' : activeSource.id === 'binance' ? 'your money' : 'pesos'}
+                              openApp={openSourceApp}
+                              addressCard={addressCard ? <BaseAddressReveal>{addressCard}</BaseAddressReveal> : addressCard}
+                              finalStep={arrivalCheck}
+                              memoryKey={repayGuideMemoryKey(selectedLoan.id, activeSource.id)}
+                              onStep={(index, key) => trackRepay('repay_guide_step', { app: activeSource.id, step: key, index })}
+                           />
+                        </BaseLessonGate>
                      )}
                      {backLink('source')}
                   </>
