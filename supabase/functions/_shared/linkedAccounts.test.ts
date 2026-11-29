@@ -59,3 +59,9 @@ Deno.test('only bad accounts count, and not ones this rule rejected itself', () 
       1
    );
 });
+
+Deno.test('a "Not yet" from the income questions is not evidence against anyone', () => {
+   const me = nameParts('Juan Tester');
+   assertEquals(samePersonLinks(me, [link({ via: ['same Facebook'], rejectReason: 'no_income' })]).length, 0);
+   assertEquals(samePersonLinks(me, [link({ via: ['same Facebook'], rejectReason: 'no_income', why: 'rejected, loan overdue' })]).length, 1);
+});

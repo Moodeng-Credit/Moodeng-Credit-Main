@@ -106,6 +106,9 @@ export const samePersonLinks = (myNames: NameParts, links: NamedLink[]): NamedLi
    links.filter((a) => {
       if (!a.bad) return false;
       if (a.rejectReason === 'linked_account' && a.why === 'rejected') return false;
+      // "Not yet" (income questions: no income of their own yet) is not a bad account: a returning person or
+      // someone in the same home is never turned down because of it.
+      if (a.rejectReason === 'no_income' && a.why === 'rejected') return false;
       if (a.via.some((v) => PERSON_VIA.has(v))) return true;
       return sameName(myNames, a.names);
    });

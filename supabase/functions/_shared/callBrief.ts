@@ -75,7 +75,7 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
          .maybeSingle(),
       svc
          .from('pre_screenings')
-         .select('name, score, verdict, grade, questions, followup_questions, followup_answers, auto_check, team_reason, created_at')
+         .select('*')
          .eq('user_id', userId)
          .order('created_at', { ascending: false })
          .limit(1)
@@ -98,9 +98,42 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
    const firstLoan = Number((ladder as { start?: number | string } | null)?.start);
    const hasLoan = Array.isArray(loansRes.data) && loansRes.data.length > 0;
 
+   // Income questions (migration 20261129200000), when they answered them: the read-back lines and flags
+   // first, so they survive the input cap. Taken out of the pre-screening row so the rest stays as before.
+   const screen = screenRes.data as Record<string, unknown> | null;
+   const intake = screen?.intake_result as
+      | { callLines?: string[]; flags?: string[]; holds?: string[]; leftOverPhp?: number | null }
+      | null
+      | undefined;
+   const intakeSection =
+      screen?.intake_flow && intake
+         ? {
+              say_back_first: (intake.callLines ?? []).slice(0, 6),
+              flags_for_host_only: (intake.flags ?? []).slice(0, 6),
+              left_over_php: intake.leftOverPhp ?? null,
+              answers: screen.intake ?? null
+           }
+         : null;
+   const screenLean = screen
+      ? Object.fromEntries(
+           [
+              'name',
+              'score',
+              'verdict',
+              'grade',
+              'questions',
+              'followup_questions',
+              'followup_answers',
+              'auto_check',
+              'team_reason',
+              'created_at'
+           ].map((k) => [k, screen[k]])
+        )
+      : null;
    const sections = [
+      ['INCOME QUESTIONS (their tap answers; say the read-back lines back to them, keep the flags in mind)', intakeSection],
       ['PROFILE THEY FILLED IN', userRes.data],
-      ['PRE-SCREENING (their recorded answers, transcribed and graded)', screenRes.data],
+      ['PRE-SCREENING (their recorded answers, transcribed and graded)', screenLean],
       ['BOOKING BOT CHAT ANSWERS', botRes.data],
       ['PROOF OF INCOME (what our reader saw)', docsRes.data],
       ['WHY THEY ASKED TO BORROW', requestRes.data],

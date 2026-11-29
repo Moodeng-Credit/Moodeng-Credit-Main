@@ -1,0 +1,182 @@
+// Income questions: every word on the screens, English and Filipino (Taglish). Few words, one idea per
+// screen; never "wallet"; nothing that says other people get other questions. The Filipino needs a check by
+// a native speaker before launch.
+import {
+   BANDS,
+   type CardId,
+   type IntakeAnswers,
+   type IntakeReads,
+   type Lang,
+   proofOnlyPhp,
+   proofRead,
+   richAppCard,
+   type Text
+} from '@/lib/intake/cards';
+
+const t = (en: string, fil: string): Text => ({ en, fil });
+
+export const langOf = (locale: string): Lang => (locale === 'fil' ? 'fil' : 'en');
+
+export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
+   work: { title: t('What do you do for money?', 'Saan galing ang pera mo?') },
+   famwho: { title: t('Who sends it?', 'Sino ang nagpapadala?') },
+   famoften: { title: t('How often does it come?', 'Gaano kadalas ito dumarating?') },
+   famwhen: { title: t('When does it usually arrive?', 'Kailan ito kadalasang dumarating?') },
+   payday: { title: t('When is your payday?', 'Kailan ang sweldo mo?') },
+   worktime: { title: t('How much do you work?', 'Gaano ka kadalas nagtatrabaho?') },
+   sales: { title: t('About how much comes in from sales each month?', 'Mga magkano ang pumapasok mula sa benta kada buwan?') },
+   mismatch: { title: t('Help us understand', 'Tulungan mo kaming maintindihan') },
+   mismatch2: { title: t('Help us understand', 'Tulungan mo kaming maintindihan') },
+   band: {
+      title: t('How much comes in each month?', 'Magkano ang pumapasok kada buwan?'),
+      sub: t('Your best guess is fine. You’ll show proof soon.', 'Okay lang ang hula mo. Magpapakita ka ng patunay mamaya.')
+   },
+   side: { title: t('Any other money coming in?', 'May iba ka pa bang kita?') },
+   proof: { title: t('Show one payslip', 'Ipakita ang isang payslip') },
+   rent: {
+      title: t('How much is your rent each month?', 'Magkano ang upa mo kada buwan?'),
+      sub: t('Thanks. A few more so your loan fits you.', 'Salamat. Ilan pa para tama ang loan mo.')
+   },
+   bills: {
+      title: t('About how much are your bills each month?', 'Mga magkano ang bills mo kada buwan?'),
+      sub: t('Electricity, water, internet, phone.', 'Kuryente, tubig, internet, load.')
+   },
+   billsby: { title: t('Who pays the bills where you live?', 'Sino ang nagbabayad ng bills kung saan ka nakatira?') },
+   late: { title: t('Is any bill late right now?', 'May bill ka bang late ngayon?') },
+   debts: {
+      title: t('Do you owe money to anyone right now?', 'May utang ka ba ngayon?'),
+      sub: t('So your loan fits you.', 'Para tama ang loan mo.')
+   },
+   appdebt: { title: t('About the lending app', 'Tungkol sa lending app') },
+   bill: {
+      title: t('Show one bill', 'Ipakita ang isang bill'),
+      sub: t('Any recent bill with your name or address.', 'Kahit anong bagong bill na may pangalan o address mo.')
+   },
+   gcash: {
+      title: t('Show your last 30 days in GCash', 'Ipakita ang huling 30 araw mo sa GCash'),
+      sub: t('GCash → Transactions → screenshot.', 'GCash → Transactions → screenshot.')
+   },
+   g1: {
+      title: t('Some payments look like betting. About how much a month?', 'May mga bayad na mukhang sugal. Mga magkano kada buwan?'),
+      sub: t('No wrong answer.', 'Walang maling sagot.')
+   },
+   g2: { title: t('Has it ever made you miss a bill?', 'Nakalimutan mo na bang magbayad ng bill dahil dito?') },
+   people: { title: t('Who do you support?', 'Sino ang sinusuportahan mo?') },
+   purpose: { title: t('What is this loan for?', 'Para saan ang loan na ito?') },
+   payback: { title: t('How will you pay it back?', 'Paano mo ito babayaran?') },
+   backup: { title: t('If we can’t lend this time, what will you do?', 'Kung hindi kami makapagpautang ngayon, ano ang gagawin mo?') }
+};
+
+/** The proof card follows their money: one payslip / money coming in / the money coming in (family). */
+export const PROOF_COPY: Record<'job' | 'sell' | 'family', { title: Text; needs: Text[]; cta: Text }> = {
+   job: {
+      title: t('Show one payslip', 'Ipakita ang isang payslip'),
+      needs: [
+         t('A photo or a screenshot', 'Litrato o screenshot'),
+         t('The whole page', 'Buong pahina'),
+         t('From this month or last month', 'Ngayong buwan o noong nakaraang buwan')
+      ],
+      cta: t('Add your payslip', 'Idagdag ang payslip mo')
+   },
+   sell: {
+      title: t('Show money coming in', 'Ipakita ang perang pumapasok'),
+      needs: [
+         t('A payslip, or a screenshot of money you receive', 'Payslip, o screenshot ng perang natatanggap mo'),
+         t('The whole page', 'Buong pahina'),
+         t('From this month or last month', 'Ngayong buwan o noong nakaraang buwan')
+      ],
+      cta: t('Add your proof', 'Idagdag ang patunay mo')
+   },
+   family: {
+      title: t('Show the money coming in', 'Ipakita ang perang dumarating'),
+      needs: [
+         t('GCash or remittance history', 'GCash o remittance history'),
+         t('The last 2 or 3 months', 'Huling 2 o 3 buwan'),
+         t('With the sender’s name showing', 'Kita ang pangalan ng nagpadala')
+      ],
+      cta: t('Add your history', 'Idagdag ang history mo')
+   }
+};
+
+export const UI = {
+   startTitle: t('A few questions so your loan fits you', 'Ilang tanong para tama ang loan mo'),
+   startSub: t('A few minutes. Have proof of your income ready.', 'Ilang minuto lang. Ihanda ang patunay ng kita mo.'),
+   startKick: t('Quick questions', 'Mabilis na tanong'),
+   start: t('Start', 'Simulan'),
+   next: t('Next', 'Susunod'),
+   back: t('Back', 'Bumalik'),
+   change: t('Change', 'Palitan'),
+   checking: t('Checking…', 'Tinitingnan…'),
+   uploading: t('Sending…', 'Ipinapadala…'),
+   gotIt: t('Got it', 'Natanggap'),
+   addAnother: t('Send a different one', 'Magpadala ng iba'),
+   numbersOnly: t('Numbers only', 'Numero lang'),
+   tooBig: t('Too big', 'Masyadong malaki'),
+   uploadFailed: t('Couldn’t send. Check your connection and try again.', 'Hindi naipadala. Tingnan ang internet mo at subukan ulit.'),
+   badFile: t('Please send a photo (JPG or PNG) or a PDF.', 'Magpadala ng litrato (JPG o PNG) o PDF.'),
+   bigFile: t('That file is too big. Send a screenshot instead.', 'Masyadong malaki ang file. Screenshot na lang.'),
+   daysAWeek: t('Days a week', 'Ilang araw kada linggo'),
+   fromWhat: t('From what?', 'Galing saan?'),
+   aboutMonth: t('About how much a month?', 'Mga magkano kada buwan?'),
+   rentMonth: t('Rent each month', 'Upa kada buwan'),
+   rentPart: t('Your part each month', 'Hati mo kada buwan'),
+   billsMonth: t('Bills each month', 'Bills kada buwan'),
+   noBills: t('No bills', 'Walang bills'),
+   who: t('Who?', 'Sino?'),
+   lateHowMuch: t('About how much is late?', 'Mga magkano ang late?'),
+   whoOwe: t('Who do you owe?', 'Kanino ka may utang?'),
+   payMonth: t('About how much do you pay each month?', 'Mga magkano ang binabayaran mo kada buwan?'),
+   anyLate: t('Is any payment late?', 'May bayad bang late?'),
+   appTotal: t('How much do you still owe them in total?', 'Magkano pa ang kabuuang utang mo sa kanila?'),
+   appWhy: t('Why not borrow from them again?', 'Bakit hindi ka na lang ulit umutang sa kanila?'),
+   // Spec 3.8
+   salesMonth: t('Sales each month', 'Benta kada buwan'),
+   keptTitle: t('After costs, about how much is left for you?', 'Pagkatapos ng gastos, mga magkano ang naiiwan sa iyo?'),
+   keptSub: t('Sales are not the same as what you keep.', 'Iba ang benta sa naiiwan sa iyo.'),
+   keptMonth: t('About how much do you keep each month?', 'Mga magkano ang naiiwan sa iyo kada buwan?'),
+   addOther: t('Add the other account', 'Idagdag ang ibang account'),
+   appTitleRich: t('Other lending apps', 'Ibang lending apps'),
+   appWhyRich: t('Why add Moodeng?', 'Bakit gusto mo rin ang Moodeng?'),
+   forWho: t('For who?', 'Para kanino?'),
+   whatFor: t('What for?', 'Para saan?'),
+   // End screens
+   resultTitle: t('You’re set', 'Ayos ka na'),
+   resultSub: t('Here is where you start.', 'Dito ka magsisimula.'),
+   firstLoan: t('Your first loan', 'Unang loan mo'),
+   continue: t('Continue', 'Tuloy'),
+   heldTitle: t('Thanks. A person on our team will look at this.', 'Salamat. Titingnan ito ng isang tao sa team namin.'),
+   heldSub: t('We’ll message you within a day.', 'Magme-message kami sa loob ng isang araw.'),
+   ok: t('OK', 'OK'),
+   notYetTitle: t('Not yet', 'Hindi pa ngayon'),
+   // Spec 6g: no "earn with us", money or invite code on "Not yet" (only verified / repaying people are paid).
+   notYetComeBack: t('Come back when you have your own income.', 'Bumalik ka kapag may sarili ka nang kita.'),
+   remindLater: t('Remind me later', 'Paalalahanan mo ako mamaya'),
+   freeLessons: t('Free money lessons', 'Libreng aral tungkol sa pera'),
+   close: t('Close', 'Isara')
+};
+
+/** A card's title: the proof card follows their money; the lending-app card has a ₱20k+ version (spec 3.7). */
+export const cardTitle = (card: CardId, answers: IntakeAnswers, lang: Lang, reads: IntakeReads = {}) => {
+   if (card === 'proof') {
+      const which = answers.work === 'job' || answers.work === 'family' ? answers.work : 'sell';
+      return PROOF_COPY[which].title[lang];
+   }
+   if (card === 'appdebt' && richAppCard(answers)) return UI.appTitleRich[lang];
+   // Spec 3.8: sellers give sales first; the band card asks what they keep.
+   if (card === 'band' && answers.work === 'sell') return UI.keptTitle[lang];
+   if ((card === 'mismatch' || card === 'mismatch2') && answers.band) {
+      const shown = card === 'mismatch' ? proofOnlyPhp(answers, reads) : ((proofRead(answers, reads)?.monthly_php as number) ?? null);
+      const said = BANDS[answers.band].label[lang];
+      const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
+      if (shown == null)
+         return lang === 'fil'
+            ? `Wala kaming makitang halaga sa patunay mo. ${said} ang sinabi mo. Tulungan mo kaming maintindihan.`
+            : `We couldn’t find an amount on your proof. You told us ${said}. Help us understand.`;
+      return lang === 'fil'
+         ? `Mga ${peso(shown)} ang nasa patunay mo. ${said} ang sinabi mo. Tulungan mo kaming maintindihan.`
+         : `Your proof shows about ${peso(shown)}. You told us ${said}. Help us understand.`;
+   }
+   return CARD_COPY[card].title[lang];
+};
+export const cardSub = (card: CardId, lang: Lang, answers?: IntakeAnswers) =>
+   card === 'band' && answers?.work === 'sell' ? UI.keptSub[lang] : CARD_COPY[card].sub?.[lang];

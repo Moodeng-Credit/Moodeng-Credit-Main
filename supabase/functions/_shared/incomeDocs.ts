@@ -971,7 +971,12 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
    };
 };
 
-const extract = async (apiKey: string, files: LoadedFile[]): Promise<Extracted> => {
+// Income questions (intakeRead.ts): a bill is read for its amount and how late it is, not as proof of income.
+export const BILL_NOTE = `
+
+THIS UPLOAD IS A BILL (electricity, water, internet or phone), sent to show the person's monthly costs, not proof of income. For this upload only the "not proof of income" rule does not apply: read it (readable true when you can read it), doc_type other, transactions empty, and put these in fields (value as plain text, numbers without commas): {"key": "amount_due", "value": the total amount due}, {"key": "due_date", "value": the due date as YYYY-MM-DD}, {"key": "months_late", "value": how many months are unpaid or overdue as printed (a previous unpaid balance, arrears, a disconnection notice), 0 when none is shown}, {"key": "account_name", "value": the name on the bill}.`;
+
+const extract = async (apiKey: string, files: LoadedFile[], extraSystem = ''): Promise<Extracted> => {
    // One entry per page (a screenshot, a PDF page's text, a scanned page's photo), each already
    // labelled with its page number across the whole send.
    const pages: ChatPart[][] = [];
@@ -1008,7 +1013,7 @@ const extract = async (apiKey: string, files: LoadedFile[]): Promise<Extracted> 
    const read = (batch: ChatPart[][], of: string) =>
       deepseekJson<Record<string, unknown>>(
          apiKey,
-         SYSTEM,
+         SYSTEM + extraSystem,
          [...batch.flat(), { type: 'text', text: `Read ${of} as one person's proof of income. Keep the page numbers printed above each page. Reply in json.` }],
          16000,
          { feature: 'income_read' }
@@ -1065,7 +1070,15 @@ export type IncomeProofRead = {
  * scanned pages), without an income_documents row, a user, or any message. Never throws: a file it
  * can't open comes back as readable=false with the reason.
  */
-export const readIncomeProof = async (apiKey: string, files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }>): Promise<IncomeProofRead> => {
+export const readIncomeProof = async (apiKey: string, files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }>): Promise<IncomeProofRead> =>
+   (await readIncomeDoc(apiKey, files)).read;
+
+/** readIncomeProof plus the rows it read (the income questions work out betting and senders from them). */
+export const readIncomeDoc = async (
+   apiKey: string,
+   files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }>,
+   opts: { bill?: boolean } = {}
+): Promise<{ read: IncomeProofRead; doc: Extracted | null }> => {
    const warnings: string[] = [];
    const loaded: LoadedFile[] = [];
    for (const f of files) {
@@ -1099,16 +1112,16 @@ export const readIncomeProof = async (apiKey: string, files: Array<{ name: strin
       net_pay: null,
       warnings
    });
-   if (!loaded.length) return empty('no file the AI can open');
+   if (!loaded.length) return { read: empty('no file the AI can open'), doc: null };
    let doc: Extracted;
    try {
-      doc = await extract(apiKey, loaded);
+      doc = await extract(apiKey, loaded, opts.bill ? BILL_NOTE : '');
    } catch (err) {
-      return empty(err instanceof Error ? err.message.slice(0, 200) : String(err));
+      return { read: empty(err instanceof Error ? err.message.slice(0, 200) : String(err)), doc: null };
    }
-   if (!doc.readable) return empty(doc.unreadable_reason ?? 'could not read it');
+   if (!doc.readable) return { read: empty(doc.unreadable_reason ?? 'could not read it'), doc };
    const metrics = computeMetrics(doc);
-   return {
+   const read: IncomeProofRead = {
       readable: true,
       problem: null,
       doc_type: doc.doc_type,
@@ -1124,6 +1137,7 @@ export const readIncomeProof = async (apiKey: string, files: Array<{ name: strin
       net_pay: metrics.net_pay,
       warnings: [...warnings, ...doc.visual_anomalies.map((a) => `looks edited: ${a}`)].slice(0, 8)
    };
+   return { read, doc };
 };
 
 // repayChance: the AI's 0–100 estimate that they repay this loan in full by the due date (George

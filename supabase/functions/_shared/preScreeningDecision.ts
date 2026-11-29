@@ -77,7 +77,7 @@ export const reasonFromConfirm = (text: string | undefined) => {
 export async function applyPreScreeningDecision(
    svc: SupabaseClient,
    id: string,
-   opts: { strikeReason?: 'income_costs' } = {}
+   opts: { strikeReason?: 'income_costs' | 'no_income' } = {}
 ): Promise<{ ok: boolean; summary: string }> {
    if (!UUID.test(id)) return { ok: false, summary: 'bad id' };
    const { data } = await svc

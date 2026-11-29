@@ -343,6 +343,13 @@ const BORROWER_MESSAGES = {
       body: "Thank you for your answers. We're sorry, we can't offer you a loan right now: your monthly costs are high compared with your income, and we don't want a loan to make things harder for you. We wish you all the best 🦛",
       url: SITE_URL
    },
+   // Income questions said "Not yet" (student, nothing coming in, an allowance). Kind, no amounts, no other
+   // lenders: come back when there is money they earn or that comes in every month.
+   rejected_not_yet: {
+      title: 'Not yet',
+      body: "Thank you for your answers. Our loans need money you earn, or money that comes in every month. Come back when you have that — we'd love to help then. 🦛",
+      url: SITE_URL
+   },
    // Same person as an account we already turned down. Says nothing about how we know.
    rejected_linked: {
       title: 'About your Moodeng application',
@@ -408,7 +415,8 @@ const STRIKE_MESSAGE: Record<StrikeReason, BorrowerMessageKind> = {
    missed_calls: 'rejected_missed_calls',
    too_many_reschedules: 'rejected_reschedules',
    income_costs: 'rejected_income',
-   linked_account: 'rejected_linked'
+   linked_account: 'rejected_linked',
+   no_income: 'rejected_not_yet'
 };
 // What the borrower is told on a reject: the strike reason, else before/after the call.
 const rejectMessage = (preCall: boolean, strikeReason?: StrikeReason | null): BorrowerMessageKind =>
@@ -498,6 +506,7 @@ const ID_EVENT: Record<BorrowerMessageKind, IdEvent> = {
    rejected_missed_calls: 'access_rejected',
    rejected_reschedules: 'access_rejected',
    rejected_income: 'access_rejected',
+   rejected_not_yet: 'access_rejected',
    rejected_linked: 'access_rejected',
    no_show: 'call_no_show',
    call_cancelled: 'call_cancelled',
@@ -535,7 +544,7 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
    const kind: BorrowerMessageKind = requestedKind === 'rejected_pre_call' && idTrack ? 'rejected' : requestedKind;
    // No button under the pre-call or automatic rejections: there's nothing for them to do on Moodeng.
    const noButton =
-      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_linked';
+      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_not_yet' || kind === 'rejected_linked';
    if (idTrack) await sendIdTelegram(svc, borrower.id, ID_EVENT[kind]);
    const preKycMsg = PRE_KYC_MESSAGES[kind] && (await loadNeedsIdCheck(svc, borrower.id, borrower)) ? PRE_KYC_MESSAGES[kind] : undefined;
    const baseMsg: BorrowerMessage = preKycMsg ?? BORROWER_MESSAGES[kind];

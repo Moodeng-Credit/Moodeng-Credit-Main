@@ -942,7 +942,11 @@ export async function planMoney(svc: SupabaseClient, userId: string, token: stri
    } catch {
       // off
    }
-   if (!on || !row.questions.some((q) => q.kind === 'job')) return { ok: true, off: true, questions: row.questions.map(publicQuestion) };
+   // The income questions (migration 20261129200000) replace the money follow-ups. Read on its own so a
+   // database without that column still plans as before (an error reads as "not an income-questions row").
+   const { data: flow } = await svc.from('pre_screenings').select('intake_flow').eq('id', row.id).maybeSingle();
+   const intake = (flow as { intake_flow?: boolean } | null)?.intake_flow === true;
+   if (!on || intake || !row.questions.some((q) => q.kind === 'job')) return { ok: true, off: true, questions: row.questions.map(publicQuestion) };
    const answers = moneyInput(typed);
    const category = (row.questions.find((q) => q.kind === 'job') as { category?: unknown } | undefined)?.category;
    const plans = Number((row.asks as { _money_plans?: unknown } | null)?._money_plans ?? 0) || 0;
@@ -1002,6 +1006,7 @@ export const STORY_CHECK_PROMPT = `Does their story hold together:
 - "about_you" (when present) is what they tapped at sign-up: gender, age and how many kids. When the video, answers or document clearly say otherwise (0 kids but "I support my 3 children"; age 22 but 15 years at the same job), flag it, starting with 👪: "👪 said <x> at sign-up, <y> later". An age a year or two off is fine. This is a note for the team only: do not lower "repay_chance" for it or count it toward the "two or more" below.
 - When the income they SAID is about double or more what the document shows coming in, that clearly contradicts it: score the document 2-4 and flag "says <amount>, document shows about <amount>". EXCEPT pay twice a month (15th/30th, "every 15 days"): a half-month payslip (its pay period is about 15 days) or one deposit that is about HALF what they said is not a contradiction — flag "only half-month pay shown — ask for the other half" instead (do not lower the score for it). A payslip whose period is the whole month and shows half is still a contradiction.
 - The other way matters too: far MORE money coming in than they said or than their job could make (e.g. ₱100k+ a month for someone who says ₱15k or a small sari-sari/load business), money that comes in and goes straight out to other people, or gambling (Casino Plus, BingoPlus, Arena Plus, OKBet, e-sabong…) can be a mule or gambling account: score the document 0-3 and flag "money doesn't fit them: <what you saw>".
+- Any gap between said and shown income is always written as "said ₱<amount>, shows ₱<amount>" with both numbers. Income no document shows (cash, "another account", sales they did not say were what they keep) is unproven: never count it toward what they can repay. Never call anyone a liar.
 - A steady salary (same employer or client, about the same amount, on about the same days) is the best proof. Money mostly from friends, family or their own other accounts, or that comes in uneven bursts with no clear employer or client, shows less: say so in the income note. It is not a reason to fail them alone.
 - A job they describe only in general words, with no client, place or real detail, and no photo or document that shows it, is unproven: say so.
 - One thing not adding up can be a mistake. Two or more (names, job, income, a photo that isn't what was asked) mean the story may not be true: bring "repay_chance" clearly below this lender's average and say so in "reasons". Honest answers matter more than a big income.`;

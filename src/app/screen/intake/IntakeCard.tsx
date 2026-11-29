@@ -1,0 +1,527 @@
+// Income questions: one card's body. The card list and every rule live in src/lib/intake/cards.ts; this only
+// draws the answer controls for a card's kind and hands the value back. One-tap answers go on by
+// themselves (after a short highlight, IntakeFlow); answers that open more fields fold into a
+// "picked · Change" line and wait for Next.
+import { useRef, useState } from 'react';
+
+import { Loader2 } from 'lucide-react';
+
+import { PROOF_COPY, UI } from '@/app/screen/intake/copy';
+import { Chips, Fold, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
+import {
+   appWhyOptions,
+   backupOptions,
+   cardById,
+   type CardId,
+   type IntakeAnswers,
+   type Lang,
+   MAX_FILES,
+   OPTIONS,
+   paybackOptions,
+   richAppCard,
+   type UploadValue
+} from '@/lib/intake/cards';
+import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
+
+export type UploadState = 'idle' | 'uploading' | 'checking' | 'done' | 'error';
+type Props = {
+   card: CardId;
+   answers: IntakeAnswers;
+   lang: Lang;
+   /** Save this answer; auto = a one-tap answer (go on after the highlight), else Next was tapped. */
+   onCommit: (value: unknown, auto: boolean) => void;
+   onUpload: (files: File[]) => void;
+   onSkipUpload: () => void;
+   /** Spec 3.8 "It's in another account": upload one more proof (read, then the card's answer is saved). */
+   onUploadExtra?: (files: File[]) => void;
+   uploadState: UploadState;
+   uploadError: string | null;
+};
+
+const DOC_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
+
+const NextButton = ({ ok, lang, onClick }: { ok: boolean; lang: Lang; onClick: () => void }) => (
+   <PrimaryButton disabled={!ok} onClick={onClick}>
+      {UI.next[lang]}
+   </PrimaryButton>
+);
+
+export default function IntakeCard({
+   card,
+   answers,
+   lang,
+   onCommit,
+   onUpload,
+   onSkipUpload,
+   onUploadExtra,
+   uploadState,
+   uploadError
+}: Props) {
+   const def = cardById(card)!;
+   // The working value of this card (saved on Next or on a one-tap pick).
+   const [draft, setDraft] = useState<unknown>(answers[card]);
+   const [folded, setFolded] = useState(true);
+   const fileRef = useRef<HTMLInputElement>(null);
+   const ok = def.valid(draft, answers);
+   const set = (v: unknown) => setDraft(v);
+   // An answer that opens more fields: keep it and fold the options away.
+   const openWith = (v: unknown) => {
+      setDraft(v);
+      setFolded(true);
+   };
+   const pick = (v: unknown) => {
+      setDraft(v);
+      onCommit(v, true);
+   };
+   const next = () => ok && onCommit(draft, false);
+   const label = (list: readonly { id: string; label: { en: string; fil: string } }[], id: unknown) =>
+      list.find((o) => o.id === id)?.label[lang] ?? '';
+
+   if (def.kind === 'upload') {
+      const which = (answers.work === 'job' || answers.work === 'sell' || answers.work === 'family' ? answers.work : 'sell') as
+         | 'job'
+         | 'sell'
+         | 'family';
+      const proof = PROOF_COPY[which];
+      const value = answers[card] as UploadValue | undefined;
+      const busy = uploadState === 'uploading' || uploadState === 'checking';
+      const have = uploadState === 'done' || Boolean(value?.files?.length && uploadState !== 'error');
+      return (
+         <>
+            {card === 'proof' ? (
+               <ul className="flex list-disc flex-col gap-1 pl-5 text-[15px] text-[#594d65] dark:text-[#d9cfe8]">
+                  {proof.needs.map((n) => (
+                     <li key={n.en}>{n[lang]}</li>
+                  ))}
+               </ul>
+            ) : null}
+            <input
+               accept={DOC_ACCEPT}
+               className="hidden"
+               multiple={MAX_FILES[card as 'proof' | 'bill' | 'gcash'] > 1}
+               onChange={(e) => {
+                  const files = e.target.files ? Array.from(e.target.files).slice(0, MAX_FILES[card as 'proof' | 'bill' | 'gcash']) : [];
+                  if (fileRef.current) fileRef.current.value = '';
+                  if (files.length) onUpload(files);
+               }}
+               ref={fileRef}
+               type="file"
+            />
+            {uploadError ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null}
+            {busy ? (
+               <div
+                  aria-live="polite"
+                  className="flex items-center justify-center gap-2 rounded-[16px] bg-[#f4f1fb] px-4 py-4 text-[15px] font-semibold text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]"
+                  role="status"
+               >
+                  <Loader2 aria-hidden className="size-5 animate-spin text-[#7661f9]" />
+                  {uploadState === 'uploading' ? UI.uploading[lang] : UI.checking[lang]}
+               </div>
+            ) : have ? (
+               <div
+                  className="flex items-center justify-center gap-2 rounded-[16px] bg-[#eefaf0] px-4 py-3 text-[15px] font-bold text-[#2f7a3a] dark:bg-[#15291a] dark:text-[#8fe0a0]"
+                  role="status"
+               >
+                  {UI.gotIt[lang]} ✓
+               </div>
+            ) : null}
+            {have && !busy ? (
+               <>
+                  <PrimaryButton onClick={() => onCommit(value, false)}>{UI.next[lang]}</PrimaryButton>
+                  <GhostButton onClick={() => fileRef.current?.click()}>{UI.addAnother[lang]}</GhostButton>
+               </>
+            ) : !busy ? (
+               <>
+                  <PrimaryButton onClick={() => fileRef.current?.click()}>
+                     {card === 'proof'
+                        ? proof.cta[lang]
+                        : card === 'bill'
+                          ? lang === 'fil'
+                             ? 'Idagdag ang bill mo'
+                             : 'Add your bill'
+                          : lang === 'fil'
+                            ? 'Idagdag ang screenshot mo'
+                            : 'Add your screenshot'}
+                  </PrimaryButton>
+                  <button className="text-center text-[14px] font-semibold text-[#7661f9] underline" onClick={onSkipUpload} type="button">
+                     {lang === 'fil' ? 'Hindi makapagdagdag ng file ngayon?' : 'Can’t add a file right now?'}
+                  </button>
+               </>
+            ) : null}
+         </>
+      );
+   }
+
+   switch (card) {
+      case 'worktime': {
+         const v = (draft ?? {}) as { type?: string; days?: number | null };
+         const open = Boolean(v.type) && folded;
+         return (
+            <>
+               <Fold
+                  lang={lang}
+                  onChange={() => setFolded(false)}
+                  open={open}
+                  options={
+                     <OptionList
+                        lang={lang}
+                        onPick={(id) => openWith({ type: id, days: v.days ?? null })}
+                        options={OPTIONS.worktime}
+                        value={v.type}
+                     />
+                  }
+                  picked={label(OPTIONS.worktime, v.type)}
+               >
+                  <Chips
+                     label={UI.daysAWeek}
+                     lang={lang}
+                     onChange={(d) => set({ ...v, days: Number(d) })}
+                     options={[1, 2, 3, 4, 5, 6, 7].map((n) => ({ id: String(n), label: { en: String(n), fil: String(n) } }))}
+                     value={v.days ? String(v.days) : null}
+                  />
+               </Fold>
+               <NextButton lang={lang} ok={ok} onClick={next} />
+            </>
+         );
+      }
+      case 'side': {
+         const v = (draft ?? {}) as { has?: string; from?: string[]; amount?: number | null };
+         const open = v.has === 'yes' && folded;
+         return (
+            <>
+               <Fold
+                  lang={lang}
+                  onChange={() => setFolded(false)}
+                  open={open}
+                  options={
+                     <OptionList
+                        lang={lang}
+                        onPick={(id) =>
+                           id === 'no'
+                              ? pick({ has: 'no', from: [], amount: null })
+                              : openWith({ has: 'yes', from: v.from ?? [], amount: v.amount ?? null })
+                        }
+                        options={OPTIONS.yesno}
+                        value={v.has}
+                     />
+                  }
+                  picked={label(OPTIONS.yesno, 'yes')}
+               >
+                  <Chips
+                     label={UI.fromWhat}
+                     lang={lang}
+                     multi
+                     onChange={(f) => set({ ...v, from: f as string[] })}
+                     options={OPTIONS.sidefrom}
+                     value={v.from ?? []}
+                  />
+                  <PesoBox id="intake-side" label={UI.aboutMonth} lang={lang} onChange={(n) => set({ ...v, amount: n })} value={v.amount} />
+               </Fold>
+               {v.has === 'yes' ? <NextButton lang={lang} ok={ok} onClick={next} /> : null}
+            </>
+         );
+      }
+      case 'rent': {
+         const v = (draft ?? {}) as { mode?: string; amount?: number | null };
+         return (
+            <>
+               <PesoBox
+                  id="intake-rent"
+                  label={v.mode === 'share' ? UI.rentPart : UI.rentMonth}
+                  lang={lang}
+                  onChange={(n) => set({ mode: v.mode === 'share' ? 'share' : 'pay', amount: n })}
+                  value={v.mode === 'none' ? null : v.amount}
+               />
+               <Chips
+                  lang={lang}
+                  onChange={(id) =>
+                     id === 'none'
+                        ? pick({ mode: 'none', amount: null })
+                        : set({ mode: v.mode === 'share' ? 'pay' : 'share', amount: v.mode === 'none' ? null : (v.amount ?? null) })
+                  }
+                  options={OPTIONS.rentmode}
+                  value={v.mode === 'none' || v.mode === 'share' ? v.mode : null}
+               />
+               <NextButton lang={lang} ok={ok} onClick={next} />
+            </>
+         );
+      }
+      case 'bills': {
+         const v = (draft ?? {}) as { none?: boolean; amount?: number | null };
+         const quick = [500, 1000, 2000, 3000];
+         return (
+            <>
+               <PesoBox
+                  id="intake-bills"
+                  label={UI.billsMonth}
+                  lang={lang}
+                  onChange={(n) => set({ none: false, amount: n })}
+                  value={v.none ? null : v.amount}
+               />
+               <Chips
+                  lang={lang}
+                  onChange={(id) => (id === 'none' ? pick({ none: true, amount: null }) : set({ none: false, amount: Number(id) }))}
+                  options={[
+                     ...quick.map((q) => ({
+                        id: String(q),
+                        label: { en: `₱${q.toLocaleString('en-US')}`, fil: `₱${q.toLocaleString('en-US')}` }
+                     })),
+                     { id: 'none', label: UI.noBills }
+                  ]}
+                  value={v.none ? 'none' : v.amount != null && quick.includes(v.amount) ? String(v.amount) : null}
+               />
+               <NextButton lang={lang} ok={ok} onClick={next} />
+            </>
+         );
+      }
+      case 'billsby': {
+         const v = (draft ?? {}) as { who?: string; other?: string };
+         const open = v.who === 'other' && folded;
+         return (
+            <>
+               <Fold
+                  lang={lang}
+                  onChange={() => setFolded(false)}
+                  open={open}
+                  options={
+                     <OptionList
+                        lang={lang}
+                        onPick={(id) => (id === 'other' ? openWith({ who: 'other', other: v.other ?? '' }) : pick({ who: id }))}
+                        options={OPTIONS.billsby}
+                        value={v.who}
+                     />
+                  }
+                  picked={label(OPTIONS.billsby, 'other')}
+               >
+                  <ShortText
+                     id="intake-billsby"
+                     label={UI.who}
+                     lang={lang}
+                     onChange={(s) => set({ who: 'other', other: s })}
+                     value={v.other ?? ''}
+                  />
+               </Fold>
+               {v.who === 'other' ? <NextButton lang={lang} ok={ok} onClick={next} /> : null}
+            </>
+         );
+      }
+      case 'late': {
+         const v = (draft ?? {}) as { v?: string; amount?: number | null };
+         const open = (v.v === 'little' || v.v === 'more2') && folded;
+         return (
+            <>
+               <Fold
+                  lang={lang}
+                  onChange={() => setFolded(false)}
+                  open={open}
+                  options={
+                     <OptionList
+                        lang={lang}
+                        onPick={(id) => (id === 'no' ? pick({ v: 'no', amount: null }) : openWith({ v: id, amount: v.amount ?? null }))}
+                        options={OPTIONS.late}
+                        value={v.v}
+                     />
+                  }
+                  picked={label(OPTIONS.late, v.v)}
+               >
+                  <PesoBox
+                     id="intake-late"
+                     label={UI.lateHowMuch}
+                     lang={lang}
+                     onChange={(n) => set({ ...v, amount: n })}
+                     value={v.amount}
+                  />
+               </Fold>
+               {v.v && v.v !== 'no' ? <NextButton lang={lang} ok={ok} onClick={next} /> : null}
+            </>
+         );
+      }
+      case 'debts': {
+         const v = (draft ?? {}) as { has?: string; who?: string[]; monthly?: number | null; late?: string | null };
+         const open = v.has === 'yes' && folded;
+         return (
+            <>
+               <Fold
+                  lang={lang}
+                  onChange={() => setFolded(false)}
+                  open={open}
+                  options={
+                     <OptionList
+                        lang={lang}
+                        onPick={(id) =>
+                           id === 'no'
+                              ? pick({ has: 'no', who: [], monthly: null, late: null })
+                              : openWith({ has: 'yes', who: v.who ?? [], monthly: v.monthly ?? null, late: v.late ?? null })
+                        }
+                        options={OPTIONS.yesno}
+                        value={v.has}
+                     />
+                  }
+                  picked={label(OPTIONS.yesno, 'yes')}
+               >
+                  <Chips
+                     label={UI.whoOwe}
+                     lang={lang}
+                     multi
+                     onChange={(w) => set({ ...v, who: w as string[] })}
+                     options={OPTIONS.owe}
+                     value={v.who ?? []}
+                  />
+                  <PesoBox
+                     id="intake-debts"
+                     label={UI.payMonth}
+                     lang={lang}
+                     onChange={(n) => set({ ...v, monthly: n })}
+                     value={v.monthly}
+                  />
+                  <Chips
+                     label={UI.anyLate}
+                     lang={lang}
+                     onChange={(l) => set({ ...v, late: l as string })}
+                     options={OPTIONS.ontime}
+                     value={v.late}
+                  />
+               </Fold>
+               {v.has === 'yes' ? <NextButton lang={lang} ok={ok} onClick={next} /> : null}
+            </>
+         );
+      }
+      case 'sales': {
+         return (
+            <>
+               <PesoBox id="intake-sales" label={UI.salesMonth} lang={lang} onChange={(n) => set(n)} value={draft as number | null} />
+               <NextButton lang={lang} ok={ok} onClick={next} />
+            </>
+         );
+      }
+      case 'mismatch':
+      case 'mismatch2': {
+         const v = (draft ?? {}) as { v?: string; kept?: number | null };
+         const options = def.options?.(answers) ?? [];
+         const open = (v.v === 'sales' || v.v === 'other_account') && folded;
+         const busy = uploadState === 'uploading' || uploadState === 'checking';
+         return (
+            <>
+               <Fold
+                  lang={lang}
+                  onChange={() => setFolded(false)}
+                  open={open}
+                  options={
+                     <OptionList
+                        lang={lang}
+                        onPick={(id) =>
+                           id === 'sales'
+                              ? openWith({ v: 'sales', kept: v.kept ?? null })
+                              : id === 'other_account'
+                                ? openWith({ v: 'other_account' })
+                                : pick({ v: id })
+                        }
+                        options={options}
+                        value={v.v}
+                     />
+                  }
+                  picked={label(options, v.v)}
+               >
+                  {v.v === 'sales' ? (
+                     <PesoBox
+                        id="intake-kept"
+                        label={UI.keptMonth}
+                        lang={lang}
+                        onChange={(n) => set({ v: 'sales', kept: n })}
+                        value={v.kept}
+                     />
+                  ) : (
+                     <>
+                        <input
+                           accept={DOC_ACCEPT}
+                           className="hidden"
+                           multiple
+                           onChange={(e) => {
+                              const files = e.target.files ? Array.from(e.target.files).slice(0, 2) : [];
+                              if (fileRef.current) fileRef.current.value = '';
+                              if (files.length && onUploadExtra) onUploadExtra(files);
+                           }}
+                           ref={fileRef}
+                           type="file"
+                        />
+                        {uploadError ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null}
+                        <PrimaryButton disabled={busy} onClick={() => fileRef.current?.click()}>
+                           {busy ? (uploadState === 'uploading' ? UI.uploading[lang] : UI.checking[lang]) : UI.addOther[lang]}
+                        </PrimaryButton>
+                     </>
+                  )}
+               </Fold>
+               {v.v === 'sales' ? <NextButton lang={lang} ok={ok} onClick={next} /> : null}
+            </>
+         );
+      }
+      case 'appdebt': {
+         const v = (draft ?? {}) as { total?: number | null; why?: string | null };
+         return (
+            <>
+               <PesoBox id="intake-apptotal" label={UI.appTotal} lang={lang} onChange={(n) => set({ ...v, total: n })} value={v.total} />
+               <Chips
+                  label={richAppCard(answers) ? UI.appWhyRich : UI.appWhy}
+                  lang={lang}
+                  onChange={(w) => set({ ...v, why: w as string })}
+                  options={appWhyOptions(answers)}
+                  value={v.why}
+               />
+               <NextButton lang={lang} ok={ok} onClick={next} />
+            </>
+         );
+      }
+      case 'purpose': {
+         const v = (draft ?? {}) as { v?: string; forWho?: string | null; other?: string };
+         const open = (v.v === 'health' || v.v === 'other') && folded;
+         return (
+            <>
+               <Fold
+                  lang={lang}
+                  onChange={() => setFolded(false)}
+                  open={open}
+                  options={
+                     <OptionList
+                        lang={lang}
+                        onPick={(id) =>
+                           id === 'health' || id === 'other'
+                              ? openWith({ v: id, forWho: v.forWho ?? null, other: v.other ?? '' })
+                              : pick({ v: id })
+                        }
+                        options={OPTIONS.purpose}
+                        twoColumns
+                        value={v.v}
+                     />
+                  }
+                  picked={label(OPTIONS.purpose, v.v)}
+               >
+                  {v.v === 'health' ? (
+                     <Chips
+                        label={UI.forWho}
+                        lang={lang}
+                        onChange={(w) => set({ v: 'health', forWho: w as string })}
+                        options={OPTIONS.forwho}
+                        value={v.forWho}
+                     />
+                  ) : (
+                     <ShortText
+                        id="intake-purpose"
+                        label={UI.whatFor}
+                        lang={lang}
+                        onChange={(s) => set({ v: 'other', other: s })}
+                        value={v.other ?? ''}
+                     />
+                  )}
+               </Fold>
+               {v.v === 'health' || v.v === 'other' ? <NextButton lang={lang} ok={ok} onClick={next} /> : null}
+            </>
+         );
+      }
+      default: {
+         // One-tap choices (work, family, payday, band, betting, who they support, payback, backup).
+         const options =
+            card === 'payback' ? paybackOptions(answers) : card === 'backup' ? backupOptions(answers) : (def.options?.(answers) ?? []);
+         return <OptionList lang={lang} onPick={(id) => pick(id)} options={options} value={draft as string | undefined} />;
+      }
+   }
+}

@@ -19,6 +19,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { postDiscord } from './discord.ts';
 import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, settingCut } from './geminiPreScreen.ts';
 import { type IncomeProofRead, parseRepayChance, readIncomeProof } from './incomeDocs.ts';
+import { intakeCardLines, placeIntake } from './intakePlacement.ts';
 import {
    MEDICAL_PROMPT,
    medicalFromAnswer,
@@ -715,7 +716,11 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
 
    const transcripts: Record<string, string | null> = {};
    const problems: string[] = [];
-   const incomeFiles = Array.isArray(row.income_files) ? row.income_files : [];
+   // Income questions also upload a bill and a GCash screenshot (kind bill / gcash): only proof of income
+   // (no kind, or a family money history) is graded as proof.
+   const incomeFiles = (Array.isArray(row.income_files) ? row.income_files : []).filter(
+      (f) => !(f as { kind?: string }).kind || (f as { kind?: string }).kind === 'history'
+   );
    let incomeRead: IncomeProofRead | null = null;
    let modelOut: { summary?: unknown; answers?: unknown; income?: unknown; flags?: unknown; repay_chance?: unknown; reasons?: unknown } | null = null;
    const { otherNames, aboutYou } = await accountFacts(svc, row.user_id, row.name).catch(() => ({ otherNames: [] as string[], aboutYou: null }));
@@ -936,6 +941,8 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
          graded_at: new Date().toISOString()
       })
       .eq('id', id);
+   // Income questions (only rows that asked them): the server's own end, from the saved answers and reads.
+   const intakeResult = await placeIntake(svc, row as unknown as Parameters<typeof placeIntake>[1], grade.income?.read ?? null);
 
    if (!opts.quiet) {
       let n = 0;
@@ -975,6 +982,7 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
                : null,
             ...perAnswer,
             incomeLine(grade.income ?? null),
+            ...intakeCardLines(intakeResult),
             // 🩺 / 📸 flags are already on their own lines above.
             ...(grade.flags ?? []).filter((f) => !/^(🩺|📸 job photo)/u.test(f)).map((f) => `⚠️ ${f}`),
             row.user_id ? null : 'No account yet — we will say so here when they sign up.'
