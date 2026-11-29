@@ -40,7 +40,7 @@ insert into public.test_admins values (pg_temp.u(9));
 insert into public.pre_screenings (id, user_id, intake_flow, intake, draft_intake, intake_result, sent_at, team_decision, team_decided_by, team_decided_at, files_removed_at, grade) values
   (pg_temp.ps(1), pg_temp.u(1), true, '{"work":"job","band":"b10"}', '{}', '{"outcome":"held","group":"g2","tier":"b10"}', now() - interval '1 hour', null, null, null, null,
    '{"summary":"Story fits together.","flags":["Name differs"],"income":{"read":{"holder_name":"T. One"}}}'),
-  (pg_temp.ps(2), pg_temp.u(1), true, null, '{"work":"sell"}', '{"outcome":"result","group":"g3","tier":"b15"}', now() - interval '3 days', 'good', 'Admin A', now() - interval '2 days', now() - interval '1 day',
+  (pg_temp.ps(2), pg_temp.u(1), true, null, '{"work":"sell"}', '{"outcome":"result","group":"g3","tier":"b14"}', now() - interval '3 days', 'good', 'Admin A', now() - interval '2 days', now() - interval '1 day',
    '{"flags":"not a list"}'),
   (pg_temp.ps(3), pg_temp.u(2), true, '{"work":"student"}', '{}', '{"outcome":"not_yet"}', now() - interval '2 hours', null, null, null, null, null),
   -- not an income-questions row: never shown

@@ -96,7 +96,7 @@ describe('Income check list', () => {
       expect(half.textContent).toContain('−₱6,500');
       expect(half.textContent).toContain('1 hold');
       expect(half.textContent).toContain('2 flags');
-      expect(half.textContent).toContain('g2');
+      expect(half.textContent).toContain('Tier 2 · STARTER');
       expect(half.querySelector('[data-testid="status"]')?.textContent).toBe('Needs a person');
       const passed = q(`[data-testid="row-${FIX_IDS.passed}"]`)!;
       expect(passed.querySelector('.ic-mis')).toBeNull();
@@ -160,7 +160,7 @@ describe('Income check detail', () => {
       await view(DETAIL_PASSED, [PEOPLE_PASSED]);
       expect(text('h1')).toBe('@test_passed');
       expect(text('[data-testid="status"]')).toBe('Passed');
-      expect(text('[data-testid="verdict"]')).toBe('Rules placed them in g4 (tier ₱20–25k), first loan $15.');
+      expect(text('[data-testid="verdict"]')).toBe('Rules placed them in Tier 4 · GROWTH (band ₱20–25k), first loan $15.');
       expect(host.querySelectorAll('[data-testid="for-the-call"] li')).toHaveLength(2);
       expect(text('[data-testid="money-in"]')).toBe('₱22,000');
       expect(text('[data-testid="left"]')).toBe('—');
@@ -184,7 +184,7 @@ describe('Income check detail', () => {
       expect(text('[data-testid="doc-proof"]')).toContain('→ ₱22,000 a month');
       expect(text('[data-testid="name-line"]')).toContain('matches the name they gave');
       expect(text('[data-testid="story"]')).toBe('The payslip fits what they said.');
-      expect(text('[data-testid="placement"]')).toContain('g4');
+      expect(text('[data-testid="placement"]')).toContain('Tier 4 · GROWTH');
       expect(q('[data-testid="user-link"]')?.getAttribute('href')).toBe(`/admin/user/${FIX_USERS.passed}`);
       expect(q('[data-testid="gambling"]')).toBeNull();
    });
@@ -281,13 +281,13 @@ describe('Income check row on the account page', () => {
    it('links the latest check; says nothing for someone who never did it', async () => {
       api.user.mockResolvedValue({
          rows: [
-            { id: FIX_IDS.half, outcome: 'held', team_status: 'pending', group: 'g3', tier: 'b15', finished_at: '2026-11-30T04:30:00Z' },
+            { id: FIX_IDS.half, outcome: 'held', team_status: 'pending', group: 'g3', tier: 'b14', finished_at: '2026-11-30T04:30:00Z' },
             { id: 'old' }
          ],
          missing: false
       });
       await mount(createElement(IncomeCheckUserRow, { userId: FIX_USERS.half }));
-      expect(text('[data-testid="income-check-row"]')).toContain('Needs a person · g3 · tier ₱15–20k');
+      expect(text('[data-testid="income-check-row"]')).toContain('Needs a person · Tier 3 · CORE · band ₱14–20k');
       expect(text('[data-testid="income-check-row"]')).toContain('1 earlier');
       expect(q('[data-testid="income-check-row"] a')?.getAttribute('href')).toBe(`/admin/income-checks/${FIX_IDS.half}`);
 

@@ -580,7 +580,8 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
 /** Saves ✅ Good fit by the AI (only if nobody decided first), tells them, notes it under the card. */
 async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | string; msg: number }, by: string, line: string) {
    // Income questions held it (or said "Not yet", or no result was saved): a person decides, never the AI.
-   if (intakeBlocksAutoGood(await loadIntakeGate(svc, row.id))) return false;
+   const gate = await loadIntakeGate(svc, row.id);
+   if (intakeBlocksAutoGood(gate)) return false;
    const { data: saved } = await svc
       .from('pre_screenings')
       .update({ team_decision: 'good', team_decided_by: by, team_decided_at: new Date().toISOString(), team_reason: null })
@@ -594,7 +595,8 @@ async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | st
    await callTelegramApi('editMessageReplyMarkup', {
       chat_id: card.chat,
       message_id: card.msg,
-      reply_markup: { inline_keyboard: autoGoodRows(row.id) }
+      // gate.flow = the income questions were asked: the card keeps its 💰 Income check link.
+      reply_markup: { inline_keyboard: autoGoodRows(row.id, gate.flow) }
    }).catch(() => undefined);
    await sendTelegramMessage(card.chat, `✅ Auto good fit (pre-screen) — ${line}. ${result.summary}\nNot approved to borrow yet: that's 🔓 after their call. Tap ❌ Not a fit on the card to overrule.`, {
       replyToMessageId: card.msg

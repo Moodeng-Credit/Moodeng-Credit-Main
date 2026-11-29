@@ -282,7 +282,7 @@ const unreadProof = file(5, 'proof', 'application/pdf');
 export const DETAIL_UNREADABLE = {
    id: FIX_IDS.unreadable,
    user_id: null,
-   intake: { work: 'job', band: 'b15', proof: { files: [{ path: unreadProof.path, name: 'z.pdf', mime: 'application/pdf', size: 1 }] } },
+   intake: { work: 'job', band: 'b14', proof: { files: [{ path: unreadProof.path, name: 'z.pdf', mime: 'application/pdf', size: 1 }] } },
    reads: {
       proof: {
          path: unreadProof.path,
@@ -296,9 +296,9 @@ export const DETAIL_UNREADABLE = {
       }
    },
    result: {
-      said: 'b15',
+      said: 'b14',
       shownPhp: null,
-      tier: 'b15',
+      tier: 'b14',
       group: 'g3',
       holds: ['no_read'],
       flags: ['Proof could not be read'],

@@ -4,8 +4,15 @@
 // never throws. The page shows the STORED result as it is (group, tier, holds, flags, call lines); nothing
 // here works out a placement again.
 //
+// Words: the stored `group` (g1..g5) is the borrower's TIER and is shown as "Tier N · NAME" with the admin
+// label helper of the ladder row (tierLabel); the stored `tier` is the income BAND (b10 = ₱10–14k) and is
+// shown as "band". An id the ladder does not know is shown as it is.
+//
 // RPCs: admin_income_checks / admin_income_check (20261129200000_income_intake.sql) and
 // admin_income_check_people / admin_income_checks_for_user (20261130130000_admin_income_check_fields.sql).
+import { LADDER_GROUPS, type LadderGroupId } from '@/config/creditTiers';
+
+import { tierLabel } from '@/app/admin/user/LadderRow';
 import { CARD_COPY, cardTitle, UI } from '@/app/screen/intake/copy';
 import {
    backupOptions,
@@ -91,6 +98,9 @@ export const plain = (v: unknown): string => {
 };
 const isBand = (v: unknown): v is BandId => typeof v === 'string' && (BAND_IDS as readonly string[]).includes(v);
 const bandShort = (v: unknown): string | null => (isBand(v) ? BANDS[v].short : str(v));
+const isGroup = (v: unknown): v is LadderGroupId => typeof v === 'string' && Object.prototype.hasOwnProperty.call(LADDER_GROUPS, v);
+/** g3 → "Tier 3 · CORE" (the ladder row's admin label). Anything else is shown as it is; nothing = null. */
+export const groupTierLabel = (v: unknown): string | null => (isGroup(v) ? tierLabel(v) : str(v));
 
 export const peso = (n: number) => `${n < 0 ? '−' : ''}₱${Math.abs(Math.round(n)).toLocaleString('en-US')}`;
 
@@ -168,8 +178,12 @@ export type IncomeCheckRow = {
    shownPhp: number | null;
    /** The band the proof shows differs from the band they said. */
    mismatch: boolean;
+   /** The income band, short ("₱10–14k"). */
    tier: string | null;
+   /** The stored id (g1..g5). */
    group: string | null;
+   /** "Tier 2 · STARTER". */
+   groupLabel: string | null;
    leftOver: number | null;
    holds: string[];
    flags: string[];
@@ -200,6 +214,7 @@ export const toListRow = (r: RawListRow, people?: RawPeople): IncomeCheckRow | n
       mismatch: mismatchOf(r.said, shownPhp),
       tier: bandShort(r.tier),
       group: str(r.group),
+      groupLabel: groupTierLabel(r.group),
       leftOver: num(r.left_over),
       holds: strList(r.holds),
       flags: strList(r.flags),
@@ -645,8 +660,8 @@ export const toDetail = (raw: unknown, people?: unknown, now = Date.now()): Inco
    const said = res.said ?? a.band ?? null;
    const saidLabel = bandShort(said);
    const shownPhp = num(res.shownPhp);
-   const tierLabel = bandShort(res.tier);
-   const group = str(res.group);
+   const bandLabel = bandShort(res.tier);
+   const group = groupTierLabel(res.group);
    const start = num(res.start);
    const holds = strList(res.holds).map((code) => ({ code, label: holdLabel(code) }));
    const flags = strList(res.flags);
@@ -697,8 +712,8 @@ export const toDetail = (raw: unknown, people?: unknown, now = Date.now()): Inco
    // Sentences
    const notYet = NOT_YET_LABEL[str(res.notYetReason) ?? ''] ?? 'no income yet';
    const placeWords = group
-      ? `${group}${tierLabel ? ` (tier ${tierLabel})` : ''}${start != null ? `, first loan $${start}` : ''}`
-      : 'no group';
+      ? `${group}${bandLabel ? ` (band ${bandLabel})` : ''}${start != null ? `, first loan $${start}` : ''}`
+      : 'no tier';
    let verdict =
       outcome === 'not_yet'
          ? `Not yet: ${notYet}.`
@@ -717,7 +732,7 @@ export const toDetail = (raw: unknown, people?: unknown, now = Date.now()): Inco
    const why =
       outcome === 'not_yet'
          ? `${workLabel(a.work) ?? 'No work'}, ${notYet} → not yet.`
-         : `${saidVsShown} → tier ${tierLabel ?? '—'} → ${group ?? 'no group'}.${outcome === 'held' && holds.length ? ` Then held: ${holds.map((h) => h.label.toLowerCase()).join('; ')}.` : ''}`;
+         : `${saidVsShown} → band ${bandLabel ?? '—'} → ${group ?? 'no tier'}.${outcome === 'held' && holds.length ? ` Then held: ${holds.map((h) => h.label.toLowerCase()).join('; ')}.` : ''}`;
    const rule =
       outcome === 'not_yet'
          ? 'Students, people with nothing coming in, allowances and irregular help from relatives wait for now.'
@@ -731,8 +746,8 @@ export const toDetail = (raw: unknown, people?: unknown, now = Date.now()): Inco
    // Placement, as stored
    const placement: Array<[string, string]> = [
       ['Outcome', outcome ?? '—'],
-      ['Group', group ?? '—'],
-      ['Tier', tierLabel ?? '—'],
+      ['Tier', group ?? '—'],
+      ['Band', bandLabel ?? '—'],
       ['Said', saidLabel ?? '—'],
       ['Shown (band)', bandShort(res.shown) ?? '—'],
       ['First loan', start != null ? `$${start}` : '—'],
@@ -821,7 +836,7 @@ export const toDetail = (raw: unknown, people?: unknown, now = Date.now()): Inco
 /** The compact line on /admin/user/:id. */
 export const userRowText = (r: RawListRow & { finished_at?: unknown }, now = Date.now()): string => {
    const s = statusOf(str(r.outcome), str(r.team_status) ?? 'pending');
-   return [s.label, str(r.group), bandShort(r.tier) ? `tier ${bandShort(r.tier)}` : null, bkkWhen(r.finished_at, now)]
+   return [s.label, groupTierLabel(r.group), bandShort(r.tier) ? `band ${bandShort(r.tier)}` : null, bkkWhen(r.finished_at, now)]
       .filter(Boolean)
       .join(' · ');
 };

@@ -55,10 +55,23 @@ export const preScreeningDecisionRows = (id: string): TelegramInlineKeyboard => 
    preScreeningDecisionRow(id),
    [{ text: '💬 Ask more', callback_data: `pq:ask:${id}` }]
 ];
+// The card's link rows: ▶️ Watch the answers, and 💰 Income check when the income questions were asked
+// (`intake`). Every place that builds the card's keyboard from scratch uses these, so neither link is lost
+// when the keyboard is replaced later. (Places that edit the keyboard of a card they hold keep its URL rows
+// with adminCards.linkRows.)
+export const preScreeningLinkRows = (id: string, intake = false): TelegramInlineKeyboard => [
+   [{ text: '▶️ Watch the answers', url: `${ADMIN_URL}?screen=${id}` }],
+   ...(intake ? [incomeCheckRow(id)] : [])
+];
 // After the AI's ✅ Good fit: the card says so, ❌ still overrules (asks why first, like a team ❌).
-export const autoGoodRows = (id: string): TelegramInlineKeyboard => [
+export const autoGoodRows = (id: string, intake = false): TelegramInlineKeyboard => [
    [{ text: '✅ AUTO GOOD FIT (pre-screen) · tap to overrule ❌', callback_data: `ps:no:${id}` }],
-   [{ text: '▶️ Watch the answers', url: `${ADMIN_URL}?screen=${id}` }]
+   ...preScreeningLinkRows(id, intake)
+];
+// After the AI's ❌: one link button that says so (it opens the answers), and 💰 Income check when asked.
+export const autoNotFitRows = (id: string, intake = false): TelegramInlineKeyboard => [
+   [{ text: '❌ AUTO NOT A FIT · ▶️ Watch the answers', url: `${ADMIN_URL}?screen=${id}` }],
+   ...(intake ? [incomeCheckRow(id)] : [])
 ];
 // ❌ asks why (one tap) — the reason teaches the AI (loadTeamExamples) and shows on the card.
 export const NOT_FIT_REASONS: Record<string, string> = {
@@ -620,8 +633,7 @@ async function tellTeam(
    if (chat) {
       const keyboard: TelegramInlineKeyboard = [
          ...(decide ? preScreeningDecisionRows(id) : []),
-         [{ text: '▶️ Watch the answers', url }],
-         ...(intake ? [incomeCheckRow(id)] : [])
+         ...preScreeningLinkRows(id, intake)
       ];
       const sent = (await sendTelegramMessage(chat, text, { inlineKeyboard: keyboard }).catch((err) => {
          console.error('pre-screening telegram failed', err);

@@ -50,7 +50,7 @@ describe('income check adapter: the list', () => {
    });
 
    it('said vs shown: a different band is a mismatch, the same band is not', () => {
-      expect(rows[0]).toMatchObject({ saidLabel: '₱20–25k', shownPhp: 12000, mismatch: true, tier: '₱10–15k', group: 'g2' });
+      expect(rows[0]).toMatchObject({ saidLabel: '₱20–25k', shownPhp: 12000, mismatch: true, tier: '₱10–14k', group: 'g2', groupLabel: 'Tier 2 · STARTER' });
       expect(rows[2]).toMatchObject({ shownPhp: 22000, mismatch: false });
       expect(rows[3]).toMatchObject({ saidLabel: null, shownPhp: null, mismatch: false });
    });
@@ -97,7 +97,7 @@ describe('income check adapter: the list', () => {
    it('the account page line', () => {
       expect(
          userRowText({ outcome: 'held', team_status: 'pending', group: 'g2', tier: 'b10', finished_at: '2026-11-30T04:30:00Z' }, NOW)
-      ).toBe('Needs a person · g2 · tier ₱10–15k · Today 11:30');
+      ).toBe('Needs a person · Tier 2 · STARTER · band ₱10–14k · Today 11:30');
    });
 });
 
@@ -106,13 +106,13 @@ describe('income check adapter: one applicant', () => {
       const d = toDetail(DETAIL_PASSED, [PEOPLE_PASSED], NOW)!;
       expect(d.handle).toBe('@test_passed');
       expect(d.status.label).toBe('Passed');
-      expect(d.verdict).toBe('Rules placed them in g4 (tier ₱20–25k), first loan $15.');
+      expect(d.verdict).toBe('Rules placed them in Tier 4 · GROWTH (band ₱20–25k), first loan $15.');
       expect(d.callLines).toHaveLength(2);
       expect(d.moneyIn).toMatchObject({ php: 22000, said: false });
       expect(d.costs.php).toBeNull();
       expect(d.costs.note).toBe('debts ₱1,500 · rent and bills not asked');
       expect(d.saidVsShown).toBe('Said ₱20–25k → payslip shows ₱22,000 · matches');
-      expect(d.placement).toContainEqual(['Group', 'g4']);
+      expect(d.placement).toContainEqual(['Tier', 'Tier 4 · GROWTH']);
       expect(d.placement).toContainEqual(['Lending-app card', '₱20k+ version (“Other lending apps”)']);
       const app = d.answers.find((a) => a.card === 'appdebt')!;
       expect(app.title).toBe('Other lending apps');
@@ -148,7 +148,7 @@ describe('income check adapter: one applicant', () => {
       expect(app.title).toBe('About the lending app');
       expect(app.value).toBe('Still owes ₱3,000 in total · why not borrow there again: My limit is used up');
       expect(app.note).toBe('Asked the standard version');
-      expect(d.moneyIn).toMatchObject({ php: 12500, said: true });
+      expect(d.moneyIn).toMatchObject({ php: 12000, said: true });
       expect(d.docs).toEqual([]);
    });
 
@@ -195,8 +195,8 @@ describe('income check adapter: one applicant', () => {
       expect(d.docs[0].lines[0]).toBe('Could not read it');
       expect(d.docs[0].tags.map((t) => t.t)).toEqual(['Not read', 'Other currency']);
       expect(d.holds).toEqual([{ code: 'no_read', label: 'Proof could not be read' }]);
-      expect(d.saidVsShown).toBe('Said ₱15–20k → payslip not read');
-      expect(d.moneyIn.note).toBe('said ₱15–20k, middle of it · payslip not read');
+      expect(d.saidVsShown).toBe('Said ₱14–20k → payslip not read');
+      expect(d.moneyIn.note).toBe('said ₱14–20k, middle of it · payslip not read');
    });
 
    it('not yet: no numbers, a plain reason', () => {
@@ -229,7 +229,7 @@ describe('income check adapter: one applicant', () => {
       expect(d.holds).toEqual([{ code: 'interview_needed', label: 'interview_needed' }]);
       expect(d.flags).toEqual([]);
       expect(d.placement).toContainEqual(['interviewScore', '7']);
-      expect(d.placement).toContainEqual(['Group', 'tier-3']);
+      expect(d.placement).toContainEqual(['Tier', 'tier-3']);
       const byCard = Object.fromEntries(d.answers.map((a) => [a.card, a]));
       expect(byCard.work.value).toBe('gig');
       expect(byCard.band.value).toBe('b30');

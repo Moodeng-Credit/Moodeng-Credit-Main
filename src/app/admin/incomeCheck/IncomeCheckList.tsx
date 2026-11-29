@@ -26,7 +26,7 @@ export function IncomeCheckRows({ rows, now = Date.now() }: { rows: IncomeCheckR
             <span>Said → shown</span>
             <span className="ic-num">Left over</span>
             <span>Flags</span>
-            <span>Group</span>
+            <span>Tier</span>
             <span className="ic-r-status">Status</span>
          </div>
          {rows.map((r) => {
@@ -79,9 +79,9 @@ export function IncomeCheckRows({ rows, now = Date.now() }: { rows: IncomeCheckR
                      ) : null}
                   </span>
                   <span className="ic-r-group">
-                     <span className="ic-cap">Group</span>
-                     {r.group ?? '—'}
-                     {r.tier ? <small>tier {r.tier}</small> : null}
+                     <span className="ic-cap">Tier</span>
+                     {r.groupLabel ?? '—'}
+                     {r.tier ? <small>band {r.tier}</small> : null}
                   </span>
                   <span className="ic-r-status">
                      <span className={`ic-pill ${r.status.tone}`} data-testid="status">
