@@ -95,8 +95,10 @@ export default function IntakeFlow({
    // HOOK income interview (prescreen_config.interview, default off): after the last card the interview runs,
    // then the cards finish as before. Off, no link, or its start call fails → it calls back at once: today's flow.
    const [interviewed, setInterviewed] = useState(false);
+   // "Not yet" (student, nothing coming in, an allowance) is closed kindly as before: no interview.
+   const noInterview = !token || evaluateIntake(answers, reads).outcome === 'not_yet';
    useEffect(() => {
-      if (nav.done && (interviewed || !token)) onFinish(evaluateIntake(answers, reads), { answers, reads });
+      if (nav.done && (interviewed || noInterview)) onFinish(evaluateIntake(answers, reads), { answers, reads });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finish
    }, [nav.done, interviewed]);
 
@@ -220,7 +222,7 @@ export default function IntakeFlow({
       );
    }
    // HOOK income interview: shown between the last card and the finish.
-   if (nav.done && token && !interviewed)
+   if (nav.done && token && !noInterview && !interviewed)
       return (
          <InterviewFlow
             Recorder={recorder}

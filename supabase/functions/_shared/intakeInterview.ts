@@ -1123,6 +1123,23 @@ const followPick = (q: Ask, text: string): { id: string; months?: number } | nul
    return ids.includes(f.id) ? { id: f.id } : null;
 };
 
+/**
+ * For a recorded answer to a follow-up: which tap answer their words match, worked out ONCE on the server
+ * (which has the transcript) and carried on the read, so the phone (which never gets the transcript) and
+ * the server's replay settle the follow-up the same way.
+ */
+export const settleVideoPick = (q: Question, read: VideoRead): VideoRead => {
+   if (q.done || q.kind !== 'follow') return read;
+   if (read.pick && q.options.some((x) => x.id === read.pick)) return read;
+   const p = followPick(q, `${read.english} ${read.transcript}`);
+   if (!p) return read;
+   return {
+      ...read,
+      pick: q.options.some((x) => x.id === p.id) ? p.id : read.pick,
+      months: p.id === 'months' && p.months != null ? p.months : read.months
+   };
+};
+
 /** What one recorded answer adds to the story and the facts. */
 const absorb = (s: InterviewState, ev: Evidence, r: VideoRead) => {
    s.video.seconds += Math.max(0, Math.round(r.seconds || 0));
@@ -1462,12 +1479,11 @@ export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer,
             log.seconds = Math.round(answer.read.seconds || 0);
             log.lang = answer.read.lang;
             absorb(s, ev, answer.read);
-            const picked =
-               answer.read.pick && c.options.some((x) => x.id === answer.read!.pick)
-                  ? { id: answer.read.pick }
-                  : followPick(q, `${answer.read.english} ${answer.read.transcript}`);
-            id = picked?.id ?? (answer.read.role === 'foreman' && c.options.some((x) => x.id === 'team') ? 'team' : null);
-            months = (picked as { months?: number } | null)?.months ?? answer.read.months ?? undefined;
+            // Only the structured read is used here (pick / role / months), never the words: the phone does not
+            // get the transcript, and both sides must settle it the same way (see settleVideoPick).
+            const picked = answer.read.pick && c.options.some((x) => x.id === answer.read!.pick) ? answer.read.pick : null;
+            id = picked ?? (answer.read.role === 'foreman' && c.options.some((x) => x.id === 'team') ? 'team' : null);
+            months = answer.read.months ?? undefined;
             if (!id && months != null && (c.id === 'lump_vs_rate' || c.id === 'dates')) id = 'months';
             if (id) log.how = 'video';
          }

@@ -63,8 +63,10 @@ describe('the switch: off = today’s flow', () => {
       const src = readFileSync('src/app/screen/intake/IntakeFlow.tsx', 'utf8');
       // The only changes to the copied file are marked hooks.
       expect(src.match(/HOOK income interview|HOOK: income interview/g)?.length).toBe(4);
-      expect(src).toContain('if (nav.done && (interviewed || !token)) onFinish(evaluateIntake(answers, reads), { answers, reads });');
-      expect(src).toContain('if (nav.done && token && !interviewed)');
+      // "Not yet" applicants never get the interview.
+      expect(src).toContain("const noInterview = !token || evaluateIntake(answers, reads).outcome === 'not_yet';");
+      expect(src).toContain('if (nav.done && (interviewed || noInterview)) onFinish(evaluateIntake(answers, reads), { answers, reads });');
+      expect(src).toContain('if (nav.done && token && !noInterview && !interviewed)');
       const flow = readFileSync('src/app/screen/intake/InterviewFlow.tsx', 'utf8');
       expect(flow).toContain("if (afterCards(reply, reply === null) === 'skip') return onDone();");
       // Nothing team-only is ever rendered.

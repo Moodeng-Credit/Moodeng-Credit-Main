@@ -7,7 +7,7 @@
 //     recorded answer), _follow (the wording of a follow-up), _finish (work out and save the decision);
 //   - the team card: interviewGate (posts the summary under the card; says whether an automatic ✅ may go on);
 //   - Messenger: startFollowup and handleMessage (the same engine, numbered quick replies).
-import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
+import { type IntakeAnswers, type IntakeReads, notYetReason } from './intakeCards.ts';
 import {
    type AiRead,
    applyAnswer,
@@ -25,6 +25,7 @@ import {
    type Question,
    type RawAnswer,
    seedState,
+   settleVideoPick,
    type StepLog,
    teamCardLines,
    UI_COPY,
@@ -248,7 +249,7 @@ export const videoStep = async (
    const r = replay(l, { channel: 'app', seq });
    const q = nextQuestion(r.state, r.ev, 'en');
    if (q.done || q.id !== step.qid || !q.allowVideo) return { ok: false, error: 'not_asked' };
-   const read = (await store.takeAi(l.ps.id, 'video'))
+   const got = (await store.takeAi(l.ps.id, 'video'))
       ? await deps
            .readVideo(step.video_path, {
               kind: q.video === 'v_show' ? 'show' : 'answer',
@@ -258,6 +259,7 @@ export const videoStep = async (
            })
            .catch(() => null)
       : null;
+   const read = got ? settleVideoPick(q, got) : null;
    await store.stepServer(l.ps.id, 'app', seq, { read }, { read: publicRead(read) });
    return { ok: true, read: publicRead(read) };
 };
@@ -400,7 +402,8 @@ export const startFollowup = async (
 ): Promise<boolean> => {
    try {
       const l = await store.byId(id);
-      if (!l || !l.ps.intake_flow || l.ps.team_decision || !l.contact?.psid) return false;
+      // "Not yet" (student, nothing coming in, an allowance) is closed kindly by the income questions: no interview.
+      if (!l || !l.ps.intake_flow || l.ps.team_decision || !l.contact?.psid || notYetReason(l.ps.answers)) return false;
       const { on } = await store.settings();
       if (!l.iv && !on) return false;
       if (l.iv?.messenger?.active) return true;

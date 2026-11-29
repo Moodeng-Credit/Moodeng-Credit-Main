@@ -9,8 +9,8 @@ import { type ComponentType, useCallback, useEffect, useMemo, useRef, useState }
 
 import { langOf } from '@/app/screen/intake/copy';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
-import { readIntakeCard, uploadIntakeFiles } from '@/lib/intake/api';
-import type { IntakeAnswers, IntakeReads } from '@/lib/intake/cards';
+import { readIntakeCard, saveIntakeCard, uploadIntakeFiles } from '@/lib/intake/api';
+import { type IntakeAnswers, type IntakeReads, MAX_FILES } from '@/lib/intake/cards';
 import {
    applyAnswer,
    type Evidence,
@@ -84,6 +84,7 @@ export default function InterviewFlow({
    const [state, setState] = useState<InterviewState | null>(null);
    const [ev, setEv] = useState<Evidence>(() => evidenceOf(answers, reads));
    const [liveReads, setLiveReads] = useState<IntakeReads>(reads);
+   const [liveAnswers, setLiveAnswers] = useState<IntakeAnswers>(answers);
    const [busy, setBusy] = useState(false);
    const [typing, setTyping] = useState(false);
    const [recording, setRecording] = useState(false);
@@ -186,7 +187,7 @@ export default function InterviewFlow({
       if (files.some((f) => !DOC_TYPES.has(f.type) || f.size > 10 * 1024 * 1024)) return setNote(COPY.uploadFailed[lang]);
       setBusy(true);
       setNote(COPY.checking[lang]);
-      const sent = await uploadIntakeFiles(token, card, files.slice(0, 3));
+      const sent = await uploadIntakeFiles(token, card, files.slice(0, card === 'extra' ? 2 : MAX_FILES[card]));
       if (!sent) {
          setBusy(false);
          return setNote(COPY.uploadFailed[lang]);
@@ -194,11 +195,13 @@ export default function InterviewFlow({
       const read = await readIntakeCard(token, card, sent);
       const nextReads = { ...liveReads, [card]: read };
       setLiveReads(nextReads);
-      // The cards' own answer shape, so the read is tied to its file like every other upload.
-      const nextAnswers =
-         card === 'extra'
-            ? { ...answers, mismatch: { v: 'other_account' as const, files: sent } }
-            : { ...answers, [card]: { files: sent } };
+      // Saved as that card's answer (like every other upload), so the server's own read is tied to this file
+      // and counts as evidence when it replays the interview.
+      const value = card === 'extra' ? { v: 'other_account' as const, files: sent } : { files: sent };
+      const nextAnswers: IntakeAnswers =
+         card === 'extra' ? { ...liveAnswers, mismatch: value as IntakeAnswers['mismatch'] } : { ...liveAnswers, [card]: value };
+      saveIntakeCard(token, card === 'extra' ? 'mismatch' : card, value);
+      setLiveAnswers(nextAnswers);
       setBusy(false);
       setNote(null);
       await answer(ask, { kind: 'photo', ok: read.status === 'read' && read.readable }, { evidence: evidenceOf(nextAnswers, nextReads) });

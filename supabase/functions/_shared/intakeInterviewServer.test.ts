@@ -324,6 +324,50 @@ Deno.test('video step: read once by the server; the phone gets no transcript and
    assertEquals(await videoStep(store(z), deps(z), 'u1', TOKEN, 1), { ok: true, read: null });
 });
 
+Deno.test('a photo sent in the interview counts as evidence only through the saved card answer and the server’s own read', () => {
+   // No history on file: the interview asks for it. The phone says "photo_read"…
+   const base: IntakeAnswers = { ...ANSWERS, band: 'b10', bill: file('bill') };
+   const claim = world({}, base, { proof: read('proof', 12_000) });
+   appStep(claim, 1, 'photo:history', { kind: 'photo', option_id: 'photo_read' });
+   // …but with no saved card answer and no server read, the server still has no history.
+   const r1 = replay(claim.l);
+   assertEquals([r1.skipped, r1.ev.hasHistory], [0, false]);
+   // With the card answer saved (what the screen does) and the server's own read, it is evidence.
+   const real = world(
+      {},
+      { ...base, gcash: file('gcash') },
+      {
+         proof: read('proof', 12_000),
+         gcash: { ...read('gcash', null), doc_type: 'ewallet_history', betting: { total_php: 3_200, count: 9 } }
+      }
+   );
+   appStep(real, 1, 'photo:history', { kind: 'photo', option_id: 'photo_read' });
+   const r2 = replay(real.l);
+   assertEquals([r2.ev.hasHistory, r2.ev.bet?.total], [true, 3_200]);
+});
+
+Deno.test('a recorded answer to a follow-up: the pick is settled on the server, so phone and server agree', async () => {
+   const w = world({}, { ...ANSWERS, work: 'sell', band: 'b20', sales: 22_000, gcash: file('gcash'), bill: file('bill') }, {});
+   const first = replay(w.l);
+   assertEquals(first.state.contras.sales_vs_keep, undefined);
+   appStep(w, 1, 'follow:sales_vs_keep', { kind: 'follow', video_path: `${TOKEN}/interview-sales_vs_keep-1.mp4` });
+   // Gemini gives no pick, only words: "that is my sales".
+   w.video = {
+      ...VIDEO,
+      pick: null,
+      transcript: 'Benta ko po yan, hindi pa bawas ang puhunan.',
+      english: 'Says the figure is her sales, before costs.\nSpeaks freely.'
+   };
+   const out = await videoStep(store(w), deps(w), 'u1', TOKEN, 1);
+   assertEquals([out.read?.pick, out.read?.transcript, out.read?.english], ['sales', '', '']);
+   // The server's replay (full read) and the phone's (public read) reach the same state.
+   const server = replay(w.l).state;
+   const phone = replay({ ...w.l, steps: w.l.steps.map((s) => ({ ...s, server: { read: out.read } })) }).state;
+   assertEquals(server.contras.sales_vs_keep?.status, 'resolved');
+   assertEquals(phone.contras, server.contras);
+   assertEquals(phone.facts, server.facts);
+});
+
 Deno.test('follow-up wording: the 3.8 card keeps its fixed text; others may be re-worded while the budget lasts', async () => {
    const gap = world({}, { ...ANSWERS, band: 'b25', gcash: file('gcash'), bill: file('bill') }, { proof: read('proof', 11_773) });
    const g = await followWording(store(gap), deps(gap), 'u1', TOKEN, 'en');
