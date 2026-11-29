@@ -15,7 +15,17 @@
 --      line (15 -> 10, 140 -> 135). If it differs anywhere else, STOP and fold the live body in first.
 --      Also check that nobody is above the cap this file enforces everywhere:
 --        select count(*) from public.users where cs > 135;      -- expected 0; if not, tell the owner first
---      and run the rolled-back borrower insert test of the loans triggers (spec section 5).
+--      and run the rolled-back borrower insert test of the loans triggers (spec section 5). It is
+--      ESSENTIAL for this file: the limit-at-request trigger function now also reads the borrower's tier
+--      (app_private.limit_ceiling, in its own block that swallows any error; SECURITY DEFINER).
+--      Count the +$1s saved today (from 2026-12-08 they land on their own, one a run, inside the month's cap):
+--        select count(*) from public.limit_spin_bonus_bank;
+--   0b. CLAIMED RAISES ARE ON BY DEFAULT. Until the website with the Claim button is live, a raise must not
+--      wait for a tap nobody can make. BEFORE step 3 (waiting spins open hourly from then on, lucky tries
+--      win, and all of them go through app_private.grant_raise_at):
+--        insert into public.telegram_bot_settings (key, value) values ('limit_claims', 'off')
+--        on conflict (key) do update set value = 'off';
+--      After step 8 (the website is live):  update public.telegram_bot_settings set value = 'on' where key = 'limit_claims';
 --   1. Deploy the edge function admin-messenger FIRST. The database calls it with the new 'spin_held' shape
 --      ({items: [...]}) from the first unlock run after step 3; the new function still accepts the old shape.
 --   2. Apply 20261128190100_limit_spin_hardening.sql (once: it refuses to run again after step 3).
@@ -1719,6 +1729,8 @@ grant execute on function public.my_limit_claims() to authenticated;
 -- limit: never two raises from one event) it is BANKED (limit_spin_bonus_bank.amount) and lands later, one
 -- dollar at a time, when the unlock job finds room (app_private.land_banked_at). Only for borrowers on the
 -- tier rules (tiers 2 to 5); nobody else collects notches. Pandesal is only read elsewhere, never spent.
+-- The whole sure path starts at the switch (ladder5_from): before it no notch is counted, no repayment is
+-- counted (only loans funded from the switch are), and no saved +$1 lands.
 
 -- Is a loan of theirs overdue at this moment? The shared definition (app_private.loan_past_due_at).
 create or replace function app_private.overdue_at(p_user uuid, p_now timestamptz)
@@ -1818,7 +1830,7 @@ begin
   if not found or not exists (select 1 from app_private.growth_budget(app_private.limit_ceiling(p_user))) then
     return null;
   end if;
-  if not coalesce(p_bank, false) and app_private.sure_room_at(p_user, p_now) then
+  if not coalesce(p_bank, false) and p_now >= app_private.ladder5_from() and app_private.sure_room_at(p_user, p_now) then
     insert into public.limit_budget_extras (user_id, kind, amount, ref, created_at) values (p_user, 'sure', 1, p_ref, p_now);
     insert into public.limit_sure_events (user_id, kind, ref, reason, amount, created_at) values (p_user, 'bump', p_ref, p_reason, 1, p_now);
     return jsonb_build_object('status', 'applied', 'from', v_cs, 'to', v_cs + 1,
@@ -1846,7 +1858,8 @@ declare
   v_rows integer;
   v_n integer;
 begin
-  if p_user is null or p_ref is null or coalesce(v_add, 0) <= 0 then
+  -- The sure path starts with the tier rules: nothing is collected before the switch (ladder5_from).
+  if p_user is null or p_ref is null or coalesce(v_add, 0) <= 0 or p_now is null or p_now < app_private.ladder5_from() then
     return null;
   end if;
   perform 1 from public.users u where u.id = p_user for update;
@@ -1931,6 +1944,11 @@ as $function$
 declare
   v_cs numeric;
 begin
+  -- Nothing lands before the switch (ladder5_from): until then a saved +$1 is used as it always was (on a
+  -- first-rules spin), and the +$1s already saved on the day of the deploy stay where they are.
+  if p_now is null or p_now < app_private.ladder5_from() then
+    return false;
+  end if;
   perform 1 from public.users u where u.id = p_user for update;
   if not found or not exists (select 1 from public.limit_spin_bonus_bank b where b.user_id = p_user)
      or not app_private.sure_room_at(p_user, p_now) then

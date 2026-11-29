@@ -2302,6 +2302,19 @@ select pg_temp.check('bank: nothing lands while growth is paused, not approved, 
   pg_temp.cs(27007) = 15 and pg_temp.cs(27008) = 15 and pg_temp.cs(27009) = 15 and pg_temp.cs(27010) = 15 and pg_temp.cs(27011) = 15
   and (pg_temp.sure(27007)->>'bank')::int = 2 and (pg_temp.sure(27011)->>'bank')::int = 1);
 
+-- the sure path starts at the switch (2026-12-08 00:00 Bangkok): nothing before it
+select pg_temp.tier(27013, 2); insert into public.limit_spin_bonus_bank (user_id) values (pg_temp.u(27013));
+create temp table v3e as select
+  app_private.unlock_limit_spins_at(timestamptz '2026-12-07 12:00+08') as run,
+  app_private.land_banked_at(pg_temp.u(27013), timestamptz '2026-12-07 23:59:59+07') as landed,
+  app_private.sure_notch_at(pg_temp.u(27013), 'game', gen_random_uuid(), timestamptz '2026-12-07 23:59:59+07') as notch,
+  app_private.sure_bump_at(pg_temp.u(27013), 'test', null, timestamptz '2026-12-07 23:59:59+07') as bump;
+select pg_temp.check('before the switch: a saved +$1 does not land (15 stays 15, still in the bank), a lost try is no notch, and a guaranteed +$1 could only be banked',
+  (select not landed and notch is null and bump->>'status' = 'banked' from v3e) and pg_temp.cs(27013) = 15
+  and (pg_temp.sure(27013)->>'bank')::int = 2 and (pg_temp.sure(27013)->>'notches')::int = 0, (select to_jsonb(v3e)::text from v3e));
+select pg_temp.check('exactly at the switch a saved +$1 lands (15 -> 16)',
+  app_private.land_banked_at(pg_temp.u(27013), timestamptz '2026-12-08 00:00:00+07') and pg_temp.cs(27013) = 16);
+
 -- V4. which repayments count toward "every 3rd"
 select pg_temp.tier(27020, 3);
 select pg_temp.loan(270200 + i, 27020, timestamptz '2026-12-10 10:00+08' + (i || ' hours')::interval, case when i = 5 then 10 else 15 end) from generate_series(1, 7) i;
