@@ -465,7 +465,7 @@ select pg_temp.check('C M1: ... their first look cuts them over dated at the adm
   (select mine->'claims'->0->>'kind' = 'first_on_time' and mine->'vouchers_left' = '[]'::jsonb from c11)
   and (select at = (select n from t) + interval '1 minute' from public.voucher_cutovers where user_id = pg_temp.u(209))
   and not exists (select 1 from public.voucher_grandfathered where user_id = pg_temp.u(209))
-  and pg_temp.try_voucher(209, 'first_on_time_repayment') like '42501%' and not exists (select 1 from public.voucher_claims where user_id = pg_temp.u(209)),
+  and pg_temp.try_voucher(209, 'first_on_time_repayment') like '42501 not eligible%' and not exists (select 1 from public.voucher_claims where user_id = pg_temp.u(209)),
   (select mine::text from c11));
 -- A dormant borrower who joins after the stamp, earns a milestone and never opens the app; the admin runs the
 -- cutover again: nothing of theirs is grandfathered.
@@ -476,7 +476,7 @@ select pg_temp.check('C: an admin re-run while on for everyone: a borrower with 
   (select (r->>'cut_over')::int >= 1 and (r->>'stamp')::timestamptz = (select n from t) + interval '1 minute' from c8)
   and (select at = (select n from t) + interval '1 minute' from public.voucher_cutovers where user_id = pg_temp.u(210))
   and not exists (select 1 from public.voucher_grandfathered where user_id = pg_temp.u(210))
-  and pg_temp.try_voucher(210, 'first_on_time_repayment') like '42501%'
+  and pg_temp.try_voucher(210, 'first_on_time_repayment') like '42501 not eligible%'
   and (select count(*) from public.voucher_cutovers) = (select count(*) from public.users where market is distinct from 'ID'), (select r::text from c8));
 create temp table c9 as select public.admin_voucher_rewards_cutover() as r;
 select pg_temp.check('C: ... again: 0', (select r->>'cut_over' = '0' from c9));
@@ -486,7 +486,7 @@ select pg_temp.sw('voucher_rewards', 'vouchers');
 create temp table c12 as select pg_temp.try_voucher(202, 'first_on_time_repayment') as a, pg_temp.try_insert(202, 'first_on_time_repayment') as b,
   pg_temp.try_voucher(201, 'streak_3') as c, pg_temp.try_insert(201, 'streak_3') as d, pg_temp.try_voucher(209, 'first_on_time_repayment') as e;
 select pg_temp.check('C M2 rollback to vouchers: a milestone already given as Pandesal (claimed or waiting) counts as claimed: hidden from the voucher lists, the form refuses, a direct insert is refused; never paid twice',
-  (select a like '42501%' and b like 'P0001 vouchers_closed%' and c like '42501%' and d like 'P0001 vouchers_closed%' and e like '42501%' from c12)
+  (select a like '42501 not eligible%' and b like 'P0001 vouchers_closed%' and c like '42501 not eligible%' and d like 'P0001 vouchers_closed%' and e like '42501 not eligible%' from c12)
   and not app_private.voucher_eligible(pg_temp.u(202), 'first_on_time_repayment') and not app_private.voucher_eligible(pg_temp.u(201), 'streak_3')
   and not exists (select 1 from public.voucher_claims where user_id in (pg_temp.u(202), pg_temp.u(209)))
   and (select count(*) = 0 from public.voucher_claims where user_id = pg_temp.u(201) and reward = 'streak_3'),
@@ -702,6 +702,20 @@ insert into public.spins (id, user_id, ticket_id, source, segment, prize, amount
 select pg_temp.check('D spin M2: the follow-up ticket of a bought ticket''s "extra" prize is followed (Pandesal or nothing); an ordinary ticket is not',
   app_private.pandesal_points_spin(pg_temp.u(346), pg_temp.l(3461)) and app_private.pandesal_points_spin(pg_temp.u(346), pg_temp.l(3462))
   and not app_private.pandesal_points_spin(pg_temp.u(346), pg_temp.l(3463)));
+-- ... and through the real wheel: a bought ticket that draws "extra" gets a follow-up ticket from spin_wheel itself
+select pg_temp.mk(347); select pg_temp.prove(347, 2); select pg_temp.points(347, 50);
+create temp table dv5 as select app_private.bakery_trade_at(pg_temp.u(347), 'spin', (select n from t)) as r;
+update public.telegram_bot_settings set value = (app_private.spin_default_config() || '{"mode": "on", "odds": {"new": {"extra": 100}, "comeback": {"extra": 100}, "regular": {"extra": 100}}}'::jsonb)::text where key = 'spin_wheel';
+update public.spin_tickets set available_at = now() where user_id = pg_temp.u(347) and used_at is null;
+set role authenticated; select pg_temp.as_user(pg_temp.u(347));
+create temp table dv5s as select public.spin_wheel() as s;
+reset role;
+update public.telegram_bot_settings set value = (app_private.spin_default_config() || '{"mode": "on"}'::jsonb)::text where key = 'spin_wheel';
+select pg_temp.check('D spin M2: a real spin_wheel() "extra" prize on a ticket bought with Pandesal writes a follow-up ticket that is followed too (its prize is Pandesal or nothing)',
+  (select r->>'ok' = 'true' from dv5) and (select s->>'prize' = 'extra' from dv5s)
+  and (select count(*) = 1 and bool_and(app_private.pandesal_points_spin(pg_temp.u(347), k.id)) from public.spin_tickets k
+       where k.user_id = pg_temp.u(347) and k.used_at is null and not exists (select 1 from public.pandesal_spin_tickets x where x.ticket_id = k.id)),
+  (select s::text from dv5s));
 -- one lucky try, played in the call
 select pg_temp.check('D lucky (330, above): 10 Pandesal -> the try is played through the game''s own function (one row), the answer is the game''s own view (won + luck, never a chance)',
   (select first->>'ok' = 'true' and first->'result' ? 'won' and first->'result' ? 'luck' and first::text !~* 'chance|pct|percent' from dk)
@@ -1629,7 +1643,9 @@ begin
   create or replace function app_private.random_unit() returns numeric language sql volatile set search_path to '' as $f$ select random()::numeric $f$;
   perform setseed(0.777);
   foreach ph in array array['launch', 'real'] loop
-    perform pg_temp.sw('pandesal_economy', case when ph = 'launch' then '{"games": {"real_after_plays": 100000}}' else '{}' end);
+    -- (real phase: three players a game, one score per person a day = 21 person-days a week, so the run
+    -- lowers real_after_plays to 15 for the real rivals to take over after the first days)
+    perform pg_temp.sw('pandesal_economy', case when ph = 'launch' then '{"games": {"real_after_plays": 100000}}' else '{"games": {"real_after_plays": 15}}' end);
     for d in 0..29 loop
       for s in select * from sim where phase = ph order by who loop
         t0 := timestamptz '2027-04-05 08:00+08' + d * interval '1 day' + (case when ph = 'real' then interval '60 days' else interval '0' end);
@@ -1688,6 +1704,9 @@ create temp table sim_out as
     (select w.balance / 1000000 - 20 from public.pandesal_wallets w where w.user_id = pg_temp.u(s.who)) as total,
     (select max(x.net) from (select sum(p.payout + p.premium - p.entry) / 1000000 as net from public.game_plays p where p.user_id = pg_temp.u(s.who) group by p.play_day) x) as best_day
   from sim s;
+select pg_temp.check('I economy: the real phase really plays against rivals made from real scores (after its first week)',
+  (select count(*) filter (where source = 'real') > 0.9 * count(*) from sim_plays p join sim s on s.who = p.who where s.phase = 'real' and p.day >= 7 and p.place is not null),
+  (select string_agg(distinct source, ',') from sim_plays p join sim s on s.who = p.who where s.phase = 'real'));
 select pg_temp.check('I economy: nobody goes negative from playing (in any game, against either kind of rival), and no day''s net from games passes the cap (10)',
   (select bool_and(payouts - entries >= 0) and bool_and(best_day <= 10) and bool_and(plays = 90) from sim_out),
   (select string_agg(phase || '/' || game || '/' || kind || ' ' || round(payouts - entries) || ' best day ' || round(best_day), ', ') from sim_out where payouts - entries < 0 or best_day > 10 or plays <> 90));
