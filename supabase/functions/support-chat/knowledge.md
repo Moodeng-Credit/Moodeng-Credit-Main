@@ -741,7 +741,7 @@ When someone asks why their limit didn't go up, check which of the three it was 
 
 ## "I earned a raise but my limit is the same" / "Where is my raise?" / Claim
 
-A raise does not land by itself. When a borrower earns one it **waits until they tap Claim in the app**: open the Dashboard (moodeng.app/dashboard) and tap the purple **Claim** button on Home. Until they tap it their limit stays the same. Nothing is lost while it waits, and there is no deadline to claim.
+A raise does not land by itself. When a borrower earns one it **waits until they tap Claim in the app**: open the Dashboard (moodeng.app/dashboard) and tap the **Claim** button on Home. Until they tap it their limit stays the same. Nothing is lost while it waits.
 
 - They got a message that a raise is waiting: tell them to open the app and tap **Claim**.
 - The card shows the raise but no button, and says it is waiting: if a loan of theirs is past its due day, the raise can be claimed after that loan is repaid. Otherwise do not guess a reason: say it is waiting for them and offer to connect them with the team.
