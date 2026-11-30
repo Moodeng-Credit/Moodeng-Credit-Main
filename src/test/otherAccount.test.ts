@@ -1,4 +1,4 @@
-// Two accounts, one person (lib/otherAccount, migration 20261130190000): the words in both languages, the
+// Two accounts, one person (lib/otherAccount, migration 20261201110000): the words in both languages, the
 // card's one purple button and nothing red, and the defensive reading of the server's answer.
 import { createElement as h } from 'react';
 

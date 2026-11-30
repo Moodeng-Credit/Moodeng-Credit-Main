@@ -5,7 +5,7 @@ import { Link } from 'react-router-dom';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // "Other account: …" — accounts the same person made, tied by an identifier BOTH accounts proved (same Messenger,
-// WhatsApp, sign-in phone or ID; admin_other_accounts, migration 20261130190000). Each account's page links the
+// WhatsApp, sign-in phone or ID; admin_other_accounts, migration 20261201110000). Each account's page links the
 // other. Device / home internet / wallet links stay in 🔗 Linked accounts. Nothing shows when there are none.
 
 export interface OtherAccountRow {

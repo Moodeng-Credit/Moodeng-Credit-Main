@@ -1,6 +1,6 @@
 // Two accounts, one person (support case 2026-11-30: one account made in Messenger's browser, another with a
 // phone number; the $15 was on the phone one). The server (public.my_other_account, migration
-// 20261130190000) says whether this person has ANOTHER account, proven by an identifier both accounts
+// 20261201110000) says whether this person has ANOTHER account, proven by an identifier both accounts
 // verified (same Messenger, WhatsApp, sign-in phone or ID), and returns only how it signs in, the last 4
 // digits of its phone and the money waiting there. Switch: telegram_bot_settings.duplicate_account_help
 // (off = the server always says no, so every screen stays exactly as it was).

@@ -1,4 +1,4 @@
-// Two accounts, one person (switch telegram_bot_settings.duplicate_account_help, migration 20261130190000).
+// Two accounts, one person (switch telegram_bot_settings.duplicate_account_help, migration 20261201110000).
 // The database records a duplicate_account_events row when the sign-up card first shows ("shown") or the person
 // taps "This isn't me" ("not_me"), then calls kyc-cross-check {"dup_account": <event id>}; this posts ONE line
 // to the admin chat. Only the team hears: nothing is ever sent to either borrower.
