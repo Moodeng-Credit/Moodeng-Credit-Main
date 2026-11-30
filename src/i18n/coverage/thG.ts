@@ -101,9 +101,6 @@ export const thaiCoverageG: Record<string, string> = {
    'Apex Moodeng (not reached yet)': 'Apex Moodeng (ยังไปไม่ถึง)',
 
    // src/views/dashboard-v2/components/DashboardV2Sections.tsx
-   'Rising tier voucher': 'บัตรกำนัลระดับ Rising',
-   'Prime tier voucher': 'บัตรกำนัลระดับ Prime',
-   'Apex tier voucher': 'บัตรกำนัลระดับ Apex',
 
    // src/views/dashboard-v2/dashboardV2Model.ts
    'left to LV.1': 'ก่อนถึง LV.1',

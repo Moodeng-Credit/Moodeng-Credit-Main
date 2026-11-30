@@ -179,18 +179,13 @@ export const indonesianCoverageB: Record<string, string> = {
    'You repaid on time. Treat yourself!': 'Kamu bayar tepat waktu. Saatnya traktir diri sendiri!',
    'Tell us where to send your food voucher.': 'Beri tahu kami ke mana kode voucher makanan kamu harus dikirim.',
    'Your friend repaid on time. Free meal!': 'Temanmu bayar tepat waktu. Makan gratis!',
-   'Thanks for inviting them. Where should we send your voucher code?':
-      'Terima kasih sudah mengajak temanmu. Ke mana kami harus mengirim kode vouchermu?',
    'You repaid on time. Free meal!': 'Kamu bayar tepat waktu. Makan gratis!',
-   'Thanks for joining with a friend. Where should we send your voucher code?':
-      'Terima kasih sudah bergabung bersama teman. Ke mana kami harus mengirim kode vouchermu?',
    'Moodeng grew to Rising. Treat yourself!': 'Moodeng tumbuh ke Rising. Saatnya traktir diri sendiri!',
    'Moodeng grew to Prime. Treat yourself!': 'Moodeng tumbuh ke Prime. Saatnya traktir diri sendiri!',
    'Moodeng reached Apex. Feast time!': 'Moodeng mencapai Apex. Saatnya pesta makan!',
    'This voucher was already claimed.': 'Voucher ini sudah diklaim.',
    "This voucher isn't unlocked yet.": 'Voucher ini belum terbuka.',
    'Please check your name and mobile number.': 'Periksa lagi nama dan nomor ponselmu.',
-   'Voucher Unlocked!': 'Voucher terbuka!',
    'Salamat! We got it.': 'Terima kasih! Sudah kami terima.',
    "We'll send your ₱": 'Kami akan mengirim kode voucher ₱',
    'makanan voucher code to your mobile within 2 business days.': 'makanan ke ponselmu dalam 2 hari kerja.',
@@ -204,13 +199,9 @@ export const indonesianCoverageB: Record<string, string> = {
    'Close share': 'Tutup berbagi',
    'More share options': 'Opsi berbagi lainnya',
    'Unavailable right now': 'Belum tersedia saat ini',
-   'Free meal for both of you: a ₱100 voucher for you and a ₱100 voucher for your friend.':
-      'Makan gratis untuk kalian berdua: voucher ₱100 untukmu dan voucher ₱100 untuk temanmu.',
    Claim: 'Klaim',
    Rejected: 'Ditolak',
    Invite: 'Ajak',
-   'You both get a ₱100 voucher once your friend repays their first loan on time. Claim yours here or on your dashboard.':
-      'Kalian berdua dapat voucher ₱100 setelah temanmu membayar kembali pinjaman pertamanya tepat waktu. Klaim punyamu di sini atau di dasbor.',
    'Friends joined:': 'Teman bergabung:',
    '· Repaid on time:': '· Bayar tepat waktu:',
    "You're invited by": 'Kamu diundang oleh',
@@ -218,10 +209,8 @@ export const indonesianCoverageB: Record<string, string> = {
    'Borrow small, build your credit': 'Pinjam kecil, bangun kreditmu',
    'Small person-to-person loans with one amount, one date, and no Moodeng fees.':
       'Pinjaman kecil antarpengguna dengan satu jumlah, satu tanggal, dan tanpa biaya Moodeng.',
-   '₱100 food voucher each': 'Masing-masing voucher makanan ₱100',
    'When you repay your first loan on time, you and': 'Saat kamu membayar kembali pinjaman pertamamu tepat waktu, kamu dan',
    'your friend': 'temanmu',
-   'both get one.': 'sama-sama dapat satu.',
    'Join Moodeng': 'Gabung Moodeng',
    'Already have an account?': 'Sudah punya akun?',
 

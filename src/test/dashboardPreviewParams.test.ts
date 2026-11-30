@@ -10,7 +10,8 @@ const ROUTES = [
    { path: '/dashboard/milestones', optIn: false },
    { path: '/dashboard-v2-preview', optIn: true },
    { path: '/dashboard-v2-preview/milestones', optIn: true },
-   { path: '/dashboard-v2-preview/refer', optIn: true }
+   // (a redirect to /affiliate since the voucher-mode follow-up: not a preview page any more)
+   { path: '/dashboard-v2-preview/refer', optIn: false }
 ];
 
 /** What the page would decide for a URL typed on the live site: the router picks the route, the route says opt-in. */
@@ -62,8 +63,7 @@ describe('sample-data query params never apply on the live dashboard', () => {
       '/dashboard-v2-preview',
       '/dashboard-v2-preview/',
       '/Dashboard-V2-Preview',
-      '/dashboard-v2-preview/milestones',
-      '/dashboard-v2-preview/refer'
+      '/dashboard-v2-preview/milestones'
    ])('live site, %s: a dedicated preview route keeps its params', (path) => {
       expect(allowedOnLive(path)).toBe(true);
    });

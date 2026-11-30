@@ -17,13 +17,9 @@ import {
    type VoucherBrand,
    type VoucherReward
 } from '@/lib/friendReferrals';
-import { isPreviewHost } from '@/lib/previewHost';
 import { isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { DASHBOARD_V2_ASSETS, getMoodengAsset } from '@/views/dashboard-v2/assets';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
-import { buildInviteLink, getVoucherState, REFERRAL_VOUCHERS } from '@/views/dashboard-v2/dashboardV2Model';
-import DashboardV2PreviewBar from '@/views/dashboard-v2/DashboardV2Preview';
-import { useDashboardV2Preview } from '@/views/dashboard-v2/useDashboardV2Preview';
 
 // These screens extend the designer's system (her type, colors, pills and art) to flows she did not
 // draw. Referral tracking and voucher fulfilment have no backend yet — nothing here is saved or sent.
@@ -398,8 +394,6 @@ type ShareTargetId = (typeof SHARE_TARGETS)[number]['id'];
 type AppOnlyTarget = 'instagram' | 'tiktok';
 const isAppOnly = (id: ShareTargetId): id is AppOnlyTarget => id === 'instagram' || id === 'tiktok';
 
-const SHARE_TITLE = 'Free meal for both of us — Moodeng Credit';
-
 // Short ?src= tag per share target, so sign-up tracking (src/lib/attribution.ts) says where the invite was shared.
 const SHARE_SRC: Record<ShareTargetId, string> = {
    embed: 'invite-share',
@@ -427,7 +421,7 @@ const getShareUrl = (
    target: Exclude<ShareTargetId, 'embed' | AppOnlyTarget>,
    rawLink: string,
    text: string,
-   title = SHARE_TITLE
+   title: string
 ) => {
    const link = tagInviteLink(rawLink, target);
    const url = encodeURIComponent(link);
@@ -452,15 +446,15 @@ export function ShareSheet({
    text,
    onClose,
    onCopied,
-   title = SHARE_TITLE,
+   title,
    copyText = link
 }: {
    link: string;
    text: string;
    onClose: () => void;
    onCopied: () => void;
-   /** Share/email subject — the voucher invite's "Free meal" line unless a page passes its own. */
-   title?: string;
+   /** Share/email subject: each page passes its own (the old "Free meal" voucher invite is gone). */
+   title: string;
    /** What "Embed" copies when the phone has no share menu (default: just the link). */
    copyText?: string;
 }) {
@@ -560,135 +554,6 @@ export function ShareSheet({
                </p>
             ) : null}
          </div>
-      </div>
-   );
-}
-
-const COPY_GRADIENT = 'linear-gradient(90deg, #ffe27a 0%, #f6b73c 100%)';
-const LOCKED_GRADIENT = 'linear-gradient(85.47deg, #b9aeff 0.5%, #8b7afa 57.57%, #6b55f7 98.16%)';
-
-/** Figma "invite" — "FREE MEAL for both of you": referral code, the two ₱100 vouchers, and sharing. */
-export function DashboardV2Referral() {
-   const { model, previewState, isReal, isSignedIn, language, previewSearch } = useDashboardV2Preview();
-   const [isShareOpen, setIsShareOpen] = useState(false);
-   const [claimingVoucher, setClaimingVoucher] = useState<ClaimableVoucher | null>(null);
-   const referralVoucher = getVoucherState(model.rewards, REFERRAL_VOUCHERS, model.referralLoading);
-   const [copied, setCopied] = useState<'code' | null>(null);
-   const code = model.referralCode
-      ? model.referralCode.toUpperCase()
-      : model.referralUnavailable
-        ? 'Unavailable right now'
-        : isReal
-          ? 'Loading…'
-          : '—';
-   const inviteLink = model.referralCode ? buildInviteLink(model.referralCode) : null;
-   const shareText =
-      language === 'fil'
-         ? `Libreng pagkain para sa ating dalawa! Sumali sa Moodeng Credit gamit ang code ko na ${code}:`
-         : `Free meal for both of us! Join Moodeng Credit with my code ${code}:`;
-
-   const copyCode = async () => {
-      if (!model.referralCode) return;
-      try {
-         await navigator.clipboard.writeText(code);
-         setCopied('code');
-         window.setTimeout(() => setCopied(null), 2000);
-      } catch {
-         setCopied(null);
-      }
-   };
-
-   return (
-      <div className="min-h-screen bg-[#efecff]">
-         <div className="relative mx-auto max-w-[440px] pb-28">
-            {isPreviewHost() ? <DashboardV2PreviewBar previewState={previewState} isSignedIn={isSignedIn} language={language} /> : null}
-
-            {/* The designer's full illustrated card; interactive pieces sit on top at her positions. */}
-            <div className="relative aspect-[440/735] w-full">
-               <DesignImage
-                  src={DASHBOARD_V2_ASSETS.inviteBackground}
-                  alt="Free meal for both of you: a ₱100 voucher for you and a ₱100 voucher for your friend."
-                  className="absolute inset-0 h-full w-full"
-               />
-               <Link to={`/dashboard${previewSearch}`} className="absolute left-[4.5%] top-[81px] h-6 w-6" aria-label="Back to dashboard">
-                  <DesignImage src={DASHBOARD_V2_ASSETS.back} className="h-6 w-6" />
-               </Link>
-
-               {/* Live referral code over the sample code baked into the artwork. */}
-               <p className="absolute left-[6.8%] top-[56.4%] flex h-[4%] min-w-[26%] items-center bg-[#745ff8] text-[16px] tracking-[0.5px] text-white">
-                  {code}
-               </p>
-               <button
-                  type="button"
-                  onClick={copyCode}
-                  disabled={!model.referralCode}
-                  className="absolute left-[74.8%] top-[54.1%] flex h-[4.6%] w-[18.6%] items-center justify-center rounded-full text-[18px] font-semibold text-[#704518] disabled:opacity-60"
-                  style={{ backgroundImage: COPY_GRADIENT }}
-               >
-                  {copied === 'code' ? 'Copied' : 'Copy'}
-               </button>
-
-               {/* For You — claimable once a friend's (or your own, if you were invited) on-time repayment unlocks it. */}
-               {referralVoucher.state === 'claimable' ? (
-                  <button
-                     type="button"
-                     onClick={() => setClaimingVoucher(referralVoucher.voucher)}
-                     className="absolute left-[17%] top-[78.2%] flex h-[4.6%] w-[25.5%] items-center justify-center rounded-full text-[18px] font-semibold text-[#704518]"
-                     style={{ backgroundImage: COPY_GRADIENT }}
-                  >
-                     Claim
-                  </button>
-               ) : (
-                  <span className="absolute left-[17%] top-[78.2%] flex h-[4.6%] w-[25.5%] items-center justify-center overflow-hidden rounded-full text-[18px] font-semibold text-white">
-                     <span className="absolute inset-0" style={{ backgroundImage: LOCKED_GRADIENT }} aria-hidden="true" />
-                     <span className="absolute inset-0 bg-white/80 mix-blend-color" aria-hidden="true" />
-                     <span className="relative">
-                        {referralVoucher.state === 'pending'
-                           ? 'Pending'
-                           : referralVoucher.state === 'sent'
-                             ? 'Sent'
-                             : referralVoucher.state === 'rejected'
-                               ? 'Rejected'
-                               : 'Locked'}
-                     </span>
-                  </span>
-               )}
-               <button
-                  type="button"
-                  onClick={() => setIsShareOpen(true)}
-                  disabled={!inviteLink}
-                  className="absolute left-[59.5%] top-[78.2%] flex h-[4.6%] w-[25.5%] items-center justify-center rounded-full text-[18px] font-semibold text-white disabled:opacity-60"
-                  style={{ backgroundImage: PRIMARY_GRADIENT }}
-               >
-                  Invite
-               </button>
-
-               <p className="absolute inset-x-[10%] top-[91.8%] text-center text-[14px] leading-[14px] text-[#c0b9c8]">
-                  You both get a ₱100 voucher once your friend repays their first loan on time. Claim yours here or on your dashboard.
-               </p>
-            </div>
-            {isReal || model.rewards.invitedCount > 0 ? (
-               <p className="mt-4 text-center text-[14px] font-medium text-[#7b6b8c]">
-                  Friends joined: <span className="text-[#6b55f7]">{model.rewards.invitedCount}</span> · Repaid on time:{' '}
-                  <span className="text-[#6b55f7]">{model.rewards.qualifiedCount}</span>
-               </p>
-            ) : null}
-         </div>
-
-         {claimingVoucher ? (
-            <VoucherClaimPopup voucher={claimingVoucher} isPreview={!isReal} onClose={() => setClaimingVoucher(null)} />
-         ) : null}
-         {isShareOpen && inviteLink ? (
-            <ShareSheet
-               link={inviteLink}
-               text={shareText}
-               onClose={() => setIsShareOpen(false)}
-               onCopied={() => {
-                  setCopied('code');
-                  window.setTimeout(() => setCopied(null), 2000);
-               }}
-            />
-         ) : null}
       </div>
    );
 }
