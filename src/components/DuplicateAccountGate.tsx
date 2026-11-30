@@ -50,8 +50,8 @@ export function DuplicateAccountGate() {
       user?.loanAccessStatus !== 'approved' &&
       user?.loanAccessStatus !== 'rejected' &&
       !QUIET_PATHS.test(pathname);
-   // Asks again when they prove something new (a Messenger code reached the bot, WhatsApp verified).
-   const recheckKey = `${user?.hasMessengerLink ? 1 : 0}${user?.whatsappVerified ? 1 : 0}${user?.hasVerifiedContact ? 1 : 0}`;
+   // Asks again when they prove something new (a Messenger code reached the bot, WhatsApp verified, the ID check).
+   const recheckKey = `${user?.hasMessengerLink ? 1 : 0}${user?.whatsappVerified ? 1 : 0}${user?.hasVerifiedContact ? 1 : 0}${user?.isDidit === 'ACTIVE' ? 1 : 0}`;
    const info = useOtherAccount(user?.id, 'signup', eligible && !hidden, recheckKey);
    if (!eligible || hidden || !info.hasOther || saidNotMe(user?.id)) return null;
 

@@ -12,10 +12,15 @@
 -- account's confirmed sign-in phone (and the other way round). A candidate only counts when the link is on an
 -- identifier BOTH accounts proved — never a typed number:
 --     same Messenger      both sent their code to the bot (messenger_verified_at) and got the same psid
---     same WhatsApp       both verified the same WhatsApp number (whatsapp_verified_at)
---     same phone number   a verified WhatsApp = the other account's confirmed SMS sign-in phone
+--     same WhatsApp       both verified the same WhatsApp number: the number the code CAME FROM
+--                         (contact_verification_codes.sender_wa_id), never users.whatsapp_number, which a
+--                         borrower's own row update could change after verifying
+--     same phone number   that verified WhatsApp number = the other account's confirmed SMS sign-in phone
 --     same ID             the ID check matched (kyc_identity_matches same_person / same_document)
 -- Device, home internet, wallet, payout address and a typed Facebook link never show anything to a borrower.
+--
+-- Never pointed to: a guest account (guest_… placeholder email, not confirmed yet): it can't be signed in to
+-- outside Facebook's browser.
 --
 -- WHO SEES IT. Only the "lesser" account of a pair, never both (so nobody is sent back and forth): money waiting
 -- beats approved / ever funded, which beats being older. Never when the other account is rejected, ghosted,
@@ -33,7 +38,7 @@
 -- Rate limit: app_private.flood_guard_take (my_other_account 10/min 100/day; not-me 3/min 10/day).
 -- Team: the first time the sign-up card shows, and on "This isn't me", one line to the admin chat
 -- (kyc-cross-check {"dup_account": event id}); /admin/user/:id lists "Other account" via admin_other_accounts().
--- Safe to apply twice. Rollback: drop the four public/app_private functions below, then
+-- Safe to apply twice. Rollback: drop the public.* and app_private.dup_* functions below, then
 -- drop table public.duplicate_account_events; delete from telegram_bot_settings where key = 'duplicate_account_help'.
 
 insert into public.telegram_bot_settings (key, value) values ('duplicate_account_help', 'off')
@@ -77,6 +82,23 @@ as $$
   from (select regexp_replace(coalesce(p, ''), '\D', '', 'g') as d) x;
 $$;
 
+-- The WhatsApp number this account PROVED: where its last confirmed code came from (digits, 63… form), else null.
+create or replace function app_private.dup_wa(p_user uuid)
+returns text
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select app_private.dup_digits(c.sender_wa_id)
+    from public.contact_verification_codes c
+    join public.users u on u.id = c.user_id and u.whatsapp_verified_at is not null
+   where c.user_id = p_user and c.channel = 'whatsapp' and c.verified_at is not null
+     and app_private.dup_digits(c.sender_wa_id) is not null
+   order by c.verified_at desc
+   limit 1;
+$$;
+
 -- Not a "bad" account and not a lender: one the card may point to (or show on).
 create or replace function app_private.dup_ok(p_user uuid)
 returns boolean
@@ -109,14 +131,12 @@ as $$
     case when m.messenger_psid is not null and m.messenger_verified_at is not null
               and o.messenger_verified_at is not null and o.messenger_psid = m.messenger_psid
          then 'same Messenger' end,
-    case when m.whatsapp_verified_at is not null and o.whatsapp_verified_at is not null
-              and app_private.dup_digits(m.whatsapp_number) is not null
-              and app_private.dup_digits(m.whatsapp_number) = app_private.dup_digits(o.whatsapp_number)
+    case when app_private.dup_wa(m.id) is not null and app_private.dup_wa(m.id) = app_private.dup_wa(o.id)
          then 'same WhatsApp' end,
-    case when (m.whatsapp_verified_at is not null and app_private.dup_digits(m.whatsapp_number) is not null
-               and oa.phone_confirmed_at is not null and app_private.dup_digits(oa.phone) = app_private.dup_digits(m.whatsapp_number))
-           or (o.whatsapp_verified_at is not null and app_private.dup_digits(o.whatsapp_number) is not null
-               and ma.phone_confirmed_at is not null and app_private.dup_digits(ma.phone) = app_private.dup_digits(o.whatsapp_number))
+    case when (app_private.dup_wa(m.id) is not null
+               and oa.phone_confirmed_at is not null and app_private.dup_digits(oa.phone) = app_private.dup_wa(m.id))
+           or (app_private.dup_wa(o.id) is not null
+               and ma.phone_confirmed_at is not null and app_private.dup_digits(ma.phone) = app_private.dup_wa(o.id))
          then 'same phone number' end,
     case when exists (select 1 from public.kyc_identity_matches k
                        where k.kind in ('same_person', 'same_document')
@@ -193,19 +213,22 @@ as $$
     union
     -- verified WhatsApp = the other account's confirmed sign-in phone, and the other way round
     select au.id from me, auth.users au
-     where me.whatsapp_verified_at is not null and au.phone_confirmed_at is not null
-       and app_private.dup_digits(au.phone) = app_private.dup_digits(me.whatsapp_number)
+     where app_private.dup_wa(me.id) is not null and au.phone_confirmed_at is not null
+       and app_private.dup_digits(au.phone) = app_private.dup_wa(me.id)
     union
-    select u.id from me, public.users u
-     where me.phone_confirmed_at is not null and u.whatsapp_verified_at is not null
-       and app_private.dup_digits(u.whatsapp_number) = app_private.dup_digits(me.auth_phone)
+    select c.user_id from me, public.contact_verification_codes c
+     where me.phone_confirmed_at is not null and c.channel = 'whatsapp' and c.verified_at is not null
+       and app_private.dup_digits(c.sender_wa_id) = app_private.dup_digits(me.auth_phone)
+    union
+    select c.user_id from me, public.contact_verification_codes c
+     where app_private.dup_wa(me.id) is not null and c.channel = 'whatsapp' and c.verified_at is not null
+       and app_private.dup_digits(c.sender_wa_id) = app_private.dup_wa(me.id)
     union
     -- test accounts: linked_accounts leaves them out, so a test caller also checks the others directly
     select u.id from me, public.users u
      where coalesce(me.is_test, false) and coalesce(u.is_test, false)
        and ((me.messenger_psid is not null and u.messenger_psid = me.messenger_psid)
-         or (app_private.dup_digits(me.whatsapp_number) is not null
-             and app_private.dup_digits(u.whatsapp_number) = app_private.dup_digits(me.whatsapp_number)))
+         or (app_private.dup_wa(me.id) is not null and app_private.dup_wa(u.id) = app_private.dup_wa(me.id)))
   ),
   linked as (
     select c.id, app_private.dup_proven_via(p_user, c.id) as via
@@ -220,6 +243,7 @@ as $$
    where cardinality(l.via) > 0
      and (not p_strict or (
            app_private.dup_ok(o.id)
+       and o.email !~* '^guest_[^@]+@moodeng\.app$'
        and (coalesce(me.is_test, false) or not coalesce(o.is_test, false))
        and not exists (select 1 from public.duplicate_account_events e
                         where e.user_id = p_user and e.other_user_id = o.id and e.kind = 'not_me')))
@@ -413,6 +437,7 @@ end;
 $$;
 
 revoke all on function app_private.dup_digits(text) from public;
+revoke all on function app_private.dup_wa(uuid) from public;
 revoke all on function app_private.dup_ok(uuid) from public;
 revoke all on function app_private.dup_proven_via(uuid, uuid) from public;
 revoke all on function app_private.dup_amount(uuid) from public;
@@ -426,7 +451,7 @@ revoke all on function public.admin_other_accounts(uuid) from public;
 do $$
 declare f text;
 begin
-  foreach f in array array['app_private.dup_digits(text)', 'app_private.dup_ok(uuid)', 'app_private.dup_proven_via(uuid, uuid)',
+  foreach f in array array['app_private.dup_digits(text)', 'app_private.dup_wa(uuid)', 'app_private.dup_ok(uuid)', 'app_private.dup_proven_via(uuid, uuid)',
     'app_private.dup_amount(uuid)', 'app_private.dup_method(uuid)', 'app_private.dup_others(uuid, boolean)',
     'app_private.dup_target(uuid, text)', 'app_private.dup_enabled(uuid)', 'public.my_other_account(text)',
     'public.duplicate_account_not_me()', 'public.admin_other_accounts(uuid)'] loop
