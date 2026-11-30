@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useFloatingParticles } from '@/components/motion/TapDelight';
 // Tansan hook (spec 6r): "…but you got a cap!" under a spin's result when the server has a cap to peel.
-import CapHandoff from '@/views/tansan/CapHandoff';
+import CapHandoff from '@/views/tansan/CapHandoffLazy';
 
 import { useLocalization } from '@/i18n';
 import { afterSpinSave, getSpinResultView, pickLandingSlices } from '@/views/dashboard-v2/limitSpinDisplay';

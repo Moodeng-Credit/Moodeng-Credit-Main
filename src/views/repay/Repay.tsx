@@ -103,7 +103,7 @@ import GcryptoPictureSteps from '@/views/repay/GcryptoPictureSteps';
 import RepaySourceCard from '@/views/repay/RepaySourceCard';
 import RepaySpinNote from '@/views/repay/RepaySpinNote';
 // Tansan hook (spec 6r): a cap waiting after a repayment (renders nothing unless caps are on and one waits).
-import CapHandoff from '@/views/tansan/CapHandoff';
+import CapHandoff from '@/views/tansan/CapHandoffLazy';
 
 // The step-by-step repay (like onboarding): one small card per step, each ending in a green "done".
 // Already holding enough USDC: one screen with the Pay button (no steps).

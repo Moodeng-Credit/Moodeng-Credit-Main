@@ -2,12 +2,12 @@
 // the repay paid screen, ONLY when the server says caps are on AND there is an unpeeled cap. Anything
 // missing, slow or failing = nothing rendered (never a spinner, never blocks the card it sits in). When
 // both the spin result and the paid screen mount one, only the spin's shows (one tile per screen).
-// Gold, not purple: the screen's one main purple button stays the card's own.
+// Gold, not purple: the screen's one main purple button stays the card's own. Loaded lazily (CapHandoffLazy)
+// so the dashboard's main chunk does not carry it.
 
 import './handoff.css';
 
 import { useEffect, useId, useState, useSyncExternalStore } from 'react';
-import { useNavigate } from 'react-router-dom';
 
 import { ASSET } from '@/views/tansan/config';
 import { useTansanApi, useTansanCopy } from '@/views/tansan/context';
@@ -43,7 +43,6 @@ export async function capWaiting(api: TansanApi): Promise<number | null> {
 export default function CapHandoff({ where, lost = false, className = '' }: { where: 'spin' | 'repay'; lost?: boolean; className?: string }) {
    const api = useTansanApi();
    const { t } = useTansanCopy();
-   const navigate = useNavigate();
    const id = useId();
    const [design, setDesign] = useState<number | null>(null);
    const top = useSyncExternalStore(subscribe, winner, winner);
@@ -74,14 +73,8 @@ export default function CapHandoff({ where, lost = false, className = '' }: { wh
    const emb = ['roll', 'pin', 'foot', 'trophy', 'f-mango'][Math.floor(i / 4) % 5];
    return (
       <div className={`tsh ${className}`} data-i18n-skip="" data-testid="cap-handoff">
-         <button
-            type="button"
-            className="handoff"
-            onClick={() => {
-               api.event('cap_handoff', { where, lost });
-               navigate(CAP_PATH);
-            }}
-         >
+         {/* a plain link: this tile also sits in cards rendered outside the router (and in their tests) */}
+         <a className="handoff" href={CAP_PATH} onClick={() => api.event('cap_handoff', { where, lost })}>
             <span className="hc" aria-hidden="true">
                <img className="c" src={ASSET('cap-front.webp')} alt="" style={{ filter: `hue-rotate(${hue}deg)` }} />
                <img className="e" src={ASSET(`${emb}.webp`)} alt="" />
@@ -91,7 +84,7 @@ export default function CapHandoff({ where, lost = false, className = '' }: { wh
                <small>{t('missL')}</small>
             </span>
             <i>{t('seeCap')}</i>
-         </button>
+         </a>
       </div>
    );
 }

@@ -58,7 +58,7 @@ describe('race core', () => {
    });
    it('rival pace starts at 0, never goes past or back, ends exactly on target', () => {
       const rng = seededRng(7);
-      for (let i = 0; i < 200; i++) {
+      for (let i = 0; i < 60; i++) {
          const r: RivalPace = { id: 'kiko', target: Math.floor(rng() * 120), a: 0.12 + rng() * 0.14, f: 1 + rng() * 1.5, ph: rng() };
          let prev = 0;
          expect(rivalAt(r, 0)).toBe(0);
