@@ -133,10 +133,12 @@ describe('the design mapping', () => {
    });
 });
 
-describe('the documented history switch point (not used yet)', () => {
-   it('the three lowest bands, by position (b15 here, b14 after the tiers work)', async () => {
+describe('the history switch point (historyRoute)', () => {
+   it('without the statement rule: the lowest band only, as before; with it (spec "3.11 update"): every band', async () => {
       const { BAND_IDS, historyRoute } = await import('@/lib/intake/cards');
-      const r = (band: (typeof BAND_IDS)[number]) => historyRoute({ work: 'job', band }, {});
-      expect(BAND_IDS.map(r)).toEqual([true, true, true, false, false]);
+      const off = (band: (typeof BAND_IDS)[number]) => historyRoute({ work: 'job', band }, {});
+      const on = (band: (typeof BAND_IDS)[number]) => historyRoute({ work: 'job', band }, { rules: { history30: true } });
+      expect(BAND_IDS.map(off)).toEqual([true, false, false, false, false]);
+      expect(BAND_IDS.map(on)).toEqual([true, true, true, true, true]);
    });
 });

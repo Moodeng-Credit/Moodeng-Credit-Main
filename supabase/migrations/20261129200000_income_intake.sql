@@ -37,6 +37,13 @@
 --      ladder file creates. The band edges are the five tiers' (2026-11-30): u10 / b10 / b14 / b20 / b25,
 --      profile answers under_10k / 10_14k / 14_20k / 20_25k / 25k_plus.
 --   7. Admin only: admin_income_checks(p_status, p_limit), admin_income_check(p_id) for the Income check page.
+--   8. The 30-day statement from EVERY applicant (spec "3.11 update", 2026-11-30), behind its own switch
+--      prescreen_config.history_all (missing / false = off; true = everyone; a JSON list of user ids = only
+--      those test accounts). Decided once per pre-screening at its start, like intake_flow, and stamped into
+--      intake_reads as {"rules": {"history30": true}} (the reads travel with the answers on the phone and on
+--      the server, so both show the same cards). Stamped: the 30-day bank / e-wallet history card is asked in
+--      every band (not only the lowest), unless the income proof itself is a 30-day history that shows the
+--      income (one upload serves as both). Not stamped: the cards are exactly as before.
 --
 -- Safe to run more than once. No existing row is rewritten (new columns have defaults or are null).
 -- DDL on pre_screenings / users gives up after 5 seconds if it cannot get its lock (error 55P03, nothing
@@ -95,6 +102,29 @@ begin
   return coalesce(cfg->'intake' = 'true'::jsonb, false);
 end;
 $function$;
+
+-- The 30-day statement from every applicant (section 8): prescreen_config.history_all = true (everyone) or a
+-- list of user ids (test accounts). Anything else, or no readable config, is off.
+create or replace function app_private.intake_history_all(p_uid uuid)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path to ''
+as $function$
+declare
+  cfg jsonb;
+begin
+  begin
+    cfg := (select value from public.telegram_bot_settings where key = 'prescreen_config')::jsonb;
+  exception when others then
+    return false;
+  end;
+  if cfg->'history_all' = 'true'::jsonb then return true; end if;
+  return p_uid is not null and jsonb_typeof(cfg->'history_all') = 'array' and (cfg->'history_all') ? p_uid::text;
+end;
+$function$;
+revoke all on function app_private.intake_history_all(uuid) from public, anon, authenticated;
 
 -- The typed questions the income cards replace.
 create or replace function app_private.intake_replaces()
@@ -405,15 +435,18 @@ begin
     end if;
   end if;
 
-  insert into public.pre_screenings (name, ref_code, video_id, questions, ip, browser, user_id, claimed_at, intake_flow)
+  insert into public.pre_screenings (name, ref_code, video_id, questions, ip, browser, user_id, claimed_at, intake_flow, intake_reads)
   values (clean_name, clean_ref, (select string_agg(v->>'id', ',') from jsonb_array_elements(vids) v), qs, caller_ip,
-          nullif(left(btrim(coalesce(p_browser, '')), 80), ''), uid, case when uid is not null then now() end, intake)
+          nullif(left(btrim(coalesce(p_browser, '')), 80), ''), uid, case when uid is not null then now() end, intake,
+          -- Section 8: the 30-day statement rule, decided once here (the cards read it from the reads).
+          case when intake and app_private.intake_history_all(uid) then '{"rules": {"history30": true}}'::jsonb end)
   returning * into new_row;
 
   return jsonb_build_object('status', 'open', 'token', new_row.token, 'video', vids->0->>'id', 'videos', vids, 'proof', ask_proof,
                             'questions', app_private.pre_screening_public_questions(new_row.questions),
                             'v2', jsonb_path_exists(new_row.questions, '$[*] ? (@.kind == "job")'))
-         || case when intake then jsonb_build_object('intake', true, 'proof', false, 'draft_intake', '{}'::jsonb, 'intake_reads', '{}'::jsonb)
+         || case when intake then jsonb_build_object('intake', true, 'proof', false, 'draft_intake', '{}'::jsonb,
+                                                     'intake_reads', coalesce(new_row.intake_reads, '{}'::jsonb))
                  else '{}'::jsonb end;
 end;
 $function$;

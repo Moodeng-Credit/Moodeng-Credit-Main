@@ -51,7 +51,9 @@ export const proposedTier = (s: InterviewState, ev: Evidence): { tier: Tier; rev
 export type Bar = { band: string; upTo: number | null; pass: number; allProofs: boolean; minorAllowed: number | null };
 /**
  * The default bars (telegram_bot_settings.interview_bars holds the live list, same shape, so they can be
- * tuned without a deploy). minorAllowed null = minor flags never stop it on their own.
+ * tuned without a deploy). minorAllowed null = minor flags never stop it on their own. allProofs = income proof,
+ * 30-day history AND one bill. With the 30-day statement rule (spec "3.11 update", prescreen_config.history_all)
+ * EVERY bar also needs the history (decide: historyMissing); the proof itself may be it.
  */
 export const DEFAULT_BARS: readonly Bar[] = [
    { band: 'under ₱10,000', upTo: 9_999, pass: 85, allProofs: true, minorAllowed: 0 },
@@ -281,7 +283,9 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
             .join('; ')
       );
    if (desperation.band === 'desperate') why.push(`Under heavy money pressure: ${desperation.reasons.slice(0, 2).join(', ')}`);
-   if (tier != null && tier <= 3 && missingEvidence.length) why.push(`Missing for this income level: ${missingEvidence.join(', ')}`);
+   // With the statement rule the 30-day history (and, tiers 1–2, one bill) is missing for EVERY income level.
+   if (tier != null && (tier <= 3 || ev.history30) && missingEvidence.length)
+      why.push(`Missing for this income level: ${missingEvidence.join(', ')}`);
    if (debts != null && used != null && debts >= used) why.push('Monthly debt payments are at or above what they keep');
    const personWhy = [...new Set(why)];
 
@@ -321,15 +325,18 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
    const completeness = Math.round((proofs / 3) * 70 + baseDone * 30);
    const rank_score = Math.round(0.7 * interviewScore + 0.3 * completeness);
    const allProofs = ev.hasProof && ev.readable && ev.hasHistory && ev.hasBill;
+   // Spec "3.11 update": with the statement rule every bar also needs the 30-day history (the proof may be it).
+   const historyMissing = ev.history30 && !ev.hasHistory;
    const passes =
       proven != null &&
       interviewScore >= bar.pass &&
       majorFlags.length === 0 &&
       (bar.minorAllowed == null || minorFlags.length <= bar.minorAllowed) &&
-      (!bar.allProofs || allProofs);
+      (!bar.allProofs || allProofs) &&
+      !historyMissing;
    if (!passes && proven != null && majorFlags.length === 0)
       personWhy.push(
-         `Below the bar for ${bar.band}: ${interviewScore}/${bar.pass}${bar.allProofs && !allProofs ? ', a proof is missing' : ''}${bar.minorAllowed != null && minorFlags.length > bar.minorAllowed ? `, ${minorFlags.length} minor flag${minorFlags.length === 1 ? '' : 's'}` : ''}`
+         `Below the bar for ${bar.band}: ${interviewScore}/${bar.pass}${bar.allProofs && !allProofs ? ', a proof is missing' : historyMissing ? ', the 30-day history is missing' : ''}${bar.minorAllowed != null && minorFlags.length > bar.minorAllowed ? `, ${minorFlags.length} minor flag${minorFlags.length === 1 ? '' : 's'}` : ''}`
       );
    if (ev.lateBill === 'over2' && !personWhy.includes('A bill is more than 2 months late'))
       personWhy.push('A bill is more than 2 months late');

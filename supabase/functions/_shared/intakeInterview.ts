@@ -16,10 +16,12 @@ import {
    type BandId,
    bandOfPhp,
    BANDS,
+   history30,
    type IntakeAnswers,
    type IntakeReads,
    keptPhp,
    lowerBand,
+   proofIsHistory,
    proofRead,
    readFor
 } from './intakeCards.ts';
@@ -150,6 +152,8 @@ export type Evidence = {
    lumpPhp: number | null;
    hasHistory: boolean;
    hasBill: boolean;
+   /** The 30-day statement rule is on for this pre-screening (spec "3.11 update"): the history is needed in every band. */
+   history30: boolean;
    bet: BettingRead | null;
    betSaid: BetSaid | null;
    history: { stopsEarly: boolean; missing: boolean; short: boolean } | null;
@@ -172,6 +176,7 @@ export const NO_EVIDENCE: Evidence = {
    lumpPhp: null,
    hasHistory: false,
    hasBill: false,
+   history30: false,
    bet: null,
    betSaid: null,
    history: null,
@@ -359,7 +364,9 @@ export const evidenceOf = (
       recent: age != null ? age <= 2 : warnings.some((w) => OLD_WARN.test(w)) ? false : null,
       proofAgeMonths: age,
       lumpPhp: lump,
-      hasHistory: Boolean(gcash?.readable) || (a.gcash?.files?.length ?? 0) > 0,
+      // A proof that is itself a month of bank / e-wallet history showing the income counts as the history too.
+      hasHistory: Boolean(gcash?.readable) || (a.gcash?.files?.length ?? 0) > 0 || proofIsHistory(a, reads),
+      history30: history30(reads),
       hasBill: Boolean(bill?.readable) || (a.bill?.files?.length ?? 0) > 0,
       bet: hist
          ? hist.bet
@@ -492,13 +499,14 @@ export const limitsOf = (s: InterviewState, ev: Evidence) => {
       };
    if (route === 'middle')
       return { route, total: 10, videoCeiling: 3, base: ['v_workpay'] as VideoId[], show: false, history: true, bill: false };
+   // The two top bands: the 30-day history only when something does not add up, or (statement rule) always.
    return {
       route,
       total: s.videos > 0 || contra ? 10 : 8,
       videoCeiling: 2,
       base: [] as VideoId[],
       show: false,
-      history: contra,
+      history: contra || ev.history30,
       bill: false
    };
 };

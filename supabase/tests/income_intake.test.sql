@@ -466,6 +466,45 @@ select pg_temp.check('admin one: answers, reads, result and file paths',
   (select v->'intake'->>'band' = 'b20' and v->'reads' ? 'proof' and v->'result'->>'outcome' = 'result' and v->'files'->0->>'path' like '%intake-proof-1.jpg'
    from (select public.admin_income_check((pg_temp.row_of(3)).id) v) x));
 
+-- ════ E. the 30-day statement from every applicant (section 8: prescreen_config.history_all) ═════════════
+select pg_temp.switch(true);
+-- fresh people with no pre-screening yet
+insert into public.users (id, cs, created_at) select pg_temp.u(n), 15, '2026-11-20+07' from generate_series(41, 45) n;
+select pg_temp.as_user(pg_temp.u(41));
+create temp table hist_off as select public.pre_screening_start('Test TwentyOne', null, null, array['v2', 'intake']) r;
+select pg_temp.check('history_all missing: no rule stamped, the reply is as before',
+  (select intake_reads is null from pg_temp.row_of(41)) and (select r->'intake_reads' = '{}'::jsonb from hist_off),
+  (select coalesce((select intake_reads::text from pg_temp.row_of(41)), 'NULL') || ' / ' || (select r::text from hist_off)));
+update public.telegram_bot_settings set value = (value::jsonb || jsonb_build_object('history_all', jsonb_build_array(pg_temp.u(42)::text)))::text where key = 'prescreen_config';
+select pg_temp.as_user(pg_temp.u(42));
+create temp table hist_test as select public.pre_screening_start('Test TwentyTwo', null, null, array['v2', 'intake']) r;
+select pg_temp.as_user(pg_temp.u(43));
+select public.pre_screening_start('Test TwentyThree', null, null, array['v2', 'intake']);
+select pg_temp.check('history_all = a list of test accounts: only those are stamped, and the reply carries it',
+  (select intake_reads = '{"rules": {"history30": true}}'::jsonb from pg_temp.row_of(42))
+  and (select r->'intake_reads'->'rules'->'history30' = 'true'::jsonb from hist_test)
+  and (select intake_reads is null from pg_temp.row_of(43)));
+update public.telegram_bot_settings set value = (value::jsonb || '{"history_all": true}'::jsonb)::text where key = 'prescreen_config';
+select pg_temp.as_user(pg_temp.u(44));
+select public.pre_screening_start('Test TwentyFour', null, null, array['v2', 'intake']);
+select pg_temp.check('history_all = true: everyone new is stamped; a row is stamped once, at its start',
+  (select intake_reads->'rules'->'history30' = 'true'::jsonb from pg_temp.row_of(44))
+  and (select intake_reads is null from pg_temp.row_of(43)));
+select public.intake_save_read((pg_temp.row_of(42)).id, 'proof', '{"path": "x/intake-proof-1.jpg", "status": "read"}'::jsonb);
+select pg_temp.check('a saved read keeps the stamp',
+  (select intake_reads->'rules'->'history30' = 'true'::jsonb and intake_reads ? 'proof' from pg_temp.row_of(42)));
+update public.telegram_bot_settings set value = (value::jsonb || '{"history_all": [], "intake": false}'::jsonb)::text where key = 'prescreen_config';
+select pg_temp.as_user(pg_temp.u(45));
+select public.pre_screening_start('Test TwentyFive', null, null, array['v2', 'intake']);
+select pg_temp.check('the income questions off: no row is stamped whatever history_all says',
+  (select intake_reads is null and not intake_flow from pg_temp.row_of(45)));
+select pg_temp.switch(true);
+update public.telegram_bot_settings set value = (value::jsonb || '{"history_all": "yes"}'::jsonb)::text where key = 'prescreen_config';
+select pg_temp.check('history_all: anything but true or a list is off', not app_private.intake_history_all(pg_temp.u(42)));
+update public.telegram_bot_settings set value = (value::jsonb - 'history_all')::text where key = 'prescreen_config';
+select pg_temp.check('history_all: borrowers cannot call the rule', not has_function_privilege('authenticated', 'app_private.intake_history_all(uuid)', 'execute'));
+delete from public.pre_screenings where user_id in (pg_temp.u(41), pg_temp.u(42), pg_temp.u(43), pg_temp.u(44), pg_temp.u(45));
+
 select name, ok, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;
 \else

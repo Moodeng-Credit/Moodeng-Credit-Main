@@ -100,7 +100,13 @@ export type IntakeRead = {
    } | null;
 };
 /** extra = the other account sent on the "help us understand" card. */
-export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra', IntakeRead>>;
+/**
+ * Rules stamped on the pre-screening when it starts (pre_screening_start, migration 20261129200000 section 8),
+ * kept with the reads so the phone and the server see the same cards. history30 = the 30-day statement from
+ * every applicant (spec "3.11 update"; switch prescreen_config.history_all).
+ */
+export type IntakeRules = { history30?: boolean };
+export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra', IntakeRead>> & { rules?: IntakeRules };
 
 // The bands follow the five tiers (George, 2026-11-30; spec 1d): under 10,000 / 10,000 to 14,000 / over
 // 14,000 to 20,000 / over 20,000 to 25,000 / over 25,000. The upper edges are inclusive (exactly 14,000 is
@@ -336,13 +342,27 @@ const shortRoute = (a: IntakeAnswers, reads: IntakeReads) => {
    const b = routeBand(a, reads);
    return b === 'u10' || b === 'b10';
 };
+/** The 30-day statement rule is on for this pre-screening (stamped at its start; spec "3.11 update"). */
+export const history30 = (reads: IntakeReads) => reads.rules?.history30 === true;
+/** How many days a bank / e-wallet history must cover to count as "the last 30 days" (dates of its first and last line). */
+export const HISTORY_MIN_DAYS = 28;
 /**
- * INTERVIEW (3.11): the bands that must show a 30-day history (the three lowest). By position, not by id: the
- * tiers work renamed the third band b15 → b14, so this reads the same on either side of that merge.
+ * Spec "3.11 update": the income proof is itself a bank / e-wallet history of about a month that shows the
+ * income, so one upload serves as both the proof and the 30-day history.
+ */
+export const proofIsHistory = (a: IntakeAnswers, reads: IntakeReads) => {
+   const r = readFor(a, reads, 'proof');
+   if (!usable(r) || !r || r.doc_type === 'payslip' || !(typeof r.monthly_php === 'number' && r.monthly_php > 0)) return false;
+   return Math.max(r.history?.span_days ?? 0, r.period_days ?? 0) >= HISTORY_MIN_DAYS;
+};
+/**
+ * Who shows the 30-day history and is asked about the betting it shows. With the statement rule (history30):
+ * every band, the history card itself skipped when the proof already is one. Without it: the lowest band
+ * only, exactly as before.
  */
 export const historyRoute = (a: IntakeAnswers, reads: IntakeReads) => {
    const b = routeBand(a, reads);
-   return b !== null && BAND_IDS.indexOf(b) <= 2;
+   return history30(reads) ? b !== null : b === 'u10';
 };
 export const hasApp = (a: IntakeAnswers) => a.debts?.has === 'yes' && (a.debts.who ?? []).includes('app');
 /** Spec 3.7: the lending-app card asked of people who SAID more than ₱20,000 (the "Other lending apps" version). */
@@ -356,7 +376,8 @@ export const sideAsked = (a: IntakeAnswers) =>
 export const sideNamed = (a: IntakeAnswers) => sideAsked(a) && a.side?.has === 'yes';
 /** Betting seen in money-in history: the family proof, or the GCash screenshot. */
 export const bettingRead = (a: IntakeAnswers, reads: IntakeReads) => {
-   const r = isFamily(a) ? readFor(a, reads, 'proof') : readFor(a, reads, 'gcash');
+   // The family proof is a history; with the statement rule, so is a proof that serves as the 30-day history.
+   const r = isFamily(a) || (history30(reads) && proofIsHistory(a, reads)) ? readFor(a, reads, 'proof') : readFor(a, reads, 'gcash');
    // INTERVIEW (3.11): the code-computed read of the lines (history.bet) when there is one.
    if (usable(r) && r?.history && r.history.bet.total > 0) return { total_php: r.history.bet.total, count: r.history.bet.count };
    return usable(r) && r?.betting && r.betting.count > 0 ? r.betting : null;
@@ -565,13 +586,17 @@ export const CARDS: readonly CardDef[] = [
       options: appWhyOptions
    },
    { id: 'bill', kind: 'upload', showWhen: shortRoute, valid: uploadOk('bill') },
-   // INTERVIEW (spec 3.11, evidence by tier): NOT changed here. The three lowest bands are asked for the 30-day
-   // history by the interview itself (interview.ts limitsOf / photoDue), saved as this card's answer. To ask it on
-   // the cards instead, use historyRoute(a, r) in place of `routeBand(a, r) === 'u10'` on the next three lines
-   // (16 card-sequence tests in src/test/intakeCards.test.ts then need 'gcash' added).
-   { id: 'gcash', kind: 'upload', showWhen: (a, r) => routeBand(a, r) === 'u10' && !isFamily(a), valid: uploadOk('gcash') },
-   choice('g1', OPTIONS.g1, (a, r) => routeBand(a, r) === 'u10' && Boolean(bettingRead(a, r))),
-   choice('g2', OPTIONS.g2, (a, r) => routeBand(a, r) === 'u10' && Boolean(bettingRead(a, r))),
+   // Evidence (spec "3.11 update"): historyRoute — with the statement rule the 30-day history in every band
+   // (not when the proof already is one); without it the lowest band only, as before. The interview asks it too
+   // when it is still missing (interview.ts limitsOf / photoDue), saved as this card's answer.
+   {
+      id: 'gcash',
+      kind: 'upload',
+      showWhen: (a, r) => historyRoute(a, r) && !isFamily(a) && !(history30(r) && proofIsHistory(a, r)),
+      valid: uploadOk('gcash')
+   },
+   choice('g1', OPTIONS.g1, (a, r) => historyRoute(a, r) && Boolean(bettingRead(a, r))),
+   choice('g2', OPTIONS.g2, (a, r) => historyRoute(a, r) && Boolean(bettingRead(a, r))),
    choice('people', OPTIONS.people, (a, r) => routeBand(a, r) === 'u10'),
    {
       id: 'purpose',
