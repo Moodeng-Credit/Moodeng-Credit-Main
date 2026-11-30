@@ -2897,6 +2897,105 @@ reset role;
 select pg_temp.check('claims off: the rows that were waiting are still claimable (23 -> 28); everything earned is on the limit; exactly the month''s 10 is used, never more',
   (select (v->>'claimed')::numeric = 5 and (v->>'new_limit')::numeric = 28 from claims_seen where name = 'w6') and pg_temp.cs(28003) = 28
   and app_private.spin_budget_used(pg_temp.u(28003), timestamptz '2027-01-18 10:00+08', null, true) = 10);
+-- W7 / S2. A CLAIM RESPECTS THE BORROWER'S STATE TODAY (the reviewer's a1: A2, A2b, A2c, A3). Each borrower
+-- here is tier 4 at $20 and earned +$10 on a held, on-time loan while claims were on; then something changed.
+update public.telegram_bot_settings set value = 'on' where key = 'limit_claims';
+alter table public.users add column if not exists blocked_for_good_at timestamptz, add column if not exists ghosted_at timestamptz, add column if not exists account_status text;
+create temp table s2claims (name text, v jsonb, cs numeric, pend numeric);
+create or replace function pg_temp.claim_at(p_name text, n int, p_now timestamptz) returns void language plpgsql as $$
+declare v jsonb;
+begin
+  v := app_private.claim_limit_increase_at(pg_temp.u(n), null, p_now);
+  insert into s2claims values (p_name, v, pg_temp.cs(n), app_private.pending_claims(pg_temp.u(n)));
+end $$;
+select pg_temp.tier(28100 + k, 4, 20), pg_temp.loan(281000 + k * 10 + 1, 28100 + k, timestamptz '2026-12-10 10:00+08', 20) from generate_series(1, 9) k;
+create temp table s2earn as select k, pg_temp.tr(281000 + k * 10 + 1, interval '20 days', 0.5) as r from generate_series(1, 9) k;
+select pg_temp.check('S2 setup: nine tier 4 borrowers each earned +10 that waits (20 stored, 10 waiting)',
+  (select count(*) = 9 and bool_and(r->>'status' = 'applied' and (r->>'claim')::boolean) from s2earn)
+  and (select bool_and(pg_temp.cs(28100 + k) = 20 and app_private.pending_claims(pg_temp.u(28100 + k)) = 10) from generate_series(1, 9) k), (select jsonb_agg(r)::text from s2earn));
+-- A2: their proof is gone, they are tier 2 now (cap 25)
+delete from public.pre_screenings where user_id = pg_temp.u(28101);
+select pg_temp.claim_at('A2 first tap', 28101, timestamptz '2026-12-31 12:00+08');
+select pg_temp.claim_at('A2 second tap', 28101, timestamptz '2026-12-31 12:01+08');
+select pg_temp.as_user(pg_temp.u(28101));
+insert into s2claims select 'A2 what the app lists', public.my_limit_claims(), null, null;
+select pg_temp.as_user(null);
+select pg_temp.check('S2 / A2: the borrower dropped to tier 2 (cap 25) after earning +10 at 20: the claim gives what fits (+5, 20 -> 25, it took them to 30 before) and the other 5 keeps waiting on the same row; a second tap claims nothing; the app lists 5',
+  (select v = '{"claimed": 5, "new_limit": 25, "remaining": 5, "waiting": true, "reason": "ceiling"}'::jsonb and cs = 25 and pend = 5 from s2claims where name = 'A2 first tap')
+  and (select v = '{"claimed": 0, "new_limit": 25, "remaining": 5, "waiting": true, "reason": "ceiling"}'::jsonb and cs = 25 and pend = 5 from s2claims where name = 'A2 second tap')
+  and (select count(*) = 1 and bool_and(amount = 10 and claimed_amount = 5 and claimed_at is null) from public.limit_claims where user_id = pg_temp.u(28101))
+  and (select (v->>'total')::numeric = 5 and (v->'items'->0->>'amount')::numeric = 5 and jsonb_array_length(v->'items') = 1 from s2claims where name = 'A2 what the app lists')
+  and (pg_temp.c(28101)->>'ceiling')::numeric = 25, (select jsonb_agg(v)::text from s2claims where name like 'A2%'));
+-- ... and when their ceiling has room again (a payslip again: tier 4, cap 60) the rest is claimed
+insert into public.pre_screenings (user_id, grade, graded_at, verdict)
+values (pg_temp.u(28101), jsonb_build_object('income', jsonb_build_object('score', 9, 'read', jsonb_build_object('doc_type', 'payslip',
+  'currency', 'PHP', 'readable', true, 'problem', null, 'warnings', '[]'::jsonb, 'net_pay', 22000))), now() - interval '1 day', 'good');
+select pg_temp.claim_at('A2 room again', 28101, timestamptz '2027-01-02 12:00+08');
+select pg_temp.check('S2 / A2: nothing was lost: once the ceiling has room again the waiting 5 is claimed (25 -> 30) and the row is closed, the whole 10 claimed',
+  (select v = '{"claimed": 5, "new_limit": 30, "remaining": 0}'::jsonb and cs = 30 and pend = 0 from s2claims where name = 'A2 room again')
+  and (select count(*) = 1 and bool_and(amount = 10 and claimed_amount = 10 and claimed_at = timestamptz '2027-01-02 12:00+08' and to_limit = 30) from public.limit_claims where user_id = pg_temp.u(28101)),
+  (select v::text from s2claims where name = 'A2 room again'));
+-- A2b: the team lowered their number to 20 (their limit), later raised it to 26
+insert into public.borrower_limit_ceilings (user_id, ceiling_usd, note) values (pg_temp.u(28102), 20, 'team lowers the cap');
+select pg_temp.claim_at('A2b team number 20', 28102, timestamptz '2026-12-31 12:00+08');
+update public.borrower_limit_ceilings set ceiling_usd = 26 where user_id = pg_temp.u(28102);
+select pg_temp.claim_at('A2b team number 26', 28102, timestamptz '2026-12-31 13:00+08');
+select pg_temp.check('S2 / A2b: a claim never passes the team-set number: at 20 nothing is claimed (20 stays 20, the 10 waits; it went to 30 before); at 26 exactly 6 is claimed and 4 waits',
+  (select v = '{"claimed": 0, "new_limit": 20, "remaining": 10, "waiting": true, "reason": "ceiling"}'::jsonb and cs = 20 and pend = 10 from s2claims where name = 'A2b team number 20')
+  and (select v = '{"claimed": 6, "new_limit": 26, "remaining": 4, "waiting": true, "reason": "ceiling"}'::jsonb and cs = 26 and pend = 4 from s2claims where name = 'A2b team number 26'),
+  (select jsonb_agg(v)::text from s2claims where name like 'A2b%'));
+-- A2c: tier 1 now (says under 10k, no proof), with and without a team number of 40
+update public.users set monthly_income = 'under_10k' where id in (pg_temp.u(28103), pg_temp.u(28109));
+delete from public.pre_screenings where user_id in (pg_temp.u(28103), pg_temp.u(28109));
+insert into public.borrower_limit_ceilings (user_id, ceiling_usd, note) values (pg_temp.u(28109), 40, 'team');
+select pg_temp.claim_at('A2c tier 1', 28103, timestamptz '2026-12-31 12:00+08');
+select pg_temp.claim_at('A2c tier 1 with a team number', 28109, timestamptz '2026-12-31 12:00+08');
+select pg_temp.check('S2 / A2c: tier 1 now: the claim is refused, with or without a team number of 40 (20 stays 20, the 10 keeps waiting); the answer gives no reason beyond "hold" and carries no tier',
+  (select bool_and(v = '{"claimed": 0, "new_limit": 20, "remaining": 10, "waiting": true, "reason": "hold"}'::jsonb and cs = 20 and pend = 10 and not pg_temp.leaks(v))
+   from s2claims where name like 'A2c%') and (select count(*) = 2 from s2claims where name like 'A2c%')
+  and pg_temp.c(28103)->>'group' = 'g1' and pg_temp.c(28109)->>'group' = 'g1', (select jsonb_agg(v)::text from s2claims where name like 'A2c%'));
+-- A3: overdue / paused / not approved / blocked / ghosted / account not active, one each, and all at once
+insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date) values
+  (pg_temp.l(2810492), pg_temp.u(28104), 5, 'Lent', '2026-12-15 10:00+08', '2026-12-25 10:00+08'),
+  (pg_temp.l(2810592), pg_temp.u(28105), 5, 'Lent', '2026-12-15 10:00+08', '2026-12-25 10:00+08');
+update public.users set credit_progression_paused = true, loan_access_status = 'rejected' where id = pg_temp.u(28105);
+update public.users set credit_progression_paused = true where id = pg_temp.u(28106);
+update public.users set loan_access_status = 'rejected' where id = pg_temp.u(28107);
+select pg_temp.claim_at('A3 overdue', 28104, timestamptz '2027-01-05 12:00+08');
+select pg_temp.claim_at('A3 overdue + paused + rejected', 28105, timestamptz '2027-01-05 12:00+08');
+select pg_temp.claim_at('A3 paused', 28106, timestamptz '2027-01-05 12:00+08');
+select pg_temp.claim_at('A3 rejected', 28107, timestamptz '2027-01-05 12:00+08');
+update public.users set blocked_for_good_at = now() where id = pg_temp.u(28108);
+select pg_temp.claim_at('A3 blocked for good', 28108, timestamptz '2027-01-05 12:00+08');
+update public.users set blocked_for_good_at = null, ghosted_at = now() where id = pg_temp.u(28108);
+select pg_temp.claim_at('A3 ghosted', 28108, timestamptz '2027-01-05 12:01+08');
+update public.users set ghosted_at = null, account_status = 'deleted' where id = pg_temp.u(28108);
+select pg_temp.claim_at('A3 account not active', 28108, timestamptz '2027-01-05 12:02+08');
+update public.users set account_status = 'active', loan_access_status = 'none' where id = pg_temp.u(28108);
+select pg_temp.claim_at('A3 access none', 28108, timestamptz '2027-01-05 12:03+08');
+select pg_temp.check('S2 / A3: a claim is refused while a loan is overdue ("overdue") and while growth is paused, they are not approved, blocked, ghosted or their account is not active ("hold"): 20 stays 20 and the 10 keeps waiting every time (it went to 30 before)',
+  (select v = '{"claimed": 0, "new_limit": 20, "remaining": 10, "waiting": true, "reason": "overdue"}'::jsonb and cs = 20 and pend = 10 from s2claims where name = 'A3 overdue')
+  and (select count(*) = 7 and bool_and(v = '{"claimed": 0, "new_limit": 20, "remaining": 10, "waiting": true, "reason": "hold"}'::jsonb and cs = 20 and pend = 10)
+       from s2claims where name like 'A3%' and name <> 'A3 overdue')
+  and not exists (select 1 from public.limit_claims c where c.user_id in (select pg_temp.u(28100 + k) from generate_series(3, 9) k) and (c.claimed_at is not null or c.claimed_amount <> 0)),
+  (select jsonb_agg(jsonb_build_object(name, v))::text from s2claims where name like 'A3%'));
+-- nothing was lost: the overdue loan is paid, growth is unpaused, they are approved again -> the same tap works
+update public.loans set repayment_status = 'Paid', repaid_at = '2027-01-06 10:00+08' where id = pg_temp.l(2810492);
+update public.users set credit_progression_paused = false, loan_access_status = 'approved' where id in (pg_temp.u(28106), pg_temp.u(28107), pg_temp.u(28108));
+select pg_temp.claim_at('after: ' || n, n, timestamptz '2027-01-07 12:00+08') from unnest(array[28104, 28106, 28107, 28108]) n;
+select pg_temp.check('S2: nothing was lost by a refused claim: once the loan is paid / growth unpaused / they are approved again, the same tap claims the whole 10 (20 -> 30)',
+  (select count(*) = 4 and bool_and(v = '{"claimed": 10, "new_limit": 30, "remaining": 0}'::jsonb and cs = 30 and pend = 0) from s2claims where name like 'after:%'),
+  (select jsonb_agg(v)::text from s2claims where name like 'after:%'));
+-- through the function the app calls (the clock is now): a tier 1 borrower's tap, as the borrower
+set role authenticated;
+select pg_temp.as_user(pg_temp.u(28103));
+insert into claims_seen select 's2 tier 1 as the borrower', public.claim_limit_increase();
+reset role;
+select pg_temp.as_user(null);
+select pg_temp.check('S2: the same through public.claim_limit_increase as the borrower: refused, "hold", nothing claimed',
+  (select v = '{"claimed": 0, "new_limit": 20, "remaining": 10, "waiting": true, "reason": "hold"}'::jsonb from claims_seen where name = 's2 tier 1 as the borrower') and pg_temp.cs(28103) = 20
+  and not has_function_privilege('authenticated', 'app_private.claim_limit_increase_at(uuid, uuid, timestamptz)', 'execute'),
+  (select v::text from claims_seen where name = 's2 tier 1 as the borrower'));
 delete from public.telegram_bot_settings where key = 'limit_claims';
 
 -- ════ X. each tier's 90 days, at random, claims ON: nothing ever passes the monthly cap or the limit cap ═══

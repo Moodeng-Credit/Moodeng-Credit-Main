@@ -109,7 +109,13 @@
 --      same condition.
 --   6p. CLAIMED RAISES (spec 6p): every earned raise of a tiered borrower is a row in public.limit_claims
 --      until they tap Claim (public.claim_limit_increase, public.my_limit_claims); caps are charged when it
---      is earned. Switch telegram_bot_settings 'limit_claims' ('on' also when missing | 'off').
+--      is earned. A CLAIM RESPECTS THE BORROWER'S STATE TODAY: it is refused (nothing lost, it waits) while
+--      they are overdue, paused, not approved, blocked or tier 1, and it never takes the stored limit above
+--      their CURRENT ceiling or team-set number (the rest keeps waiting). claim_limit_increase answers
+--        {"claimed": 2, "new_limit": 17, "remaining": 0}
+--        {"claimed": 0, "new_limit": 15, "remaining": 2, "waiting": true, "reason": "overdue" | "hold"}
+--        {"claimed": 5, "new_limit": 25, "remaining": 5, "waiting": true, "reason": "ceiling"}
+--      ("hold" = not possible right now, with no reason given to the borrower; never a tier.) Switch telegram_bot_settings 'limit_claims' ('on' also when missing | 'off').
 --   8. app_private.unlock_limit_spins_at: waiting spins are capped again when they open; stuck spins are
 --      marked once and the team told once; banked +$1s land, one per borrower per run.
 --   9. limit_boost_spins: nullable columns kind, held_since, held_reason, held_alert_tried_at,
@@ -415,6 +421,14 @@ begin
     from_limit numeric,
     to_limit numeric
   );
+  -- claimed_amount: how much of this raise is on the limit already. Normally 0 (waiting) or the whole
+  -- amount (claimed_at set). In between only when a claim was cut by the borrower's ceiling of that day: the
+  -- rest (amount - claimed_amount) keeps waiting, on the same row.
+  alter table public.limit_claims add column if not exists claimed_amount numeric not null default 0;
+  if not exists (select 1 from pg_constraint c
+                 where c.conrelid = 'public.limit_claims'::regclass and c.conname = 'limit_claims_claimed_amount_check') then
+    alter table public.limit_claims add constraint limit_claims_claimed_amount_check check (claimed_amount >= 0 and claimed_amount <= amount);
+  end if;
   create index if not exists limit_claims_user_idx on public.limit_claims (user_id, earned_at desc);
   create index if not exists limit_claims_waiting_idx on public.limit_claims (user_id) where claimed_at is null;
 
@@ -779,7 +793,7 @@ as $function$
   select coalesce((select t.value from public.telegram_bot_settings t where t.key = 'limit_claims'), 'on') <> 'off';
 $function$;
 
--- What is waiting to be claimed, in dollars.
+-- What is waiting to be claimed, in dollars (the part of each earned raise that is not on the limit yet).
 create or replace function app_private.pending_claims(p_user uuid)
 returns numeric
 language sql
@@ -787,7 +801,7 @@ stable
 security definer
 set search_path to ''
 as $function$
-  select coalesce((select sum(c.amount) from public.limit_claims c where c.user_id = p_user and c.claimed_at is null), 0);
+  select coalesce((select sum(c.amount - c.claimed_amount) from public.limit_claims c where c.user_id = p_user and c.claimed_at is null), 0);
 $function$;
 
 revoke all on function app_private.limit_claims_on() from public, anon, authenticated;
@@ -1407,7 +1421,7 @@ begin
          'has_proof', app_private.has_income_proof(p_user),
          'claims_on', app_private.limit_claims_on(),
          'claims_waiting', app_private.pending_claims(p_user),
-         'claims', (select coalesce(jsonb_agg(jsonb_build_object('amount', c.amount, 'source', c.source, 'earned_at', c.earned_at,
+         'claims', (select coalesce(jsonb_agg(jsonb_build_object('amount', c.amount, 'claimed_amount', c.claimed_amount, 'source', c.source, 'earned_at', c.earned_at,
                       'claimed_at', c.claimed_at, 'hours_to_claim', round(extract(epoch from (c.claimed_at - c.earned_at)) / 3600.0, 1))
                       order by c.earned_at desc), '[]'::jsonb)
                     from (select * from public.limit_claims x where x.user_id = p_user order by x.earned_at desc limit 40) c),
@@ -1702,7 +1716,14 @@ revoke all on function app_private.set_loan_limit_when_requested() from public, 
 --   * The month's cap and the limit cap are checked and charged when the raise is EARNED: every rule reads
 --     "the limit they have earned" = users.cs + what is waiting to be claimed (app_private.pending_claims),
 --     and spin_budget_used counts the raise from the moment it is written. Waiting never beats a cap, and a
---     claim never fails on one.
+--     claim never fails on the MONTH'S cap (it was charged when the raise was earned).
+--   * A claim respects the borrower's state at the moment they tap (owner, 2026-11-30):
+--       - refused, nothing lost, everything keeps waiting, while a loan of theirs is overdue ("overdue"), or
+--         growth is paused, they are not approved (rejected, none), blocked or ghosted, or tier 1 ("hold");
+--       - never above their CURRENT ceiling or team-set number (app_private.limit_ceiling today, which may be
+--         lower than on the day the raise was earned: their proof ran out, the team lowered the number). What
+--         fits is claimed; the rest keeps waiting on the same row (limit_claims.claimed_amount) and can be
+--         claimed when the ceiling has room again ("ceiling").
 --   * One loan still earns at most once (public.loan_progressions, unchanged).
 --   * What they may BORROW is users.cs only: a waiting claim is not usable until claimed (the request gate,
 --     the pace engine's paced limit and catch-up all read users.cs as before).
@@ -1777,48 +1798,113 @@ end;
 $function$;
 
 -- The borrower taps "Claim": one waiting raise (p_id) or all of them (null) move onto their limit, in one
--- transaction, under their row lock. Safe to tap twice: a row is claimed once; with nothing waiting it
--- answers claimed 0. Never fails on a cap (the caps were charged when the raise was earned); the limit
--- still never reads above 135.
---   {"claimed": 2, "new_limit": 17, "remaining": 0}
-create or replace function public.claim_limit_increase(p_id uuid default null)
+-- transaction, under their row lock (the clock passed in, so it can be tested). Safe to tap twice: a raise
+-- is claimed once; with nothing waiting it answers claimed 0.
+--   {"claimed": 2, "new_limit": 17, "remaining": 0}                                     everything asked for is on the limit
+--   {"claimed": 0, "new_limit": 15, "remaining": 2, "waiting": true, "reason": "..."}   refused for now, nothing lost:
+--        "overdue"  a loan of theirs is past its due day (pay it, then claim)
+--        "hold"     growth is paused, they are not approved, blocked or ghosted, or tier 1 (no reason is
+--                   given to the borrower; the app shows a neutral "not right now")
+--   {"claimed": 5, "new_limit": 25, "remaining": 5, "waiting": true, "reason": "ceiling"}   only part fits under
+--        their ceiling today; the rest keeps waiting (claimed may be 0 when nothing fits)
+-- The limit never reads above 135 and never above today's ceiling or team-set number.
+create or replace function app_private.claim_limit_increase_at(p_user uuid, p_id uuid, p_now timestamptz)
 returns jsonb
 language plpgsql
 security definer
 set search_path to ''
 as $function$
 declare
-  v_uid uuid := auth.uid();
+  v_u jsonb;
   v_cs numeric;
+  v_info jsonb;
+  v_ceiling numeric;
+  v_reason text;
   v_sum numeric := 0;
   v_at numeric;
+  v_room numeric;
+  v_part numeric;
+  v_capped boolean := false;
   r record;
 begin
-  if v_uid is null then
-    raise exception 'not authenticated' using errcode = '28000';
-  end if;
-  select app_private.effective_limit(u.cs) into v_cs from public.users u where u.id = v_uid for update;
-  if not found then
+  if p_user is null or p_now is null then
     return jsonb_build_object('claimed', 0, 'new_limit', null, 'remaining', 0);
   end if;
+  -- (the whole row as JSON: the blocked / ghosted / account columns are read by name, so this function does
+  -- not depend on every one of them being there)
+  select to_jsonb(u) into v_u from public.users u where u.id = p_user for update;
+  if v_u is null then
+    return jsonb_build_object('claimed', 0, 'new_limit', null, 'remaining', 0);
+  end if;
+  v_cs := app_private.effective_limit(app_private.safe_num(v_u->>'cs'));
+  v_info := app_private.limit_ceiling(p_user);
+  v_reason := case
+    when coalesce(v_u->>'credit_progression_paused', 'false') = 'true' then 'hold'
+    when (v_u->>'loan_access_status') is distinct from 'approved' then 'hold'
+    when v_u->>'blocked_for_good_at' is not null or v_u->>'ghosted_at' is not null then 'hold'
+    when coalesce(v_u->>'account_status', 'active') <> 'active' then 'hold'
+    when v_info->>'group' = 'g1' then 'hold'
+    when app_private.overdue_at(p_user, p_now) then 'overdue'
+  end;
+  if v_reason is not null then
+    return jsonb_build_object('claimed', 0, 'new_limit', v_cs, 'remaining', app_private.pending_claims(p_user),
+      'waiting', true, 'reason', v_reason);
+  end if;
+  -- Their ceiling TODAY (the team's number when there is one), never above 135.
+  v_ceiling := least(coalesce(floor(app_private.safe_num(v_info->>'ceiling')), 0), 135);
   v_at := v_cs;
   for r in
-    select c.id, c.amount from public.limit_claims c
-    where c.user_id = v_uid and c.claimed_at is null and (p_id is null or c.id = p_id)
+    select c.id, c.amount - c.claimed_amount as waiting from public.limit_claims c
+    where c.user_id = p_user and c.claimed_at is null and (p_id is null or c.id = p_id)
     order by c.earned_at, c.id
     for update
   loop
-    update public.limit_claims set claimed_at = now(), from_limit = v_at, to_limit = least(v_at + r.amount, 135) where id = r.id;
-    v_at := least(v_at + r.amount, 135);
-    v_sum := v_sum + r.amount;
+    v_room := floor(v_ceiling - v_at);
+    if v_room <= 0 then
+      v_capped := true;
+      exit;
+    end if;
+    v_part := least(r.waiting, v_room);
+    if v_part >= r.waiting then
+      update public.limit_claims
+      set claimed_amount = amount, claimed_at = p_now, from_limit = coalesce(from_limit, v_at), to_limit = v_at + v_part
+      where id = r.id;
+    else
+      -- Only part of it fits under today's ceiling: that part is claimed, the rest keeps waiting on this row.
+      update public.limit_claims
+      set claimed_amount = claimed_amount + v_part, from_limit = coalesce(from_limit, v_at), to_limit = v_at + v_part
+      where id = r.id;
+      v_capped := true;
+    end if;
+    v_at := v_at + v_part;
+    v_sum := v_sum + v_part;
+    exit when v_capped;
   end loop;
   if v_sum > 0 then
     -- No "your limit went up" message for a claim: they are looking at it (private.notify_limit_up reads this).
     perform set_config('moodeng.limit_claiming', '1', true);
-    update public.users set cs = v_at where id = v_uid;
+    update public.users set cs = v_at where id = p_user;
     perform set_config('moodeng.limit_claiming', '', true);
   end if;
-  return jsonb_build_object('claimed', v_sum, 'new_limit', v_at, 'remaining', app_private.pending_claims(v_uid));
+  return jsonb_build_object('claimed', v_sum, 'new_limit', v_at, 'remaining', app_private.pending_claims(p_user))
+    || case when v_capped then jsonb_build_object('waiting', true, 'reason', 'ceiling') else '{}'::jsonb end;
+end;
+$function$;
+
+revoke all on function app_private.claim_limit_increase_at(uuid, uuid, timestamptz) from public, anon, authenticated;
+
+-- What the borrower's app calls (see the answers above).
+create or replace function public.claim_limit_increase(p_id uuid default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+begin
+  if auth.uid() is null then
+    raise exception 'not authenticated' using errcode = '28000';
+  end if;
+  return app_private.claim_limit_increase_at(auth.uid(), p_id, now());
 end;
 $function$;
 
@@ -1834,7 +1920,7 @@ set search_path to ''
 as $function$
   select case when auth.uid() is null then null else jsonb_build_object(
     'total', app_private.pending_claims(auth.uid()),
-    'items', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'amount', c.amount,
+    'items', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'amount', c.amount - c.claimed_amount,
                 'what', case c.source when 'step' then 'repaid' when 'spin' then 'spin' when 'game' then 'game' else 'bonus' end,
                 'earned_at', c.earned_at) order by c.earned_at, c.id), '[]'::jsonb)
               from public.limit_claims c where c.user_id = auth.uid() and c.claimed_at is null)) end;
