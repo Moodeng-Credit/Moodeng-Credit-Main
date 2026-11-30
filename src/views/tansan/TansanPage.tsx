@@ -473,6 +473,53 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                      {t('payTable', { a: games.pay[0], b: games.pay[1], c: games.pay[2], d: games.pay[3] })}
                   </p>
                ) : null}
+               {/* out of plays / short of Pandesal: said first, above the stalls */}
+               {canPlay ? null : noPlays ? (
+                  // out of plays: say so plainly, never send them to the bakery (a quiet link only)
+                  <div className="outcard" data-out="">
+                     <img src={ASSET('hop-1.webp')} alt="" />
+                     <h2 className="h1">{perDay > 1 ? t('outH', { n: perDay }) : t('outH1')}</h2>
+                     <p className="line">{t('outL')}</p>
+                     <p className="line sm" data-reset="">
+                        {t('outReset', untilManilaMidnight())}
+                     </p>
+                     {today.length ? (
+                        <div className="board" data-today="">
+                           <h3>
+                              <span>{t('outToday')}</span>
+                           </h3>
+                           {today.map((r) => (
+                              <div key={r.at} className="brow">
+                                 <span className="rk">#{r.place + 1}</span>
+                                 <span className="nm">{t(GAME_TITLE[r.g])}</span>
+                                 <span className="sc">{r.pay > 0 ? t('got', { n: r.pay }) : '·'}</span>
+                              </div>
+                           ))}
+                        </div>
+                     ) : null}
+                     <button type="button" className="lnk" data-act="bakery" onClick={() => navigate(BAKERY_PATH)}>
+                        {t('outVisit')}
+                     </button>
+                  </div>
+               ) : (
+                  // not enough Pandesal to enter: the numbers, and how to get more
+                  <div className="outcard" data-short="">
+                     <img src={ASSET('h-think.webp')} alt="" />
+                     {entry != null ? (
+                        <h2 className="h1" data-need="">
+                           {t('shortH', { n: entry, m: toSpend })}
+                        </h2>
+                     ) : short && shortBy != null && shortBy > 0 ? (
+                        <h2 className="h1" data-need="">
+                           {t('need', { n: shortBy })}
+                        </h2>
+                     ) : null}
+                     <p className="line sm">{t('shortEarn')}</p>
+                     <button type="button" className="lnk" data-act="bakery" onClick={() => navigate(BAKERY_PATH)}>
+                        {t('outVisit')}
+                     </button>
+                  </div>
+               )}
                <div className="stalls">
                   {GAME_IDS.map((g) => {
                      const c = games?.dailyFull ? null : (games?.entry ?? ENTRY_SEEN.get(g));
@@ -530,52 +577,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                         {t('goBakery')}
                      </button>
                   </>
-               ) : noPlays ? (
-                  // out of plays: say so plainly, never send them to the bakery (a quiet link only)
-                  <div className="outcard" data-out="">
-                     <img src={ASSET('hop-1.webp')} alt="" />
-                     <h2 className="h1">{perDay > 1 ? t('outH', { n: perDay }) : t('outH1')}</h2>
-                     <p className="line">{t('outL')}</p>
-                     <p className="line sm" data-reset="">
-                        {t('outReset', untilManilaMidnight())}
-                     </p>
-                     {today.length ? (
-                        <div className="board" data-today="">
-                           <h3>
-                              <span>{t('outToday')}</span>
-                           </h3>
-                           {today.map((r) => (
-                              <div key={r.at} className="brow">
-                                 <span className="rk">#{r.place + 1}</span>
-                                 <span className="nm">{t(GAME_TITLE[r.g])}</span>
-                                 <span className="sc">{r.pay > 0 ? t('got', { n: r.pay }) : '·'}</span>
-                              </div>
-                           ))}
-                        </div>
-                     ) : null}
-                     <button type="button" className="lnk" data-act="bakery" onClick={() => navigate(BAKERY_PATH)}>
-                        {t('outVisit')}
-                     </button>
-                  </div>
-               ) : (
-                  // not enough Pandesal to enter: the numbers, and how to get more
-                  <div className="outcard" data-short="">
-                     <img src={ASSET('h-think.webp')} alt="" />
-                     {entry != null ? (
-                        <h2 className="h1" data-need="">
-                           {t('shortH', { n: entry, m: toSpend })}
-                        </h2>
-                     ) : short && shortBy != null && shortBy > 0 ? (
-                        <h2 className="h1" data-need="">
-                           {t('need', { n: shortBy })}
-                        </h2>
-                     ) : null}
-                     <p className="line sm">{t('shortEarn')}</p>
-                     <button type="button" className="lnk" data-act="bakery" onClick={() => navigate(BAKERY_PATH)}>
-                        {t('outVisit')}
-                     </button>
-                  </div>
-               )}
+               ) : null}
                {/* Below the main button (fix round U0): Shark Chomp, the rivals, the cap. */}
                <div className="stalls">
                   <a className="stall wide chomp" href={CHOMP_PATH} data-chomp="">
