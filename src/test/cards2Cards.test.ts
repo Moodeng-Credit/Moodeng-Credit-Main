@@ -313,7 +313,7 @@ describe('B1–B3 the spin', () => {
          expect(text(card({ label: null }))).toContain('Your spin opens soon');
          expect(card({ wait: 'almost' })).not.toContain('cards2-chalk');
          expect(text(card({ wait: 'opens8' }))).toContain('8 AM');
-         expect(text(card({ bonus: false }))).not.toContain('Win a bonus');
+         expect(text(card({ bonus: false }))).not.toContain('Earn a bonus');
       });
    });
 });

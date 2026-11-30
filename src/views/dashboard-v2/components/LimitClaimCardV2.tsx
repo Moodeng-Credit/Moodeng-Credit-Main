@@ -15,7 +15,7 @@ import {
 } from '@/views/dashboard-v2/components/LimitClaimCard';
 import ShareWinButton from '@/views/shareWins/ShareWinButton';
 
-// Cards v2 (VITE_CARDS_V2) look of the limit claim card: the same data path as LimitClaimCard (the server's
+// Cards v2 (switch cards_v2) look of the limit claim card: the same data path as LimitClaimCard (the server's
 // total waiting, ONE "Claim +$X" tap, the limit the server answered), drawn as card A1. The old number on
 // the sign is the server's answer minus what it claimed; nothing is worked out here. Their own top (the path)
 // only once their ceiling is known.

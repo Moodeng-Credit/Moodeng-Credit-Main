@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDispatch } from 'react-redux';
 
 import { cards2Copy } from '@/components/cards2/copy';
-import { isCardsV2Enabled } from '@/components/cards2/flag';
+import { useCardsV2Enabled } from '@/components/cards2/flag';
 import SpinRestingCard from '@/components/cards2/SpinRestingCard';
 
 import { LIMIT_CEILING_QUERY_KEY, useLimitCeilingState } from '@/hooks/useLimitCeiling';
@@ -89,6 +89,7 @@ export default function LimitSpinPrompt({
    const queryClient = useQueryClient();
    const dispatch = useDispatch<AppDispatch>();
    const { locale } = useLocalization();
+   const cardsV2 = useCardsV2Enabled();
    const t = SPIN_WAIT_COPY[locale === 'fil' ? 'fil' : 'en'];
    // Their own top of the ladder, for the badge and the "win +$1" offer: only once it is known.
    const { ceiling: ceilingRow, known: ceilingKnown } = useLimitCeilingState(enabled);
@@ -221,8 +222,8 @@ export default function LimitSpinPrompt({
    if (state === 'countdown' && next) {
       const wait = getSpinWaitState(unlocksAt, Date.now());
       const label = spinUnlockLabel(next.unlocks_at);
-      // cards v2 hook (VITE_CARDS_V2): the same wait state, date and game line, drawn as card B3.
-      if (isCardsV2Enabled()) {
+      // cards v2 hook (switch cards_v2): the same wait state, date and game line, drawn as card B3.
+      if (cardsV2) {
          return (
             <>
                {claimCard}
@@ -317,8 +318,7 @@ export default function LimitSpinPrompt({
       rerender();
    };
 
-   // cards v2 hook (VITE_CARDS_V2): the painted spin card is a card of its own, so no white frame around it.
-   const cardsV2 = isCardsV2Enabled();
+   // cards v2 hook (switch cards_v2): the painted spin card is a card of its own, so no white frame around it.
    return (
       <section
          className={cardsV2 ? className : `rounded-[20px] bg-white px-4 py-5 shadow-[var(--dv2-shadow)] dark:bg-dv2-card ${className}`}

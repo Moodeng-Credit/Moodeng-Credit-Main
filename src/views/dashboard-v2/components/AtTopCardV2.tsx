@@ -9,7 +9,7 @@ import { useLimitClaims } from '@/hooks/useLimitClaims';
 
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 
-// Cards v2 (VITE_CARDS_V2) at-the-top card for the dashboard. Shown exactly where today's at-ceiling note
+// Cards v2 (switch cards_v2) at-the-top card for the dashboard. Shown exactly where today's at-ceiling note
 // shows (DashboardV2 `atCeiling`), which it replaces; "Show my income" only where today's proof link shows
 // (the Philippines), to the same page (/documents). "Later" hides it until the next visit.
 // Banked boosts: the borrower's own saved +$1s from public.my_limit_claims().banked (0–20; 0 or unreadable

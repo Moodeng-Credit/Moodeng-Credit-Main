@@ -47,12 +47,13 @@ describe('the at-the-top card (cards v2)', () => {
    });
    it('the dashboard does not show "Show your income" next to it', () => {
       const src = readFileSync('src/views/dashboard-v2/DashboardV2.tsx', 'utf8');
-      expect(src).toMatch(/isReal && userId && !\(isCardsV2Enabled\(\) && atCeiling\) \? \(\s*<ShowIncomeCard/);
-      expect(src).toMatch(/isCardsV2Enabled\(\) && atCeiling \? \(\s*<AtTopCardV2/);
+      expect(src).toMatch(/const cardsV2 = useCardsV2Enabled\(\);/);
+      expect(src).toMatch(/isReal && userId && !\(cardsV2 && atCeiling\) \? \(\s*<ShowIncomeCard/);
+      expect(src).toMatch(/cardsV2 && atCeiling \? \(\s*<AtTopCardV2/);
    });
 });
 
-describe('the v2 spin card keeps the other branches\' hooks', () => {
+describe("the v2 spin card keeps the other branches' hooks", () => {
    it('the cap hand-off (tansan) and the "While you wait" hand-off (Pandesal hub) are in it, as in the first-look wheel', () => {
       const card = readFileSync('src/components/cards2/SpinCard.tsx', 'utf8');
       const wheel = readFileSync('src/views/dashboard-v2/components/LimitSpinWheel.tsx', 'utf8');

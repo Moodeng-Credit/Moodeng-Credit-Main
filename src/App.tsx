@@ -30,6 +30,7 @@ import { KycDeclinedNotifier } from '@/components/verification/KycDeclinedNotifi
 import { VerificationUnsuccessfulModal } from '@/components/verification/VerificationUnsuccessfulModal';
 import { VerifiedCelebrationNotifier } from '@/components/verification/VerifiedCelebrationNotifier';
 
+import { useCardSwitchesLoader } from '@/hooks/useCardSwitches';
 import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
 import { usePendingInviteRedemption } from '@/hooks/useFriendReferrals';
 import { usePostLoginReturn } from '@/hooks/usePostLoginReturn';
@@ -248,6 +249,8 @@ export default function App() {
    const queryClient = useQueryClient();
    // A new loan's due day is measured in the borrower's own time zone, so keep it current.
    useRecordDeviceTimezone(user?.id);
+   // Runtime card switches (cards_v2, which_loan_card): off unless the team turned them on for this person.
+   useCardSwitchesLoader(user?.id);
    const userLoansFetchedAt = useSelector((state: RootState) => state.loans.userLoansFetchedAt);
    const isAuthenticated = Boolean(user?.id && username);
    const shouldCheckDefaultedBorrower = isAuthChecked && isAuthenticated;

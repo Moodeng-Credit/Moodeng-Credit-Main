@@ -54,7 +54,7 @@ import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { maximumRepayment } from '@/lib/loanPricing';
 import { availableAfterFreshPace, capUsableLimit } from '@/lib/pace';
-import { fetchHasRepaidLoan, HAS_REPAID_LOAN_QUERY_KEY, isWhichLoanCardEnabled, whichLoanModel, whichLoanView } from '@/lib/whichLoan';
+import { fetchHasRepaidLoan, HAS_REPAID_LOAN_QUERY_KEY, useWhichLoanCardEnabled, whichLoanModel, whichLoanView } from '@/lib/whichLoan';
 import {
    BORROWER_GUIDED_TOUR_ID,
    GENERAL_GUIDED_TOUR_ID,
@@ -712,10 +712,12 @@ function RequestBoard$() {
       const amount = Number(loanAmount);
       if (Number.isFinite(amount) && amount > availableCreditLimit) setLoanAmount(String(availableCreditLimit));
    }, [availableCreditLimit, effectiveCreditLimit, loanAmount, storedCreditLimit]);
-   // "Which loan do you want?" (spec 6b, src/lib/whichLoan.ts), behind VITE_WHICH_LOAN_CARD_ENABLED (default
-   // off). Off: both reads below stay disabled and the card is null, so the form is exactly as before.
+   // "Which loan do you want?" (spec 6b, src/lib/whichLoan.ts), behind the which_loan_card switch (default
+   // off; VITE_WHICH_LOAN_CARD_ENABLED=true forces it on). Off: both reads below stay disabled and the card is
+   // null, so the form is exactly as before.
+   const whichLoanSwitch = useWhichLoanCardEnabled();
    const isWhichLoanOn =
-      isWhichLoanCardEnabled() && isAuthenticated && isBorrower && !isReferralTestMode && !isLenderTourPreview && !isGuestBorrowerTour;
+      whichLoanSwitch && isAuthenticated && isBorrower && !isReferralTestMode && !isLenderTourPreview && !isGuestBorrowerTour;
    const { data: hasRepaidLoan } = useQuery({
       queryKey: HAS_REPAID_LOAN_QUERY_KEY,
       queryFn: fetchHasRepaidLoan,

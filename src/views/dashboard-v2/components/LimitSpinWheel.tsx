@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { cards2Copy } from '@/components/cards2/copy';
-import { isCardsV2Enabled } from '@/components/cards2/flag';
+import { useCardsV2Enabled } from '@/components/cards2/flag';
 import SpinCard from '@/components/cards2/SpinCard';
 import { useFloatingParticles } from '@/components/motion/TapDelight';
 // Tansan hook (spec 6r): "…but you got a cap!" under a spin's result when the server has a cap to peel.
@@ -765,9 +765,10 @@ function LimitSpinWheelV1({
    );
 }
 
-// cards v2 hook (VITE_CARDS_V2): the same props and rules, drawn as cards B1–B3 (no sound). Off = the wheel above.
+// cards v2 hook (switch cards_v2): the same props and rules, drawn as cards B1–B3 (no sound). Off = the wheel above.
 export default function LimitSpinWheel(props: Parameters<typeof LimitSpinWheelV1>[0]) {
    const { locale } = useLocalization();
-   if (props.pandesal || !isCardsV2Enabled()) return <LimitSpinWheelV1 {...props} />;
+   const cardsV2 = useCardsV2Enabled();
+   if (props.pandesal || !cardsV2) return <LimitSpinWheelV1 {...props} />;
    return <SpinCard {...props} fallbackSlices={FIRST_LADDER_SLICE_VALUES} copy={cards2Copy(locale)} />;
 }

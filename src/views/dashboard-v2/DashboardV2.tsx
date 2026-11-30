@@ -6,7 +6,7 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { AddEmailCard } from '@/components/account/AddEmailCard';
 import { ConfirmEmailReminder } from '@/components/account/ConfirmEmailReminder';
 import { ConnectFacebookLoginCard } from '@/components/account/ConnectFacebookLoginCard';
-import { isCardsV2Enabled } from '@/components/cards2/flag';
+import { useCardsV2Enabled } from '@/components/cards2/flag';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import GuidedTourPreview from '@/components/GuidedTourPreview';
 import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
@@ -148,6 +148,7 @@ function DashboardV2Skeleton() {
  */
 export default function DashboardV2() {
    const navigate = useNavigate();
+   const cardsV2 = useCardsV2Enabled();
    const { model, previewState, isReal, isSignedIn, isReady, language, previewSearch, previewParams } = useDashboardV2Preview();
    const [openMilestone, setOpenMilestone] = useState<DashboardV2Milestone | null>(null);
    const [isVerifyOpen, setIsVerifyOpen] = useState(false);
@@ -454,7 +455,7 @@ export default function DashboardV2() {
                      <AddIncomeCard userId={userId} language={language} />
                   ) : null}
                   {/* (At their top with cards v2, the at-the-top card below carries "Show my income": not both.) */}
-                  {isReal && userId && !(isCardsV2Enabled() && atCeiling) ? (
+                  {isReal && userId && !(cardsV2 && atCeiling) ? (
                      <ShowIncomeCard
                         userId={userId}
                         language={language}
@@ -463,8 +464,8 @@ export default function DashboardV2() {
                         hasOpenOverdueLoan={model.dues.some((due) => due.isOverdue)}
                      />
                   ) : null}
-                  {/* cards v2 hook (VITE_CARDS_V2): at their own top, card A2/B4 replaces the note inside "Your next loan". */}
-                  {isCardsV2Enabled() && atCeiling ? (
+                  {/* cards v2 hook (switch cards_v2): at their own top, card A2/B4 replaces the note inside "Your next loan". */}
+                  {cardsV2 && atCeiling ? (
                      <AtTopCardV2 limit={payOnTimeLimit} variant={ladder?.mode === 'budget' ? 'flag' : 'steps'} locale={language} />
                   ) : null}
                   {/* Anything to repay sits near the top, with the streak and what paying on time earns. */}
