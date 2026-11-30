@@ -62,6 +62,7 @@ const Probe = ({ ownEmpty }: { ownEmpty: boolean }) => {
 
 beforeEach(() => {
    clearOtherAccountCache();
+   window.sessionStorage.clear();
    fx.state.answer = fx.OFF;
    fx.state.error = null;
    fx.state.calls = [];
@@ -137,6 +138,21 @@ describe('switch on', () => {
       await flush();
       expect(container.innerHTML).toBe('');
       expect(fx.state.calls.some((c) => c.fn === 'duplicate_account_not_me')).toBe(true);
+      // The gate remounts on every page: it stays gone, even while the server still says yes.
+      act(() => root.unmount());
+      root = createRoot(container);
+      fx.state.pathname = '/screen';
+      expect(await mount(h(DuplicateAccountGate))).toBe('');
+   });
+   it('a known answer shows on the next page at once (no blink, no second call)', async () => {
+      fx.state.answer = { has_other: true, method: 'phone', phone_last4: '1234', amount_usdc: 0 };
+      await mount(h(DuplicateAccountGate));
+      act(() => root.unmount());
+      root = createRoot(container);
+      fx.state.pathname = '/screen';
+      await act(async () => root.render(h(DuplicateAccountGate)));
+      expect(container.innerHTML).toContain('You already have a Moodeng account');
+      expect(fx.state.calls.filter((c) => c.fn === 'my_other_account')).toHaveLength(1);
    });
    it('cash-out hook gives the money waiting, only when this account is empty', async () => {
       fx.state.answer = { has_other: true, method: 'phone', phone_last4: '1234', amount_usdc: 15 };

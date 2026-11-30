@@ -3,8 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import posthog from 'posthog-js';
 import { useDispatch } from 'react-redux';
 
-import { setLastUsedAuth } from '@/lib/lastUsedAuth';
 import { getAuthRedirectUrl } from '@/lib/authRedirect';
+import { setLastUsedAuth } from '@/lib/lastUsedAuth';
 import {
    fetchOtherAccount,
    NO_OTHER_ACCOUNT,
@@ -17,21 +17,32 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { logoutUser } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
 
-// One answer per account + place for a minute: the dashboard, /withdraw and the sign-up gate don't each ask
-// again on every visit (the server also caps it, app_private.flood_guard_take).
-const CACHE_MS = 60_000;
-const cache = new Map<string, { at: number; value: Promise<OtherAccount> }>();
+// One answer per account + place: the sign-up gate asks once per session (and again only when they prove
+// something new, recheckKey), the dashboard and /withdraw at most once a minute. The server caps it too
+// (app_private.flood_guard_take). A resolved answer is used at once, so nothing blinks between pages.
+const TTL_MS: Record<OtherAccountContext, number> = { signup: Number.POSITIVE_INFINITY, cashout: 60_000 };
+type Entry = { at: number; promise: Promise<OtherAccount>; value?: OtherAccount };
+const cache = new Map<string, Entry>();
 
-/** Test hook: forget cached answers. */
+/** Forget cached answers (after "This isn't me", on switching accounts, in tests). */
 export const clearOtherAccountCache = () => cache.clear();
 
-const cached = (userId: string, context: OtherAccountContext, recheckKey: string) => {
-   const key = `${userId}:${context}:${recheckKey}`;
+const keyOf = (userId: string, context: OtherAccountContext, recheckKey: string) => `${userId}:${context}:${recheckKey}`;
+
+const fresh = (key: string, context: OtherAccountContext): Entry | null => {
    const hit = cache.get(key);
-   if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
-   const value = fetchOtherAccount(context);
-   cache.set(key, { at: Date.now(), value });
-   return value;
+   return hit && Date.now() - hit.at < TTL_MS[context] ? hit : null;
+};
+
+const load = (key: string, context: OtherAccountContext): Promise<OtherAccount> => {
+   const hit = fresh(key, context);
+   if (hit) return hit.promise;
+   const entry: Entry = { at: Date.now(), promise: fetchOtherAccount(context) };
+   entry.promise.then((value) => {
+      entry.value = value;
+   });
+   cache.set(key, entry);
+   return entry.promise;
 };
 
 /**
@@ -39,20 +50,21 @@ const cached = (userId: string, context: OtherAccountContext, recheckKey: string
  * `recheckKey` changes when they prove something new (Messenger / WhatsApp connected), so it asks again.
  */
 export function useOtherAccount(userId: string | null | undefined, context: OtherAccountContext, enabled: boolean, recheckKey = '') {
-   const [info, setInfo] = useState<OtherAccount>(NO_OTHER_ACCOUNT);
+   const key = userId ? keyOf(userId, context, recheckKey) : '';
+   const [info, setInfo] = useState<OtherAccount>(() => (enabled && key ? (fresh(key, context)?.value ?? NO_OTHER_ACCOUNT) : NO_OTHER_ACCOUNT));
    useEffect(() => {
-      if (!enabled || !userId) {
+      if (!enabled || !key) {
          setInfo(NO_OTHER_ACCOUNT);
          return;
       }
       let live = true;
-      void cached(userId, context, recheckKey).then((value) => {
+      void load(key, context).then((value) => {
          if (live) setInfo(value);
       });
       return () => {
          live = false;
       };
-   }, [userId, context, enabled, recheckKey]);
+   }, [key, context, enabled]);
    return info;
 }
 
@@ -73,8 +85,8 @@ export function useSwitchToOtherAccount() {
          if (busy) return;
          setBusy(true);
          track('other_account_sign_in_tapped', { method, where });
-         cache.clear();
-         await dispatch(logoutUser()).catch(() => undefined);
+         clearOtherAccountCache();
+         await Promise.resolve(dispatch(logoutUser())).catch(() => undefined);
          if (method === 'facebook') {
             // Facebook's own sign-in, straight away (no second tap on the sign-in page).
             try {

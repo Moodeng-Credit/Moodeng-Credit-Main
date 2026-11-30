@@ -174,7 +174,9 @@ export default function DashboardV2() {
    const allLoans = useSelector((state: RootState) => state.loans.loans.gloans);
    // Nothing to cash out here, but the same person's other account has money waiting (switch duplicate_account_help).
    const otherCashout = useOtherAccountCashout(
-      isReal && Boolean(userId) && !(allLoans || []).some((loan) => loan.borrowerUser === userId && loan.loanStatus === 'Lent')
+      isReal &&
+         Boolean(userId) &&
+         !(allLoans || []).some((loan) => loan.borrowerUser === userId && loan.loanStatus === 'Lent' && loan.repaymentStatus !== 'Paid')
    );
    const myLoans = useMemo(() => (allLoans || []).filter((loan) => loan.borrowerUser === userId), [allLoans, userId]);
    // In manual review — or declined — without a confirmed Facebook/WhatsApp line: point them to the
@@ -391,9 +393,10 @@ export default function DashboardV2() {
                <DashboardV2Skeleton />
             ) : (
                <div className="dv2-stack mt-[30px] flex flex-col gap-[30px]">
+                  {/* Nothing to cash out here, but money waits on the same person's other account (null when off). */}
+                  {otherCashout ? <OtherAccountCashout info={otherCashout} lang={language} where="dashboard" className="mx-5" /> : null}
                   {/* A Limit Spin they haven't watched yet, one still waiting to open, or a raise waiting to be claimed. */}
                   {isReal ? <PandesalBasketChip className="mx-5 -mb-[18px]" /> : null}
-                  {otherCashout ? <OtherAccountCashout info={otherCashout} lang={language} where="dashboard" className="mx-5" /> : null}
                   {isReal ? <LimitSpinPrompt className="mx-5" /> : null}
                   {isReal ? <PaceQuestCard className="mx-5" quest={pace?.quest ?? null} language={language} /> : null}
                   {/* Instant-wallet borrowers' balance + Cash out (renders nothing otherwise), as on /dashboard. */}

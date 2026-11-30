@@ -2958,7 +2958,10 @@ export default function Withdraw() {
    const spendable = isPreview ? previewBal : onChainBalance != null ? Math.floor(onChainBalance * 100) / 100 : null;
    // Nothing to cash out here (no funded loan, no balance), but the same person's other account has money
    // waiting: say so instead of an empty cash-out (switch duplicate_account_help; null when off).
-   const ownEmpty = !isPreview && fundedLoans.length === 0 && (walletAddress ? onChainBalance != null && onChainBalance < 0.01 : true);
+   const ownEmpty =
+      !isPreview &&
+      !fundedLoans.some((loan) => loan.repaymentStatus !== 'Paid') &&
+      (walletAddress ? onChainBalance != null && onChainBalance < 0.01 : true);
    const otherCashout = useOtherAccountCashout(ownEmpty);
    const { locale } = useLocalization();
 
