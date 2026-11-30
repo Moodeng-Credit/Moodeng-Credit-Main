@@ -24,7 +24,7 @@
 //      Until one of those is true the SAME raw transaction is re-broadcast (same hash) while its nonce is free,
 //      and otherwise it waits. If it cannot be decided it becomes "needs a person" (hash + note in the admin
 //      panel); the owner closes it with "Mark resolved by hand".
-//   5. An attempt with NO hash was never broadcast (rule 2). Only the admin action touches it, after 2 minutes,
+//   5. An attempt with NO hash was never broadcast (rule 2). Only the admin action touches it, after 15 minutes,
 //      and looks on Base first: a matching unexplained transfer → recorded as sent; none → dead (compare-and-set,
 //      so a save that slipped in meanwhile wins) → a new attempt; look failed → nothing is sent.
 //   6. The automatic paths ('auto' right after the repayment, 'retry' from the hourly job) never declare
@@ -167,7 +167,7 @@ export type TopUpResult = {
 };
 
 // A claim this young may still be mid-send in another invocation.
-export const HASHLESS_MIN_AGE_MS = 2 * 60_000;
+export const HASHLESS_MIN_AGE_MS = 15 * 60_000; // the database refuses earlier ('too_soon', fee_discount_attempt_result)
 // An attempt with a hash is never called dead sooner than this after it was signed (the database checks too).
 export const DEAD_MIN_AGE_MS = 10 * 60_000;
 export const DEAD_MIN_BLOCKS = 20;

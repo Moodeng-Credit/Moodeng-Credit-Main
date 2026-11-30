@@ -591,7 +591,9 @@ update public.fee_discount_top_up_attempts set created_at = now() - interval '25
 insert into results select 'I21 a day later it goes',
   public.fee_discount_claim_top_up((select id from h_off), 20000000, 20000000, '0x00000000000000000000000000000000000000cc') ? 'claim', null;
 select pg_temp.setting('fee_discount_daily_cap', '20');
--- dead attempt (never landed) → pending → claimable
+-- dead attempt (never landed) → pending → claimable (a hashless attempt only once it is 15 minutes old)
+update public.fee_discount_top_up_attempts set created_at = now() - interval '16 minutes'
+ where loan_id = (select id from h_off) and outcome = 'prepared';
 select public.fee_discount_attempt_result((select id from public.fee_discount_top_up_attempts where loan_id = (select id from h_off)), 'dead', 'not sent', 'prepared', null);
 insert into results select 'I22 dead attempt: pending again and no longer counted today',
   (select state = 'top_up_pending' from public.fee_discount_uses where loan_id = (select id from h_off))
@@ -789,8 +791,16 @@ insert into results select 'M9 a hash already used for a repayment, or on file f
   not public.fee_discount_attempt_signed((select a::uuid from m2c), '0x' || repeat('c7', 32), 40, '0xraw', 1)
   and not public.fee_discount_attempt_signed((select a::uuid from m2c), '0x' || repeat('e1', 32), 40, '0xraw', 1)
   and (select outcome = 'prepared' and tx_hash is null from public.fee_discount_top_up_attempts where id = (select a::uuid from m2c)), null;
--- hashless: dead needs only the compare-and-set, and loses the race against a save
-insert into results select 'M10 hashless attempt: "dead" with the wrong picture is refused, with the right one accepted',
+-- hashless: dead needs only the compare-and-set and a minimum age, and loses the race against a save
+insert into results select 'M10a (review fix) a fresh hashless attempt cannot be marked dead: too_soon, it stays prepared, and no second top-up can be claimed',
+  public.fee_discount_attempt_result((select a::uuid from m2c), 'dead', 'never broadcast', 'prepared', null) ->> 'error' = 'too_soon'
+  and (select outcome = 'prepared' from public.fee_discount_top_up_attempts where id = (select a::uuid from m2c))
+  and not (public.fee_discount_claim_top_up((select id from m2), 20000000, 20000000, '0x00000000000000000000000000000000000000cc') ? 'claim'), null;
+update public.fee_discount_top_up_attempts set created_at = now() - interval '14 minutes' where id = (select a::uuid from m2c);
+insert into results select 'M10b (review fix) 14 minutes old: still too_soon',
+  public.fee_discount_attempt_result((select a::uuid from m2c), 'dead', 'never broadcast', 'prepared', null) ->> 'error' = 'too_soon', null;
+update public.fee_discount_top_up_attempts set created_at = now() - interval '16 minutes' where id = (select a::uuid from m2c);
+insert into results select 'M10 hashless attempt: "dead" with the wrong picture is refused, with the right one accepted (16 minutes old)',
   public.fee_discount_attempt_result((select a::uuid from m2c), 'dead', 'x', 'broadcast', null) ->> 'error' = 'moved'
   and (public.fee_discount_attempt_result((select a::uuid from m2c), 'dead', 'never broadcast', 'prepared', null) ->> 'ok')::boolean, null;
 create temp table m2c2 as select public.fee_discount_claim_top_up((select id from m2), 20000000, 20000000, '0x00000000000000000000000000000000000000cc') -> 'claim' ->> 'attempt_id' a;

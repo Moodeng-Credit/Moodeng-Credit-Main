@@ -190,6 +190,8 @@ const makeWorld = (opts: { allowance?: bigint; balance?: bigint; amount?: number
             if (!['prepared', 'broadcast'].includes(attempt.outcome)) return Promise.resolve({ error: 'settled' });
             if (attempt.outcome !== seen.outcome || attempt.tx_hash !== seen.txHash) return Promise.resolve({ error: 'moved' });
             if (outcome !== 'dead' && !attempt.tx_hash) return Promise.resolve({ error: 'no_hash' });
+            // (the database: a hashless attempt is dead only once it is 15 minutes old)
+            if (outcome === 'dead' && !attempt.tx_hash && clock - Date.parse(attempt.created_at) < 15 * 60_000) return Promise.resolve({ error: 'too_soon' });
             if (attempt.tx_hash && (outcome === 'dead' || outcome === 'reverted')) {
                const reason =
                   outcome === 'dead'

@@ -1004,7 +1004,10 @@ end $$;
 --   confirmed  the receipt shows the USDC moved reserve → destination. Needs a saved hash.
 --   reverted   the receipt shows the transaction was mined and failed ("receipt_reverted": true in p_proof).
 --   dead       it will never land.
---              · no hash on file: it was never broadcast (the hash is saved before broadcasting). No proof.
+--              · no hash on file: it was never broadcast (the hash is saved before broadcasting). No proof,
+--                but only once the attempt is at least 15 minutes old (fix round 2026-11-30, review: a
+--                'prepared' attempt marked dead at once would free a second top-up while the first could
+--                still be signed and sent). Earlier: {"error": "too_soon"}, nothing changes.
 --              · WITH a hash: the wallet's nonce was used by a DIFFERENT transaction ("nonce_used_by": its hash).
 -- reverted, and dead with a hash, both let the loan get a second transfer. So both are refused unless p_proof
 -- also shows: at least 20 blocks since signing ("blocks_since_signed"); two looks at Base at least 30 seconds
@@ -1035,6 +1038,9 @@ begin
     return jsonb_build_object('error', 'moved', 'outcome', v_attempt.outcome, 'tx_hash', v_attempt.tx_hash);
   end if;
   if p_outcome in ('confirmed', 'reverted') and v_attempt.tx_hash is null then return jsonb_build_object('error', 'no_hash'); end if;
+  if p_outcome = 'dead' and v_attempt.tx_hash is null and v_attempt.created_at > now() - interval '15 minutes' then
+    return jsonb_build_object('error', 'too_soon');
+  end if;
 
   -- "reverted" and "dead (with a hash)" both allow a second transfer: both need the proof.
   if p_outcome in ('dead', 'reverted') and v_attempt.tx_hash is not null then
