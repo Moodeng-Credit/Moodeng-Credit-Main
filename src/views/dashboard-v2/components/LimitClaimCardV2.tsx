@@ -13,6 +13,7 @@ import {
    type LimitClaimWait,
    LimitClaimWaiting
 } from '@/views/dashboard-v2/components/LimitClaimCard';
+import ShareWinButton from '@/views/shareWins/ShareWinButton';
 
 // Cards v2 (VITE_CARDS_V2) look of the limit claim card: the same data path as LimitClaimCard (the server's
 // total waiting, ONE "Claim +$X" tap, the limit the server answered), drawn as card A1. The old number on
@@ -58,17 +59,21 @@ export default function LimitClaimCardV2({ enabled = true, className = '' }: { e
 
    const from = result && result.newLimit - result.claimed > 0 ? result.newLimit - result.claimed : null;
    return (
-      <LimitGrewCard
-         className={className}
-         copy={copy}
-         top={known && ceiling ? ceiling.ceiling : null}
-         onClaim={onClaim}
-         onNice={() => setClosed(true)}
-         view={
-            view.kind === 'claim'
-               ? { kind: 'claim', amount: claims.total, title: view.title, button: view.button, busy: view.busy, error: view.error }
-               : { kind: 'claimed', from, to: result?.newLimit ?? 0, line: view.line }
-         }
-      />
+      <>
+         <LimitGrewCard
+            className={className}
+            copy={copy}
+            top={known && ceiling ? ceiling.ceiling : null}
+            onClaim={onClaim}
+            onNice={() => setClosed(true)}
+            view={
+               view.kind === 'claim'
+                  ? { kind: 'claim', amount: claims.total, title: view.title, button: view.button, busy: view.busy, error: view.error }
+                  : { kind: 'claimed', from, to: result?.newLimit ?? 0, line: view.line }
+            }
+         />
+         {/* share_wins: "Share my win" (Moodeng grew) under the card once claimed; nothing when the switch is off. */}
+         {view.kind === 'claimed' ? <ShareWinButton moment={{ kind: 'grew' }} enabled={enabled} /> : null}
+      </>
    );
 }

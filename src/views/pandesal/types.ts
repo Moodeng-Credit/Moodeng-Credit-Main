@@ -76,7 +76,18 @@ export type TradeResult =
    | { ok: false; reason: TradeRefusal; need: number | null };
 
 /** A reward that arrives as Pandesal and waits for a "Claim" tap (my_pandesal().claims). */
-export type ClaimKind = 'first_on_time' | 'streak_3' | 'streak_5' | 'tier_prime' | 'tier_apex' | 'spin_prize' | 'feed_7' | 'other';
+export type ClaimKind =
+   | 'first_on_time'
+   | 'streak_3'
+   | 'streak_5'
+   | 'tier_prime'
+   | 'tier_apex'
+   | 'spin_prize'
+   | 'feed_7'
+   /** invite_reward = pandesal (20261201100000): a friend who paid on time; a full Shark Fighter Card. */
+   | 'invite_friend'
+   | 'invite_card'
+   | 'other';
 /** spinId: for a Moo-Spin prize, the spin it belongs to (my_pandesal().claims[].spin_id). */
 export type PandesalClaim = { id: string; kind: ClaimKind; amount: number; createdAt?: string | null; spinId?: string | null };
 

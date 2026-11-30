@@ -41,6 +41,10 @@ export interface AffiliateReferral {
    repaid: boolean;
    /** Earned when their loan was funded (pay_on_funding code, joined after the switch) — not on repayment. */
    funded_reward?: boolean;
+   /** Personal code, invite_reward = pandesal (20261201100000): the Pandesal this friend earned you (only when they did). */
+   pandesal?: number | null;
+   /** ...and whether you claimed it. */
+   pandesal_claimed?: boolean;
    /** They repaid, but only a loan that doesn't count (held under 24h, or funded by you). */
    repaid_not_counted?: boolean;
    /** They repaid, but paid every loan off more than 2 weeks before it was due — too early to count (no $5). */

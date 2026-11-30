@@ -89,6 +89,10 @@ export const BAKERY_STRINGS = {
    /** NEW */
    claimSayFeed: { en: 'You fed Moodeng every day!', fil: 'Pinakain mo si Moodeng araw-araw!' },
    claimSayAny: { en: 'A reward for you!', fil: 'May reward ka!' },
+   /** NEW (invite_reward = pandesal) */
+   claimSayInvite: { en: 'A friend you invited paid on time!', fil: 'Nagbayad on time ang kaibigang inimbita mo!' },
+   /** NEW (invite_reward = pandesal) */
+   claimSayCard: { en: 'Your Shark Fighter Card is full!', fil: 'Puno na ang Shark Fighter Card mo!' },
    claim: { en: 'Claim {n} Pandesal', fil: 'I-claim ang {n} Pandesal' },
    claimed: { en: '+{n} Pandesal. Nice baking!', fil: '+{n} Pandesal. Ang galing mo!' },
    claimBadge: { en: 'Claim', fil: 'I-claim' },

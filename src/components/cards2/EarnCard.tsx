@@ -12,6 +12,8 @@ import {
 } from '@/components/cards2/primitives';
 import type { ShareOutcome } from '@/components/cards2/shareInvite';
 
+import type { PandesalInvite } from '@/views/referral/inviteRewardCopy';
+
 // D1 "Earn with Moodeng" (cards v2; owner feedback 2026-11-30: no drag games). A short explainer that PLAYS
 // BY ITSELF: 1) the paper plane flies from "You" to "Friend"; 2) the friend's calendar ticks ("Your friend
 // borrows and pays on time"); 3) the stamp lands with the real amount. Each step plays once when shown, the
@@ -19,20 +21,33 @@ import type { ShareOutcome } from '@/components/cards2/shareInvite';
 // frames. The ONE real action is "Share my link" (last step; "Share now" from the first steps): the device
 // share sheet, else the link is copied ("Copied"). Nothing hints at an action that does nothing.
 // Every amount is the server's (get_my_interest_refunds: rewardUsd, bonusEvery, bonusUsd, stamps).
+// invite_reward = pandesal (20261201100000): `pandesal` gives the amounts in Pandesal; without it, unchanged.
 
 type Step = 1 | 2 | 3 | 4;
 const STEPS = 3;
 /** A beat after a step shows before it plays. */
 const PLAY_DELAY_MS = 350;
 
-function StampCard({ filled, every, bonusUsd, label }: { filled: number; every: number; bonusUsd: number; label: string }) {
+function StampCard({
+   filled,
+   every,
+   bonusUsd,
+   label,
+   bonusLabel
+}: {
+   filled: number;
+   every: number;
+   bonusUsd: number;
+   label: string;
+   bonusLabel?: string;
+}) {
    return (
       <ol className="stamps" aria-label={label}>
          {Array.from({ length: every }, (_, index) =>
             index === every - 1 ? (
                <li key={index} className={`gift${index < filled ? ' on' : ''}`}>
                   <img src="/cards2/gift.webp" alt="" draggable={false} />
-                  <b>+${bonusUsd}</b>
+                  <b>{bonusLabel ?? `+$${bonusUsd}`}</b>
                </li>
             ) : (
                <li key={index} className={index < filled ? 'on' : undefined}>
@@ -59,6 +74,8 @@ export type EarnCardProps = {
    onPrepare?: () => void;
    /** Starting step (previews / tests). */
    initialStep?: Step;
+   /** invite_reward = pandesal: amounts in Pandesal; null = cash, unchanged. */
+   pandesal?: PandesalInvite | null;
 };
 
 export default function EarnCard({
@@ -70,8 +87,12 @@ export default function EarnCard({
    link,
    onShare,
    onPrepare,
-   initialStep = 1
+   initialStep = 1,
+   pandesal = null
 }: EarnCardProps) {
+   const youGet = pandesal ? copy.youGetPdl(pandesal.perFriend) : copy.youGet(rewardUsd);
+   const perFriend = pandesal ? copy.perFriendPdl(pandesal.perFriend) : copy.perFriend(rewardUsd);
+   const giftLabel = pandesal ? `+${pandesal.bonus}` : undefined;
    const [step, setStep] = useState<Step>(initialStep);
    // `run` counts plays of the current step: a new step or a replay tap starts a new one.
    const [run, setRun] = useState(0);
@@ -80,6 +101,7 @@ export default function EarnCard({
    const [sharing, setSharing] = useState(false);
    const every = Math.max(2, Math.floor(bonusEvery) || 10);
    const filled = Math.max(0, Math.min(every, Math.floor(stamps) || 0));
+   const fullCard = pandesal ? copy.fullCardPdl(every, pandesal.bonus) : copy.fullCard(every, bonusUsd);
 
    // The first step waits until the card is seen (below the fold on the paid screen it would play unseen).
    const cardRef = useRef<HTMLElement | null>(null);
@@ -212,15 +234,15 @@ export default function EarnCard({
 
             <div className={`st s3${s3 ? ' stamped' : ''}`}>
                <div className="stg col" onClick={replay} data-testid="cards2-stage-3">
-                  <StampCard filled={s3 ? 1 : 0} every={every} bonusUsd={bonusUsd} label={copy.youGet(rewardUsd)} />
+                  <StampCard filled={s3 ? 1 : 0} every={every} bonusUsd={bonusUsd} label={youGet} bonusLabel={giftLabel} />
                   <span className="stamper" aria-hidden="true">
                      <img src="/cards2/stamp.webp" alt="" draggable={false} />
                   </span>
                   <span className="plus2" aria-hidden="true">
-                     +${rewardUsd}
+                     {pandesal ? `+${pandesal.perFriend}` : `+$${rewardUsd}`}
                   </span>
                </div>
-               <p className="cap">{copy.youGet(rewardUsd)}</p>
+               <p className="cap">{youGet}</p>
             </div>
 
             <div className="st s4">
@@ -229,9 +251,9 @@ export default function EarnCard({
                      {link}
                   </span>
                </div>
-               <p className="line sm">{copy.perFriend(rewardUsd)}</p>
-               <StampCard filled={filled} every={every} bonusUsd={bonusUsd} label={copy.fullCard(every, bonusUsd)} />
-               <p className="line sm">{copy.fullCard(every, bonusUsd)}</p>
+               <p className="line sm">{perFriend}</p>
+               <StampCard filled={filled} every={every} bonusUsd={bonusUsd} label={fullCard} bonusLabel={giftLabel} />
+               <p className="line sm">{fullCard}</p>
             </div>
 
             <div className="ft">

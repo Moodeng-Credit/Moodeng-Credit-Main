@@ -118,8 +118,7 @@ export async function redeemFriendInvite(code: string): Promise<RedeemInviteResu
 }
 
 export type ApplyCodeResult =
-   | { ok: true; code: string }
-   | { ok: false; reason: 'invalid' | 'already' | 'self' | 'old_account' | 'error'; linkedCode?: string };
+   { ok: true; code: string } | { ok: false; reason: 'invalid' | 'already' | 'self' | 'old_account' | 'error'; linkedCode?: string };
 
 /**
  * The "Who invited you?" box on the welcome step: a personal invite code (ABCDEF12345) links the friend,
@@ -331,11 +330,25 @@ export interface MyInterestRefunds {
    bonusUsd: number;
    /** Full cards already rewarded. */
    bonusesEarned: number;
+   /**
+    * invite_reward switch (migration 20261201100000): 'cash' = today ($ above); 'pandesal' = friends and full
+    * cards earn Pandesal to claim instead. Only sent by the server in Pandesal mode (or when Pandesal invite
+    * rewards exist), so a missing key is cash.
+    */
+   inviteReward: 'cash' | 'pandesal';
+   /** Pandesal per friend who repays on time (Pandesal mode). */
+   rewardPandesal: number;
+   /** Pandesal per full card (Pandesal mode). */
+   bonusPandesal: number;
+   /** Invite rewards waiting for "Claim" (public.claim_pandesal). */
+   pandesalWaiting: { id: string; kind: 'invite_friend' | 'invite_card'; amount: number }[];
 }
 
 export const AFFILIATE_REWARD_USD = 2;
 export const SHARK_BONUS_EVERY = 10;
 export const SHARK_BONUS_USD = 20;
+export const INVITE_PANDESAL = 30;
+export const INVITE_CARD_PANDESAL = 150;
 
 export const EMPTY_INTEREST_REFUNDS: MyInterestRefunds = {
    friends: [],
@@ -347,7 +360,11 @@ export const EMPTY_INTEREST_REFUNDS: MyInterestRefunds = {
    stamps: 0,
    bonusEvery: SHARK_BONUS_EVERY,
    bonusUsd: SHARK_BONUS_USD,
-   bonusesEarned: 0
+   bonusesEarned: 0,
+   inviteReward: 'cash',
+   rewardPandesal: INVITE_PANDESAL,
+   bonusPandesal: INVITE_CARD_PANDESAL,
+   pandesalWaiting: []
 };
 
 /**
@@ -377,7 +394,13 @@ export function parseMyInterestRefunds(raw: unknown): MyInterestRefunds {
       stamps: toNumber(value.stamps),
       bonusEvery: Math.max(1, toNumber(value.bonusEvery) || SHARK_BONUS_EVERY),
       bonusUsd: value.bonusUsd === undefined || value.bonusUsd === null ? SHARK_BONUS_USD : toNumber(value.bonusUsd),
-      bonusesEarned: toNumber(value.bonusesEarned)
+      bonusesEarned: toNumber(value.bonusesEarned),
+      inviteReward: value.inviteReward === 'pandesal' ? 'pandesal' : 'cash',
+      rewardPandesal: toNumber(value.rewardPandesal) || INVITE_PANDESAL,
+      bonusPandesal: toNumber(value.bonusPandesal) || INVITE_CARD_PANDESAL,
+      pandesalWaiting: (Array.isArray(value.pandesalWaiting) ? (value.pandesalWaiting as Record<string, unknown>[]) : [])
+         .filter((w) => typeof w?.id === 'string' && (w.kind === 'invite_friend' || w.kind === 'invite_card'))
+         .map((w) => ({ id: w.id as string, kind: w.kind as 'invite_friend' | 'invite_card', amount: toNumber(w.amount) }))
    };
 }
 
