@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { looksLikeCardNumber } from '../_shared/cardNumber.ts';
 import { isPlaceholderEmail } from '../_shared/placeholderEmail.ts';
 import { isStableyardConfigured, stableyard, type StableyardAccount, type StableyardDepositNetwork } from '../_shared/stableyard.ts';
 import { importKycToStableyard, KYC_CONSENT_TEXT, refreshKycImport, reuseStatus } from '../_shared/stableyardKycReuse.ts';
@@ -724,6 +725,10 @@ const handleQr = async (
          return json({ error: 'E-wallets are paused for now. Pick a bank.', code: 'ewallets_paused' }, 400);
       }
       if (!/^[0-9]{6,20}$/.test(accountNumber)) return json({ error: 'Account number is 6–20 digits.' }, 400);
+      // A card number bounces at the bank and the USDC is stuck with Stableyard until they return it.
+      if (looksLikeCardNumber(accountNumber)) {
+         return json({ error: "That's a card number. Use the account number from your bank app.", code: 'card_number' }, 400);
+      }
       if (beneficiaryName.length < 2 || beneficiaryName.length > 100) return json({ error: 'Enter the name on the account.' }, 400);
       if (!FIAT_AMOUNT.test(amount) || Number(amount) <= 0) return json({ error: 'Enter an amount like 100 or 100.50.' }, 400);
       if (Number(amount) < BANK_MIN[country]) return json({ error: `The minimum is ${BANK_MIN[country]} ${rules.currency}.` }, 400);

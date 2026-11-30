@@ -5,6 +5,7 @@ import { ArrowRight, Check, ChevronRight, Clock, Landmark, Loader2, QrCode, Scan
 import PoweredByStableyard from '@/components/brand/PoweredByStableyard';
 
 import { isValidEmail } from '@/lib/accountEmail';
+import { looksLikeCardNumber } from '@/lib/cardNumber';
 import { isPlaceholderEmail } from '@/lib/phoneAuth';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { GoldButton } from '@/views/indonesia/ui';
@@ -590,7 +591,8 @@ export default function BankPayoutFlow({
    const amountNum = Number(amount);
    const amountOk = amount !== '' && amountNum >= MIN_PHP && amountNum <= MAX_PHP;
    const nameOk = accountName.trim().length >= 2;
-   const accountOk = isEwallet ? /^09\d{9}$/.test(accountNumber) : accountNumber.length >= 6;
+   const isCardNumber = !isEwallet && looksLikeCardNumber(accountNumber);
+   const accountOk = isEwallet ? /^09\d{9}$/.test(accountNumber) : accountNumber.length >= 6 && !isCardNumber;
 
    const sortedBanks = useMemo(() => {
       const top = POPULAR.map((name) => banks.find((b) => b.name === name)).filter((b): b is Bank => Boolean(b));
@@ -1143,8 +1145,14 @@ export default function BankPayoutFlow({
                         />
                         {accountNumber && !accountOk ? (
                            <span className="text-[12px] text-[var(--danger)]">
-                              {isEwallet ? '11 digits, starts with 09' : 'Check the number'}
+                              {isEwallet
+                                 ? '11 digits, starts with 09'
+                                 : isCardNumber
+                                   ? "That's your card number. Use the account number from your bank app."
+                                   : 'Check the number'}
                            </span>
+                        ) : !isEwallet && !accountNumber ? (
+                           <span className="text-[12px] text-[var(--text-muted)]">Not the number on your card</span>
                         ) : null}
                      </label>
                      <label className="block">
