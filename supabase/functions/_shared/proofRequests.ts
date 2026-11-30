@@ -150,7 +150,15 @@ const postFollowupRead = async (
          answers: (row.answers ?? {}) as Record<string, Answer>,
          files: (row.files ?? []) as Array<FileRow & { path: string }>
       });
-      if (!read) return;
+      if (!read) {
+         // Never leave the team waiting for a read that isn't coming.
+         if (chatId) {
+            await sendTelegramMessage(chatId, `⚠️ The AI couldn't read ${who}'s proof — please read it by hand.`, {
+               inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]]
+            }).catch(() => undefined);
+         }
+         return;
+      }
       await supabase.from('proof_requests').update({ ai_read: { ...read, at: new Date().toISOString() } }).eq('id', row.id);
       const text = [`${WORRY_ICON[read.worry]} AI read of ${who}'s proof (not a decision)`, ...read.lines.map((l) => `• ${l}`)].join('\n');
       if (chatId) {

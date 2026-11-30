@@ -19,7 +19,7 @@ import { type OpenProofLink, openProofLinkStatus } from '@/lib/proofRequests';
 const FROM_LABEL: Record<CallFollowupSuggestion['from'], string> = {
    always: 'always',
    ai: 'AI',
-   guess: 'your notes',
+   guess: 'AI down',
    host: 'your ask:',
    skipped: 'your skip:'
 };
@@ -165,7 +165,7 @@ export default function CallFollowupsPanel({
                      </ul>
                   ) : null}
                   {list && !aiOk ? (
-                     <p className="mt-2 text-[12px] text-[#8a5a00]">The AI didn’t answer, so these ticks come from words in your notes only.</p>
+                     <p className="mt-2 text-[12px] text-[#8a5a00]">The AI didn’t answer, so only the bank statement and your ask: lines are ticked. Tick anything else you need.</p>
                   ) : null}
                   {unknownSkips.length ? (
                      <p className="mt-2 text-[12px] text-[#8a5a00]">

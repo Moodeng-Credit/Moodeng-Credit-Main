@@ -41,15 +41,17 @@ describe('call follow-ups: what gets asked', () => {
       expect(parseNoteCommands('skip: the selfie').unknownSkips).toEqual(['the selfie']);
    });
 
-   it('falls back to words in the notes when the AI is down', () => {
-      const list = buildSuggestions('Uses GLoan every month. Loan is for the Meralco bill.', null);
-      expect(ticked(list)).toEqual(['cf_bank', 'cf_gscore', 'cf_bills']);
+   it('when the AI is down, ticks only the bank statement and ask: lines — no guessing from words', () => {
+      const list = buildSuggestions('Half goes to household. Never borrowed. Pays rent.\nask: Who else works?', null);
+      expect(ticked(list)).toEqual(['cf_bank', 'cfq_1']);
       expect(list.every((s) => s.from !== 'ai')).toBe(true);
    });
 
-   it('AI picks win over note words', () => {
-      const picks = toAiPicks({ bills: { ask: false, why: 'Loan is for stock, bill already paid' } });
-      expect(ticked(buildSuggestions('mentioned a bill', picks))).toEqual(['cf_bank']);
+   it('AI can only say yes/no per menu item, with a reason', () => {
+      const picks = toAiPicks({ bills: { ask: true, why: 'Notes: loan is for the Meralco bill' }, gscore: { ask: 'yes' } });
+      const list = buildSuggestions('loan for bill', picks);
+      expect(ticked(list)).toEqual(['cf_bank', 'cf_bills']);
+      expect(list.find((s) => s.item.id === 'cf_bills')?.why).toBe('Notes: loan is for the Meralco bill');
    });
 
    it('keeps ask:/skip: lines out of what the AI reads', () => {

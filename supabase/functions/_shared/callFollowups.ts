@@ -98,24 +98,6 @@ export const plainNotes = (notes: string | null | undefined) =>
       .join('\n')
       .trim();
 
-// Fallback when the AI is down: plain word matches on the host's notes only. Pure.
-const BORROWED_RE =
-   /\b(borrow(ed)?|g ?loan|g ?ggives|ggives|g ?credit|maya credit|sloan|spaylater|home ?credit|tala|cashalo|juanhand|billease|digido|loan apps?|lending|utang|nangutang|5-6|bumbay)\b/i;
-const BILLS_RE = /\b(bills?|kuryente|meralco|electric(ity)?|water bill|tubig|rent|upa|tuition|school fees?|matrikula|hospital bill|internet bill|wifi bill)\b/i;
-const HALF_PAY_RE = /\b(half|kalahati|one payslip|1 payslip|only (one|1) (payslip|cut-?off)|cut-?off|15th|not (the )?whole month)\b/i;
-
-export const guessFromNotes = (notes: string): Record<Exclude<FollowupKey, 'bank'>, { ask: boolean; why: string }> => ({
-   payslips: HALF_PAY_RE.test(notes)
-      ? { ask: true, why: 'Your notes mention only part of the month’s pay' }
-      : { ask: false, why: 'Nothing in your notes about missing payslips' },
-   gscore: BORROWED_RE.test(notes)
-      ? { ask: true, why: 'Your notes say they borrowed before' }
-      : { ask: false, why: 'Nothing in your notes about borrowing before' },
-   bills: BILLS_RE.test(notes)
-      ? { ask: true, why: 'Your notes say the loan is for a bill' }
-      : { ask: false, why: 'Your notes don’t say the loan is for a bill' }
-});
-
 type AiPick = { ask: boolean; why: string };
 type AiPicks = Partial<Record<Exclude<FollowupKey, 'bank'>, AiPick>>;
 
@@ -137,14 +119,14 @@ export const toAiPicks = (raw: unknown): AiPicks | null => {
 /** The list the host sees: Emma's menu in order (ticked or not, with why), then their own ask: lines. Pure. */
 export const buildSuggestions = (notes: string, picks: AiPicks | null): Suggestion[] => {
    const { asks, skip } = parseNoteCommands(notes);
-   const guess = guessFromNotes(plainNotes(notes));
    const list: Suggestion[] = MENU_ORDER.map((key) => {
       const item = FOLLOWUP_MENU[key];
       if (skip.has(key)) return { item, ask: false, why: 'You wrote skip: in your notes', from: 'skipped' };
       if (key === 'bank') return { item, ask: true, why: 'Always asked after a call', from: 'always' };
       const ai = picks?.[key];
       if (ai) return { item, ask: ai.ask, why: ai.why, from: 'ai' };
-      return { item, ...guess[key], from: 'guess' };
+      // AI down: never guess from words ("half goes to household" is not about payslips). Left unticked.
+      return { item, ask: false, why: 'The AI didn’t answer — tick it yourself if you need it', from: 'guess' };
    });
    asks.forEach((text, i) =>
       list.push({ item: { id: `cfq_${i + 1}`, kind: 'question', label: text }, ask: true, why: 'Your ask: line', from: 'host' })
@@ -250,7 +232,7 @@ export const pickCallFollowups = async (
    try {
       picks = toAiPicks(await askGemini(svc, PICK_PROMPT, [{ text: sections }], 25_000, 1500));
    } catch (err) {
-      console.error('call followups: AI pick failed, using note words', err instanceof Error ? err.message : err);
+      console.error('call followups: AI pick failed, only the bank statement + ask: lines', err instanceof Error ? err.message : err);
    }
    const { unknownSkips } = parseNoteCommands(notes);
    return { suggestions: buildSuggestions(notes, picks), unknownSkips, ai: Boolean(picks) };
@@ -317,7 +299,28 @@ export const readCallFollowupAnswers = async (
       svc.from('users').select('display_name, profession, monthly_income, income_description').eq('id', row.user_id).maybeSingle()
    ]);
    const answers = row.answers ?? {};
-   const parts: GeminiPart[] = [
+   const labelOf = (id: string) => row.items.find((it) => it.id === id)?.label ?? id;
+   // Download what we can send the AI; say which files it doesn't get, so it never reads "3 files" and sees 1.
+   const files: Array<{ label: string; name: string; mime: string; bytes: Uint8Array }> = [];
+   const notSent: string[] = [];
+   let total = 0;
+   for (const f of row.files ?? []) {
+      const mime = (f.mime ?? '').toLowerCase();
+      const name = f.name ?? f.path.split('/').pop() ?? 'file';
+      if (files.length >= MAX_FILES || !READABLE.test(mime) || (f.size ?? 0) > MAX_BYTES - total) {
+         notSent.push(`${name} (for "${labelOf(f.item)}")`);
+         continue;
+      }
+      const { data: blob } = await svc.storage.from('proof-requests').download(f.path);
+      const bytes = blob ? new Uint8Array(await blob.arrayBuffer()) : null;
+      if (!bytes || total + bytes.length > MAX_BYTES) {
+         notSent.push(`${name} (for "${labelOf(f.item)}")`);
+         continue;
+      }
+      total += bytes.length;
+      files.push({ label: labelOf(f.item), name, mime, bytes });
+   }
+   const partsFor = (sent: typeof files, alsoNotSent: string[]): GeminiPart[] => [
       {
          text: [
             `WHAT THEY TOLD US: ${JSON.stringify(lean(user ?? {}))}`,
@@ -330,29 +333,43 @@ export const readCallFollowupAnswers = async (
                if (it.kind === 'question') return `- Question "${it.label}": "${(a.text ?? '').slice(0, 500)}"`;
                if (a.missing) return `- "${it.label}": can't send — "${(a.text ?? '').slice(0, 300)}"`;
                return `- "${it.label}": ${n} file(s)${a.text ? `, note: "${a.text.slice(0, 200)}"` : ''}`;
-            })
-         ].join('\n')
-      }
+            }),
+            alsoNotSent.length ? `FILES YOU DON'T GET (too big, unsupported or unreadable — don't judge them): ${alsoNotSent.join('; ')}` : ''
+         ]
+            .filter(Boolean)
+            .join('\n')
+      },
+      ...sent.flatMap((f): GeminiPart[] => [
+         { text: `File "${f.name}" for "${f.label}":` },
+         { inlineData: { mimeType: f.mime, data: toBase64(f.bytes) } }
+      ])
    ];
-   let total = 0;
-   let attached = 0;
-   for (const f of row.files ?? []) {
-      if (attached >= MAX_FILES) break;
-      const mime = (f.mime ?? '').toLowerCase();
-      if (!READABLE.test(mime) || (f.size ?? 0) > MAX_BYTES - total) continue;
-      const { data: blob } = await svc.storage.from('proof-requests').download(f.path);
-      if (!blob) continue;
-      const bytes = new Uint8Array(await blob.arrayBuffer());
-      if (total + bytes.length > MAX_BYTES) continue;
-      total += bytes.length;
-      attached += 1;
-      const label = row.items.find((it) => it.id === f.item)?.label ?? f.item;
-      parts.push({ text: `File for "${label}":` }, { inlineData: { mimeType: mime, data: toBase64(bytes) } });
-   }
    try {
-      return toFollowupRead(await askGemini(svc, READ_PROMPT, parts, 90_000, 3000));
+      return toFollowupRead(await askGemini(svc, READ_PROMPT, partsFor(files, notSent), 90_000, 3000));
    } catch (err) {
       console.error('call followups: AI read failed', err instanceof Error ? err.message : err);
+   }
+   // One bad file (e.g. a password-locked GCash PDF) fails the whole call: try again with pictures only.
+   const pdfs = files.filter((f) => f.mime === 'application/pdf');
+   if (!pdfs.length) return null;
+   try {
+      const read = toFollowupRead(
+         await askGemini(
+            svc,
+            READ_PROMPT,
+            partsFor(
+               files.filter((f) => f.mime !== 'application/pdf'),
+               [...notSent, ...pdfs.map((f) => `${f.name} (for "${f.label}")`)]
+            ),
+            90_000,
+            3000
+         )
+      );
+      return read
+         ? { ...read, lines: [...read.lines, `PDF the AI couldn't open (maybe password-locked): ${pdfs.map((f) => f.name).join(', ')} — open it by hand`].slice(0, 7) }
+         : null;
+   } catch (err) {
+      console.error('call followups: AI read without PDFs failed', err instanceof Error ? err.message : err);
       return null;
    }
 };
