@@ -23,6 +23,7 @@ import './tansan.css';
 
 export const BAKERY_PATH = '/bakery';
 export const CHOMP_PATH = '/chomp';
+const CHOMP_ART = '/chomp/chomp-open.webp';
 export const DASHBOARD_PATH = '/dashboard';
 
 type Started = Extract<GameStart, { ok: true }>;
@@ -399,6 +400,15 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                         </button>
                      );
                   })}
+                  {/* The fifth game (2026-12-01): Shark Chomp, free to play; its levels pay Pandesal inside today's cap. */}
+                  <a className="stall chomp" href={CHOMP_PATH} data-chomp="">
+                     <span className="pic">
+                        <img className="s" src={ASSET('stall.webp')} alt="" style={{ filter: 'hue-rotate(150deg)' }} />
+                        <img className="p" src={CHOMP_ART} alt="" />
+                     </span>
+                     <b>{t('gChomp')}</b>
+                     <span className="cost free">{t('free')}</span>
+                  </a>
                </div>
                {note ? (
                   <p className="notice" role="alert">
@@ -436,19 +446,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                      </div>
                   </>
                )}
-               {/* Below the main button (fix round U0): Shark Chomp, the rivals, the cap. */}
-               <div className="stalls">
-                  <a className="stall wide chomp" href={CHOMP_PATH} data-chomp="">
-                     <svg viewBox="0 0 34 34" aria-hidden="true">
-                        <path d="M3 24c6-2 9-9 12-18 3 8 8 14 16 18z" fill="#8fb3c9" />
-                        <path d="M2 26c5 3 9-3 14 0s9-3 16 0v6H2z" fill="#bfe6f5" />
-                     </svg>
-                     <span>
-                        <b>{t('gChomp')}</b>
-                        <small>{t('chompSub')}</small>
-                     </span>
-                  </a>
-               </div>
+               {/* Below the main button (fix round U0): the rivals, the cap. (Shark Chomp is a stall above since 2026-12-01.) */}
                <div className="rivs">
                   <h3>{t('rivalsH')}</h3>
                   {RIVAL_IDS.map((id) => (

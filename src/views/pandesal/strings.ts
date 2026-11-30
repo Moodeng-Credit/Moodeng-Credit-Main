@@ -211,6 +211,8 @@ export const HUB_STRINGS = {
    notyet: { en: 'Not yet', fil: 'Hindi pa' },
    pan: { en: 'Pay on time, earn Pandesal, get luckier.', fil: 'Magbayad on time, kumita ng Pandesal, mas swertehin.' },
    gChomp: { en: 'Shark Chomp', fil: 'Shark Chomp' },
+   /** NEW (Shark Chomp as the fifth game, 2026-12-01; FIL: native check): its note while the games switch is on. */
+   gFree: { en: 'Free to play', fil: 'Libreng laruin' },
    gMunch: { en: 'Bamboo Munch', fil: 'Bamboo Munch' },
    gBite: { en: "Moodeng's Big Bite", fil: 'Big Bite ni Moodeng' },
    gTug: { en: 'Tug of War', fil: 'Hilahan ng Lubid' },

@@ -381,6 +381,7 @@
 .pdl-hub .games{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .pdl-hub .game{min-height:64px;border:2px solid transparent;border-radius:14px;background:#fff;box-shadow:0 2px 0 rgba(43,35,64,.1);font-size:14.5px;font-weight:800;cursor:pointer;padding:8px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
 .pdl-hub .game svg{width:26px;height:26px}
+.pdl-hub .game small{font-size:11.5px;font-weight:700;color:#3c8248;line-height:1}
 .pdl-hub .game[aria-pressed=true]{border-color:var(--pu);background:#efeafc}
 .pdl-hub .luck{display:flex;align-items:center;gap:8px;margin-top:8px}
 .pdl-hub .luck .lb{font-size:13px;font-weight:800;color:var(--ink)}
