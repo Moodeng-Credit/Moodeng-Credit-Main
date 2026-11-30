@@ -89,9 +89,11 @@
 --      step; earlier -> ONE spin drawn here from public.ladder_settings (most lose); late -> nothing. Every
 --      raise is cut to the month's cap and the limit cap. public.apply_loan_progression keeps its 5
 --      arguments (the 7-argument one from the hardening file is dropped).
---   7a. THE SURE PATH: notches from lost spins / lost lucky tries (5 = a guaranteed +$1), every 3rd on-time
+--   7a. THE SURE PATH: notches from lost spins / lost lucky tries (5 = a guaranteed +$1), every 3rd COUNTED
 --      repayment = a guaranteed +$1, banked when it cannot land (limit_spin_bonus_bank.amount) and landed
---      by the unlock job.
+--      by the unlock job. A repayment COUNTS (app_private.loan_repay_counts) when the loan was asked for at
+--      the borrower's FULL usable limit, paid on time, and not sooner than 7 days after funding. A smaller
+--      loan counts for nothing (three $1 loans a week used to earn +$1 a week).
 --   6p. CLAIMED RAISES (spec 6p): every earned raise of a tiered borrower is a row in public.limit_claims
 --      until they tap Claim (public.claim_limit_increase, public.my_limit_claims); caps are charged when it
 --      is earned. Switch telegram_bot_settings 'limit_claims' ('on' also when missing | 'off').
@@ -1830,7 +1832,8 @@ grant execute on function public.my_limit_claims() to authenticated;
 -- ── 7a. the sure path ───────────────────────────────────────────────────────────────────────────────────
 -- So that a reliable borrower always sees progress (owner, 2026-11-30; numbers in app_private.ladder_rules):
 --   * every LOST spin and every LOST lucky try adds one notch; 5 notches = a guaranteed +$1 (notches reset);
---   * every 3rd on-time repayment = a guaranteed +$1.
+--   * every 3rd COUNTED repayment = a guaranteed +$1. Counted (app_private.loan_repay_counts) = a real loan
+--     asked for at the borrower's full usable limit, fully paid on time, at least 7 days after funding.
 -- A guaranteed +$1 is an ordinary raise: it counts inside the month's cap (limit_budget_extras, kind 'sure')
 -- and never passes the limit cap. When it cannot be given right now (the month is used up, the cap is
 -- reached, growth is paused, not approved, something is overdue, or the same repayment already raised the
@@ -1839,6 +1842,33 @@ grant execute on function public.my_limit_claims() to authenticated;
 -- tier rules (tiers 2 to 5); nobody else collects notches. Pandesal is only read elsewhere, never spent.
 -- The whole sure path starts at the switch (ladder5_from): before it no notch is counted, no repayment is
 -- counted (only loans funded from the switch are), and no saved +$1 lands.
+
+-- A COUNTED repayment (owner, 2026-11-30): the one definition, used by the every-3rd counter and by "has
+-- this borrower repaid lately". The loan is a real one (not a test, not refunded), fully paid ON TIME
+-- (app_private.is_loan_repaid_on_time, the rule Pandesal uses), not sooner than early_min_days (7) after
+-- funding, and it was asked for at the borrower's FULL usable limit: at least the limit saved on the loan
+-- when they asked (loans.limit_when_requested: the paced limit when the pace engine held them lower), or
+-- their limit today when that is lower. Loans from before that column was saved go by the limit recorded
+-- at repayment. p_cs: the borrower's stored limit now (users.cs).
+create or replace function app_private.loan_repay_counts(l public.loans, p_cs numeric)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select coalesce(
+    l.borrower_user_id is not null and l.refunded_at is null and not coalesce(l.is_test, false)
+    and l.repayment_status::text = 'Paid' and l.repaid_at is not null and l.funded_at is not null
+    and l.repaid_at >= l.funded_at + make_interval(days => (app_private.ladder_rules()->>'early_min_days')::integer)
+    and coalesce(app_private.is_loan_repaid_on_time(l), false)
+    and coalesce(l.loan_amount, 0) >= least(
+          app_private.effective_limit(p_cs),
+          app_private.effective_limit(coalesce(nullif(l.limit_when_requested, 0), l.credit_limit_at_repayment, p_cs))),
+    false);
+$function$;
+
+revoke all on function app_private.loan_repay_counts(public.loans, numeric) from public, anon, authenticated;
 
 -- Is a loan of theirs overdue at this moment? The shared definition (app_private.loan_past_due_at).
 create or replace function app_private.overdue_at(p_user uuid, p_now timestamptz)
@@ -1993,10 +2023,10 @@ begin
 end;
 $function$;
 
--- A repaid loan, counted once for the sure path. It counts when it is a real loan (not a test, not
--- refunded) funded from ladder5_from, fully paid ON TIME (app_private.is_loan_repaid_on_time, the rule
--- Pandesal uses) and not sooner than early_min_days after funding (a loan repaid in under 7 days earns
--- nothing anywhere). Its size does not matter. Every repay_every-th one gives a guaranteed +$1.
+-- A repaid loan, counted once for the sure path. It counts when it was funded from ladder5_from and is a
+-- COUNTED repayment (app_private.loan_repay_counts): a real loan at the borrower's FULL usable limit, fully
+-- paid on time, not sooner than early_min_days after funding. A smaller loan is never counted. Every
+-- repay_every-th one gives a guaranteed +$1.
 --   {"count": 3, "every": 3, "bump": {...}} | {"count": 1, "every": 3} | null (not counted)
 create or replace function app_private.sure_repaid_at(p_loan uuid, p_now timestamptz, p_bank boolean default false)
 returns jsonb
@@ -2010,17 +2040,18 @@ declare
   v_every integer := (v_rules->'sure'->>'repay_every')::integer;
   v_rows integer;
   v_n integer;
+  v_cs numeric;
 begin
   select * into l from public.loans x where x.id = p_loan;
-  if not found or l.borrower_user_id is null or l.refunded_at is not null or coalesce(l.is_test, false)
-     or l.repayment_status::text is distinct from 'Paid' or l.repaid_at is null or l.funded_at is null
-     or l.funded_at < app_private.ladder5_from()
-     or l.repaid_at < l.funded_at + make_interval(days => (v_rules->>'early_min_days')::integer)
-     or not coalesce(app_private.is_loan_repaid_on_time(l), false) then
+  if not found or l.borrower_user_id is null or l.funded_at is null or l.funded_at < app_private.ladder5_from() then
     return null;
   end if;
-  perform 1 from public.users u where u.id = l.borrower_user_id for update;
+  select u.cs into v_cs from public.users u where u.id = l.borrower_user_id for update;
   if not found or not app_private.grows_on_tier(app_private.limit_ceiling(l.borrower_user_id)) then
+    return null;
+  end if;
+  -- Only a counted repayment: full usable limit, on time, 7 days or more after funding, not a test, not refunded.
+  if not app_private.loan_repay_counts(l, v_cs) then
     return null;
   end if;
   insert into public.limit_sure_events (user_id, kind, ref, amount, created_at)
@@ -2509,10 +2540,11 @@ revoke all on function app_private.apply_loan_progression_core_at(uuid, text, nu
 --     none, or a skip that will never change: refunded, not paid, not a full-limit loan, no funding time, no
 --     ceiling), with the answer saved on it (result). It stays open for: changed (the caller retries),
 --     paused / not_approved (the team acts, then re-runs), not_deployed, backfill_pending and before_deploy;
---   * the sure path counts the repayment (once per loan, whatever its size): app_private.sure_repaid_at.
---     Every 3rd on-time one gives a guaranteed +$1; it is BANKED when this same repayment already raised
---     the limit (a step, a won spin, or the 5th notch), so one repayment never raises twice. Counted only
---     once the loan passed the deploy window, the verified check and the pause (never for 'changed').
+--   * the sure path counts the repayment (once per loan, and only a loan at the borrower's full usable
+--     limit): app_private.sure_repaid_at. Every 3rd counted one gives a guaranteed +$1; it is BANKED when
+--     this same repayment already raised the limit (a step, a won spin, or the 5th notch), so one repayment
+--     never raises twice. Counted only once the loan passed the deploy window, the verified check, the
+--     full-limit check and the pause (never for 'changed').
 create or replace function app_private.apply_loan_progression_roll_at(
   p_loan uuid,
   p_kind text,
@@ -2538,8 +2570,7 @@ begin
     set resolved_at = coalesce(resolved_at, p_now), result = concat_ws(' / ', r->>'status', r->>'reason'), updated_at = p_now
     where loan_id = p_loan and (resolved_at is null or result is null);
   end if;
-  if (r->>'status' in ('applied', 'waiting', 'already') or (r->>'status' = 'none' and coalesce(r->>'reason', '') <> 'not_verified')
-      or (r->>'status' = 'skip' and r->>'reason' = 'not_full_limit')) then
+  if (r->>'status' in ('applied', 'waiting', 'already') or (r->>'status' = 'none' and coalesce(r->>'reason', '') <> 'not_verified')) then
     v_raised := coalesce(app_private.safe_num(r->>'to_limit') > app_private.safe_num(r->>'from_limit'), false)
       or coalesce(r->'notch'->'bump'->>'status', '') = 'applied';
     v_sure := app_private.sure_repaid_at(p_loan, p_now, v_raised);

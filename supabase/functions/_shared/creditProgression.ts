@@ -9,8 +9,9 @@
 // full-limit loan or not, under 7 days (nothing), early (one spin, drawn there), held into its 2nd half and
 // on time (the tier's step), late (nothing), the month's cap and the limit cap. The kind sent ('early' or
 // 'full') is only this file's reading; the database ignores which of the two it is. Every fully repaid
-// loan is sent, also one smaller than the limit: the database counts it for the sure path (every 3rd
-// on-time repayment) and answers skip / not_full_limit, which is not a problem to report.
+// loan is sent, also one smaller than the limit: the database answers skip / not_full_limit, which is not
+// a problem to report. (A smaller loan earns nothing and is not counted for the sure path either: only a
+// loan at the borrower's full usable limit, on time and 7 days or more after funding, counts.)
 // EVERYTHING ELSE: this file decides verified, fully repaid, a full-limit loan and the timing, and sends
 //   'step'   +$10 (the track's next step) for a loan repaid in its 2nd half (loans funded before the switch
 //            on the step rule, legacy joiners, Indonesia)

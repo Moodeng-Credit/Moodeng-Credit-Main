@@ -2344,13 +2344,51 @@ insert into v4 select 'early, 8 days', pg_temp.tr(270203, interval '8 days', 0.9
 insert into v4 select 'held, on time', pg_temp.tr(270204, interval '20 days', 0.999), (pg_temp.sure(27020)->>'repaid')::int;
 insert into v4 select 'a smaller loan, on time', pg_temp.tr(270205, interval '20 days', 0.999), (pg_temp.sure(27020)->>'repaid')::int;
 insert into v4 select 'funded before the switch', pg_temp.ap(270206, 'step', 20, 30, null, timestamptz '2026-12-30 10:00+07'), (pg_temp.sure(27020)->>'repaid')::int;
+-- a third loan at the full limit (20 now), held and on time
+select pg_temp.loan(270208, 27020, timestamptz '2026-12-10 20:00+08', 20);
+insert into v4 select 'third full-limit loan', pg_temp.tr(270208, interval '20 days', 0.999), (pg_temp.sure(27020)->>'repaid')::int;
 select pg_temp.check('sure path: a repayment under 7 days and a late one are not counted; an early one (8 days) and a held one are',
   (select array_agg(repaid order by name) from v4 where name in ('under 7 days', 'late', 'early, 8 days', 'held, on time')) = array[1, 2, 0, 0], (select jsonb_agg(to_jsonb(v4))::text from v4));
-select pg_temp.check('sure path: a loan smaller than the limit earns no step or spin (skip / not_full_limit) but IS a counted on-time repayment: it is the 3rd; the month''s 5 was just used by the step, so the guaranteed +1 is banked (20 stays 20)',
-  (select r->>'status' = 'skip' and r->>'reason' = 'not_full_limit' and r->'sure'->'bump'->>'status' = 'banked' and repaid = 3 from v4 where name = 'a smaller loan, on time')
-  and pg_temp.cs(27020) = 20 and (pg_temp.sure(27020)->>'bank')::int = 1, (select r::text from v4 where name = 'a smaller loan, on time'));
+select pg_temp.check('S6: a loan smaller than the limit earns no step or spin (skip / not_full_limit) and is NOT a counted repayment either (the count stays 2, nothing banked)',
+  (select r->>'status' = 'skip' and r->>'reason' = 'not_full_limit' and not (r ? 'sure') and repaid = 2 from v4 where name = 'a smaller loan, on time')
+  and not exists (select 1 from public.limit_sure_events where kind = 'repaid' and ref = pg_temp.l(270205))
+  and app_private.sure_repaid_at(pg_temp.l(270205), timestamptz '2026-12-30 11:00+08') is null,
+  (select r::text from v4 where name = 'a smaller loan, on time'));
 select pg_temp.check('sure path: a loan funded before the switch is never counted (its old rule applies, cut to the month)',
-  (select repaid = 3 and not (r ? 'sure') from v4 where name = 'funded before the switch'), (select r::text from v4 where name = 'funded before the switch'));
+  (select repaid = 2 and not (r ? 'sure') from v4 where name = 'funded before the switch'), (select r::text from v4 where name = 'funded before the switch'));
+select pg_temp.check('sure path: the third loan at the full limit IS the 3rd counted repayment; the month''s 5 was just used by the step, so the guaranteed +1 is banked (20 stays 20)',
+  (select r->>'status' = 'none' and r->>'reason' = 'budget' and r->'sure'->'bump'->>'status' = 'banked' and repaid = 3 from v4 where name = 'third full-limit loan')
+  and pg_temp.cs(27020) = 20 and (pg_temp.sure(27020)->>'bank')::int = 1, (select r::text from v4 where name = 'third full-limit loan'));
+-- S6 (the reviewer's d3 D1): tier 2 at $10, three $1 loans every week for 8 weeks, each held 7 days of a
+-- 14-day term and paid on time. Before the fix each third one was a guaranteed +$1 (10 -> 16 and 2 banked).
+select pg_temp.tier(27025, 2, 10);
+do $$
+declare w int; k int;
+begin
+  for w in 0..7 loop for k in 1..3 loop
+    perform pg_temp.loan(2702500 + w * 10 + k, 27025, timestamptz '2026-12-10 10:00+08' + make_interval(days => w * 7), 1);
+  end loop; end loop;
+end $$;
+create temp table s6 as select w, k, pg_temp.tr(2702500 + w * 10 + k, interval '7 days', 0.999, interval '14 days') as r from generate_series(0, 7) w, generate_series(1, 3) k order by w, k;
+select pg_temp.check('S6: 24 tiny $1 loans on a $10 limit, all on time: none is counted, nothing is earned or banked (10 stays 10)',
+  (select count(*) = 24 and bool_and(r->>'status' = 'skip' and r->>'reason' = 'not_full_limit' and not (r ? 'sure')) from s6)
+  and pg_temp.cs(27025) = 10 and (pg_temp.sure(27025)->>'repaid')::int = 0 and (pg_temp.sure(27025)->>'bank')::int = 0
+  and not exists (select 1 from public.limit_sure_events where user_id = pg_temp.u(27025)),
+  pg_temp.sure(27025)::text);
+-- the same borrower with real loans: three at the full limit ($10), each on time -> the 3rd is counted as the 3rd
+select pg_temp.loan(2702590 + k, 27025, timestamptz '2027-03-01 10:00+08' + make_interval(days => k * 40), 10) from generate_series(1, 3) k;
+create temp table s6b as select k, pg_temp.tr(2702590 + k, interval '8 days', 0.999) as r from generate_series(1, 3) k order by k;
+select pg_temp.check('S6: three loans at the full usable limit, on time, 8 days after funding: counted 1, 2, 3, and the 3rd gives the guaranteed +$1',
+  (select array_agg((r->'sure'->>'count')::int order by k) from s6b) = array[1, 2, 3] and (select r->'sure'->'bump'->>'status' from s6b where k = 3) in ('applied', 'banked'),
+  (select jsonb_agg(r order by k)::text from s6b));
+select pg_temp.check('S6: "counted" is one definition: full usable limit (the limit saved when they asked, or today''s when lower), on time, 7 days or more after funding, not a test, not refunded',
+  (select app_private.loan_repay_counts(l, 10) from public.loans l where l.id = pg_temp.l(2702591))
+  and not (select app_private.loan_repay_counts(l, 10) from public.loans l where l.id = pg_temp.l(2702501))          -- $1 on a $10 limit
+  and not (select app_private.loan_repay_counts(l, 15) from public.loans l where l.id = pg_temp.l(270201))           -- under 7 days
+  and not (select app_private.loan_repay_counts(l, 15) from public.loans l where l.id = pg_temp.l(270202))           -- late
+  and (select app_private.loan_repay_counts(l, 20) from public.loans l where l.id = pg_temp.l(270203))               -- 8 days, asked at 15 when the limit was 15
+  and not (select app_private.loan_repay_counts(l, 20) from public.loans l where l.id = pg_temp.l(270207))           -- a test loan
+  and not app_private.loan_repay_counts(null::public.loans, 15));
 select pg_temp.check('sure path: a test loan is not counted; tier 1 and legacy joiners collect nothing',
   app_private.sure_repaid_at(pg_temp.l(270207), timestamptz '2027-01-01 10:00+08') is null
   and app_private.sure_notch_at(pg_temp.u(27009), 'spin', gen_random_uuid(), now()) is null
