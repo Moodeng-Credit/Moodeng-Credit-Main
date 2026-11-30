@@ -7,7 +7,7 @@ import { PACE_QUERY_KEY } from '@/hooks/usePace';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { fetchUser } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
-import { type LimitClaims, parseClaimResult, parseLimitClaims } from '@/views/dashboard-v2/limitSpinDisplay';
+import { type ClaimResult, type LimitClaims, parseClaimResult, parseLimitClaims } from '@/views/dashboard-v2/limitSpinDisplay';
 
 /**
  * Raises the borrower has EARNED and not claimed yet (spec 6p; public.my_limit_claims, migration
@@ -43,8 +43,20 @@ export const useLimitClaims = (enabled: boolean): { claims: LimitClaims; known: 
 };
 
 /**
- * The "Claim" tap: every waiting raise moves onto their limit. Answers the new limit, or null when nothing
- * was claimed (already claimed in another tab): then there is nothing to celebrate, only a fresh read.
+ * What is waiting after the server answered a "Claim" tap (pure, for tests). Whatever the server says still
+ * waits stays on screen (a refused or partly claimed raise is never lost from view); nothing left = nothing
+ * waiting, at once, so the button can't be tapped again while the fresh read is on its way. An answer that
+ * can't be read changes nothing: the fresh read decides.
+ */
+export const claimsAfterClaim = (before: LimitClaims | undefined, result: ClaimResult | null): LimitClaims | undefined => {
+   if (!result) return before;
+   return result.remaining > 0 ? { total: result.remaining, sureWaiting: before?.sureWaiting ?? false } : NOTHING;
+};
+
+/**
+ * The "Claim" tap: every waiting raise moves onto their limit. Answers what the server said: how much was
+ * claimed and the new limit, what still waits, and why (parseClaimResult); null when it can't be read.
+ * Nothing claimed and nothing waiting (already claimed in another tab): nothing to celebrate, only a fresh read.
  * Afterwards everything that shows the limit is read again: what is waiting, the ceiling answer (what is
  * left of the month), the usable limit (my_pace) and the account itself.
  */
@@ -52,16 +64,15 @@ export const useClaimLimitIncrease = () => {
    const queryClient = useQueryClient();
    const dispatch = useDispatch<AppDispatch>();
    return useMutation({
-      mutationFn: async (): Promise<{ claimed: number; newLimit: number } | null> => {
+      mutationFn: async (): Promise<ClaimResult | null> => {
          const { data, error } = await getSupabaseBrowserClient().rpc('claim_limit_increase');
          if (error) throw error;
          return parseClaimResult(data);
       },
       retry: false,
-      // The server answered: nothing is waiting any more (also when another tab had claimed it first). Shown
-      // at once, so the button can't be tapped again while the fresh read is on its way.
-      onSuccess: () => {
-         queryClient.setQueryData(LIMIT_CLAIMS_QUERY_KEY, NOTHING);
+      // The server answered: show at once what it says still waits (claimsAfterClaim).
+      onSuccess: (result) => {
+         queryClient.setQueryData<LimitClaims>(LIMIT_CLAIMS_QUERY_KEY, (before) => claimsAfterClaim(before, result));
       },
       onSettled: () => {
          void queryClient.invalidateQueries({ queryKey: LIMIT_CLAIMS_QUERY_KEY });

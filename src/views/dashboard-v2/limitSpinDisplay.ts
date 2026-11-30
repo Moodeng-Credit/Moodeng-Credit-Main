@@ -622,14 +622,25 @@ export const LIMIT_CLAIM_COPY = {
       claim: (amount: number) => `Claim +$${amount}`,
       claiming: 'One moment…',
       newLimit: (limit: number) => `New limit: $${limit}`,
-      failed: 'That did not work. Tap again.'
+      failed: 'That did not work. Tap again.',
+      // The server said "not now" (public.claim_limit_increase "waiting"). Nothing is lost, and it is not an error.
+      waitOverdue: 'Your raise waits until your loan is repaid.',
+      // No reason is ever given for a hold.
+      waitNeutral: 'It is waiting for you.',
+      waitRest: (amount: number) => `The rest (+$${amount}) is waiting for you.`
    },
    fil: {
       earned: (amount: number) => `Nakuha mo ang +$${amount}`,
       claim: (amount: number) => `Kunin ang +$${amount}`,
       claiming: 'Sandali lang…',
       newLimit: (limit: number) => `Bagong limit: $${limit}`,
-      failed: 'Hindi gumana. I-tap ulit.'
+      failed: 'Hindi gumana. I-tap ulit.',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
+      waitOverdue: 'Maghihintay ang dagdag mo hanggang mabayaran ang loan mo.',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
+      waitNeutral: 'Naghihintay ito para sa iyo.',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
+      waitRest: (amount: number) => `Naghihintay pa para sa iyo ang natitira (+$${amount}).`
    }
 } as const;
 
@@ -678,14 +689,33 @@ export const spinRaiseWaits = ({
    return onOwnRule;
 };
 
-/** public.claim_limit_increase → the new limit to show, or null when nothing was claimed (no celebration then). */
-export const parseClaimResult = (raw: unknown): { claimed: number; newLimit: number } | null => {
+/**
+ * public.claim_limit_increase's answer. The server may say "not now" for all or part of what waits
+ * ("waiting": true with a reason); that is an answer, never an error, and nothing is lost:
+ *   overdue  a loan of theirs is past its due day: the raise waits until it is repaid
+ *   hold     anything else on their account: no reason is ever shown to the borrower
+ *   ceiling  only part fits today: `claimed` went onto the limit, the rest keeps waiting
+ * `remaining` is what still waits (dollars). `newLimit` is only set when something was really claimed.
+ * Null = the answer can't be read at all.
+ */
+export type ClaimWaitReason = 'overdue' | 'hold' | 'ceiling';
+export type ClaimResult = { claimed: number; newLimit: number | null; remaining: number; waiting: ClaimWaitReason | null };
+export const parseClaimResult = (raw: unknown): ClaimResult | null => {
    if (!raw || typeof raw !== 'object') return null;
-   const value = raw as { claimed?: unknown; new_limit?: unknown };
-   const claimed = Number(value.claimed);
-   const newLimit = Number(value.new_limit);
-   if (!Number.isFinite(claimed) || !(claimed > 0) || !Number.isFinite(newLimit) || !(newLimit > 0)) return null;
-   return { claimed, newLimit };
+   const value = raw as { claimed?: unknown; new_limit?: unknown; remaining?: unknown; waiting?: unknown; reason?: unknown };
+   const amount = (input: unknown): number => (typeof input === 'boolean' || input == null || input === '' ? Number.NaN : Number(input));
+   const claimedRaw = amount(value.claimed);
+   const remainingRaw = amount(value.remaining);
+   if (!Number.isFinite(claimedRaw) && !Number.isFinite(remainingRaw)) return null;
+   const newLimit = amount(value.new_limit);
+   const hasLimit = Number.isFinite(newLimit) && newLimit > 0;
+   // Without the limit it led to, a claim is not celebrated (and not shown as a number).
+   const claimed = Number.isFinite(claimedRaw) && claimedRaw > 0 && hasLimit ? claimedRaw : 0;
+   const remaining = Number.isFinite(remainingRaw) && remainingRaw > 0 ? remainingRaw : 0;
+   // A reason this app does not know reads as a hold: neutral words, never a made-up explanation.
+   const waiting: ClaimWaitReason | null =
+      value.waiting !== true ? null : value.reason === 'overdue' || value.reason === 'ceiling' ? value.reason : 'hold';
+   return { claimed, newLimit: claimed > 0 ? newLimit : null, remaining, waiting };
 };
 
 /**

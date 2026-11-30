@@ -1084,14 +1084,44 @@ describe('earned raises are claimed: what the server says is waiting', () => {
       ).toBe(1);
    });
    it('the claim answer: the new limit only when something was really claimed', () => {
-      expect(parseClaimResult({ claimed: 2, new_limit: 17, remaining: 0 })).toEqual({ claimed: 2, newLimit: 17 });
-      expect(parseClaimResult({ claimed: '1', new_limit: '16', remaining: 0 })).toEqual({ claimed: 1, newLimit: 16 });
-      // Tapped twice, or claimed in another tab: nothing to celebrate.
-      expect(parseClaimResult({ claimed: 0, new_limit: 17, remaining: 0 })).toBeNull();
-      expect(parseClaimResult({ claimed: 1, new_limit: null, remaining: 0 })).toBeNull();
+      expect(parseClaimResult({ claimed: 2, new_limit: 17, remaining: 0 })).toEqual({ claimed: 2, newLimit: 17, remaining: 0, waiting: null });
+      expect(parseClaimResult({ claimed: '1', new_limit: '16', remaining: 0 })).toEqual({ claimed: 1, newLimit: 16, remaining: 0, waiting: null });
+      // Tapped twice, or claimed in another tab: nothing to celebrate, nothing waiting.
+      expect(parseClaimResult({ claimed: 0, new_limit: 17, remaining: 0 })).toEqual({ claimed: 0, newLimit: null, remaining: 0, waiting: null });
+      // A claim with no limit to show is not celebrated.
+      expect(parseClaimResult({ claimed: 1, new_limit: null, remaining: 0 })).toEqual({ claimed: 0, newLimit: null, remaining: 0, waiting: null });
       expect(parseClaimResult(null)).toBeNull();
       expect(parseClaimResult('ok')).toBeNull();
       expect(parseClaimResult({})).toBeNull();
+      expect(parseClaimResult({ claimed: true, remaining: '' })).toBeNull();
+   });
+   it('the claim answer: "not now" is an answer, with what still waits and why', () => {
+      // Refused for now: nothing claimed, everything still waits.
+      expect(parseClaimResult({ claimed: 0, new_limit: 15, remaining: 2, waiting: true, reason: 'overdue' })).toEqual({
+         claimed: 0,
+         newLimit: null,
+         remaining: 2,
+         waiting: 'overdue'
+      });
+      expect(parseClaimResult({ claimed: 0, new_limit: 15, remaining: 2, waiting: true, reason: 'hold' })).toMatchObject({ waiting: 'hold', remaining: 2 });
+      // Only part fits today: that part is on the limit, the rest waits.
+      expect(parseClaimResult({ claimed: 5, new_limit: 25, remaining: 5, waiting: true, reason: 'ceiling' })).toEqual({
+         claimed: 5,
+         newLimit: 25,
+         remaining: 5,
+         waiting: 'ceiling'
+      });
+      expect(parseClaimResult({ claimed: 0, new_limit: 25, remaining: 3, waiting: true, reason: 'ceiling' })).toMatchObject({ claimed: 0, waiting: 'ceiling' });
+      // A reason this app does not know (or none) reads as a hold: neutral words, never an invented explanation.
+      for (const reason of [undefined, null, '', 'tier1', 'paused', 42]) {
+         expect(parseClaimResult({ claimed: 0, new_limit: 15, remaining: 1, waiting: true, reason })?.waiting).toBe('hold');
+      }
+      // "waiting" only when the server says exactly true.
+      for (const waiting of [undefined, false, 'true', 1]) {
+         expect(parseClaimResult({ claimed: 0, new_limit: 15, remaining: 1, waiting, reason: 'overdue' })?.waiting).toBeNull();
+      }
+      // Still waiting, even when the new limit is missing.
+      expect(parseClaimResult({ claimed: 0, new_limit: null, remaining: 2, waiting: true, reason: 'hold' })).toMatchObject({ remaining: 2, waiting: 'hold' });
    });
    it('the words: one sentence and one button, in both languages, with the amount', () => {
       expect(LIMIT_CLAIM_COPY.en.earned(2)).toBe('You earned +$2');

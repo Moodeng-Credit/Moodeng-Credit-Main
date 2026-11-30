@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import LimitClaimCard, { getLimitClaimCardView } from '@/views/dashboard-v2/components/LimitClaimCard';
+import LimitClaimCard, { afterClaimAnswer, getLimitClaimCardView } from '@/views/dashboard-v2/components/LimitClaimCard';
 
 // "You earned +$X" with ONE purple button "Claim +$X" (spec 6p, 2026-11-30): an earned raise waits until the
 // borrower taps it. Shown on the dashboard and on the "paid" screen. Nothing waiting (or claims switched off
@@ -115,8 +115,8 @@ describe('the claim card, as data: before and after the tap', () => {
       expect(view({ total: 2, failed: true })).toMatchObject({ kind: 'claim', error: 'That did not work. Tap again.' });
    });
    it('after the tap: the new limit the server answered', () => {
-      expect(view({ claimedLimit: 17 })).toEqual({ kind: 'claimed', line: 'New limit: $17' });
-      expect(view({ claimedLimit: 17, locale: 'fil' })).toEqual({ kind: 'claimed', line: 'Bagong limit: $17' });
+      expect(view({ claimedLimit: 17 })).toEqual({ kind: 'claimed', line: 'New limit: $17', rest: null });
+      expect(view({ claimedLimit: 17, locale: 'fil' })).toEqual({ kind: 'claimed', line: 'Bagong limit: $17', rest: null });
    });
    it('something new was earned after a claim: the button is back for it', () => {
       expect(view({ total: 1, claimedLimit: 17 })).toMatchObject({ kind: 'claim', button: 'Claim +$1' });
@@ -125,5 +125,79 @@ describe('the claim card, as data: before and after the tap', () => {
       expect(view({ claimedLimit: null })).toEqual({ kind: 'none' });
       expect(view({ claimedLimit: 0 })).toEqual({ kind: 'none' });
       expect(view({ claimedLimit: Number.NaN })).toEqual({ kind: 'none' });
+   });
+});
+
+// The server may answer a tap with "not now" (public.claim_limit_increase "waiting": true). That is not an
+// error and nothing is lost: the raise stays on the card with one calm line. Made-up numbers.
+describe('the claim card when the server says "not now"', () => {
+   const view = (over: Partial<Parameters<typeof getLimitClaimCardView>[0]> = {}) =>
+      getLimitClaimCardView({ total: 2, claimedLimit: null, busy: false, failed: false, locale: 'en', ...over });
+   const said = (answer: Parameters<typeof afterClaimAnswer>[1]) => afterClaimAnswer({ claimedLimit: null, wait: null }, answer);
+
+   it('a loan is overdue: the raise stays, with one line that it waits until the loan is repaid', () => {
+      const memory = said({ claimed: 0, newLimit: null, remaining: 2, waiting: 'overdue' });
+      expect(memory).toEqual({ claimedLimit: null, wait: { reason: 'overdue', remaining: 2 } });
+      expect(view(memory)).toEqual({ kind: 'waiting', title: 'You earned +$2', line: 'Your raise waits until your loan is repaid.' });
+      expect(view({ ...memory, locale: 'fil' })).toEqual({
+         kind: 'waiting',
+         title: 'Nakuha mo ang +$2',
+         line: 'Maghihintay ang dagdag mo hanggang mabayaran ang loan mo.'
+      });
+   });
+   it('a hold: a neutral line and NO reason', () => {
+      const memory = said({ claimed: 0, newLimit: null, remaining: 2, waiting: 'hold' });
+      const en = view(memory);
+      expect(en).toEqual({ kind: 'waiting', title: 'You earned +$2', line: 'It is waiting for you.' });
+      expect(view({ ...memory, locale: 'fil' })).toMatchObject({ line: 'Naghihintay ito para sa iyo.' });
+      expect(JSON.stringify(en)).not.toMatch(/paus|approv|block|review|because|hold|not allowed|tier|income/i);
+   });
+   it('only part fits today: what was claimed, and that the rest waits', () => {
+      const memory = said({ claimed: 5, newLimit: 25, remaining: 5, waiting: 'ceiling' });
+      expect(memory).toEqual({ claimedLimit: 25, wait: { reason: 'ceiling', remaining: 5 } });
+      expect(view({ ...memory, total: 5 })).toEqual({
+         kind: 'claimed',
+         line: 'New limit: $25',
+         rest: 'The rest (+$5) is waiting for you.'
+      });
+      expect(view({ ...memory, total: 5, locale: 'fil' })).toEqual({
+         kind: 'claimed',
+         line: 'Bagong limit: $25',
+         rest: 'Naghihintay pa para sa iyo ang natitira (+$5).'
+      });
+      // Nothing fitted at all: neutral, like a hold (no word about a top or a cap).
+      const none = said({ claimed: 0, newLimit: null, remaining: 3, waiting: 'ceiling' });
+      expect(view({ ...none, total: 3 })).toEqual({ kind: 'waiting', title: 'You earned +$3', line: 'It is waiting for you.' });
+   });
+   it('never an error line and never an empty card while something waits', () => {
+      for (const reason of ['overdue', 'hold', 'ceiling'] as const) {
+         const shown = view({ wait: { reason, remaining: 2 }, failed: false });
+         expect(shown.kind).toBe('waiting');
+         expect(JSON.stringify(shown)).not.toMatch(/did not work|error|failed/i);
+      }
+   });
+   it('the "not now" stands only for exactly what it left: something new earned brings the button back', () => {
+      const memory = said({ claimed: 0, newLimit: null, remaining: 2, waiting: 'overdue' });
+      expect(view({ ...memory, total: 3 })).toMatchObject({ kind: 'claim', button: 'Claim +$3' });
+      // Everything was claimed elsewhere in the meantime: nothing left to show.
+      expect(view({ ...memory, total: 0 })).toEqual({ kind: 'none' });
+   });
+   it('a normal claim clears an older "not now"; an unreadable answer changes nothing', () => {
+      const before = { claimedLimit: null, wait: { reason: 'overdue' as const, remaining: 2 } };
+      expect(afterClaimAnswer(before, { claimed: 2, newLimit: 17, remaining: 0, waiting: null })).toEqual({ claimedLimit: 17, wait: null });
+      expect(afterClaimAnswer(before, null)).toBe(before);
+      // Claimed elsewhere first: nothing to celebrate, nothing waiting.
+      expect(afterClaimAnswer(before, { claimed: 0, newLimit: null, remaining: 0, waiting: null })).toEqual({
+         claimedLimit: null,
+         wait: null
+      });
+   });
+   it('the words say nothing about a tier, a cap or other borrowers', () => {
+      const all = (['overdue', 'hold', 'ceiling'] as const).flatMap((reason) =>
+         ['en', 'fil'].map((locale) =>
+            JSON.stringify(view({ wait: { reason, remaining: 2 }, claimedLimit: reason === 'ceiling' ? 25 : null, locale }))
+         )
+      );
+      expect(all.join(' ')).not.toMatch(/\btier\b|STARTER|CORE|GROWTH|PRIME|NO LOAN|ceiling|cap\b|maximum|others|₱/i);
    });
 });
