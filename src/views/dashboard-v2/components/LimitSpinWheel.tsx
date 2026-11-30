@@ -11,6 +11,8 @@ import { useLocalization } from '@/i18n';
 import { afterSpinSave, getSpinResultView, pickLandingSlices } from '@/views/dashboard-v2/limitSpinDisplay';
 // Pandesal hub hook (spec 6q): a missed spin hands off to "While you wait" when the hub is on.
 import { LostSpinHandoff } from '@/views/pandesal/entry';
+import { pdlLang } from '@/views/pandesal/strings';
+import { tt } from '@/views/pandesal/todayStrings';
 
 // Limit Spin wheel (2026-11-27): the server already drew the raise (limit_boost_spins); this only lands on it.
 // Mostly +$3, like the odds (+$2 25% · +$3 60% · +$4 10% · +$5 5%).
@@ -27,6 +29,10 @@ import { LostSpinHandoff } from '@/views/pandesal/entry';
 // plus "Try again" slices, and a spin can really land there (`lost`): "Try again next time", said kindly, with
 // the bar to a sure +$1; no confetti, no chime, no "+$0", no "spin again" teaser. A raise that waits to be
 // claimed (`claimWaits`) never shows "New limit": the claim card that follows has the one button.
+// 2026-12-01 (the daily Pandesal loop, spec 6x): `pandesal` mode. The same stage, wheel and landing, but the
+// slices and the prize are Pandesal (server-drawn, always a prize) and nothing about the limit is shown: no "$",
+// no "New limit", no badge, no bottle cap, no "So close" extra turn, no Shark offer. It ends on "Play a game"
+// (games on) and "Visit the bakery" (bakery on). Always this drawing, also with cards v2.
 type Slice = { value: number | 'again'; fill: string; light: string; ink: string };
 const SLICES: readonly Slice[] = [
    { value: 3, fill: '#e8244f', light: '#ff6b8a', ink: '#fff' },
@@ -155,9 +161,12 @@ function LimitSpinWheelV1({
    lost = null,
    claimWaits = false,
    sharkOffer = true,
+   pandesal = null,
    onDone,
    onGiveUp
 }: {
+   /** The daily Pandesal loop: slices and prize are Pandesal, never the limit (see the header). */
+   pandesal?: { kind?: 'daily' | 'early'; onPlay?: (() => void) | null; onBakery?: (() => void) | null; onClose: () => void } | null;
    /** The wheel's slices in order; null = the first spin ladder's (+$2 to +$5). The wheel is only a picture. */
    sliceValues?: ReadonlyArray<number | 'again'> | null;
    /** False = never the "So close! Spin again" extra turn (where a spin can really land on "try again"). */
@@ -187,6 +196,8 @@ function LimitSpinWheelV1({
 }) {
    const { locale } = useLocalization();
    const t = COPY[locale === 'fil' ? 'fil' : 'en'];
+   const pd = pandesal;
+   const lang = pdlLang(locale);
    const [rotation, setRotation] = useState(0);
    const slices = useMemo(() => slicesFor(sliceValues), [sliceValues]);
    const sliceDeg = 360 / slices.length;
@@ -263,7 +274,7 @@ function LimitSpinWheelV1({
    const spin = () => {
       if (phase !== 'ready' && phase !== 'again') return;
       // The first spin sometimes lands on "Try again"; the next one always lands on their real result.
-      const extraTurn = teaser && !isLost && phase === 'ready' && !retried && Math.random() < AGAIN_CHANCE;
+      const extraTurn = teaser && !pd && !isLost && phase === 'ready' && !retried && Math.random() < AGAIN_CHANCE;
       const values = slices.map((slice) => slice.value);
       const landing = extraTurn
          ? { indexes: values.flatMap((value, index) => (value === 'again' ? [index] : [])), relabel: null }
@@ -303,7 +314,11 @@ function LimitSpinWheelV1({
    };
 
    return (
-      <div className="relative flex w-full flex-col items-center gap-3 text-center" data-testid="limit-spin">
+      <div
+         className="relative flex w-full flex-col items-center gap-3 text-center"
+         data-testid="limit-spin"
+         data-mode={pd ? 'pandesal' : undefined}
+      >
          <style>{STYLES}</style>
          {done ? (
             <>
@@ -312,16 +327,18 @@ function LimitSpinWheelV1({
                   style={{ animation: 'lswPop 420ms ease-out both' }}
                   data-testid={lost ? 'limit-spin-lost' : undefined}
                >
-                  {lost ? lost.title : t.paid}
+                  {pd ? tt(lang, 'wResult') : lost ? lost.title : t.paid}
                </p>
                {lost ? <p className="text-[14px] leading-[20px] text-[#70617F] dark:text-[#A89BB8]">{lost.body}</p> : null}
             </>
          ) : (
             <>
                <p key={phase} className="text-[24px] font-extrabold text-[#040033] dark:text-[#F0EAFF]">
-                  {phase === 'again' ? t.again : t.title}
+                  {pd ? tt(lang, pd.kind === 'early' ? 'wTitleExtra' : 'wTitle') : phase === 'again' ? t.again : t.title}
                </p>
-               <p className="text-[14px] leading-[20px] text-[#70617F] dark:text-[#A89BB8]">{phase === 'again' ? t.againBody : t.body}</p>
+               <p className="text-[14px] leading-[20px] text-[#70617F] dark:text-[#A89BB8]">
+                  {pd ? tt(lang, 'wBody') : phase === 'again' ? t.againBody : t.body}
+               </p>
             </>
          )}
 
@@ -387,7 +404,7 @@ function LimitSpinWheelV1({
                      className="absolute inset-0 h-full w-full"
                      style={{ transform: `rotate(${rotation}deg)`, transition: spinning ? `transform ${SPIN_MS}ms ${EASE}` : 'none' }}
                      role="img"
-                     aria-label="Limit spin wheel"
+                     aria-label={pd ? 'Pandesal spin wheel' : 'Limit spin wheel'}
                   >
                      <defs>
                         {slices.map((slice, index) => (
@@ -444,6 +461,23 @@ function LimitSpinWheelV1({
                                           </tspan>
                                           <tspan x="0" dy="10" fontSize="9.5">
                                              {t.tryAgain[1]}
+                                          </tspan>
+                                       </text>
+                                    ) : pd ? (
+                                       // Pandesal: the number and a small roll under it (never "$").
+                                       <text textAnchor="middle" fontWeight="900" fill={slice.ink}>
+                                          <tspan
+                                             x="0"
+                                             dy="2"
+                                             fontSize="18"
+                                             stroke={slice.ink === '#fff' ? 'rgba(40,10,60,0.55)' : 'rgba(255,255,255,0.6)'}
+                                             strokeWidth="3"
+                                             paintOrder="stroke"
+                                          >
+                                             {relabel?.index === index ? relabel.value : slice.value}
+                                          </tspan>
+                                          <tspan x="0" dy="14" fontSize="11">
+                                             🥖
                                           </tspan>
                                        </text>
                                     ) : (
@@ -523,7 +557,7 @@ function LimitSpinWheelV1({
                            style={{ animation: 'lswSlam 650ms cubic-bezier(0.2, 0.9, 0.3, 1.2) 120ms both' }}
                            data-testid="limit-spin-amount"
                         >
-                           +${amount}
+                           {pd ? `+${amount}` : `+$${amount}`}
                         </span>
                      )}
                      {bonus > 0 ? (
@@ -531,7 +565,14 @@ function LimitSpinWheelV1({
                            {t.bonus(bonus)}
                         </span>
                      ) : null}
-                     {claimWaits ? null : (
+                     {pd ? (
+                        <span
+                           className="mt-1 rounded-full bg-white/15 px-4 py-1.5 text-[18px] font-extrabold text-[#ffe27a]"
+                           data-testid="pandesal-spin-unit"
+                        >
+                           🥖 {tt(lang, 'wPandesal')}
+                        </span>
+                     ) : claimWaits ? null : (
                         <span className="mt-2 rounded-full bg-white/15 px-4 py-1.5 text-[16px] font-bold">
                            {t.newLimit}: <span className="tabular-nums text-[#ffe27a]">${shownLimit}</span>
                         </span>
@@ -560,8 +601,8 @@ function LimitSpinWheelV1({
             </div>
          ) : null}
          {/* Tansan hook: renders nothing unless caps are on and a cap waits (never blocks this card). */}
-         {done ? <CapHandoff where="spin" lost={isLost} /> : null}
-         {won && !claimWaits ? (
+         {done && !pd ? <CapHandoff where="spin" lost={isLost} /> : null}
+         {won && !claimWaits && !pd ? (
             // Achievement badge: one compact row (medal · name · bar to the next badge), same corners as the stage.
             <div
                className="relative flex w-full items-center gap-3 overflow-hidden rounded-[24px] border-[1.5px] border-[#ffd84d] bg-[linear-gradient(140deg,#fff6d1_0%,#ffffff_60%,#fff1c2_100%)] px-3.5 py-3 text-left shadow-[0_6px_16px_rgba(245,183,0,0.2)] dark:bg-[linear-gradient(140deg,#3a2e10,#1d1530_60%,#2c2210)]"
@@ -623,7 +664,39 @@ function LimitSpinWheelV1({
                </span>
             </div>
          ) : null}
-         {phase === 'done' ? (
+         {phase === 'done' && pd ? (
+            // Pandesal mode: what to do with it. Play a game (games on) / Visit the bakery (bakery on) / Done.
+            <div className="flex w-full flex-col items-center gap-2" style={{ animation: 'lswBadge 400ms ease-out 1.1s both' }}>
+               <button
+                  type="button"
+                  onClick={() => (pd.onPlay ?? pd.onBakery ?? pd.onClose)()}
+                  className="h-[52px] w-full rounded-2xl bg-[linear-gradient(180deg,#7a2cf0,#5a0fc8)] text-[17px] font-extrabold text-white shadow-[0_5px_0_#3d0890,0_10px_20px_rgba(96,16,210,0.3)] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3d0890]"
+                  data-testid="pandesal-spin-next"
+               >
+                  {pd.onPlay ? tt(lang, 'wPlay') : pd.onBakery ? tt(lang, 'wBakery') : tt(lang, 'wDone')}
+               </button>
+               {pd.onPlay && pd.onBakery ? (
+                  <button
+                     type="button"
+                     onClick={() => pd.onBakery?.()}
+                     className="min-h-[44px] text-[15px] font-semibold text-[#6010D2] underline underline-offset-[3px] dark:text-[#C4B8FF]"
+                     data-testid="pandesal-spin-bakery"
+                  >
+                     {tt(lang, 'wBakery')}
+                  </button>
+               ) : null}
+               {pd.onPlay || pd.onBakery ? (
+                  <button
+                     type="button"
+                     onClick={() => pd.onClose()}
+                     className="min-h-[44px] text-[14px] font-semibold text-[#70617F] dark:text-[#A89BB8]"
+                     data-testid="pandesal-spin-close"
+                  >
+                     {tt(lang, 'wDone')}
+                  </button>
+               ) : null}
+            </div>
+         ) : phase === 'done' ? (
             // The end of every spin offers the Shark bonus: beat level 3 of Shark Chomp → +$1 on the next spin
             // (chomp_level_reward saves it). At their own top (or while their top isn't known) just one plain button.
             // Pandesal hub hook (spec 6q): after a MISSED spin with the hub switched on, the one button is
@@ -695,6 +768,6 @@ function LimitSpinWheelV1({
 // cards v2 hook (VITE_CARDS_V2): the same props and rules, drawn as cards B1–B3 (no sound). Off = the wheel above.
 export default function LimitSpinWheel(props: Parameters<typeof LimitSpinWheelV1>[0]) {
    const { locale } = useLocalization();
-   if (!isCardsV2Enabled()) return <LimitSpinWheelV1 {...props} />;
+   if (props.pandesal || !isCardsV2Enabled()) return <LimitSpinWheelV1 {...props} />;
    return <SpinCard {...props} fallbackSlices={FIRST_LADDER_SLICE_VALUES} copy={cards2Copy(locale)} />;
 }

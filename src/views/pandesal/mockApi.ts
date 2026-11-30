@@ -4,6 +4,7 @@
 import {
    readBakery,
    readClaimPandesal,
+   readDailySpin,
    readFeed,
    readHub,
    readJarSet,
@@ -11,7 +12,9 @@ import {
    readLessonAnswer,
    readLessonWeek,
    readLimitClaim,
+   readMissionUse,
    readSummary,
+   readToday,
    readTrade
 } from '@/views/pandesal/api';
 import type { ItemId, PandesalApi, TradeResult } from '@/views/pandesal/types';
@@ -64,7 +67,50 @@ export type MockWorld = {
    gamesCap: number;
    /** false = answer the shelf the way the server did before 20261201163000 (no why / back_on / earn). */
    clarity: boolean;
+   /** The daily loop (today_state / daily_spin / daily_mission_use). */
+   daily: MockDaily;
 };
+
+export type MockDaily = {
+   overdue: boolean;
+   /** The day's spin is still there / an extra spin from a quick repayment waits. */
+   daily: boolean;
+   extra: boolean;
+   full: boolean;
+   /** What the next spin lands on (the server draws it). */
+   prize: number;
+   slices: number[];
+   last: { prize: number; kind: string } | null;
+   played: boolean;
+   streak: number;
+   streakToday: boolean;
+   next: { at: number; amount: number } | null;
+   mission: { days: number; need: number; done: boolean; ready: boolean; used: boolean } | null;
+   goal: Record<string, unknown> | null;
+   waitedOut: number | null;
+   earned: number;
+   /** Not approved / ghosted / blocked right now (today_state not_now). */
+   notNow: boolean;
+};
+
+export const baseDaily = (): MockDaily => ({
+   overdue: false,
+   daily: true,
+   extra: false,
+   full: false,
+   prize: 5,
+   slices: [2, 3, 5, 8, 10],
+   last: null,
+   played: false,
+   streak: 2,
+   streakToday: false,
+   next: { at: 3, amount: 3 },
+   mission: { days: 2, need: 5, done: false, ready: false, used: false },
+   goal: { kind: 'loan', amount: 1, from: '2026-12-18', due: '2026-12-31', now: false, days_left: 5 },
+   waitedOut: null,
+   earned: 0,
+   notNow: false
+});
 
 const ITEMS: Item[] = [
    { id: 'limit', price: 30 },
@@ -108,7 +154,8 @@ export const baseWorld = (): MockWorld => ({
    winsUsed: false,
    monthBackOn: '2026-12-24',
    gamesCap: 10,
-   clarity: true
+   clarity: true,
+   daily: baseDaily()
 });
 
 /** Named starting points (the prototypes' reviewer presets, minus "save for next month"). */
@@ -176,7 +223,42 @@ export const MOCK_PRESETS: Record<string, (w: MockWorld) => void> = {
    never: (w) => Object.assign(w, { never: true }),
    wins_used: (w) => Object.assign(w, { winsUsed: true }),
    tried: (w) => Object.assign(w, { triedToday: true }),
-   old_server: (w) => Object.assign(w, { clarity: false })
+   old_server: (w) => Object.assign(w, { clarity: false }),
+   // the Today card (daily loop)
+   today_fresh: (w) => Object.assign(w, { feed: { ...w.feed, week: [...w.feed.week.slice(0, 6), false] } }),
+   today_partly: (w) =>
+      Object.assign(w, {
+         feed: { ...w.feed, week: [...w.feed.week.slice(0, 6), false] },
+         daily: {
+            ...w.daily,
+            daily: false,
+            last: { prize: 5, kind: 'daily' },
+            streak: 3,
+            streakToday: true,
+            next: { at: 7, amount: 6 },
+            earned: 8
+         }
+      }),
+   today_done: (w) =>
+      Object.assign(w, {
+         feed: { ...w.feed, week: [...w.feed.week.slice(0, 6), true] },
+         play: { ...w.play, left: 2 },
+         daily: {
+            ...w.daily,
+            daily: false,
+            played: true,
+            last: { prize: 3, kind: 'daily' },
+            streak: 5,
+            streakToday: true,
+            next: { at: 7, amount: 6 },
+            mission: { days: 5, need: 5, done: true, ready: true, used: false },
+            earned: 11
+         }
+      }),
+   today_overdue: (w) => Object.assign(w, { daily: { ...w.daily, overdue: true, goal: null, streak: 0, next: { at: 3, amount: 3 } } }),
+   today_extra: (w) => Object.assign(w, { daily: { ...w.daily, extra: true, goal: { kind: 'next', amount: 1 } } }),
+   today_not_now: (w) => Object.assign(w, { daily: { ...w.daily, notNow: true } }),
+   today_waited: (w) => Object.assign(w, { daily: { ...w.daily, waitedOut: 50, goal: { kind: 'next', amount: 1 } } })
 };
 
 export const makeWorld = (...presets: string[]): MockWorld => {
@@ -483,7 +565,80 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
       <A extends unknown[], T>(fn: (...a: A) => Promise<T>, fallback: () => T) =>
       (...a: A) =>
          fn(...a).catch(fallback);
+   const todayRaw = () => {
+      const d = w.daily;
+      return {
+         ok: true,
+         on: w.on.spend,
+         day: '2026-12-13',
+         overdue: d.overdue,
+         not_now: d.notNow,
+         spin: {
+            daily: d.daily,
+            extra: d.extra,
+            left: (d.daily ? 1 : 0) + (d.extra ? 1 : 0),
+            full: d.full,
+            done_today: !d.daily,
+            slices: d.slices,
+            last: d.last
+         },
+         feed: { on: w.on.hub, done: w.feed.week[6], streak: w.feed.streak },
+         play: { on: w.on.games, done: d.played, left: w.on.games ? w.play.left : null },
+         streak: { days: d.streak, today: d.streakToday, next: d.next },
+         mission: d.mission,
+         goal: d.goal,
+         waited_out: d.waitedOut ? { amount: d.waitedOut } : null,
+         earned_today: d.earned,
+         ceiling: 25,
+         to_spend: w.spend
+      };
+   };
+   const daily = {
+      today: async () => {
+         await wait('today_state');
+         return readToday(todayRaw());
+      },
+      dailySpin: async () => {
+         await wait('daily_spin');
+         const d = w.daily;
+         if (!w.on.spend) return readDailySpin(off);
+         if (d.overdue) return readDailySpin({ ok: false, reason: 'overdue' });
+         if (!d.daily && !d.extra) return readDailySpin({ ok: false, reason: 'done' });
+         if (d.full) return readDailySpin({ ok: false, reason: 'full' });
+         const kind = d.daily ? 'daily' : 'early';
+         w.daily = {
+            ...d,
+            daily: false,
+            extra: kind === 'daily' ? d.extra : false,
+            last: { prize: d.prize, kind },
+            streak: d.streakToday ? d.streak : d.streak + 1,
+            streakToday: true,
+            earned: d.earned + d.prize
+         };
+         w.spend += d.prize;
+         return readDailySpin({
+            ok: true,
+            prize: d.prize,
+            kind,
+            slices: d.slices,
+            left: w.daily.extra ? 1 : 0,
+            streak: w.daily.streak,
+            to_spend: w.spend
+         });
+      },
+      missionUse: async () => {
+         await wait('daily_mission_use');
+         const m = w.daily.mission;
+         if (!m?.ready) return readMissionUse({ ok: false, reason: 'none' });
+         w.daily = { ...w.daily, mission: { ...m, ready: false, used: true } };
+         // the lucky try's own shapes (lucky_try_view): a win lands on the limit now (limit claims off)
+         return readMissionUse({ ok: true, try: w.luckyWins ? { won: true, luck: 2, limit: w.limit + 1 } : { won: false, luck: 2 } });
+      }
+   };
    return {
+      today: safe(daily.today, () => null),
+      dailySpin: safe(daily.dailySpin, () => readDailySpin(err)),
+      missionUse: safe(daily.missionUse, () => readMissionUse(err)),
       summary: safe(api.summary, () => null),
       bakery: safe(api.bakery, () => null),
       hub: safe(api.hub, () => null),
