@@ -1,0 +1,124 @@
+// Cash-out check-in (George, 2026-11-30): about an hour after a borrower cashes out of their Moodeng
+// wallet (the 💸 Cash-out card from record-withdrawal), ask them "Did your money arrive?" and invite a
+// quick thanks. Two jobs:
+//   1. Catch stuck cash-outs: GCrypto sends can sit in "processing" for 1–4 hours. "Not yet" / "trouble"
+//      → the team hears about it right away.
+//   2. Measure how responsive each borrower is (a trust signal): whether and how fast they reply, kept in
+//      public.cashout_checkins and shown on /admin/user/:id.
+// The words, the reply parser and the team lines live here (pure, tested in cashoutCheckin.test.ts); the
+// sending, polling and DB work is in cashoutCheckinRun.ts.
+
+export type CheckinLang = 'en' | 'fil';
+export type CheckinAnswer = 'yes' | 'not_yet' | 'trouble' | 'other';
+
+export const checkinLang = (preferredLocale: string | null | undefined): CheckinLang =>
+   /^(fil|tl)/i.test(preferredLocale ?? '') ? 'fil' : 'en';
+
+export const checkinFirstName = (u: { display_name?: string | null; facebook_name?: string | null; username?: string | null }) =>
+   (u.display_name?.trim() || u.facebook_name?.trim() || u.username?.trim() || 'there').split(/\s+/)[0];
+
+const money = (n: number) => `$${Number.isInteger(n) ? n : n.toFixed(2)}`;
+const usdc = (n: number) => `${Number.isInteger(n) ? n : n.toFixed(2)} USDC`;
+
+/** Where the money went, in borrower words: "GCrypto", "PDAX", "your bank" (Stableyard payouts). */
+export const checkinPlace = (exchange: string | null | undefined, lang: CheckinLang) => {
+   const e = (exchange ?? '').trim();
+   if (!e) return lang === 'fil' ? 'account mo' : 'your account';
+   if (/stableyard/i.test(e)) return lang === 'fil' ? 'bank mo' : 'your bank';
+   return e;
+};
+
+// Quick-reply buttons (≤ 20 chars each). A tap comes back as a message with the title as its text.
+export const CHECKIN_QUICK_REPLIES: Record<CheckinLang, string[]> = {
+   en: ['1 ✅ Yes, arrived', '2 ⏳ Not yet', '3 😟 Had trouble'],
+   fil: ['1 ✅ Oo, dumating', '2 ⏳ Hindi pa', '3 😟 May problema']
+};
+
+/** Messenger free text (inside Meta's 24h window), with the quick replies above. */
+export const checkinMessengerText = (name: string, amount: number, exchange: string | null, lang: CheckinLang) =>
+   lang === 'fil'
+      ? `Hi ${name}! 👋 Dumating na ba ang ${money(amount)} mo sa ${checkinPlace(exchange, lang)}?\n\n1 = Oo ✅\n2 = Hindi pa ⏳\n3 = May problema 😟\n\nReply lang po, at kung may gusto kang sabihin sa Moodeng, sabihin mo na rin 🙂`
+      : `Hi ${name}! 👋 Did your ${money(amount)} arrive in ${checkinPlace(exchange, lang)}?\n\n1 = Yes ✅\n2 = Not yet ⏳\n3 = Had trouble 😟\n\nJust reply, and add a quick word about Moodeng if you like 🙂`;
+
+/** {{2}} of the WhatsApp template moodeng_follow_up. One line, no "$" (Meta rejects it in params). */
+export const checkinWhatsAppLine = (amount: number, exchange: string | null, lang: CheckinLang) =>
+   lang === 'fil'
+      ? `Dumating na ba ang ${usdc(amount)} mo sa ${checkinPlace(exchange, lang)}? Reply 1 = Oo, 2 = Hindi pa, 3 = May problema. Pwede ka ring mag-iwan ng maikling salita tungkol sa Moodeng`
+      : `Did your ${usdc(amount)} arrive in ${checkinPlace(exchange, lang)}? Reply 1 = Yes, 2 = Not yet, 3 = Had trouble. A quick word about Moodeng is welcome too`;
+
+// The reply. Numbers first (a bare "1", "1 ✅ Yes, arrived", "1 po"), then words. "not yet" / "wala pa"
+// must win over "yes"/"oo" inside the same message ("oo pero wala pa"), and trouble over both.
+const TROUBLE =
+   /\b(3|trouble|problem|problema|issue|error|failed|fail|stuck|nawala|lost|scam|help|tulong)\b|may problema|hindi gumana|di gumana|😟|⚠️/iu;
+const NOT_YET = /\b(2|not yet|wala pa|hindi pa|di pa|indi pa|pending|processing|waiting|hinihintay|naghihintay)\b|⏳/iu;
+const YES =
+   /\b(1|yes|yup|yep|yeah|oo|opo|arrived|received|got it|dumating|natanggap|nareceive|na-receive|nakuha|pumasok|ok(?:ay)?|okie|oki|thanks?|thank you|ty|salamat)\b|✅|👍|🙏/iu;
+
+/** What their reply means. 'other' = they wrote something we can't read as an answer (still a response). */
+export const parseCheckinReply = (text: string | null | undefined): CheckinAnswer => {
+   const t = (text ?? '').trim();
+   if (!t) return 'other';
+   const lead = t.match(/^\s*([123])(?!\d)/)?.[1];
+   if (lead === '1') return 'yes';
+   if (lead === '2') return 'not_yet';
+   if (lead === '3') return 'trouble';
+   if (TROUBLE.test(t)) return 'trouble';
+   if (NOT_YET.test(t)) return 'not_yet';
+   if (YES.test(t)) return 'yes';
+   return 'other';
+};
+
+/** Our answer back to them. null for 'other': that message goes on to the normal handlers / support. */
+export const checkinThanksText = (answer: CheckinAnswer, lang: CheckinLang): string | null => {
+   if (answer === 'yes')
+      return lang === 'fil'
+         ? '🎉 Ayos! Salamat sa pag-reply. Bayaran on time para tumaas ang limit mo 💪'
+         : '🎉 Great! Thanks for letting us know. Pay on time and your limit grows 💪';
+   if (answer === 'not_yet')
+      return lang === 'fil'
+         ? '⏳ Salamat! Minsan 1–4 oras bago dumating ang pera. Sinabihan na namin ang team, babalikan ka namin dito.'
+         : '⏳ Thanks! Sometimes it takes 1–4 hours to land. We told the team and we’ll check back with you here.';
+   if (answer === 'trouble')
+      return lang === 'fil'
+         ? '🙏 Sorry! Sinabihan na namin ang team, tutulungan ka namin dito. Pakisabi kung ano ang nangyari (screenshot ok).'
+         : '🙏 Sorry about that! The team is on it and will help you here. Tell us what happened (a screenshot helps).';
+   return null;
+};
+
+export const ANSWER_LABEL: Record<CheckinAnswer, string> = {
+   yes: '✅ arrived',
+   not_yet: '⏳ not yet',
+   trouble: '😟 had trouble',
+   other: '💬 wrote back'
+};
+
+export const minutesBetween = (fromIso: string, toIso: string) =>
+   Math.max(0, Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 60_000));
+
+export const formatMinutes = (m: number) =>
+   m < 60 ? `${m} min` : m < 48 * 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${Math.round(m / 1440)}d`;
+
+/** Team Telegram line when they answer. */
+export const checkinReplyTeamLine = (a: {
+   who: string;
+   answer: CheckinAnswer;
+   minutes: number;
+   channel: string;
+   amount: number;
+   exchange: string | null;
+   text: string | null;
+}) => {
+   const head = a.answer === 'not_yet' || a.answer === 'trouble' ? '🚨 Cash-out check-in: needs help' : '💬 Cash-out check-in reply';
+   const said = a.text?.trim() ? `\n“${a.text.trim().slice(0, 300)}”` : '';
+   return `${head}\n${a.who}: ${ANSWER_LABEL[a.answer]} · replied in ${formatMinutes(a.minutes)} on ${a.channel}\nCash-out: ${money(a.amount)} via ${a.exchange ?? '—'}${said}`;
+};
+
+/** Team Telegram line after 24h of silence. */
+export const checkinNoReplyTeamLine = (a: { who: string; channel: string; amount: number; exchange: string | null }) =>
+   `🔕 Cash-out check-in: no reply in 24h\n${a.who} · asked on ${a.channel} · ${money(a.amount)} via ${a.exchange ?? '—'}`;
+
+/** Quiet hours: only send between 08:00 and 21:59 Manila time. */
+export const isCheckinSendHour = (now = new Date()) => {
+   const h = Number(now.toLocaleString('en-US', { timeZone: 'Asia/Manila', hour: '2-digit', hour12: false })) % 24;
+   return h >= 8 && h <= 21;
+};

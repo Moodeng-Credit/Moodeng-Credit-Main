@@ -5,6 +5,7 @@ import { adminUserUrl, OPEN_IN_ADMIN_TEXT, sendAdminCard } from '../_shared/admi
 import { postDiscord } from '../_shared/discord.ts';
 import { PAGE_INBOX_URL } from '../_shared/loanAccess.ts';
 import { decideAutoMatch, MATCH_WINDOW_MS, type OpenAttempt } from '../_shared/messengerAutoMatch.ts';
+import { handleCashoutCheckinMessenger } from '../_shared/cashoutCheckinRun.ts';
 import { handleCashOutMessage } from '../_shared/messengerCashOutHelp.ts';
 import { handleBookingMessage, handleKeepSpotReply, handleReminderNumber } from '../_shared/messengerBookingBot.ts';
 import { handleReminderChannelReply } from '../_shared/callReminderChannel.ts';
@@ -349,6 +350,10 @@ serve(async (req) => {
          // "PROOF" (the "Open our Messenger chat" button when the photo picker won't open): ask for the photo here.
          // First: it's an exact keyword, and an earlier handler waiting for an answer mustn't take it.
          if (typed && (await handleProofKeyword(svc, known!.userId, contactId, typed))) continue;
+         // Their reply to the cash-out check-in ("Did your money arrive? 1/2/3", ~1h after a cash-out). Any
+         // message counts as a reply (that's the responsiveness signal); only a clear 1/2/3 answer stops here,
+         // before the funded message's "1–4" cash-out menu can read it.
+         if (known?.userId && !forMenu && (await handleCashoutCheckinMessenger(svc, known.userId, contactId, typed ?? event.text ?? null, new Date(event.at).toISOString()))) continue;
          // Just a mobile number from someone with a call booked: their answer to "want a text reminder?".
          // "REWARD": their repay streak and what paying on time earns (the day-before reminder asks for it).
          if (typed && (await handleRewardMessage(svc, known!.userId, contactId, typed))) continue;
