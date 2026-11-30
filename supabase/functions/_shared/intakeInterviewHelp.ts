@@ -177,7 +177,7 @@ export const whatWouldHelp = (
    const explained = new Set(h.log.filter((l) => l.result === 'given' && l.via).map((l) => l.item));
    const open = (i: HelpItem) => !h.cantAlt.includes(i) && !explained.has(i);
    if (d.provenPhp == null && open('proof')) out.push({ item: 'proof', gain: 25, required: true });
-   if (!ev.hasHistory && d.bar.allProofs && open('history')) out.push({ item: 'history', gain: 5, required: true });
+   if (!ev.hasHistory && !ev.historyToPerson && d.bar.allProofs && open('history')) out.push({ item: 'history', gain: 5, required: true });
    if (!ev.hasBill && d.bar.allProofs && open('bill')) out.push({ item: 'bill', gain: 5, required: true });
    const over = d.bar.minorAllowed != null && d.minorFlags.length > d.bar.minorAllowed;
    if (over && ev.lateBill === 'under2' && open('late_bill')) out.push({ item: 'late_bill', gain: 0, required: true });
@@ -188,7 +188,7 @@ export const whatWouldHelp = (
       const item = `fact:${f}` as HelpItem;
       if (open(item)) out.push({ item, gain: 6, required: false });
    }
-   if (!ev.hasHistory && !d.bar.allProofs && open('history')) out.push({ item: 'history', gain: 5, required: false });
+   if (!ev.hasHistory && !ev.historyToPerson && !d.bar.allProofs && open('history')) out.push({ item: 'history', gain: 5, required: false });
    if (!ev.hasBill && !d.bar.allProofs && open('bill')) out.push({ item: 'bill', gain: 5, required: false });
    return out;
 };

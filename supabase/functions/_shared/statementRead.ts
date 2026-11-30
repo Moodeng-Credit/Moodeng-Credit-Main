@@ -258,7 +258,8 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       };
       const doc = firstRead.doc ? { ...firstRead.doc, transactions: recent } : null;
       const firstPath = files.find((f) => f.path.includes('/intake-gcash-'))?.path ?? files[0].path;
-      intakeRead = toIntakeRead('gcash', firstPath, synth, doc, { lists, today });
+      // statement: true — when it shows money coming in it also stands in for the income proof (cards.statementIncomeRead).
+      intakeRead = { ...toIntakeRead('gcash', firstPath, synth, doc, { lists, today }), statement: true };
       await deps.saveIntakeRead(row.pre_screening_id, intakeRead).catch(() => undefined);
    }
    const worst = PRIORITY.find((p) => results.some((x) => x.out.problem === p)) ?? null;
@@ -312,13 +313,16 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
    },
    account: async (userId) => {
       // Real names only (the ID check's name, else the name typed on the pre-screening when it has 2+ words);
-      // never a username / display name. '*' on users: whichever number columns exist are used.
-      const [{ data: kyc }, { data: ps }, { data: user }] = await Promise.all([
+      // never a username / display name. Numbers: the sign-in phone (auth.users.phone) and the columns the
+      // migrations add to public.users (whatsapp_number 20260921000000, viber_number 20261019090000); public.users
+      // has no phone column.
+      const [{ data: kyc }, { data: ps }, { data: user }, auth] = await Promise.all([
          svc.from('kyc_identities').select('full_name').eq('user_id', userId).not('full_name', 'is', null).order('session_created_at', { ascending: false }).limit(1).maybeSingle(),
          svc.from('pre_screenings').select('name').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
-         svc.from('users').select('*').eq('id', userId).maybeSingle()
+         svc.from('users').select('whatsapp_number, viber_number').eq('id', userId).maybeSingle(),
+         svc.auth.admin.getUserById(userId).then((r) => r.data?.user ?? null, () => null)
       ]);
-      const u = (user ?? {}) as Record<string, unknown>;
+      const u: Record<string, unknown> = { ...((user ?? {}) as Record<string, unknown>), phone: auth?.phone ?? null };
       const kycName = (kyc as { full_name?: string | null } | null)?.full_name;
       const psName = (ps as { name?: string | null } | null)?.name;
       const names = [kycName, psName && psName.trim().split(/\s+/).length >= 2 ? psName : null].filter((n): n is string => typeof n === 'string' && n.trim().length > 1);

@@ -39,11 +39,17 @@ describe('coverage: the days the documents span (Manila days)', () => {
       expect(coverageOf([oct], TODAY).seen).toEqual([]);
       expect(coverageOf([oct, { from: '2026-11-01', to: '2026-11-30' }], TODAY)).toMatchObject({ days: 30, all: true });
    });
-   it('28 of the last 35 days is enough (the setting), even with the last 2 days missing', () => {
-      const c = coverageOf([{ from: '2026-10-27', to: '2026-11-23' }], TODAY);
-      expect(c.days).toBe(28);
+   it('28 of the last 35 days is enough (the setting) with the last days missing, but never with the whole last week missing', () => {
+      const c = coverageOf([{ from: '2026-10-26', to: '2026-11-24' }], TODAY);
+      expect(c.days).toBe(29);
       expect(c.complete).toBe(true);
-      expect(c.need).toEqual([{ from: '2026-11-24', to: '2026-11-30' }]);
+      expect(c.need).toEqual([{ from: '2026-11-25', to: '2026-11-30' }]);
+      // Last covered day 23 Nov: the 7 most recent days are all missing → not complete; she asks for them.
+      const stale = coverageOf([{ from: '2026-10-27', to: '2026-11-23' }], TODAY);
+      expect(stale.days).toBe(28);
+      expect(stale.complete).toBe(false);
+      expect(coverageLines(stale, 'en').map((l) => l.text)[1]).toBe('I still need **24 Nov** to **30 Nov**.');
+      expect(uploadButtons(1, stale)).toEqual({ main: 'more', another: false, thatIsAll: true });
       expect(coverageOf([{ from: '2026-11-04', to: '2026-11-30' }], TODAY).complete).toBe(false);
       expect(coverageOf([{ from: '2026-11-04', to: '2026-11-30' }], TODAY, { minDays: 27 }).complete).toBe(true);
    });

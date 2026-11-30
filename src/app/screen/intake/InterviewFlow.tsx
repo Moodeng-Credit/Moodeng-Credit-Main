@@ -75,7 +75,7 @@ import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
 // HOOK statement step (spec 3.11 update): the history question becomes the statement step when it is on.
 import { type StatementResult, useStatementStep } from '@/components/statement/StatementStep';
 import type { StatementState } from '@/lib/statement/machine';
-import { asUploadFile, useStatementGate } from '@/lib/statement/useStatementGate';
+import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
 
 const STATEMENT_OFF: StatementState = { required: false, stale: false, last_at: null, reason: null, source_hint: null, min_days: 28, refresh_days: 30, open_id: null, test: false };
 
@@ -179,7 +179,13 @@ export default function InterviewFlow({
    const statementHere = Boolean(q && !q.done && q.kind === 'photo' && q.photo === 'history' && statementGate.gate === 'ask' && !help && !resume);
    const onStatementDone = (r: StatementResult) => {
       if (!q || q.done || q.kind !== 'photo') return;
-      if (!r.paths.length || r.status === 'no_statement' || r.status === 'alternative') return void answer(q, { kind: 'option', id: 'none' }, { picked: 'none' });
+      if (!r.paths.length || r.status === 'no_statement') {
+         // With a person now: marked so neither this nor the help rounds ask for the history again.
+         const marked: IntakeReads = { ...liveReads, gcash: STATEMENT_NONE_READ };
+         setLiveReads(marked);
+         live.current = { answers: liveAnswers, reads: marked };
+         return void answer(q, { kind: 'option', id: 'none' }, { picked: 'none', evidence: evidenceOf(liveAnswers, marked) });
+      }
       const value = { files: r.paths.slice(0, MAX_FILES.gcash).map(asUploadFile) };
       const read = (r.intakeRead ?? null) as IntakeReads['gcash'] | null;
       const nextReads: IntakeReads = read ? { ...liveReads, gcash: read } : liveReads;

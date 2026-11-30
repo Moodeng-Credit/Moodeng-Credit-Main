@@ -10,7 +10,7 @@
 // The applicant never sees a tier. Pure: no browser, no Deno, no clock.
 // The server keeps an identical copy (supabase/functions/_shared/intakeInterview.ts) apart from the
 // import lines; src/test/interviewSync.test.ts checks the text.
-import { BANDS, type IntakeAnswers, type IntakeReads, keptPhp, proofRead, readFor } from './intakeCards.ts';
+import { BANDS, type IntakeAnswers, type IntakeReads, keptPhp, proofRead, readFor, statementIncomeRead, statementToPerson } from './intakeCards.ts';
 import {
    type GapId,
    type HouseholdId,
@@ -142,6 +142,8 @@ export type Evidence = {
    proofAgeMonths: number | null;
    lumpPhp: number | null;
    hasHistory: boolean;
+   /** STATEMENT STEP: no statement could be given; it is with a person (the history is never asked again). */
+   historyToPerson: boolean;
    hasBill: boolean;
    bet: BettingRead | null;
    betSaid: BetSaid | null;
@@ -164,6 +166,7 @@ export const NO_EVIDENCE: Evidence = {
    proofAgeMonths: null,
    lumpPhp: null,
    hasHistory: false,
+   historyToPerson: false,
    hasBill: false,
    bet: null,
    betSaid: null,
@@ -324,6 +327,8 @@ export const evidenceOf = (
 ): Evidence => {
    const proof = readFor(a, reads, 'proof');
    const shown = proofRead(a, reads);
+   // STATEMENT STEP: the statement that shows money coming in stands in for the income proof.
+   const stmt = statementIncomeRead(a, reads);
    const gcash = readFor(a, reads, a.work === 'family' ? 'proof' : 'gcash');
    const bill = readFor(a, reads, 'bill');
    const warnings = proof?.warnings ?? [];
@@ -344,8 +349,8 @@ export const evidenceOf = (
    delete rest.desperation;
    return {
       ...NO_EVIDENCE,
-      hasProof: (a.proof?.files?.length ?? 0) > 0,
-      readable: Boolean(proof?.readable),
+      hasProof: (a.proof?.files?.length ?? 0) > 0 || Boolean(stmt),
+      readable: Boolean(proof?.readable) || Boolean(stmt),
       provenPhp: (shown?.monthly_php as number | undefined) ?? null,
       docType: proof?.doc_type ?? null,
       own: named === false || warnings.some((w) => NAME_WARN.test(w)) ? false : named === true ? true : null,
@@ -353,6 +358,7 @@ export const evidenceOf = (
       proofAgeMonths: age,
       lumpPhp: lump,
       hasHistory: Boolean(gcash?.readable) || (a.gcash?.files?.length ?? 0) > 0,
+      historyToPerson: statementToPerson(reads),
       hasBill: Boolean(bill?.readable) || (a.bill?.files?.length ?? 0) > 0,
       bet: hist
          ? hist.bet
@@ -756,7 +762,7 @@ const photoDue = (s: InterviewState, ev: Evidence): string | null => {
    const lim = limitsOf(s, ev);
    if (s.contras.said_vs_shown?.answer === 'other_account' && s.facts.gap.via !== 'card' && !s.photoAsked.includes('other_account'))
       return 'other_account';
-   if (lim.history && !ev.hasHistory && !s.photoAsked.includes('history')) return 'history';
+   if (lim.history && !ev.hasHistory && !ev.historyToPerson && !s.photoAsked.includes('history')) return 'history';
    if (lim.bill && !ev.hasBill && !s.photoAsked.includes('bill')) return 'bill';
    return null;
 };
@@ -1897,7 +1903,7 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
 
    const missingEvidence = [
       ...(!ev.hasProof || !ev.readable ? ['income proof'] : []),
-      ...(lim.history && !ev.hasHistory ? ['30-day e-wallet / bank history'] : []),
+      ...(lim.history && !ev.hasHistory && !ev.historyToPerson ? ['30-day e-wallet / bank history'] : []),
       ...(lim.bill && !ev.hasBill ? ['one bill'] : [])
    ];
    const why: string[] = [];

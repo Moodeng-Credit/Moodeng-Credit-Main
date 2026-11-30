@@ -2,23 +2,26 @@
 // answers, and whenever it fails, the answer is "no" (gate 'none'): today's screen, unchanged.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { UploadFile } from '@/lib/intake/cards';
+import type { IntakeRead, UploadFile } from '@/lib/intake/cards';
 import { fetchStatementState } from '@/lib/statement/api';
 import { type Context, type Gate, gateOf, type StatementState } from '@/lib/statement/machine';
 
 export const useStatementGate = (context: Context, enabled: boolean) => {
    const [state, setState] = useState<StatementState | null>(null);
    const [loading, setLoading] = useState(enabled);
-   const seq = useRef(0);
-   const refresh = useCallback(async () => {
-      const n = ++seq.current;
+   // One call at a time: a second refresh while one is on its way shares it (a waiting send never loops).
+   const inflight = useRef<Promise<StatementState | null> | null>(null);
+   const refresh = useCallback(() => {
+      if (inflight.current) return inflight.current;
       setLoading(true);
-      const s = await fetchStatementState();
-      if (n === seq.current) {
+      const p = fetchStatementState().then((s) => {
+         inflight.current = null;
          setState(s);
          setLoading(false);
-      }
-      return s;
+         return s;
+      });
+      inflight.current = p;
+      return p;
    }, []);
    useEffect(() => {
       if (enabled) void refresh();
@@ -41,3 +44,19 @@ export const asUploadFile = (path: string): UploadFile => ({
           : 'image/jpeg',
    size: 1
 });
+
+/**
+ * They could not give a statement (a person decides): the GCash card's read is marked so the interviewer and its
+ * help rounds never ask for the history again (the server marks the saved read the same way).
+ */
+export const STATEMENT_NONE_READ: IntakeRead = {
+   path: '',
+   status: 'unreadable',
+   readable: false,
+   doc_type: null,
+   monthly_php: null,
+   period_days: null,
+   currency: null,
+   warnings: [],
+   statement: 'none'
+};

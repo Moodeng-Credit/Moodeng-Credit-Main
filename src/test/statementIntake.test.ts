@@ -1,0 +1,300 @@
+// Statement step × the income questions and the interviewer (spec 3.11 update):
+//   1. a statement that shows money coming in IS the income proof (no separate proof card or ask; its figure is
+//      the shown income, the lower of said and shown still applies); one that shows none: the proof is asked;
+//   2. "I can't do any of these" at registration: the history is never asked again (not by the interviewer, not
+//      by its help rounds);
+//   3. the step comes at the proof card, BEFORE the interviewer, for every band — so its betting, other lenders
+//      and income feed the interviewer's follow-ups (the band the interviewer never asks the history included).
+// Pure engine parts (the same code the server replays) and IntakeFlow with the step stubbed.
+import { act, createElement as h, type ReactElement } from 'react';
+
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import IntakeFlow from '@/app/screen/intake/IntakeFlow';
+import { type IntakeAnswers, type IntakeRead, type IntakeReads, proofRead, statementIncomeRead, visibleCards } from '@/lib/intake/cards';
+import { evaluateIntake } from '@/lib/intake/evaluate';
+import { decide, emptyState, evidenceOf, nextQuestion } from '@/lib/intake/interview';
+import { whatWouldHelp } from '@/lib/intake/interviewHelp';
+import { STATEMENT_NONE_READ } from '@/lib/statement/useStatementGate';
+
+import { evidenceOf as serverEvidenceOf, nextQuestion as serverNextQuestion } from '../../supabase/functions/_shared/intakeInterview';
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const T = 'a'.repeat(32);
+const G1 = `${T}/intake-gcash-1.png`;
+const BASE: IntakeAnswers = { work: 'job', payday: 'd1530', worktime: { type: 'full', days: 6 }, band: 'u10' } as IntakeAnswers;
+const gcashAnswer = { files: [{ path: G1, name: 'statement', mime: 'image/png', size: 1 }] };
+const statementRead = (moneyIn: number, monthly: number | null, extra: Partial<IntakeRead> = {}): IntakeRead =>
+   ({
+      path: G1,
+      status: 'read',
+      readable: true,
+      doc_type: 'gcash_history',
+      monthly_php: monthly,
+      period_days: 30,
+      currency: 'PHP',
+      warnings: [],
+      statement: true,
+      history: {
+         lines: 40,
+         from: '2026-11-01',
+         to: '2026-11-30',
+         span_days: 30,
+         active_days: 20,
+         longest_gap_days: 2,
+         stops_early: false,
+         missing: false,
+         short: false,
+         largest_in: moneyIn > 0 ? [{ php: 4000, date: '2026-11-15', text: 'Received from employer' }] : [],
+         money_in: moneyIn,
+         bet: {
+            total: 0,
+            shareOfIn: 0,
+            days: 0,
+            count: 0,
+            names: [],
+            patterns: { cashin_then_bet: 0, late_night: 0, after_loan: 0 },
+            lenderOut: 0,
+            lenders: [],
+            hold: false,
+            holdWhy: []
+         }
+      },
+      ...extra
+   }) as IntakeRead;
+
+describe('1. a statement that shows income is the income proof', () => {
+   const a: IntakeAnswers = { ...BASE, gcash: gcashAnswer } as IntakeAnswers;
+   it('shows income: no proof card, its figure is the shown income, the interviewer never asks for a proof', () => {
+      const reads: IntakeReads = { gcash: statementRead(8800, 8800) };
+      expect(statementIncomeRead(a, reads)?.monthly_php).toBe(8800);
+      expect(proofRead(a, reads)?.monthly_php).toBe(8800);
+      expect(visibleCards(a, reads).map((c) => c.id)).not.toContain('proof');
+      for (const [evOf, next] of [
+         [evidenceOf, nextQuestion],
+         [serverEvidenceOf, serverNextQuestion]
+      ] as const) {
+         const e = evOf(a, reads);
+         expect(e).toMatchObject({ hasProof: true, readable: true, provenPhp: 8800, hasHistory: true });
+         // Walk the interviewer: whatever it asks, it is never "send your income proof" nor the history again.
+         const q = next(emptyState(), e);
+         expect(!q.done && q.kind === 'photo' ? q.photo : null).not.toBe('proof');
+         expect(!q.done && q.kind === 'photo' ? q.photo : null).not.toBe('history');
+      }
+      expect(whatWouldHelp(decide(emptyState(), evidenceOf(a, reads)), evidenceOf(a, reads)).map((x) => x.item)).not.toContain('proof');
+      // The lower of said and shown: said ₱10–14k, shown ₱8,800 → the figure used is the shown one.
+      const r = evaluateIntake({ ...a, band: 'b10' } as IntakeAnswers, reads);
+      expect(r.shownPhp ?? null).toBe(8800);
+   });
+   it('shows no income (nothing coming in): the proof card stays, no proof evidence', () => {
+      const reads: IntakeReads = { gcash: statementRead(0, null) };
+      expect(statementIncomeRead(a, reads)).toBeUndefined();
+      expect(visibleCards(a, reads).map((c) => c.id)).toContain('proof');
+      expect(evidenceOf(a, reads)).toMatchObject({ hasProof: false, provenPhp: null, hasHistory: true });
+   });
+   it('a GCash read that did not come from the statement step changes nothing (switch off = as before)', () => {
+      const reads: IntakeReads = { gcash: statementRead(8800, 8800, { statement: undefined }) };
+      expect(visibleCards(a, reads).map((c) => c.id)).toContain('proof');
+      expect(evidenceOf(a, reads).hasProof).toBe(false);
+      expect(proofRead(a, reads)).toBeUndefined();
+   });
+});
+
+describe('2. no statement at registration: the history is never asked again', () => {
+   it('the interviewer and its help rounds skip the history once it is with a person', () => {
+      const P = `${T}/intake-proof-1.jpg`;
+      const a: IntakeAnswers = {
+         ...BASE,
+         proof: { files: [{ path: P, name: 'p.jpg', mime: 'image/jpeg', size: 1 }] },
+         gcash: { files: [], skipped: true }
+      } as IntakeAnswers;
+      const proof = {
+         path: P,
+         status: 'read',
+         readable: true,
+         doc_type: 'payslip',
+         monthly_php: 7500,
+         period_days: 30,
+         currency: 'PHP',
+         warnings: []
+      } as IntakeRead;
+      const before = nextQuestion(emptyState(), evidenceOf(a, { proof }));
+      expect(!before.done && before.kind === 'photo' ? before.photo : null).toBe('history');
+      const reads: IntakeReads = { proof, gcash: STATEMENT_NONE_READ };
+      for (const [evOf, next] of [
+         [evidenceOf, nextQuestion],
+         [serverEvidenceOf, serverNextQuestion]
+      ] as const) {
+         const e = evOf(a, reads);
+         expect(e.historyToPerson).toBe(true);
+         const q = next(emptyState(), e);
+         expect(!q.done && q.kind === 'photo' ? q.photo : null).not.toBe('history');
+      }
+      const e = evidenceOf(a, reads);
+      expect(whatWouldHelp(decide(emptyState(), e), e).map((x) => x.item)).not.toContain('history');
+      const plain = evidenceOf(a, { proof });
+      expect(whatWouldHelp(decide(emptyState(), plain), plain).map((x) => x.item)).toContain('history');
+   });
+});
+
+// ── IntakeFlow with the step stubbed: where it comes, what it hands on ──
+const step = vi.hoisted(() => ({ result: null as unknown, mounted: 0 }));
+const seenByInterview = vi.hoisted(() => ({ answers: null as unknown, reads: null as unknown }));
+vi.mock('@/components/statement/StatementStep', () => ({
+   default: ({ onDone }: { onDone: (r: unknown) => void }) => {
+      step.mounted++;
+      return h('button', { 'data-testid': 'stub-statement', onClick: () => onDone(step.result) }, 'statement');
+   }
+}));
+vi.mock('@/app/screen/intake/InterviewFlow', () => ({
+   default: ({ answers, reads }: { answers: unknown; reads: unknown }) => {
+      seenByInterview.answers = answers;
+      seenByInterview.reads = reads;
+      return h('div', { 'data-testid': 'stub-interview' }, 'interview');
+   }
+}));
+const files = vi.hoisted(() => ({ saveIntakeCard: vi.fn(), uploadIntakeFiles: vi.fn(), readIntakeCard: vi.fn() }));
+vi.mock('@/lib/intake/api', () => ({ ...files, READ_TIMEOUT_MS: 20_000 }));
+vi.mock('@/lib/analytics/prescreenSteps', () => ({ trackPrescreenStep: vi.fn() }));
+const gate = vi.hoisted(() => ({
+   state: {
+      required: true,
+      stale: true,
+      last_at: null,
+      reason: 'never',
+      source_hint: null,
+      min_days: 28,
+      refresh_days: 30,
+      open_id: null,
+      test: false
+   } as unknown
+}));
+vi.mock('@/lib/statement/api', () => ({ fetchStatementState: vi.fn(async () => gate.state) }));
+
+let container: HTMLDivElement;
+let root: Root;
+const mount = async (el: ReactElement) => act(async () => root.render(el));
+const settle = async (ms = 60) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+beforeEach(() => {
+   container = document.createElement('div');
+   document.body.appendChild(container);
+   root = createRoot(container);
+   window.scrollTo = (() => undefined) as typeof window.scrollTo;
+   step.mounted = 0;
+   seenByInterview.answers = null;
+});
+afterEach(async () => {
+   await act(async () => root.unmount());
+   container.remove();
+   vi.clearAllMocks();
+});
+/** Every card before the proof answered (invented). */
+const UP_TO_PROOF = (band: string) => ({
+   work: 'job',
+   payday: 'd1530',
+   wait: 'days',
+   worktime: { type: 'full', days: 6 },
+   band,
+   side: { has: 'no' }
+});
+
+describe('3. the step comes at the proof card, before the interviewer, for every band', () => {
+   it('a band the interviewer never asks the history of (₱20–25k): the step replaces the proof card and its read reaches the interview', async () => {
+      const read = statementRead(22_000, 22_000, {
+         history: {
+            ...statementRead(22_000, 22_000).history!,
+            bet: { ...statementRead(1, 1).history!.bet, total: 3200, days: 9, names: ['BingoPlus'], hold: true }
+         }
+      });
+      step.result = { status: 'complete', statementId: 's', paths: [G1], intakeRead: read };
+      await mount(
+         h(IntakeFlow, {
+            token: T,
+            boot: { answers: UP_TO_PROOF('b20') as IntakeAnswers, reads: {} },
+            locale: 'en',
+            interview: true,
+            onFinish: vi.fn(),
+            onExitBack: vi.fn()
+         })
+      );
+      await settle();
+      expect(container.querySelector('[data-testid=stub-statement]')).not.toBeNull();
+      expect(container.textContent).not.toContain('payslip');
+      await act(async () => (container.querySelector('[data-testid=stub-statement]') as HTMLElement).click());
+      await settle();
+      expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'gcash', { files: [expect.objectContaining({ path: G1 })] });
+      // The proof card is skipped (the statement is the proof); the questions go on after it.
+      expect(container.querySelector('[data-testid=stub-statement]')).toBeNull();
+      expect(container.textContent).not.toContain('Show one payslip');
+      expect(container.textContent?.length).toBeGreaterThan(10);
+      expect(step.mounted).toBe(1);
+      // Its betting reaches the interviewer's evidence, so it drives the betting follow-up.
+      const e = evidenceOf({ ...UP_TO_PROOF('b20'), gcash: gcashAnswer } as IntakeAnswers, { gcash: read } as IntakeReads);
+      expect(e.provenPhp).toBe(22_000);
+      expect(e.bet?.total).toBe(3200);
+   });
+   it('statement with no income → the proof card is still asked next', async () => {
+      step.result = { status: 'partial', statementId: 's', paths: [G1], intakeRead: statementRead(0, null) };
+      await mount(
+         h(IntakeFlow, {
+            token: T,
+            boot: { answers: UP_TO_PROOF('u10') as IntakeAnswers, reads: {} },
+            locale: 'en',
+            interview: true,
+            onFinish: vi.fn(),
+            onExitBack: vi.fn()
+         })
+      );
+      await settle();
+      await act(async () => (container.querySelector('[data-testid=stub-statement]') as HTMLElement).click());
+      await settle();
+      expect(container.querySelector('[data-testid=stub-statement]')).toBeNull();
+      expect(container.textContent).toContain('Show one payslip');
+   });
+   it('"I can\'t do any of these": the GCash card is answered for a person and marked; never shown again', async () => {
+      step.result = { status: 'no_statement', statementId: 's', paths: [], intakeRead: null };
+      await mount(
+         h(IntakeFlow, {
+            token: T,
+            boot: { answers: UP_TO_PROOF('u10') as IntakeAnswers, reads: {} },
+            locale: 'en',
+            interview: true,
+            onFinish: vi.fn(),
+            onExitBack: vi.fn()
+         })
+      );
+      await settle();
+      await act(async () => (container.querySelector('[data-testid=stub-statement]') as HTMLElement).click());
+      await settle();
+      expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'gcash', { files: [], skipped: true });
+      expect(step.mounted).toBe(1);
+   });
+   it('switch off: the proof card as before, no step', async () => {
+      gate.state = {
+         required: false,
+         stale: false,
+         last_at: null,
+         reason: null,
+         source_hint: null,
+         min_days: 28,
+         refresh_days: 30,
+         open_id: null,
+         test: false
+      };
+      await mount(
+         h(IntakeFlow, {
+            token: T,
+            boot: { answers: UP_TO_PROOF('b20') as IntakeAnswers, reads: {} },
+            locale: 'en',
+            interview: true,
+            onFinish: vi.fn(),
+            onExitBack: vi.fn()
+         })
+      );
+      await settle();
+      expect(step.mounted).toBe(0);
+      expect(container.textContent).toContain('Show one payslip');
+   });
+});

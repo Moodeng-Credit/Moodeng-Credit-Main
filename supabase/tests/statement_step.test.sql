@@ -37,7 +37,7 @@ create or replace function pg_temp.mode(p text, p_list text default '[]') return
   update public.telegram_bot_settings set value = p_list where key = 'statement_test_users' $$;
 
 -- Made-up people: 1–3 borrowers in the Philippines, 4 in Indonesia, 9 an admin.
-insert into public.users (id, market) values (pg_temp.u(1), 'PH'), (pg_temp.u(2), 'PH'), (pg_temp.u(3), null), (pg_temp.u(4), 'ID'), (pg_temp.u(9), 'PH')
+insert into public.users (id, market) values (pg_temp.u(1), 'PH'), (pg_temp.u(2), 'PH'), (pg_temp.u(3), null), (pg_temp.u(4), 'ID'), (pg_temp.u(5), 'PH'), (pg_temp.u(9), 'PH')
   on conflict (id) do update set market = excluded.market;
 insert into public.test_admins values (pg_temp.u(9)) on conflict do nothing;
 insert into public.pre_screenings (id, user_id, token, status) values (pg_temp.u(101), pg_temp.u(1), repeat('a', 32), 'open') on conflict do nothing;
@@ -129,6 +129,13 @@ select pg_temp.check('saved: totals, first-try coverage kept, a false name match
           and bet_names = array['BingoPlus'] and lender_out_php = 1200 and holder_match = false and problems @> array['blank', 'old', 'other_name'] and not ('made_up' = any (problems))
           and source_app = 'gcash'
      from public.borrower_statements where id = (select id from ids)));
+-- The most recent week all missing: 29 days are not enough (the statement step's recent-week rule).
+update public.borrower_statements set date_to = (now() at time zone 'Asia/Manila')::date - 8 where id = (select id from ids);
+select pg_temp.as_user(1);
+set role authenticated;
+select pg_temp.raises('29 days but nothing in the last 7: refused', format($$select public.statement_submit(%L)$$, (select id from ids)), 'not_enough');
+reset role;
+update public.borrower_statements set date_to = (now() at time zone 'Asia/Manila')::date - 2 where id = (select id from ids);
 select pg_temp.as_user(1);
 set role authenticated;
 select pg_temp.check('submit: complete, with the figures for "I see about ₱…"', (select s->>'status' = 'complete' and (s->>'income_in_php')::int = 11800 and s->>'bet_name' = 'BingoPlus' from (select public.statement_submit((select id from ids)) s) x));
@@ -195,6 +202,16 @@ select pg_temp.check('"I can''t do any of these": no statement, closed', public.
 reset role;
 select pg_temp.check('rows: partial, alternative passbook, no_statement none', (select array_agg(status || ':' || coalesce(alternative, '-') order by status) from public.borrower_statements where user_id = pg_temp.u(2))
   = array['alternative:passbook', 'no_statement:none', 'partial:-']);
+
+-- 7b. Registration: "I can't do any of these" marks the income questions' GCash read for a person (never asked again).
+insert into public.pre_screenings (id, user_id, token, status) values (pg_temp.u(102), pg_temp.u(5), repeat('c', 32), 'open') on conflict do nothing;
+select pg_temp.as_user(5);
+set role authenticated;
+select public.statement_mark((public.statement_open('registration', null)->>'id')::uuid, 'no_statement');
+reset role;
+select pg_temp.check('registration, no statement: intake_reads.gcash.statement = none on their pre-screening',
+  (select intake_reads->'gcash'->>'statement' = 'none' and (intake_reads->'gcash'->>'readable')::boolean = false from public.pre_screenings where id = pg_temp.u(102)));
+select pg_temp.check('a loan-request "no statement" touches no pre-screening', (select intake_reads is null from public.pre_screenings where id = pg_temp.u(101)));
 
 -- 8. Six a day.
 select pg_temp.as_user(3);
@@ -266,6 +283,7 @@ alter table public.users add column if not exists market text;
 create table if not exists public.pre_screenings (
   id uuid primary key default gen_random_uuid(), user_id uuid, created_at timestamptz not null default now(),
   token text not null unique default replace(gen_random_uuid()::text, '-', ''), status text not null default 'open');
+alter table public.pre_screenings add column if not exists intake_reads jsonb;
 create table if not exists public.loans (id uuid primary key default gen_random_uuid(), borrower_user_id uuid, created_at timestamptz not null default now());
 create table if not exists public.telegram_bot_settings (key text primary key, value text);
 create table if not exists public.test_admins (id uuid primary key);

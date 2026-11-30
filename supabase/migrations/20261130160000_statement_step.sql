@@ -193,6 +193,30 @@ begin
 end;
 $$;
 
+-- Registration: they could not give a statement ("I can't do any of these", or other proof). The income
+-- questions' GCash read is marked statement 'none' so the interviewer and its help rounds never ask for the
+-- history again (a person decides). Only on databases with the income questions (intake_reads exists).
+create or replace function app_private.statement_intake_person(p_row public.borrower_statements)
+returns void
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if p_row.context <> 'registration' or p_row.pre_screening_id is null then
+    return;
+  end if;
+  if not exists (select 1 from information_schema.columns
+                  where table_schema = 'public' and table_name = 'pre_screenings' and column_name = 'intake_reads') then
+    return;
+  end if;
+  execute $q$update public.pre_screenings
+                set intake_reads = coalesce(intake_reads, '{}'::jsonb) || jsonb_build_object('gcash', jsonb_build_object(
+                      'path', '', 'status', 'unreadable', 'readable', false, 'doc_type', null, 'monthly_php', null,
+                      'period_days', null, 'currency', null, 'warnings', '[]'::jsonb, 'statement', 'none'))
+              where id = $1$q$ using p_row.pre_screening_id;
+end;
+$$;
+
 -- Opens (or reuses) the caller's one open statement. {id}. At most 6 new statements a day (each file is a
 -- paid AI read). Sweeps drafts older than 2 days on the way.
 create or replace function public.statement_open(p_context text, p_source_app text default null)
@@ -308,8 +332,10 @@ begin
     -- "I can't do any of these" / "None of these": a person decides. Closes the statement.
     update public.borrower_statements s
        set status = 'no_statement', alternative = coalesce(s.alternative, 'none'), submitted_at = now()
-     where s.id = p_id;
+     where s.id = p_id
+     returning * into v_row;
     delete from public.borrower_statement_drafts d where d.statement_id = p_id;
+    perform app_private.statement_intake_person(v_row);
     return jsonb_build_object('ok', true, 'status', 'no_statement');
   else
     raise exception 'bad_what' using errcode = '22023';
@@ -342,7 +368,8 @@ begin
   if v_row.status = 'open' then
     v_status := case
       when v_row.alternative is not null and v_row.alternative <> 'none' and v_row.files_count > 0 then 'alternative'
-      when coalesce(v_row.days_covered, 0) >= v_min then 'complete'
+      -- Enough days AND the most recent week is not all missing (the same rule as the read, statementCoverage.ts).
+      when coalesce(v_row.days_covered, 0) >= v_min and v_row.date_to >= (now() at time zone 'Asia/Manila')::date - 6 then 'complete'
       when v_row.that_is_all and v_row.files_count > 0 then 'partial'
       else null end;
     if v_status is null then
@@ -350,6 +377,9 @@ begin
     end if;
     update public.borrower_statements s set status = v_status, submitted_at = now() where s.id = p_id returning * into v_row;
     delete from public.borrower_statement_drafts d where d.statement_id = p_id;
+    if v_status = 'alternative' then
+      perform app_private.statement_intake_person(v_row);
+    end if;
   end if;
   return jsonb_build_object(
     'status', v_row.status, 'income_in_php', v_row.income_in_php, 'days_covered', v_row.days_covered,
@@ -536,6 +566,7 @@ $$;
 revoke all on function app_private.statement_setting_int(text, integer, integer, integer) from public, anon, authenticated;
 revoke all on function app_private.statement_mode() from public, anon, authenticated;
 revoke all on function app_private.statement_required_for(uuid) from public, anon, authenticated;
+revoke all on function app_private.statement_intake_person(public.borrower_statements) from public, anon, authenticated;
 revoke all on function public.my_statement_state() from public, anon;
 revoke all on function public.statement_open(text, text) from public, anon;
 revoke all on function public.statement_mark(uuid, text, text) from public, anon;

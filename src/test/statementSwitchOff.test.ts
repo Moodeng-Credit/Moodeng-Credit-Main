@@ -16,7 +16,7 @@ const CAPTURE = process.env.STATEMENT_CAPTURE === '1';
 
 // Anything the components ask Supabase: an empty answer. my_statement_state answers "off" (or fails).
 const supa = vi.hoisted(() => {
-   const state = { mode: 'off' as 'off' | 'error' | 'missing' | 'on' };
+   const state = { mode: 'off' as 'off' | 'error' | 'missing' | 'on' | 'slow-on' };
    const rpcCalls: string[] = [];
    const chain: unknown = new Proxy(function () {} as unknown as object, {
       get(_t, p) {
@@ -32,6 +32,10 @@ const supa = vi.hoisted(() => {
       if (fn === 'my_statement_state') {
          if (state.mode === 'error') return Promise.resolve({ data: null, error: { message: 'boom' } });
          if (state.mode === 'missing') return Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
+         if (state.mode === 'slow-on')
+            return new Promise((r) =>
+               setTimeout(() => r({ data: { required: true, stale: true, last_at: null, reason: 'never', source_hint: null, min_days: 28, refresh_days: 30, open_id: null, test: false }, error: null }), 400)
+            );
          if (state.mode === 'on')
             return Promise.resolve({ data: { required: true, stale: true, last_at: '2026-10-14T03:00:00Z', reason: 'older_than', source_hint: 'gcash', min_days: 28, refresh_days: 30, open_id: null, test: false }, error: null });
          return Promise.resolve({ data: { required: false, stale: false, last_at: null, reason: null, source_hint: null, min_days: 28 }, error: null });
@@ -196,5 +200,45 @@ describe('statement step switched off: identical markup', () => {
       await settle(120);
       expect(container.querySelector('[data-testid=statement-step]')).toBeNull();
       expect(supa.rpcCalls).not.toContain('my_statement_state');
+   });
+   it('a send while the answer is still loading (auto-submit / back from KYC use the same handler) waits, then shows the step; nothing is sent', async () => {
+      supa.state.mode = 'slow-on';
+      const props = { ...modalProps(), reason: 'Rice and school fees for my two kids', autoSubmit: true };
+      await mount(h(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, h(LoanRequestModal, props as never)));
+      await settle(30);
+      const form = container.querySelector('form') as HTMLFormElement;
+      expect(form).not.toBeNull();
+      await act(async () => {
+         form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      });
+      for (let i = 0; i < 30 && !container.querySelector('.ivx'); i++) await settle(100);
+      expect(container.querySelector('[data-testid=statement-step] .ivx')).not.toBeNull();
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+      // The waiting send shares the call on its way: no loop of calls.
+      expect(supa.rpcCalls.filter((c) => c === 'my_statement_state').length).toBeLessThanOrEqual(2);
+   });
+   it('inside the loan form: "I can\'t do this" → "I don\'t have one" → "None of these" → a teammate → the form', async () => {
+      supa.state.mode = 'on';
+      window.matchMedia = ((q: string) => ({ matches: /reduce/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as unknown as typeof window.matchMedia;
+      const props = modalProps();
+      await mount(h(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, h(LoanRequestModal, props as never)));
+      for (let i = 0; i < 10 && !container.querySelector('.ivx'); i++) await settle(100);
+      const click = async (el: Element | null | undefined) => {
+         if (!el) throw new Error(`nothing to click: ${container.textContent}`);
+         await act(async () => (el as HTMLElement).click());
+         await settle(80);
+      };
+      const btn = (t: string) => Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === t);
+      expect(Array.from(container.querySelectorAll('[data-testid=dialogue] .line')).map((l) => l.getAttribute('aria-label')).join(' ')).toContain('Your last one is from 14 October.');
+      await click(btn('I can’t do this'));
+      await click(container.querySelector('.opt[data-id=none]'));
+      await click(container.querySelector('[data-main]'));
+      await click(btn('None of these'));
+      expect(supa.rpcCalls).toContain('statement_open');
+      expect(container.textContent).toContain('Thank you. A teammate will look at it.');
+      await click(btn('Continue to your request'));
+      expect(container.querySelector('[data-testid=statement-step]')).toBeNull();
+      expect(container.textContent).toContain('Set your loan terms');
+      expect(container.querySelector('form')).not.toBeNull();
    });
 });

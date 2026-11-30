@@ -9,7 +9,7 @@ export type Range = { from: string; to: string };
 export type Coverage = {
    /** Covered days inside the last `lookbackDays`, capped at `windowDays`. */
    days: number;
-   /** days ≥ minDays */
+   /** days ≥ minDays AND the last covered day is within RECENT_DAYS of today (the most recent week is shown). */
    complete: boolean;
    /** Every day of the last `windowDays` is covered. */
    all: boolean;
@@ -23,6 +23,8 @@ export const WINDOW_DAYS = 30;
 export const LOOKBACK_DAYS = 35;
 export const MIN_DAYS_DEFAULT = 28;
 export const REFRESH_DAYS_DEFAULT = 30;
+/** The last covered day must be within this many days of today (Manila) for "complete" (the last week is never all missing). */
+export const RECENT_DAYS = 7;
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MS = 86_400_000;
@@ -89,9 +91,10 @@ export const coverageOf = (
    }
    const windowList = Array.from({ length: windowDays }, (_, i) => t - windowDays + 1 + i);
    const days = Math.min(windowDays, covered.size);
+   const last = covered.size ? Math.max(...covered) : Number.NEGATIVE_INFINITY;
    return {
       days,
-      complete: days >= minDays,
+      complete: days >= minDays && last >= t - (RECENT_DAYS - 1),
       all: windowList.every((d) => covered.has(d)),
       seen: runs(windowList, covered, true),
       need: runs(windowList, covered, false),
