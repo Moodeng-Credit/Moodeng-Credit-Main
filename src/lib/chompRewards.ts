@@ -47,7 +47,13 @@ export type LuckyTry = {
    /** The bar is full but gives nothing until they repay a loan on time. */
    sureNeedsRepay?: boolean;
 };
-export type LevelReward = { points: number; bonus: boolean; banked?: boolean; lucky?: LuckyTry };
+/**
+ * Shark Chomp as the fifth fiesta game (20261201150000_chomp_fifth_game): only while the `games` switch is on for
+ * them does the server add `pandesal` to the answer: what this level paid ("to spend") and what Chomp can still pay
+ * today (its own daily amount and the games' shared daily cap). Games off: the key is never sent.
+ */
+export type ChompPandesal = { earned: number; leftToday: number };
+export type LevelReward = { points: number; bonus: boolean; banked?: boolean; lucky?: LuckyTry; pandesal?: ChompPandesal };
 /** The luck meter (public.my_game_luck): a level and the borrower's own two inputs. Never a percentage. */
 export type GameLuck = { luck: 1 | 2 | 3; days: number; pandesal: number; triedToday: boolean };
 
@@ -134,18 +140,30 @@ export function levelRewardArgs(level: number, session?: string | null): { p_lev
    return session ? { p_level: level, p_session: session } : { p_level: level };
 }
 
+// The server's `pandesal` object → ChompPandesal. Anything else → undefined (games off: nothing to show).
+export function parseChompPandesal(data: unknown): ChompPandesal | undefined {
+   if (!data || typeof data !== 'object') return undefined;
+   const value = data as { earned?: unknown; left_today?: unknown };
+   const whole = (raw: unknown): number | null => (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : null);
+   const earned = whole(value.earned);
+   const leftToday = whole(value.left_today);
+   return earned === null || leftToday === null ? undefined : { earned, leftToday };
+}
+
 // What the server answered → what the house shows. null = nothing to show.
 export function parseLevelReward(data: unknown): LevelReward | null {
    if (!data || typeof data !== 'object') return null;
-   const value = data as { points?: number; bonus?: boolean; banked?: boolean; lucky?: unknown };
+   const value = data as { points?: number; bonus?: boolean; banked?: boolean; lucky?: unknown; pandesal?: unknown };
    const lucky = parseLuckyTry(value.lucky);
+   const pandesal = parseChompPandesal(value.pandesal);
    const reward: LevelReward = {
       points: Number(value.points ?? 0) || 0,
       bonus: value.bonus === true,
       banked: value.bonus === true && value.banked === true,
-      ...(lucky ? { lucky } : {})
+      ...(lucky ? { lucky } : {}),
+      ...(pandesal ? { pandesal } : {})
    };
-   return reward.points > 0 || reward.bonus || reward.lucky ? reward : null;
+   return reward.points > 0 || reward.bonus || reward.lucky || reward.pandesal ? reward : null;
 }
 
 // A new run of the game (Play / Play again). null when signed out or anything fails: the game plays on.

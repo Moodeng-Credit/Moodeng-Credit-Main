@@ -5,7 +5,15 @@ import { useParams, useSearchParams } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
 import { clarityEvent } from '@/lib/analytics/clarity';
-import { claimLevelReward, fetchGameLuck, type GameLuck, type LevelReward, luckyTryLine, startChompSession } from '@/lib/chompRewards';
+import {
+   type ChompPandesal,
+   claimLevelReward,
+   fetchGameLuck,
+   type GameLuck,
+   type LevelReward,
+   luckyTryLine,
+   startChompSession
+} from '@/lib/chompRewards';
 import {
    aimAt,
    applySnack,
@@ -38,6 +46,7 @@ import { earnGameSpin, GAME_SPIN_TEXT } from '@/lib/spinWheel';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { PaceResultCard } from '@/views/pace/PaceCards';
 import { useRewardsArePandesal } from '@/views/pandesal/entry';
+import { tansanLangOf, tansanText } from '@/views/tansan/strings';
 
 // moodeng.app/chomp — Shark Chomp, a little game for while they wait for their call. Public (the
 // 30 / 15-minute reminders open it from Messenger, often signed out). Optional query:
@@ -1182,6 +1191,24 @@ export function MooSpinCard() {
    );
 }
 
+// Shark Chomp as the fifth fiesta game (games switch on): this level's Pandesal "to spend" and what Chomp can still
+// pay today. Only when the server sent them (games off: never), so the house reads as before.
+function ChompPandesalLines({ earned, leftToday }: ChompPandesal) {
+   const lang = tansanLangOf(useLocalization().locale);
+   return (
+      <>
+         {earned > 0 ? (
+            <span className="text-[20px] font-extrabold" data-chomp-pandesal="earned">
+               {tansanText(lang, 'chompGot', { n: earned })}
+            </span>
+         ) : null}
+         <span className="text-[14px] font-semibold" data-chomp-pandesal="left">
+            {leftToday > 0 ? tansanText(lang, 'chompLeft', { n: leftToday }) : tansanText(lang, 'chompLeft0')}
+         </span>
+      </>
+   );
+}
+
 // The luck meter for the daily lucky try (spec 6c/6d): three steps and the borrower's own two inputs. No
 // percentage is ever shown (the server never sends one). Plain on purpose: a design pass comes later.
 function LuckMeter({ luck }: { luck: GameLuck }) {
@@ -1203,7 +1230,7 @@ function LuckMeter({ luck }: { luck: GameLuck }) {
    );
 }
 
-function HouseRoom(props: {
+export function HouseRoom(props: {
    wave: number;
    coins: number;
    pending: Food[];
@@ -1306,6 +1333,7 @@ function HouseRoom(props: {
                         {reward.points > 0 ? (
                            <span className="text-[15px] font-semibold">🍞 +{reward.points} Pandesal point in your Moodeng account</span>
                         ) : null}
+                        {reward.pandesal ? <ChompPandesalLines {...reward.pandesal} /> : null}
                      </div>
                   ) : null}
                   {luck ? <LuckMeter luck={luck} /> : null}

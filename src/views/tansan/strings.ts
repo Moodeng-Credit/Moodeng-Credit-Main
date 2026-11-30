@@ -39,7 +39,12 @@ export const TANSAN_STRINGS = {
    gTug: { en: 'Tug of War', fil: 'Hilahan ng Lubid' },
    gBangka: { en: 'Bangka Race', fil: 'Karera ng Bangka' },
    gChomp: { en: 'Shark Chomp', fil: 'Shark Chomp' },
-   chompSub: { en: 'Already in your Moodeng app', fil: 'Nasa Moodeng app mo na' },
+   // NEW (Shark Chomp as the fifth game, 2026-12-01; FIL: native check): the tile note, and the house's
+   // Pandesal lines after a level (only while the games switch is on).
+   free: { en: 'Free to play', fil: 'Libreng laruin' },
+   chompGot: { en: '+{n} 🥖', fil: '+{n} 🥖' },
+   chompLeft: { en: '{n} more 🥖 from Shark Chomp today', fil: '{n} pang 🥖 mula sa Shark Chomp ngayong araw' },
+   chompLeft0: { en: "That's all the 🥖 from Shark Chomp today. Play for fun!", fil: 'Tapos na ang 🥖 mula sa Shark Chomp ngayong araw. Maglaro lang for fun!' },
    soon: { en: 'Soon', fil: 'Malapit na' }, // NEW (the prototype's key had no text)
    play: { en: 'Play {g}', fil: 'Laruin ang {g}' },
    need: { en: '{n} more to play', fil: '{n} pa para makalaro' },

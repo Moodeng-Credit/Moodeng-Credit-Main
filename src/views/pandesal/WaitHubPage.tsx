@@ -49,6 +49,9 @@ const HEART = (
 // Every game that counts toward play days (CHANGES 30): Shark Chomp, the four points games (/play, from the games
 // port) and the three Base games played again for fun (/base-games).
 const ROLL_ICON = <img src={PDL_ART('roll')} alt="" draggable={false} style={{ width: 26, height: 20, objectFit: 'contain' }} />;
+// Shark Chomp as the fifth fiesta game (games switch on): the same look as the four, with its own art from /chomp
+// and a "Free to play" note. Games off: its entry below renders exactly as before.
+const CHOMP_ICON = <img src="/chomp/chomp-open.webp" alt="" draggable={false} style={{ width: 26, height: 20, objectFit: 'contain' }} />;
 const GAMES: {
    id: string;
    key: 'gChomp' | 'gMunch' | 'gBite' | 'gTug' | 'gBangka' | 'gPin' | 'gBas' | 'gCoin';
@@ -799,12 +802,22 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                      </div>
                   </div>
                   <div className="games" role="group">
-                     {GAMES.map((g) => (
-                        <Link key={g.id} className="game" to={g.to} style={{ textDecoration: 'none', color: 'inherit' }}>
-                           {g.icon}
-                           {ht(lang, g.key)}
-                        </Link>
-                     ))}
+                     {GAMES.map((g) => {
+                        const free = g.id === 'chomp' && h.on.games;
+                        return (
+                           <Link
+                              key={g.id}
+                              className="game"
+                              to={g.to}
+                              style={{ textDecoration: 'none', color: 'inherit' }}
+                              {...(free ? { 'data-free': '' } : {})}
+                           >
+                              {free ? CHOMP_ICON : g.icon}
+                              {ht(lang, g.key)}
+                              {free ? <small>{ht(lang, 'gFree')}</small> : null}
+                           </Link>
+                        );
+                     })}
                   </div>
                   {back}
                </div>
