@@ -276,6 +276,24 @@ export interface PandesalApi {
    jarTick(): Promise<JarTickResult>;
    lessonWeek(): Promise<LessonWeek>;
    lessonAnswer(attempt: string, answers: number[]): Promise<LessonAnswerResult>;
+   /** Moodeng's wardrobe (my_wardrobe): null = off, failed, or not deployed yet (the shelf is hidden). */
+   wardrobe(): Promise<WardrobeState | null>;
+   /** `key`: one fresh uuid per intended purchase; the same key again never charges twice. */
+   wardrobeBuy(item: WardrobeId, key: string): Promise<WardrobeBuyResult>;
+   /** null = no outfit. */
+   wardrobeWear(item: WardrobeId | null): Promise<WardrobeWearResult>;
    /** Measurement (screen_event): fire and forget, never throws, never blocks. */
    event(kind: string, fields?: Record<string, unknown>): void;
 }
+
+// ── Moodeng's wardrobe (20261201203000_moodeng_wardrobe.sql): outfits bought with "to spend", never the limit ──
+/** The outfits the app has art for (public/wardrobe/<id>.webp). Anything else the server lists is not shown. */
+export const WARDROBE_IDS = ['salakot', 'jeepney', 'crown', 'chef', 'raincoat', 'jersey', 'barong', 'gradcap'] as const;
+export type WardrobeId = (typeof WARDROBE_IDS)[number];
+export type WardrobeItem = { id: WardrobeId; price: number; owned: boolean; worn: boolean };
+export type WardrobeState = { spend: number; worn: WardrobeId | null; items: WardrobeItem[] };
+export type WardrobeRefusal = 'off' | 'unknown_item' | 'too_fast' | 'not_now' | 'owned' | 'short' | 'error';
+export type WardrobeBuyResult =
+   | { ok: true; item: WardrobeId; price: number; spend: number; repeat: boolean }
+   | { ok: false; reason: WardrobeRefusal; need: number | null };
+export type WardrobeWearResult = { ok: true; worn: WardrobeId | null } | { ok: false; reason: 'off' | 'too_fast' | 'not_owned' | 'error' };
