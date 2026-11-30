@@ -14,6 +14,9 @@ import {
    bookingCooldownUntil,
    clusterSlots,
    dayIsFull,
+   dropFullHostDays,
+   hostDayIsFull,
+   type BookedCall,
    dropBusySlots,
    dropMorningAfterLateNight,
    hostsFreeAt,
@@ -166,17 +169,19 @@ const guestsFor = (hostId: string, emailsByHost: Record<string, string | null>, 
 // Start times of everyone else's booked calls between `from` and `to` (test accounts and the
 // borrower's own booking left out — a rebook replaces theirs). Feeds the daily cap and clustering;
 // never sent to the borrower.
-const bookedCallStarts = async (svc: Svc, userId: string, from: string, to: string): Promise<string[]> => {
+const bookedCalls = async (svc: Svc, userId: string, from: string, to: string): Promise<BookedCall[]> => {
    const { data, error } = await svc
       .from('users')
-      .select('video_call_starts_at')
+      .select('video_call_starts_at, video_call_host')
       .not('video_call_booking_uid', 'is', null)
       .gte('video_call_starts_at', from)
       .lt('video_call_starts_at', to)
       .or('is_test.is.null,is_test.eq.false')
       .neq('id', userId);
    if (error) console.error('calcom-round-robin: could not read booked calls', error.message);
-   return ((data ?? []) as Array<{ video_call_starts_at: string | null }>).map((r) => r.video_call_starts_at).filter((s): s is string => Boolean(s));
+   return ((data ?? []) as Array<{ video_call_starts_at: string | null; video_call_host: string | null }>)
+      .filter((r) => Boolean(r.video_call_starts_at))
+      .map((r) => ({ start: r.video_call_starts_at as string, host: r.video_call_host ?? PREFERRED_HOST }));
 };
 
 // The "You're booked" message offers the Messenger bot's questions ("type QUESTIONS") to people the bot
@@ -344,17 +349,23 @@ export const listCallSlots = async (svc: Svc, user: CallUser, timeZone: string, 
    // never returns past times anyway — so this can't lose "later today" for anyone.
    const start = ymd(new Date(Date.now() - 86400000));
    const end = ymd(new Date(Date.now() + DAYS_AHEAD * 86400000));
-   const [perHost, georgeBusy, booked, blocks] = await Promise.all([
+   const [perHost, georgeBusy, bookedList, blocks] = await Promise.all([
       Promise.all(resolved.map((h) => fetchSlots(h.apiKey, h.eventTypeId, start, end, timeZone))),
       fetchGeorgeBusy(svc, new Date().toISOString(), new Date(Date.now() + (DAYS_AHEAD + 1) * 86400000).toISOString()),
-      bookedCallStarts(svc, user.id, new Date(Date.now() - 86400000).toISOString(), new Date(Date.now() + (DAYS_AHEAD + 2) * 86400000).toISOString()),
+      bookedCalls(svc, user.id, new Date(Date.now() - 86400000).toISOString(), new Date(Date.now() + (DAYS_AHEAD + 2) * 86400000).toISOString()),
       loadCallBlocks(svc)
    ]);
    // Max DAILY_CALL_CAP calls a Bangkok day, and on a day that has calls only the times around them (the
    // nearest ones ⭐ recommended), so calls come in one block. `recommended` is a subset of `slots`.
    // George's own Google busy times only take away George's times; Emma's stand on their own.
+   // A host who already has their HOST_DAILY_CAP calls that day drops out (Emma full → George's times).
+   const booked = bookedList.map((b) => b.start);
    const hostSlots = perHost.map((slots, i) =>
-      dropBusySlots(resolved[i].id === 'george' ? dropBusySlots(slots, georgeBusy, CALL_MINUTES) : slots, blocksFor(blocks, resolved[i].id), CALL_MINUTES)
+      dropFullHostDays(
+         resolved[i].id,
+         dropBusySlots(resolved[i].id === 'george' ? dropBusySlots(slots, georgeBusy, CALL_MINUTES) : slots, blocksFor(blocks, resolved[i].id), CALL_MINUTES),
+         bookedList
+      )
    );
    const free = mergeSlots(hostSlots);
    const emmaIndex = resolved.findIndex((h) => h.id === PREFERRED_HOST);
@@ -392,8 +403,8 @@ export const bookCall = async (svc: Svc, user: CallUser, startRaw: string | null
    const start = new Date(startMs).toISOString();
 
    // The daily cap, again here: the list may be stale, or the request made by hand.
-   const dayCalls = await bookedCallStarts(svc, user.id, new Date(startMs - 86400000).toISOString(), new Date(startMs + 86400000).toISOString());
-   if (dayIsFull(start, dayCalls)) return reply({ ok: false, error: 'day_full' });
+   const dayCalls = await bookedCalls(svc, user.id, new Date(startMs - 86400000).toISOString(), new Date(startMs + 86400000).toISOString());
+   if (dayIsFull(start, dayCalls.map((b) => b.start))) return reply({ ok: false, error: 'day_full' });
 
    // Re-check who's actually free at this instant right now (availability may have moved).
    const range = recheckRange(start);
@@ -412,6 +423,8 @@ export const bookCall = async (svc: Svc, user: CallUser, startRaw: string | null
    // Time off (call_blocks): a host away at this instant isn't free, whatever Cal.com says.
    const blocks = await loadCallBlocks(svc);
    free = free.filter((h) => dropBusySlots([start], blocksFor(blocks, h), CALL_MINUTES).length > 0);
+   // A host already at their daily limit isn't free either (Emma's 10 → George).
+   free = free.filter((h) => !hostDayIsFull(h, start, dayCalls));
    if (free.length === 0) return reply({ ok: false, error: 'slot_taken' });
 
    const { data: prof } = await svc
