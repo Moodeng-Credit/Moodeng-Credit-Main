@@ -348,3 +348,26 @@ describe('the Early Payer medal', () => {
       expect(earnedJustNow({ ...mine, earned_at: null }, now)).toBe(0);
    });
 });
+
+describe('cash-out "you repay" figure (Withdraw.tsx repayUsdc)', () => {
+   const old = (total: number | string) => Math.round(Number(total) * 100) / 100;
+   it('no discount on the loan (switch off): exactly the old figure, the total rounded to cents', async () => {
+      const { cashOutRepayFigure } = await import('@/lib/feeDiscount');
+      for (const total of [22, 16.5, 11, 27.499, 33.005, '45.10', 0]) {
+         expect(cashOutRepayFigure({ totalRepaymentAmount: total, repaidAmount: 0 })).toBe(old(total));
+         // states that take nothing off what they pay now
+         for (const feeDiscountState of ['released', 'void', undefined]) {
+            expect(cashOutRepayFigure({ totalRepaymentAmount: total, repaidAmount: 0, feeDiscountAmount: 1, feeDiscountState })).toBe(old(total));
+         }
+      }
+   });
+   it('an attached discount: their side of the total ($22 loan, $1 off = $21)', async () => {
+      const { cashOutRepayFigure } = await import('@/lib/feeDiscount');
+      expect(cashOutRepayFigure({ totalRepaymentAmount: 22, repaidAmount: 0, feeDiscountAmount: 1, feeDiscountState: 'attached' })).toBe(21);
+   });
+   it('the cash-out screen uses it', async () => {
+      const { readFileSync } = await import('node:fs');
+      const src = readFileSync('src/views/withdraw/Withdraw.tsx', 'utf8');
+      expect(src).toContain('repayUsdc: isPreview ? 55 : primaryLoan ? cashOutRepayFigure(primaryLoan) : null');
+   });
+});

@@ -45,6 +45,12 @@ export const borrowerTotal = (loan: FeeDiscountLoanLike): number => {
 };
 
 /**
+ * The cash-out screen's "you repay" figure: what THEY pay in all on the funded loan, to the cent. A loan
+ * with no attached discount gives exactly the old figure (the total, rounded).
+ */
+export const cashOutRepayFigure = (loan: FeeDiscountLoanLike): number => cents(borrowerTotal(loan));
+
+/**
  * What the borrower paid in all on a loan that is closed: the total, less a discount the reserve covered
  * (or is covering). For the "You're paid $X" screen.
  */

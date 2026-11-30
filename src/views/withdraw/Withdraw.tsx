@@ -40,6 +40,7 @@ import { parseDateSafely } from '@/utils/dateFormatters';
 
 import { COINS_PH_SUSPENDED, COINS_PH_SUSPENDED_MESSAGE, COINS_PH_SUSPENDED_TITLE } from '@/config/paymentRails';
 import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
+import { cashOutRepayFigure } from '@/lib/feeDiscount';
 import { clearPendingBasePayment, registerPendingBasePayment } from '@/lib/basePayReconciliation';
 import { recordWithdrawal } from '@/lib/recordWithdrawal';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
@@ -2956,7 +2957,8 @@ export default function Withdraw() {
          available,
          spendable,
          walletConnected,
-         repayUsdc: isPreview ? 55 : primaryLoan ? Math.round(Number(primaryLoan.totalRepaymentAmount) * 100) / 100 : null,
+         // Their side of the total (less an attached fee discount: src/lib/feeDiscount.ts).
+         repayUsdc: isPreview ? 55 : primaryLoan ? cashOutRepayFigure(primaryLoan) : null,
          dueDate: isPreview
             ? 'July 18, 2026'
             : primaryLoan

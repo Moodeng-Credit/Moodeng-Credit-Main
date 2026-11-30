@@ -17,6 +17,7 @@
 // a support ticket; extension / can't-pay / problems aren't answered here at all.
 import { countsFromAt, growthRuleFor, ladderGroup, secondHalfStartAt } from './creditAndPoints.ts';
 import type { GrowthRule } from './creditAndPoints.ts';
+import { borrowerOwes, type FeeDiscountLoan } from './feeDiscountAmount.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
 import { getAdminChatId } from './loanAccess.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
@@ -24,6 +25,12 @@ import { sendTelegramMessage } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
+
+/**
+ * What the borrower still owes on their open loan, as the bot tells it: total − repaid, less an attached fee
+ * discount (feeDiscountAmount.ts). With no discount on the loan this is exactly total − repaid, as before.
+ */
+export const openLoanOwed = (loan: FeeDiscountLoan): number => borrowerOwes(loan);
 
 export type TimingIntent = 'term' | 'early' | 'again' | 'other';
 export type Locale = 'en' | 'fil';
@@ -215,7 +222,8 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
          svc.from('messenger_contacts').select('locale').eq('contact_id', contactId).maybeSingle(),
          svc
             .from('loans')
-            .select('funded_at, due_date, due_timezone, total_repayment_amount, repaid_amount, repayment_status, loan_status, repaid_at, repayment_schedule')
+            // '*' so the two fee-discount columns are read when they exist and nothing breaks before they do.
+            .select('*')
             .eq('borrower_user_id', userId)
             .is('refunded_at', null)
             .order('created_at', { ascending: false })
@@ -235,7 +243,7 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
               funded_at: openRow.funded_at,
               due_date: openRow.due_date,
               due_timezone: openRow.due_timezone,
-              owed: Math.max(0, Number(openRow.total_repayment_amount ?? 0) - Number(openRow.repaid_amount ?? 0)),
+              owed: openLoanOwed(openRow),
               rule
            }
          : null;
