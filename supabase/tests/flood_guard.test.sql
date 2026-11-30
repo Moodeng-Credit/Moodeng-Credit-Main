@@ -198,6 +198,20 @@ reset role;
 select pg_temp.check('D2: ... and it is stored', (select draft_answers -> 'q1' ->> 'text' = 'ok' from public.pre_screenings p join toks on toks.id = p.id where toks.n = 2));
 update public.pre_screenings p set draft_docs = jsonb_build_array(repeat('z', 140000)), draft_at = now() from toks where toks.id = p.id and toks.n = 2;
 select pg_temp.check('D3: a draft over 128 KB is not written', (select draft_docs is null from public.pre_screenings p join toks on toks.id = p.id where toks.n = 2));
+-- D4 (integration 2026-11-30): the income questions' card saves (draft_intake only) are the answers: their own
+-- roomier bucket, 120 a minute per link (40 quick edits all land; the 121st in the minute is skipped)
+alter table public.pre_screenings add column if not exists draft_intake jsonb not null default '{}'::jsonb;
+do $$ declare i int; begin
+  for i in 1..121 loop
+    update public.pre_screenings p set draft_intake = jsonb_build_object('pay', i), draft_at = now() from toks where toks.id = p.id and toks.n = 2;
+    if i = 40 then
+      insert into results select 'D4a: 40 income-card saves in a minute all land (the 30 a minute cap of other drafts does not apply)',
+        (select (draft_intake->>'pay')::int = 40 from public.pre_screenings p join toks on toks.id = p.id where toks.n = 2), null;
+    end if;
+  end loop;
+end $$;
+select pg_temp.check('D4b: past 120 in a minute the income-card save is skipped (the row keeps answer 120)',
+  (select (draft_intake->>'pay')::int = 120 from public.pre_screenings p join toks on toks.id = p.id where toks.n = 2));
 update public.pre_screenings p set status = 'sent', answers = '[{"q":"q1"}]' from toks where toks.id = p.id and toks.n = 1;
 select pg_temp.check('D4: the final submit (status change) is never held back by the cap',
   (select status = 'sent' and answers = '[{"q":"q1"}]'::jsonb from public.pre_screenings p join toks on toks.id = p.id where toks.n = 1));

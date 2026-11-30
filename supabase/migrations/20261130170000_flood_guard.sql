@@ -23,7 +23,9 @@
 --   pre_screenings drafts  pre_screening_save / pre_screening_intake_save rewrite the whole row (up to ~20 KB of
 --                          jsonb) on every call: 30 saves a minute and 600 a day per link, and a draft over
 --                          128 KB in total, are skipped (the row keeps its last saved draft; the final submit
---                          still carries everything the phone has).
+--                          still carries everything the phone has). The income questions' card saves
+--                          (draft_intake only) ARE the answers (submit copies them), so they have their own
+--                          bucket: 120 a minute, 2,000 a day per link (each is at most 20,000 characters).
 --   messenger_handoff_attempts  ok rows (someone holding a live code) beyond 60 in 10 minutes are not logged;
 --                          misses are untouched (they drive the existing lockout).
 --   income_documents       files: at most 6 entries of {path <= 300, name <= 200, mime <= 100, size number}
@@ -220,6 +222,18 @@ begin
   if coalesce(octet_length((n -> 'draft_answers')::text), 0) + coalesce(octet_length((n -> 'draft_docs')::text), 0)
      + coalesce(octet_length((n -> 'draft_intake')::text), 0) > 131072 then
     return null;
+  end if;
+  -- The income questions' saves (only draft_intake / draft_at change) are the ANSWERS themselves:
+  -- pre_screening_submit copies draft_intake into intake, the phone does not resend them. A skipped one would
+  -- lose an answer, so they get their own, roomier bucket (integration review 2026-11-30): 120 a minute and
+  -- 2,000 a day per link. Their size is already capped by pre_screening_intake_save (20,000 characters).
+  if (n -> 'draft_answers') is not distinct from (o -> 'draft_answers')
+     and (n -> 'draft_docs') is not distinct from (o -> 'draft_docs')
+     and (n -> 'draft_videos') is not distinct from (o -> 'draft_videos') then
+    if not app_private.flood_guard_take(new.id, 'pre_screening_intake', 120, 2000) then
+      return null;
+    end if;
+    return new;
   end if;
   if not app_private.flood_guard_take(new.id, 'pre_screening_drafts', 30, 600) then
     return null;
