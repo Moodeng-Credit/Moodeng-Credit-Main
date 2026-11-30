@@ -27,24 +27,25 @@ export const limitUpWhatsAppLine = (from: number, to: number, lang: LimitUpLang)
       ? `Tumaas na ang credit limit mo: ${usdc(to)} na (dati ${usdc(from)}). Pwede ka nang humiram hanggang ${usdc(to)} sa moodeng.app`
       : `Your credit limit went up from ${usdc(from)} to ${usdc(to)}. You can now borrow up to ${usdc(to)} at moodeng.app`;
 
+// Where the wheel and the Claim card are: the DASHBOARD (moodeng.app itself is the static home page).
+export const CLAIM_URL = 'https://moodeng.app/dashboard';
+
 // A Limit Spin just raised the limit (opened by app_private.unlock_limit_spins, or applied at repayment):
 // "your spin is ready", no amount (the wheel in the app shows it).
 export const spinReadyMessengerText = (name: string, lang: LimitUpLang) =>
    lang === 'fil'
-      ? `🎡 ${name}, ready na ang spin mo! Buksan ang Moodeng para mag-spin at makita ang susunod mong loan: https://moodeng.app`
-      : `🎡 ${name}, your spin is ready! Open Moodeng to spin and see your next loan: https://moodeng.app`;
+      ? `🎡 ${name}, ready na ang spin mo! Buksan ang Moodeng para mag-spin at makita ang susunod mong loan: ${CLAIM_URL}`
+      : `🎡 ${name}, your spin is ready! Open Moodeng to spin and see your next loan: ${CLAIM_URL}`;
 
 /** {{2}} of moodeng_follow_up for a spin that just unlocked. */
 export const spinReadyWhatsAppLine = (lang: LimitUpLang) =>
    lang === 'fil'
-      ? 'Ready na ang spin mo 🎡 Buksan ang moodeng.app para mag-spin at makita kung magkano ang susunod mong loan'
-      : 'Your spin is ready 🎡 Open moodeng.app to spin and see how much your next loan can be';
+      ? 'Ready na ang spin mo 🎡 Buksan ang moodeng.app/dashboard para mag-spin at makita kung magkano ang susunod mong loan'
+      : 'Your spin is ready 🎡 Open moodeng.app/dashboard to spin and see how much your next loan can be';
 
 // Spec 6p: a limit increase was EARNED and waits for the borrower's tap. Sent when the row is written
 // (app_private.tell_limit_earned -> admin-messenger limit_up with claim: true); nothing is sent on the claim.
 // One wording for every borrower: the amount is their own, nothing about tiers, caps or chances.
-// The link goes to the DASHBOARD, where the Claim card is (moodeng.app itself is the static home page).
-export const CLAIM_URL = 'https://moodeng.app/dashboard';
 /** Messenger free text (only lands inside Meta's 24h window). */
 export const limitEarnedMessengerText = (name: string, amount: number, lang: LimitUpLang) =>
    lang === 'fil'
@@ -58,8 +59,10 @@ export const limitEarnedWhatsAppLine = (amount: number, lang: LimitUpLang) =>
       : `A credit limit increase of ${usdc(amount)} is waiting for you. Open moodeng.app/dashboard and tap Claim`;
 
 // ── "Your raise is waiting": ONE channel, ONCE per earned raise (review 2026-11-30, S10) ──
-// Messenger when it can be delivered (inside Meta's 24-hour window: the sender answers ok), else WhatsApp.
-// Never both. And once per raise: the caller reserves the claim row (limit_claims.told_at, set only where it
+// Messenger when it can be delivered (inside Meta's 24-hour window), else WhatsApp. Never both.
+// Our own reading of the window decides the order (`messengerOpen`): open -> Messenger first (WhatsApp only
+// if that send is refused); closed -> WhatsApp, and Messenger only as a last try when WhatsApp could not
+// carry it (our reading has been wrong before, and a refused send costs nothing). And once per raise: the caller reserves the claim row (limit_claims.told_at, set only where it
 // is still null, in one statement) BEFORE anything is sent, so a second call for the same claim id sends
 // nothing. When no channel could deliver, the reservation is given back, so a later call can still tell them.
 // The senders are passed in, so this can be tested without a network.
@@ -71,6 +74,8 @@ export type EarnedSendDeps = {
    release: () => Promise<void>;
    /** Null = they have no Messenger to try. */
    sendMessenger: (() => Promise<EarnedSendResult>) | null;
+   /** Is their 24-hour Messenger window open right now, as far as we can tell? Left out = assume open. */
+   messengerOpen?: () => Promise<boolean>;
    /** Null = they have no WhatsApp to try (or turned it off). */
    sendWhatsApp: (() => Promise<EarnedSendResult>) | null;
 };
@@ -95,17 +100,26 @@ export const sendLimitEarnedOnce = async (deps: EarnedSendDeps): Promise<EarnedS
    if (state !== 'reserved') return { sent: null, reason: state, messenger: 'not tried', whatsapp: 'not tried' };
    let messenger = 'no Messenger';
    let whatsapp = 'no WhatsApp';
+   let messengerTried = false;
+   const tryMessenger = async (): Promise<boolean> => {
+      messengerTried = true;
+      const sent = await attempt(deps.sendMessenger as () => Promise<EarnedSendResult>);
+      if (!sent.ok) messenger = `not sent (${sent.reason === 'send_failed' ? 'outside 24h' : (sent.reason ?? 'failed')})`;
+      return sent.ok;
+   };
    if (deps.sendMessenger) {
-      const sent = await attempt(deps.sendMessenger);
+      const open = deps.messengerOpen ? await deps.messengerOpen().catch(() => false) : true;
       // Delivered on Messenger: WhatsApp is not used (one message, not two).
-      if (sent.ok) return { sent: 'messenger', messenger: 'sent', whatsapp: 'not needed' };
-      messenger = `not sent (${sent.reason === 'send_failed' ? 'outside 24h' : (sent.reason ?? 'failed')})`;
+      if (open && (await tryMessenger())) return { sent: 'messenger', messenger: 'sent', whatsapp: 'not needed' };
+      if (!open) messenger = 'not tried (outside 24h)';
    }
    if (deps.sendWhatsApp) {
       const sent = await attempt(deps.sendWhatsApp);
       if (sent.ok) return { sent: 'whatsapp', messenger, whatsapp: 'sent' };
       whatsapp = `not sent (${sent.reason ?? 'failed'})`;
    }
+   // WhatsApp could not carry it and Messenger was held back by our own reading of the window: one last try.
+   if (deps.sendMessenger && !messengerTried && (await tryMessenger())) return { sent: 'messenger', messenger: 'sent', whatsapp };
    await deps.release();
    return { sent: null, reason: 'not_delivered', messenger, whatsapp };
 };

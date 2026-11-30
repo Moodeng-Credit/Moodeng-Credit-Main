@@ -3,11 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import LimitClaimCard, {
-   afterClaimAnswer,
-   getLimitClaimCardView,
-   usableClaimedLimit
-} from '@/views/dashboard-v2/components/LimitClaimCard';
+import LimitClaimCard, { afterClaimAnswer, getLimitClaimCardView } from '@/views/dashboard-v2/components/LimitClaimCard';
 
 // "You earned +$X" with ONE purple button "Claim +$X" (spec 6p, 2026-11-30): an earned raise waits until the
 // borrower taps it. Shown on the dashboard and on the "paid" screen. Nothing waiting (or claims switched off
@@ -22,14 +18,6 @@ const state = {
    enabledSeen: [] as boolean[]
 };
 vi.mock('@/i18n', () => ({ useLocalization: () => ({ locale: state.locale }) }));
-// The usable limit is not asked for until a claim answered (public.my_pace writes when it is read).
-const paceAsked: boolean[] = [];
-vi.mock('@/hooks/usePace', () => ({
-   usePace: (enabled: boolean) => {
-      paceAsked.push(enabled);
-      return { pace: null, known: !enabled, refresh: async () => null };
-   }
-}));
 vi.mock('@/hooks/useLimitClaims', () => ({
    useLimitClaims: (enabled: boolean) => {
       state.enabledSeen.push(enabled);
@@ -211,42 +199,5 @@ describe('the claim card when the server says "not now"', () => {
          )
       );
       expect(all.join(' ')).not.toMatch(/\btier\b|STARTER|CORE|GROWTH|PRIME|NO LOAN|ceiling|cap\b|maximum|others|₱/i);
-   });
-});
-
-// Review 2026-11-30, S10: "New limit" is the USABLE limit, the number the rest of the dashboard shows when
-// the pace engine holds it lower than the stored limit. Made-up numbers.
-describe('the claim card shows the usable (paced) limit', () => {
-   const view = (over: Partial<Parameters<typeof getLimitClaimCardView>[0]> = {}) =>
-      getLimitClaimCardView({ total: 0, claimedLimit: null, busy: false, failed: false, locale: 'en', ...over });
-
-   it('the pace engine holds the usable limit lower: that number, never the stored one', () => {
-      expect(usableClaimedLimit(17, 15)).toBe(15);
-      expect(view({ claimedLimit: usableClaimedLimit(17, 15) })).toEqual({ kind: 'claimed', line: 'New limit: $15', rest: null });
-   });
-   it('no pace answer (not held, a failed read, an old database): the limit the claim answered', () => {
-      for (const pace of [null, undefined, Number.NaN, 0, -3]) expect(usableClaimedLimit(17, pace)).toBe(17);
-   });
-   it('the usable limit never reads higher than the limit they have', () => {
-      expect(usableClaimedLimit(17, 40)).toBe(17);
-   });
-   it('nothing claimed: nothing to show', () => {
-      expect(usableClaimedLimit(null, 15)).toBeNull();
-   });
-   it('until the usable limit is known no number is shown (no "$17" that turns into "$15")', () => {
-      expect(view({ claimedLimit: 17, limitKnown: false })).toEqual({ kind: 'claimed', line: 'One moment…', rest: null });
-      expect(view({ claimedLimit: 17, limitKnown: true })).toEqual({ kind: 'claimed', line: 'New limit: $17', rest: null });
-      expect(view({ total: 5, claimedLimit: 25, wait: { reason: 'ceiling', remaining: 5 }, limitKnown: false })).toEqual({
-         kind: 'claimed',
-         line: 'One moment…',
-         rest: 'The rest (+$5) is waiting for you.'
-      });
-   });
-   it('the usable limit is not asked for while there is only a button to show', () => {
-      paceAsked.length = 0;
-      state.claims = { total: 2, sureWaiting: false };
-      html();
-      html({ enabled: false });
-      expect(paceAsked).toEqual([false, false]);
    });
 });

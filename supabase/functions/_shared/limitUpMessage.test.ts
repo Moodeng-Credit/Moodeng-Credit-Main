@@ -55,7 +55,17 @@ Deno.test('raise waiting: the link goes to the dashboard (where the Claim card i
 });
 
 // A made-up claim row and two made-up channels: what was called, in order.
-const world = (over: { told?: boolean; claimed?: boolean; missing?: boolean; messenger?: 'ok' | 'outside' | 'throws' | 'none'; whatsapp?: 'ok' | 'fails' | 'none' } = {}) => {
+const world = (
+   over: {
+      told?: boolean;
+      claimed?: boolean;
+      missing?: boolean;
+      messenger?: 'ok' | 'outside' | 'throws' | 'none';
+      whatsapp?: 'ok' | 'fails' | 'none';
+      /** Our own reading of the 24-hour window; left out = not given to the sender. */
+      window?: 'open' | 'closed';
+   } = {}
+) => {
    const row = { told: over.told ?? false, claimed: over.claimed ?? false };
    const calls: string[] = [];
    const deps: EarnedSendDeps = {
@@ -88,6 +98,12 @@ const world = (over: { told?: boolean; claimed?: boolean; missing?: boolean; mes
                  return Promise.resolve(over.whatsapp === 'fails' ? { ok: false, reason: 'template_rejected' } : { ok: true });
               }
    };
+   if (over.window) {
+      deps.messengerOpen = () => {
+         calls.push(`window ${over.window}`);
+         return Promise.resolve(over.window === 'open');
+      };
+   }
    return { row, calls, deps };
 };
 
@@ -156,3 +172,42 @@ Deno.test('raise waiting: not delivered the first time, a later call can still t
    assertEquals((await sendLimitEarnedOnce(later)).sent, 'messenger');
    assertEquals((await sendLimitEarnedOnce(later)).reason, 'already_told');
 });
+
+Deno.test('raise waiting: our reading of the window decides the order, and it is still ONE message', async () => {
+   // Open: Messenger first, WhatsApp untouched.
+   const open = world({ window: 'open' });
+   assertEquals((await sendLimitEarnedOnce(open.deps)).sent, 'messenger');
+   assertEquals(open.calls, ['reserve', 'window open', 'messenger']);
+   // Closed: WhatsApp carries it and Messenger is not tried at all.
+   const closed = world({ window: 'closed' });
+   const out = await sendLimitEarnedOnce(closed.deps);
+   assertEquals(out, { sent: 'whatsapp', messenger: 'not tried (outside 24h)', whatsapp: 'sent' });
+   assertEquals(closed.calls, ['reserve', 'window closed', 'whatsapp']);
+   // Open by our reading but the send is refused: WhatsApp.
+   const wrongOpen = world({ window: 'open', messenger: 'outside' });
+   assertEquals((await sendLimitEarnedOnce(wrongOpen.deps)).sent, 'whatsapp');
+   assertEquals(wrongOpen.calls, ['reserve', 'window open', 'messenger', 'whatsapp']);
+});
+
+Deno.test('raise waiting: window read as closed and no WhatsApp: Messenger gets one last try before giving up', async () => {
+   // Our reading was wrong (it has been before): the message still arrives, once.
+   const lucky = world({ window: 'closed', whatsapp: 'none' });
+   assertEquals(await sendLimitEarnedOnce(lucky.deps), { sent: 'messenger', messenger: 'sent', whatsapp: 'no WhatsApp' });
+   assertEquals(lucky.calls, ['reserve', 'window closed', 'messenger']);
+   // Really closed: nothing delivered, the row is given back.
+   const none = world({ window: 'closed', whatsapp: 'fails', messenger: 'outside' });
+   const out = await sendLimitEarnedOnce(none.deps);
+   assertEquals(out.sent, null);
+   assertEquals(out.reason, 'not_delivered');
+   assertEquals(none.calls, ['reserve', 'window closed', 'whatsapp', 'messenger', 'release']);
+   assertEquals(none.row.told, false);
+});
+
+Deno.test('a won spin that waits to be claimed: "your spin is ready" also opens the dashboard', async () => {
+   const { spinReadyMessengerText, spinReadyWhatsAppLine } = await import('./limitUpMessage.ts');
+   for (const lang of ['en', 'fil'] as const) {
+      assertStringIncludes(spinReadyMessengerText('Maria', lang), 'https://moodeng.app/dashboard');
+      assertStringIncludes(cleanTemplateParam(spinReadyWhatsAppLine(lang)), 'moodeng.app/dashboard');
+   }
+});
+

@@ -393,6 +393,9 @@ serve(async (req) => {
          const reservedAt = new Date().toISOString();
          // ONE channel (Messenger inside its 24-hour window, else WhatsApp) and ONCE per earned raise: the
          // claim row is reserved before anything is sent (sendLimitEarnedOnce, _shared/limitUpMessage.ts).
+         // Their Messenger contact, looked up once for the window check and the send.
+         let contact: Awaited<ReturnType<typeof resolveContact>> | undefined;
+         const contactOf = async () => (contact === undefined ? (contact = await resolveContact(svc, user.id, user.messenger_psid)) : contact);
          let outcome: Awaited<ReturnType<typeof sendLimitEarnedOnce>>;
          try {
             outcome = await sendLimitEarnedOnce({
@@ -415,7 +418,7 @@ serve(async (req) => {
                },
                sendMessenger: user.messenger_verified_at
                   ? async () => {
-                       const resolved = await resolveContact(svc, user.id, user.messenger_psid);
+                       const resolved = await contactOf();
                        if (!resolved) return { ok: false, reason: 'contact not found' };
                        // Outside 24h there is no approved template for "waiting to claim" (moodeng_limit_up says the
                        // limit HAS been updated, which is not true yet): WhatsApp carries it then.
@@ -425,6 +428,11 @@ serve(async (req) => {
                        return sent.ok ? { ok: true } : { ok: false, reason: sent.reason };
                     }
                   : null,
+               // Our reading of Meta's 24-hour window (the same check Admin -> Message uses).
+               messengerOpen: async () => {
+                  const resolved = await contactOf();
+                  return resolved ? isInsideMessagingWindow(resolved.contact) : false;
+               },
                sendWhatsApp:
                   user.whatsapp_contact_id && user.notif_whatsapp !== false
                      ? async () => {

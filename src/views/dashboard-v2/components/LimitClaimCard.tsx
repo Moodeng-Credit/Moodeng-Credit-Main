@@ -1,10 +1,8 @@
 import { useState } from 'react';
 
 import { useClaimLimitIncrease, useLimitClaims } from '@/hooks/useLimitClaims';
-import { usePace } from '@/hooks/usePace';
 
 import { useLocalization } from '@/i18n';
-import { capUsableLimit } from '@/lib/pace';
 import { type ClaimResult, type ClaimWaitReason, LIMIT_CLAIM_COPY } from '@/views/dashboard-v2/limitSpinDisplay';
 
 // "You earned +$X" with ONE purple button, "Claim +$X" (spec 6p, 2026-11-30). A raise is earned on the
@@ -15,6 +13,8 @@ import { type ClaimResult, type ClaimWaitReason, LIMIT_CLAIM_COPY } from '@/view
 // one calm line instead of the button. Never an error, and nothing is lost.
 // "New limit: $N" is the USABLE limit, the same number the rest of the dashboard shows: when the pace engine
 // holds their usable limit lower (public.my_pace), that lower number, never the stored one (review S10).
+// The tap itself reads it, after the claim (useClaimLimitIncrease), so the card never works it out from an
+// older answer.
 // Minimal on purpose: the look gets its own design pass.
 
 /** The server's "not now" for what still waits, kept by the card (the fresh read only brings back the total). */
@@ -33,17 +33,14 @@ export const getLimitClaimCardView = ({
    total,
    claimedLimit,
    wait = null,
-   limitKnown = true,
    busy,
    failed,
    locale
 }: {
    /** The server's total waiting (useLimitClaims); 0 = nothing. */
    total: number;
-   /** The new limit to show after a claim in this card (the usable one, see usableClaimedLimit), or null. */
+   /** The new limit to show after a claim in this card (the usable one: useLimitClaims withUsableLimit), or null. */
    claimedLimit: number | null;
-   /** False while the usable limit is still being read: no number is shown until it is known. */
-   limitKnown?: boolean;
    /** The server's last "not now" in this card, or null. */
    wait?: LimitClaimWait | null;
    busy: boolean;
@@ -56,23 +53,15 @@ export const getLimitClaimCardView = ({
       // The "not now" still stands while exactly what it left is what waits. Anything else (something new was
       // earned, or part of it is gone): the button comes back.
       if (wait && wait.remaining === total && !busy) {
-         if (hasClaimed) return { kind: 'claimed', line: limitKnown ? t.newLimit(claimedLimit) : t.claiming, rest: t.waitRest(total) };
+         if (hasClaimed) return { kind: 'claimed', line: t.newLimit(claimedLimit), rest: t.waitRest(total) };
          return { kind: 'waiting', title: t.earned(total), line: wait.reason === 'overdue' ? t.waitOverdue : t.waitNeutral };
       }
       // Something new was earned after a claim: the button comes back for it.
       return { kind: 'claim', title: t.earned(total), button: busy ? t.claiming : t.claim(total), busy, error: failed ? t.failed : null };
    }
-   if (hasClaimed) return { kind: 'claimed', line: limitKnown ? t.newLimit(claimedLimit) : t.claiming, rest: null };
+   if (hasClaimed) return { kind: 'claimed', line: t.newLimit(claimedLimit), rest: null };
    return { kind: 'none' };
 };
-
-/**
- * The limit to show after a claim: the limit the server answered, cut to the usable limit when the pace
- * engine holds it lower (capUsableLimit, the rule every other screen uses). No pace answer = the claim's own
- * number. Null = nothing was claimed.
- */
-export const usableClaimedLimit = (claimedLimit: number | null, paceLimit: number | null | undefined): number | null =>
-   claimedLimit === null ? null : capUsableLimit(claimedLimit, paceLimit);
 
 /** The card's memory after the server answered a tap (pure). An answer that can't be read changes nothing. */
 export const afterClaimAnswer = (
@@ -93,15 +82,9 @@ export default function LimitClaimCard({ enabled = true, className = '' }: { ena
    const claim = useClaimLimitIncrease();
    const [answer, setAnswer] = useState<{ claimedLimit: number | null; wait: LimitClaimWait | null }>({ claimedLimit: null, wait: null });
 
-   // The usable limit is only asked for once there is a new limit to show (public.my_pace saves their state
-   // when it is read, so it is not asked on every card). It is read fresh: the claim just changed the limit.
-   const claimed = answer.claimedLimit !== null;
-   const { pace, known: paceKnown } = usePace(enabled && claimed);
-
    const view = getLimitClaimCardView({
       total: claims.total,
-      claimedLimit: usableClaimedLimit(answer.claimedLimit, pace?.limit),
-      limitKnown: !claimed || paceKnown,
+      claimedLimit: answer.claimedLimit,
       wait: answer.wait,
       busy: claim.isPending,
       failed: claim.isError,

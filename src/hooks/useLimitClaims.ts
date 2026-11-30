@@ -2,8 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDispatch } from 'react-redux';
 
 import { LIMIT_CEILING_QUERY_KEY } from '@/hooks/useLimitCeiling';
-import { PACE_QUERY_KEY } from '@/hooks/usePace';
+import { PACE_QUERY_KEY, paceQueryOptions } from '@/hooks/usePace';
 
+import { capUsableLimit } from '@/lib/pace';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { fetchUser } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
@@ -54,8 +55,19 @@ export const claimsAfterClaim = (before: LimitClaims | undefined, result: ClaimR
 };
 
 /**
+ * The limit to SHOW after a claim (review 2026-11-30, S10): the limit the server answered, cut to the usable
+ * limit when the pace engine holds it lower (capUsableLimit, the rule every other screen uses), so the card
+ * says the same number as the rest of the dashboard. `paceLimit` must come from a read made AFTER the claim:
+ * an answer from before it holds the old usable limit and would hide the raise. No pace answer = the claim's
+ * own number. Nothing claimed = unchanged.
+ */
+export const withUsableLimit = (result: ClaimResult, paceLimit: number | null | undefined): ClaimResult =>
+   result.claimed > 0 && result.newLimit !== null ? { ...result, newLimit: capUsableLimit(result.newLimit, paceLimit) } : result;
+
+/**
  * The "Claim" tap: every waiting raise moves onto their limit. Answers what the server said: how much was
- * claimed and the new limit, what still waits, and why (parseClaimResult); null when it can't be read.
+ * claimed and the new limit to show (the usable one, withUsableLimit), what still waits, and why
+ * (parseClaimResult); null when it can't be read.
  * Nothing claimed and nothing waiting (already claimed in another tab): nothing to celebrate, only a fresh read.
  * Afterwards everything that shows the limit is read again: what is waiting, the ceiling answer (what is
  * left of the month), the usable limit (my_pace) and the account itself.
@@ -67,7 +79,13 @@ export const useClaimLimitIncrease = () => {
       mutationFn: async (): Promise<ClaimResult | null> => {
          const { data, error } = await getSupabaseBrowserClient().rpc('claim_limit_increase');
          if (error) throw error;
-         return parseClaimResult(data);
+         const result = parseClaimResult(data);
+         if (!result || !(result.claimed > 0)) return result;
+         // Something landed: read the usable limit again NOW (never a cached answer from before the claim),
+         // and answer with the number the rest of the dashboard will show. The button says "One moment…"
+         // until both are done. A failed read is null: the claim's own number is shown.
+         const pace = await queryClient.fetchQuery({ ...paceQueryOptions(true), staleTime: 0 }).catch(() => null);
+         return withUsableLimit(result, pace?.limit);
       },
       retry: false,
       // The server answered: show at once what it says still waits (claimsAfterClaim).
