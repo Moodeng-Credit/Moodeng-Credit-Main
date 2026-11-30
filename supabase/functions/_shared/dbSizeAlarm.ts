@@ -1,4 +1,4 @@
-// Daily database size alarm (migration 20261130170000_flood_guard.sql). The free plan stops at 500 MB.
+// Daily database size alarm (migration 20261130170500_flood_guard.sql). The free plan stops at 500 MB.
 // campaign-automations (pg_cron, daily 02:00 UTC = 09:00 Bangkok) calls runDbSizeAlarm once a run:
 //   1. public.db_size_report(true): runs the flood-guard retention sweep, then reads the database size and
 //      the 10 largest tables (service role only);

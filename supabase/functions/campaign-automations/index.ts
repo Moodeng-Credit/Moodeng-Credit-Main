@@ -17,7 +17,7 @@ import { sendTelegramMessage } from '../_shared/telegram.ts';
 // when anyone was reached.
 //
 // Also, once a run and before the journey (so it runs even while the journey is off): the database size
-// alarm and the flood-guard retention sweep (_shared/dbSizeAlarm.ts, migration 20261130170000_flood_guard.sql).
+// alarm and the flood-guard retention sweep (_shared/dbSizeAlarm.ts, migration 20261130170500_flood_guard.sql).
 // It never throws and never stops the journey.
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });

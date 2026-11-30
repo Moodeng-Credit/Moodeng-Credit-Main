@@ -777,6 +777,8 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
                      if (!path) return { q: q.id, text: null, video: null };
                      const f = await download(path);
                      const file = { mime: (q.kind === 'doc' ? a?.doc_mime : null) || f.mime || 'image/jpeg', bytes: f.bytes };
+                     // A locked PDF makes Gemini refuse the whole request (400 "Unable to process input"): leave it out.
+                     if (q.kind === 'doc' && isLockedPdf(file)) return { q: q.id, text: null, video: null };
                      return q.kind === 'photo' ? { q: q.id, photo: file, extra: photoFacts(a) } : { q: q.id, doc: file };
                   }
                   if (a?.text?.trim() || !a?.video) {
@@ -799,26 +801,24 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
             ),
             loadTeamExamples(svc, row.id).catch(() => [] as TeamExample[])
          ]);
-         // Locked PDFs: the published-rule passwords first (pdfUnlock.ts, memory only); only a file nothing opens
-         // sets pdfLocked, which sends #1913's ask. An opened one is read from its text by the DeepSeek reader
-         // (Gemini gets file bytes, which stay locked), so it never goes to Gemini.
+         // Locked PDFs never go to Gemini (#1918: one made it refuse the whole grade, 400, which dropped the
+         // pre-screening to the backup grader that can't look at job photos). First the published-rule passwords
+         // (pdfUnlock.ts, memory only): an opened file is read from its text by the DeepSeek reader; only a file
+         // nothing opens sets pdfLocked (#1913's ask) and, when it is all they sent, #1918's fallback read.
          const unlocked = files.some(isLockedPdf) ? await unlockLockedPdfs(files, isLockedPdf, await loadPasswordAccount(svc, row.user_id), 'unknown') : null;
          if (unlocked?.stillLocked.length) pdfLocked = true;
          if (unlocked) pdfUnlock = unlocked.unlock ?? (Object.keys(unlocked.passwords).length ? null : 'failed');
+         const openFiles = files.filter((f) => !isLockedPdf(f));
          const openedFiles = unlocked ? files.filter((f) => unlocked.passwords[f.name]) : [];
-         gemini = await gradeWithGemini(geminiKey, {
-            name: row.name,
-            otherNames,
-            aboutYou,
-            questions: row.questions,
-            answers,
-            incomeFiles: openedFiles.length ? files.filter((f) => !unlocked?.passwords[f.name]) : files,
-            examples
-         });
+         gemini = await gradeWithGemini(geminiKey, { name: row.name, otherNames, aboutYou, questions: row.questions, answers, incomeFiles: openFiles, examples });
          Object.assign(transcripts, gemini.transcripts);
          incomeRead = gemini.income;
          if (openedFiles.length && apiKey && !(incomeRead && incomeRead.readable)) {
             incomeRead = (await readIncomeDoc(apiKey, openedFiles, { passwords: unlocked!.passwords })).read;
+         }
+         // Only locked files and none opened: no AI read, just "password-protected PDF" (#1918; no AI call).
+         if (!incomeRead && files.length && !openFiles.length && !openedFiles.length) {
+            incomeRead = { ...(await readIncomeProof('', files)), problem: 'password-protected PDF' };
          }
          if (incomeRead && !incomeRead.readable && incomeRead.problem) problems.push(`income proof: ${incomeRead.problem}`);
          modelOut = combineReads(gemini.reads);

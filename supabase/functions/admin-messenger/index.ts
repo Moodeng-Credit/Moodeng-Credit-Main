@@ -359,7 +359,10 @@ serve(async (req) => {
    // Cash-out check-in (pg_cron 'cashout-checkin' every 10 min; switch cashout_checkin off|test|on).
    if (body.action === 'cashout_checkin_run') {
       return json(
-         await runCashoutCheckins(svc, resolveContact, { dry: body.dry === true, sinceHours: Number(body.sinceHours) || undefined })
+         await runCashoutCheckins(svc, resolveContact, metaPsidForContact, {
+            dry: body.dry === true,
+            sinceHours: Number(body.sinceHours) || undefined
+         })
       );
    }
 

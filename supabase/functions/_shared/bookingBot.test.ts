@@ -9,6 +9,7 @@ import {
    firstName,
    greet,
    MAX_BUTTON,
+   namedDate,
    newState,
    nudge,
    plainText,
@@ -19,7 +20,8 @@ import {
    sameFirstName,
    type Slot,
    slotKey,
-   step
+   step,
+   wantsMovedCall
 } from './bookingBot.ts';
 
 // These cases come from scripted chats against the booking-bot test page (2026-10-31/11-01): each one
@@ -831,4 +833,34 @@ Deno.test('the nudge on the times list shows the times again', async () => {
    const n = nudge(c.state);
    assertEquals(n.replies.length, 2);
    assert((n.replies[1].buttons ?? []).some((b) => b.payload.startsWith('slot:')));
+});
+
+Deno.test('wantsMovedCall: another day for a booked call', () => {
+   // Monday 2026-11-30, call booked Wednesday 2026-12-02.
+   const today = '2026-11-30';
+   const booked = '2026-12-02';
+   assertEquals(wantsMovedCall('Tomorrow can I?', today, booked), true);
+   assertEquals(wantsMovedCall('We do tomorrow', today, booked), true);
+   assertEquals(wantsMovedCall('Today', today, booked), true);
+   assertEquals(wantsMovedCall('can I reschedule?', today, booked), true);
+   assertEquals(wantsMovedCall('pwede ba ibang araw', today, booked), true);
+   assertEquals(wantsMovedCall('Friday po', today, booked), true);
+   // Same day as the call, money talk, nothing about a day.
+   assertEquals(wantsMovedCall('see you Wednesday', today, booked), false);
+   assertEquals(wantsMovedCall("I'll pay tomorrow", today, booked), false);
+   assertEquals(wantsMovedCall('I will send the photo tomorrow', today, booked), false);
+   assertEquals(wantsMovedCall('About the 15,000. Thru cash. Given by my partner.', today, booked), false);
+   assertEquals(wantsMovedCall("I'll be there", today, booked), false);
+   assertEquals(wantsMovedCall('payday is Friday', today, booked), false);
+   assertEquals(wantsMovedCall('I work Monday to Friday', today, booked), false);
+   assertEquals(wantsMovedCall("I'll submit my ID today", today, booked), false);
+   assertEquals(wantsMovedCall('my store is open every day from 6am until 9pm except Sunday', today, booked), false);
+});
+
+Deno.test('namedDate: day after tomorrow, weekdays', () => {
+   assertEquals(namedDate('day after tomorrow', '2026-11-30'), '2026-12-02');
+   assertEquals(namedDate('bukas po', '2026-11-30'), '2026-12-01');
+   assertEquals(namedDate('Monday', '2026-11-30'), '2026-11-30');
+   assertEquals(namedDate('sat', '2026-11-30'), '2026-12-05');
+   assertEquals(namedDate('hello', '2026-11-30'), null);
 });

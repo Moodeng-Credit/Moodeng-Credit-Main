@@ -37,7 +37,7 @@ import { cancelUpcomingCall } from './callCancel.ts';
 import { openInAdminButton } from './adminCards.ts';
 import { lastPageInboxTypedAt, sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
-import { buildWaitGameUrl, formatCallTime } from './videoCall.ts';
+import { buildChangeTimeUrl, buildWaitGameUrl, formatCallTime } from './videoCall.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -265,6 +265,55 @@ const SOON_MS = 30 * 60 * 1000;
  * Shark Chomp to pass the time. At most twice per booking: once before the last 30 minutes, once in them
  * (the countdown reminders), so a stream of 👍s never gets a stream of replies. Never throws.
  */
+/**
+ * Someone with a booked call says they want it on another day ("Tomorrow can I?", "We do tomorrow", "can I
+ * reschedule?"), often while the team is chatting with them: send the 🔄 Change time card so they move it
+ * themselves on Cal.com. Once per booking (users.move_link_sent_for). Never swallows the message: it still
+ * goes on to the support inbox. Never throws.
+ */
+export const handleMoveAsk = async (svc: Svc, userId: string, contactId: string, text: string): Promise<boolean> => {
+   try {
+      // Same switch as the booking bot: 'off' stops this card too.
+      if ((await settings(svc)).mode === 'off') return false;
+      const { data: u } = await svc
+         .from('users')
+         .select('video_call_starts_at, video_call_booking_uid, video_call_timezone, timezone, loan_access_status, move_link_sent_for')
+         .eq('id', userId)
+         .maybeSingle();
+      const uid = u?.video_call_booking_uid as string | null | undefined;
+      const starts = u?.video_call_starts_at as string | null | undefined;
+      if (!uid || !starts || Date.parse(starts) <= Date.now() || u?.loan_access_status === 'rejected' || u?.move_link_sent_for === uid)
+         return false;
+      const zone = (u?.video_call_timezone as string | null) || (u?.timezone as string | null) || 'Asia/Manila';
+      if (!Bot.wantsMovedCall(text, wallNow(zone).date, wallNow(zone, new Date(starts)).date)) return false;
+      const { data: claimed } = await svc
+         .from('users')
+         .update({ move_link_sent_for: uid })
+         .eq('id', userId)
+         .or(`move_link_sent_for.is.null,move_link_sent_for.neq.${uid}`)
+         .select('id')
+         .maybeSingle();
+      if (!claimed) return false;
+      const sent = await sendMessengerMessage(contactId, {
+         card: {
+            title: 'Want to move your call? 🔄',
+            subtitle: `Now: ${formatCallTime(starts, zone)}. Tap to pick a new day and time.`.slice(0, 80),
+            button: { title: '🔄 Change time', url: buildChangeTimeUrl(uid, contactId) }
+         }
+      });
+      if (!sent.ok) {
+         await svc.from('users').update({ move_link_sent_for: null }).eq('id', userId).eq('move_link_sent_for', uid);
+         console.warn('messenger-booking-bot: move card failed', userId, (sent as { reason?: string }).reason);
+         return false;
+      }
+      console.log('messenger-booking-bot: sent move card to', userId);
+      return true;
+   } catch (err) {
+      console.error('messenger-booking-bot: move ask failed', err instanceof Error ? err.message : err);
+      return false;
+   }
+};
+
 export const handleKeepSpotReply = async (svc: Svc, userId: string, contactId: string, text: string): Promise<boolean> => {
    try {
       if (!isCallConfirmReply(text)) return false;

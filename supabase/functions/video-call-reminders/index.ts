@@ -17,7 +17,7 @@ import {
    sendWaitingMessenger
 } from '../_shared/videoCall.ts';
 import { autoMarkNoShow, closeReleasedCall, promptAdminsForAttendance } from '../_shared/videoCallOutcome.ts';
-import { buildCallConfirmTemplate, CALL_CONFIRM_WHATSAPP_SETTING_KEY, CONFIRM_CLOSES_MIN, COUNTDOWN_SORRY, countdownTitle, gameInvite, minutesLeft, spinModeOn, RUNG, type Rung, shouldReleaseSlot, skipsConfirmAsk, skipsDayBeforeReminder, targetRung } from './lib.ts';
+import { buildCallConfirmTemplate, CALL_CONFIRM_WHATSAPP_SETTING_KEY, CONFIRM_CLOSES_MIN, COUNTDOWN_SORRY, countdownTitle, gameInvite, minutesLeft, spinModeOn, RUNG, type Rung, shouldReleaseSlot, skipsConfirmAsk, skipsDayBeforeReminder, callRung } from './lib.ts';
 import { cancelCalBooking } from '../_shared/calcomCancel.ts';
 import { cancelCallButton } from '../_shared/callCancel.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
@@ -354,13 +354,14 @@ serve(async (req) => {
    spinOnThisRun = spinModeOn(spinRow?.value as string | undefined);
    const now = Date.now();
 
-   // Every booking from LOOKBACK_H ago to ~25h ahead that hasn't finished the ladder or been decided.
+   // Every booking from LOOKBACK_H ago to 8 days ahead that hasn't finished the ladder or been decided.
    const { data, error } = await svc
       .from('users')
       .select(COLUMNS)
       .not('video_call_starts_at', 'is', null)
       .gt('video_call_starts_at', new Date(now - LOOKBACK_H * 60 * 60 * 1000).toISOString())
-      .lt('video_call_starts_at', new Date(now + 25 * 60 * 60 * 1000).toISOString())
+      // 8 days ahead, not 25h: a call booked days out gets its day-before reminder early (callRung).
+      .lt('video_call_starts_at', new Date(now + 8 * 24 * 60 * 60 * 1000).toISOString())
       .lt('video_call_reminder_stage', RUNG.AUTO_NO_SHOW)
       .is('video_call_outcome', null);
    if (error) {
@@ -377,7 +378,7 @@ serve(async (req) => {
       if (Number.isNaN(startsAt)) continue;
       // Already rejected by an admin: no "starting now", no "did they show up?", no auto no-show.
       if (u.loan_access_status === 'rejected') continue;
-      const rung = targetRung((startsAt - now) / 60000);
+      const rung = callRung((startsAt - now) / 60000, u.video_call_scheduled_at, now);
       if (rung <= (u.video_call_reminder_stage ?? 0)) continue;
 
       // Claim the rung first so an overlapping or slow tick can't send the same message twice.

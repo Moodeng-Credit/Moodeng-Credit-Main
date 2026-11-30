@@ -19,6 +19,8 @@ export type LoopState = {
    desperate?: Desperation;
    evaluated_through?: string | null;
    stopped?: string | null;
+   /** The round (its followup_sent_at) whose "thanks, got your answers" went out, sent once the AI read their replies. */
+   thanked_for?: string;
 };
 
 /** What the AI made of one round of Messenger replies (text + photos). */
@@ -81,7 +83,8 @@ export const loopOf = (asks: Record<string, unknown> | null | undefined, gradeSc
       failed: typeof l?.failed === 'number' ? l.failed : 0,
       desperate: level(l?.desperate),
       evaluated_through: l?.evaluated_through ?? null,
-      stopped: l?.stopped ?? null
+      stopped: l?.stopped ?? null,
+      ...(typeof l?.thanked_for === 'string' ? { thanked_for: l.thanked_for } : {})
    };
 };
 

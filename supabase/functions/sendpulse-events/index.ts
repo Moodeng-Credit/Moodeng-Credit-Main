@@ -9,7 +9,7 @@ import { handleInterviewMessage, handleInterviewVideo } from '../_shared/intakeI
 import { handleCashoutCheckinMessenger } from '../_shared/cashoutCheckinRun.ts';
 import { handleCashOutMessage } from '../_shared/messengerCashOutHelp.ts';
 import { handleCheckInReply } from '../_shared/repayCheckIn.ts';
-import { handleBookingMessage, handleKeepSpotReply, handleReminderNumber } from '../_shared/messengerBookingBot.ts';
+import { handleBookingMessage, handleKeepSpotReply, handleMoveAsk, handleReminderNumber } from '../_shared/messengerBookingBot.ts';
 import { handleReminderChannelReply } from '../_shared/callReminderChannel.ts';
 import { logMessengerContact, rememberMessengerContact, saveFacebookName } from '../_shared/messengerContactLog.ts';
 import { handleIncomeDocMessage } from '../_shared/messengerIncomeDocReply.ts';
@@ -379,6 +379,9 @@ serve(async (req) => {
          // "OK" to the day-before reminder's "Reply OK to keep your spot".
          if (typed && (await handleKeepSpotReply(svc, known!.userId, contactId, typed))) continue;
          if (typed && (await handleBookingMessage(svc, known!.userId, contactId, typed))) continue;
+         // "Tomorrow can I?" from someone with a booked call on another day (even mid-chat with the team): a
+         // 🔄 Change time card, once per booking. The message still reaches the support inbox.
+         if (typed) await handleMoveAsk(svc, known!.userId, contactId, typed);
          // "ok here in messenger only" to the text-reminder ask: the AI reads it, we confirm Messenger reminders.
          if (typed && (await handleReminderChannelReply(svc, known!.userId, contactId, typed))) continue;
          // "When do I pay back?" / "how do I repay?" / "I want to repay now" / "can I borrow again?": term, pay in the

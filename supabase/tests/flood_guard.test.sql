@@ -1,4 +1,4 @@
--- Behaviour tests for migration 20261130170000_flood_guard.sql: per-account caps (silent drop), key whitelists,
+-- Behaviour tests for migration 20261130170500_flood_guard.sql: per-account caps (silent drop), key whitelists,
 -- size caps, the retention sweep, the size report and the once-a-day alarm claim.
 --
 -- Run against a THROWAWAY Postgres only (never production), e.g. PGlite or:
@@ -9,7 +9,7 @@
 --   psql -d fgtest -f supabase/migrations/20260508120000_add_wallet_provider_and_tour_events.sql
 --   psql -d fgtest -f supabase/migrations/20261013120000_messenger_chat_opened_by_code.sql
 --   psql -d fgtest -f supabase/migrations/20261128093000_prescreen_save_as_you_go.sql
---   psql -d fgtest -f supabase/migrations/20261130170000_flood_guard.sql   (twice, to prove that is safe)
+--   psql -d fgtest -f supabase/migrations/20261130170500_flood_guard.sql   (twice, to prove that is safe)
 --   psql -d fgtest -v run_tests=1 -f supabase/tests/flood_guard.test.sql
 --
 -- Expected final line: "N/N passed". Every person here is made up (numbered ids).

@@ -210,7 +210,7 @@ export const sendReminderMessenger = (u: CallUser, stage: 1 | 2) => {
    const text =
       stage === 2
          ? `⏰ Starting soon: ${when}\n${u.video_call_join_url ? `Join: ${u.video_call_join_url}` : 'The Zoom link is in your email.'}\n🪪 Have your ID ready and 📷 video on.`
-         : `👋 Reminder: your call is ${when} on Zoom.\n👉 Reply OK to keep your spot.\n⏰ Then 1 hour before, tap ✅ here.`;
+         : `👋 Reminder: your call is ${when} on Zoom.\n👉 Reply OK to keep your spot.\n⏩ Want it sooner? Tap 🔄 Change time below, there may be a time today.\n⏰ Then 1 hour before, tap ✅ here.`;
    return sendMessengerMessage(u.messenger_psid, {
       text,
       card: callCard('Still coming?', u)
