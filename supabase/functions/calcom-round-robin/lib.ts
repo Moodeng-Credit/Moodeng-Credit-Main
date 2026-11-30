@@ -223,8 +223,9 @@ export const dropBusySlots = (slots: string[], busy: Array<{ start: string; end:
 
 // Onboarding calls per Bangkok day, across both hosts. Once a day has this many, it's full.
 // Per host per Bangkok day (George 2026-11-30): Emma takes every call she's free for until she has
-// 10, then her times drop out and new calls go to George (up to 6), alongside hers in the evening.
-export const HOST_DAILY_CAP: Record<string, number> = { emma: 10, george: 6 };
+// 10, then her times drop out and new calls go to George (up to 10; was 6 for an hour on 2026-11-30
+// until bookings showed ~21 new people a day), alongside hers in the evening.
+export const HOST_DAILY_CAP: Record<string, number> = { emma: 10, george: 10 };
 // Whole team per Bangkok day = the hosts' limits added up (was 12 earlier on 2026-11-30, 8 before).
 export const DAILY_CALL_CAP = Object.values(HOST_DAILY_CAP).reduce((a, b) => a + b, 0);
 // Clustering, as a nudge only (George 2026-11-15: "remove the bunching rule, but try to push them

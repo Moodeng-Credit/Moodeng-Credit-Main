@@ -160,8 +160,8 @@ const dayOfSlots = (day = '2026-10-29', from = 10, to = 18) => {
    return out;
 };
 
-Deno.test('a day with 16 calls is full: no times offered, and booking it is refused', () => {
-   const booked = ['09:00', '09:15', '09:30', '09:45', '10:00', '10:15', '10:30', '10:45', '11:00', '11:15', '11:30', '11:45', '12:00', '12:15', '12:30', '12:45'].map((t) => `2026-10-29T${t}:00+07:00`);
+Deno.test('a day with 20 calls is full: no times offered, and booking it is refused', () => {
+   const booked = ['08:00', '08:15', '08:30', '08:45', '09:00', '09:15', '09:30', '09:45', '10:00', '10:15', '10:30', '10:45', '11:00', '11:15', '11:30', '11:45', '12:00', '12:15', '12:30', '12:45'].map((t) => `2026-10-29T${t}:00+07:00`);
    const next = dayOfSlots('2026-10-30');
    const out = clusterSlots([...dayOfSlots(), ...next], booked);
    assertEquals(out.slots, next);
@@ -325,7 +325,7 @@ Deno.test('pinnedHostAway: away for most of the next 24h (the times we offer) â†
    assertEquals(pinnedHostAway(emmaOff, Date.parse('2026-11-23T07:00:00Z')), false);
 });
 
-Deno.test('Emma full at 10 drops her times that day; George (6) still takes calls', () => {
+Deno.test('Emma full at 10 drops her times that day; George (10) still takes calls', () => {
    const at = (t: string) => `2026-12-01T${t}:00+07:00`;
    const emma10 = Array.from({ length: 10 }, (_, i) => ({ start: at(`1${i % 10}:00`), host: 'emma' }));
    const slots = [at('20:00'), '2026-12-02T20:00:00+07:00'];
@@ -333,7 +333,7 @@ Deno.test('Emma full at 10 drops her times that day; George (6) still takes call
    assertEquals(hostDayIsFull('emma', at('20:00'), emma10.slice(1)), false);
    assertEquals(dropFullHostDays('emma', slots, emma10), ['2026-12-02T20:00:00+07:00']);
    assertEquals(dropFullHostDays('george', slots, emma10), slots);
-   const george6 = Array.from({ length: 6 }, (_, i) => ({ start: at(`21:${String(i * 5).padStart(2, "0")}`), host: "george" }));
-   assertEquals(hostDayIsFull('george', at('22:00'), george6), true);
-   assertEquals(DAILY_CALL_CAP, 16);
+   const george10 = Array.from({ length: 10 }, (_, i) => ({ start: at(`21:${String(i * 5).padStart(2, "0")}`), host: "george" }));
+   assertEquals(hostDayIsFull('george', at('22:00'), george10), true);
+   assertEquals(DAILY_CALL_CAP, 20);
 });
