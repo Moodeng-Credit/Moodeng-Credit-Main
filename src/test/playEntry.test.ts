@@ -48,7 +48,8 @@ const CAPTURE = process.env.CAPTURE === '1';
 
 type Tweak = (w: MockWorld) => void;
 // Static render of `el` with the Pandesal reads already answered (my_pandesal; today_state too when `today`).
-const render = async (el: ReactElement, presets: string[], tweak?: Tweak, today = false) => {
+// `wardrobe`: my_wardrobe answered too (the dressed hero).
+const render = async (el: ReactElement, presets: string[], tweak?: Tweak, today = false, wardrobe = false) => {
    const world = makeWorld(...presets);
    tweak?.(world);
    const api = createMockPandesalApi(world);
@@ -57,6 +58,7 @@ const render = async (el: ReactElement, presets: string[], tweak?: Tweak, today 
       const summary = await api.summary();
       client.setQueryData(PANDESAL_KEYS.entry, entryFrom(summary, summary?.on.bakery ? await api.bakery() : null));
       if (today && api.today) client.setQueryData(PANDESAL_KEYS.today, await api.today());
+      if (wardrobe) client.setQueryData(PANDESAL_KEYS.wardrobe, await api.wardrobe());
    }
    return renderToStaticMarkup(
       createElement(
@@ -74,7 +76,8 @@ const render = async (el: ReactElement, presets: string[], tweak?: Tweak, today 
       )
    );
 };
-const dashboard = (presets: string[], tweak?: Tweak, today = false) => render(createElement(DashboardV2) as ReactElement, presets, tweak, today);
+const dashboard = (presets: string[], tweak?: Tweak, today = false, wardrobe = false) =>
+   render(createElement(DashboardV2) as ReactElement, presets, tweak, today, wardrobe);
 /** The Play card on its own (since the daily loop the dashboard no longer shows it: the Today card carries Play). */
 const playCard = (presets: string[], tweak?: Tweak) => render(createElement(PlayEntryCard), presets, tweak);
 
@@ -142,6 +145,15 @@ describe('switch on: ONE Play on the dashboard, and it is the Today card', () =>
          expect(on, locale).not.toContain('play-entry-card');
          expect(on, locale).not.toContain('play-entry-button');
       }
+   });
+   it('with the wardrobe: the dressed hero and the Today card are both on the dashboard (hero first)', async () => {
+      box.locale = 'en';
+      const on = await dashboard(['base', 'dressed'], undefined, true, true);
+      expect(on).toContain('src="/wardrobe/chef.webp"');
+      expect(on.match(/data-testid="today-card"/g)).toHaveLength(1);
+      expect(on).toContain('data-testid="today-item-play"');
+      expect(on).not.toContain('play-entry-card');
+      expect(on.indexOf('src="/wardrobe/chef.webp"')).toBeLessThan(on.indexOf('data-testid="today-card"'));
    });
    it('games on but spending off: no Today card and no Play card', async () => {
       box.locale = 'en';
