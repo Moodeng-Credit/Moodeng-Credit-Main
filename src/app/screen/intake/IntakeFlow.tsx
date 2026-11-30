@@ -11,6 +11,7 @@ import type { StatementResult } from '@/components/statement/StatementStep';
 
 import { cardSub, cardTitle, langOf, UI } from '@/app/screen/intake/copy';
 import IntakeCard, { type UploadState } from '@/app/screen/intake/IntakeCard';
+import IntakeScene from '@/app/screen/intake/IntakeScene';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
 // HOOK: income interview
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
@@ -25,6 +26,7 @@ import {
    type UploadValue,
    visibleAnswers
 } from '@/lib/intake/cards';
+import { INTAKE_PICTURES, useIntakePictures } from '@/lib/intake/pictures';
 import { AUTO_ADVANCE_MS, createInputLock, navReducer, progressOf } from '@/lib/intake/ui';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -266,11 +268,18 @@ export default function IntakeFlow({
    };
 
    const title = useMemo(() => (current ? cardTitle(current, answers, lang, reads) : ''), [current, answers, lang, reads]);
+   // HOOK intake pictures (switch intake_pictures, default off): a painted scene + the card's own pose in the
+   // header. Off / failing → today's header exactly. Decided when a card appears, never while it is open.
+   const pictures = useIntakePictures(Boolean(token), started ? (current ?? '') : 'start');
 
    if (!started) {
       return (
          <div className={card} {...guards}>
-            <ConnectHero image={CONNECT_HIPPOS.hello} subtitle={UI.startSub[lang]} title={UI.startTitle[lang]} />
+            {pictures ? (
+               <IntakeScene picture={INTAKE_PICTURES.start} subtitle={UI.startSub[lang]} title={UI.startTitle[lang]} />
+            ) : (
+               <ConnectHero image={CONNECT_HIPPOS.hello} subtitle={UI.startSub[lang]} title={UI.startTitle[lang]} />
+            )}
             <PrimaryButton
                onClick={() => {
                   lock.current.lock(performance.now());
@@ -329,8 +338,19 @@ export default function IntakeFlow({
       );
    return (
       <div className={card} key={current} {...guards}>
-         <Progress answers={answers} current={current} reads={reads} />
-         <ConnectHero image={CONNECT_HIPPOS.hello} subtitle={cardSub(current, lang, answers)} title={title} />
+         {pictures ? (
+            <IntakeScene
+               picture={INTAKE_PICTURES[current]}
+               subtitle={cardSub(current, lang, answers)}
+               title={title}
+               trail={<Progress answers={answers} current={current} reads={reads} />}
+            />
+         ) : (
+            <>
+               <Progress answers={answers} current={current} reads={reads} />
+               <ConnectHero image={CONNECT_HIPPOS.hello} subtitle={cardSub(current, lang, answers)} title={title} />
+            </>
+         )}
          <IntakeCard
             answers={answers}
             card={current}
