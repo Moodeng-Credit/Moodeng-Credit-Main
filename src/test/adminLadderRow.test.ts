@@ -43,7 +43,7 @@ describe('admin ladder row: the tier in plain words, from the one tier table', (
          'Tier 4 · GROWTH (over ₱20,000 to ₱25,000): starts $15, cap $60, at most +$10 in 30 days, step up to +$10, spin up to +$5'
       );
       expect(tierText('g5')).toBe(
-         'Tier 5 · PRIME (over ₱25,000): starts $15, cap $80, at most +$10 in 30 days, step up to +$10, spin up to +$5'
+         'Tier 5 · PRIME (income) (over ₱25,000): starts $15, cap $80, at most +$10 in 30 days, step up to +$10, spin up to +$5'
       );
       for (const id of LADDER_GROUP_IDS) {
          expect(tierText(id)).not.toMatch(/null|undefined|NaN|pay any time/);
@@ -56,9 +56,13 @@ describe('admin ladder row: the tier in plain words, from the one tier table', (
          'Tier 2 · STARTER',
          'Tier 3 · CORE',
          'Tier 4 · GROWTH',
-         'Tier 5 · PRIME'
+         'Tier 5 · PRIME (income)'
       ]);
       expect(tierLabel('g3', { tier: 3, name: 'CORE' })).toBe('Tier 3 · CORE');
+      // The income tier PRIME is marked, also when the database sent the name: Moodeng's Pandesal look is called Prime too.
+      expect(tierLabel('g5', { tier: 5, name: 'PRIME' })).toBe('Tier 5 · PRIME (income)');
+      expect(tierLabel('g5', { tier: 5, name: 'Prime' })).toBe('Tier 5 · Prime (income)');
+      expect(LADDER_GROUP_IDS.filter((id) => tierLabel(id).includes('(income)'))).toEqual(['g5']);
       expect(tierLabel('g3', { tier: null, name: null })).toBe('Tier 3 · CORE');
       expect(tierLabel('g3', { tier: 3, name: 'CORE PLUS' })).toBe('Tier 3 · CORE PLUS');
    });
@@ -68,7 +72,7 @@ describe('admin ladder row: the tier in plain words, from the one tier table', (
          'Tier 2 · STARTER (cap $25)',
          'Tier 3 · CORE (cap $35)',
          'Tier 4 · GROWTH (cap $60)',
-         'Tier 5 · PRIME (cap $80)'
+         'Tier 5 · PRIME (income) (cap $80)'
       ]);
    });
    it('sign-up answer', () => {
@@ -103,7 +107,7 @@ describe('admin ladder row: the tier in plain words, from the one tier table', (
    });
    it('approved proof shows the figure and until when it counts', () => {
       expect(text({ ceiling: 80, source: 'income_proof', group: 'g5', monthly_php: 30000, proof_until: '2027-02-20' })).toBe(
-         'Tier 5 · PRIME (over ₱25,000): starts $15, cap $80, at most +$10 in 30 days, step up to +$10, spin up to +$5 (from approved income proof) · shows ₱30,000/month, counts until 2027-02-20'
+         'Tier 5 · PRIME (income) (over ₱25,000): starts $15, cap $80, at most +$10 in 30 days, step up to +$10, spin up to +$5 (from approved income proof) · shows ₱30,000/month, counts until 2027-02-20'
       );
    });
    it('an AI-read payslip: marked as not confirmed, with the kind of evidence', () => {
@@ -133,7 +137,7 @@ describe('admin ladder row: the tier in plain words, from the one tier table', (
       });
       expect(line).toContain('Tier 4 · GROWTH (over ₱20,000 to ₱25,000): starts $15, cap $60');
       expect(line).toContain('pre-screening payslip');
-      expect(line).toContain('Shows enough for a higher tier (Tier 5 · PRIME (over ₱25,000): starts $15, cap $80');
+      expect(line).toContain('Shows enough for a higher tier (Tier 5 · PRIME (income) (over ₱25,000): starts $15, cap $80');
       expect(line).toContain('a person can confirm it');
    });
    it("the team's number: the tier, their own top, and the note", () => {
@@ -244,7 +248,7 @@ describe('admin ladder row, rendered', () => {
    it('before the answer arrives it shows the row and the "set top" tools, with the tiers by name in the picker', () => {
       const html = renderToStaticMarkup(createElement(LadderRow, { userId: '00000000-0000-4000-8000-000000000001', joinedAt: NEW }));
       expect(html).toContain('Ladder');
-      for (const option of ['Tier: by the number', 'Tier 1 · NO LOAN (no growth)', 'Tier 2 · STARTER (cap $25)', 'Tier 5 · PRIME (cap $80)']) {
+      for (const option of ['Tier: by the number', 'Tier 1 · NO LOAN (no growth)', 'Tier 2 · STARTER (cap $25)', 'Tier 5 · PRIME (income) (cap $80)']) {
          expect(html).toContain(option);
       }
       for (const id of LADDER_GROUP_IDS) expect(html).toContain(`value="${id}"`);

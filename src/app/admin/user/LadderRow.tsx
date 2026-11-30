@@ -96,12 +96,16 @@ const usd = (value: number | null | undefined): string => {
    return `$${Number.isInteger(amount) ? amount : amount.toFixed(2)}`;
 };
 
-/** "Tier 3 · CORE". The database's own number and name when it sent them. */
+/**
+ * "Tier 3 · CORE". The database's own number and name when it sent them. The income tier called PRIME reads
+ * "Tier 5 · PRIME (income)": Moodeng's Pandesal look is also called Prime (and keeps that name), and the
+ * team must be able to tell the two apart at a glance.
+ */
 export const tierLabel = (id: LadderGroupId, said?: { tier?: number | null; name?: string | null } | null): string => {
    const group = LADDER_GROUPS[id];
    const tier = Number.isFinite(Number(said?.tier)) && said?.tier != null ? Number(said.tier) : group.tier;
    const name = typeof said?.name === 'string' && said.name ? said.name : group.name;
-   return `Tier ${tier} · ${name}`;
+   return `Tier ${tier} · ${name}${name.trim().toUpperCase() === 'PRIME' ? ' (income)' : ''}`;
 };
 
 /**

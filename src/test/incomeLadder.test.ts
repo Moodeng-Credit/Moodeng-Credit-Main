@@ -36,7 +36,7 @@ describe('team card line: said vs shows → ladder', () => {
    });
    it('matches', () => {
       expect(incomeLadderLine('400_700', 30000)).toBe(
-         '🪜 Said: ₱23k–41k · Shows: about ₱30,000/month → if approved: Tier 5 · PRIME: starts $15, cap $80, at most +$10 in 30 days'
+         '🪜 Said: ₱23k–41k · Shows: about ₱30,000/month → if approved: Tier 5 · PRIME (income): starts $15, cap $80, at most +$10 in 30 days'
       );
    });
    it('nothing readable', () => {
@@ -52,7 +52,7 @@ describe('team card line: said vs shows → ladder', () => {
          'Tier 3 · CORE: starts $15, cap $35, at most +$5 in 30 days',
          'Tier 4 · GROWTH: starts $15, cap $60, at most +$10 in 30 days',
          'Tier 4 · GROWTH: starts $15, cap $60, at most +$10 in 30 days',
-         'Tier 5 · PRIME: starts $15, cap $80, at most +$10 in 30 days'
+         'Tier 5 · PRIME (income): starts $15, cap $80, at most +$10 in 30 days'
       ]);
    });
    it('the peso answers are named and compared like the old ones', () => {
@@ -72,7 +72,7 @@ describe('team card line: said vs shows → ladder', () => {
          '🪜 Said: ₱14k–20k · Shows: about ₱20,001/month → if approved: Tier 4 · GROWTH: starts $15, cap $60, at most +$10 in 30 days · ⚠️ more than they said'
       );
       expect(incomeLadderLine('25k_plus', 40_000)).toBe(
-         '🪜 Said: ₱25k+ · Shows: about ₱40,000/month → if approved: Tier 5 · PRIME: starts $15, cap $80, at most +$10 in 30 days'
+         '🪜 Said: ₱25k+ · Shows: about ₱40,000/month → if approved: Tier 5 · PRIME (income): starts $15, cap $80, at most +$10 in 30 days'
       );
    });
 });

@@ -439,6 +439,7 @@ const PANDESAL_PRIME = [/Prime tier voucher/];
 const TEAM_ONLY_NAMES: Record<string, string> = {
    'supabase/functions/_shared/creditAndPoints.ts': 'the tier table of the edge functions (never sent to a borrower)',
    'supabase/functions/_shared/intakePlacement.ts': 'TIER_NAME: the label on the team card of the income questions',
+   'supabase/functions/_shared/incomeLadder.ts': 'the tier line on the team card for a proof-of-income document (marks the income tier PRIME)',
    'supabase/functions/_shared/creditProgression.ts': 'the summary an admin reads after "Re-run growth"'
 };
 const tierNameFindings = (files: string[]): string[] =>

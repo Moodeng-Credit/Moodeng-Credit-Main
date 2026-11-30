@@ -55,7 +55,8 @@ const BANDS: Record<string, { label: string; low: number; high: number }> = {
  */
 export const ladderForMonthlyPhp = (php: number) => {
    const group = ladderGroupForMonthlyPhp(php);
-   const head = `Tier ${group.tier} · ${group.name}`;
+   // "PRIME (income)": Moodeng's Pandesal look is also called Prime; the same label as the admin pages.
+   const head = `Tier ${group.tier} · ${group.name}${group.name === 'PRIME' ? ' (income)' : ''}`;
    if (group.mode !== 'budget') return `${head}: no loans (an existing borrower keeps their limit, no growth)`;
    return `${head}: starts $${group.start}, cap $${group.top}, at most +$${group.budget} in 30 days`;
 };

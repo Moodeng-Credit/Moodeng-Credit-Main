@@ -23,7 +23,8 @@ export const TIER_NAME: Record<GroupId, string> = {
    g2: 'Tier 2 · STARTER',
    g3: 'Tier 3 · CORE',
    g4: 'Tier 4 · GROWTH',
-   g5: 'Tier 5 · PRIME'
+   // "(income)": Moodeng's Pandesal look is also called Prime; the same label as the admin pages (LadderRow tierLabel).
+   g5: 'Tier 5 · PRIME (income)'
 };
 
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
