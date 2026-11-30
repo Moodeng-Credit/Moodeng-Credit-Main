@@ -162,6 +162,9 @@ import Withdraw from '@/views/withdraw/Withdraw';
 
 // Base lessons hook: the Play list loads as its own chunk.
 const BasePlayPage = lazy(() => import('@/views/baseLessons/BasePlayPage'));
+// Pandesal hook: Moodeng's Panaderya and "While you wait" load as their own chunks.
+const BakeryPage = lazy(() => import('@/views/pandesal/BakeryPage'));
+const WaitHubPage = lazy(() => import('@/views/pandesal/WaitHubPage'));
 
 function Layout({ children }: { children: React.ReactNode }) {
    return (
@@ -878,6 +881,31 @@ export default function App() {
                      <Suspense fallback={null}>
                         <BasePlayPage />
                      </Suspense>
+                  </ProtectedRoute>
+               }
+            />
+            {/* Pandesal hook: the bakery and the hub (signed-in borrowers; each page shows "closed" when its switch is off). */}
+            <Route
+               path="/bakery"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <BakeryPage />
+                        </Suspense>
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            <Route
+               path="/while-you-wait"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <WaitHubPage />
+                        </Suspense>
+                     </RoleGuard>
                   </ProtectedRoute>
                }
             />

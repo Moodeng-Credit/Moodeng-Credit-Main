@@ -71,6 +71,8 @@ import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
 import type { Loan } from '@/types/loanTypes';
 import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
+// Pandesal bakery hook: "Visit the bakery" on the paid screen (renders nothing unless the bakery is on).
+import { BakeryVisitLink } from '@/views/pandesal/entry';
 import {
    capOldRuleNext,
    capSpinOffer,
@@ -2253,6 +2255,7 @@ export default function Repay() {
                      // A raise earned earlier (or by this loan) that still waits to be claimed. Nothing when none.
                      <LimitClaimCard className="w-full" enabled={!usePreviewLoans} />
                   )}
+                  <BakeryVisitLink enabled={!usePreviewLoans} />
                   {/* Only when this payment earned a spin: Shark Chomp adds +$1 to it. */}
                   {completion.limitSpin ? (
                      <a href="/game" className="text-[15px] font-semibold text-[#6010D2] dark:text-[#C4B8FF]">

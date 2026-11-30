@@ -1,0 +1,226 @@
+// Moodeng's Panaderya + "While you wait": every borrower string, English + Filipino (Taglish).
+// Per-feature copy table read with useLocalization().locale (same pattern as src/views/baseLessons/strings.ts);
+// any locale other than 'fil' gets English. Indonesian users never see these screens.
+//
+// NATIVE CHECK NEEDED: the Taglish comes from the approved prototypes (scratchpad panaderya.html STRINGS,
+// wait-hub/strings.json) and has not been read by a native speaker. Keys marked NEW were written in the app
+// port and were never in a prototype.
+//
+// Numbers are never written into a sentence here: every amount, price, count and cap is a {placeholder} the
+// screens fill from the server. Rules (test: src/test/pandesalStrings.test.ts): both languages for every key;
+// no banned word (wallet, loan shark, bet, gamble, jackpot, cashback, win money, tier, level, limited).
+
+export type PdlLang = 'en' | 'fil';
+type Pair = { en: string; fil: string };
+
+export const BAKERY_STRINGS = {
+   hello: { en: 'Welcome! Trade your Pandesal here.', fil: 'Tara! Dito mo i-trade ang Pandesal mo.' },
+   helloPoor: { en: "Keep baking. You're getting there!", fil: 'Bake lang nang bake. Malapit ka na!' },
+   earned: { en: 'Pandesal earned', fil: 'Pandesal na naipon' },
+   spend: { en: 'Pandesal to spend', fil: 'Pandesal na pang-trade' },
+   shelf: { en: 'On the shelf', fil: 'Nasa estante' },
+   n_limit: { en: '+${a} on your limit', fil: '+${a} sa limit mo' },
+   n_spin: { en: 'One more spin', fil: 'Isa pang spin' },
+   n_lucky: { en: 'One lucky try', fil: 'Isang lucky try' },
+   n_fee: { en: '−${a} on your next fee', fil: '−${a} sa susunod mong fee' },
+   month: { en: 'This month: ${u} of ${c}', fil: 'Ngayong buwan: ${u} sa ${c}' },
+   get: { en: 'Get +${a}', fil: 'Kunin ang +${a}' },
+   /** NEW (decision a): the month is full, nothing is taken. */
+   backNext: { en: 'Back next month', fil: 'Balik sa susunod na buwan' },
+   /** NEW */
+   monthFull: { en: 'This month is full.', fil: 'Puno na ang buwan na ito.' },
+   top: { en: "You're at your top for now", fil: 'Nasa pinakataas ka na muna' },
+   topSub: { en: 'The other treats are still yours to trade.', fil: 'Puwede mo pa ring i-trade ang ibang treats.' },
+   /** NEW (server says the +$ item is not unlocked yet) */
+   locked: { en: 'Repay a loan on time to unlock +${a}', fil: 'Magbayad ng loan on time para ma-unlock ang +${a}' },
+   more: { en: '{n} more to go', fil: '{n} pa' },
+   kind: { en: '{n} more to go. Pay on time to bake more.', fil: '{n} pa. Magbayad on time para dumami.' },
+   how: { en: 'How to bake more', fil: 'Paano dumami ang Pandesal' },
+   e1: { en: 'Pay on time', fil: 'Magbayad on time' },
+   e3: { en: 'Games give luck, not Pandesal', fil: 'Sa games, swerte ang kuha, hindi Pandesal' },
+   here: { en: 'Here you go!', fil: 'Heto na!' },
+   trade: { en: 'Trade {n} Pandesal', fil: 'I-trade ang {n} Pandesal' },
+   hold: { en: 'Hold the button to trade', fil: 'Pindutin nang matagal para i-trade' },
+   again: { en: 'Tap again to trade', fil: 'I-tap ulit para i-trade' },
+   left: { en: 'You will have {n} left to spend', fil: '{n} ang matitira mong pang-trade' },
+   back: { en: 'Back to the shelf', fil: 'Balik sa estante' },
+   yourLimit: { en: 'Your limit', fil: 'Limit mo' },
+   yourTop: { en: 'Your top', fil: 'Tuktok mo' },
+   of: { en: '${l} of ${c}', fil: '${l} sa ${c}' },
+   d_limit: { en: 'Yay! Your limit went up.', fil: 'Yehey! Tumaas ang limit mo.' },
+   d_spin: { en: 'One more spin is yours.', fil: 'May isa ka pang spin.' },
+   d_lucky: { en: 'One lucky try is yours.', fil: 'May isa ka pang lucky try.' },
+   d_fee: { en: '${a} off your next fee.', fil: 'Bawas ${a} sa susunod mong fee.' },
+   bake: { en: 'Pay on time to bake more Pandesal.', fil: 'Magbayad on time para dumami ang Pandesal mo.' },
+   chip: { en: '{n} · Trade', fil: '{n} · I-trade' },
+   ready: { en: '+${a} ready', fil: '+${a} puwede na' },
+   visit: { en: 'Visit the bakery', fil: 'Punta sa panaderya' },
+   want: { en: 'Want +${a}? Trade Pandesal', fil: 'Gusto mo ng +${a}? I-trade ang Pandesal' },
+   /** NEW (contract refusals) */
+   notNow: { en: 'Not right now', fil: 'Hindi pa ngayon' },
+   /** NEW */
+   triedToday: { en: 'Back tomorrow', fil: 'Balik bukas' },
+   /** NEW */
+   overdue: { en: 'Repay your loan first.', fil: 'Bayaran muna ang loan mo.' },
+   /** NEW (the lucky try is played in the trade) */
+   luckyMiss: { en: 'Not this time. It filled one on your bar.', fil: 'Hindi pa ngayon. Napuno nito ang isa sa bar mo.' },
+   /** NEW */
+   luckyWon: { en: 'Lucky! +${a} is yours.', fil: "Swerte! Sa'yo na ang +${a}." },
+   /** NEW */
+   luckyKept: { en: 'Lucky! Your +${a} is kept safe for you.', fil: "Swerte! Nakatabi ang +${a} mo para sa'yo." },
+   /** NEW */
+   claimLimit: { en: 'Claim +${a}', fil: 'Kunin ang +${a}' },
+   /** NEW */
+   spinGo: { en: 'Spin now', fil: 'Mag-spin na' },
+   claimSay: { en: '{n} on-time payments in a row!', fil: '{n} sunod-sunod na on-time na bayad!' },
+   /** NEW (a reward with no streak count) */
+   /** NEW */
+   claimSayFirst: { en: 'Your first on-time payment!', fil: 'Ang una mong on-time na bayad!' },
+   /** NEW */
+   claimSayFeed: { en: 'You fed Moodeng every day!', fil: 'Pinakain mo si Moodeng araw-araw!' },
+   claimSayAny: { en: 'A reward for you!', fil: 'May reward ka!' },
+   claim: { en: 'Claim {n} Pandesal', fil: 'I-claim ang {n} Pandesal' },
+   claimed: { en: '+{n} Pandesal. Nice baking!', fil: '+{n} Pandesal. Ang galing mo!' },
+   claimBadge: { en: 'Claim', fil: 'I-claim' },
+   pay1: { en: '1 more on-time payment', fil: '1 on-time na bayad pa' },
+   payN: { en: '{n} more on-time payments', fil: '{n} on-time na bayad pa' },
+   chipAria: { en: 'Pandesal to spend: {n}. Open the bakery', fil: 'Pandesal na pang-trade: {n}. Buksan ang panaderya' },
+   /** NEW */
+   busy: { en: 'One moment…', fil: 'Sandali lang…' },
+   /** NEW (same words as the limit claim card) */
+   failed: { en: 'That did not work. Tap again.', fil: 'Hindi gumana. I-tap ulit.' },
+   /** NEW */
+   closed: { en: 'The bakery is closed for now.', fil: 'Sarado muna ang panaderya.' },
+   /** NEW */
+   home: { en: 'Home', fil: 'Home' },
+   altMoodeng: { en: 'Moodeng', fil: 'Si Moodeng' }
+} satisfies Record<string, Pair>;
+
+export const HUB_STRINGS = {
+   title: { en: 'While you wait', fil: 'Habang naghihintay ka' },
+   sub: { en: 'A little every day.', fil: 'Kaunti araw-araw.' },
+   day: { en: 'Day', fil: 'Araw' },
+   hungry: { en: 'She is hungry. Give her a pandesal.', fil: 'Gutom na siya. Bigyan mo ng pandesal.' },
+   missed: { en: 'She missed you. Start again today.', fil: 'Na-miss ka niya. Simulan ulit ngayon.' },
+   best: { en: 'Your best so far: {n} days in a row.', fil: 'Pinakamahaba mo: {n} araw na sunod-sunod.' },
+   fedLine: { en: 'Yum! Day {n}. Come back tomorrow.', fil: 'Sarap! Araw {n}. Balik ka bukas.' },
+   keep: { en: 'Day {n} is waiting. Feed her today.', fil: 'Naghihintay ang araw {n}. Pakainin mo siya ngayon.' },
+   feed: { en: 'Feed Moodeng', fil: 'Pakainin si Moodeng' },
+   fedBtn: { en: 'Fed today', fil: 'Napakain na ngayon' },
+   zz: { en: 'She waits for you', fil: 'Hinihintay ka niya' },
+   tFeed: { en: 'Feed', fil: 'Pakain' },
+   tLesson: { en: 'Lesson', fil: 'Aral' },
+   tPlay: { en: 'Play', fil: 'Laro' },
+   today: { en: 'Today', fil: 'Ngayon' },
+   barT: { en: '{n} tries and you get +${a} for sure', fil: '{n} subok, sigurado ang +${a} mo' },
+   barN: { en: '{h} of {n}', fil: '{h} sa {n}' },
+   barHow: { en: 'Every try that misses fills one. Nothing is wasted.', fil: 'Bawat subok na hindi tumama, isang puno. Walang sayang.' },
+   barNone: { en: 'No tries yet. Your first one will show here.', fil: 'Wala pang subok. Dito lalabas ang una mo.' },
+   /** NEW (server: not unlocked yet) */
+   barLocked: { en: 'Repay a loan on time to unlock it', fil: 'Magbayad ng loan on time para ma-unlock ito' },
+   /** NEW (the notch a missed spin just filled) */
+   justFilled: { en: 'Your spin filled one.', fil: 'Napuno ng spin mo ang isa.' },
+   winUp: { en: '+${a} is yours', fil: "Sa'yo na ang +${a}" },
+   winUp2: { en: 'Your limit is now ${n}.', fil: '${n} na ang limit mo.' },
+   month: { en: 'This month: ${u} of ${c}', fil: 'Ngayong buwan: ${u} sa ${c}' },
+   limit: { en: 'Your limit', fil: 'Limit mo' },
+   nice: { en: 'Nice!', fil: 'Ayos!' },
+   ok: { en: 'Okay', fil: 'Okay' },
+   back: { en: 'Back', fil: 'Bumalik' },
+   claim: { en: 'Claim +${a}', fil: 'Kunin ang +${a}' },
+   waiting: { en: 'Your +${a} is waiting', fil: 'Naghihintay ang +${a} mo' },
+   winPre: { en: 'Tap to add it to your limit.', fil: 'I-tap para idagdag sa limit mo.' },
+   jarT: { en: 'Repay jar', fil: 'Garapon pambayad' },
+   jarPick: { en: 'Pick the day you plan to repay', fil: 'Piliin ang araw na magbabayad ka' },
+   jarTile0: { en: 'Pick your day', fil: 'Piliin ang araw mo' },
+   jarWeek: { en: 'Set aside this week', fil: 'Itabi ngayong linggo' },
+   jarLeft: { en: '{n} more weeks to go', fil: '{n} linggo pa' },
+   jarLast: { en: 'Last one!', fil: 'Huli na ito!' },
+   jarBtn: { en: 'I set money aside', fil: 'Nagtabi na ako' },
+   jarDone: { en: 'Done this week', fil: 'Tapos na ngayong linggo' },
+   jarWait: { en: 'Good job. See you next week.', fil: 'Galing. Sa susunod na linggo ulit.' },
+   jarReady: { en: 'Ready to repay', fil: 'Handa nang magbayad' },
+   jarReady2: { en: 'Your jar is full. Repay on {d}.', fil: 'Puno na ang garapon mo. Magbayad sa {d}.' },
+   jarFirst: { en: 'Pick a day first', fil: 'Pumili muna ng araw' },
+   due: { en: 'due date', fil: 'due date' },
+   quizT: { en: 'Money lesson of the week', fil: 'Aral sa pera ngayong linggo' },
+   quizTile0: { en: '3 quick questions', fil: '3 mabilis na tanong' },
+   quizTile1: { en: 'Done this week', fil: 'Tapos na ngayong linggo' },
+   next: { en: 'Next', fil: 'Susunod' },
+   finish: { en: 'Finish', fil: 'Tapusin' },
+   quizWin: { en: 'Nice! Your luck went up.', fil: 'Ayos! Tumaas ang swerte mo.' },
+   /** NEW (the server never says which answers were right) */
+   lessonFail: { en: 'Not this time. Read them again and try.', fil: 'Hindi pa ngayon. Basahin ulit at subukan.' },
+   /** NEW */
+   lessonTries: { en: 'Tries left this week: {n}', fil: 'Natitirang subok ngayong linggo: {n}' },
+   /** NEW */
+   lessonNoTries: { en: 'A new lesson comes next week.', fil: 'May bagong aral sa susunod na linggo.' },
+   /** NEW */
+   tryAgain: { en: 'Try again', fil: 'Subukan ulit' },
+   quizWin2: { en: 'A new lesson comes next week.', fil: 'May bagong aral sa susunod na linggo.' },
+   playT: { en: 'Play', fil: 'Maglaro' },
+   /** CHANGED: the server gives no day count for better luck */
+   playLine: { en: 'Play on more days this week for better luck', fil: 'Maglaro nang mas maraming araw ngayong linggo para mas swertehin' },
+   /** CHANGED (no "of 3") */
+   playDays: { en: '{n} days this week', fil: '{n} araw ngayong linggo' },
+   /** NEW */
+   playDays1: { en: '1 day this week', fil: '1 araw ngayong linggo' },
+   playBtn: { en: 'Play {g}', fil: 'Laruin ang {g}' },
+   playWait: { en: 'Today is counted. Come back tomorrow.', fil: 'Bilang na ang ngayon. Balik ka bukas.' },
+   luck: { en: 'Luck', fil: 'Swerte' },
+   luck1: { en: 'Good', fil: 'Maganda' },
+   luck2: { en: 'Better', fil: 'Mas maganda' },
+   luck3: { en: 'Best', fil: 'Pinakamaganda' },
+   whyDays: { en: 'Days you played', fil: 'Mga araw na naglaro ka' },
+   whyLesson: { en: 'Lesson this week', fil: 'Aral ngayong linggo' },
+   yes: { en: 'Done', fil: 'Tapos' },
+   notyet: { en: 'Not yet', fil: 'Hindi pa' },
+   pan: { en: 'Pay on time, earn Pandesal, get luckier.', fil: 'Magbayad on time, kumita ng Pandesal, mas swertehin.' },
+   gPin: { en: 'Pinball', fil: 'Pinball' },
+   gBas: { en: 'Basket', fil: 'Basket' },
+   gCoin: { en: 'Coin toss', fil: 'Coin toss' },
+   gChomp: { en: 'Shark Chomp', fil: 'Shark Chomp' },
+   boardT: { en: 'Streak board', fil: 'Streak board' },
+   boardYou: { en: "You're #{n} this week", fil: '#{n} ka ngayong linggo' },
+   boardNone: { en: 'Feed Moodeng today to join the board.', fil: 'Pakainin si Moodeng ngayon para makasali.' },
+   boardHow: { en: 'Ranked by days in a row. Nothing else.', fil: 'Ayon sa sunod-sunod na araw. Wala nang iba.' },
+   you: { en: 'You', fil: 'Ikaw' },
+   days: { en: '{n} days', fil: '{n} araw' },
+   day1: { en: '1 day', fil: '1 araw' },
+   bakT: { en: 'Trade Pandesal', fil: 'Ipagpalit ang Pandesal' },
+   bakS: { en: "Moodeng's Panaderya", fil: 'Panaderya ni Moodeng' },
+   altM: { en: 'Moodeng', fil: 'Si Moodeng' },
+   /** NEW (the reward amount is only known when it lands): replaces "7 days in a row = 20 Pandesal" */
+   feet7: { en: '{n} more days to a Pandesal reward', fil: '{n} araw pa bago ang Pandesal reward' },
+   /** NEW */
+   feet7one: { en: '1 more day to a Pandesal reward', fil: '1 araw pa bago ang Pandesal reward' },
+   panT: { en: '{n} days in a row!', fil: '{n} araw na sunod-sunod!' },
+   panLine: { en: 'You fed Moodeng every day. This is for you.', fil: "Pinakain mo si Moodeng araw-araw. Para sa'yo ito." },
+   panClaim: { en: 'Claim {n} Pandesal', fil: 'Kunin ang {n} Pandesal' },
+   panDone: { en: '{n} Pandesal are yours', fil: "Sa'yo na ang {n} Pandesal" },
+   panBal: { en: 'Pandesal to spend: {n}', fil: 'Pandesal na magagamit: {n}' },
+   panUse: { en: "Trade them at Moodeng's Panaderya.", fil: 'Ipagpalit sa Panaderya ni Moodeng.' },
+   /** NEW */
+   failed: { en: 'That did not work. Tap again.', fil: 'Hindi gumana. I-tap ulit.' },
+   /** NEW */
+   busy: { en: 'One moment…', fil: 'Sandali lang…' },
+   /** NEW */
+   closed: { en: 'Nothing here for now.', fil: 'Wala pa rito sa ngayon.' },
+   /** NEW (the entry button after a missed spin) */
+   wyw: { en: 'While you wait', fil: 'Habang naghihintay ka' }
+} satisfies Record<string, Pair>;
+
+export type BakeryKey = keyof typeof BAKERY_STRINGS;
+export type HubKey = keyof typeof HUB_STRINGS;
+
+/** Fill {name} placeholders. A missing value leaves the placeholder visible (tests catch it). */
+export const fill = (s: string, v?: Record<string, string | number>): string =>
+   v ? s.replace(/\{(\w+)\}/g, (m, k: string) => (k in v ? String(v[k]) : m)) : s;
+
+export const pdlLang = (locale: string | undefined | null): PdlLang => (locale === 'fil' ? 'fil' : 'en');
+
+export const bt = (lang: PdlLang, key: BakeryKey, v?: Record<string, string | number>) => fill(BAKERY_STRINGS[key][lang], v);
+export const ht = (lang: PdlLang, key: HubKey, v?: Record<string, string | number>) => fill(HUB_STRINGS[key][lang], v);
+
+/** Dollars as the screens show them: whole numbers bare, cents only when there are cents. */
+export const money = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));

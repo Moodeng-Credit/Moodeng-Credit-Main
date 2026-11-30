@@ -4,6 +4,8 @@ import { useFloatingParticles } from '@/components/motion/TapDelight';
 
 import { useLocalization } from '@/i18n';
 import { afterSpinSave, getSpinResultView, pickLandingSlices } from '@/views/dashboard-v2/limitSpinDisplay';
+// Pandesal hub hook (spec 6q): a missed spin hands off to "While you wait" when the hub is on.
+import { LostSpinHandoff } from '@/views/pandesal/entry';
 
 // Limit Spin wheel (2026-11-27): the server already drew the raise (limit_boost_spins); this only lands on it.
 // Mostly +$3, like the odds (+$2 25% · +$3 60% · +$4 10% · +$5 5%).
@@ -206,8 +208,8 @@ export default function LimitSpinWheel({
    const [saveFailed, setSaveFailed] = useState(false);
    // One tap only: the buttons wait while the result is being saved (a ref, so two fast taps can't both start).
    const inFlight = useRef(false);
-   const finish = async (thenPlay: boolean) => {
-      if (inFlight.current) return;
+   const finish = async (thenPlay: boolean): Promise<boolean> => {
+      if (inFlight.current) return false;
       inFlight.current = true;
       setBusy(true);
       let saved = true;
@@ -223,6 +225,7 @@ export default function LimitSpinWheel({
       setBusy(false);
       if (outcome.hide) onGiveUp?.();
       if (outcome.proceed && thenPlay) window.location.href = '/game';
+      return outcome.proceed;
    };
    // The spin's landing timer: cleared on unmount, so no chime, buzz or confetti after they've left.
    const spinTimer = useRef<number | null>(null);
@@ -614,33 +617,57 @@ export default function LimitSpinWheel({
          {phase === 'done' ? (
             // The end of every spin offers the Shark bonus: beat level 3 of Shark Chomp → +$1 on the next spin
             // (chomp_level_reward saves it). At their own top (or while their top isn't known) just one plain button.
-            <>
-               <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void finish(canOfferPlay)}
-                  className="h-[52px] w-full rounded-2xl bg-[linear-gradient(180deg,#7a2cf0,#5a0fc8)] text-[17px] font-extrabold text-white shadow-[0_5px_0_#3d0890,0_10px_20px_rgba(96,16,210,0.3)] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3d0890] disabled:opacity-70"
-                  style={{ animation: 'lswBadge 400ms ease-out 1.1s both' }}
-               >
-                  {canOfferPlay ? t.play : t.done}
-               </button>
-               {canOfferPlay ? (
+            // Pandesal hub hook (spec 6q): after a MISSED spin with the hub switched on, the one button is
+            // "While you wait" (marks the spin seen, then opens the hub). Otherwise this block is unchanged.
+            <LostSpinHandoff
+               active={isLost}
+               render={(wyw) => (
+                  <>
+                     <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void wyw.onGo(() => finish(false))}
+                        className="h-[52px] w-full rounded-2xl bg-[linear-gradient(180deg,#7a2cf0,#5a0fc8)] text-[17px] font-extrabold text-white shadow-[0_5px_0_#3d0890,0_10px_20px_rgba(96,16,210,0.3)] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3d0890] disabled:opacity-70"
+                        data-testid="limit-spin-wyw"
+                     >
+                        {wyw.label}
+                     </button>
+                     {saveFailed ? (
+                        <p role="status" className="text-[13px] font-semibold text-[#70617F] dark:text-[#A89BB8]" data-testid="limit-spin-save-failed">
+                           {t.saveFailed}
+                        </p>
+                     ) : null}
+                  </>
+               )}
+            >
+               <>
                   <button
                      type="button"
                      disabled={busy}
-                     onClick={() => void finish(false)}
-                     className="text-[14px] font-semibold text-[#70617F] underline-offset-2 hover:underline disabled:opacity-60 dark:text-[#A89BB8]"
-                     style={{ animation: 'lswBadge 400ms ease-out 1.3s both' }}
+                     onClick={() => void finish(canOfferPlay)}
+                     className="h-[52px] w-full rounded-2xl bg-[linear-gradient(180deg,#7a2cf0,#5a0fc8)] text-[17px] font-extrabold text-white shadow-[0_5px_0_#3d0890,0_10px_20px_rgba(96,16,210,0.3)] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3d0890] disabled:opacity-70"
+                     style={{ animation: 'lswBadge 400ms ease-out 1.1s both' }}
                   >
-                     {t.later}
+                     {canOfferPlay ? t.play : t.done}
                   </button>
-               ) : null}
-               {saveFailed ? (
-                  <p role="alert" className="text-[13px] font-semibold text-[#D14B4B]" data-testid="limit-spin-save-failed">
-                     {t.saveFailed}
-                  </p>
-               ) : null}
-            </>
+                  {canOfferPlay ? (
+                     <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => void finish(false)}
+                        className="text-[14px] font-semibold text-[#70617F] underline-offset-2 hover:underline disabled:opacity-60 dark:text-[#A89BB8]"
+                        style={{ animation: 'lswBadge 400ms ease-out 1.3s both' }}
+                     >
+                        {t.later}
+                     </button>
+                  ) : null}
+                  {saveFailed ? (
+                     <p role="alert" className="text-[13px] font-semibold text-[#D14B4B]" data-testid="limit-spin-save-failed">
+                        {t.saveFailed}
+                     </p>
+                  ) : null}
+               </>
+            </LostSpinHandoff>
          ) : null}
          {phase !== 'done' ? (
             <button

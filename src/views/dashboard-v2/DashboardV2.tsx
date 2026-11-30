@@ -39,6 +39,8 @@ import WalletBalanceCard from '@/views/account/WalletBalanceCard';
 import AddIncomeCard from '@/views/dashboard-v2/components/AddIncomeCard';
 import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
+// Pandesal bakery hook: the basket chip (renders nothing unless the bakery is on).
+import { PandesalBasketChip } from '@/views/pandesal/entry';
 import {
    ConnectFacebookBanner,
    ConnectWalletBanner,
@@ -344,6 +346,7 @@ export default function DashboardV2() {
             ) : (
                <div className="dv2-stack mt-[30px] flex flex-col gap-[30px]">
                   {/* A Limit Spin they haven't watched yet, one still waiting to open, or a raise waiting to be claimed. */}
+                  {isReal ? <PandesalBasketChip className="mx-5 -mb-[18px]" /> : null}
                   {isReal ? <LimitSpinPrompt className="mx-5" /> : null}
                   {isReal ? <PaceQuestCard className="mx-5" quest={pace?.quest ?? null} language={language} /> : null}
                   {/* Instant-wallet borrowers' balance + Cash out (renders nothing otherwise), as on /dashboard. */}

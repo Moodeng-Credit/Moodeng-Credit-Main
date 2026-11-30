@@ -1,0 +1,353 @@
+// The real server adapter for the bakery and the hub: the RPCs of the Pandesal contract (scratchpad
+// pandesal-contract.md v1, 2026-11-30), read defensively into src/views/pandesal/types.ts. Unreadable answers are
+// "nothing": a state call that fails or answers garbage returns null and the screen / entry point stays hidden.
+// Actions never throw: a thrown error or a timeout is `{ ok: false, reason: 'error' }` ("try again").
+//
+//   my_pandesal()                 -> PandesalSummary (switches, the two numbers, rewards to claim)
+//   bakery_shelf()                -> BakeryState
+//   bakery_trade(p_item)          -> TradeResult (the +$1 lands on the limit in this call: no second tap)
+//   claim_pandesal(p_id)          -> ClaimPandesalResult
+//   claim_limit_increase()        -> LimitClaimResult (existing RPC: a sure +$1 / a lucky-try win)
+//   hub_state()                   -> HubState
+//   feed_moodeng()                -> FeedResult
+//   repay_jar_set(p_day) / repay_jar_tick()
+//   lesson_week() / lesson_answer(p_attempt, p_answers)
+
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { withTimeout } from '@/lib/withTimeout';
+import {
+   type BakeryItem,
+   type BakeryState,
+   type ClaimKind,
+   type ClaimPandesalResult,
+   type FeedResult,
+   type HubJar,
+   type HubState,
+   ITEM_IDS,
+   type ItemId,
+   type ItemReason,
+   type JarSetResult,
+   type JarTickResult,
+   type LessonAnswerResult,
+   type LessonWeek,
+   type LimitClaimResult,
+   type LuckyResult,
+   type MonthRoom,
+   type OnSwitches,
+   type PandesalApi,
+   type PandesalSummary,
+   type TradeRefusal,
+   type TradeResult,
+   type TradeResultBody
+} from '@/views/pandesal/types';
+
+export const PANDESAL_TIMEOUT_MS = 6000;
+
+export type Rpc = (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
+const supabaseRpc: Rpc = (fn, args) => getSupabaseBrowserClient().rpc(fn as never, args as never) as never;
+
+// ── small readers ──
+type Obj = Record<string, unknown>;
+const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
+/** A finite number (strings from numeric columns allowed); booleans / empty / null are NOT numbers. */
+const num = (v: unknown): number | null => {
+   if (typeof v === 'boolean' || v === null || v === undefined || v === '') return null;
+   const n = Number(v);
+   return Number.isFinite(n) ? n : null;
+};
+const whole = (v: unknown): number | null => {
+   const n = num(v);
+   return n === null ? null : Math.max(0, Math.floor(n));
+};
+const str = (v: unknown): string | null => (typeof v === 'string' && v.length > 0 ? v : null);
+const bool = (v: unknown): boolean => v === true;
+const day = (v: unknown): string | null => {
+   const s = str(v);
+   return s && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : null;
+};
+
+export const readOn = (v: unknown): OnSwitches => {
+   const o = obj(v) ?? {};
+   return { spend: bool(o.spend), bakery: bool(o.bakery), caps: bool(o.caps), games: bool(o.games), hub: bool(o.hub) };
+};
+export const readMonth = (v: unknown): MonthRoom | null => {
+   const o = obj(v);
+   if (!o) return null;
+   const used = whole(o.used);
+   const cap = whole(o.cap);
+   return used === null || cap === null || cap <= 0 ? null : { used: Math.min(used, cap), cap };
+};
+
+const CLAIM_KINDS: readonly ClaimKind[] = ['first_on_time', 'streak_3', 'streak_5', 'tier_prime', 'tier_apex', 'spin_prize', 'feed_7'];
+const ITEM_REASONS: readonly ItemReason[] = ['month_full', 'at_top', 'needs_repay', 'tried_today', 'not_now'];
+const TRADE_REFUSALS: readonly TradeRefusal[] = ['off', 'unknown_item', 'short', 'month_full', 'at_top', 'needs_repay', 'tried_today', 'not_now', 'overdue', 'too_fast'];
+
+const isOk = (o: Obj | null): o is Obj => Boolean(o) && (o as Obj).ok === true;
+const refusal = <T extends string>(o: Obj | null, allowed: readonly T[]): T | 'error' => {
+   const r = o && typeof o.reason === 'string' ? (o.reason as T) : null;
+   return r && allowed.includes(r) ? r : 'error';
+};
+
+// ── state readers (exported for the adapter tests) ──
+export const readSummary = (raw: unknown): PandesalSummary | null => {
+   const o = obj(raw);
+   if (!isOk(o)) return null;
+   const earned = whole(o.earned);
+   if (earned === null) return null;
+   const claims = (Array.isArray(o.claims) ? o.claims : [])
+      .map((c) => {
+         const r = obj(c);
+         const id = r && str(r.id);
+         const amount = r && whole(r.amount);
+         if (!r || !id || !amount) return null;
+         const kind = typeof r.kind === 'string' && (CLAIM_KINDS as readonly string[]).includes(r.kind) ? (r.kind as ClaimKind) : 'other';
+         return { id, kind, amount };
+      })
+      .filter((c): c is { id: string; kind: ClaimKind; amount: number } => c !== null);
+   return { earned, spend: whole(o.to_spend), claims, claimsTotal: whole(o.claims_total) ?? claims.reduce((s, c) => s + c.amount, 0), on: readOn(o.on) };
+};
+
+export const readItem = (raw: unknown): BakeryItem | null => {
+   const o = obj(raw);
+   const id = o && typeof o.id === 'string' && (ITEM_IDS as readonly string[]).includes(o.id) ? (o.id as ItemId) : null;
+   const price = o ? whole(o.price) : null;
+   if (!o || !id || price === null || price <= 0) return null;
+   const available = bool(o.available);
+   const reason = !available && typeof o.reason === 'string' && (ITEM_REASONS as readonly string[]).includes(o.reason) ? (o.reason as ItemReason) : available ? null : 'not_now';
+   return { id, price, canAfford: bool(o.can_afford), need: whole(o.need) ?? 0, available, reason };
+};
+
+export const readBakery = (raw: unknown): BakeryState | null => {
+   const o = obj(raw);
+   if (!isOk(o)) return null;
+   const earned = whole(o.earned);
+   const spend = whole(o.to_spend);
+   const limit = obj(o.limit);
+   const now = limit ? num(limit.now) : null;
+   if (earned === null || spend === null || now === null) return null;
+   const seen = new Set<ItemId>();
+   const items = (Array.isArray(o.items) ? o.items : [])
+      .map(readItem)
+      .filter((it): it is BakeryItem => {
+         if (!it || seen.has(it.id)) return false;
+         seen.add(it.id);
+         return true;
+      });
+   const hint = obj(o.hint);
+   return { earned, spend, items, month: readMonth(o.month), limit: now, top: limit ? num(limit.top) : null, hint: hint ? whole(hint.on_time_payments) : null };
+};
+
+export const readLucky = (raw: unknown): LuckyResult | null => {
+   const o = obj(raw);
+   if (!o) return null;
+   const luck = whole(o.luck);
+   const sureNeedsRepay = bool(o.sure_needs_repay);
+   if (o.won === true) {
+      const outcome = bool(o.claim) ? 'claim' : num(o.limit) !== null ? 'limit' : 'banked';
+      return { won: true, luck, outcome, amount: whole(o.amount), limit: num(o.limit), sureNeedsRepay };
+   }
+   if (o.won === false) return { won: false, luck, notches: whole(o.notches), notchesFor: whole(o.notches_for), sure: bool(o.sure), sureNeedsRepay };
+   return null;
+};
+
+export const readTradeBody = (item: ItemId, raw: unknown): TradeResultBody | null => {
+   const o = obj(raw);
+   if (!o) return null;
+   if (item === 'limit') {
+      const amount = whole(o.amount);
+      const newLimit = num(o.new_limit);
+      return amount && newLimit !== null ? { item, amount, newLimit, month: readMonth(o.month) } : null;
+   }
+   if (item === 'spin') return { item, spinsReady: whole(o.spins_ready) ?? 1 };
+   if (item === 'fee') {
+      const amount = num(o.amount);
+      return amount && amount > 0 ? { item, amount } : null;
+   }
+   const lucky = readLucky(o);
+   return lucky ? { item, lucky } : null;
+};
+
+export const readTrade = (raw: unknown, asked: ItemId): TradeResult => {
+   const o = obj(raw);
+   if (!isOk(o)) {
+      const r = obj(raw);
+      return { ok: false, reason: refusal(r, TRADE_REFUSALS), need: r ? whole(r.need) : null };
+   }
+   const item = typeof o.item === 'string' && (ITEM_IDS as readonly string[]).includes(o.item) ? (o.item as ItemId) : asked;
+   const earned = whole(o.earned);
+   const spend = whole(o.to_spend);
+   if (earned === null || spend === null) return { ok: false, reason: 'error', need: null };
+   return { ok: true, item, price: whole(o.price) ?? 0, earned, spend, result: readTradeBody(item, o.result) };
+};
+
+export const readClaimPandesal = (raw: unknown): ClaimPandesalResult => {
+   const o = obj(raw);
+   if (!isOk(o)) return { ok: false, reason: refusal(o, ['off', 'not_found', 'overdue'] as const) };
+   const claimed = whole(o.claimed);
+   const earned = whole(o.earned);
+   const spend = whole(o.to_spend);
+   if (claimed === null || earned === null || spend === null) return { ok: false, reason: 'error' };
+   return { ok: true, claimed, already: bool(o.already), earned, spend };
+};
+
+/** claim_limit_increase answers { claimed, new_limit } (see limitSpinDisplay parseClaimResult). */
+export const readLimitClaim = (raw: unknown): LimitClaimResult => {
+   const o = obj(raw);
+   const claimed = o ? num(o.claimed) : null;
+   const newLimit = o ? num(o.new_limit) : null;
+   return claimed !== null && claimed > 0 && newLimit !== null && newLimit > 0 ? { ok: true, claimed, newLimit } : { ok: false };
+};
+
+export const readJar = (raw: unknown): HubJar | null => {
+   const o = obj(raw);
+   if (!o) return null;
+   const loanId = str(o.loan_id);
+   const dueDay = day(o.due_day);
+   const firstDay = day(o.first_day);
+   const total = num(o.total);
+   if (!loanId || !dueDay || !firstDay || total === null || total <= 0) return null;
+   return {
+      loanId,
+      dueDay,
+      firstDay,
+      total,
+      plannedDay: day(o.planned_day),
+      weeks: Math.max(1, whole(o.weeks) ?? 1),
+      ticks: whole(o.ticks) ?? 0,
+      tickedThisWeek: bool(o.ticked_this_week),
+      full: bool(o.full)
+   };
+};
+
+export const readHub = (raw: unknown): HubState | null => {
+   const o = obj(raw);
+   if (!isOk(o)) return null;
+   const f = obj(o.feed);
+   const feed = f
+      ? {
+           streak: whole(f.streak) ?? 0,
+           best: whole(f.best) ?? 0,
+           fedToday: bool(f.fed_today),
+           week: (Array.isArray(f.week) ? f.week : [])
+              .map((w) => {
+                 const r = obj(w);
+                 const d = r && day(r.day);
+                 return d ? { day: d, fed: bool(r?.fed) } : null;
+              })
+              .filter((w): w is { day: string; fed: boolean } => w !== null)
+              .slice(-7),
+           every: whole(f.milestone_every) || null,
+           toMilestone: whole(f.to_milestone)
+        }
+      : null;
+   const s = obj(o.sure);
+   const need = s ? whole(s.notches_for) : null;
+   const sure = s && need ? { notches: Math.min(need, whole(s.notches) ?? 0), need, needsRepay: bool(s.needs_repay), month: readMonth(s.month) } : null;
+   const lc = obj(o.limit_claims) ?? {};
+   const p = obj(o.pandesal) ?? {};
+   const l = obj(o.lesson);
+   const pl = obj(o.play);
+   const b = obj(o.board);
+   const rank = b ? whole(b.rank) : null;
+   const luck = whole(o.luck);
+   return {
+      feed,
+      sure,
+      limitClaims: { count: whole(lc.count) ?? 0, total: num(lc.total) ?? 0 },
+      pandesal: { earned: whole(p.earned) ?? 0, spend: whole(p.to_spend), claims: whole(p.claims) ?? 0, claimsTotal: whole(p.claims_total) ?? 0 },
+      jar: readJar(o.jar),
+      lesson: l ? { doneThisWeek: bool(l.done_this_week), passedThisWeek: bool(l.passed_this_week), triesLeft: whole(l.tries_left) ?? 0 } : null,
+      play: pl ? { daysThisWeek: whole(pl.days_this_week) ?? 0, playsLeftToday: whole(pl.plays_left_today) ?? 0 } : null,
+      luck: luck === 1 || luck === 2 || luck === 3 ? luck : null,
+      board: rank ? { rank, of: b ? whole(b.of) : null } : null,
+      on: readOn(o.on)
+   };
+};
+
+export const readFeed = (raw: unknown): FeedResult => {
+   const o = obj(raw);
+   if (!isOk(o)) return { ok: false, reason: refusal(o, ['off', 'not_now'] as const) };
+   const m = obj(o.milestone);
+   const claimId = m && str(m.claim_id);
+   const amount = m && whole(m.amount);
+   return { ok: true, already: bool(o.already), streak: whole(o.streak) ?? 0, best: whole(o.best) ?? 0, milestone: claimId && amount ? { claimId, amount } : null };
+};
+
+export const readJarSet = (raw: unknown): JarSetResult => {
+   const o = obj(raw);
+   if (!isOk(o)) return { ok: false, reason: refusal(o, ['off', 'no_loan', 'bad_day'] as const) };
+   return { ok: true, jar: readJar(o.jar) };
+};
+
+export const readJarTick = (raw: unknown): JarTickResult => {
+   const o = obj(raw);
+   if (!isOk(o)) return { ok: false, reason: refusal(o, ['off', 'no_loan', 'no_plan'] as const) };
+   return { ok: true, already: bool(o.already), ticks: whole(o.ticks) ?? 0, weeks: Math.max(1, whole(o.weeks) ?? 1), full: bool(o.full) };
+};
+
+export const readLessonWeek = (raw: unknown): LessonWeek => {
+   const o = obj(raw);
+   if (!isOk(o)) return { ok: false, reason: refusal(o, ['off', 'not_available', 'tries_used'] as const) };
+   if (o.done === true) return { ok: true, done: true, passed: bool(o.passed) };
+   const attempt = str(o.attempt);
+   const questions = (Array.isArray(o.questions) ? o.questions : [])
+      .map((q) => {
+         const r = obj(q);
+         const id = r ? num(r.id) : null;
+         const question = r && str(r.question);
+         const options = r && Array.isArray(r.options) ? r.options.filter((x): x is string => typeof x === 'string' && x.length > 0) : [];
+         return r && id !== null && question && options.length >= 2 ? { id, question, options } : null;
+      })
+      .filter((q): q is { id: number; question: string; options: string[] } => q !== null);
+   if (!attempt || questions.length === 0) return { ok: false, reason: 'not_available' };
+   return { ok: true, done: false, attempt, questions };
+};
+
+export const readLessonAnswer = (raw: unknown): LessonAnswerResult => {
+   const o = obj(raw);
+   if (!isOk(o)) return { ok: false, reason: refusal(o, ['off', 'not_found'] as const) };
+   return { ok: true, passed: bool(o.passed), luck: whole(o.luck), triesLeft: whole(o.tries_left) };
+};
+
+// ── the adapter ──
+const call = async (rpc: Rpc, fn: string, args?: Record<string, unknown>): Promise<unknown> => {
+   const { data, error } = await withTimeout(Promise.resolve(rpc(fn, args)), PANDESAL_TIMEOUT_MS, `${fn} timeout`);
+   if (error) throw error instanceof Error ? error : new Error(`${fn} failed`);
+   return data;
+};
+/** State reads: any failure = null (hidden). */
+const read = async <T>(rpc: Rpc, fn: string, parse: (raw: unknown) => T | null): Promise<T | null> => {
+   try {
+      return parse(await call(rpc, fn));
+   } catch {
+      return null;
+   }
+};
+/** Actions: any failure = the reader's "error" answer. */
+const act = async <T>(rpc: Rpc, fn: string, args: Record<string, unknown> | undefined, parse: (raw: unknown) => T): Promise<T> => {
+   try {
+      return parse(await call(rpc, fn, args));
+   } catch {
+      return parse({ ok: false, reason: 'error' });
+   }
+};
+
+export const createPandesalApi = (rpc: Rpc = supabaseRpc): PandesalApi => ({
+   summary: () => read(rpc, 'my_pandesal', readSummary),
+   bakery: () => read(rpc, 'bakery_shelf', readBakery),
+   trade: (item) => act(rpc, 'bakery_trade', { p_item: item }, (raw) => readTrade(raw, item)),
+   claimPandesal: (id) => act(rpc, 'claim_pandesal', { p_id: id }, readClaimPandesal),
+   claimLimit: async () => {
+      try {
+         return readLimitClaim(await call(rpc, 'claim_limit_increase'));
+      } catch {
+         return { ok: false };
+      }
+   },
+   hub: () => read(rpc, 'hub_state', readHub),
+   feed: () => act(rpc, 'feed_moodeng', undefined, readFeed),
+   jarSet: (d) => act(rpc, 'repay_jar_set', { p_day: d }, readJarSet),
+   jarTick: () => act(rpc, 'repay_jar_tick', undefined, readJarTick),
+   lessonWeek: () => act(rpc, 'lesson_week', undefined, readLessonWeek),
+   lessonAnswer: (attempt, answers) => act(rpc, 'lesson_answer', { p_attempt: attempt, p_answers: answers }, readLessonAnswer)
+});
