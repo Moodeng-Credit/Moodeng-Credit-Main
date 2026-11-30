@@ -7,7 +7,8 @@
 // The privacy notice the consent card links to, structured for the Philippine Data Privacy Act of 2012 (RA 10173):
 // who we are, what we collect, why, who receives it, how long we keep it, your rights, how to ask. Plain language.
 // Every provider named here is one the code really calls (checked 2026-12-01 in src/ and supabase/functions/).
-// Retention: only what the code implements is stated; everything else says "[TO CONFIRM: retention period]".
+// Retention, the Data Protection Officer, transfers and the reply time: the owner's answers (2026-12-01). The automatic
+// deletions named (90 / 30 / 180 days) are what the code implements today.
 // The version must match telegram_bot_settings privacy_notice_version when it changes (a new version asks again).
 import type { LegalSection } from '@/views/legal/legalContent';
 
@@ -18,7 +19,7 @@ export const PH_NOTICE_SECTIONS: LegalSection[] = [
       title: 'Privacy Notice (Philippines): who we are',
       paragraphs: [
          'Moodeng Credit is operated by Building Credit Asia LLC. For this notice we are the personal information controller of the information you give us when you apply for and use a Moodeng loan.',
-         'Contact us about your data at support@moodeng.app, or through the chat on moodeng.app. [TO CONFIRM: name and contact of our Data Protection Officer, and NPC registration details]'
+         'Our Data Protection Officer is our founder. Contact them about your data at support@moodeng.app, or through the chat on moodeng.app.'
       ]
    },
    {
@@ -59,15 +60,15 @@ export const PH_NOTICE_SECTIONS: LegalSection[] = [
          'Our team tools: Discord and Telegram groups where our team works on your application.'
       ],
       after: [
-         'Some of these companies store data outside the Philippines, including in the United States. [TO CONFIRM: the safeguards and contracts we rely on for each cross-border transfer]'
+         'Some of these companies store data outside the Philippines, including in the United States. Each one works under its standard data processing terms, and we send each one only the data it needs for its job.'
       ]
    },
    {
       title: 'How long we keep it',
       bullets: [
-         'Your ID, proof of income, bank or e-wallet history and videos: [TO CONFIRM: retention period].',
-         'Loan and repayment records: [TO CONFIRM: retention period] (the full policy below says up to 5 years after your account closes).',
-         'Your consent to this notice: while your account is open, and [TO CONFIRM: retention period] after.',
+         'Your ID, proof of income, bank or e-wallet history and videos: while your account is active, and for 1 year after your last loan is closed or your application is turned down. Then we delete them.',
+         'Loan and repayment records: 5 years after the loan is closed.',
+         'Your consent to this notice: as long as your account exists, and 5 years after.',
          'Raw app and game measurement events: 90 days (our system deletes them automatically).',
          'Sign-in link attempts: 30 days; app tour events: 180 days (deleted automatically).'
       ]
@@ -89,7 +90,7 @@ export const PH_NOTICE_SECTIONS: LegalSection[] = [
    {
       title: 'How to make a request',
       paragraphs: [
-         'Email support@moodeng.app from the email on your account, or message us in the chat on moodeng.app. Tell us what you want (a copy, a correction, deletion, or to withdraw consent). We may ask you to confirm who you are first. We reply within [TO CONFIRM: response time, e.g. 15 working days].',
+         'Email support@moodeng.app from the email on your account, or message us in the chat on moodeng.app. Tell us what you want (a copy, a correction, deletion, or to withdraw consent). We may ask you to confirm who you are first. We reply within 15 working days.',
          'You can also follow the steps at moodeng.app/data-deletion to delete your account.'
       ]
    }

@@ -198,6 +198,15 @@ describe('the full notice', () => {
       expect(text).toContain('National Privacy Commission');
       expect(text).toContain('support@moodeng.app');
       expect(text).toContain('Didit');
+      // the owner's answers are in; nothing a visitor sees is a blank
+      expect(text).not.toContain('TO CONFIRM');
+      expect(text).toContain('Our Data Protection Officer is our founder.');
+      expect(text).toContain('for 1 year after your last loan is closed or your application is turned down');
+      expect(text).toContain('Loan and repayment records: 5 years after the loan is closed.');
+      expect(text).toContain('as long as your account exists, and 5 years after');
+      expect(text).toContain('standard data processing terms');
+      expect(text).toContain('We reply within 15 working days.');
+      expect(text).not.toMatch(/NPC registration/);
    });
    it('the source carries the DRAFT banner; its version is the server’s default', () => {
       const src = readFileSync('src/views/legal/privacyNoticePh.ts', 'utf8');
