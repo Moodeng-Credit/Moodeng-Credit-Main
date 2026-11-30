@@ -1512,7 +1512,7 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       // the +$10 step and the first spin ladder: the same test, legacy joiners and Indonesia excepted (D1)
       expect(core.match(/if not v_late_grows and not coalesce\(app_private\.is_loan_repaid_on_time\(l\), false\) then/g) ?? []).toHaveLength(2);
       expect(core).not.toMatch(/if not v_legacy and not coalesce\(app_private\.is_loan_repaid_on_time/);
-      expect(core).toMatch(/coalesce\(u\.market = 'ID', false\)\s+into v_raw, v_paused, v_status, v_joined, v_verified, v_late_grows/);
+      expect(core).toMatch(/u\.market = 'ID' and app_private\.is_id_exempt\(u\.id\)\s+into v_raw, v_paused, v_status, v_joined, v_verified, v_late_grows/);
       expect(core).toMatch(/v_late_grows := v_legacy or coalesce\(v_late_grows, false\);/);
       // the bigger old step is still the join date alone
       expect(core).toMatch(/if p_step_to > v_cs \+ \(case when v_legacy then 20 else 10 end\) then/);
@@ -1520,7 +1520,7 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       expect(notice).toMatch(/'late', \(select at from late\) is not null,\s+'late_since', \(select at from late\)/);
       expect(notice).toMatch(/and not rule\.legacy and not rule\.tier1/);
       // "legacy" in the notice = late still grows: the join date, or Indonesia
-      expect(notice).toMatch(/< app_private\.ladder_legacy_before\(\)\) or coalesce\(u\.market = 'ID', false\)\) as legacy/);
+      expect(notice).toMatch(/< app_private\.ladder_legacy_before\(\)\)\s+or coalesce\(u\.market = 'ID' and app_private\.is_id_exempt\(u\.id\), false\)\) as legacy/);
    });
    it('the 7-argument growth step and the 3-argument ceiling setter are dropped before their replacements exist', async () => {
       const sql = await read(MIGRATION);

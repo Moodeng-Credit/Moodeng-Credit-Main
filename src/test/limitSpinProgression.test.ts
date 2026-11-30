@@ -686,7 +686,7 @@ const fakeAdmin = (db: Db) => {
          // bank itself (exactly as on staging).
          if (op !== 'select' && !db.notDeployed) return { data: null, error: { message: `direct write to ${table}` } };
          if (op === 'insert') {
-            const row = { id: `${table}-${db[table].length + 1}`, ...payload };
+            const row: Row = { id: `${table}-${db[table].length + 1}`, ...payload };
             if (table === 'limit_boost_spins' && db[table].some((r) => r.loan_id != null && r.loan_id === row.loan_id)) {
                return { data: null, error: { code: '23505', message: 'duplicate key' } };
             }
