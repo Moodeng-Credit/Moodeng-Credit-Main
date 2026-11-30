@@ -1,19 +1,37 @@
-// Statement step: how to get a 30-day history from each app (statement-cards/howto-table.json, researched
-// 2026-11-30 from official help pages, mostly seen as search excerpts). This is DATA, not code: the team edits
-// steps here without touching a component. Every route stays verified: false until someone checks it on a
-// real phone and sets verified_on; unverified routes show a reviewer-only marker in test mode.
-// scripts/check-statement-howto.ts checks the table (≤ 5 steps, ≤ 10 words, both languages, https videos,
-// no banned words). Changes from the design file: the GCash PDF route carries password_rule (HANDOFF section
-// 6 type; the JSON lacked it) and its 5th Filipino step drops "na" to fit 10 words.
+// Statement step: how to get a 30-day history from each app. This is DATA, not code: the team edits steps here
+// without touching a component. First table 2026-11-30 (statement-cards/howto-table.json); re-researched
+// 2026-11-30/12-01 from public sources only (scratchpad howto-research-2.md): official help pages, store listings
+// and terms read in full, YouTube channels checked by oEmbed. Nobody tried these apps on a phone except the
+// GCash emailed PDF (the owner).
+// - route.confidence: 'phone' = checked on a real phone; 'official' = the provider's own current page or store
+//   listing says so (read in full, not a search snippet); 'two_sources' = two independent recent sources;
+//   'weak' = snippets, old or third-party pages; 'not_found' = generic screenshot card, no app-specific path.
+// - route.verified is true only for phone / official / two_sources. It does not mean "checked on a phone": the
+//   reviewer marker in test mode keys on confidence !== 'phone'.
+// - provider.sources: where each route came from (URL + content date when the page shows one). Never shown to
+//   borrowers.
+// - video: only a video on the provider's OWN YouTube channel (linked from its site); opens in a new tab.
+// - Filipino text marked "FIL: native check" was written 2026-12-01 and still needs a native speaker's read.
+// scripts/check-statement-howto.ts checks the table (≤ 5 steps, ≤ 10 words, both languages, https links, no banned
+// words, verified only with a matching confidence and a source).
 export type HowToPic = 'open' | 'menu' | 'range' | 'shot' | 'file' | 'mail';
 export type HowToText = { en: string; fil: string };
 export type HowToStep = HowToText & { pic: HowToPic };
+export type HowToConfidence = 'phone' | 'official' | 'two_sources' | 'weak' | 'not_found';
+export type HowToSource = {
+   url: string;
+   /** The page's own content date (edited / updated / version date), null when the page shows none. */
+   date: string | null;
+   kind: 'official' | 'store' | 'video' | 'third_party';
+   about: string;
+};
 export type HowToRoute = {
    id: 'pdf' | 'file' | 'shots';
    output: 'screenshots' | 'pdf' | 'emailed_file';
    steps: HowToStep[];
    try_first?: boolean;
    verified: boolean;
+   confidence: HowToConfidence;
    note: HowToText | null;
    password_note: HowToText | null;
    password_rule?: 'gcash_surname_last4' | null;
@@ -30,6 +48,7 @@ export type HowToProvider = {
    help_url: string | null;
    video: { url: string; title: string } | null;
    own_video: boolean;
+   sources: HowToSource[];
    routes: HowToRoute[];
 };
 
@@ -46,12 +65,33 @@ export const HOWTO = {
       help_url: 'https://help.gcash.com/hc/en-us/articles/360034155433',
       video: null,
       own_video: false,
+      sources: [
+         {
+            url: 'https://help.gcash.com/hc/en-us/articles/360034155433',
+            date: '2026-09-02',
+            kind: 'official',
+            about: '"How to request transaction history": Transactions > Load More (90 days, 15 at a time); Request transaction history > up to 4 years > Submit Request > emailed PDF; password lowercase surname + last 4 of mobile. No delivery time any more.'
+         },
+         {
+            url: 'https://help.gcash.com/hc/en-us/articles/49104585828761',
+            date: '2026-09-28',
+            kind: 'official',
+            about: 'GCash tells users to "check and screenshot your GCash Transaction History" (screenshots not blocked).'
+         },
+         {
+            url: 'https://apps.apple.com/ph/app/gcash/id520020791',
+            date: '2026-11-22',
+            kind: 'store',
+            about: 'v6.05.0 "fresh new look" (icons, fonts) after the article edit; labels not re-checked since.'
+         }
+      ],
       routes: [
          {
             id: 'pdf',
             output: 'emailed_file',
             try_first: false,
             verified: true,
+            confidence: 'phone',
             steps: [
                {
                   pic: 'menu',
@@ -79,9 +119,10 @@ export const HOWTO = {
                   fil: 'Buksan ang email “Your GCash Transaction History”. Gamitin ang PDF'
                }
             ],
+            // FIL: native check (note reworded 2026-12-01: GCash no longer promises 5 minutes)
             note: {
-               en: 'The email comes in about 5 minutes. Look in Spam too.',
-               fil: 'Mga 5 minuto bago dumating ang email. Tingnan din sa Spam.'
+               en: 'The email can take a few minutes. Look in Spam too.',
+               fil: 'Baka ilang minuto bago dumating ang email. Tingnan din sa Spam.'
             },
             password_note: {
                en: 'The PDF password is your surname in small letters + the last 4 digits of your mobile number. Example: delacruz1234',
@@ -93,12 +134,19 @@ export const HOWTO = {
             id: 'shots',
             output: 'screenshots',
             try_first: false,
-            verified: false,
+            verified: true,
+            confidence: 'official',
+            // FIL: native check
             steps: [
                {
                   pic: 'menu',
-                  en: 'Open GCash. Tap Transactions or Activity',
-                  fil: 'Buksan ang GCash. I-tap ang Transactions o Activity'
+                  en: 'Open GCash. Tap Transactions',
+                  fil: 'Buksan ang GCash. I-tap ang Transactions'
+               },
+               {
+                  pic: 'range',
+                  en: 'Tap Load More until you see 30 days',
+                  fil: 'I-tap ang Load More hanggang makita ang 30 araw'
                },
                {
                   pic: 'shot',
@@ -106,7 +154,10 @@ export const HOWTO = {
                   fil: 'I-screenshot ang bawat page ng huling 30 araw'
                }
             ],
-            note: null,
+            note: {
+               en: 'GCash shows the last 90 days, 15 at a time.',
+               fil: 'Makikita ang huling 90 araw, 15 bawat load.'
+            },
             password_note: null,
             password_rule: null
          }
@@ -119,51 +170,37 @@ export const HOWTO = {
       generic: false,
       verified: false,
       verified_on: null,
-      researched_on: null,
-      hint_source: 'unverified AI search summary',
-      help_url: null,
+      researched_on: '2026-11-30',
+      hint_source: null,
+      help_url: 'https://support.maya.ph/s/article/How-do-I-get-my-monthly-statement-of-account-for-my-Maya-Wallet',
       video: null,
       own_video: false,
-      routes: [
+      sources: [
          {
-            id: 'pdf',
-            output: 'emailed_file',
-            try_first: true,
-            verified: false,
-            steps: [
-               {
-                  pic: 'menu',
-                  en: 'Open Maya. Find your Transactions',
-                  fil: 'Buksan ang Maya. Hanapin ang Transactions'
-               },
-               {
-                  pic: 'mail',
-                  en: 'Tap the download or mail icon',
-                  fil: 'I-tap ang download o mail icon'
-               },
-               {
-                  pic: 'file',
-                  en: 'Open the email. Use the PDF',
-                  fil: 'Buksan ang email. Gamitin ang PDF'
-               }
-            ],
-            note: {
-               en: 'If your app looks different, use Screenshots.',
-               fil: 'Kung iba ang itsura ng app mo, gamitin ang Screenshots.'
-            },
-            password_note: null,
-            password_rule: null
+            url: 'https://support.maya.ph/s/article/How-do-I-get-my-monthly-statement-of-account-for-my-Maya-Wallet',
+            date: '2025-12-03',
+            kind: 'official',
+            about: 'Monthly statement emailed on the 1st to a verified email (Profile > Settings > Email address). No on-demand download or date range. Page is not in Maya’s sitemap and was read once with a crawler user-agent; not re-read.'
          },
+         {
+            url: 'https://support.maya.ph/s/article/How-can-I-view-my-Google-Pay-transactions',
+            date: '2026-07-13',
+            kind: 'official',
+            about: 'A wallet "transaction history" exists in the app; no page gives the tap path or how far back it goes.'
+         }
+      ],
+      routes: [
          {
             id: 'shots',
             output: 'screenshots',
             try_first: false,
             verified: false,
+            confidence: 'weak',
             steps: [
                {
                   pic: 'open',
-                  en: 'Open your app',
-                  fil: 'Buksan ang app mo'
+                  en: 'Open Maya',
+                  fil: 'Buksan ang Maya'
                },
                {
                   pic: 'menu',
@@ -176,7 +213,11 @@ export const HOWTO = {
                   fil: 'I-screenshot ang bawat page ng huling 30 araw'
                }
             ],
-            note: null,
+            // FIL: native check
+            note: {
+               en: 'Maya also emails last month’s statement on the 1st.',
+               fil: 'Tuwing ika-1 ng buwan, nag-e-email din ang Maya ng statement ng nakaraang buwan.'
+            },
             password_note: null,
             password_rule: null
          }
@@ -191,16 +232,77 @@ export const HOWTO = {
       verified_on: null,
       researched_on: '2026-11-30',
       hint_source: null,
-      help_url:
-         'https://help.bpi.com.ph/s/article/Can-I-view-my-previous-transactions-or-generate-historical-statements-in-the-new-BPI-app',
+      help_url: 'https://www.bpi.com.ph/about-bpi/sustainability/sustainable-with-you/products-and-services/e-statement',
       video: null,
       own_video: false,
+      sources: [
+         {
+            url: 'https://www.bpi.com.ph/about-bpi/sustainability/sustainable-with-you/products-and-services/e-statement',
+            date: null,
+            kind: 'official',
+            about: 'BPI app: "Other Services" > "My Statements" > deposit account > date range > "Download". Page undated (no sitemap date) and the current entry point is unconfirmed, so the route stays unverified.'
+         },
+         {
+            url: 'https://apps.apple.com/app/id6443950982',
+            date: null,
+            kind: 'store',
+            about: 'Listing: "Download Statements of Account"; v16.0 (about Jan 2026, year inferred from the version list) adds a credit-line e-SOA "under \'My Statements\'".'
+         },
+         {
+            url: 'https://www.bpi.com.ph/personal/cards/credit-cards/credit-card-e-statements',
+            date: null,
+            kind: 'official',
+            about: 'Credit cards only: tap the account > "My statements" > statement date > Download (the second entry point in the note).'
+         }
+      ],
       routes: [
          {
             id: 'pdf',
             output: 'pdf',
+            try_first: true,
+            verified: false,
+            confidence: 'weak',
+            // FIL: native check
+            steps: [
+               {
+                  pic: 'open',
+                  en: 'Open the BPI app and log in',
+                  fil: 'Buksan ang BPI app at mag-log in'
+               },
+               {
+                  pic: 'menu',
+                  en: 'Tap Other Services, then My Statements',
+                  fil: 'I-tap ang Other Services, tapos My Statements'
+               },
+               {
+                  pic: 'menu',
+                  en: 'Pick your account',
+                  fil: 'Piliin ang account mo'
+               },
+               {
+                  pic: 'range',
+                  en: 'Pick the dates: last 30 days',
+                  fil: 'Piliin ang petsa: huling 30 araw'
+               },
+               {
+                  pic: 'file',
+                  en: 'Tap Download',
+                  fil: 'I-tap ang Download'
+               }
+            ],
+            note: {
+               en: 'Can’t find it? Tap your account, then My Statements.',
+               fil: 'Hindi makita? I-tap ang account mo, tapos My Statements.'
+            },
+            password_note: null,
+            password_rule: null
+         },
+         {
+            id: 'shots',
+            output: 'screenshots',
             try_first: false,
             verified: false,
+            confidence: 'weak',
             steps: [
                {
                   pic: 'open',
@@ -213,14 +315,9 @@ export const HOWTO = {
                   fil: 'I-tap ang account mo para makita ang transactions'
                },
                {
-                  pic: 'menu',
-                  en: 'For a file, tap “My Statements”',
-                  fil: 'Para sa file, i-tap ang “My Statements”'
-               },
-               {
-                  pic: 'file',
-                  en: 'Pick the last 30 days. Tap Download',
-                  fil: 'Piliin ang huling 30 araw. I-tap ang Download'
+                  pic: 'shot',
+                  en: 'Screenshot every page for the last 30 days',
+                  fil: 'I-screenshot ang bawat page ng huling 30 araw'
                }
             ],
             note: null,
@@ -236,56 +333,43 @@ export const HOWTO = {
       generic: false,
       verified: false,
       verified_on: null,
-      researched_on: null,
-      hint_source: 'unverified AI search summary',
-      help_url: null,
+      researched_on: '2026-11-30',
+      hint_source: null,
+      help_url: 'https://www.bdo.com.ph/personal/digital/bdo-online',
       video: null,
       own_video: false,
-      routes: [
+      sources: [
          {
-            id: 'pdf',
-            output: 'pdf',
-            try_first: true,
-            verified: false,
-            steps: [
-               {
-                  pic: 'open',
-                  en: 'Open BDO Online. Tap Accounts',
-                  fil: 'Buksan ang BDO Online. I-tap ang Accounts'
-               },
-               {
-                  pic: 'menu',
-                  en: 'Tap your savings account',
-                  fil: 'I-tap ang savings account mo'
-               },
-               {
-                  pic: 'file',
-                  en: 'Tap More, then Statements or View eSOA',
-                  fil: 'I-tap ang More, tapos Statements o View eSOA'
-               }
-            ],
-            note: {
-               en: 'If your app looks different, use Screenshots.',
-               fil: 'Kung iba ang itsura ng app mo, gamitin ang Screenshots.'
-            },
-            password_note: null,
-            password_rule: null
+            url: 'https://www.bdo.com.ph/personal/digital/bdo-online',
+            date: null,
+            kind: 'official',
+            about: 'Search snippet only (site timed out): statements for Checking and Credit Cards only; savings get transaction details; about 90 days of history.'
          },
+         {
+            url: 'https://apps.apple.com/ph/app/bdo-online/id1551584630',
+            date: null,
+            kind: 'store',
+            about: 'Release note (v1.13.0 or 1.14.0, 2024; the two reads disagree): "eSOAs for Credit cards and Checking Accounts are now viewable". No savings statement in any later note.'
+         }
+      ],
+      routes: [
          {
             id: 'shots',
             output: 'screenshots',
             try_first: false,
             verified: false,
+            confidence: 'weak',
+            // FIL: native check
             steps: [
                {
                   pic: 'open',
-                  en: 'Open your app',
-                  fil: 'Buksan ang app mo'
+                  en: 'Open BDO Online and log in',
+                  fil: 'Buksan ang BDO Online at mag-log in'
                },
                {
                   pic: 'menu',
-                  en: 'Tap History or Transactions',
-                  fil: 'I-tap ang History o Transactions'
+                  en: 'Tap Accounts. Tap your savings account',
+                  fil: 'I-tap ang Accounts. I-tap ang savings account mo'
                },
                {
                   pic: 'shot',
@@ -293,7 +377,10 @@ export const HOWTO = {
                   fil: 'I-screenshot ang bawat page ng huling 30 araw'
                }
             ],
-            note: null,
+            note: {
+               en: 'BDO savings has no statement file in the app. Use screenshots.',
+               fil: 'Walang statement file ang BDO savings sa app. Mag-screenshot na lang.'
+            },
             password_note: null,
             password_rule: null
          }
@@ -306,61 +393,43 @@ export const HOWTO = {
       generic: false,
       verified: false,
       verified_on: null,
-      researched_on: null,
-      hint_source: 'unverified AI search summary',
+      researched_on: '2026-11-30',
+      hint_source: null,
       help_url: null,
       video: null,
       own_video: false,
-      routes: [
+      sources: [
          {
-            id: 'pdf',
-            output: 'pdf',
-            try_first: true,
-            verified: false,
-            steps: [
-               {
-                  pic: 'open',
-                  en: 'Open UnionBank Online. Tap Accounts',
-                  fil: 'Buksan ang UnionBank Online. I-tap ang Accounts'
-               },
-               {
-                  pic: 'menu',
-                  en: 'Tap your account',
-                  fil: 'I-tap ang account mo'
-               },
-               {
-                  pic: 'menu',
-                  en: 'Tap Statements or Request Statement',
-                  fil: 'I-tap ang Statements o Request Statement'
-               },
-               {
-                  pic: 'file',
-                  en: 'Save the PDF',
-                  fil: 'I-save ang PDF'
-               }
-            ],
-            note: {
-               en: 'If your app looks different, use Screenshots.',
-               fil: 'Kung iba ang itsura ng app mo, gamitin ang Screenshots.'
-            },
-            password_note: null,
-            password_rule: null
+            url: 'https://www.unionbankph.com/accounts/faq',
+            date: null,
+            kind: 'official',
+            about: 'Search snippet only (403): a Statement of Account copy is by branch, phone or email; use UnionBank Online to view transactions.'
          },
+         {
+            url: 'https://apps.apple.com/ph/app/unionbank-online/id1242291412',
+            date: '2026-07-04',
+            kind: 'store',
+            about: 'Only credit card and Personal Loan statements are in the app; no savings statement in the 2025–2026 notes.'
+         }
+      ],
+      routes: [
          {
             id: 'shots',
             output: 'screenshots',
             try_first: false,
             verified: false,
+            confidence: 'weak',
+            // FIL: native check
             steps: [
                {
                   pic: 'open',
-                  en: 'Open your app',
-                  fil: 'Buksan ang app mo'
+                  en: 'Open UnionBank Online and log in',
+                  fil: 'Buksan ang UnionBank Online at mag-log in'
                },
                {
                   pic: 'menu',
-                  en: 'Tap History or Transactions',
-                  fil: 'I-tap ang History o Transactions'
+                  en: 'Tap your account to see transactions',
+                  fil: 'I-tap ang account mo para makita ang transactions'
                },
                {
                   pic: 'shot',
@@ -381,17 +450,26 @@ export const HOWTO = {
       generic: true,
       verified: false,
       verified_on: null,
-      researched_on: null,
+      researched_on: '2026-11-30',
       hint_source: null,
       help_url: null,
       video: null,
       own_video: false,
+      sources: [
+         {
+            url: 'https://apps.apple.com/us/app/landbank-mobile-banking/id950232162',
+            date: '2026-11-26',
+            kind: 'store',
+            about: '"View balances, monitor transactions, and check statements for your accounts". No menu labels, file type or days published.'
+         }
+      ],
       routes: [
          {
             id: 'shots',
             output: 'screenshots',
             try_first: false,
             verified: false,
+            confidence: 'not_found',
             steps: [
                {
                   pic: 'open',
@@ -424,15 +502,36 @@ export const HOWTO = {
       verified_on: null,
       researched_on: '2026-11-30',
       hint_source: null,
-      help_url: 'https://www.gotyme.com.ph/faqs/',
-      video: null,
+      help_url: 'https://www.gotyme.com.ph/help/send-transfer/transaction-limits-and-confirmation',
+      video: { url: 'https://www.youtube.com/watch?v=EOlNdz_-aX8', title: 'Generate bank documents in-app #GoTymeBank' },
       own_video: false,
+      sources: [
+         {
+            url: 'https://web.archive.org/web/20250622105418/https://www2.gotyme.com.ph/faqs/',
+            date: '2025-06-22',
+            kind: 'official',
+            about: 'Archived FAQ: Profile or All Recent Transactions > Bank statement > email > password-protected PDF within an hour, 3 a day. Gone from the current help centre, so it stays unverified.'
+         },
+         {
+            url: 'https://www.gotyme.com.ph/help/send-transfer/transaction-limits-and-confirmation',
+            date: null,
+            kind: 'official',
+            about: 'Current help: "From the Home screen, scroll down to Transaction History". Days shown not stated.'
+         },
+         {
+            url: 'https://www.youtube.com/watch?v=EOlNdz_-aX8',
+            date: '2024-09-13',
+            kind: 'video',
+            about: 'GoTyme Bank PH channel (@gotymebank = UCHW0F8VKQ9hSFZxxWNsjfLw, linked from gotyme.com.ph). 31 s; not watched, no labels taken from it.'
+         }
+      ],
       routes: [
          {
             id: 'pdf',
             output: 'emailed_file',
             try_first: false,
             verified: false,
+            confidence: 'weak',
             steps: [
                {
                   pic: 'open',
@@ -460,11 +559,43 @@ export const HOWTO = {
                   fil: 'Gamitin ang password na nasa email'
                }
             ],
-            note: null,
+            // FIL: native check
+            note: {
+               en: 'Up to 3 a day. If your app looks different, use Screenshots.',
+               fil: 'Hanggang 3 kada araw. Kung iba ang itsura ng app mo, gamitin ang Screenshots.'
+            },
             password_note: {
                en: 'The password is explained in the email from GoTyme.',
                fil: 'Nasa email ng GoTyme kung ano ang password.'
             },
+            password_rule: null
+         },
+         {
+            id: 'shots',
+            output: 'screenshots',
+            try_first: false,
+            verified: true,
+            confidence: 'official',
+            // FIL: native check
+            steps: [
+               {
+                  pic: 'open',
+                  en: 'Open GoTyme',
+                  fil: 'Buksan ang GoTyme'
+               },
+               {
+                  pic: 'menu',
+                  en: 'On Home, scroll down to Transaction History',
+                  fil: 'Sa Home, mag-scroll pababa sa Transaction History'
+               },
+               {
+                  pic: 'shot',
+                  en: 'Screenshot every page for the last 30 days',
+                  fil: 'I-screenshot ang bawat page ng huling 30 araw'
+               }
+            ],
+            note: null,
+            password_note: null,
             password_rule: null
          }
       ]
@@ -479,15 +610,37 @@ export const HOWTO = {
       researched_on: '2026-11-30',
       hint_source: null,
       help_url:
-         'https://www.cimbbank.com.ph/en/help-and-support/faqs/savings-account/gsave-account/can-i-download-a-bank-statement-for-my-account.html',
+         'https://www.cimbbank.com.ph/en/help-and-support/faqs/savings-account/dragonfisave/can-i-download-a-bank-statement-for-my-account.html',
       video: null,
       own_video: false,
+      sources: [
+         {
+            url: 'https://www.cimbbank.com.ph/en/help-and-support/faqs/savings-account/dragonfisave/can-i-download-a-bank-statement-for-my-account.html',
+            date: '2025-12-11',
+            kind: 'official',
+            about: "'Accounts' > 'View Details' > 'Statement' > 'Request for an eStatement' > 'Continue' + month > 'Generate' > download icon. Date is the sitemap lastmod (after the Sept 2025 app redesign); same steps as the 2022 GSave copy."
+         },
+         {
+            url: 'https://www.cimbbank.com.ph/en/help-and-support/faqs/savings-account/gsave-account/can-i-generate-bank-statements-for-periods-more-than-12-months-ago.html',
+            date: '2023-09-21',
+            kind: 'official',
+            about: 'Statements for the past 12 months only.'
+         },
+         {
+            url: 'https://www.cimbbank.com.ph/en/help-and-support/faqs/savings-account/own-my-goals-omg/where-can-i-see-my-transaction-history.html',
+            date: '2025-02-03',
+            kind: 'official',
+            about: '"complete account transaction history via the CIMB Bank PH app homepage". Sitemap lastmod 2025-02-03, before the Sept 2025 redesign; days not stated.'
+         }
+      ],
       routes: [
          {
             id: 'pdf',
             output: 'pdf',
             try_first: false,
-            verified: false,
+            verified: true,
+            confidence: 'official',
+            // FIL: native check (step 4 and the note)
             steps: [
                {
                   pic: 'open',
@@ -506,8 +659,8 @@ export const HOWTO = {
                },
                {
                   pic: 'range',
-                  en: 'Pick the month. Tap Generate',
-                  fil: 'Piliin ang buwan. I-tap ang Generate'
+                  en: 'Tap Continue. Pick the month. Tap Generate',
+                  fil: 'I-tap ang Continue. Piliin ang buwan. I-tap ang Generate'
                },
                {
                   pic: 'file',
@@ -516,9 +669,37 @@ export const HOWTO = {
                }
             ],
             note: {
-               en: 'Statements are by month. This month and last month is fine.',
-               fil: 'Kada buwan ang statement. Okay na ang buwang ito at nakaraang buwan.'
+               en: 'Statements are by month. Use last month’s, plus screenshots for this month.',
+               fil: 'Kada buwan ang statement. Gamitin ang sa nakaraang buwan, at i-screenshot ang buwang ito.'
             },
+            password_note: null,
+            password_rule: null
+         },
+         {
+            id: 'shots',
+            output: 'screenshots',
+            try_first: false,
+            verified: false,
+            confidence: 'weak',
+            // FIL: native check
+            steps: [
+               {
+                  pic: 'open',
+                  en: 'Open CIMB Bank PH',
+                  fil: 'Buksan ang CIMB Bank PH'
+               },
+               {
+                  pic: 'menu',
+                  en: 'See your transactions on the home screen',
+                  fil: 'Tingnan ang transactions mo sa home screen'
+               },
+               {
+                  pic: 'shot',
+                  en: 'Screenshot every page for the last 30 days',
+                  fil: 'I-screenshot ang bawat page ng huling 30 araw'
+               }
+            ],
+            note: null,
             password_note: null,
             password_rule: null
          }
@@ -536,12 +717,34 @@ export const HOWTO = {
       help_url: 'https://help.shopee.ph/portal/4/article/144913',
       video: null,
       own_video: false,
+      sources: [
+         {
+            url: 'https://help.shopee.ph/portal/4/article/144913',
+            date: null,
+            kind: 'official',
+            about: 'Statement of Account: ShopeePay page > History tab > download icon > account period > "Open in other apps". PDF per calendar month, after the month ends, 12 months back. Not emailed; no password mentioned.'
+         },
+         {
+            url: 'https://help.shopee.ph/portal/4/article/81259',
+            date: null,
+            kind: 'official',
+            about: 'History tab shows 12 months; filter "All Date" > date range.'
+         },
+         {
+            url: 'https://help.shopee.ph/portal/4/article/147116',
+            date: null,
+            kind: 'official',
+            about: 'Asks for a "Screenshot of your reported transaction from the ShopeePay application" (screenshots not blocked).'
+         }
+      ],
       routes: [
          {
             id: 'pdf',
             output: 'pdf',
             try_first: false,
-            verified: false,
+            verified: true,
+            confidence: 'official',
+            // FIL: native check (the note)
             steps: [
                {
                   pic: 'open',
@@ -570,9 +773,42 @@ export const HOWTO = {
                }
             ],
             note: {
-               en: 'Statements are by month. This month and last month is fine.',
-               fil: 'Kada buwan ang statement. Okay na ang buwang ito at nakaraang buwan.'
+               en: 'Statements are by month. Use last month’s, plus screenshots for this month.',
+               fil: 'Kada buwan ang statement. Gamitin ang sa nakaraang buwan, at i-screenshot ang buwang ito.'
             },
+            password_note: null,
+            password_rule: null
+         },
+         {
+            id: 'shots',
+            output: 'screenshots',
+            try_first: false,
+            verified: true,
+            confidence: 'official',
+            // FIL: native check
+            steps: [
+               {
+                  pic: 'open',
+                  en: 'Open Shopee. Tap ShopeePay',
+                  fil: 'Buksan ang Shopee. I-tap ang ShopeePay'
+               },
+               {
+                  pic: 'menu',
+                  en: 'Tap the History tab',
+                  fil: 'I-tap ang History tab'
+               },
+               {
+                  pic: 'range',
+                  en: 'Tap All Date. Pick the last 30 days',
+                  fil: 'I-tap ang All Date. Piliin ang huling 30 araw'
+               },
+               {
+                  pic: 'shot',
+                  en: 'Screenshot every page',
+                  fil: 'I-screenshot ang bawat page'
+               }
+            ],
+            note: null,
             password_note: null,
             password_rule: null
          }
@@ -590,22 +826,38 @@ export const HOWTO = {
       help_url: 'https://tonikbank.com/faq/accounts',
       video: null,
       own_video: false,
+      sources: [
+         {
+            url: 'https://tonikbank.com/faq/accounts',
+            date: null,
+            kind: 'official',
+            about: 'History for Savings and Stashes "as far as the last 3 months". Monthly SOA emailed, password-protected (rule not published), first week of the next month. No on-demand statement.'
+         },
+         {
+            url: 'https://tonikbank.com/faq/cash-outwithdrawals',
+            date: null,
+            kind: 'official',
+            about: '"tapping the History button on the dashboard".'
+         }
+      ],
       routes: [
          {
             id: 'shots',
             output: 'screenshots',
             try_first: false,
-            verified: false,
+            verified: true,
+            confidence: 'official',
+            // FIL: native check
             steps: [
                {
                   pic: 'open',
-                  en: 'Open Tonik. Open your Savings or Stash',
-                  fil: 'Buksan ang Tonik. Buksan ang Savings o Stash mo'
+                  en: 'Open Tonik',
+                  fil: 'Buksan ang Tonik'
                },
                {
                   pic: 'menu',
-                  en: 'See your transactions for the last 3 months',
-                  fil: 'Tingnan ang transactions ng huling 3 buwan'
+                  en: 'Tap History on the dashboard',
+                  fil: 'I-tap ang History sa dashboard'
                },
                {
                   pic: 'shot',
@@ -613,7 +865,10 @@ export const HOWTO = {
                   fil: 'I-screenshot ang huling 30 araw'
                }
             ],
-            note: null,
+            note: {
+               en: 'The app shows the last 3 months.',
+               fil: 'Makikita sa app ang huling 3 buwan.'
+            },
             password_note: null,
             password_rule: null
          }
@@ -628,35 +883,45 @@ export const HOWTO = {
       verified_on: null,
       researched_on: '2026-11-30',
       hint_source: null,
-      help_url: 'https://support.coins.ph/hc/en-us/articles/41512620404505',
+      help_url: 'https://support.coins.ph/hc/en-us/articles/37663150621849',
       video: null,
       own_video: false,
+      sources: [
+         {
+            url: 'https://support.coins.ph/hc/en-us/articles/37663150621849',
+            date: '2026-08-09',
+            kind: 'official',
+            about: 'App: Portfolio tab (bottom bar) > PHP for recent transactions (days not stated). Download History is web only (Assets > Spot) and gives a CSV, which the upload step does not take, so it is not offered.'
+         }
+      ],
       routes: [
          {
-            id: 'file',
-            output: 'pdf',
+            id: 'shots',
+            output: 'screenshots',
             try_first: false,
-            verified: false,
+            verified: true,
+            confidence: 'official',
+            // FIL: native check
             steps: [
                {
                   pic: 'open',
-                  en: 'Open the Coins website, not the app',
-                  fil: 'Buksan ang Coins website, hindi ang app'
+                  en: 'Open the Coins.ph app',
+                  fil: 'Buksan ang Coins.ph app'
                },
                {
                   pic: 'menu',
-                  en: 'Click Assets. Click Spot',
-                  fil: 'I-click ang Assets. I-click ang Spot'
+                  en: 'Tap Portfolio at the bottom',
+                  fil: 'I-tap ang Portfolio sa baba'
                },
                {
-                  pic: 'file',
-                  en: 'Click Download History, top right',
-                  fil: 'I-click ang Download History, sa taas-kanan'
+                  pic: 'menu',
+                  en: 'Tap PHP to see your transactions',
+                  fil: 'I-tap ang PHP para makita ang transactions'
                },
                {
-                  pic: 'range',
-                  en: 'Pick PHP and the dates',
-                  fil: 'Piliin ang PHP at ang mga petsa'
+                  pic: 'shot',
+                  en: 'Screenshot every page for the last 30 days',
+                  fil: 'I-screenshot ang bawat page ng huling 30 araw'
                }
             ],
             note: null,
@@ -669,20 +934,71 @@ export const HOWTO = {
       name: 'Metrobank',
       mark: 'M',
       in_first_list: false,
-      generic: true,
+      generic: false,
       verified: false,
       verified_on: null,
-      researched_on: null,
+      researched_on: '2026-11-30',
       hint_source: null,
       help_url: null,
       video: null,
       own_video: false,
+      sources: [
+         {
+            url: 'https://apps.apple.com/ph/app/metrobank-app/id1536081176',
+            date: '2026-10-28',
+            kind: 'store',
+            about: 'Listing: "Download the eSOA of your deposit accounts." No path.'
+         },
+         {
+            url: 'https://x.com/Metrobank/status/1853965561195368598',
+            date: '2024-11-05',
+            kind: 'official',
+            about: 'Search snippet only: log in > deposit account > "Download Statement" > choose the download format. Password for app files not published.'
+         }
+      ],
       routes: [
+         {
+            id: 'pdf',
+            output: 'pdf',
+            try_first: true,
+            verified: false,
+            confidence: 'weak',
+            // FIL: native check
+            steps: [
+               {
+                  pic: 'open',
+                  en: 'Open the Metrobank App and log in',
+                  fil: 'Buksan ang Metrobank App at mag-log in'
+               },
+               {
+                  pic: 'menu',
+                  en: 'Tap your savings account',
+                  fil: 'I-tap ang savings account mo'
+               },
+               {
+                  pic: 'file',
+                  en: 'Tap Download Statement',
+                  fil: 'I-tap ang Download Statement'
+               },
+               {
+                  pic: 'file',
+                  en: 'Choose PDF if asked',
+                  fil: 'Piliin ang PDF kung tatanungin'
+               }
+            ],
+            note: {
+               en: 'If your app looks different, use Screenshots.',
+               fil: 'Kung iba ang itsura ng app mo, gamitin ang Screenshots.'
+            },
+            password_note: null,
+            password_rule: null
+         },
          {
             id: 'shots',
             output: 'screenshots',
             try_first: false,
             verified: false,
+            confidence: 'not_found',
             steps: [
                {
                   pic: 'open',
@@ -710,30 +1026,40 @@ export const HOWTO = {
       name: 'Security Bank',
       mark: 'S',
       in_first_list: false,
-      generic: true,
+      generic: false,
       verified: false,
       verified_on: null,
-      researched_on: null,
+      researched_on: '2026-11-30',
       hint_source: null,
-      help_url: null,
+      help_url: 'https://help.securitybank.com/terms-and-conditions/terms-and-conditions-as-of-october-04-2026',
       video: null,
       own_video: false,
+      sources: [
+         {
+            url: 'https://help.securitybank.com/terms-and-conditions/terms-and-conditions-as-of-october-04-2026',
+            date: '2026-09-10',
+            kind: 'official',
+            about: 'App terms: "Account Summary and Account Details (listing of all transactions up to the past 90days)"; deposit eSOA viewable in the app, uploaded the banking day after cut-off (monthly; no path, file type or password).'
+         }
+      ],
       routes: [
          {
             id: 'shots',
             output: 'screenshots',
             try_first: false,
             verified: false,
+            confidence: 'weak',
+            // FIL: native check
             steps: [
                {
                   pic: 'open',
-                  en: 'Open your app',
-                  fil: 'Buksan ang app mo'
+                  en: 'Open the Security Bank app and log in',
+                  fil: 'Buksan ang Security Bank app at mag-log in'
                },
                {
                   pic: 'menu',
-                  en: 'Tap History or Transactions',
-                  fil: 'I-tap ang History o Transactions'
+                  en: 'Tap your account to see its transactions',
+                  fil: 'I-tap ang account mo para makita ang transactions'
                },
                {
                   pic: 'shot',
@@ -741,30 +1067,42 @@ export const HOWTO = {
                   fil: 'I-screenshot ang bawat page ng huling 30 araw'
                }
             ],
-            note: null,
+            note: {
+               en: 'The app shows the last 90 days.',
+               fil: 'Makikita sa app ang huling 90 araw.'
+            },
             password_note: null,
             password_rule: null
          }
       ]
    },
    seabank: {
-      name: 'SeaBank',
-      mark: 'S',
+      name: 'MariBank (SeaBank)',
+      mark: 'M',
       in_first_list: false,
       generic: true,
       verified: false,
       verified_on: null,
-      researched_on: null,
+      researched_on: '2026-11-30',
       hint_source: null,
       help_url: null,
       video: null,
       own_video: false,
+      sources: [
+         {
+            url: 'https://www.maribank.ph/sitemap.xml',
+            date: null,
+            kind: 'official',
+            about: 'SeaBank PH is now MariBank PH. Help titles exist ("How do I see my transaction history", "How can I retrieve my e-Statements") but their text loads by script and could not be read.'
+         }
+      ],
       routes: [
          {
             id: 'shots',
             output: 'screenshots',
             try_first: false,
             verified: false,
+            confidence: 'not_found',
             steps: [
                {
                   pic: 'open',
@@ -795,17 +1133,26 @@ export const HOWTO = {
       generic: true,
       verified: false,
       verified_on: null,
-      researched_on: null,
+      researched_on: '2026-11-30',
       hint_source: null,
       help_url: null,
       video: null,
       own_video: false,
+      sources: [
+         {
+            url: 'https://www.grab.com/ph/terms-policies/payment-rewards/',
+            date: '2026-08-04',
+            kind: 'official',
+            about: 'Terms only: a full statement "may be downloaded from https://www.grab.com.ph/". No page gives an app path or how far back history goes.'
+         }
+      ],
       routes: [
          {
             id: 'shots',
             output: 'screenshots',
             try_first: false,
             verified: false,
+            confidence: 'not_found',
             steps: [
                {
                   pic: 'open',
@@ -833,20 +1180,83 @@ export const HOWTO = {
       name: 'Palawan Pay',
       mark: 'P',
       in_first_list: false,
+      generic: false,
+      verified: false,
+      verified_on: null,
+      researched_on: '2026-11-30',
+      hint_source: null,
+      help_url: 'https://help.palawanpay.com/hc/en-us/articles/4405496970511',
+      video: null,
+      own_video: false,
+      sources: [
+         {
+            url: 'https://help.palawanpay.com/hc/en-us/articles/4405496970511',
+            date: '2026-09-23',
+            kind: 'official',
+            about: 'Tagalog article: log in > "Transactions" on the Home page > \'Recent Transactions\' for the past 60 days; older = Customer Care. No statement file found.'
+         }
+      ],
+      routes: [
+         {
+            id: 'shots',
+            output: 'screenshots',
+            try_first: false,
+            verified: true,
+            confidence: 'official',
+            // FIL: native check
+            steps: [
+               {
+                  pic: 'open',
+                  en: 'Open PalawanPay and log in',
+                  fil: 'Buksan ang PalawanPay at mag-log in'
+               },
+               {
+                  pic: 'menu',
+                  en: 'On Home, tap Transactions',
+                  fil: 'Sa Home, i-tap ang Transactions'
+               },
+               {
+                  pic: 'shot',
+                  en: 'Screenshot every page for the last 30 days',
+                  fil: 'I-screenshot ang bawat page ng huling 30 araw'
+               }
+            ],
+            note: {
+               en: 'It shows the last 60 days.',
+               fil: 'Makikita ang huling 60 araw.'
+            },
+            password_note: null,
+            password_rule: null
+         }
+      ]
+   },
+   pnb: {
+      name: 'PNB',
+      mark: 'P',
+      in_first_list: false,
       generic: true,
       verified: false,
       verified_on: null,
-      researched_on: null,
+      researched_on: '2026-11-30',
       hint_source: null,
       help_url: null,
       video: null,
       own_video: false,
+      sources: [
+         {
+            url: 'https://apps.apple.com/us/app/pnb-digital/id1527029568',
+            date: '2026-10-05',
+            kind: 'store',
+            about: 'PNB Digital: deposit accounts get "account balances and transaction history"; e-statements only under the credit card heading. No labels or days.'
+         }
+      ],
       routes: [
          {
             id: 'shots',
             output: 'screenshots',
             try_first: false,
             verified: false,
+            confidence: 'not_found',
             steps: [
                {
                   pic: 'open',
@@ -870,6 +1280,164 @@ export const HOWTO = {
          }
       ]
    },
+   rcbc: {
+      name: 'RCBC',
+      mark: 'R',
+      in_first_list: false,
+      generic: false,
+      verified: false,
+      verified_on: null,
+      researched_on: '2026-11-30',
+      hint_source: null,
+      help_url: 'https://rcbc.com/rcbc-pulz-faqs',
+      video: null,
+      own_video: false,
+      sources: [
+         {
+            url: 'https://rcbc.com/rcbc-pulz-faqs',
+            date: null,
+            kind: 'official',
+            about: 'RCBC Pulz: "All your transactions from the past 3 months can be viewed"; "Statement of Account (only for Checking Accounts)". App refreshed in 2026 (v26.x); FAQ may predate it.'
+         }
+      ],
+      routes: [
+         {
+            id: 'shots',
+            output: 'screenshots',
+            try_first: false,
+            verified: false,
+            confidence: 'weak',
+            // FIL: native check
+            steps: [
+               {
+                  pic: 'open',
+                  en: 'Open RCBC Pulz and log in',
+                  fil: 'Buksan ang RCBC Pulz at mag-log in'
+               },
+               {
+                  pic: 'menu',
+                  en: 'Tap your savings account',
+                  fil: 'I-tap ang savings account mo'
+               },
+               {
+                  pic: 'shot',
+                  en: 'Screenshot every page for the last 30 days',
+                  fil: 'I-screenshot ang bawat page ng huling 30 araw'
+               }
+            ],
+            note: {
+               en: 'Pulz shows the last 3 months.',
+               fil: 'Makikita sa Pulz ang huling 3 buwan.'
+            },
+            password_note: null,
+            password_rule: null
+         }
+      ]
+   },
+   chinabank: {
+      name: 'China Bank',
+      mark: 'C',
+      in_first_list: false,
+      generic: false,
+      verified: false,
+      verified_on: null,
+      researched_on: '2026-11-30',
+      hint_source: null,
+      help_url: 'https://www.chinabank.ph/mycbc-faqs',
+      video: null,
+      own_video: false,
+      sources: [
+         {
+            url: 'https://www.chinabank.ph/mycbc-faqs',
+            date: null,
+            kind: 'official',
+            about: 'My CBC: select the account > "My Statements" > statement date > password ("CASA: DDMmmYYY (e.g. 25Dec1990)"); Savings and Current; latest 12 months; history 90 days (stated for My CBC Online). Page mentions June 2026, so current. Download/share of the eSOA not stated.'
+         },
+         {
+            url: 'https://apps.apple.com/ph/app/my-cbc-app/id6465135914',
+            date: '2025-08-13',
+            kind: 'store',
+            about: 'App has "digitally available statements of account"; v1.5.6 "Screenshots enabled" (iOS listing; Android not confirmed).'
+         }
+      ],
+      routes: [
+         {
+            id: 'pdf',
+            output: 'pdf',
+            try_first: true,
+            verified: false,
+            confidence: 'weak',
+            // FIL: native check
+            steps: [
+               {
+                  pic: 'open',
+                  en: 'Open the My CBC app and log in',
+                  fil: 'Buksan ang My CBC app at mag-log in'
+               },
+               {
+                  pic: 'menu',
+                  en: 'Pick your savings account',
+                  fil: 'Piliin ang savings account mo'
+               },
+               {
+                  pic: 'menu',
+                  en: 'Tap My Statements',
+                  fil: 'I-tap ang My Statements'
+               },
+               {
+                  pic: 'range',
+                  en: 'Pick last month’s statement',
+                  fil: 'Piliin ang statement ng nakaraang buwan'
+               },
+               {
+                  pic: 'file',
+                  en: 'Enter the password to open it',
+                  fil: 'Ilagay ang password para mabuksan ito'
+               }
+            ],
+            note: {
+               en: 'Statements are by month. Screenshot it if it won’t save. Add this month’s screenshots too.',
+               fil: 'Kada buwan ang statement. I-screenshot kung ayaw ma-save. Idagdag din ang screenshots ng buwang ito.'
+            },
+            password_note: {
+               en: 'The password is your birthday: day, first 3 letters of the month, year. Example: 25Dec1990',
+               fil: 'Ang password ay birthday mo: araw, unang 3 letra ng buwan, at taon. Halimbawa: 25Dec1990'
+            },
+            password_rule: null
+         },
+         {
+            id: 'shots',
+            output: 'screenshots',
+            try_first: false,
+            verified: false,
+            confidence: 'weak',
+            // FIL: native check
+            steps: [
+               {
+                  pic: 'open',
+                  en: 'Open the My CBC app and log in',
+                  fil: 'Buksan ang My CBC app at mag-log in'
+               },
+               {
+                  pic: 'menu',
+                  en: 'Tap your savings account to see transactions',
+                  fil: 'I-tap ang savings account mo para makita ang transactions'
+               },
+               {
+                  pic: 'shot',
+                  en: 'Screenshot every page for the last 30 days',
+                  fil: 'I-screenshot ang bawat page ng huling 30 araw'
+               }
+            ],
+            note: {
+               en: 'Screenshot blocked? Update the app.',
+               fil: 'Ayaw mag-screenshot? I-update ang app.'
+            },
+            password_note: null,
+            password_rule: null
+         }
+      ]
+   },
    other: {
       name: null,
       mark: '+',
@@ -882,12 +1450,14 @@ export const HOWTO = {
       help_url: null,
       video: null,
       own_video: false,
+      sources: [],
       routes: [
          {
             id: 'shots',
             output: 'screenshots',
             try_first: false,
             verified: false,
+            confidence: 'not_found',
             steps: [
                {
                   pic: 'open',
