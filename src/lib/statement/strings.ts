@@ -191,6 +191,12 @@ export const STATEMENT_STRINGS = {
       fil: 'Naku, hindi nabuksan ang mga picture dito. Hindi mo kasalanan!'
    },
    p_block_again: { en: 'Try again', fil: 'Subukan ulit' },
+   // NEW (fix round 2026-11-30, could-not-check): not in the design's STRINGS.md; Taglish needs the native check.
+   p_nocheck: { en: 'I couldn’t check it just now. Not your fault.', fil: 'Hindi ko ito ma-check ngayon. Hindi mo kasalanan.' },
+   p_nocheck2: {
+      en: 'I still can’t check it. Not your fault. A teammate will look at it.',
+      fil: 'Hindi ko pa rin ma-check. Hindi mo kasalanan. Titingnan ito ng teammate.'
+   },
    p_block_msgr: { en: 'Send it to Moodeng on Messenger', fil: 'I-send kay Moodeng sa Messenger' },
    p_block_chrome: { en: 'Open in Chrome', fil: 'Buksan sa Chrome' },
    m_line: { en: 'Send it in our chat. I’ll wait right here.', fil: 'I-send sa chat natin. Dito lang ako maghihintay.' },

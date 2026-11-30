@@ -336,6 +336,98 @@ describe('problems, kindly', () => {
    });
 });
 
+describe('could not check (the read failed, not the file)', () => {
+   it('a read error is not "I can\'t read this one": a kind line, Try again re-sends the same files, then on', async () => {
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce(null);
+      await addFiles([png('1.png'), png('2.png')]);
+      expect(line()).toBe('I couldn’t check it just now. Not your fault.');
+      expect(line()).not.toMatch(/clearer|can’t read/);
+      expect(byText('Add it again')).toBeUndefined();
+      expect(byText('Try again')?.hasAttribute('data-main')).toBe(true);
+      expect(api.uploadStatementFiles).toHaveBeenCalledTimes(1);
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([['2026-11-01', '2026-11-30']], [], 30) }));
+      await click(byText('Try again'));
+      await settle(60);
+      // The same uploaded paths, read again: nothing picked or uploaded a second time.
+      expect(api.uploadStatementFiles).toHaveBeenCalledTimes(1);
+      expect(api.readStatement).toHaveBeenCalledTimes(2);
+      expect(api.readStatement.mock.calls[1]).toEqual(api.readStatement.mock.calls[0]);
+      expect(line()).toContain('I can see all 30 days. Thank you!');
+      expect(byText('Send 2 pages')?.hasAttribute('data-main')).toBe(true);
+   });
+   it('two failed retries → Continue: marked read_failed, then a person (no statement), nobody stuck', async () => {
+      const onDone = vi.fn();
+      await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: STATE, onDone }));
+      await settle();
+      api.readStatement.mockResolvedValue(null);
+      await addFiles([png()]);
+      expect(line()).toBe('I couldn’t check it just now. Not your fault.');
+      await click(byText('Try again'));
+      await settle(60);
+      expect(line()).toBe('I couldn’t check it just now. Not your fault.');
+      expect(byText('Continue')).toBeUndefined();
+      await click(byText('Try again'));
+      await settle(60);
+      expect(api.readStatement).toHaveBeenCalledTimes(3);
+      expect(line()).toBe('I still can’t check it. Not your fault. A teammate will look at it.');
+      expect(byText('Continue')?.hasAttribute('data-main')).toBe(true);
+      expect(byText('Try again')?.hasAttribute('data-main')).toBe(false);
+      oneMain();
+      await click(byText('Continue'));
+      await settle(60);
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'problem', 'read_failed');
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'no_statement');
+      const order = api.markStatement.mock.calls.map((c) => (c as unknown[])[1]);
+      expect(order.indexOf('problem')).toBeLessThan(order.indexOf('no_statement'));
+      expect(line()).toBe('Thank you. A teammate will look at it.');
+      await click(byText('Continue to your request'));
+      expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ status: 'no_statement' }));
+   });
+   it('even with every mark refused (backend down) the Continue still lets them on', async () => {
+      const onDone = vi.fn();
+      api.markStatement.mockImplementation(async () => false);
+      await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: STATE, onDone }));
+      await settle();
+      api.readStatement.mockResolvedValue(null);
+      await addFiles([png()]);
+      await click(byText('Try again'));
+      await settle(60);
+      await click(byText('Try again'));
+      await settle(60);
+      await click(byText('Continue'));
+      await settle(60);
+      await click(byText('Continue to your request'));
+      expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ status: 'no_statement' }));
+   });
+   it('a locked file whose password read fails: not counted as a wrong password, the same password tried again', async () => {
+      await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: STATE, onDone: vi.fn() }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce(reply({ problem: 'locked', locked_path: 'u/statement-0.pdf', files: [{ path: 'u/statement-0.pdf', from: null, to: null, problem: 'locked' }], coverage: cov([], [['2026-11-01', '2026-11-30']], 0) }));
+      await addFiles([pdf()]);
+      api.readStatement.mockResolvedValueOnce(null);
+      await typeInto($('input.field') as HTMLInputElement, 'delacruz1234');
+      await click($('[data-main]'));
+      expect(line()).toBe('I couldn’t check it just now. Not your fault.');
+      expect(line()).not.toContain('That did not open it');
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([['2026-11-01', '2026-11-30']], [], 30) }));
+      await click(byText('Try again'));
+      await settle(60);
+      expect(api.readStatement).toHaveBeenLastCalledWith('st-1', ['u/statement-0.pdf'], { password: 'delacruz1234' });
+      expect(line()).toBe('I can see all 30 days. Thank you!');
+      expect(container.textContent).not.toContain('delacruz1234');
+   });
+   it('the server saying the file is unreadable still asks for a clearer one', async () => {
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce(reply({ problem: 'unreadable', files: [{ path: 'u/statement-0.png', from: null, to: null, problem: 'unreadable' }], coverage: cov([], [['2026-11-01', '2026-11-30']], 0) }));
+      await addFiles([png()]);
+      expect(line()).toBe('I can’t read this one. Can you send a clearer one?');
+      expect(byText('Add it again')).toBeTruthy();
+   });
+});
+
 describe('the loan request front', () => {
    it('stale: "Your last one is from 14 October", "GCash, like last time", a new one each time; then the follow-up once', async () => {
       const onDone = vi.fn();

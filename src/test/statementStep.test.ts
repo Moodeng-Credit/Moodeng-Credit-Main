@@ -9,7 +9,7 @@ import { candidatePasswords, lastFours, MAX_CANDIDATES, squash, surnameForms, ty
 import { STATEMENT_COULD_NOT_CHECK, statementEligOf, statementForPreScreening, statementForRequest, statementReasons, statementTeamLine } from '../../supabase/functions/_shared/statementTeam';
 import { isBlankPixels } from '@/lib/statement/blank';
 import { FIRST_LIST, fileRouteOf, HOWTO, MORE_LIST, PROVIDER_IDS } from '@/lib/statement/howto';
-import { canSubmit, doneKind, gateOf, isFinished, parseStatementState, uploadButtons, viewAfterRead, viewAfterWrongPassword } from '@/lib/statement/machine';
+import { canSubmit, doneKind, gateOf, isFinished, MAX_READ_RETRIES, noCheckButtons, parseStatementState, uploadButtons, viewAfterRead, viewAfterWrongPassword } from '@/lib/statement/machine';
 import { STATEMENT_STRINGS } from '@/lib/statement/strings';
 import { barSegments, coverageLines, dayWord, longDayWord, seenLabel } from '@/lib/statement/words';
 
@@ -121,6 +121,16 @@ describe('the date sentences (EN + Taglish)', () => {
       );
       expect(seenLabel(gap, 'en')).toBe('Seen: 1 Nov–5 Nov, 12 Nov–28 Nov');
       expect(seenLabel(null, 'en')).toBe('No pages yet');
+      // A one-day gap or run reads as that day, never "29 Nov to 29 Nov" (EN + FIL, every sentence).
+      const oneDay = c([['2026-11-01', '2026-11-01'], ['2026-11-12', '2026-11-28']], [['2026-10-31', '2026-11-11'], ['2026-11-29', '2026-11-29']]);
+      expect(coverageLines(oneDay, 'en').map((l) => l.text)).toEqual(['I can see **1 Nov** and **12 Nov** to **28 Nov**.', 'I still need **31 Oct** to **11 Nov** and **29 Nov**.']);
+      expect(coverageLines(oneDay, 'fil').map((l) => l.text)).toEqual(['Kita ko ang **1 Nov** at **12 Nov**–**28 Nov**.', 'Kailangan ko pa ang **31 Oct**–**11 Nov** at **29 Nov**.']);
+      expect(seenLabel(oneDay, 'en')).toBe('Seen: 1 Nov, 12 Nov–28 Nov');
+      expect(seenLabel(oneDay, 'fil')).toBe('Kita: 1 Nov, 12 Nov–28 Nov');
+      expect(seenLabel(c([['2026-11-05', '2026-11-05']], []), 'en')).toBe('Seen: 5 Nov');
+      expect(seenLabel(c([['2026-11-05', '2026-11-05']], []), 'fil')).toBe('Kita: 5 Nov');
+      expect(coverageLines(c([['2026-11-05', '2026-11-05']], []), 'fil')[0].text).toBe('Kita ko ang **5 Nov**.');
+      expect(coverageLines(c([], [['2026-11-30', '2026-11-30']]), 'en', { old: true })[0].text).toBe('This one is from before. I still need **30 Nov**.');
       const segs = barSegments(gap, '2026-11-01');
       expect(segs).toHaveLength(2);
       expect(segs[0]).toEqual({ left: 0, width: (5 / 30) * 100 });
@@ -207,8 +217,21 @@ describe('the gate and the cards\' rules', () => {
       expect(viewAfterRead({ problem: 'wrong_doc' })).toBe('wrong');
       expect(viewAfterRead({ problem: 'unreadable' })).toBe('blur');
       expect(viewAfterRead({ problem: 'other_name' })).toBe('name');
-      expect(viewAfterRead(null)).toBe('blur');
+      // null = the read failed (error / timeout): could not check, never "send a clearer one".
+      expect(viewAfterRead(null)).toBe('nocheck');
       expect([1, 2, 3].map(viewAfterWrongPassword)).toEqual(['lock', 'lock', 'lock3']);
+   });
+   it('could not check: Try again until two retries failed, then Continue (Try again stays as a quiet link)', () => {
+      expect(MAX_READ_RETRIES).toBe(2);
+      expect(noCheckButtons(0)).toEqual({ main: 'retry', retryLink: false });
+      expect(noCheckButtons(1)).toEqual({ main: 'retry', retryLink: false });
+      expect(noCheckButtons(2)).toEqual({ main: 'continue', retryLink: true });
+      expect(noCheckButtons(5)).toEqual({ main: 'continue', retryLink: true });
+   });
+   it('team line: gave files but our read kept failing → "could not check", not "no statement"', () => {
+      expect(statementTeamLine({ status: 'no_statement', alternative: 'none', problems: ['read_failed'] }, true)).toBe(STATEMENT_COULD_NOT_CHECK);
+      expect(statementTeamLine({ status: 'no_statement', alternative: 'none', problems: ['blank'] }, true)).toBe('🧾 no statement — none');
+      expect(statementTeamLine({ status: 'no_statement', alternative: 'none' }, true)).toBe('🧾 no statement — none');
    });
    it('buttons: Add → Add more + "That is all I have" → Send (+ add another while days are missing)', () => {
       expect(uploadButtons(0, null)).toEqual({ main: 'add', another: false, thatIsAll: false });
@@ -371,9 +394,9 @@ describe('the how-to table (data, not code)', () => {
 });
 
 describe('every string, in both languages', () => {
-   it('212 keys, English and Taglish both filled, the same {blanks}, no banned word', () => {
+   it('214 keys, English and Taglish both filled, the same {blanks}, no banned word', () => {
       const keys = Object.keys(STATEMENT_STRINGS) as Array<keyof typeof STATEMENT_STRINGS>;
-      expect(keys).toHaveLength(212);
+      expect(keys).toHaveLength(214);
       for (const k of keys) {
          const { en, fil } = STATEMENT_STRINGS[k];
          expect(en.trim(), k).not.toBe('');

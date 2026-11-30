@@ -37,8 +37,17 @@ export const twoLongest = (list: Range[]) =>
            .slice(0, 2)
            .sort((a, b) => a.from.localeCompare(b.from));
 
+/**
+ * A one-day range reads as that one day: "**29 Nov** to **29 Nov**" → "**29 Nov**" (also "hanggang", "–").
+ * Every sentence with a range goes through it; ranges of two or more days are left exactly as they were.
+ */
+const ONE_DAY = /(\*\*)?(\d{1,2} [A-Z][a-z]{2})(\*\*)?(?: to | hanggang | – |–)\1\2\3/g;
+export const oneDayRanges = (text: string) => text.replace(ONE_DAY, '$1$2$3');
+
 /** What she says after a file is read. `old`: the file lies wholly before the window. */
-export const coverageLines = (c: CoverageView, lang: ILang, opts: { old?: boolean } = {}): TurnLine[] => {
+export const coverageLines = (c: CoverageView, lang: ILang, opts: { old?: boolean } = {}): TurnLine[] =>
+   coverageLinesRaw(c, lang, opts).map((l) => ({ ...l, text: oneDayRanges(l.text) }));
+const coverageLinesRaw = (c: CoverageView, lang: ILang, opts: { old?: boolean } = {}): TurnLine[] => {
    if (c.all) return [{ text: S('u_full', lang) }];
    const need = twoLongest(c.need);
    const needLine =
@@ -66,9 +75,9 @@ export const seenLabel = (c: CoverageView | null, lang: ILang) => {
    if (!c || !c.seen.length) return S('u_none', lang);
    if (c.all) return S('u_seen_all', lang);
    const s = twoLongest(c.seen);
-   return s.length === 1
+   return oneDayRanges(s.length === 1
       ? S('u_seen_lab', lang, { a: dayWord(s[0].from), b: dayWord(s[0].to) })
-      : S('u_seen_lab2', lang, { a: dayWord(s[0].from), b: dayWord(s[0].to), c: dayWord(s[1].from), d: dayWord(s[1].to) });
+      : S('u_seen_lab2', lang, { a: dayWord(s[0].from), b: dayWord(s[0].to), c: dayWord(s[1].from), d: dayWord(s[1].to) }));
 };
 
 /** The coverage bar: each covered run as its own segment (left %, width %) over the 30-day window. */

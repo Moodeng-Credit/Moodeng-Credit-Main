@@ -3,7 +3,7 @@
 .ivx button,.ivx input,.ivx textarea{font-family:inherit}
 .ivx button{-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .ivx :focus-visible{outline:3px solid #2a1c9c;outline-offset:2px}
-.ivx{position:relative;width:min(370px,100vw);background:#fff;display:flex;flex-direction:column;min-height:min(680px,100dvh);box-shadow:0 10px 30px rgba(59,47,74,.12)}
+.ivx{position:relative;background:#fff;display:flex;flex-direction:column;min-height:min(680px,100dvh);box-shadow:0 10px 30px rgba(59,47,74,.12)}
 .ivx .scene{position:relative;flex:1 0 auto;display:flex;flex-direction:column;justify-content:flex-end;padding:56px 14px 0;overflow:hidden;background:#dcebf3}
 .ivx .bg{position:absolute;inset:0;background:center 62%/cover no-repeat;opacity:0;transition:opacity .6s ease}
 .ivx .bg.on{opacity:1}

@@ -82,11 +82,16 @@ export type View =
    | 'name'
    | 'block'
    | 'msgr'
-   | 'chrome';
+   | 'chrome'
+   | 'nocheck';
 
-/** After a file is read: its problem card, else back to the upload card (the coverage sentence). Pure. */
+/**
+ * After a file is read: its problem card, else back to the upload card (the coverage sentence). Pure.
+ * null = the read itself failed (an error, a timeout, a 500): we could not check the file, which is not the
+ * same as the server saying it is unreadable (that comes back as problem 'unreadable' → the blur card).
+ */
 export const viewAfterRead = (r: Pick<ReadReply, 'problem'> | null): View => {
-   if (!r) return 'blur';
+   if (!r) return 'nocheck';
    switch (r.problem) {
       case 'locked':
          return 'lock';
@@ -101,6 +106,12 @@ export const viewAfterRead = (r: Pick<ReadReply, 'problem'> | null): View => {
          return 'upload';
    }
 };
+
+/** Could-not-check: "Try again" re-sends the same files; after this many failed retries they may go on. */
+export const MAX_READ_RETRIES = 2;
+/** The could-not-check card's buttons after `failedRetries` failed retries. Pure. */
+export const noCheckButtons = (failedRetries: number): { main: 'retry' | 'continue'; retryLink: boolean } =>
+   failedRetries >= MAX_READ_RETRIES ? { main: 'continue', retryLink: true } : { main: 'retry', retryLink: false };
 
 export const MAX_PASSWORD_TRIES = 3;
 /** A typed password that did not open it: try again, or (after 3) the other ways. Pure. */

@@ -45,6 +45,7 @@ import {
    doneKind,
    IDLE_NUDGE_MS,
    needsFollowUp,
+   noCheckButtons,
    type ReadReply,
    type StatementState,
    uploadButtons,
@@ -228,6 +229,9 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
    const sidRef = useRef<string | null>(state.open_id);
    sidRef.current = sid;
    const done = useRef(false);
+   // Could not check (the read failed, not the file): the same read again, without picking files again.
+   const retryRead = useRef<(() => Promise<void>) | null>(null);
+   const [failedRetries, setFailedRetries] = useState(0);
 
    // The statement row is opened when the first card shows (its started_at is the "time to complete" clock).
    useEffect(() => {
@@ -261,9 +265,11 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
       };
    }, [view, app]);
 
+   const viewRef = useRef<View>(first);
    const go = (v: View) => {
       setCovLines(null);
       setNote(null);
+      viewRef.current = v;
       setView(v);
    };
    const openHowTo = (how: 'asked' | 'idle_60s' | 'wrong_doc') => {
@@ -305,11 +311,41 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
       if (routeMark.current) mark('route', routeMark.current);
       if (files.some((f) => f.type === 'application/pdf')) setBusy('unlocking');
       const r = await readStatement(id, sent);
+      if (!r) return couldNotCheck(() => readStatement(id, sent).then((again) => (again ? afterRead(again, sent) : undefined)), files.length);
       afterRead(r, sent);
    };
-   const afterRead = (r: ReadReply | null, sent: string[]) => {
+   /**
+    * The read failed (an error or a timeout, not a bad file): say so kindly and keep the read to try again.
+    * `again` resolves after a successful retry has moved on; a retry that fails again leaves us here.
+    * `pagesOff`: pages counted for files that were not checked come off until they are.
+    */
+   const couldNotCheck = (again: () => Promise<unknown>, pagesOff = 0) => {
       setBusy(null);
-      if (!r) return go('blur');
+      if (pagesOff) setPages((n) => Math.max(0, n - pagesOff));
+      setFailedRetries(0);
+      retryRead.current = async () => {
+         setBusy('checking');
+         if (pagesOff) setPages((n) => n + pagesOff);
+         const before = viewRef.current;
+         await again();
+         setBusy(null);
+         // Still on this card: that retry failed too.
+         if (viewRef.current === before && before === 'nocheck') {
+            if (pagesOff) setPages((n) => Math.max(0, n - pagesOff));
+            setFailedRetries((n) => n + 1);
+         }
+      };
+      go('nocheck');
+   };
+   /** After the retries: go on, the statement marked for a person (the team card says "could not check"). */
+   const goOnUnchecked = () => {
+      void ensureSid().then(async (id) => {
+         await markStatement(id, 'problem', 'read_failed');
+         noStatement();
+      });
+   };
+   const afterRead = (r: ReadReply, sent: string[]) => {
+      setBusy(null);
       setCov(r.coverage);
       if (r.intake_read) intakeRead.current = r.intake_read;
       const counted = r.files.filter((f) => f.problem === null || f.problem === 'other_name' || f.problem === 'old').map((f) => f.path);
@@ -333,7 +369,22 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
       setBusy('unlocking');
       const r = await readStatement(id, [lockPath], { password: pw });
       setBusy(null);
-      if (r && r.problem !== 'locked') {
+      // Could not check is not a wrong password: no try is used up.
+      if (!r) {
+         const path = lockPath;
+         return couldNotCheck(() =>
+            readStatement(id, [path], { password: pw }).then((again) => {
+               if (!again) return;
+               if (again.problem !== 'locked') {
+                  setPages((n) => n + 1);
+                  return afterRead(again, [path]);
+               }
+               setTries((n) => n + 1);
+               go('lock');
+            })
+         );
+      }
+      if (r.problem !== 'locked') {
          setPages((n) => n + 1);
          return afterRead(r, [lockPath]);
       }
@@ -352,6 +403,18 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
            )
          : null;
       const ok = id && sent ? await readStatement(id, sent, { attach: true }) : null;
+      // Uploaded but not checked: the same files again, not "your pictures did not open".
+      if (id && sent && !ok) {
+         return couldNotCheck(async () => {
+            const again = await readStatement(id, sent, { attach: true });
+            const sub = again ? await submitStatement(id) : null;
+            if (!sub) return;
+            setResult(sub);
+            setReply(L('ad_got'));
+            go('altdrop');
+            window.setTimeout(() => (setReply(null), go('person')), 1400);
+         });
+      }
       const sub = ok && id ? await submitStatement(id) : null;
       setBusy(null);
       if (!sub) {
@@ -872,6 +935,26 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
                <Notes items={routeMark.current === 'photo' ? [L('p_blur_n2')] : [L('p_blur_n1'), L('p_blur_n2')]} />
                {pick.el}
             </Card>
+         );
+         break;
+      }
+      case 'nocheck': {
+         // Could not check (server or network), never "your file is bad". The same files again; after two
+         // failed retries they go on and a person looks (marked read_failed → the team card's "could not check").
+         const b = noCheckButtons(failedRetries);
+         scene = oops([{ text: busy ? L('u_checking') : L(b.main === 'continue' ? 'p_nocheck2' : 'p_nocheck') }], 'h-calm');
+         card = (
+            <Card
+               actions={
+                  busy ? null : b.main === 'continue' ? (
+                     <Main onClick={goOnUnchecked}>{L('cont')}</Main>
+                  ) : (
+                     <Main onClick={() => void retryRead.current?.()}>{L('p_block_again')}</Main>
+                  )
+               }
+               links={busy || !b.retryLink ? null : <LinkBtn onClick={() => void retryRead.current?.()}>{L('p_block_again')}</LinkBtn>}
+               showWhileTalking={Boolean(busy)}
+            />
          );
          break;
       }

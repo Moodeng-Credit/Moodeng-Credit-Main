@@ -26,6 +26,8 @@ export type StatementRow = {
    alternative?: string | null;
    page_capped?: boolean | null;
    submitted_at?: string | null;
+   /** statement_mark problems; 'read_failed' = we could not check their files and they went on (a person looks). */
+   problems?: string[] | null;
 };
 
 const ALT_WORDS: Record<string, string> = {
@@ -40,6 +42,8 @@ const peso = (n: number | null | undefined) => `₱${Math.max(0, Math.round(Numb
 /** The one line. `fresh` false (required, nothing recent on file) → the old-app line. Pure. */
 export const statementTeamLine = (row: StatementRow | null, fresh: boolean): string => {
    if (!row || !fresh) return '🧾 no fresh statement (old app)';
+   // They gave files but our read kept failing (outage): not "no statement", the files are waiting for a person.
+   if (row.status === 'no_statement' && Array.isArray(row.problems) && row.problems.includes('read_failed')) return STATEMENT_COULD_NOT_CHECK;
    if (row.status === 'no_statement' || row.status === 'alternative') {
       return `🧾 no statement — ${ALT_WORDS[row.alternative ?? 'none'] ?? 'none'}`;
    }
@@ -152,7 +156,7 @@ export const statementForPreScreening = async (svc: Svc, preScreeningId: string)
       if (v !== 'on' && v !== 'test') return null;
       const { data, error } = await svc
          .from('borrower_statements')
-         .select('status, income_in_php, days_covered, bet_total_php, bet_days, bet_hold, lender_out_php, holder_match, holder_said_mine, unlock, unlock_surname_match, route, alternative, page_capped, submitted_at')
+         .select('status, income_in_php, days_covered, bet_total_php, bet_days, bet_hold, lender_out_php, holder_match, holder_said_mine, unlock, unlock_surname_match, route, alternative, page_capped, submitted_at, problems')
          .eq('pre_screening_id', preScreeningId)
          .neq('status', 'open')
          .order('submitted_at', { ascending: false })

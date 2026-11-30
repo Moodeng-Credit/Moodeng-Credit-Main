@@ -366,6 +366,13 @@
       animation: none !important;
    }
 }
+/* The statement cards never ask for more than the screen under the page header (the interviewer's own rule asks
+   for the whole screen, which put the card's lower 60 px — its quiet links — under the sticky button on a
+   320×568 phone). On short screens the scene gives up height first, so the notes, both quiet links and the
+   button all fit on the first screen. Fix round 2026-11-30 (browser run U-A). */
+.ivx[data-card^='st-'] {
+   min-height: min(680px, calc(100dvh - 64px));
+}
 .ivx[data-card='st-howto'] .stage {
    min-height: 92px;
    height: 13vh;
@@ -378,6 +385,10 @@
    line-height: 15px;
 }
 @media (max-height: 620px) {
+   .ivx[data-card^='st-'] .stage {
+      min-height: 56px;
+      height: 9vh;
+   }
    .ivx[data-card='st-howto'] .cap {
       display: none;
    }

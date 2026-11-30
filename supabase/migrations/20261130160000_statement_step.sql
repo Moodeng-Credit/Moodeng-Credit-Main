@@ -321,7 +321,8 @@ begin
     raise exception 'closed' using errcode = 'P0001';
   end if;
   if p_what = 'problem' then
-    if p_value is null or p_value not in ('wrong_doc', 'unreadable', 'blank', 'other_name', 'locked', 'old', 'picker_blocked', 'no_screenshot', 'password_failed', 'upload_failed') then
+    -- read_failed: the read itself failed (an error / timeout, not the file) and they went on after two retries.
+    if p_value is null or p_value not in ('wrong_doc', 'unreadable', 'blank', 'other_name', 'locked', 'old', 'picker_blocked', 'no_screenshot', 'password_failed', 'upload_failed', 'read_failed') then
       raise exception 'bad_value' using errcode = '22023';
     end if;
     update public.borrower_statements s
@@ -434,7 +435,7 @@ begin
   select coalesce(array_agg(distinct x), '{}') into v_problems
     from (select unnest(v_row.problems) x
           union select jsonb_array_elements_text(coalesce(p_summary->'problems', '[]'::jsonb))) p
-   where x in ('wrong_doc', 'unreadable', 'blank', 'other_name', 'locked', 'old', 'picker_blocked', 'no_screenshot', 'password_failed', 'upload_failed');
+   where x in ('wrong_doc', 'unreadable', 'blank', 'other_name', 'locked', 'old', 'picker_blocked', 'no_screenshot', 'password_failed', 'upload_failed', 'read_failed');
   update public.borrower_statements s set
     -- A file read again (a locked one, once its password is given) replaces its first entry.
     files = (select coalesce(jsonb_agg(f), '[]'::jsonb) from (
