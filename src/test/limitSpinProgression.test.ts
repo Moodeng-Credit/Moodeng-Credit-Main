@@ -423,6 +423,9 @@ const applyLoanProgressionCore = (db: Db, tx: Tables, args: Row): Row => {
    const paused = user.credit_progression_paused === true;
    const status = (user.loan_access_status ?? null) as string | null;
    const legacy = user.created_at != null && Date.parse(String(user.created_at)) < SQL_LEGACY_BEFORE;
+   // Who keeps "a late repayment still grows": legacy joiners and Indonesia (users.market = 'ID'). The bigger
+   // old step stays with `legacy` alone.
+   const lateGrows = legacy || user.market === 'ID';
    const verified = user.is_world_id === 'ACTIVE' || user.is_didit === 'ACTIVE';
 
    const already = loanProgressionDone(tx, pLoan);
@@ -563,8 +566,8 @@ const applyLoanProgressionCore = (db: Db, tx: Tables, args: Row): Row => {
       // after funding; later ones from the start of their second half.
       const countsFrom = funded >= SQL_SECOND_HALF_FROM ? rewardFrom : funded + 48 * 3_600_000;
       if (repaid < countsFrom) return { status: 'none', reason: 'too_early', counts_from: new Date(countsFrom).toISOString() };
-      // On time is required for everyone who joined from 2026-09-01; legacy joiners keep today's rule.
-      if (!legacy && !onTime) {
+      // On time is required for everyone who joined from 2026-09-01; legacy joiners and Indonesia keep today's rule.
+      if (!lateGrows && !onTime) {
          mark('none', at, at);
          return { status: 'none', reason: 'late' };
       }
@@ -583,7 +586,7 @@ const applyLoanProgressionCore = (db: Db, tx: Tables, args: Row): Row => {
    } else {
       // The first spin rules (a loan funded before the switch): +$2 to +$5, one saved +$1 from the bank on top.
       // On time is required here too.
-      if (!legacy && !onTime) {
+      if (!lateGrows && !onTime) {
          mark('none', at, at);
          return { status: 'none', reason: 'late' };
       }
@@ -764,6 +767,8 @@ type Case = {
    /** The borrower. */
    cs?: number | null;
    joined?: string;
+   /** users.market ('ID' = Indonesia: no tier, exempt from the on-time requirement). */
+   market?: 'ID' | null;
    verified?: boolean;
    paused?: boolean;
    ceiling?: number | null;
@@ -865,6 +870,7 @@ const run = async (c: Case) => {
             is_world_id: null,
             is_didit: c.verified === false ? 'PENDING' : 'ACTIVE',
             created_at: c.joined ?? TRACK_B,
+            market: c.market ?? null,
             credit_progression_paused: c.paused ?? false,
             loan_access_status: c.access ?? 'approved'
          }
@@ -2479,6 +2485,40 @@ const LEGACY_CASES: Case[] = (
    ])
 );
 
+// D1 (owner, 2026-11-30): Indonesia (users.market = 'ID') is exempt from the on-time requirement and from the
+// tiers, whenever they joined: the database answers "group": null and the growth is the plain +$10 step in
+// the loan's 2nd half, late or not. These go through the edge code (applyCreditProgression): it must read the
+// market and let a late repayment reach the database.
+const INDONESIA_CASES: Case[] = (
+   [
+      ['before the switch', FUNDED, DUE, '2027-01-05T03:00:00Z'],
+      ['after the switch', F5, DUE5, LATE5]
+   ] as const
+).flatMap(([when, funded, due, late]) => [
+   {
+      name: `Indonesia, joined November 2026, loan funded ${when}, repaid LATE in its 2nd half: still the +$10 step (15 → 25), straight onto the limit`,
+      market: 'ID' as const,
+      group: null,
+      oldRule: 'step' as const,
+      ceiling: 60,
+      funded,
+      due,
+      paidAt: late,
+      claimsOn: true,
+      expect: { cs: 25, levelUp: { from: 15, to: 25, spin: false }, row: 'none' as const, marker: 'step' as const, outcome: 'applied', alerts: 0, notches: 0 }
+   },
+   {
+      name: `the same borrower and loan (funded ${when}) with NO market on the account: late earns nothing, the database is never asked`,
+      group: null,
+      oldRule: 'step' as const,
+      ceiling: 60,
+      funded,
+      due,
+      paidAt: late,
+      expect: { cs: 15, levelUp: null, row: 'none' as const, outcome: 'not_eligible', calls: 0 }
+   }
+]);
+
 // Spec 6p with the switch ON: the raise is written as a row the borrower claims; users.cs does not move.
 const CLAIM_CASES: Case[] = [
    t3({
@@ -2515,6 +2555,7 @@ describe('tiers 2 to 5: the month, the cap, old loans written after the switch, 
    check(TIER_MIXED));
 describe('tier 1 (NO LOAN): no growth, whatever the loan', () => check(TIER1_CASES));
 describe('legacy joiners (before 2026-09-01): exactly as before, for ceilings 35 / 60 / 140', () => check(LEGACY_CASES));
+describe('Indonesia (users.market = ID): exempt from the on-time requirement, whenever they joined', () => check(INDONESIA_CASES));
 describe('claimed raises (spec 6p, switch on): earned now, on the limit only when claimed', () => check(CLAIM_CASES));
 
 /** A loan row as the caller and the database both have it. */
@@ -3315,7 +3356,7 @@ describe('review fixes S1-S5', () => {
       const { result } = await run(t4({ name: 'x', paidAt: SECOND5, expect: { cs: 25, levelUp: null } }));
       expect(result.outcome).toBe('applied');
       const source = readFileSync(join(__dirname, '../../supabase/functions/_shared/creditProgression.ts'), 'utf8');
-      expect(source).toContain(".select('id, cs, is_world_id, is_didit, created_at')");
+      expect(source).toContain(".select('id, cs, is_world_id, is_didit, created_at, market')");
       expect(source).not.toMatch(/select\([^)]*credit_progression_paused/);
       expect(source).not.toMatch(/select\([^)]*loan_access_status/);
    });

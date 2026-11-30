@@ -112,6 +112,7 @@ export const getFastRepayNotice = ({
       paidAt: countsFrom.toISOString(),
       fundedAt: loan.fundedAt ?? null,
       joinedAt: joinedAt ?? null,
+      market: loan.market ?? null,
       lowIncome: ruleOf(loan) !== 'step'
    });
    const limitNow = getEffectiveCreditLimit(currentLimit, isVerified);

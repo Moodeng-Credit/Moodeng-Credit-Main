@@ -244,6 +244,19 @@ describe('Credit leveling logic', () => {
             expect(evaluation.shouldLevelUp, joinedAt).toBe(true);
             expect(evaluation.nextLimit, joinedAt).toBe(40);
          }
+         // D1 (owner, 2026-11-30): Indonesia (market 'ID') is exempt, whenever they joined: late still levels
+         // up, by the +$10 step (the bigger old step stays with the join date). Any other market, or none
+         // known, goes by the join date alone.
+         for (const joinedAt of ['2026-09-19T00:00:00Z', '2026-10-15T00:00:00Z', '2026-11-20T00:00:00Z']) {
+            const indonesia = evaluate({ ...late, joinedAt, market: 'ID' });
+            expect(indonesia.isLate, joinedAt).toBe(true);
+            expect(indonesia.shouldLevelUp, joinedAt).toBe(true);
+            expect(indonesia.nextLimit, joinedAt).toBe(25);
+            for (const market of [undefined, null, 'PH', 'id', '']) {
+               expect(evaluate({ ...late, joinedAt, market }).shouldLevelUp, `${joinedAt} ${String(market)}`).toBe(false);
+            }
+         }
+         expect(evaluate({ ...late, joinedAt: '2026-08-19T00:00:00Z', market: 'ID' })).toMatchObject({ shouldLevelUp: true, nextLimit: 40 });
          // The same loan paid on time levels everyone up.
          for (const joinedAt of [undefined, '2026-10-08T00:00:00Z', '2026-08-19T00:00:00Z']) {
             const onTime = evaluate({ ...late, paidAt: '2025-01-31T00:00:00.000Z', joinedAt });
@@ -765,6 +778,12 @@ describe('Borrower progress timeline', () => {
       expect(unlockedOf(eventsFor([late]))).toBeUndefined();
       const legacy = buildBorrowerTimelineEvents({ ...baseUser, cs: 20, createdAt: '2026-08-01T00:00:00.000Z' }, [late]);
       expect(unlockedOf(legacy)?.description).toMatch(/^Credit limit grew to \$\d+\.$/);
+   });
+   it('D1: an Indonesia loan (market ID) keeps showing its growth, late or not, before and after the switch', () => {
+      const late = lateLoan({ market: 'ID', dueDate: '2026-12-01T00:00:00.000Z', repaidAt: '2026-12-05T00:00:00.000Z', updatedAt: '2026-12-05T00:00:00.000Z' });
+      expect(unlockedOf(eventsFor([late]))?.description).toBe('Credit limit grew to $25.');
+      const after = lateLoan({ market: 'ID', dueDate: '2026-12-30T00:00:00.000Z', repaidAt: '2027-01-03T00:00:00.000Z', updatedAt: '2027-01-03T00:00:00.000Z' });
+      expect(unlockedOf(eventsFor([after]))?.description).toBe('Credit limit grew to $25.');
    });
    it('paid on time before the switch: the growth is shown', () => {
       const onTime = lateLoan({ dueDate: '2026-12-06T00:00:00.000Z', repaidAt: '2026-12-02T00:00:00.000Z', updatedAt: '2026-12-02T00:00:00.000Z' });
@@ -1490,11 +1509,18 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       expect(core).toMatch(
          /when not coalesce\(app_private\.is_loan_repaid_on_time\(l\), false\) then 'late'\s+when l\.repaid_at >= coalesce\(app_private\.loan_reward_from_at\(l\)/
       );
-      // the +$10 step and the first spin ladder: the same test, legacy joiners excepted
-      expect(core.match(/if not v_legacy and not coalesce\(app_private\.is_loan_repaid_on_time\(l\), false\) then/g) ?? []).toHaveLength(2);
+      // the +$10 step and the first spin ladder: the same test, legacy joiners and Indonesia excepted (D1)
+      expect(core.match(/if not v_late_grows and not coalesce\(app_private\.is_loan_repaid_on_time\(l\), false\) then/g) ?? []).toHaveLength(2);
+      expect(core).not.toMatch(/if not v_legacy and not coalesce\(app_private\.is_loan_repaid_on_time/);
+      expect(core).toMatch(/coalesce\(u\.market = 'ID', false\)\s+into v_raw, v_paused, v_status, v_joined, v_verified, v_late_grows/);
+      expect(core).toMatch(/v_late_grows := v_legacy or coalesce\(v_late_grows, false\);/);
+      // the bigger old step is still the join date alone
+      expect(core).toMatch(/if p_step_to > v_cs \+ \(case when v_legacy then 20 else 10 end\) then/);
       const notice = sqlBody(sql, 'public.my_limit_notice');
       expect(notice).toMatch(/'late', \(select at from late\) is not null,\s+'late_since', \(select at from late\)/);
       expect(notice).toMatch(/and not rule\.legacy and not rule\.tier1/);
+      // "legacy" in the notice = late still grows: the join date, or Indonesia
+      expect(notice).toMatch(/< app_private\.ladder_legacy_before\(\)\) or coalesce\(u\.market = 'ID', false\)\) as legacy/);
    });
    it('the 7-argument growth step and the 3-argument ceiling setter are dropped before their replacements exist', async () => {
       const sql = await read(MIGRATION);

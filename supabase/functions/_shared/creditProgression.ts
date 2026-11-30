@@ -188,7 +188,7 @@ export const applyCreditProgression = async (
       return end('already', fromSaved(doneRow as ProgressionAnswer));
    }
 
-   const readBorrower = () => admin.from('users').select('id, cs, is_world_id, is_didit, created_at').eq('id', borrowerId).single();
+   const readBorrower = () => admin.from('users').select('id, cs, is_world_id, is_didit, created_at, market').eq('id', borrowerId).single();
 
    let { data: borrower, error: borrowerError } = await readBorrower();
    if (borrowerError || !borrower) {
@@ -280,7 +280,10 @@ export const applyCreditProgression = async (
          dueTimezone,
          paidAt: paidAtIso,
          fundedAt,
-         joinedAt
+         joinedAt,
+         // Indonesia (users.market = 'ID') is exempt from the on-time requirement: a late repayment in the
+         // loan's second half still reaches the database, which gives the +$10 step as before.
+         market: (borrower.market as string | null | undefined) ?? null
       });
 
       // The tier rule needs only "verified and fully repaid" from this file; everything else is the database's.

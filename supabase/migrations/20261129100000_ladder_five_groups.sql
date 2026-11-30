@@ -96,16 +96,18 @@
 --      itself: under 7 days after funding nothing; held into its second half and on time -> the tier's
 --      step; earlier -> ONE spin drawn here from public.ladder_settings (most lose); late -> nothing. Every
 --      raise is cut to the month's cap and the limit cap.
---      ON TIME IS REQUIRED TO GROW (owner, 2026-11-30), for EVERY borrower who joined from 2026-09-01, on
---      every rule: the tier rule, the +$10 step and the first spin ladder, also for a loan funded before the
---      switch date. A loan paid after its due day earns no step and no spin ('none', reason 'late').
---      Only legacy joiners (before 2026-09-01) keep the rule they had: lateness does not block their step.
---      "Legacy" here is the JOIN DATE alone. Indonesia (users.market = 'ID') has no tiers, but an Indonesian
---      borrower who joined from 2026-09-01 needs an on-time repayment for the +$10 step like everyone else;
---      one who joined before it keeps the old rule. (To leave every Indonesian borrower on the old rule
---      instead: add "or the borrower's market is 'ID'" to the two "not v_legacy" tests in
---      app_private.apply_loan_progression_core_at and to my_limit_notice's "legacy", and give
---      evaluateCreditProgression in both TypeScript copies the market.)
+--      ON TIME IS REQUIRED TO GROW (owner, 2026-11-30), for every borrower who joined from 2026-09-01
+--      EXCEPT INDONESIA, on every rule: the tier rule, the +$10 step and the first spin ladder, also for a
+--      loan funded before the switch date. A loan paid after its due day earns no step and no spin ('none',
+--      reason 'late').
+--      Two groups keep the rule they had (lateness does not block their step):
+--        * legacy joiners (before 2026-09-01), and
+--        * INDONESIA (users.market = 'ID'), whenever they joined (owner, 2026-11-30: Indonesia is exempt from
+--          the on-time requirement and from everything else new in this release; an Indonesian borrower
+--          keeps the +$10 step in the loan's second half, late or not, exactly as before).
+--      The bigger old-ladder step ($20 -> $40) is still for legacy joiners only (the join date), never for
+--      an Indonesian borrower who joined later. The same two groups never see the "paid late" notice
+--      (my_limit_notice), and evaluateCreditProgression in both TypeScript copies takes the market.
 --      public.my_limit_notice tells the borrower so (new keys, see section 10b):
 --        "late": true | false, "late_since": the repayment time or null public.apply_loan_progression keeps its 5
 --      arguments (the 7-argument one from the hardening file is dropped).
@@ -882,8 +884,8 @@ $hooks$;
 --                   Tier 1 never grows by any path (a spin, a lucky try, the sure path, a saved +$1, a
 --                   claim), with or without a team-set number. Only the team's +1 level button
 --                   (public.admin_shift_limit) moves a tier 1 limit.
---   no row       -> the tiers do not apply at all: legacy joiners and Indonesia (their old rules: the +$10
---                   step; since 2026-11-30 on time is required for those who joined from 2026-09-01).
+--   no row       -> the tiers do not apply at all: legacy joiners and Indonesia. Their old rules, unchanged:
+--                   the +$10 step in the loan's second half, late or not.
 -- "Does this borrower grow on the tier rules?" is app_private.grows_on_tier (a cap above zero), NOT "is
 -- there a row".
 drop function if exists app_private.growth_budget(jsonb);
@@ -1349,8 +1351,8 @@ revoke all on function app_private.spin_budget_used(uuid, timestamptz, uuid, boo
 --   mode: 'budget' = the tier rule (a loan held into its second half and paid on time adds up to `step`; a
 --           loan paid earlier but at least `early_days` after funding gets one spin for one of `prizes`;
 --           sooner than that, nothing; never more than `budget` in any 30 days, `budget_left` of it now)
---         'step'   = everything else (legacy joiners, Indonesia: 2nd half, +$10, and paid on time unless
---                    they joined before 2026-09-01; tier 1: nothing grows)
+--         'step'   = everything else (legacy joiners, Indonesia: 2nd half, +$10, late or not; tier 1:
+--                    nothing grows)
 --   prior: 'spin' | 'step', for a loan funded before ladder5_from only
 --   source: 'team' | 'income_proof' | 'sign_up' (an AI-read payslip shows as 'sign_up', answered)
 --   has_proof: true when they have shown their income (an approved document or AI-read evidence, not
@@ -2371,10 +2373,11 @@ revoke all on function app_private.land_banked_at(uuid, timestamptz) from public
 --                   bank on top), never past the ceiling.
 --   From ladder5_from on, a step or first-rules spin written to a borrower in tier 2 to 5 is cut to what is
 --   left of their month AND to their tier's step (tier 2: +$1 per event).
---   ON TIME IS REQUIRED here too (owner, 2026-11-30) for everyone who joined from 2026-09-01: a 'step' or a
---   first-rules 'spin' for a loan paid after its due day answers 'none', reason 'late' (recorded on the
---   loan), whenever the loan was funded. Legacy joiners (before 2026-09-01) keep today's rule: a late
---   repayment in the second half still takes its step.
+--   ON TIME IS REQUIRED here too (owner, 2026-11-30) for everyone who joined from 2026-09-01, Indonesia
+--   excepted: a 'step' or a first-rules 'spin' for a loan paid after its due day answers 'none', reason
+--   'late' (recorded on the loan), whenever the loan was funded. Legacy joiners (before 2026-09-01) and
+--   Indonesian borrowers (users.market = 'ID', whenever they joined) keep today's rule: a late repayment in
+--   the second half still takes its step.
 --   p_expected_cs  the limit the decision was made on. If it moved, nothing is written ('changed').
 -- The database checks for itself that the loan is Paid, not refunded, was a full-limit loan (against
 -- loans.limit_when_requested) and was repaid after the new edge functions took over
@@ -2418,6 +2421,7 @@ declare
   v_status text;
   v_joined timestamptz;
   v_legacy boolean;
+  v_late_grows boolean;
   v_verified boolean;
   v_counts_from timestamptz;
   v_first_hold boolean;
@@ -2471,8 +2475,9 @@ begin
   v_funded := l.funded_at;
 
   select u.cs, coalesce(u.credit_progression_paused, false), u.loan_access_status::text, u.created_at,
-         (u.is_world_id::text = 'ACTIVE' or u.is_didit::text = 'ACTIVE')
-  into v_raw, v_paused, v_status, v_joined, v_verified
+         (u.is_world_id::text = 'ACTIVE' or u.is_didit::text = 'ACTIVE'),
+         coalesce(u.market = 'ID', false)
+  into v_raw, v_paused, v_status, v_joined, v_verified, v_late_grows
   from public.users u where u.id = v_user for update;
   if not found then
     return jsonb_build_object('status', 'skip', 'reason', 'borrower');
@@ -2485,6 +2490,9 @@ begin
   -- below is measured from it; the caller's expectation and the full-limit check stay on the stored limit.
   v_at := v_cs + app_private.pending_claims(v_user);
   v_legacy := v_joined is not null and v_joined < app_private.ladder_legacy_before();
+  -- Who keeps the rule "a late repayment still grows": legacy joiners (the join date) and every Indonesian
+  -- borrower (users.market = 'ID'; owner, 2026-11-30). v_legacy alone still decides the bigger old step.
+  v_late_grows := v_legacy or coalesce(v_late_grows, false);
 
   -- Already grew on this loan (or a spin saved before loan_progressions existed): the saved numbers. For a
   -- spin, its row's numbers win (the unlock job rewrites them when it opens or closes the spin).
@@ -2689,15 +2697,17 @@ begin
       return jsonb_build_object('status', 'none', 'reason', 'too_early', 'counts_from', v_counts_from);
     end if;
     -- On time is required (owner, 2026-11-30) for everyone who joined from 2026-09-01, also for a loan
-    -- funded before the switch. Legacy joiners keep today's rule: lateness does not block their step.
-    if not v_legacy and not coalesce(app_private.is_loan_repaid_on_time(l), false) then
+    -- funded before the switch. Legacy joiners and Indonesia keep today's rule: lateness does not block
+    -- their step.
+    if not v_late_grows and not coalesce(app_private.is_loan_repaid_on_time(l), false) then
       insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
       values (p_loan, v_user, 'none', v_at, v_at, p_now);
       update public.loan_growth_holds set resolved_at = p_now where loan_id = p_loan and resolved_at is null;
       return jsonb_build_object('status', 'none', 'reason', 'late');
     end if;
     -- A step is +$10 at most. Only a legacy borrower (joined before 2026-09-01) keeps the old ladder's
-    -- bigger step ($20 -> $40). Anything larger is a caller's mistake, not a rule: refused loudly.
+    -- bigger step ($20 -> $40); an Indonesian borrower who joined later does not. Anything larger is a
+    -- caller's mistake, not a rule: refused loudly.
     if p_step_to > v_cs + (case when v_legacy then 20 else 10 end) then
       raise exception 'step from % to % is larger than this borrower''s ladder allows', v_cs, p_step_to using errcode = '22023';
     end if;
@@ -2720,9 +2730,9 @@ begin
     return jsonb_build_object('status', 'applied', 'spin', false, 'from_limit', v_at, 'to_limit', v_to, 'claim', v_claim is not null);
   else
     -- The first spin rules (a loan funded before the switch): +$2 to +$5, one saved +$1 from the bank on top.
-    -- On time is required here too (owner, 2026-11-30; nobody on this rule is a legacy joiner, but the same
-    -- test is kept): a loan paid after its due day gets no spin.
-    if not v_legacy and not coalesce(app_private.is_loan_repaid_on_time(l), false) then
+    -- On time is required here too (owner, 2026-11-30; nobody on this rule is a legacy joiner or Indonesian,
+    -- but the same test is kept): a loan paid after its due day gets no spin.
+    if not v_late_grows and not coalesce(app_private.is_loan_repaid_on_time(l), false) then
       insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
       values (p_loan, v_user, 'none', v_at, v_at, p_now);
       update public.loan_growth_holds set resolved_at = p_now where loan_id = p_loan and resolved_at is null;
@@ -3512,7 +3522,8 @@ grant execute on function public.my_next_limit_spin() to authenticated;
 --                          shows: "You paid late, so your limit did not grow this time. Pay on or before
 --                          the due day and it grows." (the wording is the app's).
 --   late_since             when that loan was repaid (the latest one), else null
---   Never for legacy joiners (before 2026-09-01: lateness does not block their step) and never for tier 1
+--   Never for legacy joiners (before 2026-09-01) or Indonesian borrowers (users.market = 'ID', whenever they
+--   joined): lateness does not block their step, so there is nothing to tell. And never for tier 1
 --   (nothing grows for them anyway; the notice would hint at a rule they do not have). An older app ignores
 --   the two new keys; "show" is NOT set by a late repayment, so the existing card never shows the wrong text.
 create or replace function public.my_limit_notice()
@@ -3524,7 +3535,8 @@ set search_path to ''
 as $function$
   with me as (
     select u.id, app_private.effective_limit(u.cs) as cs, app_private.limit_ceiling(u.id) as info,
-      (u.created_at is not null and u.created_at < app_private.ladder_legacy_before()) as legacy
+      -- "legacy" here = a late repayment still grows their limit: joined before 2026-09-01, or Indonesia
+      ((u.created_at is not null and u.created_at < app_private.ladder_legacy_before()) or coalesce(u.market = 'ID', false)) as legacy
     from public.users u where u.id = auth.uid()
   ),
   rule as (
@@ -3557,8 +3569,8 @@ as $function$
       and l.repaid_at > now() - interval '30 days'
   ),
   -- "paid late, so the limit did not grow this time": a full-limit loan fully repaid after its due day in
-  -- the last 30 days, the limit has not grown since and is below the ceiling. Not for legacy joiners (late
-  -- does not block them) and not for tier 1.
+  -- the last 30 days, the limit has not grown since and is below the ceiling. Not for legacy joiners or
+  -- Indonesia (late does not block them) and not for tier 1.
   late as (
     select max(l.repaid_at) as at from public.loans l, rule
     where l.borrower_user_id = rule.id and l.repayment_status = 'Paid' and l.refunded_at is null and not coalesce(l.is_test, false)

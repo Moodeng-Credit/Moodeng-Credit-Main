@@ -2495,6 +2495,8 @@ export default function Repay() {
          paidAt: new Date().toISOString(),
          fundedAt: selectedLoan.fundedAt ?? null,
          joinedAt: user.createdAt ?? null,
+         // Indonesia is exempt from the on-time requirement (the loan carries the borrower's market)
+         market: isIdTrackUser || selectedLoan.market === 'ID' ? 'ID' : null,
          lowIncome: loanRule !== 'step'
       });
       const currentLimit = user.cs || STARTING_CREDIT_LIMIT;
@@ -2526,6 +2528,7 @@ export default function Repay() {
                  paidAt: new Date(growsFromMs).toISOString(),
                  fundedAt: selectedLoan.fundedAt ?? null,
                  joinedAt: user.createdAt ?? null,
+                 market: isIdTrackUser || selectedLoan.market === 'ID' ? 'ID' : null,
                  lowIncome: true
               }).shouldLevelUp
             : false;

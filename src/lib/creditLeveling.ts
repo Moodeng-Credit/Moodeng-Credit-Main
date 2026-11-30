@@ -40,9 +40,15 @@ type CreditProgressionInput = {
    fundedAt?: string | null;
    /**
     * When the borrower joined (users.created_at): before October 2026 = Track A, the old ladder; before
-    * 2026-09-01 = a legacy borrower, the only ones a LATE repayment still levels up.
+    * 2026-09-01 = a legacy borrower: a LATE repayment still levels them up (Indonesia too, see `market`).
     */
    joinedAt?: string | null;
+   /**
+    * The borrower's market (users.market). 'ID' = Indonesia: exempt from the on-time requirement, a late
+    * repayment still levels them up, whenever they joined. Not known (left out or null) = the join date
+    * alone decides.
+    */
+   market?: string | null;
    /**
     * growthRuleFor says 'budget' (the tier rule) or 'old_spin' (the first spin ladder) for this loan: the
     * repayment starts to earn something before the 2nd half (see countsFromAt). On the tier rule that is
@@ -138,6 +144,7 @@ export const evaluateCreditProgression = ({
    paidAt,
    fundedAt,
    joinedAt,
+   market = null,
    lowIncome = false,
    fullLimitAgainst = null
 }: CreditProgressionInput): CreditProgressionResult => {
@@ -152,19 +159,20 @@ export const evaluateCreditProgression = ({
    // reaches the limit or several small loans add up to it.
    // ON TIME IS REQUIRED (owner, 2026-11-30): a loan paid after its due day does not grow the limit, on
    // any rule (the +$10 step, the first spin ladder, the tier rule), also for a loan funded before the
-   // five-tier switch. Only legacy borrowers (joined before 2026-09-01, isLegacyJoiner) keep the rule
-   // they had: lateness does not block their step. No join date known = not legacy. The database checks
-   // the same thing itself (app_private.apply_loan_progression_core_at: 'none', reason 'late').
+   // five-tier switch. Two groups keep the rule they had (lateness does not block their step): legacy
+   // borrowers (joined before 2026-09-01, isLegacyJoiner) and Indonesia (market 'ID', whenever they
+   // joined; owner, 2026-11-30). No join date and no market known = on time is required. The database
+   // checks the same thing itself (app_private.apply_loan_progression_core_at: 'none', reason 'late').
    const isFullLimitLoan =
       principal >=
       (fullLimitAgainst == null ? normalizedLimit : Math.min(normalizedLimit, getEffectiveCreditLimit(fullLimitAgainst, isVerified)));
-   const isLegacy = isLegacyJoiner(joinedAt);
+   const lateStillGrows = isLegacyJoiner(joinedAt) || market === 'ID';
    const canLevelUp =
       isVerified &&
       isFullyRepaid &&
       isFullLimitLoan &&
       normalizedLimit < MAX_CREDIT_LIMIT &&
-      (isLegacy || !isLate) &&
+      (lateStillGrows || !isLate) &&
       !isTooEarlyRepay(fundedAt, paidAt, dueDate, dueTimezone, { lowIncome });
 
    return {

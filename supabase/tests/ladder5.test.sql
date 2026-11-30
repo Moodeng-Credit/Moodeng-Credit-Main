@@ -1601,11 +1601,14 @@ update public.loans set credit_limit_at_repayment = 15 where id = pg_temp.l(5027
 select pg_temp.tier(5028, 3); select pg_temp.paid_loan(5028, 5028, now() - interval '90 days', interval '50 days', 15);            -- late, but repaid 40 days ago
 select pg_temp.tier(5029, 3); select pg_temp.paid_loan(5029, 5029, now() - interval '45 days', interval '40 days', 15);
 update public.loans set refunded_at = now() where id = pg_temp.l(5029);                                                            -- late, refunded
+-- D1: Indonesia (users.market = 'ID'), joined October 2026, the same late full-limit loan: no "paid late" notice
+select pg_temp.mk(5030, null, 15, 'approved', '2026-10-15+07'); update public.users set market = 'ID' where id = pg_temp.u(5030);
+select pg_temp.paid_loan(5030, 5030, now() - interval '45 days', interval '40 days', 15);
 set role authenticated;
 do $$
 declare n int;
 begin
-  for n in 5021..5029 loop
+  for n in 5021..5030 loop
     perform set_config('request.jwt.claim.sub', ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0')), false);
     insert into notices values (n, public.my_limit_notice());
   end loop;
@@ -1620,6 +1623,10 @@ select pg_temp.check('S5 notice: a full-limit loan repaid 10 days late in the la
 select pg_temp.check('S5 notice: not for a loan paid on time, a legacy joiner (late does not block them), tier 1, a limit that has grown since, a limit at its ceiling, a loan smaller than the limit, a repayment over 30 days ago, a refunded loan',
   (select count(*) = 8 and bool_and(not (v->>'late')::boolean and v->>'late_since' is null) from notices where n between 5022 and 5029),
   (select string_agg(n || ': ' || v::text, ' | ' order by n) from notices where n between 5022 and 5029 and (v->>'late')::boolean));
+select pg_temp.check('D1 notice: an INDONESIAN borrower who joined in October 2026 and repaid a full-limit loan 10 days late is NOT told "paid late" (late false, no late_since): lateness does not block their step',
+  (select not (v->>'late')::boolean and v->>'late_since' is null and not (v->>'show')::boolean and (v->>'limit')::numeric = 15 from notices where n = 5030)
+  and (select (app_private.limit_ceiling(pg_temp.u(5030))->>'ceiling')::numeric > 15),
+  (select v::text from notices where n = 5030));
 select pg_temp.check('S5 notice: the answer carries no tier (and every earlier answer has the two new keys)',
   not exists (select 1 from notices where pg_temp.leaks(v)) and not exists (select 1 from notices where not (v ? 'late')));
 
@@ -2769,8 +2776,8 @@ select pg_temp.check('M2: only the team''s +1 level button moves a tier 1 limit,
   (select with_number->>'status' = 'applied' and without_number->>'status' = 'ceiling' from m2s) and pg_temp.cs(29061) = 21 and pg_temp.cs(29063) = 20,
   (select with_number::text || ' ' || without_number::text from m2s));
 
--- V9 / S5. ON TIME IS REQUIRED TO GROW, on every rule, for everyone who joined from 2026-09-01, also for a
--- loan funded BEFORE the switch (the reviewer's e4: E7, E7c, E7d). Each loan here is at the full limit ($15),
+-- V9 / S5. ON TIME IS REQUIRED TO GROW, on every rule, for everyone who joined from 2026-09-01 (Indonesia
+-- excepted, D1 below), also for a loan funded BEFORE the switch (the reviewer's e4: E7, E7c, E7d). Each loan here is at the full limit ($15),
 -- funded for 14 days and repaid on day 24 = 10 days late, well inside "its second half".
 create or replace function pg_temp.late(p_loan int, p int, p_funded timestamptz, p_kind text, p_step numeric, p_drawn numeric, p_held interval default '24 days') returns jsonb language plpgsql as $$
 begin
@@ -2789,19 +2796,39 @@ select pg_temp.mk(29504, 'under_200', 15);                                      
 insert into s5 select 'first spin ladder, spin, late', pg_temp.late(295041, 29504, '2026-11-30 10:00+08', 'spin', null, 4), pg_temp.cs(29504);
 select pg_temp.mk(29505, null, 15, 'approved', '2026-10-15+07'); update public.users set market = 'ID' where id = pg_temp.u(29505);   -- Indonesia, joined October 2026
 insert into s5 select 'Indonesia joined October, step, late', pg_temp.late(295051, 29505, '2026-12-10 10:00+08', 'step', 25, null), pg_temp.cs(29505);
--- the same four non-legacy borrowers again, this time ON TIME (repaid on day 12 of 14, in the second half)
+select pg_temp.mk(29506, null, 15, 'approved', '2026-10-15+07'); update public.users set market = 'ID' where id = pg_temp.u(29506);   -- a second Indonesian borrower, for the on-time loan
+-- D1: the Indonesian borrower who joined in October asks for the legacy joiners' bigger step (15 -> 35): refused loudly, nothing written
+create temp table d1big (err text);
+do $$ begin
+  begin
+    perform pg_temp.late(295061, 29506, '2026-12-09 10:00+08', 'step', 35, null);
+    insert into d1big values ('no error');
+  exception when others then insert into d1big values (sqlstate);
+  end;
+end $$;
+-- the same non-legacy borrowers again, this time ON TIME (repaid on day 12 of 14, in the second half)
 insert into s5 select 'tier 4, funded before the switch, step, on time', pg_temp.late(295022, 29502, '2026-11-30 10:00+08', 'step', 25, null, '12 days'), pg_temp.cs(29502);
 insert into s5 select 'tier 4, tier rule, on time', pg_temp.late(295032, 29503, '2027-02-10 10:00+08', 'full', null, null, '12 days'), pg_temp.cs(29503);
 insert into s5 select 'first spin ladder, spin, on time', pg_temp.late(295042, 29504, '2026-11-30 11:00+08', 'spin', null, 4, '12 days'), pg_temp.cs(29504);
-insert into s5 select 'Indonesia joined October, step, on time', pg_temp.late(295052, 29505, '2026-12-11 10:00+08', 'step', 25, null, '12 days'), pg_temp.cs(29505);
+insert into s5 select 'Indonesia joined October, step, on time', pg_temp.late(295062, 29506, '2026-12-11 10:00+08', 'step', 25, null, '12 days'), pg_temp.cs(29506);
 select pg_temp.check('S5: a LEGACY joiner (before 2026-09-01) keeps today''s rule: a loan repaid 10 days late in its second half still takes the +$10 step (15 -> 25)',
   (select r->>'status' = 'applied' and cs = 25 from s5 where name = 'legacy, step, late'), (select r::text from s5 where name = 'legacy, step, late'));
-select pg_temp.check('S5: everyone else needs an on-time repayment, on EVERY rule: a late step on a loan funded before the switch, a late tier-rule loan, a late first-rules spin, and a late step of an Indonesian borrower who joined in October all answer none / late (15 stays 15; they answered "applied" or "waiting" before), recorded on the loan',
-  (select count(*) = 4 and bool_and(r->>'status' = 'none' and r->>'reason' = 'late' and cs = 15) from s5 where name like '%, late' and name not like 'legacy%')
-  and pg_temp.mark(295021) = 'none' and pg_temp.mark(295031) = 'none' and pg_temp.mark(295041) = 'none' and pg_temp.mark(295051) = 'none'
+select pg_temp.check('S5: everyone else needs an on-time repayment, on EVERY rule: a late step on a loan funded before the switch, a late tier-rule loan and a late first-rules spin all answer none / late (15 stays 15; they answered "applied" or "waiting" before), recorded on the loan',
+  (select count(*) = 3 and bool_and(r->>'status' = 'none' and r->>'reason' = 'late' and cs = 15) from s5 where name like '%, late' and name not like 'legacy%' and name not like 'Indonesia%')
+  and pg_temp.mark(295021) = 'none' and pg_temp.mark(295031) = 'none' and pg_temp.mark(295041) = 'none'
   and pg_temp.spins(295041) = 0
-  and not exists (select 1 from public.limit_claims where user_id in (pg_temp.u(29502), pg_temp.u(29503), pg_temp.u(29504), pg_temp.u(29505)) and earned_at < timestamptz '2026-12-25'),
+  and not exists (select 1 from public.limit_claims where user_id in (pg_temp.u(29502), pg_temp.u(29503), pg_temp.u(29504)) and earned_at < timestamptz '2026-12-25'),
   (select jsonb_agg(jsonb_build_object(name, r))::text from s5 where name like '%, late'));
+-- D1 (owner, 2026-11-30): Indonesia is exempt from the on-time requirement, whenever they joined.
+select pg_temp.check('D1: an INDONESIAN borrower (users.market = ID) who joined in October 2026 keeps today''s rule: a loan repaid 10 days late in its second half still takes the +$10 step (15 -> 25), written straight onto the limit (a step marker, no waiting claim, nothing on the sure path)',
+  (select r->>'status' = 'applied' and (r->>'from_limit')::numeric = 15 and (r->>'to_limit')::numeric = 25 and not coalesce((r->>'claim')::boolean, false) and cs = 25
+   from s5 where name = 'Indonesia joined October, step, late')
+  and pg_temp.mark(295051) = 'step'
+  and not exists (select 1 from public.limit_claims where user_id = pg_temp.u(29505))
+  and not exists (select 1 from public.limit_sure_state where user_id = pg_temp.u(29505)),
+  (select r::text || ' cs=' || cs from s5 where name = 'Indonesia joined October, step, late'));
+select pg_temp.check('D1: "legacy" for the bigger old step is still the join date alone: an Indonesian borrower who joined in October asking for 15 -> 35 is refused (22023), nothing written',
+  (select err = '22023' from d1big) and pg_temp.mark(295061) is null, (select err from d1big));
 select pg_temp.check('S5: the same borrowers paying ON TIME grow as before (a step, the tier''s step, a spin, a step)',
   (select r->>'status' = 'applied' and (r->>'to_limit')::numeric > (r->>'from_limit')::numeric from s5 where name = 'tier 4, funded before the switch, step, on time')
   and (select r->>'status' = 'applied' and r->>'kind' = 'full' from s5 where name = 'tier 4, tier rule, on time')
