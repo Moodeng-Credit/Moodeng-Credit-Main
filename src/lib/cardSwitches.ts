@@ -1,5 +1,5 @@
 /**
- * Runtime card switches (supabase/migrations/20261201190000_card_switches.sql): telegram_bot_settings
+ * Runtime card switches (supabase/migrations/20261201213000_card_switches.sql): telegram_bot_settings
  * `cards_v2` and `which_loan_card`, each off | test | on with a `<key>_test_user_ids` list. The server answers
  * public.card_switches() for the signed-in person; App.tsx asks once per user (useCardSwitchesLoader) and puts the
  * answer here. Everything else reads it synchronously (isCardsV2Enabled / isWhichLoanCardEnabled) and re-renders
@@ -58,7 +58,10 @@ export function readCachedCardSwitches(userId: string): CardSwitches {
 export function writeCachedCardSwitches(userId: string, value: CardSwitches): void {
    try {
       if (value.cardsV2 || value.whichLoanCard) {
-         window.localStorage.setItem(CACHE_PREFIX + userId, JSON.stringify({ cards_v2: value.cardsV2, which_loan_card: value.whichLoanCard }));
+         window.localStorage.setItem(
+            CACHE_PREFIX + userId,
+            JSON.stringify({ cards_v2: value.cardsV2, which_loan_card: value.whichLoanCard })
+         );
       } else {
          window.localStorage.removeItem(CACHE_PREFIX + userId);
       }

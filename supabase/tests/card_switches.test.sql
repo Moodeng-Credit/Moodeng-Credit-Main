@@ -1,4 +1,4 @@
--- Behaviour tests for 20261201190000_card_switches, on ONE throwaway database: this file's stand-ins (the \else
+-- Behaviour tests for 20261201213000_card_switches, on ONE throwaway database: this file's stand-ins (the \else
 -- block), then the migration (twice: it must be safe to re-run), then this file with -v run_tests=1.
 -- Expected last line "N/N passed". Everyone here is made up.
 
