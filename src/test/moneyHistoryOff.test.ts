@@ -3,11 +3,13 @@
 // src/test/fixtures/money-history-off/ were captured from the untouched page (MONEY_HISTORY_CAPTURE=1, before
 // any edit) and must never be re-captured.
 import { act, createElement as h } from 'react';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import TransactionHistory from '@/views/transactions/TransactionHistory';
 
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -15,7 +17,7 @@ const DIR = 'src/test/fixtures/money-history-off';
 const CAPTURE = process.env.MONEY_HISTORY_CAPTURE === '1';
 
 const supa = vi.hoisted(() => {
-   const state = { mode: 'off' as 'off' | 'error' | 'missing' };
+   const state = { mode: 'off' as 'off' | 'error' | 'missing' | 'on' };
    const rpcCalls: string[] = [];
    const chain: unknown = new Proxy(function () {} as unknown as object, {
       get(_t, p) {
@@ -30,7 +32,10 @@ const supa = vi.hoisted(() => {
       rpcCalls.push(fn);
       if (fn === 'money_history_context') {
          if (state.mode === 'error') return Promise.resolve({ data: null, error: { message: 'boom' } });
-         if (state.mode === 'missing') return Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
+         if (state.mode === 'missing')
+            return Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
+         if (state.mode === 'on')
+            return Promise.resolve({ data: { on: true, address: '0x000000000000000000000000000000000000b001', known: [] }, error: null });
          return Promise.resolve({ data: { on: false }, error: null });
       }
       return Promise.resolve({ data: null, error: null });
@@ -56,11 +61,10 @@ vi.mock('react-redux', () => ({
 vi.mock('react-router-dom', () => ({
    useNavigate: () => vi.fn(),
    useLocation: () => ({ pathname: '/history', search: '' }),
-   Link: ({ children, to, className }: { children?: unknown; to: string; className?: string }) => h('a', { href: to, className }, children as never)
+   Link: ({ children, to, className }: { children?: unknown; to: string; className?: string }) =>
+      h('a', { href: to, className }, children as never)
 }));
 vi.mock('@/i18n', () => ({ useLocalization: () => ({ locale: 'en' }) }));
-
-import TransactionHistory from '@/views/transactions/TransactionHistory';
 
 const BORROWER = '00000000-0000-4000-8000-00000000b001';
 const LENDER = '00000000-0000-4000-8000-00000000c001';
@@ -151,7 +155,10 @@ const compare = (name: string) => {
 };
 
 const CASES: Array<[string, () => Record<string, unknown>]> = [
-   ['borrower-loans', () => stateFor('borrower', [loan(), loan({ id: '00000000-0000-4000-8000-0000000010b2', repaymentStatus: 'Unpaid', repaidAmount: 0 })])],
+   [
+      'borrower-loans',
+      () => stateFor('borrower', [loan(), loan({ id: '00000000-0000-4000-8000-0000000010b2', repaymentStatus: 'Unpaid', repaidAmount: 0 })])
+   ],
    ['borrower-empty', () => stateFor('borrower', [])],
    ['lender-loans', () => stateFor('lender', [loan()])]
 ];
@@ -165,7 +172,29 @@ describe('money_history off: the History page is exactly origin/staging', () => 
             await render();
             compare(name);
             expect(net.calls).toBe(0);
+            // The borrower page really asked (so the fixture is not passing by never asking); the lender page never does.
+            expect(supa.rpcCalls.includes('money_history_context')).toBe(name.startsWith('borrower'));
          });
       }
    }
+
+   it('switch on: the borrower page differs (Loans / Money in and out) and still reads no chain until tapped', async () => {
+      supa.state.mode = 'on';
+      redux.state = CASES[0][1]();
+      await render();
+      const fixture = readFileSync(`${DIR}/borrower-loans.html`, 'utf8');
+      expect(container.innerHTML).not.toBe(fixture);
+      expect(container.querySelector('[data-testid="history-sections"]')?.textContent).toBe('LoansMoney in and out');
+      // The loan list is still there, unchanged, under the switcher.
+      expect(container.innerHTML).toContain('Rice and school things');
+      expect(net.calls).toBe(0);
+   });
+
+   it('switch on: the lender page is still exactly origin/staging', async () => {
+      supa.state.mode = 'on';
+      redux.state = CASES[2][1]();
+      await render();
+      compare('lender-loans');
+      expect(supa.rpcCalls).not.toContain('money_history_context');
+   });
 });

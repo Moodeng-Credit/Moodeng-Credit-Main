@@ -22,6 +22,7 @@ import {
    summarizeCheckins
 } from '@/app/admin/user/cashoutCheckins';
 import LadderRow from '@/app/admin/user/LadderRow';
+import { MoneyHistoryRow } from '@/app/admin/user/MoneyHistoryRow';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
 import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
 import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
@@ -1212,6 +1213,7 @@ function DossierBody({ userId }: { userId: string }) {
       <div className="space-y-5">
          <Header d={d} selfie={selfie} face={face} onChanged={() => void load()} />
          <OtherAccountsRow userId={userId} />
+         <MoneyHistoryRow userId={userId} />
          {face && (face.avatar || face.clip || face.photos.length || face.proof?.length) ? (
             <section className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5">
                <h2 className="mb-3 text-sm font-black uppercase tracking-wide text-[#a89bb8]">Photos and proof they sent</h2>
