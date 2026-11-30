@@ -12,7 +12,8 @@ const POSE =
    'Pose: the SAME pose as the first reference image: standing upright on her hind legs, facing the viewer, full body visible from the top of the head to the feet, arms relaxed at her sides, feet together, centred, filling about 80% of the image height. Square image.';
 const RULES =
    'Rules: no text, no letters, no numbers, no logos, no brand marks, no weapons, nothing religious or political, no extra limbs, exactly two arms and two legs, no shadow on the ground, nothing in her hands, no other characters. Ignore any clothing or hat in the reference images: she wears ONLY the outfit described here and nothing else.';
-const bg = (c) => `Background: one flat solid ${c} colour filling the whole background, perfectly even, no gradient, no floor, no shadow, no vignette.`;
+const bg = (c) =>
+   `Background: one flat solid ${c} colour filling the whole background, perfectly even, no gradient, no floor, no shadow, no vignette.`;
 const GREEN = 'pure chroma-key green (#00FF00)';
 const BLUE = 'pure royal blue (#0033FF)';
 

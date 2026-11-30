@@ -68,12 +68,15 @@ export const useHeroEarnedLabel = (): string | null => {
  * exactly as before). Reads my_wardrobe only while spending and the bakery are on (its own query, never part of
  * the entry read); off, loading or a failed read = null.
  */
-export const useWornOutfit = (enabled = true): { src: string; alt: string } | null => {
+export const useWornOutfit = (enabled = true): { src: string; alt: string } | null =>
+   useWornOutfitWhen(Boolean(useEntryState(enabled)?.bakery) && enabled);
+
+/** The same read for a screen that already knows whether spending and the bakery are on (the hub's my_pandesal). */
+export const useWornOutfitWhen = (bakeryOn: boolean): { src: string; alt: string } | null => {
    const { locale } = useLocalization();
    const api = usePandesalApi();
-   const entry = useEntryState(enabled);
    const client = useContext(QueryClientContext);
-   const on = enabled && Boolean(client) && Boolean(entry?.bakery);
+   const on = bakeryOn && Boolean(client);
    const { data } = useQuery(
       {
          queryKey: PANDESAL_KEYS.wardrobe,

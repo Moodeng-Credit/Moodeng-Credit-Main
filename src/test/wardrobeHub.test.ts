@@ -20,7 +20,10 @@ const FIX = 'src/test/fixtures/wardrobe-off/';
 const CAPTURE = process.env.CAPTURE === '1';
 
 /** The hub home with its reads answered (hub_state, my_pandesal); `extra` answers more keys (my_wardrobe). */
-export const hubHtml = async (presets: string[], extra?: (client: QueryClient, api: ReturnType<typeof createMockPandesalApi>) => Promise<void>) => {
+export const hubHtml = async (
+   presets: string[],
+   extra?: (client: QueryClient, api: ReturnType<typeof createMockPandesalApi>) => Promise<void>
+) => {
    const api = createMockPandesalApi(makeWorld(...presets));
    const client = new QueryClient();
    client.setQueryData(PANDESAL_KEYS.hub, await api.hub());
@@ -52,4 +55,34 @@ describe('hub, wardrobe off: exactly the base branch', () => {
          });
       }
    }
+});
+
+// Added after the capture (not on origin/staging): the hub with my_wardrobe answered.
+const withWardrobe = async (client: QueryClient, api: ReturnType<typeof createMockPandesalApi>) => {
+   client.setQueryData(PANDESAL_KEYS.wardrobe, await api.wardrobe());
+};
+
+describe('hub, wardrobe on', () => {
+   it('answered "off" (switch off), or on with nothing worn: still exactly the base branch', async () => {
+      box.locale = 'en';
+      for (const preset of HUB_PRESETS) {
+         const base = readFileSync(`${FIX}hub-${preset}-en.html`, 'utf8');
+         expect(await hubHtml([preset], withWardrobe)).toBe(base);
+         expect(await hubHtml([preset, 'wardrobe'], withWardrobe)).toBe(base);
+      }
+   });
+   it('dressed: the home scene shows the outfit instead of the hungry / eating pose; asleep keeps its picture', async () => {
+      box.locale = 'en';
+      for (const preset of ['base', 'fed']) {
+         const html = await hubHtml([preset, 'dressed'], withWardrobe);
+         expect(html).toContain('<img class="hip dressed" src="/wardrobe/chef.webp" alt="Moodeng wearing the baker&#x27;s hat"');
+         // Nothing else moved.
+         expect(
+            html
+               .replace(/<img class="hip dressed" src="\/wardrobe\/chef\.webp" alt="[^"]*"/, '<img class="hip" src="X" alt="Moodeng"')
+               .replaceAll('/wardrobe/chef.webp', 'X')
+         ).toBe(readFileSync(`${FIX}hub-${preset}-en.html`, 'utf8').replace(/\/pandesal\/h-(hungry|eat)\.webp/g, 'X'));
+      }
+      expect(await hubHtml(['broken_streak', 'dressed'], withWardrobe)).toBe(readFileSync(`${FIX}hub-broken_streak-en.html`, 'utf8'));
+   });
 });

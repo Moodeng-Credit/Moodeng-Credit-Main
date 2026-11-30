@@ -150,7 +150,7 @@ export const BAKERY_STRINGS = {
    wWearing: { en: 'Wearing', fil: 'Suot niya' },
    wNone: { en: 'No outfit', fil: 'Walang suot' },
    wAsk: { en: 'Get the {name} for {n} Pandesal?', fil: 'Kunin ang {name} sa {n} Pandesal?' },
-   wKeep: { en: "Moodeng keeps it. Your limit stays the same.", fil: 'Kay Moodeng na ito. Hindi nagbabago ang limit mo.' },
+   wKeep: { en: 'Moodeng keeps it. Your limit stays the same.', fil: 'Kay Moodeng na ito. Hindi nagbabago ang limit mo.' },
    wYes: { en: 'Yes, get it', fil: 'Oo, kunin' },
    wMine: { en: "It's yours!", fil: "Sa'yo na!" },
    wWearNow: { en: 'Wear it now', fil: 'Isuot na' },

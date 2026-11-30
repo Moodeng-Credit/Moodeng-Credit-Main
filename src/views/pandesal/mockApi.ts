@@ -72,7 +72,16 @@ export type MockWorld = {
 };
 
 /** The catalogue's prices (20261201203000_moodeng_wardrobe.sql seed). */
-const WARDROBE_PRICES: Record<WardrobeId, number> = { salakot: 20, jeepney: 25, crown: 25, chef: 30, raincoat: 35, jersey: 40, barong: 50, gradcap: 60 };
+const WARDROBE_PRICES: Record<WardrobeId, number> = {
+   salakot: 20,
+   jeepney: 25,
+   crown: 25,
+   chef: 30,
+   raincoat: 35,
+   jersey: 40,
+   barong: 50,
+   gradcap: 60
+};
 
 const ITEMS: Item[] = [
    { id: 'limit', price: 30 },
@@ -480,13 +489,19 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
             ok: true,
             to_spend: w.spend,
             worn: w.wardrobe.worn,
-            items: WARDROBE_IDS.map((id) => ({ id, price: w.wardrobe.prices[id], owned: w.wardrobe.owned.includes(id), worn: id === w.wardrobe.worn }))
+            items: WARDROBE_IDS.map((id) => ({
+               id,
+               price: w.wardrobe.prices[id],
+               owned: w.wardrobe.owned.includes(id),
+               worn: id === w.wardrobe.worn
+            }))
          });
       },
       wardrobeBuy: async (item, key) => {
          await wait('wardrobe_buy');
          const first = wardrobeKeys.get(key);
-         if (first) return readWardrobeBuy({ ok: true, item: first, price: w.wardrobe.prices[first], to_spend: w.spend, repeat: true }, item);
+         if (first)
+            return readWardrobeBuy({ ok: true, item: first, price: w.wardrobe.prices[first], to_spend: w.spend, repeat: true }, item);
          if (!w.wardrobe.on || !spendOn()) return readWardrobeBuy(off, item);
          if (w.wardrobe.owned.includes(item)) return readWardrobeBuy({ ok: false, reason: 'owned' }, item);
          const price = w.wardrobe.prices[item];

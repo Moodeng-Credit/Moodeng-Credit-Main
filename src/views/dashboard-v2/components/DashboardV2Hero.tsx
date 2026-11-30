@@ -68,7 +68,19 @@ const CREDIT_BAR_MIN_PERCENT = 3;
  * is repaid). Five quick taps make it dizzy, with stars. PostHog had 5 people tapping the Moodeng
  * and 6 rapid-tapping the tier arrows beside it with nothing happening. No text is added.
  */
-function PettableMoodeng({ src, alt, mood, isLocked }: { src: string; alt: string; mood: MoodengMood; isLocked: boolean }) {
+function PettableMoodeng({
+   src,
+   alt,
+   mood,
+   isLocked,
+   top = CHARACTER_TOP[mood]
+}: {
+   src: string;
+   alt: string;
+   mood: MoodengMood;
+   isLocked: boolean;
+   top?: number;
+}) {
    const { ref, play } = useReplayClass<HTMLSpanElement>();
    const { burst, layer } = useFloatingParticles();
    const recentTaps = useRef<number[]>([]);
@@ -106,7 +118,7 @@ function PettableMoodeng({ src, alt, mood, isLocked }: { src: string; alt: strin
          onClick={handleTap}
          aria-label="Pet your Moodeng"
          className="absolute left-1/2 h-[164px] w-[164px] -translate-x-1/2 touch-manipulation select-none"
-         style={{ top: CHARACTER_TOP[mood] }}
+         style={{ top }}
       >
          <span ref={ref} className="block h-full w-full">
             <DesignImage
@@ -241,6 +253,9 @@ export default function DashboardV2Hero({
             alt={dressed ? dressed.alt : `${browsedTier.label} Moodeng${browsedTierIndex > currentTierIndex ? ' (not reached yet)' : ''}`}
             mood={model.mood}
             isLocked={browsedTierIndex > currentTierIndex}
+            // The dressed art stands with its feet on the box's bottom edge; the waiting (lying) stage art does not,
+            // so a dressed Moodeng takes the standing spot there.
+            top={dressed && model.mood === 'waiting' ? CHARACTER_TOP.repaid : CHARACTER_TOP[model.mood]}
          />
          <button
             type="button"

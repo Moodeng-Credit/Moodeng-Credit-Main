@@ -238,6 +238,8 @@
 .pdl-hub .say small{display:block;font-size:13px;font-weight:600;color:#5c5670;margin-top:1px}
 .pdl-hub .hip{position:absolute;z-index:4;height:112px;right:16px;bottom:8px;filter:drop-shadow(0 5px 3px rgba(30,40,20,.28))}
 .pdl-hub .home .hip{height:132px;right:20px;bottom:8px}
+/* Moodeng's wardrobe: the dressed art is square with her feet on its bottom edge (she fills ~3/4 of its width) */
+.pdl-hub .home .hip.dressed{height:150px;right:4px;bottom:6px}
 .pdl-hub .win .hip{height:140px;right:14px}
 .pdl-hub .body{position:relative;padding:8px 14px 16px;background:radial-gradient(var(--tint) 1.2px,transparent 1.4px) 0 0/14px 14px,var(--paper)}
 .pdl-hub .h1{margin:6px 2px 0;font-size:20px;font-weight:900;letter-spacing:-.01em;line-height:1.15;text-align:center}

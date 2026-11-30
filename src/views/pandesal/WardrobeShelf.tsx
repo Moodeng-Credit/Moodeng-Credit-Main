@@ -79,7 +79,13 @@ export function WardrobeShelf({ lang, onSpend }: { lang: PdlLang; onSpend: (spen
          api.event('wardrobe_buy', { item: id, ok: r.ok, reason: r.ok ? null : r.reason });
          if (!r.ok) {
             setAsk(null);
-            setNote(r.reason === 'owned' ? bt(lang, 'wHave') : r.reason === 'short' && r.need ? bt(lang, 'more', { n: r.need }) : bt(lang, 'closed'));
+            setNote(
+               r.reason === 'owned'
+                  ? bt(lang, 'wHave')
+                  : r.reason === 'short' && r.need
+                    ? bt(lang, 'more', { n: r.need })
+                    : bt(lang, 'closed')
+            );
             refresh();
             return;
          }

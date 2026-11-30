@@ -4,10 +4,13 @@
 usage: python3 cutout.py IN.png OUT.webp [--size 600] [--max-kb 120] [--preview PREVIEW.png]
 
 1. The key colour is the median of the picture's border (the prompts ask for one flat colour).
-2. Background = everything joined to the border whose colour is near the key, plus any enclosed pocket of
-   key colour (the gap between an arm and the body) bigger than a few dozen pixels.
-3. The edge gets a soft alpha ramp (distance to the key between NEAR and FAR) and the key colour is pulled out
-   of the semi-transparent rim (despill), so no green / blue halo shows on light or dark screens.
+2. "Keyness" of a pixel = how far its key channel (green or blue) stands above the other two, relative to the
+   key's own. Grey fur, pink, cream, tan and black are at or below 0; the background is near 1. Background =
+   everything joined to the border with keyness above 0.25, plus any enclosed pocket above 0.7 (the gap between
+   an arm and the body) bigger than a few dozen pixels.
+3. The edge gets a soft alpha ramp (keyness 0.7 -> 0.25) and the key colour is pulled out of the
+   semi-transparent rim (despill), so no green / blue halo shows on light or dark screens. Only the largest
+   piece (and what touches it) is kept: specks and haze the model painted into the background are dropped.
 4. Cropped to the hippo, placed bottom-centre on a square transparent canvas (feet on the bottom edge, like the
    standing dashboard art), saved as WebP at the highest quality that stays under --max-kb.
 --preview writes the cut-out at 2x over a light and a dark checker, side by side, for checking the edges.

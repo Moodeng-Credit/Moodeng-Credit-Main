@@ -503,7 +503,8 @@ export const readLessonAnswer = (raw: unknown): LessonAnswerResult => {
 };
 
 // ── Moodeng's wardrobe ──
-const wardrobeId = (v: unknown): WardrobeId | null => (WARDROBE_IDS as readonly string[]).includes(v as string) ? (v as WardrobeId) : null;
+const wardrobeId = (v: unknown): WardrobeId | null =>
+   (WARDROBE_IDS as readonly string[]).includes(v as string) ? (v as WardrobeId) : null;
 
 /** my_wardrobe(): {ok:false} / garbage = null (hidden). Items without art in the app are left out. */
 export const readWardrobe = (raw: unknown): WardrobeState | null => {

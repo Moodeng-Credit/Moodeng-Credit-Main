@@ -10,8 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ToastProvider } from '@/components/ToastSystem/contexts/ToastContext';
 
-import { bakeryPageHtml } from '@/test/bakeryClarity.render';
 import { store } from '@/store/store';
+import { bakeryPageHtml } from '@/test/bakeryClarity.render';
 import DashboardV2 from '@/views/dashboard-v2/DashboardV2';
 import { SAMPLE_STATES } from '@/views/dashboard-v2/sampleStates';
 import { readWardrobe, readWardrobeBuy, readWardrobeWear } from '@/views/pandesal/api';
@@ -208,10 +208,11 @@ describe('shelf states', () => {
    it('the bakery page shows the shelf: 8 cards, at most one purple button each, "No outfit" while dressed', async () => {
       box.locale = 'en';
       const html = await bakeryWithWardrobe('dressed');
-      const cards = html.match(/<div class="plank w-card[^]*?(?=<div class="plank w-card|<\/div><\/div><button|<\/div><\/div><\/section>)/g) ?? [];
+      const cards =
+         html.match(/<div class="plank w-card[^]*?(?=<div class="plank w-card|<\/div><\/div><button|<\/div><\/div><\/section>)/g) ?? [];
       expect(cards).toHaveLength(8);
       for (const c of cards) expect((c.match(/class="go"/g) ?? []).length).toBeLessThanOrEqual(1);
-      expect(html).toContain("Moodeng&#x27;s wardrobe");
+      expect(html).toContain('Moodeng&#x27;s wardrobe');
       expect(html).toContain('Your limit stays the same.');
       expect(html).toContain('data-testid="wardrobe-none"');
       expect(html).not.toMatch(/\b(bet|gamble|jackpot|win money)\b/i);
