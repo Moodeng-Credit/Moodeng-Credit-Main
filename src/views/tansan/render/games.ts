@@ -555,6 +555,8 @@ export function biteRenderer(sim: BiteSim, rm: boolean): Renderer & { offsetY: (
          }
 
          const tip = Math.abs(Math.sin(rot));
+         // her drawn extent this frame (grown, squashed, tipped over) for the harness's debug box
+         let you = { x: S.hx - 40, y: GROUND_Y - BITE.hippoH * 1.2, w: 80, h: BITE.hippoH * 1.2 };
          x.fillStyle = 'rgba(40,50,20,.2)';
          x.beginPath();
          x.ellipse(S.hx, GROUND_Y + 2, 38 * sx * (1 + 0.4 * tip), 7, 0, 0, 7);
@@ -569,6 +571,8 @@ export function biteRenderer(sim: BiteSim, rm: boolean): Renderer & { offsetY: (
             const len = ((hh * sy) / 2) * tip;
             const cx = S.hx + (clamp(S.hx, len + 4, SIM_W - len - 4) - S.hx) * tip;
             const cy = GROUND_Y - lift - half;
+            const halfW = ((iw * sx) / 2) * Math.abs(c) + ((hh * sy) / 2) * Math.abs(s);
+            you = { x: cx - halfW, y: cy - half, w: halfW * 2, h: half * 2 };
             x.save();
             x.translate(cx, cy);
             if (rot) x.rotate(rot);
@@ -614,7 +618,7 @@ export function biteRenderer(sim: BiteSim, rm: boolean): Renderer & { offsetY: (
          }
          x.globalAlpha = 1;
          for (const p of S.pieces) food(x, p, p.x, p.y - 14, rm ? 0 : R.t, false);
-         boxes.push({ n: 'you', x: S.hx - 40, y: oy + GROUND_Y - BITE.hippoH * 1.2, w: 80, h: BITE.hippoH * 1.2 });
+         boxes.push({ n: 'you', x: you.x, y: oy + you.y, w: you.w, h: you.h });
          x.font = POP_FONT;
          x.textAlign = 'center';
          x.textBaseline = 'middle';
