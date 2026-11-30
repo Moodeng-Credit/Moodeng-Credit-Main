@@ -37,11 +37,11 @@ import {
    lookOf,
    optionsOf,
    replyOf,
-   resumeItems
+   resumeItems,
+   wouldWords
 } from '@/app/screen/intake/interviewCards/look';
 import Scene, { type SceneProps } from '@/app/screen/intake/interviewCards/Scene';
 import { CARD_STRINGS, type CardKey, fill } from '@/app/screen/intake/interviewCards/strings';
-import { messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { readIntakeCard, saveIntakeCard, uploadIntakeFiles } from '@/lib/intake/api';
 import { type IntakeAnswers, type IntakeReads, MAX_FILES } from '@/lib/intake/cards';
@@ -124,10 +124,14 @@ export default function InterviewFlow({
    const [reply, setReply] = useState<string | null>(null);
    const [hop, setHop] = useState(0);
    const [photo, setPhoto] = useState<Photo>({ phase: 'ask' });
+   const photoRef = useRef<Photo['phase']>('ask');
+   photoRef.current = photo.phase;
    const [mvWait, setMvWait] = useState(false);
    // A follow-up answered by video ("Answer by video").
    const [byVideo, setByVideo] = useState(false);
    const replyDone = useRef<(() => void) | null>(null);
+   // What was added during the interview (a history, a bill): a second start (back from Messenger) keeps it.
+   const live = useRef<{ answers: IntakeAnswers; reads: IntakeReads } | null>(null);
    const attempts = useRef<Record<string, number>>({});
    const shownAt = useRef(performance.now());
    const finished = useRef(false);
@@ -140,8 +144,9 @@ export default function InterviewFlow({
                if (first) onDone();
                return null;
             }
-            const a = answers ?? r?.answers ?? {};
-            const rd = reads ?? r?.reads ?? {};
+            const a = (!first && live.current?.answers) || answers || r?.answers || {};
+            const rd = (!first && live.current?.reads) || reads || r?.reads || {};
+            live.current = { answers: a, reads: rd };
             setLiveAnswers(a);
             setLiveReads(rd);
             const resumed = resumeState(a, rd, r?.steps ?? []);
@@ -267,6 +272,7 @@ export default function InterviewFlow({
          saveIntakeCard(token, card === 'extra' ? 'mismatch' : card, value);
          setLiveReads(nextReads);
          setLiveAnswers(nextAnswers);
+         live.current = { answers: nextAnswers, reads: nextReads };
          return { ok: read.status === 'read' && read.readable, evidence: evidenceOf(nextAnswers, nextReads) };
       })();
       void reading.current.then((r) => {
@@ -301,10 +307,9 @@ export default function InterviewFlow({
       }
       if (o.kind === 'messenger') {
          trackPrescreenStep('interview:video_fallback', { which: 'messenger', q: ask.id });
-         const link = messengerSupportLinkProps('interview_video');
+         // The link itself opens the chat (MessengerLink, the existing helper's routes); this marks the wait.
          void waitMessengerVideo(token);
          setMvWait(true);
-         window.open(link.href, link.target ?? '_self');
          return undefined;
       }
       attempts.current[ask.id] = (attempts.current[ask.id] ?? 0) + o.retakes + 1;
@@ -408,7 +413,7 @@ export default function InterviewFlow({
                   {...base}
                   date={dateWords(h.retry_on, lang)}
                   kind={kind}
-                  note={kind === 'notnow' ? h.text : null}
+                  would={kind === 'notnow' ? wouldWords(h.would, lang) : undefined}
                   onGo={onDone}
                />
             );
@@ -625,12 +630,12 @@ export default function InterviewFlow({
          window.setTimeout(() => replyDone.current?.(), REACT_MS);
          return;
       }
-      if (photo.phase === 'landed') window.setTimeout(() => setPhoto({ phase: 'reading', step: 0 }), REACT_MS);
+      if (photo.phase === 'landed') window.setTimeout(() => setPhoto((p) => (p.phase === 'landed' ? { phase: 'reading', step: 0 } : p)), REACT_MS);
       else if (photo.phase === 'read' && q && !q.done)
          window.setTimeout(
             () =>
                void reading.current?.then(
-                  (r) => r && (setPhoto({ phase: 'ask' }), void answer(q, { kind: 'photo', ok: r.ok }, { evidence: r.evidence }))
+                  (r) => r && photoRef.current === 'read' && (setPhoto({ phase: 'ask' }), void answer(q, { kind: 'photo', ok: r.ok }, { evidence: r.evidence }))
                ),
             REACT_MS
          );

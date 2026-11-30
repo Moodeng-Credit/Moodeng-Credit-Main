@@ -125,3 +125,8 @@ export const videoFallbacks = (o: { attemptsLeft: number; messenger: boolean; ch
       o.chromeHelp ? 'chrome' : null,
       o.typeAllowed ? 'type' : null
    ].filter((x): x is 'again' | 'messenger' | 'chrome' | 'type' => x !== null);
+
+/** "What would help next time", worded on the card from the server's item keys (never its sentence). */
+const WOULD: Record<string, CardKey> = { history: 'nn1', bill: 'nn2', proof: 'nnProof', late_bill: 'nnLate', lending_app: 'nnApp', fact: 'nnFact' };
+export const wouldWords = (keys: string[] | undefined, lang: ILang) =>
+   [...new Set((keys ?? []).filter((k) => k in WOULD).map((k) => S(WOULD[k], lang)))];

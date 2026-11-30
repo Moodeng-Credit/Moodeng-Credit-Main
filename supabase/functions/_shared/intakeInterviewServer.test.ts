@@ -757,6 +757,8 @@ Deno.test('help rounds: cannot provide anything → a kind "not now" with what w
          'Thank you for trying. It’s a “not now” for this time. What would help next time: your e-wallet or bank history for a full month, one bill at home. You can try again from 2026-12-30.'
       );
    assertEquals([w.l.iv?.help?.closed, (w.l.iv?.help as { retry_on?: string }).retry_on], ['not_now', '2026-12-30']);
+   // The card words "what would help" itself (item keys, no score); the server's sentence is for Messenger / the team.
+   if (r.ok && r.done) assertEquals([r.retry_on, r.would], ['2026-12-30', ['history', 'bill']]);
    assert(w.team.at(-1)!.text.includes('Not now — would change it'));
 });
 

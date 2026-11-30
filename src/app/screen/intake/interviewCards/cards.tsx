@@ -6,7 +6,8 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { ALT_WAYS, hipUrl, videoFallbacks } from '@/app/screen/intake/interviewCards/look';
 import { CARD_STRINGS, type CardKey, fill, MAX_ATTEMPTS } from '@/app/screen/intake/interviewCards/strings';
-import { browserHint, type Clip, MIN_SECONDS, useClip } from '@/app/screen/intake/interviewCards/useClip';
+import { browserHint, canRecordHere, type Clip, MIN_SECONDS, useClip } from '@/app/screen/intake/interviewCards/useClip';
+import { messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 import { PickerHelp } from '@/app/screen/PickerHelp';
 import type { ILang } from '@/lib/intake/interview';
 import { STAGGER_MS, type TurnLine } from '@/lib/intake/typewriter';
@@ -275,7 +276,7 @@ export function VideoCard({
    onOut: (o: VideoOut) => void;
 }) {
    const L = useL(lang);
-   const rec = useClip(maxSeconds);
+   const rec = useClip(maxSeconds, show ? 'environment' : 'user');
    const [made, setMade] = useState(0);
    const [early, setEarly] = useState(false);
    const [typing, setTyping] = useState(false);
@@ -303,6 +304,12 @@ export function VideoCard({
 
    const record = () => {
       if (left <= 0) return;
+      // This page cannot record (no MediaRecorder / camera access): the phone's own camera app, straight away.
+      if (!canRecordHere()) {
+         onOut({ kind: 'event', name: 'interview:video_fallback', data: { which: 'camera_app_direct', browser: browserHint(navigator.userAgent) } });
+         camApp.current?.click();
+         return;
+      }
       setEarly(false);
       setMade((n) => n + 1);
       void rec.start();
@@ -404,9 +411,7 @@ export function VideoCard({
             {failedHere ? (
                <>
                   {fallbacks.includes('again') ? <Main onClick={record}>{L('vAgain')}</Main> : null}
-                  {fallbacks.includes('messenger') ? (
-                     <LinkBtn onClick={() => onOut({ kind: 'messenger' })}>{L('vMessenger')}</LinkBtn>
-                  ) : null}
+                  {fallbacks.includes('messenger') ? <MessengerLink label={L('vMessenger')} onOpen={() => onOut({ kind: 'messenger' })} /> : null}
                   {fallbacks.includes('chrome') && !chrome ? (
                      <LinkBtn
                         onClick={() => {
@@ -422,6 +427,25 @@ export function VideoCard({
             ) : null}
          </Footer>
       </>
+   );
+}
+
+/** Opens the Moodeng chat through the existing helper (its web-chat route on iPhone's Facebook browser, the Android fallback). */
+function MessengerLink({ label, onOpen }: { label: string; onOpen: () => void }) {
+   const link = messengerSupportLinkProps('interview_video');
+   return (
+      <a
+         className="link rise"
+         href={link.href}
+         onClick={(e) => {
+            onOpen();
+            link.onClick(e);
+         }}
+         rel={link.rel}
+         target={link.target}
+      >
+         {label}
+      </a>
    );
 }
 

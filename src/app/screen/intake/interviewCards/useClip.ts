@@ -5,7 +5,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const MIN_SECONDS = 15;
 export type ClipPhase = 'ready' | 'starting' | 'rec' | 'preview' | 'fail';
-export type FailReason = 'no_recorder' | 'denied' | 'no_camera' | 'busy' | 'empty' | 'error';
+export type FailReason = 'no_recorder' | 'denied' | 'no_camera' | 'busy' | 'empty' | 'timeout' | 'error';
+/** The camera did not start in this long (some in-app browsers hang): treated as a recording that did not work. */
+export const START_TIMEOUT_MS = 10_000;
+/** Can this page record by itself? (No: the phone's own camera app is opened instead.) */
+export const canRecordHere = () => Boolean(clipType()) && typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
 export type Clip = { blob: Blob; seconds: number };
 
 const TYPES = ['video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'];
@@ -40,7 +44,7 @@ export const browserHint = (ua: string) =>
                  : 'other'
    ].join('/');
 
-export function useClip(maxSeconds: number) {
+export function useClip(maxSeconds: number, facing: 'user' | 'environment' = 'user') {
    const [phase, setPhase] = useState<ClipPhase>('ready');
    const [seconds, setSeconds] = useState(0);
    const [reason, setReason] = useState<FailReason | null>(null);
@@ -78,12 +82,26 @@ export function useClip(maxSeconds: number) {
       setPhase('starting');
       setClip(null);
       setSeconds(0);
+      let late = false;
+      const stall = window.setTimeout(() => {
+         late = true;
+         fail('timeout');
+      }, START_TIMEOUT_MS);
       try {
-         stream.current = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
-            audio: true
+         // The front camera for a talking answer (as the pre-screening's recorder); the back one to show the workplace.
+         const got = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: facing, width: { ideal: 480 }, height: { ideal: 640 } },
+            audio: { echoCancellation: true, noiseSuppression: true }
          });
+         window.clearTimeout(stall);
+         if (late) {
+            got.getTracks().forEach((t) => t.stop());
+            return undefined;
+         }
+         stream.current = got;
       } catch (err) {
+         window.clearTimeout(stall);
+         if (late) return undefined;
          return fail(failReason(err));
       }
       const chunks: Blob[] = [];
@@ -115,7 +133,7 @@ export function useClip(maxSeconds: number) {
          if (s >= maxSeconds) stop();
       }, 200);
       return undefined;
-   }, [fail, maxSeconds, release, stop]);
+   }, [fail, facing, maxSeconds, release, stop]);
 
    /** A video from the phone's own camera app (the file input), when the page cannot record. */
    const fromFile = useCallback((file: File) => {

@@ -97,7 +97,7 @@ export type HelpTurn =
         seq?: number;
         explain?: boolean;
      }
-   | { ok: true; done: true; outcome: string; text: string | null; link: string | null; retry_on?: string | null };
+   | { ok: true; done: true; outcome: string; text: string | null; link: string | null; retry_on?: string | null; would?: string[] };
 /**
  * One turn of the help rounds ("Almost there"): what to ask now, or how it ends. With `input`, what they did
  * with the last ask. Null when the call failed or there is nothing to show (the page then just goes on).

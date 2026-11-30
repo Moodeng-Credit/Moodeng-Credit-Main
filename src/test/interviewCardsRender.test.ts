@@ -205,11 +205,14 @@ describe('VideoCard / ShowMeCard', () => {
       await click($('.recb'));
       await settle();
       expect(lastLine(c.stages)).toBe('Oh no, that did not record. Not your fault!');
-      const labels = $$('.ft button').map((b) => b.textContent);
+      const labels = $$('.ft button, .ft a').map((b) => b.textContent);
       expect(labels).toEqual(['Try again', 'Can’t record here? Send a short video to Moodeng on Messenger', 'Open in Chrome', 'Type instead']);
       expect(c.out.find((o) => o.kind === 'event')).toMatchObject({ name: 'interview:video_fail', data: { reason: 'denied', attempts: 1 } });
-      await click(byText(/Messenger/));
-      expect(c.out.at(-1)).toEqual({ kind: 'messenger' });
+      // A real link through the existing Messenger helper (its own routes); the tap also marks the wait.
+      const link = $('.ft a.link') as HTMLAnchorElement;
+      expect(link.getAttribute('href')).toBe('#m');
+      await click(link);
+      expect(c.out.some((o) => o.kind === 'messenger')).toBe(true);
       const ua = navigator.userAgent;
       Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 13; wv) [FB_IAB/MESSENGER;FBAV/470.0]', configurable: true });
       await click(byText('Open in Chrome'));
@@ -364,7 +367,7 @@ describe('InterviewFlow', () => {
       api.startInterview.mockResolvedValueOnce({ on: true, steps: ANSWERED, answers: ANSWERS, reads: READS });
       api.helpTurn
          .mockResolvedValueOnce(ask('lending_app', 102))
-         .mockResolvedValueOnce({ ok: true, done: true, outcome: 'not_now', text: 'What would help next time: …', link: null, retry_on: '2026-12-30' });
+         .mockResolvedValueOnce({ ok: true, done: true, outcome: 'not_now', text: 'What would help next time: your e-wallet or bank history…', link: null, retry_on: '2026-12-30', would: ['history', 'bill'] });
       await mount(h(InterviewFlow, { token: TOKEN, locale: 'en', onDone: vi.fn() }));
       await settle();
       await click($('[data-main]'));
@@ -376,5 +379,28 @@ describe('InterviewFlow', () => {
       expect(files.saveIntakeCard).not.toHaveBeenCalled();
       expect(api.helpTurn).toHaveBeenLastCalledWith(TOKEN, 'en', { item: 'lending_app', result: 'given' });
       expect(text()).toContain('December 30, 2026');
+      // Worded on the card from the item keys; the server's sentence (with its banned word) never shows.
+      expect(text()).toContain('A full 30 days of GCash history');
+      expect(text()).toContain('One bill with a name and a date');
+      expect(text()).not.toMatch(/wallet/i);
+   });
+   it('a photo whose upload fails fast goes back to the receive card (never stuck on "reading")', async () => {
+      api.startInterview.mockResolvedValueOnce({
+         on: true,
+         steps: [],
+         answers: { ...ANSWERS, band: 'u10' },
+         reads: { proof: { ...READS.proof, monthly_php: 7_500 } }
+      });
+      files.uploadIntakeFiles.mockResolvedValueOnce(null as never);
+      await mount(h(InterviewFlow, { token: TOKEN, locale: 'en', onDone: vi.fn() }));
+      await settle();
+      expect($('.ivx')?.getAttribute('data-card')).toBe('photo');
+      await addFiles($('[data-testid=file-input]') as HTMLInputElement, [png('1.png')]);
+      await click($('[data-main]'));
+      await settle(900);
+      expect(text()).toContain('That didn’t go through.');
+      expect(text()).toContain('Add a page');
+      expect(text()).not.toContain('Adding it up');
+      expect(api.saveStep).not.toHaveBeenCalled();
    });
 });

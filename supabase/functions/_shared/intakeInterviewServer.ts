@@ -43,7 +43,8 @@ import {
    helpNudged,
    helpNudgeDue,
    type HelpState,
-   helpTeamLines
+   helpTeamLines,
+   whatWouldHelp
 } from './intakeInterviewHelp.ts';
 
 type Ask = Extract<Question, { done: false }>;
@@ -776,6 +777,8 @@ export type HelpReply =
         text: string | null;
         link: string | null;
         retry_on?: string | null;
+        /** For "not now": what would help next time, as item keys (the card words them; never a score). */
+        would?: string[];
      };
 
 /**
@@ -861,7 +864,12 @@ export const helpTurn = async (
          outcome: end.outcome,
          text: end.outcome === 'major' || end.outcome === 'nothing_fixable' ? null : end.text,
          link: null,
-         ...(end.outcome === 'not_now' ? { retry_on: end.retryOn } : {})
+         ...(end.outcome === 'not_now'
+            ? {
+                 retry_on: end.retryOn,
+                 would: [...new Set(whatWouldHelp(cur.d, cur.r.ev, emptyHelp()).map((x) => (x.item.startsWith('fact:') ? 'fact' : x.item)))]
+              }
+            : {})
       };
    }
    const ask = cur.ask as Extract<typeof cur.ask, { done: false }>;

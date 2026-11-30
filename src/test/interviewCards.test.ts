@@ -3,10 +3,10 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { almostLine, dateWords, linesOf, lookOf, optionsOf, replyOf, resumeItems, videoFallbacks } from '@/app/screen/intake/interviewCards/look';
+import { almostLine, dateWords, linesOf, lookOf, optionsOf, replyOf, resumeItems, videoFallbacks, wouldWords } from '@/app/screen/intake/interviewCards/look';
 import { CARD_STRINGS, MAX_ATTEMPTS, TAGLISH_STATUS } from '@/app/screen/intake/interviewCards/strings';
 import { applicantStrings, emptyState, MAX_VIDEO_TRIES, nextQuestion, type Question } from '@/lib/intake/interview';
-import { helpStrings } from '@/lib/intake/interviewHelp';
+import { HELP_ITEMS, helpStrings } from '@/lib/intake/interviewHelp';
 import { ev, proven } from '@/test/interviewSim';
 
 type Ask = Extract<Question, { done: false }>;
@@ -21,13 +21,15 @@ describe('cards strings table', () => {
       expect(TAGLISH_STATUS).toBe('needs native check');
       expect(Object.keys(CARD_STRINGS).length).toBeGreaterThan(150);
    });
-   it('no banned word on any card, in the help rounds, or in the engine copy an applicant sees', () => {
-      const all = [...Object.values(CARD_STRINGS).flatMap((v) => [v.en, v.fil]), ...helpStrings(), ...applicantStrings()];
-      // The server's passbook wording says "e-wallet": the card shows its own line instead (alQPassbook).
-      const shown = all.filter((t) => !/e-wallet/.test(t));
-      for (const t of shown) expect(t, t).not.toMatch(BANNED);
-      expect(almostLine('history', 'passbook', 'No e-wallet history? That’s okay.', 'en')).not.toMatch(BANNED);
-      expect(almostLine('history', 'passbook', 'x', 'fil')).not.toMatch(BANNED);
+   it('no banned word on any card, in any help ask the card shows, or in the engine copy an applicant sees', () => {
+      const shownHelp = Object.entries(HELP_ITEMS).flatMap(([item, def]) =>
+         (['en', 'fil'] as const).flatMap((l) => [almostLine(item, null, def.ask[l], l), almostLine(item, def.alt.id, def.alt.ask[l], l)])
+      );
+      const all = [...Object.values(CARD_STRINGS).flatMap((v) => [v.en, v.fil]), ...shownHelp, ...applicantStrings(), ...wouldWords(['history', 'bill', 'proof', 'late_bill', 'lending_app', 'fact'], 'en'), ...wouldWords(['history', 'bill', 'proof', 'late_bill', 'lending_app', 'fact'], 'fil')];
+      for (const t of all) expect(t, t).not.toMatch(BANNED);
+      // The server's own help sentences (Messenger / the team, the "not now" line) are never put on a card:
+      // the only ones with a banned word are replaced above (passbook ask) or worded from item keys (not now).
+      expect(helpStrings().filter((t) => BANNED.test(t)).every((t) => /e-wallet/.test(t))).toBe(true);
    });
    it('the approved wording from STRINGS.md, word for word, where it is used', () => {
       expect(CARD_STRINGS.think2.en).toBe('Hmm, let me ask that a simpler way…');
