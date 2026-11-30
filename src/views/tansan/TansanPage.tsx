@@ -760,7 +760,17 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
             />
          ) : null}
          {how ? (
-            <div className="howwrap" data-how={how.g} role="dialog" aria-modal="true" aria-labelledby="tsn-howh">
+            <div
+               className="howwrap"
+               data-how={how.g}
+               role="dialog"
+               aria-modal="true"
+               aria-labelledby="tsn-howh"
+               // a tap outside the card closes it (nothing has started yet)
+               onClick={(e) => {
+                  if (e.target === e.currentTarget) setHow(null);
+               }}
+            >
                <div className="howcard">
                   <h2 className="h1" id="tsn-howh">
                      {t('howH')}: {t(GAME_TITLE[how.g])}
