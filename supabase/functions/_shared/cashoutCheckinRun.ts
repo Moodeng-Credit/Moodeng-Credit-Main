@@ -160,11 +160,19 @@ const recordReply = async (svc: Svc, row: CheckinRow, reply: { atIso: string; ch
    return answer as CheckinAnswer;
 };
 
-const openCheckinFor = async (svc: Svc, userId: string): Promise<CheckinRow | null> => {
+// Someone who signed up twice has two accounts on one Messenger line, and sendpulse-events credits their
+// message to the newest one, which may not be the account that cashed out (seen in the live test
+// 2026-11-30). So look at every account on that Messenger contact.
+const openCheckinFor = async (svc: Svc, userId: string, contactId: string | null = null): Promise<CheckinRow | null> => {
+   let userIds = [userId];
+   if (contactId) {
+      const { data: same } = await svc.from('users').select('id').eq('messenger_psid', contactId).limit(10);
+      userIds = [...new Set([userId, ...((same ?? []) as Array<{ id: string }>).map((u) => u.id)])];
+   }
    const { data } = await svc
       .from('cashout_checkins')
       .select('id, user_id, amount, exchange, channel, lang, sent_at')
-      .eq('user_id', userId)
+      .in('user_id', userIds)
       .eq('status', 'sent')
       .is('replied_at', null)
       .gte('sent_at', new Date(Date.now() - REPLY_WINDOW_MS).toISOString())
@@ -188,7 +196,7 @@ export const handleCashoutCheckinMessenger = async (
    atIso: string | null
 ): Promise<boolean> => {
    try {
-      const row = await openCheckinFor(svc, userId);
+      const row = await openCheckinFor(svc, userId, contactId);
       if (!row) return false;
       const at =
          atIso && !Number.isNaN(Date.parse(atIso)) && Date.parse(atIso) >= Date.parse(row.sent_at) ? atIso : new Date().toISOString();
