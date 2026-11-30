@@ -5,27 +5,32 @@
 // straight from the edge function — no database needed for the alert itself.
 //
 // State. Edge workers are short-lived, so the function's own memory is only a second layer. The real
-// state is a signed token the function hands back while the database is bad ("<badSince>.<lastAlertAt>
-// .<hmac>"); the Mac keeps it in a file and sends it on the next call. The HMAC (keyed with the service
-// role key, never revealed) means a caller cannot fake "an alert already went out" or "it was down",
-// so nobody can skip the 30-minute limit or trigger a "recovered" post. Without a token (cold start,
-// state unknown) the function only ever posts when it measures the database bad itself.
+// state is a signed token the function hands back during a bad stretch ("<badSince>.<lastAlertAt>.
+// <goodStreak>.<hmac>"); the Mac keeps it in a file and sends it on the next call. The HMAC (keyed with
+// the service role key, never revealed) means a caller cannot fake "an alert already went out" or "it
+// was down", so nobody can skip the 30-minute limit or trigger a "recovered" post. Without a token (cold
+// start, state unknown) the function only ever posts when it measures the database bad itself.
+//
+// A stretch only ends after RECOVER_AFTER good checks in a row: a starved database flaps (one read slow,
+// the next fast), and ending on the first good read would post ⚠️ ✅ ⚠️ ✅ every 3 minutes.
 //
 // Posts, all fixed text with only measured numbers filled in (no caller text ever reaches Telegram):
-//   ⚠️ not answering   — measured bad; at most once per 30 min while it stays bad
-//   ✅ answering again  — measured good, and the token proves an alert went out this stretch; once per
-//                        alert (claimed in telegram_bot_settings.db_alarm_recovered_for, DB is up then)
+//   ⚠️ not answering   — measured bad; at most once per 30 min for the whole stretch
+//   ✅ answering again  — 2 good checks in a row, and the token proves an alert went out this stretch;
+//                        once per alert (claimed in telegram_bot_settings.db_alarm_recovered_for)
 //   ⚠️ did not answer  — prev_timeout: the Mac's previous call got no answer at all, but now the
 //                        database is fine; at most once per 30 min (claimed in db_alarm_noanswer_at),
 //                        since anyone can send that flag
 
 export const SLOW_MS = 5000;
 export const ALERT_EVERY_MS = 30 * 60_000;
+export const RECOVER_AFTER = 2;
 const MAX_TOKEN_AGE_MS = 7 * 86_400_000;
 
 export type PingResult = { ms: number; error: 'timeout' | 'error' | null };
-export type DbPingState = { badSince: number; lastAlertAt: number };
-export type DbPingMemory = { badSince: number | null; lastAlertAt: number | null };
+/** A bad stretch: when it started, the last alert posted in it (0 = none yet), good checks since the last bad one. */
+export type DbPingState = { badSince: number; lastAlertAt: number; goodStreak: number };
+export type DbPingMemory = { stretch: DbPingState | null };
 
 export type DbPingDeps = {
    now: () => number;
@@ -46,11 +51,11 @@ export type DbPingResponse = {
    ms: number;
    alerted?: boolean;
    recovered?: boolean;
-   /** Hand back on the next call while the database is bad; null = nothing to keep. */
+   /** Hand back on the next call during a bad stretch; null = nothing to keep. */
    state: string | null;
 };
 
-export const newDbPingMemory = (): DbPingMemory => ({ badSince: null, lastAlertAt: null });
+export const newDbPingMemory = (): DbPingMemory => ({ stretch: null });
 
 const secs = (ms: number) => (ms < 10_000 ? (Math.round(ms / 100) / 10).toFixed(1) : String(Math.round(ms / 1000)));
 
@@ -78,21 +83,21 @@ export const recoveredText = (ms: number, badSince: number, now: number): string
 export const noAnswerText = (ms: number): string =>
    `⚠️ The app's server did not answer a health check for 20 s. It answers again now (database ${Math.round(ms)} ms). If this keeps happening, check Supabase.`;
 
-const payloadOf = (s: DbPingState) => `db_ping:${s.badSince}.${s.lastAlertAt}`;
+const payloadOf = (s: DbPingState) => `db_ping:${s.badSince}.${s.lastAlertAt}.${s.goodStreak}`;
 
 export const encodeState = async (s: DbPingState, sign: DbPingDeps['sign']): Promise<string> =>
-   `${s.badSince}.${s.lastAlertAt}.${await sign(payloadOf(s))}`;
+   `${s.badSince}.${s.lastAlertAt}.${s.goodStreak}.${await sign(payloadOf(s))}`;
 
 /** The caller's token, only if it is ours (signature), well-formed and recent. Anything else = unknown. */
 export const decodeState = async (raw: unknown, now: number, sign: DbPingDeps['sign']): Promise<DbPingState | null> => {
    if (typeof raw !== 'string' || raw.length > 200) return null;
-   const m = /^(\d{10,15})\.(\d{1,15})\.([0-9a-f]{64})$/.exec(raw);
+   const m = /^(\d{10,15})\.(\d{1,15})\.(\d{1,2})\.([0-9a-f]{64})$/.exec(raw);
    if (!m) return null;
-   const s: DbPingState = { badSince: Number(m[1]), lastAlertAt: Number(m[2]) };
+   const s: DbPingState = { badSince: Number(m[1]), lastAlertAt: Number(m[2]), goodStreak: Number(m[3]) };
    if (s.badSince > now + 60_000 || now - s.badSince > MAX_TOKEN_AGE_MS) return null;
    if (s.lastAlertAt > now + 60_000 || (s.lastAlertAt !== 0 && s.lastAlertAt < s.badSince)) return null;
    const expected = await sign(payloadOf(s));
-   return expected === m[3] ? s : null;
+   return expected === m[4] ? s : null;
 };
 
 export const runDbPing = async (input: DbPingInput, deps: DbPingDeps, mem: DbPingMemory): Promise<DbPingResponse> => {
@@ -102,25 +107,31 @@ export const runDbPing = async (input: DbPingInput, deps: DbPingDeps, mem: DbPin
    const prevTimeout = input.prev_timeout === true;
    const bad = ping.error !== null || ping.ms > SLOW_MS;
 
+   // The current bad stretch, if any. The token is trusted (our signature); memory is this worker's own.
+   const known = token ?? mem.stretch;
+
    if (bad) {
-      const badSince = token?.badSince ?? mem.badSince ?? now;
-      const last = Math.max(token?.lastAlertAt ?? 0, mem.lastAlertAt ?? 0);
+      const badSince = known?.badSince ?? now;
+      const last = Math.max(token?.lastAlertAt ?? 0, mem.stretch?.lastAlertAt ?? 0);
       let lastAlertAt = last;
       let alerted = false;
       if (now - last >= ALERT_EVERY_MS) {
          alerted = await deps.send(alertText(ping, prevTimeout));
          if (alerted) lastAlertAt = now;
       }
-      mem.badSince = badSince;
-      mem.lastAlertAt = lastAlertAt || null;
-      return { ok: false, ms: ping.ms, alerted, state: await encodeState({ badSince, lastAlertAt }, deps.sign) };
+      mem.stretch = { badSince, lastAlertAt, goodStreak: 0 };
+      return { ok: false, ms: ping.ms, alerted, state: await encodeState(mem.stretch, deps.sign) };
    }
 
-   // Good. Which bad stretch (if any) did this end? The token is trusted; memory is this worker's own.
-   const stretch: DbPingState | null =
-      token ?? (mem.badSince !== null ? { badSince: mem.badSince, lastAlertAt: mem.lastAlertAt ?? 0 } : null);
-   mem.badSince = null;
-   mem.lastAlertAt = null;
+   if (known && known.goodStreak + 1 < RECOVER_AFTER) {
+      // Good, but one good read after a bad one is not "back" yet — keep the stretch (and its alert time).
+      mem.stretch = { ...known, goodStreak: known.goodStreak + 1 };
+      return { ok: true, ms: ping.ms, state: await encodeState(mem.stretch, deps.sign) };
+   }
+
+   // Good, and either no stretch at all or enough good checks in a row to call it over.
+   const stretch = known;
+   mem.stretch = null;
 
    if (stretch && stretch.lastAlertAt > 0) {
       let claimed: boolean;
