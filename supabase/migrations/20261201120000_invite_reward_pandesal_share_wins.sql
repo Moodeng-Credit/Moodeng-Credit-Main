@@ -169,7 +169,7 @@ declare
     return 0;
   end if;
 
-  -- invite_reward (20261201110000): Pandesal mode rewards the same friends in Pandesal, never cash.
+  -- invite_reward (20261201120000): Pandesal mode rewards the same friends in Pandesal, never cash.
   if app_private.invite_reward_mode_for(p_inviter) = ''pandesal'' then
     return app_private.queue_invite_pandesal(p_inviter);
   end if;

@@ -75,7 +75,7 @@ const en = {
    youGet: (amount: number) => `You get a stamp and ${usd(amount)}.`,
    perFriend: (amount: number) => `${usd(amount)} for each friend who pays on time.`,
    fullCard: (every: number, bonus: number) => `${every} stamps = +${usd(bonus)} more.`,
-   // invite_reward = pandesal (20261201110000)
+   // invite_reward = pandesal (20261201120000)
    youGetPdl: (n: number) => `You get a stamp and ${n} Pandesal.`,
    perFriendPdl: (n: number) => `${n} Pandesal for each friend who pays on time.`,
    fullCardPdl: (every: number, bonus: number) => `${every} stamps = +${bonus} Pandesal more.`,

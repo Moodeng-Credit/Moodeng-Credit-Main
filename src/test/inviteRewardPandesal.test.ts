@@ -22,7 +22,7 @@ import { INVITE_STRINGS, inviteText, pandesalInviteOf, rowPandesalAmount } from 
 import HowToInvite from '@/views/referral/sharkFighter/HowToInvite';
 import { MiniStampStrip, SharkFighterCard } from '@/views/referral/sharkFighter/SharkFighterStamps';
 
-// invite_reward = pandesal (20261201110000): the personal-code reward reads in Pandesal everywhere, never as money;
+// invite_reward = pandesal (20261201120000): the personal-code reward reads in Pandesal everywhere, never as money;
 // partner codes and money already owed stay money. Cash mode = untouched (src/test/inviteShareOff.test.ts).
 
 const box = vi.hoisted(() => ({ locale: 'en' }));
