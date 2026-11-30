@@ -385,7 +385,7 @@
    line-height: 15px;
 }
 @media (max-height: 620px) {
-   .ivx[data-card^='st-'] .stage {
+   .ivx[data-card^='st-'] .scene[data-view='talk'] .stage {
       min-height: 56px;
       height: 9vh;
    }

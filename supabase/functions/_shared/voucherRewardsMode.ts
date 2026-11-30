@@ -1,6 +1,6 @@
 // Food voucher or Pandesal? The server texts that name a repayment reward (due reminders, the Messenger
 // "REWARD" answer) follow the same switch as the screens: public.voucher_rewards_view (migration
-// 20261130150000) = app_private.voucher_mode_for, what my_pandesal().rewards_mode tells the app. Pandesal wording
+// 20261130150500) = app_private.voucher_mode_for, what my_pandesal().rewards_mode tells the app. Pandesal wording
 // ONLY for people the server lists; anyone else, any error, or a database without the function: food vouchers,
 // exactly today's text. Amounts by streak step are the screens' (on_time = 1st, streak_3, streak_5).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';

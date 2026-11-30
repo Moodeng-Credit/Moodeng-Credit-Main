@@ -1,6 +1,6 @@
 -- Pandesal economy, part 4 of 4: the hub (feed Moodeng, repay jar, lesson of the week, luck, streak board),
 -- bottle caps, the "Moodeng is hungry" reminder list, measurement, and the admin read. Spec 6q, 6r, 6m.
--- APPLY ORDER: after parts 1 to 3 (20261130150000, 20261130151000, 20261130152000) and the whole of
+-- APPLY ORDER: after parts 1 to 3 (20261130150500, 20261130151000, 20261130152000) and the whole of
 -- release/tiers-data-games. Safe to run again. New tables only.
 --
 -- Pandesal still comes from repaying on time. THE AGREED EXCEPTION: milestones may give Pandesal (the 7-day

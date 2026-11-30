@@ -379,8 +379,11 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
                   setPages((n) => n + 1);
                   return afterRead(again, [path]);
                }
-               setTries((n) => n + 1);
-               go('lock');
+               // Opened by nothing: a wrong password after all, counted like any other try (3 → the other ways).
+               const n = tries + 1;
+               setTries(n);
+               if (n >= 3) mark('problem', 'password_failed');
+               go(viewAfterWrongPassword(n));
             })
          );
       }

@@ -1,5 +1,5 @@
 -- Pandesal economy, part 3 of 4: the four fiesta games (Bamboo Munch, Big Bite, Tug of War, Bangka Race).
--- Spec 6r, 6m, 0 addendum. APPLY ORDER: after 20261130150000_pandesal_economy_ledger.sql. Safe to run again.
+-- Spec 6r, 6m, 0 addendum. APPLY ORDER: after 20261130150500_pandesal_economy_ledger.sql. Safe to run again.
 --
 -- POINTS ONLY. A play is entered with Pandesal "to spend" and pays Pandesal "to spend". Nothing is entered
 -- with money, nothing pays money, and "Pandesal earned" (the reputation score) never moves.

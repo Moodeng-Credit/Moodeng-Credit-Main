@@ -1,5 +1,5 @@
 -- Pandesal economy, part 2 of 4: Moodeng's Panaderya (the bakery). Spec 6n, 6o, 6p, 6q, 6k.
--- APPLY ORDER: after 20261130150000_pandesal_economy_ledger.sql and after the whole of
+-- APPLY ORDER: after 20261130150500_pandesal_economy_ledger.sql and after the whole of
 -- release/tiers-data-games (it CALLS their functions; it copies none of their rules). Safe to run again.
 --
 -- Switch: telegram_bot_settings 'bakery' (off | test | on, default off) AND 'pandesal_spend'.
