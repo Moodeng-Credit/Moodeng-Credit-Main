@@ -50,6 +50,7 @@ import {
 } from '@/views/dashboard-v2/components/DashboardV2Sections';
 import { buildFastRepayPreviewLoan, FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
+import ExtensionWarningCard from '@/views/dashboard-v2/components/ExtensionWarningCard';
 import LimitStaysCard from '@/views/dashboard-v2/components/LimitStaysCard';
 import RatesAnnouncement from '@/views/dashboard-v2/components/RatesAnnouncement';
 import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
@@ -421,6 +422,10 @@ export default function DashboardV2() {
                         isBusy={push.isBusy}
                         onEnable={() => void push.enable()}
                      />
+                  ) : null}
+                  {/* Team added days to a loan as a one-time warning (loan_extensions.borrower_warning). Preview: ?extwarn=1 */}
+                  {isReal || (previewParams && searchParams.has('extwarn')) ? (
+                     <ExtensionWarningCard language={language} preview={!isReal} />
                   ) : null}
                   {/* The 48-hour rule: why their limit didn't go up, and how to talk to us about it. */}
                   {isReal || (previewParams && searchParams.has('limit')) ? (
