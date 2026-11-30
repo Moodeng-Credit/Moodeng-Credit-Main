@@ -7,7 +7,7 @@ import { ASSET, type BaseApp, NET, type Net, wrongNets } from '@/views/baseLesso
 import type { BaseRecorder } from '@/views/baseLessons/recorder';
 import { type Basket, createBasket, SH, SW } from '@/views/baseLessons/sims/basketSim';
 import { buzz, pop, tone } from '@/views/baseLessons/sound';
-import { BaseCard, canvasImg, imgReady, Picker, signItems, Slider, useBaseCopy, useReducedMotion, Yay } from '@/views/baseLessons/ui';
+import { BaseCard, canvasImg, imgReady, Picker, signItems, Slider, useBaseCopy, Yay } from '@/views/baseLessons/ui';
 
 function signBoard(ctx: CanvasRenderingContext2D, net: Net, x: number, y: number, w: number, h: number, rot: number, alpha: number) {
    const t = net.toUpperCase();
@@ -52,9 +52,9 @@ export default function BasketGame({
    kick?: string;
 }) {
    const c = useBaseCopy();
-   const rmPref = useReducedMotion();
-   const [tapMode, setTapMode] = useState(rmPref);
-   const [say, setSay] = useState<{ t: string; k: '' | 'good' | 'bad' }>({ t: rmPref ? c.basketTapHow : c.basketHow, k: '' });
+   // The real game for everyone (owner 2026-12-01): Reduce Motion no longer swaps in the tap version; the "Tap version" button stays.
+   const [tapMode, setTapMode] = useState(false);
+   const [say, setSay] = useState<{ t: string; k: '' | 'good' | 'bad' }>({ t: c.basketHow, k: '' });
    const [caught, setCaught] = useState(0);
    const [confirm, setConfirm] = useState(false);
    const [unlocked, setUnlocked] = useState(false);
@@ -256,11 +256,6 @@ export default function BasketGame({
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [tapMode]);
-
-   useEffect(() => {
-      if (rmPref) rec.tapVersion();
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, []);
 
    return (
       <BaseCard
