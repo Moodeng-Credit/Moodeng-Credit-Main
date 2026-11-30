@@ -1,81 +1,99 @@
-// What the screens get from the server, in the app's own shape. api.ts turns the RPC answers into these
-// (and nothing else touches the raw rows); mock.ts produces them for tests and the harness.
+// What the screens get from the server, in the app's own shape. api.ts turns the RPC answers
+// (N/pandesal-contract.md v1) into these and nothing else touches the raw rows; mock.ts produces them for
+// the tests and the harness.
 
 import type { GameId, RivalId } from '@/views/tansan/config';
 import type { RivalPace, TraceEntry } from '@/views/tansan/sims/race';
 
 export type CapKind = 'small' | 'big' | 'gold';
 
-/** One cap: unpeeled ones carry no value (the server tells it on peel). */
-export type CapRow = { id: string; design: number; peeled: boolean; kind: CapKind | null; pts: number | null };
+/** An unpeeled cap: no value until peel_cap answers. `design` is 1..albumSize. */
+export type CapRow = { id: string; design: number };
 
 export type MyCaps = {
-   /** The caps switch for this account. False = no cap surface anywhere. */
+   /** my_caps answered ok (caps switched on for this account). False = no cap surface anywhere. */
    enabled: boolean;
    unpeeled: CapRow[];
-   /** Designs collected so far (album). */
-   collected: number;
+   /** Designs peeled at least once (1-based), for the album. */
+   designs: number[];
    albumSize: number;
+   toSpend: number | null;
 };
 
-export type PeelResult = { capId: string; kind: CapKind; pts: number; design: number; collected: number; albumSize: number; balance: number | null };
+export type Golden = { amount: number; claimId: string | null; newLimit: number | null };
+export type PeelResult = { capId: string; kind: CapKind; pts: number; design: number; toSpend: number | null; golden: Golden | null; already: boolean };
 
-export type Pandesal = {
-   /** Fiesta (games) switch for this account. */
-   gamesEnabled: boolean;
-   balance: number;
-   playsLeft: number;
-   playsPerDay: number;
-   entry: Partial<Record<GameId, number>>;
-   /** Which games are open (a game missing here shows as "soon"). */
-   games: GameId[];
-   best: Partial<Record<GameId, number>>;
-   /** A guaranteed +$1 is waiting to be claimed (shows the gold chip). */
-   claimWaiting: boolean;
-   /** Board switch: "Today's race" on the result. */
-   boardEnabled: boolean;
-};
+/** my_pandesal: which surfaces are on, and the basket. */
+export type Pandesal = { capsOn: boolean; gamesOn: boolean; toSpend: number | null };
 
-export type StartRefusal = 'no_plays' | 'short' | 'off' | 'error';
+export type StartRefusal = 'no_plays' | 'short' | 'off' | 'not_now' | 'too_fast' | 'error';
 export type GameStart =
-   | { ok: true; playId: string; game: GameId; seed: number; rivals: RivalPace[]; entry: number; balance: number; playsLeft: number }
-   | { ok: false; reason: StartRefusal; balance?: number; playsLeft?: number };
+   | {
+        ok: true;
+        playId: string;
+        game: GameId;
+        seed: number;
+        rivals: RivalPace[];
+        entry: number;
+        /** Pandesal by place, 1st..4th (this play's table, from the server). */
+        pay: number[];
+        durationS: number;
+        windowS: number;
+        toSpend: number;
+        playsLeft: number;
+     }
+   | { ok: false; reason: StartRefusal; need?: number };
 
-export type FinishInput = { playId: string; game: GameId; score: number; trace: TraceEntry[]; raw: number; dropped: number; secs: number; tapMode: boolean; extra?: Record<string, unknown> };
+export type FinishInput = {
+   playId: string;
+   game: GameId;
+   score: number;
+   /** Score gained in each second (game_finish p_trace). */
+   perSecond: number[];
+   /** This play's pay table from game_start (only used to say "n more for the next place"). */
+   pay: number[];
+   /** The full input log (spec 6m); the contract has no slot for it yet, so it is not sent. */
+   trace: TraceEntry[];
+   tapMode: boolean;
+};
 
 export type BoardRow = { id: 'you' | RivalId; score: number };
 
 export type GameResult = {
    ok: true;
    game: GameId;
-   /** The score the server accepted (may be lower than sent if it was trimmed). */
    score: number;
-   /** 0 = first. */
+   /** 0 = first (the contract's place is 1-based; converted once in api.ts). */
    place: number;
+   /** payout + premium. */
    pay: number;
+   premium: number;
    rivals: BoardRow[];
    best: number;
    newBest: boolean;
    balance: number;
    playsLeft: number;
-   /** Pandesal more for the next place up, or null (first, or the server did not say). */
+   /** Pandesal more the next place up pays, from the server's pay table; null when first or unknown. */
    nextPlaceMore: number | null;
    /** "Faster than n of 10 players today", only when the server supplies it. */
    fasterThan: number | null;
 };
-export type GameFinish = GameResult | { ok: false };
+export type FinishRefusal = 'off' | 'not_found' | 'replayed' | 'early' | 'late' | 'impossible' | 'bad_trace' | 'error';
+export type GameFinish = GameResult | { ok: false; reason: FinishRefusal };
 
-export type Board = { game: GameId; rows: BoardRow[]; best: number | null };
+export type Board = { game: GameId; rows: BoardRow[]; best: number | null; playsLeft: number | null; fasterThan: number | null };
 
 export interface TansanApi {
    myCaps(): Promise<MyCaps>;
-   peelCap(capId: string, how: 'drag' | 'tap'): Promise<PeelResult | null>;
+   peelCap(capId: string): Promise<PeelResult | null>;
    myPandesal(): Promise<Pandesal | null>;
-   gameStart(game: GameId): Promise<GameStart>;
+   gameStart(game: GameId, device?: string): Promise<GameStart>;
    gameFinish(input: FinishInput): Promise<GameFinish>;
    gameBoard(game: GameId): Promise<Board | null>;
-   /** Measurement only (spec 6m): abandon, tap-version switch, sound toggle. Never throws, never waits. */
+   /** A golden cap's +$1 (existing claim_limit_increase(p_id)). The new limit, or null. */
+   claimLimit(claimId: string): Promise<number | null>;
+   /** Measurement only (spec 6m): abandon, tap-version switch, peel by drag/tap, sound. Never throws or waits. */
    event(name: string, props: Record<string, unknown>): void;
 }
 
-export const CAPS_OFF: MyCaps = { enabled: false, unpeeled: [], collected: 0, albumSize: 20 };
+export const CAPS_OFF: MyCaps = { enabled: false, unpeeled: [], designs: [], albumSize: 20, toSpend: null };

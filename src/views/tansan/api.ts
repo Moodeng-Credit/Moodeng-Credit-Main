@@ -1,21 +1,25 @@
-// Server calls for caps and fiesta games (pandesal contract, N/pandesal-contract.md). Every call has a
-// timeout and never throws to a screen: anything missing, failing or unreadable reads as "switch off" /
-// "nothing", so the dashboard and repay flows never wait on this. The client never awards anything:
-// balances, plays left, cap values, places and payouts are always the server's answer.
+// Server calls for caps and fiesta games: N/pandesal-contract.md v1 (my_pandesal, my_caps, peel_cap,
+// game_start, game_finish, game_board; claim_limit_increase for a golden cap). Every call has a timeout and
+// never throws to a screen: anything missing, refused, failing or unreadable reads as "switch off" /
+// "nothing" / "not saved", so the dashboard and repay flows never wait on this. The client never awards
+// anything: balances, plays left, cap values, places and payouts are always the server's answer.
 
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { withTimeout } from '@/lib/withTimeout';
-import { GAME_IDS, type GameId, RIVAL_IDS, type RivalId } from '@/views/tansan/config';
-import type { RivalPace } from '@/views/tansan/sims/race';
-import { encodeTrace } from '@/views/tansan/trace';
+import { parseClaimResult } from '@/views/dashboard-v2/limitSpinDisplay';
+import { type GameId, RIVAL_IDS, type RivalId } from '@/views/tansan/config';
+import { paceFromSeed } from '@/views/tansan/sims/race';
+import { perSecondTrace } from '@/views/tansan/trace';
 import {
    type Board,
    type BoardRow,
    CAPS_OFF,
    type CapKind,
    type CapRow,
+   type FinishRefusal,
    type GameFinish,
    type GameStart,
+   type Golden,
    type MyCaps,
    type Pandesal,
    type PeelResult,
@@ -25,162 +29,177 @@ import {
 
 export const TANSAN_TIMEOUT_MS = 6000;
 
+/** The contract's game ids (Bamboo Munch is 'bamboo' on the server, 'munch' in the prototype and here). */
+export const SERVER_GAME: Record<GameId, string> = { munch: 'bamboo', bite: 'bite', tug: 'tug', bangka: 'bangka' };
+
 export type Rpc = (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
 const supabaseRpc: Rpc = (fn, args) => getSupabaseBrowserClient().rpc(fn as never, args as never) as never;
 
 type Obj = Record<string, unknown>;
 const obj = (v: unknown): Obj | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Obj) : null);
-const num = (v: unknown, d = 0): number => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : d);
+const num = (v: unknown, d = 0): number =>
+   typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)) ? Number(v) : d;
 const numOrNull = (v: unknown): number | null => (v == null ? null : Number.isFinite(num(v, NaN)) ? num(v) : null);
-const bool = (v: unknown) => v === true || v === 'true';
+const whole = (v: unknown, d = 0) => Math.max(0, Math.floor(num(v, d)));
 const str = (v: unknown) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
-const isGame = (v: unknown): v is GameId => typeof v === 'string' && (GAME_IDS as readonly string[]).includes(v);
+const okRow = (v: unknown): Obj | null => {
+   const o = obj(v);
+   return o && o.ok === true ? o : null;
+};
 const isRival = (v: unknown): v is RivalId => typeof v === 'string' && (RIVAL_IDS as readonly string[]).includes(v);
 const kindOf = (v: unknown): CapKind | null => (v === 'small' || v === 'big' || v === 'gold' ? v : null);
 
 // ── parsers: the only place that knows the raw row shapes ──
 
+/** my_pandesal → which surfaces are on. Anything else (refusal, junk) = everything off. */
+export function parsePandesal(raw: unknown): Pandesal | null {
+   const o = okRow(raw);
+   if (!o) return null;
+   const on = obj(o.on) ?? {};
+   const spend = on.spend === true;
+   return { capsOn: spend && on.caps === true, gamesOn: spend && on.games === true, toSpend: numOrNull(o.to_spend) == null ? null : whole(o.to_spend) };
+}
+
 export function parseMyCaps(raw: unknown): MyCaps {
-   const o = obj(raw);
-   if (!o || !bool(o.enabled)) return CAPS_OFF;
-   const list = Array.isArray(o.caps) ? o.caps : Array.isArray(o.unpeeled) ? o.unpeeled : [];
-   const caps: CapRow[] = [];
-   for (const c of list) {
+   const o = okRow(raw);
+   if (!o) return CAPS_OFF;
+   const albumSize = Math.max(1, Math.floor(num(o.album_size, 20)));
+   const unpeeled: CapRow[] = [];
+   for (const c of Array.isArray(o.unpeeled) ? o.unpeeled : []) {
       const r = obj(c);
-      if (!r) continue;
-      const id = str(r.id ?? r.cap_id);
-      if (!id) continue;
-      const peeled = bool(r.peeled) || r.peeled_at != null;
-      caps.push({ id, design: Math.max(0, Math.floor(num(r.design))), peeled, kind: peeled ? kindOf(r.kind) : null, pts: peeled ? numOrNull(r.pts ?? r.points) : null });
+      const id = r ? str(r.id) : '';
+      if (r && id) unpeeled.push({ id, design: Math.min(albumSize, Math.max(1, Math.floor(num(r.design, 1)))) });
    }
-   return {
-      enabled: true,
-      unpeeled: caps.filter((c) => !c.peeled),
-      collected: Math.max(0, Math.floor(num(o.collected ?? o.designs_collected))),
-      albumSize: Math.max(1, Math.floor(num(o.album_size, 20)))
-   };
+   const designs = new Set<number>();
+   for (const c of Array.isArray(o.collection) ? o.collection : []) {
+      const r = obj(c);
+      const d = r ? Math.floor(num(r.design, 0)) : 0;
+      if (r && d >= 1 && d <= albumSize && num(r.count, 1) > 0) designs.add(d);
+   }
+   return { enabled: true, unpeeled, designs: [...designs].sort((a, b) => a - b), albumSize, toSpend: numOrNull(o.to_spend) == null ? null : whole(o.to_spend) };
 }
 
 export function parsePeel(raw: unknown, capId: string): PeelResult | null {
-   const o = obj(raw);
+   const o = okRow(raw);
    if (!o) return null;
    const kind = kindOf(o.kind);
    if (!kind) return null;
-   const pts = Math.max(0, Math.floor(num(o.pts ?? o.points)));
-   // never an empty cap: a small/big with no points is unreadable, not "0"
+   const pts = whole(o.points);
+   // a cap is never empty: a small/big with no points is unreadable, never shown as 0
    if (kind !== 'gold' && pts < 1) return null;
-   return {
-      capId: str(o.cap_id) || capId,
-      kind,
-      pts,
-      design: Math.max(0, Math.floor(num(o.design))),
-      collected: Math.max(0, Math.floor(num(o.collected))),
-      albumSize: Math.max(1, Math.floor(num(o.album_size, 20))),
-      balance: numOrNull(o.balance)
-   };
+   let golden: Golden | null = null;
+   if (kind === 'gold') {
+      const g = obj(o.golden);
+      if (!g) return null;
+      golden = { amount: Math.max(1, whole(g.amount, 1)), claimId: str(g.claim_id) || null, newLimit: numOrNull(g.new_limit) };
+   }
+   return { capId, kind, pts: kind === 'gold' ? 0 : pts, design: Math.max(1, Math.floor(num(o.design, 1))), toSpend: numOrNull(o.to_spend), golden, already: o.already === true };
 }
 
-export function parsePandesal(raw: unknown): Pandesal | null {
-   const o = obj(raw);
-   if (!o) return null;
-   const entry: Pandesal['entry'] = {};
-   const best: Pandesal['best'] = {};
-   const e = obj(o.entry) ?? {};
-   const b = obj(o.best) ?? {};
-   const games: GameId[] = [];
-   const listed = Array.isArray(o.games) ? o.games : GAME_IDS;
-   for (const g of listed) if (isGame(g)) games.push(g);
-   for (const g of GAME_IDS) {
-      if (e[g] != null) entry[g] = Math.max(0, num(e[g]));
-      if (b[g] != null) best[g] = Math.max(0, num(b[g]));
-   }
-   return {
-      gamesEnabled: bool(o.games_enabled),
-      balance: Math.max(0, Math.floor(num(o.balance))),
-      playsLeft: Math.max(0, Math.floor(num(o.plays_left))),
-      playsPerDay: Math.max(0, Math.floor(num(o.plays_per_day, 3))),
-      entry,
-      games: games.filter((g) => entry[g] != null),
-      best,
-      claimWaiting: bool(o.claim_waiting),
-      boardEnabled: bool(o.board_enabled)
-   };
-}
-
-export function parseRivals(raw: unknown): RivalPace[] | null {
-   if (!Array.isArray(raw)) return null;
-   const out: RivalPace[] = [];
-   for (const r of raw) {
-      const o = obj(r);
-      if (!o || !isRival(o.id)) return null;
-      out.push({ id: o.id, target: Math.max(0, Math.floor(num(o.target))), a: num(o.a, 0.18), f: num(o.f, 1.6), ph: num(o.ph, 0.3) });
-   }
-   return out.length ? out : null;
-}
+const START_REASON: Record<string, StartRefusal> = { daily_cap: 'no_plays', short: 'short', off: 'off', not_now: 'not_now', too_fast: 'too_fast' };
 
 export function parseStart(raw: unknown, game: GameId): GameStart {
    const o = obj(raw);
    if (!o) return { ok: false, reason: 'error' };
-   if (o.ok === false || o.error) {
-      const why = str(o.reason ?? o.error);
-      const reason: StartRefusal = why === 'no_plays' || why === 'short' || why === 'off' ? why : 'error';
-      return { ok: false, reason, balance: numOrNull(o.balance) ?? undefined, playsLeft: numOrNull(o.plays_left) ?? undefined };
+   if (o.ok !== true) {
+      const reason = START_REASON[str(o.reason)] ?? 'error';
+      return reason === 'short' && numOrNull(o.need) != null ? { ok: false, reason, need: whole(o.need) } : { ok: false, reason };
    }
-   const playId = str(o.play_id);
-   const rivals = parseRivals(o.rivals);
-   if (!playId || !rivals) return { ok: false, reason: 'error' };
+   const playId = str(o.session);
+   const seed = Math.floor(num(o.seed, NaN));
+   const rows = parseRows(o.rivals).filter((r): r is { id: RivalId; score: number } => r.id !== 'you');
+   if (!playId || !Number.isFinite(seed) || rows.length === 0) return { ok: false, reason: 'error' };
+   const pay = Array.isArray(o.pay) ? o.pay.map((p) => whole(p)) : [];
    return {
       ok: true,
       playId,
       game,
-      seed: Math.floor(num(o.seed, 1)) || 1,
-      rivals,
-      entry: num(o.entry),
-      balance: Math.max(0, Math.floor(num(o.balance))),
-      playsLeft: Math.max(0, Math.floor(num(o.plays_left)))
+      seed,
+      rivals: paceFromSeed(seed, rows),
+      entry: whole(o.entry),
+      pay,
+      durationS: whole(o.duration_s),
+      windowS: whole(o.window_s),
+      toSpend: whole(o.to_spend),
+      playsLeft: whole(o.plays_left)
    };
 }
 
-const parseRows = (raw: unknown): BoardRow[] => {
+function parseRows(raw: unknown): BoardRow[] {
    if (!Array.isArray(raw)) return [];
    const rows: BoardRow[] = [];
    for (const r of raw) {
       const o = obj(r);
       if (!o) continue;
       const id = o.id === 'you' ? 'you' : isRival(o.id) ? o.id : null;
-      if (id) rows.push({ id, score: Math.max(0, Math.floor(num(o.score))) });
+      if (id) rows.push({ id, score: whole(o.score) });
    }
    return rows;
-};
+}
 
-export function parseFinish(raw: unknown, game: GameId): GameFinish {
+const FINISH_REASON: FinishRefusal[] = ['off', 'not_found', 'replayed', 'early', 'late', 'impossible', 'bad_trace'];
+
+export function parseFinish(raw: unknown, game: GameId, payTable: number[] = []): GameFinish {
    const o = obj(raw);
-   if (!o || o.ok === false || o.error) return { ok: false };
-   const place = numOrNull(o.place);
-   const pay = numOrNull(o.pay);
-   if (place == null || pay == null) return { ok: false };
-   const rivals = parseRows(o.rivals).filter((r) => r.id !== 'you');
+   if (!o) return { ok: false, reason: 'error' };
+   if (o.ok !== true) {
+      const r = str(o.reason) as FinishRefusal;
+      return { ok: false, reason: FINISH_REASON.includes(r) ? r : 'error' };
+   }
+   const place1 = numOrNull(o.place);
+   const payout = numOrNull(o.payout);
+   if (place1 == null || place1 < 1 || payout == null) return { ok: false, reason: 'error' };
+   const place = Math.floor(place1) - 1;
+   const premium = whole(o.premium);
+   const pay = whole(payout);
    const fast = numOrNull(o.faster_than);
+   const above = place > 0 ? payTable[place - 1] : undefined;
    return {
       ok: true,
       game,
-      score: Math.max(0, Math.floor(num(o.score))),
-      place: Math.max(0, Math.floor(place)),
-      pay: Math.max(0, Math.floor(pay)),
-      rivals,
-      best: Math.max(0, Math.floor(num(o.best))),
-      newBest: bool(o.new_best),
-      balance: Math.max(0, Math.floor(num(o.balance))),
-      playsLeft: Math.max(0, Math.floor(num(o.plays_left))),
-      nextPlaceMore: numOrNull(o.next_place_more),
+      score: whole(o.score),
+      place,
+      pay: pay + premium,
+      premium,
+      rivals: parseRows(o.rivals).filter((r) => r.id !== 'you'),
+      best: whole(o.best),
+      newBest: o.new_best === true,
+      balance: whole(o.to_spend),
+      playsLeft: whole(o.plays_left),
+      nextPlaceMore: above != null && above > pay ? above - pay : null,
       fasterThan: fast != null && fast >= 1 && fast <= 9 ? Math.floor(fast) : null
    };
 }
 
 export function parseBoard(raw: unknown, game: GameId): Board | null {
-   const o = obj(raw);
+   const o = okRow(raw);
    if (!o) return null;
-   return { game, rows: parseRows(o.rows), best: numOrNull(o.best) };
+   const fast = numOrNull(o.faster_than);
+   return {
+      game,
+      rows: parseRows(o.rows),
+      best: numOrNull(o.your_best),
+      playsLeft: numOrNull(o.plays_left) == null ? null : whole(o.plays_left),
+      fasterThan: fast != null && fast >= 1 && fast <= 9 ? Math.floor(fast) : null
+   };
+}
+
+/** claim_limit_increase answer → the new limit, read exactly as the dashboard's claim card reads it. */
+export const parseClaim = (raw: unknown): number | null => parseClaimResult(raw)?.newLimit ?? null;
+
+/** A short device hint for game_start (measurement): os-browser, e.g. "android-messenger". */
+export function deviceHint(ua: string = typeof navigator !== 'undefined' ? navigator.userAgent : ''): string {
+   const os = /android/i.test(ua) ? 'android' : /iphone|ipad|ipod/i.test(ua) ? 'ios' : /mac os/i.test(ua) ? 'mac' : /windows/i.test(ua) ? 'windows' : 'other';
+   const br = /FBAN\/MessengerForiOS|FB_IAB\/MESSENGER|FBOP\/80|Messenger/i.test(ua)
+      ? 'messenger'
+      : /FBAN|FBAV|FB_IAB/i.test(ua)
+        ? 'facebook'
+        : /CriOS|Chrome/i.test(ua)
+          ? 'chrome'
+          : /Safari/i.test(ua)
+            ? 'safari'
+            : 'browser';
+   return `${os}-${br}`.slice(0, 40);
 }
 
 // ── the real module ──
@@ -199,26 +218,29 @@ export function createTansanApi(call: Rpc = supabaseRpc): TansanApi {
       }
    };
    return {
-      myCaps: () => safe(async () => parseMyCaps(await ask('my_caps')), CAPS_OFF),
-      peelCap: (capId, how) => safe(async () => parsePeel(await ask('peel_cap', { p_cap_id: capId, p_how: how }), capId), null),
       myPandesal: () => safe(async () => parsePandesal(await ask('my_pandesal')), null),
-      gameStart: (game) => safe(async () => parseStart(await ask('game_start', { p_game: game }), game), { ok: false, reason: 'error' } as GameStart),
+      myCaps: () => safe(async () => parseMyCaps(await ask('my_caps')), CAPS_OFF),
+      peelCap: (capId) => safe(async () => parsePeel(await ask('peel_cap', { p_id: capId }), capId), null),
+      gameStart: (game, device) =>
+         safe(async () => parseStart(await ask('game_start', { p_game: SERVER_GAME[game], p_device: device ?? deviceHint() }), game), {
+            ok: false,
+            reason: 'error'
+         } as GameStart),
       gameFinish: (input) =>
          safe(
             async () =>
                parseFinish(
-                  await ask('game_finish', {
-                     p_play_id: input.playId,
-                     p_score: input.score,
-                     p_trace: encodeTrace(input)
-                  }),
-                  input.game
+                  await ask('game_finish', { p_session: input.playId, p_score: input.score, p_trace: perSecondTrace(input.perSecond, input.score, input.game) }),
+                  input.game,
+                  input.pay
                ),
-            { ok: false } as GameFinish
+            { ok: false, reason: 'error' } as GameFinish
          ),
-      gameBoard: (game) => safe(async () => parseBoard(await ask('game_board', { p_game: game }), game), null),
+      gameBoard: (game) => safe(async () => parseBoard(await ask('game_board', { p_game: SERVER_GAME[game] }), game), null),
+      claimLimit: (claimId) => safe(async () => parseClaim(await ask('claim_limit_increase', { p_id: claimId })), null),
       event: () => {
-         // no event RPC in the contract yet (see report): measurement goes through game_finish's trace
+         // The contract has no event RPC (see report): game_start's p_device and game_finish's per-second trace
+         // are what is measured server-side today.
       }
    };
 }

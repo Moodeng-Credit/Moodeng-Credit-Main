@@ -308,3 +308,23 @@ describe('cap peel geometry', () => {
       expect(passedAuto(E, [E[0] + dir[0] * L * 0.6, E[1] + dir[1] * L * 0.6])).toBe(true);
    });
 });
+
+describe('per-second score (game_finish p_trace)', () => {
+   it('sums to the score in every game and never runs past the race', () => {
+      const m = createMunch(rivals(50, 70, 95));
+      run(m, every(9, () => m.tap()));
+      expect(m.core.R.perSec.reduce((a, b) => a + b, 0)).toBe(m.core.R.score);
+      expect(m.core.R.perSec.length).toBeLessThanOrEqual(RACES.munch.secs);
+      const b = createBite(rivals(11, 19, 28), { seed: 21 });
+      run(b, (t) => {
+         if (t < 0) return;
+         const live = b.S.pieces.filter((p) => !p.missed).sort((x, y) => y.y - x.y);
+         if (live.length) b.down(1, live[0].x);
+      });
+      expect(b.core.R.perSec.reduce((a, c) => a + c, 0)).toBe(b.core.R.score);
+      const g = createBangka(rivals(52, 68, 93));
+      let k = 0;
+      run(g, every(9, () => g.stroke(k++ % 2 ? 'R' : 'L')));
+      expect(g.core.R.perSec.reduce((a, c) => a + c, 0)).toBe(g.core.R.score);
+   });
+});

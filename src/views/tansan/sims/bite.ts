@@ -87,11 +87,11 @@ export function createBite(rivals: RivalPace[], opts: { seed?: number; rng?: Rng
                S.pieces.splice(i, 1);
                S.gulp = R.t;
                if (p.chili) {
-                  R.score = Math.max(0, R.score - 2);
+                  core.addScore(-2);
                   S.chili++;
                   S.cues.push('chili');
                } else {
-                  R.score += p.bonus ? 2 : 1;
+                  core.addScore(p.bonus ? 2 : 1);
                   R.hits.push(R.t);
                   R.lastHit = R.t;
                   S.cues.push(p.bonus ? 'bonus' : 'gulp');

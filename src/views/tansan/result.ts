@@ -34,8 +34,8 @@ export function playsLine(t: TansanT, left: number) {
 export function resultView(r: GameResult, t: TansanT): ResultView {
    const unit = t(UNIT_KEY[RACES[r.game].unit]);
    const rows: { id: 'you' | RivalId; score: number }[] = [...r.rivals.filter((x) => x.id !== 'you'), { id: 'you', score: r.score }];
-   // highest first; a tie puts the rival above you (you have to beat the number), as the server places it
-   rows.sort((a, b) => b.score - a.score || (a.id === 'you' ? 1 : b.id === 'you' ? -1 : 0));
+   // highest first; a tie puts you above the rival (contract v1: ties go to the player)
+   rows.sort((a, b) => b.score - a.score || (a.id === 'you' ? -1 : b.id === 'you' ? 1 : 0));
    // the server's place is the truth: if it disagrees with the scores' order, move "you" to it
    const youAt = rows.findIndex((x) => x.id === 'you');
    if (youAt !== r.place && r.place >= 0 && r.place < rows.length) {

@@ -17,8 +17,17 @@ export function seededRng(seed: number): Rng {
    };
 }
 
-/** A rival as game_start describes it: where it ends (target) and how unevenly it gets there. */
+/** A rival during the race: where it ends (target, game_start's score) and how unevenly it gets there. */
 export type RivalPace = { id: RivalId; target: number; a: number; f: number; ph: number };
+
+/**
+ * game_start gives each rival's final score and one seed; the uneven pace is drawn from that seed in rival
+ * order, so the race the player watches ends exactly on the scores game_finish repeats.
+ */
+export function paceFromSeed(seed: number, rivals: { id: RivalId; score: number }[]): RivalPace[] {
+   const rnd = seededRng((seed ^ 0x2545f491) | 0);
+   return rivals.map((r) => ({ id: r.id, target: Math.max(0, Math.floor(r.score)), a: 0.12 + rnd() * 0.14, f: 1 + rnd() * 1.5, ph: rnd() }));
+}
 
 /** A rival's count at part u (0..1) of the race: slightly uneven, always ends exactly on target. */
 export function rivalAt(r: RivalPace, u: number): number {
@@ -56,10 +65,22 @@ export function createRace(game: GameId, rivals: RivalPace[]) {
       lastHit: -9,
       rivals,
       trace: [] as TraceEntry[],
+      /** Score gained in each second of the race (index = whole seconds since Go): game_finish's p_trace. */
+      perSec: [] as number[],
       /** Set once by the game when the end is not the timer (Big Bite: three landed). */
       out: false,
       /** One-shot cues for the renderer/sound ('go', 'end'), drained each frame. */
       cues: [] as string[]
+   };
+
+   /** Every change of score goes through here so perSec always sums to the score. */
+   const addScore = (delta: number) => {
+      const next = Math.max(0, R.score + delta);
+      const d = next - R.score;
+      R.score = next;
+      const i = Math.max(0, Math.floor(R.t));
+      while (R.perSec.length <= i) R.perSec.push(0);
+      R.perSec[i] += d;
    };
 
    const log = (k: string, ok: boolean, v?: number) => {
@@ -81,7 +102,7 @@ export function createRace(game: GameId, rivals: RivalPace[]) {
          return false;
       }
       R.tok -= 1;
-      R.score++;
+      addScore(1);
       R.lastHit = R.t;
       R.hits.push(R.t);
       log(k, true);
@@ -128,7 +149,7 @@ export function createRace(game: GameId, rivals: RivalPace[]) {
       return null;
    };
 
-   return { R, c, log, count, finish, base, rate, rivalNow, drainCues, banner };
+   return { R, c, log, count, addScore, finish, base, rate, rivalNow, drainCues, banner };
 }
 
 /** What every game exposes to the screen. */
