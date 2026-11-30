@@ -151,7 +151,7 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
            }
          : null;
    let attempt = 0;
-   return {
+   const api: PandesalApi = {
       summary: async () => {
          await wait('my_pandesal');
          return readSummary({
@@ -304,5 +304,21 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
          if (passed) w.luck = 3;
          return readLessonAnswer({ ok: true, passed, luck: w.luck, tries_left: w.lesson.tries });
       }
+   };
+   // Like the real adapter: a failing read is null, a failing action is its "error" answer. Never a throw.
+   const err = { ok: false, reason: 'error' };
+   const safe = <A extends unknown[], T>(fn: (...a: A) => Promise<T>, fallback: () => T) => (...a: A) => fn(...a).catch(fallback);
+   return {
+      summary: safe(api.summary, () => null),
+      bakery: safe(api.bakery, () => null),
+      hub: safe(api.hub, () => null),
+      trade: safe(api.trade, () => readTrade(err, 'limit')),
+      claimPandesal: safe(api.claimPandesal, () => readClaimPandesal(err)),
+      claimLimit: safe(api.claimLimit, () => ({ ok: false as const })),
+      feed: safe(api.feed, () => readFeed(err)),
+      jarSet: safe(api.jarSet, () => readJarSet(err)),
+      jarTick: safe(api.jarTick, () => readJarTick(err)),
+      lessonWeek: safe(api.lessonWeek, () => readLessonWeek(err)),
+      lessonAnswer: safe(api.lessonAnswer, () => readLessonAnswer(err))
    };
 };
