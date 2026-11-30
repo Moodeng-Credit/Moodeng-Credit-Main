@@ -12,6 +12,7 @@ import {
    AlmostCard,
    AlmostRing,
    AltChooser,
+   Body,
    AskCard,
    DropCard,
    Ending,
@@ -569,6 +570,10 @@ export default function InterviewFlow({
             ) : (
                <ReadingCard lang={lang} step={Math.min(photo.step, 3)} />
             );
+      } else if (q.kind === 'photo' && q.photo === 'history' && statementGate.loading && !help && !resume) {
+         // HOOK statement step: a moment while it asks whether the statement replaces this question (no swap later).
+         scene = { ...look, view: 'talk', kick: L('kMore'), lines: [{ text: L('hPre') }] };
+         content = <Body />;
       } else if (q.kind === 'photo' && statementHere) {
          // HOOK statement step: its scene and card, in this one Scene.
          scene = statementStep.scene;

@@ -167,10 +167,10 @@ describe('blank screenshots (the app blocks them)', () => {
       }
       return a;
    };
-   it('all black, almost black with noise, one flat colour: blank', () => {
+   it('all black, almost black with noise: blank; a plain white picture is never refused', () => {
       expect(isBlankPixels(fill(2304, () => [0, 0, 0]))).toBe(true);
       expect(isBlankPixels(fill(2304, (i) => [i % 7, i % 5, i % 3]))).toBe(true);
-      expect(isBlankPixels(fill(2304, () => [250, 250, 250]))).toBe(true);
+      expect(isBlankPixels(fill(2304, () => [250, 250, 250]))).toBe(false);
    });
    it('a history screen (white with dark text rows), a dark-mode screen with text: not blank', () => {
       expect(isBlankPixels(fill(2304, (i) => (Math.floor(i / 48) % 6 === 0 ? [30, 30, 30] : [255, 255, 255])))).toBe(false);

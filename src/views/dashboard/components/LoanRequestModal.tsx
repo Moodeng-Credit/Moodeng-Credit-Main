@@ -2757,9 +2757,15 @@ export default function LoanRequestModal({
          event.preventDefault();
          return;
       }
-      // HOOK statement step: never sent past a required statement (auto-submit / return from KYC included).
+      // HOOK statement step: never sent past a required statement (auto-submit / return from KYC included). While
+      // the answer is still coming, wait for it, then try once more (the step shows instead if it is required).
       if (showStatement) {
          event.preventDefault();
+         return;
+      }
+      if (statementGate.loading) {
+         event.preventDefault();
+         void statementGate.refresh().then(() => window.setTimeout(() => submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>), 0));
          return;
       }
 

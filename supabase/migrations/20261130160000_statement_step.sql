@@ -383,8 +383,17 @@ begin
           union select jsonb_array_elements_text(coalesce(p_summary->'problems', '[]'::jsonb))) p
    where x in ('wrong_doc', 'unreadable', 'blank', 'other_name', 'locked', 'old', 'picker_blocked', 'no_screenshot', 'password_failed', 'upload_failed');
   update public.borrower_statements s set
-    files = (select coalesce(jsonb_agg(f), '[]'::jsonb) from (select f from jsonb_array_elements(s.files || p_files) f limit 20) z),
-    files_count = least(20, jsonb_array_length(s.files || p_files)),
+    -- A file read again (a locked one, once its password is given) replaces its first entry.
+    files = (select coalesce(jsonb_agg(f), '[]'::jsonb) from (
+               select f from jsonb_array_elements(s.files) f
+                where not exists (select 1 from jsonb_array_elements(p_files) n where n->>'path' = f->>'path')
+               union all select f from jsonb_array_elements(p_files) f limit 20) z),
+    -- Only files that count: read or attached, not locked / failed / the wrong document / unreadable.
+    files_count = least(20, (select count(*) from (
+               select f from jsonb_array_elements(s.files) f
+                where not exists (select 1 from jsonb_array_elements(p_files) n where n->>'path' = f->>'path')
+               union all select f from jsonb_array_elements(p_files) f) z
+             where coalesce(z.f->>'problem', '') not in ('locked', 'upload_failed', 'wrong_doc', 'unreadable'))),
     income_in_php = coalesce((p_summary->>'income_in_php')::integer, s.income_in_php),
     date_from = coalesce((p_summary->>'date_from')::date, s.date_from),
     date_to = coalesce((p_summary->>'date_to')::date, s.date_to),
@@ -430,8 +439,9 @@ begin
   end if;
   select * into v_row from public.borrower_statements s
    where s.user_id = p_user and s.status <> 'open' and s.submitted_at > now() - make_interval(days => v_refresh)
-     and (s.loan_id is null or s.loan_id = p_loan)
-   order by (s.loan_id = p_loan) desc nulls last, s.submitted_at desc limit 1;
+   -- Fresh is fresh whatever it was linked to (a second request inside the window was never asked again);
+   -- one already tied to this request first, then the newest. Only an unlinked one is tied to this request.
+   order by (s.loan_id is not distinct from p_loan) desc, s.submitted_at desc limit 1;
   if v_row.id is null then
     return jsonb_build_object('required', true, 'fresh', false, 'statement', null);
   end if;

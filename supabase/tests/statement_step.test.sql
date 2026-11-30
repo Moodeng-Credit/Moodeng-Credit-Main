@@ -167,6 +167,10 @@ reset role;
 set role service_role;
 select public.statement_save_read((select id from ids2), '[{"path": "x/statement-1.pdf", "from": "2026-11-14", "to": "2026-11-30"}]', '{"days_covered": 17, "unlock": "standard", "unlock_surname_match": true}');
 select public.statement_save_read((select id from ids2), '[]', '{"unlock": "failed"}');
+select public.statement_save_read((select id from ids2), '[{"path": "x/statement-2.pdf", "problem": "locked"}]', '{"unlock": "failed"}');
+select pg_temp.check('a locked file counts for nothing', (select files_count = 1 and jsonb_array_length(files) = 2 from public.borrower_statements where id = (select id from ids2)));
+select public.statement_save_read((select id from ids2), '[{"path": "x/statement-2.pdf", "from": "2026-11-20", "to": "2026-11-25"}]', '{"days_covered": 17}');
+select pg_temp.check('read again once opened: replaces its first entry, now counts', (select files_count = 2 and jsonb_array_length(files) = 2 and files->1->>'problem' is null from public.borrower_statements where id = (select id from ids2)));
 reset role;
 set role authenticated;
 select pg_temp.raises('17 days without "That is all I have": refused', format($$select public.statement_submit(%L)$$, (select id from ids2)), 'not_enough');
@@ -205,22 +209,26 @@ select pg_temp.raises('a seventh statement in a day is refused', $$select public
 reset role;
 
 -- 9. Linking a request (service role, from the team-card function). Old app = no fresh one: not rejected.
-insert into public.loans (id, borrower_user_id) values (pg_temp.u(501), pg_temp.u(2)), (pg_temp.u(502), pg_temp.u(1)), (pg_temp.u(503), pg_temp.u(4));
+insert into public.loans (id, borrower_user_id) values (pg_temp.u(501), pg_temp.u(2)), (pg_temp.u(502), pg_temp.u(1)), (pg_temp.u(503), pg_temp.u(4)), (pg_temp.u(504), pg_temp.u(2)), (pg_temp.u(505), pg_temp.u(2));
 select pg_temp.check('no trigger on loans reads statements (the request is never blocked by this step)',
   not exists (select 1 from pg_trigger t join pg_proc p on p.oid = t.tgfoid where t.tgrelid = 'public.loans'::regclass and (t.tgname ilike '%statement%' or p.prosrc ilike '%borrower_statements%')));
 set role service_role;
 select pg_temp.check('link: a fresh one is tied to the request (not the 40-day-old partial; no file paths returned)', (select (r->>'fresh')::boolean and r->'statement'->>'status' in ('no_statement', 'alternative') and not (r->'statement' ? 'files') from (select public.statement_link_loan(pg_temp.u(2), pg_temp.u(501)) r) x));
 select pg_temp.check('link again: the same one, still fresh', (public.statement_link_loan(pg_temp.u(2), pg_temp.u(501))->'statement'->>'loan_id')::uuid = pg_temp.u(501));
+select pg_temp.check('a second request: the other fresh, unlinked one is tied to it',
+  (select (r->>'fresh')::boolean and (r->'statement'->>'loan_id')::uuid = pg_temp.u(504) from (select public.statement_link_loan(pg_temp.u(2), pg_temp.u(504)) r) x));
+select pg_temp.check('a third request inside the refresh window, every fresh one already linked: still fresh (never "old app"), nothing re-linked',
+  (select (r->>'fresh')::boolean and (r->'statement'->>'loan_id')::uuid in (pg_temp.u(501), pg_temp.u(504)) from (select public.statement_link_loan(pg_temp.u(2), pg_temp.u(505)) r) x));
 select pg_temp.check('old app (stale statement only): required, not fresh, nothing linked', (select (r->>'required')::boolean and not (r->>'fresh')::boolean and r->'statement' = 'null'::jsonb from (select public.statement_link_loan(pg_temp.u(1), pg_temp.u(502)) r) x));
 select pg_temp.check('Indonesia: not required', (public.statement_link_loan(pg_temp.u(4), pg_temp.u(503))->>'required')::boolean = false);
 reset role;
-select pg_temp.check('linked in the table', (select count(*) = 1 from public.borrower_statements where loan_id = pg_temp.u(501)));
+select pg_temp.check('linked in the table (once)', (select count(*) = 1 from public.borrower_statements where loan_id = pg_temp.u(501)) and not exists (select 1 from public.borrower_statements where loan_id = pg_temp.u(505)));
 
 -- 10. Team reads.
 select pg_temp.as_user(9);
 set role authenticated;
 select pg_temp.check('admin: every statement of a borrower', (select jsonb_array_length(r) = 3 from (select public.admin_user_statements(pg_temp.u(2)) r) x));
-select pg_temp.check('admin: the behaviour companion by date', jsonb_array_length(public.admin_loan_statement_behaviour(current_date - 1, current_date + 1)) = 3);
+select pg_temp.check('admin: the behaviour companion by date', jsonb_array_length(public.admin_loan_statement_behaviour(current_date - 1, current_date + 1)) = 5);
 select pg_temp.raises('the behaviour view is not readable directly', $$select count(*) from public.loan_statement_behaviour$$, 'permission denied');
 reset role;
 select pg_temp.check('behaviour companion: ids and counts only (no names, files or free text)',

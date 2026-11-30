@@ -311,13 +311,19 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       return await readIncomeDoc(apiKey, [file], { note: STATEMENT_NOTE, maxPages: STATEMENT_MAX_PAGES, ...(password ? { passwords: { [file.name]: password } } : {}) });
    },
    account: async (userId) => {
-      const [{ data: kyc }, { data: user }] = await Promise.all([
+      // Real names only (the ID check's name, else the name typed on the pre-screening when it has 2+ words);
+      // never a username / display name. '*' on users: whichever number columns exist are used.
+      const [{ data: kyc }, { data: ps }, { data: user }] = await Promise.all([
          svc.from('kyc_identities').select('full_name').eq('user_id', userId).not('full_name', 'is', null).order('session_created_at', { ascending: false }).limit(1).maybeSingle(),
-         svc.from('users').select('display_name, phone, whatsapp_number').eq('id', userId).maybeSingle()
+         svc.from('pre_screenings').select('name').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+         svc.from('users').select('*').eq('id', userId).maybeSingle()
       ]);
-      const u = (user ?? {}) as { display_name?: string | null; phone?: string | null; whatsapp_number?: string | null };
-      const names = [(kyc as { full_name?: string | null } | null)?.full_name, u.display_name].filter((n): n is string => typeof n === 'string' && n.trim().length > 1);
-      return { names, phones: [u.phone, u.whatsapp_number].filter((p): p is string => typeof p === 'string' && p.length > 0) };
+      const u = (user ?? {}) as Record<string, unknown>;
+      const kycName = (kyc as { full_name?: string | null } | null)?.full_name;
+      const psName = (ps as { name?: string | null } | null)?.name;
+      const names = [kycName, psName && psName.trim().split(/\s+/).length >= 2 ? psName : null].filter((n): n is string => typeof n === 'string' && n.trim().length > 1);
+      const phones = ['phone', 'whatsapp_number', 'viber_number'].map((k) => u[k]).filter((p): p is string => typeof p === 'string' && p.length > 0);
+      return { names, phones };
    },
    lists: () => loadLists(svc),
    minDays: async () => {

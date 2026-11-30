@@ -2,12 +2,11 @@
 // apps keep their screen private: the screenshot is a near-uniform dark image). Checked on the phone before
 // anything is uploaded (decoding images in the edge runtime is heavy), so the card can say at once "That came
 // out blank. Your app may block screenshots." Thresholds from HANDOFF section 4 (mean luminance < 12/255 and
-// spread < 6); to tune on real blocked screenshots, none were available. A plain one-colour picture of any
-// brightness (spread < 2) counts too. Pure pixel maths; the canvas part is a thin wrapper.
+// spread < 6); to tune on real blocked screenshots, none were available. Dark only: a bright, sparse screen
+// is never refused. Pure pixel maths; the canvas part is a thin wrapper.
 
 export const BLANK_MEAN_MAX = 12;
 export const BLANK_SD_MAX = 6;
-export const UNIFORM_SD_MAX = 2;
 
 /** RGBA pixels → is it a blocked (blank) screenshot? Pure. */
 export const isBlankPixels = (rgba: ArrayLike<number>): boolean => {
@@ -22,7 +21,7 @@ export const isBlankPixels = (rgba: ArrayLike<number>): boolean => {
    }
    const mean = sum / n;
    const sd = Math.sqrt(Math.max(0, sq / n - mean * mean));
-   return (mean < BLANK_MEAN_MAX && sd < BLANK_SD_MAX) || sd < UNIFORM_SD_MAX;
+   return mean < BLANK_MEAN_MAX && sd < BLANK_SD_MAX;
 };
 
 /** Decodes an image file small (48×48) and checks it. Any failure (HEIC, no canvas) → not blank. */
