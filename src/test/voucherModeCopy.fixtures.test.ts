@@ -9,8 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MooSpinCard } from '@/app/chomp/page';
 import SpinPage, { PrizeRow, ResultSheet } from '@/app/spin/page';
 import { LocalizationProvider } from '@/i18n';
-import type { MyRewards } from '@/lib/friendReferrals';
-import { SPIN_PREVIEW_STATE, type SpinResult } from '@/lib/spinWheel';
+import { SPIN_PREVIEW_STATE } from '@/lib/spinWheel';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import { TurnOnRemindersBanner } from '@/views/dashboard-v2/components/DashboardV2Banners';
 import { ClaimVoucherButton } from '@/views/dashboard-v2/components/DashboardV2Sections';
@@ -18,8 +17,8 @@ import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import { RepayStreakCelebration } from '@/views/dashboard-v2/components/RepayStreak';
 import { getRewardRuleCopy } from '@/views/dashboard-v2/dashboardV2Model';
 import DashboardV2Milestones from '@/views/dashboard-v2/DashboardV2Milestones';
-import { SAMPLE_STATES } from '@/views/dashboard-v2/sampleStates';
-import type { DashboardV2Model } from '@/views/dashboard-v2/types';
+
+import { MILESTONE_CASES, PROFILE_STATES, SPIN_RESULTS } from '@/test/fixtures/voucherModeCases';
 
 // VOUCHERS MODE MUST STAY BYTE-IDENTICAL (follow-up "voucher-mode-copy", 2026-11-30). These fixtures were written
 // on release/tiers-data-games 944d1362c BEFORE any copy changed (the only edit then: `export` on the spin page's
@@ -56,7 +55,7 @@ const html = (el: ReactElement, locale: 'en' | 'fil' = 'en') => renderToStaticMa
 // Signed out (no redux user): the page renders its sample data only.
 const STORE = { getState: () => ({ auth: { user: null } }), subscribe: () => () => undefined, dispatch: () => undefined };
 const withQuery = (el: ReactElement) =>
-   createElement(Provider, { store: STORE as never }, createElement(QueryClientProvider, { client: new QueryClient() }, el));
+   createElement(Provider, { store: STORE } as never, createElement(QueryClientProvider, { client: new QueryClient() }, el));
 
 afterEach(() => {
    window.history.replaceState({}, '', '/');
@@ -72,6 +71,8 @@ describe('vouchers mode: the food-reward rule lines (repay screen, paid-early ca
       );
       await expect(JSON.stringify(out, null, 2)).toMatchFileSnapshot(`${FIX}/reward-rule-copy.json`);
    });
+   // (".fil" here renders English: LocalizationProvider takes the language from ?lang=, not a prop. The Filipino
+   //  words of this card are the model's, fixed in reward-rule-copy.json.)
    it('paid-early card on the paid screen (en / fil)', async () => {
       window.history.replaceState({}, '', '/repay-preview?paid=1&early=1');
       await expect(html(createElement(RepayStreakCelebration, { isPreview: true }))).toMatchFileSnapshot(`${FIX}/early-paid-card.en.html`);
@@ -130,7 +131,7 @@ export const BASE_PROFILE_CARD = (ownVoucherState: 'loading' | 'claimable' | 'pe
                 : null
         );
 };
-export const PROFILE_STATES = ['loading', 'claimable', 'pending', 'sent', 'rejected', 'none'] as const;
+
 
 describe('vouchers mode: own profile food voucher card (verbatim base markup)', () => {
    for (const state of PROFILE_STATES) {
@@ -140,16 +141,6 @@ describe('vouchers mode: own profile food voucher card (verbatim base markup)', 
    }
 });
 
-const rewards = (over: Partial<MyRewards['streak']>, extra: Partial<MyRewards> = {}): MyRewards => ({
-   ...SAMPLE_STATES.verified.rewards,
-   ...extra,
-   streak: { ...SAMPLE_STATES.verified.rewards.streak, ...over }
-});
-export const MILESTONE_CASES: Record<string, DashboardV2Model> = {
-   nothing: { ...SAMPLE_STATES.verified, pandesal: 40, rewards: rewards({ current: 1, best: 1 }) },
-   streak3Prime: { ...SAMPLE_STATES.verified, pandesal: 250, rewards: rewards({ current: 3, best: 3 }) },
-   all: { ...SAMPLE_STATES.verified, pandesal: 450, rewards: rewards({ current: 5, best: 5 }) }
-};
 
 describe('vouchers mode: Milestones page (streak and Prime / Apex rows)', () => {
    for (const [name, model] of Object.entries(MILESTONE_CASES)) {
@@ -160,16 +151,10 @@ describe('vouchers mode: Milestones page (streak and Prime / Apex rows)', () => 
    }
 });
 
-export const SPIN_RESULTS: SpinResult[] = [
-   { spinId: 's1', prize: 'grab100', amountPhp: 100, expiresAt: null, nextAt: null, test: false },
-   { spinId: 's2', prize: 'food50', amountPhp: 50, expiresAt: null, nextAt: null, test: false },
-   { spinId: 's3', prize: 'locked50', amountPhp: 50, expiresAt: null, nextAt: null, test: false },
-   { spinId: 's4', prize: 'none', amountPhp: null, expiresAt: null, nextAt: null, test: false }
-];
 
 describe('vouchers mode: Moo-Spin page and Shark Chomp level-3 card', () => {
    it('page (sample data)', async () => {
-      await expect(html(withQuery(createElement(SpinPage, { sample: SPIN_PREVIEW_STATE })))).toMatchFileSnapshot(`${FIX}/spin-page.html`);
+      await expect(html(withQuery(createElement(SpinPage, { sample: SPIN_PREVIEW_STATE } as never)))).toMatchFileSnapshot(`${FIX}/spin-page.html`);
    });
    for (const r of SPIN_RESULTS) {
       it(`result sheet ${r.prize}`, async () => {

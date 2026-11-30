@@ -80,7 +80,7 @@ import type { Loan } from '@/types/loanTypes';
 import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 // Pandesal bakery hook: "Visit the bakery" on the paid screen (renders nothing unless the bakery is on).
-import { BakeryVisitLink } from '@/views/pandesal/entry';
+import { BakeryVisitLink, useStreakRewardUnit } from '@/views/pandesal/entry';
 import {
    capOldRuleNext,
    capSpinOffer,
@@ -698,6 +698,8 @@ export default function Repay() {
    // "Before you repay" carousel: a loan funded under 48 hours ago (dashboard has the same one).
    // Preview: /repay-preview?early=1 (a loan funded yesterday).
    const fastRepay = useFastRepayNotice({ loans: activeLoans, isPreview: usePreviewLoans });
+   // Food voucher or Pandesal words for the halfway-rule note (vouchers mode / unknown: exactly as before).
+   const rewardUnit = useStreakRewardUnit(!usePreviewLoans);
 
    const [selectedLoanId, setSelectedLoanId] = useState<string | null>(null);
    const [repaymentAmount, setRepaymentAmount] = useState('');
@@ -2765,7 +2767,7 @@ export default function Repay() {
             : null;
       const earlyRewardNote = rewardWindow ? (
          <span className="text-[13px] font-medium leading-[17px] text-[#7a6a4f] dark:text-[#bfb29a]" data-testid="repay-early-reward-note">
-            {getRewardRuleCopy(locale).countsFrom(rewardWindow.from)}
+            {getRewardRuleCopy(locale, rewardUnit).countsFrom(rewardWindow.from)}
          </span>
       ) : null;
       const rewardChip = clearsLoan ? (

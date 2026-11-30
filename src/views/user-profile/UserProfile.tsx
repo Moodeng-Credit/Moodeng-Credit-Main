@@ -53,13 +53,13 @@ import type { AppDispatch, RootState } from '@/store/store';
 import { type User } from '@/types/authTypes';
 import type { Loan } from '@/types/loanTypes';
 import { DASHBOARD_V2_ASSETS, getMoodengAsset } from '@/views/dashboard-v2/assets';
-import { ClaimVoucherButton } from '@/views/dashboard-v2/components/DashboardV2Sections';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import { getMoodengTier, getNextTierGoal, getVoucherState, MOODENG_TIERS, OWN_VOUCHER } from '@/views/dashboard-v2/dashboardV2Model';
 import type { MoodengMood } from '@/views/dashboard-v2/types';
 import { buildReputationMilestones, isLoanPaidOnTime } from '@/views/dashboard/dashboardHelpers';
 import { useTrustPointTotal } from '@/views/dashboard/useTrustPointTotal';
 import { buildCreditLevels } from '@/views/profile/components/tabs/useDashboardData';
+import { OwnFirstRewardCard } from '@/views/user-profile/OwnFirstRewardCard';
 
 import {
    DEMO_BORROWER_INSIGHTS_LOANS,
@@ -1061,34 +1061,12 @@ const UserProfile = () => {
                               ) : null}
                            </div>
 
-                           {/* food voucher, in the dashboard's yellow voucher style */}
-                           {ownVoucherState === 'loading' ? (
-                              <div className="h-14 animate-pulse rounded-[12px] bg-[#fff8dc]" />
-                           ) : (
-                              <div
-                                 className="flex items-center gap-3 rounded-[12px] px-3 py-2.5"
-                                 style={{ backgroundImage: 'linear-gradient(90deg, #fff3a3 0%, #ffe27a 100%)' }}
-                              >
-                                 <DesignImage src={DASHBOARD_V2_ASSETS.coupon} className="h-11 w-11 shrink-0 object-contain" />
-                                 <div className="min-w-0 flex-1">
-                                    <p className="text-[16px] font-black italic leading-5 text-[#3c8248]">₱50 food voucher</p>
-                                    <p className="text-[13px] font-medium leading-[18px] text-[#6f7d1d]">
-                                       {ownVoucherState === 'claimable'
-                                          ? 'Earned from your first on-time repayment'
-                                          : ownVoucherState === 'pending'
-                                            ? 'Claimed: we’re sending your code'
-                                            : ownVoucherState === 'sent'
-                                              ? 'Sent to your mobile'
-                                              : 'Repay your first loan on time to unlock it'}
-                                    </p>
-                                 </div>
-                                 {ownVoucherState === 'claimable' ? (
-                                    <ClaimVoucherButton onClaim={() => navigate('/dashboard')} />
-                                 ) : ownVoucherState === 'none' ? (
-                                    <DesignImage src={DASHBOARD_V2_ASSETS.lock} className="h-5 w-5 shrink-0 object-contain" />
-                                 ) : null}
-                              </div>
-                           )}
+                           {/* the first on-time repayment's reward: the food voucher, or its Pandesal (voucher_rewards) */}
+                           <OwnFirstRewardCard
+                              voucherState={ownVoucherState}
+                              streakBest={friendRewards.streak.best}
+                              onClaimVoucher={() => navigate('/dashboard')}
+                           />
                         </div>
                      ) : null}
 

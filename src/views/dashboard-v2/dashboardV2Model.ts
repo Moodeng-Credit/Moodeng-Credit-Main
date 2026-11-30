@@ -111,7 +111,14 @@ const STREAK_COPY: Record<
  * from the server by streak step (bakery_shelf().awards; after a repayment the real claim amount). Default php:
  * every caller that passes nothing reads exactly as before.
  */
-export type StreakRewardUnit = { kind: 'php' } | { kind: 'pandesal'; byStep: Partial<Record<number, number>> };
+export type StreakRewardUnit =
+   | { kind: 'php' }
+   | {
+        kind: 'pandesal';
+        byStep: Partial<Record<number, number>>;
+        /** The growth rewards (Milestones), keyed by the Pandesal earned they need (my_pandesal().reward_amounts.grow). */
+        byPandesal?: Partial<Record<number, number>>;
+     };
 export const PHP_REWARD: StreakRewardUnit = { kind: 'php' };
 export const streakRewardText = (php: number, step: number | null, unit: StreakRewardUnit = PHP_REWARD): string => {
    if (unit.kind === 'php') return `₱${php} food`;
@@ -192,16 +199,36 @@ export const getRepayRewardLine = (
    return copy.grow(streak.current + 1);
 };
 
+/**
+ * Pandesal mode's words for the halfway rule (voucher-mode follow-up; Filipino is a DRAFT for the native check).
+ * What the database does (proved in supabase/tests/voucher_mode_copy.test.sql, section E): a repayment before the
+ * loan's halfway day still gets the usual on-time Pandesal (+10 earned), but not the streak reward (no first-on-time
+ * / 3 / 5 in a row Pandesal to claim, no streak step). So the words name the streak reward, never "no Pandesal".
+ */
+export const PANDESAL_RULE_COPY: Record<StreakLocale, { earlyPaidBody: string; countsFrom: (from: string) => string }> = {
+   en: {
+      earlyPaidBody: 'Early payments still get your usual Pandesal, but not the streak reward. Want it anyway? Message us.',
+      countsFrom: (from) => `🥖 Streak Pandesal counts from ${from}.`
+   },
+   fil: {
+      earlyPaidBody:
+         'May karaniwang Pandesal ka pa rin sa maagang bayad, pero walang streak reward. Gusto mo pa rin? Mag-message sa amin.',
+      countsFrom: (from) => `🥖 Bilang ang streak Pandesal simula ${from}.`
+   }
+};
+
 /** Small print for the halfway rule: under an early loan's reward line, the streak card, the paid screen. */
-export const getRewardRuleCopy = (locale: string) => {
+export const getRewardRuleCopy = (locale: string, unit: StreakRewardUnit = PHP_REWARD) => {
    const copy = STREAK_COPY[streakLocale(locale)];
+   // The food reward lines become the streak's Pandesal in Pandesal mode; vouchers mode reads exactly as before.
+   const pdl = unit.kind === 'pandesal' ? PANDESAL_RULE_COPY[streakLocale(locale)] : null;
    return {
       earlyNote: copy.earlyNote,
       halfwayRule: copy.halfwayRule,
       earlyPaidTitle: copy.earlyPaidTitle,
-      earlyPaidBody: copy.earlyPaidBody,
+      earlyPaidBody: pdl ? pdl.earlyPaidBody : copy.earlyPaidBody,
       earlyPaidButton: copy.earlyPaidButton,
-      countsFrom: copy.countsFrom
+      countsFrom: pdl ? pdl.countsFrom : copy.countsFrom
    };
 };
 

@@ -692,5 +692,16 @@ export const indonesianCoverageG: Record<string, string> = {
    "Reload this page": "Muat ulang halaman ini",
    "Still blocked. It’s OK to skip — we’ll still message you before your due date.": "Masih diblokir. Boleh dilewati — kami tetap kirim pesan sebelum jatuh tempo.",
    "Continue without reminders": "Lanjut tanpa pengingat",
-   "Reload page": "Muat ulang halaman"
+   "Reload page": "Muat ulang halaman",
+   // Voucher-mode follow-up (Pandesal mode words, 2026-12-01): DRAFT, needs the native check.
+   "Early payments still get your usual Pandesal, but not the streak reward. Want it anyway? Message us.": "Pembayaran lebih awal tetap dapat Pandesal seperti biasa, tapi tidak dapat hadiah streak. Tetap mau? Kirim pesan ke kami.",
+   "Streak Pandesal counts from": "Pandesal streak dihitung mulai",
+   "We remind you before your due date, so you keep your streak and your Pandesal.": "Kami ingatkan kamu sebelum tanggal jatuh tempo, supaya streak dan Pandesal kamu tetap aman.",
+   "Repay your first loan on time to earn it": "Bayar pinjaman pertamamu tepat waktu untuk mendapatkannya",
+   "Claimed: it’s in your Pandesal": "Sudah diklaim: sudah masuk ke Pandesal kamu",
+   "Repay your loan first to claim it": "Bayar pinjamanmu dulu untuk mengklaimnya",
+   "You can claim it a little later": "Kamu bisa mengklaimnya sebentar lagi",
+   "Free Pandesal prizes. No catch.": "Hadiah Pandesal gratis. Tanpa syarat tersembunyi.",
+   "Tap Claim to add it to your Pandesal.": "Ketuk Klaim untuk menambahkannya ke Pandesal kamu.",
+   "Spin the real Moo-Spin wheel for a chance at Pandesal. One spin per person.": "Putar roda Moo-Spin yang asli untuk kesempatan dapat Pandesal. Satu putaran per orang."
 };

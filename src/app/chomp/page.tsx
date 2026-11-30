@@ -37,6 +37,7 @@ import { completeChompQuest, freeAfterQuest, type PaceCompleteResult, paceCopy }
 import { earnGameSpin, GAME_SPIN_TEXT } from '@/lib/spinWheel';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { PaceResultCard } from '@/views/pace/PaceCards';
+import { useRewardsArePandesal } from '@/views/pandesal/entry';
 
 // moodeng.app/chomp — Shark Chomp, a little game for while they wait for their call. Public (the
 // 30 / 15-minute reminders open it from Messenger, often signed out). Optional query:
@@ -1125,6 +1126,8 @@ const spinAlreadySaved = () => {
 
 export function MooSpinCard() {
    const [note, setNote] = useState<string | null>(spinAlreadySaved() ? GAME_SPIN_TEXT.had : null);
+   // The prize words follow voucher_rewards (signed out, unknown or vouchers mode: "a food voucher", as before).
+   const pandesal = useRewardsArePandesal();
    const [busy, setBusy] = useState(false);
    const save = async () => {
       setBusy(true);
@@ -1153,7 +1156,11 @@ export function MooSpinCard() {
    return (
       <div className="flex flex-col items-center gap-2 rounded-[18px] border-2 border-[#ffb703] bg-[#fff8e6] p-4 text-center text-[#594d65] shadow-sm">
          <span className="text-[17px] font-bold">🎟️ You earned a Moo-Spin!</span>
-         <span className="text-[14px] leading-snug">Spin the real Moo-Spin wheel for a chance at a food voucher. One spin per person.</span>
+         <span className="text-[14px] leading-snug">
+            {pandesal
+               ? 'Spin the real Moo-Spin wheel for a chance at Pandesal. One spin per person.'
+               : 'Spin the real Moo-Spin wheel for a chance at a food voucher. One spin per person.'}
+         </span>
          {note ? (
             <>
                <span className="text-[15px] font-bold text-[#2f7a3a]">{note}</span>

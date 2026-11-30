@@ -723,5 +723,16 @@ export const thaiCoverageG: Record<string, string> = {
    "Paste": "วาง",
    "You got your pesos! 🎉": "ได้รับเงินเปโซแล้ว! 🎉",
    // src/views/repay (GCrypto repay: one buy number, USDC (Base), waiting help)
-   "Not here after 10 minutes?": "ยังไม่เข้าหลัง 10 นาที?"
+   "Not here after 10 minutes?": "ยังไม่เข้าหลัง 10 นาที?",
+   // Voucher-mode follow-up (Pandesal mode words, 2026-12-01): DRAFT, needs the native check.
+   "Early payments still get your usual Pandesal, but not the streak reward. Want it anyway? Message us.": "การชำระก่อนกำหนดยังได้รับ Pandesal ตามปกติ แต่ไม่ได้รางวัลสตรีค ยังอยากได้อยู่ไหม? ส่งข้อความหาเรา",
+   "Streak Pandesal counts from": "Pandesal สตรีคนับตั้งแต่",
+   "We remind you before your due date, so you keep your streak and your Pandesal.": "เราจะเตือนคุณก่อนวันครบกำหนด เพื่อให้คุณรักษาสตรีคและ Pandesal ของคุณไว้ได้",
+   "Repay your first loan on time to earn it": "ชำระเงินกู้ครั้งแรกตรงเวลาเพื่อรับรางวัลนี้",
+   "Claimed: it’s in your Pandesal": "รับแล้ว: เข้าไปอยู่ใน Pandesal ของคุณแล้ว",
+   "Repay your loan first to claim it": "ชำระเงินกู้ก่อนจึงจะรับได้",
+   "You can claim it a little later": "คุณรับได้อีกสักครู่",
+   "Free Pandesal prizes. No catch.": "รางวัล Pandesal ฟรี ไม่มีเงื่อนไขแอบแฝง",
+   "Tap Claim to add it to your Pandesal.": "แตะ รับ เพื่อเพิ่มเข้า Pandesal ของคุณ",
+   "Spin the real Moo-Spin wheel for a chance at Pandesal. One spin per person.": "หมุนวงล้อ Moo-Spin ของจริงเพื่อลุ้นรับ Pandesal คนละหนึ่งครั้ง"
 };

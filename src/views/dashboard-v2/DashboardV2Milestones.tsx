@@ -32,6 +32,16 @@ import { useDashboardV2Preview } from '@/views/dashboard-v2/useDashboardV2Previe
 import { useStreakRewardUnit } from '@/views/pandesal/entry';
 
 const PRIMARY_GRADIENT = 'linear-gradient(77.58deg, #9584ff 0.5%, #6b55f7 98.16%)';
+
+/**
+ * A streak / growth row's reward in Pandesal mode: the server's number (streak steps by step, growth rows by the
+ * Pandesal they need: my_pandesal().reward_amounts), "Pandesal" alone while it is not known. Pure.
+ */
+export const pandesalRowReward = (row: { amountPhp: number; step: number | null; minPandesal: number | null }, unit: StreakRewardUnit) => {
+   if (unit.kind !== 'pandesal' || row.step !== null || row.minPandesal === null) return streakRewardText(row.amountPhp, row.step, unit);
+   const n = unit.byPandesal?.[row.minPandesal];
+   return n ? `${n} Pandesal` : 'Pandesal';
+};
 const HIGHLIGHT_ROW =
    'bg-gradient-to-r from-[rgba(255,206,27,0.36)] from-[10.88%] to-transparent to-[108.81%] dark:from-[rgba(255,206,27,0.16)]';
 
@@ -159,7 +169,8 @@ export default function DashboardV2Milestones() {
          label: '',
          amountPhp: voucher.amountPhp,
          isReached: streak.best >= voucher.step,
-         lockLabel: `${Math.min(streak.current, voucher.step)}/${voucher.step}`
+         lockLabel: `${Math.min(streak.current, voucher.step)}/${voucher.step}`,
+         minPandesal: null as number | null
       })),
       ...TIER_VOUCHERS.map((tier) => ({
          reward: tier.reward,
@@ -167,7 +178,8 @@ export default function DashboardV2Milestones() {
          label: tier.label,
          amountPhp: tier.amountPhp,
          isReached: model.pandesal >= tier.minPandesal,
-         lockLabel: String(tier.minPandesal)
+         lockLabel: String(tier.minPandesal),
+         minPandesal: tier.minPandesal as number | null
       }))
    ].filter((row) => row.reward !== 'tier_rising' || getVoucherState(model.rewards, [row.reward]).state !== 'none');
    const goal = model.pandesalGoal;
@@ -291,7 +303,7 @@ export default function DashboardV2Milestones() {
                                     <p className="text-[16px] leading-[18px] text-[#f90]">
                                        {/* Pandesal wording only when the server says so (voucher_rewards, my_pandesal().rewards_mode). */}
                                        {rewardUnit.kind === 'pandesal' ? (
-                                          <>Reward: {streakRewardText(tier.amountPhp, tier.step, rewardUnit)}</>
+                                          <>Reward: {pandesalRowReward(tier, rewardUnit)}</>
                                        ) : (
                                           <>Reward: ₱{tier.amountPhp} food voucher</>
                                        )}
@@ -299,6 +311,15 @@ export default function DashboardV2Milestones() {
                                  </div>
                                  {tierVoucher.state !== 'none' ? (
                                     <VoucherStatusPill state={tierVoucher.state} onClaim={() => setClaimingVoucher(tierVoucher.voucher)} />
+                                 ) : rewardUnit.kind === 'pandesal' && isReached ? (
+                                    // Pandesal mode: a reached row is done (its Pandesal is claimed in the bakery), never locked.
+                                    <span
+                                       className="flex w-[82px] shrink-0 items-center justify-center gap-1 text-[14px] font-semibold text-[#6b55f7] dark:text-[#b3a6ff]"
+                                       data-testid="milestone-row-done"
+                                    >
+                                       <DesignImage src={DASHBOARD_V2_ASSETS.verified} className="h-4 w-4" />
+                                       Done
+                                    </span>
                                  ) : (
                                     <span className="flex shrink-0 flex-col items-center text-[12px] font-semibold text-[#c0b9c8] dark:text-[#75688a]">
                                        <DesignImage src={DASHBOARD_V2_ASSETS.lock} className="h-5 w-5 object-contain" />

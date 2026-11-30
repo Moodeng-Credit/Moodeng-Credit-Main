@@ -6,6 +6,8 @@ import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import type { DashboardV2Language } from '@/views/dashboard-v2/types';
+// Pandesal hook: the reward words follow voucher_rewards (today's words unless the server says pandesal).
+import { useStreakRewardUnit } from '@/views/pandesal/entry';
 
 // Banners are exported from Figma as whole 440px-wide frames (20px side margins and copy baked in),
 // so each renders full width at its native aspect ratio.
@@ -173,6 +175,12 @@ const REMINDERS_COPY = {
    }
 } as const;
 
+/** The reminders banner in Pandesal mode (voucher-mode follow-up; Filipino is a DRAFT for the native check). */
+export const PANDESAL_REMINDERS_BODY = {
+   en: 'We remind you before your due date, so you keep your streak and your Pandesal.',
+   fil: 'Paalalahanan ka namin bago ang due date, para hindi mawala ang streak at Pandesal mo.'
+} as const;
+
 /**
  * Shown to borrowers with a loan to repay who haven't allowed push. When push can't be turned on
  * from here (the browser blocked it, or it's iPhone Safari, which only offers push from the Home
@@ -190,9 +198,18 @@ export function TurnOnRemindersBanner({
    onEnable: () => void;
 }) {
    const copy = REMINDERS_COPY[language];
+   // Only shown on the real dashboard (isReal), so the rewards read is the borrower's own.
+   const pandesal = useStreakRewardUnit().kind === 'pandesal';
    const Icon = variant === 'blocked' ? BellOff : variant === 'home-screen' ? Share : Bell;
    const title = variant === 'blocked' ? copy.blockedTitle : variant === 'home-screen' ? copy.homeScreenTitle : copy.title;
-   const body = variant === 'blocked' ? copy.blockedBody : variant === 'home-screen' ? copy.homeScreenBody : copy.body;
+   const body =
+      variant === 'blocked'
+         ? copy.blockedBody
+         : variant === 'home-screen'
+           ? copy.homeScreenBody
+           : pandesal
+             ? PANDESAL_REMINDERS_BODY[language]
+             : copy.body;
    const content = (
       <>
          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#efeaff] dark:bg-dv2-tab">

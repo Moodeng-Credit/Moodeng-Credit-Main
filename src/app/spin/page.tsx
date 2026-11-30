@@ -216,7 +216,10 @@ export function ResultSheet({
    const win = result.prize === 'grab100' || result.prize === 'food50';
    const text = result.test
       ? 'Team test spin: nothing is sent.'
-      : result.prize === 'grab100'
+      : pdlAmount && win
+        ? // Pandesal mode: no brand, no voucher window (a Pandesal prize is not bound by the 14 days).
+          'Tap Claim to add it to your Pandesal.'
+        : result.prize === 'grab100'
         ? 'GrabMart or 2 food links. Claim it in the next 14 days.'
         : result.prize === 'food50'
           ? 'Jollibee & more. Claim it in the next 14 days.'
@@ -239,7 +242,7 @@ export function ResultSheet({
                className="mx-auto h-28 w-28 object-contain"
             />
             <p className="text-[26px] font-black leading-8 text-[#3b2f4a] dark:text-[#f5f0ff]">
-               {pdlAmount && result.prize !== 'locked50' ? `You won ${pdlAmount} Pandesal!` : PRIZE_HEADLINE[result.prize]}
+               {pdlAmount ? `You won ${pdlAmount} Pandesal!` : PRIZE_HEADLINE[result.prize]}
             </p>
             <p className="mt-1 text-[16px] leading-[22px] text-[#45556c] dark:text-[#cbbfdc]">{text}</p>
             <div className="mt-4">
@@ -415,7 +418,7 @@ export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
                      <Sparkles className="size-4" /> Moo-Spin
                   </p>
                   <h1 className="text-[24px] font-black leading-7 text-[#3b2f4a] dark:text-[#f5f0ff]">{headline}</h1>
-                  <p className="text-[14px] text-[#7b6b8c]">Free food prizes. No catch.</p>
+                  <p className="text-[14px] text-[#7b6b8c]">{pdl?.pandesalMode ? 'Free Pandesal prizes. No catch.' : 'Free food prizes. No catch.'}</p>
                </div>
             </div>
 

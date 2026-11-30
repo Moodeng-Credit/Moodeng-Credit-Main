@@ -112,5 +112,16 @@ export const filipinoCoverageH: Record<string, string> = {
    '−$1 on your next fee': '−$1 sa susunod mong fee',
    'Use it within 60 days.': 'Gamitin sa loob ng 60 araw.',
    // src/views/transactions/TransactionDetail.tsx — the borrower's own loan, next to "Payback Amount"
-   '−$1 discount': '−$1 discount'
+   '−$1 discount': '−$1 discount',
+   // Voucher-mode follow-up (Pandesal mode words, 2026-12-01): DRAFT, needs the native check.
+   "Early payments still get your usual Pandesal, but not the streak reward. Want it anyway? Message us.": "May karaniwang Pandesal ka pa rin sa maagang bayad, pero walang streak reward. Gusto mo pa rin? Mag-message sa amin.",
+   "Streak Pandesal counts from": "Bilang ang streak Pandesal simula",
+   "We remind you before your due date, so you keep your streak and your Pandesal.": "Paalalahanan ka namin bago ang due date, para hindi mawala ang streak at Pandesal mo.",
+   "Repay your first loan on time to earn it": "Bayaran on time ang una mong loan para makuha ito",
+   "Claimed: it’s in your Pandesal": "Na-claim na: nasa Pandesal mo na",
+   "Repay your loan first to claim it": "Bayaran muna ang loan mo para ma-claim ito",
+   "You can claim it a little later": "Puwede mo itong i-claim maya-maya",
+   "Free Pandesal prizes. No catch.": "Libreng Pandesal na premyo. Walang kapalit.",
+   "Tap Claim to add it to your Pandesal.": "I-tap ang Claim para maidagdag ito sa Pandesal mo.",
+   "Spin the real Moo-Spin wheel for a chance at Pandesal. One spin per person.": "I-spin ang totoong Moo-Spin wheel para sa pagkakataong makakuha ng Pandesal. Isang spin bawat tao."
 };

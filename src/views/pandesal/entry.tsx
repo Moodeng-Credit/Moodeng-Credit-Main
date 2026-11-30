@@ -71,7 +71,20 @@ export const useStreakRewardUnit = (enabled = true): StreakRewardUnit => {
    const entry = useEntryState(enabled);
    if (!entry || entry.rewardsMode !== 'pandesal') return PHP_REWARD;
    const a = entry.awards;
-   return { kind: 'pandesal', byStep: a ? { 1: a.onTime ?? undefined, 3: a.streak3 ?? undefined, 5: a.streak5 ?? undefined } : {} };
+   // The shelf's numbers while the bakery is on (as before); otherwise my_pandesal().reward_amounts (voucher-mode
+   // follow-up), so the amounts show with the bakery off too. Growth rewards (Milestones) only come from there.
+   const r = entry.rewardAmounts ?? null;
+   const byStep = a ? { 1: a.onTime ?? undefined, 3: a.streak3 ?? undefined, 5: a.streak5 ?? undefined } : (r?.byStep ?? {});
+   return r ? { kind: 'pandesal', byStep, byPandesal: r.grow } : { kind: 'pandesal', byStep };
+};
+
+/** Pandesal mode for this person (my_pandesal().rewards_mode)? False while unknown, on failure, or in vouchers mode. */
+export const useRewardsArePandesal = (enabled = true): boolean => useEntryState(enabled)?.rewardsMode === 'pandesal';
+
+/** The first on-time repayment's Pandesal still to claim (Pandesal mode), for the own profile card. */
+export const useFirstOnTimeClaim = (enabled = true): PandesalClaim | null => {
+   const entry = useEntryState(enabled);
+   return entry?.rewardsMode === 'pandesal' ? (entry.claims.find((c) => c.kind === 'first_on_time') ?? null) : null;
 };
 
 const STREAK_KINDS = ['first_on_time', 'streak_3', 'streak_5'];
@@ -143,6 +156,8 @@ export type SpinPandesal = {
     */
    claimFor: (claimableIndex: number, spinId?: string | null) => PandesalClaim | null;
    voucherStillOk: boolean;
+   /** my_pandesal().rewards_mode is 'pandesal' (false: vouchers mode with Pandesal prizes from a rollback / bought spins). */
+   pandesalMode: boolean;
    claim: (c: PandesalClaim) => Promise<number | null>;
    /** Right after a spin: read my_pandesal again and claim that spin's row (Pandesal mode: else the newest; null = none / failed). */
    claimNewest: (spinId?: string | null) => Promise<number | null>;
@@ -187,6 +202,7 @@ export const useSpinPandesal = (enabled = true): SpinPandesal | null => {
       },
       claimFor: (i, spinId) => bySpin(spinClaims, spinId, i),
       voucherStillOk: pandesalMode ? entry.vouchersLeft.includes('spin_win') : true,
+      pandesalMode,
       claim,
       wheelLabel: (prize) => (pandesalMode && SPIN_PRIZE_PANDESAL[prize] ? String(SPIN_PRIZE_PANDESAL[prize]) : null)
    };

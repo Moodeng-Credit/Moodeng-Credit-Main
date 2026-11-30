@@ -41,6 +41,7 @@ import {
    type PandesalApi,
    type PandesalClaim,
    type PandesalSummary,
+   type RewardAmounts,
    type SureSource,
    type SureState,
    type TradeRefusal,
@@ -135,8 +136,31 @@ export const readSummary = (raw: unknown): PandesalSummary | null => {
       claimsTotal: whole(o.claims_total) ?? claims.reduce((s, c) => s + c.amount, 0),
       on: readOn(o.on),
       rewardsMode: o.rewards_mode === 'pandesal' ? 'pandesal' : 'vouchers',
-      vouchersLeft: Array.isArray(o.vouchers_left) ? o.vouchers_left.filter((x): x is string => typeof x === 'string') : []
+      vouchersLeft: Array.isArray(o.vouchers_left) ? o.vouchers_left.filter((x): x is string => typeof x === 'string') : [],
+      ...(o.reward_amounts !== undefined ? { rewardAmounts: readRewardAmounts(o.reward_amounts) } : {})
    };
+};
+
+/** my_pandesal().reward_amounts → amounts by streak step and by growth threshold; anything odd is left out. */
+export const readRewardAmounts = (raw: unknown): RewardAmounts | null => {
+   const o = obj(raw);
+   if (!o) return null;
+   const pos = (x: unknown) => {
+      const n = whole(x);
+      return n !== null && n > 0 ? n : undefined;
+   };
+   const byStep: Partial<Record<number, number>> = {};
+   if (pos(o.first_on_time)) byStep[1] = pos(o.first_on_time);
+   if (pos(o.streak_3)) byStep[3] = pos(o.streak_3);
+   if (pos(o.streak_5)) byStep[5] = pos(o.streak_5);
+   const grow: Partial<Record<number, number>> = {};
+   for (const g of Array.isArray(o.grow) ? o.grow : []) {
+      const r = obj(g);
+      const at = r ? pos(r.at) : undefined;
+      const amount = r ? pos(r.amount) : undefined;
+      if (at && amount) grow[at] = amount;
+   }
+   return { byStep, grow };
 };
 
 export const readItem = (raw: unknown): BakeryItem | null => {

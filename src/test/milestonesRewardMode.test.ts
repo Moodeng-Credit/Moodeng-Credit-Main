@@ -30,9 +30,10 @@ describe('Milestones page: reward words follow voucher_rewards', () => {
    it('the voucher rows of the page use the same rule', () => {
       const src = readFileSync('src/views/dashboard-v2/DashboardV2Milestones.tsx', 'utf8');
       expect(src).toContain('const rewardUnit = useStreakRewardUnit(isReal);');
-      expect(src).toMatch(
-         /rewardUnit\.kind === 'pandesal' \?\s*\(?\s*<>Reward: \{streakRewardText\(tier\.amountPhp, tier\.step, rewardUnit\)\}<\/>/
-      );
+      // (voucher-mode follow-up: the streak rows still go through streakRewardText, the growth rows use the server's
+      //  my_pandesal().reward_amounts by the Pandesal they need: pandesalRowReward)
+      expect(src).toMatch(/rewardUnit\.kind === 'pandesal' \?\s*\(?\s*<>Reward: \{pandesalRowReward\(tier, rewardUnit\)\}<\/>/);
+      expect(src).toContain('return streakRewardText(row.amountPhp, row.step, unit);');
       expect(src).toContain('milestone={milestoneInMode(milestone, rewardUnit)}');
    });
 });
