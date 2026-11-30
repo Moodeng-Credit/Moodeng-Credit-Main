@@ -4,13 +4,13 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import IntakeEnd from '@/app/screen/intake/IntakeEnd';
-import { evaluateIntake } from '@/lib/intake/evaluate';
 
 // "Remind me later" on the income questions' "Not yet" screen: the tap stores the reminder (one Messenger
 // message in 30 days, migration 20261130140000) BEFORE the page moves on, and a failed save never keeps
 // them on the screen.
 const remind = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/intake/api', () => ({ requestIntakeReminder: remind }));
+const fetchEnd = vi.hoisted(() => vi.fn(async () => ({ outcome: 'held', start: null, notYetReason: null })));
+vi.mock('@/lib/intake/api', () => ({ requestIntakeReminder: remind, fetchIntakeEnd: fetchEnd }));
 vi.mock('@/lib/analytics/prescreenSteps', () => ({ trackPrescreenStep: vi.fn() }));
 
 describe('"Not yet" screen: Remind me later', () => {
@@ -29,7 +29,7 @@ describe('"Not yet" screen: Remind me later', () => {
    });
    const button = () => [...host.querySelectorAll('button')].find((b) => b.textContent?.includes('Remind me later')) as HTMLButtonElement;
    const mount = (onDone: () => void, token: string | null = 'tok-1') =>
-      act(() => root.render(createElement(IntakeEnd, { result: evaluateIntake({ work: 'student' }), locale: 'en', onDone, token })));
+      act(() => root.render(createElement(IntakeEnd, { finish: { notYet: true, notYetReason: 'student' }, locale: 'en', onDone, token })));
 
    it('stores the reminder with their link first, then moves on', async () => {
       let finish: (saved: boolean) => void = () => undefined;
@@ -59,7 +59,11 @@ describe('"Not yet" screen: Remind me later', () => {
 
    it('the other end screens do not ask for a reminder', async () => {
       const onDone = vi.fn();
-      act(() => root.render(createElement(IntakeEnd, { result: evaluateIntake({ work: 'job', band: 'b20' }), locale: 'en', onDone, token: 'tok-1' })));
+      await act(async () =>
+         root.render(createElement(IntakeEnd, { finish: { notYet: false, notYetReason: null }, locale: 'en', onDone, token: 'tok-1' }))
+      );
+      // The end comes from the server (here: "a person will look"); "Not yet" never asks it.
+      expect(fetchEnd).toHaveBeenCalledWith('tok-1');
       await act(async () => (host.querySelector('button') as HTMLButtonElement).click());
       expect(remind).not.toHaveBeenCalled();
       expect(onDone).toHaveBeenCalledTimes(1);

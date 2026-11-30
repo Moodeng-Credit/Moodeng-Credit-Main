@@ -33,15 +33,13 @@
  *   The income questions' own answer bands ("₱10,000 – 14,000", and their ids u10 / b10 / b14 …) are what
  *   the applicant picks from and are allowed.
  *
- * KNOWN GAP, REPORTED BUT NOT FAILING YET (open, 2026-11-30): the income questions work out the applicant's
- * result on the phone. src/lib/intake/evaluate.ts is the same text as the server's copy, team wording
- * included, so the borrower files still hold (findKnownGaps):
- *   - which answer band leads to which tier ID (u10 → g1 … b25 → g4) and the first limit by tier id (10 / 15);
- *   - the team's notes of that evaluator, which name tier NUMBERS with a peso edge ("Tier 1 (under ₱10,000
- *     proven) …", "… move them to tier 5").
- * No tier names and no caps. Closing it means the end screen gets its result from the server and the team
- * wording leaves the phone's copy. Every run prints what it found; `--strict` (pnpm run check:bundle --
- * --strict) makes it fail, for the day the gap is closed.
+ * THE FORMER KNOWN GAP (closed 2026-11-30): the income questions used to work out the applicant's result on the
+ * phone, so the borrower files held which answer band leads to which tier ID (u10 → g1 … b25 → g4), the
+ * first limit by tier id (10 / 15) and the evaluator's team notes ("Tier 1 (under ₱10,000 proven) …"). The end
+ * screen now takes its result from the server (check-loan-input kind prescreen_intake_end), and the income
+ * interview's decision half (tiers, bars, team card) is server and tests only. findKnownGaps still looks for
+ * those three shapes: every run prints what it finds, and `--strict` (pnpm run check:bundle --strict, the one
+ * to run before a deploy) fails on them.
  *
  * BLIND CHECK: if the tier table is found NOWHERE in the build (not even in the team files), the patterns no
  * longer match what the minifier writes, so "clean" would mean nothing: that is a failure too. The same when

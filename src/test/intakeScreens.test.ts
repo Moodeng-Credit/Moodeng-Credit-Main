@@ -57,8 +57,18 @@ describe('income question screens render', () => {
       expect(html).toContain('I like having options');
    });
 
-   const end = (a: IntakeAnswers, locale: string) =>
-      renderToStaticMarkup(createElement(IntakeEnd, { result: evaluateIntake(a), locale, onDone: noop }));
+   // The end screen's view comes from the server (fetchIntakeEnd); here it is given, as the server would answer.
+   const end = (a: IntakeAnswers, locale: string) => {
+      const r = evaluateIntake(a);
+      return renderToStaticMarkup(
+         createElement(IntakeEnd, {
+            finish: { notYet: r.outcome === 'not_yet', notYetReason: r.notYetReason },
+            view: { outcome: r.outcome === 'not_yet' ? 'not_yet' : 'held', start: null, notYetReason: r.notYetReason },
+            locale,
+            onDone: noop
+         })
+      );
+   };
    for (const locale of ['en', 'fil']) {
       it(`"Not yet" (${locale}): no earn offer, no money, no invite code; remind + free lessons`, () => {
          const html = end({ work: 'student' }, locale);
@@ -75,8 +85,16 @@ describe('income question screens render', () => {
    }
    it('"You\'re set" shows their own first loan and one growth line that is the same for everyone (no cap, no step, nothing about tiers)', () => {
       // No proof read: nobody is placed above the second band, so the first loan is $10 whatever they said.
-      const result = { ...evaluateIntake({ work: 'job', band: 'b20' }), outcome: 'result' as const, holds: [] };
-      const html = renderToStaticMarkup(createElement(IntakeEnd, { result, locale: 'en', onDone: noop }));
+      const r = evaluateIntake({ work: 'job', band: 'b20' });
+      expect(r.start).toBe(10);
+      const html = renderToStaticMarkup(
+         createElement(IntakeEnd, {
+            finish: { notYet: false, notYetReason: null },
+            view: { outcome: 'result', start: r.start, notYetReason: null },
+            locale: 'en',
+            onDone: noop
+         })
+      );
       expect(html).toMatch(/>\$(<!-- -->)?10</);
       expect(html).toContain('Pay it back on time and it can grow, little by little.');
       expect(html).not.toMatch(/up to \$|tier|STARTER|CORE|GROWTH|PRIME|\$25|\$35|\$60|\$80/i);

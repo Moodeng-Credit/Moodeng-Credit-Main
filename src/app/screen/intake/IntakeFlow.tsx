@@ -1,6 +1,7 @@
 // Income questions inside pre-screening (one more stage of src/app/screen/page.tsx, behind
 // prescreen_config.intake). The cards and every rule are data in src/lib/intake/cards.ts; the end is
-// evaluateIntake (src/lib/intake/evaluate.ts), worked out again on the server from the saved answers.
+// worked out on the server from the saved answers (the end screen asks for it: fetchIntakeEnd); the phone only
+// knows whether the answers say "Not yet".
 // Behaviour: Back keeps answers; the phone's Back moves one card back; a reload picks up from the saved
 // answers (draft_intake); one-tap answers go on after a 250 ms highlight; after every card change input is
 // ignored for 350 ms so a double tap can't answer the next card unseen.
@@ -11,9 +12,16 @@ import IntakeCard, { type UploadState } from '@/app/screen/intake/IntakeCard';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
 // HOOK: income interview
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
-import { readIntakeCard, saveIntakeCard, uploadIntakeFiles } from '@/lib/intake/api';
-import { cardById, type CardId, type IntakeAnswers, type IntakeReads, type UploadValue } from '@/lib/intake/cards';
-import { evaluateIntake, type IntakeResult } from '@/lib/intake/evaluate';
+import { type IntakeFinish, readIntakeCard, saveIntakeCard, uploadIntakeFiles } from '@/lib/intake/api';
+import {
+   cardById,
+   type CardId,
+   type IntakeAnswers,
+   type IntakeReads,
+   notYetReason,
+   type UploadValue,
+   visibleAnswers
+} from '@/lib/intake/cards';
 import { AUTO_ADVANCE_MS, createInputLock, navReducer, progressOf } from '@/lib/intake/ui';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -70,8 +78,8 @@ export default function IntakeFlow({
    token: string | null;
    boot: IntakeBoot;
    locale: string;
-   /** Every card answered: the phone's view of the end (the server decides for real). */
-   onFinish: (result: IntakeResult, boot: IntakeBoot) => void;
+   /** Every card answered: whether the answers say "Not yet" (the server works out the end). */
+   onFinish: (finish: IntakeFinish, boot: IntakeBoot) => void;
    /** Back on the first card: the page goes to the question before. */
    onExitBack: () => void;
    /** HOOK income interview: the page's own answer recorder, for the interview's short video answers. */
@@ -102,9 +110,10 @@ export default function IntakeFlow({
    // then the cards finish as before. Off, no link, or its start call fails → it calls back at once: today's flow.
    const [interviewed, setInterviewed] = useState(false);
    // "Not yet" (student, nothing coming in, an allowance) is closed kindly as before: no interview.
-   const noInterview = !token || !interview || evaluateIntake(answers, reads).outcome === 'not_yet';
+   const notYet = notYetReason(visibleAnswers(answers, reads));
+   const noInterview = !token || !interview || notYet !== null;
    useEffect(() => {
-      if (nav.done && (interviewed || noInterview)) onFinish(evaluateIntake(answers, reads), { answers, reads });
+      if (nav.done && (interviewed || noInterview)) onFinish({ notYet: notYet !== null, notYetReason: notYet }, { answers, reads });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finish
    }, [nav.done, interviewed]);
 

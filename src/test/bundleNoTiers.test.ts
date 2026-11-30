@@ -285,14 +285,13 @@ describe('the source: the team-only tier table is reached only through the lazil
       const seen = reach(entry, (file) => roots.includes(file));
       // The walk is real: it reaches the borrower's screens.
       expect(seen.size).toBeGreaterThan(300);
-      for (const must of [
-         'views/dashboard-v2/DashboardV2.tsx',
-         'views/repay/Repay.tsx',
-         'config/creditTiers.ts',
-         'lib/intake/evaluate.ts'
-      ]) {
+      for (const must of ['views/dashboard-v2/DashboardV2.tsx', 'views/repay/Repay.tsx', 'config/creditTiers.ts', 'app/screen/intake/IntakeEnd.tsx']) {
          expect(seen.has(join(SRC, must)), must).toBe(true);
       }
+      // The income questions' evaluator and the interview's decision run on the server only (the end screen
+      // asks the server: fetchIntakeEnd); no borrower page reaches them.
+      for (const never of ['lib/intake/evaluate.ts', 'lib/intake/interviewDecide.ts', 'lib/intake/interviewHelp.ts'])
+         expect(seen.has(join(SRC, never)) ? pathTo(seen, join(SRC, never)) : [], never).toEqual([]);
       expect(seen.has(TEAM_TABLE) ? pathTo(seen, TEAM_TABLE) : []).toEqual([]);
       for (const root of roots) expect(seen.has(root) ? pathTo(seen, root) : [], relative(REPO, root)).toEqual([]);
    });
@@ -300,14 +299,14 @@ describe('the source: the team-only tier table is reached only through the lazil
       const seen = reach(join(SRC, 'main.tsx'), () => false);
       expect(seen.has(TEAM_TABLE)).toBe(true);
    });
-   it("the known open gap is exactly the income questions' evaluator: tier NUMBERS in borrower-reachable source are only there", () => {
+   it('the former gap is closed: no tier NUMBER in any borrower-reachable source (the evaluator left the phone)', () => {
       const seen = reach(join(SRC, 'main.tsx'), (file) => roots.includes(file));
       const files = [...seen.keys()]
          .filter((file) => /\.(ts|tsx)$/.test(file))
          .filter((file) => /(['"`])[^'"`\n]*\btier [1-5]\b[^'"`\n]*\1/i.test(withoutComments(readFileSync(file, 'utf8'))))
          .map((file) => relative(REPO, file));
-      // If this list grows, a tier number has reached another borrower file: move it to a team-only file.
-      expect(files).toEqual(['src/lib/intake/evaluate.ts']);
+      // If this list grows, a tier number has reached a borrower file: move it to a team-only file.
+      expect(files).toEqual([]);
    });
    it('no tier name is written in any source file a borrower page can reach', () => {
       const seen = reach(join(SRC, 'main.tsx'), (file) => roots.includes(file));

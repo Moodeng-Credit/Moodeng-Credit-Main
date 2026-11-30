@@ -1,10 +1,11 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { alertDeepSeekFailure } from '../_shared/deepseekAlert.ts';
+import { handleInterviewKind, INTERVIEW_KINDS } from '../_shared/intakeInterviewWire.ts';
+import { intakeEndView } from '../_shared/intakePlacement.ts';
 import { readIntakeUpload } from '../_shared/intakeRead.ts';
-import { handleInterviewKind, INTERVIEW_KINDS } from '../_shared/intakeInterviewWire.ts'; // HOOK: income interview
+// HOOK: income interview
 import { coachAnswer, coachClip, coachDoc, planJob, planMoney, sendHelp } from '../_shared/prescreenV2.ts';
 import { LOAN_REASON_GUIDE } from './loanReasonGuide.ts';
 
@@ -101,9 +102,7 @@ const HINT_LANGUAGES: Record<string, { name: string; answerInEnglish: string; sa
 
 const hintLanguageNote = (locale: string, kind: Kind) => {
    const language = HINT_LANGUAGES[locale] ?? HINT_LANGUAGES.en;
-   const endWith = language.answerInEnglish
-      ? `\n- End every non-empty hint with exactly: "${language.answerInEnglish}"`
-      : '';
+   const endWith = language.answerInEnglish ? `\n- End every non-empty hint with exactly: "${language.answerInEnglish}"` : '';
    const reasonRules =
       kind === 'reason'
          ? `
@@ -256,7 +255,10 @@ const readDeepSeek = async ({
    const verdict = parseVerdict(content);
    if (!verdict) {
       // Log finish_reason so we can tell truncation ('length') from an empty/garbled body.
-      console.error('check-loan-input: unparseable AI content', JSON.stringify({ thinking, finishReason: data?.choices?.[0]?.finish_reason, content }));
+      console.error(
+         'check-loan-input: unparseable AI content',
+         JSON.stringify({ thinking, finishReason: data?.choices?.[0]?.finish_reason, content })
+      );
       return { verdict: null, failure: 'parse' };
    }
    return { verdict };
@@ -293,7 +295,9 @@ const recordCheck = async (row: {
       const url = Deno.env.get('SUPABASE_URL');
       const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
       if (!url || !key) return;
-      const { error } = await createClient(url, key).from('loan_input_checks').insert({ ...row, model: row.model ?? DEEPSEEK_MODEL });
+      const { error } = await createClient(url, key)
+         .from('loan_input_checks')
+         .insert({ ...row, model: row.model ?? DEEPSEEK_MODEL });
       if (error) console.error('check-loan-input: failed to record check', error.message);
    } catch (err) {
       console.error('check-loan-input: failed to record check', err);
@@ -304,7 +308,17 @@ const recordCheck = async (row: {
 // follow-ups and the answer coach on moodeng.app/screen. Gemini, not DeepSeek. Only for the caller's own
 // open pre-screening (token + user), so it's no free AI for anyone else. See _shared/prescreenV2.ts.
 // prescreen_intake_read: the income questions' AI read of one just-uploaded file (_shared/intakeRead.ts).
-const PRESCREEN_KINDS = new Set(['prescreen_job', 'prescreen_money', 'prescreen_coach', 'prescreen_doc', 'prescreen_clip', 'prescreen_send_help', 'prescreen_intake_read']);
+// prescreen_intake_end: what their end screen shows, worked out here from the saved answers (_shared/intakePlacement.ts).
+const PRESCREEN_KINDS = new Set([
+   'prescreen_job',
+   'prescreen_money',
+   'prescreen_coach',
+   'prescreen_doc',
+   'prescreen_clip',
+   'prescreen_send_help',
+   'prescreen_intake_read',
+   'prescreen_intake_end'
+]);
 
 const handlePrescreen = async (req: Request, body: Record<string, unknown>) => {
    const userId = callerUserId(req);
@@ -315,11 +329,21 @@ const handlePrescreen = async (req: Request, body: Record<string, unknown>) => {
    const svc = createClient(url, key);
    const token = typeof body.token === 'string' ? body.token : '';
    if (body.kind === 'prescreen_job') {
-      const result = await planJob(svc, userId, token, typeof body.job === 'string' ? body.job : '', typeof body.locale === 'string' ? body.locale : 'en');
+      const result = await planJob(
+         svc,
+         userId,
+         token,
+         typeof body.job === 'string' ? body.job : '',
+         typeof body.locale === 'string' ? body.locale : 'en'
+      );
       return jsonResponse(result, result.ok ? 200 : 400);
    }
    if (body.kind === 'prescreen_money') {
       const result = await planMoney(svc, userId, token, body.answers, typeof body.locale === 'string' ? body.locale : 'en');
+      return jsonResponse(result, result.ok ? 200 : 400);
+   }
+   if (body.kind === 'prescreen_intake_end') {
+      const result = await intakeEndView(svc, userId, token);
       return jsonResponse(result, result.ok ? 200 : 400);
    }
    if (body.kind === 'prescreen_intake_read') {
@@ -332,17 +356,43 @@ const handlePrescreen = async (req: Request, body: Record<string, unknown>) => {
       return jsonResponse(result, result.ok ? 200 : 400);
    }
    if (body.kind === 'prescreen_clip') {
-      return jsonResponse(await coachClip(svc, userId, token, typeof body.q === 'string' ? body.q : '', typeof body.path === 'string' ? body.path : '', locale));
+      return jsonResponse(
+         await coachClip(
+            svc,
+            userId,
+            token,
+            typeof body.q === 'string' ? body.q : '',
+            typeof body.path === 'string' ? body.path : '',
+            locale
+         )
+      );
    }
    if (body.kind === 'prescreen_doc') {
       return jsonResponse(
-         await coachDoc(svc, userId, token, typeof body.q === 'string' ? body.q : '', typeof body.path === 'string' ? body.path : '', locale, body.alt === true)
+         await coachDoc(
+            svc,
+            userId,
+            token,
+            typeof body.q === 'string' ? body.q : '',
+            typeof body.path === 'string' ? body.path : '',
+            locale,
+            body.alt === true
+         )
       );
    }
    const answer = typeof body.answer === 'string' ? body.answer.trim() : '';
    const verdict = await coachAnswer(svc, userId, token, typeof body.q === 'string' ? body.q : '', answer, locale);
    if (!('skipped' in verdict)) {
-      await recordCheck({ user_id: userId, kind: 'prescreen_coach', text: answer.slice(0, 600), ok: verdict.ok, category: null, hint: verdict.hint, suggestion: '', model: 'gemini' });
+      await recordCheck({
+         user_id: userId,
+         kind: 'prescreen_coach',
+         text: answer.slice(0, 600),
+         ok: verdict.ok,
+         category: null,
+         hint: verdict.hint,
+         suggestion: '',
+         model: 'gemini'
+      });
    }
    return jsonResponse(verdict);
 };
@@ -362,7 +412,10 @@ serve(async (req) => {
 
    try {
       if (req.headers.get('content-type')?.includes('application/json')) {
-         const peek = (await req.clone().json().catch(() => null)) as Record<string, unknown> | null;
+         const peek = (await req
+            .clone()
+            .json()
+            .catch(() => null)) as Record<string, unknown> | null;
          if (peek && typeof peek.kind === 'string' && PRESCREEN_KINDS.has(peek.kind)) return await handlePrescreen(req, peek);
          // HOOK income interview: classify one typed answer / read one recorded answer / word a follow-up / finish.
          if (peek && typeof peek.kind === 'string' && INTERVIEW_KINDS.has(peek.kind)) return await handleInterview(req, peek);

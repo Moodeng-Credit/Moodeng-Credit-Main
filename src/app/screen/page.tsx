@@ -22,9 +22,9 @@ import { useLocalization } from '@/i18n/LocalizationProvider';
 import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
+import type { IntakeFinish } from '@/lib/intake/api';
+import { firstOpenCard, notYetReason, visibleAnswers } from '@/lib/intake/cards';
 import { markCodeStepDone, shouldAskInviteCodeSignedIn, shouldAskInviteCodeSignedOut } from '@/lib/inviteCodeStep';
-import { firstOpenCard } from '@/lib/intake/cards';
-import { evaluateIntake, type IntakeResult } from '@/lib/intake/evaluate';
 import { EMPTY_MEDICAL, medicalAnswerText, type MedicalPick } from '@/lib/medicalPick';
 import {
    isPersonalInviteCode,
@@ -154,7 +154,8 @@ const isAnswered = (q: ScreenQuestion, answers: UploadedAnswer[], strict = false
 /** Our own words when the AI can't explain a stopped send (same as the server's sendHelpFallback). */
 const sendFallback = (problem: SendProblem, kind: string | null) => {
    if (problem === 'bad_docs' || kind === 'proof') return 'Your proof of income didn’t reach us. Please add it again, then tap Send.';
-   if (problem === 'other' || problem === 'network' || !kind) return 'Something went wrong on our side, not your phone. Please tap Next again. If it keeps happening, message us on Messenger.';
+   if (problem === 'other' || problem === 'network' || !kind)
+      return 'Something went wrong on our side, not your phone. Please tap Next again. If it keeps happening, message us on Messenger.';
    if (kind === 'photo') return 'Your photo didn’t reach us. Please take it again, then tap Next.';
    if (kind === 'video') return 'Your video answer didn’t reach us. Please record it again, then tap Next.';
    if (kind === 'doc') return 'This document didn’t reach us. Please send it again.';
@@ -273,8 +274,13 @@ const writeProgress = (progress: SavedProgress | null) => {
 };
 
 const FixNote = ({ text }: { text: string }) => (
-   <div className="flex gap-3 rounded-[16px] border-2 border-[#f5c451] bg-[#fff8e6] px-4 py-3 dark:border-[#8a6a1f] dark:bg-[#2a2210]" role="alert">
-      <span aria-hidden className="text-[22px] leading-none">🦛</span>
+   <div
+      className="flex gap-3 rounded-[16px] border-2 border-[#f5c451] bg-[#fff8e6] px-4 py-3 dark:border-[#8a6a1f] dark:bg-[#2a2210]"
+      role="alert"
+   >
+      <span aria-hidden className="text-[22px] leading-none">
+         🦛
+      </span>
       <div className="flex min-w-0 flex-col gap-1">
          <p className="text-[15px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">Almost done! One thing to fix</p>
          <p className="text-[14px] font-medium leading-snug text-[#594d65] dark:text-[#d9cfe8]">{text}</p>
@@ -685,8 +691,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    // HOOK income interview: on only when the start reply says so (prescreen_config.interview); off = never mounted.
    const [interviewOn, setInterviewOn] = useState(false);
    const [intakeBoot, setIntakeBoot] = useState<IntakeBoot | null>(null);
-   const [intakeResult, setIntakeResult] = useState<IntakeResult | null>(null);
-   const intakeEnd = useRef<IntakeResult | null>(null);
+   const [intakeResult, setIntakeResult] = useState<IntakeFinish | null>(null);
+   const intakeEnd = useRef<IntakeFinish | null>(null);
    const [coached, setCoached] = useState<Record<string, Coached>>(
       preview?.coach
          ? { purpose: { first: 'For my bills this month', hint: 'Tell us which bills, like electricity or rent, so we understand.' } }
@@ -989,7 +995,9 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       setInterviewOn(Boolean(boot) && res.interview === true); // HOOK income interview
       setIntakeBoot(boot);
       // Picked up with every income card answered: don't send them through the cards again after medical.
-      const doneBefore = boot && !firstOpenCard(boot.answers, boot.reads) ? evaluateIntake(boot.answers, boot.reads) : null;
+      const doneWhy = boot ? notYetReason(visibleAnswers(boot.answers, boot.reads)) : null;
+      const doneBefore: IntakeFinish | null =
+         boot && !firstOpenCard(boot.answers, boot.reads) ? { notYet: doneWhy !== null, notYetReason: doneWhy } : null;
       setIntakeResult(doneBefore);
       intakeEnd.current = doneBefore;
       const draft = Array.isArray(res.draft) ? res.draft : [];
@@ -1004,7 +1012,10 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       setUploadedDocs(docsBack);
       setTyped(Object.fromEntries(answers.filter((a) => typeof a.text === 'string').map((a) => [a.q, a.text as string])));
       setChoices(Object.fromEntries(answers.filter((a) => a.choice).map((a) => [a.q, a.choice as MedicalChoice])));
-      const job = answers.find((a) => qs.find((q) => q.id === a.q)?.kind === 'job')?.text?.trim().toLowerCase();
+      const job = answers
+         .find((a) => qs.find((q) => q.id === a.q)?.kind === 'job')
+         ?.text?.trim()
+         .toLowerCase();
       if (job && qs.some((q) => /^job_q/.test(q.id))) setPlannedFor(job);
       if (job && qs.some((q) => /^money_q/.test(q.id))) setMoneyFor(job);
       setResumed(true);
@@ -1036,7 +1047,9 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          // Never got there: a real connection problem, so say that.
          if (problem === 'network' || !token) {
             setError(
-               askProof ? 'Could not send. Check your connection and try again.' : 'Could not send. Check your connection and tap Next again.'
+               askProof
+                  ? 'Could not send. Check your connection and try again.'
+                  : 'Could not send. Check your connection and tap Next again.'
             );
             setStage(askProof ? 'proof' : 'question');
             return;
@@ -1182,12 +1195,12 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    };
    // Every income card answered: "Not yet" sends now (the server takes it without the medical question);
    // anything else goes on to the medical question, then sends. The end screen shows after the send.
-   const afterIntake = (result: IntakeResult, boot: IntakeBoot) => {
+   const afterIntake = (result: IntakeFinish, boot: IntakeBoot) => {
       setIntakeBoot(boot);
       setIntakeResult(result);
       intakeEnd.current = result;
       const med = questions.findIndex((q) => q.kind === 'medical');
-      if (result.outcome !== 'not_yet' && med >= 0) {
+      if (!result.notYet && med >= 0) {
          setIndex(med);
          return setStage('question');
       }
@@ -2068,8 +2081,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             {stage === 'intake_end' && intakeResult ? (
                <IntakeEnd
                   locale={locale}
-                  onDone={() => (intakeResult.outcome === 'not_yet' ? window.location.assign('/dashboard') : setStage('waiting'))}
-                  result={intakeResult}
+                  finish={intakeResult}
+                  onDone={() => (intakeResult.notYet ? window.location.assign('/dashboard') : setStage('waiting'))}
                   token={token}
                />
             ) : null}

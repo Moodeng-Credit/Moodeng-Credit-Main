@@ -97,6 +97,49 @@ export const serverReads = (
    return reads;
 };
 
+/**
+ * What the applicant's end screen shows (review 2026-11-30, S9: the end is worked out HERE, never on the
+ * phone, so no band → tier map, no start amount by tier and no team wording ship in the borrower bundle).
+ * Only the three outcomes, the first limit for "result" (the real start: $10 tier 2, $15 tiers 3 to 5) and the
+ * "Not yet" reason. Pure.
+ */
+export type IntakeEndView = {
+   outcome: 'result' | 'held' | 'not_yet';
+   start: number | null;
+   notYetReason: string | null;
+};
+export const intakeEndViewOf = (r: IntakeResult): IntakeEndView => ({
+   outcome: r.outcome === 'result' && r.group && r.start ? 'result' : r.outcome === 'not_yet' ? 'not_yet' : 'held',
+   start: r.outcome === 'result' && r.group && r.start ? r.start : null,
+   notYetReason: r.outcome === 'not_yet' ? r.notYetReason : null
+});
+/**
+ * check-loan-input kind prescreen_intake_end: the caller's OWN pre-screening with the income questions (token +
+ * user), open or sent; from the saved answers and the server's own reads. Never throws.
+ */
+export async function intakeEndView(
+   svc: SupabaseClient,
+   userId: string,
+   token: unknown
+): Promise<({ ok: true } & IntakeEndView) | { ok: false; error: string }> {
+   if (typeof token !== 'string' || !/^[0-9a-f]{32}$/.test(token)) return { ok: false, error: 'bad_request' };
+   try {
+      const { data, error } = await svc
+         .from('pre_screenings')
+         .select('id, intake_flow, intake, draft_intake, intake_reads')
+         .eq('token', token)
+         .eq('user_id', userId)
+         .maybeSingle();
+      const row = data as (IntakeRow & { draft_intake?: IntakeAnswers | null }) | null;
+      if (error || !row?.intake_flow) return { ok: false, error: 'not_found' };
+      const answers = row.intake ?? row.draft_intake ?? {};
+      return { ok: true, ...intakeEndViewOf(evaluateIntake(answers, serverReads(answers, row.intake_reads, null))) };
+   } catch (err) {
+      console.error('intake end view failed', err instanceof Error ? err.message : err);
+      return { ok: false, error: 'failed' };
+   }
+}
+
 /** Works out, saves and writes through the income questions' end. Null for rows without them. Never throws. */
 export async function placeIntake(
    svc: SupabaseClient,

@@ -67,13 +67,15 @@ describe('the switch: off = today’s flow', () => {
       // Loaded only when it is on (its styles and art come with it).
       expect(src).toContain("const InterviewFlow = lazy(() => import('@/app/screen/intake/InterviewFlow'));");
       // "Not yet" applicants never get the interview.
-      expect(src).toContain("const noInterview = !token || !interview || evaluateIntake(answers, reads).outcome === 'not_yet';");
+      // (the phone knows "Not yet" from the answers alone; the end itself comes from the server)
+      expect(src).toContain('const notYet = notYetReason(visibleAnswers(answers, reads));');
+      expect(src).toContain('const noInterview = !token || !interview || notYet !== null;');
       // Off is instant: the page reads the flag from the start reply it already has and never mounts the interview.
       const page = readFileSync('src/app/screen/page.tsx', 'utf8');
       expect(page).toContain('setInterviewOn(res.interview === true);');
       expect(page).toContain('interview={interviewOn}');
       expect(page).toContain('recorder={AnswerRecorder}');
-      expect(src).toContain('if (nav.done && (interviewed || noInterview)) onFinish(evaluateIntake(answers, reads), { answers, reads });');
+      expect(src).toContain('if (nav.done && (interviewed || noInterview)) onFinish({ notYet: notYet !== null, notYetReason: notYet }, { answers, reads });');
       expect(src).toContain('if (nav.done && token && !noInterview && !interviewed)');
       const flow = readFileSync('src/app/screen/intake/InterviewFlow.tsx', 'utf8');
       expect(flow).toContain("if (afterCards(r, r === null) === 'skip') {");

@@ -91,3 +91,41 @@ export const readIntakeCard = async (
       return noRead(path, 'failed');
    }
 };
+
+/**
+ * Every card answered: what the page needs to go on, from the answers alone (no tier, no amount): "Not yet"
+ * ends before the medical question; anything else goes on. The end itself (first limit or "a person will look")
+ * is worked out on the server: fetchIntakeEnd.
+ */
+export type IntakeFinish = { notYet: boolean; notYetReason: string | null };
+
+/** What the end screen shows, from the server (check-loan-input kind prescreen_intake_end, _shared/intakePlacement.ts). */
+export type IntakeEndView = { outcome: 'result' | 'held' | 'not_yet'; start: number | null; notYetReason: string | null };
+/** How long the end screen waits for it before showing the neutral "a person will look" ending. */
+export const END_TIMEOUT_MS = 8000;
+/** The neutral ending: used whenever the server's answer is missing, slow or odd (never a made-up amount). */
+export const HELD_VIEW: IntakeEndView = { outcome: 'held', start: null, notYetReason: null };
+
+/** The end screen's view from the server. Never throws; anything wrong (or slow) is the neutral HELD_VIEW. */
+export const fetchIntakeEnd = async (token: string | null | undefined): Promise<IntakeEndView> => {
+   if (!token) return HELD_VIEW;
+   try {
+      const call = getSupabaseBrowserClient().functions.invoke('check-loan-input', { body: { kind: 'prescreen_intake_end', token } });
+      const timeout = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), END_TIMEOUT_MS));
+      const result = (await Promise.race([call, timeout])) as {
+         data?: ({ ok?: boolean } & Partial<IntakeEndView>) | null;
+         error?: unknown;
+      } | null;
+      const v = result && !result.error && result.data?.ok ? result.data : null;
+      if (!v || (v.outcome !== 'result' && v.outcome !== 'held' && v.outcome !== 'not_yet')) return HELD_VIEW;
+      if (v.outcome === 'result') {
+         // A first limit is shown only when the server gives a real one.
+         return typeof v.start === 'number' && v.start > 0 && v.start <= 50
+            ? { outcome: 'result', start: v.start, notYetReason: null }
+            : HELD_VIEW;
+      }
+      return { outcome: v.outcome, start: null, notYetReason: typeof v.notYetReason === 'string' ? v.notYetReason : null };
+   } catch {
+      return HELD_VIEW;
+   }
+};
