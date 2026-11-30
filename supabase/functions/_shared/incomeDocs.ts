@@ -149,6 +149,9 @@ const median = (xs: number[]) => {
    return s[Math.floor(s.length / 2)];
 };
 
+/** The shortest part of a month a document's money is spread over when made monthly (half a month). */
+export const MIN_MONTH_SHARE = 0.5;
+
 /** Money in/out, balances and regular deposits (with their usual day of the month), from the rows. Pure. */
 export const computeMetrics = (doc: Extracted): Metrics => {
    const tx = doc.transactions;
@@ -193,8 +196,11 @@ export const computeMetrics = (doc: Extracted): Metrics => {
       transaction_count: tx.length,
       total_in: round2(totalIn),
       total_out: round2(totalOut),
-      monthly_in: round2(totalIn / Math.max(1, spanMonths)),
-      monthly_out: round2(totalOut / Math.max(1, spanMonths)),
+      // Per month: a shorter document is scaled up to a month, but never more than 2x (two weeks):
+      // a 2-week remittance of ₱15k was read as ₱15k/month against a ₱20k salary and declined
+      // (2026-11-30); a few days of deposits must not be blown up into a big monthly income either.
+      monthly_in: round2(totalIn / Math.max(MIN_MONTH_SHARE, spanMonths)),
+      monthly_out: round2(totalOut / Math.max(MIN_MONTH_SHARE, spanMonths)),
       average_balance: balances.length ? round2(balances.reduce((s, b) => s + b, 0) / balances.length) : null,
       lowest_balance: balances.length ? Math.min(...balances) : null,
       regular_deposits: regular,
@@ -355,6 +361,16 @@ export const jobStability = (doc: Extracted, metrics: Metrics): JobStability => 
    if (salary) return { kind: 'regular_payroll', why: `salary deposit every month ("${salary.description}")` };
    return { kind: 'other', why: 'no payroll shown' };
 };
+
+// "Says ₱33k, payslip net pay ₱5.6k" fired on half of all sends and had nothing to do with who the team
+// approved (2026-11-30 review): mostly gross vs net, side income, or a short period. An amount gap is
+// measured by income_below_stated (against gross too); the AI's story flag stays orange only when
+// something besides the amount doesn't fit (names, job, employer, photo).
+const AMOUNT_WORDS = /(income|salary|sahod|pay|earn|net|gross|monthly|\/month|a month|per month|₱|php|\bk\b|\d)/i;
+const STORY_WORDS = /(name|\bid\b|photo|selfie|video|age|kid|child|employer|company|job|work|business|store|shop|teacher|nurse|student|address|account|gcash|bank|different person)/i;
+/** Orange when a mismatch is about more than the amount; info when every one is only about how much. Pure. */
+export const storyMismatchSeverity = (mismatches: string[]): Flag['severity'] =>
+   mismatches.length && mismatches.every((m) => AMOUNT_WORDS.test(m) && !STORY_WORDS.test(m)) ? 'info' : 'orange';
 
 // What a first loan looks like when nothing has been asked yet (pre-screening, Messenger photos).
 export const FIRST_LOAN_USD = { amount: 20, repay: 22 };
@@ -1137,6 +1153,12 @@ export type IncomeProofRead = {
    monthly_in: number | null;
    monthly_income_usd: number | null;
    net_pay: number | null;
+   /** Payslip only: pay before deductions, the deductions, and who pays them (2026-11-30). */
+   gross_pay?: number | null;
+   total_deductions?: number | null;
+   employer?: string | null;
+   /** How stable the pay looks, from the document only (jobStability). */
+   job?: JobStability['kind'] | null;
    warnings: string[];
 };
 
@@ -1180,6 +1202,10 @@ export const readIncomeProof = async (
       monthly_in: null,
       monthly_income_usd: null,
       net_pay: null,
+      gross_pay: null,
+      total_deductions: null,
+      employer: null,
+      job: null,
       warnings
    });
    if (!loaded.length) return empty('no file the AI can open');
@@ -1205,6 +1231,10 @@ export const readIncomeProof = async (
       monthly_in: round2(metrics.monthly_in),
       monthly_income_usd: monthlyIncomeUsd(doc, metrics),
       net_pay: metrics.net_pay,
+      gross_pay: doc.payslip?.gross_pay ?? null,
+      total_deductions: doc.payslip?.total_deductions ?? null,
+      employer: doc.payslip?.employer ?? null,
+      job: jobStability(doc, metrics).kind,
       warnings: [...warnings, ...doc.visual_anomalies.map((a) => `looks edited: ${a}`)].slice(0, 8)
    };
 };
@@ -2146,7 +2176,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
 
    // Story check (from the same AI reads): a team-only flag + its own named check. Never gates anything.
    if (aiNote?.mismatches.length) {
-      flags.push({ code: 'story_mismatch', severity: 'orange', detail: `Doesn't fit across their answers: ${aiNote.mismatches.join(' · ')}` });
+      flags.push({ code: 'story_mismatch', severity: storyMismatchSeverity(aiNote.mismatches), detail: `Doesn't fit across their answers: ${aiNote.mismatches.join(' · ')}` });
    }
    if (aiNote) {
       checks.push({

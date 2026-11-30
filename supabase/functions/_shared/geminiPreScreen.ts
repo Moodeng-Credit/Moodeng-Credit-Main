@@ -82,7 +82,7 @@ Score each answer 0-10 against its description only:
 - 0-1: does not answer, nonsense, silence, or nobody on camera
 Being clearly scripted, prompted by someone else, or not a live person lowers the video score; say why in the note. Do not reward long answers.
 
-They were also asked for about 1 month of proof of income (e-wallet or bank history, payslip, earnings screen) — the files follow the answers. Read them into "income.read": readable (false if blurry, cut off or not a document; give the reason in problem), doc_type (one of gcash_history, maya_history, bank_statement, payslip, remittance, business_permit, gig_earnings, seller_payout, freelance_earnings, sss_contributions, other), holder_name, institution, currency, period_start / period_end (YYYY-MM-DD), months_covered, transactions (incoming payments counted), monthly_in (average money in per month, in the document's currency), monthly_income_usd (same in US dollars, PHP 58 = $1, IDR 16000 = $1), net_pay (payslip only), warnings (signs of an edited or AI-made file: mismatched fonts, totals that don't add up, impossible dates), ai_made (true ONLY when the file was plainly made by an AI generator or a template app, not just blurry, cropped or with a small math slip). No files = income null.
+They were also asked for about 1 month of proof of income (e-wallet or bank history, payslip, earnings screen) — the files follow the answers. Read them into "income.read": readable (false if blurry, cut off or not a document; give the reason in problem), doc_type (one of gcash_history, maya_history, bank_statement, payslip, remittance, business_permit, gig_earnings, seller_payout, freelance_earnings, sss_contributions, other), holder_name, institution, currency, period_start / period_end (YYYY-MM-DD), months_covered, transactions (incoming payments counted), monthly_in (average money in per month, in the document's currency), monthly_income_usd (same in US dollars, PHP 58 = $1, IDR 16000 = $1), net_pay, gross_pay, total_deductions and employer (payslip only, else null), warnings (signs of an edited or AI-made file: mismatched fonts, totals that don't add up, impossible dates), ai_made (true ONLY when the file was plainly made by an AI generator or a template app, not just blurry, cropped or with a small math slip). No files = income null.
 Pay twice a month is normal here (the 15th and the 30th, "every 15 days", "kinsenas"): one deposit or one payslip is often HALF the monthly pay. Count both halves when both are there. When only one half is in the files and it is about half of what they said, it is not a mismatch: flag "only half-month pay shown — ask for the other half" instead (that makes the AI ask for it). When it was read, score it 0-10:
 - 8-10: about a month of real income in their name that fits the job and income they described
 - 5-7: real income but thin, short, someone else's name, or only partly fits what they said
@@ -152,6 +152,9 @@ export const toIncomeRead = (raw: unknown): IncomeProofRead | null => {
       monthly_in: num(r.monthly_in),
       monthly_income_usd: num(r.monthly_income_usd),
       net_pay: num(r.net_pay),
+      gross_pay: num(r.gross_pay),
+      total_deductions: num(r.total_deductions),
+      employer: typeof r.employer === 'string' && r.employer.trim() ? r.employer.trim().slice(0, 120) : null,
       ai_made: r.ai_made === true,
       warnings: Array.isArray(r.warnings) ? (r.warnings.filter((w) => typeof w === 'string' && w.trim()) as string[]).slice(0, 6) : []
    };

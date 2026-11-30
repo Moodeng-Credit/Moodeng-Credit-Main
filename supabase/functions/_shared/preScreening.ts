@@ -575,12 +575,19 @@ const videosLine = (row: Pick<Row, 'video_watched' | 'videos_watched'>) =>
           ? 'Watched the video to the end'
           : '⚠️ Did not finish the video';
 
+/** " · gross 37,242 − deductions 31,634 (85%)" for a payslip, so "says ₱33k" reads against the right number. Pure. */
+export const payslipBit = (r: Pick<IncomeProofRead, 'gross_pay' | 'total_deductions'>) => {
+   if (!r.gross_pay || r.gross_pay <= 0 || r.total_deductions == null) return '';
+   const n = (x: number) => Math.round(x).toLocaleString('en-US');
+   return ` · gross ${n(r.gross_pay)} − deductions ${n(r.total_deductions)} (${Math.round((r.total_deductions / r.gross_pay) * 100)}%)`;
+};
+
 const incomeLine = (income: GradedIncome | null) => {
    if (!income) return '📄 No proof of income sent';
    const r = income.read;
    const what =
       r?.readable && r.doc_type
-         ? `${r.doc_type.replace(/_/g, ' ')}${r.holder_name ? ` · ${r.holder_name}` : ''}${r.monthly_income_usd != null ? ` · ~$${Math.round(r.monthly_income_usd)}/month` : ''}${r.months_covered != null ? ` · ${r.months_covered} mo` : ''}`
+         ? `${r.doc_type.replace(/_/g, ' ')}${r.holder_name ? ` · ${r.holder_name}` : ''}${r.monthly_income_usd != null ? ` · ~$${Math.round(r.monthly_income_usd)}/month` : ''}${r.months_covered != null ? ` · ${r.months_covered} mo` : ''}${payslipBit(r)}`
          : 'not read';
    return `📄 Proof of income (${income.files} file${income.files === 1 ? '' : 's'}): ${income.score != null ? `${income.score}/10 · ` : ''}${what}${income.note ? `\n   ${income.note}` : ''}`;
 };
