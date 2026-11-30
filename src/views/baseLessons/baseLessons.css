@@ -215,7 +215,12 @@
 /* The two games sit above the app's fixed bottom nav (about 110 px with its gap): room under the card so its
    last row (the main button) can scroll clear of the nav on a 320×568 phone. Fix round 2026-11-30 (U2). */
 .bl .bl-ga,
+.bl .bl-gb,
+.bl .bl-ga .bl-main,
+.bl .bl-gb .bl-main {
+   scroll-margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 112px);
+}
+.bl .bl-ga,
 .bl .bl-gb {
    margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 112px);
-   scroll-margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 112px);
 }
