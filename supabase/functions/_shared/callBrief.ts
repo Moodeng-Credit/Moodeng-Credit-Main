@@ -21,7 +21,7 @@ export type CallBrief = {
    watch: string[];
 };
 
-const SYSTEM_PROMPT = `You prepare a host at Moodeng Credit for a short video call with a new borrower. Moodeng gives small USDC loans ($15–$100, about 30 days) to people in the Philippines and Indonesia. Before the call the borrower filled in a profile, recorded pre-screening answers, chatted with our booking bot and may have sent proof of income. The host has not read any of it.
+const SYSTEM_PROMPT = `You prepare a host at Moodeng Credit for a short video call with a new borrower. Moodeng gives small USDC loans (a first loan of $10 or $15, growing with on-time repayments; about 30 days) to people in the Philippines and Indonesia. Before the call the borrower filled in a profile, recorded pre-screening answers, chatted with our booking bot and may have sent proof of income. The host has not read any of it.
 
 From the data, write what the host should say in the first minute to confirm it, in the host's voice, speaking to the borrower.
 
@@ -75,7 +75,7 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
          .maybeSingle(),
       svc
          .from('pre_screenings')
-         .select('name, score, verdict, grade, questions, followup_questions, followup_answers, auto_check, team_reason, created_at')
+         .select('*')
          .eq('user_id', userId)
          .order('created_at', { ascending: false })
          .limit(1)
@@ -92,15 +92,54 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
       svc.from('loans').select('loan_amount, loan_status, repayment_status, reason, created_at').eq('borrower_user_id', userId).order('created_at', { ascending: false }).limit(5)
    ]);
    if (!userRes.data) throw new Error('No account with this id');
+   // Their own first-loan amount, from their ladder group (app_private.limit_ceiling `start`): $10 or $15. Left
+   // out when it can't be read (or for members from before the groups), so the brief never guesses one.
+   const { data: ladder, error: ladderError } = await svc.rpc('limit_ceiling_for', { p_user: userId });
+   const firstLoan = Number((ladder as { start?: number | string } | null)?.start);
+   const hasLoan = Array.isArray(loansRes.data) && loansRes.data.length > 0;
 
+   // Income questions (migration 20261129200000), when they answered them: the read-back lines and flags
+   // first, so they survive the input cap. Taken out of the pre-screening row so the rest stays as before.
+   const screen = screenRes.data as Record<string, unknown> | null;
+   const intake = screen?.intake_result as
+      | { callLines?: string[]; flags?: string[]; holds?: string[]; leftOverPhp?: number | null }
+      | null
+      | undefined;
+   const intakeSection =
+      screen?.intake_flow && intake
+         ? {
+              say_back_first: (intake.callLines ?? []).slice(0, 6),
+              flags_for_host_only: (intake.flags ?? []).slice(0, 6),
+              left_over_php: intake.leftOverPhp ?? null,
+              answers: screen.intake ?? null
+           }
+         : null;
+   const screenLean = screen
+      ? Object.fromEntries(
+           [
+              'name',
+              'score',
+              'verdict',
+              'grade',
+              'questions',
+              'followup_questions',
+              'followup_answers',
+              'auto_check',
+              'team_reason',
+              'created_at'
+           ].map((k) => [k, screen[k]])
+        )
+      : null;
    const sections = [
+      ['INCOME QUESTIONS (their tap answers; say the read-back lines back to them, keep the flags in mind)', intakeSection],
       ['PROFILE THEY FILLED IN', userRes.data],
-      ['PRE-SCREENING (their recorded answers, transcribed and graded)', screenRes.data],
+      ['PRE-SCREENING (their recorded answers, transcribed and graded)', screenLean],
       ['BOOKING BOT CHAT ANSWERS', botRes.data],
       ['PROOF OF INCOME (what our reader saw)', docsRes.data],
       ['WHY THEY ASKED TO BORROW', requestRes.data],
       ['EARLIER CALL SHEET (if they had a call before)', sheetRes.data],
-      ['LOANS SO FAR', loansRes.data]
+      ['LOANS SO FAR', loansRes.data],
+      ['THEIR FIRST LOAN WILL BE (US dollars, set by us)', !ladderError && !hasLoan && firstLoan > 0 ? { first_loan_usd: firstLoan } : null]
    ]
       .filter(([, value]) => value && (!Array.isArray(value) || value.length))
       .map(([title, value]) => `${title}:\n${JSON.stringify(lean(value), null, 1)}`)

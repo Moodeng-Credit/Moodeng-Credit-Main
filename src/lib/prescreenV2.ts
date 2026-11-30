@@ -5,7 +5,8 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /** The page says it can show v2 questions; the server only adds them when its switch is on too. */
-export const PRESCREEN_CAPS = ['v2'];
+// 'intake': this page can show the income questions (only used while prescreen_config.intake is on).
+export const PRESCREEN_CAPS = ['v2', 'intake'];
 
 /** Seconds from the photo ask to the upload before it counts as late (the server decides; this is the clock shown). */
 export const PHOTO_SECONDS = 300;

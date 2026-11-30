@@ -1,5 +1,6 @@
 import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
 
 import { postDiscord } from './discord.ts';
 import { sendEmail } from './email.ts';
@@ -838,6 +839,12 @@ const toBase64 = (bytes: Uint8Array) => {
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
 type LoadedFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string };
+/**
+ * Statement step hook (_shared/statementRead.ts): a locked PDF's password for this one read (in memory only,
+ * never stored, logged or sent to the AI) and a page cap for long statements. Absent = exactly as before.
+ * (A file may also carry its own `password`, #1922's Messenger reply; the map wins when both are given.)
+ */
+export type PdfOpen = { passwords?: Record<string, string>; maxPages?: number };
 
 type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'high' } };
 
@@ -955,11 +962,11 @@ export const layoutLines = (items: PdfTextItem[], ptPerChar = 4): string => {
 };
 
 /** PDF → its text layer, page by page, laid out like the page. Scanned PDFs have none; those come back empty. */
-const pdfText = async (bytes: Uint8Array<ArrayBuffer>, password?: string) => {
+const pdfText = async (bytes: Uint8Array<ArrayBuffer>, password?: string, maxPages?: number) => {
    const pdf = await getDocumentProxy(new Uint8Array(bytes), password ? { password } : undefined);
    try {
       const pages: string[] = [];
-      for (let i = 1; i <= pdf.numPages; i++) {
+      for (let i = 1; i <= Math.min(pdf.numPages, maxPages ?? pdf.numPages); i++) {
          const content = await (await pdf.getPage(i)).getTextContent();
          const items = (content.items as Array<{ str?: string; transform?: number[]; width?: number }>)
             .filter((it) => typeof it.str === 'string' && Array.isArray(it.transform))
@@ -1067,14 +1074,19 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
    };
 };
 
-const extract = async (apiKey: string, files: LoadedFile[]): Promise<Extracted> => {
+// Income questions (intakeRead.ts): a bill is read for its amount and how late it is, not as proof of income.
+export const BILL_NOTE = `
+
+THIS UPLOAD IS A BILL (electricity, water, internet or phone), sent to show the person's monthly costs, not proof of income. For this upload only the "not proof of income" rule does not apply: read it (readable true when you can read it), doc_type other, transactions empty, and put these in fields (value as plain text, numbers without commas): {"key": "amount_due", "value": the total amount due}, {"key": "due_date", "value": the due date as YYYY-MM-DD}, {"key": "months_late", "value": how many months are unpaid or overdue as printed (a previous unpaid balance, arrears, a disconnection notice), 0 when none is shown}, {"key": "account_name", "value": the name on the bill}.`;
+
+const extract = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
    // One entry per page (a screenshot, a PDF page's text, a scanned page's photo), each already
    // labelled with its page number across the whole send.
    const pages: ChatPart[][] = [];
    const unreadable: string[] = [];
    for (const f of files) {
       if (f.mime === 'application/pdf') {
-         const texts = await pdfText(f.bytes, f.password).catch(() => [] as string[]);
+         const texts = await pdfText(f.bytes, open.passwords?.[f.name] ?? f.password, open.maxPages).catch(() => [] as string[]);
          if (texts.some((t) => t.length > 40)) {
             for (const t of texts) pages.push([{ type: 'text', text: `--- page ${pages.length + 1} (from ${f.name}, PDF text) ---\n${t}` }]);
             continue;
@@ -1104,7 +1116,7 @@ const extract = async (apiKey: string, files: LoadedFile[]): Promise<Extracted> 
    const read = (batch: ChatPart[][], of: string) =>
       deepseekJson<Record<string, unknown>>(
          apiKey,
-         SYSTEM,
+         SYSTEM + extraSystem,
          [...batch.flat(), { type: 'text', text: `Read ${of} as one person's proof of income. Keep the page numbers printed above each page. Reply in json.` }],
          16000,
          { feature: 'income_read' }
@@ -1170,7 +1182,14 @@ export type IncomeProofRead = {
 export const readIncomeProof = async (
    apiKey: string,
    files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string }>
-): Promise<IncomeProofRead> => {
+): Promise<IncomeProofRead> => (await readIncomeDoc(apiKey, files)).read;
+
+/** readIncomeProof plus the rows it read (the income questions work out betting and senders from them). */
+export const readIncomeDoc = async (
+   apiKey: string,
+   files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string }>,
+   opts: { bill?: boolean; note?: string } & PdfOpen = {}
+): Promise<{ read: IncomeProofRead; doc: Extracted | null }> => {
    const warnings: string[] = [];
    const loaded: LoadedFile[] = [];
    for (const f of files) {
@@ -1178,7 +1197,7 @@ export const readIncomeProof = async (
       if (markers.aiLabel) warnings.push(`${f.name} is ${markers.aiLabel}`);
       if (markers.generator) warnings.push(`${f.name} carries a ${markers.generator} tag`);
       if (f.mime === 'application/pdf') {
-         if (readPdfInfo(f.bytes).encrypted && !f.password) {
+         if (readPdfInfo(f.bytes).encrypted && !opts.passwords?.[f.name] && !f.password) {
             warnings.push(`${f.name} is a password-protected PDF`);
             continue;
          }
@@ -1208,16 +1227,16 @@ export const readIncomeProof = async (
       job: null,
       warnings
    });
-   if (!loaded.length) return empty('no file the AI can open');
+   if (!loaded.length) return { read: empty('no file the AI can open'), doc: null };
    let doc: Extracted;
    try {
-      doc = await extract(apiKey, loaded);
+      doc = await extract(apiKey, loaded, (opts.bill ? BILL_NOTE : '') + (opts.note ?? ''), { passwords: opts.passwords, maxPages: opts.maxPages });
    } catch (err) {
-      return empty(err instanceof Error ? err.message.slice(0, 200) : String(err));
+      return { read: empty(err instanceof Error ? err.message.slice(0, 200) : String(err)), doc: null };
    }
-   if (!doc.readable) return empty(doc.unreadable_reason ?? 'could not read it');
+   if (!doc.readable) return { read: empty(doc.unreadable_reason ?? 'could not read it'), doc };
    const metrics = computeMetrics(doc);
-   return {
+   const read: IncomeProofRead = {
       readable: true,
       problem: null,
       doc_type: doc.doc_type,
@@ -1237,6 +1256,7 @@ export const readIncomeProof = async (
       job: jobStability(doc, metrics).kind,
       warnings: [...warnings, ...doc.visual_anomalies.map((a) => `looks edited: ${a}`)].slice(0, 8)
    };
+   return { read, doc };
 };
 
 // repayChance: the AI's 0–100 estimate that they repay this loan in full by the due date (George
@@ -1970,8 +1990,11 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       ).catch(() => undefined);
    };
 
+   // How a locked PDF was opened ("🔒 opened with the standard password"), added to the team's reply. No password.
+   let unlockLine: string | null = null;
    const finish = async (patch: Record<string, unknown>, replyText?: string) => {
       await supabase.from('income_documents').update({ ...patch, analyzed_at: new Date().toISOString() }).eq('id', id);
+      if (replyText && unlockLine) replyText = `${replyText}\n${unlockLine}`;
       // Not a resend ask and not approved by itself → it waits for the team's Approve / Reject.
       if (replyText) await reply(replyText, patch.verdict !== 'resend' && patch.decision !== 'approved', patch.decision !== 'approved');
       // Indonesia track: "✅ Bukti penghasilan selesai — langkah berikutnya: …" on Telegram, unless
@@ -2051,6 +2074,8 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const facts: FileFacts[] = [];
    let locked = false;
    let unsupported = false;
+   // Locked PDFs wait here for the published-rule passwords (pdfUnlock.ts) before anyone is asked.
+   const lockedFiles: Array<LoadedFile & { info: PdfInfo }> = [];
    for (const f of files) {
       const { data: blob, error } = await supabase.storage.from('income-docs').download(f.path);
       if (error || !blob) return toTeam({ status: 'failed', error: `download failed: ${f.path}` }, 'couldn’t open the files');
@@ -2062,7 +2087,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       if (mime === 'application/pdf') {
          const info = readPdfInfo(bytes);
          if (info.encrypted) {
-            locked = true;
+            lockedFiles.push({ name: f.name ?? f.path, mime, bytes, info });
             continue;
          }
          pdfs.push(info);
@@ -2071,6 +2096,22 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
          continue;
       }
       loaded.push({ name: f.name ?? f.path, mime, bytes });
+   }
+
+   // Locked PDFs: the passwords their provider publishes, from the borrower's own account (memory only, for
+   // this read). Opened ones are read like any other; the rest are "locked" (the ask below, #1913's wording).
+   const passwords: Record<string, string> = {};
+   if (lockedFiles.length) {
+      const opened = await unlockLockedPdfs(lockedFiles, () => true, await loadPasswordAccount(supabase, row.user_id), 'unknown');
+      for (const f of lockedFiles) {
+         const pw = opened.passwords[f.name];
+         if (!pw) continue;
+         passwords[f.name] = pw;
+         pdfs.push(f.info);
+         loaded.push({ name: f.name, mime: f.mime, bytes: f.bytes });
+      }
+      locked = opened.stillLocked.length > 0;
+      unlockLine = unlockTeamLine(opened.unlock ?? (Object.keys(passwords).length ? null : 'failed'));
    }
 
    if (announced) await sendFiles();
@@ -2130,7 +2171,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    // 2–5. Read, work out, check, score, note.
    let doc: Extracted;
    try {
-      doc = await extract(apiKey, loaded);
+      doc = await extract(apiKey, loaded, '', { passwords });
    } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       // A scanned PDF has no text to read — the borrower can fix that with screenshots.

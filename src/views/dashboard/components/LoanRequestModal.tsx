@@ -2,8 +2,10 @@ import {
    type ChangeEvent,
    type FocusEvent,
    type FormEvent,
+   lazy,
    type PointerEvent,
    type RefObject,
+   Suspense,
    useCallback,
    useEffect,
    useMemo,
@@ -33,31 +35,33 @@ import {
    WalletCards,
    X
 } from 'lucide-react';
-import { DayPicker } from 'react-day-picker';
 import posthog from 'posthog-js';
+import { DayPicker } from 'react-day-picker';
 import { useDispatch } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 
+import { FeeDiscountLine, useFeeDiscountForRequest } from '@/components/feeDiscount/FeeDiscountLine';
 import { FlipFace, useTapFlip } from '@/components/motion/TapDelight';
 import AskSupportButton from '@/components/support/AskSupportButton';
-import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
-import { MoreCharactersLabel } from '@/i18n/SentenceLabels';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import UserAvatar, { PLACEHOLDER_AVATAR } from '@/components/UserAvatar';
 import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal';
+
+import { useIncomeAsk } from '@/hooks/useIncomeAsk';
+import { useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
+import type { LoanFlow } from '@/hooks/useLoanFlow';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 
-import { useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
-import { gateMessage, type IncomeDocGate, incomeDocGate } from '@/lib/incomeDocSteps';
-import { buildTwoPartSchedule, canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
-import { fetchMySocialHandles, needsSocialHandles, SOCIAL_HANDLES_MIN_USD, type SocialHandles } from '@/lib/socialHandles';
-import type { LoanFlow } from '@/hooks/useLoanFlow';
-
+import { onlyEmailReaches, type ReminderReach, requestContactSteps } from '@/config/contactVerification';
+import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
+import { MoreCharactersLabel } from '@/i18n/SentenceLabels';
 import type { BorrowerContextState } from '@/lib/borrowerContextFit';
-import type { LoanRequestFlowState } from '@/lib/loanRequestDraft';
-import { loanRequestStopStep, type LoanRequestStopStep } from '@/lib/loanRequestDraftSync';
+import { isValidInviteCode, redeemFriendInvite, type RedeemInviteResult } from '@/lib/friendReferrals';
 import { type IdLoanRules, idTermOptions } from '@/lib/idTrack';
+import { INCOME_ASK_REQUIRED } from '@/lib/incomeAsk';
+import { gateMessage, type IncomeDocGate, incomeDocGate } from '@/lib/incomeDocSteps';
+import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import {
    approxIdr,
    clipRepayIdr,
@@ -70,29 +74,62 @@ import {
    idUsdForIdr
 } from '@/lib/loanMarket';
 import { FIXED_TERM_DAYS, fixedRepayment, minimumRepayment } from '@/lib/loanPricing';
-import { checkLoanReason, getCachedReasonVerdict, type ReasonAttempt, type ReasonCategory, type ReasonCheckLocale } from '@/lib/loanReasonCheck';
-import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
-import { checkReasonQuality, looksNotEnglish } from '@/lib/reasonQuality';
+import {
+   checkLoanReason,
+   getCachedReasonVerdict,
+   type ReasonAttempt,
+   type ReasonCategory,
+   type ReasonCheckLocale
+} from '@/lib/loanReasonCheck';
+import type { LoanRequestFlowState } from '@/lib/loanRequestDraft';
+import { loanRequestStopStep, type LoanRequestStopStep } from '@/lib/loanRequestDraftSync';
 import { getPushPermission, hasActivePushSubscription, isPushConfigured, isPushSupported } from '@/lib/push/webPushClient';
+import { type QuickQuestion } from '@/lib/quickQuestions';
+import { checkReasonQuality, looksNotEnglish } from '@/lib/reasonQuality';
+import { buildTwoPartSchedule, canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
+import { fetchMySocialHandles, needsSocialHandles, SOCIAL_HANDLES_MIN_USD, type SocialHandles } from '@/lib/socialHandles';
+// HOOK statement step (spec 3.11 update): a fresh 30-day history at the front of the form, only when
+// my_statement_state() says required and stale (switch statement_required). Off / failing → nothing changes.
+import { useStatementGate } from '@/lib/statement/useStatementGate';
 import { uploadAvatarForCurrentUser } from '@/lib/supabase/avatarStorage';
-import { useUsdcRate } from '@/lib/useUsdcRate';
-import { playDing, playSuccess, setSoundsEnabled, useSoundsEnabled } from '@/lib/uiSounds';
-import { onlyEmailReaches, type ReminderReach, requestContactSteps } from '@/config/contactVerification';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { isValidInviteCode, redeemFriendInvite, type RedeemInviteResult } from '@/lib/friendReferrals';
+import { playDing, playSuccess, setSoundsEnabled, useSoundsEnabled } from '@/lib/uiSounds';
+import { useUsdcRate } from '@/lib/useUsdcRate';
 import { getVerificationUiState, VERIFICATION_STATE_CTA } from '@/lib/verificationUiState';
+import {
+   amountForChoice,
+   isAboveSmallCap,
+   isWhichLoanPending,
+   smallLoanCap,
+   type WhichLoanChoice,
+   type WhichLoanView
+} from '@/lib/whichLoan';
+import { peekPendingWhyNow, setPendingWhyNow } from '@/lib/whyNow';
+import { shouldShowWhyNow } from '@/lib/whyNowCopy';
 import { fetchUser, updateBorrowerContext, updateProfession, updateUser } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
 import { type User } from '@/types/authTypes';
 import AvatarUploadModal from '@/views/account/AvatarUploadModal';
+import {
+   CONNECT_HIPPOS,
+   ConnectHero,
+   GhostButton,
+   PrimaryButton,
+   stepAnimationClass,
+   useStepDirection
+} from '@/views/dashboard/components/connectKit';
 import ConnectStep, { LoanAccessPendingCard, LoanAccessRejectedCard } from '@/views/dashboard/components/ConnectStep';
-import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton, stepAnimationClass, useStepDirection } from '@/views/dashboard/components/connectKit';
-import JobStep from '@/views/dashboard/components/JobStep';
 import ContactsStep from '@/views/dashboard/components/ContactsStep';
+import IncomeAskStep from '@/views/dashboard/components/IncomeAskStep';
+import JobStep from '@/views/dashboard/components/JobStep';
 import { SocialHandlesStep } from '@/views/dashboard/components/SocialHandlesStep';
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
+import WhichLoanCard from '@/views/dashboard/components/WhichLoanCard';
+import WhyNowStep from '@/views/dashboard/components/WhyNowStep';
 
 import { termsTooltipIconSrc } from './termsTooltipIcon';
+
+const StatementStep = lazy(() => import('@/components/statement/StatementStep'));
 
 interface LoanRequestModalProps {
    clickOutsideRef: RefObject<HTMLDivElement>;
@@ -116,6 +153,13 @@ interface LoanRequestModalProps {
    onReferralRedeemed?: () => Promise<void>;
    isSubmitting: boolean;
    availableCreditLimit: number;
+   /** Shown at the top of the amount step (the pace engine's quest card, spec 6f). */
+   topNotice?: React.ReactNode;
+   /**
+    * "Which loan do you want?" (spec 6b, src/lib/whichLoan.ts): shown before the amount for a borrower with a
+    * repaid loan. Null (the default, and always with VITE_WHICH_LOAN_CARD_ENABLED off) = the form as before.
+    */
+   whichLoan?: WhichLoanView | null;
    canUseReferralBoost?: boolean;
    requireBorrowerContextStep?: boolean;
    startOnBorrowerContextStep?: boolean;
@@ -146,6 +190,13 @@ interface LoanRequestModalProps {
    onAutoSubmitStarted?: () => void;
    /** A tap on the dimmed backdrop itself (not the form, its popups, toasts or other dialogs). */
    onBackdropPress?: () => void;
+   /**
+    * "Why now?" card first (RequestBoard asks why_now_card_state: switch on + repaid in the last 48h).
+    * Default false: the form is exactly as before.
+    */
+   whyNowCard?: boolean;
+   /** Data first: the one rotating quick question the server picked for this request (null = none). */
+   whyNowQuestion?: QuickQuestion | null;
    /**
     * Indonesia track (users.market = 'ID'): the server's loan rules. When set the form shows $5/$10
     * chips, 7/14-day terms and capped repayment chips, and skips the referral, bio, contacts, video
@@ -450,15 +501,58 @@ const UsdcIcon = () => (
 // "I am building a good credit history and I" came back "vague — what is the money for?" while the
 // borrower was still typing it (most "vague" verdicts in Oct 2026 were cut off like that).
 const DANGLING_WORDS = new Set([
-   'a', 'an', 'the', 'and', 'or', 'but', 'so', 'for', 'to', 'of', 'in', 'on', 'at', 'by', 'from', 'with', 'as',
-   'because', 'that', 'which', 'my', 'our', 'your', 'his', 'her', 'their', 'i', 'im', "i'm", 'is', 'am', 'are',
-   'was', 'will', 'have', 'has', 'need', 'buy', 'pay', 'use', 'some'
+   'a',
+   'an',
+   'the',
+   'and',
+   'or',
+   'but',
+   'so',
+   'for',
+   'to',
+   'of',
+   'in',
+   'on',
+   'at',
+   'by',
+   'from',
+   'with',
+   'as',
+   'because',
+   'that',
+   'which',
+   'my',
+   'our',
+   'your',
+   'his',
+   'her',
+   'their',
+   'i',
+   'im',
+   "i'm",
+   'is',
+   'am',
+   'are',
+   'was',
+   'will',
+   'have',
+   'has',
+   'need',
+   'buy',
+   'pay',
+   'use',
+   'some'
 ]);
 
 const looksUnfinished = (text: string) => {
    const trimmed = text.trim();
    if (/[.!?…)"']$/.test(trimmed)) return false;
-   const lastWord = trimmed.split(/\s+/).pop()?.toLowerCase().replace(/[^a-z']/g, '') ?? '';
+   const lastWord =
+      trimmed
+         .split(/\s+/)
+         .pop()
+         ?.toLowerCase()
+         .replace(/[^a-z']/g, '') ?? '';
    return DANGLING_WORDS.has(lastWord);
 };
 
@@ -475,7 +569,7 @@ const trackLoanFormRule = (event: string, properties: Record<string, unknown>) =
 function PayBackLine({ amount, total }: { amount: number; total: number }) {
    const phpRate = useUsdcRate('php');
    const inPhilippines = useMemo(() => isLikelyPhilippines(), []);
-   const money =(usd: number) => (inPhilippines ? `≈ ₱${Math.round(usd * phpRate.value).toLocaleString()}` : `$${usd.toFixed(2)}`);
+   const money = (usd: number) => (inPhilippines ? `≈ ₱${Math.round(usd * phpRate.value).toLocaleString()}` : `$${usd.toFixed(2)}`);
    return (
       <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200" data-testid="pay-back-line">
          You get <span className="font-semibold text-md-heading">{money(amount)}</span> · you pay back{' '}
@@ -1161,14 +1255,18 @@ function IdLoanTermsFields({
                         type="button"
                      >
                         <span className="text-[28px] font-semibold leading-none tracking-[-0.03em]">${option}</span>
-                        <span className="text-md-b3 font-medium opacity-80">{disabled ? t('overLimit') : approx ? `USDC · ${approx}` : 'USDC'}</span>
+                        <span className="text-md-b3 font-medium opacity-80">
+                           {disabled ? t('overLimit') : approx ? `USDC · ${approx}` : 'USDC'}
+                        </span>
                      </button>
                   );
                })}
             </div>
             {termErrors.amount ? <FieldError message={termErrors.amount} /> : null}
             <p className="text-md-b3 font-normal text-md-neutral-1200">{t('amountHint')}</p>
-            {rules.firstLoanMax ? <p className="text-md-b3 font-medium text-md-heading">{t('firstLoan').replace('{n}', String(rules.firstLoanMax))}</p> : null}
+            {rules.firstLoanMax ? (
+               <p className="text-md-b3 font-medium text-md-heading">{t('firstLoan').replace('{n}', String(rules.firstLoanMax))}</p>
+            ) : null}
          </div>
 
          <div className="flex flex-col gap-md-1" data-tour-target="loan-repayment-amount">
@@ -1194,7 +1292,9 @@ function IdLoanTermsFields({
                               type="button"
                            >
                               <span className="text-md-b2 font-semibold">{formatIdr(choice)}</span>
-                              <span className="text-[11px] font-medium leading-tight opacity-75">≈ {fmtUsd(idUsdForIdr(choice, rate))}</span>
+                              <span className="text-[11px] font-medium leading-tight opacity-75">
+                                 ≈ {fmtUsd(idUsdForIdr(choice, rate))}
+                              </span>
                            </button>
                         );
                      })}
@@ -1331,7 +1431,10 @@ function StepDots({ steps, current }: { steps: RequestStepKey[]; current: number
       );
       if (index < total - 1) {
          nodes.push(
-            <span key={`bar-${step}`} className={`mx-1.5 h-[3px] flex-1 rounded-full ${step < current ? 'bg-md-green-700' : 'bg-md-neutral-400'}`} />
+            <span
+               key={`bar-${step}`}
+               className={`mx-1.5 h-[3px] flex-1 rounded-full ${step < current ? 'bg-md-green-700' : 'bg-md-neutral-400'}`}
+            />
          );
       }
    });
@@ -1545,6 +1648,8 @@ export default function LoanRequestModal({
    onReferralRedeemed,
    isSubmitting,
    availableCreditLimit,
+   topNotice = null,
+   whichLoan = null,
    canUseReferralBoost = true,
    requireBorrowerContextStep = true,
    startOnBorrowerContextStep = false,
@@ -1557,6 +1662,8 @@ export default function LoanRequestModal({
    autoSubmit = false,
    onAutoSubmitStarted,
    onBackdropPress,
+   whyNowCard = false,
+   whyNowQuestion = null,
    idLoanRules = null,
    repayIdr = '',
    setRepayIdr = noopSetString,
@@ -1683,10 +1790,21 @@ export default function LoanRequestModal({
    // telegram_bot_settings.income_doc_tiers). The card says what this amount still needs.
    const [incomeGate, setIncomeGate] = useState<Extract<IncomeDocGate, { ok: false }> | null>(null);
    const showIncomeGate = incomeGate !== null;
+   // "Before you send: show your income" (IncomeAskStep): an invitation, once per open of the form.
+   const [showIncomeAsk, setShowIncomeAsk] = useState(false);
+   const incomeAskSkippedRef = useRef(false);
+   // The form's order (integration 2026-11-30): Why now? → ONE front step (proof of income missing or stale:
+   // the income ask; the 30-day statement step mounts here too) → Which loan? → amount and terms. Done for
+   // this open of the form once they added it or (when it may be skipped) said "Not now".
+   const [frontStepDone, setFrontStepDone] = useState(false);
    const incomeDocFacts = useIncomeDocFacts(isOpen);
    // $60 and up: Instagram / TikTok as more ways to reach them (asked once; "I don't use these" is saved too).
    const [showSocialStep, setShowSocialStep] = useState(false);
    const [socialStepDone, setSocialStepDone] = useState(false);
+   // "Why now?" (switch why_now_card, default off): one card before the terms for a re-request within 48h
+   // of repaying. The server decides (why_now_card_state); off / loading / error = not shown, modal unchanged.
+   const [whyNowAnswered, setWhyNowAnswered] = useState(false);
+   const showWhyNowStep = shouldShowWhyNow({ serverSaysShow: whyNowCard, isIdLoan, answered: whyNowAnswered }) && !showBorrowerContextStep;
    const [socialHandles, setSocialHandles] = useState<SocialHandles | null>(null);
    useEffect(() => {
       if (!isOpen) return;
@@ -1743,6 +1861,11 @@ export default function LoanRequestModal({
    // `suggestion` is a ready-to-post English rewrite built from their text (the translation when
    // it wasn't in English); `category` says why it was flagged, or 'tip' for a pass with advice.
    const reasonLocale = (useOptionalLocalization()?.locale ?? 'en') as ReasonCheckLocale;
+   // HOOK statement step: required and stale → the step first; the form can't be sent until it is done (or
+   // they took the "a person decides" way). Indonesia is never asked (the server says so too).
+   const statementGate = useStatementGate('loan_request', isOpen && !isIdLoan);
+   const [statementDone, setStatementDone] = useState(false);
+   const showStatement = statementGate.gate === 'loan' && !statementDone;
    const idLang: 'id' | 'en' = (reasonLocale as string) === 'id' ? 'id' : 'en';
    // Rupiah peg: without the server's rate an ID request can't be priced, so it can't be sent.
    const idNoRate = isIdLoan && !usdIdrRate;
@@ -1771,6 +1894,25 @@ export default function LoanRequestModal({
    const historyExcluding = useCallback((text: string) => flaggedAttemptsRef.current.filter((a) => a.text !== text.trim()), []);
 
    const isVerified = !showVerify;
+   // No income evidence on file yet (ceiling from the sign-up answer, nothing sent): @/lib/incomeAsk. The
+   // document read is the form's own (incomeDocFacts): a usable send, read fresh, means nothing to ask.
+   const incomeAsk = useIncomeAsk({
+      enabled: isOpen && !isIdLoan,
+      userId: user.id,
+      verified: isVerified,
+      joinedAt: user.createdAt,
+      locale: reasonLocale,
+      docStatus: incomeDocFacts.fresh ? (incomeDocFacts.doc ? 'waiting' : 'none') : null
+   });
+   // The front step, after Why now? and before Which loan?: the 30-day statement when my_statement_state() says
+   // it is required and stale (switch statement_required), else the income ask while it has something to ask
+   // (switch income_ask; a stale proof makes it required). Switches off: false, the form exactly as before.
+   const frontStatement = showStatement && Boolean(statementGate.state);
+   const showFrontStep =
+      !isIdLoan &&
+      !showWhyNowStep &&
+      !showBorrowerContextStep &&
+      (frontStatement || (!formLocked && !frontStepDone && incomeAsk.loanRequest === true));
    const verifyUiState = getVerificationUiState(user);
    const verifyPendingTitle =
       verifyUiState === 'review'
@@ -1804,6 +1946,22 @@ export default function LoanRequestModal({
              ? 'This ID is already on another Moodeng account — message us to sort it out.'
              : 'Your verification is still being checked — you can send this request once it clears.';
    const limitAmount = Math.max(availableCreditLimit, 0);
+   // "Which loan?" (spec 6b): only on the Philippines form, never while the form is locked. A choice lasts
+   // until the form closes. No card (whichLoan null) = choice stays null = everything below is unchanged.
+   const [whichLoanChoice, setWhichLoanChoice] = useState<WhichLoanChoice | null>(null);
+   useEffect(() => {
+      if (!isOpen) setWhichLoanChoice(null);
+   }, [isOpen]);
+   const whichLoanView = !isIdLoan && !formLocked ? whichLoan : null;
+   const whichLoanPending = isWhichLoanPending(whichLoanView, whichLoanChoice);
+   // "A smaller loan": the amount must stay below $X (null = no extra cap).
+   const smallCap = smallLoanCap(whichLoanView, whichLoanChoice);
+   const chooseWhichLoan = (choice: WhichLoanChoice) => {
+      if (!whichLoanView) return;
+      setWhichLoanChoice(choice);
+      setLoanAmount(amountForChoice(whichLoanView, choice));
+      setTermErrors((prev) => ({ ...prev, amount: undefined }));
+   };
    const selectedDate = days ? days.slice(0, 10) : '';
    // "Pay in 2 parts" (loans over $60, at least 4 weeks): one loan, half back halfway, half on the date.
    const splitAvailable = !isIdLoan && Boolean(setPayInParts) && canSplitRepayment(Number(loanAmount), today, selectedDate);
@@ -1886,8 +2044,7 @@ export default function LoanRequestModal({
    // Indonesia track: Telegram + WhatsApp + Messenger were verified in /id/onboarding.
    // Every request needs both lines on the account (George, 2026-11-15): Messenger with its ID (sent the
    // code) AND a confirmed WhatsApp. Whoever is missing either does the step; once both are saved it's skipped.
-   const needsContactsStep =
-      !isIdLoan && contactSteps.contacts && (!user.hasMessengerLink || !user.whatsappVerified || needsReminders);
+   const needsContactsStep = !isIdLoan && contactSteps.contacts && (!user.hasMessengerLink || !user.whatsappVerified || needsReminders);
    // No job on the profile (and none typed in the bio step just now): ask once, saved to the profile.
    const needsJobStep = !isIdLoan && !user.profession?.trim() && !borrowerContext.profession?.trim();
 
@@ -1917,18 +2074,18 @@ export default function LoanRequestModal({
    const currentStepKey: RequestStepKey = showIncomeGate
       ? 'income'
       : showSocialStep
-      ? 'social'
-      : showJobStep
-      ? 'job'
-      : showContactsStep
-      ? 'contacts'
-      : showVideoCallStep
-        ? 'videocall'
-        : showBorrowerContextStep
-          ? bioPage === 1
-             ? 'bio1'
-             : 'bio2'
-          : 'terms';
+        ? 'social'
+        : showJobStep
+          ? 'job'
+          : showContactsStep
+            ? 'contacts'
+            : showVideoCallStep
+              ? 'videocall'
+              : showBorrowerContextStep
+                ? bioPage === 1
+                   ? 'bio1'
+                   : 'bio2'
+                : 'terms';
    const currentStep = Math.max(1, requestSteps.indexOf(currentStepKey) + 1);
    // Show the rail whenever the borrower is inside the request flow (verified, approved, past the
    // optional referral step) and the journey is more than a single screen.
@@ -1950,6 +2107,9 @@ export default function LoanRequestModal({
    // A resume snapshot is applied at most once per mount: after that, a normal reopen in the same
    // session resets cleanly like it always did.
    const resumeConsumedRef = useRef(false);
+   // Read at open: reopened only to send (back from /documents), the "Why now?" answer already given stays.
+   const autoSubmitAtOpenRef = useRef(autoSubmit);
+   autoSubmitAtOpenRef.current = autoSubmit;
    useEffect(() => {
       if (!isOpen) {
          wasOpenRef.current = false;
@@ -1993,11 +2153,19 @@ export default function LoanRequestModal({
       setShowBorrowerContextStep(startOnBorrowerContextStep);
       setBioPage(1);
       setIncomeGate(null);
+      setShowIncomeAsk(false);
+      incomeAskSkippedRef.current = false;
+      setFrontStepDone(false);
       setTermErrors({});
       setBorrowerContext(emptyBorrowerContext);
       setBorrowerContextPromptSeen(false);
       setShowJobStep(false);
       setJobStepDone(false);
+      // Back from sending proof of income to send the request (autoSubmit): their "Why now?" answer from
+      // before is kept, so the card is not asked again and the answer is still saved with the request.
+      const keepWhyNow = autoSubmitAtOpenRef.current && peekPendingWhyNow() !== null;
+      setWhyNowAnswered(keepWhyNow);
+      if (!keepWhyNow) setPendingWhyNow(null);
       setBorrowerProfileName(user.displayName ?? user.username ?? '');
       setBorrowerProfileError('');
       setShowBorrowerAvatarModal(false);
@@ -2047,7 +2215,17 @@ export default function LoanRequestModal({
       returnAckRef.current = `${loanAmount}|${totalRepaymentAmount}|${days}`;
       window.requestAnimationFrame(() => submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>));
       // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [autoSubmit, incomeDocFacts.fresh, isOpen, isRepaymentDateFilled, isVerified, loanAmount, onAutoSubmitStarted, reason, totalRepaymentAmount]);
+   }, [
+      autoSubmit,
+      incomeDocFacts.fresh,
+      isOpen,
+      isRepaymentDateFilled,
+      isVerified,
+      loanAmount,
+      onAutoSubmitStarted,
+      reason,
+      totalRepaymentAmount
+   ]);
 
    // Before leaving for the ID check, get a real verdict on the reason. The live check may still be
    // running (or have failed) — then the request went to Didit and the automatic send afterwards
@@ -2193,8 +2371,12 @@ export default function LoanRequestModal({
    // at their full limit; borrowing less is the only choice. Indonesia keeps its own fields.
    const fixedTermDate = formatDateInputValue(addDays(todayDate, FIXED_TERM_DAYS));
    const fixedTermTotal = isIdLoan ? null : fixedRepayment(Number(loanAmount), { split: splitOn });
+   // Fee discount (spec 6k): dollars off what THEY pay back on this request (0 = none). The request itself is unchanged.
+   const feeDiscount = useFeeDiscountForRequest(Number(loanAmount), fixedTermTotal ?? 0, splitOn, isOpen && !isIdLoan);
    useEffect(() => {
       if (!isOpen || isIdLoan) return;
+      // "A smaller loan" opens the field empty: never refill it with the full limit.
+      if (smallCap != null) return;
       if (!loanAmount && limitAmount > 0) setLoanAmount(String(limitAmount));
       // eslint-disable-next-line react-hooks/exhaustive-deps -- on open (or a new limit) only; a cleared field stays cleared
    }, [isOpen, isIdLoan, limitAmount]);
@@ -2439,7 +2621,12 @@ export default function LoanRequestModal({
    // Per-field "valid" flags — drive the green success border so each box confirms when it's
    // correctly filled (feedback the borrower can see), separate from the red error state.
    const parsedAmountNum = Number(loanAmount);
-   const amountValid = Boolean(loanAmount) && !Number.isNaN(parsedAmountNum) && parsedAmountNum > 0 && parsedAmountNum <= limitAmount;
+   const amountValid =
+      Boolean(loanAmount) &&
+      !Number.isNaN(parsedAmountNum) &&
+      parsedAmountNum > 0 &&
+      parsedAmountNum <= limitAmount &&
+      !isAboveSmallCap(parsedAmountNum, smallCap);
    // Length is necessary but not sufficient: 46 characters of "dwadwadwad" used to earn a
    // green "Looks good". Two checks now stand between the borrower and that tick:
    //   1. checkReasonQuality — instant, offline, catches text that isn't words yet;
@@ -2590,6 +2777,10 @@ export default function LoanRequestModal({
       } else if (amount > limitAmount) {
          errors.amount = `That's above your current limit of $${limitAmount}.`;
          rules.amount = 'over_limit';
+      } else if (whichLoanView && isAboveSmallCap(amount, smallCap)) {
+         // "A smaller loan" was chosen: less than $X.
+         errors.amount = `${whichLoanView.lessThan}.`;
+         rules.amount = 'over_small_choice';
       }
 
       const repayment = Number(totalRepaymentAmount);
@@ -2619,7 +2810,8 @@ export default function LoanRequestModal({
          // Lenders are in the US/EU: a request they can't read can't be funded. The AI's hint says it in
          // the borrower's language when it came back in time.
          errors.reason =
-            (liveReasonCheck.status === 'weak' && liveReasonCheck.hint) || 'Please write your reason in English so moo-lenders can read it.';
+            (liveReasonCheck.status === 'weak' && liveReasonCheck.hint) ||
+            'Please write your reason in English so moo-lenders can read it.';
          rules.reason = 'not_english_offline';
       } else if (liveReasonCheck.status === 'reviewing') {
          errors.reason = 'One moment, taking a closer look at your reason.';
@@ -2660,6 +2852,19 @@ export default function LoanRequestModal({
    const handleLoanFormSubmit = (event: FormEvent<HTMLFormElement>) => {
       if (isSubmitting) {
          event.preventDefault();
+         return;
+      }
+      // HOOK statement step: never sent past a required statement (auto-submit / return from KYC included). While
+      // the answer is still coming, wait for it, then try once more (the step shows instead if it is required).
+      if (showStatement) {
+         event.preventDefault();
+         return;
+      }
+      if (statementGate.loading) {
+         event.preventDefault();
+         void statementGate
+            .refresh()
+            .then(() => window.setTimeout(() => submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>), 0));
          return;
       }
 
@@ -2776,6 +2981,17 @@ export default function LoanRequestModal({
          setShowVideoCallStep(false);
          setIncomeGate(gate);
          trackLoanFormRule('loan_form_income_doc_gate', { amount: Number(loanAmount), step: gate.step.min, missing: gate.missing });
+         return;
+      }
+
+      // Nothing required for this amount, but we hold no income evidence for them: invite them to add it
+      // before the request goes out. "Not now" comes straight back here and sends.
+      if (!isIdLoan && incomeAsk.loanRequest && !incomeAskSkippedRef.current) {
+         event.preventDefault();
+         setShowBorrowerContextStep(false);
+         setShowContactsStep(false);
+         setShowVideoCallStep(false);
+         setShowIncomeAsk(true);
          return;
       }
 
@@ -3146,18 +3362,46 @@ export default function LoanRequestModal({
                onPointerCancel={endDismissGesture}
             >
                <div className="flex min-w-0 items-center gap-md-1 pr-3">
-                  {shouldShowReferralStep ? (
+                  {frontStatement &&
+                  showFrontStep &&
+                  !shouldShowReferralStep &&
+                  !isLoanAccessGated &&
+                  !showJobStep &&
+                  !showContactsStep &&
+                  !showIncomeAsk &&
+                  !showIncomeGate &&
+                  !showSocialStep &&
+                  !showVideoCallStep ? (
+                     <h2 className="sr-only">Your last 30 days</h2>
+                  ) : shouldShowReferralStep ? (
                      <h2 className="text-md-h6 text-md-heading">Invited by someone?</h2>
                   ) : isLoanAccessGated || showContactsStep || showJobStep || showSocialStep || showIncomeGate ? (
                      // These screens carry their own hippo hero + title (Figma style) — no duplicate header.
-                     <h2 className="sr-only">{showIncomeGate ? 'Last step: your income' : isLoanAccessPending ? 'Almost there' : showJobStep ? 'Your job' : showSocialStep ? 'More ways to reach you' : showContactsStep ? (isExistingBorrower ? 'Add your Facebook and WhatsApp' : 'How can we reach you') : "Let's connect"}</h2>
-                  ) : showVideoCallStep ? (
-                     <h2 className="text-[22px] font-[590] leading-[26px] tracking-[-0.44px] text-md-heading">
-                        Schedule a video call
+                     <h2 className="sr-only">
+                        {showIncomeGate
+                           ? 'Last step: your income'
+                           : isLoanAccessPending
+                             ? 'Almost there'
+                             : showJobStep
+                               ? 'Your job'
+                               : showSocialStep
+                                 ? 'More ways to reach you'
+                                 : showContactsStep
+                                   ? isExistingBorrower
+                                      ? 'Add your Facebook and WhatsApp'
+                                      : 'How can we reach you'
+                                   : "Let's connect"}
                      </h2>
+                  ) : showWhyNowStep && !showVideoCallStep && !showSocialStep && !showJobStep && !showContactsStep ? (
+                     // The card carries its own "Why now?" title.
+                     <h2 className="sr-only">Why now?</h2>
+                  ) : showVideoCallStep ? (
+                     <h2 className="text-[22px] font-[590] leading-[26px] tracking-[-0.44px] text-md-heading">Schedule a video call</h2>
                   ) : showBorrowerContextStep ? (
                      <div className="min-w-0">
-                        <h2 className="text-[22px] font-[590] leading-[26px] tracking-[-0.44px] text-md-heading">How moo-lenders see you</h2>
+                        <h2 className="text-[22px] font-[590] leading-[26px] tracking-[-0.44px] text-md-heading">
+                           How moo-lenders see you
+                        </h2>
                         <p className="mt-1 text-[13px] font-normal leading-[18px] text-md-neutral-1200">
                            Add practical context without sharing private details.
                         </p>
@@ -3206,7 +3450,9 @@ export default function LoanRequestModal({
                            Optional
                         </span>
                         <div>
-                           <h3 className="text-md-h6 font-medium leading-[26px] text-md-heading dark:text-[#f8f4ff]">Have a referral code?</h3>
+                           <h3 className="text-md-h6 font-medium leading-[26px] text-md-heading dark:text-[#f8f4ff]">
+                              Have a referral code?
+                           </h3>
                            <p className="mt-md-0 text-md-b3 font-normal leading-[20px] text-md-neutral-1200 dark:text-[#c9bfd6]">
                               Add it so we know who invited you.
                            </p>
@@ -3254,9 +3500,7 @@ export default function LoanRequestModal({
                   ) : appliedReferral ? (
                      <div className="flex items-center gap-md-1 rounded-md-md bg-[#eefbf2] px-md-2 py-md-1 text-md-b3 font-normal text-[#178447] dark:bg-[#12301f] dark:text-[#7be0a0]">
                         <CheckCircle aria-hidden="true" className="h-4 w-4" strokeWidth={2} />
-                        <span>
-                           Code {appliedReferral.code} added. Thanks for telling us!
-                        </span>
+                        <span>Code {appliedReferral.code} added. Thanks for telling us!</span>
                      </div>
                   ) : friendInviteCode ? (
                      <div className="flex items-center gap-md-1 rounded-md-md bg-[#eefbf2] px-md-2 py-md-1 text-md-b3 font-normal text-[#178447] dark:bg-[#12301f] dark:text-[#7be0a0]">
@@ -3274,7 +3518,9 @@ export default function LoanRequestModal({
                      {isApplyingReferralCode ? 'Checking code...' : referralPrimaryActionText}
                   </button>
 
-                  <p className="text-center text-md-b3 font-normal text-md-neutral-1200 dark:text-[#c9bfd6]">No code needed. You can continue normally.</p>
+                  <p className="text-center text-md-b3 font-normal text-md-neutral-1200 dark:text-[#c9bfd6]">
+                     No code needed. You can continue normally.
+                  </p>
                </div>
             ) : isLoanAccessPending ? (
                <LoanAccessPendingCard mode={connectMode} withEmma={hasReferral} userId={user.id} onClose={onClose} />
@@ -3324,14 +3570,34 @@ export default function LoanRequestModal({
                            image={CONNECT_HIPPOS.hello}
                            subtitle={
                               <>
-                                 Add your Facebook and WhatsApp so we can reach you. We also have a <b>$10 referral program</b> we&apos;d love to tell
-                                 you about!
+                                 Add your Facebook and WhatsApp so we can reach you. We also have a <b>$10 referral program</b> we&apos;d
+                                 love to tell you about!
                               </>
                            }
                            title="So we can help you more 💜"
                         />
                      ) : undefined
                   }
+               />
+            ) : showIncomeAsk ? (
+               <IncomeAskStep
+                  language={reasonLocale === 'fil' ? 'fil' : 'en'}
+                  // A proof older than the refresh window (data first) cannot be skipped.
+                  required={INCOME_ASK_REQUIRED || incomeAsk.required === true}
+                  fresh={incomeAsk.reason === 'refresh'}
+                  onAdd={() => {
+                     onLeaveForDocuments?.();
+                     navigate(
+                        `/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`
+                     );
+                  }}
+                  onSkip={() => {
+                     incomeAskSkippedRef.current = true;
+                     setShowIncomeAsk(false);
+                     window.requestAnimationFrame(() =>
+                        submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>)
+                     );
+                  }}
                />
             ) : showIncomeGate ? (
                <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain px-5 py-5 text-md-b2 text-md-heading">
@@ -3347,7 +3613,9 @@ export default function LoanRequestModal({
                      <PrimaryButton
                         onClick={() => {
                            onLeaveForDocuments?.();
-                           navigate(`/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`);
+                           navigate(
+                              `/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`
+                           );
                         }}
                      >
                         Send proof of income
@@ -3366,6 +3634,48 @@ export default function LoanRequestModal({
                   onContinue={handleVideoCallStepContinue}
                   isSubmitting={isSubmitting}
                />
+            ) : showWhyNowStep ? (
+               <WhyNowStep
+                  question={whyNowQuestion}
+                  onNext={(answer) => {
+                     setPendingWhyNow(answer);
+                     setWhyNowAnswered(true);
+                  }}
+               />
+            ) : showFrontStep ? (
+               // ONE front step, required when the proof is stale (no "Not now" then).
+               <div className="flex min-h-0 flex-1 flex-col" data-testid="loan-front-step">
+                  {/* statement-step mount */}
+                  {frontStatement && statementGate.state ? (
+                     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" data-testid="statement-step">
+                        <Suspense fallback={null}>
+                           <StatementStep
+                              context="loan_request"
+                              lang={(reasonLocale as string) === 'fil' ? 'fil' : 'en'}
+                              onDone={() => setStatementDone(true)}
+                              state={statementGate.state}
+                           />
+                        </Suspense>
+                     </div>
+                  ) : (
+                     <IncomeAskStep
+                        language={reasonLocale === 'fil' ? 'fil' : 'en'}
+                        required={INCOME_ASK_REQUIRED || incomeAsk.required === true}
+                        fresh={incomeAsk.reason === 'refresh'}
+                        onAdd={() => {
+                           onLeaveForDocuments?.();
+                           navigate(
+                              `/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`
+                           );
+                        }}
+                        onSkip={() => {
+                           // Said "Not now" here: not asked again at the send.
+                           incomeAskSkippedRef.current = true;
+                           setFrontStepDone(true);
+                        }}
+                     />
+                  )}
+               </div>
             ) : (
                <form
                   ref={formRef}
@@ -3374,8 +3684,20 @@ export default function LoanRequestModal({
                >
                   {showBorrowerContextStep ? (
                      renderBioStep({ onBack: handleBorrowerContextBack, onContinue: handleBorrowerContextContinue })
+                  ) : whichLoanPending && whichLoanView ? (
+                     // "Which loan do you want?" first (spec 6b); the fields below open once they choose.
+                     <WhichLoanCard view={whichLoanView} onChoose={chooseWhichLoan} />
                   ) : (
                      <>
+                        {whichLoanView && whichLoanChoice ? (
+                           <button
+                              type="button"
+                              className="w-fit text-md-b2 font-semibold text-md-primary-1200 underline-offset-2 hover:underline"
+                              onClick={() => setWhichLoanChoice(null)}
+                           >
+                              ‹ {whichLoanView.back}
+                           </button>
+                        ) : null}
                         {showVerify ? (
                            <div
                               className={`flex items-center gap-md-2 overflow-hidden rounded-md-lg border border-md-neutral-400 bg-[#fff6d0] px-md-3 py-md-2 ${
@@ -3403,13 +3725,20 @@ export default function LoanRequestModal({
                                     </p>
                                  </div>
                                  {verifyAtSubmit ? null : (
-                                 <button
-                                    onClick={isPending ? goToVerifyStatus : journey.go}
-                                    className="w-fit rounded-[12px] bg-md-primary-1200 px-md-2 py-md-1 text-md-b2 font-semibold text-md-neutral-100 transition duration-150 ease-out hover:bg-[#5200c8] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900 focus-visible:ring-offset-2"
-                                    type="button"
-                                 >
-                                    {isPending ? verifyPendingCta : <>{journey.cta}<span aria-hidden="true"> →</span></>}
-                                 </button>
+                                    <button
+                                       onClick={isPending ? goToVerifyStatus : journey.go}
+                                       className="w-fit rounded-[12px] bg-md-primary-1200 px-md-2 py-md-1 text-md-b2 font-semibold text-md-neutral-100 transition duration-150 ease-out hover:bg-[#5200c8] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900 focus-visible:ring-offset-2"
+                                       type="button"
+                                    >
+                                       {isPending ? (
+                                          verifyPendingCta
+                                       ) : (
+                                          <>
+                                             {journey.cta}
+                                             <span aria-hidden="true"> →</span>
+                                          </>
+                                       )}
+                                    </button>
                                  )}
                               </div>
                               <img
@@ -3421,388 +3750,436 @@ export default function LoanRequestModal({
                            </div>
                         ) : null}
                         {!isPending && verifyModal}
+                        {topNotice}
 
                         {/* Locked until verified: visible (so they see what they're working toward) but
                             greyed out; a tap anywhere on it points them at the card above. */}
                         <div className="relative">
-                        <div
-                           aria-disabled={formLocked || undefined}
-                           className={formLocked ? 'pointer-events-none flex select-none flex-col gap-5 opacity-50 grayscale' : 'flex flex-col gap-5'}
-                           inert={formLocked || undefined}
-                        >
-                        {idLoanRules ? (
-                           <IdLoanTermsFields
-                              clearError={(key) => setTermErrors((prev) => ({ ...prev, [key]: undefined }))}
-                              lang={idLang}
-                              limitAmount={limitAmount}
-                              loanAmount={loanAmount}
-                              onPickDate={selectCalendarDate}
-                              rules={idLoanRules}
-                              selectedDate={selectedDate}
-                              setLoanAmount={setLoanAmount}
-                              setTotalRepaymentAmount={setTotalRepaymentAmount}
-                              repayIdr={repayIdr}
-                              setRepayIdr={setRepayIdr}
-                              usdIdrRate={usdIdrRate}
-                              isRateLoading={isUsdIdrRateLoading}
-                              termErrors={termErrors}
-                              todayDate={todayDate}
-                           />
-                        ) : (
-                           <>
-                           <div className="flex flex-col gap-md-1" data-tour-target="loan-borrow-amount">
-                              <div className="flex items-center justify-between gap-md-2">
-                                 <label className="text-md-b2 font-[590] text-md-heading" htmlFor="borrow-amount">
-                                    Borrow Amount
-                                 </label>
-                                 <div className="flex items-center gap-md-0 rounded-md-md bg-md-primary-100 px-md-1 py-md-0 text-md-b3 font-normal text-[#3e0a88] dark:border dark:border-[#7c4ed8]/40 dark:bg-[#2a1740] dark:text-[#f8f4ff]">
-                                    <span>Current Limit: ${limitAmount || '0'}</span>
-                                    <InfoTooltip
-                                       activeTooltip={activeTooltip}
-                                       arrowClassName="left-1/2 top-[-5px] -translate-x-1/2 rotate-45"
-                                       iconClassName="h-4 w-4"
-                                       id="limit"
-                                       label="Explain current borrow limit"
-                                       panelClassName="right-0 top-full mt-md-1"
-                                       setActiveTooltip={setActiveTooltip}
-                                    />
-                                 </div>
-                              </div>
-                              <div
-                                 className={`flex items-center ${inputShellClass} ${termErrors.amount ? '!border-md-red-500' : amountValid ? '!border-md-primary-900' : ''}`}
-                              >
-                                 <UsdcAmountChip amount={loanAmount} />
-                                 <input
-                                    onChange={(e: ChangeEvent<HTMLInputElement>) => {
-                                       // Whole cents only: a lender's wallet sends 2-decimal amounts, so a
-                                       // sub-cent request could never be funded. Commas are thousands
-                                       // separators ("1,000"), so they're dropped.
-                                       const next = e.target.value.replace(/,/g, '');
-                                       if (!/^\d*(\.\d{0,2})?$/.test(next)) return;
-                                       setLoanAmount(next);
-                                       if (termErrors.amount) setTermErrors((prev) => ({ ...prev, amount: undefined }));
-                                    }}
-                                    onFocus={scrollFieldIntoView}
-                                    onBlur={() => {
-                                       // Say it when they leave the field, not after they tap Make Your Request.
-                                       // Deferred: blur fires before the tap that caused it lands, and the
-                                       // message pushing the form down would make that tap miss its button.
-                                       const value = Number(loanAmount);
-                                       if (loanAmount && Number.isFinite(value) && value > limitAmount) {
-                                          window.setTimeout(
-                                             () => setTermErrors((prev) => ({ ...prev, amount: `That's above your current limit of $${limitAmount}.` })),
-                                             250
-                                          );
-                                       }
-                                    }}
-                                    className="min-w-0 flex-1 bg-transparent px-md-3 py-md-2 text-md-b1 font-normal text-md-heading placeholder:text-md-neutral-1200 focus:outline-none"
-                                    id="borrow-amount"
-                                    inputMode="decimal"
-                                    placeholder="Set your desired amount"
-                                    type="text"
-                                    value={loanAmount}
-                                 />
-                              </div>
-                              {termErrors.amount ? <FieldError message={termErrors.amount} /> : null}
-                              {!termErrors.amount && incomeGateNow && !incomeGateNow.ok ? (
-                                 // Said up front, so the last step isn't a surprise. Not "$100+ needs…": that
-                                 // read as "only big loans need it" when proof of income starts at $40.
-                                 <p className="text-md-b3 font-medium text-md-heading">This amount needs proof of income — the last step.</p>
-                              ) : null}
-                              <div className="flex justify-end gap-md-1 text-md-b3 font-normal text-md-neutral-1200">
-                                 <InfoTooltip
-                                    activeTooltip={activeTooltip}
-                                    iconClassName="h-4 w-4"
-                                    iconStrokeWidth={1.35}
-                                    id="usdc"
-                                    label="Explain USDC loans"
-                                    panelClassName="left-1/2 top-full mt-md-1 -translate-x-1/2"
-                                    setActiveTooltip={setActiveTooltip}
-                                 />
-                                 <span>All loans are issued and repaid in USDC.</span>
-                              </div>
-                           </div>
-
-                           {/* Fixed terms (2026-11-25): the original two fields, prefilled and locked — 10% on top,
-                               due in 30 days (George: "I just wanted it prefilled"). The amount is the only choice. */}
-                           <div className="flex flex-col gap-md-1" data-tour-target="loan-repayment-amount">
-                              <label className="text-md-b2 font-[590] text-md-heading" htmlFor="repayment-amount">
-                                 Set Repayment Amount
-                              </label>
-                              <input
-                                 readOnly
-                                 aria-readonly="true"
-                                 className={`${inputShellClass} px-md-3 py-md-2 text-md-b1 font-normal text-md-heading focus:outline-none ${
-                                    termErrors.repayment ? '!border-md-red-500' : fixedTermTotal ? '!border-md-primary-900' : ''
-                                 }`}
-                                 id="repayment-amount"
-                                 type="text"
-                                 value={fixedTermTotal ? fixedTermTotal.toFixed(2) : ''}
-                              />
-                              {termErrors.repayment ? <FieldError message={termErrors.repayment} /> : null}
-                              {fixedTermTotal && Number(loanAmount) > 0 ? (
-                                 <PayBackLine amount={Number(loanAmount)} total={fixedTermTotal} />
-                              ) : null}
-                           </div>
-
-                           <div className="flex flex-col gap-md-1" data-tour-target="loan-repayment-date">
-                              <label className="text-md-b2 font-[590] text-md-heading" htmlFor="repaymentDate">
-                                 Set Repayment Date
-                              </label>
-                              <div className={`relative flex items-center ${inputShellClass} ${termErrors.date ? '!border-md-red-500' : '!border-md-primary-900'}`}>
-                                 <input
-                                    readOnly
-                                    aria-readonly="true"
-                                    aria-label="Repayment date"
-                                    id="repaymentDate"
-                                    type="text"
-                                    value={selectedDateLabel}
-                                    className="min-w-0 flex-1 bg-transparent px-md-3 py-md-2 pr-[64px] text-md-b1 font-normal text-md-heading focus:outline-none"
-                                 />
-                                 <span
-                                    aria-hidden="true"
-                                    className="absolute inset-y-0 right-0 flex w-[56px] items-center justify-center border-l border-md-primary-1200 bg-md-primary-1200 text-md-neutral-100"
-                                 >
-                                    <CalendarDays className="h-6 w-6" strokeWidth={1.6} />
-                                 </span>
-                              </div>
-                              {termErrors.date ? <FieldError message={termErrors.date} /> : null}
-                              <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
-                                 {`${FIXED_TERM_DAYS} days to pay. On time = a bigger limit next time.`}
-                              </p>
-                           </div>
-
-                           {splitAvailable ? (
-                              <div className="flex flex-col gap-md-1" data-tour-target="loan-pay-in-parts">
-                                 <span className="text-md-b2 font-[590] text-md-heading">How will you pay it back?</span>
-                                 <div className="grid grid-cols-2 gap-md-1" role="radiogroup" aria-label="How will you pay it back?">
-                                    {[
-                                       { on: false, title: 'All at once', detail: selectedDateLabel ? `By ${selectedDateLabel}` : '' },
-                                       {
-                                          on: true,
-                                          title: 'In 2 parts',
-                                          detail: splitPreview
-                                             ? splitPreview.map((part) => `$${part.amount.toFixed(2)} ${formatMilestoneDay(part.due)}`).join(' + ')
-                                             : 'Half each time'
-                                       }
-                                    ].map((option) => {
-                                       const active = payInParts === option.on;
-                                       return (
-                                          <button
-                                             key={option.title}
-                                             type="button"
-                                             role="radio"
-                                             aria-checked={active}
-                                             onClick={() => setPayInParts?.(option.on)}
-                                             className={`flex min-h-[56px] flex-col items-start justify-center rounded-md-input border px-md-2 py-md-1 text-left transition active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900 ${
-                                                active ? 'border-md-primary-900 bg-md-primary-100' : 'border-md-neutral-700 bg-md-neutral-100'
-                                             }`}
-                                          >
-                                             <span className={`text-md-b2 font-semibold ${active ? 'text-md-primary-1200' : 'text-md-heading'}`}>{option.title}</span>
-                                             {option.detail ? (
-                                                <span className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">{option.detail}</span>
-                                             ) : null}
-                                          </button>
-                                       );
-                                    })}
-                                 </div>
-                              </div>
-                           ) : null}
-                           </>
-                        )}
-
-                        <div className="flex flex-col gap-md-1" data-tour-target="loan-reason">
-                           <label className="text-md-b2 font-[590] text-md-heading" htmlFor="reason">
-                              Reason for Borrowing
-                           </label>
                            <div
-                              className={`${inputShellClass} flex flex-col px-md-3 py-md-2 ${termErrors.reason ? '!border-md-red-500' : reasonValid ? '!border-md-primary-900' : ''}`}
+                              aria-disabled={formLocked || undefined}
+                              className={
+                                 formLocked
+                                    ? 'pointer-events-none flex select-none flex-col gap-5 opacity-50 grayscale'
+                                    : 'flex flex-col gap-5'
+                              }
+                              inert={formLocked || undefined}
                            >
-                              <textarea
-                                 ref={reasonTextareaRef}
-                                 maxLength={200}
-                                 onChange={(e: ChangeEvent<HTMLTextAreaElement>) => {
-                                    setReason(e.target.value);
-                                    resizeReasonTextarea(e.target);
-                                    if (termErrors.reason) setTermErrors((prev) => ({ ...prev, reason: undefined }));
-                                 }}
-                                 onFocus={scrollFieldIntoView}
-                                 className="min-h-[48px] resize-none overflow-hidden bg-transparent text-md-b1 font-normal text-md-heading placeholder:text-md-neutral-1200 focus:outline-none"
-                                 id="reason"
-                                 placeholder="Why do you need this loan? Write in English."
-                                 rows={1}
-                                 value={reason}
-                              />
-                              {/* The verdict arrives asynchronously, so announce it — a screen-reader
-                                  user would otherwise never learn the reason was flagged. */}
-                              <div
-                                 aria-live="polite"
-                                 className="mt-md-2 flex items-start justify-between gap-md-2 text-md-b3 font-normal leading-[18px] text-md-neutral-1200 select-none"
-                              >
-                                 {(() => {
-                                    const trimmedLength = reason.trim().length;
-                                    const remaining = REASON_MIN_LENGTH - trimmedLength;
-                                    // A red error below is already saying it — don't say it twice in
-                                    // two colours. The counter keeps its place on the right.
-                                    if (termErrors.reason) return <span />;
-                                    // Guide live: while short, show how many more characters are needed; once the
-                                    // minimum is met, confirm it — so they learn before submitting, not after.
-                                    if (trimmedLength > 0 && remaining > 0) {
-                                       return (
-                                          <span className="font-medium text-md-primary-1200">
-                                             <MoreCharactersLabel count={remaining} toGo />
+                              {idLoanRules ? (
+                                 <IdLoanTermsFields
+                                    clearError={(key) => setTermErrors((prev) => ({ ...prev, [key]: undefined }))}
+                                    lang={idLang}
+                                    limitAmount={limitAmount}
+                                    loanAmount={loanAmount}
+                                    onPickDate={selectCalendarDate}
+                                    rules={idLoanRules}
+                                    selectedDate={selectedDate}
+                                    setLoanAmount={setLoanAmount}
+                                    setTotalRepaymentAmount={setTotalRepaymentAmount}
+                                    repayIdr={repayIdr}
+                                    setRepayIdr={setRepayIdr}
+                                    usdIdrRate={usdIdrRate}
+                                    isRateLoading={isUsdIdrRateLoading}
+                                    termErrors={termErrors}
+                                    todayDate={todayDate}
+                                 />
+                              ) : (
+                                 <>
+                                    <div className="flex flex-col gap-md-1" data-tour-target="loan-borrow-amount">
+                                       <div className="flex items-center justify-between gap-md-2">
+                                          <label className="text-md-b2 font-[590] text-md-heading" htmlFor="borrow-amount">
+                                             Borrow Amount
+                                          </label>
+                                          <div className="flex items-center gap-md-0 rounded-md-md bg-md-primary-100 px-md-1 py-md-0 text-md-b3 font-normal text-[#3e0a88] dark:border dark:border-[#7c4ed8]/40 dark:bg-[#2a1740] dark:text-[#f8f4ff]">
+                                             <span>Current Limit: ${limitAmount || '0'}</span>
+                                             <InfoTooltip
+                                                activeTooltip={activeTooltip}
+                                                arrowClassName="left-1/2 top-[-5px] -translate-x-1/2 rotate-45"
+                                                iconClassName="h-4 w-4"
+                                                id="limit"
+                                                label="Explain current borrow limit"
+                                                panelClassName="right-0 top-full mt-md-1"
+                                                setActiveTooltip={setActiveTooltip}
+                                             />
+                                          </div>
+                                       </div>
+                                       <div
+                                          className={`flex items-center ${inputShellClass} ${termErrors.amount ? '!border-md-red-500' : amountValid ? '!border-md-primary-900' : ''}`}
+                                       >
+                                          <UsdcAmountChip amount={loanAmount} />
+                                          <input
+                                             onChange={(e: ChangeEvent<HTMLInputElement>) => {
+                                                // Whole cents only: a lender's wallet sends 2-decimal amounts, so a
+                                                // sub-cent request could never be funded. Commas are thousands
+                                                // separators ("1,000"), so they're dropped.
+                                                const next = e.target.value.replace(/,/g, '');
+                                                if (!/^\d*(\.\d{0,2})?$/.test(next)) return;
+                                                setLoanAmount(next);
+                                                if (termErrors.amount) setTermErrors((prev) => ({ ...prev, amount: undefined }));
+                                             }}
+                                             onFocus={scrollFieldIntoView}
+                                             onBlur={() => {
+                                                // Say it when they leave the field, not after they tap Make Your Request.
+                                                // Deferred: blur fires before the tap that caused it lands, and the
+                                                // message pushing the form down would make that tap miss its button.
+                                                const value = Number(loanAmount);
+                                                if (loanAmount && Number.isFinite(value) && value > limitAmount) {
+                                                   window.setTimeout(
+                                                      () =>
+                                                         setTermErrors((prev) => ({
+                                                            ...prev,
+                                                            amount: `That's above your current limit of $${limitAmount}.`
+                                                         })),
+                                                      250
+                                                   );
+                                                } else if (loanAmount && whichLoanView && isAboveSmallCap(value, smallCap)) {
+                                                   const lessThan = `${whichLoanView.lessThan}.`;
+                                                   window.setTimeout(() => setTermErrors((prev) => ({ ...prev, amount: lessThan })), 250);
+                                                }
+                                             }}
+                                             className="min-w-0 flex-1 bg-transparent px-md-3 py-md-2 text-md-b1 font-normal text-md-heading placeholder:text-md-neutral-1200 focus:outline-none"
+                                             id="borrow-amount"
+                                             inputMode="decimal"
+                                             placeholder="Set your desired amount"
+                                             type="text"
+                                             value={loanAmount}
+                                          />
+                                       </div>
+                                       {termErrors.amount ? <FieldError message={termErrors.amount} /> : null}
+                                       {!termErrors.amount && incomeGateNow && !incomeGateNow.ok ? (
+                                          // Said up front, so the last step isn't a surprise. Not "$100+ needs…": that
+                                          // read as "only big loans need it" when proof of income starts at $40.
+                                          <p className="text-md-b3 font-medium text-md-heading">
+                                             This amount needs proof of income — the last step.
+                                          </p>
+                                       ) : null}
+                                       <div className="flex justify-end gap-md-1 text-md-b3 font-normal text-md-neutral-1200">
+                                          <InfoTooltip
+                                             activeTooltip={activeTooltip}
+                                             iconClassName="h-4 w-4"
+                                             iconStrokeWidth={1.35}
+                                             id="usdc"
+                                             label="Explain USDC loans"
+                                             panelClassName="left-1/2 top-full mt-md-1 -translate-x-1/2"
+                                             setActiveTooltip={setActiveTooltip}
+                                          />
+                                          <span>All loans are issued and repaid in USDC.</span>
+                                       </div>
+                                    </div>
+
+                                    {/* Fixed terms (2026-11-25): the original two fields, prefilled and locked — 10% on top,
+                               due in 30 days (George: "I just wanted it prefilled"). The amount is the only choice. */}
+                                    <div className="flex flex-col gap-md-1" data-tour-target="loan-repayment-amount">
+                                       <label className="text-md-b2 font-[590] text-md-heading" htmlFor="repayment-amount">
+                                          Set Repayment Amount
+                                       </label>
+                                       <input
+                                          readOnly
+                                          aria-readonly="true"
+                                          className={`${inputShellClass} px-md-3 py-md-2 text-md-b1 font-normal text-md-heading focus:outline-none ${
+                                             termErrors.repayment ? '!border-md-red-500' : fixedTermTotal ? '!border-md-primary-900' : ''
+                                          }`}
+                                          id="repayment-amount"
+                                          type="text"
+                                          value={fixedTermTotal ? (fixedTermTotal - feeDiscount).toFixed(2) : ''}
+                                       />
+                                       {termErrors.repayment ? <FieldError message={termErrors.repayment} /> : null}
+                                       {fixedTermTotal && Number(loanAmount) > 0 ? (
+                                          <>
+                                             <PayBackLine amount={Number(loanAmount)} total={fixedTermTotal - feeDiscount} />
+                                             <FeeDiscountLine amount={Number(loanAmount)} total={fixedTermTotal} discount={feeDiscount} />
+                                          </>
+                                       ) : null}
+                                    </div>
+
+                                    <div className="flex flex-col gap-md-1" data-tour-target="loan-repayment-date">
+                                       <label className="text-md-b2 font-[590] text-md-heading" htmlFor="repaymentDate">
+                                          Set Repayment Date
+                                       </label>
+                                       <div
+                                          className={`relative flex items-center ${inputShellClass} ${termErrors.date ? '!border-md-red-500' : '!border-md-primary-900'}`}
+                                       >
+                                          <input
+                                             readOnly
+                                             aria-readonly="true"
+                                             aria-label="Repayment date"
+                                             id="repaymentDate"
+                                             type="text"
+                                             value={selectedDateLabel}
+                                             className="min-w-0 flex-1 bg-transparent px-md-3 py-md-2 pr-[64px] text-md-b1 font-normal text-md-heading focus:outline-none"
+                                          />
+                                          <span
+                                             aria-hidden="true"
+                                             className="absolute inset-y-0 right-0 flex w-[56px] items-center justify-center border-l border-md-primary-1200 bg-md-primary-1200 text-md-neutral-100"
+                                          >
+                                             <CalendarDays className="h-6 w-6" strokeWidth={1.6} />
                                           </span>
-                                       );
-                                    }
-                                    if (trimmedLength >= REASON_MIN_LENGTH) {
-                                       // Offline shape check first (instant), then whatever the
-                                       // effort check came back with. The tick only appears once
-                                       // both have actually passed it.
-                                       // The AI's hint, when it has one, explains in the borrower's app
-                                       // language; prefer it over the offline check's English line.
-                                       const weakHint =
-                                          liveReasonCheck.status === 'weak' && liveReasonCheck.hint
-                                             ? liveReasonCheck.hint
-                                             : !reasonQuality.ok
-                                               ? reasonQuality.hint
-                                               : liveReasonCheck.status === 'weak'
-                                                 ? 'Add a bit more detail so moo-lenders understand the need.'
-                                                 : '';
-                                       if (weakHint) {
+                                       </div>
+                                       {termErrors.date ? <FieldError message={termErrors.date} /> : null}
+                                       <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
+                                          {`${FIXED_TERM_DAYS} days to pay. On time = a bigger limit next time.`}
+                                       </p>
+                                    </div>
+
+                                    {splitAvailable ? (
+                                       <div className="flex flex-col gap-md-1" data-tour-target="loan-pay-in-parts">
+                                          <span className="text-md-b2 font-[590] text-md-heading">How will you pay it back?</span>
+                                          <div
+                                             className="grid grid-cols-2 gap-md-1"
+                                             role="radiogroup"
+                                             aria-label="How will you pay it back?"
+                                          >
+                                             {[
+                                                {
+                                                   on: false,
+                                                   title: 'All at once',
+                                                   detail: selectedDateLabel ? `By ${selectedDateLabel}` : ''
+                                                },
+                                                {
+                                                   on: true,
+                                                   title: 'In 2 parts',
+                                                   detail: splitPreview
+                                                      ? splitPreview
+                                                           .map((part) => `$${part.amount.toFixed(2)} ${formatMilestoneDay(part.due)}`)
+                                                           .join(' + ')
+                                                      : 'Half each time'
+                                                }
+                                             ].map((option) => {
+                                                const active = payInParts === option.on;
+                                                return (
+                                                   <button
+                                                      key={option.title}
+                                                      type="button"
+                                                      role="radio"
+                                                      aria-checked={active}
+                                                      onClick={() => setPayInParts?.(option.on)}
+                                                      className={`flex min-h-[56px] flex-col items-start justify-center rounded-md-input border px-md-2 py-md-1 text-left transition active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900 ${
+                                                         active
+                                                            ? 'border-md-primary-900 bg-md-primary-100'
+                                                            : 'border-md-neutral-700 bg-md-neutral-100'
+                                                      }`}
+                                                   >
+                                                      <span
+                                                         className={`text-md-b2 font-semibold ${active ? 'text-md-primary-1200' : 'text-md-heading'}`}
+                                                      >
+                                                         {option.title}
+                                                      </span>
+                                                      {option.detail ? (
+                                                         <span className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
+                                                            {option.detail}
+                                                         </span>
+                                                      ) : null}
+                                                   </button>
+                                                );
+                                             })}
+                                          </div>
+                                       </div>
+                                    ) : null}
+                                 </>
+                              )}
+
+                              <div className="flex flex-col gap-md-1" data-tour-target="loan-reason">
+                                 <label className="text-md-b2 font-[590] text-md-heading" htmlFor="reason">
+                                    Reason for Borrowing
+                                 </label>
+                                 <div
+                                    className={`${inputShellClass} flex flex-col px-md-3 py-md-2 ${termErrors.reason ? '!border-md-red-500' : reasonValid ? '!border-md-primary-900' : ''}`}
+                                 >
+                                    <textarea
+                                       ref={reasonTextareaRef}
+                                       maxLength={200}
+                                       onChange={(e: ChangeEvent<HTMLTextAreaElement>) => {
+                                          setReason(e.target.value);
+                                          resizeReasonTextarea(e.target);
+                                          if (termErrors.reason) setTermErrors((prev) => ({ ...prev, reason: undefined }));
+                                       }}
+                                       onFocus={scrollFieldIntoView}
+                                       className="min-h-[48px] resize-none overflow-hidden bg-transparent text-md-b1 font-normal text-md-heading placeholder:text-md-neutral-1200 focus:outline-none"
+                                       id="reason"
+                                       placeholder="Why do you need this loan? Write in English."
+                                       rows={1}
+                                       value={reason}
+                                    />
+                                    {/* The verdict arrives asynchronously, so announce it — a screen-reader
+                                  user would otherwise never learn the reason was flagged. */}
+                                    <div
+                                       aria-live="polite"
+                                       className="mt-md-2 flex items-start justify-between gap-md-2 text-md-b3 font-normal leading-[18px] text-md-neutral-1200 select-none"
+                                    >
+                                       {(() => {
+                                          const trimmedLength = reason.trim().length;
+                                          const remaining = REASON_MIN_LENGTH - trimmedLength;
+                                          // A red error below is already saying it — don't say it twice in
+                                          // two colours. The counter keeps its place on the right.
+                                          if (termErrors.reason) return <span />;
+                                          // Guide live: while short, show how many more characters are needed; once the
+                                          // minimum is met, confirm it — so they learn before submitting, not after.
+                                          if (trimmedLength > 0 && remaining > 0) {
+                                             return (
+                                                <span className="font-medium text-md-primary-1200">
+                                                   <MoreCharactersLabel count={remaining} toGo />
+                                                </span>
+                                             );
+                                          }
+                                          if (trimmedLength >= REASON_MIN_LENGTH) {
+                                             // Offline shape check first (instant), then whatever the
+                                             // effort check came back with. The tick only appears once
+                                             // both have actually passed it.
+                                             // The AI's hint, when it has one, explains in the borrower's app
+                                             // language; prefer it over the offline check's English line.
+                                             const weakHint =
+                                                liveReasonCheck.status === 'weak' && liveReasonCheck.hint
+                                                   ? liveReasonCheck.hint
+                                                   : !reasonQuality.ok
+                                                     ? reasonQuality.hint
+                                                     : liveReasonCheck.status === 'weak'
+                                                       ? 'Add a bit more detail so moo-lenders understand the need.'
+                                                       : '';
+                                             if (weakHint) {
+                                                return (
+                                                   <span className="inline-flex items-start gap-1.5 font-medium text-[#92400e]">
+                                                      <TriangleAlert
+                                                         className="mt-[1px] size-4 shrink-0"
+                                                         strokeWidth={2}
+                                                         aria-hidden="true"
+                                                      />
+                                                      {weakHint}
+                                                   </span>
+                                                );
+                                             }
+                                             // Couldn't reach the check — say nothing rather than tick
+                                             // text nobody judged. Submit still works; the gate there
+                                             // fails open too.
+                                             if (liveReasonCheck.status === 'unavailable' || liveReasonCheck.status === 'pending') {
+                                                return <span>Short and specific helps moo-lenders trust it.</span>;
+                                             }
+                                             if (liveReasonCheck.status === 'reviewing') {
+                                                return <span className="font-medium text-md-neutral-1200">Taking a closer look…</span>;
+                                             }
+                                             if (liveReasonCheck.status !== 'ok') {
+                                                return <span className="font-medium text-md-neutral-1200">Checking your reason…</span>;
+                                             }
+                                             return (
+                                                <span className="inline-flex items-center gap-1 font-medium text-md-primary-1200">
+                                                   <Check className="size-4 shrink-0" strokeWidth={2.6} aria-hidden="true" />
+                                                   Looks good
+                                                </span>
+                                             );
+                                          }
+                                          // Lenders are in the US and EU, so the ask is stated up front
+                                          // rather than sprung on the borrower after 40 characters.
                                           return (
-                                             <span className="inline-flex items-start gap-1.5 font-medium text-[#92400e]">
-                                                <TriangleAlert className="mt-[1px] size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-                                                {weakHint}
+                                             <span>
+                                                At least 40 characters, in English — short and specific helps moo-lenders trust it.
                                              </span>
                                           );
-                                       }
-                                       // Couldn't reach the check — say nothing rather than tick
-                                       // text nobody judged. Submit still works; the gate there
-                                       // fails open too.
-                                       if (liveReasonCheck.status === 'unavailable' || liveReasonCheck.status === 'pending') {
-                                          return <span>Short and specific helps moo-lenders trust it.</span>;
-                                       }
-                                       if (liveReasonCheck.status === 'reviewing') {
-                                          return <span className="font-medium text-md-neutral-1200">Taking a closer look…</span>;
-                                       }
-                                       if (liveReasonCheck.status !== 'ok') {
-                                          return <span className="font-medium text-md-neutral-1200">Checking your reason…</span>;
-                                       }
-                                       return (
-                                          <span className="inline-flex items-center gap-1 font-medium text-md-primary-1200">
-                                             <Check className="size-4 shrink-0" strokeWidth={2.6} aria-hidden="true" />
-                                             Looks good
-                                          </span>
-                                       );
-                                    }
-                                    // Lenders are in the US and EU, so the ask is stated up front
-                                    // rather than sprung on the borrower after 40 characters.
-                                    return <span>At least 40 characters, in English — short and specific helps moo-lenders trust it.</span>;
-                                 })()}
-                                 <span className="shrink-0">{reason.length}/200</span>
-                              </div>
-                              {termErrors.reason ? (
-                                 <div
-                                    role="alert"
-                                    className="mt-md-1 flex items-start gap-1.5 text-md-b3 font-medium leading-[18px] text-md-red-500"
-                                 >
-                                    <TriangleAlert className="mt-[1px] size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-                                    <span>{termErrors.reason}</span>
-                                 </div>
-                              ) : null}
-                              {(() => {
-                                 // A ready-to-post rewrite built from their own words. One tap uses it.
-                                 // Never the English translation of a non-English reason: writing it in
-                                 // English themselves is part of the screening (lenders only read English),
-                                 // and a one-tap translation let someone who can't write English through.
-                                 const suggestion =
-                                    liveReasonCheck.category !== 'not_english' &&
-                                    liveReasonCheck.suggestion &&
-                                    liveReasonCheck.suggestion.trim() !== reason.trim()
-                                       ? liveReasonCheck.suggestion
-                                       : '';
-                                 const suggestionRow = suggestion ? (
-                                    <div className="mt-1.5 flex items-start justify-between gap-md-2 rounded-md-md bg-md-primary-100 px-md-2 py-md-1 dark:bg-[#281b35]">
-                                       <p className="min-w-0 text-md-b3 leading-[18px] text-md-heading">
-                                          <span className="font-semibold text-md-primary-1200">Try this: </span>
-                                          {suggestion}
-                                       </p>
-                                       <button
-                                          type="button"
-                                          onClick={() => {
-                                             setReason(suggestion);
-                                             if (termErrors.reason) setTermErrors((prev) => ({ ...prev, reason: undefined }));
-                                          }}
-                                          className="shrink-0 rounded-full bg-md-primary-1200 px-md-2 py-0.5 text-md-b3 font-semibold text-md-neutral-100 transition active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900"
+                                       })()}
+                                       <span className="shrink-0">{reason.length}/200</span>
+                                    </div>
+                                    {termErrors.reason ? (
+                                       <div
+                                          role="alert"
+                                          className="mt-md-1 flex items-start gap-1.5 text-md-b3 font-medium leading-[18px] text-md-red-500"
                                        >
-                                          Use this
-                                       </button>
-                                    </div>
-                                 ) : null;
-                                 const helpLink = (
-                                    <div className="mt-1.5 pl-[22px]">
-                                       <AskSupportButton
-                                          variant="link"
-                                          label={
-                                             liveReasonCheck.category === 'not_english' || reasonQuality.code === 'not-english'
-                                                ? 'Message us to help write this in English'
-                                                : 'Message us for help wording this'
-                                          }
-                                          context={{ page: 'Loan request', step: 'loan-reason' }}
-                                          topic={`Loan reason flagged (${liveReasonCheck.category || reasonQuality.code || 'weak'}): "${reason}"`}
-                                       />
-                                    </div>
-                                 );
-
-                                 if (reasonWarning) {
-                                    return (
-                                       <div className="mt-md-1 border-t border-[#f0c98a] pt-md-1">
-                                          <div className="flex items-start gap-1.5 text-md-b3 font-medium leading-[18px] text-[#92400e]">
-                                             <TriangleAlert className="mt-[1px] size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-                                             <span>{reasonWarning}</span>
-                                          </div>
-                                          {suggestionRow}
-                                          {helpLink}
+                                          <TriangleAlert className="mt-[1px] size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                                          <span>{termErrors.reason}</span>
                                        </div>
-                                    );
-                                 }
-                                 // The hint is already in the counter row above; add the way out.
-                                 if (reasonQuality.code === 'not-english' || liveReasonCheck.status === 'weak') {
-                                    return (
-                                       <>
-                                          {suggestionRow}
-                                          {helpLink}
-                                       </>
-                                    );
-                                 }
-                                 // Passed, with advice: optional, never blocking.
-                                 if (liveReasonCheck.status === 'ok' && liveReasonCheck.category === 'tip' && (liveReasonCheck.hint || suggestion)) {
-                                    return (
-                                       <>
-                                          {liveReasonCheck.hint ? (
-                                             <p className="mt-md-1 text-md-b3 leading-[18px] text-md-neutral-1200">
-                                                <span className="font-semibold">Tip: </span>
-                                                {liveReasonCheck.hint}
+                                    ) : null}
+                                    {(() => {
+                                       // A ready-to-post rewrite built from their own words. One tap uses it.
+                                       // Never the English translation of a non-English reason: writing it in
+                                       // English themselves is part of the screening (lenders only read English),
+                                       // and a one-tap translation let someone who can't write English through.
+                                       const suggestion =
+                                          liveReasonCheck.category !== 'not_english' &&
+                                          liveReasonCheck.suggestion &&
+                                          liveReasonCheck.suggestion.trim() !== reason.trim()
+                                             ? liveReasonCheck.suggestion
+                                             : '';
+                                       const suggestionRow = suggestion ? (
+                                          <div className="mt-1.5 flex items-start justify-between gap-md-2 rounded-md-md bg-md-primary-100 px-md-2 py-md-1 dark:bg-[#281b35]">
+                                             <p className="min-w-0 text-md-b3 leading-[18px] text-md-heading">
+                                                <span className="font-semibold text-md-primary-1200">Try this: </span>
+                                                {suggestion}
                                              </p>
-                                          ) : null}
-                                          {suggestionRow}
-                                       </>
-                                    );
-                                 }
-                                 return null;
-                              })()}
-                           </div>
-                        </div>
+                                             <button
+                                                type="button"
+                                                onClick={() => {
+                                                   setReason(suggestion);
+                                                   if (termErrors.reason) setTermErrors((prev) => ({ ...prev, reason: undefined }));
+                                                }}
+                                                className="shrink-0 rounded-full bg-md-primary-1200 px-md-2 py-0.5 text-md-b3 font-semibold text-md-neutral-100 transition active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900"
+                                             >
+                                                Use this
+                                             </button>
+                                          </div>
+                                       ) : null;
+                                       const helpLink = (
+                                          <div className="mt-1.5 pl-[22px]">
+                                             <AskSupportButton
+                                                variant="link"
+                                                label={
+                                                   liveReasonCheck.category === 'not_english' || reasonQuality.code === 'not-english'
+                                                      ? 'Message us to help write this in English'
+                                                      : 'Message us for help wording this'
+                                                }
+                                                context={{ page: 'Loan request', step: 'loan-reason' }}
+                                                topic={`Loan reason flagged (${liveReasonCheck.category || reasonQuality.code || 'weak'}): "${reason}"`}
+                                             />
+                                          </div>
+                                       );
 
-                        </div>
-                        {formLocked ? (
-                           <button
-                              aria-label="Finish setting up first to request a loan"
-                              className="absolute inset-0 z-10 cursor-not-allowed rounded-md-lg"
-                              onClick={nudgeLockedForm}
-                              type="button"
-                           />
-                        ) : null}
+                                       if (reasonWarning) {
+                                          return (
+                                             <div className="mt-md-1 border-t border-[#f0c98a] pt-md-1">
+                                                <div className="flex items-start gap-1.5 text-md-b3 font-medium leading-[18px] text-[#92400e]">
+                                                   <TriangleAlert className="mt-[1px] size-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                                                   <span>{reasonWarning}</span>
+                                                </div>
+                                                {suggestionRow}
+                                                {helpLink}
+                                             </div>
+                                          );
+                                       }
+                                       // The hint is already in the counter row above; add the way out.
+                                       if (reasonQuality.code === 'not-english' || liveReasonCheck.status === 'weak') {
+                                          return (
+                                             <>
+                                                {suggestionRow}
+                                                {helpLink}
+                                             </>
+                                          );
+                                       }
+                                       // Passed, with advice: optional, never blocking.
+                                       if (
+                                          liveReasonCheck.status === 'ok' &&
+                                          liveReasonCheck.category === 'tip' &&
+                                          (liveReasonCheck.hint || suggestion)
+                                       ) {
+                                          return (
+                                             <>
+                                                {liveReasonCheck.hint ? (
+                                                   <p className="mt-md-1 text-md-b3 leading-[18px] text-md-neutral-1200">
+                                                      <span className="font-semibold">Tip: </span>
+                                                      {liveReasonCheck.hint}
+                                                   </p>
+                                                ) : null}
+                                                {suggestionRow}
+                                             </>
+                                          );
+                                       }
+                                       return null;
+                                    })()}
+                                 </div>
+                              </div>
+                           </div>
+                           {formLocked ? (
+                              <button
+                                 aria-label="Finish setting up first to request a loan"
+                                 className="absolute inset-0 z-10 cursor-not-allowed rounded-md-lg"
+                                 onClick={nudgeLockedForm}
+                                 type="button"
+                              />
+                           ) : null}
                         </div>
 
                         {/* Unverified borrowers used to meet a grey button that did nothing when
@@ -3828,19 +4205,30 @@ export default function LoanRequestModal({
                                  </span>
                               </div>
                               {verifyAtSubmit ? null : (
-                              <button
-                                 className="w-fit rounded-[12px] bg-md-primary-1200 px-md-2 py-md-1 text-md-b2 font-semibold text-md-neutral-100 transition duration-150 ease-out hover:bg-[#5200c8] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900 focus-visible:ring-offset-2"
-                                 onClick={isPending ? goToVerifyStatus : journey.go}
-                                 type="button"
-                              >
-                                 {isPending ? verifyPendingCta : <>{journey.cta}<span aria-hidden="true"> →</span></>}
-                              </button>
+                                 <button
+                                    className="w-fit rounded-[12px] bg-md-primary-1200 px-md-2 py-md-1 text-md-b2 font-semibold text-md-neutral-100 transition duration-150 ease-out hover:bg-[#5200c8] active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-md-primary-900 focus-visible:ring-offset-2"
+                                    onClick={isPending ? goToVerifyStatus : journey.go}
+                                    type="button"
+                                 >
+                                    {isPending ? (
+                                       verifyPendingCta
+                                    ) : (
+                                       <>
+                                          {journey.cta}
+                                          <span aria-hidden="true"> →</span>
+                                       </>
+                                    )}
+                                 </button>
                               )}
                            </div>
                         ) : null}
                         {idNoRate ? (
                            <p className="text-center text-md-b3 font-medium text-md-red-500" id="loan-id-no-rate" role="status">
-                              {isUsdIdrRateLoading ? (idLang === 'id' ? 'Memuat kurs Rupiah…' : 'Loading the rupiah rate…') : ID_NO_RATE_TEXT[idLang]}
+                              {isUsdIdrRateLoading
+                                 ? idLang === 'id'
+                                    ? 'Memuat kurs Rupiah…'
+                                    : 'Loading the rupiah rate…'
+                                 : ID_NO_RATE_TEXT[idLang]}
                            </p>
                         ) : null}
                         {/* Deliberately not aria-disabled: the button *does* act — it explains why it
@@ -3855,7 +4243,13 @@ export default function LoanRequestModal({
                            type="submit"
                            disabled={isSubmitting || idNoRate}
                         >
-                           {isSubmitting ? 'Submitting...' : isCheckingBeforeVerify ? 'Checking...' : verifyAtSubmit ? 'Verify ID & send request' : 'Make Your Request'}
+                           {isSubmitting
+                              ? 'Submitting...'
+                              : isCheckingBeforeVerify
+                                ? 'Checking...'
+                                : verifyAtSubmit
+                                  ? 'Verify ID & send request'
+                                  : 'Make Your Request'}
                         </button>
                      </>
                   )}
@@ -3939,14 +4333,18 @@ export default function LoanRequestModal({
                onClick={() => setReturnNudge(null)}
                role="dialog"
             >
-               <div className="flex w-full max-w-[380px] flex-col gap-4 rounded-[20px] bg-white p-5 text-center" onClick={(e) => e.stopPropagation()}>
+               <div
+                  className="flex w-full max-w-[380px] flex-col gap-4 rounded-[20px] bg-white p-5 text-center"
+                  onClick={(e) => e.stopPropagation()}
+               >
                   <img alt="" aria-hidden="true" className="mx-auto size-20 object-contain" src="/hippos/thumb-up-right.png" />
                   <div className="flex flex-col gap-2">
                      <p className="text-[19px] font-bold text-[#2d2438]">A little low for moo-lenders</p>
                      <p className="text-[15px] leading-[21px] text-[#594d65]">
                         For ${Number(loanAmount).toFixed(2)} over{' '}
-                        {returnNudge.months <= 1 ? 'a month or less' : `about ${Math.round(returnNudge.months * 10) / 10} months`}, moo-lenders usually look for
-                        at least <b>${returnNudge.amount.toFixed(2)}</b> back — about 10% a month. Requests below that rarely get funded.
+                        {returnNudge.months <= 1 ? 'a month or less' : `about ${Math.round(returnNudge.months * 10) / 10} months`},
+                        moo-lenders usually look for at least <b>${returnNudge.amount.toFixed(2)}</b> back — about 10% a month. Requests
+                        below that rarely get funded.
                      </p>
                   </div>
                   <button

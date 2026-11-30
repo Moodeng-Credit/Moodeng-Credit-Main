@@ -35,6 +35,8 @@ export type TeamDueLoan = {
    /** Two-payment loans: which part is next, e.g. "part 1/2", and what the whole loan still owes. */
    part?: string | null;
    loanLeftUsd?: number | null;
+   /** Fee discount: the reserve's side, e.g. " + $1.00 fee-discount top-up". */
+   note?: string | null;
 };
 
 const day = (iso: string | Date) =>
@@ -52,7 +54,7 @@ const line = (loan: TeamDueLoan, now: Date) => {
    const label = when(daysUntil(loan, now));
    const part = loan.part ? ` (${loan.part}${loan.loanLeftUsd != null ? `, ${usd(loan.loanLeftUsd)} on the whole loan` : ''})` : '';
    const fb = loan.facebookName ? ` · FB: ${loan.facebookName}` : loan.messengerContactId ? ' · Messenger ✓' : ' · no FB';
-   return `• ${day(loan.dueDate)}${label ? ` (${label})` : ''} · ${who} · ${usd(loan.owedUsd)} left${part}${fb}${loan.onHold ? ' · on hold' : ''}`;
+   return `• ${day(loan.dueDate)}${label ? ` (${label})` : ''} · ${who} · ${usd(loan.owedUsd)} left${loan.note ?? ''}${part}${fb}${loan.onHold ? ' · on hold' : ''}`;
 };
 
 const total = (loans: TeamDueLoan[]) => usd(loans.reduce((sum, loan) => sum + loan.owedUsd, 0));

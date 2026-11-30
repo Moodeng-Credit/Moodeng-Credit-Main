@@ -279,15 +279,11 @@ export const indonesianCoverageG: Record<string, string> = {
       'Ajukan dana jangka pendek, bayar kembali dengan jelas, dan bangun kepercayaan seiring waktu.',
    // src/views/support/HowCreditLevelsWork.tsx
    'Verify, then make your first request': 'Verifikasi, lalu buat permintaan pertamamu',
-   'Repay your $15 loan on time': 'Bayar kembali pinjaman $15 kamu tepat waktu',
-   'Repay your $20 loan on time': 'Bayar kembali pinjaman $20 kamu tepat waktu',
-   'Repay your $40 loan on time': 'Bayar kembali pinjaman $40 kamu tepat waktu',
-   'Repay your $60 loan on time': 'Bayar kembali pinjaman $60 kamu tepat waktu',
-   'Repay your $80 loan on time': 'Bayar kembali pinjaman $80 kamu tepat waktu',
-   'Repay your $100 loan on time': 'Bayar kembali pinjaman $100 kamu tepat waktu',
-   'Repay your $120 loan on time': 'Bayar kembali pinjaman $120 kamu tepat waktu',
-   'You start at $15. Each full-limit loan you repay on time raises your limit, and your Dashboard shows your next one.':
-      'Kamu mulai dari $15. Setiap pinjaman batas penuh yang kamu lunasi tepat waktu menaikkan limitmu, dan Dashboard menunjukkan limit berikutnya.',
+   'Repay your full limit on time': 'Bayar kembali limit penuhmu tepat waktu',
+   'Small': 'Kecil',
+   'A bit more': 'Sedikit lebih',
+   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows your next one.':
+      'Limit pertamamu kecil. Limitnya naik sedikit setiap kali kamu membayar tepat waktu, dan Dashboard menunjukkan limit berikutnya.',
    'you need a smaller amount, or want to build trust first.': 'kamu butuh jumlah yang lebih kecil, atau ingin membangun kepercayaan dulu.',
    'also called a Credit Growth Loan': 'disebut juga Credit Growth Loan',
    'you’re ready to grow your limit and sure you can repay on time.':
@@ -301,9 +297,9 @@ export const indonesianCoverageG: Record<string, string> = {
    'A full-limit Credit-Building Loan': 'Credit-Building Loan senilai limit penuh',
    'Paying a fee': 'Membayar biaya',
    'Logging in daily': 'Masuk setiap hari',
-   'You jump to $40': 'Kamu langsung naik ke $40',
+   'Your limit jumps up': 'Limitmu langsung naik',
    'Limit stays $20, trust grows': 'Limit tetap $20, kepercayaan bertambah',
-   'You drop to $15': 'Kamu turun ke $15',
+   'Your limit drops': 'Limitmu turun',
    'Nothing, ever': 'Tidak ada apa-apa, selamanya',
    'Yes, pay 4× up front': 'Bisa, bayar 4× di muka',
    'No — one level at a time': 'Tidak — satu level setiap kali',
@@ -393,8 +389,7 @@ export const indonesianCoverageG: Record<string, string> = {
       'Panduan singkat tentang cara USDC dipakai untuk pinjaman dan pembayaran kembali di aplikasi.',
    'Your Instant Wallet is set up from your login (or connect a Base Account) — then send your first request.':
       'Instant Wallet kamu dibuat dari login-mu (atau hubungkan Base Account) — lalu kirim permintaan pertamamu.',
-   'How your borrowing limit grows $15 → $20 → $40 → $60 as you repay.':
-      'Bagaimana limit pinjamanmu naik $15 → $20 → $40 → $60 saat kamu membayar kembali.',
+   'How your borrowing limit grows as you repay.': 'Bagaimana limit pinjamanmu naik saat kamu membayar kembali.',
    'Why Moodeng uses USDC': 'Mengapa Moodeng memakai USDC',
    'Updated Jul 2026 · 6 min read': 'Diperbarui Jul 2026 · 6 menit baca',
    'One USDC always equals one US dollar': 'Satu USDC selalu setara satu dolar AS',
@@ -676,7 +671,8 @@ export const indonesianCoverageG: Record<string, string> = {
    // Credit ladder $15, $25, $35 … (Nov 2026).
    "full-limit loan unlocks a $25 limit": "pinjaman limit penuh membuka limit $25",
    "left to repay for a $25 limit": "lagi yang harus dibayar untuk limit $25",
-   "…and $10 more for each level after that.": "…dan tambah $10 untuk setiap level berikutnya.",
+   "…and a bit more for each level after that. Your Dashboard shows your next limit.":
+      "…dan sedikit lebih banyak untuk setiap level berikutnya. Dashboard menunjukkan limit berikutnya.",
    "Top level for now": "Level tertinggi untuk saat ini",
    "Top level": "Level tertinggi",
    "Example: borrowing the full $25 limit to unlock the $35 level.": "Contoh: meminjam limit penuh $25 untuk membuka level $35.",

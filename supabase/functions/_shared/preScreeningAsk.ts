@@ -19,6 +19,9 @@ import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { blockRows, hasLinkedFlag } from './blockForGood.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
+import { HOLD_LABEL, type HoldCode } from './intakeEvaluate.ts';
+import { intakeBlocksAutoGood, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion, tier1Line } from './intakePlacement.ts';
+import { interviewFollowupFor, interviewGateFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
 import { autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
@@ -203,7 +206,7 @@ export const messengerText = (name: string, qs: FollowupQuestion[], lang: Lang, 
 
 // ---- AI ---------------------------------------------------------------------------------------
 
-const DRAFT_SYSTEM = `You help a small lender (Moodeng Credit: first loans of about $15 to people in the Philippines and Indonesia) decide whether to lend to someone after a short pre-screening (recorded answers + a proof of income). The team wants to ask the person a few more questions by Facebook Messenger before deciding.
+const DRAFT_SYSTEM = `You help a small lender (Moodeng Credit: small first loans to people in the Philippines and Indonesia) decide whether to lend to someone after a short pre-screening (recorded answers + a proof of income). The team wants to ask the person a few more questions by Facebook Messenger before deciding.
 
 You get the person's answers, the AI grade (summary, flags, proof-of-income read) and maybe "team_wrote": questions the team typed.
 - If team_wrote is there: keep exactly the team's questions (same number, same meaning, same order). Only make each one short and simple and add the local version. Do not add questions of your own.
@@ -212,6 +215,7 @@ You get the person's answers, the AI grade (summary, flags, proof-of-income read
 - If "earlier_rounds" is there, this is the 2nd round: ask only what their earlier replies left unclear, vague or unproven. Never repeat a question they already answered well.
 - If "still_missing" is there, ask exactly for those things first, plainly (what to send, e.g. "a screenshot of your GCash showing your last salary"), so they know what is needed to continue.
 - Pay twice a month (15th and 30th, "every 15 days") is normal: if a document shows about HALF of what they said, don't call it a mismatch — ask where the other half-month pay lands and for a screenshot of it.
+- When the income they said is more than the proof shows, ask for ONE specific document (a screenshot of the other account or app where the rest arrives), with both numbers ("you said ₱40,000 but your statement shows ₱11,773"), not an open question. Never accuse.
 - If "flags" is not empty, those warnings come first: every warning must be covered by a question (say the numbers that don't match, e.g. "you said ₱70,000 a month but your statement shows about ₱28,000"). For a photo that didn't show what was asked, ask them to send that photo here on Messenger. For income that doesn't match, ask how they get paid and for a screenshot of their last pay.
 
 Each question: one short sentence, 8th-grade English, friendly and not accusing, open (not yes/no), answerable by typing a few lines on a phone. Never ask for passwords, codes, ID numbers or bank details. Don't ask what we already know from the document unless it doesn't add up.
@@ -219,7 +223,7 @@ Each question: one short sentence, 8th-grade English, friendly and not accusing,
 "team" = what the question checks, in a few English words, for the team.
 Reply with only json: {"questions": [{"team": "...", "en": "...", "local": "..."}]}`;
 
-const READ_SYSTEM = `A small lender (first loans of about $15) asked someone a few more questions on Messenger after their pre-screening. You get the questions, what the AI already thought of them (summary, flags, score), any earlier rounds of questions and replies (judge them all together), and their replies so far (Tagalog, Taglish, Indonesian or English; may be split over several messages or not finished yet).
+const READ_SYSTEM = `A small lender (small first loans) asked someone a few more questions on Messenger after their pre-screening. You get the questions, what the AI already thought of them (summary, flags, score), any earlier rounds of questions and replies (judge them all together), and their replies so far (Tagalog, Taglish, Indonesian or English; may be split over several messages or not finished yet).
 "read": at most 2 short plain English sentences: do the replies answer the questions, and does anything make repaying more or less likely? Say plainly if they dodged a question or haven't answered it yet.
 "answered_all": true only if every question has a real answer (not a dodge, not "ok", not a question back).
 "score": 0-100, how good a fit they are to lend to now, taking the pre-screening AND these replies together (50 = borderline). Clear, specific, believable replies that explain the worries raise it; vague, copied-looking, contradicting or dodged replies don't. Never above 50 if answered_all is false.
@@ -326,7 +330,22 @@ const context = (row: Row, market: string | null) => ({
    ...(earlierRounds(row.asks).length ? { earlier_rounds: earlierRounds(row.asks) } : {})
 });
 
+/**
+ * Spec 3.8: income questions where they said well above what the proof shows get ONE specific request (the
+ * other account or app), not open questions — at most once per pre-screening. Null otherwise.
+ */
+async function intakeProofAsk(svc: SupabaseClient, row: Row): Promise<FollowupQuestion | null> {
+   const asked = [...(row.followup_questions ?? []).map((q) => q.en), ...earlierRounds(row.asks).flatMap((r) => r.questions)];
+   if (asked.some((q) => q.startsWith(PROOF_ASK_START))) return null;
+   const gate = await loadIntakeGate(svc, row.id);
+   return gate.flow ? proofAskQuestion(gate.result) : null;
+}
+
 async function draftQuestions(svc: SupabaseClient, row: Row, typed: string[] | null, missing: string[] = []): Promise<FollowupQuestion[]> {
+   if (!typed) {
+      const proofAsk = await intakeProofAsk(svc, row);
+      if (proofAsk) return [proofAsk];
+   }
    const market = row.user_id
       ? (((await svc.from('users').select('market').eq('id', row.user_id).maybeSingle()).data as { market?: string } | null)?.market ??
         null)
@@ -567,6 +586,9 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
 
 /** Saves ✅ Good fit by the AI (only if nobody decided first), tells them, notes it under the card. */
 async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | string; msg: number }, by: string, line: string) {
+   // Income questions held it (or said "Not yet", or no result was saved): a person decides, never the AI.
+   const gate = await loadIntakeGate(svc, row.id);
+   if (intakeBlocksAutoGood(gate)) return false;
    const { data: saved } = await svc
       .from('pre_screenings')
       .update({ team_decision: 'good', team_decided_by: by, team_decided_at: new Date().toISOString(), team_reason: null })
@@ -580,7 +602,8 @@ async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | st
    await callTelegramApi('editMessageReplyMarkup', {
       chat_id: card.chat,
       message_id: card.msg,
-      reply_markup: { inline_keyboard: autoGoodRows(row.id) }
+      // gate.flow = the income questions were asked: the card keeps its 💰 Income check link.
+      reply_markup: { inline_keyboard: autoGoodRows(row.id, gate.flow) }
    }).catch(() => undefined);
    await sendTelegramMessage(card.chat, `✅ Auto good fit (pre-screen) — ${line}. ${result.summary}\nNot approved to borrow yet: that's 🔓 after their call. Tap ❌ Not a fit on the card to overrule.`, {
       replyToMessageId: card.msg
@@ -641,8 +664,35 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       const fake = aiMadeEvidence(row.grade);
       const rejectMode = autoRejectMode(await setting(svc, 'prescreen_auto_reject'));
       if (fake && rejectMode !== 'off' && (await autoRejectPreScreening(svc, row, card, fake, rejectMode))) return;
+      // HOOK income interview (prescreen_config.interview): its summary goes under the card; when it says a person
+      // decides, or is still asking on Messenger, nothing below runs. No interview on this row → false, no change.
+      if (await interviewGateFor(svc, row.id, card)) return;
       const { data: askSetting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'prescreen_auto_ask_below').maybeSingle();
       const bar = autoAskThreshold((askSetting as { value?: string | null } | null)?.value);
+      // Income questions: "Not yet" closes it kindly; any hold (or no saved result) leaves it to a person.
+      const intake = await loadIntakeGate(svc, row.id);
+      if (intake.flow && intake.result?.outcome === 'not_yet') return await intakeNotYet(svc, row, card, intake.result.notYetReason);
+      if (intakeBlocksAutoGood(intake)) {
+         const holds = (intake.result?.holds ?? ['incomplete']).map((h) => HOLD_LABEL[h as HoldCode] ?? h);
+         await saveAutoCheck(svc, row.id, {
+            stage: 'grade',
+            score: row.score,
+            bar: bar ?? 0,
+            flags: holds.map((h) => `income questions: ${h}`)
+         });
+         // Tier 1 (proven income under ₱10,000): the harsh check's line, with the AI bar of 85. Still a person's call.
+         const harsh = tier1Line(intake.result, row.score);
+         await sendTelegramMessage(
+            card.chat,
+            `⏸ Income questions: a person decides — ${holds.join('; ')}. Not auto-approved. Your call: ✅ or ❌ on the card.${harsh ? `\n${harsh}` : ''}`,
+            {
+               replyToMessageId: card.msg
+            }
+         ).catch(() => undefined);
+         // Spec 3.8: said well above the proof → the one specific request on Messenger (once), still no auto ✅.
+         if (proofAskQuestion(intake.result)) await autoAskIfWeak(svc, id, card, { force: 'said more than the proof shows' });
+         return;
+      }
       if (bar == null) return;
       const good = await goodBarOf(svc, bar);
       if (row.score < good) return await autoAskIfWeak(svc, id, card, { force: row.score >= bar ? `${row.score}/100 (auto ✅ needs ${good})` : undefined });
@@ -662,6 +712,33 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
    } catch (err) {
       console.error('pre-screening auto-decide failed', err instanceof Error ? err.message : err);
    }
+}
+
+/**
+ * Income questions said "Not yet" (student, nothing coming in, an allowance, occasional help from relatives —
+ * the one automatic "no" the spec allows): saved as ❌ Not a fit (only if nobody decided first) and acted on
+ * through the usual reject, with the kind "not yet" message (loanAccess rejected_not_yet). Never throws.
+ */
+async function intakeNotYet(svc: SupabaseClient, row: Row, card: { chat: number | string; msg: number }, reason: string | null) {
+   const { data: saved } = await svc
+      .from('pre_screenings')
+      .update({
+         team_decision: 'not_fit',
+         team_decided_by: 'auto: income questions (not yet)',
+         team_decided_at: new Date().toISOString(),
+         team_reason: `Not yet: ${notYetLabel(reason)}`
+      })
+      .eq('id', row.id)
+      .is('team_decision', null)
+      .select('id')
+      .maybeSingle();
+   if (!saved) return;
+   const result = await applyPreScreeningDecision(svc, row.id, { strikeReason: 'no_income' });
+   await sendTelegramMessage(
+      card.chat,
+      `🙅 Not yet (income questions: ${notYetLabel(reason)}) — closed with the kind "come back when you have income" message. ${result.summary}`,
+      { replyToMessageId: card.msg }
+   ).catch(() => undefined);
 }
 
 /**
@@ -696,6 +773,8 @@ export async function autoAskIfWeak(
          ).catch(() => undefined);
          return;
       }
+      // HOOK income interview: for rows with the interview, its one-at-a-time questions go out instead of open ones.
+      if (await interviewFollowupFor(svc, row.id, card)) return;
       const qs = await draftQuestions(svc, row, null);
       if (!qs.length) {
          await sendTelegramMessage(card.chat, `🤖 ${why} — the AI couldn’t write questions just now. Tap 💬 Ask more.`, {
@@ -1355,6 +1434,8 @@ export const costsWhy = (m: MedicalRead) =>
 export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boolean; now?: number } = {}) {
    const now = opts.now ?? Date.now();
    const dry = opts.dry === true;
+   // HOOK income interview: one kind nudge per help round, only inside their Messenger window.
+   if (!dry) await interviewHelpNudges(svc).catch(() => []);
    const out = {
       nudged: [] as string[],
       nudge_failed: [] as string[],

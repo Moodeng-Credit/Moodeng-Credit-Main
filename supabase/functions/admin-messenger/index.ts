@@ -8,7 +8,10 @@ import {
    limitUpFirstName,
    limitUpLang,
    limitUpMessengerText,
+   limitEarnedMessengerText,
+   limitEarnedWhatsAppLine,
    limitUpWhatsAppLine,
+   sendLimitEarnedOnce,
    spinReadyMessengerText,
    spinReadyWhatsAppLine
 } from '../_shared/limitUpMessage.ts';
@@ -44,6 +47,15 @@ import {
 //   { action: 'send', userId, text } → sends the admin's message to that borrower on Messenger.
 //   { action: 'limit_up', userId, from, to } → "your credit limit went up" on Messenger + WhatsApp
 //                                      (from the DB trigger private.notify_limit_up).
+//   { action: 'limit_up', claim: true, claimId, userId, amount, from, to } → "Your +$X is waiting. Tap to
+//                                      claim." (spec 6p; from app_private.tell_limit_earned when a raise is
+//                                      EARNED. Same switch. ONE channel: Messenger inside its 24-hour window,
+//                                      else WhatsApp; ONCE per claimId (limit_claims.told_at). The link goes
+//                                      to the dashboard. Nothing is sent on the claim itself.)
+//   { action: 'spin_held', items: [{ spinId, userId, loanId, reason }] } → tells the TEAM (Discord), one message, that Limit
+//                                      Spin is due but cannot open: growth is paused, or they are not approved
+//                                      (from app_private.unlock_limit_spins_at via pg_net). Nothing is sent
+//                                      to the borrower.
 //   { action: 'sync_history', userIds? } → saves Facebook names + backfills messenger_contact_events
 //                                      from SendPulse's chat log (_shared/messengerContactLog.ts).
 //   { action: 'cashout_checkin_run', dry?, sinceHours? } → "Did your money arrive?" ~1h after each cash-out,
@@ -282,6 +294,65 @@ serve(async (req) => {
       return json({ ...result, inWindow: isInsideMessagingWindow(resolved.contact) });
    }
 
+   // The unlock job (app_private.unlock_limit_spins_at, pg_net) found spins that are due but can't open: growth
+   // is paused or the borrower isn't approved. It sends ONE call per run with every stuck spin whose alert is
+   // not confirmed yet ({ items: [{ spinId, userId, loanId, reason }] }; the older single { userId, loanId,
+   // reason } shape still works). One Discord message for all of them; only when Discord accepted it are the
+   // spins confirmed (public.mark_spins_alerted), otherwise this answers 502 and the job tries again an hour
+   // later. Team only; the borrower hears nothing. Admin: public.admin_held_spins().
+   if (body.action === 'spin_held') {
+      type Held = { spinId: string; userId: string; loanId: string; reason: 'paused' | 'not_approved' };
+      const isId = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value);
+      const raw: unknown[] = Array.isArray(body.items) ? (body.items as unknown[]) : [body];
+      const items: Held[] = raw
+         .map((entry) => (entry && typeof entry === 'object' ? (entry as Record<string, unknown>) : {}))
+         .filter((entry) => isId(entry.userId) && (entry.reason === 'paused' || entry.reason === 'not_approved'))
+         .slice(0, 200)
+         .map((entry) => ({
+            spinId: isId(entry.spinId) ? entry.spinId : '',
+            userId: entry.userId as string,
+            loanId: isId(entry.loanId) ? entry.loanId : '',
+            reason: entry.reason as Held['reason']
+         }));
+      if (!items.length) return json({ ok: false, reason: 'bad_input' }, 400);
+      const { data: users } = await svc
+         .from('users')
+         .select('id, username, is_test, loan_access_status')
+         .in('id', [...new Set(items.map((item) => item.userId))]);
+      const byId = new Map(
+         ((users ?? []) as { id: string; username: string | null; is_test: boolean | null; loan_access_status: string | null }[]).map(
+            (u) => [u.id, u]
+         )
+      );
+      const line = (item: Held) => {
+         const user = byId.get(item.userId);
+         const who = user?.username ? `@${user.username}` : item.userId;
+         const why =
+            item.reason === 'paused'
+               ? 'growth is paused for them. Unpause growth on their user page in admin and it opens by itself'
+               : `they are not approved (${user?.loan_access_status ?? 'no status'}). It opens by itself if they are approved again`;
+         return `${who}${user?.is_test ? ' (test)' : ''}: ${why}.${item.loanId ? ` Loan ${item.loanId}.` : ''}`;
+      };
+      const content =
+         items.length === 1
+            ? `🎡⏸️ A Limit Spin is due but cannot open. ${line(items[0])} Do not raise the limit by hand.`
+            : `🎡⏸️ ${items.length} Limit Spins are due but cannot open. Do not raise any limit by hand.\n${items
+                 .slice(0, 25)
+                 .map((item) => `• ${line(item)}`)
+                 .join('\n')}${items.length > 25 ? `\n… and ${items.length - 25} more (admin → held spins).` : ''}`;
+      const posted = await postDiscord(
+         { content: content.slice(0, 1900) },
+         { prefer: ['DISCORD_REPAY_WEBHOOK_URL', 'DISCORD_BOOKINGS_WEBHOOK_URL'] }
+      );
+      if (!posted) return json({ ok: false, reason: 'discord_failed' }, 502);
+      const spinIds = items.map((item) => item.spinId).filter(Boolean);
+      if (spinIds.length) {
+         const { error: markError } = await svc.rpc('mark_spins_alerted', { p_spins: spinIds });
+         if (markError) console.error('[admin-messenger] mark_spins_alerted failed:', markError.message);
+      }
+      return json({ ok: true, alerted: items.length });
+   }
+
    // DB trigger private.notify_limit_up (pg_net) when a borrower's limit goes up: tell them on Messenger
    // (free text, so only inside 24h) and WhatsApp (approved template moodeng_follow_up, works any time).
    // Switch limit_up_messages_enabled (telegram_bot_settings, 'true' = on). Posts the result to Discord.
@@ -315,11 +386,108 @@ serve(async (req) => {
          .maybeSingle();
       if (!user) return json({ ok: false, reason: 'not_found' });
       if (user.user_role === 'lender') return json({ ok: false, reason: 'not_borrower' });
-      // Stale call (the limit moved again since the trigger fired): say nothing rather than a wrong number.
-      if (Number(user.cs) !== to) return json({ ok: false, reason: 'limit_changed' });
       const name = limitUpFirstName(user);
       const lang = limitUpLang(user.preferred_locale);
-      // A Limit Spin that waited for day 3 just unlocked (app_private.unlock_limit_spins): "your spin is
+      // Spec 6p: the raise was EARNED and waits for their tap. The stored limit has not moved, so there is no
+      // "limit changed" check; instead: still unclaimed? (a claim made in the meantime needs no message.)
+      if (body.claim === true) {
+         const amount = Number(body.amount);
+         const claimId = typeof body.claimId === 'string' ? body.claimId : '';
+         if (!(amount > 0) || !/^[0-9a-f-]{36}$/i.test(claimId)) return json({ ok: false, reason: 'bad_input' }, 400);
+         const { data: claim } = await svc
+            .from('limit_claims')
+            .select('id, source, claimed_at, told_at')
+            .eq('id', claimId)
+            .eq('user_id', user.id)
+            .maybeSingle();
+         if (!claim) return json({ ok: false, reason: 'claim_not_found' });
+         if (claim.claimed_at) return json({ ok: false, reason: 'already_claimed' });
+         // A won spin: "your spin is ready" (the wheel shows the amount; the claim button comes after it).
+         const fromSpin = claim.source === 'spin';
+         const reservedAt = new Date().toISOString();
+         // ONE channel (Messenger inside its 24-hour window, else WhatsApp) and ONCE per earned raise: the
+         // claim row is reserved before anything is sent (sendLimitEarnedOnce, _shared/limitUpMessage.ts).
+         // Their Messenger contact, looked up once for the window check and the send.
+         let contact: Awaited<ReturnType<typeof resolveContact>> | undefined;
+         const contactOf = async () => (contact === undefined ? (contact = await resolveContact(svc, user.id, user.messenger_psid)) : contact);
+         let outcome: Awaited<ReturnType<typeof sendLimitEarnedOnce>>;
+         try {
+            outcome = await sendLimitEarnedOnce({
+               reserve: async () => {
+                  const { data: taken, error: takeError } = await svc
+                     .from('limit_claims')
+                     .update({ told_at: reservedAt })
+                     .eq('id', claimId)
+                     .eq('user_id', user.id)
+                     .is('told_at', null)
+                     .is('claimed_at', null)
+                     .select('id');
+                  if (takeError) throw new Error(`limit_claims reserve failed: ${takeError.message}`);
+                  if (Array.isArray(taken) && taken.length) return 'reserved';
+                  const { data: now } = await svc.from('limit_claims').select('claimed_at, told_at').eq('id', claimId).maybeSingle();
+                  return !now ? 'not_found' : now.claimed_at ? 'already_claimed' : 'already_told';
+               },
+               release: async () => {
+                  await svc.from('limit_claims').update({ told_at: null }).eq('id', claimId).eq('told_at', reservedAt);
+               },
+               sendMessenger: user.messenger_verified_at
+                  ? async () => {
+                       const resolved = await contactOf();
+                       if (!resolved) return { ok: false, reason: 'contact not found' };
+                       // Outside 24h there is no approved template for "waiting to claim" (moodeng_limit_up says the
+                       // limit HAS been updated, which is not true yet): WhatsApp carries it then.
+                       const sent = await sendMessengerMessage(resolved.id, {
+                          text: fromSpin ? spinReadyMessengerText(name, lang) : limitEarnedMessengerText(name, amount, lang)
+                       });
+                       return sent.ok ? { ok: true } : { ok: false, reason: sent.reason };
+                    }
+                  : null,
+               // Our reading of Meta's 24-hour window (the same check Admin -> Message uses).
+               messengerOpen: async () => {
+                  const resolved = await contactOf();
+                  return resolved ? isInsideMessagingWindow(resolved.contact) : false;
+               },
+               sendWhatsApp:
+                  user.whatsapp_contact_id && user.notif_whatsapp !== false
+                     ? async () => {
+                          const sent = await sendWhatsAppTemplateTo(
+                             { contactId: user.whatsapp_contact_id },
+                             {
+                                name: FOLLOW_UP_TEMPLATE.name,
+                                language: FOLLOW_UP_TEMPLATE.language,
+                                params: [
+                                   cleanTemplateParam(name),
+                                   cleanTemplateParam(fromSpin ? spinReadyWhatsAppLine(lang) : limitEarnedWhatsAppLine(amount, lang))
+                                ]
+                             }
+                          );
+                          return sent.ok ? { ok: true } : { ok: false, reason: sent.reason };
+                       }
+                     : null
+            });
+         } catch (err) {
+            // The row could not be reserved: say nothing rather than risk telling them twice.
+            console.error('[admin-messenger] limit_up claim: not sent:', err instanceof Error ? err.message : err);
+            return json({ ok: false, reason: 'reserve_failed' }, 500);
+         }
+         // Told already (or claimed in the meantime): nothing is sent and nothing is posted a second time.
+         if (outcome.reason === 'already_told' || outcome.reason === 'already_claimed' || outcome.reason === 'not_found') {
+            return json({ ok: false, reason: outcome.reason === 'not_found' ? 'claim_not_found' : outcome.reason });
+         }
+         const { messenger, whatsapp } = outcome;
+         const who = user.username ? `@${user.username}` : user.id;
+         await postDiscord(
+            {
+               content: `🎁 Earned +$${amount}${fromSpin ? ' (spin)' : ''}, waiting to be claimed, for ${who}${user.is_test ? ' (test)' : ''}. Messenger: ${messenger} · WhatsApp: ${whatsapp}`
+            },
+            { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] }
+         );
+         return json({ ok: outcome.sent !== null, claim: true, sent: outcome.sent, messenger, whatsapp });
+      }
+      // Stale call (the limit moved again since the trigger fired): say nothing rather than a wrong number.
+      if (Number(user.cs) !== to) return json({ ok: false, reason: 'limit_changed' });
+      // A raise that is not a claim reads exactly as on staging (fix round 2026-11-30, gate closed = staging):
+      // a Limit Spin that waited for day 3 just unlocked (app_private.unlock_limit_spins): "your spin is
       // ready", without the amount (the wheel shows it). Spins applied right at repayment keep the normal note.
       const { data: readySpin } = await svc
          .from('limit_boost_spins')
@@ -347,6 +515,7 @@ serve(async (req) => {
                const psid =
                   (await metaPsidForContact(svc, resolved.id)) ??
                   (user.facebook_name ? await findPsidByName(svc, user.facebook_name) : null);
+               // As on staging: the template goes out for every raise that is not a claim, a waited spin too.
                const viaMeta = psid
                   ? await sendUtilityTemplate(svc, psid, { name: 'moodeng_limit_up', params: [name, `$${from}`, `$${to}`] })
                   : null;

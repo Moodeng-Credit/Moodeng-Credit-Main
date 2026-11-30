@@ -1,6 +1,7 @@
 import { Navigate, useParams } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
+import { useLadderLive } from '@/lib/ladderGate';
 import NeedMoreHelp from '@/views/support/components/NeedMoreHelp';
 import SupportHeader from '@/views/support/components/SupportHeader';
 import { getGuideForLocale } from '@/views/support/data/guides';
@@ -43,8 +44,10 @@ const GUIDE_DETAIL_COPY = {
 export default function GuideDetail() {
    const { slug } = useParams<{ slug: string }>();
    const { locale } = useLocalization();
+   // The ladder gate (src/lib/ladderGate.ts): closed or signed out = today's wording.
+   const ladderLive = useLadderLive();
    const copy = GUIDE_DETAIL_COPY[locale] ?? GUIDE_DETAIL_COPY.en;
-   const guide = getGuideForLocale(slug, locale);
+   const guide = getGuideForLocale(slug, locale, ladderLive);
 
    if (!guide) {
       return <Navigate to="/support/guides" replace />;

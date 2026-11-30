@@ -5,6 +5,7 @@ import { useNavigate } from 'react-router-dom';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import type { DashboardV2Milestone } from '@/views/dashboard-v2/types';
+import { BAKERY_PATH, useBakeryOn, useStreakRewardUnit } from '@/views/pandesal/entry';
 
 const PRIMARY_GRADIENT = 'linear-gradient(77.66deg, #9584ff 0.5%, #6b55f7 98.16%)';
 
@@ -71,21 +72,62 @@ const MILESTONE_CTA: Record<string, string> = {
    'first-on-time-repayment': 'Repay On Time & Earn Voucher'
 };
 
+/**
+ * The voucher milestone (1st on-time repayment) in Pandesal mode (my_pandesal().rewards_mode = 'pandesal'):
+ * Pandesal words, the server's amount for step 1 (bakery_shelf().awards), never a number of our own.
+ * Filipino is a DRAFT for the native check. Vouchers mode never reads this.
+ */
+export const PANDESAL_MILESTONE_COPY = {
+   en: {
+      cta: 'Repay On Time & Earn Pandesal',
+      head: 'Pay on time, earn Pandesal.',
+      line: (n: number | null) =>
+         n ? `Get ${n} Pandesal for your first on-time repayment. Spend it at the bakery.` : 'Get Pandesal for your first on-time repayment. Spend it at the bakery.',
+      bakery: 'Open the bakery'
+   },
+   fil: {
+      cta: 'Magbayad on time at kumita ng Pandesal',
+      head: 'Magbayad on time, kumita ng Pandesal.',
+      line: (n: number | null) =>
+         n
+            ? `Makakuha ng ${n} Pandesal sa una mong on-time na bayad. Gastusin ito sa bakery.`
+            : 'Makakuha ng Pandesal sa una mong on-time na bayad. Gastusin ito sa bakery.',
+      bakery: 'Buksan ang bakery'
+   }
+} as const;
+
 export function MilestonePopup({
    milestone,
    isVerified,
    onClose,
-   onVerify
+   onVerify,
+   rewardModeEnabled = false,
+   language = 'en'
 }: {
    milestone: DashboardV2Milestone;
    isVerified: boolean;
    onClose: () => void;
    onVerify: () => void;
+   /** Read the rewards mode (the Pandesal entry); off = today's voucher popup, unchanged. */
+   rewardModeEnabled?: boolean;
+   /** The dashboard's language (useDashboardV2Preview), for the Pandesal words. */
+   language?: 'en' | 'fil';
 }) {
    const navigate = useNavigate();
-   const cta = isVerified
-      ? (MILESTONE_CTA[milestone.id] ?? `${milestone.actionLabel ?? 'Keep going'} & Feed Moodeng`)
-      : 'Verify to Start Feeding';
+   const unit = useStreakRewardUnit(rewardModeEnabled);
+   const bakeryOn = useBakeryOn(rewardModeEnabled);
+   // Pandesal mode for the voucher milestone only; every other popup reads exactly as before.
+   const pdl = milestone.isVoucher && unit.kind === 'pandesal';
+   const pdlCopy = PANDESAL_MILESTONE_COPY[language === 'fil' ? 'fil' : 'en'];
+   const pdlAmount = unit.kind === 'pandesal' ? (unit.byStep[1] ?? null) : null;
+   const openBakery = pdl && isVerified && bakeryOn;
+   const cta = openBakery
+      ? pdlCopy.bakery
+      : isVerified
+        ? pdl
+           ? pdlCopy.cta
+           : (MILESTONE_CTA[milestone.id] ?? `${milestone.actionLabel ?? 'Keep going'} & Feed Moodeng`)
+        : 'Verify to Start Feeding';
 
    const handleCta = () => {
       onClose();
@@ -93,7 +135,7 @@ export function MilestonePopup({
          onVerify();
          return;
       }
-      navigate(milestone.actionTo ?? '/request-board');
+      navigate(openBakery ? BAKERY_PATH : (milestone.actionTo ?? '/request-board'));
    };
 
    return (
@@ -101,19 +143,30 @@ export function MilestonePopup({
          <div className="flex flex-col items-center gap-[9px] px-5 pb-6 pt-[18px] text-center">
             <div className="text-[#594d65] dark:text-[#d9cfe6]">
                <p id="dv2-milestone-popup-title" className="text-[24px] font-bold leading-6">
-                  {milestone.isVoucher ? 'Repay on time, eat on us.' : 'Feed Moodeng to level up.'}
+                  {pdl ? pdlCopy.head : milestone.isVoucher ? 'Repay on time, eat on us.' : 'Feed Moodeng to level up.'}
                </p>
                <p className="mt-1 text-[20px] leading-6">
-                  {milestone.isVoucher ? 'A food voucher for your first on-time repayment!' : 'Bigger Moodeng = Higher cash limits!'}
+                  {pdl
+                     ? pdlCopy.line(pdlAmount)
+                     : milestone.isVoucher
+                       ? 'A food voucher for your first on-time repayment!'
+                       : 'Bigger Moodeng = Higher cash limits!'}
                </p>
             </div>
             <div className="flex items-center gap-1.5">
                <DesignImage
-                  src={milestone.isVoucher ? DASHBOARD_V2_ASSETS.coupon : DASHBOARD_V2_ASSETS.pandesalLarge}
-                  className={milestone.isVoucher ? 'h-20 w-20 object-contain' : 'h-[94px] w-[94px] object-contain'}
+                  src={milestone.isVoucher && !pdl ? DASHBOARD_V2_ASSETS.coupon : DASHBOARD_V2_ASSETS.pandesalLarge}
+                  className={milestone.isVoucher && !pdl ? 'h-20 w-20 object-contain' : 'h-[94px] w-[94px] object-contain'}
                />
                <p className="font-black leading-6 text-[#5d4ccc] dark:text-[#b3a6ff]">
-                  {milestone.isVoucher ? (
+                  {pdl ? (
+                     pdlAmount ? (
+                        <>
+                           <span className="text-[24px]">+</span>
+                           <span className="text-[30px]">{pdlAmount}</span>
+                        </>
+                     ) : null
+                  ) : milestone.isVoucher ? (
                      <span className="text-[30px]">₱50</span>
                   ) : (
                      <>

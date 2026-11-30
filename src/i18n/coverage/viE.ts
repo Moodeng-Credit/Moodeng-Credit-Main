@@ -144,18 +144,14 @@ export const vietnameseCoverageE: Record<string, string> = {
    'Most borrowers use both — Trust-Building Loans to stay active, Credit-Building Loans to climb.':
       'Hầu hết người vay dùng cả hai — Trust-Building Loan để duy trì hoạt động, Credit-Building Loan để lên hạng.',
    'How Credit Levels Work on Moodeng Credit': 'Hạng tín dụng hoạt động như thế nào trên Moodeng Credit',
-   'Credit Levels set how much you can borrow on Moodeng Credit. You start at $15 and your limit grows each time you repay a full-limit loan on time. Learn what a Credit-Building Loan is and how to unlock your next level.':
-      'Hạng tín dụng quyết định bạn có thể vay bao nhiêu trên Moodeng Credit. Bạn bắt đầu với $15 và hạn mức tăng mỗi khi bạn trả đúng hạn một khoản vay toàn hạn mức. Tìm hiểu Credit-Building Loan là gì và cách mở khóa hạng tiếp theo.',
+   'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small, and it grows a little each time you repay a full-limit loan on time. Learn what a Credit-Building Loan is and how to unlock your next level.':
+      'Hạng tín dụng quyết định bạn có thể vay bao nhiêu trên Moodeng Credit. Hạn mức đầu tiên của bạn nhỏ, và nó tăng lên một chút mỗi khi bạn trả đúng hạn một khoản vay toàn hạn mức. Tìm hiểu Credit-Building Loan là gì và cách mở khóa hạng tiếp theo.',
    'Verify, then make your first request': 'Xác minh, rồi gửi yêu cầu đầu tiên',
-   'Repay your $15 loan on time': 'Trả khoản vay $15 đúng hạn',
-   'Repay your $20 loan on time': 'Trả khoản vay $20 đúng hạn',
-   'Repay your $40 loan on time': 'Trả khoản vay $40 đúng hạn',
-   'Repay your $60 loan on time': 'Trả khoản vay $60 đúng hạn',
-   'Repay your $80 loan on time': 'Trả khoản vay $80 đúng hạn',
-   'Repay your $100 loan on time': 'Trả khoản vay $100 đúng hạn',
-   'Repay your $120 loan on time': 'Trả khoản vay $120 đúng hạn',
-   'You start at $15. Each full-limit loan you repay on time raises your limit, and your Dashboard shows your next one.':
-      'Bạn bắt đầu với $15. Mỗi khoản vay toàn hạn mức bạn trả đúng hạn sẽ nâng hạn mức của bạn, và Bảng điều khiển hiển thị hạn mức tiếp theo.',
+   'Repay your full limit on time': 'Trả đúng hạn khoản vay bằng toàn bộ hạn mức',
+   'Small': 'Nhỏ',
+   'A bit more': 'Nhiều hơn một chút',
+   'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows your next one.':
+      'Hạn mức đầu tiên của bạn nhỏ. Nó tăng lên một chút mỗi khi bạn trả đúng hạn, và Bảng điều khiển hiển thị hạn mức tiếp theo.',
    'How reliable repayment becomes a portable reputation moo-lenders trust.':
       'Việc trả nợ đáng tin cậy trở thành uy tín mang theo được mà moo-lender tin tưởng như thế nào.',
    'The difference between the two loan types and when to use each.': 'Sự khác nhau giữa hai loại khoản vay và khi nào nên dùng từng loại.',
@@ -165,9 +161,9 @@ export const vietnameseCoverageE: Record<string, string> = {
    'A full-limit Credit-Building Loan': 'Một Credit-Building Loan bằng toàn bộ hạn mức',
    'Paying a fee': 'Trả một khoản phí',
    'Logging in daily': 'Đăng nhập mỗi ngày',
-   'You jump to $40': 'Bạn nhảy lên $40',
+   'Your limit jumps up': 'Hạn mức của bạn tăng vọt',
    'Limit stays $20, trust grows': 'Hạn mức vẫn là $20, uy tín tăng lên',
-   'You drop to $15': 'Bạn tụt xuống $15',
+   'Your limit drops': 'Hạn mức của bạn bị giảm',
    'Nothing, ever': 'Không có gì cả',
    'Yes, pay 4× up front': 'Có, trả trước gấp 4 lần',
    'No — one level at a time': 'Không — lên từng hạng một',
@@ -1190,8 +1186,7 @@ export const vietnameseCoverageE: Record<string, string> = {
       'Hướng dẫn nhanh về cách USDC được dùng cho khoản vay và trả nợ trong ứng dụng.',
    'Your Instant Wallet is set up from your login (or connect a Base Account) — then send your first request.':
       'Instant Wallet của bạn được thiết lập từ tài khoản đăng nhập (hoặc kết nối Base Account) — rồi gửi yêu cầu đầu tiên.',
-   'How your borrowing limit grows $15 → $20 → $40 → $60 as you repay.':
-      'Hạn mức vay của bạn tăng $15 → $20 → $40 → $60 như thế nào khi bạn trả nợ.',
+   'How your borrowing limit grows as you repay.': 'Hạn mức vay của bạn tăng như thế nào khi bạn trả nợ.',
    'Why USDC guide progress': 'Tiến độ đọc hướng dẫn về USDC',
    'Updated Jul 2026 · 6 min read': 'Cập nhật tháng 7/2026 · đọc trong 6 phút',
    'One USDC always equals one US dollar': 'Một USDC luôn bằng một đô la Mỹ',

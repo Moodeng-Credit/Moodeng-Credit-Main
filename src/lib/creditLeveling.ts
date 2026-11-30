@@ -4,16 +4,19 @@ import { getLoanPastDueAt } from '@/utils/loanOverdue';
 
 import {
    CREDIT_TIERS,
+   EARLY_MIN_DAYS,
    getNextCreditTier,
    INCOME_LADDER_FROM,
+   isLegacyJoiner,
+   LADDER5_FROM,
    MAX_CREDIT_LIMIT,
+   MIN_CREDIT_LIMIT,
    STARTING_CREDIT_LIMIT
 } from '@/config/creditTiers';
 import { getRewardFromAt } from '@/lib/loanDeadline';
 import type { Loan } from '@/types/loanTypes';
 
-export const MIN_CREDIT_LIMIT = STARTING_CREDIT_LIMIT;
-export { CREDIT_TIERS, MAX_CREDIT_LIMIT };
+export { CREDIT_TIERS, MAX_CREDIT_LIMIT, MIN_CREDIT_LIMIT };
 
 /**
  * Whether a repayment made at `paidAt` counts as on time: before the end of the due day on the
@@ -35,10 +38,29 @@ type CreditProgressionInput = {
    paidAt: string;
    /** When the loan was funded: the 48-hour rule, and a pre-Nov-14 loan's promised old step. */
    fundedAt?: string | null;
-   /** When the borrower joined (users.created_at): before October 2026 = Track A, the old ladder. */
+   /**
+    * When the borrower joined (users.created_at): before October 2026 = Track A, the old ladder; before
+    * 2026-09-01 = a legacy borrower: a LATE repayment still levels them up (Indonesia too, see `market`).
+    */
    joinedAt?: string | null;
-   /** Income ceiling $35 (Track B): their repayment counts from day 7 instead of the 2nd half. */
+   /**
+    * The borrower's market (users.market). 'ID' = Indonesia: exempt from the on-time requirement, a late
+    * repayment still levels them up, whenever they joined. Not known (left out or null) = the join date
+    * alone decides.
+    */
+   market?: string | null;
+   /**
+    * growthRuleFor says 'budget' (the tier rule) or 'old_spin' (the first spin ladder) for this loan: the
+    * repayment starts to earn something before the 2nd half (see countsFromAt). On the tier rule that is
+    * only a spin, from EARLY_MIN_DAYS after funding; the step itself still needs the 2nd half and an on-time
+    * repayment, which the database decides.
+    */
    lowIncome?: boolean;
+   /**
+    * The limit they had when they asked for THIS loan (loans.limit_when_requested), when it differs from
+    * `currentLimit` (a Limit Spin opened or another raise after they asked). "Full-limit loan" is judged against it; the new limit still builds on `currentLimit`.
+    */
+   fullLimitAgainst?: number | null;
 };
 
 type CreditProgressionResult = {
@@ -48,9 +70,13 @@ type CreditProgressionResult = {
    isFullyRepaid: boolean;
 };
 
+// A limit as every rule reads it: none saved (or zero) = $15, never under $10, never over $135. Same as
+// supabase/functions/_shared/creditAndPoints.ts and the database (app_private.effective_limit).
 export const getEffectiveCreditLimit = (cs: number | null | undefined, isVerified: boolean): number => {
    if (!isVerified) return 0;
-   return Math.min(Math.max(toNumber(cs ?? 0), MIN_CREDIT_LIMIT), MAX_CREDIT_LIMIT);
+   const saved = toNumber(cs ?? 0);
+   if (!(saved > 0)) return STARTING_CREDIT_LIMIT;
+   return Math.min(Math.max(saved, MIN_CREDIT_LIMIT), MAX_CREDIT_LIMIT);
 };
 
 // A loan repaid within 48 hours of getting it doesn't count (George, 2026-11-18): no level-up, no
@@ -68,7 +94,13 @@ export const isFastRepay = (fundedAt: string | null | undefined, paidAt: string 
 // keep the 48-hour rule they were shown. Kept in sync with supabase/functions/_shared/creditAndPoints.ts.
 export const SECOND_HALF_RULE_FROM = Date.parse('2026-11-27T00:00:00+07:00');
 
-/** When paying this loan starts to grow the limit. Null when the loan has no funding time. */
+/**
+ * When paying this loan starts to earn anything. Null when the loan has no funding time.
+ * Loans funded before SECOND_HALF_RULE_FROM: 48h. `lowIncome` (growthRuleFor says 'budget' or 'old_spin'):
+ * on the tier rule (funded from LADDER5_FROM) EARLY_MIN_DAYS after funding, the first moment anything is
+ * earned (a spin; the step needs the 2nd half); on the first spin ladder right away. Everyone else: the
+ * 2nd half. Same as countsFromAt in supabase/functions/_shared/creditAndPoints.ts.
+ */
 export const countsFromAt = (
    fundedAt: string | null | undefined,
    dueDate?: string | Date | null,
@@ -79,7 +111,10 @@ export const countsFromAt = (
    if (!Number.isFinite(funded)) return null;
    const fast = new Date(funded + FAST_REPAY_HOURS * 3_600_000);
    if (funded < SECOND_HALF_RULE_FROM) return fast;
-   // Low income (ceiling $35): counts whenever they pay; the spin it earns unlocks on day 3 (creditTiers limitSpinUnlockAt).
+   // The tier rule (a loan funded from the switch): the earliest a repayment earns anything is 7 days after
+   // funding (a spin; the step still needs the 2nd half, which the database decides).
+   if (opts.lowIncome && funded >= LADDER5_FROM) return new Date(funded + EARLY_MIN_DAYS * 86_400_000);
+   // The first spin ladder paid any time: counts whenever they pay.
    if (opts.lowIncome && funded >= INCOME_LADDER_FROM) return new Date(funded);
    if (!dueDate) return fast;
    return getRewardFromAt(new Date(funded), dueDate, dueTimezone || 'Asia/Manila') ?? fast;
@@ -109,7 +144,9 @@ export const evaluateCreditProgression = ({
    paidAt,
    fundedAt,
    joinedAt,
-   lowIncome = false
+   market = null,
+   lowIncome = false,
+   fullLimitAgainst = null
 }: CreditProgressionInput): CreditProgressionResult => {
    const normalizedLimit = getEffectiveCreditLimit(currentLimit, isVerified);
    const repaid = toNumber(repaidAmount ?? 0);
@@ -119,14 +156,23 @@ export const evaluateCreditProgression = ({
    const isLate = !isRepaidOnTime(paidAt, dueDate, dueTimezone);
    // Only a full-limit loan levels you up: request at least your current limit, then repay it in full.
    // A smaller request is a trust-building loan and never levels up, even when principal + interest
-   // reaches the limit or several small loans add up to it. Lateness doesn't block it: most late
-   // repayments are tech trouble (wallets, exchanges), not the borrower's fault.
-   const isFullLimitLoan = principal >= normalizedLimit;
+   // reaches the limit or several small loans add up to it.
+   // ON TIME IS REQUIRED (owner, 2026-11-30): a loan paid after its due day does not grow the limit, on
+   // any rule (the +$10 step, the first spin ladder, the tier rule), also for a loan funded before the
+   // five-tier switch. Two groups keep the rule they had (lateness does not block their step): legacy
+   // borrowers (joined before 2026-09-01, isLegacyJoiner) and Indonesia (market 'ID', whenever they
+   // joined; owner, 2026-11-30). No join date and no market known = on time is required. The database
+   // checks the same thing itself (app_private.apply_loan_progression_core_at: 'none', reason 'late').
+   const isFullLimitLoan =
+      principal >=
+      (fullLimitAgainst == null ? normalizedLimit : Math.min(normalizedLimit, getEffectiveCreditLimit(fullLimitAgainst, isVerified)));
+   const lateStillGrows = isLegacyJoiner(joinedAt) || market === 'ID';
    const canLevelUp =
       isVerified &&
       isFullyRepaid &&
       isFullLimitLoan &&
       normalizedLimit < MAX_CREDIT_LIMIT &&
+      (lateStillGrows || !isLate) &&
       !isTooEarlyRepay(fundedAt, paidAt, dueDate, dueTimezone, { lowIncome });
 
    return {

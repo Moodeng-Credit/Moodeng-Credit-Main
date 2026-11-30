@@ -18,16 +18,21 @@ import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import { TabbedCard } from '@/views/dashboard-v2/components/DashboardV2Graphics';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import NextLoanCard from '@/views/dashboard-v2/components/NextLoanCard';
+import NextLoanCardStaging from '@/views/dashboard-v2/components/NextLoanCardStaging';
 import { AddDueToCalendar, RepayStreakCard } from '@/views/dashboard-v2/components/RepayStreak';
 import {
    getRepayRewardLine,
    getRewardRuleCopy,
    getRewardWindow,
    getVoucherState,
+   milestoneIconIsCoupon,
+   milestoneInMode,
    OWN_VOUCHER,
    type VoucherState
 } from '@/views/dashboard-v2/dashboardV2Model';
+import type { LadderRuleView } from '@/views/dashboard-v2/limitSpinDisplay';
 import type { DashboardV2Due, DashboardV2Milestone, DashboardV2Model } from '@/views/dashboard-v2/types';
+import { useStreakRewardUnit } from '@/views/pandesal/entry';
 import { voucherMissingMessage } from '@/views/dashboard-v2/voucherMissingMessage';
 
 const PILL_BUTTON =
@@ -163,19 +168,24 @@ export function MilestonesSection({
    model,
    allMilestonesHref,
    onGet,
-   onClaim
+   onClaim,
+   rewardModeEnabled = true
 }: {
    model: DashboardV2Model;
    allMilestonesHref: string;
    onGet: (milestone: DashboardV2Milestone) => void;
    onClaim: () => void;
+   /** Read the rewards mode (the Pandesal entry); off for the sample dashboards. */
+   rewardModeEnabled?: boolean;
 }) {
    const voucherState = getVoucherState(model.rewards, OWN_VOUCHER, model.referralLoading).state;
+   // Food voucher or Pandesal, as the Milestones page and the due row decide it (vouchers unless the server says pandesal).
+   const rewardUnit = useStreakRewardUnit(rewardModeEnabled);
 
    return (
       <TabbedCard title="Reputation Milestones" titleId="dv2-milestones-title" tabWidth="37%">
          <div className="relative flex flex-col px-4 pb-6 pt-4">
-            {model.milestones.map((milestone, index) => (
+            {model.milestones.map((row, index) => ({ milestone: milestoneInMode(row, rewardUnit), index })).map(({ milestone, index }) => (
                <Fragment key={milestone.id}>
                   {index > 0 ? <Divider /> : null}
                   <div
@@ -195,7 +205,7 @@ export function MilestonesSection({
                            )}
                         >
                            <DesignImage
-                              src={milestone.isVoucher ? DASHBOARD_V2_ASSETS.coupon : DASHBOARD_V2_ASSETS.pandesal}
+                              src={milestoneIconIsCoupon(milestone, rewardUnit) ? DASHBOARD_V2_ASSETS.coupon : DASHBOARD_V2_ASSETS.pandesal}
                               className="h-8 w-8 object-contain"
                            />
                         </span>
@@ -342,7 +352,9 @@ function DueRow({ due, streak }: { due: DashboardV2Due; streak: RepayStreak | nu
    // What paying this one on time is worth: the food voucher, or the streak it grows / saves.
    // Before the loan's halfway day the line names the dates that count ("Pay Dec 1 – Dec 16 → ₱50 food").
    const rewardWindow = getRewardWindow(due);
-   const rewardLine = streak ? getRepayRewardLine(streak, due.daysRemaining, locale, rewardWindow) : null;
+   // Pandesal hook (contract "#2"): the reward reads as Pandesal when the server says so.
+   const rewardUnit = useStreakRewardUnit(Boolean(streak));
+   const rewardLine = streak ? getRepayRewardLine(streak, due.daysRemaining, locale, rewardWindow, rewardUnit) : null;
    return (
       <div
          className={clsx(
@@ -397,18 +409,30 @@ export function UpcomingDuesSection({
    limit = 0,
    nextLimit = 0,
    atCeiling = false,
-   lowIncome = false,
-   proofUntil = null
+   ladder = null,
+   ceiling = null,
+   rulesKnown = true,
+   proofUntil = null,
+   staging = null
 }: {
    model: DashboardV2Model;
    limit?: number;
    nextLimit?: number;
    /** Their limit has reached their income ceiling (useLimitCeiling). */
    atCeiling?: boolean;
-   /** On the low-income ladder: repayments count from day 7. */
-   lowIncome?: boolean;
+   /** Their own growth rule (useLimitCeiling). Null = the +$10 steps. */
+   ladder?: LadderRuleView | null;
+   /** Their income ceiling (a spin only adds what fits under it). */
+   ceiling?: number | null;
+   /** False while the ceiling is still loading: the card shows facts only. */
+   rulesKnown?: boolean;
    /** Their approved income proof stops counting after this date. */
    proofUntil?: string | null;
+   /**
+    * The ladder gate is CLOSED (src/lib/ladderGate.ts): show staging's own card, fed by staging's numbers
+    * (`nextLimit` from creditTiersStaging) and staging's low-income test. Null = the gate is open.
+    */
+   staging?: { lowIncome: boolean } | null;
 }) {
    const nextDueId = [...model.dues].filter((due) => !due.isOverdue).sort((a, b) => a.daysRemaining - b.daysRemaining)[0]?.id;
    return (
@@ -428,15 +452,27 @@ export function UpcomingDuesSection({
                />
             </Link>
          </div>
-         {/* "Your next loan": next limit + the pay window (one rule: pay in your last week). Shows the old
+         {/* "Your next loan": next limit + the pay window (their own rule). Shows the old
              "Pay on time" streak card only for someone without a limit yet. */}
-         {limit > 0 ? (
+         {limit > 0 && staging ? (
+            <NextLoanCardStaging
+               dues={model.dues}
+               limit={limit}
+               nextLimit={nextLimit}
+               atCeiling={atCeiling}
+               lowIncome={staging.lowIncome}
+               proofUntil={proofUntil}
+               streak={model.rewards.streak}
+            />
+         ) : limit > 0 ? (
             <NextLoanCard
                dues={model.dues}
                limit={limit}
                nextLimit={nextLimit}
                atCeiling={atCeiling}
-               lowIncome={lowIncome}
+               ladder={ladder}
+               ceiling={ceiling}
+               rulesKnown={rulesKnown}
                proofUntil={proofUntil}
                streak={model.rewards.streak}
             />

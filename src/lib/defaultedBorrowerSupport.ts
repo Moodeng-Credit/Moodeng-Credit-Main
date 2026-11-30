@@ -1,4 +1,4 @@
-import { toNumber } from '@/utils/decimalHelpers';
+import { borrowerRemaining } from '@/lib/feeDiscount';
 import { isLoanPastDue } from '@/utils/loanOverdue';
 
 export type DefaultableLoan = {
@@ -8,6 +8,9 @@ export type DefaultableLoan = {
    repayment_status: string | null;
    repaid_amount: number | null;
    total_repayment_amount: number | null;
+   // Fee discount (src/lib/feeDiscount.ts): absent on every loan while the switch is off.
+   fee_discount_amount?: number | string | null;
+   fee_discount_state?: string | null;
 };
 
 export type DefaultedBorrowerSupport = {
@@ -31,10 +34,14 @@ export function calculateDefaultedBorrowerSupport(
          return summary;
       }
 
-      const remainingAmount = Math.max(
-         0,
-         toNumber(loan.total_repayment_amount ?? 0) - toNumber(loan.repaid_amount ?? 0)
-      );
+      // total − repaid, less an attached fee discount (src/lib/feeDiscount.ts)
+      const remainingAmount = borrowerRemaining({
+         totalRepaymentAmount: loan.total_repayment_amount,
+         repaidAmount: loan.repaid_amount,
+         repaymentStatus: loan.repayment_status,
+         feeDiscountAmount: loan.fee_discount_amount,
+         feeDiscountState: loan.fee_discount_state
+      });
       if (remainingAmount <= 0) {
          return summary;
       }

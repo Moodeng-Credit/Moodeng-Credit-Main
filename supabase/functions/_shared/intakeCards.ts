@@ -1,0 +1,678 @@
+// Income questions ("intake"): the card list as DATA (docs/INCOME_INTAKE_AND_LADDER_SPEC_2026-11-29.md
+// section 3, card map 3.6). After every answer the list is worked out again from the top, so going Back and
+// changing an answer re-routes with no special cases. Pure: no imports, no browser, no Deno.
+//
+// The server keeps a copy (supabase/functions/_shared/intakeCards.ts) that must stay identical apart from
+// the import lines; src/test/intakeSync.test.ts checks both the text and the results.
+
+export type BandId = 'u10' | 'b10' | 'b14' | 'b20' | 'b25';
+export type WorkId = 'job' | 'sell' | 'family' | 'student' | 'none';
+export type GroupId = 'g1' | 'g2' | 'g3' | 'g4' | 'g5';
+export type CardKind = 'choice' | 'multi' | 'amount' | 'upload' | 'compound';
+export type Lang = 'en' | 'fil';
+export type Text = Record<Lang, string>;
+
+export type UploadFile = { path: string; name: string; mime: string; size: number };
+/** skipped: they could not add a file (e.g. Messenger blocks the photo picker) — never a dead end; no read → a person checks. */
+export type UploadValue = { files: UploadFile[]; skipped?: boolean };
+
+/** Every answer, keyed by card id. Missing = not answered yet. */
+export type IntakeAnswers = {
+   work?: WorkId;
+   famwho?: 'children' | 'partner' | 'parents' | 'relatives';
+   famoften?: 'month' | 'weeks' | 'changes';
+   famwhen?: 'start' | 'd15' | 'end' | 'changes';
+   payday?: 'd1530' | 'end' | 'week' | 'day' | 'changes';
+   worktime?: { type: 'full' | 'part' | 'call'; days: number | null };
+   band?: BandId;
+   /** Sells / freelances: sales coming in each month (spec 3.8). Recorded only; the band card is what they keep. */
+   sales?: number;
+   /** Spec 3.8 "help us understand": what they said is well above what the proof shows (or it shows nothing). */
+   mismatch?: { v: 'proof_right' | 'sales' | 'cash' | 'other_account'; kept?: number | null; files?: UploadFile[] };
+   /** The same card once more, after the other account was read (no further upload). */
+   mismatch2?: { v: 'proof_right' | 'sales' | 'cash'; kept?: number | null };
+   side?: { has: 'yes' | 'no'; from: string[]; amount: number | null };
+   proof?: UploadValue;
+   rent?: { mode: 'none' | 'pay' | 'share'; amount: number | null };
+   bills?: { none: boolean; amount: number | null };
+   billsby?: { who: 'family' | 'partner' | 'rent' | 'employer' | 'other'; other?: string };
+   late?: { v: 'no' | 'little' | 'more2'; amount: number | null };
+   debts?: { has: 'yes' | 'no'; who: string[]; monthly: number | null; late: 'no' | 'yes' | null };
+   appdebt?: { total: number | null; why: string | null };
+   bill?: UploadValue;
+   gcash?: UploadValue;
+   g1?: 'low' | 'mid' | 'high';
+   g2?: 'no' | 'some' | 'often';
+   people?: 'me' | 'few' | 'many';
+   purpose?: { v: string; forWho?: 'me' | 'family' | null; other?: string };
+   payback?: 'payday' | 'side' | 'family' | 'unsure';
+   backup?: 'wait' | 'family' | 'app' | 'pawn' | 'dunno';
+};
+export type CardId = keyof IntakeAnswers;
+
+/** What the AI read from one upload (check-loan-input kind prescreen_intake_read). Tied to the file it read. */
+export type IntakeRead = {
+   path: string;
+   status: 'read' | 'unreadable' | 'timeout' | 'failed';
+   readable: boolean;
+   doc_type: string | null;
+   monthly_php: number | null;
+   period_days: number | null;
+   currency: string | null;
+   warnings: string[];
+   // money-in history (family proof, GCash)
+   monthly_in?: number | null;
+   betting?: { total_php: number; count: number } | null;
+   senders?: Array<{ label: string; months: number }>;
+   regular?: boolean | null;
+   // a bill
+   amount_due?: number | null;
+   due_date?: string | null;
+   months_late?: number | null;
+   // INTERVIEW (spec 3.10 / 3.11): worked out in code from the extracted lines (supabase/functions/_shared/intakeHistory.ts).
+   holder_name?: string | null;
+   /**
+    * STATEMENT STEP (spec 3.11 update): true = this GCash-card read came from the statement step (it can stand in
+    * for the income proof when it shows money coming in); 'none' = they could not give one, a person decides
+    * (never asked for the history again).
+    */
+   statement?: true | 'none';
+   /** Whole months between the document's last date and the day it was read (0 = this month). */
+   age_months?: number | null;
+   history?: {
+      lines: number;
+      from: string | null;
+      to: string | null;
+      span_days: number;
+      active_days: number;
+      longest_gap_days: number;
+      stops_early: boolean;
+      missing: boolean;
+      short: boolean;
+      largest_in: Array<{ php: number; date: string; text: string }>;
+      money_in: number;
+      bet: {
+         total: number;
+         shareOfIn: number | null;
+         days: number;
+         count: number;
+         names: string[];
+         patterns: { cashin_then_bet: number; late_night: number; after_loan: number };
+         lenderOut: number;
+         lenders: string[];
+         hold: boolean;
+         holdWhy: string[];
+      };
+   } | null;
+};
+/** extra = the other account sent on the "help us understand" card. */
+/**
+ * Rules stamped on the pre-screening when it starts (pre_screening_start, migration 20261129200000 section 8),
+ * kept with the reads so the phone and the server see the same cards. history30 = the 30-day statement from
+ * every applicant (spec "3.11 update"; switch prescreen_config.history_all).
+ */
+export type IntakeRules = { history30?: boolean };
+export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra', IntakeRead>> & { rules?: IntakeRules };
+
+// The bands follow the five tiers (George, 2026-11-30; spec 1d): under 10,000 / 10,000 to 14,000 / over
+// 14,000 to 20,000 / over 20,000 to 25,000 / over 25,000. The upper edges are inclusive (exactly 14,000 is
+// the second band), the same as app_private.ladder_group_for_php. `lo` is the round figure the band starts
+// from, as it is said back to them ("You told us ₱20,000 ...").
+export const BAND_IDS: readonly BandId[] = ['u10', 'b10', 'b14', 'b20', 'b25'];
+export const BANDS: Record<BandId, { label: Text; short: string; lo: number; hi: number | null; mid: number; slug: string }> = {
+   u10: {
+      label: { en: 'Under ₱10,000', fil: 'Mas mababa sa ₱10,000' },
+      short: 'under ₱10k',
+      lo: 0,
+      hi: 10_000,
+      mid: 7_500,
+      slug: 'under_10k'
+   },
+   b10: {
+      label: { en: '₱10,000 – 14,000', fil: '₱10,000 – 14,000' },
+      short: '₱10–14k',
+      lo: 10_000,
+      hi: 14_000,
+      mid: 12_000,
+      slug: '10_14k'
+   },
+   b14: {
+      label: { en: '₱14,001 – 20,000', fil: '₱14,001 – 20,000' },
+      short: '₱14–20k',
+      lo: 14_000,
+      hi: 20_000,
+      mid: 17_000,
+      slug: '14_20k'
+   },
+   b20: {
+      label: { en: '₱20,001 – 25,000', fil: '₱20,001 – 25,000' },
+      short: '₱20–25k',
+      lo: 20_000,
+      hi: 25_000,
+      mid: 22_500,
+      slug: '20_25k'
+   },
+   b25: { label: { en: 'More than ₱25,000', fil: 'Higit sa ₱25,000' }, short: '₱25k+', lo: 25_000, hi: null, mid: 25_000, slug: '25k_plus' }
+};
+export const bandOfPhp = (php: number): BandId =>
+   php < 10_000 ? 'u10' : php <= 14_000 ? 'b10' : php <= 20_000 ? 'b14' : php <= 25_000 ? 'b20' : 'b25';
+/** The lower of two bands (evidence can only shrink the start). */
+export const lowerBand = (a: BandId, b: BandId): BandId => (BAND_IDS.indexOf(a) <= BAND_IDS.indexOf(b) ? a : b);
+
+type Opt = { id: string; label: Text };
+const o = (id: string, en: string, fil: string): Opt => ({ id, label: { en, fil } });
+
+export const OPTIONS = {
+   work: [
+      o('job', 'I have a job', 'May trabaho ako'),
+      o('sell', 'I sell or freelance', 'Nagbebenta o freelance ako'),
+      o('family', 'I get money from family', 'Pamilya ang nagbibigay ng pera'),
+      o('student', 'I’m a student', 'Estudyante ako'),
+      o('none', 'Nothing right now', 'Wala pa ngayon')
+   ],
+   famwho: [
+      o('children', 'My children', 'Mga anak ko'),
+      o('partner', 'My partner', 'Partner ko'),
+      o('parents', 'My parents', 'Mga magulang ko'),
+      o('relatives', 'Other relatives', 'Ibang kamag-anak')
+   ],
+   famoften: [
+      o('month', 'Every month', 'Buwan-buwan'),
+      o('weeks', 'Every few weeks', 'Kada ilang linggo'),
+      o('changes', 'It changes', 'Pabago-bago')
+   ],
+   famwhen: [
+      o('start', 'Start of the month', 'Simula ng buwan'),
+      o('d15', 'Around the 15th', 'Mga ika-15'),
+      o('end', 'End of the month', 'Katapusan ng buwan'),
+      o('changes', 'It changes', 'Pabago-bago')
+   ],
+   payday: [
+      o('d1530', '15th and 30th', 'Ika-15 at ika-30'),
+      o('end', 'End of the month', 'Katapusan ng buwan'),
+      o('week', 'Every week', 'Lingguhan'),
+      o('day', 'Every day', 'Araw-araw'),
+      o('changes', 'It changes', 'Pabago-bago')
+   ],
+   worktime: [o('full', 'Full-time', 'Full-time'), o('part', 'Part-time', 'Part-time'), o('call', 'On call', 'On call')],
+   yesno: [o('no', 'No', 'Wala'), o('yes', 'Yes', 'Meron')],
+   sidefrom: [
+      o('sell', 'Selling things', 'Pagbebenta'),
+      o('ride', 'Delivery or rides', 'Delivery o rides'),
+      o('family', 'Family sends money', 'Padala ng pamilya'),
+      o('other', 'Something else', 'Iba pa')
+   ],
+   late: [
+      o('no', 'No', 'Wala'),
+      o('little', 'Yes, under 2 months', 'Oo, wala pang 2 buwan'),
+      o('more2', 'Yes, more than 2 months', 'Oo, higit 2 buwan')
+   ],
+   billsby: [
+      o('family', 'My parents or family', 'Magulang o pamilya ko'),
+      o('partner', 'My partner', 'Partner ko'),
+      o('rent', 'They’re included in my rent', 'Kasama na sa upa ko'),
+      o('employer', 'My employer (I live where I work)', 'Amo ko (doon ako nakatira)'),
+      o('other', 'Someone else', 'Iba')
+   ],
+   owe: [
+      o('app', 'A lending app', 'Lending app'),
+      o('bank', 'A bank or motorcycle loan', 'Bangko o motor loan'),
+      o('p56', '5-6 or a private lender', '5-6 o private lender'),
+      o('family', 'Family or friends', 'Pamilya o kaibigan'),
+      o('store', 'A store or employer', 'Tindahan o amo')
+   ],
+   ontime: [o('no', 'On time', 'On time'), o('yes', 'Late', 'Late')],
+   // Spec 3.7: said ₱20,000+ → "Why add Moodeng?" (having options / lower interest are neutral).
+   appwhyRich: [
+      o('options', 'I like having options', 'Gusto ko ng maraming pagpipilian'),
+      o('lower', 'Lower interest here', 'Mas mababa ang interes dito'),
+      o('limit', 'My limit there is used up', 'Ubos na ang limit ko doon'),
+      o('no', 'They said no', 'Hindi sila pumayag'),
+      o('late', 'I’m late with them', 'Late ako sa kanila'),
+      o('rather', 'I’d rather not', 'Ayoko na')
+   ],
+   appwhy: [
+      o('limit', 'My limit is used up', 'Ubos na ang limit ko'),
+      o('interest', 'The interest is too high', 'Masyadong mataas ang interes'),
+      o('no', 'They said no', 'Hindi sila pumayag'),
+      o('late', 'I’m late with them', 'Late ako sa kanila'),
+      o('rather', 'I’d rather not', 'Ayoko na')
+   ],
+   g1: [
+      o('low', 'Under ₱500', 'Mas mababa sa ₱500'),
+      o('mid', '₱500 – 2,000', '₱500 – 2,000'),
+      o('high', 'More than ₱2,000', 'Higit ₱2,000')
+   ],
+   g2: [o('no', 'No', 'Hindi'), o('some', 'Once or twice', 'Isa o dalawang beses'), o('often', 'Often', 'Madalas')],
+   people: [o('me', 'Just me', 'Ako lang'), o('few', '1–2 people', '1–2 tao'), o('many', '3 or more', '3 o higit pa')],
+   purpose: [
+      o('bills', 'Bills', 'Bills'),
+      o('food', 'Food', 'Pagkain'),
+      o('transport', 'Transport or work costs', 'Pamasahe o gastos sa trabaho'),
+      o('school', 'School', 'Eskwela'),
+      o('stock', 'Stock for selling', 'Paninda'),
+      o('health', 'Health', 'Kalusugan'),
+      o('loan', 'To pay another loan', 'Pambayad sa ibang utang'),
+      o('other', 'Something else', 'Iba pa')
+   ],
+   forwho: [o('me', 'For me', 'Para sa akin'), o('family', 'For a family member', 'Para sa kapamilya')],
+   rentmode: [o('none', 'I don’t pay rent', 'Wala akong upa'), o('share', 'I share it', 'Hati kami')],
+   mismatch: [
+      o('proof_right', 'The proof is right', 'Tama ang patunay'),
+      o('sales', 'That was sales, not what I keep', 'Benta iyon, hindi ang naiiwan sa akin'),
+      o('cash', 'I get the rest in cash', 'Cash ko natatanggap ang iba'),
+      o('other_account', 'It’s in another account', 'Nasa ibang account')
+   ]
+} as const;
+
+const ids = (list: readonly Opt[]) => list.map((x) => x.id);
+const has = (list: readonly Opt[], v: unknown) => typeof v === 'string' && ids(list).includes(v);
+
+/** The most a peso box takes (7 digits). */
+export const MAX_PESO = 9_999_999;
+const peso = (v: unknown, min = 1) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= MAX_PESO;
+const shortText = (v: unknown) => typeof v === 'string' && v.trim().length > 0 && v.length <= 60;
+/** Files per upload card (6 in all, like the rest of pre-screening). */
+// INTERVIEW (3.11): a 30-day history is several scrolling screenshots (was 2; the database takes 6 from migration 20261130100000).
+export const MAX_FILES: Record<'proof' | 'bill' | 'gcash', number> = { proof: 3, bill: 1, gcash: 6 };
+const uploadOk = (card: 'proof' | 'bill' | 'gcash') => (v: unknown) => {
+   const files = (v as UploadValue | null)?.files;
+   if ((v as UploadValue | null)?.skipped === true) return Array.isArray(files) && files.length === 0;
+   return (
+      Array.isArray(files) &&
+      files.length >= 1 &&
+      files.length <= MAX_FILES[card] &&
+      files.every((f) => f && typeof f.path === 'string' && f.path.length > 0 && f.path.length <= 200 && typeof f.mime === 'string')
+   );
+};
+
+// ── Facts the "show when" rules use ─────────────────────────────────────────────────────────────────
+export const usable = (r: IntakeRead | undefined) => Boolean(r && r.status === 'read' && r.readable);
+/** A read counts only for the file the answer still points at (a new upload makes an old read stale). */
+export const readFor = (a: IntakeAnswers, reads: IntakeReads, card: 'proof' | 'bill' | 'gcash'): IntakeRead | undefined => {
+   const r = reads[card];
+   const files = a[card]?.files ?? [];
+   return r && files.some((f) => f.path === r.path) ? r : undefined;
+};
+const withAmount = (r: IntakeRead | undefined) => (usable(r) && typeof r?.monthly_php === 'number' && r.monthly_php > 0 ? r : undefined);
+/**
+ * STATEMENT STEP (spec 3.11 update, "one upload can serve as both"): the 30-day statement's own read, when it
+ * shows money coming in (a figure, and incoming lines over the period). It then counts as the income proof:
+ * the proof card is not asked and its figure is the shown income (the lower of said and shown still applies).
+ * Only reads made by the statement step (statement: true); anything else is unchanged.
+ */
+export const statementIncomeRead = (a: IntakeAnswers, reads: IntakeReads): IntakeRead | undefined => {
+   const r = readFor(a, reads, 'gcash');
+   if (r?.statement !== true || (r.history?.money_in ?? 0) <= 0 || !(r.history?.largest_in?.length ?? 0)) return undefined;
+   return withAmount(r);
+};
+/** STATEMENT STEP: they could not give a statement ("I can't do any of these"): a person decides; never asked again. */
+export const statementToPerson = (reads: IntakeReads) => reads.gcash?.statement === 'none';
+/** The other account sent on the "help us understand" card, read and tied to the file still on the answer. */
+export const extraRead = (a: IntakeAnswers, reads: IntakeReads): IntakeRead | undefined => {
+   const r = reads.extra;
+   if (a.mismatch?.v !== 'other_account' || !r || !(a.mismatch.files ?? []).some((f) => f.path === r.path)) return undefined;
+   return r;
+};
+/** The proof card's own figure (before any other account). */
+export const proofOnlyPhp = (a: IntakeAnswers, reads: IntakeReads): number | null =>
+   (withAmount(readFor(a, reads, 'proof'))?.monthly_php as number) ?? null;
+/**
+ * The usable proof read with a monthly peso figure, if any. Its monthly_php is the PROVEN total: the proof
+ * plus the other account when they sent one (spec 3.8: only proven money counts).
+ */
+export const proofRead = (a: IntakeAnswers, reads: IntakeReads): IntakeRead | undefined => {
+   const base = withAmount(readFor(a, reads, 'proof')) ?? statementIncomeRead(a, reads);
+   const extra = withAmount(extraRead(a, reads));
+   if (!base && !extra) return undefined;
+   return { ...((base ?? extra) as IntakeRead), monthly_php: (base?.monthly_php ?? 0) + (extra?.monthly_php ?? 0) };
+};
+/** What they said, as pesos: the bottom of their band (the least they claimed). */
+export const saidLowPhp = (a: IntakeAnswers): number | null => (a.band ? BANDS[a.band].lo : null);
+/** Spec 3.8: said more than 1.5× what the proof shows, or the proof shows no usable figure. */
+export const MISMATCH_RATIO = 1.5;
+/** Spec 3.8: said at least 2× what is proven after the card → a person decides. */
+export const HOLD_RATIO = 2;
+export const doesNotAddUp = (said: number | null, shown: number | null) => said != null && (shown == null || said > MISMATCH_RATIO * shown);
+/** The amount they keep, when they said the figure was sales (the later card wins). */
+export const keptPhp = (a: IntakeAnswers): number | null =>
+   (a.mismatch2?.v === 'sales' ? a.mismatch2.kept : a.mismatch?.v === 'sales' ? a.mismatch.kept : null) ?? null;
+/** `shown`: the band of the amount the AI read from the proof (null until one is read). */
+export const shownBand = (a: IntakeAnswers, reads: IntakeReads): BandId | null => {
+   const r = proofRead(a, reads);
+   return r ? bandOfPhp(r.monthly_php as number) : null;
+};
+/**
+ * `tier`: the LOWER of what they said (and what they keep, if they said it was sales) and what the proof
+ * shows; what they said until a proof is read. Unproven income never raises it.
+ */
+export const tierOf = (a: IntakeAnswers, reads: IntakeReads): BandId | null => {
+   if (!a.band) return null;
+   const kept = keptPhp(a);
+   const said = kept && kept > 0 ? lowerBand(a.band, bandOfPhp(kept)) : a.band;
+   const shown = shownBand(a, reads);
+   return shown ? lowerBand(said, shown) : said;
+};
+export const isFamily = (a: IntakeAnswers) => a.work === 'family';
+/** The band the questions follow: family money always takes the longest set (lowest group). */
+export const routeBand = (a: IntakeAnswers, reads: IntakeReads): BandId | null =>
+   isFamily(a) ? (a.band ? 'u10' : null) : tierOf(a, reads);
+const shortRoute = (a: IntakeAnswers, reads: IntakeReads) => {
+   const b = routeBand(a, reads);
+   return b === 'u10' || b === 'b10';
+};
+/** The 30-day statement rule is on for this pre-screening (stamped at its start; spec "3.11 update"). */
+export const history30 = (reads: IntakeReads) => reads.rules?.history30 === true;
+/** How many days a bank / e-wallet history must cover to count as "the last 30 days" (dates of its first and last line). */
+export const HISTORY_MIN_DAYS = 28;
+/**
+ * Spec "3.11 update": the income proof is itself a bank / e-wallet history of about a month that shows the
+ * income, so one upload serves as both the proof and the 30-day history.
+ */
+export const proofIsHistory = (a: IntakeAnswers, reads: IntakeReads) => {
+   const r = readFor(a, reads, 'proof');
+   if (!usable(r) || !r || r.doc_type === 'payslip' || !(typeof r.monthly_php === 'number' && r.monthly_php > 0)) return false;
+   return Math.max(r.history?.span_days ?? 0, r.period_days ?? 0) >= HISTORY_MIN_DAYS;
+};
+/**
+ * Who shows the 30-day history and is asked about the betting it shows. With the statement rule (history30):
+ * every band, the history card itself skipped when the proof already is one. Without it: the lowest band
+ * only, exactly as before.
+ */
+export const historyRoute = (a: IntakeAnswers, reads: IntakeReads) => {
+   const b = routeBand(a, reads);
+   return history30(reads) ? b !== null : b === 'u10';
+};
+export const hasApp = (a: IntakeAnswers) => a.debts?.has === 'yes' && (a.debts.who ?? []).includes('app');
+/** Spec 3.7: the lending-app card asked of people who SAID more than ₱20,000 (the "Other lending apps" version). */
+export const richAppCard = (a: IntakeAnswers) => a.band === 'b20' || a.band === 'b25';
+export const appWhyOptions = (a: IntakeAnswers) => (richAppCard(a) ? OPTIONS.appwhyRich : OPTIONS.appwhy);
+export const appLate = (a: IntakeAnswers) => hasApp(a) && a.appdebt?.why === 'late';
+/** The stricter of the two "late" answers. */
+export const debtLate = (a: IntakeAnswers) => a.debts?.has === 'yes' && (a.debts.late === 'yes' || appLate(a));
+export const sideAsked = (a: IntakeAnswers) =>
+   (a.work === 'job' || a.work === 'sell') && (a.band === 'u10' || a.band === 'b10' || a.band === 'b14');
+export const sideNamed = (a: IntakeAnswers) => sideAsked(a) && a.side?.has === 'yes';
+/** Betting seen in money-in history: the family proof, or the GCash screenshot. */
+export const bettingRead = (a: IntakeAnswers, reads: IntakeReads) => {
+   // The family proof is a history; with the statement rule, so is a proof that serves as the 30-day history.
+   const r = isFamily(a) || (history30(reads) && proofIsHistory(a, reads)) ? readFor(a, reads, 'proof') : readFor(a, reads, 'gcash');
+   // INTERVIEW (3.11): the code-computed read of the lines (history.bet) when there is one.
+   if (usable(r) && r?.history && r.history.bet.total > 0) return { total_php: r.history.bet.total, count: r.history.bet.count };
+   return usable(r) && r?.betting && r.betting.count > 0 ? r.betting : null;
+};
+
+/** Why the questions stop early with "Not yet" (spec 3.4 / 3.5), else null. */
+export type NotYetReason = 'student' | 'nothing' | 'allowance' | 'relatives_irregular';
+export const notYetReason = (a: IntakeAnswers): NotYetReason | null => {
+   if (a.work === 'student') return 'student';
+   if (a.work === 'none') return 'nothing';
+   if (a.work === 'family' && a.famwho === 'parents') return 'allowance';
+   if (a.work === 'family' && a.famwho === 'relatives' && a.famoften === 'changes') return 'relatives_irregular';
+   return null;
+};
+
+// ── Options that depend on earlier answers ──────────────────────────────────────────────────────────
+const PAY_MAIN: Record<string, Text> = {
+   job: { en: 'From my next payday', fil: 'Sa susunod kong sweldo' },
+   sell: { en: 'From my sales', fil: 'Sa benta ko' },
+   family: { en: 'When my family sends money', fil: 'Pag nagpadala ang pamilya ko' }
+};
+/** "How will you pay it back?": their own money first; side income only if they named it. */
+export const paybackOptions = (a: IntakeAnswers): Opt[] => [
+   { id: 'payday', label: PAY_MAIN[a.work ?? 'job'] ?? PAY_MAIN.job },
+   ...(sideNamed(a) ? [o('side', 'From my side income', 'Sa sideline ko')] : []),
+   ...(a.work !== 'family' ? [o('family', 'Family will help', 'Tutulong ang pamilya')] : []),
+   o('unsure', 'Not sure yet', 'Hindi pa sigurado')
+];
+const WAIT_FOR: Record<string, Text> = {
+   job: { en: 'Wait for payday', fil: 'Hintayin ang sweldo' },
+   sell: { en: 'Wait for my next sales', fil: 'Hintayin ang susunod na benta' },
+   family: { en: 'Wait for the next money from family', fil: 'Hintayin ang susunod na padala' }
+};
+export const backupOptions = (a: IntakeAnswers): Opt[] => [
+   { id: 'wait', label: WAIT_FOR[a.work ?? 'job'] ?? WAIT_FOR.job },
+   o('family', 'Ask family or friends', 'Hihingi sa pamilya o kaibigan'),
+   o('app', 'Borrow from another app', 'Uutang sa ibang app'),
+   o('pawn', 'Sell or pawn something', 'Magbebenta o magsasangla'),
+   o('dunno', 'I don’t know', 'Hindi ko alam')
+];
+
+// ── The cards ───────────────────────────────────────────────────────────────────────────────────────
+export type ProofTitleKey = 'job' | 'sell' | 'family';
+export type CardDef = {
+   id: CardId;
+   kind: CardKind;
+   /** The "show when" rule over the answers (and AI reads) so far. */
+   showWhen: (a: IntakeAnswers, reads: IntakeReads) => boolean;
+   /** Is this value a complete, valid answer for this card (given the other answers)? */
+   valid: (v: unknown, a: IntakeAnswers) => boolean;
+   /** Choice cards: the options (some are built from earlier answers). */
+   options?: (a: IntakeAnswers) => readonly Opt[];
+};
+
+const always = () => true;
+const working = (a: IntakeAnswers) => a.work === 'job' || a.work === 'sell' || a.work === 'family';
+const choice = (id: CardId, list: readonly Opt[], showWhen: CardDef['showWhen']): CardDef => ({
+   id,
+   kind: 'choice',
+   showWhen,
+   valid: (v) => has(list, v),
+   options: () => list
+});
+
+export const CARDS: readonly CardDef[] = [
+   choice('work', OPTIONS.work, always),
+   choice('famwho', OPTIONS.famwho, isFamily),
+   choice('famoften', OPTIONS.famoften, (a) => isFamily(a) && a.famwho !== 'parents'),
+   choice('famwhen', OPTIONS.famwhen, (a) => isFamily(a) && !notYetReason(a)),
+   choice('payday', OPTIONS.payday, (a) => a.work === 'job'),
+   {
+      id: 'worktime',
+      kind: 'compound',
+      showWhen: (a) => a.work === 'job',
+      valid: (v) => {
+         const x = v as IntakeAnswers['worktime'];
+         return has(OPTIONS.worktime, x?.type) && typeof x?.days === 'number' && Number.isInteger(x.days) && x.days >= 1 && x.days <= 7;
+      }
+   },
+   {
+      id: 'sales',
+      kind: 'amount',
+      showWhen: (a) => a.work === 'sell',
+      valid: (v) => peso(v)
+   },
+   {
+      id: 'band',
+      kind: 'choice',
+      showWhen: (a) => working(a) && !notYetReason(a),
+      valid: (v) => typeof v === 'string' && (BAND_IDS as readonly string[]).includes(v),
+      options: () => BAND_IDS.map((b) => ({ id: b, label: BANDS[b].label }))
+   },
+   {
+      id: 'side',
+      kind: 'compound',
+      showWhen: sideAsked,
+      valid: (v) => {
+         const x = v as IntakeAnswers['side'];
+         if (x?.has === 'no') return true;
+         return (
+            x?.has === 'yes' &&
+            Array.isArray(x.from) &&
+            x.from.length > 0 &&
+            x.from.every((f) => has(OPTIONS.sidefrom, f)) &&
+            peso(x.amount)
+         );
+      }
+   },
+   // STATEMENT STEP: a statement that shows money coming in is the proof; the card is then not asked.
+   { id: 'proof', kind: 'upload', showWhen: (a, r) => working(a) && !notYetReason(a) && Boolean(a.band) && !statementIncomeRead(a, r), valid: uploadOk('proof') },
+   {
+      id: 'mismatch',
+      kind: 'compound',
+      showWhen: (a, r) =>
+         working(a) &&
+         !notYetReason(a) &&
+         Boolean(a.band) &&
+         (a.proof?.files?.length ?? 0) > 0 &&
+         Boolean(readFor(a, r, 'proof')) &&
+         doesNotAddUp(saidLowPhp(a), proofOnlyPhp(a, r)),
+      valid: (v) => {
+         const x = v as IntakeAnswers['mismatch'];
+         if (!has(OPTIONS.mismatch, x?.v)) return false;
+         if (x?.v === 'sales') return peso(x.kept);
+         if (x?.v === 'other_account') return uploadOk('proof')({ files: x.files }) && (x.files?.length ?? 0) <= 2;
+         return true;
+      },
+      options: () => OPTIONS.mismatch
+   },
+   {
+      id: 'mismatch2',
+      kind: 'compound',
+      showWhen: (a, r) =>
+         working(a) &&
+         a.mismatch?.v === 'other_account' &&
+         Boolean(extraRead(a, r)) &&
+         doesNotAddUp(saidLowPhp(a), (proofRead(a, r)?.monthly_php as number) ?? null),
+      valid: (v) => {
+         const x = v as IntakeAnswers['mismatch2'];
+         if (!has(OPTIONS.mismatch.slice(0, 3), x?.v)) return false;
+         return x?.v === 'sales' ? peso(x.kept) : true;
+      },
+      options: () => OPTIONS.mismatch.slice(0, 3)
+   },
+   {
+      id: 'rent',
+      kind: 'compound',
+      showWhen: shortRoute,
+      valid: (v) => {
+         const x = v as IntakeAnswers['rent'];
+         return x?.mode === 'none' || ((x?.mode === 'pay' || x?.mode === 'share') && peso(x.amount));
+      }
+   },
+   {
+      id: 'bills',
+      kind: 'amount',
+      showWhen: shortRoute,
+      valid: (v) => {
+         const x = v as IntakeAnswers['bills'];
+         return x?.none === true || (x?.none === false && peso(x.amount));
+      }
+   },
+   {
+      id: 'billsby',
+      kind: 'compound',
+      showWhen: (a, r) => shortRoute(a, r) && a.bills?.none === true,
+      valid: (v) => {
+         const x = v as IntakeAnswers['billsby'];
+         return has(OPTIONS.billsby, x?.who) && (x?.who !== 'other' || shortText(x.other));
+      },
+      options: () => OPTIONS.billsby
+   },
+   {
+      id: 'late',
+      kind: 'compound',
+      showWhen: shortRoute,
+      valid: (v) => {
+         const x = v as IntakeAnswers['late'];
+         return x?.v === 'no' || ((x?.v === 'little' || x?.v === 'more2') && peso(x.amount));
+      }
+   },
+   {
+      id: 'debts',
+      kind: 'compound',
+      showWhen: (a) => working(a) && !notYetReason(a) && Boolean(a.band),
+      valid: (v) => {
+         const x = v as IntakeAnswers['debts'];
+         if (x?.has === 'no') return true;
+         return (
+            x?.has === 'yes' &&
+            Array.isArray(x.who) &&
+            x.who.length > 0 &&
+            x.who.every((w) => has(OPTIONS.owe, w)) &&
+            peso(x.monthly) &&
+            (x.late === 'no' || x.late === 'yes')
+         );
+      }
+   },
+   {
+      id: 'appdebt',
+      kind: 'compound',
+      showWhen: hasApp,
+      valid: (v, a) => {
+         const x = v as IntakeAnswers['appdebt'];
+         return peso(x?.total) && has(appWhyOptions(a), x?.why);
+      },
+      options: appWhyOptions
+   },
+   { id: 'bill', kind: 'upload', showWhen: shortRoute, valid: uploadOk('bill') },
+   // Evidence (spec "3.11 update"): historyRoute — with the statement rule the 30-day history in every band
+   // (not when the proof already is one); without it the lowest band only, as before. The interview asks it too
+   // when it is still missing (interview.ts limitsOf / photoDue), saved as this card's answer.
+   {
+      id: 'gcash',
+      kind: 'upload',
+      showWhen: (a, r) => historyRoute(a, r) && !isFamily(a) && !(history30(r) && proofIsHistory(a, r)),
+      valid: uploadOk('gcash')
+   },
+   choice('g1', OPTIONS.g1, (a, r) => historyRoute(a, r) && Boolean(bettingRead(a, r))),
+   choice('g2', OPTIONS.g2, (a, r) => historyRoute(a, r) && Boolean(bettingRead(a, r))),
+   choice('people', OPTIONS.people, (a, r) => routeBand(a, r) === 'u10'),
+   {
+      id: 'purpose',
+      kind: 'compound',
+      showWhen: (a) => working(a) && !notYetReason(a) && Boolean(a.band),
+      valid: (v) => {
+         const x = v as IntakeAnswers['purpose'];
+         if (!has(OPTIONS.purpose, x?.v)) return false;
+         if (x?.v === 'health') return has(OPTIONS.forwho, x.forWho);
+         if (x?.v === 'other') return shortText(x.other);
+         return true;
+      }
+   },
+   {
+      id: 'payback',
+      kind: 'choice',
+      showWhen: (a) => working(a) && !notYetReason(a) && Boolean(a.band),
+      valid: (v, a) => has(paybackOptions(a), v),
+      options: paybackOptions
+   },
+   {
+      id: 'backup',
+      kind: 'choice',
+      showWhen: (a, r) => working(a) && !notYetReason(a) && Boolean(a.band) && (shortRoute(a, r) || hasApp(a)),
+      valid: (v, a) => has(backupOptions(a), v),
+      options: backupOptions
+   }
+];
+export const CARD_IDS: readonly CardId[] = CARDS.map((c) => c.id);
+export const cardById = (id: string): CardDef | undefined => CARDS.find((c) => c.id === id);
+/** The whitelist the database also keeps (app_private.intake_card_ok). */
+export const isCardId = (id: unknown): id is CardId => typeof id === 'string' && (CARD_IDS as readonly string[]).includes(id);
+
+/**
+ * The cards this person sees, in order, for the answers so far. Stops at the card that decides "Not yet".
+ * Recomputed after every answer.
+ */
+export const visibleCards = (a: IntakeAnswers, reads: IntakeReads = {}): CardDef[] => {
+   const out: CardDef[] = [];
+   const why = notYetReason(a);
+   const endsAt: CardId | null = why === 'student' || why === 'nothing' ? 'work' : why === 'allowance' ? 'famwho' : why ? 'famoften' : null;
+   for (const c of CARDS) {
+      if (!c.showWhen(a, reads)) continue;
+      out.push(c);
+      // The answer on this card ends the questions.
+      if (c.id === endsAt) break;
+   }
+   return out;
+};
+export const isAnswered = (c: CardDef, a: IntakeAnswers) => c.valid(a[c.id], a);
+/** Only the answers on cards they see now: an answer left behind on a card the route no longer shows never counts. */
+export const visibleAnswers = (a: IntakeAnswers, reads: IntakeReads = {}): IntakeAnswers => {
+   const out: Record<string, unknown> = {};
+   for (const c of visibleCards(a, reads)) if (a[c.id] !== undefined) out[c.id] = a[c.id];
+   return out as IntakeAnswers;
+};
+/** The first card still to answer, or null when every visible card has an answer. */
+export const firstOpenCard = (a: IntakeAnswers, reads: IntakeReads = {}): CardDef | null =>
+   visibleCards(a, reads).find((c) => !isAnswered(c, a)) ?? null;

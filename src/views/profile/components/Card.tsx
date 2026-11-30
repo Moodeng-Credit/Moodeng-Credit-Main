@@ -18,6 +18,7 @@ import { formatIdr, isIndonesianLoan, remainingIdr } from '@/lib/loanMarket';
 
 import { deleteLoan, getUserLoans } from '@/store/slices/loanSlice';
 import type { AppDispatch, RootState } from '@/store/store';
+import { borrowerPaidTotal } from '@/lib/feeDiscount';
 import type { Loan } from '@/types/loanTypes';
 
 export default function Card({ type, loan }: { type: boolean; loan: Loan }) {
@@ -152,7 +153,7 @@ export default function Card({ type, loan }: { type: boolean; loan: Loan }) {
                      <p className="text-[11px] text-[#6B7280]">≈ ${formatNumber(loan.totalRepaymentAmount)}</p>
                   </>
                ) : (
-                  <p className="mt-1 text-[16px] font-normal text-[#166534]">${formatNumber(loan.totalRepaymentAmount)}</p>
+                  <p className="mt-1 text-[16px] font-normal text-[#166534]">${formatNumber(borrowerPaidTotal(loan))}</p>
                )}
             </div>
             <div></div>

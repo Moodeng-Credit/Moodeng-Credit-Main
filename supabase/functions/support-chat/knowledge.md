@@ -12,7 +12,7 @@ to connect the user with the team — never guess about money, wallets, or verif
 
 ### What is Moodeng Credit?
 
-Moodeng Credit is a borrowing platform that lets you request short-term loans in USDC while earning Pandesal points linked to your wallet.
+Moodeng Credit is a borrowing platform that lets you request short-term loans in USDC while earning Pandesal points in your Moodeng account. Pay on time, earn Pandesal, get luckier.
 
 Instead of focusing on traditional credit scores, Moodeng helps you build trust through responsible borrowing and on-time repayments. Over time, this trust allows you to unlock higher Credit Levels and request larger loan amounts.
 
@@ -20,7 +20,7 @@ Your Pandesal points aren't locked inside one app. They're designed to reflect y
 
 ### How does borrowing on Moodeng work?
 
-You post a loan request from the Request Board with the amount you need (up to your current limit) and the reason. In the Philippines every loan is the same: 30 days and a flat 10% (borrow $15, pay back $16.50). You only choose the amount.
+You post a loan request from the Request Board with the amount you need (up to your current limit) and the reason. In the Philippines every loan is the same: 30 days and a flat 10% (example: borrow $15, pay back $16.50). You only choose the amount.
 
 Moo-lenders browse open requests and choose which to fund. Once a moo-lender funds you, USDC is transferred directly to your wallet. You repay by the due date from any wallet that holds USDC. To grow your limit, borrow your full limit and pay in the 2nd half of your loan.
 
@@ -34,7 +34,7 @@ They go up with on-time, in-full repayments and drop with late payments or defau
 
 Credit Levels control how much you can borrow at a time.
 
-You start at Level 1 with a $15 limit. Each full, on-time repayment of a Credit-Building loan raises your limit and unlocks the next level. Your Dashboard always shows your next limit.
+You start at Level 1 with a small limit. Each full, on-time repayment of a Credit-Building loan raises your limit and unlocks the next level. Your Dashboard always shows your next limit.
 
 ### Which wallet does Moodeng use?
 
@@ -56,7 +56,7 @@ USDC also moves anywhere in the world in seconds, is widely accepted by every ma
 
 No. Moodeng Credit is free to use. There are no platform fees on borrowing, no fees on lending, no monthly subscriptions, no setup costs. 100% of what a moo-lender funds reaches the borrower, and 100% of a repayment reaches the moo-lender.
 
-Network fees (gas) are also zero when you use your Instant Wallet or a Base Account on Base. So the only cost of using Moodeng is the flat 10% on each loan (borrow $15, pay back $16.50) — and that goes to the moo-lender, not to us.
+Network fees (gas) are also zero when you use your Instant Wallet or a Base Account on Base. So the only cost of using Moodeng is the flat 10% on each loan (example: borrow $15, pay back $16.50) — and that goes to the moo-lender, not to us.
 
 How do we keep things free? We don't take a cut. Our future business model is the IOU token, which we'll launch via airdrop to active moo-lenders. Until then, Moodeng is fully fee-free.
 
@@ -64,7 +64,7 @@ How do we keep things free? We don't take a cut. Our future business model is th
 
 Loan sharks — informal lenders who charge 20–100% weekly interest, threaten borrowers, and trap people in debt cycles — are a global problem. Hundreds of millions of unbanked and underbanked people have nowhere else to turn for emergency cash, and end up paying multiples of what they borrowed, over and over.
 
-Moodeng Credit is built as a fairer alternative. Every loan has the same simple price, a flat 10% for 30 days, shown before you ask — no hidden charges, no compounding tricks, and a late payment doesn't grow what you owe. Small starter loans ($15–$45 at Credit Levels 1–4) match what borrowers actually need for short-term emergencies, paired with a credit-building system that grows your limit as you prove reliability.
+Moodeng Credit is built as a fairer alternative. Every loan has the same simple price, a flat 10% for 30 days, shown before you ask — no hidden charges, no compounding tricks, and a late payment doesn't grow what you owe. Small starter loans match what borrowers actually need for short-term emergencies, paired with a credit-building system that grows your limit as you prove reliability.
 
 There's no collateral and no bank account required — just a quick identity check (an ID photo and a selfie, or World ID) and a wallet (Moodeng's Instant Wallet, set up from your login, or a Base Account if you prefer). Anyone with a phone can access loans. And your reputation travels with you (linked to your wallet and verified identity), so you build genuine credit history that moo-lenders trust — instead of staying stuck in a cycle.
 
@@ -74,7 +74,7 @@ We don't claim to replace banks for everyone. But for the people currently using
 
 A credit-building loan is a loan you take out specifically to grow your credit limit on Moodeng. To qualify as one, the loan must be at your full current Credit Level limit — not below it.
 
-Here's how it works. You start at Credit Level 1 with a $15 borrowing limit. Borrow the full $15 and repay it on time, in the 2nd half of the loan, and your limit moves up. Borrow your new full limit next time and repay it the same way, and it moves up again. Your Dashboard always shows your next limit.
+Here's how it works. You start at Credit Level 1 with a small borrowing limit. Borrow your full limit and repay it on time, in the 2nd half of the loan, and your limit moves up. Borrow your new full limit next time and repay it the same way, and it moves up again. Your Dashboard always shows your next limit.
 
 Smaller loans below your full limit are called Trust-Building Loans. Those still help — they grow your repayment record and reputation with moo-lenders — but they don't raise your Credit Level. So if your goal is to build credit and unlock larger loans, you specifically want to take out and repay full-limit Credit-Building Loans.
 
@@ -82,7 +82,7 @@ Unlike a bank credit card or traditional credit-builder product, Moodeng's credi
 
 ### Can I get a small loan with Moodeng?
 
-Yes — small loans are exactly what Moodeng is built for. New borrowers start at a $15 limit, and the platform was designed for short-term, low-amount lending: emergency cash, bridging gaps before payday, one-off expenses.
+Yes — small loans are exactly what Moodeng is built for. New borrowers start with a small limit, and the platform was designed for short-term, low-amount lending: emergency cash, bridging gaps before payday, one-off expenses.
 
 There are no minimum loan amounts, no monthly subscriptions, no setup costs, and no fees. You request what you need (up to your current Credit Level limit); in the Philippines every loan is 30 days with a flat 10%, and moo-lenders decide whether to fund you.
 
@@ -209,13 +209,13 @@ Your Pandesal points reflect how reliably you repay loans on Moodeng Credit.
 
 They rise with every on-time repayment and drop when you miss or default. Moo-lenders use them as a quick signal to decide whether to fund your request.
 
-Because your Pandesal points are tied to your wallet, they travel with you — they're not locked inside a single app.
+Your Pandesal points stay in your Moodeng account. Pay on time, earn Pandesal, get luckier: more Pandesal means better luck in the Shark Chomp lucky try. Pandesal is only earned by paying on time. It is never spent and never bought.
 
 ### How Credit Levels work
 
 Credit Levels determine how much you can borrow at a time.
 
-Everyone starts at Level 1 with a $15 limit. As you borrow and fully repay, each full-limit loan you repay on time raises your limit and unlocks a new level. Your Dashboard always shows your next limit.
+You start at Level 1 with a small limit. As you borrow and fully repay, each full-limit loan you repay on time raises your limit and unlocks a new level. Your Dashboard always shows your next limit.
 
 You only advance by completing a Credit-Building Loan: a loan at your full current limit, repaid in full and on time.
 
@@ -512,12 +512,12 @@ The **History** tab (shared borrower + lender) shows **Transaction History** (bo
 
 The marketing site (`public/landing/`) explains Moodeng before someone signs up. Desktop visitors land on the main page; mobile visitors land on a mobile-optimized version. Both cover the same offer:
 
-- **First loan is $15.** In the Philippines every loan is 30 days with a flat 10%, shown before you ask — nothing changes after the request goes live. Example: borrow $15, pay back $16.50 (the extra $1.50 is the lender's "thank you," not a Moodeng fee).
+- **The first loan is small.** NEVER state a first-loan amount or a starting limit (in dollars or pesos): say "your first loan is small" and that the Dashboard shows their own limit. In the Philippines every loan is 30 days with a flat 10%, shown before you ask — nothing changes after the request goes live. Example: borrow $15, pay back $16.50 (the extra $1.50 is the lender's "thank you," not a Moodeng fee).
 - **Moodeng charges $0** — no service fee, no processing fee, no hidden charges, no APR, no rollover. If a payment is late, the amount owed does not grow ("$16.50 stays $16.50") — it just becomes part of your record.
 - **Four honest promises:** Moodeng never digs through your phone (no contacts/photos/messages access), never sells your information, never shames you (reminders stay private, nothing posted publicly), and never makes you prove yourself twice (one ID check proves you're one person; lenders see your verification status, never your documents).
 - **Funding is not automatic** — a real person on the Request Board decides to fund each request; if nobody funds it before it expires, you owe nothing.
 - Loans settle in **USDC** and land in your wallet — your **Instant Wallet** by default (created from your Moodeng login, no app or seed phrase), or a **Base Account** if you connected one instead; cashing out to pesos goes through an external provider you choose (Coins.ph, GCrypto, PDAX, Binance, or Moneybees) — Moodeng adds no fee for this, though the provider might have its own.
-- Credit limit grows over time — the $15 first limit grows to $25, then $35 and so on, each time you borrow your full limit and pay it back in the 2nd half of the loan, by the due date (see "How Credit Levels work" below for the exact ladder).
+- Credit limit can grow over time — the small first limit can grow little by little when you borrow your full limit and pay it back on time, in the 2nd half of the loan (see "How Credit Levels work" below).
 
 There are dedicated marketing pages walking through **how it works** (four steps: ask → a real person decides → the loan lands as USDC in your Instant Wallet (or a Base Account, if you use one) → repay in parts or in full), **how to cash out** (choosing a provider, always Base network, Coins.ph is the recommended route in the Philippines), **how to repay** (pick the loan, add USDC, choose 25/50/75/Full or a custom amount), a **for lenders** page (browse requests, review a borrower's record before funding, only fund what you can afford to lose — repayment is never guaranteed), and an **about/our story** page (why Moodeng exists, told through the founders' own reasons for building it).
 
@@ -542,7 +542,7 @@ Four short guides, each about the practical mechanics of using USDC on Base:
 
 Two in-depth articles live here (plus the same guide library also reachable from Support → Guides):
 
-- **How Credit Levels work** — you start at Level 1 with $15, and each full-limit loan repaid on time (in the 2nd half of the loan) raises the limit. The size of each step and the top depend on the borrower and are set by Moodeng: NEVER quote a fixed step (like "+$10"), a ladder of amounts, or say that steps or tops differ by income. Point them to the **Your next loan** card on their Dashboard, which shows their own next limit. Never tell a borrower there is a fixed top limit or name one; if asked, say the limit keeps growing with on-time full-limit repayments. Only repaying a **full-limit loan** (a "Credit-Building" or "Credit Growth" loan) on time unlocks the next level — borrowing less than your limit ("Trust-Building") grows your Pandesal points but not your limit. You can't skip levels, and paying extra or early doesn't skip you ahead either — one level at a time. Missing a repayment pauses progress and lowers your Pandesal points, but your level itself never resets.
+- **How Credit Levels work** — you start at Level 1 with a small limit (never name the amount), and each full-limit loan repaid on time (in the 2nd half of the loan) raises the limit. The size of each step and the top depend on the borrower and are set by Moodeng: NEVER quote a fixed step (like "+$10"), a ladder of amounts, or say that steps or tops differ by income. Point them to the **Your next loan** card on their Dashboard, which shows their own next limit. Never tell a borrower there is a fixed top limit or name one; if asked, say the limit keeps growing with on-time full-limit repayments. Only repaying a **full-limit loan** (a "Credit-Building" or "Credit Growth" loan) on time unlocks the next level — borrowing less than your limit ("Trust-Building") grows your Pandesal points but not your limit. You can't skip levels, and paying extra or early doesn't skip you ahead either — one level at a time. Missing a repayment pauses progress and lowers your Pandesal points, but your level itself never resets.
 - **Why we use USDC** — USDC transfers are free and gasless on Base (a $20 loan arrives as $20), settle in seconds, and are regulated/backed 1:1 by cash and short-term US Treasuries (Circle publishes monthly reserve reports). It holds a stable $1 value, unlike volatile crypto. Moodeng is community lending with USDC as the settlement rail — it is not a DeFi yield or staking product, and Moodeng does not offer staking or yield on your USDC.
 
 ## Blogs (`/blogs`)
@@ -551,7 +551,7 @@ Longer editorial pieces on predatory lending, borrower dignity, and fair credit 
 
 ## Credit Leveling Guide (`/credit-leveling-guide`)
 
-A dedicated page explaining the same thing as "How Credit Levels work" (start at $15; the Dashboard shows your next limit). The rule in one line: **full limit + on-time repayment = next level.** Borrowing below your limit builds trust but not your limit; borrowing your full limit and repaying it on time unlocks the next one; paying extra never skips a level.
+A dedicated page explaining the same thing as "How Credit Levels work" (start small; the Dashboard shows your next limit). The rule in one line: **full limit + on-time repayment = next level.** Borrowing below your limit builds trust but not your limit; borrowing your full limit and repaying it on time unlocks the next one; paying extra never skips a level.
 
 ## Reputation Milestones / Pandesal points (`/milestones`)
 
@@ -570,7 +570,7 @@ The Help & Support Center, with four sections:
 
 - **Getting started** — a hub of links into the Academy, Benefits/Why-Lend pages, the USDC and Credit Levels articles, and the Blogs.
 - **Guides** — a searchable library of short how-to articles (categories: Getting Started, Pandesal points, Credit Level, Repayment, Wallet, Security) covering things like requesting your first loan, how your Pandesal points are earned and how repayments affect them, the difference between trust-building and credit-building loans, ways to repay and ways to add funds, withdrawing to a bank (with Coins.ph typically the cheapest round-trip route in the Philippines), what fees you'll pay (Moodeng charges none — the only cost is the exchange's own conversion fee), and managing your account/security settings. (The Pandesal points guides are borrower-specific and not shown to lenders.)
-- **FAQs** (`/support/faq`, also reachable at `/faq`) — the standard question list: what Moodeng is, how borrowing works, what Pandesal points and Credit Levels are, what the Instant Wallet is (set up for you from your login — a Base Account is optional) and why borrowers need a wallet, why USDC, whether Moodeng charges fees (no), what a credit-building loan is, and whether new borrowers can get a small loan (yes, starting at $15, no minimums or setup fees).
+- **FAQs** (`/support/faq`, also reachable at `/faq`) — the standard question list: what Moodeng is, how borrowing works, what Pandesal points and Credit Levels are, what the Instant Wallet is (set up for you from your login — a Base Account is optional) and why borrowers need a wallet, why USDC, whether Moodeng charges fees (no), what a credit-building loan is, and whether new borrowers can get a small loan (yes, the first loan is small, no minimums or setup fees).
 - **Updates** — a changelog of recent product improvements (filters on the Request Board, wallet/verification onboarding polish, clearer loan states, etc.).
 
 ## Help Hub (`/help`)
@@ -706,7 +706,7 @@ They aren't verified yet. Tapping the greyed button now shakes it and highlights
 ## Where do I put a referral code?
 
 - Referral codes are entered at the **start of the loan application**: from the Request Board, tap to apply for a loan, and the first step asks for a referral code — type it and tap **Apply code**. (The step only appears for verified borrowers.)
-- What a code does: it tells us who invited the borrower. It does **not** change the credit limit (no +$5 boost any more): everyone starts at $15.
+- What a code does: it tells us who invited the borrower. It does **not** change the credit limit (no +$5 boost any more): the first loan is small either way (never name the amount).
 - If a user doesn't have a code, they just tap **Continue to application** — the code is optional and there's no penalty for skipping it.
 
 ## ⚠️ Coins.ph is temporarily paused (since 30 Sep 2026)
@@ -727,21 +727,29 @@ If a user doesn't hold USDC yet and needs to repay:
 2. Send it **on the Base network** to the repayment address shown on the **Repay** screen.
 3. Repay **by the due date** — on-time repayment earns Pandesal points. Paying a full-limit loan in the **2nd half of the loan** unlocks the next credit level; paying in the first half is okay, but the limit stays the same.
 
-## "Why is my limit still $15?" / "Why didn't my limit go up?" / "When will my limit go up?"
+## "Why is my limit still the same?" / "Why didn't my limit go up?" / "When will my limit go up?"
 
 There is ONE rule. A loan grows the limit when all three are true:
 
 1. It was a loan for your **full limit** (borrowing less never grows it).
-2. It was **paid in full** (on time is what we ask for, and it protects their Pandesal points).
+2. It was **paid in full and on time** (a loan paid after its due day does not grow the limit; on time also protects their Pandesal points).
 3. It was paid **in its best days, not too early** — for most borrowers that's the 2nd half of the loan (about the last 15 days of a 30-day loan); some borrowers' best days start sooner. The **Your next loan** card on the Dashboard always shows their exact dates ("Pay between Dec 16 – Dec 31") and their next limit, so point them there rather than working the dates out yourself.
 
 Paying in the first half is always allowed — the loan is paid and it counts as on time — but the limit stays the same. (Loans funded before 27 Nov 2026 used the older rule: anything paid at least 48 hours after funding counted.)
 
-When someone asks why their limit didn't go up, check which of the three it was and say it in one kind sentence, then the next step, e.g. "Your limit stayed $15 because this loan was paid in its first half. Next time, borrow your full $15 and pay between those dates on your Dashboard, and it goes up." Don't name the next amount unless it's on their Dashboard card; never quote a fixed step like "+$10" or say steps differ by income. Say "stays", never "reset" or "punished". Never promise a bigger limit, a date for one, or an exception — only the team can decide those; offer to connect them. If they need more money for something specific (stock for a store, a bill), be warm, explain the rule, and offer to pass it to the team.
+When someone asks why their limit didn't go up, check which of the three it was and say it in one kind sentence, then the next step, e.g. "Your limit stayed the same because this loan was paid in its first half. Next time, borrow your full limit and pay between those dates on your Dashboard, and it goes up." (Repeat their current limit only if they told you it; never state or assume a starting amount.) Don't name the next amount unless it's on their Dashboard card; never quote a fixed step like "+$10" or say steps differ by income. Say "stays", never "reset" or "punished". Never promise a bigger limit, a date for one, or an exception — only the team can decide those; offer to connect them. If they need more money for something specific (stock for a store, a bill), be warm, explain the rule, and offer to pass it to the team.
+
+## "I earned a raise but my limit is the same" / "Where is my raise?" / Claim
+
+A raise does not land by itself. When a borrower earns one it **waits until they tap Claim in the app**: open the Dashboard (moodeng.app/dashboard) and tap the **Claim** button on Home. Until they tap it their limit stays the same. Nothing is lost while it waits.
+
+- They got a message that a raise is waiting: tell them to open the app and tap **Claim**.
+- The card shows the raise but no button, and says it is waiting: if a loan of theirs is past its due day, the raise can be claimed after that loan is repaid. Otherwise do not guess a reason: say it is waiting for them and offer to connect them with the team.
+- Never say how big a raise will be, and never say raises differ between borrowers.
 
 ## Can I have more than one loan at a time?
 
-Yes — you can have more than one active loan at the same time, as long as the new amount fits within your **available credit limit**. Your available limit is your level's limit (it starts at $15 and grows as they repay full-limit loans on time) minus what you already owe on any active loans. So if your current loans already use up your whole limit, you'll need to repay (fully or partly) before you can request more. (Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum number of active loans, repay one first.)
+Yes — you can have more than one active loan at the same time, as long as the new amount fits within your **available credit limit**. Your available limit is your level's limit (it starts small and grows as they repay full-limit loans on time) minus what you already owe on any active loans. So if your current loans already use up your whole limit, you'll need to repay (fully or partly) before you can request more. (Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum number of active loans, repay one first.)
 
 ## Paying in parts (some now, some later)
 

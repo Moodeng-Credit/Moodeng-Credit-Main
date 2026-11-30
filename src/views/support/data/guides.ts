@@ -1,3 +1,5 @@
+import { GUIDE_STAGING_SWAPS, withStagingCopy } from '@/views/support/data/stagingCopy';
+
 export interface GuideArticle {
    slug: string;
    title: string;
@@ -43,7 +45,7 @@ Tap "Explore the Request Board" to set your specific loan terms. You will need t
 
 They rise with every on-time repayment and drop when you miss or default. Moo-lenders use them as a quick signal to decide whether to fund your request.
 
-Because your Pandesal points are tied to your wallet, they travel with you — they're not locked inside a single app.`
+Your Pandesal points stay in your Moodeng account. Pay on time, earn Pandesal, get luckier: more Pandesal means better luck in the Shark Chomp lucky try. Pandesal is only earned by paying on time. It is never spent and never bought.`
    },
    {
       slug: 'how-credit-levels-work',
@@ -51,7 +53,7 @@ Because your Pandesal points are tied to your wallet, they travel with you — t
       lastUpdated: 'Jun 9, 2026',
       body: `Credit Levels determine how much you can borrow at a time.
 
-Everyone starts at Level 1 with a $15 limit. As you borrow and fully repay, each full-limit loan you repay on time raises your limit and unlocks a new level. Your Dashboard always shows your next limit.
+You start at Level 1 with a small limit. As you borrow and fully repay, each full-limit loan you repay on time raises your limit and unlocks a new level. Your Dashboard always shows your next limit.
 
 You only advance by completing a Credit-Building Loan: a loan at your full current limit, repaid in full and on time.`
    },
@@ -270,14 +272,14 @@ I-tap ang "I-explore ang Request Board" para itakda ang loan terms mo. Kailangan
 
 Tumataas ito sa bawat on-time na bayad at bumababa kapag may hindi ka nabayaran o nag-default ka. Ginagamit ito ng mga moo-lender bilang mabilis na senyales para magpasya kung popondohan nila ang request mo.
 
-Dahil nakatali sa wallet mo ang Pandesal points mo, dala mo ito kahit saan — hindi ito nakakulong sa iisang app.`
+Nasa Moodeng account mo ang Pandesal points mo. Magbayad on time, mag-ipon ng Pandesal, mas suwertehin: mas maraming Pandesal, mas maganda ang suwerte mo sa Shark Chomp lucky try. Nakukuha lang ang Pandesal sa pagbabayad on time. Hindi ito nagagastos at hindi nabibili.`
    },
    'how-credit-levels-work': {
       title: 'Paano gumagana ang Credit Level',
       lastUpdated: 'Hunyo 9, 2026',
       body: `Tinutukoy ng Credit Level mo kung magkano ang puwede mong hiramin sa isang pagkakataon.
 
-Lahat nagsisimula sa Level 1 na may $15 limit. Habang humihiram ka at nagbabayad nang buo, bawat full-limit na loan na nabayaran mo on time ay nagpapataas ng limit mo at nag-a-unlock ng bagong level. Laging nasa Dashboard mo ang susunod mong limit.
+Magsisimula ka sa Level 1 na may maliit na limit. Habang humihiram ka at nagbabayad nang buo, bawat full-limit na loan na nabayaran mo on time ay nagpapataas ng limit mo at nag-a-unlock ng bagong level. Laging nasa Dashboard mo ang susunod mong limit.
 
 Aakyat ka lang ng level kapag nakumpleto mo ang isang Credit-Building Loan: loan na katumbas ng buong current limit mo, na binayaran nang buo at on time.`
    },
@@ -481,7 +483,7 @@ Karena poin Pandesal tertaut ke dompet kamu, poin ini ikut ke mana pun kamu perg
       lastUpdated: '9 Juni 2026',
       body: `Level Kredit menentukan berapa banyak yang bisa kamu pinjam dalam satu waktu.
 
-Semua orang mulai di Level 1 dengan limit $15. Saat kamu meminjam dan melunasi pinjaman, setiap pinjaman sebesar limit penuh yang kamu lunasi menambah limit kamu $10 ($15, lalu $25, lalu $35) dan membuka level baru.
+Kamu mulai di Level 1 dengan limit kecil. Saat kamu meminjam dan melunasi pinjaman, setiap pinjaman sebesar limit penuh yang kamu lunasi tepat waktu menaikkan limit kamu dan membuka level baru. Dashboard kamu selalu menampilkan limit berikutnya.
 
 Kamu hanya bisa naik level dengan menyelesaikan Credit-Building Loan: pinjaman sebesar limit penuh kamu saat ini, yang dibayar kembali secara penuh dan tepat waktu.`
    },
@@ -519,7 +521,7 @@ Rincian poin
 Saat kamu membayar kembali tepat waktu, manfaat berikut diterapkan ke profil kamu:
 
 - Poin Pandesal bertambah: Poin Pandesal kamu naik, baik untuk Credit-Building Loan maupun Trust-Building Loan, sebagai cerminan keandalan kamu di mata komunitas.
-- Kenaikan limit kredit: Untuk Credit-Building Loan, limit pinjaman kamu saat ini naik dan Level Kredit berikutnya terbuka (misalnya, naik dari $15 → $25).
+- Kenaikan limit kredit: Untuk Credit-Building Loan, limit pinjaman kamu saat ini naik dan Level Kredit berikutnya terbuka.
 - Riwayat pinjaman terverifikasi: Riwayat pembayaran kembali kamu yang berhasil terlihat oleh calon pemberi pinjaman, sehingga permintaan kamu berikutnya jauh lebih mudah didanai.
 
 Rincian poin pembayaran kembali
@@ -667,7 +669,7 @@ const THAI_GUIDES: Record<string, LocalizedGuideArticle> = {
       lastUpdated: '9 มิ.ย. 2026',
       body: `ระดับเครดิตกำหนดว่าคุณยืมได้มากเท่าใดในแต่ละครั้ง
 
-ทุกคนเริ่มที่ระดับ 1 ด้วยวงเงิน $15 เมื่อคุณยืมและชำระคืนครบถ้วน เงินกู้เต็มวงเงินแต่ละครั้งที่ชำระคืนจะเพิ่มวงเงินของคุณ $10 ($15 แล้ว $25 แล้ว $35) และปลดล็อกระดับใหม่
+วงเงินแรกของคุณมีขนาดเล็ก เมื่อคุณยืมและชำระคืนครบถ้วน เงินกู้เต็มวงเงินแต่ละครั้งที่ชำระคืนตรงเวลาจะเพิ่มวงเงินของคุณทีละนิดและปลดล็อกระดับใหม่ Dashboard ของคุณจะแสดงวงเงินถัดไปเสมอ
 
 คุณจะเลื่อนระดับได้ด้วยการทำ Credit-Building Loan ให้สำเร็จเท่านั้น นั่นคือเงินกู้เต็มวงเงินปัจจุบันที่ชำระคืนครบเต็มจำนวนและตรงเวลา`
    },
@@ -705,7 +707,7 @@ Credit-Building Loan คือเงินกู้เต็มวงเงิ�
 เมื่อคุณชำระคืนตรงเวลา โปรไฟล์ของคุณจะได้รับประโยชน์ดังนี้:
 
 - แต้ม Pandesal เพิ่มขึ้น: แต้ม Pandesal ของคุณจะเพิ่มขึ้นทั้งจาก Credit-Building Loan และ Trust-Building Loan สะท้อนความน่าเชื่อถือของคุณต่อชุมชน
-- วงเงินเพิ่มขึ้น: สำหรับ Credit-Building Loan วงเงินกู้ปัจจุบันของคุณจะเพิ่มขึ้นและปลดล็อกระดับเครดิตถัดไป (เช่น จาก $15 → $25)
+- วงเงินเพิ่มขึ้น: สำหรับ Credit-Building Loan วงเงินกู้ปัจจุบันของคุณจะเพิ่มขึ้นและปลดล็อกระดับเครดิตถัดไป
 - ประวัติการกู้ยืมที่ตรวจสอบได้: ประวัติการชำระคืนที่ดีของคุณจะแสดงให้ผู้ให้กู้ที่สนใจเห็น ช่วยให้คำขอครั้งต่อไปได้รับการปล่อยกู้ง่ายขึ้นมาก
 
 การคิดแต้มจากการชำระคืน
@@ -850,7 +852,7 @@ Vì điểm Pandesal gắn với ví của bạn, điểm sẽ luôn đi cùng b
       lastUpdated: '9 tháng 6, 2026',
       body: `Hạng tín dụng xác định số tiền tối đa bạn có thể vay mỗi lần.
 
-Mọi người đều bắt đầu ở Hạng 1 với hạn mức $15. Khi bạn vay và trả đủ, mỗi khoản vay bằng toàn bộ hạn mức mà bạn trả xong sẽ cộng thêm $10 vào hạn mức ($15, rồi $25, rồi $35) và mở khóa hạng mới.
+Hạn mức đầu tiên của bạn nhỏ. Khi bạn vay và trả đủ, mỗi khoản vay bằng toàn bộ hạn mức mà bạn trả đúng hạn sẽ giúp hạn mức tăng thêm một chút và mở khóa hạng mới. Dashboard luôn hiển thị hạn mức tiếp theo của bạn.
 
 Bạn chỉ lên hạng khi hoàn thành một Credit-Building Loan (khoản vay xây dựng tín dụng): khoản vay bằng toàn bộ hạn mức hiện tại, được trả đủ và đúng hạn.`
    },
@@ -888,7 +890,7 @@ Cách tính điểm
 Khi bạn trả đúng hạn, hồ sơ của bạn nhận được các lợi ích sau:
 
 - Thêm điểm Pandesal: Điểm Pandesal của bạn tăng lên với cả Credit-Building Loan lẫn Trust-Building Loan, thể hiện sự đáng tin cậy của bạn với cộng đồng.
-- Tăng hạn mức tín dụng: Với Credit-Building Loan, hạn mức vay hiện tại của bạn sẽ tăng, mở khóa Hạng tín dụng tiếp theo (ví dụ: từ $15 → $25).
+- Tăng hạn mức tín dụng: Với Credit-Building Loan, hạn mức vay hiện tại của bạn sẽ tăng, mở khóa Hạng tín dụng tiếp theo.
 - Lịch sử vay được xác thực: Lịch sử trả nợ thành công của bạn hiển thị với những người cho vay tiềm năng, giúp các yêu cầu vay sau này được cấp vốn nhanh chóng hơn nhiều.
 
 Cách tính điểm trả nợ
@@ -995,7 +997,16 @@ Từ màn hình "Tài khoản", bạn có thể cập nhật tên hiển thị, 
    }
 };
 
-export function getGuidesForLocale(locale: string): GuideArticle[] {
+/**
+ * The guides in their language. `ladderLive` = the ladder gate is open (src/lib/ladderGate.ts); false (the
+ * default, and while it is closed) = staging's wording ($15 start, no lucky try): stagingCopy.ts.
+ */
+export function getGuidesForLocale(locale: string, ladderLive = false): GuideArticle[] {
+   const guides = getReleaseGuidesForLocale(locale);
+   return ladderLive ? guides : withStagingCopy(guides, GUIDE_STAGING_SWAPS);
+}
+
+function getReleaseGuidesForLocale(locale: string): GuideArticle[] {
    if (!['fil', 'id', 'th', 'vi'].includes(locale)) return GUIDES;
    const localizedGuides =
       locale === 'fil' ? FILIPINO_GUIDES : locale === 'id' ? INDONESIAN_GUIDES : locale === 'th' ? THAI_GUIDES : VIETNAMESE_GUIDES;
@@ -1006,6 +1017,6 @@ export function getGuidesForLocale(locale: string): GuideArticle[] {
    }));
 }
 
-export function getGuideForLocale(slug: string | undefined, locale: string): GuideArticle | undefined {
-   return getGuidesForLocale(locale).find((guide) => guide.slug === slug);
+export function getGuideForLocale(slug: string | undefined, locale: string, ladderLive = false): GuideArticle | undefined {
+   return getGuidesForLocale(locale, ladderLive).find((guide) => guide.slug === slug);
 }

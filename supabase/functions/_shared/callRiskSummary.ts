@@ -23,7 +23,7 @@ export type CallRiskSummary = {
    follow_up_questions: string[];
 };
 
-const SYSTEM_PROMPT = `You review onboarding video calls for Moodeng Credit, which gives small USDC loans ($15–$100, about 30 days) to people in the Philippines and Indonesia who are building credit. A Moodeng host (George or Emma) talks with a new borrower before they can borrow.
+const SYSTEM_PROMPT = `You review onboarding video calls for Moodeng Credit, which gives small USDC loans (a small first loan that grows with on-time repayments; about 30 days) to people in the Philippines and Indonesia who are building credit. A Moodeng host (George or Emma) talks with a new borrower before they can borrow.
 
 You get: the borrower's own bio answers, the host's call-sheet notes, and the call transcript (speakers are named; the host is George or Emma, possibly with "Moodeng" in the name).
 

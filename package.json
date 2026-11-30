@@ -31,6 +31,8 @@
       "format": "npm run prettier",
       "format:check": "prettier --check \"src/**/*.{ts,tsx,js,jsx,json,css,scss}\"",
       "test": "vitest run",
+      "check:bundle": "node scripts/check-bundle-no-tiers.mjs",
+      "check:howto": "node --experimental-strip-types --no-warnings scripts/check-statement-howto.ts",
       "test:coverage": "vitest run --coverage",
       "test:e2e": "playwright test",
       "postinstall": "node scripts/install-browsers.mjs"

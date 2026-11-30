@@ -342,12 +342,15 @@ export const filipinoCoverageC: Record<string, string> = {
    // src/views/support/HowCreditLevelsWork.tsx
    'Play again': 'Maglaro ulit',
    'Your credit': 'Ang credit mo',
+   'Example': 'Halimbawa',
+   'Example: request a loan': 'Halimbawa: mag-request ng loan',
    'Apply for loan': 'Mag-apply ng loan',
    'Repayment complete': 'Kumpleto na ang bayad',
-   'Level 2 unlocked': 'Na-unlock ang Level 2',
+   'Example: repayment complete': 'Halimbawa: kumpleto na ang bayad',
+   'Your limit grew': 'Lumaki ang limit mo',
    'How Credit Levels work': 'Paano gumagana ang Credit Level',
-   'Your Credit Level is your borrowing limit. Everyone starts at $15 — and it grows each time you repay a full-limit loan on time.':
-      'Ang Credit Level mo ang borrowing limit mo. Lahat ay nagsisimula sa $15 — at tumataas ito tuwing nababayaran mo on time ang isang full-limit loan.',
+   'Your Credit Level is your borrowing limit. Your first limit is small — and it grows a little each time you repay a full-limit loan on time.':
+      'Ang Credit Level mo ang borrowing limit mo. Maliit ang una mong limit — at lumalaki ito nang kaunti tuwing nababayaran mo on time ang isang full-limit loan.',
    'Deep dive': 'Mas malalim na paliwanag',
    'Credit limit climbing across four levels': 'Umaakyat na credit limit sa apat na level',
    'Each Credit-Building Loan repaid on time steps your limit up to the next level.':
@@ -397,8 +400,8 @@ export const filipinoCoverageC: Record<string, string> = {
    'A level is a limit': 'Ang level ay isang limit',
    'Your level sets the most you can borrow at once.':
       'Itinatakda ng level mo ang pinakamalaking halagang puwede mong hiramin sa isang pagkakataon.',
-   'Level 1 unlocks $15 — small on purpose, since you have no history yet.':
-      'Nag-a-unlock ang Level 1 ng $15 — sadyang maliit, dahil wala ka pang history.',
+   'Your first limit is small on purpose, since you have no history yet.':
+      'Sadyang maliit ang una mong limit, dahil wala ka pang history.',
    'How you grow': 'Paano ka umaakyat',
    'Repay your full limit': 'Bayaran ang buong limit mo',
    'A full-limit loan repaid on time raises your cap.': 'Ang full-limit loan na nabayaran on time ang nagpapataas ng limit mo.',
@@ -427,12 +430,12 @@ export const filipinoCoverageC: Record<string, string> = {
    'Trust-Building vs Credit-Building loans': 'Trust-Building Loan vs Credit-Building Loan',
    'How repayments affect your Pandesal points': 'Paano naaapektuhan ng pagbabayad ang Pandesal points mo',
    'What is a Credit Level on Moodeng?': 'Ano ang Credit Level sa Moodeng?',
-   'A Credit Level is your borrowing limit. Everyone starts at Level 1 with a $15 limit, and the limit grows as you complete Credit-Building Loans.':
-      'Ang Credit Level ay ang borrowing limit mo. Lahat ay nagsisimula sa Level 1 na may $15 limit, at lumalaki ang limit habang natatapos mo ang mga Credit-Building Loan.',
+   'A Credit Level is your borrowing limit. Your first limit is small, and it grows as you complete Credit-Building Loans.':
+      'Ang Credit Level ay ang borrowing limit mo. Maliit ang una mong limit, at lumalaki ito habang natatapos mo ang mga Credit-Building Loan.',
    'How do I move to the next level?': 'Paano ako makakapunta sa susunod na level?',
    'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your next limit.':
       'Kumuha ng Credit-Building Loan sa buo mong kasalukuyang limit at bayaran ito nang buo at on time, sa 2nd half ng loan. Tataas ang limit mo pagkatapos ng bawat isa, at laging nasa Dashboard mo ang susunod mong limit.',
-   '$15 → your next limit': '$15 → ang susunod mong limit',
+   'Your next limit is on your Dashboard': 'Nasa Dashboard mo ang susunod mong limit',
    'Does borrowing a small amount level me up?': 'Puwede ba akong mag-level up sa paghiram ng maliit na halaga?',
    'No. Borrowing below your limit is a Trust-Building Loan. It improves your reputation with moo-lenders but does not raise your Credit Level. Only a full-limit Credit-Building Loan advances you.':
       'Hindi. Trust-Building Loan ang paghiram nang mas mababa sa limit mo. Pinapaganda nito ang reputasyon mo sa mga moo-lender pero hindi nito tinataas ang Credit Level mo. Full-limit na Credit-Building Loan lang ang nagpapaakyat sa iyo.',
@@ -440,10 +443,10 @@ export const filipinoCoverageC: Record<string, string> = {
       'Puwede ba akong lumaktaw ng level sa pamamagitan ng maagang bayad o extra na bayad?',
    'No. Moodeng advances one level at a time. Paying extra or repaying early does not skip a step — each new limit is earned by repaying the level before it.':
       'Hindi. Paisa-isang level ang pag-akyat sa Moodeng. Hindi ka makakalaktaw ng hakbang dahil sa sobra o maagang bayad — nakukuha ang bawat bagong limit sa pagbabayad sa level bago nito.',
-   'Why does the limit start at only $15?': 'Bakit $15 lang ang panimulang limit?',
+   'Why does the limit start small?': 'Bakit maliit ang panimulang limit?',
    'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.':
       'Pinapababa ng maliit na panimulang limit ang risk para sa mga moo-lender na nagpopondo sa taong wala pang track record. Habang pinapatunayan mong maaasahan ka sa pagbabayad, sabay na lumalaki ang limit mo at ang tiwala ng mga moo-lender.',
-   'How long does it take to reach the $60 level?': 'Gaano katagal bago maabot ang $60 na level?',
+   'How long does it take to reach a higher limit?': 'Gaano katagal bago maabot ang mas mataas na limit?',
    'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay. Borrowers who repay cleanly can climb in just a few loan cycles.':
       'Walang takdang timeline. Isang full-limit loan na nabayaran on time ang kailangan sa bawat level, kaya nakadepende ang bilis sa kung gaano ka kabilis humiram at magbayad. Puwedeng makaakyat sa loob lang ng ilang loan cycle ang mga borrower na malinis magbayad.',
    'What happens if I miss a repayment?': 'Ano ang mangyayari kung ma-miss ko ang isang bayad?',
@@ -452,22 +455,27 @@ export const filipinoCoverageC: Record<string, string> = {
    'Does my Credit Level ever reset?': 'Nare-reset ba ang Credit Level ko?',
    'Your progress is tied to your wallet and repayment history, so it travels with you. Missed repayments do not erase your level, but they reduce your Pandesal points and can slow further growth.':
       'Nakatali ang progress mo sa wallet at history ng pagbabayad mo, kaya sumasama ito sa iyo. Hindi binubura ng mga na-miss na bayad ang level mo, pero binabawasan nito ang Pandesal points mo at puwedeng bumagal ang pag-akyat mo.',
-   'What borrowing limit does everyone start with?': 'Anong borrowing limit ang panimula ng lahat?',
-   'Yep — everyone starts at $15. Small, but the climb begins here.':
-      'Oo — lahat ay nagsisimula sa $15. Maliit, pero dito nagsisimula ang pag-akyat.',
-   'Close, but no. Level 1 starts everyone at a $15 limit.': 'Muntik na, pero hindi. Lahat ay nagsisimula sa Level 1 na may $15 na limit.',
+   'How big is your first limit?': 'Gaano kalaki ang una mong limit?',
+   'As big as you like': 'Kasinlaki ng gusto mo',
+   'Small, on purpose': 'Maliit, sadya',
+   'Whatever a friend has': 'Kung ano ang sa kaibigan mo',
+   'It never changes': 'Hindi ito nagbabago',
+   'Yep — your first limit is small. Small, but the climb begins here.':
+      'Oo — maliit ang una mong limit. Maliit, pero dito nagsisimula ang pag-akyat.',
+   'Close, but no. Your first limit is small, and it grows as you pay on time.':
+      'Muntik na, pero hindi. Maliit ang una mong limit, at lumalaki ito habang nagbabayad ka on time.',
    'Which loan actually levels you up?': 'Aling loan talaga ang nagpapa-level up sa iyo?',
    'Exactly — only a full-limit Credit-Building Loan, repaid on time, bumps your cap.':
       'Tama — full-limit na Credit-Building Loan lang, na nabayaran on time, ang nagpapataas ng limit mo.',
    'Nice try! Only a full-limit Credit-Building Loan raises your level.':
       'Muntik na! Full-limit na Credit-Building Loan lang ang nagpapataas ng level mo.',
-   'Your limit is $20. You borrow $10 and repay on time. What happens?':
-      '$20 ang limit mo. Humiram ka ng $10 at nagbayad on time. Ano ang mangyayari?',
+   'Example: your limit is $25. You borrow $10 and repay on time. What happens?':
+      'Halimbawa: $25 ang limit mo. Humiram ka ng $10 at nagbayad on time. Ano ang mangyayari?',
    'Right! Small loans build trust — they just don’t raise your limit.':
       'Tama! Bumubuo ng tiwala ang maliliit na loan — hindi lang nila tinataas ang limit mo.',
    'Not quite — a sub-limit loan builds trust but keeps your limit at $20.':
       'Hindi pa tama — bumubuo ng tiwala ang loan na mas mababa sa limit, pero mananatili sa $20 ang limit mo.',
-   'Can you skip from $15 straight to $60?': 'Puwede bang lumaktaw mula $15 diretso sa $60?',
+   'Can you skip straight to a much higher limit?': 'Puwede bang lumaktaw diretso sa mas mataas na limit?',
    'Correct — Moodeng climbs one level at a time. No shortcuts.': 'Tama — paisa-isang level ang pag-akyat sa Moodeng. Walang shortcut.',
    'Nope — there are no shortcuts. It’s one level at a time.': 'Hindi — walang shortcut. Paisa-isang level lang.',
    'What slows your climb the most?': 'Ano ang pinaka-nagpapabagal sa pag-akyat mo?',
@@ -482,7 +490,7 @@ export const filipinoCoverageC: Record<string, string> = {
    'See your credit limit on the request board': 'Tingnan ang credit limit mo sa request board',
    'Apply for a loan on the request board': 'Mag-apply ng loan sa request board',
    'See live requests on the request board': 'Tingnan ang live na mga request sa request board',
-   'Credit limit growing from fifteen to sixty dollars': 'Lumalaking credit limit mula labinlimang dolyar hanggang animnapung dolyar',
+   'Credit limit growing step by step': 'Lumalaking credit limit, hakbang-hakbang',
    'A borrower hippo at a Moodeng kiosk following the credit-building flow: request, repay on time, then level up':
       'Isang borrower hippo sa Moodeng kiosk na sumusunod sa credit-building flow: mag-request, magbayad on time, tapos mag-level up',
    'A borrower hippo and a squirrel building trust with a moo-lender at the Moodeng lending desk':

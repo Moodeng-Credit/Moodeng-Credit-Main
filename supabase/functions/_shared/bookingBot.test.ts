@@ -773,7 +773,7 @@ Deno.test('a website booker asks to move and names a free time: moved at once, n
    assertEquals(c.state.asked.length, 0);
 });
 
-Deno.test('a website booker types QUESTIONS: same questions, the $15 note, and their call stays booked', async () => {
+Deno.test('a website booker types QUESTIONS: same questions, the small-first-loan note (no amount), and their call stays booked', async () => {
    const c = chat(websiteBooked());
    await c.send('Questions');
    assertEquals(c.state.step, 'prep');
@@ -782,6 +782,8 @@ Deno.test('a website booker types QUESTIONS: same questions, the $15 note, and t
    assertEquals(c.state.step, 'expect');
    assert(c.text.includes('One thing to know before your call'));
    assert(!c.text.includes('Before you confirm'));
+   // The first loan is "small": no dollar amount and no pesos, since the bot doesn't know their group.
+   assert(c.text.includes('Your first loan is small.') && !/[$₱]\s?\d/.test(c.text), c.text);
    assert(has(c, 'answers'));
    await c.tap('Got it');
    assertEquals(c.state.step, 'booked');

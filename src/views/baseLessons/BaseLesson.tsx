@@ -1,0 +1,373 @@
+// Card 1 "Read this once" + the 3-question check (prototype cards mr / mrp / ck). Starts with "Which app do you use?"
+// (GCrypto first, nothing preselected) unless the flow already knows the app. The main button stays grey until
+// every panel is seen and the check is passed. Every wrong answer is explained and can be retried.
+
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+
+import { ASSET, type BaseApp, type Net, shuffle } from '@/views/baseLessons/networks';
+import type { BaseRecorder } from '@/views/baseLessons/recorder';
+import { buzz, pop } from '@/views/baseLessons/sound';
+import { BaseCard, Jeep, netItems, type PickItem, Picker, useBaseCopy, useReducedMotion } from '@/views/baseLessons/ui';
+
+const COINS: Record<string, string> = { USDC: 'plain_USDC', USDCSOL: 'Solana', USDCBASE: 'Base', USDCPOL: 'Polygon', USDCAVAX: 'Avalanche' };
+
+type Panel = 'chooser' | 'jeeps' | 'gc' | 'pdaxMany' | 'pdaxWrong';
+
+export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseApp | null; rec: BaseRecorder; onDone: () => void }) {
+   const c = useBaseCopy();
+   const rm = useReducedMotion();
+   const [app, setApp] = useState<BaseApp | null>(knownApp);
+   const [view, setView] = useState<'read' | 'quiz' | 'pass'>('read');
+   const panels: Panel[] = useMemo(
+      () => [...(knownApp ? [] : (['chooser'] as Panel[])), 'jeeps', ...(app === 'PDAX' ? (['pdaxMany', 'pdaxWrong'] as Panel[]) : (['gc'] as Panel[]))],
+      [knownApp, app]
+   );
+   const n = panels.length;
+   const [cur, setCur] = useState(0);
+   const [seen, setSeen] = useState<Set<number>>(() => new Set([0]));
+   const pan = useRef<HTMLDivElement>(null);
+   const panelT = useRef({ i: 0, t: Date.now() });
+
+   const leavePanel = (next: number) => {
+      const p = panelT.current;
+      if (next !== p.i) {
+         rec.panel(p.i, Date.now() - p.t);
+         panelT.current = { i: next, t: Date.now() };
+      }
+   };
+   const onScroll = () => {
+      const el = pan.current;
+      if (!el || !el.clientWidth) return;
+      const i = Math.round(el.scrollLeft / el.clientWidth);
+      if (i !== cur) {
+         leavePanel(i);
+         setCur(i);
+      }
+      setSeen((s) => (i <= Math.max(...s) + 1 && !s.has(i) ? new Set([...s, i]) : s));
+   };
+   const go = (i: number) => {
+      const el = pan.current;
+      if (el) el.scrollTo({ left: i * el.clientWidth, behavior: rm ? 'auto' : 'smooth' });
+      // jsdom / no layout: move without scrolling
+      if (!el || !el.clientWidth) {
+         leavePanel(i);
+         setCur(i);
+         setSeen((s) => new Set([...s, i]));
+      }
+   };
+   const allSeen = seen.size >= n;
+   const canStart = app !== null && cur === n - 1 && allSeen;
+
+   const choose = (a: BaseApp) => {
+      setApp(a);
+      rec.setApp(a);
+      setSeen(new Set([0]));
+      setTimeout(() => go(1), 0);
+   };
+
+   return (
+      <BaseCard
+         kick={c.readOnce}
+         copy={c}
+         className="bl-lesson"
+         footer={
+            <>
+               {view === 'read' ? <p className="bl-hint">{c.readCardsHint}</p> : null}
+               <button type="button" className="bl-main" disabled={view !== 'pass'} onClick={onDone}>
+                  {c.continue}
+               </button>
+            </>
+         }
+      >
+         <div className="bl-bd">
+            {view === 'read' ? (
+               <div className="bl-rv">
+                  <div
+                     ref={pan}
+                     className="bl-pan"
+                     tabIndex={0}
+                     aria-label={c.swipeToRead}
+                     onScroll={onScroll}
+                     style={{ overflowX: app ? undefined : 'hidden' }}
+                  >
+                     {panels.map((p) => (
+                        <div className="bl-pn" key={p}>
+                           {p === 'chooser' ? (
+                              <>
+                                 <div className="bl-pic">
+                                    <div className="bl-apps">
+                                       {(['GCrypto', 'PDAX'] as BaseApp[]).map((a) => (
+                                          <button key={a} type="button" className={`bl-opt app ${app === a ? 'on' : ''}`} onClick={() => choose(a)}>
+                                             <b>{a}</b>
+                                             {a === 'GCrypto' ? <small>{c.inGcash}</small> : null}
+                                          </button>
+                                       ))}
+                                    </div>
+                                 </div>
+                                 <h1 className="bl-t">{c.whichApp}</h1>
+                                 <p className="bl-s">{c.tapOne}</p>
+                              </>
+                           ) : p === 'jeeps' ? (
+                              <>
+                                 <div className="bl-pic">
+                                    <div style={{ width: '100%' }}>
+                                       {(['Base', 'Worldchain', 'Polygon'] as Net[]).map((net) => (
+                                          <div key={net} className={`bl-rt ${net === 'Base' ? 'ok' : ''}`}>
+                                             <Jeep net={net} />
+                                             <div className="bl-rd" />
+                                             <div className="bl-end">
+                                                {net === 'Base' ? (
+                                                   <div className="bl-fone">
+                                                      <img src={ASSET('app-hello.webp')} alt="" />
+                                                   </div>
+                                                ) : (
+                                                   <div className="bl-x">✕</div>
+                                                )}
+                                                <span>{net === 'Base' ? c.yourApp : c.lostShort}</span>
+                                             </div>
+                                          </div>
+                                       ))}
+                                    </div>
+                                 </div>
+                                 <h1 className="bl-t">{c.onlyBaseStops}</h1>
+                                 <p className="bl-s">{c.usdcIsMoney}</p>
+                                 <div className="bl-lost">{c.lost}</div>
+                              </>
+                           ) : p === 'gc' ? (
+                              <>
+                                 <div className="bl-pic wh col">
+                                    <img className="ex" src={ASSET('gcrypto-send-top.jpg')} alt={c.altGcryptoUsdcBase} />
+                                    <div className="bl-same">
+                                       <img src={ASSET('gcrypto-usdcbase-name.jpg')} alt={c.altGcryptoUsdcbase} />
+                                       <div className="bl-x okb st">✓</div>
+                                    </div>
+                                 </div>
+                                 <h1 className="bl-t">{c.gcryptoPick}</h1>
+                                 <p className="bl-s">{c.gcryptoAlsoShown}</p>
+                              </>
+                           ) : p === 'pdaxMany' ? (
+                              <>
+                                 <div className="bl-pic wh two">
+                                    <img className="ex" src={ASSET('pdax-list.jpg')} alt={c.altPdaxList} />
+                                    <div>
+                                       <div className="bl-zoom ok">
+                                          <img src={ASSET('pdax-usdcbase-row.jpg')} alt="" />
+                                       </div>
+                                       <div className="bl-x okb st">✓</div>
+                                    </div>
+                                 </div>
+                                 <h1 className="bl-t">{c.pdaxMany}</h1>
+                                 <p className="bl-s">{c.pdaxOnlyBase}</p>
+                              </>
+                           ) : (
+                              <>
+                                 <div className="bl-pic red two">
+                                    <img className="ex" src={ASSET('pdax-worldchain-wrong.jpg')} alt={c.altPdaxWorldchain} />
+                                    <div>
+                                       <div className="bl-zoom no">
+                                          <img src={ASSET('pdax-worldchain-label.jpg')} alt="" />
+                                       </div>
+                                       <div className="bl-x st">✕</div>
+                                    </div>
+                                 </div>
+                                 <h1 className="bl-t">{c.thisOneWrong}</h1>
+                                 <p className="bl-s">{c.saysWorldchain}</p>
+                              </>
+                           )}
+                        </div>
+                     ))}
+                  </div>
+                  <div className="bl-dots">
+                     {panels.map((p, i) => (
+                        <i key={p} className={i === cur ? 'on' : seen.has(i) ? 'seen' : ''} />
+                     ))}
+                  </div>
+                  <div className="bl-navrow">
+                     <button
+                        type="button"
+                        className="bl-sec"
+                        style={{ visibility: app ? 'visible' : 'hidden' }}
+                        onClick={() => {
+                           if (canStart) {
+                              leavePanel(-1);
+                              rec.checkTry();
+                              setView('quiz');
+                           } else go(Math.min(cur + 1, Math.max(...seen) + 1, n - 1));
+                        }}
+                     >
+                        {canStart ? c.startCheck : c.next}
+                     </button>
+                  </div>
+               </div>
+            ) : view === 'quiz' && app ? (
+               <Quiz
+                  app={app}
+                  rec={rec}
+                  rm={rm}
+                  onPass={() => {
+                     setView('pass');
+                     buzz([18, 40, 18]);
+                     pop('win');
+                  }}
+                  onReadAgain={() => {
+                     rec.readAgain();
+                     setCur(0);
+                     setSeen(new Set(panels.map((_, i) => i)));
+                     panelT.current = { i: 0, t: Date.now() };
+                     setView('read');
+                  }}
+               />
+            ) : (
+               <div className="bl-pv">
+                  <img src={ASSET('app-approved.webp')} alt={c.moodengHappy} />
+                  <h1 className="bl-t">{c.gotIt}</h1>
+                  <div className="bl-lost">{c.lost}</div>
+               </div>
+            )}
+         </div>
+      </BaseCard>
+   );
+}
+
+/** The 3-question check. Also used alone (Play list replay). */
+export function Quiz({
+   app,
+   rec,
+   rm,
+   onPass,
+   onReadAgain
+}: {
+   app: BaseApp;
+   rec: BaseRecorder;
+   rm: boolean;
+   onPass: () => void;
+   onReadAgain?: () => void;
+}) {
+   const c = useBaseCopy();
+   const [i, setI] = useState(0);
+   const [fb, setFb] = useState<{ t: string; k: '' | 'good' | 'bad' }>({ t: '', k: '' });
+   const [q2Done, setQ2Done] = useState(false);
+   const pd = app === 'PDAX';
+   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+   useEffect(() => () => void (timer.current && clearTimeout(timer.current)), []);
+   const q3Coins = useMemo(() => ['USDCBASE', 'USDC', ...shuffle(['USDCSOL', 'USDCPOL', 'USDCAVAX']).slice(0, 2)], []);
+   const ok = (t: string, q: number, pick: string) => {
+      rec.answer(q, pick, true);
+      setFb({ t, k: 'good' });
+      buzz(20);
+      pop();
+      timer.current = setTimeout(
+         () => {
+            setFb({ t: '', k: '' });
+            if (i >= 2) onPass();
+            else setI(i + 1);
+         },
+         rm ? 500 : 900
+      );
+   };
+   const bad = (t: string, q: number, pick: string, net: string) => {
+      rec.answer(q, pick, false);
+      rec.wrong(net, `q${q}`);
+      pop('bad');
+      setFb({ t, k: 'bad' });
+   };
+
+   let head: string;
+   let sub: string;
+   let body: ReactNode;
+   if (i === 0) {
+      head = c.whichNetwork;
+      sub = c.tapJeepThatStops;
+      body = (
+         <Picker
+            pickKey={`${app}q1`}
+            items={netItems(['Base', 'Worldchain', 'Polygon'])}
+            onRight={(it) => ok(c.yesBase, 1, it.id)}
+            onWrong={(it) => bad(c.notNetLost(it.id), 1, it.id, it.id)}
+         />
+      );
+   } else if (i === 1) {
+      head = c.thisScreenIs;
+      sub = pd ? c.lookNameNextToCoin : c.lookCoinName;
+      const items: PickItem[] = [
+         { id: 'wrong', ok: pd, node: c.wrongNetwork },
+         { id: 'okuse', ok: !pd, node: c.okToUse }
+      ];
+      body = (
+         <>
+            {pd ? (
+               <>
+                  <div className="bl-shot">
+                     <img className="full" src={ASSET(q2Done ? 'pdax-worldchain-wrong.jpg' : 'pdax-worldchain.jpg')} alt={c.altPdaxWorldchain} />
+                     <div>
+                        <p className="bl-zl">{c.zoomedIn}</p>
+                        <div className="bl-zoom">
+                           <img src={ASSET('pdax-worldchain-label.jpg')} alt="" />
+                        </div>
+                     </div>
+                  </div>
+                  <div className="bl-zoom wide">
+                     <img src={ASSET('pdax-worldchain-banner.jpg')} alt="" style={{ display: 'block', width: '100%' }} />
+                  </div>
+               </>
+            ) : (
+               <div className="bl-shot one">
+                  <img className="full" src={ASSET('gcrypto-usdcbase.jpg')} alt={c.altGcryptoUsdcbase} />
+               </div>
+            )}
+            <Picker
+               pickKey={`${app}q2`}
+               cols={2}
+               items={items}
+               onRight={(it) => {
+                  if (pd) setQ2Done(true);
+                  ok(pd ? c.yesWorldchainNotBase : c.yesUsdcbaseOk, 2, it.id);
+               }}
+               onWrong={(it) =>
+                  bad(pd ? c.lookAgainWorldchain : c.lookAgainUsdcbase, 2, it.id, pd ? 'Worldchain' : 'called_USDCBASE_wrong')
+               }
+            />
+         </>
+      );
+   } else {
+      head = c.whichOnePick;
+      sub = c.networkInName(app);
+      body = (
+         <Picker
+            pickKey={`${app}q3`}
+            cols={2}
+            cls="coin"
+            items={q3Coins.map((coin) => ({
+               id: coin,
+               ok: coin === 'USDCBASE',
+               node: (
+                  <>
+                     <i>$</i>
+                     {coin}
+                  </>
+               )
+            }))}
+            onRight={(it) => ok(c.yesUsdcbaseIsBase, 3, it.id)}
+            onWrong={(it) => bad(it.id === 'USDC' ? c.notPlainUsdc : c.notCoinIs(it.id, COINS[it.id]), 3, it.id, COINS[it.id])}
+         />
+      );
+   }
+   return (
+      <div className="bl-qv" data-q={i + 1}>
+         <div className="bl-stepn">{c.checkNofThree(i + 1)}</div>
+         <h1 className="bl-t">{head}</h1>
+         <p className="bl-s">{sub}</p>
+         <div className="bl-qarea" key={i}>
+            {body}
+         </div>
+         <p className={`bl-fb ${fb.k}`} aria-live="polite">
+            {fb.t}
+         </p>
+         {onReadAgain ? (
+            <button type="button" className="bl-again" onClick={onReadAgain}>
+               {c.readAgain}
+            </button>
+         ) : null}
+      </div>
+   );
+}

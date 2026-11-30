@@ -2,11 +2,11 @@
 //
 // Why: borrowers got "your loan is funded" and then asked "how do I transfer my funds? usdc or usdt?
 // kinda confused what to click". So the funded message now ends with one question, "How will you cash
-// out?", and a reply of 1–4 (or the name: QR, GCrypto, PDAX, Maya) gets that way's steps, with the
+// out?", and a reply of 1–3 (or the name: QR, GCrypto, PDAX) gets that way's steps, with the
 // exact coin + network to pick. The coin is always USDC. Our wallet is on Base, so exchange apps must
-// receive "USDC" on the "Base" network. Maya is the exception: Maya only takes USDC on Solana, and
-// Moodeng's Send to Maya changes it for them. Every reply says what NOT to pick (USDT, Ethereum), since a
-// wrong network can lose the money.
+// receive "USDC" on the "Base" network. Every reply says what NOT to pick (USDT, Ethereum), since a
+// wrong network can lose the money. Send to Maya is off for everyone (2026-11-29): "Maya" (or a "4" from
+// an older 4-way menu) gets the three ways back, with no "not open yet" wording.
 //
 // Numbers only count for a few days after a funded loan (a "2" later could be anything); the names
 // for two weeks. Plain "bank" / "gcash" are not answers: funded borrowers write those to support too.
@@ -14,8 +14,8 @@
 //
 // First loan (George, 2026-11-16): the 1–4 menu confused new borrowers (one replied "1 2 3 4"). So a
 // first loan gets one recommendation, GCrypto, and "Reply YES" for its steps. YES / OK / OO / GO / HOW,
-// or a whole-list reply like "1 2 3 4", count as "show me GCrypto" within the number window. Repeat
-// borrowers keep the menu. The steps' footers name the other ways (QR, PDAX, Maya), not numbers.
+// or a whole-list reply like "1 2 3" (or "1 2 3 4"), count as "show me GCrypto" within the number window. Repeat
+// borrowers keep the menu. The steps' footers name the other ways (QR, GCrypto, PDAX), not numbers.
 import { sendMessengerMessage, type MessengerCard } from './sendpulse.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -28,24 +28,22 @@ const SITE = 'https://moodeng.app';
 export const CASH_OUT_URL = `${SITE}/withdraw`;
 // How long after funding a bare "1"–"4" is read as an answer to the question.
 const NUMBER_WINDOW_MS = 3 * 24 * 60 * 60 * 1000;
-// How long after funding a name (QR, GCrypto, PDAX, Maya) is read as an answer.
+// How long after funding a name (QR, GCrypto, PDAX; "Maya" gets the three ways) is read as an answer.
 const NAME_WINDOW_MS = 14 * 24 * 60 * 60 * 1000;
 
 export const CASH_OUT_QUESTION =
    '💸 How will you cash out to pesos?\n\n' +
    '1️⃣ Bank QR (straight to your bank)\n' +
    '2️⃣ GCrypto (in GCash)\n' +
-   '3️⃣ PDAX\n' +
-   '4️⃣ Maya\n\n' +
-   'Reply 1, 2, 3 or 4 and I’ll show you exactly what to tap.';
+   '3️⃣ PDAX\n\n' +
+   'Reply 1, 2 or 3 and I’ll show you exactly what to tap.';
 
 export const CASH_OUT_QUESTION_FIL =
    '💸 Paano mo gagawing pesos?\n\n' +
    '1️⃣ Bank QR (diretso sa bank mo)\n' +
    '2️⃣ GCrypto (sa GCash)\n' +
-   '3️⃣ PDAX\n' +
-   '4️⃣ Maya\n\n' +
-   'Sagot ka ng 1, 2, 3 o 4 at ipapakita ko kung ano ang ita-tap.';
+   '3️⃣ PDAX\n\n' +
+   'Sagot ka ng 1, 2 o 3 at ipapakita ko kung ano ang ita-tap.';
 
 export const CASH_OUT_QUESTION_FIRST =
    '💸 To turn it into pesos, we recommend GCrypto. It’s inside your GCash app, no fees from us.\n\n' +
@@ -73,8 +71,9 @@ const NAMES: Array<[RegExp, CashOutChoice]> = [
 const NUMBERS: Record<string, CashOutChoice> = { '1': 'qr', '2': 'gcrypto', '3': 'pdax', '4': 'maya' };
 // "Yes, show me": the answer to the first loan's GCrypto recommendation. Read like a number (few days only).
 const YES = /^(yes|yes po|yep|yeah|ya|oo|opo|oo po|sige|ok|okay|okey|go|how|paano)$/;
-// The whole list typed back ("1 2 3 4", "1,2,3,4", "1234"): they didn't get it, so show the recommended way.
-const ALL_NUMBERS = /^1\s*[,/\s]?\s*2\s*[,/\s]?\s*3\s*[,/\s]?\s*4$/;
+// The whole list typed back ("1 2 3", "1,2,3", "123", or an older menu's "1 2 3 4"): they didn't get it, so
+// show the recommended way.
+const ALL_NUMBERS = /^1\s*[,/\s]?\s*2\s*[,/\s]?\s*3(\s*[,/\s]?\s*4)?$/;
 
 /** The way they picked, from their message: a number ('number') or a name ('name'); null if neither. */
 export const parseCashOutChoice = (text: string): { choice: CashOutChoice; by: 'number' | 'name' } | null => {
@@ -92,10 +91,10 @@ export const parseCashOutChoice = (text: string): { choice: CashOutChoice; by: '
 
 const NOT_THESE =
    '⚠️ You’ll see many USDCs (Ethereum, Avalanche, Solana…). Tap only USD Coin (Base). Not USDT, not Ethereum. The wrong one can lose your money.';
-const FOOTER = '\n\nStuck? Send a screenshot here and we’ll help 🦛\nAnother way? Reply QR, GCrypto, PDAX or Maya.';
+const FOOTER = '\n\nStuck? Send a screenshot here and we’ll help 🦛\nAnother way? Reply QR, GCrypto or PDAX.';
 const NOT_THESE_FIL =
    '⚠️ Maraming USDC ang lalabas (Ethereum, Avalanche, Solana…). USD Coin (Base) lang ang i-tap. Hindi USDT, hindi Ethereum. Pwedeng mawala ang pera mo sa mali.';
-const FOOTER_FIL = '\n\nNa-stuck? Mag-send ng screenshot dito, tutulungan ka namin 🦛\nIbang paraan? Sagot ng QR, GCrypto, PDAX o Maya.';
+const FOOTER_FIL = '\n\nNa-stuck? Mag-send ng screenshot dito, tutulungan ka namin 🦛\nIbang paraan? Sagot ng QR, GCrypto o PDAX.';
 
 const FIL_TEXT: Record<CashOutChoice, string> = {
    qr:
@@ -126,15 +125,12 @@ const FIL_TEXT: Record<CashOutChoice, string> = {
       NOT_THESE_FIL +
       FOOTER_FIL,
    maya:
-      '💜 Maya. USDC sa Solana lang ang tinatanggap ng Maya, kaya papalitan ito ng Moodeng para sa iyo.\n\n' +
-      '1. Maya → Crypto → tap ⋯ sa tabi ng Sell → Receive.\n' +
-      '2. I-search ang usdc → USD Coin → network: Solana.\n' +
-      '3. I-copy ang address.\n' +
-      '4. Sa Moodeng, tap Cash out → Maya, i-paste at i-send.\n' +
-      '5. Sa Maya, i-sell ang USDC para sa pesos.\n\n' +
-      '⚠️ Para sa Maya, USDC sa Solana ang piliin, hindi Ethereum at hindi USDT. Pwedeng mawala ang pera mo sa mali.\n' +
-      'Walang Maya sa Cash out? Hindi pa ito bukas sa account mo, kaya sagot ng QR, GCrypto o PDAX.' +
-      FOOTER_FIL
+      '💸 Puwede kang mag-cash out sa 3 paraan:\n\n' +
+      '🏦 Bank QR (diretso sa bank mo)\n' +
+      '📱 GCrypto (sa GCash)\n' +
+      '📈 PDAX\n\n' +
+      'Sagot ng QR, GCrypto o PDAX at ipapakita ko kung ano ang ita-tap.\n\n' +
+      'Na-stuck? Mag-send ng screenshot dito, tutulungan ka namin 🦛'
 };
 
 /** The steps for one way, plus a card with its buttons. */
@@ -196,18 +192,16 @@ const buildEnglishReply = (choice: CashOutChoice): { text: string; card: Messeng
             }
          };
       case 'maya':
+         // Send to Maya is off: answer with the three ways (no Maya steps, no "not open yet").
          return {
             text:
-               '💜 Maya. Maya only takes USDC on Solana, so Moodeng changes it for you.\n\n' +
-               '1. Maya → Crypto → tap ⋯ next to Sell → Receive.\n' +
-               '2. Search usdc → USD Coin → network: Solana.\n' +
-               '3. Copy the address.\n' +
-               '4. In Moodeng tap Cash out → Maya, paste it and send.\n' +
-               '5. In Maya, sell the USDC for pesos.\n\n' +
-               '⚠️ For Maya pick USDC on Solana, not Ethereum and not USDT. The wrong one can lose your money.\n' +
-               'Don’t see Maya under Cash out? It isn’t open for your account yet, so reply QR, GCrypto or PDAX.' +
-               FOOTER,
-            card: { title: 'Maya: USDC on Solana', button: { title: 'Cash out now', url: `${CASH_OUT_URL}?to=maya` } }
+               '💸 You can cash out 3 ways:\n\n' +
+               '🏦 Bank QR (straight to your bank)\n' +
+               '📱 GCrypto (in GCash)\n' +
+               '📈 PDAX\n\n' +
+               'Reply QR, GCrypto or PDAX and I’ll show you exactly what to tap.\n\n' +
+               'Stuck? Send a screenshot here and we’ll help 🦛',
+            card: { title: 'Cash out to pesos', button: { title: 'Cash out now', url: CASH_OUT_URL } }
          };
    }
 };

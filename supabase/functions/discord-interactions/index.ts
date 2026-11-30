@@ -74,7 +74,7 @@ const CANNED: { key: string; label: string; text: string }[] = [
   { key: "repay", label: "Repayment help", text: "To repay, open your loan in the dashboard and tap Repay. If it's failing, tell me the exact error and I'll help." },
   { key: "kyc", label: "KYC / verification", text: "For verification, make sure your ID photo is clear and matches your selfie. I can re-trigger your verification — want me to?" },
   { key: "wallet", label: "Wallet connection", text: "Try disconnecting and reconnecting your wallet, and confirm you're on the right network. Still stuck? Send a screenshot." },
-  { key: "limit", label: "Borrowing limit", text: "Your limit grows as you repay on time. Let me check your current limit — one sec." },
+  { key: "limit", label: "Borrowing limit", text: "Your limit can grow little by little when you repay on time. Let me check your current limit — one sec." },
   { key: "escalate", label: "Escalating", text: "This needs a closer look — I'm escalating to the team and we'll get back to you shortly." },
   { key: "hours", label: "After-hours", text: "Our team is offline right now (online 10 AM – 10 PM Thai time, 11 AM – 11 PM Philippine time). I've noted your message and we'll reply as soon as we're back." },
   { key: "close", label: "Closing", text: "Glad that's sorted! I'll close this out — reply anytime and it'll reopen 💚" },

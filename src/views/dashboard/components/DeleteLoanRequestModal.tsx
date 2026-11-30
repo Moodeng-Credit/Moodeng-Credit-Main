@@ -4,6 +4,7 @@ import { X } from 'lucide-react';
 
 import { formatCurrency } from '@/utils/decimalHelpers';
 
+import { borrowerPaidTotal } from '@/lib/feeDiscount';
 import type { Loan } from '@/types/loanTypes';
 
 // Confirm sheet for a borrower deleting their own pending request. Used on the Request Board card and
@@ -59,7 +60,7 @@ export default function DeleteLoanRequestModal({
                <div className="rounded-md-lg border border-red-100 bg-red-50 px-md-4 py-md-4">
                   <p className="text-md-b1 font-semibold text-red-700">{loan.reason || 'Loan request'}</p>
                   <p className="mt-2 text-md-b2 font-medium leading-[1.45] text-md-neutral-900">
-                     Borrowing ${formatCurrency(loan.loanAmount)} and repaying ${formatCurrency(loan.totalRepaymentAmount)} by{' '}
+                     Borrowing ${formatCurrency(loan.loanAmount)} and repaying ${formatCurrency(borrowerPaidTotal(loan))} by{' '}
                      {dueDateLabel}.
                   </p>
                </div>

@@ -3,7 +3,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { adminUserUrl } from '../_shared/adminCards.ts';
 import { capStatus } from '../_shared/loanCap.ts';
+import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
+import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: statement step
+import { readSwitches, rememberRequestCard, repeatRequestLines, whyNowFollowUp } from '../_shared/repeatAutoEligibleLoad.ts';
 import { postDiscord } from '../_shared/discord.ts';
+import { tier1RequestNote } from '../_shared/incomeLadder.ts';
 import { buildTelegramLoanRequestMessage } from '../_shared/telegramLoanNotifications.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { sendIdTelegram } from '../_shared/idTrack.ts';
@@ -114,7 +118,20 @@ serve(async (req) => {
    }
 
    try {
-      const { loanId, dryRun = false, mock = false } = await req.json().catch(() => ({}));
+      const { loanId, dryRun = false, mock = false, action } = await req.json().catch(() => ({}));
+
+      // The borrower just saved their "Why now?" answer (save_loan_request_context, switch why_now_card):
+      // post it under the request's team card and refresh the stored verdict. Switch off → nothing.
+      if (action === 'why_now') {
+         if (!loanId) {
+            return new Response(JSON.stringify({ error: 'loanId is required' }), { status: 400, headers: corsHeaders });
+         }
+         const result = await whyNowFollowUp(supabase, loanId, {
+            send: (chatId, text, replyTo) => sendTelegramMessage(chatId, text, replyTo ? { replyToMessageId: replyTo } : {}),
+            cap: (id) => capStatus(supabase, id)
+         });
+         return new Response(JSON.stringify(result), { status: 200, headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      }
 
       if (mock) {
          const mockLoan = {
@@ -217,7 +234,24 @@ serve(async (req) => {
               (cap.note ? ` Cap note: ${cap.note}` : '') +
               '\nStill shown to lenders and the borrower is not told. Check before anyone funds it.\n\n'
             : '';
-      const adminMessage = softCapNote + (income ? `${income.line}\n\n${message}` : message);
+      // Observe-only lines (switches repeat_autofund / why_now_card; both off → none, card unchanged).
+      const switches = loan.borrower_user_id ? await readSwitches(supabase).catch(() => null) : null;
+      const autoLines = await repeatRequestLines(supabase, loan, cap, { dry: Boolean(dryRun), ...(switches ? { switches } : {}) });
+      // Tier 1 (proven income under ₱10,000): flagged for the team's harsh check; never blocked, never shown to
+      // the borrower or to lenders. Indonesia has no tiers. A failed read says nothing rather than guess.
+      let tierInfo: { group?: string | null; tier1_pass?: boolean | null } | null = null;
+      if (loan.borrower_user_id && loan.market !== 'ID') {
+         try {
+            const { data: ceilingRow, error: ceilingError } = await supabase.rpc('limit_ceiling_for', { p_user: loan.borrower_user_id });
+            if (!ceilingError) tierInfo = (ceilingRow ?? null) as { group?: string | null; tier1_pass?: boolean | null } | null;
+         } catch {
+            tierInfo = null;
+         }
+      }
+      // HOOK statement step (switch statement_required): 🧾 the 30-day history line; links the fresh statement to this
+      // request. Not asked (switch off, test list, Indonesia) → no line. No fresh one (an old app) → said, never blocked.
+      const statement = await statementForRequest(supabase, loan.borrower_user_id, dryRun ? null : loan.id);
+      const adminMessage = composeAdminMessage(tier1RequestNote(tierInfo) + softCapNote, income?.line, statement.line ? [...autoLines, statement.line] : autoLines, message);
 
       if (dryRun) {
          return new Response(JSON.stringify({ message, adminMessage, loanUrl }), {
@@ -231,9 +265,11 @@ serve(async (req) => {
       //    Both are best-effort so neither can block the other or the lender broadcast below.
       const adminChatId = await getSetting(supabase, 'kyc_alert_chat_id');
       if (adminChatId) {
-         await sendTelegramMessage(adminChatId, adminMessage, {
+         const sent = await sendTelegramMessage(adminChatId, adminMessage, {
             inlineKeyboard: [[{ text: 'View request', url: loanUrl }, ...(income?.doc ? [{ text: '📄 Income proof', url: INCOME_DOCS_URL }] : [])]]
          }).catch((err) => console.error('loan-request admin Telegram failed:', err instanceof Error ? err.message : err));
+         // Why-now on: keep the card's id so the answer can be posted as a reply under it.
+         if (switches?.whyNow && sent) await rememberRequestCard(supabase, loan.id, adminChatId, sent);
       }
       await postDiscord(
          {

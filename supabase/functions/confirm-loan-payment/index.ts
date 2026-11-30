@@ -4,8 +4,11 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { adminUserUrl, OPEN_IN_ADMIN_TEXT } from '../_shared/adminCards.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { computeYearOneIouPointsDelta, getYearOneIouBorrowerBonusPoints, LOAN_FUNDING_POINTS_PER_USDC } from '../_shared/creditAndPoints.ts';
+import { feeDiscountSides } from '../_shared/feeDiscountAmount.ts';
+import { handleFeeDiscountAction, isFeeDiscountAction, sendFeeDiscountTopUp } from '../_shared/feeDiscountHandler.ts';
 import { DEFAULT_TIMEZONE, loanTimezone, pastDueAt } from '../_shared/loanDeadline.ts';
 import { type CreditLevelUp, runRepaymentFollowUps, type SideEffectError } from '../_shared/repaymentFollowUps.ts';
+import { recordRepayPaymentFact } from '../_shared/repayPaymentFacts.ts';
 import { findVaultRepay, PaymentNotConfirmedError, RPC_URL, rpcCall, type VerifiedTransfer, verifyPayment } from '../_shared/usdcTransfer.ts';
 import { VAULT_OPERATOR } from '../_shared/vaultWatch.ts';
 
@@ -74,6 +77,8 @@ const getBlockTimestampMs = async (blockNumber?: string): Promise<number | null>
 
 // deno-lint-ignore no-explicit-any
 type Admin = any;
+
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
 // Mirrors the fund-branch side effects that used to run in updateLoanStatus: award IOU points to
 // the lender, scaled by the borrower's prior funded-loan count.
@@ -171,6 +176,9 @@ serve(async (req) => {
    } catch {
       return jsonResponse({ error: 'Invalid JSON body' }, 400);
    }
+
+   // ── fee discount hook 1/2 (spec 6k): its own actions (quote / admin status / send top-up) ──
+   if (isFeeDiscountAction(body.action)) return await handleFeeDiscountAction(req, body, jsonResponse);
 
    const { loanId, hash, method, action } = body;
    if (
@@ -329,7 +337,8 @@ serve(async (req) => {
       if (loan.interest_returned_at) {
          return jsonResponse({ error: 'Interest has already been returned for this loan' }, 409);
       }
-      const interest = Number(loan.total_repayment_amount) - Number(loan.loan_amount);
+      // Fee discount (spec 6k): the reserve paid part of the fee, so only the borrower's own part goes back to them.
+      const interest = Number(loan.total_repayment_amount) - Number(loan.loan_amount) - (feeDiscountSides(loan)?.topUp ?? 0);
       if (interest <= 0.005) {
          return jsonResponse({ error: 'This loan has no interest to return' }, 409);
       }
@@ -518,6 +527,15 @@ serve(async (req) => {
       return jsonResponse({ error: 'Failed to update loan' }, 500);
    }
 
+   // ── fee discount hook 2/2 (spec 6k): the borrower paid total − discount and the database closed the
+   // loan in full (trigger aa_fee_discount_on_repayment); now our part goes from the reserve to the lender
+   // wallet. Never blocks or fails the borrower's confirmation. Loans without a discount never get here.
+   if (action === 'repay' && (updatedLoan.fee_discount_state === 'top_up_pending' || updatedLoan.fee_discount_state === 'absorbed')) {
+      const topUp = sendFeeDiscountTopUp(admin, loanId, updatedLoan);
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(topUp);
+      else await topUp;
+   }
+
    // --- side effects (points / credit / notifications). These mirror the old client thunk; a
    // failure here does NOT undo the verified payment write — surface it and let the caller/reconciler
    // decide, exactly as before. ---
@@ -545,6 +563,17 @@ serve(async (req) => {
       const { error: notifyError } = await admin.functions.invoke('loan-funded-notification', { body: { loanId } });
       if (notifyError) sideEffectErrors.push({ type: 'loan_notification', message: notifyError.message });
    } else if (action === 'repay') {
+      // Data first (loan_behaviour): how this repayment was sent (method, whose wallet), never the address.
+      // Never throws; the payment is already recorded above.
+      await recordRepayPaymentFact(admin, {
+         loanId,
+         userId: loan.borrower_user_id,
+         method,
+         from: transfer.from,
+         senderIsKnown,
+         viaVault: Boolean(loan.vault_address) && expectedRecipient === String(loan.vault_address),
+         closedLoan: (updatedLoan as { repayment_status?: string }).repayment_status === 'Paid'
+      });
       // Guarded on action, not just status: a return-interest call also leaves the loan 'Paid', and
       // must NOT re-run credit progression / re-fire the repayment notification. Shared with the
       // Indonesia Walt → lender repayments (_shared/idRepayments.ts).

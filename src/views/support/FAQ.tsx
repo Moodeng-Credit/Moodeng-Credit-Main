@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { usePageSeo } from '@/hooks/usePageSeo';
 
 import { useLocalization } from '@/i18n';
+import { useLadderLive } from '@/lib/ladderGate';
 import SearchBar from '@/views/support/components/SearchBar';
 import SupportHeader from '@/views/support/components/SupportHeader';
 import { ICON_MASK_BASE } from '@/views/support/constants';
@@ -43,7 +44,9 @@ export default function FAQ() {
    const [openId, setOpenId] = useState<string | null>('what-is-moodeng-credit');
    const [selectedCategory, setSelectedCategory] = useState<CategoryFilter>('All');
    const [showCategoryFilters, setShowCategoryFilters] = useState(false);
-   const faqs = useMemo(() => getFaqsForLocale(locale), [locale]);
+   // The ladder gate (src/lib/ladderGate.ts): closed or signed out = today's wording.
+   const ladderLive = useLadderLive();
+   const faqs = useMemo(() => getFaqsForLocale(locale, ladderLive), [locale, ladderLive]);
 
    usePageSeo({
       title: 'Frequently Asked Questions | Moodeng Credit',

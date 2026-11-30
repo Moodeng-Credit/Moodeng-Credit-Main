@@ -26,7 +26,8 @@ export async function fetchDefaultedBorrowerSupport(userId: string): Promise<Def
    const supabase = getSupabaseBrowserClient();
    const { data, error } = await supabase
       .from('loans')
-      .select('due_date, due_timezone, loan_status, repayment_status, repaid_amount, total_repayment_amount')
+      // '*': those six fields plus the two fee-discount columns when they exist (nothing breaks before they do)
+      .select('*')
       .eq('borrower_user_id', userId)
       .eq('loan_status', 'Lent')
       .neq('repayment_status', 'Paid');

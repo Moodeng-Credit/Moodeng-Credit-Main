@@ -82,6 +82,7 @@ import PricingHealthSection from './PricingHealthSection';
 import IncomeDocsSection from './IncomeDocsSection';
 import ProofHistory from './ProofHistory';
 import PreScreeningSection from './PreScreeningSection';
+import IncomeCheckList from '@/app/admin/incomeCheck/IncomeCheckList';
 import UnsentLoanRequestsSection from './UnsentLoanRequestsSection';
 import ProgressSection from './ProgressSection';
 import ProofRequestsSection from './ProofRequestsSection';
@@ -1837,6 +1838,7 @@ function AdminPanel() {
 
          {activeTab === 'income-docs' ? <IncomeDocsSection /> : null}
          {activeTab === 'pre-screening' ? <PreScreeningSection /> : null}
+         {activeTab === 'income-checks' ? <IncomeCheckList /> : null}
 
          {activeTab === 'proof-requests' ? <ProofRequestsSection /> : null}
 

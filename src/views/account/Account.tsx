@@ -10,6 +10,7 @@ import GoVerifyButton from '@/components/verification/GoVerifyButton';
 
 import { type LocaleCode, useLocalization } from '@/i18n';
 import { isUserVerified } from '@/lib/isUserVerified';
+import { useLadderLive } from '@/lib/ladderGate';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { formatPointsMajor } from '@/shared/points';
 import { logoutUser } from '@/store/slices/authSlice';
@@ -17,6 +18,8 @@ import type { AppDispatch, RootState } from '@/store/store';
 import { getAccountFaqsForLocale } from '@/views/account/data/accountFaqs';
 import WalletActivity from '@/views/account/WalletActivity';
 import WalletBalanceCard from '@/views/account/WalletBalanceCard';
+// Base lessons hook: "Play: Base games" row, shown only while the base_lessons switch is on for this account.
+import BasePlayRow from '@/views/baseLessons/BasePlayRow';
 
 // TODO: Replace with YouTube video URL when available
 const CREDIT_GUIDE_URL = '/credit-leveling-guide';
@@ -305,7 +308,9 @@ export default function Account() {
    });
    const iouPoints = formatPointsMajor(userPointsData?.points_total ?? 0);
 
-   const faqs = getAccountFaqsForLocale(locale, isLender);
+   // The ladder gate (src/lib/ladderGate.ts): closed = today's wording ("$15, then $25, then $35").
+   const ladderLive = useLadderLive();
+   const faqs = getAccountFaqsForLocale(locale, isLender, ladderLive);
 
    const handleSignOut = async () => {
       setIsSigningOut(true);
@@ -482,6 +487,7 @@ export default function Account() {
                         <PlayIcon />
                      </button>
                   ) : null}
+                  {!isLender ? <BasePlayRow /> : null}
 
                   {/* FAQ accordion */}
                   {faqs.map((item) => {

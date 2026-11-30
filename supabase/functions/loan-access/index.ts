@@ -1,3 +1,4 @@
+import { runFeeDiscountTick } from '../_shared/feeDiscountHandler.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -6,7 +7,10 @@ import { postDiscord } from '../_shared/discord.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { collectGateDigest, formatGateDigest } from '../_shared/gateDigest.ts';
 import { runBookCallNudges } from '../_shared/bookCallNudge.ts';
+import { runIntakeRemindLater } from '../_shared/intakeRemindLater.ts';
 import { runPrescreenStartNudges } from '../_shared/prescreenStartNudge.ts';
+import { runPaceLevel2Alerts } from '../_shared/paceTeamAlert.ts';
+import { runFeedReminders } from '../_shared/feedReminder.ts';
 import { cancelUpcomingCall } from '../_shared/callCancel.ts';
 import { cancelAndOfferRebook } from '../_shared/callRebook.ts';
 import { approveUser, BORROWER_COLUMNS, decideRejectFollowUp, getAdminChatId, ghostUser, notifyAdminsOfRequest, notifyBorrower, PAGE_INBOX_URL, rejectUser, REQUEST_COLUMNS, shortId, SITE_URL, unghostUser, who } from '../_shared/loanAccess.ts';
@@ -38,9 +42,15 @@ import { getMessengerContact } from '../_shared/sendpulse.ts';
 //   action=book_nudge (hourly cron) — passed the pre-screening but no call booked: up to two
 //                                   reminders (Messenger + push + text), 09:00–21:00 Manila
 //                                   (_shared/bookCallNudge.ts). Claimed per reminder, so extra calls are harmless.
+//                                   The same run posts the pace engine's first-time "level 2" team line
+//                                   (_shared/paceTeamAlert.ts; pace_state.told_at, any hour, switch-independent).
+//                                   The same run sends "Moodeng is hungry" (_shared/feedReminder.ts; switch
+//                                   feed_reminder, default off).
 //   action=start_nudge (hourly cron) — connected Facebook but never sent the pre-screening: up to two
 //                                   reminders (Messenger + push + text + WhatsApp), 09:00–21:00 Manila
 //                                   (_shared/prescreenStartNudge.ts). Claimed per reminder, like book_nudge.
+//                                   The same run sends the income questions' "Remind me later" (30 days
+//                                   after a Not yet; _shared/intakeRemindLater.ts).
 //   action=id_step (borrower JWT, Indonesia track) — the app finished a step it saves itself; the
 //                                   bot says "✅ done — next: …" on Telegram (_shared/idTrack.ts).
 //   action=cancel_rejected_calls (server only) — cancels calls still booked by rejected people.
@@ -401,11 +411,51 @@ serve(async (req) => {
       if (body.action === 'gate_digest') return await gateDigest(req, svc);
       if (body.action === 'book_nudge') {
          if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);
-         return json(await runBookCallNudges(svc, Date.now(), { dry: body.dry === true }));
+         // Three jobs ride on this hourly run. Each one is on its own: a failure in one never stops the others,
+         // and never fails the reminders.
+         const nudges = await runBookCallNudges(svc, Date.now(), { dry: body.dry === true });
+         // The pace engine's first-time level-2 line to the team (_shared/paceTeamAlert.ts).
+         let pace: unknown;
+         try {
+            pace = await runPaceLevel2Alerts(svc, { dry: body.dry === true });
+         } catch (err) {
+            pace = { ok: false, told: 0, error: err instanceof Error ? err.message : String(err) };
+         }
+         // Fee discount (spec 6k): retries waiting top-ups, repairs half-finished closes, tells lenders and
+         // re-alerts the team once a day. Does nothing when nothing is waiting; skipped on a dry run.
+         let feeDiscount: unknown = null;
+         if (body.dry !== true) {
+            try {
+               feeDiscount = await runFeeDiscountTick(svc);
+            } catch (err) {
+               console.error('book_nudge: fee discount tick failed', err);
+               feeDiscount = { ok: false, error: err instanceof Error ? err.message : String(err) };
+            }
+         }
+         // PANDESAL ECONOMY HOOK (spec 6q): "Moodeng is hungry", once a day per person, switch feed_reminder (default
+         // off; _shared/feedReminder.ts). On its own: it never breaks the jobs above.
+         let feed: unknown;
+         try {
+            feed = await runFeedReminders(svc, { dry: body.dry === true });
+         } catch (err) {
+            console.error('book_nudge: feed reminders failed', err);
+            feed = { ok: false, sent: 0, error: err instanceof Error ? err.message : String(err) };
+         }
+         return json({ ...nudges, pace, ...(feeDiscount ? { fee_discount: feeDiscount } : {}), feed });
       }
       if (body.action === 'start_nudge') {
          if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);
-         return json(await runPrescreenStartNudges(svc, Date.now(), { dry: body.dry === true }));
+         const started = await runPrescreenStartNudges(svc, Date.now(), { dry: body.dry === true });
+         // Same hourly run: "Remind me later" from the income questions' Not yet screen, 30 days on
+         // (_shared/intakeRemindLater.ts). On its own: it never breaks the reminders above.
+         let intakeRemind: unknown;
+         try {
+            intakeRemind = await runIntakeRemindLater(svc, Date.now(), { dry: body.dry === true });
+         } catch (err) {
+            console.error('start_nudge: intake remind later failed', err);
+            intakeRemind = { ok: false, error: err instanceof Error ? err.message : String(err) };
+         }
+         return json({ ...started, intake_remind: intakeRemind });
       }
       if (body.action === 'id_step') return await idStep(req, svc, body);
       if (body.action === 'cancel_rejected_calls') return await cancelRejectedCalls(req, svc);

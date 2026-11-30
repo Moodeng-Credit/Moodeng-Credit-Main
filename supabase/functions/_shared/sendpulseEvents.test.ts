@@ -28,6 +28,7 @@ Deno.test('a first-time "Get Started" without a code', () => {
          text: null,
          hasAttachment: false,
          imageUrls: [],
+         videoUrls: [],
          fileUrls: [],
          isButtonTap: false,
          isPostback: false,
@@ -174,4 +175,20 @@ Deno.test('what the person wrote: platform text first, then last_message; attach
 
    // A subscribe never carries text, even though last_message is set.
    assertEquals(parseSendPulseEvents([subscribe], NOW)[0].text, null);
+});
+
+Deno.test('a video they sent: Messenger’s shape (type video, payload.url) gives its URL; anything else gives none', () => {
+   const vid = (attachments: unknown[]) => ({
+      ...subscribe,
+      title: 'incoming_message',
+      contact: { ...subscribe.contact, last_message: null },
+      info: { message: { channel_data: { message: { attachments } } } }
+   });
+   const a = parseSendPulseEvents([vid([{ type: 'video', payload: { url: 'https://video.xx.fbcdn.net/v/t42/a.mp4?x=1' } }])], NOW)[0];
+   assertEquals([a.hasAttachment, a.videoUrls, a.imageUrls], [true, ['https://video.xx.fbcdn.net/v/t42/a.mp4?x=1'], []]);
+   // No URL, or not https: an attachment we cannot use (the bot then asks them to type instead).
+   const b = parseSendPulseEvents([vid([{ type: 'video' }, { type: 'video', payload: { url: 'http://x/a.mp4' } }])], NOW)[0];
+   assertEquals([b.hasAttachment, b.videoUrls], [true, []]);
+   const c = parseSendPulseEvents([vid([{ type: 'file', payload: { url: 'https://cdn.fbsbx.com/v/a.mov' } }])], NOW)[0];
+   assertEquals([c.hasAttachment, c.videoUrls, c.imageUrls], [true, [], []]);
 });

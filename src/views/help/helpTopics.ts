@@ -1,5 +1,7 @@
 import type { LocalizedText } from '@/components/mecha/stepContext';
 
+import { HELP_STAGING_SWAPS, withStagingCopy } from '@/views/support/data/stagingCopy';
+
 // The Moodeng help center content — the pre-arranged answers behind /help.
 //
 // SOURCE OF TRUTH. Every answer here is a condensed, faithful version of the
@@ -170,8 +172,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       subtitle: { en: 'Yes — this is built for small loans', fil: 'Oo — para dito ginawa ang Moodeng' },
       question: { en: 'Can I get a small loan with Moodeng?', fil: 'Puwede ba akong makakuha ng maliit na loan?' },
       intro: {
-         en: 'Yes — small loans are exactly what Moodeng is for. New borrowers start at a $15 limit, with no minimum amount, no subscription, and no fees. You request what you need up to your current limit (in the Philippines every loan is 30 days with a flat 10%), and moo-lenders decide whether to fund you. Each full-limit loan you repay on time raises your limit, so you can start small and grow into larger loans only when you are ready.',
-         fil: 'Oo — para talaga sa maliliit na loan ginawa ang Moodeng. Nagsisimula ang mga bagong borrower sa $15 limit, walang minimum na halaga, walang subscription, at walang fee. Ire-request mo ang kailangan mo hanggang sa kasalukuyang limit mo (sa Pilipinas, 30 araw at flat na 10% ang bawat loan), at ang mga moo-lender ang magpapasya kung popondohan ka. Bawat full-limit na loan na nabayaran mo nang on time ay nagpapataas ng limit mo, kaya puwede kang magsimula sa maliit at kumuha lang ng mas malalaking loan kapag handa ka na.'
+         en: 'Yes — small loans are exactly what Moodeng is for. Your first loan is small, with no minimum amount, no subscription, and no fees. You request what you need up to your current limit (in the Philippines every loan is 30 days with a flat 10%), and moo-lenders decide whether to fund you. Pay on time and your limit can grow little by little, so you can start small and grow into larger loans only when you are ready.',
+         // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (the sentence about the limit)
+         fil: 'Oo — para talaga sa maliliit na loan ginawa ang Moodeng. Maliit ang una mong loan, walang minimum na halaga, walang subscription, at walang fee. Ire-request mo ang kailangan mo hanggang sa kasalukuyang limit mo (sa Pilipinas, 30 araw at flat na 10% ang bawat loan), at ang mga moo-lender ang magpapasya kung popondohan ka. Magbayad on time at puwedeng lumaki nang paunti-unti ang limit mo, kaya puwede kang magsimula sa maliit at kumuha lang ng mas malalaking loan kapag handa ka na.'
       },
       keywords: ['minimum', 'smallest', 'first loan amount']
    },
@@ -511,8 +514,8 @@ export const HELP_TOPICS: HelpTopic[] = [
       subtitle: { en: 'Yes, within your available limit', fil: "Oo, hangga't kasya sa limit" },
       question: { en: 'Can I have more than one loan at a time?', fil: 'Puwede bang higit sa isang loan nang sabay?' },
       intro: {
-         en: "Yes — you can have more than one active loan at the same time, as long as the new amount fits within your available credit limit. Your available limit is your current level's limit (it starts at $15) minus what you already owe on active loans. If your current loans already use your whole limit, repay some or all before requesting more. Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum, repay one first.",
-         fil: 'Oo — puwede kang magkaroon ng higit sa isang aktibong loan nang sabay, basta kasya ang bagong halaga sa available na limit mo. Ang available na limit ay ang limit ng kasalukuyang level mo (nagsisimula sa $15) bawas ang utang mo sa mga aktibong loan. Kung nagamit na ng mga kasalukuyang loan mo ang buong limit, bayaran muna ang ilan o lahat bago mag-request ulit. May mga account din na may limitasyon kung ilang loan ang puwedeng aktibo nang sabay — kung sinabi ng app na naabot mo na ang maximum, bayaran muna ang isa.'
+         en: "Yes — you can have more than one active loan at the same time, as long as the new amount fits within your available credit limit. Your available limit is your current limit minus what you already owe on active loans. If your current loans already use your whole limit, repay some or all before requesting more. Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum, repay one first.",
+         fil: 'Oo — puwede kang magkaroon ng higit sa isang aktibong loan nang sabay, basta kasya ang bagong halaga sa available na limit mo. Ang available na limit ay ang kasalukuyang limit mo bawas ang utang mo sa mga aktibong loan. Kung nagamit na ng mga kasalukuyang loan mo ang buong limit, bayaran muna ang ilan o lahat bago mag-request ulit. May mga account din na may limitasyon kung ilang loan ang puwedeng aktibo nang sabay — kung sinabi ng app na naabot mo na ang maximum, bayaran muna ang isa.'
       },
       keywords: ['two loans', 'multiple', 'second loan', 'at once']
    },
@@ -584,11 +587,12 @@ export const HELP_TOPICS: HelpTopic[] = [
       category: 'credit',
       emoji: '🎚️',
       title: { en: 'What is a Credit Level?', fil: 'Ano ang Credit Level?' },
-      subtitle: { en: 'Start at $15 and grow as you repay', fil: 'Simula sa $15, tumataas habang nagbabayad ka' },
+      subtitle: { en: 'Start small and grow as you repay', fil: 'Simula sa maliit, tumataas habang nagbabayad ka' },
       question: { en: 'What is a Credit Level and how do I move up?', fil: 'Ano ang Credit Level at paano ako aakyat ng level?' },
       intro: {
-         en: 'Credit Levels control how much you can borrow at a time. Everyone starts at Level 1 with a $15 limit. You move up by completing a Credit-Building Loan — a loan at your full current limit, repaid in full and on time, in the 2nd half of the loan. Each one raises your limit, and your Dashboard always shows your next limit.',
-         fil: 'Kinokontrol ng Credit Level kung magkano ang puwede mong hiramin sa isang pagkakataon. Lahat ay nagsisimula sa Level 1 na may $15 limit. Tumataas ka sa pamamagitan ng Credit-Building Loan — loan sa buong kasalukuyang limit mo, binayaran nang buo at on time, sa 2nd half ng loan. Bawat isa ay nagpapataas ng limit mo, at laging nasa Dashboard mo ang susunod mong limit.'
+         en: 'Credit Levels control how much you can borrow at a time. Your first limit is small. It can grow when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time, at least 7 days after you get it. It grows little by little, and your Dashboard always shows your next limit.',
+         // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (the sentences about the limit)
+         fil: 'Kinokontrol ng Credit Level kung magkano ang puwede mong hiramin sa isang pagkakataon. Maliit ang una mong limit. Puwede itong lumaki kapag natapos mo ang Credit-Building Loan — loan sa buong kasalukuyang limit mo, binayaran nang buo at on time, hindi bababa sa 7 araw matapos mo itong makuha. Paunti-unti itong lumalaki, at laging nasa Dashboard mo ang susunod mong limit.'
       },
       guide: { path: '/learn/how-credit-levels-work', label: { en: 'How Credit Levels work', fil: 'Paano gumagana ang Credit Level' } },
       keywords: ['credit level', 'limit', 'level up', 'increase limit']
@@ -598,19 +602,21 @@ export const HELP_TOPICS: HelpTopic[] = [
       category: 'credit',
       emoji: '📈',
       title: { en: 'Grow my credit limit', fil: 'Palakihin ang credit limit' },
-      subtitle: { en: 'From $15 upward', fil: 'Mula $15 pataas' },
+      // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
+      subtitle: { en: 'Little by little, when you pay on time', fil: 'Paunti-unti, kapag on time ang bayad mo' },
       question: { en: 'How do I increase my credit limit?', fil: 'Paano ko mapapataas ang credit limit ko?' },
       steps: {
          en: [
-            'Repay on time. On-time repayment earns Pandesal points, and repaying a full-limit loan on time moves you up a level.',
+            'Repay on time. On-time repayment earns Pandesal points, and repaying a full-limit loan on time can move you up a level.',
             'To move up a level, take a Credit-Building Loan — a loan at your full current limit — and repay it in full and on time.',
-            'You start at $15. Each full-limit loan you repay on time raises your limit, and your Dashboard shows your next one.',
+            'Your first limit is small. Pay on time and it can grow, little by little. Your Dashboard shows your next one.',
             'A referral code tells us who invited you — entered at the start of the loan application.'
          ],
          fil: [
-            'Magbayad on time. Nagdadagdag ng Pandesal points ang on-time na bayad, at kapag nabayaran mo nang on time ang full-limit na loan, aakyat ka ng isang level.',
+            // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (this line and the third)
+            'Magbayad on time. Nagdadagdag ng Pandesal points ang on-time na bayad, at kapag nabayaran mo nang on time ang full-limit na loan, puwede kang umakyat ng isang level.',
             'Para tumaas ng level, kumuha ng Credit-Building Loan — loan sa buong kasalukuyang limit — at bayaran nang buo at on time.',
-            'Magsisimula ka sa $15. Bawat full-limit na loan na nabayaran mo on time ay nagpapataas ng limit mo, at nasa Dashboard mo ang susunod.',
+            'Maliit ang una mong limit. Magbayad on time at puwede itong lumaki, paunti-unti. Nasa Dashboard mo ang susunod.',
             'Sinasabi ng referral code kung sino ang nag-invite sa iyo — inilalagay sa simula ng loan application.'
          ]
       },
@@ -779,3 +785,10 @@ export const HELP_TOPICS: HelpTopic[] = [
       keywords: ['account', 'settings', 'password', 'email', 'display name', 'sign out']
    }
 ];
+
+/**
+ * The help topics as a borrower should read them. `ladderLive` = the ladder gate is open (src/lib/ladderGate.ts);
+ * false (the default, and while it is closed) = staging's wording ($15 start, the 2nd half): stagingCopy.ts.
+ */
+const HELP_TOPICS_STAGING = withStagingCopy(HELP_TOPICS, HELP_STAGING_SWAPS);
+export const getHelpTopics = (ladderLive = false): HelpTopic[] => (ladderLive ? HELP_TOPICS : HELP_TOPICS_STAGING);

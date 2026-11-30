@@ -1,30 +1,38 @@
 import { type CSSProperties, type JSX, useEffect, useMemo, useState } from 'react';
 
+import { useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 
-import { CREDIT_STEP, CREDIT_TIERS } from '@/config/creditTiers';
+import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
+import { useLoanData } from '@/hooks/useLoanData';
 
+import { useLadderLive } from '@/lib/ladderGate';
+import type { RootState } from '@/store/store';
 import '@/views/academy/AcademyGuide.css';
 import '@/views/creditLevelingGuide/CreditLevelingGuide.css';
 import NeedMoreHelp from '@/views/support/components/NeedMoreHelp';
+import { getTimingRule, TIMING_COPY, type TimingCopy, timingNeedsLoans } from '@/views/support/creditLevelsTiming';
 import '@/views/support/HowCreditLevelsWork.css';
+import HowCreditLevelsWorkStaging from '@/views/support/HowCreditLevelsWorkStaging';
 
 /** Where this guide is rendered from. `public` is the crawlable marketing route. */
 export type CreditLevelsVariant = 'support' | 'public';
 
 const PAGE_TITLE = 'How Credit Levels Work on Moodeng Credit';
 const PAGE_DESCRIPTION =
-   'Credit Levels set how much you can borrow on Moodeng Credit. You start at $15 and your limit grows each time you repay a full-limit loan on time. Learn what a Credit-Building Loan is and how to unlock your next level.';
+   'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small. Pay on time, at least 7 days after you get the loan, and it can grow little by little. Learn what a Credit-Building Loan is.';
 // The public marketing route is the canonical home for this content so search
 // engines index one URL even though it also renders inside the in-app support area.
 const CANONICAL_PATH = '/learn/how-credit-levels-work';
 
-// The first levels from the ladder (src/config/creditTiers.ts), then "and so on" (never the top).
-const levels = CREDIT_TIERS.slice(0, 4).map((amount, i) => ({
-   level: `Level ${i + 1}`,
-   limit: `$${amount}`,
+// The first steps, with no dollar amounts (spec 2026-11-29): the first limit and the size of each step
+// depend on the borrower's own rule, and this page is public, so it never shows one fixed ladder.
+// A signed-in borrower's own next limit is on their Dashboard.
+const levels = [0, 1, 2, 3].map((i) => ({
+   level: i === 0 ? 'First limit' : i === 1 ? 'Next limit' : i === 2 ? 'After that' : 'Later',
+   limit: i === 0 ? 'Small' : 'A bit more',
    state: i === 0 ? 'Start' : i === 1 ? 'Next' : 'Locked',
-   unlock: i === 0 ? 'Verify, then make your first request' : `Repay your $${CREDIT_TIERS[i - 1]} loan on time`
+   unlock: i === 0 ? 'Verify, then make your first request' : 'Repay your full limit on time'
 }));
 
 const pillars = [
@@ -33,22 +41,22 @@ const pillars = [
       eyebrow: 'What it is',
       title: 'A level is a limit',
       lead: 'Your level sets the most you can borrow at once.',
-      detail: 'Level 1 unlocks $15 — small on purpose, since you have no history yet.',
+      detail: 'Your first limit is small on purpose, since you have no history yet.',
       shot: 'limit' as const
    },
    {
       icon: 'trending',
       eyebrow: 'How you grow',
       title: 'Repay your full limit',
-      lead: 'A full-limit loan repaid on time raises your cap.',
-      detail: 'That single clean repayment is what moves you up — nothing else does.',
+      lead: 'A full-limit loan repaid on time can raise your limit.',
+      detail: 'Pay at least 7 days after you get the loan. Nothing else moves you up.',
       shot: 'apply' as const
    },
    {
       icon: 'stairs',
       eyebrow: 'The pace',
       title: 'One level at a time',
-      lead: 'You start at $15. Each full-limit loan you repay on time raises your limit, and your Dashboard shows your next one.',
+      lead: 'Your first limit is small. Pay on time and it can grow, little by little. Your Dashboard shows your next one.',
       detail: 'No skipping or buying ahead — each level is earned from the one before.',
       shot: 'levelup' as const
    }
@@ -71,18 +79,19 @@ const loanTypes = [
       title: 'Credit-Building Loan',
       altName: 'also called a Credit Growth Loan',
       definition: 'A loan for your full current limit. The level-up loan.',
-      effectLimit: 'Unlocks the next level',
+      effectLimit: 'Can grow',
       effectTrust: 'Goes up',
       useWhen: 'you’re ready to grow your limit and sure you can repay on time.'
    }
 ];
 
-const tips = [
+// WHEN to pay follows the reader's own rule (creditLevelsTiming): the guide never describes another one.
+const tipsFor = (timing: TimingCopy) => [
    { kind: 'do', text: 'Request your full current limit only when you are confident you can repay it.' },
-   { kind: 'do', text: 'Pay in the 2nd half of your loan, by the due day. Paying in the first half is okay, but it won’t grow your limit.' },
+   { kind: 'do', text: timing.tip },
    { kind: 'dont', text: 'Do not take a full-limit loan you are unsure about — one missed repayment pauses your progress.' },
    { kind: 'dont', text: 'Do not expect extra or early payments to skip a level. Growth is always one step at a time.' }
-] as const;
+];
 
 const relatedGuides = [
    {
@@ -102,14 +111,14 @@ const relatedGuides = [
    }
 ];
 
-const faqs = [
+const faqsFor = (timing: TimingCopy) => [
    {
       q: 'What is a Credit Level on Moodeng?',
-      a: 'A Credit Level is your borrowing limit. Everyone starts at Level 1 with a $15 limit, and the limit grows as you complete Credit-Building Loans.'
+      a: 'A Credit Level is your borrowing limit. Your first limit is small. Pay on time and it can grow, little by little.'
    },
    {
       q: 'How do I move to the next level?',
-      a: 'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your next limit.'
+      a: timing.faqAnswer
    },
    {
       q: 'Does borrowing a small amount level me up?',
@@ -120,11 +129,11 @@ const faqs = [
       a: 'No. Moodeng advances one level at a time. Paying extra or repaying early does not skip a step — each new limit is earned by repaying the level before it.'
    },
    {
-      q: 'Why does the limit start at only $15?',
+      q: 'Why does the limit start small?',
       a: 'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.'
    },
    {
-      q: 'How long does it take to reach the $55 level?',
+      q: 'How long does it take to reach a higher limit?',
       a: 'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay. Borrowers who repay cleanly can climb in just a few loan cycles.'
    },
    {
@@ -145,13 +154,13 @@ interface QuizQuestion {
    wrongLine: string;
 }
 
-const quizQuestions: QuizQuestion[] = [
+const quizFor = (timing: TimingCopy): QuizQuestion[] => [
    {
-      q: 'What borrowing limit does everyone start with?',
-      options: ['$5', '$15', '$50', '$100'],
+      q: 'How big is your first limit?',
+      options: ['As big as you like', 'Small, on purpose', 'Whatever a friend has', 'It never changes'],
       answer: 1,
-      correctLine: 'Yep — everyone starts at $15. Small, but the climb begins here.',
-      wrongLine: 'Close, but no. Level 1 starts everyone at a $15 limit.'
+      correctLine: 'Yep — your first limit is small. Small, but the climb begins here.',
+      wrongLine: 'Close, but no. Your first limit is small, and it grows as you pay on time.'
    },
    {
       q: 'Which loan actually levels you up?',
@@ -161,26 +170,20 @@ const quizQuestions: QuizQuestion[] = [
       wrongLine: 'Nice try! Only a full-limit Credit-Building Loan raises your level.'
    },
    {
-      q: 'Your limit is $25. You borrow $10 and repay on time. What happens?',
-      options: ['You jump to $35', 'Limit stays $25, trust grows', 'You drop to $15', 'Nothing, ever'],
+      q: 'Example: your limit is $25. You borrow $10 and repay on time. What happens?',
+      options: ['Your limit jumps up', 'Limit stays $25, trust grows', 'Your limit drops', 'Nothing, ever'],
       answer: 1,
       correctLine: 'Right! Small loans build trust — they just don’t raise your limit.',
       wrongLine: 'Not quite — a sub-limit loan builds trust but keeps your limit at $25.'
    },
    {
-      q: 'Can you skip from $15 straight to $55?',
+      q: 'Can you skip straight to a much higher limit?',
       options: ['Yes, pay 4× up front', 'No — one level at a time', 'Only on weekends', 'Yes, with a coupon'],
       answer: 1,
       correctLine: 'Correct — Moodeng climbs one level at a time. No shortcuts.',
       wrongLine: 'Nope — there are no shortcuts. It’s one level at a time.'
    },
-   {
-      q: 'When should you pay to grow your limit?',
-      options: ['Right after you borrow', 'In the 2nd half of your loan', 'A week after the due date', 'Any time at all'],
-      answer: 1,
-      correctLine: 'Yes — pay in the 2nd half of your loan, by the due day. Your limit grows after that.',
-      wrongLine: 'Not quite — only payments in the 2nd half of your loan, by the due day, grow your limit.'
-   }
+   timing.quiz
 ];
 
 const quizResultTiers = [
@@ -194,7 +197,7 @@ const quizResultTiers = [
    }
 ];
 
-function CreditLevelsQuiz(): JSX.Element {
+function CreditLevelsQuiz({ quizQuestions }: { quizQuestions: QuizQuestion[] }): JSX.Element {
    const [current, setCurrent] = useState(0);
    const [selected, setSelected] = useState<number | null>(null);
    const [score, setScore] = useState(0);
@@ -368,7 +371,8 @@ function useGuideSeo(variant: CreditLevelsVariant): void {
          {
             '@context': 'https://schema.org',
             '@type': 'FAQPage',
-            mainEntity: faqs.map((item) => ({
+            // Search engines get the neutral answers: no one rule is everyone's.
+            mainEntity: faqsFor(TIMING_COPY.neutral).map((item) => ({
                '@type': 'Question',
                name: item.q,
                acceptedAnswer: { '@type': 'Answer', text: item.a }
@@ -453,7 +457,7 @@ function PillarShot({ kind }: { kind: 'limit' | 'apply' | 'levelup' }): JSX.Elem
       return (
          <Link to={PILLAR_SHOT_CTA} className="hclw-shot hclw-shot--link" aria-label="See your credit limit on the request board">
             <div className="hclw-shot__bar">
-               <span>Your credit</span>
+               <span>Example</span>
                <b>Level 1</b>
             </div>
             <div className="hclw-shot__limit">
@@ -463,7 +467,7 @@ function PillarShot({ kind }: { kind: 'limit' | 'apply' | 'levelup' }): JSX.Elem
             <div className="hclw-shot__track">
                <i style={{ width: '25%' }} />
             </div>
-            <div className="hclw-shot__hint">$15 → your next limit</div>
+            <div className="hclw-shot__hint">Your next limit is on your Dashboard</div>
          </Link>
       );
    }
@@ -471,7 +475,7 @@ function PillarShot({ kind }: { kind: 'limit' | 'apply' | 'levelup' }): JSX.Elem
       return (
          <Link to={PILLAR_SHOT_CTA} className="hclw-shot hclw-shot--link" aria-label="Apply for a loan on the request board">
             <div className="hclw-shot__bar">
-               <span>Request a loan</span>
+               <span>Example: request a loan</span>
             </div>
             <div className="hclw-shot__field">
                <span>Borrow amount</span>
@@ -489,15 +493,15 @@ function PillarShot({ kind }: { kind: 'limit' | 'apply' | 'levelup' }): JSX.Elem
    return (
       <Link to={PILLAR_SHOT_CTA} className="hclw-shot hclw-shot--link" aria-label="See live requests on the request board">
          <div className="hclw-shot__bar">
-            <span>Repayment complete</span>
+            <span>Example: repayment complete</span>
             <b className="ok">Paid</b>
          </div>
          <div className="hclw-shot__levelup">
             <span className="from">$15</span>
             <span className="arrow">→</span>
-            <span className="to">$25</span>
+            <span className="to">↑</span>
          </div>
-         <div className="hclw-shot__unlocked">Level 2 unlocked</div>
+         <div className="hclw-shot__unlocked">Your limit grew</div>
       </Link>
    );
 }
@@ -506,7 +510,16 @@ interface HowCreditLevelsWorkProps {
    variant?: CreditLevelsVariant;
 }
 
-export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLevelsWorkProps): JSX.Element {
+/**
+ * The ladder gate (src/lib/ladderGate.ts): while it is CLOSED (and for signed-out readers) today's page, word for
+ * word (HowCreditLevelsWorkStaging: "$15 start", the 2nd half); once open, the rewritten page below.
+ */
+export default function HowCreditLevelsWork(props: HowCreditLevelsWorkProps): JSX.Element {
+   const ladderLive = useLadderLive();
+   return ladderLive ? <HowCreditLevelsWorkLadder {...props} /> : <HowCreditLevelsWorkStaging {...props} />;
+}
+
+function HowCreditLevelsWorkLadder({ variant = 'support' }: HowCreditLevelsWorkProps): JSX.Element {
    const [readingProgress, setReadingProgress] = useState(0);
 
    useGuideSeo(variant);
@@ -536,6 +549,31 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
 
    const breadcrumbTrail = getBreadcrumbs(variant);
 
+   // The reader's own pay rule, once we know it (signed in + ceiling loaded); neutral wording otherwise.
+   const user = useSelector((state: RootState) => state.auth.user);
+   const { ceiling: limitCeiling, known: ceilingKnown } = useLimitCeilingState(Boolean(user?.id));
+   // A pay-anytime reader may still have a loan out that keeps the 2nd-half rule: read their loans (only for
+   // them) before saying "pay any time". A failed read counts as not known (neutral).
+   const needsLoans = Boolean(user?.id) && ceilingKnown && timingNeedsLoans(limitCeiling);
+   const { hasFetched: loansFetched, error: loansError } = useLoanData({ userId: user?.id, enabled: needsLoans });
+   const allLoans = useSelector((state: RootState) => state.loans.loans.gloans);
+   const myLoans = useMemo(
+      () => (needsLoans && loansFetched && !loansError ? (allLoans || []).filter((loan) => loan.borrowerUser === user?.id) : null),
+      [needsLoans, loansFetched, loansError, allLoans, user?.id]
+   );
+   const timing =
+      TIMING_COPY[
+         getTimingRule({
+            signedIn: Boolean(user?.id),
+            ceilingKnown,
+            ladder: limitCeiling,
+            loans: myLoans
+         })
+      ];
+   const tips = useMemo(() => tipsFor(timing), [timing]);
+   const faqs = useMemo(() => faqsFor(timing), [timing]);
+   const quizQuestions = useMemo(() => quizFor(timing), [timing]);
+
    return (
       <main className="credit-leveling-guide hclw-page">
          <div className="academy-reading-progress" style={progressStyle} aria-label={`Credit Levels guide progress ${readingProgress}%`}>
@@ -559,19 +597,17 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                   <span className="hclw-meta-pill">Updated Jun 2026 · 5 min read</span>
                </div>
                <h1>How Credit Levels work</h1>
-               <p>
-                  Your Credit Level is your borrowing limit. Everyone starts at $15 — and it grows each time you repay a full-limit loan on
-                  time.
-               </p>
+               <p>Your Credit Level is your borrowing limit. Your first limit is small. Pay on time and it can grow, little by little.</p>
                <div className="credit-leveling-hero__actions">
                   <Link to="/request-board">Request a loan</Link>
                   <Link to="/credit-leveling-guide">Deep dive</Link>
                </div>
             </div>
 
-            <figure className="hclw-hero-visual" aria-label="Credit limit growing from fifteen to sixty dollars">
+            <figure className="hclw-hero-visual" aria-label="Credit limit growing step by step">
                <svg viewBox="0 0 420 300" role="img" xmlns="http://www.w3.org/2000/svg">
                   <title>Credit limit climbing across four levels</title>
+                  {/* No dollar amounts: the steps depend on the borrower's own rule (spec 2026-11-29). */}
                   <defs>
                      <linearGradient id="hclwBar" x1="0" y1="1" x2="0" y2="0">
                         <stop offset="0%" stopColor="#7c3aed" />
@@ -581,10 +617,10 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                   {/* baseline */}
                   <line x1="24" y1="262" x2="396" y2="262" stroke="rgba(255,255,255,0.18)" strokeWidth="2" />
                   {[
-                     { x: 40, h: 70, limit: '$15', lvl: 'L1' },
-                     { x: 138, h: 110, limit: '$25', lvl: 'L2' },
-                     { x: 236, h: 165, limit: '$35', lvl: 'L3' },
-                     { x: 334, h: 215, limit: '$45', lvl: 'L4' }
+                     { x: 40, h: 70, limit: '', lvl: 'L1' },
+                     { x: 138, h: 110, limit: '', lvl: 'L2' },
+                     { x: 236, h: 165, limit: '', lvl: 'L3' },
+                     { x: 334, h: 215, limit: '', lvl: 'L4' }
                   ].map((bar) => (
                      <g className="hclw-climb-step" key={bar.lvl}>
                         <rect x={bar.x} y={262 - bar.h} width="56" height={bar.h} rx="14" fill="url(#hclwBar)" />
@@ -606,7 +642,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                <div className="credit-leveling-section__header">
                   <div className="credit-leveling-kicker">The basics</div>
                   <h2>Three things to know</h2>
-                  <p>Credit Levels reward one clear pattern: borrow your full limit, repay it on time, unlock the next limit.</p>
+                  <p>Credit Levels reward one clear pattern: borrow your full limit and repay it on time. Then your limit can grow.</p>
                </div>
                <img src="/hippos/thinking.png" alt="" className="hclw-section-mascot" loading="lazy" />
             </div>
@@ -634,13 +670,13 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                <div className="credit-leveling-section__header">
                   <div className="credit-leveling-kicker">The ladder</div>
                   <h2>Your limit grows one level at a time</h2>
-                  <p>Everyone starts at Level 1. Each successful Credit-Building Loan unlocks the next borrowing limit.</p>
+                  <p>Everyone starts small. Repay a Credit-Building Loan on time and your limit can grow.</p>
                </div>
                <img src="/hippos/sitting-down-pointing-hippo.png" alt="" className="hclw-section-mascot" loading="lazy" />
             </div>
             <div className="credit-leveling-ladder" aria-label="Credit level progression">
                {levels.map((item, index) => (
-                  <article className={index === 0 ? 'is-current' : undefined} key={item.limit}>
+                  <article className={index === 0 ? 'is-current' : undefined} key={index}>
                      <div className="credit-leveling-ladder__top">
                         <span>{item.level}</span>
                         <b>{item.state}</b>
@@ -652,10 +688,10 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                   </article>
                ))}
             </div>
-            <p className="credit-leveling-ladder__more">{`…and $${CREDIT_STEP} more for each level after that.`}</p>
+            <p className="credit-leveling-ladder__more">…and a bit more for each level after that. Your Dashboard shows your next limit.</p>
 
             <figure className="hclw-scene">
-               <p className="hclw-scene__lead">Repay on time, and the next level unlocks itself.</p>
+               <p className="hclw-scene__lead">Repay on time, and your limit can grow.</p>
                <img
                   src="/hippos/credit-building-scene.png"
                   alt="A borrower hippo at a Moodeng kiosk following the credit-building flow: request, repay on time, then level up"
@@ -703,7 +739,9 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                   </article>
                ))}
             </div>
-            <p className="hclw-loan-footnote">Most borrowers use both — Trust-Building Loans to stay active, Credit-Building Loans to climb.</p>
+            <p className="hclw-loan-footnote">
+               Most borrowers use both — Trust-Building Loans to stay active, Credit-Building Loans to climb.
+            </p>
 
             <figure className="hclw-scene">
                <p className="hclw-scene__lead">Trust is the currency before the credit.</p>
@@ -713,8 +751,8 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                   loading="lazy"
                />
                <figcaption>
-                  Every loan you repay cleanly — even a small Trust-Building Loan — deposits reputation that moo-lenders can see. That trust is
-                  what gets your next request funded faster.
+                  Every loan you repay cleanly — even a small Trust-Building Loan — deposits reputation that moo-lenders can see. That trust
+                  is what gets your next request funded faster.
                </figcaption>
             </figure>
          </section>
@@ -788,7 +826,8 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                </div>
                <img src="/hippos/role-selection.png" alt="" className="hclw-section-mascot" loading="lazy" />
             </div>
-            <CreditLevelsQuiz />
+            {/* Keyed by the rule: the last question changes with it, so the quiz starts over. */}
+            <CreditLevelsQuiz key={timing.quiz.q + timing.quiz.options[1]} quizQuestions={quizQuestions} />
          </section>
 
          <section className="credit-leveling-bottom hclw-bottom">

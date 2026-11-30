@@ -683,13 +683,16 @@ export const indonesianCoverageC: Record<string, string> = {
    // src/views/support/HowCreditLevelsWork.tsx
    'Play again': 'Main lagi',
    'Your credit': 'Kreditmu',
+   'Example': 'Contoh',
+   'Example: request a loan': 'Contoh: ajukan pinjaman',
    'Level 1': 'Level 1',
    'Apply for loan': 'Ajukan pinjaman',
    'Repayment complete': 'Pembayaran kembali selesai',
-   'Level 2 unlocked': 'Level 2 terbuka',
+   'Example: repayment complete': 'Contoh: pembayaran kembali selesai',
+   'Your limit grew': 'Limitmu naik',
    'How Credit Levels work': 'Cara kerja Level Kredit',
-   'Your Credit Level is your borrowing limit. Everyone starts at $15 — and it grows each time you repay a full-limit loan on time.':
-      'Level Kredit kamu adalah limit pinjamanmu. Semua orang mulai dari $15 — dan limitnya naik setiap kali kamu membayar kembali pinjaman senilai limit penuh tepat waktu.',
+   'Your Credit Level is your borrowing limit. Your first limit is small — and it grows a little each time you repay a full-limit loan on time.':
+      'Level Kredit kamu adalah limit pinjamanmu. Limit pertamamu kecil — dan naik sedikit setiap kali kamu membayar kembali pinjaman senilai limit penuh tepat waktu.',
    'Deep dive': 'Bahas lebih dalam',
    'Credit limit climbing across four levels': 'Limit kredit naik melewati empat level',
    'Each Credit-Building Loan repaid on time steps your limit up to the next level.':
@@ -736,8 +739,8 @@ export const indonesianCoverageC: Record<string, string> = {
    'What it is': 'Apa itu',
    'A level is a limit': 'Level adalah limit',
    'Your level sets the most you can borrow at once.': 'Levelmu menentukan jumlah maksimal yang bisa kamu pinjam sekaligus.',
-   'Level 1 unlocks $15 — small on purpose, since you have no history yet.':
-      'Level 1 membuka $15 — sengaja dibuat kecil, karena kamu belum punya riwayat.',
+   'Your first limit is small on purpose, since you have no history yet.':
+      'Limit pertamamu sengaja dibuat kecil, karena kamu belum punya riwayat.',
    'How you grow': 'Cara naik level',
    'Repay your full limit': 'Bayar kembali limit penuhmu',
    'A full-limit loan repaid on time raises your cap.': 'Pinjaman senilai limit penuh yang dibayar tepat waktu menaikkan batas atasmu.',
@@ -766,8 +769,8 @@ export const indonesianCoverageC: Record<string, string> = {
    'Trust-Building vs Credit-Building loans': 'Trust-Building Loan vs Credit-Building Loan',
    'How repayments affect your Pandesal points': 'Bagaimana pembayaran kembali memengaruhi poin Pandesal kamu',
    'What is a Credit Level on Moodeng?': 'Apa itu Level Kredit di Moodeng?',
-   'A Credit Level is your borrowing limit. Everyone starts at Level 1 with a $15 limit, and the limit grows as you complete Credit-Building Loans.':
-      'Level Kredit adalah limit pinjamanmu. Semua orang mulai dari Level 1 dengan limit $15, dan limitnya naik seiring kamu menyelesaikan Credit-Building Loan.',
+   'A Credit Level is your borrowing limit. Your first limit is small, and it grows as you complete Credit-Building Loans.':
+      'Level Kredit adalah limit pinjamanmu. Limit pertamamu kecil, dan limitnya naik seiring kamu menyelesaikan Credit-Building Loan.',
    'How do I move to the next level?': 'Bagaimana cara naik ke level berikutnya?',
    'Take a Credit-Building Loan at your full current limit and repay it in full and on time, in the 2nd half of the loan. Your limit goes up after each one, and your Dashboard always shows your next limit.':
       'Ambil Credit-Building Loan sebesar limit penuhmu saat ini dan lunasi penuh serta tepat waktu, di paruh kedua masa pinjaman. Limitmu naik setelah setiap pinjaman, dan Dashboard selalu menunjukkan limit berikutnya.',
@@ -777,10 +780,10 @@ export const indonesianCoverageC: Record<string, string> = {
    'Can I skip levels by repaying early or paying extra?': 'Bisakah aku melompati level dengan membayar lebih awal atau membayar ekstra?',
    'No. Moodeng advances one level at a time. Paying extra or repaying early does not skip a step — each new limit is earned by repaying the level before it.':
       'Tidak. Moodeng menaikkan level satu per satu. Membayar ekstra atau lebih awal tidak melompati satu langkah pun — setiap limit baru didapat dengan melunasi level sebelumnya.',
-   'Why does the limit start at only $15?': 'Kenapa limitnya cuma mulai dari $15?',
+   'Why does the limit start small?': 'Kenapa limitnya mulai dari yang kecil?',
    'Small starting limits keep risk low for the moo-lenders funding someone with no track record yet. As you prove reliable repayment, your limit and moo-lender confidence grow together.':
       'Limit awal yang kecil menjaga risiko tetap rendah bagi moo-lender yang mendanai seseorang tanpa riwayat sebelumnya. Seiring kamu membuktikan pembayaran yang bisa diandalkan, limitmu dan kepercayaan moo-lender tumbuh bersama.',
-   'How long does it take to reach the $60 level?': 'Berapa lama waktu yang dibutuhkan untuk mencapai level $60?',
+   'How long does it take to reach a higher limit?': 'Berapa lama waktu yang dibutuhkan untuk mencapai limit yang lebih tinggi?',
    'There is no fixed timeline. Each level needs one full-limit loan repaid on time, so the pace depends on how quickly you borrow and repay. Borrowers who repay cleanly can climb in just a few loan cycles.':
       'Tidak ada jangka waktu yang pasti. Setiap level membutuhkan satu pinjaman senilai limit penuh yang dibayar tepat waktu, jadi kecepatannya tergantung seberapa cepat kamu meminjam dan membayar kembali. Peminjam yang membayar dengan lancar bisa naik level hanya dalam beberapa siklus pinjaman.',
    'What happens if I miss a repayment?': 'Apa yang terjadi kalau aku telat membayar?',
@@ -789,23 +792,27 @@ export const indonesianCoverageC: Record<string, string> = {
    'Does my Credit Level ever reset?': 'Apakah Level Kredit-ku bisa direset?',
    'Your progress is tied to your wallet and repayment history, so it travels with you. Missed repayments do not erase your level, but they reduce your Pandesal points and can slow further growth.':
       'Progresmu terikat pada dompet dan riwayat pembayaranmu, jadi selalu ikut denganmu. Pembayaran yang terlewat tidak menghapus levelmu, tetapi mengurangi poin Pandesal dan bisa memperlambat kenaikan berikutnya.',
-   'What borrowing limit does everyone start with?': 'Semua orang mulai dengan limit pinjaman berapa?',
-   'Yep — everyone starts at $15. Small, but the climb begins here.':
-      'Yup — semua orang mulai dari $15. Kecil, tapi dari sinilah perjalanannya dimulai.',
-   'Close, but no. Level 1 starts everyone at a $15 limit.':
-      'Hampir benar, tapi belum tepat. Level 1 membuat semua orang mulai dengan limit $15.',
+   'How big is your first limit?': 'Seberapa besar limit pertamamu?',
+   'As big as you like': 'Sebesar yang kamu mau',
+   'Small, on purpose': 'Kecil, memang sengaja',
+   'Whatever a friend has': 'Sama seperti punya teman',
+   'It never changes': 'Tidak pernah berubah',
+   'Yep — your first limit is small. Small, but the climb begins here.':
+      'Yup — limit pertamamu kecil. Kecil, tapi dari sinilah perjalanannya dimulai.',
+   'Close, but no. Your first limit is small, and it grows as you pay on time.':
+      'Hampir benar, tapi belum tepat. Limit pertamamu kecil, dan naik saat kamu membayar tepat waktu.',
    'Which loan actually levels you up?': 'Pinjaman mana yang benar-benar menaikkan levelmu?',
    'Exactly — only a full-limit Credit-Building Loan, repaid on time, bumps your cap.':
       'Betul — hanya Credit-Building Loan senilai limit penuh yang dibayar tepat waktu yang menaikkan batas atasmu.',
    'Nice try! Only a full-limit Credit-Building Loan raises your level.':
       'Hampir! Hanya Credit-Building Loan senilai limit penuh yang menaikkan levelmu.',
-   'Your limit is $20. You borrow $10 and repay on time. What happens?':
-      'Limitmu $20. Kamu meminjam $10 dan membayar tepat waktu. Apa yang terjadi?',
+   'Example: your limit is $25. You borrow $10 and repay on time. What happens?':
+      'Contoh: limitmu $25. Kamu meminjam $10 dan membayar tepat waktu. Apa yang terjadi?',
    'Right! Small loans build trust — they just don’t raise your limit.':
       'Betul! Pinjaman kecil membangun kepercayaan — tapi tidak menaikkan limitmu.',
    'Not quite — a sub-limit loan builds trust but keeps your limit at $20.':
       'Belum tepat — pinjaman di bawah limit membangun kepercayaan, tapi limitmu tetap $20.',
-   'Can you skip from $15 straight to $60?': 'Bisakah kamu langsung melompat dari $15 ke $60?',
+   'Can you skip straight to a much higher limit?': 'Bisakah kamu langsung melompat ke limit yang jauh lebih tinggi?',
    'Correct — Moodeng climbs one level at a time. No shortcuts.':
       'Benar — Moodeng naik satu level dalam satu waktu. Tidak ada jalan pintas.',
    'Nope — there are no shortcuts. It’s one level at a time.': 'Belum tepat — tidak ada jalan pintas. Levelnya naik satu per satu.',
@@ -821,7 +828,7 @@ export const indonesianCoverageC: Record<string, string> = {
    'See your credit limit on the request board': 'Lihat limit kreditmu di papan permintaan',
    'Apply for a loan on the request board': 'Ajukan pinjaman di papan permintaan',
    'See live requests on the request board': 'Lihat permintaan langsung di papan permintaan',
-   'Credit limit growing from fifteen to sixty dollars': 'Limit kredit naik dari lima belas menjadi enam puluh dolar',
+   'Credit limit growing step by step': 'Limit kredit naik selangkah demi selangkah',
    'A borrower hippo at a Moodeng kiosk following the credit-building flow: request, repay on time, then level up':
       'Seekor hipopotamus peminjam di kios Moodeng mengikuti alur credit-building: mengajukan, membayar tepat waktu, lalu naik level',
    'A borrower hippo and a squirrel building trust with a moo-lender at the Moodeng lending desk':

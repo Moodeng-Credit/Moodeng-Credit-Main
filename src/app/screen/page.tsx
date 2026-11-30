@@ -12,6 +12,8 @@ import InviteCodeStep from '@/components/invite/InviteCodeStep';
 import { fetchPrescreenPath, PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate';
 
 import HippoStory, { preloadHippoStory } from '@/app/screen/HippoStory';
+import IntakeEnd from '@/app/screen/intake/IntakeEnd';
+import IntakeFlow, { type IntakeBoot } from '@/app/screen/intake/IntakeFlow';
 import LivePhoto, { type PhotoAnswer, type PhotoPreview } from '@/app/screen/LivePhoto';
 import MedicalBodyMap from '@/app/screen/MedicalBodyMap';
 import { expectMessengerPhotos, PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
@@ -20,6 +22,8 @@ import { useLocalization } from '@/i18n/LocalizationProvider';
 import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
+import type { IntakeFinish } from '@/lib/intake/api';
+import { firstOpenCard, notYetReason, visibleAnswers } from '@/lib/intake/cards';
 import { markCodeStepDone, shouldAskInviteCodeSignedIn, shouldAskInviteCodeSignedOut } from '@/lib/inviteCodeStep';
 import { EMPTY_MEDICAL, medicalAnswerText, type MedicalPick } from '@/lib/medicalPick';
 import {
@@ -74,6 +78,9 @@ export type ScreenStage =
    | 'video'
    | 'question'
    | 'proof'
+   // Income questions (prescreen_config.intake): src/app/screen/intake/. They take the proof stage's place.
+   | 'intake'
+   | 'intake_end'
    | 'sending'
    | 'done'
    | 'waiting'
@@ -147,7 +154,8 @@ const isAnswered = (q: ScreenQuestion, answers: UploadedAnswer[], strict = false
 /** Our own words when the AI can't explain a stopped send (same as the server's sendHelpFallback). */
 const sendFallback = (problem: SendProblem, kind: string | null) => {
    if (problem === 'bad_docs' || kind === 'proof') return 'Your proof of income didn’t reach us. Please add it again, then tap Send.';
-   if (problem === 'other' || problem === 'network' || !kind) return 'Something went wrong on our side, not your phone. Please tap Next again. If it keeps happening, message us on Messenger.';
+   if (problem === 'other' || problem === 'network' || !kind)
+      return 'Something went wrong on our side, not your phone. Please tap Next again. If it keeps happening, message us on Messenger.';
    if (kind === 'photo') return 'Your photo didn’t reach us. Please take it again, then tap Next.';
    if (kind === 'video') return 'Your video answer didn’t reach us. Please record it again, then tap Next.';
    if (kind === 'doc') return 'This document didn’t reach us. Please send it again.';
@@ -245,6 +253,8 @@ type SavedProgress = {
    plannedFor?: string | null;
    /** The job the money questions were planned for (or tried): once per job. */
    moneyFor?: string | null;
+   /** Income questions on: a reload picks up from the server's saved answers instead. */
+   intake?: boolean;
 };
 const readProgress = (token: string | undefined): SavedProgress | null => {
    try {
@@ -264,8 +274,13 @@ const writeProgress = (progress: SavedProgress | null) => {
 };
 
 const FixNote = ({ text }: { text: string }) => (
-   <div className="flex gap-3 rounded-[16px] border-2 border-[#f5c451] bg-[#fff8e6] px-4 py-3 dark:border-[#8a6a1f] dark:bg-[#2a2210]" role="alert">
-      <span aria-hidden className="text-[22px] leading-none">🦛</span>
+   <div
+      className="flex gap-3 rounded-[16px] border-2 border-[#f5c451] bg-[#fff8e6] px-4 py-3 dark:border-[#8a6a1f] dark:bg-[#2a2210]"
+      role="alert"
+   >
+      <span aria-hidden className="text-[22px] leading-none">
+         🦛
+      </span>
       <div className="flex min-w-0 flex-col gap-1">
          <p className="text-[15px] font-extrabold text-[#3b2f4a] dark:text-[#f5f0ff]">Almost done! One thing to fix</p>
          <p className="text-[14px] font-medium leading-snug text-[#594d65] dark:text-[#d9cfe8]">{text}</p>
@@ -295,7 +310,8 @@ type RecorderState = 'idle' | 'starting' | 'recording' | 'review';
  * One question: Record → Stop → watch it back → Next (or record again). Records in the page when the
  * browser allows it; otherwise (some in-app browsers) the same button opens the phone's own camera.
  */
-function AnswerRecorder({
+// HOOK income interview: exported so the interview's resume page records with the same recorder.
+export function AnswerRecorder({
    busy,
    onUse,
    previewState,
@@ -669,7 +685,14 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const [fixing, setFixing] = useState(false);
    // Picked up saved answers (another phone, a cleared page): Next skips what's already answered.
    const [resumed, setResumed] = useState(false);
-   const [afterVideos, setAfterVideos] = useState<'question' | 'proof'>('question');
+   const [afterVideos, setAfterVideos] = useState<'question' | 'proof' | 'intake'>('question');
+   // Income questions: offered by the start call; the saved answers + reads; the phone's view of the end.
+   const [intakeOffered, setIntakeOffered] = useState(false);
+   // HOOK income interview: on only when the start reply says so (prescreen_config.interview); off = never mounted.
+   const [interviewOn, setInterviewOn] = useState(false);
+   const [intakeBoot, setIntakeBoot] = useState<IntakeBoot | null>(null);
+   const [intakeResult, setIntakeResult] = useState<IntakeFinish | null>(null);
+   const intakeEnd = useRef<IntakeFinish | null>(null);
    const [coached, setCoached] = useState<Record<string, Coached>>(
       preview?.coach
          ? { purpose: { first: 'For my bills this month', hint: 'Tell us which bills, like electricity or rent, so we understand.' } }
@@ -773,9 +796,26 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          coached,
          choices,
          plannedFor,
-         moneyFor
+         moneyFor,
+         ...(intakeBoot ? { intake: true } : {})
       });
-   }, [preview, token, stage, index, questions, askProof, typed, uploaded, uploadedDocs, v2, coached, choices, plannedFor, moneyFor]);
+   }, [
+      preview,
+      token,
+      stage,
+      index,
+      questions,
+      askProof,
+      typed,
+      uploaded,
+      uploadedDocs,
+      v2,
+      coached,
+      choices,
+      plannedFor,
+      moneyFor,
+      intakeBoot
+   ]);
 
    // Saved on the server as they go (pre_screening_save): proof files and videos watched.
    useEffect(() => {
@@ -873,7 +913,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const startForm = () => {
       const saved = readPreScreening();
       const progress = readProgress(saved?.token);
-      if (progress) {
+      if (progress && !progress.intake) {
          setToken(progress.token);
          setQuestions(progress.questions);
          setAskProof(progress.askProof);
@@ -897,6 +937,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             questions?: ScreenQuestion[];
             proof?: boolean;
             v2?: boolean;
+            intake?: boolean;
+            interview?: boolean; // HOOK income interview
          } | null;
          if (rpcError || res?.status !== 'ready') {
             setStage('closed');
@@ -906,6 +948,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          setAskProof(res.proof !== false);
          setQuestions(res.questions ?? []);
          setV2(res.v2 === true);
+         setIntakeOffered(res.intake === true);
+         setInterviewOn(res.interview === true); // HOOK income interview
          setStage('intro');
       });
    };
@@ -928,6 +972,10 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          draft?: UploadedAnswer[];
          draft_docs?: UploadedDoc[] | null;
          draft_videos?: number | null;
+         intake?: boolean;
+         interview?: boolean; // HOOK income interview
+         draft_intake?: IntakeBoot['answers'] | null;
+         intake_reads?: IntakeBoot['reads'] | null;
       } | null;
       if (rpcError)
          return setError(/bad_name/.test(rpcError.message) ? 'Please type your name.' : 'Something went wrong. Please try again.');
@@ -942,6 +990,16 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       setVideoIndex(0);
       setQuestions(res.questions ?? []);
       setV2(res.v2 === true);
+      const boot: IntakeBoot | null = res.intake ? { answers: res.draft_intake ?? {}, reads: res.intake_reads ?? {} } : null;
+      setIntakeOffered(Boolean(boot));
+      setInterviewOn(Boolean(boot) && res.interview === true); // HOOK income interview
+      setIntakeBoot(boot);
+      // Picked up with every income card answered: don't send them through the cards again after medical.
+      const doneWhy = boot ? notYetReason(visibleAnswers(boot.answers, boot.reads)) : null;
+      const doneBefore: IntakeFinish | null =
+         boot && !firstOpenCard(boot.answers, boot.reads) ? { notYet: doneWhy !== null, notYetReason: doneWhy } : null;
+      setIntakeResult(doneBefore);
+      intakeEnd.current = doneBefore;
       const draft = Array.isArray(res.draft) ? res.draft : [];
       if (!draft.length) return setStage(list.length ? 'video' : 'question');
 
@@ -954,13 +1012,18 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       setUploadedDocs(docsBack);
       setTyped(Object.fromEntries(answers.filter((a) => typeof a.text === 'string').map((a) => [a.q, a.text as string])));
       setChoices(Object.fromEntries(answers.filter((a) => a.choice).map((a) => [a.q, a.choice as MedicalChoice])));
-      const job = answers.find((a) => qs.find((q) => q.id === a.q)?.kind === 'job')?.text?.trim().toLowerCase();
+      const job = answers
+         .find((a) => qs.find((q) => q.id === a.q)?.kind === 'job')
+         ?.text?.trim()
+         .toLowerCase();
       if (job && qs.some((q) => /^job_q/.test(q.id))) setPlannedFor(job);
       if (job && qs.some((q) => /^money_q/.test(q.id))) setMoneyFor(job);
       setResumed(true);
       const gap = qs.findIndex((q) => !isAnswered(q, answers, true));
       const at = gap >= 0 ? gap : Math.max(0, qs.length - 1);
-      const next: 'question' | 'proof' = proofFirst && (gap < 0 || qs[gap].kind === 'medical') ? 'proof' : 'question';
+      const beforeMedical = gap < 0 || qs[gap].kind === 'medical';
+      const next: 'question' | 'proof' | 'intake' =
+         proofFirst && beforeMedical ? 'proof' : boot && beforeMedical && firstOpenCard(boot.answers, boot.reads) ? 'intake' : 'question';
       setIndex(at);
       setAfterVideos(next);
       if ((res.draft_videos ?? 0) >= list.length) {
@@ -984,7 +1047,9 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          // Never got there: a real connection problem, so say that.
          if (problem === 'network' || !token) {
             setError(
-               askProof ? 'Could not send. Check your connection and try again.' : 'Could not send. Check your connection and tap Next again.'
+               askProof
+                  ? 'Could not send. Check your connection and try again.'
+                  : 'Could not send. Check your connection and tap Next again.'
             );
             setStage(askProof ? 'proof' : 'question');
             return;
@@ -1012,6 +1077,14 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             setStage('question');
             return;
          }
+         // Income questions: the uploads live on the cards, so the fix is made there (Back to the upload card).
+         if ((target === 'proof' || problem === 'bad_docs') && intakeBoot) {
+            setError(text);
+            setIntakeResult(null);
+            intakeEnd.current = null;
+            setStage('intake');
+            return;
+         }
          if (target === 'proof' || problem === 'bad_docs') {
             setUploadedDocs(null);
             setFixNote({ q: 'proof', text });
@@ -1027,7 +1100,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       setFixing(false);
       if (token) savePreScreening(token, true);
       void queryClient.invalidateQueries({ queryKey: ['prescreen-path'] });
-      setStage(signedIn ? 'waiting' : 'done');
+      setStage(intakeEnd.current ? 'intake_end' : signedIn ? 'waiting' : 'done');
    };
 
    const addDocs = (list: FileList | null) => {
@@ -1110,8 +1183,28 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          if (questions[index]?.kind === 'medical' && index > 0) setIndex(index - 1);
          return setStage('question');
       }
+      if (questions[index]?.kind === 'medical' && intakeBoot) return setStage('intake');
       if (questions[index]?.kind === 'medical' && askProof) return setStage('proof');
       if (index > 0) setIndex(index - 1);
+   };
+   // Income questions: Back on their first card goes to the question before them.
+   const leaveIntake = () => {
+      const med = questions.findIndex((q) => q.kind === 'medical');
+      setIndex(med > 0 ? med - 1 : Math.max(0, questions.length - 1));
+      setStage('question');
+   };
+   // Every income card answered: "Not yet" sends now (the server takes it without the medical question);
+   // anything else goes on to the medical question, then sends. The end screen shows after the send.
+   const afterIntake = (result: IntakeFinish, boot: IntakeBoot) => {
+      setIntakeBoot(boot);
+      setIntakeResult(result);
+      intakeEnd.current = result;
+      const med = questions.findIndex((q) => q.kind === 'medical');
+      if (!result.notYet && med >= 0) {
+         setIndex(med);
+         return setStage('question');
+      }
+      void finish(uploaded, []);
    };
    const backButton = <GhostButton onClick={goBack}>Back</GhostButton>;
 
@@ -1123,6 +1216,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          v2 &&
          !preview &&
          !fixing &&
+         !intakeBoot &&
          token &&
          beforeProof &&
          moneyFor !== (plannedFor ?? '') &&
@@ -1171,15 +1265,18 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
             return setIndex(gap);
          }
          if (askProof && !uploadedDocs) return setStage('proof');
+         if (intakeBoot && !intakeResult) return setStage('intake');
          return void finish(next, uploadedDocs ?? []);
       }
       if (i < list.length) {
          setIndex(i);
          // v2: job first, then income, then the medical question.
          if (askProof && list[i].kind === 'medical' && !uploadedDocs) setStage('proof');
+         else if (intakeBoot && !intakeResult && list[i].kind === 'medical') setStage('intake');
          return;
       }
       if (askProof && !uploadedDocs) setStage('proof');
+      else if (intakeBoot && !intakeResult) setStage('intake');
       else void finish(next, uploadedDocs ?? []);
    };
 
@@ -1360,7 +1457,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       ...(videos.length ? ['Watch'] : []),
       'Answer',
       ...(v2 ? ['Job'] : []),
-      ...(askProof ? ['Income'] : []),
+      ...(askProof || intakeOffered ? ['Income'] : []),
       ...(v2 ? ['Health'] : []),
       'Done'
    ];
@@ -1501,6 +1598,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                      {questions.some((q) => q.kind !== 'text') ? <li>🤳 Record a short video of yourself (camera needed)</li> : null}
                      {v2 ? <li>💼 Show us your job with your camera</li> : null}
                      {askProof ? <li>📄 Send 1 month of proof of income</li> : null}
+                     {intakeOffered ? <li>💰 A few taps about your money, and proof of your income</li> : null}
                      {v2 ? <li>🩺 One health question</li> : null}
                   </ul>
                   <div>
@@ -1965,6 +2063,28 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                   )}
                   {busy ? null : backButton}
                </div>
+            ) : null}
+
+            {stage === 'intake' && intakeBoot && error ? <p className={errorClass}>{error}</p> : null}
+            {stage === 'intake' && intakeBoot ? (
+               <IntakeFlow
+                  boot={intakeBoot}
+                  interview={interviewOn}
+                  locale={locale}
+                  onExitBack={leaveIntake}
+                  onFinish={afterIntake}
+                  recorder={AnswerRecorder}
+                  token={token}
+               />
+            ) : null}
+
+            {stage === 'intake_end' && intakeResult ? (
+               <IntakeEnd
+                  locale={locale}
+                  finish={intakeResult}
+                  onDone={() => (intakeResult.notYet ? window.location.assign('/dashboard') : setStage('waiting'))}
+                  token={token}
+               />
             ) : null}
 
             {stage === 'sending' ? (

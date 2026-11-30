@@ -88,11 +88,16 @@ describe('dashboard v2 Moodeng tiers', () => {
 });
 
 describe('dashboard v2 credit level progress', () => {
-   it('asks unverified borrowers to verify', () => {
+   it('asks unverified borrowers to verify: "$15" while the ladder gate is closed (staging), "first loan" once open', () => {
       expect(getCreditLevelProgress({ creditLimit: 15, isVerified: false, loans: [] })).toEqual({
          level: 0,
          progress: 0,
          hint: { highlight: 'Verify', rest: ' to unlock your $15 loan' }
+      });
+      expect(getCreditLevelProgress({ creditLimit: 15, isVerified: false, loans: [], ladderLive: true })).toEqual({
+         level: 0,
+         progress: 0,
+         hint: { highlight: 'Verify', rest: ' to unlock your first loan' }
       });
    });
 
@@ -169,7 +174,11 @@ describe('dashboard v2 sample states render', () => {
    it('renders the hero for each design state', () => {
       const unverifiedHero = render(createElement(DashboardV2Hero, { model: SAMPLE_STATES.unverified, showRealAvatar: false }));
       expect(unverifiedHero).toContain('First loan');
+      // Gate closed (the default): today's copy, word for word (switches-off review V3).
       expect(unverifiedHero).toContain(' to unlock your $15 loan');
+      expect(unverifiedHero).toContain('Get verified to unlock your first $15 loan.');
+      const openHero = render(createElement(DashboardV2Hero, { model: SAMPLE_STATES.unverified, showRealAvatar: false, ladderLive: true }));
+      expect(openHero).toContain('Get verified to unlock your first loan.');
       // Verified: the top-right shows borrowing room ($15 limit − $6.68 in use).
       const verifiedHero = render(createElement(DashboardV2Hero, { model: SAMPLE_STATES.verified, showRealAvatar: false }));
       expect(verifiedHero).toContain('$8.32');

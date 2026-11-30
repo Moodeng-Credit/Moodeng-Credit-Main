@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
-import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { limitNoticeQuery } from '@/lib/ladderGate';
 import type { DashboardV2Language } from '@/views/dashboard-v2/types';
 
 // "Your limit stays at $X" (George, 2026-11-18): for borrowers whose limit didn't go up because they
@@ -9,8 +9,42 @@ import type { DashboardV2Language } from '@/views/dashboard-v2/types';
 // the team reset for it. Says why, and gives
 // one button to talk to us on Messenger, plus a link to add proof of income.
 // Who sees it: public.my_limit_notice() (migration 20261118190000).
+//
+// Since 2026-11-30 the same answer also carries "late" / "late_since": their last full-limit loan was paid
+// after its due day, so the limit did not grow this time. That is its own short notice (no Messenger button:
+// there is nothing to discuss, only "pay on time next time"). Like the first one it is not closed by a tap:
+// the server stops sending it (30 days after that repayment, or as soon as the limit grows).
 
-type LimitNotice = { show: boolean; limit?: number };
+export type LimitNotice = { show: boolean; limit?: number; since?: string | null; late?: boolean; late_since?: string | null };
+
+/**
+ * Which notice to show (pure, for tests): 'late', 'stays' (repaid too early / reset), or null. Only strictly
+ * true counts. When the server says both, the one about the LATER repayment wins (it is the news); when the
+ * times can't be compared, the late one (it is the one they can still act on next time).
+ */
+export const limitNoticeKind = (notice: LimitNotice | null | undefined): 'late' | 'stays' | null => {
+   if (!notice || typeof notice !== 'object') return null;
+   const stays = notice.show === true;
+   const late = notice.late === true;
+   if (!stays || !late) return late ? 'late' : stays ? 'stays' : null;
+   const at = (value: unknown) => (typeof value === 'string' ? Date.parse(value.replace(/(\.\d{3})\d+/, '$1')) : Number.NaN);
+   const staysAt = at(notice.since);
+   const lateAt = at(notice.late_since);
+   return Number.isFinite(staysAt) && Number.isFinite(lateAt) && staysAt > lateAt ? 'stays' : 'late';
+};
+
+export const LIMIT_LATE_COPY: Record<DashboardV2Language, { title: string; body: string }> = {
+   en: {
+      title: 'Paid late, so your limit did not grow this time.',
+      body: 'Pay on time next time and it can grow.'
+   },
+   fil: {
+      // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
+      title: 'Late ang bayad, kaya hindi lumaki ang limit mo ngayon.',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
+      body: 'Magbayad sa oras sa susunod at puwede itong lumaki.'
+   }
+};
 
 const PAGE_ID = '61589106561061';
 
@@ -37,23 +71,41 @@ const messengerLink = () => {
    return isAndroid ? `https://www.messenger.com/t/${PAGE_ID}` : `https://m.me/${PAGE_ID}?ref=limit_stays`;
 };
 
-export default function LimitStaysCard({ language, preview }: { language: DashboardV2Language; preview?: boolean }) {
-   const { data } = useQuery({
-      queryKey: ['my-limit-notice'],
-      queryFn: async (): Promise<LimitNotice> => {
-         const { data: res, error } = await getSupabaseBrowserClient().rpc('my_limit_notice');
-         if (error || !res || typeof res !== 'object') return { show: false };
-         return res as LimitNotice;
-      },
-      enabled: !preview,
-      staleTime: 5 * 60_000
-   });
-   const notice = preview ? { show: true, limit: 15 } : data;
-   if (!notice?.show) return null;
+export default function LimitStaysCard({
+   language,
+   preview,
+   previewLate
+}: {
+   language: DashboardV2Language;
+   preview?: boolean;
+   /** Preview pages only: show the "paid late" notice instead. */
+   previewLate?: boolean;
+}) {
+   // The same read src/lib/ladderGate.ts judges the ladder gate from (one call, one cache entry).
+   const { data } = useQuery(limitNoticeQuery(!preview));
+   const notice: LimitNotice | undefined = preview ? (previewLate ? { show: false, late: true } : { show: true, limit: 15 }) : data;
+   const kind = limitNoticeKind(notice);
+   if (!kind || !notice) return null;
+   if (kind === 'late') {
+      const late = LIMIT_LATE_COPY[language] ?? LIMIT_LATE_COPY.en;
+      return (
+         <section
+            className="mx-5 flex flex-col gap-2 rounded-[20px] border border-[#f1d58a] bg-[#fff8e1] px-4 py-4 dark:border-[#5a4818] dark:bg-[#2a2210]"
+            aria-label="Your limit"
+            data-testid="limit-late-notice"
+         >
+            <p className="text-[18px] font-black leading-6 text-[#6b4a00] dark:text-[#ffe27a]">{late.title}</p>
+            <p className="text-[14px] leading-[20px] text-[#6b5a2e] dark:text-[#e8d9a8]">{late.body}</p>
+         </section>
+      );
+   }
    const copy = COPY[language] ?? COPY.en;
 
    return (
-      <section className="mx-5 flex flex-col gap-3 rounded-[20px] border border-[#f1d58a] bg-[#fff8e1] px-4 py-4 dark:border-[#5a4818] dark:bg-[#2a2210]" aria-label="Your limit">
+      <section
+         className="mx-5 flex flex-col gap-3 rounded-[20px] border border-[#f1d58a] bg-[#fff8e1] px-4 py-4 dark:border-[#5a4818] dark:bg-[#2a2210]"
+         aria-label="Your limit"
+      >
          <p className="text-[18px] font-black leading-6 text-[#6b4a00] dark:text-[#ffe27a]">{copy.title(notice.limit ?? 15)}</p>
          <p className="text-[14px] leading-[20px] text-[#6b5a2e] dark:text-[#e8d9a8]">{copy.body}</p>
          <p className="text-[14px] font-bold leading-[20px] text-[#6b5a2e] dark:text-[#e8d9a8]">{copy.ask}</p>

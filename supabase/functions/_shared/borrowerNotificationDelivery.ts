@@ -155,10 +155,10 @@ export const buildMessengerContent = (
          return {
             text:
                `🎉 Welcome to the community, Moo-borrower! Your first loan is funded: ${formatUsdcAmount(loan.loan_amount)} USDC (on Base) has been sent to your wallet.\n\n` +
-               `${repay}${due ? ` by ${due}` : ''} to build your record and level up to bigger loans. We're cheering for you! 🦛`,
+               `${repay}${due ? ` by ${due}` : ''} to build your record. Pay on time and your limit can grow, little by little. We're cheering for you! 🦛`,
             card: {
                title: 'Welcome, Moo-borrower! 🎉',
-               subtitle: 'Your first loan is funded. Repay on time to level up.',
+               subtitle: 'Your first loan is funded. Repay on time and your limit can grow.',
                imageUrl: MOO_BORROWER_POSTER_URL,
                button: { title: 'Open Moodeng', url: dashboardUrl ?? 'https://moodeng.app' },
                moreButtons: [CASH_OUT_BUTTON]
@@ -169,7 +169,7 @@ export const buildMessengerContent = (
       return {
          text:
             `🎉 Great news, your loan is funded! ${formatUsdcAmount(loan.loan_amount)} USDC (on Base) has been sent to your wallet.\n\n` +
-            `${repay}${due ? ` by ${due}` : ''} to build your repayment record. Tip: borrow your full limit and repay it to unlock bigger loans.`,
+            `${repay}${due ? ` by ${due}` : ''} to build your repayment record. Tip: borrow your full limit and pay on time, and your limit can grow.`,
          card: { title: 'Your loan is funded', button: { title: 'Open Moodeng', url: dashboardUrl ?? 'https://moodeng.app' }, moreButtons: [CASH_OUT_BUTTON] },
          followUpText
       };

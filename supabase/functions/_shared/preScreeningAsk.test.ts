@@ -111,7 +111,7 @@ Deno.test('sweep: nudge after 6h, before 20h, once, only with no reply', () => {
    assertEquals(needsNudge(base, sent + 7 * 3.6e6), true);
    assertEquals(needsNudge(base, sent + 21 * 3.6e6), false);
    assertEquals(needsNudge({ ...base, followup_nudged_at: 'y' }, sent + 7 * 3.6e6), false);
-   assertEquals(needsNudge({ ...base, followup_answers: [{ text: 'hi' }] }, sent + 7 * 3.6e6), false);
+   assertEquals(needsNudge({ ...base, followup_answers: [{ text: 'hi', at: new Date(sent).toISOString() }] }, sent + 7 * 3.6e6), false);
    assertEquals(waitingOnThem(base, sent + 23 * 3.6e6), true);
    assertEquals(waitingOnThem(base, sent + 25 * 3.6e6), false);
    assertEquals(reminderState(base, sent), 'asked on Messenger, no reply in 24 hours');

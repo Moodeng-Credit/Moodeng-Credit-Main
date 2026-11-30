@@ -1,12 +1,14 @@
 import { type JSX } from 'react';
 
-
-
 import ActionButton from '@/components/ui/ActionButton';
 
 import { financialInclusionButtons } from '@/config/buttonConfig';
+import { useLadderLive } from '@/lib/ladderGate';
+import { FINANCIAL_INCLUSION_HEADLINE_STAGING } from '@/views/support/data/stagingCopy';
 
 export default function FinancialInclusionSection(): JSX.Element {
+   // The ladder gate (src/lib/ladderGate.ts): closed or signed out = today's "$15 microloans".
+   const ladderLive = useLadderLive();
    return (
       <div className="relative w-[1440px] h-[1168px] bg-white rounded-[60px] overflow-hidden">
          <div className="absolute w-[1236px] h-[42px] top-[60px] left-[49px] bg-white">
@@ -32,7 +34,9 @@ export default function FinancialInclusionSection(): JSX.Element {
                      </div>
                      <div className="absolute w-[341px] h-[210px] top-[88px] left-[30px]">
                         <p className="absolute w-[364px] h-[203px] top-0.5 left-0 [font-family:'PP_Telegraf-Regular',Helvetica] font-normal text-[#171420] text-[40px] tracking-[0] leading-[42px]">
-                           Direct Moo-lender-to-Borrower $15 microloans. Unlock more credit when you repay.
+                           {ladderLive
+                              ? 'Direct Moo-lender-to-Borrower small loans. Unlock more credit when you repay.'
+                              : FINANCIAL_INCLUSION_HEADLINE_STAGING}
                         </p>
                      </div>
                      <div className="absolute w-[341px] h-[324px] top-[314px] left-[30px]">

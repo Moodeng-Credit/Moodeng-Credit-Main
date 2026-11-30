@@ -37,6 +37,8 @@ import { useLoanFlow } from '@/hooks/useLoanFlow';
 import { useWalletLast } from '@/hooks/useWalletLast';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 import { usePagination } from '@/hooks/usePagination';
+import { usePace } from '@/hooks/usePace';
+import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { useVerificationStatusSync } from '@/hooks/useVerificationStatusSync';
 
 import { toLocalDateString } from '@/utils/dateFormatters';
@@ -51,6 +53,8 @@ import { getBorrowerActiveLoanCount, getBorrowerUsedCreditAmount, isRequestBoard
 import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { maximumRepayment } from '@/lib/loanPricing';
+import { availableAfterFreshPace, capUsableLimit } from '@/lib/pace';
+import { fetchHasRepaidLoan, HAS_REPAID_LOAN_QUERY_KEY, isWhichLoanCardEnabled, whichLoanModel, whichLoanView } from '@/lib/whichLoan';
 import {
    BORROWER_GUIDED_TOUR_ID,
    GENERAL_GUIDED_TOUR_ID,
@@ -84,8 +88,10 @@ import { clearVerifyFlow, readVerifyFlow, type VerifyMethod } from '@/lib/verify
 import { hasWalletAddressOnAccount } from '@/lib/walletProvider';
 import { formatPointsMajor } from '@/shared/points';
 import { fetchUser, fetchUserProfiles, updateBorrowerContext } from '@/store/slices/authSlice';
+import { recheckFeeDiscountBeforeSubmit } from '@/lib/feeDiscountApi';
 import { buildTwoPartSchedule, canSplitRepayment } from '@/lib/repaymentSchedule';
 import { createLoan, deleteLoan, fetchLoanRequestRepostStatus, fetchLoans, getLenderRepaidCount } from '@/store/slices/loanSlice';
+import { saveWhyNowAnswer, takePendingWhyNow, useWhyNowCard } from '@/lib/whyNow';
 import type { AppDispatch, RootState } from '@/store/store';
 import type { User } from '@/types/authTypes';
 import { ERROR_CODES } from '@/types/errorCodes';
@@ -101,11 +107,12 @@ import DeleteLoanRequestModal from '@/views/dashboard/components/DeleteLoanReque
 import LocationPrimingModal from '@/views/dashboard/components/LocationPrimingModal';
 import { RequestBoardFilterContextProvider } from '@/views/dashboard/components/RequestBoardFilterContext';
 import WalletLastStep from '@/views/dashboard/components/WalletLastStep';
+import { PaceQuestCard } from '@/views/pace/PaceCards';
 import SuccessModal from '@/views/dashboard/components/SuccessModal';
 import UserCard from '@/views/dashboard/components/UserCard';
 import FundWalletSheet from '@/views/fund/FundWalletSheet';
 import LoadMoreButton from '@/views/profile/components/shared/LoadMoreButton';
-import { FAQS } from '@/views/support/data/faqs';
+import { getFaqsForLocale } from '@/views/support/data/faqs';
 
 // Temporarily hides the lender "IMPORTANT NOTE" fee banner on the request board.
 // Flip to `true` to restore it (see the banner block below, gated on this flag).
@@ -136,7 +143,8 @@ const GUEST_REQUEST_BOARD_TOUR_STEP_COUNT = 8;
 const DASHBOARD_TOUR_STEP_COUNT = 3;
 const TOUR_STEP_EXTRA_DURATION_MS = 3500;
 const REQUEST_BOARD_COMPLETION_HIGHLIGHT_MS = 5000;
-const PUBLIC_COMMON_QUESTIONS = FAQS;
+// Shown before sign-up, so the ladder gate is never known here: staging's wording (src/lib/ladderGate.ts).
+const PUBLIC_COMMON_QUESTIONS = getFaqsForLocale('en');
 
 const getDefaultRequestFilters = (): LoanFilters => ({
    amount: '',
@@ -676,9 +684,15 @@ function RequestBoard$() {
    // their real limit, not $0. Not for a duplicate face: that account is blocked.
    const isApplyingBeforeIdCheck =
       !journey.onboarding && (journey.stage === 'apply' || (journey.stage === 'id_with_didit' && verifyUiState !== 'duplicate'));
-   const effectiveCreditLimit = isAuthenticated
+   const storedCreditLimit = isAuthenticated
       ? getEffectiveCreditLimit(effectiveUser.cs, isUserVerified(effectiveUser) || isApplyingBeforeIdCheck)
       : 0;
+   // The usable limit (spec 6f, public.my_pace): never above the server's paced limit, which the request
+   // trigger enforces. Asked again on mount and right before the form opens (that call makes it stick).
+   // No answer (old database, network) = the stored limit, exactly as before.
+   const paceState = usePace(isAuthenticated && isBorrower && !isReferralTestMode && !isLenderTourPreview);
+   const paceLimit = paceState.pace?.limit ?? null;
+   const effectiveCreditLimit = capUsableLimit(storedCreditLimit, paceLimit);
    const borrowerCreditLoans = useMemo(() => {
       if (!borrowerUserId) return [];
 
@@ -690,6 +704,56 @@ function RequestBoard$() {
    const activeBorrowerLoanCount = useMemo(() => getBorrowerActiveLoanCount(borrowerCreditLoans), [borrowerCreditLoans]);
    const hasReachedActiveLoanLimit = (effectiveUser.mal ?? 0) > 0 && activeBorrowerLoanCount >= (effectiveUser.mal ?? 0);
    const availableCreditLimit = Math.max(effectiveCreditLimit - usedCreditAmount, 0);
+   // my_pace answered lower than the stored limit: an amount already in the form (a resumed draft, a
+   // default set before the answer) that is above what is free comes down to it. Nothing changes otherwise.
+   useEffect(() => {
+      if (effectiveCreditLimit >= storedCreditLimit || availableCreditLimit <= 0) return;
+      const amount = Number(loanAmount);
+      if (Number.isFinite(amount) && amount > availableCreditLimit) setLoanAmount(String(availableCreditLimit));
+   }, [availableCreditLimit, effectiveCreditLimit, loanAmount, storedCreditLimit]);
+   // "Which loan do you want?" (spec 6b, src/lib/whichLoan.ts), behind VITE_WHICH_LOAN_CARD_ENABLED (default
+   // off). Off: both reads below stay disabled and the card is null, so the form is exactly as before.
+   const isWhichLoanOn =
+      isWhichLoanCardEnabled() && isAuthenticated && isBorrower && !isReferralTestMode && !isLenderTourPreview && !isGuestBorrowerTour;
+   const { data: hasRepaidLoan } = useQuery({
+      queryKey: HAS_REPAID_LOAN_QUERY_KEY,
+      queryFn: fetchHasRepaidLoan,
+      enabled: isWhichLoanOn,
+      staleTime: 60_000,
+      retry: false
+   });
+   const whichLoanCeiling = useLimitCeilingState(isWhichLoanOn);
+   // Opened from the quest's "Request $X" (?amount=): they already picked an amount, so no card.
+   const [skipWhichLoan, setSkipWhichLoan] = useState(false);
+   const whichLoanCard = useMemo(() => {
+      const model = whichLoanModel({
+         enabled: isWhichLoanOn,
+         hasRepaidLoan: hasRepaidLoan ?? null,
+         storedLimit: storedCreditLimit,
+         paceLimit,
+         paceQuest: Boolean(paceState.pace?.quest),
+         paceKnown: paceState.known,
+         creditInUse: usedCreditAmount,
+         ceiling: whichLoanCeiling.ceiling,
+         ceilingKnown: whichLoanCeiling.known,
+         skip: skipWhichLoan || Boolean(loanRequestResume) || autoSendLoanRequest
+      });
+      return model ? whichLoanView(model, locale === 'fil' ? 'fil' : 'en') : null;
+   }, [
+      autoSendLoanRequest,
+      hasRepaidLoan,
+      isWhichLoanOn,
+      loanRequestResume,
+      locale,
+      paceLimit,
+      paceState.known,
+      paceState.pace?.quest,
+      skipWhichLoan,
+      storedCreditLimit,
+      usedCreditAmount,
+      whichLoanCeiling.ceiling,
+      whichLoanCeiling.known
+   ]);
    const canUseReferralBoost =
       isReferralTestMode ||
       (isAuthenticated &&
@@ -1046,6 +1110,8 @@ function RequestBoard$() {
       setIsOpeningLoanRequest(true);
 
       try {
+         // my_pace first: the form must open on the limit the server will accept.
+         const { available: freshAvailable } = await availableAfterFreshPace(paceState.refresh, storedCreditLimit, usedCreditAmount);
          if (!isWorldIdVerified && !canOpenLoanForm) {
             goToBorrowerOnboardingStart('loan-request');
             return;
@@ -1066,7 +1132,7 @@ function RequestBoard$() {
             return;
          }
 
-         if (availableCreditLimit <= 0) {
+         if (freshAvailable <= 0) {
             showToastByConfig(getToastKeyFromErrorCode(ERROR_CODES.LOAN_AMOUNT_EXCEEDS_LIMIT));
             return;
          }
@@ -1083,6 +1149,7 @@ function RequestBoard$() {
    const handleCloseModal = useCallback(() => {
       setShowModal(false);
       setShowBioStep(false);
+      setSkipWhichLoan(false);
       pendingLoanDataRef.current = null;
       setLoanRequestResume(null);
       setLoanRequestFlowState(null);
@@ -1492,6 +1559,9 @@ function RequestBoard$() {
    // the application once. Only an explicit 'approved' (column deployed) with no seen stamp glows —
    // grandfathered users were stamped as seen by the migration.
    const loanFlow = useLoanFlow();
+   // "Why now?" card in the request form (switch why_now_card, default off): asked once when the board
+   // loads for a signed-in borrower, so the form opens on the right first screen with no flash.
+   const whyNowCard = useWhyNowCard(Boolean(user?.id) && isBorrower);
    const loanAccessStatus = effectiveUser?.loanAccessStatus;
    const isFreshlyApproved = isBorrower && loanAccessStatus === 'approved' && !effectiveUser?.loanAccessSeenAt;
    const isLoanAccessPending = isBorrower && loanFlow !== 'open' && loanAccessStatus === 'pending';
@@ -1562,6 +1632,8 @@ function RequestBoard$() {
 
    useEffect(() => {
       if (!shouldOpenLoanRequest || !isAuthenticated || !isBorrower || !effectiveUser?.id) return;
+      // Wait for a my_pace read made on this visit: the form's amount starts at the limit.
+      if (!paceState.known) return;
       let isActive = true;
 
       // Edge case: the borrower had no wallet, was asked to connect while applying, and just
@@ -1595,9 +1667,19 @@ function RequestBoard$() {
             return;
          }
 
+         // Opening the form is the intent to ask: tell the server (my_pace(true), review 5) and take the
+         // limit from that fresh answer. Looking at the dashboard alone never does this.
+         const { available: freshAvailable } = await availableAfterFreshPace(paceState.refresh, storedCreditLimit, usedCreditAmount);
+         if (!isActive) return;
          const canCreateRequest = await ensureCanCreateLoanRequest();
          if (!isActive) return;
 
+         // ?amount= (the quest's "Request $X"): filled in, never above what is free to borrow.
+         const askedAmount = Math.floor(Number(new URLSearchParams(location.search).get('amount')));
+         if (canCreateRequest && askedAmount > 0 && freshAvailable > 0) {
+            setLoanAmount(String(Math.min(askedAmount, freshAvailable)));
+            setSkipWhichLoan(true);
+         }
          if (canCreateRequest) setShowModal(true);
          navigate(pathname, { replace: true, state: null });
       };
@@ -1620,7 +1702,10 @@ function RequestBoard$() {
       isWalletLiveConnected,
       isWorldIdVerified,
       goToBorrowerWalletSetup,
-      effectiveUser?.id
+      effectiveUser?.id,
+      paceState.known,
+      availableCreditLimit,
+      location.search
    ]);
 
    const handleSubmit = async (
@@ -1782,6 +1867,13 @@ function RequestBoard$() {
                ? buildTwoPartSchedule(parsedRepaymentAmount, today, days.slice(0, 10))
                : undefined;
 
+         // Fee discount (spec 6k): if the form showed a smaller fee, make sure it is still theirs before sending.
+         // Nothing on screen = nothing asked. Gone = stop: the form now shows the normal fee, they send again.
+         if ((await recheckFeeDiscountBeforeSubmit({ loanAmount: parsedLoanAmount, total: parsedRepaymentAmount, split: Boolean(repaymentSchedule) })) === 'gone') {
+            showToast(TOAST_TYPES.INFO, 'The fee changed', 'Your discount is not available right now. Check the amount you pay back, then send again.', 'OK', 'acknowledge');
+            return;
+         }
+
          const loanData = {
             borrowerUserId: borrowerUserId || '',
             borrowerWallet,
@@ -1897,6 +1989,9 @@ function RequestBoard$() {
          }
          cancelTeamDraft();
          const createdLoan = await dispatch(createLoan(loanData)).unwrap();
+         // Their "Why now?" answer (only when that card showed): saved straight away; the server posts it as a reply under the team card.
+         const whyNow = takePendingWhyNow();
+         if (whyNow) void saveWhyNowAnswer(createdLoan.id, whyNow);
          cancelTeamDraft();
          // Fire-and-forget: attach the captured signals so the fraud engine can
          // vet co-location / shared-device before the request is ever funded.
@@ -2778,6 +2873,8 @@ function RequestBoard$() {
             <>
                <LoanRequestModal
                   isOpen={showModal && !idNeedsOnboarding && !isIdOnboardingLoading}
+                  whyNowCard={whyNowCard.show === true}
+                  whyNowQuestion={whyNowCard.question}
                   idLoanRules={isGuestBorrowerTour ? null : idLoanRules}
                   repayIdr={repayIdr}
                   setRepayIdr={setRepayIdr}
@@ -2807,6 +2904,12 @@ function RequestBoard$() {
                   onReferralRedeemed={handleReferralRedeemed}
                   isSubmitting={isSubmitting || isCheckingReason}
                   availableCreditLimit={availableCreditLimit}
+                  whichLoan={isGuestBorrowerTour || idLoanRules ? null : whichLoanCard}
+                  topNotice={
+                     paceState.pace?.quest ? (
+                        <PaceQuestCard quest={paceState.pace.quest} language={locale === 'fil' ? 'fil' : 'en'} />
+                     ) : null
+                  }
                   canUseReferralBoost={canUseReferralBoost && !isIndo}
                   loanFlow={loanFlow}
                   startOnReferralStep={!shouldShowBorrowerTour && canUseReferralBoost && !isIndo}

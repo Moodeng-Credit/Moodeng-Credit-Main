@@ -134,3 +134,22 @@ Deno.test('reject follow-up buttons: callbacks round-trip and the picked choice 
    if (texts('for_now').some((t) => t.includes('For now'))) throw new Error('For now should drop out once picked');
    if (!texts('for_now').some((t) => t.includes('Approve after all'))) throw new Error('Approve after all must stay');
 });
+
+// First-loan amount in the approved message: their own amount only when their group is known.
+Deno.test('first-loan amount: known group → their own start; anything unsure → no number', async () => {
+   const { knownFirstLoanUsd, withFirstLoanAmount } = await import('./loanAccess.ts');
+   // deno-lint-ignore no-explicit-any
+   const svc = (res: unknown, error: unknown = null): any => ({ rpc: () => Promise.resolve({ data: res, error }) });
+   assertEquals(await knownFirstLoanUsd(svc({ start: 10, group: 'g1', source: 'sign_up', answered: true }), REQ_ID), 10);
+   assertEquals(await knownFirstLoanUsd(svc({ start: '15', group: 'g3', source: 'income_proof' }), REQ_ID), 15);
+   assertEquals(await knownFirstLoanUsd(svc({ start: 15, group: 'g4', source: 'team' }), REQ_ID), 15);
+   // Never gave their income (or no such account): the group is only the default, so no number.
+   assertEquals(await knownFirstLoanUsd(svc({ start: 15, group: 'g4', source: 'sign_up', answered: false }), REQ_ID), null);
+   assertEquals(await knownFirstLoanUsd(svc({ start: 15, group: null }), REQ_ID), null); // from before the groups
+   assertEquals(await knownFirstLoanUsd(svc({ ceiling: 60 }), REQ_ID), null);
+   assertEquals(await knownFirstLoanUsd(svc(null), REQ_ID), null);
+   assertEquals(await knownFirstLoanUsd(svc({ start: 10, group: 'g1' }, { message: 'boom' }), REQ_ID), null);
+   // deno-lint-ignore no-explicit-any
+   assertEquals(await knownFirstLoanUsd({ rpc: () => Promise.reject(new Error('down')) } as any, REQ_ID), null);
+   assertEquals(withFirstLoanAmount('Tap to request your first loan.\nPay on time.', 10), 'Tap to request your first $10 loan.\nPay on time.');
+});

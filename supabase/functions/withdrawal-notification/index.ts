@@ -284,7 +284,7 @@ serve(async (req) => {
    // What they owe next and when, so the cash-out notice doubles as a repay reminder.
    const { data: openLoans, error: openLoansError } = await supabase
       .from('loans')
-      .select('due_date, total_repayment_amount, repaid_amount, repayment_schedule')
+      .select('*' /* incl. the fee-discount columns when they exist */)
       .eq('borrower_user_id', borrower.id)
       .eq('loan_status', 'Lent')
       .eq('is_test', false)

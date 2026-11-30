@@ -40,6 +40,7 @@ import { sendFacebookSteps } from './facebookStepsSend.ts';
 import { loadNeedsIdCheck } from './preKycGate.ts';
 import { testAccountRow } from './testAccount.ts';
 import { idApprovalBlock, type IdEvent, isIdTrackUser, sendIdTelegram } from './idTrack.ts';
+import { ladderGateOf } from './adminCreditLevel.ts';
 import { autoRejectForStrikes, loadCallStrikes, REJECT_LABEL, type StrikeReason, strikeVerdict } from './callStrikes.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -308,7 +309,7 @@ const BORROWER_MESSAGES = {
    // Emma's "Post-meeting recap".
    approved: {
       title: "🎉 You're approved!",
-      body: 'Great meeting you! Tap to request your first $15 loan.\n⚠️ Pay on time: missed payments are flagged and close your account.\nPS: reply here with your other social media so we can reach you.',
+      body: 'Great meeting you! Tap to request your first loan.\n⚠️ Pay on time: missed payments are flagged and close your account.\nPS: reply here with your other social media so we can reach you.',
       url: APPLY_URL
    },
    // Rejected after the call. Rejected is final, so no "contact Emma for funding" line; invite them
@@ -341,6 +342,13 @@ const BORROWER_MESSAGES = {
    rejected_income: {
       title: 'About your Moodeng application',
       body: "Thank you for your answers. We're sorry, we can't offer you a loan right now: your monthly costs are high compared with your income, and we don't want a loan to make things harder for you. We wish you all the best 🦛",
+      url: SITE_URL
+   },
+   // Income questions said "Not yet" (student, nothing coming in, an allowance). Kind, no amounts, no other
+   // lenders: come back when there is money they earn or that comes in every month.
+   rejected_not_yet: {
+      title: 'Not yet',
+      body: "Thank you for your answers. Our loans need money you earn, or money that comes in every month. Come back when you have that — we'd love to help then. 🦛",
       url: SITE_URL
    },
    // Same person as an account we already turned down. Says nothing about how we know.
@@ -408,7 +416,8 @@ const STRIKE_MESSAGE: Record<StrikeReason, BorrowerMessageKind> = {
    missed_calls: 'rejected_missed_calls',
    too_many_reschedules: 'rejected_reschedules',
    income_costs: 'rejected_income',
-   linked_account: 'rejected_linked'
+   linked_account: 'rejected_linked',
+   no_income: 'rejected_not_yet'
 };
 // What the borrower is told on a reject: the strike reason, else before/after the call.
 const rejectMessage = (preCall: boolean, strikeReason?: StrikeReason | null): BorrowerMessageKind =>
@@ -420,7 +429,7 @@ type BorrowerMessage = { title: string; body: string; url: string };
 const PRE_KYC_MESSAGES: Partial<Record<BorrowerMessageKind, BorrowerMessage>> = {
    approved: {
       title: "🎉 You're approved!",
-      body: 'Great meeting you! Tap to request your first $15 loan (last step: a 2-min ID check).\n⚠️ Pay on time: missed payments are flagged and close your account.',
+      body: 'Great meeting you! Tap to request your first loan (last step: a 2-min ID check).\n⚠️ Pay on time: missed payments are flagged and close your account.',
       url: APPLY_URL
    },
    no_show: {
@@ -498,6 +507,7 @@ const ID_EVENT: Record<BorrowerMessageKind, IdEvent> = {
    rejected_missed_calls: 'access_rejected',
    rejected_reschedules: 'access_rejected',
    rejected_income: 'access_rejected',
+   rejected_not_yet: 'access_rejected',
    rejected_linked: 'access_rejected',
    no_show: 'call_no_show',
    call_cancelled: 'call_cancelled',
@@ -509,16 +519,52 @@ const ID_EVENT: Record<BorrowerMessageKind, IdEvent> = {
    expired: 'access_expired'
 };
 
+/**
+ * Their own first-loan amount (whole US dollars), or null when we can't be sure of it: the lookup failed,
+ * no group on file (members from before the groups), or the group is only the default for someone who
+ * never gave their income (which is also what a missing account reads as). Null = say no number at all.
+ */
+export const knownFirstLoanUsd = async (svc: SupabaseClient, userId: string): Promise<number | null> => {
+   try {
+      const { data, error } = await svc.rpc('limit_ceiling_for', { p_user: userId });
+      if (error) return null;
+      const ladder = data as { start?: number | string; group?: string | null; source?: string; answered?: boolean } | null;
+      if (!ladder?.group || (ladder.source === 'sign_up' && ladder.answered !== true)) return null;
+      const start = Number(ladder.start);
+      return Number.isInteger(start) && start > 0 ? start : null;
+   } catch {
+      return null;
+   }
+};
+/** Staging's approved message named this amount for everyone; it still does while the ladder gate is closed. */
+export const STAGING_FIRST_LOAN_USD = 15;
+/** Is the ladder gate positively closed (ladder_deploy_state.functions_deployed_at unset, or no such table yet)? */
+export const approvalGateClosed = async (svc: SupabaseClient): Promise<boolean> => {
+   try {
+      const { data, error } = await svc.from('ladder_deploy_state').select('functions_deployed_at').limit(1).maybeSingle();
+      return ladderGateOf(data as { functions_deployed_at?: string | null } | null, error) === 'closed';
+   } catch {
+      return false;
+   }
+};
+/** "your first loan" → "your first $10 loan" (their own amount), for the approved message. */
+export const withFirstLoanAmount = (body: string, usd: number) => body.replace('your first loan', () => `your first $${usd} loan`);
+
 export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow, requestedKind: BorrowerMessageKind) => {
    const idTrack = await isIdTrackUser(svc, borrower.id);
    // The other-lenders list is Philippine apps: Indonesia-track people keep the plain closed message.
    const kind: BorrowerMessageKind = requestedKind === 'rejected_pre_call' && idTrack ? 'rejected' : requestedKind;
    // No button under the pre-call or automatic rejections: there's nothing for them to do on Moodeng.
    const noButton =
-      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_linked';
+      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_not_yet' || kind === 'rejected_linked';
    if (idTrack) await sendIdTelegram(svc, borrower.id, ID_EVENT[kind]);
    const preKycMsg = PRE_KYC_MESSAGES[kind] && (await loadNeedsIdCheck(svc, borrower.id, borrower)) ? PRE_KYC_MESSAGES[kind] : undefined;
-   const msg: BorrowerMessage = preKycMsg ?? BORROWER_MESSAGES[kind];
+   const baseMsg: BorrowerMessage = preKycMsg ?? BORROWER_MESSAGES[kind];
+   // "Your first loan" carries their own amount only when their group is known; otherwise no number.
+   // Ladder gate CLOSED: staging's exact text, "your first $15 loan", for everyone (final review 2026-11-30).
+   const gateClosed = kind === 'approved' ? await approvalGateClosed(svc) : false;
+   const firstLoanUsd = gateClosed ? STAGING_FIRST_LOAN_USD : kind === 'approved' && !idTrack ? await knownFirstLoanUsd(svc, borrower.id) : null;
+   const msg: BorrowerMessage = firstLoanUsd ? { ...baseMsg, body: withFirstLoanAmount(baseMsg.body, firstLoanUsd) } : baseMsg;
    if (preKycMsg && PRE_KYC_EMAIL.has(kind) && borrower.email) {
       try {
          await sendEmail(borrower.email, msg.title, `${msg.body}\n\n${msg.url}`);

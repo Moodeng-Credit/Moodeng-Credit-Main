@@ -74,7 +74,7 @@ const AUTO_REPLY: Record<BotLocale, { hi: (name: string | null) => string; onlin
       offline:
          "Thanks for your message! Our team is offline right now (10 PM – 10 AM Thai time). We'll reply right here after 10 AM Thai time (11 AM Philippine time).",
       borrow: 'Interested in borrowing? Here is how your first loan works:',
-      card: { title: 'Your first loan in 6 steps', subtitle: 'Your first loan is $15. Moodeng adds $0.', button: 'Get your first loan' }
+      card: { title: 'Your first loan in 6 steps', subtitle: 'Your first loan is small. Moodeng adds $0.', button: 'Get your first loan' }
    },
    fil: {
       hi: (name) => (name ? `Hi ${name}! 👋` : 'Hi! 👋'),
@@ -82,7 +82,7 @@ const AUTO_REPLY: Record<BotLocale, { hi: (name: string | null) => string; onlin
       offline:
          'Salamat sa mensahe mo! Offline ang team ngayon (10 PM – 10 AM oras sa Thailand). Sasagot kami dito pagkalipas ng 10 AM oras sa Thailand (11 AM oras sa Pilipinas).',
       borrow: 'Gusto mo bang humiram? Ganito gumagana ang unang loan mo:',
-      card: { title: 'Unang loan mo sa 6 na hakbang', subtitle: '$15 ang unang loan mo. Walang dagdag na singil.', button: 'Kunin ang unang loan' }
+      card: { title: 'Unang loan mo sa 6 na hakbang', subtitle: 'Maliit ang unang loan mo. Walang dagdag na singil.', button: 'Kunin ang unang loan' }
    }
 };
 

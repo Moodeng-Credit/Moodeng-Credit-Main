@@ -4,8 +4,10 @@
 // and a loan runs 30 days, so the due-day reminder usually can't reach them there. The day-before
 // email / Viber reminder asks them to send REWARD: that message reopens the 24 hours, this answers it,
 // and the due-day Messenger reminder then gets through.
+import { borrowerOwes } from './feeDiscountAmount.ts';
 import { buildRepayRewardLine, buildRewardReply, dueLabelFor, isRewardMessage, parseRepayRewardPreview } from './repayReward.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
+import { loadRewardUnits } from './voucherRewardsMode.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -25,17 +27,20 @@ export const handleRewardMessage = async (svc: Svc, userId: string, contactId: s
          svc.rpc('repay_reward_previews', { p_user_ids: [userId] }),
          svc
             .from('loans')
-            .select('total_repayment_amount, repaid_amount, due_date, due_timezone')
+            .select('*' /* incl. the fee-discount columns when they exist */)
             .eq('borrower_user_id', userId)
             .eq('loan_status', 'Lent')
             .neq('repayment_status', 'Paid')
             .is('refunded_at', null)
             .order('due_date', { ascending: true })
       ]);
-      const preview = parseRepayRewardPreview((previews ?? [])[0]?.preview);
+      const parsed = parseRepayRewardPreview((previews ?? [])[0]?.preview);
+      // Food voucher or Pandesal: the same switch as the screens (voucher_rewards); any failure = food voucher text.
+      const unit = parsed ? (await loadRewardUnits(svc, [userId])).get(userId) : undefined;
+      const preview = parsed && unit ? { ...parsed, unit } : parsed;
       const open = ((loans ?? []) as OpenLoan[]).filter((loan) => loan.due_date);
       const owed = open.reduce(
-         (sum, loan) => sum + Math.max(0, Number(loan.total_repayment_amount ?? 0) - Number(loan.repaid_amount ?? 0)),
+         (sum, loan) => sum + borrowerOwes(loan), // total − repaid (− an attached fee discount)
          0
       );
       const next = open[0];

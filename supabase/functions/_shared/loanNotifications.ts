@@ -1,3 +1,4 @@
+import { feeDiscountTeamNote } from './feeDiscountAmount.ts';
 import { buildRepayRewardLine, type RepayRewardPreview } from './repayReward.ts';
 
 export type LoanNotificationType =
@@ -38,6 +39,10 @@ export type LoanNotificationLoan = {
    /** Indonesia rupiah peg: the fixed rupiah owed and the rupiah repaid so far (null = not pegged). */
    repay_idr?: number | string | null;
    repaid_idr?: number | string | null;
+   /** Fee discount (_shared/feeDiscountAmount.ts). The note is set on the copy a borrower / lender text is built from. */
+   fee_discount_amount?: number | string | null;
+   fee_discount_state?: string | null;
+   fee_discount_note?: string | null;
 };
 
 export type LoanNotificationRecipient = {
@@ -835,6 +840,7 @@ const buildRepaymentReceivedContent = (loan: LoanNotificationLoan, recipient: Lo
    const text = normalizeNotificationText(`Hi ${getRecipientName(recipient)},
 Your repayment for loan ${loan.tracking_id} was received.
 Amount repaid: ${amountRepaid}
+${loan.fee_discount_note ?? ''}
 Paid on: ${formattedPaidDate}
 Original due date: ${formattedDueDate}
 ${trustPointHighlight.textLine}
@@ -845,7 +851,7 @@ For help, contact support@moodeng.app`);
    return {
       subject: 'Your repayment was received',
       title: 'Your repayment was received',
-      intro: 'Thanks for repaying your Moodeng loan.',
+      intro: loan.fee_discount_note ? `Thanks for repaying your Moodeng loan. ${loan.fee_discount_note}.` : 'Thanks for repaying your Moodeng loan.',
       amountLabel: 'Amount repaid',
       amountValue: amountRepaid,
       details: [
@@ -1133,6 +1139,7 @@ export const buildLenderRepaymentTelegram = (
 
    const text = normalizeNotificationText(`Repayment received
 Hi ${name}, ${borrowerName} repaid ${amountRepaid} for ${loan.tracking_id}.
+${loan.fee_discount_note ?? ''}
 ${destinationLine}
 ${verifyLine}
 Thanks for supporting the Moodeng community.
@@ -1172,6 +1179,7 @@ export const buildLenderRepaymentEmail = (
 
    const text = normalizeNotificationText(`Hi ${getRecipientName(lender)},
 ${borrowerName} repaid ${amountRepaid} for loan ${loan.tracking_id}.
+${loan.fee_discount_note ?? ''}
 Paid on: ${formattedPaidDate}
 ${fundingWallet ? `Sent to your funding wallet ${fundingWallet} — the wallet you used for this loan.` : ''}
 ${explorerLink ? `Verify on-chain: ${explorerLink}` : ''}
@@ -1181,7 +1189,7 @@ For help, contact support@moodeng.app`);
    const content: EmailContent = {
       subject: `${borrowerName} repaid your loan`,
       title: 'You got repaid',
-      intro: `${borrowerName} repaid loan ${loan.tracking_id} in full. Thanks for supporting the Moodeng community.`,
+      intro: `${borrowerName} repaid loan ${loan.tracking_id} in full. ${loan.fee_discount_note ? `${loan.fee_discount_note} ` : ''}Thanks for supporting the Moodeng community.`,
       amountLabel: 'Amount repaid',
       amountValue: amountRepaid,
       details,
@@ -1237,7 +1245,7 @@ export const buildRepaymentTeamFeedMessage = (
    const facebookLine = fbName || fbUrl ? `Facebook: ${[fbName, fbUrl].filter(Boolean).join(' — ')}` : '';
 
    const text = normalizeNotificationText(`✅ ${loan.market === 'ID' ? '🇮🇩 ' : ''}Loan repaid
-${handleName(borrower)} repaid ${amountRepaid} for ${loan.tracking_id}.
+${handleName(borrower)} repaid ${amountRepaid}${feeDiscountTeamNote(loan)} for ${loan.tracking_id}.
 ${facebookLine}
 Lender: ${handleName(lender)}
 ${walletLine}

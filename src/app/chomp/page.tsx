@@ -3,37 +3,40 @@ import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef,
 import { Video } from 'lucide-react';
 import { useParams, useSearchParams } from 'react-router-dom';
 
+import { useLocalization } from '@/i18n';
 import { clarityEvent } from '@/lib/analytics/clarity';
-import { claimLevelReward, type LevelReward } from '@/lib/chompRewards';
-import { earnGameSpin, GAME_SPIN_TEXT } from '@/lib/spinWheel';
-import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
+import { claimLevelReward, fetchGameLuck, type GameLuck, type LevelReward, luckyTryLine, startChompSession } from '@/lib/chompRewards';
 import {
    aimAt,
    applySnack,
    callStatus,
-   nextLevel,
-   SHOP,
-   spinWheel,
-   stepToward,
-   WHEEL,
-   WHEEL_TOTAL,
-   wheelDueAfter,
+   chomp,
+   type ChompState,
+   COLS,
+   type Dir,
    type Food,
    FOOD_LIST,
    FOODS,
    isFood,
    lessonFor,
-   chomp,
-   type ChompState,
-   COLS,
-   type Dir,
    moveHippo,
    newWave,
+   nextLevel,
    type Pos,
    ROWS,
    sharkStepMs,
-   stepSharks
+   SHOP,
+   spinWheel,
+   stepSharks,
+   stepToward,
+   WHEEL,
+   WHEEL_TOTAL,
+   wheelDueAfter
 } from '@/lib/sharkChomp';
+import { completeChompQuest, freeAfterQuest, type PaceCompleteResult, paceCopy } from '@/lib/pace';
+import { earnGameSpin, GAME_SPIN_TEXT } from '@/lib/spinWheel';
+import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
+import { PaceResultCard } from '@/views/pace/PaceCards';
 
 // moodeng.app/chomp — Shark Chomp, a little game for while they wait for their call. Public (the
 // 30 / 15-minute reminders open it from Messenger, often signed out). Optional query:
@@ -143,7 +146,6 @@ const FOOD_FX: Record<Food, string> = {
 };
 const FAST_MOVE_MS = 105;
 
-
 const useImages = () => {
    const ref = useRef<Record<keyof typeof SPRITES, HTMLImageElement> | null>(null);
    useEffect(() => {
@@ -162,7 +164,10 @@ const ready = (img?: HTMLImageElement) => Boolean(img?.complete && img.naturalWi
 
 // A sprite by name, loading it on first use if it isn't in the set yet (e.g. art added while a tab
 // was open). Never throws; the caller falls back while it loads.
-const sprite = (ref: { current: Record<keyof typeof SPRITES, HTMLImageElement> | null }, key: keyof typeof SPRITES): HTMLImageElement | undefined => {
+const sprite = (
+   ref: { current: Record<keyof typeof SPRITES, HTMLImageElement> | null },
+   key: keyof typeof SPRITES
+): HTMLImageElement | undefined => {
    if (!ref.current) return undefined;
    if (!ref.current[key]) {
       const img = new Image();
@@ -176,6 +181,16 @@ export default function SharkChompPage() {
    const [params] = useSearchParams();
    const { code } = useParams();
    const callAt = params.get('at') ?? callAtFromCode(code);
+   // ?quest=1: opened from the "Do one thing, earn a higher limit" card (spec 6f). Clearing level 3 in a
+   // checked session completes the quest on the server (pace_complete_chomp) and shows the result card.
+   const questMode = params.get('quest') === '1';
+   const { locale } = useLocalization();
+   const questLanguage = locale === 'fil' ? 'fil' : 'en';
+   const [questResult, setQuestResult] = useState<PaceCompleteResult | null>(null);
+   const [questFree, setQuestFree] = useState<number | null>(null);
+   // Settled = the server gave a final answer (done, or this quest is not open). A "not proven" (signed out,
+   // the session failed) leaves it open, so the next level cleared in this run tries again.
+   const questSettled = useRef(false);
    // The short link has no Zoom link in it: signed in, their own call's Join link is read from their account
    // (signed out, the call screen points them to the Zoom link in Messenger).
    const [ownJoin, setOwnJoin] = useState<string | null>(null);
@@ -210,7 +225,9 @@ export default function SharkChompPage() {
    const heldDir = useRef<Dir | null>(null);
    const nextMoveAt = useRef(0);
    // The finger on the lagoon: where it went down, and the spot (in tiles) it's on now.
-   const finger = useRef<{ id: number; x: number; y: number; at: number; steering: boolean; target: { x: number; y: number } } | null>(null);
+   const finger = useRef<{ id: number; x: number; y: number; at: number; steering: boolean; target: { x: number; y: number } } | null>(
+      null
+   );
 
    const [phase, setPhase] = useState<Phase>('intro');
    const [powers, setPowers] = useState({ fast: 0, shield: 0 });
@@ -218,8 +235,16 @@ export default function SharkChompPage() {
    // Moodeng's House: power-ups bought (or won) for the next level, and the wheel.
    const [pending, setPending] = useState<Food[]>([]);
    const [wheel, setWheel] = useState<{ due: boolean; spun: number | null; angle: number }>({ due: false, spun: null, angle: 0 });
-   // Real rewards for the level just cleared (Pandesal point, Shark bonus on a waiting spin), shown in the house.
+   // Real rewards for the level just cleared (Pandesal point, the day's lucky try), shown in the house.
    const [levelReward, setLevelReward] = useState<LevelReward | null>(null);
+   // The luck meter (public.my_game_luck): a level 1-3 and their own two inputs. Never a percentage.
+   const [gameLuck, setGameLuck] = useState<GameLuck | null>(null);
+   useEffect(() => {
+      void fetchGameLuck().then(setGameLuck);
+   }, []);
+   // This run's proof-of-play session (chomp_start), as a promise so a quick first level still waits for it.
+   // A new run (Play / Play again) starts a new one. Resolves to null when signed out or it failed: points only.
+   const runSession = useRef<Promise<string | null> | null>(null);
    const [hud, setHud] = useState({ score: 0, hearts: 3, wave: 1, reach: 2 });
    const [best, setBest] = useState(0);
    const [now, setNow] = useState(() => Date.now());
@@ -312,7 +337,15 @@ export default function SharkChompPage() {
          }
          // Which snack did she just eat? (Compare what each one changes.)
          const ate: Food | null =
-            next.fastUntil > before.fastUntil ? 'pandesal' : next.shieldUntil > before.shieldUntil ? 'halohalo' : next.reach > before.reach ? 'mango' : next.hearts > before.hearts ? 'turon' : null;
+            next.fastUntil > before.fastUntil
+               ? 'pandesal'
+               : next.shieldUntil > before.shieldUntil
+                 ? 'halohalo'
+                 : next.reach > before.reach
+                   ? 'mango'
+                   : next.hearts > before.hearts
+                     ? 'turon'
+                     : null;
          if (ate) {
             fx.current.push({ kind: 'pickup', at: where, start: at, text: FOOD_FX[ate] });
             buzz(12);
@@ -332,10 +365,29 @@ export default function SharkChompPage() {
             heldDir.current = null;
             finger.current = null;
             setLevelReward(null);
-            void claimLevelReward(before.wave).then((r) => {
-               setLevelReward(r);
-               if (r?.bonus) clarityEvent('chomp_shark_bonus');
-            });
+            const level = before.wave;
+            void (runSession.current ?? Promise.resolve(null))
+               .then((session) => claimLevelReward(level, session).then((r) => ({ r, session })))
+               .then(({ r, session }) => {
+                  setLevelReward(r);
+                  if (r?.lucky) {
+                     clarityEvent(r.lucky.won ? 'chomp_lucky_win' : 'chomp_lucky_try');
+                     void fetchGameLuck().then(setGameLuck);
+                  }
+                  // The quest: only after chomp_level_reward has saved this level on the session (it is what
+                  // pace_complete_chomp checks), so never in parallel with it.
+                  if (questMode && level >= 3 && !questSettled.current) {
+                     const done: Promise<PaceCompleteResult> = session
+                        ? completeChompQuest(session)
+                        : Promise.resolve({ ok: false, reason: 'not_proven' });
+                     void done.then(async (result) => {
+                        if (result.ok || (result.reason !== 'not_proven' && result.reason !== 'error')) questSettled.current = true;
+                        setQuestFree(result.ok && result.earned > 0 ? await freeAfterQuest(result) : null);
+                        setQuestResult(result);
+                        clarityEvent(result.ok ? 'chomp_pace_quest_done' : 'chomp_pace_quest_not_done');
+                     });
+                  }
+               });
             window.setTimeout(() => {
                setWheel({ due: wheelDueAfter(stateRef.current.wave), spun: null, angle: 0 });
                setPending([]);
@@ -344,7 +396,7 @@ export default function SharkChompPage() {
          }
          sync();
       },
-      [sync]
+      [sync, questMode]
    );
 
    const applyMove = useCallback(
@@ -354,7 +406,12 @@ export default function SharkChompPage() {
          if (dir === 'left') faceLeft.current = true;
          if (dir === 'right') faceLeft.current = false;
          if (next.wave === before.wave && (next.hippo.x !== before.hippo.x || next.hippo.y !== before.hippo.y)) {
-            hippoGlide.current = { from: glideAt(hippoGlide.current, at), to: next.hippo, start: at, dur: at < before.fastUntil ? FAST_MOVE_MS : MOVE_MS };
+            hippoGlide.current = {
+               from: glideAt(hippoGlide.current, at),
+               to: next.hippo,
+               start: at,
+               dur: at < before.fastUntil ? FAST_MOVE_MS : MOVE_MS
+            };
          }
          afterUpdate(before, next, at);
       },
@@ -379,7 +436,9 @@ export default function SharkChompPage() {
       const d = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[before.facing];
       // The nom where she lands after the dash (or just in front of her if a rock stopped her).
       const dashed = !cleared && (next.hippo.x !== before.hippo.x || next.hippo.y !== before.hippo.y);
-      const ahead = dashed ? { x: next.hippo.x + d[0] * 0.35, y: next.hippo.y + d[1] * 0.35 } : { x: before.hippo.x + d[0] * 0.6, y: before.hippo.y + d[1] * 0.6 };
+      const ahead = dashed
+         ? { x: next.hippo.x + d[0] * 0.35, y: next.hippo.y + d[1] * 0.35 }
+         : { x: before.hippo.x + d[0] * 0.6, y: before.hippo.y + d[1] * 0.6 };
       fx.current.push({ kind: 'chomp', at: ahead, start: at });
       afterUpdate(before, next, at);
    }, [active, afterUpdate]);
@@ -387,6 +446,7 @@ export default function SharkChompPage() {
    const start = () => {
       const at = Date.now();
       stateRef.current = newWave(1, Math.random);
+      runSession.current = startChompSession();
       snapAll(stateRef.current, at);
       fx.current = [];
       lastSharkStep.current = at + 900; // a breath before the sharks start swimming
@@ -582,7 +642,21 @@ export default function SharkChompPage() {
                   const vertical = s.facing === 'up' || s.facing === 'down';
                   const step = walking ? stride : 0;
                   const wanted: keyof typeof SPRITES =
-                     nom === 'open' ? 'nomOpen' : nom === 'munch' ? 'nomMunch' : s.facing === 'down' ? (step ? 'front2' : 'front1') : s.facing === 'up' ? (step ? 'back2' : 'back1') : step ? 'run2' : 'run1';
+                     nom === 'open'
+                        ? 'nomOpen'
+                        : nom === 'munch'
+                          ? 'nomMunch'
+                          : s.facing === 'down'
+                            ? step
+                               ? 'front2'
+                               : 'front1'
+                            : s.facing === 'up'
+                              ? step
+                                 ? 'back2'
+                                 : 'back1'
+                              : step
+                                ? 'run2'
+                                : 'run1';
                   // Still loading? Show the plain side-view Moodeng meanwhile, never an emoji.
                   const chosen = sprite(imgs, wanted);
                   const usable = ready(chosen);
@@ -592,7 +666,7 @@ export default function SharkChompPage() {
                   const nh = img?.naturalHeight || 120;
                   const h = big ? (nom ? t * 1.42 : t * 1.36) : t * 1.3 * (nh / 120);
                   const w = h * (nw / nh);
-                  const bounce = walking ? Math.abs(Math.sin(at / STRIDE_MS * Math.PI)) * t * 0.09 : 0;
+                  const bounce = walking ? Math.abs(Math.sin((at / STRIDE_MS) * Math.PI)) * t * 0.09 : 0;
                   const breathe = walking ? 1 : 1 + Math.sin(at / 500) * 0.025;
                   const squash = 1 + lunge * 0.14;
                   ctx.save();
@@ -776,7 +850,16 @@ export default function SharkChompPage() {
 
    // Keyboard (desktop): hold arrows / WASD to swim, space or enter chomps.
    useEffect(() => {
-      const keys: Record<string, Dir> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right' };
+      const keys: Record<string, Dir> = {
+         ArrowUp: 'up',
+         ArrowDown: 'down',
+         ArrowLeft: 'left',
+         ArrowRight: 'right',
+         w: 'up',
+         s: 'down',
+         a: 'left',
+         d: 'right'
+      };
       const down = (e: KeyboardEvent) => {
          const dir = keys[e.key];
          if (dir) {
@@ -906,7 +989,13 @@ export default function SharkChompPage() {
                         <span className="text-[22px] font-bold">Your call is starting! 🎥</span>
                         <span className="text-[15px]">Have your ID ready and video on.</span>
                         {joinUrl ? (
-                           <a className={goldBtn} href={joinUrl} onClick={() => clarityEvent('chomp_join_call')} rel="noreferrer" target="_blank">
+                           <a
+                              className={goldBtn}
+                              href={joinUrl}
+                              onClick={() => clarityEvent('chomp_join_call')}
+                              rel="noreferrer"
+                              target="_blank"
+                           >
                               <Video aria-hidden="true" className="size-5" /> Join the call now
                            </a>
                         ) : (
@@ -923,9 +1012,15 @@ export default function SharkChompPage() {
                   ) : phase === 'intro' ? (
                      // One tap to play (George 2026-11-25: "one click and you can play, not 3 pages").
                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#f8f1ffe6] px-5 text-center">
-                        <img alt="Moodeng the hippo chasing off a loan shark" className="max-h-[38%] w-auto object-contain" src={SPRITES.hero} />
-                        <span className="text-[26px] font-bold leading-tight">Chomp the loan sharks!</span>
-                        <span className="text-[15px] leading-snug">Loan sharks trap people with huge interest. Help Moodeng chase them away.</span>
+                        <img
+                           alt="Moodeng the hippo chasing off a 5-6 shark"
+                           className="max-h-[38%] w-auto object-contain"
+                           src={SPRITES.hero}
+                        />
+                        <span className="text-[26px] font-bold leading-tight">Chomp the 5-6 sharks!</span>
+                        <span className="text-[15px] leading-snug">
+                           5-6 lenders trap people with huge interest. Help Moodeng chase them away.
+                        </span>
                         <button className={goldBtn} onClick={start} type="button">
                            ▶ Play
                         </button>
@@ -938,8 +1033,10 @@ export default function SharkChompPage() {
                         <span className="text-[16px]">
                            Level <b>{hud.wave}</b> · 🍞 {coins} · Score {hud.score}
                         </span>
-                        {hud.score >= best && hud.score > 0 ? <span className="text-[15px] font-semibold text-[#2f7a3a]">🎉 New best!</span> : null}
-                        <span className="text-[14px] text-[#7b6b8c]">In real life, say no to loan sharks. Moodeng has your back.</span>
+                        {hud.score >= best && hud.score > 0 ? (
+                           <span className="text-[15px] font-semibold text-[#2f7a3a]">🎉 New best!</span>
+                        ) : null}
+                        <span className="text-[14px] text-[#7b6b8c]">In real life, say no to 5-6. Moodeng has your back.</span>
                         <button className={goldBtn} onClick={start} type="button">
                            Play again
                         </button>
@@ -984,10 +1081,27 @@ export default function SharkChompPage() {
                   }, 4200);
                }}
                pending={pending}
+               luck={gameLuck}
                reward={levelReward}
+               hideLuckyLimit={questMode}
                wave={hud.wave}
                wheel={wheel}
             />
+         ) : null}
+         {questMode && questResult ? (
+            // The quest's result, over the house: one purple button (Request $X), or back to the game.
+            <div className="fixed inset-x-0 bottom-0 z-20 flex justify-center px-4 pb-[max(16px,env(safe-area-inset-bottom))]">
+               <div className="flex w-full max-w-[440px] flex-col gap-2">
+                  <PaceResultCard result={questResult} language={questLanguage} available={questFree} />
+                  <button
+                     className="self-center rounded-full bg-white/90 px-4 py-1.5 text-[14px] font-semibold text-[#594d65] shadow-sm"
+                     onClick={() => setQuestResult(null)}
+                     type="button"
+                  >
+                     {paceCopy(questLanguage).back}
+                  </button>
+               </div>
+            </div>
          ) : null}
       </main>
    );
@@ -1061,6 +1175,27 @@ function MooSpinCard() {
    );
 }
 
+// The luck meter for the daily lucky try (spec 6c/6d): three steps and the borrower's own two inputs. No
+// percentage is ever shown (the server never sends one). Plain on purpose: a design pass comes later.
+function LuckMeter({ luck }: { luck: GameLuck }) {
+   return (
+      <div className="flex flex-col items-center gap-1 rounded-[18px] bg-white/95 p-3 text-center text-[#594d65] shadow-sm">
+         <span className="text-[15px] font-bold">Pay on time, earn Pandesal, get luckier.</span>
+         <span aria-label={`Luck ${luck.luck} of 3`} className="text-[22px] leading-none" role="img">
+            {[1, 2, 3].map((step) => (
+               <span className={step <= luck.luck ? '' : 'opacity-25 grayscale'} key={step}>
+                  🍀
+               </span>
+            ))}
+         </span>
+         <span className="text-[14px] font-semibold">Play more days, better luck</span>
+         <span className="text-[13px]">
+            Days you played: {luck.days} · Pandesal: {luck.pandesal}
+         </span>
+      </div>
+   );
+}
+
 function HouseRoom(props: {
    wave: number;
    coins: number;
@@ -1072,8 +1207,11 @@ function HouseRoom(props: {
    onSpin: () => void;
    onExit: () => void;
    reward?: LevelReward | null;
+   luck?: GameLuck | null;
+   /** Quest mode: the quest's own card says the limit to use; the lucky try's number is not repeated. */
+   hideLuckyLimit?: boolean;
 }) {
-   const { wave, coins, pending, wheel, callLabel, joinUrl, onBuy, onSpin, onExit, reward } = props;
+   const { wave, coins, pending, wheel, callLabel, joinUrl, onBuy, onSpin, onExit, reward, luck, hideLuckyLimit } = props;
    const rule = lessonFor(wave);
    const said = `${rule.text}`;
    const [typed, setTyped] = useState(0);
@@ -1153,9 +1291,9 @@ function HouseRoom(props: {
                   {reward ? (
                      // Real rewards (chomp_level_reward): these land in their Moodeng account, not just the game.
                      <div className="flex flex-col items-center gap-1 rounded-[18px] border-2 border-[#3fb46a] bg-[#eefbf1] p-3 text-center text-[#2f7a3a] shadow-sm">
-                        {reward.bonus ? (
+                        {reward.lucky ? (
                            <span className="text-[17px] font-bold">
-                              {reward.banked ? '🦈 Shark bonus saved! +$1 on your next spin' : '🦈 Shark bonus! +$1 added to your spin'}
+                              {luckyTryLine(reward.lucky, !hideLuckyLimit)}
                            </span>
                         ) : null}
                         {reward.points > 0 ? (
@@ -1163,6 +1301,7 @@ function HouseRoom(props: {
                         ) : null}
                      </div>
                   ) : null}
+                  {luck ? <LuckMeter luck={luck} /> : null}
                   {wave >= SPIN_LEVEL ? <MooSpinCard /> : null}
                   {wheel.due ? <PrizeWheel angle={wheel.angle} onSpin={onSpin} spun={wheel.spun} /> : null}
 
@@ -1187,7 +1326,11 @@ function HouseRoom(props: {
                                  <span>{FOODS[f].name}</span>
                                  <span className="text-[11px] font-semibold text-[#7b6b8c]">{FOODS[f].power.split(':')[0]}</span>
                                  <span className="text-[#3b2a00]">🍞 {SHOP[f]}</span>
-                                 {have ? <span className="absolute -right-1 -top-1 rounded-full bg-[#2f9e44] px-1.5 text-[11px] text-white">✓{have > 1 ? have : ''}</span> : null}
+                                 {have ? (
+                                    <span className="absolute -right-1 -top-1 rounded-full bg-[#2f9e44] px-1.5 text-[11px] text-white">
+                                       ✓{have > 1 ? have : ''}
+                                    </span>
+                                 ) : null}
                               </button>
                            );
                         })}
@@ -1225,8 +1368,22 @@ function PrizeWheel({ angle, spun, onSpin }: { angle: number; spun: number | nul
       const [lx, ly] = point((a0 + a1) / 2, R * 0.64);
       return (
          <g key={p.label}>
-            <path d={`M${R},${R} L${x0},${y0} A${R},${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1},${y1} Z`} fill={p.color} stroke="#ffffff" strokeWidth={2} />
-            <text dominantBaseline="middle" fill="#3b2a00" fontSize={12} fontWeight={800} textAnchor="middle" transform={`rotate(${(a0 + a1) / 2} ${lx} ${ly})`} x={lx} y={ly}>
+            <path
+               d={`M${R},${R} L${x0},${y0} A${R},${R} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1},${y1} Z`}
+               fill={p.color}
+               stroke="#ffffff"
+               strokeWidth={2}
+            />
+            <text
+               dominantBaseline="middle"
+               fill="#3b2a00"
+               fontSize={12}
+               fontWeight={800}
+               textAnchor="middle"
+               transform={`rotate(${(a0 + a1) / 2} ${lx} ${ly})`}
+               x={lx}
+               y={ly}
+            >
                {p.label}
             </text>
          </g>
@@ -1241,7 +1398,10 @@ function PrizeWheel({ angle, spun, onSpin }: { angle: number; spun: number | nul
             <svg
                className="block"
                height={R * 2}
-               style={{ transform: `rotate(${angle}deg)`, transition: spun === -1 ? 'transform 4s cubic-bezier(0.12, 0.8, 0.2, 1)' : 'none' }}
+               style={{
+                  transform: `rotate(${angle}deg)`,
+                  transition: spun === -1 ? 'transform 4s cubic-bezier(0.12, 0.8, 0.2, 1)' : 'none'
+               }}
                viewBox={`0 0 ${R * 2} ${R * 2}`}
                width={R * 2}
             >

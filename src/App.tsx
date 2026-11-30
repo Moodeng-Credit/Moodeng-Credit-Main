@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 import posthog from 'posthog-js';
@@ -36,9 +36,6 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useRecordDeviceTimezone } from '@/hooks/useRecordDeviceTimezone';
 
 import AccountRestrictedPage from '@/app/account-restricted/page';
-import AdminPanel from '@/app/admin/page';
-import PricingHealthPreview from '@/app/admin/PricingHealthPreview';
-import UserDossierPage from '@/app/admin/user/UserDossierPage';
 import AffiliateDashboardPage from '@/app/affiliate/page';
 import AuthSuccess from '@/app/auth-success/page';
 import AuthConfirm from '@/app/auth/confirm/page';
@@ -50,8 +47,10 @@ import AuthVerifyCode from '@/app/auth/verify-code/page';
 import Benefits from '@/app/benefits/page';
 import BlogDetailPage from '@/app/blogs/[slug]/page';
 import BlogsPage from '@/app/blogs/page';
+import SharkChompRoute from '@/app/chomp/SharkChompRoute';
 import ConnectLinesPreview from '@/app/connect/ConnectLinesPreview';
 import ConnectLinesPage from '@/app/connect/page';
+import CreatorApplyPage from '@/app/creator/page';
 import CreditLevelingGuidePage from '@/app/credit-leveling-guide/page';
 import DataDeletionPage from '@/app/data-deletion/page';
 import DocumentsPage, { DocumentsPreview } from '@/app/documents/page';
@@ -71,6 +70,7 @@ import LenderSupportedPage from '@/app/lender/supported/page';
 import Login from '@/app/login/page';
 import MfaChallengePage from '@/app/mfa-challenge/page';
 import MilestonesPage from '@/app/milestones/page';
+import MoneyQuizPage from '@/app/money-quiz/page';
 import CongratulationsPage from '@/app/onboarding/congratulations/page';
 import ConnectBeforeKycPage from '@/app/onboarding/connect/page';
 import WalletBlocked from '@/app/onboarding/wallet/blocked/page';
@@ -81,7 +81,6 @@ import OnboardingWelcome from '@/app/onboarding/welcome/page';
 // Import pages
 import Home from '@/app/page';
 import PartnerInvitePage from '@/app/partner/page';
-import CreatorApplyPage from '@/app/creator/page';
 import PrivacyPolicyPage from '@/app/privacy-policy/page';
 import PrivacyPage from '@/app/privacy/page';
 import Profile from '@/app/profile/page';
@@ -96,7 +95,6 @@ import SignUp from '@/app/signup/page';
 import Simple from '@/app/simple/page';
 import SmsTestPage, { type SmsTestStage } from '@/app/sms-test/page';
 import SpinPage from '@/app/spin/page';
-import SharkChompPage from '@/app/chomp/page';
 import SupportFAQPage from '@/app/support/faq/page';
 import SupportGettingStartedPage from '@/app/support/getting-started/page';
 import SupportGuideDetailPage from '@/app/support/guides/[slug]/page';
@@ -137,10 +135,12 @@ import RepaidCreditLinePage from '@/views/creditline/RepaidCreditLinePage';
 import DashboardV2 from '@/views/dashboard-v2/DashboardV2';
 import DashboardV2Milestones from '@/views/dashboard-v2/DashboardV2Milestones';
 import { DashboardV2InviteLanding, DashboardV2Referral } from '@/views/dashboard-v2/DashboardV2Rewards';
+import IncomeAskPreview from '@/views/dashboard-v2/IncomeAskPreview';
+import NextLoanPreview from '@/views/dashboard-v2/NextLoanPreview';
+import { PreviewParamsRoute } from '@/views/dashboard-v2/previewParams';
 import LoanRequestPreview from '@/views/dashboard/LoanRequestPreview';
 import RequestBoard from '@/views/dashboard/RequestBoard';
 import WhatsAppRemindersPreview from '@/views/dashboard/WhatsAppRemindersPreview';
-import NextLoanPreview from '@/views/dashboard-v2/NextLoanPreview';
 import FundWalletPreview from '@/views/fund/FundWalletPreview';
 import IdLanding from '@/views/indonesia/IdLanding';
 import IdOnboarding, { IdOnboardingPreview } from '@/views/indonesia/IdOnboarding';
@@ -155,6 +155,24 @@ import TransactionHistory from '@/views/transactions/TransactionHistory';
 import CashoutFaceCheck from '@/views/withdraw/CashoutFaceCheck';
 import Withdraw from '@/views/withdraw/Withdraw';
 
+// Base lessons hook: the Play list loads as its own chunk.
+const BasePlayPage = lazy(() => import('@/views/baseLessons/BasePlayPage'));
+// Pandesal hook: Moodeng's Panaderya and "While you wait" load as their own chunks.
+const BakeryPage = lazy(() => import('@/views/pandesal/BakeryPage'));
+const WaitHubPage = lazy(() => import('@/views/pandesal/WaitHubPage'));
+
+// The team pages load as their own chunks, only when someone opens /admin (review 2026-11-30, S9): the tier
+// names, the tier table and its peso edges live in them and must not be in what every borrower downloads.
+// Never import anything from '@/app/admin' that leads to the tier table (src/app/admin/ladderTiers.ts)
+// statically from here or from borrower code. Keep this list the same as ADMIN_ROUTE_ROOTS in vite.config.ts
+// (it names their built files admin-*): src/test/bundleNoTiers.test.ts checks both, and
+// `pnpm run check:bundle` checks the built files.
+const AdminPanel = lazy(() => import('@/app/admin/page'));
+const UserDossierPage = lazy(() => import('@/app/admin/user/UserDossierPage'));
+const IncomeCheckDetailPage = lazy(() => import('@/app/admin/incomeCheck/IncomeCheckDetailPage'));
+const LessonsPreviewPage = lazy(() => import('@/app/admin/LessonsPreviewPage'));
+const PricingHealthPreview = lazy(() => import('@/app/admin/PricingHealthPreview'));
+
 function Layout({ children }: { children: React.ReactNode }) {
    return (
       <div className="flex flex-col min-h-screen">
@@ -164,6 +182,9 @@ function Layout({ children }: { children: React.ReactNode }) {
       </div>
    );
 }
+
+// Tansan hook: caps + fiesta games (/play, /play/cap) load as their own chunk.
+const TansanPage = lazy(() => import('@/views/tansan/TansanPage'));
 
 const BOTTOM_NAV_ROUTES = [
    '/request-board',
@@ -209,6 +230,9 @@ const canShowPreviewRoutes = () => {
 
    return window.location.hostname.endsWith('.vercel.app');
 };
+
+// Income interview's own page: loaded only when its link is opened (with the interview's styles and art).
+const InterviewResumePage = lazy(() => import('@/app/screen/InterviewResumePage'));
 
 export default function App() {
    const location = useLocation();
@@ -487,7 +511,17 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/loan-request-preview" element={<LoanRequestPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/whatsapp-reminders-preview" element={<WhatsAppRemindersPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/next-loan-preview" element={<NextLoanPreview />} /> : null}
-            {import.meta.env.DEV ? <Route path="/admin/pricing-preview" element={<PricingHealthPreview />} /> : null}
+            {import.meta.env.DEV ? <Route path="/income-ask-preview" element={<IncomeAskPreview />} /> : null}
+            {import.meta.env.DEV ? (
+               <Route
+                  path="/admin/pricing-preview"
+                  element={
+                     <Suspense fallback={null}>
+                        <PricingHealthPreview />
+                     </Suspense>
+                  }
+               />
+            ) : null}
             {import.meta.env.DEV ? <Route path="/history-preview" element={<TransactionDetail />} /> : null}
 
             {/* Stableyard store-QR payment field test (admins + stableyard_qr_testers) */}
@@ -588,9 +622,43 @@ export default function App() {
             />
             {/* Public: Shark Chomp. /game/CODE is the short link the call reminders send (CODE = the call's
                 start time); /chomp?at=&join= is the old long one, still working. */}
-            <Route path="/game" element={<SharkChompPage />} />
-            <Route path="/game/:code" element={<SharkChompPage />} />
-            <Route path="/chomp" element={<SharkChompPage />} />
+            <Route path="/game" element={<SharkChompRoute />} />
+            <Route path="/game/:code" element={<SharkChompRoute />} />
+            <Route path="/chomp" element={<SharkChompRoute />} />
+            {/* Tansan hook: the fiesta ground and peel-your-cap (signed-in borrowers; off = back to the dashboard). */}
+            <Route
+               path="/play"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <TansanPage />
+                        </Suspense>
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            <Route
+               path="/play/cap"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <TansanPage startAt="cap" />
+                        </Suspense>
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            {/* The money quiz: one of the "earn a higher limit" quests (spec 6f, src/lib/pace.ts). */}
+            <Route
+               path="/money-quiz"
+               element={
+                  <ProtectedRoute>
+                     <MoneyQuizPage />
+                  </ProtectedRoute>
+               }
+            />
             {/* Moo-Spin prize wheel; /spin/CODE is a Facebook post or video from Admin → Spin wheel. */}
             <Route
                path="/spin"
@@ -621,6 +689,15 @@ export default function App() {
             <Route path="/creator" element={<CreatorApplyPage />} />
             <Route path="/screen" element={<PreScreeningPage />} />
             <Route path="/screen/:code" element={<PreScreeningPage />} />
+            {/* Income interview: the link from Messenger and the help rounds (token-based, like the pre-screening itself). */}
+            <Route
+               path="/screen-interview/:token"
+               element={
+                  <Suspense fallback={null}>
+                     <InterviewResumePage />
+                  </Suspense>
+               }
+            />
             {import.meta.env.DEV ? (
                <Route
                   path="/screen-preview"
@@ -659,11 +736,33 @@ export default function App() {
                   }
                />
             ) : null}
-            <Route path="/dashboard-v2-preview" element={<DashboardV2 />} />
+            {/* Dedicated preview routes opt IN to the sample-data params (?state= …); the real /dashboard never does. */}
+            <Route
+               path="/dashboard-v2-preview"
+               element={
+                  <PreviewParamsRoute>
+                     <DashboardV2 />
+                  </PreviewParamsRoute>
+               }
+            />
             {/* Mock borrower dashboard (two loans, $15 + $20) for Emma's video — sample data only, never writes. */}
             <Route path="/borrower-demo" element={<Navigate to="/dashboard-v2-preview?state=demo" replace />} />
-            <Route path="/dashboard-v2-preview/milestones" element={<DashboardV2Milestones />} />
-            <Route path="/dashboard-v2-preview/refer" element={<DashboardV2Referral />} />
+            <Route
+               path="/dashboard-v2-preview/milestones"
+               element={
+                  <PreviewParamsRoute>
+                     <DashboardV2Milestones />
+                  </PreviewParamsRoute>
+               }
+            />
+            <Route
+               path="/dashboard-v2-preview/refer"
+               element={
+                  <PreviewParamsRoute>
+                     <DashboardV2Referral />
+                  </PreviewParamsRoute>
+               }
+            />
             <Route path="/dashboard-v2-preview/invite/:code" element={<DashboardV2InviteLanding />} />
             {/* Public: the friend-invite link people share (moodeng.app/invite/CODE). */}
             <Route path="/invite/:code" element={<DashboardV2InviteLanding />} />
@@ -830,6 +929,42 @@ export default function App() {
                   </ProtectedRoute>
                }
             />
+            {/* Base lessons hook: the Play list (three Base games, replay for fun), opened from Account. */}
+            <Route
+               path="/base-games"
+               element={
+                  <ProtectedRoute>
+                     <Suspense fallback={null}>
+                        <BasePlayPage />
+                     </Suspense>
+                  </ProtectedRoute>
+               }
+            />
+            {/* Pandesal hook: the bakery and the hub (signed-in borrowers; each page shows "closed" when its switch is off). */}
+            <Route
+               path="/bakery"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <BakeryPage />
+                        </Suspense>
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            <Route
+               path="/while-you-wait"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <WaitHubPage />
+                        </Suspense>
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
             <Route
                path="/account/settings"
                element={
@@ -844,7 +979,31 @@ export default function App() {
                path="/admin/user/:userId"
                element={
                   <AdminGuard>
-                     <UserDossierPage />
+                     <Suspense fallback={null}>
+                        <UserDossierPage />
+                     </Suspense>
+                  </AdminGuard>
+               }
+            />
+            {/* Admin → Risk → Income check → one applicant (the list is the /admin/income-checks tab) */}
+            <Route
+               path="/admin/income-checks/:id"
+               element={
+                  <AdminGuard>
+                     <Suspense fallback={null}>
+                        <IncomeCheckDetailPage />
+                     </Suspense>
+                  </AdminGuard>
+               }
+            />
+            {/* Team-only preview of the borrower lessons (static page in public/lessons/) */}
+            <Route
+               path="/admin/lessons-preview"
+               element={
+                  <AdminGuard>
+                     <Suspense fallback={null}>
+                        <LessonsPreviewPage />
+                     </Suspense>
                   </AdminGuard>
                }
             />
@@ -853,7 +1012,9 @@ export default function App() {
                path="/admin/:tab?"
                element={
                   <AdminGuard>
-                     <AdminPanel />
+                     <Suspense fallback={null}>
+                        <AdminPanel />
+                     </Suspense>
                   </AdminGuard>
                }
             />

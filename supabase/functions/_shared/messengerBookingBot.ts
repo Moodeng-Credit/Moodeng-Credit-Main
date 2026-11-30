@@ -560,7 +560,7 @@ export const handleBookingMessage = async (svc: Svc, userId: string, contactId: 
 const NUDGE_AFTER_MS = 3 * 3600_000;
 // Messenger only allows free messages for 24h after their last one; updated_at is when that was.
 const NUDGE_BEFORE_MS = 23 * 3600_000;
-const STEP_LABEL: Record<string, string> = { offered: 'Picking a time', expect: 'The $15 first-loan note', held: 'Typing YES to book', name: 'Typing their first name' };
+const STEP_LABEL: Record<string, string> = { offered: 'Picking a time', expect: 'The small-first-loan note', held: 'Typing YES to book', name: 'Typing their first name' };
 
 /**
  * One nudge per stall: chats that stopped partway (Bot.STALLED_STEPS, nothing booked) 3–23 hours ago get

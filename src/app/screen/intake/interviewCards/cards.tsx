@@ -1,0 +1,915 @@
+// Income interview cards in the approved design (reg-cards/HANDOFF.md). Each card is the Body and the sticky
+// Footer of the one Scene (Scene.tsx); a card that changes what Moodeng says or holds (the recorder, the
+// history pages) tells the scene through `stage`. Presentation only: InterviewFlow holds every rule and
+// call. One purple main button per card (none while she reads or a video is sending). Nothing red.
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+
+import { ALT_WAYS, hipUrl, videoFallbacks } from '@/app/screen/intake/interviewCards/look';
+import { CARD_STRINGS, type CardKey, fill, MAX_ATTEMPTS } from '@/app/screen/intake/interviewCards/strings';
+import { browserHint, canRecordHere, type Clip, MIN_SECONDS, useClip } from '@/app/screen/intake/interviewCards/useClip';
+import { messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
+import { PickerHelp } from '@/app/screen/PickerHelp';
+import { detectInAppBrowser } from '@/lib/inAppBrowser';
+import type { ILang } from '@/lib/intake/interview';
+import { STAGGER_MS, type TurnLine } from '@/lib/intake/typewriter';
+
+export type Stage = {
+   lines?: TurnLine[];
+   vf?: 'live' | 'still' | null;
+   vfLabel?: string | null;
+   /** What the viewfinder shows: the live camera while recording, the clip to play back in the preview. */
+   vfNode?: ReactNode;
+   hip?: string;
+   big?: boolean;
+   prop?: ReactNode;
+};
+type Base = { lang: ILang; said: boolean; busy?: boolean };
+const useL = (lang: ILang) => (k: CardKey, vars?: Record<string, string | number>) => fill(CARD_STRINGS[k][lang], vars);
+const DOC_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
+
+/** Answers rise one by one, 90 ms apart, once she has finished speaking. */
+const rise = (i: number) => ({ animationDelay: `${i * STAGGER_MS}ms` });
+
+export function Body({ children }: { children?: ReactNode }) {
+   return <div className="body">{children}</div>;
+}
+export function Footer({ children }: { children?: ReactNode }) {
+   return <div className="ft">{children}</div>;
+}
+export function Main({ children, ...p }: { children: ReactNode; disabled?: boolean; onClick?: () => void; type?: 'button' | 'submit' }) {
+   return (
+      <button className="go rise" data-main="1" {...p} type={p.type ?? 'button'}>
+         {children}
+      </button>
+   );
+}
+export function LinkBtn({ children, onClick, disabled }: { children: ReactNode; onClick: () => void; disabled?: boolean }) {
+   return (
+      <button className="link rise" disabled={disabled} onClick={onClick} type="button">
+         {children}
+      </button>
+   );
+}
+function Need({ items }: { items: Array<{ label: string; state?: 'todo' | 'now' | 'wait' | '' }> }) {
+   return (
+      <ul className="need rise">
+         {items.map((x) => (
+            <li className={x.state ?? ''} key={x.label}>
+               {x.label}
+            </li>
+         ))}
+      </ul>
+   );
+}
+function Picker({ multiple, onFiles, children }: { multiple?: boolean; onFiles: (f: File[]) => void; children: (open: () => void) => ReactNode }) {
+   const input = useRef<HTMLInputElement>(null);
+   return (
+      <>
+         <input
+            accept={DOC_ACCEPT}
+            data-testid="file-input"
+            hidden
+            multiple={multiple}
+            onChange={(e) => {
+               const files = Array.from(e.target.files ?? []);
+               e.target.value = '';
+               if (files.length) onFiles(files);
+            }}
+            ref={input}
+            type="file"
+         />
+         {children(() => input.current?.click())}
+      </>
+   );
+}
+
+export function TypeBox({ lang, busy, placeholder, onSend }: { lang: ILang; busy?: boolean; placeholder?: string; onSend: (t: string) => void }) {
+   const L = useL(lang);
+   const [text, setText] = useState('');
+   return (
+      <form
+         onSubmit={(e) => {
+            e.preventDefault();
+            if (text.trim() && !busy) onSend(text.trim());
+         }}
+      >
+         <Body>
+            <input
+               aria-label={placeholder ?? L('typeHere')}
+               autoComplete="off"
+               autoFocus
+               className="field rise"
+               maxLength={500}
+               onChange={(e) => setText(e.target.value)}
+               placeholder={placeholder ?? L('typeHere')}
+               value={text}
+            />
+         </Body>
+         <Footer>
+            <Main disabled={busy || !text.trim()} type="submit">
+               {busy ? L('checking') : L('send')}
+            </Main>
+         </Footer>
+      </form>
+   );
+}
+
+/** A question with 2–5 answers: a tap selects, the purple Next confirms; "Type it instead", "Answer by video". */
+export function AskCard({
+   lang,
+   said,
+   busy,
+   options,
+   allowType,
+   note,
+   tiles,
+   onVideo,
+   onNext
+}: Base & {
+   options: Array<{ id: string; label: string; sub?: string }>;
+   allowType: boolean;
+   note?: string | null;
+   tiles?: Array<{ top: string; big: string; low: string }> | null;
+   onVideo?: (() => void) | null;
+   onNext: (a: { id: string } | { text: string }) => void;
+}) {
+   const L = useL(lang);
+   const [pick, setPick] = useState<string | null>(null);
+   const [typing, setTyping] = useState(false);
+   const [text, setText] = useState('');
+   if (!said) return <Body />;
+   let i = 0;
+   const ready = typing ? text.trim().length > 0 : pick !== null;
+   return (
+      <form
+         onSubmit={(e) => {
+            e.preventDefault();
+            if (!ready || busy) return;
+            onNext(typing ? { text: text.trim() } : { id: pick as string });
+         }}
+      >
+         <Body>
+            {tiles ? (
+               <div className="tiles2 rise" style={rise(i++)}>
+                  {tiles.map((t) => (
+                     <div className="tile" key={t.top}>
+                        <small>{t.top}</small>
+                        <b>{t.big}</b>
+                        <small>{t.low}</small>
+                     </div>
+                  ))}
+               </div>
+            ) : null}
+            {note ? (
+               <div className="note rise" style={rise(i++)}>
+                  <i aria-hidden="true">✎</i>
+                  <span>{note}</span>
+               </div>
+            ) : null}
+            {!typing ? (
+               <div aria-label={L('next')} className="opts" role="group">
+                  {options.map((o) => (
+                     <button
+                        aria-pressed={pick === o.id}
+                        className="opt rise"
+                        data-id={o.id}
+                        disabled={busy}
+                        key={o.id}
+                        onClick={() => setPick(o.id)}
+                        style={rise(i++)}
+                        type="button"
+                     >
+                        <span className="tx">
+                           {o.label}
+                           {o.sub ? <small>{o.sub}</small> : null}
+                        </span>
+                     </button>
+                  ))}
+               </div>
+            ) : (
+               <input
+                  aria-label={L('typeHere')}
+                  autoComplete="off"
+                  autoFocus
+                  className="field rise"
+                  maxLength={500}
+                  onChange={(e) => setText(e.target.value)}
+                  placeholder={L('typeHere')}
+                  value={text}
+               />
+            )}
+            {allowType && !typing ? (
+               <button className="link rise" onClick={() => (setTyping(true), setPick(null))} style={rise(i++)} type="button">
+                  {L('typeInstead')}
+               </button>
+            ) : null}
+            {onVideo && !typing ? (
+               <button className="link rise" onClick={onVideo} style={rise(i++)} type="button">
+                  {L('byVideo')}
+               </button>
+            ) : null}
+         </Body>
+         <Footer>
+            <Main disabled={!ready || busy} type="submit">
+               {busy ? L('checking') : L('next')}
+            </Main>
+         </Footer>
+      </form>
+   );
+}
+
+const SHOW_ICONS: Array<[string, CardKey]> = [
+   ['ic-stall', 'sI1'],
+   ['ic-tools', 'sI2'],
+   ['ic-trike', 'sI3'],
+   ['ic-laptop', 'sI4'],
+   ['ic-payapp', 'sI5']
+];
+/** The record button: purple, a gold ring that fills to the limit. */
+function RecButton({ on, progress, label, onClick, disabled }: { on: boolean; progress: number; label: string; onClick: () => void; disabled?: boolean }) {
+   const c = 2 * Math.PI * 38;
+   return (
+      <button aria-label={label} className={`recb${on ? ' on' : ''}`} data-main="1" disabled={disabled} onClick={onClick} type="button">
+         <svg aria-hidden="true" viewBox="0 0 84 84">
+            <circle cx="42" cy="42" fill="none" r="38" stroke="#efe9fb" strokeWidth="6" />
+            <circle
+               cx="42"
+               cy="42"
+               fill="none"
+               r="38"
+               stroke="#ffd24a"
+               strokeDasharray={c}
+               strokeDashoffset={c * (1 - Math.min(1, progress))}
+               strokeLinecap="round"
+               strokeWidth="6"
+            />
+         </svg>
+         <span className="core" />
+      </button>
+   );
+}
+
+/**
+ * The live camera while recording, so they can frame themselves and see it works (muted: no echo, no sound).
+ * If it shows nothing within a few seconds, the attempt counts as one that did not work.
+ */
+export const LIVE_START_MS = 4000;
+export function LiveCam({ stream, mirror, onFail }: { stream: MediaStream; mirror: boolean; onFail: () => void }) {
+   const ref = useRef<HTMLVideoElement>(null);
+   useEffect(() => {
+      const v = ref.current;
+      if (!v) return undefined;
+      v.srcObject = stream;
+      let shown = false;
+      const ok = () => {
+         shown = true;
+      };
+      v.addEventListener('loadeddata', ok);
+      v.addEventListener('playing', ok);
+      Promise.resolve(v.play()).catch(() => undefined);
+      const t = window.setTimeout(() => {
+         if (!shown && v.readyState < 2) onFail();
+      }, LIVE_START_MS);
+      return () => {
+         window.clearTimeout(t);
+         v.removeEventListener('loadeddata', ok);
+         v.removeEventListener('playing', ok);
+         v.srcObject = null;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once per stream
+   }, [stream]);
+   return <video aria-hidden="true" autoPlay className={`cam${mirror ? ' mirror' : ''}`} data-testid="live-cam" muted playsInline ref={ref} />;
+}
+/** The recorded clip, to watch before Send / Retake. */
+export function Playback({ url, label }: { url: string; label: string }) {
+   return <video aria-label={label} className="cam" controls data-testid="playback" playsInline preload="metadata" src={url} />;
+}
+
+export type VideoOut =
+   | { kind: 'clip'; clip: Clip; retakes: number; attempts: number }
+   | { kind: 'type'; text: string }
+   | { kind: 'messenger' }
+   | { kind: 'event'; name: string; data: Record<string, unknown> };
+
+/**
+ * VideoCard / ShowMeCard: ready → rec → preview → (upload: the parent's busy) → sent; rec → fail → Try again,
+ * "send it on Messenger", "Open in Chrome" help, Type instead (only after a failed attempt). Recordings are
+ * limited to MAX_ATTEMPTS per video question (`used` = made before this card); after the last one the answer
+ * in hand is sent (no Retake), or, if none worked, the other ways.
+ */
+export function VideoCard({
+   lang,
+   said,
+   busy,
+   question,
+   show,
+   maxSeconds,
+   used,
+   typeAllowed,
+   messenger,
+   stage,
+   onOut
+}: Base & {
+   question: string;
+   show: boolean;
+   maxSeconds: number;
+   used: number;
+   /** The engine allows typing (after a recording that did not work). */
+   typeAllowed: boolean;
+   /** "Send a short video to Moodeng on Messenger" (needs their Messenger linked). */
+   messenger: boolean;
+   stage: (s: Stage) => void;
+   onOut: (o: VideoOut) => void;
+}) {
+   const L = useL(lang);
+   const rec = useClip(maxSeconds, show ? 'environment' : 'user');
+   const [made, setMade] = useState(0);
+   const [early, setEarly] = useState(false);
+   const [typing, setTyping] = useState(false);
+   const [chrome, setChrome] = useState(false);
+   const camApp = useRef<HTMLInputElement>(null);
+   // Recordings made before this card, as they were when it opened (the parent's count moves on as this card reports).
+   const before = useRef(used).current;
+   const attempts = before + made;
+   const left = Math.max(0, MAX_ATTEMPTS - attempts);
+   const failedHere = rec.phase === 'fail';
+   const sending = busy && rec.phase === 'preview';
+
+   // The clip to play back in the preview (its object URL is freed when it changes or the card goes).
+   const clipUrl = useMemo(() => (rec.clip && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(rec.clip.blob) : null), [rec.clip]);
+   useEffect(() => () => {
+      if (clipUrl) URL.revokeObjectURL(clipUrl);
+   }, [clipUrl]);
+   const liveFailed = () => rec.fail('preview');
+   // What she says and holds, by state (the question stays in the dialogue in big words while recording).
+   useEffect(() => {
+      const cam = rec.live ? <LiveCam mirror={!show} onFail={liveFailed} stream={rec.live} /> : null;
+      if (rec.phase === 'rec' || rec.phase === 'starting')
+         stage({ lines: [{ text: early ? L('recMore') : question, now: !early }], vf: 'live', vfLabel: L('recPill'), vfNode: cam, big: !early, hip: 'h-listen' });
+      else if (sending) stage({ lines: [{ text: L('vSending') }], vf: 'still', vfLabel: null, vfNode: null, big: false, hip: 'h-listen' });
+      else if (rec.phase === 'preview')
+         stage({
+            lines: [{ text: L(left > 0 ? 'vPrev' : 'vPrevLast') }],
+            vf: 'still',
+            vfLabel: null,
+            vfNode: clipUrl ? <Playback label={L('vPlay')} url={clipUrl} /> : null,
+            big: false,
+            hip: 'h-clap'
+         });
+      else if (rec.phase === 'fail') stage({ lines: [{ text: L('vFail') }], vf: null, vfNode: null, big: false, hip: 'h-think' });
+      else stage({ vf: null, vfNode: null });
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- by state
+   }, [rec.phase, early, sending, rec.live, clipUrl]);
+   useEffect(() => {
+      if (rec.phase === 'fail') onOut({ kind: 'event', name: 'interview:video_fail', data: { reason: rec.reason, browser: browserHint(navigator.userAgent), attempts } });
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once per failure
+   }, [rec.phase]);
+
+   const record = () => {
+      if (left <= 0) return;
+      // This page cannot record (no MediaRecorder / camera access): the phone's own camera app, straight away.
+      if (!canRecordHere()) {
+         onOut({ kind: 'event', name: 'interview:video_fallback', data: { which: 'camera_app_direct', browser: browserHint(navigator.userAgent) } });
+         camApp.current?.click();
+         return;
+      }
+      setEarly(false);
+      setMade((n) => n + 1);
+      void rec.start();
+   };
+   const tapStop = () => {
+      if (rec.seconds < MIN_SECONDS) return setEarly(true);
+      setEarly(false);
+      rec.stop();
+   };
+
+   if (!said && rec.phase === 'ready') return <Body />;
+   if (typing) return <TypeBox busy={busy} lang={lang} onSend={(text) => onOut({ kind: 'type', text })} placeholder={L('vTypePh')} />;
+
+   const caption =
+      rec.phase === 'rec' ? (early ? L('recMore') : rec.seconds >= MIN_SECONDS ? L('recStop') : L('recKeep')) : L('recTap');
+   const fallbacks = videoFallbacks({
+      attemptsLeft: left,
+      messenger,
+      // "Open in Chrome to record" only inside an app's browser (Facebook, Messenger, Instagram, TikTok...);
+      // in Chrome or Safari it would send them where they already are.
+      chromeHelp: detectInAppBrowser().isInApp,
+      typeAllowed: typeAllowed || failedHere
+   });
+   return (
+      <>
+         <Body>
+            {rec.phase === 'ready' && show ? (
+               <>
+                  <div className="icons rise">
+                     {SHOW_ICONS.map(([img, k]) => (
+                        <figure key={img}>
+                           <div className="im" style={{ backgroundImage: `url(${hipUrl(img)})` }} />
+                           <figcaption>{L(k)}</figcaption>
+                        </figure>
+                     ))}
+                  </div>
+                  <div className="say rise" style={rise(1)}>
+                     <small>{L('sSayL')}</small>
+                     {L('sSay')}
+                  </div>
+               </>
+            ) : null}
+            {rec.phase === 'ready' && !show ? (
+               <div className="chipsro rise">
+                  <span>{L('vLang')}</span>
+                  <span>{L('vLen')}</span>
+               </div>
+            ) : null}
+            {rec.phase === 'ready' ? (
+               <div className="note sun rise" style={rise(2)}>
+                  <i aria-hidden="true">☀</i>
+                  <span>{L('vTip')}</span>
+               </div>
+            ) : null}
+            {/* The last recording did not work (the engine allows typing now): the other way stays on screen. */}
+            {rec.phase === 'ready' && typeAllowed && used > 0 ? <LinkBtn onClick={() => setTyping(true)}>{L('vType')}</LinkBtn> : null}
+            {sending ? (
+               <>
+                  <div className="meter rise">
+                     <u className="busybar" />
+                  </div>
+                  <p className="cap">{L('vKeep')}</p>
+               </>
+            ) : null}
+            {failedHere && chrome ? (
+               <PickerHelp
+                  onCamera={() => camApp.current?.click()}
+                  secondaryCamera
+                  words={{ title: L('pkTitle'), camera: L('pkCamera'), cameraHint: L('pkHint'), settings: L('pkSettings'), chrome: L('pkChrome'), permission: L('pkPermission'), allow: L('pkAllow') }}
+               />
+            ) : null}
+         </Body>
+         <Footer>
+            <input
+               accept="video/*"
+               capture="user"
+               hidden
+               onChange={(e) => {
+                  const f = e.target.files?.[0];
+                  e.target.value = '';
+                  if (f) {
+                     setMade((n) => n + 1);
+                     rec.fromFile(f);
+                     onOut({ kind: 'event', name: 'interview:video_fallback', data: { which: 'camera_app' } });
+                  }
+               }}
+               ref={camApp}
+               type="file"
+            />
+            {rec.phase === 'ready' || rec.phase === 'starting' || rec.phase === 'rec' ? (
+               <div className="recw">
+                  <RecButton
+                     disabled={rec.phase === 'starting' || (rec.phase === 'ready' && left <= 0)}
+                     label={caption}
+                     on={rec.phase === 'rec'}
+                     onClick={rec.phase === 'rec' ? tapStop : record}
+                     progress={rec.seconds / maxSeconds}
+                  />
+                  <p className="reccap">{caption}</p>
+               </div>
+            ) : null}
+            {rec.phase === 'preview' && !sending ? (
+               <>
+                  <Main onClick={() => rec.clip && onOut({ kind: 'clip', clip: rec.clip, retakes: Math.max(0, made - 1), attempts })}>{L('send')}</Main>
+                  {left > 0 ? (
+                     <button className="go quiet rise" onClick={() => rec.reset()} type="button">
+                        {L('vRetake')}
+                     </button>
+                  ) : null}
+               </>
+            ) : null}
+            {failedHere ? (
+               <>
+                  {fallbacks.includes('again') ? <Main onClick={record}>{L('vAgain')}</Main> : null}
+                  {fallbacks.includes('messenger') ? <MessengerLink label={L('vMessenger')} onOpen={() => onOut({ kind: 'messenger' })} /> : null}
+                  {fallbacks.includes('chrome') && !chrome ? (
+                     <LinkBtn
+                        onClick={() => {
+                           setChrome(true);
+                           onOut({ kind: 'event', name: 'interview:video_fallback', data: { which: 'chrome_help' } });
+                        }}
+                     >
+                        {L('vChrome')}
+                     </LinkBtn>
+                  ) : null}
+                  {fallbacks.includes('type') ? <LinkBtn onClick={() => setTyping(true)}>{L('vType')}</LinkBtn> : null}
+               </>
+            ) : null}
+         </Footer>
+      </>
+   );
+}
+
+/** Opens the Moodeng chat through the existing helper (its web-chat route on iPhone's Facebook browser, the Android fallback). */
+function MessengerLink({ label, onOpen }: { label: string; onOpen: () => void }) {
+   const link = messengerSupportLinkProps('interview_video');
+   return (
+      <a
+         className="link rise"
+         href={link.href}
+         onClick={(e) => {
+            onOpen();
+            link.onClick(e);
+         }}
+         rel={link.rel}
+         target={link.target}
+      >
+         {label}
+      </a>
+   );
+}
+
+/** After "send it on Messenger": the chat opened; they come back and go on. */
+export function MessengerWaitCard({ lang, busy, onBack, onType }: Base & { onBack: () => void; onType: () => void }) {
+   const L = useL(lang);
+   return (
+      <>
+         <Body>
+            <div className="msg rise">
+               <small>Messenger</small>
+               <div className="row">
+                  <img alt="" src={hipUrl('pin')} />
+                  <span className="bb">{L('vMessengerWait')}</span>
+               </div>
+            </div>
+            <LinkBtn onClick={onType}>{L('vType')}</LinkBtn>
+         </Body>
+         <Footer>
+            <Main disabled={busy} onClick={onBack}>
+               {busy ? L('checking') : L('vMessengerBack')}
+            </Main>
+         </Footer>
+      </>
+   );
+}
+
+/** The receive card: put it on her desk (the normal picker, no `capture`). */
+export function DropCard({
+   lang,
+   said,
+   busy,
+   notes,
+   btn,
+   onFiles,
+   onNone,
+   noneLabel
+}: Base & { notes: string[]; btn: string; onFiles: (f: File[]) => void; onNone?: (() => void) | null; noneLabel?: string }) {
+   const L = useL(lang);
+   if (!said) return <Body />;
+   return (
+      <>
+         <Body>
+            <Need items={notes.map((n) => ({ label: n }))} />
+            {onNone ? <LinkBtn onClick={onNone}>{noneLabel ?? L('noPhoto')}</LinkBtn> : null}
+         </Body>
+         <Footer>
+            <Picker onFiles={onFiles}>
+               {(open) => (
+                  <Main disabled={busy} onClick={open}>
+                     {busy ? L('checking') : btn}
+                  </Main>
+               )}
+            </Picker>
+         </Footer>
+      </>
+   );
+}
+
+/** Reading: three rows tick off while she reads (no button). */
+export function ReadingCard({ lang, step }: { lang: ILang; step: number }) {
+   const L = useL(lang);
+   const st = (i: number) => (step > i ? '' : step === i ? 'now' : 'todo');
+   return (
+      <Body>
+         <Need
+            items={[
+               { label: L('readS1'), state: st(0) },
+               { label: L('readS2'), state: st(1) },
+               { label: L('readS3'), state: st(2) }
+            ]}
+         />
+         <p className="cap rise">{L('readCap')}</p>
+      </Body>
+   );
+}
+/** The page Moodeng holds while reading: page-turn loop and three sparkles. */
+export const ReadingProp = () => (
+   <>
+      <div className="pages" aria-hidden="true">
+         <b />
+         <b className="t" />
+      </div>
+      <span aria-hidden="true" className="spark s1">
+         ✦
+      </span>
+      <span aria-hidden="true" className="spark s2">
+         ✦
+      </span>
+      <span aria-hidden="true" className="spark s3">
+         ✦
+      </span>
+   </>
+);
+export const LandedDoc = () => (
+   <div aria-hidden="true" className="doc land">
+      <i />
+      <i />
+      <i />
+      <i />
+   </div>
+);
+
+/** The 30-day history: pages stack as thumbnails, a bar fills from "30 days ago" to "Today"; "Send n pages". */
+export function HistoryCard({
+   lang,
+   said,
+   busy,
+   max,
+   stage,
+   onSend,
+   onNone
+}: Base & { max: number; stage: (s: Stage) => void; onSend: (files: File[]) => void; onNone?: (() => void) | null }) {
+   const L = useL(lang);
+   const [pages, setPages] = useState<File[]>([]);
+   const n = pages.length;
+   useEffect(() => {
+      if (n === 1) stage({ lines: [{ text: L('hL1') }] });
+      else if (n >= 4) stage({ lines: [{ text: L('hL4') }] });
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- by count
+   }, [n >= 4, n === 1]);
+   if (!said && !n) return <Body />;
+   const add = (f: File[]) => setPages((p) => [...p, ...f].slice(0, max));
+   return (
+      <>
+         <Body>
+            <div className="howto rise">
+               <span>{L('hS1')}</span>
+               <em>›</em>
+               <span>{L('hS2')}</span>
+               <em>›</em>
+               <span>{L('hS3')}</span>
+            </div>
+            <div className="stack rise" style={rise(1)}>
+               <div className="th" style={{ width: 44 + Math.max(0, Math.min(n, 4) - 1) * 8 }}>
+                  {pages.slice(0, 4).map((p, i) => (
+                     <b key={`${p.name}-${i}`} style={{ left: i * 8 }} />
+                  ))}
+               </div>
+               <div className="tx">
+                  <b>{n === 0 ? L('hNone') : n === 1 ? L('hN1') : L('hN', { n })}</b>
+                  <div className="cover">
+                     <u style={{ width: `${Math.min(100, (n / 4) * 100)}%` }} />
+                  </div>
+                  <small>
+                     <span>{L('hFrom')}</span>
+                     <span>{L('hTo')}</span>
+                  </small>
+               </div>
+            </div>
+            {onNone && !n ? <LinkBtn onClick={onNone}>{L('noPhoto')}</LinkBtn> : null}
+         </Body>
+         <Footer>
+            <Picker multiple onFiles={add}>
+               {(open) =>
+                  n === 0 ? (
+                     <Main disabled={busy} onClick={open}>
+                        {L('hAdd')}
+                     </Main>
+                  ) : (
+                     <>
+                        <Main disabled={busy} onClick={() => onSend(pages)}>
+                           {busy ? L('checking') : n === 1 ? L('hSend1') : L('hSend', { n })}
+                        </Main>
+                        {n < max ? (
+                           <button className="go dash rise" disabled={busy} onClick={open} type="button">
+                              {L('hMore')}
+                           </button>
+                        ) : null}
+                     </>
+                  )
+               }
+            </Picker>
+         </Footer>
+      </>
+   );
+}
+
+/** Four (or fewer) other ways + "None of these" (never stuck). */
+export function AltChooser({ lang, said, busy, item, onPick, onNone }: Base & { item: string; onPick: (id: string) => void; onNone: () => void }) {
+   const L = useL(lang);
+   const ways = ALT_WAYS[item] ?? [];
+   return (
+      <AskCard
+         allowType={false}
+         busy={busy}
+         lang={lang}
+         onNext={(a) => ('id' in a ? (a.id === 'none' ? onNone() : onPick(a.id)) : undefined)}
+         options={[...ways.map((w) => ({ id: w.id, label: L(w.label), sub: L(w.sub) })), { id: 'none', label: L('aNone') }]}
+         said={said}
+      />
+   );
+}
+
+/** "Almost there": exactly one ask; gold ring with her face, no number. */
+export function AlmostCard({
+   lang,
+   said,
+   busy,
+   multiple,
+   explain,
+   hasAlt,
+   onFiles,
+   onAlt,
+   onLater,
+   onExplain
+}: Base & {
+   multiple: boolean;
+   explain: boolean;
+   hasAlt: boolean;
+   onFiles: (f: File[]) => void;
+   onAlt: () => void;
+   onLater: () => void;
+   onExplain: (how: 'type' | 'video') => void;
+}) {
+   const L = useL(lang);
+   if (!said) return <Body />;
+   return (
+      <>
+         <Body>
+            <div className="note rise">
+               <i aria-hidden="true">♥</i>
+               <span>{L('alNote')}</span>
+            </div>
+            {explain ? (
+               <>
+                  <LinkBtn onClick={() => onExplain('type')}>{L('alExplain')}</LinkBtn>
+                  <LinkBtn onClick={() => onExplain('video')}>{L('alExplainVideo')}</LinkBtn>
+               </>
+            ) : null}
+         </Body>
+         <Footer>
+            <Picker multiple={multiple} onFiles={onFiles}>
+               {(open) => (
+                  <Main disabled={busy} onClick={open}>
+                     {busy ? L('checking') : L('alAdd')}
+                  </Main>
+               )}
+            </Picker>
+            {hasAlt ? (
+               <LinkBtn disabled={busy} onClick={onAlt}>
+                  {L('altLink')}
+               </LinkBtn>
+            ) : null}
+            <LinkBtn disabled={busy} onClick={onLater}>
+               {L('alLater')}
+            </LinkBtn>
+         </Footer>
+      </>
+   );
+}
+/** The ring on the stage: gold, her face inside, no number. */
+export const AlmostRing = ({ progress = 0.8 }: { progress?: number }) => {
+   const c = 2 * Math.PI * 44;
+   return (
+      <div aria-hidden="true" className="ring">
+         <svg viewBox="0 0 104 104">
+            <circle className="tr" cx="52" cy="52" r="44" strokeDasharray={c} />
+            <circle className="fg" cx="52" cy="52" r="44" strokeDasharray={c} strokeDashoffset={c * (1 - progress)} />
+         </svg>
+         <img alt="" src={hipUrl('pin')} />
+      </div>
+   );
+};
+
+/** "No rush. I saved your spot!" + a picture of the one Messenger reminder. */
+export function LaterCard({ lang, said, link, onOk }: Base & { link: string | null; onOk: () => void }) {
+   const L = useL(lang);
+   if (!said) return <Body />;
+   return (
+      <>
+         <Body>
+            <p className="lab rise">{L('ltLab')}</p>
+            <div className="msg rise" style={rise(1)}>
+               <small>Messenger</small>
+               <div className="row">
+                  <img alt="" src={hipUrl('pin')} />
+                  <span className="bb">
+                     {L('ltMsg')}
+                     <span className="mb">{L('ltOpen')}</span>
+                  </span>
+               </div>
+            </div>
+            {link ? <p className="linkline rise">{link}</p> : null}
+         </Body>
+         <Footer>
+            <Main onClick={onOk}>{L('ltOk')}</Main>
+         </Footer>
+      </>
+   );
+}
+
+/** "Welcome back! 2 things left.": done items ticked, open ones as empty circles. */
+export function ResumeCard({ lang, said, items, onGo }: Base & { items: Array<{ label: string; done: boolean }>; onGo: () => void }) {
+   const L = useL(lang);
+   if (!said) return <Body />;
+   const first = items.findIndex((i) => !i.done);
+   return (
+      <>
+         <Body>
+            <Need items={items.map((x, i) => ({ label: x.label, state: x.done ? '' : i === first ? 'now' : 'todo' }))} />
+         </Body>
+         <Footer>
+            <Main onClick={onGo}>{L('cont')}</Main>
+         </Footer>
+      </>
+   );
+}
+
+/** The endings: set (no queue position), held (no reason), not now (what would help + the date), claim. */
+export function Ending({
+   lang,
+   said,
+   kind,
+   note,
+   would,
+   date,
+   amount,
+   stage,
+   onGo
+}: Base & {
+   kind: 'set' | 'held' | 'notnow' | 'claim';
+   note?: string | null;
+   would?: string[];
+   date?: string | null;
+   amount?: string;
+   stage?: (s: Stage) => void;
+   onGo: () => void;
+}) {
+   const L = useL(lang);
+   const [claimed, setClaimed] = useState(false);
+   useEffect(() => {
+      if (kind !== 'claim') return;
+      stage?.({
+         prop: <ClaimSign amount={amount ?? ''} flipped={claimed} label={L('clSign')} />,
+         hip: claimed ? 'app-approved' : 'h-grow',
+         ...(claimed ? { lines: [{ text: L('clDone') }] } : {})
+      });
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- by claim
+   }, [kind, claimed]);
+   if (!said && !claimed) return <Body />;
+   return (
+      <>
+         <Body>
+            {kind === 'set' ? <p className="cap rise">{L('setNote')}</p> : null}
+            {kind === 'held' ? <p className="cap rise">{L('heldNote')}</p> : null}
+            {kind === 'notnow' ? (
+               <>
+                  {would?.length ? (
+                     <>
+                        <p className="lab rise">{L('nnLab')}</p>
+                        <Need items={would.map((w) => ({ label: w, state: 'todo' as const }))} />
+                     </>
+                  ) : null}
+                  {note ? <p className="cap rise">{note}</p> : null}
+                  {date ? (
+                     <div className="date rise">
+                        {L('nnDate')}
+                        <b>{date}</b>
+                     </div>
+                  ) : null}
+               </>
+            ) : null}
+         </Body>
+         <Footer>
+            {kind === 'claim' && !claimed ? (
+               <Main onClick={() => setClaimed(true)}>{L('clBtn', { amt: amount ?? '' })}</Main>
+            ) : (
+               <Main onClick={onGo}>{L('cont')}</Main>
+            )}
+         </Footer>
+      </>
+   );
+}
+/** The limit sign: "?" until claimed, then it flips (800 ms) to the amount. */
+export function ClaimSign({ amount, flipped, label }: { amount: string; flipped: boolean; label: string }) {
+   return (
+      <div aria-hidden="true" className="signw">
+         <div className={`sign${flipped ? ' flip' : ''}`}>
+            <div>
+               <small>{label}</small>
+               <b className="q">?</b>
+            </div>
+            <div className="bk">
+               <small>{label}</small>
+               <b>${amount}</b>
+            </div>
+         </div>
+      </div>
+   );
+}

@@ -7,10 +7,11 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { type CardStamp, linkRows, stampCard } from './adminCards.ts';
+import { loadIntakeGate } from './intakePlacement.ts';
 import { rejectUser } from './loanAccess.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
-import { NOT_FIT_REASONS, preScreeningConfirmRows, preScreeningDecisionRows } from './preScreening.ts';
+import { autoNotFitRows, NOT_FIT_REASONS, preScreeningConfirmRows, preScreeningDecisionRows } from './preScreening.ts';
 import { BOOK_CALL_URL, goodFitMessengerText, sendBookCallWhatsApp } from './bookCallLink.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
@@ -77,7 +78,7 @@ export const reasonFromConfirm = (text: string | undefined) => {
 export async function applyPreScreeningDecision(
    svc: SupabaseClient,
    id: string,
-   opts: { strikeReason?: 'income_costs' } = {}
+   opts: { strikeReason?: 'income_costs' | 'no_income' } = {}
 ): Promise<{ ok: boolean; summary: string }> {
    if (!UUID.test(id)) return { ok: false, summary: 'bad id' };
    const { data } = await svc
@@ -362,10 +363,12 @@ export async function autoRejectPreScreening(
       const { data: u } = row.user_id ? await svc.from('users').select('username').eq('id', row.user_id).maybeSingle() : { data: null };
       const handle = (u as { username?: string | null } | null)?.username;
       if (card) {
+         // The income questions were asked: the card keeps its 💰 Income check link (a failed read = no link).
+         const intake = (await loadIntakeGate(svc, row.id).catch(() => ({ flow: false }))).flow;
          await callTelegramApi('editMessageReplyMarkup', {
             chat_id: card.chat,
             message_id: card.msg,
-            reply_markup: { inline_keyboard: [[{ text: '❌ AUTO NOT A FIT · ▶️ Watch the answers', url: `https://moodeng.app/admin/pre-screening?screen=${row.id}` }]] }
+            reply_markup: { inline_keyboard: autoNotFitRows(row.id, intake) }
          }).catch(() => undefined);
          await sendTelegramMessage(
             card.chat,

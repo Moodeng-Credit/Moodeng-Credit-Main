@@ -4,30 +4,34 @@ import { useSelector } from 'react-redux';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AddEmailCard } from '@/components/account/AddEmailCard';
-import { ConnectFacebookLoginCard } from '@/components/account/ConnectFacebookLoginCard';
 import { ConfirmEmailReminder } from '@/components/account/ConfirmEmailReminder';
+import { ConnectFacebookLoginCard } from '@/components/account/ConnectFacebookLoginCard';
+import { isCardsV2Enabled } from '@/components/cards2/flag';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import GuidedTourPreview from '@/components/GuidedTourPreview';
 import VerifyYourselfModal from '@/components/verification/VerifyYourselfModal';
 
 import { useConfirmVoucherReceived } from '@/hooks/useFriendReferrals';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
-import { useLimitCeiling } from '@/hooks/useLimitCeiling';
+import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
+import { usePace } from '@/hooks/usePace';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 
-import { getIncomeNextLimit, getNextCreditTier, isLowIncomeLadder } from '@/config/creditTiers';
-import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
+import { getIncomeNextLimit, getNextCreditTier, LADDER5_FROM } from '@/config/creditTiers';
+import * as stagingTiers from '@/config/creditTiersStaging';
+import { countsFromAt } from '@/lib/creditLeveling';
 import type { ClaimableVoucher } from '@/lib/friendReferrals';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { BORROWER_GUIDED_TOUR_ID, markGuidedTourCompleted, shouldShowGuidedTour } from '@/lib/guidedTourStorage';
 import { isPreviewHost } from '@/lib/previewHost';
 import { needsHomeScreenForPush } from '@/lib/push/webPushClient';
+import { useLadderLive } from '@/lib/ladderGate';
 import { getVerificationUiState } from '@/lib/verificationUiState';
 import type { RootState } from '@/store/store';
 import WalletBalanceCard from '@/views/account/WalletBalanceCard';
 import AddIncomeCard from '@/views/dashboard-v2/components/AddIncomeCard';
-import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
+import AtTopCardV2 from '@/views/dashboard-v2/components/AtTopCardV2';
 import {
    ConnectFacebookBanner,
    ConnectWalletBanner,
@@ -36,7 +40,6 @@ import {
    WithdrawBanner
 } from '@/views/dashboard-v2/components/DashboardV2Banners';
 import DashboardV2Hero from '@/views/dashboard-v2/components/DashboardV2Hero';
-import { buildFastRepayPreviewLoan, FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
 import { MilestonePopup, MilestoneStreakPopup } from '@/views/dashboard-v2/components/DashboardV2Popups';
 import {
    LoanSummarySection,
@@ -45,15 +48,30 @@ import {
    UpcomingDuesSection,
    VoucherFollowUpCard
 } from '@/views/dashboard-v2/components/DashboardV2Sections';
+import { buildFastRepayPreviewLoan, FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
+import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import LimitStaysCard from '@/views/dashboard-v2/components/LimitStaysCard';
 import RatesAnnouncement from '@/views/dashboard-v2/components/RatesAnnouncement';
+import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
 import { findOpenFullLimitLoan } from '@/views/dashboard-v2/dashboardV2Model';
 import { getVoucherFollowUp, getVoucherState, OWN_VOUCHER } from '@/views/dashboard-v2/dashboardV2Model';
 import DashboardV2PreviewBar from '@/views/dashboard-v2/DashboardV2Preview';
 import { VoucherClaimPopup } from '@/views/dashboard-v2/DashboardV2Rewards';
+import {
+   capOldRuleNext,
+   getTierOffer,
+   type LadderRuleView,
+   oldRuleRaiseCap,
+   previewLadder,
+   ruleForLoan,
+   tierNextLimit
+} from '@/views/dashboard-v2/limitSpinDisplay';
 import type { DashboardV2Milestone } from '@/views/dashboard-v2/types';
 import { useDashboardV2Preview } from '@/views/dashboard-v2/useDashboardV2Preview';
 import { STREAK_MIN_MILESTONES, type StreakMilestone, useWeeklyMilestoneStreak } from '@/views/dashboard-v2/useWeeklyMilestoneStreak';
+import { PaceQuestCard } from '@/views/pace/PaceCards';
+// Pandesal bakery hook: the basket chip (renders nothing unless the bakery is on).
+import { PandesalBasketChip, useHeroEarnedLabel } from '@/views/pandesal/entry';
 import DashboardStampStrip from '@/views/referral/sharkFighter/DashboardStampStrip';
 
 // Mirrors the live dashboard's tour (the request board hands off with ?tour=1&requestBoardTourSteps=N).
@@ -120,12 +138,13 @@ function DashboardV2Skeleton() {
 }
 
 /**
- * Preview of the redesigned borrower dashboard (Figma "New Dashboard for Borrowers").
- * Only routed on dev and *.vercel.app previews. It reads the same data as /dashboard and never writes.
+ * The borrower dashboard (Figma "New Dashboard for Borrowers"): the live /dashboard, and the sample-data
+ * previews (?state=…). With real data it also writes a little: a watched Limit Spin, the income answer, a
+ * voucher "got it".
  */
 export default function DashboardV2() {
    const navigate = useNavigate();
-   const { model, previewState, isReal, isSignedIn, isReady, language, previewSearch } = useDashboardV2Preview();
+   const { model, previewState, isReal, isSignedIn, isReady, language, previewSearch, previewParams } = useDashboardV2Preview();
    const [openMilestone, setOpenMilestone] = useState<DashboardV2Milestone | null>(null);
    const [isVerifyOpen, setIsVerifyOpen] = useState(false);
    // An ID already with Didit (in review, processing, unfinished, declined) goes to its status page:
@@ -139,6 +158,9 @@ export default function DashboardV2() {
    // and the popup must stay open to show its thank-you screen.
    const [claimingVoucher, setClaimingVoucher] = useState<ClaimableVoucher | null>(null);
    const isLoading = isReal && !isReady;
+   // Pandesal hook (contract CHANGES 32): the hero's number reads "N earned" while spending is on.
+   const pandesalEarned = useHeroEarnedLabel();
+   const heroEarnedLabel = isReal ? pandesalEarned : null;
    const isBorrower = useIsBorrower();
    const userId = useSelector((state: RootState) => state.auth.user?.id) ?? '';
    const authUser = useSelector((state: RootState) => state.auth.user);
@@ -171,36 +193,107 @@ export default function DashboardV2() {
    const tourStepsParam = Number(searchParams.get('requestBoardTourSteps'));
    const requestBoardTourStepCount =
       Number.isInteger(tourStepsParam) && tourStepsParam > 0 ? tourStepsParam : REQUEST_BOARD_TOUR_STEP_COUNT;
-   const trackParam = searchParams.get('track');
-   const creditLimitNow = model.isVerified ? getEffectiveCreditLimit(authUser?.cs, true) : 0;
    // The "Pay on time" card's limit line: repay a full-limit loan → this next limit.
    const payOnTimeLimit = model.creditLimit > 0 ? model.creditLimit : 0;
    // Income ceiling (2026-11-27): the next limit never goes past it; at it, the card says why and invites
    // proof of income. Preview: ?ceiling=35.
-   const liveCeiling = useLimitCeiling(isReal);
-   const previewCeiling = !isReal && searchParams.get('ceiling') ? Number(searchParams.get('ceiling')) : null;
+   // `ceilingKnown` is false while it loads (or after a failed read): until then we don't know which pay rule
+   // is theirs, so the card shows facts only and the "before you repay" lesson stays closed.
+   const { ceiling: liveCeiling, known: ceilingKnown } = useLimitCeilingState(isReal);
+   const previewCeiling = previewParams && !isReal && searchParams.get('ceiling') ? Number(searchParams.get('ceiling')) : null;
    const ceiling = previewCeiling && Number.isFinite(previewCeiling) ? previewCeiling : (liveCeiling?.ceiling ?? null);
-   const rawNextLimit = payOnTimeLimit
-      ? getNextCreditTier(payOnTimeLimit, authUser?.createdAt, findOpenFullLimitLoan(myLoans, payOnTimeLimit)?.fundedAt ?? null)
+   // Their own growth rule, as the server told it (never worked out from the ceiling number). Preview:
+   // ?mode=budget&budget=5&left=3&step=5&prizes=1,2 (their rule since the switch) or ?prior=spin (the first spin ladder).
+   const ladder: LadderRuleView | null = previewParams && !isReal ? previewLadder(searchParams) : liveCeiling ? { ...liveCeiling } : null;
+   const openFullLimitLoan = findOpenFullLimitLoan(myLoans, payOnTimeLimit);
+   const openFullLimitFundedAt = openFullLimitLoan?.fundedAt ?? null;
+   const rule = ruleForLoan(ladder, openFullLimitFundedAt);
+   // A loan from before the switch keeps its rule, but a raise written after the switch is cut to their month
+   // and their step (oldRuleRaiseCap). A +$10 loan counts from its 2nd half; a first-spin-ladder one now; with
+   // no full-limit loan out, a loan taken today would be repaid after the switch (the safe side: cut already).
+   const oldRuleWrittenAt = !openFullLimitLoan
+      ? LADDER5_FROM
+      : rule === 'step'
+        ? Math.max(
+             Date.now(),
+             countsFromAt(openFullLimitLoan.fundedAt, openFullLimitLoan.dueDate, openFullLimitLoan.dueTimezone)?.getTime() ?? 0
+          )
+        : Date.now();
+   const oldRuleCap = rule === 'budget' ? null : oldRuleRaiseCap(ladder, oldRuleWrittenAt);
+   // The ladder gate (src/lib/ladderGate.ts). CLOSED (or not known yet) = the server grows limits with
+   // staging's code, so this card shows staging's numbers, rule line and card (creditTiersStaging,
+   // NextLoanCardStaging), exactly as today's website. The sample previews keep the new card.
+   const ladderLive = useLadderLive(isReal);
+   const gateClosed = isReal && !ladderLive;
+   const stagingRawNextLimit = payOnTimeLimit
+      ? stagingTiers.getNextCreditTier(payOnTimeLimit, authUser?.createdAt, openFullLimitFundedAt)
       : 0;
-   const payOnTimeNextLimit = payOnTimeLimit
-      ? getIncomeNextLimit(payOnTimeLimit, ceiling, authUser?.createdAt, findOpenFullLimitLoan(myLoans, payOnTimeLimit)?.fundedAt ?? null)
+   const stagingNextLimit = payOnTimeLimit
+      ? stagingTiers.getIncomeNextLimit(payOnTimeLimit, ceiling, authUser?.createdAt, openFullLimitFundedAt)
       : 0;
-   const lowIncome = isLowIncomeLadder(ceiling, authUser?.createdAt);
+   const stagingLowIncome = stagingTiers.isLowIncomeLadder(ceiling, authUser?.createdAt);
+   const rawNextLimit = gateClosed
+      ? stagingRawNextLimit
+      : payOnTimeLimit
+        ? getNextCreditTier(payOnTimeLimit, authUser?.createdAt, openFullLimitFundedAt)
+        : 0;
+   // On their rule since the switch the next number (what a loan held into its 2nd half and paid on time
+   // leads to) is only known when their step and what is left of the month are known; otherwise (and when
+   // nothing is left) the card shows the limit they have.
+   const tierNow =
+      rule === 'budget'
+         ? getTierOffer({
+              limit: payOnTimeLimit,
+              ceiling,
+              budget: ladder?.budget,
+              budgetLeft: ladder?.budgetLeft,
+              step: ladder?.step,
+              phase: 'full'
+           })
+         : null;
+   // The quest (spec 6f): "Do one thing, earn a higher limit". Same my_pace read as the model's limit.
+   const { pace } = usePace(isReal && model.isVerified);
+   const payOnTimeNextLimit = !payOnTimeLimit
+      ? 0
+      : gateClosed
+        ? stagingNextLimit
+        : model.paceCapped
+        ? // Below the stored limit right now: a loan at this limit does not grow it, so no next number.
+          payOnTimeLimit
+        : tierNow
+          ? // A full-limit loan that is already late adds nothing on this rule: no next number while it is out.
+            model.dues.some((due) => due.isOverdue && (due.principal ?? 0) >= payOnTimeLimit - 0.01)
+             ? payOnTimeLimit
+             : (tierNextLimit(payOnTimeLimit, tierNow) ?? payOnTimeLimit)
+          : capOldRuleNext(
+               payOnTimeLimit,
+               getIncomeNextLimit(payOnTimeLimit, ceiling, authUser?.createdAt, openFullLimitFundedAt, rule),
+               oldRuleCap
+            );
    // Header = the card: a loan out that's below their limit can't grow it, so show their limit, not a next one.
-   const heroNextLimit =
-      model.dues.length && !model.dues.some((due) => (due.principal ?? 0) >= payOnTimeLimit - 0.01) ? payOnTimeLimit : payOnTimeNextLimit;
+   // Same while their ceiling isn't known yet: the next number depends on it.
+   const heroNextLimit = gateClosed
+      ? // Staging's header, word for word.
+        model.dues.length && !model.dues.some((due) => (due.principal ?? 0) >= payOnTimeLimit - 0.01)
+         ? payOnTimeLimit
+         : payOnTimeNextLimit
+      : !ceilingKnown || (model.dues.length && !model.dues.some((due) => (due.principal ?? 0) >= payOnTimeLimit - 0.01))
+         ? payOnTimeLimit
+         : payOnTimeNextLimit;
    const atCeiling =
       Boolean(ceiling) &&
       liveCeiling?.source !== 'team' &&
       payOnTimeLimit > 0 &&
       payOnTimeLimit >= (ceiling ?? 0) &&
       rawNextLimit > payOnTimeLimit;
-   const previewTrack = isPreviewHost() && (trackParam === 'A' || trackParam === 'B') ? trackParam : undefined;
+   const isRatesPreview = previewParams && searchParams.get('rates') === '1';
    const showTour = searchParams.has('tour') && shouldShowGuidedTour(BORROWER_GUIDED_TOUR_ID, userId, false);
    // "Before you repay" carousel for a loan funded under 48 hours ago. Preview: ?fast=1.
-   const isFastPreview = !isReal && searchParams.get('fast') === '1';
-   const fastRepayLoans = useMemo(() => (isFastPreview ? [buildFastRepayPreviewLoan()] : isReal ? myLoans : []), [isFastPreview, isReal, myLoans]);
+   const isFastPreview = previewParams && !isReal && searchParams.get('fast') === '1';
+   const fastRepayLoans = useMemo(
+      () => (isFastPreview ? [buildFastRepayPreviewLoan()] : isReal ? myLoans : []),
+      [isFastPreview, isReal, myLoans]
+   );
    const fastRepay = useFastRepayNotice({ loans: fastRepayLoans, isPreview: isFastPreview });
    const showFastRepay = fastRepay.isOpen && Boolean(fastRepay.notice) && !showTour && !openMilestone && !isVerifyOpen && !claimingVoucher;
    const ownVoucher = getVoucherState(model.rewards, OWN_VOUCHER, model.referralLoading);
@@ -246,6 +339,7 @@ export default function DashboardV2() {
             allMilestonesHref={`/dashboard/milestones${previewSearch}`}
             onGet={setOpenMilestone}
             onClaim={() => setClaimingVoucher(ownVoucher.voucher)}
+            rewardModeEnabled={isReal}
          />
          <div className="mt-3">
             <DashboardStampStrip preview={!isReal} onOpen={() => navigate('/affiliate')} />
@@ -258,27 +352,43 @@ export default function DashboardV2() {
          <div className="mx-auto max-w-[440px] pb-28">
             {isPreviewHost() ? <DashboardV2PreviewBar previewState={previewState} isSignedIn={isSignedIn} language={language} /> : null}
 
-            <DashboardV2Hero
-               key={`${previewState}-${model.tier}-${model.isVerified}-${model.creditLevel}`}
-               model={model}
-               showRealAvatar={isReal}
-               nextLimit={heroNextLimit}
-               // Sample states have no account to send anywhere, so they open the verify chooser instead.
-               onVerify={
-                  isReal
-                     ? () => {
-                          if (!verifyJourney.isLoading) verifyJourney.go();
-                       }
-                     : () => setIsVerifyOpen(true)
-               }
-            />
+            {/* The hero shows the usable limit (my_pace): on a cold load it waits with the sections, so the
+                stored limit never flashes first. */}
+            {isLoading ? (
+               <div
+                  className="h-[408px] w-full animate-pulse bg-[#ece9f1] dark:bg-dv2-card"
+                  aria-busy="true"
+                  aria-label="Loading your limit"
+               />
+            ) : (
+               <DashboardV2Hero
+                  key={`${previewState}-${model.tier}-${model.isVerified}-${model.creditLevel}`}
+                  model={model}
+                  showRealAvatar={isReal}
+                  nextLimit={heroNextLimit}
+                  // Pandesal hook: "N earned" while spending is on (null = unchanged).
+                  pandesalEarnedLabel={heroEarnedLabel}
+                  // The ladder gate: closed = today's "your first $15 loan". Sample previews show the new copy.
+                  ladderLive={!gateClosed}
+                  // Sample states have no account to send anywhere, so they open the verify chooser instead.
+                  onVerify={
+                     isReal
+                        ? () => {
+                             if (!verifyJourney.isLoading) verifyJourney.go();
+                          }
+                        : () => setIsVerifyOpen(true)
+                  }
+               />
+            )}
 
             {isLoading ? (
                <DashboardV2Skeleton />
             ) : (
                <div className="dv2-stack mt-[30px] flex flex-col gap-[30px]">
-                  {/* A Limit Spin they haven't watched yet (low income, repaid from day 7). */}
+                  {/* A Limit Spin they haven't watched yet, one still waiting to open, or a raise waiting to be claimed. */}
+                  {isReal ? <PandesalBasketChip className="mx-5 -mb-[18px]" /> : null}
                   {isReal ? <LimitSpinPrompt className="mx-5" /> : null}
+                  {isReal ? <PaceQuestCard className="mx-5" quest={pace?.quest ?? null} language={language} /> : null}
                   {/* Instant-wallet borrowers' balance + Cash out (renders nothing otherwise), as on /dashboard. */}
                   {isReal ? (
                      <div className="px-5 empty:hidden">
@@ -313,17 +423,41 @@ export default function DashboardV2() {
                      />
                   ) : null}
                   {/* The 48-hour rule: why their limit didn't go up, and how to talk to us about it. */}
-                  {isReal || new URLSearchParams(window.location.search).has('limit') ? (
-                     <LimitStaysCard language={language} preview={!isReal} />
+                  {isReal || (previewParams && searchParams.has('limit')) ? (
+                     <LimitStaysCard language={language} preview={!isReal} previewLate={!isReal && searchParams.get('limit') === 'late'} />
                   ) : null}
                   {/* Never answered the income question: one tap sets a limit that fits them (2026-11-27). The
                       Track A/B card is gone: borrowers only see their own next number. */}
                   {isReal && userId && model.isVerified && liveCeiling?.source === 'sign_up' && !liveCeiling.answered ? (
                      <AddIncomeCard userId={userId} language={language} />
                   ) : null}
+                  {/* (At their top with cards v2, the at-the-top card below carries "Show my income": not both.) */}
+                  {isReal && userId && !(isCardsV2Enabled() && atCeiling) ? (
+                     <ShowIncomeCard
+                        userId={userId}
+                        language={language}
+                        verified={model.isVerified}
+                        joinedAt={authUser?.createdAt}
+                        hasOpenOverdueLoan={model.dues.some((due) => due.isOverdue)}
+                     />
+                  ) : null}
+                  {/* cards v2 hook (VITE_CARDS_V2): at their own top, card A2/B4 replaces the note inside "Your next loan". */}
+                  {isCardsV2Enabled() && atCeiling ? (
+                     <AtTopCardV2 limit={payOnTimeLimit} variant={ladder?.mode === 'budget' ? 'flag' : 'steps'} locale={language} />
+                  ) : null}
                   {/* Anything to repay sits near the top, with the streak and what paying on time earns. */}
                   {model.dues.length ? (
-                     <UpcomingDuesSection model={model} limit={payOnTimeLimit} nextLimit={payOnTimeNextLimit} atCeiling={atCeiling} lowIncome={lowIncome} proofUntil={liveCeiling?.proofUntil ?? null} />
+                     <UpcomingDuesSection
+                        model={model}
+                        limit={payOnTimeLimit}
+                        nextLimit={payOnTimeNextLimit}
+                        atCeiling={atCeiling}
+                        ladder={ladder}
+                        ceiling={ceiling}
+                        rulesKnown={ceilingKnown}
+                        proofUntil={liveCeiling?.proofUntil ?? null}
+                        staging={gateClosed ? { lowIncome: stagingLowIncome } : null}
+                     />
                   ) : null}
                   {voucherFollowUp ? (
                      <VoucherFollowUpCard
@@ -337,7 +471,17 @@ export default function DashboardV2() {
                   {milestonesAndVoucher}
                   <LoanSummarySection model={model} />
                   {!model.dues.length ? (
-                     <UpcomingDuesSection model={model} limit={payOnTimeLimit} nextLimit={payOnTimeNextLimit} atCeiling={atCeiling} lowIncome={lowIncome} proofUntil={liveCeiling?.proofUntil ?? null} />
+                     <UpcomingDuesSection
+                        model={model}
+                        limit={payOnTimeLimit}
+                        nextLimit={payOnTimeNextLimit}
+                        atCeiling={atCeiling}
+                        ladder={ladder}
+                        ceiling={ceiling}
+                        rulesKnown={ceilingKnown}
+                        proofUntil={liveCeiling?.proofUntil ?? null}
+                        staging={gateClosed ? { lowIncome: stagingLowIncome } : null}
+                     />
                   ) : null}
                </div>
             )}
@@ -349,6 +493,8 @@ export default function DashboardV2() {
                isVerified={model.isVerified}
                onClose={() => setOpenMilestone(null)}
                onVerify={handleVerify}
+               rewardModeEnabled={isReal}
+               language={language}
             />
          ) : null}
          {/* Same "Verify Yourself" chooser as onboarding, Milestones, the loan form and Repay. */}
@@ -392,11 +538,11 @@ export default function DashboardV2() {
             />
          ) : null}
          {/* Monthly "rates go down when we all repay" card: once a month, swipe or tap to close. */}
-         {isReal || searchParams.get('rates') === '1' ? (
+         {isReal || isRatesPreview ? (
             <RatesAnnouncement
                language={language}
                userId={userId}
-               preview={!isReal || searchParams.get('rates') === '1'}
+               preview={!isReal || isRatesPreview}
                blocked={showTour || showStreak || showFastRepay || Boolean(openMilestone) || isVerifyOpen || Boolean(claimingVoucher)}
             />
          ) : null}

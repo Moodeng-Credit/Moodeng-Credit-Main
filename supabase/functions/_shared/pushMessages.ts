@@ -208,8 +208,9 @@ const buildRepeatBorrowerPush = (context: RepeatBorrowerPushContext, locale: Pus
  *
  * The amount leads because that is what the borrower needs to go find. The body
  * carries the deadline and the consequence — staying in good standing (late payments show on the
- * public repayment record). Credit levels never drop and lateness doesn't block a level-up, so don't
- * promise or threaten them here.
+ * public repayment record). Credit levels never drop. A loan paid late does not grow the limit (only
+ * borrowers who joined before 2026-09-01 keep the old rule), and how much a limit grows is the borrower's
+ * own rule, so never promise or threaten a limit here.
  */
 const buildDuePush = (
    type: 'final_reminder' | 'urgent_reminder' | 'due_today' | 'overdue',

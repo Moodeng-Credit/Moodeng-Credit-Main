@@ -11,6 +11,7 @@ import { APPLY_URL, CONNECT_URL, SITE_URL } from './loanAccess.ts';
 import { type BotLocale, borrowCardImage, signUpUrl, toBotLocale } from './messengerSupport.ts';
 import { bookingBotAnswers, loadBookingBotMode } from './bookingBotSwitch.ts';
 import { isKycVerified, kycTriesLeft, needsPreKycGate } from './preKycGate.ts';
+import { borrowerOwes } from './feeDiscountAmount.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -285,17 +286,18 @@ const STEPS = {
       'Sign up',
       'Set up your wallet, connect Messenger, tell us about you',
       '15-min video call with George or Emma',
-      'Ask for your first $15 (verify your ID as the last step)',
+      'Ask for your first loan (verify your ID as the last step)',
       'A Moo-lender funds you',
-      'Repay on time, your limit grows'
+      'Repay on time, your limit can grow'
    ],
    fil: [
       'Mag-sign up',
       'I-set up ang wallet, i-connect ang Messenger, magkuwento tungkol sa iyo',
       '15-min video call kasama si George o Emma',
-      'Humiram ng unang $15 (i-verify ang ID sa huling hakbang)',
+      'Humiram ng unang loan mo (i-verify ang ID sa huling hakbang)',
       'Popondohan ka ng Moo-lender',
-      'Magbayad sa oras, tataas ang limit mo'
+      // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
+      'Magbayad sa oras, puwedeng tumaas ang limit mo'
    ]
 };
 
@@ -335,8 +337,8 @@ export const borrowReply = (
    if (stage === 'unlinked' || stage === 'lender') {
       return {
          text: `${hi}${say(
-            "📝 Here's how your first loan works, step by step. Sign up free and ask for your first $15 👇",
-            '📝 Ganito gumagana ang unang loan mo, hakbang-hakbang. Mag-sign up nang libre at humiram ng unang $15 mo 👇'
+            "📝 Here's how your first loan works, step by step. Your first loan is small. Sign up free to start 👇",
+            '📝 Ganito gumagana ang unang loan mo, hakbang-hakbang. Maliit ang unang loan mo. Mag-sign up nang libre para magsimula 👇'
          )}\n\n${back}`,
          cardTitle: say('Your first loan in 6 steps', 'Unang loan mo sa 6 na hakbang'),
          imageUrl: borrowCardImage(locale),
@@ -352,7 +354,7 @@ export const borrowReply = (
    if (step === 6 && loans.active) {
       const due = formatDue(loans.active.due, loans.active.timeZone, locale);
       doNow = say(
-         `pay back ${money(loans.active.owed)}${due ? ` by ${due}` : ''}. On time = a higher limit next time.`,
+         `pay back ${money(loans.active.owed)}${due ? ` by ${due}` : ''}. Pay on time and your limit can grow.`,
          `bayaran ang ${money(loans.active.owed)}${due ? ` bago mag-${due}` : ''}. Kapag on time, mas mataas ang limit mo sa susunod.`
       );
       buttons = [{ title: say('Repay', 'Magbayad'), url: withLang(`${SITE_URL}/repay`, locale) }];
@@ -387,7 +389,7 @@ export const borrowReply = (
    if (step === 7) {
       return {
          text: `${hi}${say(
-            `🎉 You've done all 6 steps and repaid ${loans.repaidCount} ${loans.repaidCount === 1 ? 'loan' : 'loans'}. Ask for your next one anytime, your limit grows each time.`,
+            `🎉 You've done all 6 steps and repaid ${loans.repaidCount} ${loans.repaidCount === 1 ? 'loan' : 'loans'}. Ask for your next one anytime. Pay on time and your limit can grow, little by little.`,
             `🎉 Natapos mo na ang 6 na hakbang at nabayaran ang ${loans.repaidCount} loan. Humiram ulit kahit kailan, tumataas ang limit mo bawat beses.`
          )}\n\n${back}`,
          cardTitle,
@@ -411,7 +413,7 @@ export const borrowReply = (
 const loadLoanState = async (svc: Svc, userId: string): Promise<LoanState> => {
    const { data, error } = await svc
       .from('loans')
-      .select('loan_status, repayment_status, funded_at, repaid_at, refunded_at, total_repayment_amount, repaid_amount, due_date, due_timezone, created_at')
+      .select('*' /* incl. the fee-discount columns when they exist */)
       .eq('borrower_user_id', userId)
       .or('is_test.is.null,is_test.eq.false')
       .order('created_at', { ascending: false });
@@ -426,7 +428,7 @@ const loadLoanState = async (svc: Svc, userId: string): Promise<LoanState> => {
       requested: live.some((l) => !l.funded_at && l.loan_status === 'Requested'),
       active: active
          ? {
-              owed: Math.max(0, Number(active.total_repayment_amount ?? 0) - Number(active.repaid_amount ?? 0)),
+              owed: borrowerOwes(active), // total − repaid (− an attached fee discount)
               due: (active.due_date as string | null) ?? null,
               timeZone: (active.due_timezone as string | null) ?? null
            }

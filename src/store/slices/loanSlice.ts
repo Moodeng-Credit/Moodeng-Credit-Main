@@ -21,7 +21,10 @@ export type LoanSideEffectError = {
 
 /** Reported by confirm-loan-payment when a repayment raised the borrower's credit limit. */
 // unlocksAt: a Limit Spin paid before day 3 waits until then (the limit isn't raised yet).
-export type CreditLevelUp = { fromLimit: number; toLimit: number; spin?: boolean; unlocksAt?: string };
+// `claim`: the raise was EARNED and waits for the borrower's "Claim" tap (spec 6p): the stored limit has not
+// moved; fromLimit / toLimit are the limit they have earned before and after. Same shape as the server's
+// CreditLevelUp (supabase/functions/_shared/creditProgression.ts).
+export type CreditLevelUp = { fromLimit: number; toLimit: number; spin?: boolean; unlocksAt?: string; claim?: boolean };
 
 /** Thrown when the payment is confirmed-pending on-chain (HTTP 202) — caller should retry later, NOT treat as failure. */
 export class PaymentNotConfirmedError extends Error {
@@ -90,7 +93,10 @@ const mapSupabaseLoanToLoan = (row: LoanRow): Loan => ({
    market: (row as { market?: string | null }).market === 'ID' ? 'ID' : undefined,
    ...mapIdrPeg(row as IdrPegRow),
    repaymentSchedule: parseRepaymentSchedule((row as { repayment_schedule?: unknown }).repayment_schedule) ?? undefined,
-   repaymentScheduleLateAt: (row as { repayment_schedule_late_at?: string | null }).repayment_schedule_late_at ?? undefined
+   repaymentScheduleLateAt: (row as { repayment_schedule_late_at?: string | null }).repayment_schedule_late_at ?? undefined,
+   // Fee discount (src/lib/feeDiscount.ts). Absent on every loan while the switch is off.
+   feeDiscountAmount: Number((row as { fee_discount_amount?: number | string | null }).fee_discount_amount ?? 0) || undefined,
+   feeDiscountState: (row as { fee_discount_state?: string | null }).fee_discount_state ?? undefined
 });
 
 const initialState: LoanState = {

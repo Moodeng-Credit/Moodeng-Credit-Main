@@ -1,0 +1,134 @@
+// The interview's one scene (designer handoff): Scene (painted background, cross-fades 600 ms) → Stage
+// (Moodeng + one prop: desk, page, page-turn, viewfinder, ring, sign) → DialogueBox → Body → sticky Footer
+// (the one purple button). Two views of the same scene: "desk" (she sits behind her desk: receive and read)
+// and "talk" (she slides left, the desk slides away, the dialogue leads). The scene never reloads between
+// cards: InterviewFlow keeps one <Scene> mounted and changes its props.
+import '@/app/screen/intake/interviewCards/iv.css';
+
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+
+import DialogueBox, { type DialogueHandle } from '@/app/screen/intake/interviewCards/DialogueBox';
+import { type Bg, bgUrl, hipUrl } from '@/app/screen/intake/interviewCards/look';
+import type { TurnLine } from '@/lib/intake/typewriter';
+
+export type SceneProps = {
+   name: string;
+   bg: Bg;
+   hip: string;
+   view: 'desk' | 'talk';
+   desk?: boolean;
+   /** The viewfinder (a soft colour blur, never a face): live while recording. */
+   vf?: 'live' | 'still' | null;
+   /** The gold "Recording" pill on the viewfinder. */
+   vfLabel?: string | null;
+   /** The live camera / the clip to play back (otherwise the soft colour blur). */
+   vfNode?: ReactNode;
+   kick?: string;
+   lines: TurnLine[];
+   big?: boolean;
+   /** Changes when she should hop (after an answer). */
+   hop?: number;
+   onSaid?: () => void;
+   onBack?: (() => void) | null;
+   backLabel?: string;
+   prop?: ReactNode;
+   children?: ReactNode;
+   footer?: ReactNode;
+   card?: string;
+};
+
+export default function Scene({
+   name,
+   bg,
+   hip,
+   view,
+   desk,
+   vf,
+   vfLabel,
+   vfNode,
+   kick,
+   lines,
+   big,
+   hop = 0,
+   onSaid,
+   onBack,
+   backLabel,
+   prop,
+   children,
+   footer,
+   card
+}: SceneProps) {
+   const dlg = useRef<DialogueHandle>(null);
+   // Two background layers, so a new place cross-fades over the old one.
+   const [bgs, setBgs] = useState<[Bg, Bg | null, number]>([bg, null, 0]);
+   useEffect(() => {
+      setBgs(([a, b, on]) => {
+         const cur = on === 0 ? a : b;
+         if (cur === bg) return [a, b, on];
+         return on === 0 ? [a, bg, 1] : [bg, b, 0];
+      });
+   }, [bg]);
+   const [pose, setPose] = useState({ hip, n: 0 });
+   useEffect(() => setPose((p) => (p.hip === hip ? p : { hip, n: p.n + 1 })), [hip]);
+   const [hopping, setHopping] = useState(false);
+   useEffect(() => {
+      if (!hop) return undefined;
+      setHopping(true);
+      const t = window.setTimeout(() => setHopping(false), 520);
+      return () => window.clearTimeout(t);
+   }, [hop]);
+
+   return (
+      <div
+         className="ivx"
+         data-card={card}
+         data-testid="interview-scene"
+         onPointerDown={(e) => {
+            if ((e.target as HTMLElement).closest('.nav')) return;
+            dlg.current?.tap();
+         }}
+      >
+         <div className="scene" data-desk={desk ? '1' : undefined} data-vf={vf ? '1' : undefined} data-view={view}>
+            <div className={`bg${bgs[2] === 0 ? ' on' : ''}`} style={{ backgroundImage: `url(${bgUrl(bgs[0])})` }} />
+            {bgs[1] ? <div className={`bg${bgs[2] === 1 ? ' on' : ''}`} style={{ backgroundImage: `url(${bgUrl(bgs[1])})` }} /> : null}
+            <div className="nav">
+               <button aria-label={backLabel} className="back" hidden={!onBack} onClick={() => onBack?.()} type="button">
+                  <svg aria-hidden="true" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="2.4" viewBox="0 0 24 24">
+                     <path d="M15 5l-7 7 7 7" />
+                  </svg>
+               </button>
+               <div className="bar" />
+            </div>
+            <div className="stage">
+               <img alt="" className={`hip ${hopping ? 'hop' : 'pop'}`} decoding="async" key={pose.n} src={hipUrl(pose.hip)} />
+               <div className="prop">
+                  {desk ? <div className="desk" /> : null}
+                  {vf ? (
+                     <div className={`vf${vf === 'live' ? ' live' : ''}${vfNode ? ' withcam' : ''}`}>
+                        {vfNode}
+                        {vfLabel ? (
+                           <span className="pill">
+                              <i />
+                              {vfLabel}
+                           </span>
+                        ) : null}
+                        {vf === 'still' && !vfNode ? (
+                           <span className="play">
+                              <i />
+                           </span>
+                        ) : null}
+                     </div>
+                  ) : null}
+                  {prop}
+               </div>
+            </div>
+            <DialogueBox big={big} kick={kick} lines={lines} name={name} onSaid={onSaid} ref={dlg} />
+         </div>
+         {/* The cards draw their own Body and sticky Footer (cards.tsx). */}
+         <div className="low">
+            {children}
+            {footer}
+         </div>
+      </div>
+   );
+}

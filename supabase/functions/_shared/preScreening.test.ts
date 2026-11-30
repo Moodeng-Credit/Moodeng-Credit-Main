@@ -217,6 +217,27 @@ Deno.test('aboutYouFrom: the sign-up card answers for the story check', () => {
    assertEquals(aboutYouFrom(null), null);
 });
 
+// The card's links survive a keyboard that is rebuilt from scratch (auto ✅ / auto ❌): ▶️ Watch the answers
+// always, 💰 Income check only when the income questions were asked.
+Deno.test('card links: Watch the answers always, Income check only when the income questions were asked', async () => {
+   const { autoGoodRows, autoNotFitRows, preScreeningLinkRows } = await import('./preScreening.ts');
+   const id = '00000000-0000-0000-0000-000000000001';
+   const urls = (rows: Array<Array<{ text: string; url?: string }>>) => rows.flat().filter((b) => b.url).map((b) => `${b.text} ${b.url}`);
+   const watch = `https://moodeng.app/admin/pre-screening?screen=${id}`;
+   const check = `💰 Income check https://moodeng.app/admin/income-checks/${id}`;
+   for (const rows of [preScreeningLinkRows(id, true), autoGoodRows(id, true), autoNotFitRows(id, true)]) {
+      const list = urls(rows as Array<Array<{ text: string; url?: string }>>);
+      if (list.length !== 2 || !list[0].endsWith(watch) || list[1] !== check) throw new Error(`both links expected, got ${JSON.stringify(list)}`);
+   }
+   for (const rows of [preScreeningLinkRows(id), autoGoodRows(id), autoNotFitRows(id, false)]) {
+      const list = urls(rows as Array<Array<{ text: string; url?: string }>>);
+      if (list.length !== 1 || !list[0].endsWith(watch)) throw new Error(`only the answers link expected, got ${JSON.stringify(list)}`);
+   }
+   // the auto ✅ card keeps its overrule button first
+   const first = autoGoodRows(id, true)[0][0] as { callback_data?: string };
+   if (first.callback_data !== `ps:no:${id}`) throw new Error('overrule button missing');
+});
+
 Deno.test('payslipBit shows gross, deductions and their share', async () => {
    const { payslipBit } = await import('./preScreening.ts');
    assertEquals(payslipBit({ gross_pay: 37242, total_deductions: 31634 }), ' · gross 37,242 − deductions 31,634 (85%)');

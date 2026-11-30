@@ -1,6 +1,6 @@
+import react from '@vitejs/plugin-react';
 import { createReadStream, existsSync, readFileSync } from 'fs';
 import { createRequire } from 'module';
-import react from '@vitejs/plugin-react';
 import path from 'path';
 import { defineConfig, type Plugin, type PreviewServer, type ViteDevServer } from 'vite';
 import mkcert from 'vite-plugin-mkcert';
@@ -79,6 +79,21 @@ const forceExitAfterBuildPlugin = (): Plugin => ({
    }
 });
 
+// The guarded /admin route pages (App.tsx loads exactly these with lazy()). The build names their chunks
+// admin-*, which is how scripts/check-bundle-no-tiers.mjs tells the team files from what a borrower's browser
+// loads: the tier names, the tier table and its peso edges may only be in files these lead to.
+export const ADMIN_ROUTE_ROOTS = [
+   'src/app/admin/page.tsx',
+   'src/app/admin/user/UserDossierPage.tsx',
+   'src/app/admin/incomeCheck/IncomeCheckDetailPage.tsx',
+   'src/app/admin/LessonsPreviewPage.tsx',
+   'src/app/admin/PricingHealthPreview.tsx'
+];
+const isAdminRouteRoot = (moduleId: string | null | undefined) => {
+   const id = (moduleId ?? '').split('?')[0].split(path.sep).join('/');
+   return ADMIN_ROUTE_ROOTS.some((root) => id.endsWith(`/${root}`));
+};
+
 // https://vite.dev/config/
 // Force re-bundle
 export default defineConfig(() => {
@@ -90,6 +105,19 @@ export default defineConfig(() => {
       resolve: {
          alias: {
             '@': path.resolve(__dirname, './src')
+         }
+      },
+      build: {
+         rollupOptions: {
+            output: {
+               // Vite's default name, with "admin-" in front for the team route pages (see ADMIN_ROUTE_ROOTS).
+               // A lazily loaded chunk that holds one of those pages (by its modules: a page other team files
+               // import from has no "facade" id of its own).
+               chunkFileNames: (chunk: { isDynamicEntry?: boolean; facadeModuleId?: string | null; moduleIds?: string[] }) =>
+                  chunk.isDynamicEntry && (isAdminRouteRoot(chunk.facadeModuleId) || (chunk.moduleIds ?? []).some(isAdminRouteRoot))
+                     ? 'assets/admin-[name]-[hash].js'
+                     : 'assets/[name]-[hash].js'
+            }
          }
       },
       server: {

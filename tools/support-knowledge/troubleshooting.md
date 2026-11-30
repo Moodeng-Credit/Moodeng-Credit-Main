@@ -121,7 +121,7 @@ They aren't verified yet. Tapping the greyed button now shakes it and highlights
 ## Where do I put a referral code?
 
 - Referral codes are entered at the **start of the loan application**: from the Request Board, tap to apply for a loan, and the first step asks for a referral code — type it and tap **Apply code**. (The step only appears for verified borrowers.)
-- What a code does: it tells us who invited the borrower. It does **not** change the credit limit (no +$5 boost any more): everyone starts at $15.
+- What a code does: it tells us who invited the borrower. It does **not** change the credit limit (no +$5 boost any more): the first loan is small either way (never name the amount).
 - If a user doesn't have a code, they just tap **Continue to application** — the code is optional and there's no penalty for skipping it.
 
 ## ⚠️ Coins.ph is temporarily paused (since 30 Sep 2026)
@@ -142,21 +142,29 @@ If a user doesn't hold USDC yet and needs to repay:
 2. Send it **on the Base network** to the repayment address shown on the **Repay** screen.
 3. Repay **by the due date** — on-time repayment earns Pandesal points. Paying a full-limit loan in the **2nd half of the loan** unlocks the next credit level; paying in the first half is okay, but the limit stays the same.
 
-## "Why is my limit still $15?" / "Why didn't my limit go up?" / "When will my limit go up?"
+## "Why is my limit still the same?" / "Why didn't my limit go up?" / "When will my limit go up?"
 
 There is ONE rule. A loan grows the limit when all three are true:
 
 1. It was a loan for your **full limit** (borrowing less never grows it).
-2. It was **paid in full** (on time is what we ask for, and it protects their Pandesal points).
+2. It was **paid in full and on time** (a loan paid after its due day does not grow the limit; on time also protects their Pandesal points).
 3. It was paid **in its best days, not too early** — for most borrowers that's the 2nd half of the loan (about the last 15 days of a 30-day loan); some borrowers' best days start sooner. The **Your next loan** card on the Dashboard always shows their exact dates ("Pay between Dec 16 – Dec 31") and their next limit, so point them there rather than working the dates out yourself.
 
 Paying in the first half is always allowed — the loan is paid and it counts as on time — but the limit stays the same. (Loans funded before 27 Nov 2026 used the older rule: anything paid at least 48 hours after funding counted.)
 
-When someone asks why their limit didn't go up, check which of the three it was and say it in one kind sentence, then the next step, e.g. "Your limit stayed $15 because this loan was paid in its first half. Next time, borrow your full $15 and pay between those dates on your Dashboard, and it goes up." Don't name the next amount unless it's on their Dashboard card; never quote a fixed step like "+$10" or say steps differ by income. Say "stays", never "reset" or "punished". Never promise a bigger limit, a date for one, or an exception — only the team can decide those; offer to connect them. If they need more money for something specific (stock for a store, a bill), be warm, explain the rule, and offer to pass it to the team.
+When someone asks why their limit didn't go up, check which of the three it was and say it in one kind sentence, then the next step, e.g. "Your limit stayed the same because this loan was paid in its first half. Next time, borrow your full limit and pay between those dates on your Dashboard, and it goes up." (Repeat their current limit only if they told you it; never state or assume a starting amount.) Don't name the next amount unless it's on their Dashboard card; never quote a fixed step like "+$10" or say steps differ by income. Say "stays", never "reset" or "punished". Never promise a bigger limit, a date for one, or an exception — only the team can decide those; offer to connect them. If they need more money for something specific (stock for a store, a bill), be warm, explain the rule, and offer to pass it to the team.
+
+## "I earned a raise but my limit is the same" / "Where is my raise?" / Claim
+
+A raise does not land by itself. When a borrower earns one it **waits until they tap Claim in the app**: open the Dashboard (moodeng.app/dashboard) and tap the **Claim** button on Home. Until they tap it their limit stays the same. Nothing is lost while it waits.
+
+- They got a message that a raise is waiting: tell them to open the app and tap **Claim**.
+- The card shows the raise but no button, and says it is waiting: if a loan of theirs is past its due day, the raise can be claimed after that loan is repaid. Otherwise do not guess a reason: say it is waiting for them and offer to connect them with the team.
+- Never say how big a raise will be, and never say raises differ between borrowers.
 
 ## Can I have more than one loan at a time?
 
-Yes — you can have more than one active loan at the same time, as long as the new amount fits within your **available credit limit**. Your available limit is your level's limit (it starts at $15 and grows as they repay full-limit loans on time) minus what you already owe on any active loans. So if your current loans already use up your whole limit, you'll need to repay (fully or partly) before you can request more. (Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum number of active loans, repay one first.)
+Yes — you can have more than one active loan at the same time, as long as the new amount fits within your **available credit limit**. Your available limit is your level's limit (it starts small and grows as they repay full-limit loans on time) minus what you already owe on any active loans. So if your current loans already use up your whole limit, you'll need to repay (fully or partly) before you can request more. (Some accounts may also have a cap on how many loans can be active at once — if the app says you've reached your maximum number of active loans, repay one first.)
 
 ## Paying in parts (some now, some later)
 

@@ -14,6 +14,7 @@
 
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { logGasWalletNonce, supabaseTurnStore, takeTurn } from './gasWalletTurn.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 const BASE_RPC = 'https://mainnet.base.org';
@@ -193,7 +194,18 @@ export const prepareGas = async (svc: SupabaseClient, userId: string): Promise<G
          .single();
 
       const walletClient = viem.createWalletClient({ account, chain, transport });
-      const hash = await walletClient.sendTransaction({ to, value: cfg.dripWei });
+      // One nonce authority, shared with the fee-discount top-ups that sign from this same wallet
+      // (_shared/gasWalletTurn.ts): take the wallet's turn, read its next nonce, send, end the turn.
+      // If the turn can't be had (busy for 15 s, or the functions aren't deployed) the drip goes out as before.
+      const release = await takeTurn(supabaseTurnStore(svc), { tries: 30, waitMs: 500 });
+      let hash: `0x${string}`;
+      try {
+         const nonce = await publicClient.getTransactionCount({ address: account.address, blockTag: 'pending' });
+         hash = await walletClient.sendTransaction({ to, value: cfg.dripWei, nonce });
+         await logGasWalletNonce(svc, nonce, hash, 'gas_drip', userId);
+      } finally {
+         await release?.();
+      }
       if (row?.id) await svc.from('gas_drips').update({ tx_hash: hash }).eq('id', row.id);
       // Wait for it to land: Openfort estimates the send against on-chain balance.
       await publicClient.waitForTransactionReceipt({ hash, timeout: 30_000 });
