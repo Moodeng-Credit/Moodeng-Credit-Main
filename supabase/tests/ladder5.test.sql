@@ -108,10 +108,12 @@ begin
 end $$;
 -- The new edge functions "took over" long before any loan in this file was repaid (section S tests the window).
 update public.ladder_deploy_state set functions_deployed_at = timestamptz '2026-10-01 00:00:00+07', backfill_done_at = timestamptz '2026-10-01 00:05:00+07';
--- Spec 6p (raises are claimed) is ON by default. Sections A to U check the rules with it OFF (a raise goes
--- straight onto the limit, as the "off" path promises); section W switches it on and checks the claims.
-insert into public.telegram_bot_settings (key, value) values ('limit_claims', 'off')
-on conflict (key) do update set value = excluded.value;
+-- Spec 6p (raises are claimed) starts OFF: the ladder migration itself writes the switch (S3). Sections A to
+-- U check the rules with it OFF (a raise goes straight onto the limit, as the "off" path promises); section
+-- W switches it on and checks the claims.
+insert into results select 'S3: the ladder migration itself wrote the claims switch, OFF (one row, value off; running the file again did not add or change it), and it reads off',
+  coalesce((select count(*) = 1 and bool_and(value = 'off') from public.telegram_bot_settings where key = 'limit_claims') and not app_private.limit_claims_on(), false),
+  (select string_agg(value, ',') from public.telegram_bot_settings where key = 'limit_claims');
 -- One line per check.
 create or replace function pg_temp.expect(p_name text, n int, p_ceiling numeric, p_source text) returns void language sql as $$
   insert into results select p_name, (c->>'ceiling')::numeric = p_ceiling and c->>'source' = p_source, c::text from (select pg_temp.c(n) c) x $$;
@@ -2691,9 +2693,31 @@ select pg_temp.check('M2: only the team''s +1 level button moves a tier 1 limit,
   (select with_number::text || ' ' || without_number::text from m2s));
 
 -- ════ W. limit increases are CLAIMED (spec 6p): the switch ON ════════════════════════════════════════════
+-- S3: only 'on' is on. A missing row, 'off' and anything else read OFF.
+create temp table s3switch (what text, is_on boolean);
+delete from public.telegram_bot_settings where key = 'limit_claims';
+insert into s3switch select 'missing', app_private.limit_claims_on();
+insert into public.telegram_bot_settings (key, value) values ('limit_claims', 'off');
+insert into s3switch select 'off', app_private.limit_claims_on();
+update public.telegram_bot_settings set value = 'yes' where key = 'limit_claims';
+insert into s3switch select 'yes', app_private.limit_claims_on();
+update public.telegram_bot_settings set value = '' where key = 'limit_claims';
+insert into s3switch select 'empty', app_private.limit_claims_on();
+update public.telegram_bot_settings set value = ' ON ' where key = 'limit_claims';
+insert into s3switch select 'ON with spaces', app_private.limit_claims_on();
 update public.telegram_bot_settings set value = 'on' where key = 'limit_claims';
-select pg_temp.check('claims: the switch reads on; a missing row reads on too (the default); only "off" is off',
-  app_private.limit_claims_on());
+insert into s3switch select 'on', app_private.limit_claims_on();
+select pg_temp.check('S3: the claims switch: a MISSING row reads OFF (it read on before), so do "off", an empty value and any other word; only "on" is on',
+  (select array_agg(what || '=' || is_on order by what) from s3switch) = array['ON with spaces=true', 'empty=false', 'missing=false', 'off=false', 'on=true', 'yes=false'],
+  (select string_agg(what || '=' || is_on, ', ' order by what) from s3switch));
+-- with the row missing a raise is applied at once (never left waiting for a button that may not be live)
+delete from public.telegram_bot_settings where key = 'limit_claims';
+select pg_temp.tier(28088, 4);
+create temp table s3grant as select app_private.grant_raise_at(pg_temp.u(28088), 1, 'game', null, timestamptz '2026-12-09 12:00+08', true) as claim_id;
+select pg_temp.check('S3: with the row missing an earned raise goes straight onto the limit (15 -> 16), no waiting claim',
+  (select claim_id is null from s3grant) and pg_temp.cs(28088) = 16 and app_private.pending_claims(pg_temp.u(28088)) = 0);
+insert into public.telegram_bot_settings (key, value) values ('limit_claims', 'on');
+select pg_temp.check('claims: the switch reads on', app_private.limit_claims_on());
 delete from public.test_http;
 -- W1. earn -> the limit does not move -> claim -> it does
 select pg_temp.tier(28001, 3); select pg_temp.loan(280011, 28001, timestamptz '2026-12-10 10:00+08'); select pg_temp.loan(280012, 28001, timestamptz '2026-12-10 11:00+08');
@@ -2996,7 +3020,8 @@ select pg_temp.check('S2: the same through public.claim_limit_increase as the bo
   (select v = '{"claimed": 0, "new_limit": 20, "remaining": 10, "waiting": true, "reason": "hold"}'::jsonb from claims_seen where name = 's2 tier 1 as the borrower') and pg_temp.cs(28103) = 20
   and not has_function_privilege('authenticated', 'app_private.claim_limit_increase_at(uuid, uuid, timestamptz)', 'execute'),
   (select v::text from claims_seen where name = 's2 tier 1 as the borrower'));
-delete from public.telegram_bot_settings where key = 'limit_claims';
+-- (section X runs with claims ON; since S3 that needs the row to say so: a missing row is off)
+update public.telegram_bot_settings set value = 'on' where key = 'limit_claims';
 
 -- ════ X. each tier's 90 days, at random, claims ON: nothing ever passes the monthly cap or the limit cap ═══
 -- Three borrowers per tier (2 to 5). Each takes loan after loan at the limit they can borrow (the stored

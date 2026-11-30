@@ -63,9 +63,11 @@ create or replace function pg_temp.try(n int, p_now timestamptz, p_roll numeric)
   select app_private.game_lucky_try_at(pg_temp.u(n), null, p_now, p_roll) $$;
 update public.ladder_deploy_state set functions_deployed_at = timestamptz '2026-10-01 00:00:00+07', backfill_done_at = timestamptz '2026-10-01 00:05:00+07';
 create temp table t as select timestamptz '2026-12-20 12:00:00+08' as n;   -- "now" for most checks: noon Manila
--- Raises are claimed by default (spec 6p). Sections A to G check the try itself with claims OFF (a win goes
--- straight onto the limit); section G2 and the random run switch them on.
-insert into public.telegram_bot_settings (key, value) values ('limit_claims', 'off') on conflict (key) do update set value = excluded.value;
+-- Raises are claimed (spec 6p) only when the switch says 'on'; the ladder migration writes it OFF (S3).
+-- Sections A to G check the try itself with claims OFF (a win goes straight onto the limit); section G2 and
+-- the random run switch them on.
+select pg_temp.check('S3: the claims switch is there and OFF after the migrations (written by the ladder file)',
+  (select value = 'off' from public.telegram_bot_settings where key = 'limit_claims') and not app_private.limit_claims_on());
 -- A tier with the proof it needs (as in ladder5.test.sql): 3 / 4 = said 20-25k and a clean payslip of 18,000 / 22,000; 5 = an approved document.
 create or replace function pg_temp.prove(n int, p_tier int) returns void language plpgsql as $$
 begin

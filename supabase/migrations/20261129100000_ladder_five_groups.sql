@@ -20,11 +20,11 @@
 --      (app_private.limit_ceiling, in its own block that swallows any error; SECURITY DEFINER).
 --      Count the +$1s saved today (from 2026-12-08 they land on their own, one a run, inside the month's cap):
 --        select count(*) from public.limit_spin_bonus_bank;
---   0b. CLAIMED RAISES ARE ON BY DEFAULT. Until the website with the Claim button is live, a raise must not
---      wait for a tap nobody can make. BEFORE step 3 (waiting spins open hourly from then on, lucky tries
---      win, and all of them go through app_private.grant_raise_at):
---        insert into public.telegram_bot_settings (key, value) values ('limit_claims', 'off')
---        on conflict (key) do update set value = 'off';
+--   0b. CLAIMED RAISES START OFF. Until the website with the Claim button is live, a raise must not wait
+--      for a tap nobody can make. This file writes the switch itself: telegram_bot_settings 'limit_claims' =
+--      'off' when the row is missing (a row that is already there is left as it is), and a missing row reads
+--      OFF too. Nothing to do by hand before step 3. Check after applying:
+--        select value from public.telegram_bot_settings where key = 'limit_claims';     -- expected: off
 --      After step 8 (the website is live):  update public.telegram_bot_settings set value = 'on' where key = 'limit_claims';
 --   1. Deploy the edge function admin-messenger FIRST. The database calls it with the new 'spin_held' shape
 --      ({items: [...]}) from the first unlock run after step 3; the new function still accepts the old shape.
@@ -109,7 +109,8 @@
 --      same condition.
 --   6p. CLAIMED RAISES (spec 6p): every earned raise of a tiered borrower is a row in public.limit_claims
 --      until they tap Claim (public.claim_limit_increase, public.my_limit_claims); caps are charged when it
---      is earned. A CLAIM RESPECTS THE BORROWER'S STATE TODAY: it is refused (nothing lost, it waits) while
+--      is earned. Switch telegram_bot_settings 'limit_claims': only 'on' is on; 'off', anything else and a
+--      missing row are OFF (this file inserts 'off' when the row is missing). A CLAIM RESPECTS THE BORROWER'S STATE TODAY: it is refused (nothing lost, it waits) while
 --      they are overdue, paused, not approved, blocked or tier 1, and it never takes the stored limit above
 --      their CURRENT ceiling or team-set number (the rest keeps waiting). claim_limit_increase answers
 --        {"claimed": 2, "new_limit": 17, "remaining": 0}
@@ -135,7 +136,8 @@
 --      New tables: ladder_deploy_state, loan_growth_holds, limit_budget_extras, tier1_passes,
 --      ladder_settings, limit_sure_state, limit_sure_events, limit_claims, loan_request_tiers.
 --   Switches after this file: growth is HELD until ladder_mark_functions_deployed() (DEPLOY_NOTES 5);
---   limit_claims reads ON (set 'off' to apply raises at once); income_ask reads OFF.
+--   limit_claims is OFF (raises are applied at once; set 'on' once the website with the Claim button is
+--   live); income_ask reads OFF.
 --
 -- Safe to run more than once. No existing row is rewritten: new nullable columns (one with a default: the
 -- bank's amount = 1), one check constraint
@@ -790,8 +792,15 @@ stable
 security definer
 set search_path to ''
 as $function$
-  select coalesce((select t.value from public.telegram_bot_settings t where t.key = 'limit_claims'), 'on') <> 'off';
+  -- Only 'on' is on. A missing row, 'off' and anything unreadable are OFF: a raise must never wait for a
+  -- "Claim" button that may not be live.
+  select lower(btrim(coalesce((select t.value from public.telegram_bot_settings t where t.key = 'limit_claims'), 'off'))) = 'on';
 $function$;
+
+-- The switch starts OFF: written here when the row is missing. A row that is already there (also 'on',
+-- when this file is run again later) is never changed.
+insert into public.telegram_bot_settings (key, value) values ('limit_claims', 'off')
+on conflict (key) do nothing;
 
 -- What is waiting to be claimed, in dollars (the part of each earned raise that is not on the limit yet).
 create or replace function app_private.pending_claims(p_user uuid)
@@ -1729,8 +1738,9 @@ revoke all on function app_private.set_loan_limit_when_requested() from public, 
 --     the pace engine's paced limit and catch-up all read users.cs as before).
 --   * Applied directly, never as a claim: the team's number, the admin +1 level, the tier's start amount at
 --     approval, and every raise of borrowers the tiers do not apply to (legacy joiners, Indonesia).
---   * Switch: telegram_bot_settings 'limit_claims' = 'on' (also when the row is missing) | 'off'. Off = every
---     raise is applied at once, as before; rows already waiting stay claimable.
+--   * Switch: telegram_bot_settings 'limit_claims' = 'on' | 'off' (off also when the row is missing or holds
+--     anything else; this file inserts 'off' when it is missing). Off = every raise is applied at once, as
+--     before; rows already waiting stay claimable.
 --   * Message: "Your +$X is waiting. Tap to claim." goes out when the row is written (admin-messenger
 --     'limit_up' with "claim": true; the same switch and channels as "your limit went up"); nothing is sent
 --     when they claim.
