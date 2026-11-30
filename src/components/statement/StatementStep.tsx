@@ -992,6 +992,7 @@ function Card({
 }
 
 /** Options with a tap-to-select and the purple Next (the approved AskCard), plus a quiet "none" link. */
+/** Options: a tap selects, the purple Next confirms (the approved AskCard look); a quiet "none" link above it. */
 function OptionsCard({
    said,
    lang,
@@ -1007,21 +1008,37 @@ function OptionsCard({
    none?: { label: string; onClick: () => void };
    extra?: ReactNode;
 }) {
+   const [sel, setSel] = useState<string | null>(null);
+   if (!said) return <Body />;
    return (
       <>
-         <AskCard
-            allowType={false}
-            lang={lang}
-            onNext={(a) => ('id' in a ? onPick(a.id) : undefined)}
-            options={options}
-            said={Boolean(said)}
-         />
-         {said && none ? (
-            <div className="stl">
-               <LinkBtn onClick={none.onClick}>{none.label}</LinkBtn>
+         <Body>
+            <div className="opts" role="group">
+               {options.map((o, i) => (
+                  <button
+                     aria-pressed={sel === o.id}
+                     className="opt rise"
+                     data-id={o.id}
+                     key={o.id}
+                     onClick={() => setSel(o.id)}
+                     style={rise(i)}
+                     type="button"
+                  >
+                     <span className="tx">
+                        {o.label}
+                        {o.sub ? <small>{o.sub}</small> : null}
+                     </span>
+                  </button>
+               ))}
             </div>
-         ) : null}
-         {extra}
+            {none ? <LinkBtn onClick={none.onClick}>{none.label}</LinkBtn> : null}
+            {extra}
+         </Body>
+         <Footer>
+            <Main disabled={!sel} onClick={() => sel && onPick(sel)}>
+               {S('next', lang)}
+            </Main>
+         </Footer>
       </>
    );
 }

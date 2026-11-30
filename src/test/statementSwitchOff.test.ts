@@ -16,7 +16,7 @@ const CAPTURE = process.env.STATEMENT_CAPTURE === '1';
 
 // Anything the components ask Supabase: an empty answer. my_statement_state answers "off" (or fails).
 const supa = vi.hoisted(() => {
-   const state = { mode: 'off' as 'off' | 'error' | 'missing' };
+   const state = { mode: 'off' as 'off' | 'error' | 'missing' | 'on' };
    const rpcCalls: string[] = [];
    const chain: unknown = new Proxy(function () {} as unknown as object, {
       get(_t, p) {
@@ -32,6 +32,8 @@ const supa = vi.hoisted(() => {
       if (fn === 'my_statement_state') {
          if (state.mode === 'error') return Promise.resolve({ data: null, error: { message: 'boom' } });
          if (state.mode === 'missing') return Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
+         if (state.mode === 'on')
+            return Promise.resolve({ data: { required: true, stale: true, last_at: '2026-10-14T03:00:00Z', reason: 'older_than', source_hint: 'gcash', min_days: 28, refresh_days: 30, open_id: null, test: false }, error: null });
          return Promise.resolve({ data: { required: false, stale: false, last_at: null, reason: null, source_hint: null, min_days: 28 }, error: null });
       }
       return Promise.resolve({ data: null, error: null });
@@ -89,6 +91,7 @@ beforeEach(() => {
    window.scrollTo = (() => undefined) as typeof window.scrollTo;
    window.matchMedia = ((q: string) => ({ matches: /reduce/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as unknown as typeof window.matchMedia;
    supa.state.mode = 'off';
+   supa.rpcCalls.length = 0;
 });
 afterEach(async () => {
    await act(async () => root.unmount());
@@ -176,4 +179,22 @@ describe('statement step switched off: identical markup', () => {
          compare('loan-form');
       });
    }
+   it('switched on (required, stale): the step is at the front of the form, the form is not there yet', async () => {
+      supa.state.mode = 'on';
+      const props = modalProps();
+      await mount(h(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, h(LoanRequestModal, props as never)));
+      for (let i = 0; i < 10 && !container.querySelector('.ivx'); i++) await settle(100);
+      expect(container.querySelector('[data-testid=statement-step] .ivx')).not.toBeNull();
+      expect(container.textContent).toContain('Your last 30 days');
+      expect(container.textContent).not.toContain('Set your loan terms');
+      expect(container.querySelector('form')).toBeNull();
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+   it('Indonesia (ID loan rules): never asked, the form as before', async () => {
+      supa.state.mode = 'on';
+      await mount(h(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, h(LoanRequestModal, { ...modalProps(), idLoanRules: { amounts: [5, 10], terms: [] } } as never)));
+      await settle(120);
+      expect(container.querySelector('[data-testid=statement-step]')).toBeNull();
+      expect(supa.rpcCalls).not.toContain('my_statement_state');
+   });
 });
