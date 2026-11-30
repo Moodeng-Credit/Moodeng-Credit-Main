@@ -356,7 +356,16 @@ const ATTACHMENT_NOTE = '📎 Sent a photo or file on Messenger — open the Pag
 
 export const openMessengerTicket = async (
    svc: Svc,
-   input: { contactId: string; facebookName: string | null; userId: string | null; text: string | null; hasAttachment: boolean; at: number }
+   input: {
+      contactId: string;
+      facebookName: string | null;
+      userId: string | null;
+      text: string | null;
+      hasAttachment: boolean;
+      at: number;
+      /** A hidden PDF password (pdfPasswordReply.ts): no AI reply and no stuck check on the placeholder. */
+      hidden?: boolean;
+   }
 ) => {
    const { data: borrowerRow } = input.userId
       ? await svc.from('users').select('id, username, email, display_name, cs').eq('id', input.userId).maybeSingle()
@@ -390,7 +399,7 @@ export const openMessengerTicket = async (
       const ping = buildMessengerPing({ facebookName: input.facebookName, borrower, body, startsConversation, incomeDoc });
       await pingTeam(svc, ping.text, ping.keyboard, 'messenger_alert_chat_id');
    }
-   if (borrower && looksStuck(input.text)) await maybeAlertStuck(svc, conversation.id, borrower, body, incomeDoc, input.at);
+   if (borrower && !input.hidden && looksStuck(input.text)) await maybeAlertStuck(svc, conversation.id, borrower, body, incomeDoc, input.at);
 
    // No "we're offline" auto-reply while someone is mid-chat with them: a team member typing in
    // SendPulse never touches our conversation row, so check what was actually sent (Oct 28: the
@@ -419,7 +428,7 @@ export const openMessengerTicket = async (
       const firstName = input.facebookName?.split(' ')[0] ?? null;
       let reply = buildAutoReply({ at: input.at, firstName, registered, locale, withImage });
       // A borrower gets a reply to what they actually wrote (messengerSmartAck.ts); the canned one if the AI can't.
-      if (borrower) {
+      if (borrower && !input.hidden) {
          const smart = await smartAckText(svc, {
             userId: borrower.id,
             conversationId: conversation.id,

@@ -16,6 +16,7 @@ import { handleIncomeDocMessage } from '../_shared/messengerIncomeDocReply.ts';
 import { download as downloadMessengerPhoto, handleProofKeyword, intakeMessengerPhotos, photoIntakeReason } from '../_shared/messengerPhotoIntake.ts';
 import { handlePreScreeningAnswer, handlePreScreeningPhotos } from '../_shared/preScreeningAsk.ts';
 import { copyUnlockReply } from '../_shared/lockedPdfAsk.ts';
+import { gatePasswordReply, handleHiddenPasswordReply } from '../_shared/pdfPasswordReply.ts';
 import { handleRewardMessage } from '../_shared/messengerRewardReply.ts';
 import { handleSpinMessage } from '../_shared/messengerSpinReply.ts';
 import { CONNECTED_BY_TIMING_TEXT } from '../_shared/messengerStatusFollowUp.ts';
@@ -310,7 +311,11 @@ serve(async (req) => {
 
    const events = parseSendPulseEvents(body).slice(0, MAX_EVENTS);
 
-   for (const event of events) {
+   for (const raw of events) {
+      // A locked PDF's password (while a password ask is open): from here on only "🔒 password sent (hidden)"
+      // exists — logged, under the card, in the ticket. The typed text goes only to the one call that tries it on
+      // the PDF (_shared/pdfPasswordReply.ts). Everything else comes back unchanged.
+      let event = raw;
       try {
          if (!event.fromPerson || !event.contactId) continue;
          if (event.channel === 'tiktok') {
@@ -330,6 +335,13 @@ serve(async (req) => {
             console.warn('sendpulse-events: skipped an event from another bot', event.botId, event.pageId);
             continue;
          }
+         const gate = await gatePasswordReply(svc, event);
+         if (gate.secret !== null && gate.ask) {
+            await handleHiddenPasswordReply(svc, { ...gate, secret: gate.secret, ask: gate.ask });
+            continue;
+         }
+         event = gate.event;
+         if (!event.contactId) continue;
 
          // Every time someone contacts us, whoever they turn out to be (messenger_contact_events).
          const known = await logMessengerContact(svc, event.contactId, /subscri/i.test(event.title) ? 'subscribe' : 'message', event.at, event.payload);
@@ -370,12 +382,9 @@ serve(async (req) => {
          // HOOK income interview: their answer to the interview's Messenger follow-up (numbered quick replies or typed).
          if (typed && (await handleInterviewMessage(svc, known!.userId, contactId, typed))) continue;
          // Their reply to the team's 💬 Ask more questions after pre-screening: posted under the Telegram card.
-         // (Already under the card as a reply; still tried as the 🔒 locked-PDF password, quietly.)
-         if (typed && (await handlePreScreeningAnswer(svc, known!.userId, contactId, typed))) {
-            await copyUnlockReply(svc, known!.userId, typed, { quiet: true });
-            continue;
-         }
-         // After the 🔒 locked-PDF ask: what they type (likely the password) is copied under the card; handling goes on.
+         if (typed && (await handlePreScreeningAnswer(svc, known!.userId, contactId, typed))) continue;
+         // After the 🔒 locked-PDF ask: a reply that isn't the password ("I don't know it") is copied under the card;
+         // handling goes on. (A password-looking one was hidden and handled above.)
          if (typed) await copyUnlockReply(svc, known!.userId, typed);
          // "DOCS" (sent from /documents) and their answers to the AI's questions about their proof of income.
          if (typed && (await handleIncomeDocMessage(svc, known!.userId, contactId, typed))) continue;
