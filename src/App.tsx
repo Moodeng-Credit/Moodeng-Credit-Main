@@ -36,11 +36,6 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useRecordDeviceTimezone } from '@/hooks/useRecordDeviceTimezone';
 
 import AccountRestrictedPage from '@/app/account-restricted/page';
-import IncomeCheckDetailPage from '@/app/admin/incomeCheck/IncomeCheckDetailPage';
-import LessonsPreviewPage from '@/app/admin/LessonsPreviewPage';
-import AdminPanel from '@/app/admin/page';
-import PricingHealthPreview from '@/app/admin/PricingHealthPreview';
-import UserDossierPage from '@/app/admin/user/UserDossierPage';
 import AffiliateDashboardPage from '@/app/affiliate/page';
 import AuthSuccess from '@/app/auth-success/page';
 import AuthConfirm from '@/app/auth/confirm/page';
@@ -52,8 +47,10 @@ import AuthVerifyCode from '@/app/auth/verify-code/page';
 import Benefits from '@/app/benefits/page';
 import BlogDetailPage from '@/app/blogs/[slug]/page';
 import BlogsPage from '@/app/blogs/page';
+import SharkChompRoute from '@/app/chomp/SharkChompRoute';
 import ConnectLinesPreview from '@/app/connect/ConnectLinesPreview';
 import ConnectLinesPage from '@/app/connect/page';
+import CreatorApplyPage from '@/app/creator/page';
 import CreditLevelingGuidePage from '@/app/credit-leveling-guide/page';
 import DataDeletionPage from '@/app/data-deletion/page';
 import DocumentsPage, { DocumentsPreview } from '@/app/documents/page';
@@ -73,6 +70,7 @@ import LenderSupportedPage from '@/app/lender/supported/page';
 import Login from '@/app/login/page';
 import MfaChallengePage from '@/app/mfa-challenge/page';
 import MilestonesPage from '@/app/milestones/page';
+import MoneyQuizPage from '@/app/money-quiz/page';
 import CongratulationsPage from '@/app/onboarding/congratulations/page';
 import ConnectBeforeKycPage from '@/app/onboarding/connect/page';
 import WalletBlocked from '@/app/onboarding/wallet/blocked/page';
@@ -83,7 +81,6 @@ import OnboardingWelcome from '@/app/onboarding/welcome/page';
 // Import pages
 import Home from '@/app/page';
 import PartnerInvitePage from '@/app/partner/page';
-import CreatorApplyPage from '@/app/creator/page';
 import PrivacyPolicyPage from '@/app/privacy-policy/page';
 import PrivacyPage from '@/app/privacy/page';
 import Profile from '@/app/profile/page';
@@ -98,8 +95,6 @@ import SignUp from '@/app/signup/page';
 import Simple from '@/app/simple/page';
 import SmsTestPage, { type SmsTestStage } from '@/app/sms-test/page';
 import SpinPage from '@/app/spin/page';
-import SharkChompRoute from '@/app/chomp/SharkChompRoute';
-import MoneyQuizPage from '@/app/money-quiz/page';
 import SupportFAQPage from '@/app/support/faq/page';
 import SupportGettingStartedPage from '@/app/support/getting-started/page';
 import SupportGuideDetailPage from '@/app/support/guides/[slug]/page';
@@ -140,12 +135,12 @@ import RepaidCreditLinePage from '@/views/creditline/RepaidCreditLinePage';
 import DashboardV2 from '@/views/dashboard-v2/DashboardV2';
 import DashboardV2Milestones from '@/views/dashboard-v2/DashboardV2Milestones';
 import { DashboardV2InviteLanding, DashboardV2Referral } from '@/views/dashboard-v2/DashboardV2Rewards';
-import LoanRequestPreview from '@/views/dashboard/LoanRequestPreview';
-import RequestBoard from '@/views/dashboard/RequestBoard';
-import WhatsAppRemindersPreview from '@/views/dashboard/WhatsAppRemindersPreview';
 import IncomeAskPreview from '@/views/dashboard-v2/IncomeAskPreview';
 import NextLoanPreview from '@/views/dashboard-v2/NextLoanPreview';
 import { PreviewParamsRoute } from '@/views/dashboard-v2/previewParams';
+import LoanRequestPreview from '@/views/dashboard/LoanRequestPreview';
+import RequestBoard from '@/views/dashboard/RequestBoard';
+import WhatsAppRemindersPreview from '@/views/dashboard/WhatsAppRemindersPreview';
 import FundWalletPreview from '@/views/fund/FundWalletPreview';
 import IdLanding from '@/views/indonesia/IdLanding';
 import IdOnboarding, { IdOnboardingPreview } from '@/views/indonesia/IdOnboarding';
@@ -162,6 +157,18 @@ import Withdraw from '@/views/withdraw/Withdraw';
 
 // Base lessons hook: the Play list loads as its own chunk.
 const BasePlayPage = lazy(() => import('@/views/baseLessons/BasePlayPage'));
+
+// The team pages load as their own chunks, only when someone opens /admin (review 2026-11-30, S9): the tier
+// names, the tier table and its peso edges live in them and must not be in what every borrower downloads.
+// Never import anything from '@/app/admin' that leads to the tier table (src/app/admin/ladderTiers.ts)
+// statically from here or from borrower code. Keep this list the same as ADMIN_ROUTE_ROOTS in vite.config.ts
+// (it names their built files admin-*): src/test/bundleNoTiers.test.ts checks both, and
+// `pnpm run check:bundle` checks the built files.
+const AdminPanel = lazy(() => import('@/app/admin/page'));
+const UserDossierPage = lazy(() => import('@/app/admin/user/UserDossierPage'));
+const IncomeCheckDetailPage = lazy(() => import('@/app/admin/incomeCheck/IncomeCheckDetailPage'));
+const LessonsPreviewPage = lazy(() => import('@/app/admin/LessonsPreviewPage'));
+const PricingHealthPreview = lazy(() => import('@/app/admin/PricingHealthPreview'));
 
 function Layout({ children }: { children: React.ReactNode }) {
    return (
@@ -496,7 +503,16 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/whatsapp-reminders-preview" element={<WhatsAppRemindersPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/next-loan-preview" element={<NextLoanPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/income-ask-preview" element={<IncomeAskPreview />} /> : null}
-            {import.meta.env.DEV ? <Route path="/admin/pricing-preview" element={<PricingHealthPreview />} /> : null}
+            {import.meta.env.DEV ? (
+               <Route
+                  path="/admin/pricing-preview"
+                  element={
+                     <Suspense fallback={null}>
+                        <PricingHealthPreview />
+                     </Suspense>
+                  }
+               />
+            ) : null}
             {import.meta.env.DEV ? <Route path="/history-preview" element={<TransactionDetail />} /> : null}
 
             {/* Stableyard store-QR payment field test (admins + stableyard_qr_testers) */}
@@ -895,7 +911,9 @@ export default function App() {
                path="/admin/user/:userId"
                element={
                   <AdminGuard>
-                     <UserDossierPage />
+                     <Suspense fallback={null}>
+                        <UserDossierPage />
+                     </Suspense>
                   </AdminGuard>
                }
             />
@@ -904,7 +922,9 @@ export default function App() {
                path="/admin/income-checks/:id"
                element={
                   <AdminGuard>
-                     <IncomeCheckDetailPage />
+                     <Suspense fallback={null}>
+                        <IncomeCheckDetailPage />
+                     </Suspense>
                   </AdminGuard>
                }
             />
@@ -913,7 +933,9 @@ export default function App() {
                path="/admin/lessons-preview"
                element={
                   <AdminGuard>
-                     <LessonsPreviewPage />
+                     <Suspense fallback={null}>
+                        <LessonsPreviewPage />
+                     </Suspense>
                   </AdminGuard>
                }
             />
@@ -922,7 +944,9 @@ export default function App() {
                path="/admin/:tab?"
                element={
                   <AdminGuard>
-                     <AdminPanel />
+                     <Suspense fallback={null}>
+                        <AdminPanel />
+                     </Suspense>
                   </AdminGuard>
                }
             />

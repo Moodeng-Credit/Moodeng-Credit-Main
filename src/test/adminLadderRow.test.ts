@@ -15,7 +15,7 @@ import LadderRow, {
    tierOption,
    tierText
 } from '@/app/admin/user/LadderRow';
-import { LADDER5_FROM, LADDER_GROUP_IDS } from '@/config/creditTiers';
+import { LADDER5_FROM, LADDER_GROUP_IDS } from '@/app/admin/ladderTiers';
 
 // The team's description of a borrower's ladder on /admin/user/:id. Team only: tiers, tier names and pesos
 // are never shown to borrowers. Made-up people.

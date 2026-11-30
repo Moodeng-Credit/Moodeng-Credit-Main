@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 
-import { LADDER5_FROM, LADDER_GROUPS, type LadderGroupId } from '@/config/creditTiers';
+import { LADDER5_FROM, LADDER_GROUPS, type LadderGroupId } from '@/app/admin/ladderTiers';
 import { ladderKind } from '@/lib/ladderWording';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 

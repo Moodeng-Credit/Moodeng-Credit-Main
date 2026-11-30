@@ -10,8 +10,21 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import type { IncomeProofRead } from './incomeDocs.ts';
 import { BANDS, type IntakeAnswers, type IntakeRead, type IntakeReads, OPTIONS, readFor } from './intakeCards.ts';
-import { evaluateIntake, HOLD_LABEL, type HoldCode, type IntakeMismatch, type IntakeResult, TIER1_AI_BAR, TIER_NAME } from './intakeEvaluate.ts';
+import type { GroupId } from './intakeCards.ts';
+import { evaluateIntake, HOLD_LABEL, type HoldCode, type IntakeMismatch, type IntakeResult, TIER1_AI_BAR } from './intakeEvaluate.ts';
 import { intakeMonthlyPhp } from './intakeRead.ts';
+
+/**
+ * The team's names for the tiers, for the team card only. Never sent to the borrower, and not in the file
+ * that also runs on the applicant's phone (intakeEvaluate.ts).
+ */
+export const TIER_NAME: Record<GroupId, string> = {
+   g1: 'Tier 1 · NO LOAN',
+   g2: 'Tier 2 · STARTER',
+   g3: 'Tier 3 · CORE',
+   g4: 'Tier 4 · GROWTH',
+   g5: 'Tier 5 · PRIME'
+};
 
 const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 const PER_USD_PHP = 57;

@@ -10,7 +10,7 @@
 //
 // RPCs: admin_income_checks / admin_income_check (20261129200000_income_intake.sql) and
 // admin_income_check_people / admin_income_checks_for_user (20261130130000_admin_income_check_fields.sql).
-import { LADDER_GROUPS, type LadderGroupId } from '@/config/creditTiers';
+import { LADDER_GROUPS, type LadderGroupId } from '@/app/admin/ladderTiers';
 
 import { tierLabel } from '@/app/admin/user/LadderRow';
 import { CARD_COPY, cardTitle, UI } from '@/app/screen/intake/copy';

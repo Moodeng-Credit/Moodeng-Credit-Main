@@ -1083,7 +1083,7 @@ describe('Limit Spin: usually +$3, never less than +$2, up to +$5', () => {
       expect(drawLimitSpin(() => 0.99)).toBe(5);
    });
    it('only a first-spin-ladder borrower (the database says so: old_rule spin), on loans funded from 11-28 up to the switch, earns it', async () => {
-      const { growthRuleFor } = await import('@/config/creditTiers');
+      const { growthRuleForTier: growthRuleFor } = await import('@/app/admin/ladderTiers');
       expect(growthRuleFor({ group: 'g2', oldRule: 'spin' }, '2026-11-29T00:00:00Z')).toBe('old_spin');
       expect(growthRuleFor({ group: 'g4', oldRule: 'step' }, '2026-11-29T00:00:00Z')).toBe('step');
       expect(growthRuleFor({ group: 'g2', oldRule: 'step' }, '2026-11-29T00:00:00Z')).toBe('step');
@@ -1091,7 +1091,7 @@ describe('Limit Spin: usually +$3, never less than +$2, up to +$5', () => {
       expect(growthRuleFor({ group: 'g2', oldRule: 'spin' }, '2026-12-08T00:00:00+07:00')).toBe('budget');
    });
    it('server and app agree', async () => {
-      const client = await import('@/config/creditTiers');
+      const client = await import('@/app/admin/ladderTiers');
       const server = await import('../../supabase/functions/_shared/creditAndPoints.ts');
       for (const r of [0, 0.3, 0.61, 0.9, 0.97]) expect(server.drawLimitSpin(() => r)).toBe(client.drawLimitSpin(() => r));
    });
@@ -1115,7 +1115,7 @@ describe('the five-group ladder: the app, the edge functions and the database ho
    };
 
    it('LADDER_GROUPS is identical in the app and the edge functions', async () => {
-      const client = await import('@/config/creditTiers');
+      const client = await import('@/app/admin/ladderTiers');
       const server = await import('../../supabase/functions/_shared/creditAndPoints.ts');
       expect(client.LADDER_GROUPS).toEqual(server.LADDER_GROUPS);
       expect([...client.LADDER_GROUP_IDS]).toEqual([...server.LADDER_GROUP_IDS]);
@@ -1128,7 +1128,7 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       expect([...client.LIMIT_SPIN_ODDS]).toEqual([...server.LIMIT_SPIN_ODDS]);
    });
    it('the database table (app_private.ladder_groups) has the same numbers, row for row', async () => {
-      const { LADDER_GROUPS, LADDER_GROUP_IDS } = await import('@/config/creditTiers');
+      const { LADDER_GROUPS, LADDER_GROUP_IDS } = await import('@/app/admin/ladderTiers');
       const body = sqlBody(await read(MIGRATION), 'app_private.ladder_groups');
       // ('g2', 2, 'STARTER', 10000, 10, 25, 'budget', 3, 1, 1)
       //  id, pos, name, min_php, start_usd, top_usd, mode, budget_usd, step_usd, early_max (tier 1: nulls)
@@ -1155,7 +1155,7 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       });
    });
    it("the table is the owner's (2026-11-30): caps 25 / 35 / 60 / 80, a month 3 / 5 / 10 / 10, steps 1 / 5 / 10 / 10, tier 1 has nothing", async () => {
-      const { LADDER_GROUPS, LADDER_GROUP_IDS } = await import('@/config/creditTiers');
+      const { LADDER_GROUPS, LADDER_GROUP_IDS } = await import('@/app/admin/ladderTiers');
       const column = <K extends keyof (typeof LADDER_GROUPS)['g1']>(key: K) => LADDER_GROUP_IDS.map((id) => LADDER_GROUPS[id][key]);
       expect(column('tier')).toEqual([1, 2, 3, 4, 5]);
       expect(column('name')).toEqual(['NO LOAN', 'STARTER', 'CORE', 'GROWTH', 'PRIME']);
@@ -1175,7 +1175,7 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       }
    });
    it('a peso amount lands in the same tier in the app, the edge functions and the database (upper edges inclusive)', async () => {
-      const client = await import('@/config/creditTiers');
+      const client = await import('@/app/admin/ladderTiers');
       const server = await import('../../supabase/functions/_shared/creditAndPoints.ts');
       const body = sqlBody(await read(MIGRATION), 'app_private.ladder_group_for_php');
       // "when p_php is null or p_php < 10000 then 'g1'  when p_php <= 14000 then 'g2' ... else 'g5'"
@@ -1217,7 +1217,7 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       expect(client.ladderGroupForMonthlyPhp(undefined).id).toBe('g1');
    });
    it('"under 7 days earns nothing" is the same number in the app, the edge functions and the database settings', async () => {
-      const client = await import('@/config/creditTiers');
+      const client = await import('@/app/admin/ladderTiers');
       const server = await import('../../supabase/functions/_shared/creditAndPoints.ts');
       expect(client.EARLY_MIN_DAYS).toBe(7);
       expect(server.EARLY_MIN_DAYS).toBe(client.EARLY_MIN_DAYS);
@@ -1242,7 +1242,7 @@ describe('the five-group ladder: the app, the edge functions and the database ho
    });
    it('the dates and the floor are the same in the database', async () => {
       const { LADDER5_FROM, LEGACY_JOINED_BEFORE, INCOME_LADDER_FROM, MIN_CREDIT_LIMIT, STARTING_CREDIT_LIMIT, MAX_CREDIT_LIMIT } =
-         await import('@/config/creditTiers');
+         await import('@/app/admin/ladderTiers');
       const sql = await read(MIGRATION);
       const stamp = (name: string) =>
          Date.parse(/timestamptz '([^']+)'/.exec(sqlBody(sql, name))![1].replace(' ', 'T').replace(/\+07$/, '+07:00'));
@@ -1312,7 +1312,7 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       }
    });
    it('the rule helpers agree between the app and the edge functions', async () => {
-      const client = await import('@/config/creditTiers');
+      const client = await import('@/app/admin/ladderTiers');
       const server = await import('../../supabase/functions/_shared/creditAndPoints.ts');
       const dates = [
          null,
@@ -1327,7 +1327,7 @@ describe('the five-group ladder: the app, the edge functions and the database ho
          for (const oldRule of ['spin', 'step'] as const) {
             for (const funded of dates) {
                for (const now of [Date.parse('2026-11-30T00:00:00Z'), Date.parse('2026-12-20T00:00:00Z')]) {
-                  expect(server.growthRuleFor({ group, oldRule }, funded, now)).toBe(client.growthRuleFor({ group, oldRule }, funded, now));
+                  expect(server.growthRuleFor({ group, oldRule }, funded, now)).toBe(client.growthRuleForTier({ group, oldRule }, funded, now));
                }
             }
          }
@@ -1340,9 +1340,9 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       for (const id of client.LADDER_GROUP_IDS) expect(Object.keys(client.LADDER_GROUPS[id])).not.toContain('earlyOdds');
       // Tier 1 ('none') and no tier at all both read as the plain step rule; tiers 2 to 5 as the tier rule from the switch.
       const late = '2027-01-01T00:00:00Z';
-      expect(client.growthRuleFor({ group: 'g1', oldRule: 'step' }, late)).toBe('step');
-      expect(client.growthRuleFor({ group: null, oldRule: 'step' }, late)).toBe('step');
-      for (const group of ['g2', 'g3', 'g4', 'g5'] as const) expect(client.growthRuleFor({ group, oldRule: 'step' }, late)).toBe('budget');
+      expect(client.growthRuleForTier({ group: 'g1', oldRule: 'step' }, late)).toBe('step');
+      expect(client.growthRuleForTier({ group: null, oldRule: 'step' }, late)).toBe('step');
+      for (const group of ['g2', 'g3', 'g4', 'g5'] as const) expect(client.growthRuleForTier({ group, oldRule: 'step' }, late)).toBe('budget');
       for (const php of [null, -1, 0, 9_999, 10_000, 14_000, 14_001, 14_999, 15_000, 19_999, 20_000, 20_001, 24_999, 25_000, 25_001, 1e6]) {
          expect(server.ladderGroupForMonthlyPhp(php).id).toBe(client.ladderGroupForMonthlyPhp(php).id);
       }
@@ -1351,7 +1351,7 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       expect(client.ladderGroup('toString')).toBeNull();
    });
    it('no copy can read "is on the spin" off a ceiling number any more', async () => {
-      const client = await import('@/config/creditTiers');
+      const client = await import('@/app/admin/ladderTiers');
       const server = await import('../../supabase/functions/_shared/creditAndPoints.ts');
       for (const gone of ['LOW_INCOME_CEILING', 'LOW_INCOME_LADDER', 'isLowIncomeLadder', 'earnsLimitSpin']) {
          expect(Object.keys(client), gone).not.toContain(gone);

@@ -71,91 +71,39 @@ export function getNextCreditTier(
 }
 
 /**
- * THE FIVE TIERS (George, 2026-11-30; docs/INCOME_INTAKE_AND_LADDER_SPEC_2026-11-29.md section 1d and its
- * addenda). By PROVEN monthly income in pesos (the lower of what they said and what was shown; with no
- * proof nobody is above tier 2). The names are for the team only: a borrower never sees a tier and is never
- * told that tiers differ. The ids g1..g5 are kept from the first build (g1 = tier 1 ... g5 = tier 5).
- * This table is the one place the numbers live in TypeScript; the database has the same table
- * (app_private.ladder_groups, migration 20261129100000) and decides which tier a borrower is in
- * (app_private.limit_ceiling -> `group`). src/test/creditLeveling.test.ts checks all three copies.
+ * THE FIVE TIERS are NOT in this file (review 2026-11-30, S9). Their names, the tier table and its peso
+ * edges are for the team only and must not reach a borrower's browser: they live in
+ * src/app/admin/ladderTiers.ts, which only the lazily loaded /admin pages import
+ * (scripts/check-bundle-no-tiers.mjs checks the built files). A borrower's app knows only its OWN rule, as
+ * public.my_limit_ceiling sends it: `mode` ('budget' | 'step'), its step, its month, its ceiling. Never an
+ * id, a name or an income figure.
  *
- *   tier 1  NO LOAN   under P10,000             no loans; an existing borrower keeps the limit they have
- *   tier 2  STARTER   P10,000 to P14,000        cap $25, starts $10, at most $3 in any 30 days, step +$1
- *   tier 3  CORE      over P14,000 to P20,000   cap $35, starts $15, at most $5 in any 30 days, step up to +$5
- *   tier 4  GROWTH    over P20,000 to P25,000   cap $60, starts $15, at most $10 in any 30 days, step up to +$10
- *   tier 5  PRIME     over P25,000              cap $80, starts $15, at most $10 in any 30 days, step up to +$10
- *
- * One growth rule for tiers 2 to 5 (the DATABASE decides which case a repayment is, never the caller:
- * public.apply_loan_progression):
- *   - a full-limit loan held into its 2nd half (secondHalfStartAt) and paid on time: the tier's step;
+ * One growth rule for a borrower on `mode: 'budget'` (the DATABASE decides which case a repayment is, never
+ * the caller: public.apply_loan_progression):
+ *   - a full-limit loan held into its 2nd half (secondHalfStartAt) and paid on time: their step;
  *   - the same loan paid earlier, but EARLY_MIN_DAYS or more after funding: ONE spin, drawn by the database
- *     from its settings row (prizes up to `earlyMax`; most spins lose: "Try again next time");
+ *     (most spins lose: "Try again next time");
  *   - paid sooner than EARLY_MIN_DAYS after funding: nothing;
- *   - whatever happens, raises in any rolling 30 days never pass `budget` and never pass `top`.
- * Since spec 6p a raise is EARNED and then claimed by the borrower; the caps are charged when it is earned.
+ *   - whatever happens, raises in any rolling 30 days never pass their monthly amount or their ceiling.
+ * Since spec 6p a raise is EARNED and then claimed by the borrower.
  */
+/** The id the database gives a tier (g1 = tier 1 … g5 = tier 5). A type only: the table is team-only. */
 export type LadderGroupId = 'g1' | 'g2' | 'g3' | 'g4' | 'g5';
-export type LadderGroup = {
-   id: LadderGroupId;
-   /** 1 to 5. */
-   tier: number;
-   /** The admin-only name. Never shown to a borrower. */
-   name: 'NO LOAN' | 'STARTER' | 'CORE' | 'GROWTH' | 'PRIME';
-   /** The lower edge in pesos as the owner wrote it (tier 2 starts AT it, tiers 3 to 5 just OVER it). */
-   minPhp: number;
-   /** A new borrower's first limit (null: tier 1 has none). */
-   start: number | null;
-   /** The limit stops growing here (null: tier 1 keeps the limit they have). */
-   top: number | null;
-   /** 'budget' = the tier rule above; 'none' = no growth at all (tier 1). */
-   mode: 'budget' | 'none';
-   /** Most the limit may grow in any 30 days. */
-   budget: number | null;
-   /** Most ONE held, on-time repayment adds. */
-   step: number | null;
-   /** The largest spin prize. */
-   earlyMax: number | null;
-};
-export const LADDER_GROUPS: Readonly<Record<LadderGroupId, LadderGroup>> = {
-   g1: { id: 'g1', tier: 1, name: 'NO LOAN', minPhp: 0, start: null, top: null, mode: 'none', budget: null, step: null, earlyMax: null },
-   g2: { id: 'g2', tier: 2, name: 'STARTER', minPhp: 10_000, start: 10, top: 25, mode: 'budget', budget: 3, step: 1, earlyMax: 1 },
-   g3: { id: 'g3', tier: 3, name: 'CORE', minPhp: 14_000, start: 15, top: 35, mode: 'budget', budget: 5, step: 5, earlyMax: 2 },
-   g4: { id: 'g4', tier: 4, name: 'GROWTH', minPhp: 20_000, start: 15, top: 60, mode: 'budget', budget: 10, step: 10, earlyMax: 5 },
-   g5: { id: 'g5', tier: 5, name: 'PRIME', minPhp: 25_000, start: 15, top: 80, mode: 'budget', budget: 10, step: 10, earlyMax: 5 }
-};
-export const LADDER_GROUP_IDS: readonly LadderGroupId[] = ['g1', 'g2', 'g3', 'g4', 'g5'];
 /** The rolling window of the monthly cap. */
 export const BUDGET_WINDOW_DAYS = 30;
 /** A loan repaid sooner than this after funding earns nothing (the database's copy: ladder_rules early_min_days). */
 export const EARLY_MIN_DAYS = 7;
 
-/** The tier for an id from the database; null for anything else (legacy joiners and Indonesia have none). */
-export const ladderGroup = (id: unknown): LadderGroup | null =>
-   typeof id === 'string' && Object.prototype.hasOwnProperty.call(LADDER_GROUPS, id) ? LADDER_GROUPS[id as LadderGroupId] : null;
-
-/**
- * The tier a PROVEN monthly peso income belongs to (same as app_private.ladder_group_for_php). The upper
- * edges are inclusive: exactly P14,000 is tier 2, exactly P20,000 tier 3, exactly P25,000 tier 4.
- */
-export const ladderGroupForMonthlyPhp = (php: number | null | undefined): LadderGroup => {
-   const amount = Number.isFinite(php) ? Number(php) : Number.NaN;
-   if (!(amount >= 10_000)) return LADDER_GROUPS.g1;
-   if (amount <= 14_000) return LADDER_GROUPS.g2;
-   if (amount <= 20_000) return LADDER_GROUPS.g3;
-   if (amount <= 25_000) return LADDER_GROUPS.g4;
-   return LADDER_GROUPS.g5;
-};
-
 /**
  * The switch (one place to change it; the database's copy is app_private.ladder5_from). A loan funded
  * before it is judged entirely by the rules it was funded under: the first spin ladder (LIMIT_SPIN_ODDS) for
  * loans funded from INCOME_LADDER_FROM by borrowers that ladder covered, the +$10 steps otherwise. A loan
- * funded from it goes by the borrower's tier.
+ * funded from it goes by the borrower's own rule.
  */
 export const LADDER5_FROM = Date.parse('2026-12-08T00:00:00+07:00');
 /**
  * Borrowers who joined before this are left exactly as they were (George, 2026-11-28): the database gives
- * them the old ceiling and `group: null`, and every rule here then takes the path it took before the tiers.
+ * them the old ceiling and the 'step' mode, and every rule here then takes the path it took before.
  */
 export const LEGACY_JOINED_BEFORE = Date.parse('2026-09-01T00:00:00+07:00');
 
@@ -188,26 +136,24 @@ const drawFrom = (odds: ReadonlyArray<{ amount: number; weight: number }>, rng: 
    }
    return odds[0].amount;
 };
-/** A draw on the first spin ladder (loans funded before LADDER5_FROM). The tier spin is drawn by the database. */
+/** A draw on the first spin ladder (loans funded before LADDER5_FROM). A spin since the switch is drawn by the database. */
 export const drawLimitSpin = (rng: () => number = Math.random): number => drawFrom(LIMIT_SPIN_ODDS, rng);
 
 /**
- * What app_private.limit_ceiling says about a borrower, as far as the growth rule needs it.
- * `group` null = a legacy joiner, Indonesia, or not known. `oldRule` is what the rules before LADDER5_FROM
- * made of them: 'spin' = the first spin ladder, 'step' = +$10 steps. The mode comes from the tier, or
- * directly as `mode` where the tier is not known (the borrower's app).
+ * What the growth rule needs to know about a borrower. `mode` is their rule since LADDER5_FROM as
+ * public.my_limit_ceiling sends it ('budget', else the +$10 step; a legacy joiner, Indonesia and "not known"
+ * are 'step'). `oldRule` is what the rules before LADDER5_FROM made of them: 'spin' = the first spin ladder,
+ * 'step' = +$10 steps. (The team pages work from the tier id instead: src/app/admin/ladderTiers.ts.)
  */
 export type LadderInfo = {
-   /** From the database (edge functions). The app never sees it. */
-   group?: LadderGroupId | null;
-   /** The same fact as the app gets it (public.my_limit_ceiling `mode`). */
+   /** Their rule as the app gets it (public.my_limit_ceiling `mode`). */
    mode?: 'budget' | 'step' | 'none' | null;
    oldRule: 'spin' | 'step';
 };
 /**
- * 'budget' = the tier rule (tiers 2 to 5, a loan funded from LADDER5_FROM); 'old_spin' = first spin ladder;
+ * 'budget' = their own rule since the switch (a loan funded from LADDER5_FROM); 'old_spin' = first spin ladder;
  * 'step' = +$10 for a 2nd-half repayment (loans funded before the switch on that rule, legacy joiners,
- * Indonesia) and tier 1 (where the database then gives nothing).
+ * Indonesia) and a limit that does not grow (where the database then gives nothing).
  */
 export type GrowthRule = 'budget' | 'old_spin' | 'step';
 
@@ -223,7 +169,7 @@ export const growthRuleFor = (
    const funded = fundedAt == null ? Number.NaN : new Date(fundedAt).getTime();
    const at = Number.isFinite(funded) ? funded : now;
    if (at < LADDER5_FROM) return info?.oldRule === 'spin' && at >= INCOME_LADDER_FROM ? 'old_spin' : 'step';
-   return (info?.mode ?? ladderGroup(info?.group)?.mode) === 'budget' ? 'budget' : 'step';
+   return info?.mode === 'budget' ? 'budget' : 'step';
 };
 
 /**

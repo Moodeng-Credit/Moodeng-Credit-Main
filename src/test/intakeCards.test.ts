@@ -12,7 +12,7 @@ import {
    paybackOptions,
    visibleCards
 } from '@/lib/intake/cards';
-import { evaluateIntake, GROUP_FOR_TIER, GROUP_TOP, RESULT_LINE, TIER1_AI_BAR } from '@/lib/intake/evaluate';
+import { evaluateIntake, GROUP_FOR_TIER, RESULT_LINE, TIER1_AI_BAR } from '@/lib/intake/evaluate';
 
 // Made-up applicants only. Each persona: the answers, the AI reads, the exact cards they see, the end.
 const file = (card: string, n = 1) => ({ files: [{ path: `tok/intake-${card}-${n}.jpg`, name: 'x.jpg', mime: 'image/jpeg', size: 1000 }] });
@@ -116,9 +116,13 @@ describe('the bands and the harsh check for tier 1 (spec 1d, 2026-11-30)', () =>
       expect(BAND_IDS.map((b) => BANDS[b].slug)).toEqual(['under_10k', '10_14k', '14_20k', '20_25k', '25k_plus']);
       expect(BAND_IDS.map((b) => BANDS[b].lo)).toEqual([0, 10_000, 14_000, 20_000, 25_000]);
    });
-   it('tier for each band: 1 (no loan), 2, 3, 4, 4; starts null / 10 / 15 / 15 / 15; caps none / 25 / 35 / 60 / 80', () => {
+   it('tier for each band: 1 (no loan), 2, 3, 4, 4; starts null / 10 / 15 / 15 / 15; the caps are team-only (not in this file)', async () => {
       expect(BAND_IDS.map((b) => GROUP_FOR_TIER[b])).toEqual(['g1', 'g2', 'g3', 'g4', 'g4']);
-      expect(['g1', 'g2', 'g3', 'g4', 'g5'].map((g) => GROUP_TOP[g as keyof typeof GROUP_TOP])).toEqual([null, 25, 35, 60, 80]);
+      // The caps (none / 25 / 35 / 60 / 80) and the team's names are in the team-only table, never in the file the phone runs.
+      const { LADDER_GROUPS, LADDER_GROUP_IDS } = await import('@/app/admin/ladderTiers');
+      expect(LADDER_GROUP_IDS.map((id) => LADDER_GROUPS[id].top)).toEqual([null, 25, 35, 60, 80]);
+      expect(Object.keys(await import('@/lib/intake/evaluate'))).not.toEqual(expect.arrayContaining(['GROUP_TOP']));
+      expect(Object.keys(await import('@/lib/intake/evaluate'))).not.toEqual(expect.arrayContaining(['TIER_NAME']));
       expect(TIER1_AI_BAR).toBe(85);
    });
    it('tier 1 with a proof missing (the bill upload was skipped): not now, with the reason; never a result', () => {

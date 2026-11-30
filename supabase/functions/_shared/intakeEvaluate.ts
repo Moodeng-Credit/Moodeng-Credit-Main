@@ -132,15 +132,9 @@ const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 export const GROUP_FOR_TIER: Record<BandId, GroupId> = { u10: 'g1', b10: 'g2', b14: 'g3', b20: 'g4', b25: 'g4' };
 /** Tier 2 (and a tier 1 pass) starts at $10, tiers 3 to 5 at $15 (spec "1d start amounts"). */
 const START: Record<GroupId, number | null> = { g1: null, g2: 10, g3: 15, g4: 15, g5: 15 };
-export const GROUP_TOP: Record<GroupId, number | null> = { g1: null, g2: 25, g3: 35, g4: 60, g5: 80 };
-/** Team-only names. Never shown to the borrower. */
-export const TIER_NAME: Record<GroupId, string> = {
-   g1: 'Tier 1 · NO LOAN',
-   g2: 'Tier 2 · STARTER',
-   g3: 'Tier 3 · CORE',
-   g4: 'Tier 4 · GROWTH',
-   g5: 'Tier 5 · PRIME'
-};
+// The team's names for the tiers and the caps are NOT here: this file also runs on the applicant's phone, and
+// they are team-only (review 2026-11-30, S9). Names: supabase/functions/_shared/intakePlacement.ts (the team
+// card). The whole table: src/app/admin/ladderTiers.ts and supabase/functions/_shared/creditAndPoints.ts.
 /** The AI pass bar of the harsh check (the pre-screening score; the database's copy: ladder_rules tier1_ai_bar). */
 export const TIER1_AI_BAR = 85;
 
