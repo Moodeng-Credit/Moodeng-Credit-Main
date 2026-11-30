@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 
+import Cards2Localized from '@/components/cards2/Cards2Localized';
+import EarlyPayerCard from '@/components/cards2/EarlyPayerCard';
+import { isCardsV2Enabled } from '@/components/cards2/flag';
 import { shortDollars } from '@/lib/feeDiscount';
 import { fetchMyFeeDiscount, type MyFeeDiscount } from '@/lib/feeDiscountApi';
 
@@ -35,6 +38,8 @@ export function EarlyPayerMedal({ isPreview = false, className = '' }: { isPrevi
    }, [isPreview]);
    const amount = earnedJustNow(mine);
    if (amount <= 0) return null;
+   // cards v2 hook (VITE_CARDS_V2): the same earned amount, drawn as card C1. Off = the medal below.
+   if (isCardsV2Enabled()) return <Cards2Localized render={(copy) => <EarlyPayerCard amount={amount} copy={copy} className={className} />} />;
    return (
       <div
          className={`flex w-full items-center gap-3 rounded-[18px] border border-[#f0d58a] bg-[#fff6dc] px-4 py-3 text-left dark:border-[#5c4a16] dark:bg-[#3a2e10] ${className}`}

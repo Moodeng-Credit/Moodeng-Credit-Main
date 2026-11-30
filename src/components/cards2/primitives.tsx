@@ -80,11 +80,14 @@ export function PaintedHeader({
    title,
    sub,
    bubbleClass = '',
+   bubble,
    style,
    children
 }: {
    bg: string;
-   title: ReactNode;
+   /** Replaces the bubble entirely (the at-the-top card swaps its headline). */
+   bubble?: ReactNode;
+   title?: ReactNode;
    sub?: ReactNode;
    bubbleClass?: string;
    style?: CSSProperties;
@@ -92,10 +95,12 @@ export function PaintedHeader({
 }) {
    return (
       <div className="scene" style={{ backgroundImage: `url(${art(bg)})`, ...style }}>
-         <div className={`say${bubbleClass ? ` ${bubbleClass}` : ''}`}>
-            <b>{title}</b>
-            {sub ? <small>{sub}</small> : null}
-         </div>
+         {bubble ?? (
+            <div className={`say${bubbleClass ? ` ${bubbleClass}` : ''}`}>
+               <b>{title}</b>
+               {sub ? <small>{sub}</small> : null}
+            </div>
+         )}
          {children}
          <svg className="edge" viewBox="0 0 370 22" preserveAspectRatio="none" aria-hidden="true">
             <path d="M0 22V12C40 2 70 0 110 7s80 12 120 6 80-14 140-3v12z" />
@@ -209,8 +214,8 @@ export function PathProgress({
          </div>
          <div className="tr-flag">
             <svg viewBox="0 0 30 40" aria-hidden="true">
-               <path d="M4 2v38" stroke="#5b4a3a" strokeWidth="3" strokeLinecap="round" />
-               <path d="M5 3h20l-5 7 5 7H5z" fill="var(--flag)" />
+               <path d="M5 3v36" stroke="#7a5a2e" strokeWidth="3.2" strokeLinecap="round" />
+               <path d="M6.5 4.5c7-3 11 3 20 0v15c-9 3-13-3-20 0z" fill="var(--flag)" />
             </svg>
             <div className="tr-top">
                <small>{topWord}</small>

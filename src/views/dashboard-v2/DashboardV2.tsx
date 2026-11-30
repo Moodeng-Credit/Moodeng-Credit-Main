@@ -6,6 +6,7 @@ import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { AddEmailCard } from '@/components/account/AddEmailCard';
 import { ConnectFacebookLoginCard } from '@/components/account/ConnectFacebookLoginCard';
 import { ConfirmEmailReminder } from '@/components/account/ConfirmEmailReminder';
+import { isCardsV2Enabled } from '@/components/cards2/flag';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import GuidedTourPreview from '@/components/GuidedTourPreview';
 import VerifyYourselfModal from '@/components/verification/VerifyYourselfModal';
@@ -37,6 +38,7 @@ import { getVerificationUiState } from '@/lib/verificationUiState';
 import type { RootState } from '@/store/store';
 import WalletBalanceCard from '@/views/account/WalletBalanceCard';
 import AddIncomeCard from '@/views/dashboard-v2/components/AddIncomeCard';
+import AtTopCardV2 from '@/views/dashboard-v2/components/AtTopCardV2';
 import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import {
@@ -389,6 +391,10 @@ export default function DashboardV2() {
                      <AddIncomeCard userId={userId} language={language} />
                   ) : null}
                   {isReal && userId ? <ShowIncomeCard userId={userId} language={language} verified={model.isVerified} joinedAt={authUser?.createdAt} hasOpenOverdueLoan={model.dues.some((due) => due.isOverdue)} /> : null}
+                  {/* cards v2 hook (VITE_CARDS_V2): at their own top, card A2/B4 replaces the note inside "Your next loan". */}
+                  {isCardsV2Enabled() && atCeiling ? (
+                     <AtTopCardV2 limit={payOnTimeLimit} variant={ladder?.mode === 'budget' ? 'flag' : 'steps'} locale={language} />
+                  ) : null}
                   {/* Anything to repay sits near the top, with the streak and what paying on time earns. */}
                   {model.dues.length ? (
                      <UpcomingDuesSection

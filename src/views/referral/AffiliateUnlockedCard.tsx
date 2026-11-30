@@ -6,6 +6,11 @@ import { useNavigate } from 'react-router-dom';
 
 import { useFriendReferrals } from '@/hooks/useFriendReferrals';
 
+import Cards2Localized from '@/components/cards2/Cards2Localized';
+import EarnCard from '@/components/cards2/EarnCard';
+import { isCardsV2Enabled } from '@/components/cards2/flag';
+import ShareSheetV2 from '@/components/cards2/ShareSheetV2';
+
 import { EMPTY_INTEREST_REFUNDS, getMyInterestRefunds } from '@/lib/friendReferrals';
 import { isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import type { RootState } from '@/store/store';
@@ -40,6 +45,30 @@ export function AffiliateUnlockedCard({ isPreview = false }: { isPreview?: boole
    const code = isPreview ? SAMPLE_CODE : inviteCode;
    const streak = isPreview ? 3 : rewards.streak.current;
    const link = code ? buildInviteLink(code) : '';
+
+   // cards v2 hook (VITE_CARDS_V2): the same numbers, drawn as card D1 (and the D2 picture to share). Only for
+   // borrowers whose friends can earn them money (get_my_interest_refunds isAffiliate). Off = the card below.
+   if (isCardsV2Enabled()) {
+      if (!isPreview && !data.isAffiliate) return null;
+      return (
+         <Cards2Localized
+            render={(copy) => (
+               <div className="w-full">
+                  <EarnCard
+                     copy={copy}
+                     rewardUsd={data.rewardUsd}
+                     bonusEvery={data.bonusEvery}
+                     bonusUsd={data.bonusUsd}
+                     stamps={cardProgress(data.stamps, data.bonusEvery).filled}
+                     link={link}
+                     onShare={() => setSharing(true)}
+                  />
+                  {sharing && code ? <ShareSheetV2 copy={copy} code={code} caption={inviteMessage(code, link)} onClose={() => setSharing(false)} /> : null}
+               </div>
+            )}
+         />
+      );
+   }
 
    return (
       <section

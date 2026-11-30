@@ -1,5 +1,8 @@
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
 
+import Cards2Localized from '@/components/cards2/Cards2Localized';
+import { isCardsV2Enabled } from '@/components/cards2/flag';
+import WhichLoanCardV2 from '@/components/cards2/WhichLoanCardV2';
 import type { WhichLoanChoice, WhichLoanOptionView, WhichLoanView } from '@/lib/whichLoan';
 
 // "Which loan do you want?" (spec 6b; design cards3 E1–E3). Two options; each is chosen by sliding its
@@ -154,6 +157,21 @@ export default function WhichLoanCard({ view, onChoose }: { view: WhichLoanView;
       const still = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       timer.current = window.setTimeout(() => onChoose(choice), still ? 0 : 450);
    };
+
+   // cards v2 hook (VITE_CARDS_V2): the same view and the same handles, drawn as cards E1–E3. Off = below.
+   if (isCardsV2Enabled()) {
+      const slide = (option: WhichLoanOptionView) => (
+         <SlideToChoose
+            option={option}
+            armed={armed === option.choice}
+            done={done === option.choice}
+            onArm={() => setArmed(option.choice)}
+            onChoose={() => choose(option.choice)}
+            labels={view}
+         />
+      );
+      return <Cards2Localized render={(copy) => <WhichLoanCardV2 view={view} copy={copy} renderSlide={slide} />} />;
+   }
 
    return (
       <section aria-labelledby="which-loan-title" className="flex flex-col gap-2" data-testid="which-loan-card">
