@@ -407,6 +407,94 @@ export const evidenceOf = (
    };
 };
 
+/**
+ * The income card a photo QUESTION's answer goes to (the phone's PHOTO_CARD). photoDue asks one only while
+ * that card holds nothing (no file, no "could not give one"), so taking the card out gives back exactly the
+ * evidence it was asked under.
+ */
+export const PHOTO_QUESTION_CARD: Record<string, 'proof' | 'gcash' | 'bill' | 'extra'> = {
+   'photo:proof': 'proof',
+   'photo:history': 'gcash',
+   'photo:bill': 'bill',
+   'photo:other_account': 'extra'
+};
+/** The answers and reads before these photo questions were answered: each one's card taken out. Pure. */
+export const beforePhotos = (
+   a: IntakeAnswers,
+   reads: IntakeReads,
+   qids: readonly string[]
+): { answers: IntakeAnswers; reads: IntakeReads } => {
+   const answers: IntakeAnswers = { ...a };
+   const out: IntakeReads = { ...reads };
+   for (const qid of qids) {
+      const card = PHOTO_QUESTION_CARD[qid];
+      if (!card) continue;
+      // The other account is saved as the "help us understand" answer (it was not on the cards, or the
+      // question would not have been asked).
+      if (card === 'extra') {
+         if (answers.mismatch?.v === 'other_account') delete answers.mismatch;
+      } else delete answers[card];
+      delete out[card];
+   }
+   return { answers, reads: out };
+};
+/**
+ * HOTFIX 2026-12-01: saved steps replayed (the server's replay, the phone's resume) with the evidence as it
+ * was when each was ASKED. The server only has the final answers and reads, where a photo sent at a photo
+ * question is already on file, so that question was never "due" and the step was skipped (a person had to
+ * read the steps). at[i] = the evidence step i was asked under (the photo questions from i on taken out),
+ * at[n] = everything; `answers` = what the interview started from (for seedState). Pure.
+ */
+export const evidenceTimeline = (
+   a: IntakeAnswers,
+   reads: IntakeReads,
+   extra: Partial<Evidence> & { accountName?: string | null },
+   qids: readonly string[]
+): { answers: IntakeAnswers; at: Evidence[] } => {
+   const at: Evidence[] = [];
+   for (let i = 0; i <= qids.length; i += 1) {
+      const b = beforePhotos(a, reads, qids.slice(i));
+      at.push(evidenceOf(b.answers, b.reads, extra));
+   }
+   return { answers: beforePhotos(a, reads, qids).answers, at };
+};
+
+/**
+ * One saved step on a replay (the server's, the phone's resume): null = it is not the question asked now
+ * (skipped). at[i] = the evidence it was asked under, at[i + 1] = with what it added (evidenceTimeline).
+ * Rows saved by the phone before the hotfix: a photo-question step was applied to the question AFTER it (the
+ * photo already on file); when the saved steps after it fit that better, it is replayed that way, so those
+ * rows still match. `rest` = every saved step (the ones after i are looked at). Pure.
+ */
+export type SavedAnswer = { qid: string; raw: RawAnswer; ai?: AiRead };
+export const replayStep = (
+   state: InterviewState,
+   at: readonly Evidence[],
+   i: number,
+   step: SavedAnswer,
+   rest: readonly SavedAnswer[]
+): InterviewState | null => {
+   const q = nextQuestion(state, at[i], 'en');
+   if (q.done || q.id !== step.qid) return null;
+   const now = applyAnswer(state, at[i + 1], step.raw, step.ai, at[i]);
+   if (!PHOTO_QUESTION_CARD[step.qid] || i + 1 >= rest.length) return now;
+   const before = applyAnswer(state, at[i + 1], step.raw, step.ai);
+   // How many of the later steps match their question from here.
+   const matched = (from: InterviewState) => {
+      let s = from;
+      let n = 0;
+      for (let j = i + 1; j < rest.length; j += 1) {
+         const nq = nextQuestion(s, at[j], 'en');
+         if (nq.done) break;
+         if (nq.id !== rest[j].qid) continue;
+         s = applyAnswer(s, at[j + 1], rest[j].raw, rest[j].ai, at[j]);
+         n += 1;
+      }
+      return n;
+   };
+   return matched(before) > matched(now) ? before : now;
+};
+
 const PAYDAY_FROM_FAM: Record<string, PaydayId> = { start: 'end', d15: 'd1530', end: 'end', changes: 'changes' };
 /** The state the interview starts from: every fact the income cards already answered is filled in, so only what is missing or contradicted is asked. */
 export const seedState = (a: IntakeAnswers = {}, ev: Evidence = NO_EVIDENCE): InterviewState => {
@@ -1389,8 +1477,13 @@ const resolveContra = (s: InterviewState, ev: Evidence, c: Contradiction, id: st
  * classification when the parser could not read a typed answer (needsAi); a failed AI call just moves to
  * the next wording. state.last is the measurement row for this step.
  */
-export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer, ai?: AiRead): InterviewState => {
-   const q = nextQuestion(state, ev, 'en');
+/**
+ * `asked`: the evidence the question was asked under, when the answer itself added some (a photo: `ev` then
+ * has it). The answer belongs to the question that was asked (hotfix 2026-12-01: worked out from the new
+ * evidence, a photo at the history question was logged against the next question).
+ */
+export const applyAnswer = (state: InterviewState, ev: Evidence, raw: RawAnswer, ai?: AiRead, asked: Evidence = ev): InterviewState => {
+   const q = nextQuestion(state, asked, 'en');
    if (q.done) return state;
    const s = clone(state);
    s.asked += 1;

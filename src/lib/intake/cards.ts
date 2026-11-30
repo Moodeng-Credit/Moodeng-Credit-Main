@@ -302,6 +302,9 @@ const withAmount = (r: IntakeRead | undefined) => (usable(r) && typeof r?.monthl
  * Only reads made by the statement step (statement: true); anything else is unchanged.
  */
 export const statementIncomeRead = (a: IntakeAnswers, reads: IntakeReads): IntakeRead | undefined => {
+   // Hotfix 2026-12-01: a proof already read with a figure stays the proof (the statement is then the 30-day
+   // history only): a statement given after it never hides the answered proof card nor lowers what it shows.
+   if (withAmount(readFor(a, reads, 'proof'))) return undefined;
    const r = readFor(a, reads, 'gcash');
    if (r?.statement !== true || (r.history?.money_in ?? 0) <= 0 || !(r.history?.largest_in?.length ?? 0)) return undefined;
    return withAmount(r);
@@ -609,10 +612,14 @@ export const CARDS: readonly CardDef[] = [
    // Evidence (spec "3.11 update"): historyRoute — with the statement rule the 30-day history in every band
    // (not when the proof already is one); without it the lowest band only, as before. The interview asks it too
    // when it is still missing (interview.ts limitsOf / photoDue), saved as this card's answer.
+   // A statement that stands in for the income proof is always kept, whatever the band, the work or the
+   // statement rule (hotfix 2026-12-01: dropped from the answers, the proof card came back unanswered and the
+   // evaluator held them as incomplete for giving MORE evidence). history30 only decides whether it is REQUIRED.
    {
       id: 'gcash',
       kind: 'upload',
-      showWhen: (a, r) => historyRoute(a, r) && !isFamily(a) && !(history30(r) && proofIsHistory(a, r)),
+      showWhen: (a, r) =>
+         Boolean(statementIncomeRead(a, r)) || (historyRoute(a, r) && !isFamily(a) && !(history30(r) && proofIsHistory(a, r))),
       valid: uploadOk('gcash')
    },
    choice('g1', OPTIONS.g1, (a, r) => historyRoute(a, r) && Boolean(bettingRead(a, r))),

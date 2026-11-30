@@ -5,10 +5,12 @@ import {
    type AiRead,
    applyAnswer,
    type Evidence,
-   evidenceOf,
+   evidenceTimeline,
    type InterviewState,
    nextQuestion,
+   type Question,
    type RawAnswer,
+   replayStep,
    seedState,
    type VideoRead
 } from '@/lib/intake/interview';
@@ -57,18 +59,46 @@ export const resumeState = (
    reads: IntakeReads,
    steps: SavedStep[] = []
 ): { state: InterviewState; ev: Evidence; used: number } => {
-   const ev = evidenceOf(answers, reads);
-   let state = seedState(answers, ev);
+   const list = [...steps].filter((x) => x.seq <= 12).sort((a, b) => a.seq - b.seq);
+   // Each step with the evidence it was asked under, as the server's replay does (a photo is on file from its own step on).
+   const tl = evidenceTimeline(
+      answers,
+      reads,
+      {},
+      list.map((s) => s.qid)
+   );
+   let state = seedState(tl.answers, tl.at[0]);
    let used = 0;
-   for (const s of [...steps].filter((x) => x.seq <= 12).sort((a, b) => a.seq - b.seq)) {
-      const q = nextQuestion(state, ev, 'en');
-      if (q.done) break;
-      if (q.id !== s.qid) continue;
-      state = applyAnswer(state, ev, rawFromStep(s), s.pub?.ai);
+   const saved = list.map((s) => ({ qid: s.qid, raw: rawFromStep(s), ai: s.pub?.ai }));
+   for (const [i, s] of saved.entries()) {
+      if (nextQuestion(state, tl.at[i], 'en').done) break;
+      const next = replayStep(state, tl.at, i, s, saved);
+      if (!next) continue;
+      state = next;
       used += 1;
    }
-   return { state, ev, used };
+   return { state, ev: tl.at[list.length], used };
 };
+
+/** What the server rebuilds from a saved step with no recording, no option and no words (rawOf): a recording that did not work. */
+export const NOT_RECORDED: RawAnswer = { kind: 'text', text: '' };
+
+/**
+ * What the phone saves and applies for one answer, in order. Words on a video card the engine does not take
+ * words on yet (hotfix 2026-12-01: the camera was refused on this card, so the engine never heard of a
+ * failed recording, and the first typed answer was lost): the refusal first, saved and applied as the failed
+ * attempt the server rebuilds (NOT_RECORDED), then the words on the re-ask (when it comes). A recording that
+ * could not be uploaded is saved with no video, so it is applied as NOT_RECORDED too (as the server does). Pure.
+ */
+export const phoneSteps = (state: InterviewState, ev: Evidence, ask: Ask, raw: RawAnswer, videoPath: string | null = null): PhoneStep[] => {
+   if (raw.kind === 'video' && !videoPath) return [{ ask, raw: { ...NOT_RECORDED, ms: raw.ms } }];
+   if (raw.kind !== 'text' || ask.kind !== 'video' || ask.allowType) return [{ ask, raw }];
+   const failed: PhoneStep = { ask, raw: { ...NOT_RECORDED, ms: raw.ms } };
+   const again = nextQuestion(applyAnswer(state, ev, failed.raw), ev, 'en');
+   return !again.done && again.id === ask.id && again.allowType ? [failed, { ask: again, raw }] : [failed];
+};
+type Ask = Extract<Question, { done: false }>;
+export type PhoneStep = { ask: Ask; raw: RawAnswer };
 
 /** "2 of about 5". */
 export const progressText = (template: string, n: number, of: number) => template.replace('{n}', String(n)).replace('{of}', String(of));
