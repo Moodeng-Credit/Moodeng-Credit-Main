@@ -1,0 +1,17 @@
+/* Real Messenger thank-you (George, 2026-11-30): a borrower's own chat screenshot under the borrower
+   videos, on both the desktop and the phone homepage. Name and photo are blurred, the rest is as sent. */
+.chat-proof { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); align-items: center; gap: clamp(28px, 5vw, 64px); margin: clamp(36px, 5vw, 56px) auto 0; max-width: 880px; }
+.chat-proof-shot { margin: 0; justify-self: center; width: 100%; max-width: 300px; transform: rotate(-2.5deg); }
+.chat-proof-shot img { display: block; width: 100%; height: auto; border: 6px solid #141216; border-radius: 30px; background: #fff; box-shadow: 0 24px 48px rgb(20 18 22 / 0.18), 0 6px 14px rgb(20 18 22 / 0.1); }
+.chat-proof-text { display: grid; gap: 14px; }
+.chat-proof-tag { justify-self: start; display: inline-flex; align-items: center; gap: 8px; margin: 0; border-radius: 999px; background: #fff; padding: 8px 14px; font-size: 14px; font-weight: 700; color: #141216; box-shadow: 0 8px 20px rgb(20 18 22 / 0.08); }
+.chat-proof-tag svg { width: 18px; height: 18px; flex: none; }
+.chat-proof-quote { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(1.45rem, 3vw, 2.1rem); line-height: 1.12; letter-spacing: -0.025em; color: #141216; text-wrap: balance; }
+.chat-proof-quote mark { background: linear-gradient(transparent 58%, #ffd43b 58%); color: inherit; padding: 0 2px; }
+.chat-proof-note { margin: 0; font-size: 13.5px; color: #6b665c; }
+@media (max-width: 699px) {
+   .chat-proof { grid-template-columns: minmax(0, 1fr); gap: 22px; margin-top: 30px; text-align: center; }
+   .chat-proof-shot { max-width: 260px; }
+   .chat-proof-text { justify-items: center; }
+   .chat-proof-tag { justify-self: center; }
+}
