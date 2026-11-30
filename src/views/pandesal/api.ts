@@ -149,7 +149,8 @@ export const readSummary = (raw: unknown): PandesalSummary | null => {
       vouchersLeft: Array.isArray(o.vouchers_left) ? o.vouchers_left.filter((x): x is string => typeof x === 'string') : [],
       ...(o.reward_amounts !== undefined ? { rewardAmounts: readRewardAmounts(o.reward_amounts) } : {}),
       ...(str(o.voucher_cutover_at) ? { cutoverAt: str(o.voucher_cutover_at) } : {}),
-      ...(readNotice(o.notice) ? { notice: readNotice(o.notice) } : {})
+      ...(readNotice(o.notice) ? { notice: readNotice(o.notice) } : {}),
+      ...(obj(o.games) ? { playsLeft: whole(obj(o.games)?.plays_left) } : {})
    };
 };
 

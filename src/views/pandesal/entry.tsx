@@ -286,3 +286,92 @@ export function WhileYouWaitGate({ children, render }: { children: ReactNode; re
 export function LostSpinHandoff({ active, children, render }: { active: boolean; children: ReactNode; render: HandoffRender }) {
    return active ? <WhileYouWaitGate render={render}>{children}</WhileYouWaitGate> : <>{children}</>;
 }
+
+export const PLAY_PATH = '/play';
+
+/**
+ * The steady way in: the fiesta games (/play), or the "While you wait" hub when only the hub is on. Null while the
+ * read is on its way, when it fails, or with both off. Games count as on only with spending on too (what /play
+ * itself reads), so the button never bounces back to the dashboard.
+ */
+export const usePlayEntry = (enabled = true): { to: string; playsLeft: number | null } | null => {
+   const entry = useEntryState(enabled);
+   if (entry?.games) return { to: PLAY_PATH, playsLeft: entry.playsLeft ?? null };
+   if (entry?.hub) return { to: WAIT_HUB_PATH, playsLeft: null };
+   return null;
+};
+
+/** Dashboard: "Play & earn Pandesal" with Moodeng, plays left today and ONE purple "Play" (none at 0 left). */
+export function PlayEntryCard({ className = '' }: { className?: string }) {
+   const { locale } = useLocalization();
+   const lang = pdlLang(locale);
+   const navigate = useNavigate();
+   const api = usePandesalApi();
+   const play = usePlayEntry();
+   if (!play) return null;
+   const left = play.playsLeft;
+   const done = left === 0;
+   return (
+      <section
+         className={`flex items-center gap-3 rounded-[20px] bg-white px-4 py-4 text-left shadow-[var(--dv2-shadow)] dark:bg-dv2-card ${className}`}
+         aria-label={ht(lang, 'peTitle')}
+         data-testid="play-entry-card"
+         data-i18n-skip=""
+      >
+         <img
+            src="/tansan/h-dance.webp"
+            alt=""
+            aria-hidden="true"
+            className="h-[72px] w-[60px] shrink-0 object-contain"
+            draggable={false}
+         />
+         <div className="flex min-w-0 flex-1 flex-col items-start gap-1.5">
+            <p className="text-[16px] font-semibold leading-5 text-[#040033] dark:text-[#F0EAFF]">{ht(lang, 'peTitle')}</p>
+            <p className="text-[14px] leading-[18px] text-[#45556c] dark:text-[#8f819e]">{ht(lang, 'peLine')}</p>
+            {left !== null ? (
+               <p className="text-[13px] font-semibold leading-[18px] text-[#6010D2] dark:text-[#C4B8FF]" data-testid="play-entry-left">
+                  {done ? ht(lang, 'peDone') : ht(lang, left === 1 ? 'peLeftOne' : 'peLeft', { n: left })}
+               </p>
+            ) : null}
+            {done ? null : (
+               <button
+                  type="button"
+                  onClick={() => {
+                     api.event('entry_tap', { from: 'dashboard_play', to: play.to });
+                     navigate(play.to);
+                  }}
+                  className="inline-flex min-h-[40px] items-center justify-center rounded-full bg-[#6b55f7] px-5 text-[15px] font-bold text-white transition-transform duration-150 active:scale-[0.97]"
+                  data-testid="play-entry-button"
+               >
+                  {ht(lang, 'pePlay')}
+               </button>
+            )}
+         </div>
+      </section>
+   );
+}
+
+/** Account page: a quiet "Games" row while the games (or the hub) are on; nothing otherwise. */
+export function GamesAccountRow() {
+   const { locale } = useLocalization();
+   const navigate = useNavigate();
+   const play = usePlayEntry();
+   if (!play) return null;
+   return (
+      <button
+         type="button"
+         data-i18n-skip=""
+         data-testid="games-account-row"
+         onClick={() => navigate(play.to)}
+         className="flex items-center justify-between px-md-5 py-md-3 border border-md-neutral-400 rounded-md-md w-full text-left transition-colors hover:bg-md-neutral-100 active:bg-md-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-md-primary-900"
+      >
+         <span className="flex items-center gap-3">
+            <img src={PDL_ART('roll')} alt="" className="h-6 w-6 object-contain" draggable={false} />
+            <span className="text-md-b1 font-medium text-md-neutral-1900 tracking-[-0.02em]">{ht(pdlLang(locale), 'peGames')}</span>
+         </span>
+         <span aria-hidden="true" className="text-md-neutral-700">
+            ›
+         </span>
+      </button>
+   );
+}

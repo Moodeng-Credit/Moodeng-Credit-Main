@@ -209,7 +209,9 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
             claims_total: w.claims.reduce((s, c) => s + c.amount, 0),
             rewards_mode: w.rewardsMode,
             vouchers_left: w.vouchersLeft,
-            on: w.on
+            on: w.on,
+            // The stalls' numbers, sent only while the games switch is on (as my_pandesal_at does).
+            ...(w.on.games ? { games: { plays_left: w.play.left } } : {})
          });
       },
       bakery: async () => {

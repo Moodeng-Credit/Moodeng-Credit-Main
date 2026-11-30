@@ -20,6 +20,8 @@ import WalletActivity from '@/views/account/WalletActivity';
 import WalletBalanceCard from '@/views/account/WalletBalanceCard';
 // Base lessons hook: "Play: Base games" row, shown only while the base_lessons switch is on for this account.
 import BasePlayRow from '@/views/baseLessons/BasePlayRow';
+// Play entry: "Games" row, shown only while the fiesta games (or the hub) are on for this account.
+import { GamesAccountRow } from '@/views/pandesal/entry';
 import InviteEarnLabel from '@/views/referral/InviteEarnLabel';
 
 // TODO: Replace with YouTube video URL when available
@@ -489,6 +491,7 @@ export default function Account() {
                      </button>
                   ) : null}
                   {!isLender ? <BasePlayRow /> : null}
+                  {!isLender ? <GamesAccountRow /> : null}
 
                   {/* FAQ accordion */}
                   {faqs.map((item) => {

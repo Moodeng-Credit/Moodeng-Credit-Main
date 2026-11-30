@@ -249,7 +249,18 @@ export const HUB_STRINGS = {
    /** NEW */
    closed: { en: 'Nothing here for now.', fil: 'Wala pa rito sa ngayon.' },
    /** NEW (the entry button after a missed spin) */
-   wyw: { en: 'While you wait', fil: 'Habang naghihintay ka' }
+   wyw: { en: 'While you wait', fil: 'Habang naghihintay ka' },
+   // NEW (play entry: the dashboard card + the Account row). Filipino: DRAFT, native check needed.
+   peTitle: { en: 'Play & earn Pandesal', fil: 'Maglaro at kumita ng Pandesal' },
+   peLine: {
+      en: "Race Moodeng's friends. Win Pandesal for your Moodeng.",
+      fil: 'Makipagkarera sa mga kaibigan ni Moodeng. Manalo ng Pandesal para sa Moodeng mo.'
+   },
+   pePlay: { en: 'Play', fil: 'Maglaro' },
+   peLeft: { en: '{n} plays left today', fil: '{n} laro pa ngayong araw' },
+   peLeftOne: { en: '{n} play left today', fil: '{n} laro pa ngayong araw' },
+   peDone: { en: 'Come back tomorrow', fil: 'Balik ka bukas' },
+   peGames: { en: 'Games', fil: 'Mga laro' }
 } satisfies Record<string, Pair>;
 
 export type BakeryKey = keyof typeof BAKERY_STRINGS;
