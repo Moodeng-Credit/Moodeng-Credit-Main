@@ -26,6 +26,7 @@ import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
 import type { IntakeFinish } from '@/lib/intake/api';
 import { firstOpenCard, notYetReason, visibleAnswers } from '@/lib/intake/cards';
+import { loadIntakePictures } from '@/lib/intake/pictures';
 import { markCodeStepDone, shouldAskInviteCodeSignedIn, shouldAskInviteCodeSignedOut } from '@/lib/inviteCodeStep';
 import { EMPTY_MEDICAL, medicalAnswerText, type MedicalPick } from '@/lib/medicalPick';
 import {
@@ -998,6 +999,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       setIntakeOffered(Boolean(boot));
       setInterviewOn(Boolean(boot) && res.interview === true); // HOOK income interview
       setIntakeBoot(boot);
+      if (boot) void loadIntakePictures(); // HOOK intake pictures: asked now, so the first income card already knows
       // Picked up with every income card answered: don't send them through the cards again after medical.
       const doneWhy = boot ? notYetReason(visibleAnswers(boot.answers, boot.reads)) : null;
       const doneBefore: IntakeFinish | null =
