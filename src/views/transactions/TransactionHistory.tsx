@@ -10,6 +10,9 @@ import UserAvatar from '@/components/UserAvatar';
 
 import { useClickOutside } from '@/hooks/useClickOutside';
 import { useIsBorrower } from '@/hooks/useIsBorrower';
+import { useMoneyHistoryContext } from '@/hooks/useMoneyHistory';
+
+import { useLocalization } from '@/i18n';
 
 import { fetchUserProfiles } from '@/store/slices/authSlice';
 import { isIndonesianLoan } from '@/lib/loanMarket';
@@ -28,6 +31,8 @@ import {
    type TransactionLoanStatus
 } from '@/views/transactions/transactionHistoryFilters';
 import { currentDateLocale } from '@/utils/dateFormatters';
+import MoneyHistory from '@/views/transactions/MoneyHistory';
+import { MONEY_COPY, moneyLang } from '@/views/transactions/moneyHistoryCopy';
 
 function formatCurrency(amount: number): string {
    return new Intl.NumberFormat('en-US', {
@@ -293,6 +298,14 @@ export default function TransactionHistory() {
    const isLoansLoading = useSelector((state: RootState) => state.loans.isLoading);
 
    const [activeTab, setActiveTab] = useState<TransactionHistoryTab>('all');
+   // "Money in and out" (switch money_history, borrowers only). While the switch is off, loading or failing, the
+   // page below renders exactly as before.
+   const { locale } = useLocalization();
+   const { context: moneyContext } = useMoneyHistoryContext(isBorrower ? user?.id : null);
+   const moneyOn = isBorrower && moneyContext.on;
+   const [section, setSection] = useState<'loans' | 'money'>('loans');
+   const showMoney = moneyOn && section === 'money';
+   const mlang = moneyLang(locale);
    const [searchQuery, setSearchQuery] = useState('');
    const [showFilter, setShowFilter] = useState(false);
    const [openUpward, setOpenUpward] = useState(false);
@@ -414,7 +427,30 @@ export default function TransactionHistory() {
             <div className="flex flex-col gap-md-3 px-md-4 py-md-3">
                {isBorrower ? <h1 className="text-md-h3 font-semibold text-md-neutral-2000">Transaction History</h1> : null}
 
-               {/* Search + Filter */}
+               {moneyOn ? (
+                  <div role="tablist" className="flex items-center rounded-[10px] bg-md-neutral-300 p-1" data-testid="history-sections">
+                     {(['loans', 'money'] as const).map((key) => (
+                        <button
+                           key={key}
+                           type="button"
+                           role="tab"
+                           aria-selected={section === key}
+                           onClick={() => setSection(key)}
+                           className={`flex-1 rounded-[8px] px-2 py-2 text-md-b2 font-semibold leading-5 ${
+                              section === key ? 'bg-white text-md-heading shadow-[0_1px_4px_rgba(0,0,0,0.12)]' : 'text-md-neutral-1200'
+                           }`}
+                        >
+                           {key === 'loans' ? MONEY_COPY[mlang].tabLoans : MONEY_COPY[mlang].tabMoney}
+                        </button>
+                     ))}
+                  </div>
+               ) : null}
+
+               {showMoney ? <MoneyHistory context={moneyContext} lang={mlang} /> : null}
+
+               {/* Search + Filter (the loan history: hidden only while "Money in and out" is open) */}
+               {showMoney ? null : (
+               <>
                <div className="flex items-center gap-md-3">
                   <div className="flex-1 bg-md-neutral-100 border border-md-neutral-600 rounded-[12px] shadow-md-card flex items-center gap-[10px] p-3">
                      <Search className="w-6 h-6 text-md-neutral-800 shrink-0" strokeWidth={1.5} />
@@ -503,6 +539,8 @@ export default function TransactionHistory() {
                   </div>
                ) : (
                   <EmptyState variant={isBorrower ? 'borrower' : 'lender'} />
+               )}
+               </>
                )}
             </div>
          </div>
