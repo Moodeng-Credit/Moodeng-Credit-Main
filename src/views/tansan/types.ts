@@ -4,6 +4,7 @@
 
 import type { GameId, RivalId } from '@/views/tansan/config';
 import type { RivalPace, TraceEntry } from '@/views/tansan/sims/race';
+import type { BiteTrace } from '@/views/tansan/trace';
 
 export type CapKind = 'small' | 'big' | 'gold';
 
@@ -23,8 +24,10 @@ export type MyCaps = {
 export type Golden = { amount: number; claimId: string | null; newLimit: number | null };
 export type PeelResult = { capId: string; kind: CapKind; pts: number; design: number; toSpend: number | null; golden: Golden | null; already: boolean };
 
-/** my_pandesal: which surfaces are on, and the basket. */
-export type Pandesal = { capsOn: boolean; gamesOn: boolean; toSpend: number | null };
+/** my_pandesal().games (contract #23): the same numbers for all four games; null while games are off. */
+export type GamesInfo = { entry: number; playsPerDay: number; playsLeft: number; pay: number[]; firstPremium: number };
+/** my_pandesal: which surfaces are on, the basket, the stall numbers. */
+export type Pandesal = { capsOn: boolean; gamesOn: boolean; toSpend: number | null; games: GamesInfo | null };
 
 export type StartRefusal = 'no_plays' | 'short' | 'off' | 'not_now' | 'too_fast' | 'error';
 export type GameStart =
@@ -52,7 +55,9 @@ export type FinishInput = {
    perSecond: number[];
    /** This play's pay table from game_start (only used to say "n more for the next place"). */
    pay: number[];
-   /** The full input log (spec 6m); the contract has no slot for it yet, so it is not sent. */
+   /** Big Bite's swallowed / landed per second (contract #20). */
+   bite?: BiteTrace | null;
+   /** The full input log (spec 6m), sent as p_log (contract #21). */
    trace: TraceEntry[];
    tapMode: boolean;
 };
@@ -77,9 +82,13 @@ export type GameResult = {
    nextPlaceMore: number | null;
    /** "Faster than n of 10 players today", only when the server supplies it. */
    fasterThan: number | null;
+   entryRefunded: boolean;
 };
 export type FinishRefusal = 'off' | 'not_found' | 'replayed' | 'early' | 'late' | 'impossible' | 'bad_trace' | 'error';
-export type GameFinish = GameResult | { ok: false; reason: FinishRefusal };
+/** entryRefunded: true / false from the server (#19); null = no answer at all (offline). */
+export type GameFinish = GameResult | { ok: false; reason: FinishRefusal; entryRefunded: boolean | null };
+/** game_abandon (#18): the entry comes back once; plays left is the server's. */
+export type Abandon = { ok: true; already: boolean; entryRefunded: boolean; toSpend: number | null; playsLeft: number | null } | { ok: false; reason: string };
 
 export type Board = { game: GameId; rows: BoardRow[]; best: number | null; playsLeft: number | null; fasterThan: number | null };
 
@@ -90,9 +99,11 @@ export interface TansanApi {
    gameStart(game: GameId, device?: string): Promise<GameStart>;
    gameFinish(input: FinishInput): Promise<GameFinish>;
    gameBoard(game: GameId): Promise<Board | null>;
+   /** Leaving a race (or a long hidden tab): the server gives the entry back. Never throws. */
+   gameAbandon(playId: string): Promise<Abandon>;
    /** A golden cap's +$1 (existing claim_limit_increase(p_id)). The new limit, or null. */
    claimLimit(claimId: string): Promise<number | null>;
-   /** Measurement only (spec 6m): abandon, tap-version switch, peel by drag/tap, sound. Never throws or waits. */
+   /** Measurement only (spec 6m, tansan_event #22): tap_version, peel, sound, abandon… Fire and forget. */
    event(name: string, props: Record<string, unknown>): void;
 }
 

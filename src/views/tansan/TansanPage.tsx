@@ -17,7 +17,7 @@ import { playsLine, resultView } from '@/views/tansan/result';
 import { tone } from '@/views/tansan/sound';
 import { SoundButton } from '@/views/tansan/SoundButton';
 import { GAME_TITLE, type TansanT } from '@/views/tansan/strings';
-import type { CapRow, GameResult, GameStart, MyCaps, PeelResult } from '@/views/tansan/types';
+import type { CapRow, GameResult, GameStart, GamesInfo, MyCaps, PeelResult } from '@/views/tansan/types';
 
 export const BAKERY_PATH = '/bakery';
 export const CHOMP_PATH = '/chomp';
@@ -32,7 +32,8 @@ type View =
    | { v: 'game'; start: Started }
    | { v: 'saving'; game: GameId }
    | { v: 'result'; r: GameResult }
-   | { v: 'notSaved' };
+   | { v: 'notSaved'; line: 'notSaved' | 'notCounted' | 'savedCheck' }
+   | { v: 'returned'; entry: number | null };
 
 /** The entry each game asked last time (the contract gives it only on game_start). Memory only. */
 const ENTRY_SEEN = new Map<GameId, number>();
@@ -87,6 +88,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
    const [caps, setCaps] = useState<MyCaps | null>(null);
    const [toSpend, setToSpend] = useState(0);
    const [playsLeft, setPlaysLeft] = useState<number | null>(null);
+   const [games, setGames] = useState<GamesInfo | null>(null);
    const [sel, setSel] = useState<GameId>('munch');
    const [need, setNeed] = useState<number | null>(null);
    const [busy, setBusy] = useState(false);
@@ -101,6 +103,10 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
          setCaps(c.enabled ? c : null);
          if (p?.toSpend != null) setToSpend(p.toSpend);
          else if (c.toSpend != null) setToSpend(c.toSpend);
+         if (p?.games) {
+            setGames(p.games);
+            setPlaysLeft(p.games.playsLeft);
+         }
          if (b?.playsLeft != null) setPlaysLeft(b.playsLeft);
          return { next, c };
       },
@@ -125,13 +131,35 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
       };
    }, [navigate, refresh, startAt]);
 
-   // leaving in the middle of a race: measured; the entry is the server's to keep or return
+   // leaving in the middle of a race: the server gives the entry back (game_abandon, #18); fire and forget
    useEffect(
       () => () => {
-         if (playing.current) api.event('abandon', { game: playing.current.start.game, session: playing.current.start.playId });
+         const p = playing.current;
+         if (!p) return;
+         playing.current = null;
+         api.event('abandon', { game: p.start.game, session: p.start.playId, why: 'left' });
+         void api.gameAbandon(p.start.playId);
       },
       [api]
    );
+
+   /** The tab stayed hidden too long: give the race back and say so (plays left is the server's). */
+   const giveBack = async () => {
+      const p = playing.current;
+      if (!p) return;
+      playing.current = null;
+      api.event('abandon', { game: p.start.game, session: p.start.playId, why: 'hidden' });
+      setView({ v: 'saving', game: p.start.game });
+      const a = await api.gameAbandon(p.start.playId);
+      if (a.ok) {
+         if (a.toSpend != null) setToSpend(a.toSpend);
+         if (a.playsLeft != null) setPlaysLeft(a.playsLeft);
+         setView({ v: 'returned', entry: a.entryRefunded ? p.start.entry : null });
+      } else {
+         setView({ v: 'notSaved', line: 'notCounted' });
+         void refresh(p.start.game);
+      }
+   };
 
    const toFiesta = () => {
       setNote(null);
@@ -169,11 +197,18 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
       if (!p) return;
       const { start } = p;
       setView({ v: 'saving', game: start.game });
-      const r = await api.gameFinish({ playId: start.playId, game: start.game, score: o.score, perSecond: o.perSecond, pay: start.pay, trace: o.trace, tapMode: o.tapMode });
+      const r = await api.gameFinish({ playId: start.playId, game: start.game, score: o.score, perSecond: o.perSecond, bite: o.bite, pay: start.pay, trace: o.trace, tapMode: o.tapMode });
       playing.current = null;
       if (!r.ok) {
          tone('low');
-         setView({ v: 'notSaved' });
+         let line: 'notSaved' | 'notCounted' | 'savedCheck' = r.entryRefunded ? 'notSaved' : 'notCounted';
+         if (r.entryRefunded == null) {
+            // no answer at all: never send game_finish again (#14). game_abandon settles it: the entry comes
+            // back if the finish never arrived, or 'replayed' if it did (then the basket is read fresh).
+            const a = await api.gameAbandon(start.playId);
+            line = a.ok ? (a.entryRefunded ? 'notSaved' : 'notCounted') : a.reason === 'replayed' ? 'savedCheck' : 'notCounted';
+         }
+         setView({ v: 'notSaved', line });
          void refresh(start.game);
          return;
       }
@@ -270,7 +305,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
          </div>
       );
    } else if (view.v === 'fiesta') {
-      const ent = ENTRY_SEEN.get(sel);
+      const ent = games?.entry ?? ENTRY_SEEN.get(sel);
       const noPlays = playsLeft === 0;
       const short = !noPlays && (need != null || (ent != null && toSpend < ent));
       const shortBy = need ?? (ent != null ? ent - toSpend : null);
@@ -287,16 +322,21 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                {playsLeft != null ? (
                   <div className="plays" data-plays="">
                      <span className="pips" aria-hidden="true">
-                        {Array.from({ length: Math.min(9, playsLeft) }, (_, i) => (
-                           <i key={i} className="f" />
+                        {Array.from({ length: Math.min(9, Math.max(playsLeft, games?.playsPerDay ?? 0)) }, (_, i) => (
+                           <i key={i} className={i < playsLeft ? 'f' : undefined} />
                         ))}
                      </span>
                      <span>{playsLine(t, playsLeft)}</span>
                   </div>
                ) : null}
+               {games && games.pay.length >= 4 ? (
+                  <p className="line sm" data-paytable="">
+                     {t('payTable', { a: games.pay[0], b: games.pay[1], c: games.pay[2], d: games.pay[3] })}
+                  </p>
+               ) : null}
                <div className="stalls">
                   {GAME_IDS.map((g) => {
-                     const c = ENTRY_SEEN.get(g);
+                     const c = games?.entry ?? ENTRY_SEEN.get(g);
                      const dim = c != null && toSpend < c;
                      return (
                         <button
@@ -392,7 +432,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
             </div>
          </div>
       );
-   } else if (view.v === 'saving' || view.v === 'notSaved') {
+   } else if (view.v === 'saving' || view.v === 'notSaved' || view.v === 'returned') {
       body = (
          <div className="ph t-res" data-result={view.v}>
             <div className="scene" style={{ height: 176, backgroundImage: `url(${ASSET('bg-fiesta.webp')})` }}>
@@ -401,9 +441,23 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
             </div>
             <div className="body">
                <p className="line" role={view.v === 'notSaved' ? 'alert' : 'status'} data-notsaved={view.v === 'notSaved' ? '' : undefined}>
-                  {view.v === 'saving' ? t('saving') : t('notSaved')}
+                  {view.v === 'saving' ? t('saving') : view.v === 'returned' ? t('stoppedH') : t(view.line)}
                </p>
-               {view.v === 'notSaved' ? (
+               {view.v === 'returned' ? (
+                  <>
+                     {view.entry != null ? (
+                        <p className="line sm" data-returned="">
+                           {t('cameBack', { n: view.entry })}
+                        </p>
+                     ) : null}
+                     {playsLeft != null ? (
+                        <div className="plays">
+                           <span>{playsLine(t, playsLeft)}</span>
+                        </div>
+                     ) : null}
+                  </>
+               ) : null}
+               {view.v !== 'saving' ? (
                   <div className="ft">
                      <button type="button" className="go" data-act="fiesta" onClick={toFiesta}>
                         {t('backFi')}
@@ -499,6 +553,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                t={t}
                rm={rm}
                onDone={(o) => void finish(o)}
+               onHiddenTooLong={() => void giveBack()}
                onTapVersion={() => {
                   if (playing.current) playing.current.tapVersion = true;
                   api.event('tap_version', { game: view.start.game, session: view.start.playId });

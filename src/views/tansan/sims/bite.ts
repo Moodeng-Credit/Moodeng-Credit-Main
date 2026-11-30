@@ -42,10 +42,18 @@ export function createBite(rivals: RivalPace[], opts: { seed?: number; rng?: Rng
       spawned: 0,
       speed: BITE.fall[0] as number,
       chili: 0,
+      /** Points swallowed and pieces landed in each second (contract v1 #20 Big Bite trace). */
+      swallowed: [] as number[],
+      landedPerSec: [] as number[],
       /** One-shot cues for sound: 'gulp' | 'bonus' | 'chili' | 'thud'. */
       cues: [] as string[]
    };
    const held = new Set<number>();
+   const bump = (arr: number[], n: number) => {
+      const i = Math.max(0, Math.floor(core.R.t));
+      while (arr.length <= i) arr.push(0);
+      arr[i] += n;
+   };
 
    function spawn() {
       const R = core.R;
@@ -92,6 +100,7 @@ export function createBite(rivals: RivalPace[], opts: { seed?: number; rng?: Rng
                   S.cues.push('chili');
                } else {
                   core.addScore(p.bonus ? 2 : 1);
+                  bump(S.swallowed, p.bonus ? 2 : 1);
                   R.hits.push(R.t);
                   R.lastHit = R.t;
                   S.cues.push(p.bonus ? 'bonus' : 'gulp');
@@ -104,6 +113,7 @@ export function createBite(rivals: RivalPace[], opts: { seed?: number; rng?: Rng
             S.pieces.splice(i, 1);
             if (p.chili) continue;
             S.landed = Math.min(BITE.maxLanded, S.landed + 1);
+            bump(S.landedPerSec, 1);
             S.blocks.push(p);
             S.cues.push('thud');
             if (S.landed >= BITE.maxLanded) {

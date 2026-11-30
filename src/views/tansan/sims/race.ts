@@ -96,7 +96,9 @@ export function createRace(game: GameId, rivals: RivalPace[]) {
       R.raw++;
       R.tok = Math.min(c.burst, R.tok + (R.t - R.tokT) * c.capRate);
       R.tokT = R.t;
-      if (R.tok < 1 || R.score >= c.capRate * c.secs) {
+      // contract v1 #20: no whole second may count more than capRate (the burst never spills over a second)
+      const sec = Math.max(0, Math.floor(R.t));
+      if (R.tok < 1 || R.score >= c.capRate * c.secs || (R.perSec[sec] ?? 0) >= c.capRate) {
          R.dropped++;
          log(k, false);
          return false;

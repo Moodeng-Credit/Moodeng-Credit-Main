@@ -6,6 +6,7 @@ import { createBite, GROUND_Y, MOUTH_Y, snapX } from '@/views/tansan/sims/bite';
 import { createMunch } from '@/views/tansan/sims/munch';
 import { fullLength, passedAuto, PEEL, peelDir, startEdge } from '@/views/tansan/sims/peel';
 import { rivalAt, type RivalPace, seededRng } from '@/views/tansan/sims/race';
+import { hiddenGiveUpMs } from '@/views/tansan/GameLayer';
 import { createTug } from '@/views/tansan/sims/tug';
 
 const rivals = (pio: number, kiko: number, tala: number): RivalPace[] => [
@@ -326,5 +327,38 @@ describe('per-second score (game_finish p_trace)', () => {
       let k = 0;
       run(g, every(9, () => g.stroke(k++ % 2 ? 'R' : 'L')));
       expect(g.core.R.perSec.reduce((a, c) => a + c, 0)).toBe(g.core.R.score);
+   });
+});
+
+describe('contract #20: per-second caps and Big Bite per-second arrays', () => {
+   it('no second ever counts more than the cap, even with the burst', () => {
+      const m = createMunch(rivals(1, 1, 1));
+      run(m, every(60, () => m.tap()));
+      expect(Math.max(...m.core.R.perSec)).toBeLessThanOrEqual(RACES.munch.capRate);
+      expect(m.core.R.perSec.reduce((a, c) => a + c, 0)).toBe(m.core.R.score);
+      const g = createBangka(rivals(1, 1, 1));
+      let k = 0;
+      run(g, every(60, () => g.stroke(k++ % 2 ? 'R' : 'L')));
+      expect(Math.max(...g.core.R.perSec)).toBeLessThanOrEqual(RACES.bangka.capRate);
+      expect(g.core.R.perSec.reduce((a, c) => a + c, 0)).toBe(g.core.R.score);
+   });
+   it('Big Bite: score never above swallowed; landed adds up to 3 when doing nothing', () => {
+      const b = createBite(rivals(11, 19, 28), { seed: 33 });
+      run(b);
+      expect(b.S.landedPerSec.reduce((x, y) => x + y, 0)).toBe(3);
+      const c = createBite(rivals(11, 19, 28), { seed: 21 });
+      run(c, (t) => {
+         if (t < 0) return;
+         const live = c.S.pieces.filter((p) => !p.missed).sort((x, y) => y.y - x.y);
+         if (live.length) c.down(1, live[0].x);
+      });
+      expect(c.core.R.score).toBeLessThanOrEqual(c.S.swallowed.reduce((x, y) => x + y, 0));
+   });
+});
+
+describe('hidden tab', () => {
+   it('gives a race up well inside the server window (duration + 90 s)', () => {
+      expect(hiddenGiveUpMs({ windowS: 100, durationS: 10 })).toBe(70000);
+      expect(hiddenGiveUpMs({ windowS: 0, durationS: 30 })).toBe(70000);
    });
 });

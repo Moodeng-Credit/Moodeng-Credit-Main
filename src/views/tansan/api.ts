@@ -9,16 +9,18 @@ import { withTimeout } from '@/lib/withTimeout';
 import { parseClaimResult } from '@/views/dashboard-v2/limitSpinDisplay';
 import { type GameId, RIVAL_IDS, type RivalId } from '@/views/tansan/config';
 import { paceFromSeed } from '@/views/tansan/sims/race';
-import { perSecondTrace } from '@/views/tansan/trace';
+import { finishTrace, inputLog } from '@/views/tansan/trace';
 import {
    type Board,
    type BoardRow,
    CAPS_OFF,
    type CapKind,
    type CapRow,
+   type Abandon,
    type FinishRefusal,
    type GameFinish,
    type GameStart,
+   type GamesInfo,
    type Golden,
    type MyCaps,
    type Pandesal,
@@ -57,7 +59,18 @@ export function parsePandesal(raw: unknown): Pandesal | null {
    if (!o) return null;
    const on = obj(o.on) ?? {};
    const spend = on.spend === true;
-   return { capsOn: spend && on.caps === true, gamesOn: spend && on.games === true, toSpend: numOrNull(o.to_spend) == null ? null : whole(o.to_spend) };
+   const g = obj(o.games);
+   const games: GamesInfo | null = g
+      ? {
+           entry: whole(g.entry),
+           playsPerDay: whole(g.plays_per_day),
+           playsLeft: whole(g.plays_left),
+           pay: Array.isArray(g.pay) ? g.pay.map((x) => whole(x)) : [],
+           firstPremium: whole(g.first_premium)
+        }
+      : null;
+   const gamesOn = spend && on.games === true;
+   return { capsOn: spend && on.caps === true, gamesOn, toSpend: numOrNull(o.to_spend) == null ? null : whole(o.to_spend), games: gamesOn ? games : null };
 }
 
 export function parseMyCaps(raw: unknown): MyCaps {
@@ -141,14 +154,15 @@ const FINISH_REASON: FinishRefusal[] = ['off', 'not_found', 'replayed', 'early',
 
 export function parseFinish(raw: unknown, game: GameId, payTable: number[] = []): GameFinish {
    const o = obj(raw);
-   if (!o) return { ok: false, reason: 'error' };
+   if (!o) return { ok: false, reason: 'error', entryRefunded: null };
+   const refunded = o.entry_refunded === true ? true : o.entry_refunded === false ? false : null;
    if (o.ok !== true) {
       const r = str(o.reason) as FinishRefusal;
-      return { ok: false, reason: FINISH_REASON.includes(r) ? r : 'error' };
+      return { ok: false, reason: FINISH_REASON.includes(r) ? r : 'error', entryRefunded: refunded };
    }
    const place1 = numOrNull(o.place);
    const payout = numOrNull(o.payout);
-   if (place1 == null || place1 < 1 || payout == null) return { ok: false, reason: 'error' };
+   if (place1 == null || place1 < 1 || payout == null) return { ok: false, reason: 'error', entryRefunded: refunded };
    const place = Math.floor(place1) - 1;
    const premium = whole(o.premium);
    const pay = whole(payout);
@@ -167,7 +181,21 @@ export function parseFinish(raw: unknown, game: GameId, payTable: number[] = [])
       balance: whole(o.to_spend),
       playsLeft: whole(o.plays_left),
       nextPlaceMore: above != null && above > pay ? above - pay : null,
-      fasterThan: fast != null && fast >= 1 && fast <= 9 ? Math.floor(fast) : null
+      fasterThan: fast != null && fast >= 1 && fast <= 9 ? Math.floor(fast) : null,
+      entryRefunded: refunded === true
+   };
+}
+
+export function parseAbandon(raw: unknown): Abandon {
+   const o = obj(raw);
+   if (!o) return { ok: false, reason: 'error' };
+   if (o.ok !== true) return { ok: false, reason: str(o.reason) || 'error' };
+   return {
+      ok: true,
+      already: o.already === true,
+      entryRefunded: o.entry_refunded === true,
+      toSpend: numOrNull(o.to_spend) == null ? null : whole(o.to_spend),
+      playsLeft: numOrNull(o.plays_left) == null ? null : whole(o.plays_left)
    };
 }
 
@@ -230,17 +258,26 @@ export function createTansanApi(call: Rpc = supabaseRpc): TansanApi {
          safe(
             async () =>
                parseFinish(
-                  await ask('game_finish', { p_session: input.playId, p_score: input.score, p_trace: perSecondTrace(input.perSecond, input.score, input.game) }),
+                  await ask('game_finish', {
+                     p_session: input.playId,
+                     p_score: input.score,
+                     p_trace: finishTrace(input.game, input.score, input.perSecond, input.bite),
+                     p_log: inputLog(input.game, input.trace, { tap_mode: input.tapMode })
+                  }),
                   input.game,
                   input.pay
                ),
-            { ok: false, reason: 'error' } as GameFinish
+            { ok: false, reason: 'error', entryRefunded: null } as GameFinish
          ),
       gameBoard: (game) => safe(async () => parseBoard(await ask('game_board', { p_game: SERVER_GAME[game] }), game), null),
       claimLimit: (claimId) => safe(async () => parseClaim(await ask('claim_limit_increase', { p_id: claimId })), null),
-      event: () => {
-         // The contract has no event RPC (see report): game_start's p_device and game_finish's per-second trace
-         // are what is measured server-side today.
+      gameAbandon: (playId) => safe(async () => parseAbandon(await ask('game_abandon', { p_session: playId })), { ok: false, reason: 'error' } as Abandon),
+      event: (name, props) => {
+         // tansan_event (#22): fire and forget, never awaited by a screen; a bad kind is simply not sent
+         if (!/^[a-z0-9_]{1,40}$/.test(name)) return;
+         const p = { ...props, kind: name };
+         if (JSON.stringify(p).length > 2000) return;
+         void safe(async () => ask('tansan_event', { p }), null);
       }
    };
 }

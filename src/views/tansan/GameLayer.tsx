@@ -14,17 +14,19 @@ import { createBangka, type Side } from '@/views/tansan/sims/bangka';
 import { createBite } from '@/views/tansan/sims/bite';
 import { createMunch } from '@/views/tansan/sims/munch';
 import type { RaceCore, TraceEntry } from '@/views/tansan/sims/race';
+import type { BiteTrace } from '@/views/tansan/trace';
 import { createTug } from '@/views/tansan/sims/tug';
 import { tone } from '@/views/tansan/sound';
 import { SoundButton } from '@/views/tansan/SoundButton';
 import { GAME_HINT, GAME_TITLE, type TansanT, UNIT_KEY } from '@/views/tansan/strings';
 import type { GameStart } from '@/views/tansan/types';
 
-export type RaceOutcome = { score: number; perSecond: number[]; trace: TraceEntry[]; tapMode: boolean; raw: number; dropped: number; out: boolean };
+export type RaceOutcome = { score: number; perSecond: number[]; bite: BiteTrace | null; trace: TraceEntry[]; tapMode: boolean; raw: number; dropped: number; out: boolean };
 type Started = Extract<GameStart, { ok: true }>;
 
 type Live = {
    sim: unknown;
+   bite?: () => BiteTrace;
    core: RaceCore;
    step: (dt?: number) => void;
    renderer: Renderer;
@@ -62,7 +64,7 @@ function makeLive(start: Started, tapMode: boolean, rm: boolean, w: Words): Live
       const s = createBite(rivals, { seed: start.seed });
       const r = biteRenderer(s, rm, w);
       // screen y does not matter: she only slides left and right
-      return { sim: s, core: s.core, step: s.step, renderer: r, down: (id, x) => s.down(id, x), move: (id, x) => s.move(id, x), up: (id) => s.up(id), cues: s.drainCues };
+      return { sim: s, bite: () => ({ swallowed: s.S.swallowed.slice(), landed: s.S.landedPerSec.slice() }), core: s.core, step: s.step, renderer: r, down: (id, x) => s.down(id, x), move: (id, x) => s.move(id, x), up: (id) => s.up(id), cues: s.drainCues };
    }
    if (g === 'tug') {
       const s = createTug(rivals, { tapMode });
@@ -107,7 +109,25 @@ const Paddle = () => (
    </svg>
 );
 
-export default function GameLayer({ start, t, rm, onDone, onTapVersion }: { start: Started; t: TansanT; rm: boolean; onDone: (o: RaceOutcome) => void; onTapVersion?: () => void }) {
+/** How long a hidden tab may pause a race before it is given up (the server's window is duration + 90 s). */
+export const hiddenGiveUpMs = (start: { windowS: number; durationS: number }) => Math.max(20, (start.windowS || start.durationS + 90) - start.durationS - 20) * 1000;
+
+export default function GameLayer({
+   start,
+   t,
+   rm,
+   onDone,
+   onTapVersion,
+   onHiddenTooLong
+}: {
+   start: Started;
+   t: TansanT;
+   rm: boolean;
+   onDone: (o: RaceOutcome) => void;
+   onTapVersion?: () => void;
+   /** The tab stayed hidden past hiddenGiveUpMs: the page gives the race back (game_abandon). */
+   onHiddenTooLong?: () => void;
+}) {
    const game = start.game;
    const rules = RACES[game];
    const [tapMode, setTapMode] = useState(false);
@@ -121,6 +141,8 @@ export default function GameLayer({ start, t, rm, onDone, onTapVersion }: { star
    const liveRef = useRef<Live | null>(null);
    const doneRef = useRef(onDone);
    doneRef.current = onDone;
+   const hiddenRef = useRef(onHiddenTooLong);
+   hiddenRef.current = onHiddenTooLong;
 
    // the page under the layer must not scroll while playing (given back on unmount, also mid-race)
    useEffect(() => {
@@ -201,7 +223,7 @@ export default function GameLayer({ start, t, rm, onDone, onTapVersion }: { star
          hud();
          if (R.done) {
             finished = true;
-            doneRef.current({ score: R.score, perSecond: R.perSec.slice(), trace: R.trace.slice(), tapMode, raw: R.raw, dropped: R.dropped, out: R.out });
+            doneRef.current({ score: R.score, perSecond: R.perSec.slice(), bite: live.bite?.() ?? null, trace: R.trace.slice(), tapMode, raw: R.raw, dropped: R.dropped, out: R.out });
             return;
          }
          raf = requestAnimationFrame(frame);
@@ -212,9 +234,17 @@ export default function GameLayer({ start, t, rm, onDone, onTapVersion }: { star
          raf = requestAnimationFrame(frame);
       };
       run();
+      let giveUp = 0;
       const onVis = () => {
-         if (document.hidden) cancelAnimationFrame(raf);
-         else if (!finished) run();
+         window.clearTimeout(giveUp);
+         if (document.hidden) {
+            cancelAnimationFrame(raf);
+            giveUp = window.setTimeout(() => {
+               if (finished) return;
+               finished = true;
+               hiddenRef.current?.();
+            }, hiddenGiveUpMs(start));
+         } else if (!finished) run();
       };
       document.addEventListener('visibilitychange', onVis);
       const pt = (e: PointerEvent): [number, number] => {
@@ -248,6 +278,7 @@ export default function GameLayer({ start, t, rm, onDone, onTapVersion }: { star
       return () => {
          finished = true;
          cancelAnimationFrame(raf);
+         window.clearTimeout(giveUp);
          document.removeEventListener('visibilitychange', onVis);
          cv.removeEventListener('pointerdown', down);
          cv.removeEventListener('pointermove', move);

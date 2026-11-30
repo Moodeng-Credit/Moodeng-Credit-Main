@@ -41,7 +41,11 @@ export type MockState = {
    /** Room for a +$1 this month (else a golden cap answers as big). */
    room: boolean;
    limit: number;
-   fail: Partial<Record<'my_pandesal' | 'my_caps' | 'peel_cap' | 'game_start' | 'game_finish' | 'game_board' | 'claim_limit_increase', 'error' | 'refuse' | 'hang'>>;
+   fail: Partial<Record<'my_pandesal' | 'my_caps' | 'peel_cap' | 'game_start' | 'game_finish' | 'game_abandon' | 'game_board' | 'claim_limit_increase' | 'tansan_event', 'error' | 'refuse' | 'hang'>>;
+   /** Make every game_finish refuse with this reason (harness). */
+   forceFinish?: 'impossible' | 'late' | 'bad_trace';
+   /** Returned plays today (the first 2 use no daily play, #18). */
+   returnedToday: number;
    seed: number;
    /** Force every game's seed (harness). */
    gameSeed?: number;
@@ -61,6 +65,7 @@ export const mockState = (over: Partial<MockState> = {}): MockState => ({
    room: true,
    limit: 15,
    fail: {},
+   returnedToday: 0,
    seed: 5,
    delayMs: 5,
    ...over
@@ -69,7 +74,10 @@ export const mockState = (over: Partial<MockState> = {}): MockState => ({
 export function createMockRpc(state: MockState) {
    const rnd = seededRng(state.seed);
    const ri = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
-   const sessions = new Map<string, { game: GameId; rivals: { id: RivalId; score: number }[]; done: boolean }>();
+   const sessions = new Map<string, { game: GameId; rivals: { id: RivalId; score: number }[]; seed: number; done: boolean; refunded: boolean }>();
+   const lastSeed = new Map<GameId, number>();
+   const events: Record<string, unknown>[] = [];
+   const logs: unknown[] = [];
    const peeled = new Map<string, Record<string, unknown>>();
    const claims = new Set<string>();
    const calls: { fn: string; args: Record<string, unknown> | undefined }[] = [];
@@ -82,7 +90,30 @@ export function createMockRpc(state: MockState) {
    const off = { ok: false, reason: 'off' };
 
    const answer = (fn: string, a: Record<string, unknown>): unknown => {
-      if (fn === 'my_pandesal') return { ok: true, earned: 100, to_spend: state.spendOn ? state.toSpend : null, claims: [], claims_total: 0, rewards_mode: 'pandesal', on: on() };
+      if (fn === 'my_pandesal') {
+         const gOn = state.spendOn && state.gamesOn;
+         const games = gOn ? { entry: 3, plays_per_day: 3, plays_left: state.playsLeft, pay: MOCK_RACES.munch.pay, first_premium: 2 } : null;
+         return { ok: true, earned: 100, to_spend: state.spendOn ? state.toSpend : null, claims: [], claims_total: 0, rewards_mode: 'pandesal', vouchers_left: [], on: on(), games };
+      }
+      if (fn === 'tansan_event') {
+         const p = a.p as Record<string, unknown> | undefined;
+         if (!p || typeof p.kind !== 'string' || !/^[a-z0-9_]{1,40}$/.test(p.kind) || JSON.stringify(p).length > 2000) return { ok: false, reason: 'bad_event' };
+         events.push(p);
+         return { ok: true };
+      }
+      if (fn === 'game_abandon') {
+         const s = sessions.get(String(a.p_session));
+         if (!s) return { ok: false, reason: 'not_found' };
+         if (s.done && !s.refunded) return { ok: false, reason: 'replayed' };
+         if (s.refunded) return { ok: true, already: true, entry_refunded: true, to_spend: state.toSpend, plays_left: state.playsLeft };
+         s.done = true;
+         s.refunded = true;
+         state.toSpend += MOCK_RACES[s.game].entry;
+         state.returnedToday += 1;
+         if (state.returnedToday <= 2) state.playsLeft += 1;
+         lastSeed.set(s.game, s.seed);
+         return { ok: true, already: false, entry_refunded: true, to_spend: state.toSpend, plays_left: state.playsLeft };
+      }
       if (fn === 'my_caps') {
          if (!(state.spendOn && state.capsOn)) return off;
          return {
@@ -140,33 +171,56 @@ export function createMockRpc(state: MockState) {
          if (state.toSpend < R.entry) return { ok: false, reason: 'short', need: R.entry - state.toSpend };
          state.toSpend -= R.entry;
          state.playsLeft -= 1;
-         const seed = state.gameSeed ?? Math.floor(rnd() * 2147483646);
+         // after a returned play the next start of that game meets the same rivals (#18)
+         const seed = lastSeed.get(game) ?? state.gameSeed ?? Math.floor(rnd() * 2147483646);
+         lastSeed.delete(game);
          const pick = seededRng(seed ^ 0x5bd1e995);
          const rivals = RIVAL_IDS.map((id) => {
             const r = rivalRange(game, id, state.best[game] ?? 0);
             return { id, score: Math.round(r[0] + pick() * (r[1] - r[0])) };
          });
          const session = `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
-         sessions.set(session, { game, rivals, done: false });
-         return { ok: true, session, game: SERVER_GAME[game], seed, duration_s: R.secs, entry: R.entry, window_s: R.secs + 30, rivals, pay: R.pay, plays_left: state.playsLeft, to_spend: state.toSpend };
+         sessions.set(session, { game, rivals, seed, done: false, refunded: false });
+         return { ok: true, session, game: SERVER_GAME[game], seed, duration_s: R.secs, entry: R.entry, window_s: R.secs + 90, rivals, pay: R.pay, plays_left: state.playsLeft, to_spend: state.toSpend };
       }
       if (fn === 'game_finish') {
          const s = sessions.get(String(a.p_session));
-         if (!s) return { ok: false, reason: 'not_found' };
-         if (s.done) return { ok: false, reason: 'replayed' };
+         if (!s) return { ok: false, reason: 'not_found', entry_refunded: false };
+         if (s.done) return { ok: false, reason: 'replayed', entry_refunded: s.refunded };
          s.done = true;
          const R = MOCK_RACES[s.game];
+         if (state.forceFinish) {
+            const back = state.forceFinish !== 'impossible';
+            if (back) {
+               s.refunded = true;
+               state.toSpend += R.entry;
+            }
+            return { ok: false, reason: state.forceFinish, entry_refunded: back };
+         }
          const score = Math.floor(Number(a.p_score));
-         if (!(score >= 0) || score > R.capRate * R.secs + R.capRate) return { ok: false, reason: 'impossible' };
+         if (!(score >= 0) || score > R.capRate * R.secs + R.capRate) return { ok: false, reason: 'impossible', entry_refunded: false };
+         const refund = (reason: string) => {
+            s.refunded = true;
+            state.toSpend += R.entry;
+            return { ok: false, reason, entry_refunded: true };
+         };
          const tr = a.p_trace;
-         if (tr != null && (!Array.isArray(tr) || tr.length > R.secs + 2 || tr.reduce((x: number, y: number) => x + y, 0) !== score)) return { ok: false, reason: 'bad_trace' };
+         const sum = (x: unknown) => (Array.isArray(x) ? x.reduce((p: number, q: number) => p + q, 0) : NaN);
+         const intsOk = (x: unknown, cap: number) => Array.isArray(x) && x.length <= R.secs + 2 && x.every((n) => Number.isInteger(n) && n >= 0 && n <= cap);
+         if (tr != null) {
+            if (s.game === 'bite') {
+               const b = tr as { swallowed?: unknown; landed?: unknown };
+               if (Array.isArray(tr) || !intsOk(b.swallowed, 99) || !intsOk(b.landed, 3) || score > sum(b.swallowed) || sum(b.landed) > 3) return refund('bad_trace');
+            } else if (!intsOk(tr, R.capRate) || sum(tr) !== score) return refund('bad_trace');
+         }
+         if (a.p_log != null && JSON.stringify(a.p_log).length < 16000) logs.push(a.p_log);
          const place = placeOf(score, s.rivals);
          const payout = payFor(s.game, score, place);
          const best = state.best[s.game] ?? 0;
          const newBest = score > best && score > 0;
          if (newBest) state.best[s.game] = score;
          state.toSpend += payout;
-         return { ok: true, place: place + 1, score, rivals: s.rivals, payout, premium: 0, to_spend: state.toSpend, best: Math.max(best, score), new_best: newBest, faster_than: null, plays_left: state.playsLeft };
+         return { ok: true, place: place + 1, score, rivals: s.rivals, payout, premium: 0, to_spend: state.toSpend, best: Math.max(best, score), new_best: newBest, faster_than: null, plays_left: state.playsLeft, entry_refunded: false };
       }
       if (fn === 'game_board') {
          if (!(state.spendOn && state.gamesOn)) return off;
@@ -184,21 +238,12 @@ export function createMockRpc(state: MockState) {
       if (f === 'refuse') return later({ ok: false, reason: 'not_now' });
       return later(answer(fn, args ?? {}));
    };
-   return { rpc, calls };
+   return { rpc, calls, events, logs };
 }
 
 export function createMockApi(state: MockState = mockState()) {
-   const { rpc, calls } = createMockRpc(state);
-   const events: { name: string; props: Record<string, unknown> }[] = [];
+   const { rpc, calls, events, logs } = createMockRpc(state);
    const api: TansanApi = createTansanApi(rpc);
-   return {
-      ...api,
-      event: (name: string, props: Record<string, unknown>) => {
-         events.push({ name, props });
-      },
-      state,
-      calls,
-      events
-   };
+   return { ...api, state, calls, events, logs };
 }
 export type MockApi = ReturnType<typeof createMockApi>;

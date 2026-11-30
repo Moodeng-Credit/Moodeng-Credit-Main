@@ -24,15 +24,22 @@ import { createMockApi, mockState, payFor, placeOf } from '@/views/tansan/mock';
 import { resultView } from '@/views/tansan/result';
 import { rivalAt } from '@/views/tansan/sims/race';
 import { tansanT } from '@/views/tansan/strings';
-import { decodeEntries, encodeEntries, perSecondTrace } from '@/views/tansan/trace';
+import { biteTrace, decodeEntries, encodeEntries, finishTrace, inputLog, perSecondTrace } from '@/views/tansan/trace';
 import type { GameResult } from '@/views/tansan/types';
 
 const t = tansanT('en');
 
 describe('API adapters (contract v1)', () => {
    it('my_pandesal: caps/games need spend on too; a refusal or junk = everything off', () => {
-      expect(parsePandesal({ ok: true, to_spend: 42, on: { spend: true, caps: true, games: false } })).toEqual({ capsOn: true, gamesOn: false, toSpend: 42 });
-      expect(parsePandesal({ ok: true, to_spend: null, on: { spend: false, caps: true, games: true } })).toEqual({ capsOn: false, gamesOn: false, toSpend: null });
+      expect(parsePandesal({ ok: true, to_spend: 42, on: { spend: true, caps: true, games: false }, games: { entry: 3 } })).toEqual({ capsOn: true, gamesOn: false, toSpend: 42, games: null });
+      expect(parsePandesal({ ok: true, to_spend: null, on: { spend: false, caps: true, games: true } })).toEqual({ capsOn: false, gamesOn: false, toSpend: null, games: null });
+      expect(parsePandesal({ ok: true, to_spend: 9, on: { spend: true, games: true }, games: { entry: 3, plays_per_day: 3, plays_left: 2, pay: [8, 5, 3, 1], first_premium: 2 } })?.games).toEqual({
+         entry: 3,
+         playsPerDay: 3,
+         playsLeft: 2,
+         pay: [8, 5, 3, 1],
+         firstPremium: 2
+      });
       for (const raw of [null, 'x', { ok: false, reason: 'off' }, { on: { spend: true, caps: true } }]) expect(parsePandesal(raw)).toBeNull();
    });
    it('my_caps: off / refused / junk = no cap surface', () => {
@@ -140,9 +147,12 @@ describe('API adapters (contract v1)', () => {
       expect(parseFinish({ ok: true, place: 1, payout: 8, premium: 4, score: 120, to_spend: 1 }, 'munch', [8, 5, 3, 1])).toMatchObject({ place: 0, pay: 12, nextPlaceMore: null });
    });
    it('game_finish: every refusal is "not saved" with its reason', () => {
-      for (const r of ['off', 'not_found', 'replayed', 'early', 'late', 'impossible', 'bad_trace']) expect(parseFinish({ ok: false, reason: r }, 'munch')).toEqual({ ok: false, reason: r });
-      expect(parseFinish({ ok: true, score: 3 }, 'munch')).toEqual({ ok: false, reason: 'error' });
-      expect(parseFinish(null, 'munch')).toEqual({ ok: false, reason: 'error' });
+      for (const r of ['off', 'not_found', 'replayed', 'early', 'late', 'impossible', 'bad_trace'])
+         expect(parseFinish({ ok: false, reason: r, entry_refunded: r !== 'impossible' }, 'munch')).toEqual({ ok: false, reason: r, entryRefunded: r !== 'impossible' });
+      expect(parseFinish({ ok: false, reason: 'late' }, 'munch')).toEqual({ ok: false, reason: 'late', entryRefunded: null });
+      expect(parseFinish({ ok: true, score: 3 }, 'munch')).toEqual({ ok: false, reason: 'error', entryRefunded: null });
+      expect(parseFinish(null, 'munch')).toEqual({ ok: false, reason: 'error', entryRefunded: null });
+      expect(parseFinish({ ok: true, place: 1, payout: 8, score: 1, entry_refunded: false }, 'munch')).toMatchObject({ ok: true, entryRefunded: false });
    });
    it('game_board and claim_limit_increase read', () => {
       expect(parseBoard({ ok: true, rows: [{ id: 'tala', score: 98 }, { id: 'you', score: 74 }, { id: 'bob', score: 3 }], your_best: 81, plays_left: 2, faster_than: 4 }, 'munch')).toEqual({
@@ -171,12 +181,18 @@ describe('API adapters (contract v1)', () => {
       await api.gameFinish({ playId: 'ses', game: 'munch', score: 3, perSecond: [1, 2], pay: [], trace: [], tapMode: false });
       await api.gameBoard('munch');
       await api.claimLimit('k');
+      await api.gameAbandon('ses');
+      api.event('sound', { on: false });
+      api.event('Bad Kind', {});
+      await new Promise((r) => setTimeout(r, 0));
       expect(seen).toEqual([
          { fn: 'peel_cap', args: { p_id: 'cap-1' } },
          { fn: 'game_start', args: { p_game: 'bamboo', p_device: 'ios-safari' } },
-         { fn: 'game_finish', args: { p_session: 'ses', p_score: 3, p_trace: [1, 2] } },
+         { fn: 'game_finish', args: { p_session: 'ses', p_score: 3, p_trace: [1, 2], p_log: { v: 1, dt: 1 / 120, game: 'munch', n: 0, cut: false, tap_mode: false, e: [] } } },
          { fn: 'game_board', args: { p_game: 'bamboo' } },
-         { fn: 'claim_limit_increase', args: { p_id: 'k' } }
+         { fn: 'claim_limit_increase', args: { p_id: 'k' } },
+         { fn: 'game_abandon', args: { p_session: 'ses' } },
+         { fn: 'tansan_event', args: { p: { on: false, kind: 'sound' } } }
       ]);
       expect(SERVER_GAME).toEqual({ munch: 'bamboo', bite: 'bite', tug: 'tug', bangka: 'bangka' });
    });
@@ -187,16 +203,32 @@ describe('API adapters (contract v1)', () => {
       await expect(api.myPandesal()).resolves.toBeNull();
       await expect(api.peelCap('c')).resolves.toBeNull();
       await expect(api.gameStart('munch')).resolves.toEqual({ ok: false, reason: 'error' });
-      await expect(api.gameFinish({ playId: 'p', game: 'munch', score: 1, perSecond: [1], pay: [], trace: [], tapMode: false })).resolves.toEqual({ ok: false, reason: 'error' });
+      await expect(api.gameFinish({ playId: 'p', game: 'munch', score: 1, perSecond: [1], pay: [], trace: [], tapMode: false })).resolves.toEqual({ ok: false, reason: 'error', entryRefunded: null });
+      await expect(api.gameAbandon('p')).resolves.toEqual({ ok: false, reason: 'error' });
+      expect(() => api.event('peel', { how: 'tap' })).not.toThrow();
       const throwing: Rpc = () => {
          throw new Error('boom');
       };
       await expect(createTansanApi(throwing).myCaps()).resolves.toMatchObject({ enabled: false });
    });
-   it('per-second trace: sums to the score, at most duration + 2, nothing sent when it cannot match', () => {
+   it('Big Bite trace: swallowed / landed per second; score never above swallowed, landed at most 3', () => {
+      expect(biteTrace({ swallowed: [0, 2, 1], landed: [0, 1, 0] }, 1)).toEqual({ swallowed: [0, 2, 1], landed: [0, 1, 0] });
+      expect(biteTrace({ swallowed: [1], landed: [] }, 2)).toBeNull();
+      expect(biteTrace({ swallowed: [5], landed: [2, 2] }, 3)).toBeNull();
+      expect(finishTrace('bite', 3, [3], null)).toBeNull();
+      expect(finishTrace('tug', 3, [3], null)).toEqual([3]);
+   });
+   it('the input log stays under 16 kB', () => {
+      const big = Array.from({ length: 5000 }, (_, i) => ({ tick: i * 3, k: 'tap', ok: i % 2 === 0 }));
+      const log = inputLog('munch', big);
+      expect(JSON.stringify(log).length).toBeLessThanOrEqual(15000);
+      expect(log.cut).toBe(true);
+   });
+   it('per-second trace: sums to the score, at most duration + 2, none above the per-second cap', () => {
+      expect(perSecondTrace([7, 8, 16], 31, 'munch')).toBeNull();
       expect(perSecondTrace([7, 8, 9], 24, 'munch')).toEqual([7, 8, 9]);
       expect(perSecondTrace([7, 8, 9], 25, 'munch')).toBeNull();
-      expect(perSecondTrace([3, -2, 4], 5, 'bite')).toBeNull();
+      expect(perSecondTrace([3, -2, 4], 5, 'tug')).toBeNull();
       expect(perSecondTrace(Array.from({ length: 13 }, () => 1), 13, 'munch')).toBeNull();
       expect(perSecondTrace([], 0, 'tug')).toEqual([]);
    });
@@ -262,13 +294,45 @@ describe('mock server (prototype numbers, contract shapes) through the real adap
       const s = await api.gameStart('tug');
       if (!s.ok) throw new Error('start');
       const f = await api.gameFinish({ playId: s.playId, game: 'tug', score: 0, perSecond: [], pay: s.pay, trace: [], tapMode: false });
-      expect(f).toMatchObject({ ok: true, pay: 0, place: 3 });
-      expect(await api.gameFinish({ playId: s.playId, game: 'tug', score: 40, perSecond: [40], pay: s.pay, trace: [], tapMode: false })).toEqual({ ok: false, reason: 'replayed' });
+      expect(f).toMatchObject({ ok: true, pay: 0, place: 3, entryRefunded: false });
+      expect(await api.gameFinish({ playId: s.playId, game: 'tug', score: 40, perSecond: [8, 8, 8, 8, 8], pay: s.pay, trace: [], tapMode: false })).toEqual({ ok: false, reason: 'replayed', entryRefunded: false });
       expect(api.state.toSpend).toBe(6);
+      expect((await api.gameAbandon(s.playId)).ok).toBe(false);
+   });
+   it('abandon: entry back once; the first 2 returned plays a day use no play; the same rivals next time', async () => {
+      const api = createMockApi(mockState({ toSpend: 30, playsLeft: 3, delayMs: 0, gameSeed: undefined }));
+      const plays: number[] = [];
+      let firstSeed = 0;
+      for (let i = 0; i < 3; i++) {
+         const s = await api.gameStart('bangka');
+         if (!s.ok) throw new Error('start');
+         if (i === 0) firstSeed = s.seed;
+         else expect(s.seed).toBe(firstSeed);
+         const a = await api.gameAbandon(s.playId);
+         expect(a).toMatchObject({ ok: true, already: false, entryRefunded: true, toSpend: 30 });
+         expect(await api.gameAbandon(s.playId)).toMatchObject({ ok: true, already: true });
+         plays.push(a.ok ? (a.playsLeft ?? -1) : -1);
+      }
+      expect(plays).toEqual([3, 3, 2]);
+   });
+   it('impossible keeps the entry; a bad trace gives it back; Big Bite takes its own trace shape', async () => {
+      const api = createMockApi(mockState({ toSpend: 30, delayMs: 0 }));
+      let s = await api.gameStart('munch');
+      if (!s.ok) throw new Error('start');
+      expect(await api.gameFinish({ playId: s.playId, game: 'munch', score: 999, perSecond: [], pay: s.pay, trace: [], tapMode: false })).toEqual({ ok: false, reason: 'impossible', entryRefunded: false });
+      s = await api.gameStart('munch');
+      if (!s.ok) throw new Error('start');
+      expect(await api.gameFinish({ playId: s.playId, game: 'munch', score: 5, perSecond: [5, 1], pay: s.pay, trace: [], tapMode: false })).toMatchObject({ ok: true });
+      expect(api.state.toSpend).toBe(24 + 1);
+      const b = await api.gameStart('bite');
+      if (!b.ok) throw new Error('start');
+      const r = await api.gameFinish({ playId: b.playId, game: 'bite', score: 3, perSecond: [3], bite: { swallowed: [0, 3], landed: [0, 3] }, pay: b.pay, trace: [], tapMode: false });
+      expect(r).toMatchObject({ ok: true, score: 3 });
+      expect(api.calls.find((c) => c.fn === 'game_finish' && (c.args?.p_trace as { swallowed?: unknown })?.swallowed)).toBeTruthy();
    });
    it('switch off: everything reads as off', async () => {
       const api = createMockApi(mockState({ spendOn: false, delayMs: 0, unpeeled: [{ id: 'a', design: 1 }] }));
-      expect(await api.myPandesal()).toEqual({ capsOn: false, gamesOn: false, toSpend: null });
+      expect(await api.myPandesal()).toEqual({ capsOn: false, gamesOn: false, toSpend: null, games: null });
       expect((await api.myCaps()).enabled).toBe(false);
       expect(await api.gameStart('munch')).toEqual({ ok: false, reason: 'off' });
    });
@@ -292,7 +356,8 @@ describe('result view-model uses only the server answer', () => {
       balance: 33,
       playsLeft: 2,
       nextPlaceMore: 4,
-      fasterThan: null
+      fasterThan: null,
+      entryRefunded: false
    };
    it('podium is 2nd-1st-3rd, board ranks you with the characters', () => {
       const v = resultView(base, t);
