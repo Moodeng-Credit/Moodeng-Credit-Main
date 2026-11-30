@@ -112,7 +112,7 @@ import SuccessModal from '@/views/dashboard/components/SuccessModal';
 import UserCard from '@/views/dashboard/components/UserCard';
 import FundWalletSheet from '@/views/fund/FundWalletSheet';
 import LoadMoreButton from '@/views/profile/components/shared/LoadMoreButton';
-import { FAQS } from '@/views/support/data/faqs';
+import { getFaqsForLocale } from '@/views/support/data/faqs';
 
 // Temporarily hides the lender "IMPORTANT NOTE" fee banner on the request board.
 // Flip to `true` to restore it (see the banner block below, gated on this flag).
@@ -143,7 +143,8 @@ const GUEST_REQUEST_BOARD_TOUR_STEP_COUNT = 8;
 const DASHBOARD_TOUR_STEP_COUNT = 3;
 const TOUR_STEP_EXTRA_DURATION_MS = 3500;
 const REQUEST_BOARD_COMPLETION_HIGHLIGHT_MS = 5000;
-const PUBLIC_COMMON_QUESTIONS = FAQS;
+// Shown before sign-up, so the ladder gate is never known here: staging's wording (src/lib/ladderGate.ts).
+const PUBLIC_COMMON_QUESTIONS = getFaqsForLocale('en');
 
 const getDefaultRequestFilters = (): LoanFilters => ({
    amount: '',

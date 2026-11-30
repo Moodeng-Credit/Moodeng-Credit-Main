@@ -6,8 +6,11 @@ import { indonesianCoverageE } from '@/i18n/coverage/idE';
 import { indonesianCoverageF } from '@/i18n/coverage/idF';
 import { indonesianCoverageG } from '@/i18n/coverage/idG';
 import { indonesianCoverageLanding } from '@/i18n/coverage/idLanding';
+import { indonesianLadderGateClosed } from '@/i18n/coverage/ladderGateClosed';
 
 export const screenCoverage: Record<string, string> = {
+   // Staging's wording while the ladder gate is closed (ladderGateClosed.ts); every entry below wins.
+   ...indonesianLadderGateClosed,
    ...indonesianCoverageA,
    ...indonesianCoverageB,
    ...indonesianCoverageC,

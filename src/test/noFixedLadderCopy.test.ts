@@ -90,7 +90,25 @@ const filesUnder = (path: string): string[] => {
    return readdirSync(full).flatMap((name) => filesUnder(join(path, name)));
 };
 
-const sourceFiles = SCANNED.flatMap(filesUnder).filter((file) => /\.(ts|tsx)$/.test(file) && !/\.test\.tsx?$/.test(file));
+/**
+ * LADDER GATE CLOSED (release fix 2026-11-30): staging's own wording, word for word, shown ONLY while the ladder
+ * gate is closed (src/lib/ladderGate.ts) — the server then runs staging's rules, so "$15 start" is true then.
+ * The policy above is for the gate-open copy, so these frozen staging copies are left out; delete them (and this
+ * list) once the gate is open. Static pages restored to staging for tonight are scanned in their gate-open
+ * version instead (docs/ladder-gate-open/, published when the gate opens).
+ */
+const GATE_CLOSED_COPY = [
+   'views/support/HowCreditLevelsWorkStaging.tsx',
+   'views/creditLevelingGuide/CreditLevelingGuideStaging.tsx',
+   'views/support/data/stagingCopy.ts',
+   'i18n/coverage/ladderGateClosed.ts',
+   'views/user-profile/progressHistoryStaging.ts'
+].map((path) => join(ROOT, path));
+const GATE_CLOSED_PAGES = ['public/landing/credit-levels.html'];
+
+const sourceFiles = SCANNED.flatMap(filesUnder).filter(
+   (file) => /\.(ts|tsx)$/.test(file) && !/\.test\.tsx?$/.test(file) && !GATE_CLOSED_COPY.includes(file)
+);
 
 /** Strip line and block comments (code comments are not borrower copy). */
 const withoutComments = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' ')).replace(/^\s*\/\/.*$/gm, '');
@@ -294,10 +312,14 @@ const walk = (dir: string): string[] =>
    });
 
 const publicHtml = walk(join(REPO, 'public')).filter((file) => file.endsWith('.html'));
+/** What the scans read: a page restored to staging while the gate is closed is read in its gate-open version. */
+const scannedHtml = publicHtml.map((file) =>
+   GATE_CLOSED_PAGES.includes(relative(REPO, file)) ? join(REPO, 'docs', 'ladder-gate-open', relative(REPO, file)) : file
+);
 const edgeFiles = walk(join(REPO, 'supabase', 'functions')).filter((file) => /\.ts$/.test(file) && !/\.test\.ts$/.test(file));
 const profileFiles = ['views/user-profile', 'views/profile']
    .flatMap(filesUnder)
-   .filter((file) => /\.(ts|tsx)$/.test(file) && !/\.test\.tsx?$/.test(file));
+   .filter((file) => /\.(ts|tsx)$/.test(file) && !/\.test\.tsx?$/.test(file) && !GATE_CLOSED_COPY.includes(file));
 
 /** What a visitor can read in a static page: no script, no style, no comment (line numbers are kept). */
 const htmlText = (text: string) =>
@@ -423,7 +445,7 @@ describe('no fixed ladder and no sure growth, in static pages, messages and the 
          // staging's own How it works page (#1905/#1906, merged 2026-11-30): its text is staging's, kept as it is
          'public/landing/how-it-works.html:201 [en first loan $15] <details><summary>How much does it cost?</summary><p>Your first loan is $15'
       ];
-      const found = claimFindings([...publicHtml, ...edgeFiles, ...profileFiles], CLAIMS);
+      const found = claimFindings([...scannedHtml, ...edgeFiles, ...profileFiles], CLAIMS);
       const kept = (f: string) => ownerKept.some((k) => f.replace(/:\d+ /, ' ').startsWith(k.replace(/:\d+ /, ' ')));
       expect(found.filter((f) => !kept(f))).toEqual([]);
       expect(found.filter(kept)).toHaveLength(ownerKept.length);
@@ -431,7 +453,7 @@ describe('no fixed ladder and no sure growth, in static pages, messages and the 
    it('nothing a borrower reads promises a numbered level, an amount per step, growth every time, or growth when late', () => {
       // Translations (i18n/coverage) are keyed on their English sentence and follow it: the English is what is checked.
       const appCopy = [...new Set([...sourceFiles, ...ruleFiles])].filter((file) => !file.includes(join('i18n', 'coverage')));
-      expect(claimFindings([...publicHtml, ...edgeFiles, ...profileFiles, ...appCopy], GROWTH_CLAIMS)).toEqual([]);
+      expect(claimFindings([...scannedHtml, ...edgeFiles, ...profileFiles, ...appCopy], GROWTH_CLAIMS)).toEqual([]);
    });
 });
 
@@ -505,7 +527,7 @@ describe('no tier name, in any letter case, anywhere a borrower can read', () =>
       }
    });
    it('static pages, edge functions, the profile and every screen above name no tier', () => {
-      const all = [...new Set([...publicHtml, ...edgeFiles, ...profileFiles, ...sourceFiles, ...ruleFiles])];
+      const all = [...new Set([...scannedHtml, ...edgeFiles, ...profileFiles, ...sourceFiles, ...ruleFiles])];
       const teamOnly = new Set(Object.keys(TEAM_ONLY_NAMES).map((path) => join(REPO, path)));
       expect(tierNameFindings(all.filter((file) => !teamOnly.has(file)))).toEqual([]);
    });

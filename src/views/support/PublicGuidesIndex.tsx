@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { usePageSeo } from '@/hooks/usePageSeo';
 
 import { useLocalization } from '@/i18n';
+import { useLadderLive } from '@/lib/ladderGate';
 import { getGuidesForLocale } from '@/views/support/data/guides';
 import '@/views/support/PublicGuide.css';
 
@@ -20,7 +21,8 @@ function firstLine(body: string): string {
 
 export default function PublicGuidesIndex(): JSX.Element {
    const { locale } = useLocalization();
-   const guides = getGuidesForLocale(locale);
+   // The ladder gate (src/lib/ladderGate.ts): closed or signed out = today's wording.
+   const guides = getGuidesForLocale(locale, useLadderLive());
    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://moodeng.app';
 
    usePageSeo({

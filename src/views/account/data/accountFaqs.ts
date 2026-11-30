@@ -1,3 +1,5 @@
+import { ACCOUNT_FAQ_STAGING_SWAPS, withStagingCopy } from '@/views/support/data/stagingCopy';
+
 export interface AccountFAQItem {
    id: string;
    question: string;
@@ -566,7 +568,16 @@ Khi khoản vay đến hạn, người vay sẽ trả trực tiếp vào ví c�
    }
 ];
 
-export function getAccountFaqsForLocale(locale: string, isLender: boolean): AccountFAQItem[] {
+/**
+ * The Account page's FAQs. `ladderLive` = the ladder gate is open (src/lib/ladderGate.ts); false (the default,
+ * and while it is closed) = staging's wording ("$15, then $25, then $35"): stagingCopy.ts.
+ */
+export function getAccountFaqsForLocale(locale: string, isLender: boolean, ladderLive = false): AccountFAQItem[] {
+   const faqs = getReleaseAccountFaqsForLocale(locale, isLender);
+   return ladderLive ? faqs : withStagingCopy(faqs, ACCOUNT_FAQ_STAGING_SWAPS);
+}
+
+function getReleaseAccountFaqsForLocale(locale: string, isLender: boolean): AccountFAQItem[] {
    const sharedFaqs =
       locale === 'fil'
          ? FILIPINO_SHARED_FAQS

@@ -12,12 +12,14 @@ import { useLocalization } from '@/i18n';
 import { getEffectiveCreditLimit, SECOND_HALF_RULE_FROM } from '@/lib/creditLeveling';
 import type { RepayStreak } from '@/lib/friendReferrals';
 import { isUserVerified } from '@/lib/isUserVerified';
+import { useLadderLive } from '@/lib/ladderGate';
 import { isPaceCapping } from '@/lib/pace';
 import type { RootState } from '@/store/store';
 import type { Loan } from '@/types/loanTypes';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import { type FastRepayNotice, getFastRepayNotice, isFastRepayNoticeDue } from '@/views/dashboard-v2/fastRepayNotice';
+import { getFastRepayNotice as getFastRepayNoticeStaging } from '@/views/dashboard-v2/fastRepayNoticeStaging';
 import { useStreakRewardUnit } from '@/views/pandesal/entry';
 
 // "Before you repay" carousel (George, 2026-11-24): for a loan funded under 48 hours ago, one or two
@@ -203,11 +205,27 @@ export function useFastRepayNotice({ loans, isPreview = false }: { loans: Loan[]
    const paceCapped = !isPreview && isPaceCapping(getEffectiveCreditLimit(user?.cs, isVerified), pace?.limit);
    // Pandesal hook (contract "#2"): streak rewards read as Pandesal when the server says so.
    const rewardUnit = useStreakRewardUnit(!isPreview);
+   // The ladder gate (src/lib/ladderGate.ts): closed (or not known yet) = staging's lesson, word for word
+   // (fastRepayNoticeStaging: staging's rule, next limit and low-income exemption).
+   const gateClosed = !useLadderLive(!isPreview) && !isPreview;
    const notice = useMemo(
       () =>
          !ceilingKnown || !paceKnown
             ? null
-            : withoutPacedLevelUp(paceCapped, getFastRepayNotice({
+            : gateClosed
+              ? withoutPacedLevelUp(
+                   paceCapped,
+                   getFastRepayNoticeStaging({
+                      loans,
+                      currentLimit: user?.cs,
+                      isVerified,
+                      joinedAt: user?.createdAt,
+                      streak,
+                      locale,
+                      ceiling
+                   })
+                )
+              : withoutPacedLevelUp(paceCapped, getFastRepayNotice({
                  loans,
                  currentLimit: isPreview ? 15 : user?.cs,
                  isVerified,
@@ -218,7 +236,7 @@ export function useFastRepayNotice({ loans, isPreview = false }: { loans: Loan[]
                  ladder: ceilingRow,
                  rewardUnit
               })),
-      [loans, isPreview, user?.cs, user?.createdAt, isVerified, streak, locale, ceiling, ceilingRow, ceilingKnown, paceKnown, paceCapped, rewardUnit]
+      [loans, isPreview, user?.cs, user?.createdAt, isVerified, streak, locale, ceiling, ceilingRow, ceilingKnown, paceKnown, paceCapped, rewardUnit, gateClosed]
    );
 
    const [closedLoanId, setClosedLoanId] = useState<string | null>(null);

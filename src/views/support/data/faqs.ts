@@ -1,3 +1,5 @@
+import { FAQ_STAGING_SWAPS, withStagingCopy } from '@/views/support/data/stagingCopy';
+
 export interface FAQItem {
    id: string;
    question: string;
@@ -459,10 +461,19 @@ Mỗi khoản vay bằng toàn bộ hạn mức mà bạn trả đúng hạn s�
    }
 ];
 
-export function getFaqsForLocale(locale: string): FAQItem[] {
+function getReleaseFaqsForLocale(locale: string): FAQItem[] {
    if (locale === 'fil') return FILIPINO_FAQS;
    if (locale === 'id') return INDONESIAN_FAQS;
    if (locale === 'th') return THAI_FAQS;
    if (locale === 'vi') return VIETNAMESE_FAQS;
    return FAQS;
+}
+
+/**
+ * The FAQs in their language. `ladderLive` = the ladder gate is open (src/lib/ladderGate.ts); false (the
+ * default, and while it is closed) = staging's wording ($15 start, the 2nd half): stagingCopy.ts.
+ */
+export function getFaqsForLocale(locale: string, ladderLive = false): FAQItem[] {
+   const faqs = getReleaseFaqsForLocale(locale);
+   return ladderLive ? faqs : withStagingCopy(faqs, FAQ_STAGING_SWAPS);
 }

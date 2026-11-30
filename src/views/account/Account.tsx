@@ -10,6 +10,7 @@ import GoVerifyButton from '@/components/verification/GoVerifyButton';
 
 import { type LocaleCode, useLocalization } from '@/i18n';
 import { isUserVerified } from '@/lib/isUserVerified';
+import { useLadderLive } from '@/lib/ladderGate';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { formatPointsMajor } from '@/shared/points';
 import { logoutUser } from '@/store/slices/authSlice';
@@ -307,7 +308,9 @@ export default function Account() {
    });
    const iouPoints = formatPointsMajor(userPointsData?.points_total ?? 0);
 
-   const faqs = getAccountFaqsForLocale(locale, isLender);
+   // The ladder gate (src/lib/ladderGate.ts): closed = today's wording ("$15, then $25, then $35").
+   const ladderLive = useLadderLive();
+   const faqs = getAccountFaqsForLocale(locale, isLender, ladderLive);
 
    const handleSignOut = async () => {
       setIsSigningOut(true);

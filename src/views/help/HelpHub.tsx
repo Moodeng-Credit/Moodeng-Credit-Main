@@ -6,9 +6,10 @@ import { useNavigate } from 'react-router-dom';
 import { type LocalizedText, pickText } from '@/components/mecha/stepContext';
 
 import { useLocalization } from '@/i18n';
+import { useLadderLive } from '@/lib/ladderGate';
 import { isSupportChatEnabled, openSupportChat } from '@/lib/support/liveChat';
 import HelpTopicCard from '@/views/help/HelpTopicCard';
-import { HELP_CATEGORIES, HELP_TOPICS, type HelpTopic } from '@/views/help/helpTopics';
+import { getHelpTopics, HELP_CATEGORIES, type HelpTopic } from '@/views/help/helpTopics';
 import { SUPPORT_EMAIL, SUPPORT_FACEBOOK_URL, TELEGRAM_SUPPORT_URL } from '@/views/support/constants';
 
 // The Moodeng help center. Public + shareable — this is the link to paste into
@@ -78,6 +79,8 @@ export default function HelpHub(): JSX.Element {
    const navigate = useNavigate();
    const t = (key: keyof typeof COPY) => pickText(COPY[key], locale);
    const [query, setQuery] = useState('');
+   // The ladder gate (src/lib/ladderGate.ts): closed or signed out = today's wording ($15 start, the 2nd half).
+   const helpTopics = getHelpTopics(useLadderLive());
 
    const trimmed = query.trim().toLowerCase();
    const results = useMemo(() => {
@@ -85,11 +88,11 @@ export default function HelpHub(): JSX.Element {
       // Match on every whitespace-separated term, so "cash bank" narrows rather
       // than widens — the same behaviour the FAQ search uses.
       const terms = trimmed.split(/\s+/);
-      return HELP_TOPICS.filter((topic) => {
+      return helpTopics.filter((topic) => {
          const hay = haystack(topic);
          return terms.every((term) => hay.includes(term));
       });
-   }, [trimmed]);
+   }, [trimmed, helpTopics]);
 
    return (
       // Same 440px column (and room for the floating bottom nav) as the dashboard it opens from.
@@ -171,7 +174,7 @@ export default function HelpHub(): JSX.Element {
                /* Category sections (default) */
                <div className="mt-8 flex flex-col gap-8">
                   {HELP_CATEGORIES.map((category) => {
-                     const topics = HELP_TOPICS.filter((topic) => topic.category === category.id);
+                     const topics = helpTopics.filter((topic) => topic.category === category.id);
                      if (topics.length === 0) return null;
                      return (
                         <section key={category.id}>

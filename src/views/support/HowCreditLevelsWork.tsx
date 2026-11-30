@@ -6,12 +6,14 @@ import { Link } from 'react-router-dom';
 import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { useLoanData } from '@/hooks/useLoanData';
 
+import { useLadderLive } from '@/lib/ladderGate';
 import type { RootState } from '@/store/store';
 import '@/views/academy/AcademyGuide.css';
 import '@/views/creditLevelingGuide/CreditLevelingGuide.css';
 import NeedMoreHelp from '@/views/support/components/NeedMoreHelp';
 import { getTimingRule, TIMING_COPY, type TimingCopy, timingNeedsLoans } from '@/views/support/creditLevelsTiming';
 import '@/views/support/HowCreditLevelsWork.css';
+import HowCreditLevelsWorkStaging from '@/views/support/HowCreditLevelsWorkStaging';
 
 /** Where this guide is rendered from. `public` is the crawlable marketing route. */
 export type CreditLevelsVariant = 'support' | 'public';
@@ -508,7 +510,16 @@ interface HowCreditLevelsWorkProps {
    variant?: CreditLevelsVariant;
 }
 
-export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLevelsWorkProps): JSX.Element {
+/**
+ * The ladder gate (src/lib/ladderGate.ts): while it is CLOSED (and for signed-out readers) today's page, word for
+ * word (HowCreditLevelsWorkStaging: "$15 start", the 2nd half); once open, the rewritten page below.
+ */
+export default function HowCreditLevelsWork(props: HowCreditLevelsWorkProps): JSX.Element {
+   const ladderLive = useLadderLive();
+   return ladderLive ? <HowCreditLevelsWorkLadder {...props} /> : <HowCreditLevelsWorkStaging {...props} />;
+}
+
+function HowCreditLevelsWorkLadder({ variant = 'support' }: HowCreditLevelsWorkProps): JSX.Element {
    const [readingProgress, setReadingProgress] = useState(0);
 
    useGuideSeo(variant);

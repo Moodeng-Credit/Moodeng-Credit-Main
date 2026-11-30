@@ -10,8 +10,10 @@ import { calculateLenderDiversity } from '@/utils/diversityScore';
 import { isOpenFundedLoan, isOpenOverdueLoan } from '@/utils/loanOverdue';
 
 import { getNextCreditTier, getPastNextCreditTier, isLegacyJoiner, visibleCreditTiers } from '@/config/creditTiers';
+import * as stagingTiers from '@/config/creditTiersStaging';
 import { CREDIT_TIERS, getEffectiveCreditLimit, getFullLimitLoans, MAX_CREDIT_LIMIT } from '@/lib/creditLeveling';
 import { isUserVerified } from '@/lib/isUserVerified';
+import { useLadderLive } from '@/lib/ladderGate';
 import { capUsableLimit, isPaceCapping } from '@/lib/pace';
 import { fetchUser } from '@/store/slices/authSlice';
 import { getUserLoans } from '@/store/slices/loanSlice';
@@ -32,7 +34,12 @@ const buildUnlockDate = (date?: string | null): string | undefined => {
    return formatDate(date);
 };
 
-export const buildCreditLevels = ({ user, loans }: CreditLevelInput): CreditLevel[] => {
+/**
+ * `ladderLive` = the ladder gate is open (src/lib/ladderGate.ts). Closed (the default) = today's website: the
+ * level cards follow staging's tracks (joined before October 2026 = the old ladder) and staging's next step
+ * (creditTiersStaging), which is what the server applies while the gate is closed.
+ */
+export const buildCreditLevels = ({ user, loans }: CreditLevelInput, ladderLive = false): CreditLevel[] => {
    const isVerified = isUserVerified(user);
    const currentLimit = getEffectiveCreditLimit(user.cs, isVerified);
    // Date each tier by the full-limit loan that unlocked it (same rule and recorded limits as leveling).
@@ -49,7 +56,11 @@ export const buildCreditLevels = ({ user, loans }: CreditLevelInput): CreditLeve
    // show where it ends). A limit between levels ($20, $40 from before Nov 2026) gets its own card.
    // The steps shown are the steps they will really take: the old ladder only for legacy borrowers (joined
    // before 2026-09-01); everyone else, September 2026 joiners included, sees plain +$10.
-   const tiers = visibleCreditTiers(isVerified ? currentLimit : CREDIT_TIERS[0], 2, isLegacyJoiner(user.createdAt) ? 'A' : 'B');
+   const tiers = visibleCreditTiers(
+      isVerified ? currentLimit : CREDIT_TIERS[0],
+      2,
+      ladderLive ? (isLegacyJoiner(user.createdAt) ? 'A' : 'B') : stagingTiers.getCreditTrack(user.createdAt)
+   );
    if (isVerified && !tiers.includes(currentLimit))
       tiers.splice(
          tiers.findIndex((t) => t > currentLimit),
@@ -62,7 +73,7 @@ export const buildCreditLevels = ({ user, loans }: CreditLevelInput): CreditLeve
       (loan) =>
          loan.loanStatus === 'Lent' && loan.repaymentStatus !== 'Paid' && !loan.refundedAt && toNumber(loan.loanAmount) >= currentLimit
    );
-   const nextTier = getNextCreditTier(currentLimit, user.createdAt, openFullLimitLoan?.fundedAt);
+   const nextTier = (ladderLive ? getNextCreditTier : stagingTiers.getNextCreditTier)(currentLimit, user.createdAt, openFullLimitLoan?.fundedAt);
    if (isVerified && currentLimit < MAX_CREDIT_LIMIT && !tiers.includes(nextTier)) {
       const at = tiers.findIndex((t) => t > nextTier);
       tiers.splice(at < 0 ? tiers.length : at, 0, nextTier);
@@ -220,9 +231,15 @@ export const useDashboardData = (activeRole: RoleType) => {
 
    const { pace } = usePace(activeRole === 'borrower' && isUserVerified(user));
    const paceLimit = pace?.limit ?? null;
+   const ladderLive = useLadderLive(activeRole === 'borrower' && Boolean(userId));
    const creditLevels: CreditLevel[] = useMemo(
-      () => withUsableLimit(buildCreditLevels({ user, loans: borrowerLoans }), getEffectiveCreditLimit(user.cs, isUserVerified(user)), paceLimit),
-      [user, borrowerLoans, paceLimit]
+      () =>
+         withUsableLimit(
+            buildCreditLevels({ user, loans: borrowerLoans }, ladderLive),
+            getEffectiveCreditLimit(user.cs, isUserVerified(user)),
+            paceLimit
+         ),
+      [user, borrowerLoans, paceLimit, ladderLive]
    );
 
    return { stats, lenderDiversityScore, creditLevels, loanArrays, isReady };

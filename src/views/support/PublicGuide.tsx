@@ -5,6 +5,7 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { usePageSeo } from '@/hooks/usePageSeo';
 
 import { useLocalization } from '@/i18n';
+import { useLadderLive } from '@/lib/ladderGate';
 import NeedMoreHelp from '@/views/support/components/NeedMoreHelp';
 import { getGuideForLocale, getGuidesForLocale, type GuideArticle, GUIDES } from '@/views/support/data/guides';
 import HowCreditLevelsWork from '@/views/support/HowCreditLevelsWork';
@@ -25,9 +26,19 @@ function isoGuideDate(slug: string): string | undefined {
    return parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : undefined;
 }
 
-function GuideArticleView({ guide, slug, locale }: { guide: GuideArticle; slug: string; locale: string }): JSX.Element {
+function GuideArticleView({
+   guide,
+   slug,
+   locale,
+   ladderLive
+}: {
+   guide: GuideArticle;
+   slug: string;
+   locale: string;
+   ladderLive: boolean;
+}): JSX.Element {
    const description = metaDescription(guide.body);
-   const related = getGuidesForLocale(locale)
+   const related = getGuidesForLocale(locale, ladderLive)
       .filter((item) => item.slug !== slug)
       .slice(0, 3);
    const origin = typeof window !== 'undefined' ? window.location.origin : 'https://moodeng.app';
@@ -102,6 +113,8 @@ function GuideArticleView({ guide, slug, locale }: { guide: GuideArticle; slug: 
 export default function PublicGuide(): JSX.Element {
    const { slug } = useParams<{ slug: string }>();
    const { locale } = useLocalization();
+   // The ladder gate (src/lib/ladderGate.ts): closed or signed out = today's wording.
+   const ladderLive = useLadderLive();
 
    // The Credit Levels guide has its own rich, illustrated public page.
    if (slug === 'how-credit-levels-work') {
@@ -112,10 +125,10 @@ export default function PublicGuide(): JSX.Element {
       return <QrCashoutGuide variant="public" />;
    }
 
-   const guide = getGuideForLocale(slug, locale);
+   const guide = getGuideForLocale(slug, locale, ladderLive);
    if (!guide || !slug) {
       return <Navigate to="/learn" replace />;
    }
 
-   return <GuideArticleView guide={guide} slug={slug} locale={locale} />;
+   return <GuideArticleView guide={guide} slug={slug} locale={locale} ladderLive={ladderLive} />;
 }

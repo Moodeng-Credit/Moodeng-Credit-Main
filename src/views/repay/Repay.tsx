@@ -42,15 +42,23 @@ import useWallet, { type PaymentMethod, toSettlementMethod, useActivePaymentMeth
 import { parseDateSafely } from '@/utils/dateFormatters';
 import { formatCurrency, toNumber } from '@/utils/decimalHelpers';
 
-import { getCreditLevelNumber, getIncomeNextLimit, getNextCreditTier, STARTING_CREDIT_LIMIT } from '@/config/creditTiers';
+import { getCreditLevelNumber, getIncomeNextLimit, getNextCreditTier, type GrowthRule, STARTING_CREDIT_LIMIT } from '@/config/creditTiers';
+import * as stagingTiers from '@/config/creditTiersStaging';
 import { COINS_PH_SUSPENDED, COINS_PH_SUSPENDED_MESSAGE, COINS_PH_SUSPENDED_TITLE } from '@/config/paymentRails';
 import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
 import { useQueryClient } from '@tanstack/react-query';
 
 import { useLocalization } from '@/i18n';
 import { clearPendingBasePayment, hasPendingPaymentForLoan, registerPendingBasePayment } from '@/lib/basePayReconciliation';
-import { countsFromAt, evaluateCreditProgression, isTooEarlyRepay, SECOND_HALF_RULE_FROM } from '@/lib/creditLeveling';
+import {
+   countsFromAt as countsFromAtLive,
+   evaluateCreditProgression as evaluateCreditProgressionLive,
+   isTooEarlyRepay as isTooEarlyRepayLive,
+   SECOND_HALF_RULE_FROM
+} from '@/lib/creditLeveling';
+import * as stagingLeveling from '@/lib/creditLevelingStaging';
 import { ensureAllowedChain } from '@/lib/ensureAllowedChain';
+import { useLadderLive } from '@/lib/ladderGate';
 import { capUsableLimit } from '@/lib/pace';
 import { detectInAppBrowser, shouldBlockRepayForInAppBrowser } from '@/lib/inAppBrowser';
 import { isUserVerified } from '@/lib/isUserVerified';
@@ -607,7 +615,25 @@ export default function Repay() {
    const queryClient = useQueryClient();
    // The growth rule for one loan (their rule since the switch, first spin ladder, or the +$10 step), from the server's
    // answer and the loan's funding date. Never worked out from the ceiling number. No loan = a loan taken now.
-   const ruleOf = useCallback((fundedAt?: string | null) => ruleForLoan(limitCeilingRow, fundedAt ?? null), [limitCeilingRow]);
+   // The ladder gate (src/lib/ladderGate.ts). CLOSED (or not known yet) = the server grows limits with
+   // staging's code, so this page judges a repayment exactly as today's website: staging's rule per loan (a
+   // low-income loan funded from Nov 28 earns a spin = 'old_spin', everything else the 2nd-half +$10 'step'),
+   // staging's progression (a late repayment still levels up) and staging's next limit.
+   const ladderLive = useLadderLive(!usePreviewLoans);
+   const gateClosed = !usePreviewLoans && !ladderLive;
+   const ruleOf = useCallback(
+      (fundedAt?: string | null): GrowthRule =>
+         gateClosed
+            ? stagingTiers.earnsLimitSpin(limitCeiling, user.createdAt, fundedAt ?? null)
+               ? 'old_spin'
+               : 'step'
+            : ruleForLoan(limitCeilingRow, fundedAt ?? null),
+      [gateClosed, limitCeiling, limitCeilingRow, user.createdAt]
+   );
+   const evaluateCreditProgression = (input: Parameters<typeof evaluateCreditProgressionLive>[0]) =>
+      gateClosed ? stagingLeveling.evaluateCreditProgression(input) : evaluateCreditProgressionLive(input);
+   const isTooEarlyRepay = gateClosed ? stagingLeveling.isTooEarlyRepay : isTooEarlyRepayLive;
+   const countsFromAt = gateClosed ? stagingLeveling.countsFromAt : countsFromAtLive;
 
    // A Base-Account borrower inside Facebook's in-app browser can't complete the Base wallet's
    // popup + passkey handshake, so repayment dead-spinners on "Sending payment…". Detect it and
@@ -1555,6 +1581,7 @@ export default function Repay() {
       repayWalletAddress,
       // The paid screen's "limit stays" note reads these: never from a stale closure.
       ruleOf,
+      isTooEarlyRepay,
       queryClient,
       limitCeiling,
       ceilingKnown,
@@ -2553,14 +2580,19 @@ export default function Repay() {
             : null;
       // A loan from before the switch keeps its rule, but a raise written after the switch is cut to their
       // month and their step (oldRuleRaiseCap): paying now is when it is written.
-      const oldRuleCap = ownRuleLoan ? null : oldRuleRaiseCap(limitCeilingRow, nowMs);
-      const cappedNext = capOldRuleNext(
-         currentLimit,
-         limitCeiling
-            ? getIncomeNextLimit(currentLimit, limitCeiling, user.createdAt ?? null, selectedLoan.fundedAt ?? null, loanRule)
-            : progression.nextLimit,
-         oldRuleCap
-      );
+      const oldRuleCap = ownRuleLoan || gateClosed ? null : oldRuleRaiseCap(limitCeilingRow, nowMs);
+      const cappedNext = gateClosed
+         ? // Staging's next limit, word for word.
+           limitCeiling
+            ? stagingTiers.getIncomeNextLimit(currentLimit, limitCeiling, user.createdAt ?? null, selectedLoan.fundedAt ?? null)
+            : progression.nextLimit
+         : capOldRuleNext(
+              currentLimit,
+              limitCeiling
+                 ? getIncomeNextLimit(currentLimit, limitCeiling, user.createdAt ?? null, selectedLoan.fundedAt ?? null, loanRule)
+                 : progression.nextLimit,
+              oldRuleCap
+           );
       // Their rule since the switch: a next limit only when paying NOW grows it (2nd half, on time) and the
       // amount is known. Before that a repayment gets a spin at most, which promises nothing.
       const tierNext = tierOffer && tierOffer.phase === 'full' ? tierNextLimit(currentLimit, tierOffer) : null;
@@ -2606,7 +2638,24 @@ export default function Repay() {
       // less than 3 days after their previous spin (the date comes from the server, RepaySpinNote).
       // Only with room under their ceiling (like the reward chip) and once the ceiling is known: at 35/35 there
       // is no spin to earn. Not shown = RepaySpinNote isn't mounted, so its server read doesn't run.
-      const spinNote = showRepaySpinNote({
+      // Gate closed: staging's own spin note, word for word (its unlock day: funded + 3 days).
+      const stagingSpinUnlock =
+         gateClosed && clearsLoan && progression.shouldLevelUp && stagingTiers.earnsLimitSpin(limitCeiling, user.createdAt, selectedLoan.fundedAt)
+            ? stagingTiers.limitSpinUnlockAt(selectedLoan.fundedAt)
+            : null;
+      const stagingSpinNote = stagingSpinUnlock ? (
+         <span className="text-[13px] font-medium leading-[17px] text-[#7a6a4f] dark:text-[#bfb29a]" data-testid="repay-spin-note">
+            🎡 <span>Paying earns a spin.</span>
+            {stagingSpinUnlock.getTime() > Date.now() ? (
+               <>
+                  {' '}
+                  <span>It unlocks</span>{' '}
+                  {stagingSpinUnlock.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: getLoanTimezone(selectedLoan) })}
+               </>
+            ) : null}
+         </span>
+      ) : null;
+      const spinNote = gateClosed ? stagingSpinNote : showRepaySpinNote({
          ceilingKnown,
          clearsLoan,
          shouldLevelUp: progression.shouldLevelUp,
@@ -2722,7 +2771,12 @@ export default function Repay() {
       const rewardChip = clearsLoan ? (
          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff1c2] px-3 py-1.5 text-[15px] font-extrabold text-[#6b4a00] dark:bg-[#3a2e10] dark:text-[#ffe27a]">
             🎁{' '}
-            {!ceilingKnown || nextLimit <= currentLimit
+            {gateClosed
+               ? // Staging's chip, word for word.
+                 nextLimit > currentLimit
+                  ? `Next loan: up to $${nextLimit}`
+                  : 'Borrow again right after'
+               : !ceilingKnown || nextLimit <= currentLimit
                ? 'Borrow again right after'
                : tierChip
                  ? tierChip

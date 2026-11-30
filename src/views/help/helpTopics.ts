@@ -1,5 +1,7 @@
 import type { LocalizedText } from '@/components/mecha/stepContext';
 
+import { HELP_STAGING_SWAPS, withStagingCopy } from '@/views/support/data/stagingCopy';
+
 // The Moodeng help center content — the pre-arranged answers behind /help.
 //
 // SOURCE OF TRUTH. Every answer here is a condensed, faithful version of the
@@ -783,3 +785,10 @@ export const HELP_TOPICS: HelpTopic[] = [
       keywords: ['account', 'settings', 'password', 'email', 'display name', 'sign out']
    }
 ];
+
+/**
+ * The help topics as a borrower should read them. `ladderLive` = the ladder gate is open (src/lib/ladderGate.ts);
+ * false (the default, and while it is closed) = staging's wording ($15 start, the 2nd half): stagingCopy.ts.
+ */
+const HELP_TOPICS_STAGING = withStagingCopy(HELP_TOPICS, HELP_STAGING_SWAPS);
+export const getHelpTopics = (ladderLive = false): HelpTopic[] => (ladderLive ? HELP_TOPICS : HELP_TOPICS_STAGING);

@@ -615,11 +615,16 @@ describe('Dashboard credit level carousel', () => {
       expect(tiers[1].unlockRequirement).toBe('Borrow & repay the full $15 to unlock');
    });
 
+   it('gate CLOSED (the default): the cards follow staging, a September joiner keeps the old ladder ($20 → $40 → $60)', () => {
+      const user = { ...baseUser, cs: 20, createdAt: '2026-09-15T00:00:00+07:00' };
+      expect(buildCreditLevels({ user, loans: [] }).map((tier) => tier.amount)).toEqual([15, 20, 40, 60]);
+   });
+
    it('a September 2026 joiner sees plain +$10 like everyone: $20 → $25 → $35', () => {
       const tiers = buildCreditLevels({
          user: { ...baseUser, cs: 20, createdAt: '2026-09-19T00:00:00.000Z' },
          loans: [createLoan({ loanAmount: 20, loanStatus: 'Lent', repaymentStatus: 'Unpaid', fundedAt: '2026-11-05T10:05:00Z' })]
-      });
+      }, true);
       expect(tiers.map((tier) => tier.amount)).toEqual([15, 20, 25, 35]);
       expect(tiers.find((tier) => tier.amount === 25)?.unlockRequirement).toBe('Borrow & repay the full $20 to unlock');
    });
@@ -637,7 +642,7 @@ describe('Dashboard credit level carousel', () => {
       const tiers = buildCreditLevels({
          user: { ...baseUser, cs: 20 },
          loans: [createLoan({ loanAmount: 20, loanStatus: 'Lent', repaymentStatus: 'Unpaid', fundedAt: '2026-11-05T10:05:00Z' })]
-      });
+      }, true);
       expect(tiers.map((tier) => tier.amount)).toEqual([15, 20, 25, 35]);
       expect(tiers.find((tier) => tier.amount === 25)?.unlockRequirement).toBe('Borrow & repay the full $20 to unlock');
    });
@@ -742,7 +747,7 @@ describe('getFullLimitLoans (credit- vs trust-building)', () => {
 });
 
 describe('Borrower progress timeline', () => {
-   const eventsFor = (loans: Loan[], cs = 20) => buildBorrowerTimelineEvents({ ...baseUser, cs }, loans);
+   const eventsFor = (loans: Loan[], cs = 20) => buildBorrowerTimelineEvents({ ...baseUser, cs }, loans, true);
 
    it('labels a tier-amount loan below the limit as trust-building, with no level-up', () => {
       const events = eventsFor(
@@ -776,7 +781,7 @@ describe('Borrower progress timeline', () => {
    it('paid late from 2026-11-30: no growth is shown (it did not grow), except for a borrower who joined before 2026-09-01', () => {
       const late = lateLoan({ dueDate: '2026-12-01T00:00:00.000Z', repaidAt: '2026-12-05T00:00:00.000Z', updatedAt: '2026-12-05T00:00:00.000Z' });
       expect(unlockedOf(eventsFor([late]))).toBeUndefined();
-      const legacy = buildBorrowerTimelineEvents({ ...baseUser, cs: 20, createdAt: '2026-08-01T00:00:00.000Z' }, [late]);
+      const legacy = buildBorrowerTimelineEvents({ ...baseUser, cs: 20, createdAt: '2026-08-01T00:00:00.000Z' }, [late], true);
       expect(unlockedOf(legacy)?.description).toMatch(/^Credit limit grew to \$\d+\.$/);
    });
    it('D1: an Indonesia loan (market ID) keeps showing its growth, late or not, before and after the switch', () => {
@@ -793,7 +798,7 @@ describe('Borrower progress timeline', () => {
       const after = lateLoan({ dueDate: '2026-12-30T00:00:00.000Z', repaidAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z' });
       expect(unlockedOf(eventsFor([after]))).toBeUndefined();
       // A borrower who joined before 2026-09-01 has no tiers: unchanged.
-      const legacy = buildBorrowerTimelineEvents({ ...baseUser, cs: 20, createdAt: '2026-08-01T00:00:00.000Z' }, [after]);
+      const legacy = buildBorrowerTimelineEvents({ ...baseUser, cs: 20, createdAt: '2026-08-01T00:00:00.000Z' }, [after], true);
       expect(unlockedOf(legacy)).toBeDefined();
    });
 });

@@ -3,8 +3,10 @@ import { Link } from 'react-router-dom';
 
 import { usePageSeo } from '@/hooks/usePageSeo';
 
+import { useLadderLive } from '@/lib/ladderGate';
 import '@/views/academy/AcademyGuide.css';
 import '@/views/creditLevelingGuide/CreditLevelingGuide.css';
+import CreditLevelingGuideStaging from '@/views/creditLevelingGuide/CreditLevelingGuideStaging';
 
 // The first steps, with no dollar amounts (spec 2026-11-29): the first limit and the size of each step
 // depend on the borrower's own rule, and this page is public, so it never shows one fixed ladder. The
@@ -67,7 +69,16 @@ const howItWorks = [
    }
 ];
 
+/**
+ * The ladder gate (src/lib/ladderGate.ts): while it is CLOSED (and for signed-out readers) today's page, word for
+ * word (CreditLevelingGuideStaging: $15 → $25 → $35 → $45); once open, the rewritten page below.
+ */
 export default function CreditLevelingGuide(): JSX.Element {
+   const ladderLive = useLadderLive();
+   return ladderLive ? <CreditLevelingGuideLadder /> : <CreditLevelingGuideStaging />;
+}
+
+function CreditLevelingGuideLadder(): JSX.Element {
    const [readingProgress, setReadingProgress] = useState(0);
 
    usePageSeo({

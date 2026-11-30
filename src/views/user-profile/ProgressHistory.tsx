@@ -35,6 +35,7 @@ import { getLoanPastDueAt, isLoanPastDue, isPublicDefault, wasRepaidPublicLate }
 import { getPastNextCreditTier, isLegacyJoiner, LADDER5_FROM, MAX_CREDIT_LIMIT } from '@/config/creditTiers';
 import { getEffectiveCreditLimit, getFullLimitLoans } from '@/lib/creditLeveling';
 import { isUserVerified } from '@/lib/isUserVerified';
+import { useLadderLive } from '@/lib/ladderGate';
 import { fetchUserProfiles, getUserProfile } from '@/store/slices/authSlice';
 import { getUserLoans } from '@/store/slices/loanSlice';
 import type { AppDispatch, RootState } from '@/store/store';
@@ -42,6 +43,7 @@ import { type User } from '@/types/authTypes';
 import { type Loan, LoanStatus, RepaymentStatus } from '@/types/loanTypes';
 
 import { DEMO_BORROWER_INSIGHTS_USER } from './demoBorrowerInsights';
+import { stagingLevelUpDescription } from './progressHistoryStaging';
 
 type TimelineTone = 'purple' | 'blue' | 'green' | 'red' | 'neutral';
 
@@ -258,7 +260,12 @@ const daysBetween = (start: string | Date, end: string | Date): number => {
 /** From this day a loan paid late does not grow the limit (except for borrowers who joined before 2026-09-01, and Indonesia). */
 const ON_TIME_TO_GROW_FROM = Date.parse('2026-11-30T00:00:00+07:00');
 
-export function buildBorrowerTimelineEvents(borrower: User, loans: Loan[]): BorrowerTimelineEvent[] {
+/**
+ * `ladderLive` = the ladder gate is open (src/lib/ladderGate.ts). Closed (the default) = today's website: the
+ * server grows limits with staging's code, where a repaid full-limit loan grows the limit late or not, and
+ * the event reads "Unlocked Level N: a $X limit." as before.
+ */
+export function buildBorrowerTimelineEvents(borrower: User, loans: Loan[], ladderLive = false): BorrowerTimelineEvent[] {
    const events: BorrowerTimelineEvent[] = [
       {
          id: `${borrower.id}-started`,
@@ -405,7 +412,8 @@ export function buildBorrowerTimelineEvents(borrower: User, loans: Loan[]): Borr
          //     this page cannot know it, so it says nothing rather than a number that may be wrong.
          const limitBefore = fullLimitLoans.get(loan);
          const legacy = isLegacyJoiner(borrower.createdAt) || loan.market === 'ID';
-         const growthKnown = legacy || (paidDate.getTime() < LADDER5_FROM && (isOnTime || paidDate.getTime() < ON_TIME_TO_GROW_FROM));
+         const growthKnown =
+            !ladderLive || legacy || (paidDate.getTime() < LADDER5_FROM && (isOnTime || paidDate.getTime() < ON_TIME_TO_GROW_FROM));
          if (growthKnown && limitBefore !== undefined && limitBefore < MAX_CREDIT_LIMIT) {
             const nextLimit = getPastNextCreditTier(limitBefore, loan.repaidAt ?? loan.updatedAt, borrower.createdAt);
             if (nextLimit > limitBefore) {
@@ -413,7 +421,9 @@ export function buildBorrowerTimelineEvents(borrower: User, loans: Loan[]): Borr
                   id: `${loan.id}-credit-unlocked-${nextLimit}`,
                   type: 'credit_limit_unlocked',
                   title: 'Credit Limit Unlocked',
-                  description: `Credit limit grew to $${nextLimit}.`,
+                  description: ladderLive
+                     ? `Credit limit grew to $${nextLimit}.`
+                     : stagingLevelUpDescription(nextLimit, borrower.createdAt),
                   date: loan.updatedAt,
                   amount: nextLimit,
                   badgeLabel: 'Level Up',
@@ -507,7 +517,11 @@ export default function ProgressHistory() {
       loadProfile();
    }, [dispatch, isDemoTimeline, username]);
 
-   const events = useMemo(() => (borrower ? buildBorrowerTimelineEvents(borrower, timelineLoans) : []), [borrower, timelineLoans]);
+   const ladderLive = useLadderLive();
+   const events = useMemo(
+      () => (borrower ? buildBorrowerTimelineEvents(borrower, timelineLoans, ladderLive) : []),
+      [borrower, timelineLoans, ladderLive]
+   );
 
    if (!borrower) return <Loading />;
 
