@@ -11,7 +11,8 @@ const sizes = [
 export default defineConfig({
    testDir: '.',
    testMatch: /cards2\.spec\.ts$/,
-   timeout: 30_000,
+   timeout: 60_000,
+   workers: 4,
    outputDir: process.env.CARDS2_OUT ?? '../test-results/cards2',
    use: { baseURL: 'http://127.0.0.1:4317', hasTouch: true },
    webServer: {

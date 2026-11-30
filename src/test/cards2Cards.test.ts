@@ -11,6 +11,7 @@ import { CARDS2_BANNED, CARDS2_COPY, type Cards2Copy } from '@/components/cards2
 import EarlyPayerCard from '@/components/cards2/EarlyPayerCard';
 import EarnCard from '@/components/cards2/EarnCard';
 import ShareCard from '@/components/cards2/ShareCard';
+import { shareInvite } from '@/components/cards2/shareInvite';
 import SpinRestingCard from '@/components/cards2/SpinRestingCard';
 import { FeeDiscountLine } from '@/components/feeDiscount/FeeDiscountLine';
 
@@ -318,42 +319,149 @@ describe('C1 Early Payer medal', () => {
    });
 });
 
-describe('D1 / D2 Earn with Moodeng', () => {
+describe('D1 / D2 Earn with Moodeng (auto-playing explainer, one real action: share)', () => {
+   const LINK = 'https://moodeng.app/invite/SAMPLE0';
+   const earn = (props: Record<string, unknown> = {}) =>
+      createElement(EarnCard, {
+         copy: CARDS2_COPY.en,
+         rewardUsd: 2,
+         bonusEvery: 10,
+         bonusUsd: 20,
+         stamps: 3,
+         link: LINK,
+         onShare: async () => 'shared' as const,
+         ...props
+      });
+   const card = () => q('[data-testid="cards2-earn"]');
+   const tick = async (ms: number) => {
+      await act(async () => {
+         await vi.advanceTimersByTimeAsync(ms);
+      });
+   };
+
    it.each([
       [2, 10, 20, 3],
       [5, 8, 15, 8]
-   ])('the steps with the server’s amounts: %i per friend, every %i stamps %i more, %i filled', async (reward, every, bonus, filled) => {
-      await mount(
-         createElement(EarnCard, {
-            copy: CARDS2_COPY.en,
-            rewardUsd: reward,
-            bonusEvery: every,
-            bonusUsd: bonus,
-            stamps: filled,
-            link: 'https://moodeng.app/invite/SAMPLE0',
-            onShare: () => undefined
-         })
-      );
-      const card = q('[data-testid="cards2-earn"]');
-      expect(card?.getAttribute('data-step')).toBe('1');
-      await click(q('[data-testid="cards2-plane"]'));
+   ])(
+      'each step plays by itself, once, with the server’s amounts (%i per friend, every %i stamps %i more, %i filled)',
+      async (reward, every, bonus, filled) => {
+         reduced(false);
+         vi.useFakeTimers();
+         await mount(earn({ rewardUsd: reward, bonusEvery: every, bonusUsd: bonus, stamps: filled }));
+         // Step 1: the plane has not flown yet, then flies by itself.
+         expect(card()?.getAttribute('data-step')).toBe('1');
+         expect(q('.st.s1')?.className).not.toContain('sent');
+         await tick(400);
+         expect(q('.st.s1')?.className).toContain('sent');
+         // Step 2: the calendar ticks by itself.
+         await click(q('[data-testid="cards2-next"]'));
+         expect(q('.st.s2')?.className).not.toContain('paid');
+         await tick(400);
+         expect(q('.st.s2')?.className).toContain('paid');
+         // Step 3: the stamp lands with the real amount.
+         await click(q('[data-testid="cards2-next"]'));
+         await tick(400);
+         expect(q('.st.s3')?.className).toContain('stamped');
+         expect(q('.st.s3 .plus2')?.textContent).toBe(`+$${reward}`);
+         expect(q('.st.s3 .cap')?.textContent).toBe(`You get a stamp and $${reward}.`);
+         // A tap on the picture replays it.
+         await click(q('[data-testid="cards2-stage-3"]'));
+         expect(q('.st.s3')?.className).not.toContain('stamped');
+         await tick(400);
+         expect(q('.st.s3')?.className).toContain('stamped');
+         // The last step: their link, their real stamp card, ONE purple "Share my link".
+         await click(q('[data-testid="cards2-next"]'));
+         expect(card()?.getAttribute('data-step')).toBe('4');
+         expect(q('[data-testid="cards2-link"]')?.textContent).toBe(LINK);
+         expect(container.textContent).toContain(`$${reward} for each friend who pays on time.`);
+         expect(q('.st.s4 .stamps')?.querySelectorAll('li').length).toBe(every);
+         expect(q('.st.s4 .stamps')?.querySelectorAll('li.on').length).toBe(filled);
+         expect(q('.st.s4 .gift b')?.textContent).toBe(`+$${bonus}`);
+         expect(q('[data-testid="cards2-share"]')?.textContent).toBe('Share my link');
+         expect(container.querySelectorAll('.go').length).toBe(1);
+         expectClean(container.textContent ?? '');
+      }
+   );
+
+   it('the dots and back move between steps; nothing is a drag handle or hints at one', async () => {
+      await mount(earn());
+      await click(container.querySelectorAll('.dots .dot')[2]);
+      expect(card()?.getAttribute('data-step')).toBe('3');
+      await click(q('.bk'));
+      expect(card()?.getAttribute('data-step')).toBe('2');
+      expect(container.querySelector('.tapme, button.plane, button.stamper, [draggable="true"]')).toBeNull();
+      expect(container.textContent).not.toMatch(/drag|slide|tap|press|i-drag|i-tap/i);
+      // "Share now" is there from the first steps.
+      expect(q('[data-testid="cards2-share-now"]')?.textContent).toBe('Share now');
+   });
+
+   it('reduced motion: every step shows its end frame at once', async () => {
+      reduced(true);
+      vi.useFakeTimers();
+      await mount(earn());
       expect(q('.st.s1')?.className).toContain('sent');
-      await click(q('.ft button'));
-      await click(q('[data-testid="cards2-friend-pays"]'));
+      await click(q('[data-testid="cards2-next"]'));
       expect(q('.st.s2')?.className).toContain('paid');
-      await click(q('.ft button'));
-      expect(q('.st.s3 .cap')?.textContent).toBe(`You get a stamp and $${reward}.`);
-      await click(q('[data-testid="cards2-stamper"]'));
+      await click(q('[data-testid="cards2-next"]'));
       expect(q('.st.s3')?.className).toContain('stamped');
-      expect(q('.st.s3 .plus2')?.textContent).toBe(`+$${reward}`);
-      await click(q('.ft button'));
-      expect(card?.getAttribute('data-step')).toBe('4');
-      expect(q('[data-testid="cards2-link"]')?.textContent).toBe('https://moodeng.app/invite/SAMPLE0');
-      expect(container.textContent).toContain(`$${reward} for each friend who pays on time.`);
-      expect(q('.st.s4 .stamps')?.querySelectorAll('li').length).toBe(every);
-      expect(q('.st.s4 .stamps')?.querySelectorAll('li.on').length).toBe(filled);
-      expect(q('.st.s4 .gift b')?.textContent).toBe(`+$${bonus}`);
-      expectClean(container.textContent ?? '');
+   });
+
+   it('share: the result "copied" shows "Copied"; no link yet = nothing to share', async () => {
+      const onShare = vi.fn(async () => 'copied' as const);
+      await mount(earn({ onShare, initialStep: 4 }));
+      await click(q('[data-testid="cards2-share"]'));
+      expect(onShare).toHaveBeenCalledTimes(1);
+      expect(q('[data-testid="cards2-share-note"]')?.textContent).toBe('Copied');
+      act(() => root?.unmount());
+      await mount(earn({ onShare, link: '' }));
+      expect((q('[data-testid="cards2-share-now"]') as HTMLButtonElement).disabled).toBe(true);
+   });
+
+   describe('shareInvite', () => {
+      const set = (key: string, value: unknown) => Object.defineProperty(navigator, key, { configurable: true, value });
+      afterEach(() => {
+         for (const key of ['share', 'canShare', 'clipboard']) set(key, undefined);
+      });
+      const draw = async () => new Blob(['x'], { type: 'image/png' });
+      const args = { copy: CARDS2_COPY.en, code: 'SAMPLE0', link: LINK, caption: `Join me ${LINK}`, draw };
+
+      it('no share sheet: the link is copied', async () => {
+         const writeText = vi.fn(async () => undefined);
+         set('clipboard', { writeText });
+         expect(await shareInvite(args)).toBe('copied');
+         expect(writeText).toHaveBeenCalledWith(LINK);
+      });
+      it('a share sheet that takes pictures gets the D2 picture and the message', async () => {
+         const share = vi.fn(async () => undefined);
+         set('share', share);
+         set('canShare', () => true);
+         expect(await shareInvite(args)).toBe('shared');
+         const sent = share.mock.calls[0] as unknown as [{ files?: File[]; text: string }];
+         expect(sent[0].files?.[0]?.type).toBe('image/png');
+         expect(sent[0].text).toContain(LINK);
+      });
+      it('a share sheet without pictures gets the message and the link; closing it is not an error', async () => {
+         const share = vi.fn(async () => undefined);
+         set('share', share);
+         set('canShare', () => false);
+         expect(await shareInvite(args)).toBe('shared');
+         expect(share).toHaveBeenCalledWith({ text: args.caption, url: LINK });
+         set(
+            'share',
+            vi.fn(async () => Promise.reject(new DOMException('closed', 'AbortError')))
+         );
+         expect(await shareInvite(args)).toBe('cancelled');
+      });
+      it('a share sheet that refuses: falls back to copying', async () => {
+         const writeText = vi.fn(async () => undefined);
+         set(
+            'share',
+            vi.fn(async () => Promise.reject(new Error('not allowed')))
+         );
+         set('clipboard', { writeText });
+         expect(await shareInvite(args)).toBe('copied');
+         expect(writeText).toHaveBeenCalledWith(LINK);
+      });
    });
 
    it.each(LANGS)('the share picture: no face, the code, the line (%s)', (lang) => {

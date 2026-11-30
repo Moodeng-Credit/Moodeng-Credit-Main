@@ -130,7 +130,7 @@ function App() {
                bonusUsd={20}
                stamps={3}
                link="https://moodeng.app/invite/SAMPLE00000"
-               onShare={noop}
+               onShare={async () => 'copied' as const}
             />
          </Box>
          <Box id="D2">

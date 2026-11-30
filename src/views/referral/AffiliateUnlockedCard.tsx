@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import Cards2Localized from '@/components/cards2/Cards2Localized';
 import EarnCard from '@/components/cards2/EarnCard';
 import { isCardsV2Enabled } from '@/components/cards2/flag';
-import ShareSheetV2 from '@/components/cards2/ShareSheetV2';
+import { shareInvite } from '@/components/cards2/shareInvite';
 
 import { useFriendReferrals } from '@/hooks/useFriendReferrals';
 
@@ -46,7 +46,7 @@ export function AffiliateUnlockedCard({ isPreview = false }: { isPreview?: boole
    const streak = isPreview ? 3 : rewards.streak.current;
    const link = code ? buildInviteLink(code) : '';
 
-   // cards v2 hook (VITE_CARDS_V2): the same numbers, drawn as card D1 (and the D2 picture to share). Only for
+   // cards v2 hook (VITE_CARDS_V2): the same numbers, drawn as card D1 (the share sheet carries the D2 picture). Only for
    // borrowers whose friends can earn them money (get_my_interest_refunds isAffiliate). Off = the card below.
    if (isCardsV2Enabled()) {
       if (!isPreview && !data.isAffiliate) return null;
@@ -60,12 +60,9 @@ export function AffiliateUnlockedCard({ isPreview = false }: { isPreview?: boole
                      bonusEvery={data.bonusEvery}
                      bonusUsd={data.bonusUsd}
                      stamps={cardProgress(data.stamps, data.bonusEvery).filled}
-                     link={link}
-                     onShare={() => setSharing(true)}
+                     link={code ? link : ''}
+                     onShare={async () => (code ? shareInvite({ copy, code, link, caption: inviteMessage(code, link) }) : 'failed')}
                   />
-                  {sharing && code ? (
-                     <ShareSheetV2 copy={copy} code={code} caption={inviteMessage(code, link)} onClose={() => setSharing(false)} />
-                  ) : null}
                </div>
             )}
          />

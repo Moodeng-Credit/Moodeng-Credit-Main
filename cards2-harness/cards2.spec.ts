@@ -97,27 +97,26 @@ for (const lang of ['en', 'fil'] as const) {
          expect(await landed(page, 'B1-first')).toBe('5');
       });
 
-      test('the earn steps work with a finger', async ({ page }) => {
+      test('the earn explainer plays by itself; the one action is sharing', async ({ page }, info) => {
          await page.goto(`/?lang=${lang}`);
          const d1 = page.locator('[data-h="D1"]');
-         const plane = d1.getByTestId('cards2-plane');
-         await plane.scrollIntoViewIfNeeded();
-         // The plane is there to drag before it is sent.
-         expect(await plane.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
-         const p = (await plane.boundingBox())!;
-         await page.mouse.move(p.x + p.width / 2, p.y + p.height / 2);
-         await page.mouse.down();
-         for (let i = 1; i <= 6; i += 1) await page.mouse.move(p.x + p.width / 2 + i * 25, p.y + p.height / 2 - 4);
-         await page.mouse.up();
+         await d1.scrollIntoViewIfNeeded();
+         // Step 1 plays by itself: the plane flies to the friend, then the heart shows.
          await expect(d1.locator('.st.s1')).toHaveClass(/sent/);
-         await d1.locator('.ft .go').click();
-         await d1.getByTestId('cards2-friend-pays').click();
+         await page.waitForTimeout(1300);
+         expect(await d1.locator('.st.s1 .heart').evaluate((el) => getComputedStyle(el).transform)).not.toBe('matrix(0, 0, 0, 0, 0, 0)');
+         await d1.getByTestId('cards2-next').click();
          await expect(d1.locator('.st.s2')).toHaveClass(/paid/);
-         await d1.locator('.ft .go').click();
-         await d1.getByTestId('cards2-stamper').click();
+         await d1.getByTestId('cards2-next').click();
          await expect(d1.locator('.st.s3')).toHaveClass(/stamped/);
-         await d1.locator('.ft .go').click();
+         await expect(d1.locator('.st.s3 .plus2')).toHaveText('+$2');
+         // Tapping the picture replays the step.
+         await d1.getByTestId('cards2-stage-3').click();
+         await expect(d1.locator('.st.s3')).toHaveClass(/stamped/);
+         await d1.getByTestId('cards2-next').click();
          await expect(d1.getByTestId('cards2-link')).toHaveText('https://moodeng.app/invite/SAMPLE00000');
+         await expect(d1.getByTestId('cards2-share')).toBeEnabled();
+         if (shots) await d1.screenshot({ path: `${shots}/${info.project.name}-${lang}-D1-link.png` });
       });
 
       test.describe('reduced motion', () => {

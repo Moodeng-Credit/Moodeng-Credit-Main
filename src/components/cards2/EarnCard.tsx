@@ -1,63 +1,21 @@
-import { type PointerEvent as ReactPointerEvent, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { Cards2Copy } from '@/components/cards2/copy';
-import { Cards2Card, MoodengPose, PaintedHeader, PurpleButton, QuietButton } from '@/components/cards2/primitives';
+import { Cards2Card, MoodengPose, PaintedHeader, prefersReducedMotion, PurpleButton, QuietButton } from '@/components/cards2/primitives';
+import type { ShareOutcome } from '@/components/cards2/shareInvite';
 
-// D1 "Earn with Moodeng" (cards v2): three steps done with a finger (each also works with a tap), then the
-// link. 1) drag the paper plane from your phone to your friend's; 2) tap your friend's phone: the due day
-// turns paid; 3) press the stamp onto the card: "+$X". 4) Your link, Copy, your REAL stamp card, Share.
-// Every amount is the server's (get_my_interest_refunds: rewardUsd, bonusEvery, bonusUsd, stamps); step 3's
-// card is an empty example card, step 4 shows theirs. No faces: phones stand in for people.
+// D1 "Earn with Moodeng" (cards v2; owner feedback 2026-11-30: no drag games). A short explainer that PLAYS
+// BY ITSELF: 1) the paper plane flies from "You" to "Friend"; 2) the friend's calendar ticks ("Your friend
+// borrows and pays on time"); 3) the stamp lands with the real amount. Each step plays once when shown, the
+// dots / Next / back move between steps, a tap on the picture replays it; reduced motion shows the end
+// frames. The ONE real action is "Share my link" (last step; "Share now" from the first steps): the device
+// share sheet, else the link is copied ("Copied"). Nothing hints at an action that does nothing.
+// Every amount is the server's (get_my_interest_refunds: rewardUsd, bonusEvery, bonusUsd, stamps).
 
-type Drag = { id: number; x: number; y: number; moved: boolean };
-
-/** Drag a thing with a finger; a plain press counts as a tap. */
-function useDragTap(onDrop: (dx: number, dy: number) => void, onTap: () => void) {
-   const drag = useRef<Drag | null>(null);
-   const eatClick = useRef(false);
-   const [offset, setOffset] = useState<{ dx: number; dy: number } | null>(null);
-   return {
-      offset,
-      handlers: {
-         onPointerDown: (event: ReactPointerEvent<HTMLElement>) => {
-            if (drag.current || (event.pointerType === 'mouse' && event.button !== 0)) return;
-            drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, moved: false };
-            try {
-               event.currentTarget.setPointerCapture(event.pointerId);
-            } catch {
-               // Synthetic events can't be captured: moves still arrive here.
-            }
-         },
-         onPointerMove: (event: ReactPointerEvent<HTMLElement>) => {
-            const d = drag.current;
-            if (!d || d.id !== event.pointerId) return;
-            const dx = event.clientX - d.x;
-            const dy = event.clientY - d.y;
-            if (Math.abs(dx) + Math.abs(dy) > 6) d.moved = true;
-            if (d.moved) setOffset({ dx, dy });
-         },
-         onPointerUp: (event: ReactPointerEvent<HTMLElement>) => {
-            const d = drag.current;
-            if (!d || d.id !== event.pointerId) return;
-            drag.current = null;
-            setOffset(null);
-            if (d.moved) {
-               eatClick.current = true;
-               window.setTimeout(() => (eatClick.current = false), 300);
-               if (event.type === 'pointerup') onDrop(event.clientX - d.x, event.clientY - d.y);
-            }
-         },
-         onClick: () => {
-            if (eatClick.current) {
-               eatClick.current = false;
-               return;
-            }
-            onTap();
-         },
-         onDragStart: (event: { preventDefault: () => void }) => event.preventDefault()
-      }
-   };
-}
+type Step = 1 | 2 | 3 | 4;
+const STEPS = 3;
+/** A beat after a step shows before it plays. */
+const PLAY_DELAY_MS = 350;
 
 function StampCard({ filled, every, bonusUsd, label }: { filled: number; every: number; bonusUsd: number; label: string }) {
    return (
@@ -85,66 +43,90 @@ export type EarnCardProps = {
    bonusUsd: number;
    /** Stamps on their current card (stampMath cardProgress().filled: one per friend who paid on time). */
    stamps: number;
-   /** Their invite link; '' while the code loads. */
+   /** Their invite link; '' while the code loads (sharing waits for it). */
    link: string;
-   onShare: () => void;
+   /** Opens the share sheet (shareInvite). */
+   onShare: () => Promise<ShareOutcome>;
    /** Starting step (previews / tests). */
-   initialStep?: 1 | 2 | 3 | 4;
+   initialStep?: Step;
 };
 
 export default function EarnCard({ copy, rewardUsd, bonusEvery, bonusUsd, stamps, link, onShare, initialStep = 1 }: EarnCardProps) {
-   const [step, setStep] = useState<1 | 2 | 3 | 4>(initialStep);
-   const [sent, setSent] = useState(false);
-   const [paid, setPaid] = useState(false);
-   const [stamped, setStamped] = useState(false);
-   const [copied, setCopied] = useState(false);
+   const [step, setStep] = useState<Step>(initialStep);
+   // `run` counts plays of the current step: a new step or a replay tap starts a new one.
+   const [run, setRun] = useState(0);
+   const [played, setPlayed] = useState(false);
+   const [shareNote, setShareNote] = useState<string | null>(null);
+   const [sharing, setSharing] = useState(false);
    const every = Math.max(2, Math.floor(bonusEvery) || 10);
    const filled = Math.max(0, Math.min(every, Math.floor(stamps) || 0));
 
-   const plane = useDragTap(
-      (dx) => {
-         if (dx > 60) setSent(true);
-      },
-      () => setSent(true)
-   );
-   const stamper = useDragTap(
-      (dx, dy) => {
-         if (dx < -30 || dy > 20) setStamped(true);
-      },
-      () => setStamped(true)
-   );
+   useEffect(() => {
+      setPlayed(false);
+      if (prefersReducedMotion()) {
+         setPlayed(true);
+         return;
+      }
+      const timer = window.setTimeout(() => setPlayed(true), PLAY_DELAY_MS);
+      return () => window.clearTimeout(timer);
+   }, [step, run]);
 
-   const next = () => setStep((current) => (current < 4 ? ((current + 1) as 2 | 3 | 4) : current));
-   const back = () => setStep((current) => (current > 1 ? ((current - 1) as 1 | 2 | 3) : current));
-   const copyLink = () => {
-      if (!link) return;
-      void navigator.clipboard
-         ?.writeText(link)
-         .then(() => setCopied(true))
-         .catch(() => undefined);
+   const go = (next: Step) => {
+      setStep(next);
+      setRun((n) => n + 1);
+   };
+   const replay = () => setRun((n) => n + 1);
+   const share = async () => {
+      if (!link || sharing) return;
+      setSharing(true);
+      setShareNote(null);
+      const outcome = await onShare();
+      setSharing(false);
+      if (outcome === 'copied') setShareNote(copy.copied);
    };
 
+   const s1 = step === 1 && played;
+   const s2 = step === 2 && played;
+   const s3 = step === 3 && played;
+
    return (
-      <Cards2Card theme="earn" className="earn" aria-label={copy.earnTitle} data-step={String(step)} data-testid="cards2-earn">
+      <Cards2Card
+         theme="earn"
+         className="earn auto"
+         aria-label={copy.earnTitle}
+         data-step={String(step)}
+         data-played={played ? 'yes' : 'no'}
+         data-testid="cards2-earn"
+      >
          <PaintedHeader bg="bg-earn" title={step === 4 ? copy.linkTitle : copy.earnTitle}>
             <MoodengPose pose="h-plane" alt={copy.planeAlt} />
          </PaintedHeader>
          <div className="body">
             <div className="bar">
-               <button type="button" className="bk" aria-label={copy.back} onClick={back}>
-                  ‹
-               </button>
-               {step < 4 ? (
-                  <div className="dots" role="img" aria-label={copy.stepAria(step, 3)}>
-                     <i />
-                     <i />
-                     <i />
+               {step > 1 ? (
+                  <button type="button" className="bk" aria-label={copy.back} onClick={() => go((step - 1) as Step)}>
+                     ‹
+                  </button>
+               ) : null}
+               {step <= STEPS ? (
+                  <div className="dots" role="group" aria-label={copy.stepAria(step, STEPS)}>
+                     {[1, 2, 3].map((n) => (
+                        <button
+                           key={n}
+                           type="button"
+                           className={`dot${n <= step ? ' on' : ''}`}
+                           aria-label={copy.stepAria(n, STEPS)}
+                           aria-current={n === step ? 'step' : undefined}
+                           onClick={() => go(n as Step)}
+                        />
+                     ))}
                   </div>
                ) : null}
             </div>
 
-            <div className={`st s1${sent ? ' sent' : ''}`}>
-               <div className="stg">
+            {/* The pictures: a tap replays the step (the only thing a tap here does). */}
+            <div className={`st s1${s1 ? ' sent' : ''}`}>
+               <div className="stg" onClick={replay} data-testid="cards2-stage-1">
                   <span className="who me">
                      <img src="/cards2/phone.webp" alt="" draggable={false} />
                      <small>{copy.you}</small>
@@ -159,22 +141,9 @@ export default function EarnCard({ copy, rewardUsd, bonusEvery, bonusUsd, stamps
                         strokeLinecap="round"
                      />
                   </svg>
-                  <button
-                     type="button"
-                     className={`plane${sent && !plane.offset ? ' fly' : ''}`}
-                     aria-label={copy.sendLink}
-                     data-testid="cards2-plane"
-                     style={
-                        plane.offset
-                           ? { transform: `translate(${plane.offset.dx}px,${plane.offset.dy}px)` }
-                           : sent
-                             ? { transform: 'translate(170px,-6px)' }
-                             : undefined
-                     }
-                     {...plane.handlers}
-                  >
+                  <span className="plane" aria-hidden="true">
                      <img src="/cards2/plane.webp" alt="" draggable={false} />
-                  </button>
+                  </span>
                   <span className="who fr">
                      <img src="/cards2/phone.webp" alt="" draggable={false} />
                      <i className="heart" aria-hidden="true">
@@ -186,18 +155,12 @@ export default function EarnCard({ copy, rewardUsd, bonusEvery, bonusUsd, stamps
                <p className="cap">{copy.sendLink}</p>
             </div>
 
-            <div className={`st s2${paid ? ' paid' : ''}`}>
-               <div className="stg">
-                  <button
-                     type="button"
-                     className="who fr tapme"
-                     aria-label={copy.friendPays}
-                     onClick={() => setPaid(true)}
-                     data-testid="cards2-friend-pays"
-                  >
+            <div className={`st s2${s2 ? ' paid' : ''}`}>
+               <div className="stg" onClick={replay} data-testid="cards2-stage-2">
+                  <span className="who fr">
                      <img src="/cards2/phone.webp" alt="" draggable={false} />
                      <small>{copy.friend}</small>
-                  </button>
+                  </span>
                   <span className="fly" aria-hidden="true">
                      ✓
                   </span>
@@ -211,23 +174,12 @@ export default function EarnCard({ copy, rewardUsd, bonusEvery, bonusUsd, stamps
                <p className="cap">{copy.friendPays}</p>
             </div>
 
-            <div className={`st s3${stamped ? ' stamped' : ''}`}>
-               <div className="stg col">
-                  <StampCard filled={stamped ? 1 : 0} every={every} bonusUsd={bonusUsd} label={copy.youGet(rewardUsd)} />
-                  <button
-                     type="button"
-                     className="stamper"
-                     aria-label={copy.youGet(rewardUsd)}
-                     data-testid="cards2-stamper"
-                     style={
-                        stamper.offset
-                           ? { transform: `translate(${stamper.offset.dx}px,${stamper.offset.dy}px) rotate(-12deg)` }
-                           : undefined
-                     }
-                     {...stamper.handlers}
-                  >
+            <div className={`st s3${s3 ? ' stamped' : ''}`}>
+               <div className="stg col" onClick={replay} data-testid="cards2-stage-3">
+                  <StampCard filled={s3 ? 1 : 0} every={every} bonusUsd={bonusUsd} label={copy.youGet(rewardUsd)} />
+                  <span className="stamper" aria-hidden="true">
                      <img src="/cards2/stamp.webp" alt="" draggable={false} />
-                  </button>
+                  </span>
                   <span className="plus2" aria-hidden="true">
                      +${rewardUsd}
                   </span>
@@ -240,9 +192,6 @@ export default function EarnCard({ copy, rewardUsd, bonusEvery, bonusUsd, stamps
                   <span className="url" data-testid="cards2-link">
                      {link}
                   </span>
-                  <button type="button" className={`copy${copied ? ' done' : ''}`} onClick={copyLink} disabled={!link}>
-                     {copied ? copy.copied : copy.copy}
-                  </button>
                </div>
                <p className="line sm">{copy.perFriend(rewardUsd)}</p>
                <StampCard filled={filled} every={every} bonusUsd={bonusUsd} label={copy.fullCard(every, bonusUsd)} />
@@ -250,18 +199,28 @@ export default function EarnCard({ copy, rewardUsd, bonusEvery, bonusUsd, stamps
             </div>
 
             <div className="ft">
-               {step < 3 ? (
-                  <PurpleButton onClick={next}>{copy.next}</PurpleButton>
-               ) : step === 3 ? (
-                  <PurpleButton onClick={next}>{copy.getLink}</PurpleButton>
+               {step <= STEPS ? (
+                  <>
+                     <PurpleButton onClick={() => go((step + 1) as Step)} data-testid="cards2-next">
+                        {copy.next}
+                     </PurpleButton>
+                     <QuietButton onClick={() => void share()} disabled={!link || sharing} data-testid="cards2-share-now">
+                        {copy.shareNow}
+                     </QuietButton>
+                  </>
                ) : (
                   <>
-                     <PurpleButton onClick={onShare} disabled={!link} data-testid="cards2-share">
-                        {copy.share}
+                     <PurpleButton onClick={() => void share()} disabled={!link || sharing} data-testid="cards2-share">
+                        {copy.shareMyLink}
                      </PurpleButton>
-                     <QuietButton onClick={() => setStep(1)}>{copy.done}</QuietButton>
+                     <QuietButton onClick={() => go(1)}>{copy.watchAgain}</QuietButton>
                   </>
                )}
+               {shareNote ? (
+                  <p className="line sm" role="status" data-testid="cards2-share-note">
+                     {shareNote}
+                  </p>
+               ) : null}
             </div>
          </div>
       </Cards2Card>
