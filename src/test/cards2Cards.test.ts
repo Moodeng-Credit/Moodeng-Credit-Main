@@ -1,0 +1,426 @@
+import { act, createElement, type FunctionComponent, type ReactNode } from 'react';
+
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createRoot, type Root } from 'react-dom/client';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Cards v2 with VITE_CARDS_V2=true: every card and state renders from the props the existing hooks give,
+// in English and Filipino, with no banned words, nothing red and no sound. Made-up numbers.
+
+const state = {
+   locale: 'en',
+   claims: { total: 10, sureWaiting: false },
+   claimAnswer: { claimed: 10, newLimit: 25 } as { claimed: number; newLimit: number } | null,
+   ceiling: { ceiling: 45 } as { ceiling: number } | null
+};
+vi.mock('@/i18n', () => ({ useLocalization: () => ({ locale: state.locale }) }));
+vi.mock('@/hooks/useLimitClaims', () => ({
+   useLimitClaims: () => ({ claims: state.claims, known: true }),
+   useClaimLimitIncrease: () => ({
+      isPending: false,
+      isError: false,
+      mutate: (_: unknown, options?: { onSuccess?: (answer: unknown) => void }) => {
+         state.claims = { total: 0, sureWaiting: false };
+         options?.onSuccess?.(state.claimAnswer);
+      }
+   })
+}));
+vi.mock('@/hooks/useLimitCeiling', () => ({
+   useLimitCeilingState: () => ({ ceiling: state.ceiling, known: true }),
+   LIMIT_CEILING_QUERY_KEY: ['my-limit-ceiling']
+}));
+
+import AtTopCard from '@/components/cards2/AtTopCard';
+import { CARDS2_BANNED, CARDS2_COPY, type Cards2Copy } from '@/components/cards2/copy';
+import EarlyPayerCard from '@/components/cards2/EarlyPayerCard';
+import EarnCard from '@/components/cards2/EarnCard';
+import ShareCard from '@/components/cards2/ShareCard';
+import SpinRestingCard from '@/components/cards2/SpinRestingCard';
+import { FeeDiscountLine } from '@/components/feeDiscount/FeeDiscountLine';
+import { whichLoanView } from '@/lib/whichLoan';
+import WhichLoanCard from '@/views/dashboard/components/WhichLoanCard';
+import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
+import LimitSpinWheel, { FIRST_LADDER_SLICE_VALUES } from '@/views/dashboard-v2/components/LimitSpinWheel';
+import { getLostSpinView, tierWheelSlices } from '@/views/dashboard-v2/limitSpinDisplay';
+
+const LANGS = ['en', 'fil'] as const;
+const text = (markup: string) =>
+   markup
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&#x27;/g, "'")
+      .replace(/&amp;/g, '&')
+      .replace(/\s+/g, ' ')
+      .trim();
+const ssr = (type: unknown, props: Record<string, unknown>) => renderToStaticMarkup(createElement(type as FunctionComponent<Record<string, unknown>>, props));
+const expectClean = (words: string) => {
+   for (const banned of CARDS2_BANNED) expect(words).not.toMatch(banned);
+};
+
+let container: HTMLDivElement;
+let root: Root | null = null;
+const mount = async (node: ReactNode) => {
+   root = createRoot(container);
+   await act(async () => root?.render(node));
+};
+const click = async (el: Element | null) => {
+   expect(el).not.toBeNull();
+   await act(async () => (el as HTMLElement).click());
+};
+const q = (selector: string) => container.querySelector(selector);
+const reduced = (on: boolean) => {
+   Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      value: (query: string) => ({ matches: on && query.includes('reduce'), media: query, addEventListener() {}, removeEventListener() {} })
+   });
+};
+
+beforeEach(() => {
+   vi.stubEnv('VITE_CARDS_V2', 'true');
+   (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+   container = document.createElement('div');
+   document.body.appendChild(container);
+   Object.assign(state, { locale: 'en', claims: { total: 10, sureWaiting: false }, claimAnswer: { claimed: 10, newLimit: 25 }, ceiling: { ceiling: 45 } });
+   reduced(true);
+});
+afterEach(() => {
+   if (root) act(() => root?.unmount());
+   root = null;
+   container.remove();
+   vi.unstubAllEnvs();
+   vi.useRealTimers();
+});
+
+describe('A1 your limit grew (claim card)', () => {
+   it.each(LANGS)('claim, then the tap: old number pushed out by the server’s new one, path walks (%s)', async (lang) => {
+      state.locale = lang;
+      await mount(createElement(LimitClaimCard));
+      expect(q('[data-testid="limit-claim-card"]')).not.toBeNull();
+      const button = q('[data-testid="limit-claim-button"]');
+      expect(button?.textContent).toBe(lang === 'en' ? 'Claim +$10' : 'Kunin ang +$10');
+      expect(q('[data-testid="cards2-sign"]')).toBeNull();
+      await click(button);
+      const done = q('[data-testid="limit-claim-done"]');
+      expect(done?.getAttribute('data-state')).toBe('after');
+      expect(done?.className).toContain(' on');
+      expect(q('[data-sign] .old')?.textContent).toBe('$15');
+      expect(q('[data-sign] .new')?.textContent).toBe('$25');
+      // (25 − 10) / (45 − 10): their own top, from the lowest limit.
+      expect(q('[data-testid="cards2-path"]')?.getAttribute('data-p')).toBe('0.429');
+      expect(container.textContent).toContain(lang === 'en' ? 'Your limit grew.' : 'Lumaki ang limit mo.');
+      expect(container.textContent).toContain(lang === 'en' ? 'New limit: $25' : 'Bagong limit: $25');
+      expectClean(container.textContent ?? '');
+      await click(q('[data-testid="cards2-nice"]'));
+      expect(container.innerHTML).toBe('');
+   });
+
+   it('nothing claimed (another tab): no celebration; no top known: no path', async () => {
+      state.claimAnswer = null;
+      await mount(createElement(LimitClaimCard));
+      await click(q('[data-testid="limit-claim-button"]'));
+      // The server's fresh answer (nothing waiting) re-renders the card.
+      await act(async () => root?.render(createElement(LimitClaimCard)));
+      expect(container.innerHTML).toBe('');
+      act(() => root?.unmount());
+      state.claims = { total: 3, sureWaiting: false };
+      state.claimAnswer = { claimed: 3, newLimit: 18 };
+      state.ceiling = null;
+      await mount(createElement(LimitClaimCard));
+      await click(q('[data-testid="limit-claim-button"]'));
+      expect(q('[data-sign] .new')?.textContent).toBe('$18');
+      expect(q('[data-testid="cards2-path"]')).toBeNull();
+   });
+
+   it('with motion, the moment plays once after the answer', async () => {
+      reduced(false);
+      vi.useFakeTimers();
+      await mount(createElement(LimitClaimCard));
+      await click(q('[data-testid="limit-claim-button"]'));
+      expect(q('[data-testid="limit-claim-done"]')?.getAttribute('data-state')).toBe('claimed');
+      await act(async () => {
+         await vi.advanceTimersByTimeAsync(80);
+      });
+      expect(q('[data-testid="limit-claim-done"]')?.getAttribute('data-state')).toBe('after');
+   });
+});
+
+describe('A2 / B4 at the top', () => {
+   const card = (banked: number, variant: 'steps' | 'flag' = 'flag', showIncome = true, copy: Cards2Copy = CARDS2_COPY.en) =>
+      ssr(AtTopCard, { copy, variant, limit: 35, banked, showIncome, onIncome: () => undefined, onLater: () => undefined });
+
+   it('0 boosts: no bar', () => {
+      const html = card(0);
+      expect(html).not.toContain('cards2-boosts');
+      expect(text(html)).toContain('There’s more to unlock');
+      expect(text(html)).toContain('$35 is your limit for now.');
+      expect(text(html)).toContain('Show my income');
+   });
+   it.each([2, 5])('%i boosts: that many gold segments of 5', (count) => {
+      const html = card(count, 'steps');
+      expect(html).toContain('data-testid="cards2-boosts"');
+      expect(html.match(/<i class="on"/g)?.length).toBe(count);
+      expect(text(html)).toContain(`${count} saved`);
+      expect(text(html)).toContain('Your boosts land when your limit can grow.');
+   });
+   it('no income offer: one purple "Nice" instead; Filipino', () => {
+      const html = card(0, 'flag', false, CARDS2_COPY.fil);
+      expect(text(html)).toContain('May mas mataas pa');
+      expect(text(html)).not.toContain('Ipakita ang kita ko');
+      expect(html.match(/class="[^"]*\bgo\b/g)?.length).toBe(1);
+   });
+});
+
+describe('B1–B3 the spin', () => {
+   const landedValue = () => {
+      const wheel = q('[data-testid="cards2-wheel"]');
+      const n = Number(wheel?.querySelector('svg')?.getAttribute('data-slices'));
+      const angle = Number(wheel?.getAttribute('data-angle'));
+      const under = (((-angle % 360) + 360) % 360) / (360 / n);
+      const index = Math.round(under) % n;
+      return wheel?.querySelector(`[data-slice="${index}"]`)?.getAttribute('data-value');
+   };
+
+   it('the wheel shows exactly the server’s slices, lands on the drawn amount, the sign pushes to the new limit', async () => {
+      const slices = tierWheelSlices([1, 2], 2);
+      await mount(createElement(LimitSpinWheel, { amount: 2, toLimit: 17, ceiling: 25, sliceValues: slices, teaser: false, sharkOffer: false }));
+      const values = [...container.querySelectorAll('[data-slice]')].map((g) => g.getAttribute('data-value'));
+      expect(values).toEqual(slices?.map(String));
+      expect(new Set(text(q('svg')?.outerHTML ?? '').split(' '))).toEqual(new Set(['+$1', '+$2', 'again']));
+      await click(q('[data-testid="cards2-spin-hub"]'));
+      expect(landedValue()).toBe('2');
+      expect(q('[data-testid="cards2-ticket"]')?.textContent).toContain('+$2');
+      expect(q('[data-sign] .old')?.textContent).toBe('$15');
+      expect(q('[data-sign] .new')?.textContent).toBe('$17');
+      expect(container.textContent).toContain('Nice spin!');
+      // On their rule since the switch: no "bonus spin" offer.
+      expect(container.textContent).not.toContain('Shark Chomp');
+   });
+
+   it('no list from the server: the first spin ladder’s own slices; a raise that waits for Claim never moves the sign', async () => {
+      await mount(createElement(LimitSpinWheel, { amount: 3, toLimit: 18, ceiling: 35, teaser: false, claimWaits: true }));
+      const values = [...container.querySelectorAll('[data-slice]')].map((g) => g.getAttribute('data-value'));
+      expect(values).toEqual(FIRST_LADDER_SLICE_VALUES.map(String));
+      await click(q('[data-testid="cards2-spin-hub"]'));
+      expect(landedValue()).toBe('3');
+      expect(q('[data-sign] .old')).toBeNull();
+      expect(q('[data-sign] .new')?.textContent).toBe('$15');
+      expect(container.textContent).toContain('Play Shark Chomp for a bonus spin');
+   });
+
+   it('a +$1 no slice shows: the slice it stops on is relabelled to match', async () => {
+      await mount(createElement(LimitSpinWheel, { amount: 1, toLimit: 35, ceiling: 35, teaser: false }));
+      await click(q('[data-testid="cards2-spin-hub"]'));
+      expect(landedValue()).toBe('1');
+      expect(q('[data-testid="cards2-ticket"]')?.textContent).toContain('+$1');
+   });
+
+   it.each(LANGS)('a miss: lands on "again", "Try again next time" and the notch bar line (%s)', async (lang) => {
+      state.locale = lang;
+      const lost = getLostSpinView({ notches: 2, notchesFor: 5, sureWaiting: false, locale: lang });
+      await mount(createElement(LimitSpinWheel, { amount: 0, toLimit: 15, ceiling: 25, sliceValues: tierWheelSlices([1, 2]), teaser: false, lost, sharkOffer: false }));
+      await click(q('[data-testid="cards2-spin-hub"]'));
+      expect(landedValue()).toBe('again');
+      expect(q('[data-testid="limit-spin-lost"]')?.textContent).toBe(lang === 'en' ? 'Try again next time' : 'Subukan ulit sa susunod');
+      expect(q('[data-testid="cards2-ticket"]')).toBeNull();
+      expect(q('[data-testid="cards2-notch"]')?.querySelectorAll('i.on').length).toBe(2);
+      expect(q('[data-testid="cards2-notch"]')?.textContent).toContain(lang === 'en' ? '3 more and you get +$1 for sure' : '3 pa at sigurado na ang +$1 mo');
+      expect(q('[data-sign] .new')?.textContent).toBe('$15');
+      expectClean(container.textContent ?? '');
+   });
+
+   it('a miss with no slice list: no wheel, the words only', async () => {
+      const lost = getLostSpinView({ notches: null, notchesFor: null, sureWaiting: false, locale: 'en' });
+      await mount(createElement(LimitSpinWheel, { amount: 0, toLimit: 15, lost }));
+      expect(q('[data-testid="cards2-wheel"]')).toBeNull();
+      expect(q('[data-testid="limit-spin-lost"]')).not.toBeNull();
+   });
+
+   it('Shark bonus on the ticket; the save fails once, then the card gives up; no sound, no buzz', async () => {
+      const audio = vi.fn();
+      const vibrate = vi.fn();
+      (window as unknown as { AudioContext: unknown }).AudioContext = audio;
+      Object.defineProperty(navigator, 'vibrate', { configurable: true, value: vibrate });
+      const onDone = vi.fn(async () => false);
+      const onGiveUp = vi.fn();
+      await mount(createElement(LimitSpinWheel, { amount: 3, bonus: 1, toLimit: 19, ceiling: 35, teaser: false, onDone, onGiveUp }));
+      await click(q('[data-testid="cards2-spin-hub"]'));
+      expect(container.textContent).toContain('🦈 Shark bonus +$1');
+      expect(q('[data-sign] .new')?.textContent).toBe('$19');
+      await click(q('[data-testid="cards2-nice"]'));
+      expect(container.textContent).toContain('Couldn’t save. Try again.');
+      await click(q('[data-testid="cards2-nice"]'));
+      expect(onGiveUp).toHaveBeenCalledTimes(1);
+      expect(audio).not.toHaveBeenCalled();
+      expect(vibrate).not.toHaveBeenCalled();
+   });
+
+   it('the teaser: the first spin may stop on "again", then "One more spin!", then the real result', async () => {
+      const random = vi.spyOn(Math, 'random').mockReturnValue(0.1);
+      await mount(createElement(LimitSpinWheel, { amount: 4, toLimit: 19, ceiling: 35 }));
+      await click(q('[data-testid="cards2-spin-hub"]'));
+      expect(landedValue()).toBe('again');
+      expect(container.textContent).toContain('One more spin!');
+      await click(q('[data-testid="cards2-spin-hub"]'));
+      expect(landedValue()).toBe('4');
+      random.mockRestore();
+   });
+
+   describe('resting', () => {
+      const card = (props: Record<string, unknown>, copy: Cards2Copy = CARDS2_COPY.en) =>
+         ssr(SpinRestingCard, { copy, wait: 'countdown', label: 'Fri, Dec 4', bonus: true, onPlay: () => undefined, ...props });
+      it.each(LANGS)('the open date on the chalkboard (%s)', (lang) => {
+         const html = card({}, CARDS2_COPY[lang]);
+         expect(html).toContain('data-testid="cards2-chalk"');
+         expect(text(html)).toContain('Fri, Dec 4');
+         expect(text(html)).toContain(lang === 'en' ? 'Your spin is resting' : 'Nagpapahinga ang spin mo');
+         expect(text(html)).not.toMatch(/\+\$\d/);
+         expectClean(text(html));
+      });
+      it('no readable date: no chalkboard; almost ready; 8 AM; the plain game line', () => {
+         expect(card({ label: null })).not.toContain('cards2-chalk');
+         expect(text(card({ label: null }))).toContain('Your spin opens soon');
+         expect(card({ wait: 'almost' })).not.toContain('cards2-chalk');
+         expect(text(card({ wait: 'opens8' }))).toContain('8 AM');
+         expect(text(card({ bonus: false }))).not.toContain('Win a bonus');
+      });
+   });
+});
+
+describe('C1 Early Payer medal', () => {
+   it.each(LANGS)('the earned amount on the price tag (%s)', (lang) => {
+      const html = ssr(EarlyPayerCard, { amount: 1, copy: CARDS2_COPY[lang] });
+      expect(html).toContain('data-testid="early-payer-medal"');
+      expect(text(html)).toContain('−$1');
+      expect(text(html)).toContain(lang === 'en' ? 'on your next fee' : 'sa susunod mong fee');
+      expectClean(text(html));
+   });
+});
+
+describe('D1 / D2 Earn with Moodeng', () => {
+   it.each([
+      [2, 10, 20, 3],
+      [5, 8, 15, 8]
+   ])('the steps with the server’s amounts: %i per friend, every %i stamps %i more, %i filled', async (reward, every, bonus, filled) => {
+      await mount(createElement(EarnCard, { copy: CARDS2_COPY.en, rewardUsd: reward, bonusEvery: every, bonusUsd: bonus, stamps: filled, link: 'https://moodeng.app/invite/SAMPLE0', onShare: () => undefined }));
+      const card = q('[data-testid="cards2-earn"]');
+      expect(card?.getAttribute('data-step')).toBe('1');
+      await click(q('[data-testid="cards2-plane"]'));
+      expect(q('.st.s1')?.className).toContain('sent');
+      await click(q('.ft button'));
+      await click(q('[data-testid="cards2-friend-pays"]'));
+      expect(q('.st.s2')?.className).toContain('paid');
+      await click(q('.ft button'));
+      expect(q('.st.s3 .cap')?.textContent).toBe(`You get a stamp and $${reward}.`);
+      await click(q('[data-testid="cards2-stamper"]'));
+      expect(q('.st.s3')?.className).toContain('stamped');
+      expect(q('.st.s3 .plus2')?.textContent).toBe(`+$${reward}`);
+      await click(q('.ft button'));
+      expect(card?.getAttribute('data-step')).toBe('4');
+      expect(q('[data-testid="cards2-link"]')?.textContent).toBe('https://moodeng.app/invite/SAMPLE0');
+      expect(container.textContent).toContain(`$${reward} for each friend who pays on time.`);
+      expect(q('.st.s4 .stamps')?.querySelectorAll('li').length).toBe(every);
+      expect(q('.st.s4 .stamps')?.querySelectorAll('li.on').length).toBe(filled);
+      expect(q('.st.s4 .gift b')?.textContent).toBe(`+$${bonus}`);
+      expectClean(container.textContent ?? '');
+   });
+
+   it.each(LANGS)('the share picture: no face, the code, the line (%s)', (lang) => {
+      const html = ssr(ShareCard, { copy: CARDS2_COPY[lang], code: 'SAMPLE0' });
+      expect(text(html)).toContain(lang === 'en' ? 'Small loans. No 5-6.' : 'Maliit na loan. Walang 5-6.');
+      expect(text(html)).toContain('SAMPLE0');
+      expect(html).not.toMatch(/selfie|shark-fighter|stamp-\d/);
+   });
+});
+
+describe('E1–E3 which loan', () => {
+   it.each(['grow', 'spin', 'top'] as const)('%s: today’s words, both handles, chosen by pressing twice', async (full) => {
+      vi.useFakeTimers();
+      const onChoose = vi.fn();
+      const view = whichLoanView({ amount: 20, full }, 'en');
+      await mount(createElement(WhichLoanCard, { view, onChoose }));
+      expect(q('[data-testid="which-loan-card"]')?.className).toContain('which');
+      expect(q('#which-loan-title')?.textContent).toBe('Which loan do you want?');
+      expect(container.textContent).toContain(view.options[0].body);
+      expect(container.textContent).toContain(view.options[1].body);
+      expect(q('[data-testid="which-loan-slide-full"]')).not.toBeNull();
+      expect(q('[data-testid="which-loan-slide-small"]')).not.toBeNull();
+      const knob = q('[data-testid="which-loan-slide-full"] button');
+      await click(knob);
+      expect(container.textContent).toContain('Tap again to choose');
+      await click(knob);
+      await act(async () => {
+         await vi.advanceTimersByTimeAsync(500);
+      });
+      expect(onChoose).toHaveBeenCalledWith('full');
+   });
+   it('Filipino', async () => {
+      await mount(createElement(WhichLoanCard, { view: whichLoanView({ amount: 15, full: 'spin' }, 'fil'), onChoose: () => undefined }));
+      expect(container.textContent).toContain('Aling loan ang gusto mo?');
+      expect(container.textContent).toContain('Hiramin ang buong $15 mo. Bayaran at mag-spin.');
+      expectClean(container.textContent ?? '');
+   });
+});
+
+describe('F1 fee line', () => {
+   it.each(LANGS)('the fee from the old amount to the new one, with the angel (%s)', async (lang) => {
+      state.locale = lang;
+      await mount(createElement(FeeDiscountLine, { amount: 20, total: 22, discount: 1 }));
+      const line = q('[data-testid="fee-discount-line"]');
+      expect(line?.getAttribute('data-state')).toBe('after');
+      expect(q('.feev s')?.textContent).toBe('$2');
+      expect(q('[data-testid="fee-discount-new-fee"]')?.textContent).toBe('$1');
+      expect(container.textContent).toContain(lang === 'en' ? '−$1 for paying early' : '−$1 dahil maaga ang bayad');
+      expect(container.textContent).toContain(lang === 'en' ? 'Your discount is used on this loan.' : 'Gagamitin ang discount mo sa loan na ito.');
+   });
+   it('no discount: nothing', async () => {
+      await mount(createElement(FeeDiscountLine, { amount: 20, total: 22, discount: 0 }));
+      expect(container.innerHTML).toBe('');
+   });
+});
+
+describe('words and colours', () => {
+   const sample = (value: unknown): string[] =>
+      typeof value === 'function' ? [String((value as (...args: number[]) => unknown)(7, 35))] : [String(value)];
+
+   it('English and Filipino have the same strings, all filled in, and none is banned', () => {
+      expect(Object.keys(CARDS2_COPY.fil).sort()).toEqual(Object.keys(CARDS2_COPY.en).sort());
+      for (const lang of LANGS) {
+         for (const [key, value] of Object.entries(CARDS2_COPY[lang])) {
+            for (const words of sample(value)) {
+               expect(words.trim(), `${lang}.${key}`).not.toBe('');
+               expectClean(words);
+            }
+         }
+      }
+      // Filipino is really translated (a few words are the same in both: "Fee", "8 AM", the Shark bonus).
+      const same = Object.keys(CARDS2_COPY.en).filter((key) => sample(CARDS2_COPY.en[key as keyof Cards2Copy])[0] === sample(CARDS2_COPY.fil[key as keyof Cards2Copy])[0]);
+      expect(same.sort()).toEqual(['eightAm', 'fee', 'sharkBonus']);
+   });
+
+   it('no amount is fixed in the words: every dollar figure comes from a number passed in', () => {
+      for (const lang of LANGS) {
+         for (const [key, value] of Object.entries(CARDS2_COPY[lang])) {
+            if (typeof value === 'string') expect(value, `${lang}.${key}`).not.toMatch(/\$\d/);
+         }
+      }
+   });
+
+   it('nothing red in the cards’ colours', () => {
+      const css = readFileSync(resolve(__dirname, '../components/cards2/cards2.css'), 'utf8');
+      const sources = ['SpinWheelSvg.tsx', 'EarlyPayerCard.tsx', 'SpinCard.tsx', 'EarnCard.tsx'].map((file) =>
+         readFileSync(resolve(__dirname, `../components/cards2/${file}`), 'utf8')
+      );
+      const hexes = [css, ...sources].join('\n').match(/#[0-9a-f]{6}\b/gi) ?? [];
+      const red = hexes.filter((hex) => {
+         const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+         return r > 170 && g < 110 && b < 110;
+      });
+      expect(red).toEqual([]);
+   });
+
+   it('the spin plays no sound', () => {
+      const source = readFileSync(resolve(__dirname, '../components/cards2/SpinCard.tsx'), 'utf8');
+      expect(source).not.toMatch(/AudioContext|\.vibrate\(|new Audio/);
+   });
+});
