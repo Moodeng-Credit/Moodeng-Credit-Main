@@ -17,6 +17,7 @@ import { LimitSign, PDL_ART } from '@/views/pandesal/art';
 import { boardView, feedView, hubParts, jarView, luckLabel, playDaysLine, playLine, sureView } from '@/views/pandesal/hubModel';
 import '@/views/pandesal/pandesal.css';
 import { ht, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
+import TodayCard from '@/views/pandesal/TodayCard';
 import type { HubState, LessonQuestion, PandesalClaim } from '@/views/pandesal/types';
 
 type HubView = 'home' | 'bar' | 'pan' | 'jar' | 'quiz' | 'play' | 'board';
@@ -1032,6 +1033,8 @@ export default function WaitHubPage() {
          <div className="top-bar">
             <Link to="/dashboard">← {ht(lang, 'back')}</Link>
          </div>
+         {/* The daily loop (spend on only; nothing otherwise). */}
+         <TodayCard className="mx-auto mb-3 w-full max-w-[440px]" />
          <WaitHubView phpRate={phpRate} />
       </main>
    );

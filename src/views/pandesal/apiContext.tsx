@@ -32,7 +32,8 @@ export const PANDESAL_KEYS = {
    entry: ['pandesal', 'entry'] as const,
    summary: ['pandesal', 'summary'] as const,
    shelf: ['pandesal', 'shelf'] as const,
-   hub: ['pandesal', 'hub'] as const
+   hub: ['pandesal', 'hub'] as const,
+   today: ['pandesal', 'today'] as const
 };
 
 /**

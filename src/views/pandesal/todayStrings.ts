@@ -1,0 +1,69 @@
+// "Today with Moodeng" (the daily Pandesal loop, 20261201171000) and the wheel's Pandesal mode: every borrower
+// string, English + Filipino (Taglish). NATIVE CHECK NEEDED: every Filipino line here was written in the app port
+// (2026-12-01) and has not been read by a native speaker.
+// Rules (test: src/test/dailyPandesalLoop.test.tsx): both languages for every key, the same {placeholders}, no
+// banned word (bet, gamble, jackpot, cashback, win money, wallet, tier, level...). Every number is a placeholder.
+import { fill, type PdlLang } from '@/views/pandesal/strings';
+
+type Pair = { en: string; fil: string };
+
+export const TODAY_STRINGS = {
+   title: { en: 'Today with Moodeng', fil: 'Ngayon kasama si Moodeng' },
+   streak: { en: '{n}-day streak', fil: '{n} araw na sunod-sunod' },
+   streakNext: { en: 'Day {d}: +{a} Pandesal', fil: 'Day {d}: +{a} Pandesal' },
+   spin: { en: 'Spin', fil: 'Spin' },
+   spinSub: { en: 'Daily Pandesal spin', fil: 'Pandesal spin ngayong araw' },
+   spinTwo: { en: '{n} spins today', fil: '{n} spin ngayong araw' },
+   spinExtra: { en: 'Extra spin for paying early', fil: 'Extra spin dahil maaga kang nagbayad' },
+   spinGot: { en: '+{n} Pandesal', fil: '+{n} Pandesal' },
+   spinFull: { en: 'Full for today', fil: 'Puno na ngayong araw' },
+   feed: { en: 'Feed Moodeng', fil: 'Pakainin si Moodeng' },
+   feedSub: { en: 'Once a day', fil: 'Isang beses sa isang araw' },
+   play: { en: 'Play', fil: 'Maglaro' },
+   playLeft: { en: '{n} plays left', fil: '{n} laro pa' },
+   playNone: { en: 'No plays left today', fil: 'Wala nang laro ngayong araw' },
+   goSpin: { en: 'Spin now', fil: 'I-spin na' },
+   goFeed: { en: 'Feed Moodeng', fil: 'Pakainin si Moodeng' },
+   goPlay: { en: 'Play a game', fil: 'Maglaro' },
+   allDone: { en: 'All done today. See you tomorrow!', fil: 'Tapos na lahat ngayon. Kita tayo bukas!' },
+   payFirst: { en: 'Pay first to spin again', fil: 'Magbayad muna para maka-spin ulit' },
+   payFirstSub: { en: 'Your streak waits for you.', fil: 'Naghihintay ang streak mo.' },
+   payNow: { en: 'Pay now', fil: 'Magbayad na' },
+   mission: { en: 'Play {need} days this week: a free lucky try', fil: 'Maglaro ng {need} araw ngayong linggo: libreng lucky try' },
+   missionDone: { en: 'Week done! Your lucky try is ready', fil: 'Tapos ang linggo! Handa na ang lucky try mo' },
+   missionUsed: { en: 'Lucky try used this week', fil: 'Nagamit na ang lucky try ngayong linggo' },
+   missionGo: { en: 'Use my lucky try', fil: 'Gamitin ang lucky try ko' },
+   missionWon: { en: '+${a} on your limit! Claim it on your dashboard.', fil: '+${a} sa limit mo! I-claim sa dashboard mo.' },
+   missionMiss: {
+      en: 'Not this time. Your luck grows when you play.',
+      fil: 'Hindi pa ngayon. Lumalakas ang swerte mo kapag naglalaro ka.'
+   },
+   missionWait: {
+      en: 'Your lucky try waits. Try again after your next on-time payment.',
+      fil: 'Naghihintay ang lucky try mo. Subukan ulit pagkatapos ng susunod mong on-time na bayad.'
+   },
+   goalLoan: { en: 'Repay from {from} for a sure +${a}', fil: 'Magbayad simula {from} para sa siguradong +${a}' },
+   goalNow: { en: 'Repay by {due} for a sure +${a}', fil: 'Magbayad bago matapos ang {due} para sa siguradong +${a}' },
+   goalDays: { en: 'in {n} days', fil: 'sa loob ng {n} araw' },
+   goalDay: { en: 'tomorrow', fil: 'bukas' },
+   goalNext: {
+      en: 'Your next loan: repay in the second half for +${a}',
+      fil: 'Sa susunod mong loan: magbayad sa ikalawang kalahati para sa +${a}'
+   },
+   waited: { en: 'You waited it out! +{n} 🥖', fil: 'Hinintay mo! +{n} 🥖' },
+   // the wheel in Pandesal mode
+   wTitle: { en: 'Your daily spin!', fil: 'Ang daily spin mo!' },
+   wTitleExtra: { en: 'Extra spin for paying early!', fil: 'Extra spin dahil maaga kang nagbayad!' },
+   wBody: { en: 'Spin for Pandesal.', fil: 'I-spin para sa Pandesal.' },
+   wResult: { en: 'Nice spin!', fil: 'Ang galing!' },
+   wPandesal: { en: 'Pandesal', fil: 'Pandesal' },
+   wPlay: { en: 'Play a game', fil: 'Maglaro' },
+   wBakery: { en: 'Visit the bakery', fil: 'Pumunta sa bakery' },
+   wDone: { en: 'Done', fil: 'Tapos' },
+   failed: { en: 'That did not work. Tap again.', fil: 'Hindi gumana. I-tap ulit.' },
+   busy: { en: 'One moment…', fil: 'Sandali lang…' }
+} satisfies Record<string, Pair>;
+
+export type TodayKey = keyof typeof TODAY_STRINGS;
+
+export const tt = (lang: PdlLang, key: TodayKey, v?: Record<string, string | number>) => fill(TODAY_STRINGS[key][lang], v);
