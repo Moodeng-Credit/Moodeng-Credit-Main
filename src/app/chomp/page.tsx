@@ -1203,7 +1203,7 @@ function LuckMeter({ luck }: { luck: GameLuck }) {
    );
 }
 
-function HouseRoom(props: {
+export function HouseRoom(props: {
    wave: number;
    coins: number;
    pending: Food[];
