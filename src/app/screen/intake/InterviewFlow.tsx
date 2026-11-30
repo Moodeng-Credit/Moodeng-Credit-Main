@@ -312,7 +312,7 @@ export default function InterviewFlow({
          setMvWait(true);
          return undefined;
       }
-      attempts.current[ask.id] = (attempts.current[ask.id] ?? 0) + o.retakes + 1;
+      attempts.current[ask.id] = o.attempts;
       setBusy(true);
       const path = await uploadInterviewClip(token, ask.video ?? ask.contra ?? 'answer', o.clip.blob);
       setBusy(false);

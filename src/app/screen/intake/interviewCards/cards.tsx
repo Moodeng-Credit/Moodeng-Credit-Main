@@ -240,7 +240,7 @@ function RecButton({ on, progress, label, onClick, disabled }: { on: boolean; pr
 }
 
 export type VideoOut =
-   | { kind: 'clip'; clip: Clip; retakes: number }
+   | { kind: 'clip'; clip: Clip; retakes: number; attempts: number }
    | { kind: 'type'; text: string }
    | { kind: 'messenger' }
    | { kind: 'event'; name: string; data: Record<string, unknown> };
@@ -282,7 +282,9 @@ export function VideoCard({
    const [typing, setTyping] = useState(false);
    const [chrome, setChrome] = useState(false);
    const camApp = useRef<HTMLInputElement>(null);
-   const attempts = used + made;
+   // Recordings made before this card, as they were when it opened (the parent's count moves on as this card reports).
+   const [before] = useState(used);
+   const attempts = before + made;
    const left = Math.max(0, MAX_ATTEMPTS - attempts);
    const failedHere = rec.phase === 'fail';
    const sending = busy && rec.phase === 'preview';
@@ -400,7 +402,7 @@ export function VideoCard({
             ) : null}
             {rec.phase === 'preview' && !sending ? (
                <>
-                  <Main onClick={() => rec.clip && onOut({ kind: 'clip', clip: rec.clip, retakes: Math.max(0, made - 1) })}>{L('send')}</Main>
+                  <Main onClick={() => rec.clip && onOut({ kind: 'clip', clip: rec.clip, retakes: Math.max(0, made - 1), attempts })}>{L('send')}</Main>
                   {left > 0 ? (
                      <button className="go quiet rise" onClick={() => rec.reset()} type="button">
                         {L('vRetake')}

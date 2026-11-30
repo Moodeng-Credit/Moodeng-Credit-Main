@@ -185,7 +185,7 @@ describe('VideoCard / ShowMeCard', () => {
       expect(byText('Retake')).toBeNull();
       expect(lastLine(c.stages)).toBe('Nice! This one is good to send.');
       await click(byText('Send'));
-      expect(c.out.at(-1)).toMatchObject({ kind: 'clip', retakes: 1 });
+      expect(c.out.at(-1)).toMatchObject({ kind: 'clip', retakes: 1, attempts: 2 });
    });
    it('at the limit it stops by itself (30 s for "show me"); the five icons and the sentence to say', async () => {
       const c = card({ show: true, maxSeconds: 30 });
@@ -208,6 +208,11 @@ describe('VideoCard / ShowMeCard', () => {
       const labels = $$('.ft button, .ft a').map((b) => b.textContent);
       expect(labels).toEqual(['Try again', 'Can’t record here? Send a short video to Moodeng on Messenger', 'Open in Chrome', 'Type instead']);
       expect(c.out.find((o) => o.kind === 'event')).toMatchObject({ name: 'interview:video_fail', data: { reason: 'denied', attempts: 1 } });
+      // The parent records that attempt and re-renders: the open card does not count it twice.
+      const again = card({ used: 1 });
+      await mount(again.el);
+      expect(byText('Try again')).not.toBeNull();
+      Object.assign(c, { out: again.out, stages: again.stages });
       // A real link through the existing Messenger helper (its own routes); the tap also marks the wait.
       const link = $('.ft a.link') as HTMLAnchorElement;
       expect(link.getAttribute('href')).toBe('#m');
