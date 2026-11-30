@@ -50,8 +50,12 @@ create table if not exists public.bakery_trades (
   ok boolean not null,
   reason text,
   result jsonb,
+  request_key uuid,
+  answer jsonb,
   created_at timestamptz not null default now()
 );
+-- A client request key: the same key again gets the first answer back and nothing is taken twice.
+create unique index if not exists bakery_trades_request_key on public.bakery_trades (user_id, request_key) where request_key is not null;
 create index if not exists bakery_trades_user_idx on public.bakery_trades (user_id, created_at desc);
 alter table public.bakery_trades enable row level security;
 revoke all on public.bakery_trades from public, anon, authenticated;
@@ -303,7 +307,9 @@ begin
     v_price := app_private.bakery_price(v_item);
     v_why := app_private.bakery_block_at(p_user, v_item, p_now);
     v_items := v_items || jsonb_build_object('id', v_item, 'price', v_price, 'can_afford', v_have >= v_price,
-      'need', greatest(v_price - v_have, 0), 'available', v_why is null, 'reason', v_why);
+      'need', greatest(v_price - v_have, 0), 'available', v_why is null, 'reason', v_why,
+      'gives', case v_item when 'limit' then '{"limit_amount": 1}'::jsonb when 'spin' then '{"spins": 1}'::jsonb
+                           when 'lucky' then '{"lucky_tries": 1}'::jsonb else '{"fee_amount": 1}'::jsonb end);
   end loop;
   v_on_time := app_private.pe_int(app_private.pe_cfg()->>'on_time', 10, 1, 1000);
   v_info := app_private.limit_ceiling(p_user);
@@ -313,11 +319,13 @@ begin
     'items', v_items,
     'month', app_private.pandesal_month_at(p_user, p_now),
     'limit', jsonb_build_object('now', v_cs, 'top', case when app_private.grows_on_tier(v_info) then floor(app_private.safe_num(v_info->>'ceiling')) end),
+    'awards', app_private.pe_cfg()->'awards',
     'hint', jsonb_build_object('on_time_payments', ceil(greatest(app_private.bakery_price('limit') - v_have, 0)::numeric / v_on_time)));
 end;
 $function$;
 
-create or replace function app_private.bakery_trade_at(p_user uuid, p_item text, p_now timestamptz)
+drop function if exists app_private.bakery_trade_at(uuid, text, timestamptz);
+create or replace function app_private.bakery_trade_at(p_user uuid, p_item text, p_now timestamptz, p_key uuid default null)
 returns jsonb language plpgsql security definer set search_path to '' as $function$
 declare
   v_bal bigint;
@@ -329,6 +337,7 @@ declare
   v_try jsonb;
   v_exp timestamptz;
   v_no jsonb;
+  v_out jsonb;
 begin
   if not app_private.pe_on('bakery', p_user) then
     return jsonb_build_object('ok', false, 'reason', 'off');
@@ -343,6 +352,13 @@ begin
     perform pg_catalog.pg_advisory_xact_lock(20261130, pg_catalog.hashtext(p_user::text));
   end if;
   v_bal := app_private.pandesal_sync(p_user, p_now);       -- the borrower's row lock, held to the end
+  -- The same request key again (a retry after a lost answer): the first answer, nothing taken twice.
+  if p_key is not null then
+    select t.answer into v_out from public.bakery_trades t where t.user_id = p_user and t.request_key = p_key;
+    if found then
+      return coalesce(v_out, jsonb_build_object('ok', false, 'reason', 'not_now')) || jsonb_build_object('repeat', true);
+    end if;
+  end if;
   if exists (select 1 from public.bakery_trades t where t.user_id = p_user and t.ok and t.created_at > p_now - interval '2 seconds' and t.created_at <= p_now) then
     return jsonb_build_object('ok', false, 'reason', 'too_fast');
   end if;
@@ -382,13 +398,17 @@ begin
   end if;
 
   if v_why is not null then
-    insert into public.bakery_trades (id, user_id, item, price, ok, reason, created_at) values (v_id, p_user, p_item, v_units, false, v_why, p_now);
-    return jsonb_build_object('ok', false, 'reason', v_why) || coalesce(v_no, '{}'::jsonb);
+    v_out := jsonb_build_object('ok', false, 'reason', v_why) || coalesce(v_no, '{}'::jsonb);
+    insert into public.bakery_trades (id, user_id, item, price, ok, reason, created_at, request_key, answer)
+    values (v_id, p_user, p_item, v_units, false, v_why, p_now, p_key, v_out);
+    return v_out;
   end if;
   v_bal := app_private.pandesal_post(p_user, 'spend', -v_units, 'bakery_trade', v_id, p_item, p_now);
-  insert into public.bakery_trades (id, user_id, item, price, ok, result, created_at) values (v_id, p_user, p_item, v_units, true, v_res, p_now);
-  return jsonb_build_object('ok', true, 'item', p_item, 'price', v_price,
+  v_out := jsonb_build_object('ok', true, 'item', p_item, 'price', v_price,
     'earned', floor(app_private.pandesal_earned_units(p_user) / 1000000.0), 'to_spend', floor(v_bal / 1000000.0), 'result', v_res);
+  insert into public.bakery_trades (id, user_id, item, price, ok, result, created_at, request_key, answer)
+  values (v_id, p_user, p_item, v_units, true, v_res, p_now, p_key, v_out);
+  return v_out;
 end;
 $function$;
 
@@ -402,13 +422,14 @@ begin
 end;
 $function$;
 
-create or replace function public.bakery_trade(p_item text)
+drop function if exists public.bakery_trade(text);
+create or replace function public.bakery_trade(p_item text, p_key uuid default null)
 returns jsonb language plpgsql security definer set search_path to '' as $function$
 begin
   if auth.uid() is null then
     raise exception 'not authenticated' using errcode = '28000';
   end if;
-  return app_private.bakery_trade_at(auth.uid(), p_item, now());
+  return app_private.bakery_trade_at(auth.uid(), p_item, now(), p_key);
 end;
 $function$;
 
@@ -423,8 +444,8 @@ revoke all on function app_private.bakery_block_at(uuid, text, timestamptz) from
 revoke all on function app_private.bakery_price(text) from public, anon, authenticated;
 revoke all on function app_private.pandesal_month_at(uuid, timestamptz) from public, anon, authenticated;
 revoke all on function app_private.bakery_shelf_at(uuid, timestamptz) from public, anon, authenticated;
-revoke all on function app_private.bakery_trade_at(uuid, text, timestamptz) from public, anon, authenticated;
+revoke all on function app_private.bakery_trade_at(uuid, text, timestamptz, uuid) from public, anon, authenticated;
 revoke all on function public.bakery_shelf() from public, anon;
-revoke all on function public.bakery_trade(text) from public, anon;
+revoke all on function public.bakery_trade(text, uuid) from public, anon;
 grant execute on function public.bakery_shelf() to authenticated;
-grant execute on function public.bakery_trade(text) to authenticated;
+grant execute on function public.bakery_trade(text, uuid) to authenticated;

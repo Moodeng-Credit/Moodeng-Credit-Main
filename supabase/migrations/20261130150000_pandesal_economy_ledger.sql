@@ -216,6 +216,8 @@ $function$;
 --   start_with   'earned' = a borrower's first spendable balance is their earned total; 'zero' = 0
 --   on_time      what one on-time repayment awards today (private.award_repayment_pandesal: 10). Only used
 --                to say "N more on-time payments"; the award itself is not set here.
+--   awards       the same function's numbers, for display only ("pay on time +10", "3 in a row +15"): a
+--                copy; the tests check on_time and streak_3 against what the function really awards.
 --   prices       bakery, in Pandesal. limit = 3 on-time repayments' worth.
 --   rewards      Pandesal for each reward that used to be a food voucher; feed_7 = the 7-day feeding milestone
 --   caps         bottle caps: small / big ranges, chance of big and of golden (percent), the album
@@ -227,6 +229,7 @@ returns jsonb language sql immutable set search_path to '' as $function$
   select jsonb_build_object(
     'start_with', 'earned',
     'on_time', 10,
+    'awards', jsonb_build_object('on_time', 10, 'streak_3', 15, 'streak_5', 25, 'streak_10', 50),
     'prices', jsonb_build_object('limit', 30, 'spin', 15, 'lucky', 10, 'fee', 25),
     'rewards', jsonb_build_object('first_on_time', 10, 'streak_3', 15, 'streak_5', 25, 'tier_prime', 50, 'tier_apex', 75,
                                   'spin_food50', 25, 'spin_locked50', 25, 'spin_grab100', 50, 'feed_7', 5),

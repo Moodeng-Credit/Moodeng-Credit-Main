@@ -301,8 +301,10 @@ returns boolean language sql stable security definer set search_path to '' as $f
   select exists (select 1 from public.lesson_attempts a where a.user_id = p_user and a.week = app_private.pe_week(p_now) and a.passed);
 $function$;
 
--- Days this week (Manila, from Monday) with a checked play: a Shark Chomp session that cleared a level, or a
--- finished fiesta game.
+-- THE one definition of a "play day": a Manila day (this week, from Monday) on which they played ANY of the
+-- games they can play: a Shark Chomp session that cleared a level, a finished fiesta game (the four points
+-- games), or one of the three Base games played again for fun (public.base_lesson_attempts: pinball, basket
+-- or toss, replay, finished). The first, required run of a Base game is a lesson, not play.
 create or replace function app_private.play_days_week(p_user uuid, p_now timestamptz)
 returns integer language sql stable security definer set search_path to '' as $function$
   select count(distinct d.day)::integer from (
@@ -311,6 +313,10 @@ returns integer language sql stable security definer set search_path to '' as $f
     union all
     select p.play_day from public.game_plays p
     where p.user_id = p_user and p.status = 'done' and p.started_at >= p_now - interval '8 days' and p.started_at <= p_now
+    union all
+    select app_private.pe_day(a.started_at) from public.base_lesson_attempts a
+    where a.user_id = p_user and a.replay and a.status = 'finished' and a.kind in ('pinball', 'basket', 'toss')
+      and a.started_at >= p_now - interval '8 days' and a.started_at <= p_now
   ) d
   where d.day >= app_private.pe_week(p_now) and d.day <= app_private.pe_day(p_now);
 $function$;
@@ -369,6 +375,7 @@ declare
   v_ids integer[];
   v_right integer;
   v_pass boolean;
+  v_results jsonb;
 begin
   if not app_private.pe_on('hub', p_user) then
     return jsonb_build_object('ok', false, 'reason', 'off');
@@ -380,11 +387,14 @@ begin
   if v_ids is null or p_answers is null or cardinality(p_answers) <> cardinality(v_ids) then
     return jsonb_build_object('ok', false, 'reason', 'not_found');
   end if;
-  select count(*) into v_right from unnest(v_ids) with ordinality o(id, ord)
-  join public.pace_quiz_questions q on q.id = o.id where q.correct = p_answers[o.ord];
+  -- Right or wrong for each question they just answered, in order (only ever AFTER the answers are in; the
+  -- right option itself is still never sent).
+  select count(*) filter (where q.correct = p_answers[o.ord]), jsonb_agg(q.correct = p_answers[o.ord] order by o.ord) into v_right, v_results
+  from unnest(v_ids) with ordinality o(id, ord)
+  join public.pace_quiz_questions q on q.id = o.id;
   v_pass := v_right = cardinality(v_ids);
   update public.lesson_attempts set answered_at = p_now, answers = p_answers, right_count = v_right, passed = v_pass where id = p_attempt;
-  return jsonb_build_object('ok', true, 'passed', v_pass, 'luck', app_private.hub_luck_at(p_user, p_now),
+  return jsonb_build_object('ok', true, 'passed', v_pass, 'results', v_results, 'luck', app_private.hub_luck_at(p_user, p_now),
     'tries_left', app_private.lesson_tries_left(p_user, p_now));
 end;
 $function$;
@@ -554,6 +564,10 @@ declare
   v_view jsonb;
   v_sure jsonb;
   v_bal bigint;
+  v_block text;
+  v_waiting numeric;
+  v_notches integer;
+  v_feed_amt integer := app_private.pe_int(app_private.pe_cfg()->'rewards'->>'feed_7', 5, 0, 500);
 begin
   if not app_private.pe_on('hub', p_user) then
     return jsonb_build_object('ok', false, 'reason', 'off');
@@ -568,8 +582,26 @@ begin
   begin
     v_view := app_private.borrower_ceiling_view(p_user);
     if v_view ? 'notches_for' then
-      v_sure := jsonb_build_object('notches', v_view->'notches', 'notches_for', v_view->'notches_for',
+      v_notches := (v_view->>'notches')::integer;
+      v_waiting := app_private.pending_claims(p_user);
+      v_block := app_private.pandesal_dollar_block_at(p_user, p_now);
+      -- state: what the bar should say. waiting = a +$1 (or more) is theirs to claim now; needs_repay = the
+      -- bar is full and pays out at their next on-time repayment that counts; at_top / month_full = a +$1
+      -- cannot land right now for that reason; filling = keep going. sources: where each filled notch came
+      -- from, oldest first ('spin' = a spin that missed, 'try' = a lucky try that missed). saved = +$1s
+      -- kept for later (they land by themselves when there is room).
+      v_sure := jsonb_build_object('notches', v_notches, 'notches_for', v_view->'notches_for', 'amount', 1,
         'needs_repay', coalesce((v_view->>'sure_needs_repay')::boolean, false),
+        'state', case when v_waiting > 0 then 'waiting'
+                      when v_notches >= (v_view->>'notches_for')::integer and coalesce((v_view->>'sure_needs_repay')::boolean, false) then 'needs_repay'
+                      when v_block in ('at_top', 'month_full') then v_block
+                      else 'filling' end,
+        'sources', (select coalesce(jsonb_agg(x.src order by x.created_at, x.id), '[]'::jsonb)
+                    from (select e.id, e.created_at, case e.kind when 'notch_spin' then 'spin' else 'try' end as src
+                          from public.limit_sure_events e
+                          where e.user_id = p_user and e.kind in ('notch_spin', 'notch_game')
+                          order by e.created_at desc, e.id desc limit greatest(v_notches, 0)) x),
+        'saved', coalesce((select b.amount from public.limit_spin_bonus_bank b where b.user_id = p_user), 0),
         'month', app_private.pandesal_month_at(p_user, p_now));
     end if;
   exception when others then
@@ -582,7 +614,9 @@ begin
       'week', (select jsonb_agg(jsonb_build_object('day', d::date, 'fed',
                  exists (select 1 from public.moodeng_feeds f where f.user_id = p_user and f.day = d::date)) order by d)
                from generate_series(v_day - 6, v_day, interval '1 day') d),
-      'milestone_every', v_every, 'to_milestone', v_every - (v_streak % v_every)),
+      'milestone_every', v_every, 'to_milestone', v_every - (v_streak % v_every), 'milestone_amount', v_feed_amt),
+    'limit', (select jsonb_build_object('now', app_private.effective_limit(u.cs),
+                'top', case when v_view ? 'budget' then v_view->'ceiling' end) from public.users u where u.id = p_user),
     'sure', v_sure,
     'limit_claims', jsonb_build_object(
       'count', (select count(*) from public.limit_claims c where c.user_id = p_user and c.claimed_at is null),
@@ -599,6 +633,7 @@ begin
       'passed_this_week', app_private.lesson_passed(p_user, p_now),
       'tries_left', app_private.lesson_tries_left(p_user, p_now)),
     'play', jsonb_build_object('days_this_week', app_private.play_days_week(p_user, p_now),
+      'target', app_private.pe_int(app_private.pe_cfg()->'luck'->>'play_days', 3, 1, 7),
       'plays_left_today', app_private.game_plays_left(p_user, p_now)),
     'luck', app_private.hub_luck_at(p_user, p_now),
     'board', case when v_streak > 0 then (
@@ -816,10 +851,11 @@ revoke all on public.tansan_events from public, anon, authenticated;
 
 -- One event: {"kind": "tap_version" | "peel" | "sound" | "abandon" | "screen_time" | any ^[a-z0-9_]{1,40}$, ...}.
 -- At most 2 kB, at most 60 a minute per person. Stored only; nothing is decided from it.
-create or replace function app_private.tansan_event_at(p_user uuid, p jsonb, p_now timestamptz)
+create or replace function app_private.tansan_event_at(p_user uuid, p jsonb, p_now timestamptz, p_checked boolean default false)
 returns jsonb language plpgsql security definer set search_path to '' as $function$
 begin
-  if not (app_private.pe_on('games', p_user) or app_private.pe_on('caps', p_user) or app_private.pe_on('hub', p_user)) then
+  if not coalesce(p_checked, false)
+     and not (app_private.pe_on('games', p_user) or app_private.pe_on('caps', p_user) or app_private.pe_on('hub', p_user)) then
     return jsonb_build_object('ok', false, 'reason', 'off');
   end if;
   if p is null or jsonb_typeof(p) <> 'object' or jsonb_typeof(p->'kind') is distinct from 'string'
@@ -840,7 +876,21 @@ begin
   return app_private.tansan_event_at(auth.uid(), p, now());
 end;
 $function$;
-revoke all on function app_private.tansan_event_at(uuid, jsonb, timestamptz) from public, anon, authenticated;
+-- The same thing under a neutral name for the bakery and the hub (one table, one shape, one limit).
+create or replace function public.screen_event(p jsonb)
+returns jsonb language plpgsql security definer set search_path to '' as $function$
+begin
+  if auth.uid() is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if not (app_private.pe_on('games', auth.uid()) or app_private.pe_on('caps', auth.uid()) or app_private.pe_on('hub', auth.uid())
+          or app_private.pe_on('bakery', auth.uid())) then
+    return jsonb_build_object('ok', false, 'reason', 'off');
+  end if;
+  return app_private.tansan_event_at(auth.uid(), p, now(), true);
+end;
+$function$;
+revoke all on function public.screen_event(jsonb) from public, anon;
+grant execute on function public.screen_event(jsonb) to authenticated;
+revoke all on function app_private.tansan_event_at(uuid, jsonb, timestamptz, boolean) from public, anon, authenticated;
 revoke all on function public.tansan_event(jsonb) from public, anon;
 grant execute on function public.tansan_event(jsonb) to authenticated;
 
