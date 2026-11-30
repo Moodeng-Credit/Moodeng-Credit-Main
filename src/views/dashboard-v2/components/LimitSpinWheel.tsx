@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { cards2Copy } from '@/components/cards2/copy';
+import { isCardsV2Enabled } from '@/components/cards2/flag';
+import SpinCard from '@/components/cards2/SpinCard';
 import { useFloatingParticles } from '@/components/motion/TapDelight';
 
 import { useLocalization } from '@/i18n';
@@ -33,6 +36,8 @@ const SLICES: readonly Slice[] = [
    { value: 3, fill: '#8a2be2', light: '#b875ff', ink: '#fff' },
    { value: 5, fill: '#e6199b', light: '#ff62c6', ink: '#fff' }
 ];
+/** The first spin ladder's slices, in order (cards v2 draws the same list). */
+export const FIRST_LADDER_SLICE_VALUES: ReadonlyArray<number | 'again'> = SLICES.map((slice) => slice.value);
 // Other slice sets (the borrower's own list, limitSpinDisplay tierWheelSlices) borrow these colours in order.
 const AGAIN_SLICE = SLICES.find((slice) => slice.value === 'again') as Slice;
 const COLOURS = SLICES.filter((slice) => slice.value !== 'again');
@@ -135,7 +140,7 @@ const point = (deg: number, radius: number) => {
    return [120 + radius * Math.cos(rad), 120 + radius * Math.sin(rad)];
 };
 
-export default function LimitSpinWheel({
+function LimitSpinWheelV1({
    amount,
    toLimit,
    bonus = 0,
@@ -654,4 +659,11 @@ export default function LimitSpinWheel({
          ) : null}
       </div>
    );
+}
+
+// cards v2 hook (VITE_CARDS_V2): the same props and rules, drawn as cards B1–B3 (no sound). Off = the wheel above.
+export default function LimitSpinWheel(props: Parameters<typeof LimitSpinWheelV1>[0]) {
+   const { locale } = useLocalization();
+   if (!isCardsV2Enabled()) return <LimitSpinWheelV1 {...props} />;
+   return <SpinCard {...props} fallbackSlices={FIRST_LADDER_SLICE_VALUES} copy={cards2Copy(locale)} />;
 }

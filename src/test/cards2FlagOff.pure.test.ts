@@ -1,4 +1,4 @@
-import { createElement } from 'react';
+import { createElement, type FunctionComponent } from 'react';
 
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
@@ -30,8 +30,8 @@ vi.mock('@/hooks/useLimitCeiling', () => ({
    LIMIT_CEILING_QUERY_KEY: ['my-limit-ceiling']
 }));
 
-const html = (type: Parameters<typeof createElement>[0], props: Record<string, unknown> = {}) =>
-   renderToStaticMarkup(createElement(type as never, props as never));
+const html = (type: unknown, props: Record<string, unknown> = {}) =>
+   renderToStaticMarkup(createElement(type as FunctionComponent<Record<string, unknown>>, props));
 
 afterEach(() => {
    vi.unstubAllEnvs();

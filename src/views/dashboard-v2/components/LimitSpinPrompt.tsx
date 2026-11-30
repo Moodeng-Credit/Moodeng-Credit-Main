@@ -6,6 +6,9 @@ import { useDispatch } from 'react-redux';
 import { LIMIT_CEILING_QUERY_KEY, useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { LIMIT_CLAIMS_QUERY_KEY, useLimitClaims } from '@/hooks/useLimitClaims';
 
+import { cards2Copy } from '@/components/cards2/copy';
+import { isCardsV2Enabled } from '@/components/cards2/flag';
+import SpinRestingCard from '@/components/cards2/SpinRestingCard';
 import { useLocalization } from '@/i18n';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { fetchUser } from '@/store/slices/authSlice';
@@ -217,6 +220,22 @@ export default function LimitSpinPrompt({
    if (state === 'countdown' && next) {
       const wait = getSpinWaitState(unlocksAt, Date.now());
       const label = spinUnlockLabel(next.unlocks_at);
+      // cards v2 hook (VITE_CARDS_V2): the same wait state, date and game line, drawn as card B3.
+      if (isCardsV2Enabled()) {
+         return (
+            <>
+               {claimCard}
+               <SpinRestingCard
+                  className={className}
+                  copy={cards2Copy(locale)}
+                  wait={wait}
+                  label={label || null}
+                  bonus={!(onBudget || !ceilingKnown)}
+                  onPlay={() => (window.location.href = '/game')}
+               />
+            </>
+         );
+      }
       return (
          <>
             {claimCard}
