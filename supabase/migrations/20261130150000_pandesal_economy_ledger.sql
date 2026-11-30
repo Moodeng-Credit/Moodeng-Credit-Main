@@ -33,11 +33,15 @@
 --   'pandesal'            (or 'test' + voucher_rewards_test_user_ids) from a borrower's CUTOVER on, a milestone
 --                         that used to make a food voucher claimable makes a "to claim" Pandesal reward instead
 --                         (public.pandesal_rewards; public.claim_pandesal moves it into "to spend").
---   Cutover (public.voucher_cutovers): written once per borrower, the first time they are seen in pandesal
---   mode (or for everyone at once with public.admin_voucher_rewards_cutover(), run right after flipping the
---   switch). At that moment every voucher they could ALREADY claim is written to
---   public.voucher_grandfathered and stays claimable as a voucher, through the existing functions, for good.
+--   Cutover (public.voucher_cutovers, fix round 2026-11-30): vouchers are grandfathered ONLY by the admin
+--   cutover, public.admin_voucher_rewards_cutover(), run right after flipping the switch (to 'test', and
+--   again to 'pandesal'). Every voucher a person could claim at that moment is written to
+--   public.voucher_grandfathered and stays claimable as a voucher, for good. Anyone without a row after the
+--   run for everyone gets one dated at that run, with NOTHING grandfathered; before any admin run nobody is
+--   cut over and, in pandesal mode, no voucher row can be written at all (see app_private.voucher_cutover).
 --   Moo-Spin prizes won before the cutover stay vouchers too (counted, not matched by id).
+--   In EVERY mode (rollback safety): a milestone or Moo-Spin prize already given as Pandesal, and the prize of a
+--   Moo-Spin bought with Pandesal (public.pandesal_spin_tickets), is never a voucher.
 --   Voucher issuers found (all of them end in ONE of two inserts into public.voucher_claims):
 --     1. public.submit_voucher_claim: first_on_time_repayment, streak_3, streak_5, tier_prime, tier_apex
 --        (tier_rising is retired and only claimable by people who reached it before 2026-11-14: always
@@ -46,8 +50,12 @@
 --     2. public.claim_spin_prize: Moo-Spin prizes grab100, food50, locked50 (reward 'spin_win').
 --   The hooks (two, both thin):
 --   a. ONE BEFORE INSERT trigger on public.voucher_claims (zz_pandesal_voucher_gate). In pandesal mode it
---      refuses (SQLSTATE P0001, 'vouchers_closed') an insert for a reward that is not grandfathered. Anything
---      unexpected inside the gate lets the insert through (today's behaviour), never the other way round.
+--      refuses (SQLSTATE P0001, 'vouchers_closed') an insert for a reward that is not grandfathered; in any
+--      mode one already given as Pandesal. Anything unexpected inside the gate lets the insert through
+--      (today's behaviour), never the other way round.
+--   a2. ONE BEFORE UPDATE OF voucher_claim_id trigger on public.spins (zz_pandesal_spin_gate): linking a
+--      voucher to a prize that is Pandesal (bought with Pandesal, or already given as Pandesal) is refused,
+--      and with it the whole claim_spin_prize call. With no Pandesal rows it never fires.
 --   b. app_private.voucher_eligible(user, reward), the ONE rule every voucher list asks (get_my_rewards,
 --      submit_voucher_claim, admin_unclaimed_vouchers, voucher_daily_digest and through it the daily voucher
 --      digest and its Messenger nudges: read from their latest migration files, not from the live
@@ -82,9 +90,11 @@
 --
 -- APPLY ORDER: after every file of release/tiers-data-games (it reads nothing of theirs here, but parts 2-4
 -- do). Safe to run more than once. New tables; no existing row or column is changed; ONE existing function
--- is renamed and wrapped (hook b above), one trigger is added (hook a).
--- ROLLBACK: set the switches to off / vouchers. Optional: drop trigger zz_pandesal_voucher_gate on
--- public.voucher_claims, and undo hook b as written there; the tables can stay.
+-- is renamed and wrapped (hook b above), two triggers are added (hooks a and a2).
+-- ROLLBACK: set the switches to off / vouchers (what was given as Pandesal stays Pandesal: hooks a / a2 / b
+-- keep it from becoming a voucher too, so leave them in place after a rollback). Only to take the economy
+-- out entirely: drop trigger zz_pandesal_voucher_gate on public.voucher_claims; drop trigger
+-- zz_pandesal_spin_gate on public.spins; undo hook b as written there; the tables can stay.
 -- Tests: supabase/tests/pandesal_economy.test.sql (+ .unchanged_schema.sql, .vouchers_scenario.sql).
 
 -- ── settings ───────────────────────────────────────────────────────────────────────────────────────────
@@ -146,13 +156,36 @@ create table if not exists public.voucher_grandfathered (
   primary key (user_id, reward)
 );
 
+-- Moo-Spin tickets bought with Pandesal at the bakery (part 2). Their prizes, and the prizes of any ticket
+-- their 'extra' prize leads to, are Pandesal or nothing, in EVERY mode: never a voucher row (no points into
+-- vouchers, even after a rollback to vouchers mode). app_private.pandesal_points_spin follows the chain.
+create table if not exists public.pandesal_spin_tickets (
+  ticket_id uuid primary key,
+  user_id uuid not null references public.users(id) on delete cascade,
+  trade_id uuid,
+  created_at timestamptz not null default now()
+);
+create index if not exists pandesal_spin_tickets_user_idx on public.pandesal_spin_tickets (user_id);
+
 alter table public.pandesal_wallets enable row level security;
 alter table public.pandesal_ledger enable row level security;
 alter table public.pandesal_rewards enable row level security;
 alter table public.voucher_cutovers enable row level security;
 alter table public.voucher_grandfathered enable row level security;
+alter table public.pandesal_spin_tickets enable row level security;
 revoke all on public.pandesal_wallets, public.pandesal_ledger, public.pandesal_rewards,
-  public.voucher_cutovers, public.voucher_grandfathered from public, anon, authenticated;
+  public.voucher_cutovers, public.voucher_grandfathered, public.pandesal_spin_tickets from public, anon, authenticated;
+
+-- Who may claim, play, feed, trade for a coupon: an approved, active account that is not ghosted or blocked.
+-- (Defined here, in part 1, because claim_pandesal uses it; parts 2 to 4 use the same one.)
+create or replace function app_private.pandesal_ok(p_user uuid)
+returns boolean language sql stable security definer set search_path to '' as $function$
+  select exists (
+    select 1 from public.users u
+    where u.id = p_user and u.loan_access_status::text = 'approved'
+      and coalesce(to_jsonb(u)->>'account_status', 'active') = 'active'
+      and to_jsonb(u)->>'ghosted_at' is null and to_jsonb(u)->>'blocked_for_good_at' is null);
+$function$;
 
 -- ── settings readers ───────────────────────────────────────────────────────────────────────────────────
 create or replace function app_private.pe_setting(p_key text)
@@ -177,7 +210,7 @@ begin
   end if;
   v_ok := case v
     when 'on' then true
-    when 'test' then p_user::text = any (string_to_array(replace(app_private.pe_setting(p_feature || '_test_user_ids'), ' ', ''), ','))
+    when 'test' then lower(p_user::text) = any (string_to_array(lower(regexp_replace(app_private.pe_setting(p_feature || '_test_user_ids'), '\s', '', 'g')), ','))
     else false end;
   if v_ok and p_feature in ('bakery', 'caps', 'games') then
     return app_private.pe_on('pandesal_spend', p_user);
@@ -238,14 +271,22 @@ returns jsonb language sql immutable set search_path to '' as $function$
     'games', jsonb_build_object(
       'plays_per_day', 3, 'entry', 3, 'pay', jsonb_build_array(5, 4, 3, 3), 'first_premium', 0, 'daily_net_cap', 10, 'sprint_pct', 8,
       'grace_s', 90, 'free_returns_per_day', 2, 'starts_per_minute', 4, 'real_after_plays', 50, 'faster_min_players', 10,
-      'bamboo', jsonb_build_object('secs', 10, 'cap_rate', 15, 'burst', 3, 'min_s', 10,
+      'real_pct_hi', 75, 'real_jitter_pct', 6,
+      -- human_max: the highest score a person really reaches (fix round 2026-11-30): the top of the approved
+      -- prototype's "very fast" band (bamboo 110, bite 31, tug 50, bangka 110, the bands section I of the
+      -- tests plays) plus about 5%. A score above it is still paid by the plausibility rules, but it never
+      -- shapes the rivals of real mode (a script at the cap rate cannot drag tala up for everyone).
+      'bamboo', jsonb_build_object('secs', 10, 'cap_rate', 15, 'burst', 3, 'min_s', 10, 'human_max', 115,
         'pio', jsonb_build_array(50, 58), 'kiko', jsonb_build_object('def', 70, 'spread', 6, 'ahead', 1, 'min', 64, 'max', 91), 'tala', jsonb_build_array(92, 104)),
-      'bite', jsonb_build_object('secs', 30, 'cap_rate', 4, 'burst', 4, 'min_s', 0, 'max_landed', 3,
+      'bite', jsonb_build_object('secs', 30, 'cap_rate', 4, 'burst', 4, 'min_s', 0, 'max_landed', 3, 'human_max', 33,
         'pio', jsonb_build_array(9, 13), 'kiko', jsonb_build_object('def', 19, 'spread', 3, 'ahead', 1, 'min', 17, 'max', 25), 'tala', jsonb_build_array(26, 30)),
-      'tug', jsonb_build_object('secs', 8, 'cap_rate', 8, 'burst', 2, 'min_s', 8,
+      'tug', jsonb_build_object('secs', 8, 'cap_rate', 8, 'burst', 2, 'min_s', 8, 'human_max', 52,
         'pio', jsonb_build_array(17, 21), 'kiko', jsonb_build_object('def', 27, 'spread', 3, 'ahead', 1, 'min', 27, 'max', 36), 'tala', jsonb_build_array(38, 44)),
-      'bangka', jsonb_build_object('secs', 10, 'cap_rate', 12, 'burst', 2, 'min_s', 10,
+      'bangka', jsonb_build_object('secs', 10, 'cap_rate', 12, 'burst', 2, 'min_s', 10, 'human_max', 115,
         'pio', jsonb_build_array(48, 56), 'kiko', jsonb_build_object('def', 68, 'spread', 6, 'ahead', 1, 'min', 64, 'max', 85), 'tala', jsonb_build_array(88, 98))),
+    -- measurement events (tansan_event / screen_event) and how long raw measurement is kept
+    'events', jsonb_build_object('per_minute', 20, 'per_day', 300, 'max_bytes', 500),
+    'retention_days', 90,
     'feed', jsonb_build_object('milestone_every', 7, 'remind_hour', 18, 'remind_min_streak', 2),
     'lesson', jsonb_build_object('tries_per_week', 3),
     'luck', jsonb_build_object('play_days', 3));
@@ -375,7 +416,7 @@ begin
   if not exists (select 1 from public.users u where u.id = p_user and u.market is distinct from 'ID') then
     return 'vouchers';
   end if;
-  if v = 'test' and not (p_user::text = any (string_to_array(replace(app_private.pe_setting('voucher_rewards_test_user_ids'), ' ', ''), ','))) then
+  if v = 'test' and not (lower(p_user::text) = any (string_to_array(lower(regexp_replace(app_private.pe_setting('voucher_rewards_test_user_ids'), '\s', '', 'g')), ','))) then
     return 'vouchers';
   end if;
   return 'pandesal';
@@ -390,13 +431,42 @@ returns text language sql immutable set search_path to '' as $function$
     when 'tier_prime' then 'tier_prime' when 'tier_apex' then 'tier_apex' end;
 $function$;
 
--- The cutover of one borrower: written once, the first time they are seen in pandesal mode. Every voucher
--- they can claim at that moment is grandfathered (it stays a voucher). Returns the moment, or null in
--- vouchers mode.
-create or replace function app_private.voucher_cutover(p_user uuid, p_now timestamptz)
+-- THE CUTOVER (fix round 2026-11-30, review M1). Vouchers are grandfathered ONLY by the admin cutover
+-- (public.admin_voucher_rewards_cutover, run right after flipping the switch): "a voucher earned before the
+-- admin cutover time stays a voucher". Nothing else ever grandfathers anything, so no claim, look or screen
+-- can turn a milestone reached in pandesal mode into a voucher.
+--   * the admin cutover, while the switch is 'pandesal' for everyone, stamps telegram_bot_settings
+--     'voucher_rewards_cutover_at' once (the first such run; it is never moved) and cuts over everybody who
+--     has no row yet, grandfathering what each could claim at that moment;
+--   * an admin cutover in 'test' mode cuts over the listed people the same way and stamps nothing (so the
+--     later run for everyone still grandfathers everybody else: the staged roll-out);
+--   * a later admin run (stamp already there) and every lazy cutover (my_pandesal, the shelf, the hub) give
+--     a person with no row yet a row dated AT THE STAMP with nothing grandfathered: they joined, or first
+--     appeared, after the admin cutover, so whatever they reached was reached in pandesal mode;
+--   * before any admin cutover (no stamp, no row) nobody is cut over lazily: in pandesal mode the voucher
+--     gate refuses and the voucher lists hide the milestone until the admin cutover runs.
+-- Returns the person's cutover moment, or null (vouchers mode, or not cut over yet).
+create or replace function app_private.voucher_cutover_stamp()
+returns timestamptz language plpgsql stable security definer set search_path to '' as $function$
+declare
+  v text;
+begin
+  select s.value into v from public.telegram_bot_settings s where s.key = 'voucher_rewards_cutover_at';
+  if v is null or btrim(v) = '' then
+    return null;
+  end if;
+  return btrim(v)::timestamptz;
+exception when others then
+  return null;
+end;
+$function$;
+
+drop function if exists app_private.voucher_cutover(uuid, timestamptz);
+create or replace function app_private.voucher_cutover(p_user uuid, p_now timestamptz, p_admin boolean default false)
 returns timestamptz language plpgsql security definer set search_path to '' as $function$
 declare
   v_at timestamptz;
+  v_stamp timestamptz := app_private.voucher_cutover_stamp();
 begin
   if app_private.voucher_mode_for(p_user) <> 'pandesal' then
     return null;
@@ -405,49 +475,68 @@ begin
   if found then
     return v_at;
   end if;
+  if not coalesce(p_admin, false) and v_stamp is null then
+    return null;
+  end if;
   perform pg_advisory_xact_lock(hashtextextended('voucher_cutover:' || p_user::text, 0));
   select c.at into v_at from public.voucher_cutovers c where c.user_id = p_user;
   if found then
     return v_at;
   end if;
-  insert into public.voucher_grandfathered (user_id, reward, at)
-  select p_user, t.reward, p_now
-  from unnest(array['first_on_time_repayment', 'streak_3', 'streak_5', 'tier_rising', 'tier_prime', 'tier_apex']) as t(reward)
-  where app_private.voucher_milestone_reached(p_user, t.reward)
-    and not exists (select 1 from public.voucher_claims c where c.user_id = p_user and c.reward = t.reward and c.status <> 'rejected')
-  on conflict do nothing;
-  insert into public.voucher_cutovers (user_id, at) values (p_user, p_now) on conflict do nothing;
-  return p_now;
+  if coalesce(p_admin, false) and (v_stamp is null or v_stamp >= p_now) then
+    -- The admin cutover itself (test mode, or the run that set the stamp): what they could claim now stays a voucher.
+    insert into public.voucher_grandfathered (user_id, reward, at)
+    select p_user, t.reward, p_now
+    from unnest(array['first_on_time_repayment', 'streak_3', 'streak_5', 'tier_rising', 'tier_prime', 'tier_apex']) as t(reward)
+    where app_private.voucher_milestone_reached(p_user, t.reward)
+      and not exists (select 1 from public.voucher_claims c where c.user_id = p_user and c.reward = t.reward and c.status <> 'rejected')
+      and not exists (select 1 from public.pandesal_rewards w where w.user_id = p_user and w.kind = app_private.pandesal_reward_kind(t.reward) and w.ref = '')
+    on conflict do nothing;
+    insert into public.voucher_cutovers (user_id, at) values (p_user, p_now) on conflict do nothing;
+    return p_now;
+  end if;
+  -- After the admin cutover: a row dated at the stamp, nothing grandfathered.
+  insert into public.voucher_cutovers (user_id, at) values (p_user, v_stamp) on conflict do nothing;
+  return v_stamp;
 end;
 $function$;
 
--- Right after flipping voucher_rewards to 'pandesal': the cutover for everyone at once, so nobody's
--- already-earned voucher depends on when they next open the app. Service role / SQL editor only (no grant
--- to borrowers or admins' sessions).
-create or replace function public.admin_voucher_rewards_cutover()
+-- Right after flipping voucher_rewards (to 'test', and again to 'pandesal'): the cutover. Service role / SQL
+-- editor only (no grant to borrowers or admins' sessions). p_now: the clock (tests); the job passes nothing.
+drop function if exists public.admin_voucher_rewards_cutover();
+create or replace function public.admin_voucher_rewards_cutover(p_now timestamptz default now())
 returns jsonb language plpgsql security definer set search_path to '' as $function$
 declare
+  v_now timestamptz := coalesce(p_now, now());
   v_n integer := 0;
   r record;
 begin
+  if app_private.pe_setting('voucher_rewards') = 'pandesal' then
+    insert into public.telegram_bot_settings (key, value) values ('voucher_rewards_cutover_at', v_now::text)
+    on conflict (key) do update set value = excluded.value
+      where public.telegram_bot_settings.value is null or btrim(public.telegram_bot_settings.value) = '';
+  end if;
   for r in select u.id from public.users u
            where not exists (select 1 from public.voucher_cutovers c where c.user_id = u.id) loop
-    if app_private.voucher_cutover(r.id, now()) is not null then
+    if app_private.voucher_cutover(r.id, v_now, true) is not null then
       v_n := v_n + 1;
     end if;
   end loop;
-  return jsonb_build_object('cut_over', v_n, 'grandfathered', (select count(*) from public.voucher_grandfathered));
+  return jsonb_build_object('cut_over', v_n, 'grandfathered', (select count(*) from public.voucher_grandfathered),
+    'stamp', app_private.voucher_cutover_stamp());
 end;
 $function$;
 
 -- ── hook b: the voucher rule is renamed (body untouched) and wrapped ───────────────────────────────────
--- Is this voucher reward Pandesal for this borrower now? (pandesal mode, cut over, not grandfathered)
+-- Is this voucher reward Pandesal for this borrower? TRUE when it was already given as Pandesal (a
+-- pandesal_rewards row, claimed or not: in ANY mode, so a rollback to vouchers never pays it twice), or in
+-- pandesal mode when it is not grandfathered (with or without a cutover row: see the cutover above).
 create or replace function app_private.voucher_reward_is_pandesal(p_user uuid, p_reward text)
 returns boolean language sql stable security definer set search_path to '' as $function$
   select app_private.pandesal_reward_kind(p_reward) is not null
-    and app_private.voucher_mode_for(p_user) = 'pandesal'
-    and exists (select 1 from public.voucher_cutovers c where c.user_id = p_user)
-    and not exists (select 1 from public.voucher_grandfathered g where g.user_id = p_user and g.reward = p_reward);
+    and (exists (select 1 from public.pandesal_rewards w where w.user_id = p_user and w.kind = app_private.pandesal_reward_kind(p_reward) and w.ref = '')
+         or (app_private.voucher_mode_for(p_user) = 'pandesal'
+             and not exists (select 1 from public.voucher_grandfathered g where g.user_id = p_user and g.reward = p_reward)));
 $function$;
 revoke all on function app_private.voucher_reward_is_pandesal(uuid, text) from public, anon, authenticated;
 
@@ -476,20 +565,40 @@ begin
 end
 $wrap$;
 
+-- Is this Moo-Spin ticket one bought with Pandesal, or one that such a ticket's 'extra' prize led to (the
+-- wheel writes the follow-up ticket in the same call as the spin, so it has the spin's created_at)?
+-- Their prizes are Pandesal or nothing in every mode (review M2).
+create or replace function app_private.pandesal_points_spin(p_user uuid, p_ticket uuid)
+returns boolean language sql stable security definer set search_path to '' as $function$
+  with recursive lin(ticket_id) as (
+    select t.ticket_id from public.pandesal_spin_tickets t where t.user_id = p_user
+    union
+    select k.id from lin
+    join public.spins s on s.ticket_id = lin.ticket_id and s.user_id = p_user and s.prize = 'extra'
+    join public.spin_tickets k on k.user_id = p_user and k.source = 'extra' and k.created_at = s.created_at and k.id <> s.ticket_id)
+  select p_ticket is not null and exists (select 1 from lin where lin.ticket_id = p_ticket);
+$function$;
+
 -- Moo-Spin prizes won before the cutover that are theirs as vouchers: how many of this amount. Only prizes
 -- the wheel itself calls claimable or claimed (app_private.spin_status): an expired prize, or a locked one
 -- that never unlocked, is not a voucher they could have had, so it cannot stand in for a later prize.
+-- Never a prize from a ticket bought with Pandesal, never one already given as Pandesal.
 create or replace function app_private.voucher_spins_before(p_user uuid, p_amount numeric, p_at timestamptz)
 returns integer language sql stable security definer set search_path to '' as $function$
   select count(*)::integer from public.spins s
   where s.user_id = p_user and not s.is_test and s.prize in ('grab100', 'food50', 'locked50')
     and s.amount_php = p_amount and s.created_at < p_at
-    and app_private.spin_status(s) in ('claimable', 'claimed');
+    and app_private.spin_status(s) in ('claimable', 'claimed')
+    and not app_private.pandesal_points_spin(p_user, s.ticket_id)
+    and not exists (select 1 from public.pandesal_rewards w where w.user_id = p_user and w.kind = 'spin_prize' and w.ref = s.id::text);
 $function$;
 
--- THE GATE: before a row goes into public.voucher_claims. Vouchers mode: returns at once (unchanged).
--- Pandesal mode: a streak / tier voucher needs to be grandfathered; a Moo-Spin voucher needs a prize of
--- that amount won before the cutover that no voucher was claimed for yet. Otherwise 'vouchers_closed'.
+-- THE GATE: before a row goes into public.voucher_claims.
+--   Any mode: a streak / tier milestone already given as Pandesal (a pandesal_rewards row) is refused.
+--   Vouchers mode: otherwise returns at once (unchanged).
+--   Pandesal mode: a streak / tier voucher needs to be grandfathered by the admin cutover; a Moo-Spin voucher
+--   needs a cutover row and a prize of that amount won before it that no voucher was claimed for yet. The
+--   gate never cuts anyone over. Otherwise 'vouchers_closed'.
 create or replace function app_private.voucher_claims_pandesal_gate()
 returns trigger language plpgsql security definer set search_path to '' as $function$
 declare
@@ -500,14 +609,17 @@ begin
     if new.reward is null or new.reward not in ('first_on_time_repayment', 'streak_3', 'streak_5', 'tier_rising', 'tier_prime', 'tier_apex', 'spin_win') then
       return new;
     end if;
-    if app_private.voucher_mode_for(new.user_id) <> 'pandesal' then
+    if app_private.pandesal_reward_kind(new.reward) is not null
+       and exists (select 1 from public.pandesal_rewards w where w.user_id = new.user_id and w.kind = app_private.pandesal_reward_kind(new.reward) and w.ref = '') then
+      v_ok := false;
+    elsif app_private.voucher_mode_for(new.user_id) <> 'pandesal' then
       return new;
-    end if;
-    v_at := app_private.voucher_cutover(new.user_id, now());
-    if new.reward = 'spin_win' then
-      v_ok := (select count(*) from public.voucher_claims c
-               where c.user_id = new.user_id and c.reward = 'spin_win' and c.amount_php = new.amount_php and c.status <> 'rejected')
-              < app_private.voucher_spins_before(new.user_id, new.amount_php, v_at);
+    elsif new.reward = 'spin_win' then
+      select c.at into v_at from public.voucher_cutovers c where c.user_id = new.user_id;
+      v_ok := v_at is not null
+        and (select count(*) from public.voucher_claims c
+             where c.user_id = new.user_id and c.reward = 'spin_win' and c.amount_php = new.amount_php and c.status <> 'rejected')
+            < app_private.voucher_spins_before(new.user_id, new.amount_php, v_at);
     else
       v_ok := exists (select 1 from public.voucher_grandfathered g where g.user_id = new.user_id and g.reward = new.reward);
     end if;
@@ -528,9 +640,41 @@ create trigger zz_pandesal_voucher_gate
   before insert on public.voucher_claims
   for each row execute function app_private.voucher_claims_pandesal_gate();
 
--- Writes the "to claim" rewards a borrower has reached since their cutover. Idempotent (one row per
--- borrower, kind and ref). Uses the EXISTING voucher rules to decide that a milestone was reached
--- (app_private.voucher_milestone_reached = the live voucher_eligible, app_private.spin_status): no rule is copied here.
+-- THE SPIN GATE (review M2): claim_spin_prize links the voucher to the spin right after writing it
+-- (spins.voucher_claim_id). In ANY mode that link is refused, and with it the whole claim, for a prize from
+-- a ticket bought with Pandesal (or its chain) and for a prize already given as Pandesal. Clearing the link
+-- (the foreign key's on delete set null) is never touched.
+create or replace function app_private.pandesal_spin_gate()
+returns trigger language plpgsql security definer set search_path to '' as $function$
+begin
+  if new.voucher_claim_id is not null and new.voucher_claim_id is distinct from old.voucher_claim_id
+     and (app_private.pandesal_points_spin(new.user_id, new.ticket_id)
+          or exists (select 1 from public.pandesal_rewards w where w.user_id = new.user_id and w.kind = 'spin_prize' and w.ref = new.id::text)) then
+    raise exception 'vouchers_closed: this prize is Pandesal' using errcode = 'P0001';
+  end if;
+  return new;
+end;
+$function$;
+
+do $spingate$
+begin
+  if to_regclass('public.spins') is not null then
+    execute 'drop trigger if exists zz_pandesal_spin_gate on public.spins';
+    execute 'create trigger zz_pandesal_spin_gate before update of voucher_claim_id on public.spins
+             for each row execute function app_private.pandesal_spin_gate()';
+  end if;
+end
+$spingate$;
+
+-- Writes the "to claim" rewards a borrower has. Idempotent (one row per borrower, kind and ref). Uses the
+-- EXISTING voucher rules to decide that a milestone was reached (app_private.voucher_milestone_reached = the
+-- live voucher_eligible, app_private.spin_status / spin_unlocked): no rule is copied here.
+--   * pandesal mode, cut over: milestones reached that are not grandfathered or claimed as vouchers, and
+--     Moo-Spin prizes won since the cutover;
+--   * ANY mode: prizes of tickets bought with Pandesal (Pandesal or nothing).
+-- A prize is owed by what was WON (not by the wheel's 14-day voucher window, review SHOULD 5): a food or
+-- GrabMart prize always, a locked one once the wheel's own unlock rule holds. Never a team test spin, never a
+-- prize already claimed as a voucher, never for a voucher-blocked account.
 create or replace function app_private.pandesal_sync_rewards(p_user uuid, p_now timestamptz)
 returns void language plpgsql security definer set search_path to '' as $function$
 declare
@@ -539,34 +683,34 @@ declare
   r record;
   v_amt integer;
 begin
-  v_at := app_private.voucher_cutover(p_user, p_now);
-  if v_at is null then
-    return;
+  if app_private.voucher_mode_for(p_user) = 'pandesal' then
+    v_at := app_private.voucher_cutover(p_user, p_now);
   end if;
   v_cfg := app_private.pe_cfg()->'rewards';
-  for r in
-    select t.reward, app_private.pandesal_reward_kind(t.reward) as kind
-    from unnest(array['first_on_time_repayment', 'streak_3', 'streak_5', 'tier_prime', 'tier_apex']) as t(reward)
-    where app_private.voucher_milestone_reached(p_user, t.reward)
-      and not exists (select 1 from public.voucher_grandfathered g where g.user_id = p_user and g.reward = t.reward)
-      and not exists (select 1 from public.voucher_claims c where c.user_id = p_user and c.reward = t.reward and c.status <> 'rejected')
-      and not exists (select 1 from public.pandesal_rewards w where w.user_id = p_user and w.kind = app_private.pandesal_reward_kind(t.reward) and w.ref = '')
-  loop
-    v_amt := app_private.pe_int(v_cfg->>r.kind, 0, 0, 500);
-    if v_amt > 0 then
-      insert into public.pandesal_rewards (user_id, kind, ref, amount, created_at)
-      values (p_user, r.kind, '', app_private.pe_units(v_amt), p_now)
-      on conflict (user_id, kind, ref) do nothing;
-    end if;
-  end loop;
-  -- Moo-Spin prizes won since the cutover, once they are theirs by the wheel's own rules (a locked prize
-  -- only after its loan was repaid on time). Not for a team test spin, not for a voucher-blocked account.
+  if v_at is not null then
+    for r in
+      select t.reward, app_private.pandesal_reward_kind(t.reward) as kind
+      from unnest(array['first_on_time_repayment', 'streak_3', 'streak_5', 'tier_prime', 'tier_apex']) as t(reward)
+      where app_private.voucher_milestone_reached(p_user, t.reward)
+        and not exists (select 1 from public.voucher_grandfathered g where g.user_id = p_user and g.reward = t.reward)
+        and not exists (select 1 from public.voucher_claims c where c.user_id = p_user and c.reward = t.reward and c.status <> 'rejected')
+        and not exists (select 1 from public.pandesal_rewards w where w.user_id = p_user and w.kind = app_private.pandesal_reward_kind(t.reward) and w.ref = '')
+    loop
+      v_amt := app_private.pe_int(v_cfg->>r.kind, 0, 0, 500);
+      if v_amt > 0 then
+        insert into public.pandesal_rewards (user_id, kind, ref, amount, created_at)
+        values (p_user, r.kind, '', app_private.pe_units(v_amt), p_now)
+        on conflict (user_id, kind, ref) do nothing;
+      end if;
+    end loop;
+  end if;
   if to_regclass('public.spins') is not null
      and not exists (select 1 from app_private.voucher_blocked_users b where b.user_id = p_user) then
     for r in
       select s.id, s.prize from public.spins s
-      where s.user_id = p_user and not s.is_test and s.prize in ('grab100', 'food50', 'locked50') and s.created_at >= v_at
-        and app_private.spin_status(s) in ('claimable', 'claimed')
+      where s.user_id = p_user and not s.is_test and s.prize in ('grab100', 'food50', 'locked50') and s.voucher_claim_id is null
+        and ((v_at is not null and s.created_at >= v_at) or app_private.pandesal_points_spin(p_user, s.ticket_id))
+        and (s.prize <> 'locked50' or app_private.spin_unlocked(s.user_id, s.created_at))
         and not exists (select 1 from public.pandesal_rewards w where w.user_id = p_user and w.kind = 'spin_prize' and w.ref = s.id::text)
     loop
       v_amt := app_private.pe_int(v_cfg->>('spin_' || r.prize), 0, 0, 500);
@@ -634,7 +778,7 @@ begin
     execute 'select app_private.game_sweep($1, $2)' using p_user, p_now;
     execute 'select app_private.games_view_at($1, $2)' into v_games using p_user, p_now;
   end if;
-  if v_mode = 'pandesal' then
+  if v_mode = 'pandesal' or v_spend then
     perform app_private.pandesal_sync_rewards(p_user, p_now);
   end if;
   return jsonb_build_object(
@@ -682,6 +826,10 @@ begin
     return jsonb_build_object('ok', true, 'claimed', 0, 'already', true,
       'earned', floor(app_private.pandesal_earned_units(p_user) / 1000000.0), 'to_spend', floor(v_bal / 1000000.0));
   end if;
+  -- Not approved, ghosted, blocked or closed: nothing is claimed (it waits; the reason is never given).
+  if not app_private.pandesal_ok(p_user) then
+    return jsonb_build_object('ok', false, 'reason', 'not_now');
+  end if;
   -- The voucher rule kept: nothing is claimed while a loan is overdue.
   if app_private.has_overdue_loan(p_user) then
     return jsonb_build_object('ok', false, 'reason', 'overdue');
@@ -718,7 +866,11 @@ revoke all on function app_private.pandesal_post(uuid, text, bigint, text, uuid,
 revoke all on function app_private.pandesal_sync(uuid, timestamptz) from public, anon, authenticated;
 revoke all on function app_private.voucher_mode_for(uuid) from public, anon, authenticated;
 revoke all on function app_private.pandesal_reward_kind(text) from public, anon, authenticated;
-revoke all on function app_private.voucher_cutover(uuid, timestamptz) from public, anon, authenticated;
+revoke all on function app_private.voucher_cutover(uuid, timestamptz, boolean) from public, anon, authenticated;
+revoke all on function app_private.voucher_cutover_stamp() from public, anon, authenticated;
+revoke all on function app_private.pandesal_ok(uuid) from public, anon, authenticated;
+revoke all on function app_private.pandesal_points_spin(uuid, uuid) from public, anon, authenticated;
+revoke all on function app_private.pandesal_spin_gate() from public, anon, authenticated;
 revoke all on function app_private.voucher_spins_before(uuid, numeric, timestamptz) from public, anon, authenticated;
 revoke all on function app_private.voucher_claims_pandesal_gate() from public, anon, authenticated;
 revoke all on function app_private.pandesal_sync_rewards(uuid, timestamptz) from public, anon, authenticated;
@@ -726,9 +878,9 @@ revoke all on function app_private.pe_on_view(uuid) from public, anon, authentic
 revoke all on function app_private.vouchers_left(uuid) from public, anon, authenticated;
 revoke all on function app_private.my_pandesal_at(uuid, timestamptz) from public, anon, authenticated;
 revoke all on function app_private.claim_pandesal_at(uuid, uuid, timestamptz) from public, anon, authenticated;
-revoke all on function public.admin_voucher_rewards_cutover() from public, anon, authenticated;
+revoke all on function public.admin_voucher_rewards_cutover(timestamptz) from public, anon, authenticated;
 revoke all on function public.my_pandesal() from public, anon;
 revoke all on function public.claim_pandesal(uuid) from public, anon;
-grant execute on function public.admin_voucher_rewards_cutover() to service_role;
+grant execute on function public.admin_voucher_rewards_cutover(timestamptz) to service_role;
 grant execute on function public.my_pandesal() to authenticated;
 grant execute on function public.claim_pandesal(uuid) to authenticated;

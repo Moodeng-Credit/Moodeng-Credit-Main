@@ -23,15 +23,20 @@
 --          limit_claims source 'sure', limit_sure_events reason 'bakery'), ref = the trade's id; their check
 --          constraints are not touched. Before the ladder's switch date (app_private.ladder5_from) it
 --          answers not_now.
---   spin   one more Moo-Spin (the /spin wheel; NOT an early-repayment limit spin, which belongs to a loan
+--   spin   one more Moo-Spin (its ticket is recorded in public.pandesal_spin_tickets: its prize is Pandesal or
+--          nothing in every mode, never a voucher) (the /spin wheel; NOT an early-repayment limit spin, which belongs to a loan
 --          and has no way to be granted without one): a spin_tickets row, source 'extra', ready now (the
 --          wheel's own ticket kind; NEW minimal grant function app_private.pandesal_grant_moo_spin, the
 --          wheel has none). Only when the wheel's own app_private.spin_block_reason lets them spin AND
 --          their rewards are Pandesal (voucher_rewards = pandesal for them): while the wheel still gives
 --          food vouchers a spin is not sold for points (no points-into-vouchers).
 --   lucky  one lucky try, PLAYED in the same call through app_private.game_lucky_try_at (its one-a-day rule,
---          two wins a month, caps and notches all apply). If there is no try to be had (already tried today,
---          not eligible) the trade is refused and no points are taken. No new grant function was needed.
+--          two wins a month, caps and notches all apply). Sold ONLY when a win could land (fix round, review
+--          M5 + the owner's ruling): a counted repayment in the last 30 days (needs_repay), not tier 1, fewer
+--          than two wins in 30 days, a chance above 0 (not_now), under the limit cap (at_top) and a whole
+--          dollar of the tier's month left with NO overshoot (month_full): the same checks as the +$1, under
+--          the borrower's row lock. Otherwise refused, no points taken, no try written. The game function is
+--          the release's (not redefined here). No new grant function was needed.
 --   fee    a $1 fee coupon: a row in public.fee_discount_credits. The fee discount has NO grant function (a
 --          credit is written inside its repayment trigger), so this file adds a minimal one,
 --          app_private.pandesal_grant_fee_coupon, which keeps the fee discount's own rules: its switch
@@ -39,7 +44,12 @@
 --          lock, not stackable (no usable credit already), and "never more than half the fees they paid"
 --          (public.fee_discount_lifetime_room, checked here and again by fee_discount_hold when it is
 --          used). Refused with the neutral not_now when not allowed: the borrower is never told why.
--- Every trade and every refusal is a row in public.bakery_trades (spec 6m).
+-- Every trade and every refusal is a row in public.bakery_trades (spec 6m); at most one attempt every 2
+-- seconds (refusals count), at most 50 refusal rows a Manila day. A repeated request key returns the first
+-- stored answer even after a switch changed.
+-- fee coupon: fee_discount_credits.earned_loan_id is NOT NULL and unique in the fee discount's table, so the
+-- coupon's credit carries the trade's id there (not a loan); the source is in fee_discount_events.detail
+-- ('bakery', trade id). Changing that column belongs to the fee discount's migration, not to this file.
 -- ROLLBACK: switch 'bakery' off. Tables can stay.
 
 create table if not exists public.bakery_trades (
@@ -172,17 +182,32 @@ begin
 end;
 $function$;
 
-create or replace function app_private.pandesal_grant_moo_spin(p_user uuid, p_now timestamptz)
+-- The ticket is recorded in public.pandesal_spin_tickets (part 1): its prize is Pandesal or nothing in every
+-- mode, never a voucher row (review M2).
+drop function if exists app_private.pandesal_grant_moo_spin(uuid, timestamptz);
+create or replace function app_private.pandesal_grant_moo_spin(p_user uuid, p_now timestamptz, p_trade uuid)
 returns integer language plpgsql security definer set search_path to '' as $function$
+declare
+  v_ticket uuid;
 begin
-  insert into public.spin_tickets (user_id, source, available_at, created_at) values (p_user, 'extra', p_now, p_now);
+  insert into public.spin_tickets (user_id, source, available_at, created_at) values (p_user, 'extra', p_now, p_now)
+  returning id into v_ticket;
+  insert into public.pandesal_spin_tickets (ticket_id, user_id, trade_id, created_at) values (v_ticket, p_user, p_trade, p_now);
   return (select count(*)::integer from public.spin_tickets t where t.user_id = p_user and t.used_at is null and t.available_at <= p_now);
 end;
 $function$;
 
--- A lucky try: would there be one to play right now? (Their function decides for real; this is for the shelf.)
+-- A lucky try: is one sold right now? (Fix round, review M5 + the owner's ruling: every limit raise needs a
+-- counted repayment in the last 30 days, and a game / lucky win counts INSIDE the tier's monthly number.)
+-- A try is sold only when its win could really land: the same facts as a +$1 (pandesal_dollar_block_at:
+-- approved, on the tier rules and not tier 1, nothing overdue, under the limit cap, a whole dollar of the
+-- month left WITHOUT any overshoot, a counted repayment in the last 30 days), fewer than two wins in 30
+-- days, and a chance above 0. Otherwise refused: no points taken, no try written. Checked again under the
+-- borrower's row lock by bakery_trade_at, before the try is played.
 create or replace function app_private.pandesal_lucky_block_at(p_user uuid, p_now timestamptz)
 returns text language plpgsql stable security definer set search_path to '' as $function$
+declare
+  v text;
 begin
   if to_regprocedure('app_private.game_lucky_try_at(uuid, uuid, timestamptz, numeric)') is null then
     return 'not_now';
@@ -198,6 +223,16 @@ begin
                    and not coalesce(u.credit_progression_paused, false) and u.created_at >= app_private.ladder_legacy_before()) then
     return 'not_now';
   end if;
+  v := app_private.pandesal_dollar_block_at(p_user, p_now);
+  if v is not null then
+    return v;
+  end if;
+  if (select count(*) from public.game_lucky_tries t where t.user_id = p_user and t.won and t.created_at >= p_now - interval '30 days') >= 2 then
+    return 'not_now';
+  end if;
+  if coalesce((app_private.game_luck(p_user, p_now)->>'chance')::numeric, 0) <= 0 then
+    return 'not_now';
+  end if;
   return null;
 end;
 $function$;
@@ -209,7 +244,7 @@ begin
   if to_regclass('public.fee_discount_credits') is null or to_regprocedure('public.fee_discount_enabled_for(uuid)') is null then
     return 'not_now';
   end if;
-  if not public.fee_discount_enabled_for(p_user) then
+  if not public.fee_discount_enabled_for(p_user) or not app_private.pandesal_ok(p_user) then
     return 'not_now';
   end if;
   if public.fee_discount_has_overdue(p_user) then
@@ -339,6 +374,14 @@ declare
   v_no jsonb;
   v_out jsonb;
 begin
+  -- The same request key again (a retry after a lost answer): the first answer, nothing taken twice, even
+  -- if a switch changed in between. (Read before anything else; checked again below under the row lock.)
+  if p_key is not null then
+    select t.answer into v_out from public.bakery_trades t where t.user_id = p_user and t.request_key = p_key;
+    if found then
+      return coalesce(v_out, jsonb_build_object('ok', false, 'reason', 'not_now')) || jsonb_build_object('repeat', true);
+    end if;
+  end if;
   if not app_private.pe_on('bakery', p_user) then
     return jsonb_build_object('ok', false, 'reason', 'off');
   end if;
@@ -359,7 +402,8 @@ begin
       return coalesce(v_out, jsonb_build_object('ok', false, 'reason', 'not_now')) || jsonb_build_object('repeat', true);
     end if;
   end if;
-  if exists (select 1 from public.bakery_trades t where t.user_id = p_user and t.ok and t.created_at > p_now - interval '2 seconds' and t.created_at <= p_now) then
+  -- Every attempt counts (a refusal too): at most one trade or refusal every 2 seconds.
+  if exists (select 1 from public.bakery_trades t where t.user_id = p_user and t.created_at > p_now - interval '2 seconds' and t.created_at <= p_now) then
     return jsonb_build_object('ok', false, 'reason', 'too_fast');
   end if;
   v_price := app_private.bakery_price(p_item);
@@ -379,7 +423,7 @@ begin
         v_res := jsonb_build_object('amount', 1, 'new_limit', v_res->'new_limit', 'month', app_private.pandesal_month_at(p_user, p_now));
       end if;
     elsif p_item = 'spin' then
-      v_res := jsonb_build_object('spins_ready', app_private.pandesal_grant_moo_spin(p_user, p_now));
+      v_res := jsonb_build_object('spins_ready', app_private.pandesal_grant_moo_spin(p_user, p_now, v_id));
     elsif p_item = 'lucky' then
       v_try := app_private.game_lucky_try_at(p_user, null, p_now, app_private.random_unit());
       if v_try is null then
@@ -399,15 +443,21 @@ begin
 
   if v_why is not null then
     v_out := jsonb_build_object('ok', false, 'reason', v_why) || coalesce(v_no, '{}'::jsonb);
-    insert into public.bakery_trades (id, user_id, item, price, ok, reason, created_at, request_key, answer)
-    values (v_id, p_user, p_item, v_units, false, v_why, p_now, p_key, v_out);
+    -- A refusal is a row (spec 6m), but at most refused_per_day (50) of them a Manila day: past that the
+    -- answer is the same and nothing more is written (no unbounded rows from a tapping script).
+    if (select count(*) from public.bakery_trades t where t.user_id = p_user and not t.ok
+          and t.created_at >= ((p_now at time zone 'Asia/Manila')::date::timestamp at time zone 'Asia/Manila') and t.created_at <= p_now) < 50 then
+      insert into public.bakery_trades (id, user_id, item, price, ok, reason, created_at, request_key, answer)
+      values (v_id, p_user, p_item, v_units, false, v_why, p_now, p_key, v_out);
+    end if;
     return v_out;
   end if;
   v_bal := app_private.pandesal_post(p_user, 'spend', -v_units, 'bakery_trade', v_id, p_item, p_now);
   v_out := jsonb_build_object('ok', true, 'item', p_item, 'price', v_price,
     'earned', floor(app_private.pandesal_earned_units(p_user) / 1000000.0), 'to_spend', floor(v_bal / 1000000.0), 'result', v_res);
   insert into public.bakery_trades (id, user_id, item, price, ok, result, created_at, request_key, answer)
-  values (v_id, p_user, p_item, v_units, true, v_res, p_now, p_key, v_out);
+  values (v_id, p_user, p_item, v_units, true, v_res || case when v_try is not null then jsonb_build_object('try_id', v_try->'id') else '{}'::jsonb end,
+          p_now, p_key, v_out);
   return v_out;
 end;
 $function$;
@@ -436,7 +486,7 @@ $function$;
 revoke all on function app_private.pandesal_dollar_block_at(uuid, timestamptz) from public, anon, authenticated;
 revoke all on function app_private.pandesal_earn_dollar_at(uuid, text, uuid, timestamptz, boolean) from public, anon, authenticated;
 revoke all on function app_private.pandesal_moo_spin_block(uuid) from public, anon, authenticated;
-revoke all on function app_private.pandesal_grant_moo_spin(uuid, timestamptz) from public, anon, authenticated;
+revoke all on function app_private.pandesal_grant_moo_spin(uuid, timestamptz, uuid) from public, anon, authenticated;
 revoke all on function app_private.pandesal_lucky_block_at(uuid, timestamptz) from public, anon, authenticated;
 revoke all on function app_private.pandesal_fee_coupon_block(uuid) from public, anon, authenticated;
 revoke all on function app_private.pandesal_grant_fee_coupon(uuid, uuid) from public, anon, authenticated;

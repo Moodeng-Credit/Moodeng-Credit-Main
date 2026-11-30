@@ -12,8 +12,10 @@
 --   * Rivals: three characters (pio slow, kiko keeps up, tala very quick). At launch from the settings
 --     ranges; kiko is centred a little above the caller's own rolling median (last 10 plays of that game,
 --     + kiko.ahead: half its spread), inside the settings' min / max: to beat her you must beat your usual. Once real_after_plays (50) checked plays of that game exist in the last 7 days:
---     pio = the 25th percentile of real scores, tala = the 90th, kiko = the caller's median + ahead (the
---     60th percentile when they have no history), always strictly between the other two.
+--     pio = the 25th percentile of real scores, tala = the 75th, kiko = the caller's median + ahead (the
+--     60th percentile when they have no history), always strictly between the other two. (Fix round: only
+--     scores at or under the game's human_max count, each person once a day with their best, and each play
+--     moves the three by up to real_jitter_pct (6%) from its server-only seed.)
 --   * game_finish, checked on the server (every answer says "entry_refunded": true | false):
 --       one finish per play (a second one answers 'replayed', nothing changes);
 --       not before the race could have ended (min_s after the start: 'early'; Big Bite has no minimum, it
@@ -35,8 +37,8 @@
 --     such plays of a Manila day use up NO daily play; further ones still get the entry back but use the
 --     play (otherwise leaving every race that goes badly would be a free retry). A play left open past its
 --     window is closed the same way by a sweep on the next game_start or my_pandesal (app_private.game_sweep).
---     The next start of the same game that day after a returned play meets the SAME rivals (same seed): a
---     return is never a way to draw easier rivals.
+--     The next start of the same game that day after any play that was not finished (returned, late, early,
+--     bad trace, impossible, or still open) meets the SAME rivals (same seed): never a way to draw easier ones.
 --   * The client never gets the rivals' final scores before the finish. game_start sends, per rival, a PACE
 --     (counted actions per second) to animate with, and a seed for jitter; the totals are fixed and stored
 --     at the start (from a server-only seed) and first leave the server in game_finish. A rival's pace is
@@ -52,7 +54,10 @@
 --     Manila day adds first_premium (0 by default), once a day.
 --   * "Faster than N of 10 players today": only from real scores, when at least faster_min_players (10)
 --     OTHER people finished that game today; otherwise null and the app shows nothing.
---   * The board shows the three characters and "You". Never another borrower.
+--   * The board shows the three characters of the caller's latest FINISHED play today and "You"; before the
+--     first finish of the day no character at all (never an open play's rivals). Never another borrower.
+--   * The day's net cap counts a play on the Manila day it STARTED on.
+--   * p_log is kept only in the games' own shape (app_private.pandesal_log_clean); a trace only when valid.
 -- Every start and finish is a row in public.game_plays (score, place, seconds, device hint, trace, why a
 -- finish was refused): spec 6m.
 -- ROLLBACK: switch 'games' off. The table can stay.
@@ -96,14 +101,31 @@ returns numeric language sql immutable set search_path to '' as $function$
   select (((hashtextextended(p_seed::text || ':' || p_salt, 0) % 1000000) + 1000000) % 1000000) / 1000000.0;
 $function$;
 
--- Who may play, feed and peel: an approved, active account that is not ghosted or blocked.
-create or replace function app_private.pandesal_ok(p_user uuid)
-returns boolean language sql stable security definer set search_path to '' as $function$
-  select exists (
-    select 1 from public.users u
-    where u.id = p_user and u.loan_access_status::text = 'approved'
-      and coalesce(to_jsonb(u)->>'account_status', 'active') = 'active'
-      and to_jsonb(u)->>'ghosted_at' is null and to_jsonb(u)->>'blocked_for_good_at' is null);
+-- (app_private.pandesal_ok, who may play, feed and peel, is defined in part 1.)
+
+-- The full input log of a finish (p_log), kept only when it has the shape the games send (review M4): an
+-- object with only the keys v, dt, game, n, cut, tap_mode, e; short scalars; e = at most 3000 pairs
+-- [whole number, short input code]; under 16 kB. Anything else (free text, other keys) is dropped
+-- whole: null. It is never checked against the score and never changes the result.
+create or replace function app_private.pandesal_log_clean(p_log jsonb)
+returns jsonb language plpgsql immutable set search_path to '' as $function$
+begin
+  if p_log is null or jsonb_typeof(p_log) <> 'object' or pg_column_size(p_log) >= 16000
+     or exists (select 1 from jsonb_each(p_log) x where x.key not in ('v', 'dt', 'game', 'n', 'cut', 'tap_mode', 'e')
+                  or (x.key in ('v', 'dt', 'n') and jsonb_typeof(x.value) <> 'number')
+                  or (x.key in ('cut', 'tap_mode') and jsonb_typeof(x.value) <> 'boolean')
+                  or (x.key = 'game' and (jsonb_typeof(x.value) <> 'string' or (x.value #>> '{}') !~ '^[a-z0-9_]{1,20}$'))
+                  or (x.key = 'e' and jsonb_typeof(x.value) <> 'array')) then
+    return null;
+  end if;
+  if p_log ? 'e' and (jsonb_array_length(p_log->'e') > 3000 or exists (
+       select 1 from jsonb_array_elements(p_log->'e') e
+       where jsonb_typeof(e) <> 'array' or jsonb_array_length(e) <> 2 or jsonb_typeof(e->0) <> 'number'
+          or jsonb_typeof(e->1) <> 'string' or (e->>1) !~ '^[A-Za-z0-9.!_-]{1,12}$')) then
+    return null;
+  end if;
+  return p_log;
+end;
 $function$;
 
 -- One game's numbers, clamped: {"secs", "cap_rate", "burst", "min_s", "pio": [a, b], "kiko": {...}, "tala": [a, b]}.
@@ -127,6 +149,7 @@ begin
     'burst', app_private.pe_int(g->>'burst', (d->>'burst')::integer, 0, 20),
     'min_s', least(app_private.pe_int(g->>'min_s', (d->>'min_s')::integer, 0, 120), v_secs),
     'max_landed', app_private.pe_int(g->>'max_landed', coalesce((d->>'max_landed')::integer, 0), 0, 100),
+    'human_max', app_private.pe_int(g->>'human_max', (d->>'human_max')::integer, 1, 100000),
     'pio', case when jsonb_typeof(g->'pio') = 'array' then g->'pio' else d->'pio' end,
     'kiko', case when jsonb_typeof(g->'kiko') = 'object' then g->'kiko' else d->'kiko' end,
     'tala', case when jsonb_typeof(g->'tala') = 'array' then g->'tala' else d->'tala' end);
@@ -149,7 +172,9 @@ returns jsonb language sql stable security definer set search_path to '' as $fun
     'free_returns_per_day', app_private.pe_int(c->>'free_returns_per_day', 2, 0, 20),
     'starts_per_minute', app_private.pe_int(c->>'starts_per_minute', 4, 1, 60),
     'real_after_plays', app_private.pe_int(c->>'real_after_plays', 50, 10, 100000),
-    'faster_min_players', app_private.pe_int(c->>'faster_min_players', 10, 5, 100000))
+    'faster_min_players', app_private.pe_int(c->>'faster_min_players', 10, 5, 100000),
+    'real_pct_hi', app_private.pe_int(c->>'real_pct_hi', 75, 51, 95),
+    'real_jitter_pct', app_private.pe_int(c->>'real_jitter_pct', 6, 0, 30))
   from (select app_private.pe_cfg()->'games' as c) x;
 $function$;
 
@@ -180,16 +205,24 @@ declare
   v_hi numeric;
   v_source text := 'settings';
 begin
-  select count(*), percentile_disc(0.25) within group (order by p.score), percentile_disc(0.60) within group (order by p.score),
-         percentile_disc(0.90) within group (order by p.score)
+  -- Real scores, hardened against scripts (review SHOULD 4): a score above the game's human_max never counts,
+  -- each person counts with ONE score a day (their best that day), and the quick rival is the 75th
+  -- percentile (real_pct_hi), not the 90th. Each play then moves the three a little (real_jitter_pct, from the
+  -- play's own server-only seed), so no screen shows the next play's rivals in advance (review M3).
+  select count(*), percentile_disc(0.25) within group (order by x.score), percentile_disc(0.60) within group (order by x.score),
+         percentile_disc((c->>'real_pct_hi')::numeric / 100.0) within group (order by x.score)
   into v_n, v_p25, v_p60, v_p90
-  from public.game_plays p
-  where p.game = p_game and p.status = 'done' and p.score > 0 and p.finished_at > p_now - interval '7 days' and p.finished_at <= p_now;
+  from (select max(p.score) as score from public.game_plays p
+        where p.game = p_game and p.status = 'done' and p.score > 0 and p.score <= (g->>'human_max')::integer
+          and p.finished_at > p_now - interval '7 days' and p.finished_at <= p_now
+        group by p.user_id, p.play_day) x;
   if v_n >= (c->>'real_after_plays')::integer and v_p90 >= v_p25 + 2 then
     v_source := 'real';
-    v_pio := greatest(round(v_p25), 1);
-    v_tala := greatest(round(v_p90), v_pio + 2);
-    v_kiko := round(coalesce(v_mine + app_private.pe_int(g->'kiko'->>'ahead', 0, 0, 1000), v_p60));
+    v_lo := (c->>'real_jitter_pct')::numeric / 100.0;
+    v_pio := greatest(round(v_p25 * (1 + (app_private.pe_rand(p_seed, 'real:pio') * 2 - 1) * v_lo)), 1);
+    v_tala := greatest(round(v_p90 * (1 + (app_private.pe_rand(p_seed, 'real:tala') * 2 - 1) * v_lo)), v_pio + 2);
+    v_kiko := round(coalesce(least(v_mine, (g->>'human_max')::numeric) + app_private.pe_int(g->'kiko'->>'ahead', 0, 0, 1000), v_p60)
+                    + (app_private.pe_rand(p_seed, 'real:kiko') * 2 - 1) * app_private.pe_int(g->'kiko'->>'spread', 0, 0, 1000));
   else
     v_lo := app_private.pe_int(g->'pio'->>0, 1, 1, 100000);
     v_hi := greatest(app_private.pe_int(g->'pio'->>1, 1, 1, 100000), v_lo);
@@ -217,11 +250,16 @@ returns integer language sql stable security definer set search_path to '' as $f
        where p.user_id = p_user and p.play_day = (p_now at time zone 'Asia/Manila')::date and p.uses_play), 0);
 $function$;
 
--- Today's net from games in whole Pandesal: payouts minus the entries that were not given back.
-create or replace function app_private.game_net_today(p_user uuid, p_now timestamptz)
+-- One Manila play day's net from games in whole Pandesal: payouts minus the entries that were not given back.
+-- A play belongs to the day it STARTED on (review SHOULD 6: a finish after midnight is booked to that day).
+create or replace function app_private.game_net_today(p_user uuid, p_day date)
 returns integer language sql stable security definer set search_path to '' as $function$
   select coalesce(floor(sum(p.payout + p.premium - case when p.entry_refunded then 0 else p.entry end) / 1000000.0), 0)::integer
-  from public.game_plays p where p.user_id = p_user and p.play_day = (p_now at time zone 'Asia/Manila')::date;
+  from public.game_plays p where p.user_id = p_user and p.play_day = p_day;
+$function$;
+create or replace function app_private.game_net_today(p_user uuid, p_now timestamptz)
+returns integer language sql stable security definer set search_path to '' as $function$
+  select app_private.game_net_today(p_user, (p_now at time zone 'Asia/Manila')::date);
 $function$;
 
 -- What the client animates a play's rivals with: [{"id", "pace"}], pace = counted actions per second. Never
@@ -331,6 +369,7 @@ declare
   v_seed integer := coalesce(p_seed, floor(app_private.random_unit() * 2147483647)::integer);
   v_riv jsonb;
   v_last_seed integer;
+  v_last_status text;
   v_full boolean;
   v_id uuid;
   v_day date := (p_now at time zone 'Asia/Manila')::date;
@@ -366,13 +405,13 @@ begin
   if v_bal < app_private.pe_units(v_entry) then
     return jsonb_build_object('ok', false, 'reason', 'short', 'need', v_entry - floor(v_bal / 1000000.0));
   end if;
-  -- After a returned play (abandoned or never finished) the same game meets the same rivals that day.
-  select x.seed, jsonb_build_object('rivals', x.rivals, 'source', x.rivals_source) into v_last_seed, v_riv
+  -- Unless the latest play of this game today was FINISHED, the next start meets the same rivals (same seed):
+  -- after an abandoned, timed-out, late, early, bad-trace or impossible play, and while one is still open.
+  -- Leaving or spoiling a race is never a way to draw easier rivals (review SHOULD 1).
+  select x.seed, jsonb_build_object('rivals', x.rivals, 'source', x.rivals_source), x.status into v_last_seed, v_riv, v_last_status
   from public.game_plays x where x.user_id = p_user and x.game = p_game and x.play_day = v_day
-  order by x.started_at desc limit 1;
-  if v_riv is not null and exists (select 1 from public.game_plays x where x.user_id = p_user and x.game = p_game and x.play_day = v_day
-                                     and x.seed = v_last_seed and x.status in ('abandoned', 'expired')
-                                     and x.started_at = (select max(y.started_at) from public.game_plays y where y.user_id = p_user and y.game = p_game and y.play_day = v_day)) then
+  order by x.started_at desc, x.id desc limit 1;
+  if v_riv is not null and v_last_status <> 'done' then
     v_seed := v_last_seed;
   else
     v_riv := app_private.game_rivals_at(p_user, p_game, p_now, v_seed);
@@ -409,7 +448,8 @@ declare
   v_prem integer := 0;
   v_best integer;
   v_prev integer;
-  v_log jsonb := case when p_log is not null and pg_column_size(p_log) < 16000 then p_log end;
+  v_log jsonb := app_private.pandesal_log_clean(p_log);
+  v_bad_trace boolean := false;
   v_room integer;
   v_capped boolean := false;
 begin
@@ -435,14 +475,10 @@ begin
     v_counts := case when jsonb_typeof(p_trace) = 'array' then p_trace when jsonb_typeof(p_trace) = 'object' then p_trace->'swallowed' end;
     v_landed := case when jsonb_typeof(p_trace) = 'object' then p_trace->'landed' end;
   end if;
-  v_why := case
-    when v_secs > p.duration_s + (c->>'grace_s')::integer then 'late'
-    when v_secs < (g->>'min_s')::numeric - 0.5 then 'early'
-    when p_score is null or p_score < 0
-      or p_score > floor((g->>'cap_rate')::numeric * least(greatest(v_secs, 0), p.duration_s)) + (g->>'burst')::integer then 'impossible'
-    when p_trace is not null and (
+  v_bad_trace := p_trace is not null and (
         jsonb_typeof(v_counts) is distinct from 'array' or jsonb_array_length(v_counts) > p.duration_s + 2
         or (jsonb_typeof(p_trace) = 'object') <> (p.game = 'bite')
+        or (jsonb_typeof(p_trace) = 'object' and exists (select 1 from jsonb_object_keys(p_trace) k where k not in ('swallowed', 'landed')))
         or exists (select 1 from jsonb_array_elements(v_counts) e where jsonb_typeof(e) <> 'number' or (e #>> '{}') !~ '^[0-9]{1,6}$'
                    or (e #>> '{}')::numeric > (g->>'cap_rate')::numeric + (g->>'burst')::integer)
         or (p.game <> 'bite' and (select coalesce(sum((e #>> '{}')::numeric), 0) from jsonb_array_elements(v_counts) e where (e #>> '{}') ~ '^[0-9]{1,6}$') <> p_score)
@@ -450,12 +486,19 @@ begin
               (select coalesce(sum((e #>> '{}')::numeric), 0) from jsonb_array_elements(v_counts) e where (e #>> '{}') ~ '^[0-9]{1,6}$') < p_score
               or jsonb_typeof(v_landed) is distinct from 'array' or jsonb_array_length(v_landed) > p.duration_s + 2
               or exists (select 1 from jsonb_array_elements(v_landed) e where jsonb_typeof(e) <> 'number' or (e #>> '{}') !~ '^[0-9]{1,6}$')
-              or (select coalesce(sum((e #>> '{}')::numeric), 0) from jsonb_array_elements(v_landed) e where (e #>> '{}') ~ '^[0-9]{1,6}$') > (g->>'max_landed')::integer))) then 'bad_trace'
+              or (select coalesce(sum((e #>> '{}')::numeric), 0) from jsonb_array_elements(v_landed) e where (e #>> '{}') ~ '^[0-9]{1,6}$') > (g->>'max_landed')::integer)));
+  v_why := case
+    when v_secs > p.duration_s + (c->>'grace_s')::integer then 'late'
+    when v_secs < (g->>'min_s')::numeric - 0.5 then 'early'
+    when p_score is null or p_score < 0
+      or p_score > floor((g->>'cap_rate')::numeric * least(greatest(v_secs, 0), p.duration_s)) + (g->>'burst')::integer then 'impossible'
+    when v_bad_trace then 'bad_trace'
   end;
   if v_why is not null then
     update public.game_plays set status = 'rejected', finished_at = p_now, elapsed_ms = least(round(v_secs * 1000), 2000000000)::integer,
       score = case when p_score between -1000000 and 1000000 then p_score end,
-      trace = case when pg_column_size(p_trace) < 4000 then p_trace end, input_log = v_log, reject_reason = v_why,
+      -- (a trace is stored only when it has the right shape: never anything else the client sends)
+      trace = case when not v_bad_trace and pg_column_size(p_trace) < 4000 then p_trace end, input_log = v_log, reject_reason = v_why,
       flagged = (v_why = 'impossible')
     where id = p.id;
     if v_why = 'impossible' then
@@ -483,7 +526,7 @@ begin
   if p.daily_full then
     v_pay := 0; v_prem := 0; v_capped := true;
   else
-    v_room := greatest((c->>'daily_net_cap')::integer - app_private.game_net_today(p_user, p_now), 0);
+    v_room := greatest((c->>'daily_net_cap')::integer - app_private.game_net_today(p_user, p.play_day), 0);
     if v_pay + v_prem > v_room then
       v_capped := true;
       v_pay := least(v_pay, v_room);
@@ -545,16 +588,15 @@ begin
   if app_private.game_cfg(p_game) is null then
     return jsonb_build_object('ok', false, 'reason', 'unknown_game');
   end if;
-  -- The characters as in the caller's latest play today; before their first play, as a new play would see them.
+  -- The characters as in the caller's latest FINISHED play today (review M3): never an open play's rivals,
+  -- and none at all before their first finish of the day (rows then hold no character; "you" too is absent).
   select x.rivals into v_riv from public.game_plays x
-  where x.user_id = p_user and x.game = p_game and x.play_day = v_day order by x.started_at desc limit 1;
-  if v_riv is null then
-    v_riv := app_private.game_rivals_at(p_user, p_game, p_now, (v_day - date '2026-01-01'))->'rivals';
-  end if;
+  where x.user_id = p_user and x.game = p_game and x.play_day = v_day and x.status = 'done'
+  order by x.finished_at desc, x.id desc limit 1;
   select max(x.score) into v_today from public.game_plays x
   where x.user_id = p_user and x.game = p_game and x.play_day = v_day and x.status = 'done';
-  select jsonb_agg(r.row order by (r.row->>'score')::integer desc, (r.row->>'id' = 'you') desc) into v_rows
-  from (select e as row from jsonb_array_elements(v_riv) e
+  select coalesce(jsonb_agg(r.row order by (r.row->>'score')::integer desc, (r.row->>'id' = 'you') desc), '[]'::jsonb) into v_rows
+  from (select e as row from jsonb_array_elements(coalesce(v_riv, '[]'::jsonb)) e
         union all
         select jsonb_build_object('id', 'you', 'score', v_today) where v_today is not null) r;
   return jsonb_build_object('ok', true, 'game', p_game, 'rows', v_rows,
@@ -606,7 +648,6 @@ end;
 $function$;
 
 revoke all on function app_private.pe_rand(integer, text) from public, anon, authenticated;
-revoke all on function app_private.pandesal_ok(uuid) from public, anon, authenticated;
 revoke all on function app_private.game_cfg(text) from public, anon, authenticated;
 revoke all on function app_private.games_cfg() from public, anon, authenticated;
 revoke all on function app_private.game_my_median(uuid, text, timestamptz) from public, anon, authenticated;
@@ -620,6 +661,8 @@ revoke all on function app_private.game_return(uuid, text, text, boolean, timest
 revoke all on function app_private.game_sweep(uuid, timestamptz) from public, anon, authenticated;
 revoke all on function app_private.games_view_at(uuid, timestamptz) from public, anon, authenticated;
 revoke all on function app_private.game_net_today(uuid, timestamptz) from public, anon, authenticated;
+revoke all on function app_private.game_net_today(uuid, date) from public, anon, authenticated;
+revoke all on function app_private.pandesal_log_clean(jsonb) from public, anon, authenticated;
 revoke all on function app_private.game_rival_paces(jsonb, integer, integer) from public, anon, authenticated;
 revoke all on function app_private.game_board_at(uuid, text, timestamptz) from public, anon, authenticated;
 revoke all on function public.game_start(text, text) from public, anon;
