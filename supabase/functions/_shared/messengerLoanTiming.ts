@@ -7,12 +7,16 @@
 //                                                       half doesn't help your limit
 //   "can I borrow again?" / 2 loans in one month        → we're for long-term credit builders; fast
 //                                                       borrow-repay loops to push the limit don't work
+//   "what are the steps to repay?" / "paano magbayad?"   → (2026-11-30) what they owe + by when, the Repay
+//                                                       screen's steps, a Repay button. Never "send USDC to an
+//                                                       address": vault / shared-wallet loans must go through the app
 //
 // A cheap word check first, then Gemini says which one it is (no AI answer → a person handles it). Early repays
 // and quick re-borrows are flagged to the team (⚠️ may be gaming the limit). Every message still becomes
 // a support ticket; extension / can't-pay / problems aren't answered here at all.
 import { countsFromAt, getCreditTrack, LOW_INCOME_CEILING, secondHalfStartAt, INCOME_LADDER_FROM, limitSpinUnlockAt } from './creditAndPoints.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
+import { isIdTrackUser } from './idTrack.ts';
 import { getAdminChatId } from './loanAccess.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -20,7 +24,7 @@ import { sendTelegramMessage } from './telegram.ts';
 // deno-lint-ignore no-explicit-any
 type Svc = any;
 
-export type TimingIntent = 'term' | 'early' | 'again' | 'other';
+export type TimingIntent = 'term' | 'early' | 'again' | 'how' | 'other';
 export type Locale = 'en' | 'fil';
 
 const DAY = 86_400_000;
@@ -30,12 +34,14 @@ export const LOAN_TERM_DAYS = 31;
 
 /** Worth asking the AI about at all? Pure. */
 export const mentionsLoanTiming = (text: string) =>
-   /\b(pay|repay|bayad|bayaran|magbayad|babayaran|balik|ibalik|due|deadline|kailan|when|days?|araw|week|linggo|month|buwan|early|maaga|agad|now|ngayon|borrow|hiram|utang|loan|pautang|again|ulit)\b/i.test(text);
+   /\b(pay|repay|repayment|repayments|payment|payments|paying|bayad|bayaran|magbayad|babayaran|balik|ibalik|due|deadline|kailan|when|days?|araw|week|linggo|month|buwan|early|maaga|agad|now|ngayon|borrow|hiram|utang|loan|pautang|again|ulit)\b/i.test(text);
 
 /** Word-check fallback when the AI isn't available. Pure. */
 export const guessIntent = (text: string): TimingIntent => {
    const t = text.toLowerCase();
    if (/\b(extend|extension|late|delay|hindi ko kaya|can'?t pay|cannot pay|walang pambayad|palugit)\b/.test(t)) return 'other';
+   // "How do I repay" (not "how long"): before early, so "how can I pay now" gets the steps.
+   if (/\b(how (do|can|to|should|will)|paano|steps?|saan|where)\b/.test(t) && /\b(pay|repay|repayment|payment|bayad|bayaran|magbayad|balik)\b/.test(t)) return 'how';
    if (/\b(borrow|hiram|loan|utang|pautang)\b.*\b(again|ulit|another|isa pa|next)\b|\b(again|ulit|another|isa pa)\b.*\b(borrow|hiram|loan|utang)\b/.test(t)) return 'again';
    if (/\b(early|maaga|agad|now|ngayon|today|bukas|tomorrow)\b/.test(t) && /\b(pay|repay|bayad|bayaran|magbayad|balik)\b/.test(t)) return 'early';
    if (/\b(kailan|when|how long|ilang araw|how many days|deadline|due)\b/.test(t)) return 'term';
@@ -85,7 +91,7 @@ export const isLowIncomeBorrower = async (svc: Svc, userId: string, joinedAt: st
 };
 
 /** The reply text. Pure. */
-export const timingReply = (intent: Exclude<TimingIntent, 'other'>, loan: OpenLoan | null, locale: Locale, now: number): string => {
+export const timingReply = (intent: Exclude<TimingIntent, 'other' | 'how'>, loan: OpenLoan | null, locale: Locale, now: number): string => {
    const fil = locale === 'fil';
    const due = loan?.due_date ? fmtDate(loan.due_date, loan.due_timezone, locale) : null;
    const fromAt = payFromAt(loan);
@@ -149,6 +155,36 @@ export const timingReply = (intent: Exclude<TimingIntent, 'other'>, loan: OpenLo
    ].join('\n\n');
 };
 
+/**
+ * "How do I repay?": what they owe and by when, the Repay screen's steps (the screen picks the top-up app: PDAX
+ * while Coins.ph is paused, GCrypto), and a Repay button. Never "send USDC to this address" — vault and shared-wallet
+ * loans must be paid through the app. Asked in the first half: the best-time window too, but no team flag.
+ * `noFacts` (two-payment loan, or more than one open loan): steps only. Pure.
+ */
+export const howToRepayReply = (loan: OpenLoan, locale: Locale, now: number, noFacts = false): string => {
+   const fil = locale === 'fil';
+   const due = !noFacts && loan.due_date ? fmtDate(loan.due_date, loan.due_timezone, locale) : null;
+   const owed = !noFacts && loan.owed > 0 ? `$${loan.owed.toFixed(2)}` : null;
+   const fromAt = due && isEarly(loan, now) ? payFromAt(loan) : null;
+   const from = fromAt ? fmtDate(fromAt.toISOString(), loan.due_timezone, locale) : null;
+   const facts = fil
+      ? [owed && due ? `Ang babayaran mo ay ${owed}, due sa ${due}.` : due ? `Due date: ${due}.` : '', from ? `Pinakamainam magbayad sa 2nd half ng loan mo: ${from} hanggang ${due}.` : '']
+      : [owed && due ? `You owe ${owed}, due ${due}.` : due ? `Due date: ${due}.` : '', from ? `The best time to pay is the 2nd half of your loan: ${from} to ${due}.` : ''];
+   const head = [fil ? 'Puwede kang magbayad diretso sa app.' : 'You can pay right in the app.', ...facts].filter(Boolean).join(' ');
+   const steps = fil
+      ? [
+           '1. I-tap ang Repay sa ibaba at piliin ang loan mo.',
+           '2. Wala ka pang USDC? Ituturo ng Repay screen kung paano mag-top up mula sa PDAX o GCrypto (GCash), hakbang-hakbang.',
+           '3. Piliin kung magkano ang babayaran at i-confirm. Puwede ring paunti-unti.'
+        ]
+      : [
+           '1. Tap Repay below and pick your loan.',
+           '2. No USDC yet? The Repay screen walks you through topping up from PDAX or GCrypto (GCash), step by step.',
+           '3. Choose how much to pay and confirm. Paying in parts is fine.'
+        ];
+   return `${head}\n\n${steps.join('\n')}`;
+};
+
 async function askGemini(svc: Svc, text: string): Promise<TimingIntent | null> {
    try {
       const { data: key } = await svc.rpc('gemini_api_key');
@@ -164,20 +200,21 @@ async function askGemini(svc: Svc, text: string): Promise<TimingIntent | null> {
                      text:
                         'A borrower of a small-loan app (Philippines, English/Tagalog/Taglish) messaged the support page. Classify the message. ' +
                         'Return JSON {"intent": one of "term" (asks how long the loan is / when they must pay back / how many days), ' +
-                        '"early" (wants to pay back now or early, soon after borrowing), "again" (ONLY a plain question whether or when they can borrow again / take a second loan this month), ' +
-                        '"other" (anything else, INCLUDING an app error or cooldown, uploading documents, asking for a higher limit, a limit that went down, vouchers or rewards, asking for more time, an extension, saying they cannot pay, a payment problem, or a complaint)}.'
+                        '"how" (asks HOW or WHERE to pay back / the steps to repay / what to do to pay — even if they also say now or early), ' +
+                        '"early" (wants to pay back now or early, soon after borrowing, without asking how), "again" (ONLY a plain question whether or when they can borrow again / take a second loan this month), ' +
+                        '"other" (anything else, INCLUDING an app error or cooldown, uploading documents, asking for a higher limit, a limit that went down, vouchers or rewards, asking for more time, an extension, saying they cannot pay, a payment problem, a payment that failed or does not show, saying they already paid, or a complaint)}.'
                   }
                ]
             },
             contents: [{ role: 'user', parts: [{ text }] }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 200, thinkingConfig: { thinkingLevel: 'low' } }
+            generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 1000, thinkingConfig: { thinkingLevel: 'low' } }
          })
       });
       if (!res.ok) return null;
       const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
       const out = (json.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
       const intent = (JSON.parse(out || '{}') as { intent?: string }).intent;
-      return intent === 'term' || intent === 'early' || intent === 'again' || intent === 'other' ? intent : null;
+      return intent === 'term' || intent === 'early' || intent === 'again' || intent === 'how' || intent === 'other' ? intent : null;
    } catch {
       return null;
    }
@@ -208,9 +245,13 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
       ]);
       type L = { repayment_schedule?: unknown; funded_at: string | null; due_date: string | null; due_timezone: string | null; total_repayment_amount: number | string | null; repaid_amount: number | string | null; repayment_status: string | null; loan_status: string | null; repaid_at: string | null };
       const rows = (loans ?? []) as L[];
-      const openRow = rows.find((l) => l.loan_status === 'Lent' && l.repayment_status !== 'Paid');
-      // Two-payment loans have their own part dates: a person answers those.
-      if (openRow && (openRow as { repayment_schedule?: unknown }).repayment_schedule) return false;
+      const openRows = rows.filter((l) => l.loan_status === 'Lent' && l.repayment_status !== 'Paid');
+      const openRow = openRows[0];
+      const split = Boolean(openRow?.repayment_schedule);
+      // "How do I repay?": only with something to pay, and never for Indonesia (other apps; Telegram + Bahasa).
+      if (intent === 'how' && (!openRow || (await isIdTrackUser(svc, userId)))) return false;
+      // Two-payment loans have their own part dates: a person answers those (the "how" steps leave dates out).
+      if (split && intent !== 'how') return false;
       const open: OpenLoan | null = openRow
          ? {
               funded_at: openRow.funded_at,
@@ -223,11 +264,13 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
       // "early" with nothing open to pay: answer the timing rules instead.
       const asked: Exclude<TimingIntent, 'other'> = intent === 'early' && !open ? 'term' : intent;
       const locale: Locale = ((contact as { locale?: string } | null)?.locale ?? user?.preferred_locale) === 'fil' ? 'fil' : 'en';
-      const reply = timingReply(asked, open, locale, now);
+      const reply =
+         asked === 'how' ? (open ? howToRepayReply(open, locale, now, split || openRows.length > 1) : null) : timingReply(asked, open, locale, now);
+      if (!reply) return false;
       const res = await sendMessengerMessage(contactId, {
          text: reply,
          card:
-            asked === 'early' && open && !isEarly(open, now)
+            asked === 'how' || (asked === 'early' && open && !isEarly(open, now))
                ? { title: 'Repay on Moodeng Credit', button: { title: 'Repay', url: 'https://moodeng.app/repay' } }
                : undefined
       });
