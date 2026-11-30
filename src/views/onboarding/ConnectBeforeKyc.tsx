@@ -3,7 +3,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Navigate, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 
+import { useCallLesson } from '@/hooks/useCallLesson';
 import { JOURNEY_V2_PATH, needsJourneyV2, needsPrescreen, PRESCREEN_PATH, usePreKycGate } from '@/hooks/usePreKycGate';
+import { callLessonDue } from '@/lib/callLesson';
 import { hasWalletAddressOnAccount } from '@/lib/walletProvider';
 import { ID_PATHS } from '@/lib/idTrack';
 import { isTikTokAccountEmail } from '@/lib/phoneAuth';
@@ -20,6 +22,7 @@ import OnboardingBio from '@/views/onboarding/OnboardingBio';
 import { OnboardingHeader } from '@/views/onboarding/OnboardingHeader';
 import TikTokPhoneStep, { wasTikTokPhoneSkipped } from '@/views/onboarding/TikTokPhoneStep';
 import { useIdTrackStatus } from '@/views/indonesia/idFlow';
+import CallLessonStep from '@/views/onboarding/CallLessonStep';
 
 // /onboarding/connect — the pre-KYC gate (src/hooks/usePreKycGate.ts). After the wallet, a new
 // borrower connects Messenger, fills in their bio (work, payday, income — shown to the team on the
@@ -115,6 +118,11 @@ export default function ConnectBeforeKyc() {
    // Indonesia track: its own, longer onboarding (/id/onboarding) replaces this one.
    const idTrack = useIdTrackStatus();
 
+   // "3 things to know before your call" (switch call_lesson): once per person, right before the booking.
+   // Off (or the switch RPC failing) = this screen exactly as before.
+   const lesson = useCallLesson(isPreview ? null : user?.id);
+   const [lessonClosed, setLessonClosed] = useState(false);
+
    if (!user) return null;
    if (!isPreview && idTrack.isLoading) return null;
    if (!isPreview && idTrack.isIndo) return <Navigate replace to={ID_PATHS.onboarding} />;
@@ -134,6 +142,24 @@ export default function ConnectBeforeKyc() {
       }
    }
    if (isTikTok && phoneState === 'checking') return null;
+
+   const atBooking = page === 'call' && !isPending && !isRejected && !isPreview;
+   if (atBooking && lesson.isLoading) return null;
+   if (atBooking && !lessonClosed && callLessonDue(lesson.state, user.id)) {
+      // Before the calendar (not after): booking is the screen's natural end, and the lesson ends on "your call
+      // booking opens here". Skip is one tap and lands on the calendar (2026-11-23: steps before it cost a booking).
+      return (
+         <div className="connect-ui mx-auto flex w-full max-w-[440px] flex-col bg-white dark:bg-[#100d17]">
+            <CallLessonStep
+               low={lesson.state?.on === true ? lesson.state.low : false}
+               onDone={() => setLessonClosed(true)}
+               onSkip={() => setLessonClosed(true)}
+               userId={user.id}
+               where="registration"
+            />
+         </div>
+      );
+   }
 
    // Book call: one screen tall, so the time picker scrolls inside and its button stays pinned at the
    // bottom (VideoCallStep). A page that grew pushed "I'll be ready" below the fold (2026-11-23).

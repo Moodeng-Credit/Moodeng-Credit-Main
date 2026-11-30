@@ -137,5 +137,8 @@ export const filipinoCoverageH: Record<string, string> = {
    'I read it': 'Nabasa ko na',
    'Not quite. Read it once more and try again.': 'Hindi pa tama. Basahin ulit at subukan muli.',
    'No lucky try right now. Come back another day.': 'Walang lucky try ngayon. Bumalik sa ibang araw.',
-   'This post’s lucky try has ended.': 'Tapos na ang lucky try ng post na ito.'
+   'This post’s lucky try has ended.': 'Tapos na ang lucky try ng post na ito.',
+   // "3 things to know before your call" (switch call_lesson, src/views/onboarding/CallLessonStep.tsx). NEEDS A NATIVE CHECK.
+   // ('Skip for now' and 'Close' already have Filipino.)
+   'Before your call': 'Bago ang call mo'
 };

@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 
 import posthog from 'posthog-js';
 
+import { useLessonEvents } from '@/hooks/useLessonEvents';
+import { CALL_LESSON_SRC, LESSONS_HOST } from '@/lib/callLesson';
 import { isCurrentUserAdmin } from '@/lib/isCurrentUserAdmin';
 
 // Team-only preview of the borrower lessons (/admin/lessons-preview): the static page in
@@ -9,13 +11,7 @@ import { isCurrentUserAdmin } from '@/lib/isCurrentUserAdmin';
 // The lessons send their analytics events up with postMessage; we pass them on to PostHog
 // marked `preview: true`, so team test runs can be filtered out of borrower numbers.
 
-const LESSONS_SRC = '/lessons/before-your-call.html';
-const LESSONS_SOURCE = 'moodeng-lessons';
-const LESSONS_HOST = 'moodeng-lessons-host';
-
 type Access = 'checking' | 'admin' | 'denied';
-
-const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 
 export default function LessonsPreviewPage() {
    const iframeRef = useRef<HTMLIFrameElement>(null);
@@ -32,26 +28,17 @@ export default function LessonsPreviewPage() {
       };
    }, []);
 
-   useEffect(() => {
-      if (access !== 'admin') return;
-
-      const onMessage = (e: MessageEvent) => {
-         if (e.origin !== window.location.origin) return;
-         if (!iframeRef.current || e.source !== iframeRef.current.contentWindow) return;
-
-         const data: unknown = e.data;
-         if (!isRecord(data) || data.source !== LESSONS_SOURCE || typeof data.event !== 'string' || !data.event) return;
-
+   useLessonEvents(
+      iframeRef,
+      (event, props) => {
          try {
-            posthog.capture(data.event, { ...(isRecord(data.props) ? data.props : {}), preview: true });
+            posthog.capture(event, { ...props, preview: true });
          } catch {
             // analytics must never break the preview
          }
-      };
-
-      window.addEventListener('message', onMessage);
-      return () => window.removeEventListener('message', onMessage);
-   }, [access]);
+      },
+      access === 'admin'
+   );
 
    if (access === 'checking') {
       return <main className="min-h-[100dvh] bg-[#120429] p-8 text-xl font-black text-white">Checking admin access...</main>;
@@ -72,7 +59,7 @@ export default function LessonsPreviewPage() {
    return (
       <iframe
          ref={iframeRef}
-         src={LESSONS_SRC}
+         src={CALL_LESSON_SRC}
          title="Borrower lessons preview"
          className="block h-[100dvh] w-full border-0"
          // The page hides its version switch unless this (admin-only) page asks for it, so the bare file never shows it.
