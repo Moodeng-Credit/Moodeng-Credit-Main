@@ -7,6 +7,7 @@ import { createMunch } from '@/views/tansan/sims/munch';
 import { fullLength, passedAuto, PEEL, peelDir, startEdge } from '@/views/tansan/sims/peel';
 import { rivalAt, type RivalPace, seededRng } from '@/views/tansan/sims/race';
 import { hiddenGiveUpMs } from '@/views/tansan/GameLayer';
+import { FIELD_H, FIELD_W, fitField } from '@/views/tansan/render/games';
 import { createTug } from '@/views/tansan/sims/tug';
 
 const rivals = (pio: number, kiko: number, tala: number): RivalPace[] => [
@@ -360,5 +361,30 @@ describe('hidden tab', () => {
    it('gives a race up well inside the server window (duration + 90 s)', () => {
       expect(hiddenGiveUpMs({ windowS: 100, durationS: 10 })).toBe(70000);
       expect(hiddenGiveUpMs({ windowS: 0, durationS: 30 })).toBe(70000);
+   });
+});
+
+describe('the play field fits the screen (games phone fix)', () => {
+   // css play-area sizes: iPhone 13 Safari, iPhone SE, Pixel 7, 430 wide, landscape, a zoomed-in 195 px layer
+   const areas: [number, number][] = [
+      [390, 492],
+      [390, 612],
+      [320, 396],
+      [320, 516],
+      [412, 667],
+      [430, 760],
+      [844, 238],
+      [195, 300]
+   ];
+   it.each(Object.entries(FIELD_H))('%s: the whole 320-wide field, at least its full height, centred', (_g, minH) => {
+      for (const [w, h] of areas) {
+         const f = fitField(w, h, minH);
+         expect(FIELD_W * f.k).toBeLessThanOrEqual(w + 1e-6);
+         expect(f.H).toBeGreaterThanOrEqual(minH - 1e-6);
+         expect(f.W * f.k).toBeCloseTo(w, 6);
+         expect(f.H * f.k).toBeCloseTo(h, 6);
+         expect(f.ox).toBeGreaterThanOrEqual(-1e-6);
+         expect(f.ox * 2 + FIELD_W).toBeCloseTo(f.W, 6);
+      }
    });
 });

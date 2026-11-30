@@ -109,7 +109,35 @@ export const TANSAN_STRINGS = {
    saving: { en: 'Saving your race…', fil: 'Sine-save ang karera mo…' },
    backFi: { en: 'Back to the fiesta', fil: 'Balik sa fiesta' },
    noCaps: { en: 'No cap to peel right now. Every spin drops one.', fil: 'Walang tansan na mababalatan ngayon. May tansan sa bawat spin.' },
-   gameAria: { en: 'Play area', fil: 'Lugar ng laro' }
+   gameAria: { en: 'Play area', fil: 'Lugar ng laro' },
+   // NEW (games phone fix): how to play, the in-race coach, the finish card, out of plays / short.
+   // NATIVE CHECK NEEDED for every Filipino line below.
+   howH: { en: 'How to play', fil: 'Paano laruin' },
+   howStart: { en: 'Start the race', fil: 'Simulan ang karera' },
+   howOk: { en: 'Got it', fil: 'Sige' },
+   howMunch1: { en: 'Tap the screen as fast as you can.', fil: 'I-tap ang screen nang pinakamabilis.' },
+   howMunch2: { en: 'Every tap is one bite of bamboo.', fil: 'Bawat tap, isang kagat ng kawayan.' },
+   howBite1: { en: 'Slide your finger to move Moodeng under the falling food.', fil: 'I-slide ang daliri para ilipat si Moodeng sa ilalim ng nahuhulog na pagkain.' },
+   howBite2: { en: 'Skip the chili. If 3 pieces fall, the race ends.', fil: 'Iwasan ang sili. Pag 3 ang nahulog, tapos ang karera.' },
+   howTug1: { en: 'Swipe right on the rope, again and again.', fil: 'I-swipe pakanan ang lubid, paulit-ulit.' },
+   howTug2: { en: 'Each swipe is one pull. Out-pull the shark!', fil: 'Bawat swipe, isang hila. Lamangan ang shark!' },
+   howBangka1: { en: 'Tap Left, then Right, like paddling. Same side twice wobbles the boat.', fil: 'I-tap ang Kaliwa, tapos Kanan, parang nagsasagwan. Pag pareho nang dalawang beses, gegewang ang bangka.' },
+   howBangka2: { en: 'The pandesal on the water show how far you have paddled.', fil: 'Ang pandesal sa tubig ang nagpapakita kung gaano kalayo ka na.' },
+   coachMunch: { en: 'Tap tap tap!', fil: 'Tap nang tap!' },
+   coachBite: { en: 'Slide to catch', fil: 'I-slide para masalo' },
+   coachTug: { en: 'Swipe right', fil: 'I-swipe pakanan' },
+   coachBangka: { en: 'Left, then Right!', fil: 'Kaliwa, tapos Kanan!' },
+   tapIt: { en: 'Tap', fil: 'Tap' },
+   finishLine: { en: 'Finish', fil: 'Finish' },
+   finPlace: { en: 'You finished #{p}!', fil: 'Ikaw ay #{p}!' },
+   outH: { en: "That's your {n} plays for today.", fil: 'Iyan na ang {n} laro mo ngayong araw.' },
+   outH1: { en: "That's your play for today.", fil: 'Iyan na ang laro mo ngayong araw.' },
+   outL: { en: 'Come back tomorrow for more.', fil: 'Balik bukas para sa dagdag na laro.' },
+   outReset: { en: 'New plays at midnight, Manila time (in {h} h {m} min).', fil: 'May bagong laro pagdating ng hatinggabi, oras sa Manila (sa loob ng {h} oras {m} min).' },
+   outToday: { en: 'Your races today', fil: 'Mga karera mo ngayon' },
+   outVisit: { en: 'Visit the bakery', fil: 'Bisitahin ang panaderya' },
+   shortH: { en: 'You need {n} Pandesal to race. You have {m}.', fil: 'Kailangan mo ng {n} Pandesal para makipagkarera. May {m} ka.' },
+   shortEarn: { en: 'Get more by paying on time, inviting a friend, or peeling a cap.', fil: 'Makakuha pa sa pagbayad sa tamang oras, pag-imbita ng kaibigan, o pagbalat ng tansan.' }
 } as const;
 
 export type TansanKey = keyof typeof TANSAN_STRINGS;
