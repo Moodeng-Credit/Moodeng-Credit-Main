@@ -139,8 +139,10 @@
 --   limit_claims is OFF (raises are applied at once; set 'on' once the website with the Claim button is
 --   live); income_ask reads OFF.
 --
--- Safe to run more than once. No existing row is rewritten: new nullable columns (one with a default: the
--- bank's amount = 1), one check constraint
+-- Safe to run more than once, also AFTER the later migrations (the pace engine, the income questions): the
+-- three hooks they replace are only created when missing, and the limit-at-request trigger function is left
+-- alone when the pace engine's version is in place. No existing row is rewritten: new nullable columns
+-- (one with a default: the bank's amount = 1), one check constraint
 -- swapped for a looser one, functions replaced, one trigger re-created (its WHEN clause changes).
 -- DDL on users / loans / limit_boost_spins / limit_spin_bonus_bank / borrower_limit_ceilings gives up after 5 seconds if it cannot get
 -- its lock (error 55P03, nothing changed): run the migration again.
@@ -1692,6 +1694,19 @@ revoke all on function app_private.save_loan_request_tier(uuid, uuid) from publi
 -- It also saves the borrower's tier for this loan, in the team-only table (never on the loans row).
 -- SECURITY DEFINER, so reading app_private works inside the borrower's own insert; and the call sits in
 -- its own block: whatever goes wrong there, the tier is left out and the request goes through.
+-- RUNNING THIS FILE AGAIN AFTER THE PACE ENGINE (20261129150000) must not undo it: the pace engine replaces
+-- this function with its own version (the PACED limit is saved on the loan, and pace_limit_at_request). When
+-- that version is in place (its body names pace_limit_at_request) the function is LEFT ALONE here; putting
+-- the plain version back would silently switch pacing off for every new loan.
+do $at_request$
+begin
+  if exists (
+    select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+    where n.nspname = 'app_private' and p.proname = 'set_loan_limit_when_requested' and p.prosrc like '%pace_limit_at_request%'
+  ) then
+    raise notice 'app_private.set_loan_limit_when_requested: the pace engine''s version is in place, left as it is';
+  else
+    execute $create$
 create or replace function app_private.set_loan_limit_when_requested()
 returns trigger
 language plpgsql
@@ -1714,7 +1729,11 @@ begin
   end if;
   return new;
 end;
-$function$;
+$function$
+    $create$;
+  end if;
+end
+$at_request$;
 
 revoke all on function app_private.set_loan_limit_when_requested() from public, anon, authenticated;
 

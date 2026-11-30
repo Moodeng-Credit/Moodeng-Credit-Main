@@ -764,6 +764,39 @@ select pg_temp.check('random run (' || count(*) || ' requests by 40 borrowers): 
 select pg_temp.check('random run: no stored limit was changed by the engine',
   not exists (select 1 from rr join public.users u on u.id = pg_temp.u(rr.who) where u.cs <> rr.stored));
 
+-- S4 (the reviewer's w2): the ladder file run AGAIN after the pace engine must not put its plain version of
+-- the limit-at-request trigger function back (that silently switched pacing off for every new loan). The
+-- runner applies the ladder file once more after this one (suite pace_engine+ladder_again); in every order
+-- the function in place must be the pace engine's, and the hooks must still be the real ones.
+select pg_temp.check('S4: the limit-at-request trigger function in place is the pace engine''s (it saves the paced limit), security definer, and it still saves the tier in the team-only table',
+  (select count(*) = 1 and bool_and(p.prosecdef and p.prosrc like '%pace_limit_at_request%' and p.prosrc like '%paced_limit_at%' and p.prosrc like '%save_loan_request_tier%')
+   from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app_private' and p.proname = 'set_loan_limit_when_requested'));
+select pg_temp.check('S4: the pace engine''s hooks are still the real ones (not the ladder file''s do-nothing versions)',
+  (select count(*) = 2 and bool_and(p.prosrc not in ('select null::text', 'select null::jsonb'))
+   from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app_private' and p.proname in ('growth_rule_override', 'pace_growth_hook')));
+-- behaviour, not only the text: a paced borrower's own request saves the PACED limit on the loan
+select pg_temp.mk(1960, '20_25k', 35);
+select pg_temp.paid(19601, 1960, 25, now() - interval '30 hours', 1);                             -- a $25 loan repaid early, 6 hours ago
+select pg_temp.form(1960, now() - interval '1 hour');                                             -- they opened the request form: level 1
+grant select, insert on public.loans to authenticated;
+do $$
+declare v_err text := 'ok';
+begin
+  perform set_config('request.jwt.claims', '{"role":"authenticated"}', true);
+  begin
+    set local role authenticated;
+    insert into public.loans (id, borrower_user_id, loan_amount) values (pg_temp.l(19609), pg_temp.u(1960), 20);
+  exception when others then v_err := sqlstate || ' ' || sqlerrm;
+  end;
+  reset role;
+  perform set_config('request.jwt.claims', '', true);
+  insert into results values ('S4: a paced borrower''s own request still goes through', v_err = 'ok', v_err);
+end $$;
+select pg_temp.check('S4: pacing is still enforced at request time: the loan carries the paced limit (25, below the stored 35) as its limit at request and as pace_limit_at_request',
+  pg_temp.lvl(1960, now()) >= 1
+  and (select limit_when_requested = 25 and pace_limit_at_request = 25 from public.loans where id = pg_temp.l(19609)),
+  (select coalesce(limit_when_requested::text, 'null') || ' / ' || coalesce(pace_limit_at_request::text, 'null') from public.loans where id = pg_temp.l(19609)));
+
 select name, ok, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;
 \else
