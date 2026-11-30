@@ -1,11 +1,12 @@
 // The interview's own recorder (VideoCard / ShowMeCard): the camera and microphone are asked for only when they
-// tap the record button, never on load. ready → rec (the ring fills to the limit; stop allowed from 15 s; at the
-// limit it stops by itself) → preview, or → fail with a reason (6m: what failed, on which phone / browser).
+// tap the record button, never on load. ready → rec (the live camera shows so they can frame themselves; the ring
+// fills to the limit; stop allowed from 15 s; at the limit it stops by itself) → preview (they can play it back),
+// or → fail with a reason (6m: what failed, on which phone / browser). A live view that cannot start is a failure.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export const MIN_SECONDS = 15;
 export type ClipPhase = 'ready' | 'starting' | 'rec' | 'preview' | 'fail';
-export type FailReason = 'no_recorder' | 'denied' | 'no_camera' | 'busy' | 'empty' | 'timeout' | 'error';
+export type FailReason = 'no_recorder' | 'denied' | 'no_camera' | 'busy' | 'empty' | 'timeout' | 'preview' | 'error';
 /** The camera did not start in this long (some in-app browsers hang): treated as a recording that did not work. */
 export const START_TIMEOUT_MS = 10_000;
 /** Can this page record by itself? (No: the phone's own camera app is opened instead.) */
@@ -53,17 +54,25 @@ export function useClip(maxSeconds: number, facing: 'user' | 'environment' = 'us
    const stream = useRef<MediaStream | null>(null);
    const timer = useRef<number | null>(null);
    const began = useRef(0);
+   // The live camera while recording (shown on the stage); dropped when recording ends.
+   const [live, setLive] = useState<MediaStream | null>(null);
+   const aborted = useRef(false);
 
    const release = useCallback(() => {
       if (timer.current) window.clearInterval(timer.current);
       timer.current = null;
       stream.current?.getTracks().forEach((t) => t.stop());
       stream.current = null;
+      setLive(null);
    }, []);
    useEffect(() => release, [release]);
 
    const fail = useCallback(
       (r: FailReason) => {
+         // A failure while recording: the recorder's own stop must not turn it into a preview.
+         aborted.current = true;
+         const mr = rec.current;
+         if (mr && mr.state !== 'inactive') mr.stop();
          release();
          setReason(r);
          setPhase('fail');
@@ -79,6 +88,7 @@ export function useClip(maxSeconds: number, facing: 'user' | 'environment' = 'us
    const start = useCallback(async () => {
       const type = clipType();
       if (!type || !navigator.mediaDevices?.getUserMedia) return fail('no_recorder');
+      aborted.current = false;
       setPhase('starting');
       setClip(null);
       setSeconds(0);
@@ -116,6 +126,7 @@ export function useClip(maxSeconds: number, facing: 'user' | 'environment' = 'us
          if (e.data && e.data.size) chunks.push(e.data);
       };
       r.onstop = () => {
+         if (aborted.current) return;
          const secs = Math.round((performance.now() - began.current) / 1000);
          release();
          const blob = new Blob(chunks, { type: type.split(';')[0] });
@@ -126,6 +137,7 @@ export function useClip(maxSeconds: number, facing: 'user' | 'environment' = 'us
       r.onerror = () => fail('error');
       began.current = performance.now();
       r.start(1000);
+      setLive(stream.current);
       setPhase('rec');
       timer.current = window.setInterval(() => {
          const s = (performance.now() - began.current) / 1000;
@@ -148,5 +160,5 @@ export function useClip(maxSeconds: number, facing: 'user' | 'environment' = 'us
       setPhase('ready');
    }, [release]);
 
-   return { phase, seconds, reason, clip, start, stop, reset, fromFile, fail };
+   return { phase, seconds, reason, clip, live, start, stop, reset, fromFile, fail };
 }

@@ -27,7 +27,7 @@ vi.mock('@/lib/intake/api', () => ({ ...files, READ_TIMEOUT_MS: 20_000 }));
 vi.mock('@/lib/analytics/prescreenSteps', () => ({ trackPrescreenStep: vi.fn() }));
 vi.mock('@/components/support/MessengerChatButton', () => ({ messengerSupportLinkProps: () => ({ href: '#m', onClick: () => undefined }) }));
 
-import { AlmostCard, AltChooser, AskCard, Ending, HistoryCard, LaterCard, ResumeCard, VideoCard, type VideoOut } from '@/app/screen/intake/interviewCards/cards';
+import { AlmostCard, AltChooser, AskCard, Ending, HistoryCard, LaterCard, LIVE_START_MS, LiveCam, Playback, ResumeCard, VideoCard, type VideoOut } from '@/app/screen/intake/interviewCards/cards';
 import InterviewFlow from '@/app/screen/intake/InterviewFlow';
 import IntakeFlow from '@/app/screen/intake/IntakeFlow';
 
@@ -131,7 +131,13 @@ describe('VideoCard / ShowMeCard', () => {
       (window as unknown as { MediaRecorder: unknown }).MediaRecorder = FakeRecorder;
       gum = vi.fn(async () => ({ getTracks: () => [{ stop() {} }] }));
       Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia: gum }, configurable: true });
+      // jsdom has no media playback: a live view that has frames, and object URLs for the clip.
+      vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(() => Promise.resolve());
+      Object.defineProperty(HTMLMediaElement.prototype, 'readyState', { get: () => 4, configurable: true });
+      URL.createObjectURL = (() => 'blob:clip') as typeof URL.createObjectURL;
+      URL.revokeObjectURL = (() => undefined) as typeof URL.revokeObjectURL;
    });
+   const node = (stages: unknown[]) => (stages.at(-1) as { vfNode?: { type?: unknown; props?: Record<string, unknown> } }).vfNode;
    const card = (over: Record<string, unknown> = {}) => {
       const out: VideoOut[] = [];
       const stages: unknown[] = [];
@@ -165,6 +171,10 @@ describe('VideoCard / ShowMeCard', () => {
       await click($('.recb'));
       await settle();
       expect(gum).toHaveBeenCalledTimes(1);
+      // The front camera for a talking answer; the live view shows on the stage (mirrored, muted).
+      expect(gum.mock.calls[0][0]).toMatchObject({ video: { facingMode: 'user' }, audio: expect.anything() });
+      expect(node(c.stages)?.type).toBe(LiveCam);
+      expect(node(c.stages)?.props).toMatchObject({ mirror: true });
       expect($('.recb.on')).not.toBeNull();
       // A tap before 15 s: "A little more. At least 15 seconds."
       await tick(5);
@@ -174,6 +184,9 @@ describe('VideoCard / ShowMeCard', () => {
       await tick(11);
       await click($('.recb'));
       expect(lastLine(c.stages)).toBe('Nice! Want to send this one?');
+      // The clip can be played back before Send / Retake.
+      expect(node(c.stages)?.type).toBe(Playback);
+      expect(node(c.stages)?.props).toMatchObject({ url: 'blob:clip' });
       expect(byText('Send')).not.toBeNull();
       expect(byText('Retake')).not.toBeNull();
       await click(byText('Retake'));
@@ -194,6 +207,9 @@ describe('VideoCard / ShowMeCard', () => {
       expect(text()).toContain('“This is where I work.”');
       await click($('.recb'));
       await settle();
+      // "Show me": the back camera, not mirrored.
+      expect(gum.mock.calls[0][0]).toMatchObject({ video: { facingMode: 'environment' } });
+      expect(node(c.stages)?.props).toMatchObject({ mirror: false });
       await tick(31);
       expect($('.recb')).toBeNull();
       expect(byText('Send')).not.toBeNull();
@@ -206,7 +222,7 @@ describe('VideoCard / ShowMeCard', () => {
       await settle();
       expect(lastLine(c.stages)).toBe('Oh no, that did not record. Not your fault!');
       const labels = $$('.ft button, .ft a').map((b) => b.textContent);
-      expect(labels).toEqual(['Try again', 'Can’t record here? Send a short video to Moodeng on Messenger', 'Open in Chrome', 'Type instead']);
+      expect(labels).toEqual(['Try again', 'Can’t record here? Send a short video to Moodeng on Messenger', 'Open in Chrome to record', 'Type instead']);
       expect(c.out.find((o) => o.kind === 'event')).toMatchObject({ name: 'interview:video_fail', data: { reason: 'denied', attempts: 1 } });
       // The parent records that attempt and re-renders: the open card does not count it twice.
       const again = card({ used: 1 });
@@ -220,14 +236,46 @@ describe('VideoCard / ShowMeCard', () => {
       expect(c.out.some((o) => o.kind === 'messenger')).toBe(true);
       const ua = navigator.userAgent;
       Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 13; wv) [FB_IAB/MESSENGER;FBAV/470.0]', configurable: true });
-      await click(byText('Open in Chrome'));
+      await click(byText('Open in Chrome to record'));
       // The existing PickerHelp (Chrome link, the phone's own camera app).
-      expect(text()).toMatch(/open this page in Chrome/);
+      expect(text()).toMatch(/Open in Chrome to record \(you may need/);
       Object.defineProperty(navigator, 'userAgent', { value: ua, configurable: true });
       await click(byText('Type instead'));
       await typeInto($('input.field') as HTMLInputElement, 'Cashier ako');
       await click($('[data-main]'));
       expect(c.out.at(-1)).toEqual({ kind: 'type', text: 'Cashier ako' });
+   });
+   it('a live view that never shows a picture is a recording that did not work (the fallbacks follow)', async () => {
+      Object.defineProperty(HTMLMediaElement.prototype, 'readyState', { get: () => 0, configurable: true });
+      const onFail = vi.fn();
+      await mount(h(LiveCam, { stream: {} as MediaStream, mirror: true, onFail }));
+      expect(($('video') as HTMLVideoElement).muted).toBe(true);
+      await settle(LIVE_START_MS + 200);
+      expect(onFail).toHaveBeenCalledTimes(1);
+      Object.defineProperty(HTMLMediaElement.prototype, 'readyState', { get: () => 4, configurable: true });
+      const fine = vi.fn();
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      await mount(h(LiveCam, { stream: {} as MediaStream, mirror: false, onFail: fine }));
+      await settle(LIVE_START_MS + 200);
+      expect(fine).not.toHaveBeenCalled();
+   }, 15_000);
+   it('the "Open in Chrome" help says it in video words, and its camera button is not a second purple button', async () => {
+      gum.mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
+      const ua = navigator.userAgent;
+      Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 13; wv) [FB_IAB/MESSENGER;FBAV/470.0]', configurable: true });
+      await mount(card().el);
+      await click($('.recb'));
+      await settle();
+      await click(byText('Open in Chrome to record'));
+      expect(text()).toContain('Can’t record here? Open in Chrome to record');
+      expect(text()).toContain('Open in Chrome to record (you may need to sign in again)');
+      expect(text()).not.toMatch(/photo/i);
+      const cam = byText('🎥 Record with your phone’s camera') as HTMLElement;
+      expect(cam.dataset.secondary).toBe('1');
+      expect(cam.className).not.toMatch(/6b55f7/);
+      expect($$('[data-main]')).toHaveLength(1);
+      Object.defineProperty(navigator, 'userAgent', { value: ua, configurable: true });
    });
    it('past the retake limit (one used before, this one failed): no "Try again", the other ways stay', async () => {
       gum.mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'NotReadableError' }));

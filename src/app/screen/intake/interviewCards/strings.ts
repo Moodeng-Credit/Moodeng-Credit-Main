@@ -91,7 +91,16 @@ export const CARD_STRINGS = {
       fil: 'I-send ang video sa Messenger chat namin. Nandito lang ako pagbalik mo.'
    },
    vMessengerBack: { en: 'I sent it', fil: 'Na-send ko na' },
-   vChrome: { en: 'Open in Chrome', fil: 'Buksan sa Chrome' },
+   vChrome: { en: 'Open in Chrome to record', fil: 'Buksan sa Chrome para mag-record' },
+   vPlay: { en: 'Your video, to watch before you send it', fil: 'Ang video mo, panoorin bago i-send' },
+   // The existing PickerHelp box, in video words, on the video card.
+   pkTitle: { en: 'Can’t record here? Open in Chrome to record', fil: 'Hindi maka-record dito? Buksan sa Chrome para mag-record' },
+   pkCamera: { en: '🎥 Record with your phone’s camera', fil: '🎥 Mag-record gamit ang camera ng phone mo' },
+   pkHint: { en: 'Your phone’s own camera opens. Record, then come back here.', fil: 'Bubukas ang camera ng phone mo. Mag-record, tapos bumalik dito.' },
+   pkSettings: { en: 'Or let Messenger use your camera:', fil: 'O payagan ang Messenger na gamitin ang camera mo:' },
+   pkPermission: { en: 'Camera', fil: 'Camera' },
+   pkAllow: { en: 'Allow', fil: 'Allow' },
+   pkChrome: { en: 'Open in Chrome to record (you may need to sign in again)', fil: 'Buksan sa Chrome para mag-record (baka kailangang mag-sign in ulit)' },
    vCameraApp: { en: 'Record with my camera app', fil: 'Mag-record gamit ang camera app' },
    // 4 · show me
    sPre: { en: 'One more video. This one is fun!', fil: 'Isa pang video. Masaya ’to!' },

@@ -21,6 +21,8 @@ export type SceneProps = {
    vf?: 'live' | 'still' | null;
    /** The gold "Recording" pill on the viewfinder. */
    vfLabel?: string | null;
+   /** The live camera / the clip to play back (otherwise the soft colour blur). */
+   vfNode?: ReactNode;
    kick?: string;
    lines: TurnLine[];
    big?: boolean;
@@ -43,6 +45,7 @@ export default function Scene({
    desk,
    vf,
    vfLabel,
+   vfNode,
    kick,
    lines,
    big,
@@ -101,14 +104,15 @@ export default function Scene({
                <div className="prop">
                   {desk ? <div className="desk" /> : null}
                   {vf ? (
-                     <div className={`vf${vf === 'live' ? ' live' : ''}`}>
+                     <div className={`vf${vf === 'live' ? ' live' : ''}${vfNode ? ' withcam' : ''}`}>
+                        {vfNode}
                         {vfLabel ? (
                            <span className="pill">
                               <i />
                               {vfLabel}
                            </span>
                         ) : null}
-                        {vf === 'still' ? (
+                        {vf === 'still' && !vfNode ? (
                            <span className="play">
                               <i />
                            </span>

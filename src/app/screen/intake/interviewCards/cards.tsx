@@ -2,7 +2,7 @@
 // Footer of the one Scene (Scene.tsx); a card that changes what Moodeng says or holds (the recorder, the
 // history pages) tells the scene through `stage`. Presentation only: InterviewFlow holds every rule and
 // call. One purple main button per card (none while she reads or a video is sending). Nothing red.
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
 import { ALT_WAYS, hipUrl, videoFallbacks } from '@/app/screen/intake/interviewCards/look';
 import { CARD_STRINGS, type CardKey, fill, MAX_ATTEMPTS } from '@/app/screen/intake/interviewCards/strings';
@@ -12,7 +12,16 @@ import { PickerHelp } from '@/app/screen/PickerHelp';
 import type { ILang } from '@/lib/intake/interview';
 import { STAGGER_MS, type TurnLine } from '@/lib/intake/typewriter';
 
-export type Stage = { lines?: TurnLine[]; vf?: 'live' | 'still' | null; vfLabel?: string | null; hip?: string; big?: boolean; prop?: ReactNode };
+export type Stage = {
+   lines?: TurnLine[];
+   vf?: 'live' | 'still' | null;
+   vfLabel?: string | null;
+   /** What the viewfinder shows: the live camera while recording, the clip to play back in the preview. */
+   vfNode?: ReactNode;
+   hip?: string;
+   big?: boolean;
+   prop?: ReactNode;
+};
 type Base = { lang: ILang; said: boolean; busy?: boolean };
 const useL = (lang: ILang) => (k: CardKey, vars?: Record<string, string | number>) => fill(CARD_STRINGS[k][lang], vars);
 const DOC_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
@@ -239,6 +248,42 @@ function RecButton({ on, progress, label, onClick, disabled }: { on: boolean; pr
    );
 }
 
+/**
+ * The live camera while recording, so they can frame themselves and see it works (muted: no echo, no sound).
+ * If it shows nothing within a few seconds, the attempt counts as one that did not work.
+ */
+export const LIVE_START_MS = 4000;
+export function LiveCam({ stream, mirror, onFail }: { stream: MediaStream; mirror: boolean; onFail: () => void }) {
+   const ref = useRef<HTMLVideoElement>(null);
+   useEffect(() => {
+      const v = ref.current;
+      if (!v) return undefined;
+      v.srcObject = stream;
+      let shown = false;
+      const ok = () => {
+         shown = true;
+      };
+      v.addEventListener('loadeddata', ok);
+      v.addEventListener('playing', ok);
+      Promise.resolve(v.play()).catch(() => undefined);
+      const t = window.setTimeout(() => {
+         if (!shown && v.readyState < 2) onFail();
+      }, LIVE_START_MS);
+      return () => {
+         window.clearTimeout(t);
+         v.removeEventListener('loadeddata', ok);
+         v.removeEventListener('playing', ok);
+         v.srcObject = null;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once per stream
+   }, [stream]);
+   return <video aria-hidden="true" autoPlay className={`cam${mirror ? ' mirror' : ''}`} data-testid="live-cam" muted playsInline ref={ref} />;
+}
+/** The recorded clip, to watch before Send / Retake. */
+export function Playback({ url, label }: { url: string; label: string }) {
+   return <video aria-label={label} className="cam" controls data-testid="playback" playsInline preload="metadata" src={url} />;
+}
+
 export type VideoOut =
    | { kind: 'clip'; clip: Clip; retakes: number; attempts: number }
    | { kind: 'type'; text: string }
@@ -289,16 +334,31 @@ export function VideoCard({
    const failedHere = rec.phase === 'fail';
    const sending = busy && rec.phase === 'preview';
 
+   // The clip to play back in the preview (its object URL is freed when it changes or the card goes).
+   const clipUrl = useMemo(() => (rec.clip && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(rec.clip.blob) : null), [rec.clip]);
+   useEffect(() => () => {
+      if (clipUrl) URL.revokeObjectURL(clipUrl);
+   }, [clipUrl]);
+   const liveFailed = () => rec.fail('preview');
    // What she says and holds, by state (the question stays in the dialogue in big words while recording).
    useEffect(() => {
+      const cam = rec.live ? <LiveCam mirror={!show} onFail={liveFailed} stream={rec.live} /> : null;
       if (rec.phase === 'rec' || rec.phase === 'starting')
-         stage({ lines: [{ text: early ? L('recMore') : question, now: !early }], vf: 'live', vfLabel: L('recPill'), big: !early, hip: 'h-listen' });
-      else if (sending) stage({ lines: [{ text: L('vSending') }], vf: 'still', vfLabel: null, big: false, hip: 'h-listen' });
-      else if (rec.phase === 'preview') stage({ lines: [{ text: L(left > 0 ? 'vPrev' : 'vPrevLast') }], vf: 'still', vfLabel: null, big: false, hip: 'h-clap' });
-      else if (rec.phase === 'fail') stage({ lines: [{ text: L('vFail') }], vf: null, big: false, hip: 'h-think' });
-      else stage({ vf: null });
+         stage({ lines: [{ text: early ? L('recMore') : question, now: !early }], vf: 'live', vfLabel: L('recPill'), vfNode: cam, big: !early, hip: 'h-listen' });
+      else if (sending) stage({ lines: [{ text: L('vSending') }], vf: 'still', vfLabel: null, vfNode: null, big: false, hip: 'h-listen' });
+      else if (rec.phase === 'preview')
+         stage({
+            lines: [{ text: L(left > 0 ? 'vPrev' : 'vPrevLast') }],
+            vf: 'still',
+            vfLabel: null,
+            vfNode: clipUrl ? <Playback label={L('vPlay')} url={clipUrl} /> : null,
+            big: false,
+            hip: 'h-clap'
+         });
+      else if (rec.phase === 'fail') stage({ lines: [{ text: L('vFail') }], vf: null, vfNode: null, big: false, hip: 'h-think' });
+      else stage({ vf: null, vfNode: null });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- by state
-   }, [rec.phase, early, sending]);
+   }, [rec.phase, early, sending, rec.live, clipUrl]);
    useEffect(() => {
       if (rec.phase === 'fail') onOut({ kind: 'event', name: 'interview:video_fail', data: { reason: rec.reason, browser: browserHint(navigator.userAgent), attempts } });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once per failure
@@ -369,7 +429,13 @@ export function VideoCard({
                   <p className="cap">{L('vKeep')}</p>
                </>
             ) : null}
-            {failedHere && chrome ? <PickerHelp onCamera={() => camApp.current?.click()} /> : null}
+            {failedHere && chrome ? (
+               <PickerHelp
+                  onCamera={() => camApp.current?.click()}
+                  secondaryCamera
+                  words={{ title: L('pkTitle'), camera: L('pkCamera'), cameraHint: L('pkHint'), settings: L('pkSettings'), chrome: L('pkChrome'), permission: L('pkPermission'), allow: L('pkAllow') }}
+               />
+            ) : null}
          </Body>
          <Footer>
             <input

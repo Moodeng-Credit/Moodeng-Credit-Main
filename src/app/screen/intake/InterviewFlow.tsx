@@ -658,6 +658,7 @@ export default function InterviewFlow({
          prop={stage.prop ?? scene.prop}
          vf={stage.vf ?? null}
          vfLabel={stage.vfLabel ?? null}
+         vfNode={stage.vfNode ?? null}
       >
          {reply ? null : isValidElement<{ said?: boolean }>(content) ? cloneElement(content, { said }) : content}
          {note ? (

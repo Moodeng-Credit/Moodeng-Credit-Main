@@ -92,3 +92,11 @@ describe('the design mapping', () => {
       expect(dateWords('bad', 'en')).toBeNull();
    });
 });
+
+describe('the documented history switch point (not used yet)', () => {
+   it('the three lowest bands, by position (b15 here, b14 after the tiers work)', async () => {
+      const { BAND_IDS, historyRoute } = await import('@/lib/intake/cards');
+      const r = (band: (typeof BAND_IDS)[number]) => historyRoute({ work: 'job', band }, {});
+      expect(BAND_IDS.map(r)).toEqual([true, true, true, false, false]);
+   });
+});

@@ -212,3 +212,9 @@
 .ivx .link:disabled{opacity:.5}
 .ivx .opts{display:flex;flex-direction:column;gap:8px}
 .ivx a.link{text-align:center;color:#4a35c9}
+.ivx .vf.withcam{background:#2a2236}
+.ivx .vf.withcam::before{display:none}
+.ivx .vf video.cam{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#2a2236}
+.ivx .vf video.cam[controls]{object-fit:contain}
+.ivx .vf video.mirror{transform:scaleX(-1)}
+.ivx .vf .pill{z-index:2}
