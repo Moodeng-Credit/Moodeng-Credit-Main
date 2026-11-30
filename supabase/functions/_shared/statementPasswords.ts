@@ -76,3 +76,165 @@ export const typedMatchesSurname = (typed: string, names: ReadonlyArray<string |
    const t = squash(typed);
    return names.flatMap((n) => surnameForms(n)).some((s) => t.startsWith(s));
 };
+
+// ── More providers (fix round 2026-11-30, research: scratchpad statement-password-rules.md) ─────────────────
+// Birthdate rules come ONLY from the ID check's record (kyc_identities.date_of_birth); without it they are
+// skipped. Several PH banks use the birthdate in one of three shapes, so a locked file from a bank or from an
+// unknown provider tries all three (cheap local tries). Weak rules (a developer's notes, not the provider) are
+// tried but never shown as a hint. Every try is local; nothing here is stored, logged or sent anywhere.
+
+/** Hard cap on the tries for one locked file, all rules together. */
+export const MAX_TRIES = 24;
+
+export type PdfProvider =
+   | 'gcash'
+   | 'maya'
+   | 'maya_credit'
+   | 'gotyme'
+   | 'bdo'
+   | 'security_bank'
+   | 'china_bank'
+   | 'bank'
+   | 'payslip'
+   | 'unknown';
+
+export type PasswordAccount = {
+   names: ReadonlyArray<string | null | undefined>;
+   phones: ReadonlyArray<string | null | undefined>;
+   /** From the ID check only (YYYY-MM-DD). */
+   birthdate?: string | null;
+};
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/**
+ * The birthdate shapes the banks publish, from "1985-01-08":
+ *   Mmmddyyyy  Jan081985  (BDO credit card eSOA since 2025-06-15)
+ *   ddMmmyyyy  08Jan1985  (BDO before that, China Bank CASA eSOA, Maya credit card's first half)
+ *   DDMMMYYYY  08JAN1985  (Security Bank credit card eSOA)
+ * A missing or impossible date gives nothing. Pure.
+ */
+export const birthdateForms = (iso: string | null | undefined) => {
+   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso ?? ''));
+   if (!m) return null;
+   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+   if (y < 1900 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return null;
+   const mmm = MONTHS[mo - 1];
+   const dd = m[3];
+   return { Mmmddyyyy: `${mmm}${dd}${m[1]}`, ddMmmyyyy: `${dd}${mmm}${m[1]}`, DDMMMYYYY: `${dd}${mmm.toUpperCase()}${m[1]}` };
+};
+
+/** "juan" → "Juan". Pure. */
+const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+
+/** The first given name of each real name ("Juan Dela Cruz" → "juan"; "DELA CRUZ, JUAN" → "juan"), squashed. Pure. */
+export const firstNames = (names: ReadonlyArray<string | null | undefined>) => [
+   ...new Set(
+      names
+         .map((n) => String(n ?? '').trim())
+         .filter(Boolean)
+         .map((n) => (n.includes(',') ? n.split(',')[1]?.trim().split(/\s+/)[0] ?? '' : n.split(/\s+/)[0]))
+         .map(squash)
+         .filter((x) => x.length >= 2)
+   )
+];
+
+/** Last N digits of each distinct mobile (N = 5 or 6 for Maya's rules). Pure. */
+const lastDigits = (phones: ReadonlyArray<string | null | undefined>, n: number) => [
+   ...new Set(
+      phones
+         .map((p) => String(p ?? '').replace(/\D/g, ''))
+         .filter((d) => d.length >= 10)
+         .map((d) => d.slice(-n))
+   )
+];
+
+const gcashRule = (a: PasswordAccount) => candidatePasswords('gcash_surname_last4', a);
+const birthRule = (a: PasswordAccount, order: Array<'Mmmddyyyy' | 'ddMmmyyyy' | 'DDMMMYYYY'>) => {
+   const f = birthdateForms(a.birthdate);
+   return f ? order.map((k) => f[k]) : [];
+};
+const ALL_BIRTH: Array<'Mmmddyyyy' | 'ddMmmyyyy' | 'DDMMMYYYY'> = ['ddMmmyyyy', 'Mmmddyyyy', 'DDMMMYYYY'];
+// Maya wallet statement (weak): first-name initial + Surname + last 5 of the mobile (JDelacruz12345), and the
+// full first name + surname variant (JuanDelacruz12345).
+const mayaWalletRule = (a: PasswordAccount) => {
+   const surnames = [...new Set(a.names.flatMap((n) => surnameForms(n)))];
+   const out: string[] = [];
+   for (const f of firstNames(a.names))
+      for (const s of surnames)
+         for (const five of lastDigits(a.phones, 5)) out.push(`${f[0].toUpperCase()}${cap(s)}${five}`, `${cap(f)}${cap(s)}${five}`);
+   return out;
+};
+// Maya credit card (weak): birthdate ddMmmyyyy + last 6 of the mobile.
+const mayaCreditRule = (a: PasswordAccount) => {
+   const f = birthdateForms(a.birthdate);
+   return f ? lastDigits(a.phones, 6).map((six) => `${f.ddMmmyyyy}${six}`) : [];
+};
+
+/**
+ * The passwords to try on one locked PDF, most likely first, at most MAX_TRIES. Known provider: its own rule
+ * first; banks and unknown providers also get the three birthdate shapes; an unknown provider gets every rule
+ * (GCash first: most of our borrowers' files). Payslips need a TIN we do not hold: only the birthdate shapes.
+ * Pure.
+ */
+export const passwordCandidates = (provider: PdfProvider | null | undefined, a: PasswordAccount): string[] => {
+   const p = provider ?? 'unknown';
+   const lists: string[][] =
+      p === 'gcash'
+         ? [gcashRule(a)]
+         : p === 'bdo'
+           ? [birthRule(a, ['Mmmddyyyy', 'ddMmmyyyy', 'DDMMMYYYY'])]
+           : p === 'security_bank'
+             ? [birthRule(a, ['DDMMMYYYY', 'ddMmmyyyy', 'Mmmddyyyy'])]
+             : p === 'china_bank' || p === 'bank' || p === 'gotyme' || p === 'payslip'
+               ? [birthRule(a, ALL_BIRTH)]
+               : p === 'maya'
+                 ? [mayaWalletRule(a), mayaCreditRule(a), birthRule(a, ALL_BIRTH)]
+                 : p === 'maya_credit'
+                   ? [mayaCreditRule(a), birthRule(a, ALL_BIRTH)]
+                   : [gcashRule(a), birthRule(a, ALL_BIRTH), mayaWalletRule(a), mayaCreditRule(a)];
+   // Round-robin so one rule with many numbers cannot crowd the others out of the cap.
+   const out: string[] = [];
+   for (let i = 0; out.length < MAX_TRIES && lists.some((l) => i < l.length); i++)
+      for (const l of lists) if (i < l.length && !out.includes(l[i]) && out.length < MAX_TRIES) out.push(l[i]);
+   return out;
+};
+
+/** A statement's source app / an institution name → the provider for the rules above. Pure. */
+export const providerOf = (source: string | null | undefined): PdfProvider => {
+   const s = String(source ?? '').toLowerCase();
+   if (!s) return 'unknown';
+   if (/gcash|g-xchange/.test(s)) return 'gcash';
+   if (/maya[ _-]?credit|credit.*maya/.test(s)) return 'maya_credit';
+   if (/maya|paymaya/.test(s)) return 'maya';
+   if (/gotyme/.test(s)) return 'gotyme';
+   if (/\bbdo\b|banco de oro/.test(s)) return 'bdo';
+   if (/security[ _-]?bank|secbank/.test(s)) return 'security_bank';
+   if (/china[ _-]?bank/.test(s)) return 'china_bank';
+   if (/payslip|sprout|payroll/.test(s)) return 'payslip';
+   if (/bank|bpi|metrobank|unionbank|landbank|pnb|rcbc|eastwest|komo|tonik|seabank|maribank|cimb|uno|ownbank/.test(s)) return 'bank';
+   return 'unknown';
+};
+
+/**
+ * The hint the ask card may show for a provider. ONLY the published (official) rules — GCash, BDO credit card,
+ * Security Bank credit card, China Bank — worded generically, and verified:false (the reviewer marker shows in
+ * test mode). Payslips get the HR line. Weak rules (Maya, GoTyme…) never surface. Pure.
+ */
+export const passwordHint = (provider: PdfProvider | null | undefined, lang: 'en' | 'fil'): { text: string; verified: false } | null => {
+   const t = (en: string, fil: string) => ({ text: lang === 'fil' ? fil : en, verified: false as const });
+   switch (provider) {
+      case 'gcash':
+         return t('Usually your surname in small letters + the last 4 digits of your number, like delacruz1234', 'Kadalasan apelyido mo sa maliliit na titik + huling 4 na numero mo, gaya ng delacruz1234');
+      case 'bdo':
+         return t('Usually your birthday, like Jan081985', 'Kadalasan ang birthday mo, gaya ng Jan081985');
+      case 'security_bank':
+         return t('Usually your birthday, like 08JAN1985', 'Kadalasan ang birthday mo, gaya ng 08JAN1985');
+      case 'china_bank':
+         return t('Usually your birthday, like 08Jan1985', 'Kadalasan ang birthday mo, gaya ng 08Jan1985');
+      case 'payslip':
+         return t('Payslip files often open with a password from your HR (ask them or check the payslip email)', 'Kadalasan may password galing sa HR ang payslip file (itanong sa kanila o tingnan ang email ng payslip)');
+      default:
+         return null;
+   }
+};

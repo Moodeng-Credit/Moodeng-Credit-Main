@@ -2,7 +2,7 @@
 // check-loan-input kind statement_read (no new edge function: the project is at its function cap).
 //   - Only the caller's own OPEN statement; files only from their own folders: income-docs
 //     {user id}/statement-… (loan requests) or their open pre-screening's {token}/intake-gcash-… (registration).
-//   - Locked PDFs: up to 10 candidates from the provider's published rule and the borrower's own account data
+//   - Locked PDFs: up to 24 candidates (MAX_TRIES) from the provider's published rule and the borrower's own account data
 //     (statementPasswords.ts), or the password they typed for this one read. In memory only: never stored,
 //     logged, sent to the AI or put in an event. Opened with unpdf (pdf.js), the reader incomeDocs already uses.
 //   - Each file is read on its own (incomeDocs.readIncomeDoc, DeepSeek Flash) so its dates are its own; long
@@ -21,7 +21,7 @@ import { type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPd
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
 import { loadLists, toIntakeRead } from './intakeRead.ts';
 import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range } from './statementCoverage.ts';
-import { candidatePasswords, type PasswordRule, typedMatchesSurname } from './statementPasswords.ts';
+import { passwordCandidates, providerOf, typedMatchesSurname } from './statementPasswords.ts';
 
 export const STATEMENT_KINDS = new Set(['statement_read']);
 export const STATEMENT_MAX_FILES = 20;
@@ -59,7 +59,7 @@ export type StatementDeps = {
    /** Opens a PDF with (or without) a password. Never throws, never logs the password. */
    openPdf: (bytes: Uint8Array<ArrayBuffer>, password?: string) => Promise<OpenResult>;
    read: (file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }, password: string | null) => Promise<{ read: IncomeProofRead; doc: Extracted | null }>;
-   account: (userId: string) => Promise<{ names: string[]; phones: string[] }>;
+   account: (userId: string) => Promise<{ names: string[]; phones: string[]; birthdate?: string | null }>;
    lists: () => Promise<Lists>;
    minDays: () => Promise<number>;
    loadDraft: (id: string) => Promise<Extracted['transactions']>;
@@ -160,7 +160,9 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    }
 
    const account = await deps.account(userId);
-   const rule: PasswordRule | null = !row.source_app || row.source_app === 'gcash' ? 'gcash_surname_last4' : null;
+   // The provider's published rule first, then (a bank or unknown provider) the birthdate shapes, the weak Maya
+   // rules last; at most MAX_TRIES, all local (statementPasswords.ts).
+   const provider = providerOf(row.source_app);
    let unlock: 'standard' | 'typed' | 'failed' | null = null;
    let surnameMatch: boolean | null = null;
    let pageCapped = false;
@@ -173,7 +175,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          if (base.mime === 'application/pdf') {
             if (readPdfInfo(got.bytes).encrypted) {
                // The typed one first (they were asked for it), then the provider's rule from their own data.
-               const tries = [...(typed ? [typed] : []), ...candidatePasswords(rule, account)];
+               const tries = [...(typed ? [typed] : []), ...passwordCandidates(provider, account)];
                for (const pw of tries) {
                   const o = await deps.openPdf(got.bytes, pw);
                   if (o.ok) {
@@ -316,18 +318,21 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       // never a username / display name. Numbers: the sign-in phone (auth.users.phone) and the columns the
       // migrations add to public.users (whatsapp_number 20260921000000, viber_number 20261019090000); public.users
       // has no phone column.
-      const [{ data: kyc }, { data: ps }, { data: user }, auth] = await Promise.all([
+      const [{ data: kyc }, { data: ps }, { data: user }, auth, { data: dob }] = await Promise.all([
          svc.from('kyc_identities').select('full_name').eq('user_id', userId).not('full_name', 'is', null).order('session_created_at', { ascending: false }).limit(1).maybeSingle(),
          svc.from('pre_screenings').select('name').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
          svc.from('users').select('whatsapp_number, viber_number').eq('id', userId).maybeSingle(),
-         svc.auth.admin.getUserById(userId).then((r) => r.data?.user ?? null, () => null)
+         svc.auth.admin.getUserById(userId).then((r) => r.data?.user ?? null, () => null),
+         // The birthdate for the bank rules: the newest APPROVED ID check only (never typed by the borrower).
+         svc.from('kyc_identities').select('date_of_birth').eq('user_id', userId).ilike('session_status', 'approved').not('date_of_birth', 'is', null).order('session_created_at', { ascending: false }).limit(1).maybeSingle()
       ]);
       const u: Record<string, unknown> = { ...((user ?? {}) as Record<string, unknown>), phone: auth?.phone ?? null };
       const kycName = (kyc as { full_name?: string | null } | null)?.full_name;
       const psName = (ps as { name?: string | null } | null)?.name;
       const names = [kycName, psName && psName.trim().split(/\s+/).length >= 2 ? psName : null].filter((n): n is string => typeof n === 'string' && n.trim().length > 1);
       const phones = ['phone', 'whatsapp_number', 'viber_number'].map((k) => u[k]).filter((p): p is string => typeof p === 'string' && p.length > 0);
-      return { names, phones };
+      const birthdate = (dob as { date_of_birth?: string | null } | null)?.date_of_birth ?? null;
+      return { names, phones, birthdate };
    },
    lists: () => loadLists(svc),
    minDays: async () => {

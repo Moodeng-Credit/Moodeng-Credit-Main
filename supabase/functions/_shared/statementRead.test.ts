@@ -59,7 +59,7 @@ const readOf = (d: Extracted): { read: IncomeProofRead; doc: Extracted } => ({
 });
 
 /** In-memory deps. `files` maps a path to its bytes; `reads` maps a file's text marker to what the "AI" reads. */
-const world = (opts: { files: Record<string, Uint8Array<ArrayBuffer>>; reads: Record<string, Extracted>; row?: Partial<StatementRowLite>; names?: string[]; phones?: string[] }) => {
+const world = (opts: { files: Record<string, Uint8Array<ArrayBuffer>>; reads: Record<string, Extracted>; row?: Partial<StatementRowLite>; names?: string[]; phones?: string[]; birthdate?: string | null }) => {
    const state = {
       row: { id: SID, user_id: UID, status: 'open', context: 'loan_request', pre_screening_id: null, source_app: null, files: [], ...(opts.row ?? {}) } as StatementRowLite,
       draft: [] as Tx[],
@@ -88,7 +88,7 @@ const world = (opts: { files: Record<string, Uint8Array<ArrayBuffer>>; reads: Re
          if (!key) throw new Error('unknown file');
          return readOf(opts.reads[key]);
       },
-      account: async () => ({ names: opts.names ?? ['Juan Dela Cruz'], phones: opts.phones ?? ['+63 917 123 4567'] }),
+      account: async () => ({ names: opts.names ?? ['Juan Dela Cruz'], phones: opts.phones ?? ['+63 917 123 4567'], birthdate: opts.birthdate ?? null }),
       lists: async () => ({ merchants: ['BingoPlus', 'Casino Plus'], lenders: ['Tala', 'JuanHand'] }),
       minDays: async () => 28,
       loadDraft: async () => state.draft,
@@ -321,4 +321,40 @@ Deno.test('classifyRead / docWordOf: bills, IDs and home screens are the wrong d
    assertEquals(home.docWord, 'photo');
    const blur = classifyRead(readOf(doc({ readable: false, doc_type: 'other', unreadable_reason: 'The image is blurry and cannot be read', transactions: [] })), { accountNames: [] });
    assertEquals(blur.problem, 'unreadable');
+});
+
+// Fix round 2026-11-30: the bank rules from the ID check's birthdate (BDO credit card Jan081985, Security Bank
+// 08JAN1985) open a locked file with no ask; a birthdate we do not have tries nothing of the kind.
+for (const [app, pw] of [['bdo', 'Jan081985'], ['security_bank', '08JAN1985'], [null, '08Jan1985']] as const) {
+   Deno.test(`a locked ${app ?? 'unknown-provider'} PDF opens with the birthdate shape ${pw.replace(/\d/g, '#')}; never kept or logged`, async () => {
+      const pdf = makeStatementPdf(LOCKED_LINES, pw);
+      const logs: string[] = [];
+      const orig = { log: console.log, warn: console.warn, error: console.error, info: console.info };
+      for (const k of ['log', 'warn', 'error', 'info'] as const) console[k] = (...a: unknown[]) => void logs.push(a.map(String).join(' '));
+      try {
+         const { deps, state } = world({
+            files: { [P('s.pdf')]: pdf },
+            reads: { 'GCash Transaction History': doc({ transactions: days(1, 30, (d) => [tx(d, 400, 'Received from employer')]) }) },
+            row: { source_app: app },
+            birthdate: '1985-01-08'
+         });
+         const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('s.pdf')] });
+         assert(r.ok);
+         assertEquals(r.problem, null);
+         assertEquals(state.passwordsSeen, [pw]);
+         assertEquals(state.saved[0].summary.unlock, 'standard');
+         const everything = JSON.stringify({ r, saved: state.saved, draft: state.draft, row: state.row, logs });
+         assert(!everything.includes(pw) && !everything.includes('1985'), 'the password shows up somewhere it must not');
+      } finally {
+         Object.assign(console, orig);
+      }
+   });
+}
+Deno.test('a bank PDF locked with a birthdate we do not have: no birthdate tries, straight to the ask', async () => {
+   const pdf = makeStatementPdf(LOCKED_LINES, 'Jan081985');
+   const { deps, state } = world({ files: { [P('s.pdf')]: pdf }, reads: {}, row: { source_app: 'bdo' }, birthdate: null });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('s.pdf')] });
+   assert(r.ok);
+   assertEquals(r.problem, 'locked');
+   assertEquals(state.passwordsSeen, []);
 });
