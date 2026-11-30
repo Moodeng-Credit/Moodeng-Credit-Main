@@ -1,6 +1,16 @@
 import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { limitUpFirstName, limitUpLang, limitUpMessengerText, limitUpWhatsAppLine } from './limitUpMessage.ts';
+import {
+   CLAIM_URL,
+   type EarnedSendDeps,
+   limitEarnedMessengerText,
+   limitEarnedWhatsAppLine,
+   limitUpFirstName,
+   limitUpLang,
+   limitUpMessengerText,
+   limitUpWhatsAppLine,
+   sendLimitEarnedOnce
+} from './limitUpMessage.ts';
 import { cleanTemplateParam } from './metaMessenger.ts';
 
 Deno.test('limit-up: language and first name', () => {
@@ -24,4 +34,125 @@ Deno.test('limit-up: WhatsApp line survives template cleaning (no $)', () => {
    const line = cleanTemplateParam(limitUpWhatsAppLine(25, 35, 'en'));
    assertEquals(line.includes('$'), false);
    assertStringIncludes(line, '25 USDC to 35 USDC');
+});
+
+// ── "Your raise is waiting. Tap to claim" (spec 6p; review 2026-11-30, S10) ──
+
+Deno.test('raise waiting: the link goes to the dashboard (where the Claim card is), in both languages and on both channels', () => {
+   assertEquals(CLAIM_URL, 'https://moodeng.app/dashboard');
+   assertEquals(limitEarnedMessengerText('Maria', 1, 'en'), '🎁 Maria, your +$1 is waiting. Tap to claim: https://moodeng.app/dashboard');
+   assertEquals(limitEarnedMessengerText('Maria', 2, 'fil'), '🎁 Maria, naghihintay ang +$2 mo. I-tap para i-claim: https://moodeng.app/dashboard');
+   for (const lang of ['en', 'fil'] as const) {
+      const line = cleanTemplateParam(limitEarnedWhatsAppLine(3, lang));
+      assertStringIncludes(line, 'moodeng.app/dashboard');
+      assertStringIncludes(line, '3 USDC');
+      assertStringIncludes(line, 'Claim');
+      assertEquals(line.includes('$'), false);
+      // Never the bare home page.
+      assertEquals(/moodeng\.app(?!\/dashboard)/.test(line), false);
+      assertEquals(/moodeng\.app(?!\/dashboard)/.test(limitEarnedMessengerText('Maria', 3, lang)), false);
+   }
+});
+
+// A made-up claim row and two made-up channels: what was called, in order.
+const world = (over: { told?: boolean; claimed?: boolean; missing?: boolean; messenger?: 'ok' | 'outside' | 'throws' | 'none'; whatsapp?: 'ok' | 'fails' | 'none' } = {}) => {
+   const row = { told: over.told ?? false, claimed: over.claimed ?? false };
+   const calls: string[] = [];
+   const deps: EarnedSendDeps = {
+      reserve: () => {
+         calls.push('reserve');
+         if (over.missing) return Promise.resolve('not_found');
+         if (row.claimed) return Promise.resolve('already_claimed');
+         if (row.told) return Promise.resolve('already_told');
+         row.told = true;
+         return Promise.resolve('reserved');
+      },
+      release: () => {
+         calls.push('release');
+         row.told = false;
+         return Promise.resolve();
+      },
+      sendMessenger:
+         (over.messenger ?? 'ok') === 'none'
+            ? null
+            : () => {
+                 calls.push('messenger');
+                 if (over.messenger === 'throws') return Promise.reject(new Error('network down'));
+                 return Promise.resolve(over.messenger === 'outside' ? { ok: false, reason: 'send_failed' } : { ok: true });
+              },
+      sendWhatsApp:
+         (over.whatsapp ?? 'ok') === 'none'
+            ? null
+            : () => {
+                 calls.push('whatsapp');
+                 return Promise.resolve(over.whatsapp === 'fails' ? { ok: false, reason: 'template_rejected' } : { ok: true });
+              }
+   };
+   return { row, calls, deps };
+};
+
+Deno.test('raise waiting: inside the 24-hour window it goes out on Messenger ONLY (WhatsApp is not used)', async () => {
+   const w = world();
+   const out = await sendLimitEarnedOnce(w.deps);
+   assertEquals(out, { sent: 'messenger', messenger: 'sent', whatsapp: 'not needed' });
+   assertEquals(w.calls, ['reserve', 'messenger']);
+   assertEquals(w.row.told, true);
+});
+
+Deno.test('raise waiting: outside the window (Messenger not delivered) it goes out on WhatsApp ONLY', async () => {
+   const w = world({ messenger: 'outside' });
+   const out = await sendLimitEarnedOnce(w.deps);
+   assertEquals(out.sent, 'whatsapp');
+   assertEquals(out.messenger, 'not sent (outside 24h)');
+   assertEquals(out.whatsapp, 'sent');
+   assertEquals(w.calls, ['reserve', 'messenger', 'whatsapp']);
+});
+
+Deno.test('raise waiting: no Messenger at all -> WhatsApp; no WhatsApp and Messenger closed -> nothing, and the row is given back', async () => {
+   const onlyWa = world({ messenger: 'none' });
+   assertEquals((await sendLimitEarnedOnce(onlyWa.deps)).sent, 'whatsapp');
+   assertEquals(onlyWa.calls, ['reserve', 'whatsapp']);
+   const nothing = world({ messenger: 'outside', whatsapp: 'none' });
+   const out = await sendLimitEarnedOnce(nothing.deps);
+   assertEquals(out, { sent: null, reason: 'not_delivered', messenger: 'not sent (outside 24h)', whatsapp: 'no WhatsApp' });
+   assertEquals(nothing.calls, ['reserve', 'messenger', 'release']);
+   assertEquals(nothing.row.told, false);
+   const bothFail = world({ messenger: 'throws', whatsapp: 'fails' });
+   const failed = await sendLimitEarnedOnce(bothFail.deps);
+   assertEquals(failed.sent, null);
+   assertEquals(failed.whatsapp, 'not sent (template_rejected)');
+   assertEquals(bothFail.calls, ['reserve', 'messenger', 'whatsapp', 'release']);
+});
+
+Deno.test('raise waiting: ONCE per earned raise: a second call for the same claim sends nothing on any channel', async () => {
+   const w = world();
+   assertEquals((await sendLimitEarnedOnce(w.deps)).sent, 'messenger');
+   const again = await sendLimitEarnedOnce(w.deps);
+   assertEquals(again, { sent: null, reason: 'already_told', messenger: 'not tried', whatsapp: 'not tried' });
+   assertEquals(w.calls, ['reserve', 'messenger', 'reserve']);
+   // Two calls at the same moment: the row can only be taken once.
+   const race = world({ messenger: 'outside' });
+   const both = await Promise.all([sendLimitEarnedOnce(race.deps), sendLimitEarnedOnce(race.deps)]);
+   assertEquals(both.map((o) => o.sent).sort(), [null, 'whatsapp'].sort());
+   assertEquals(race.calls.filter((c) => c === 'whatsapp').length, 1);
+   assertEquals(race.calls.filter((c) => c === 'messenger').length, 1);
+});
+
+Deno.test('raise waiting: already claimed, or no such claim: nothing is sent', async () => {
+   for (const over of [{ claimed: true }, { missing: true }]) {
+      const w = world(over);
+      const out = await sendLimitEarnedOnce(w.deps);
+      assertEquals(out.sent, null);
+      assertEquals(out.reason, over.claimed ? 'already_claimed' : 'not_found');
+      assertEquals(w.calls, ['reserve']);
+   }
+});
+
+Deno.test('raise waiting: not delivered the first time, a later call can still tell them (once)', async () => {
+   const w = world({ messenger: 'outside', whatsapp: 'none' });
+   assertEquals((await sendLimitEarnedOnce(w.deps)).reason, 'not_delivered');
+   // Later they write to the Page: the window is open now.
+   const later = { ...w.deps, sendMessenger: () => Promise.resolve({ ok: true }) };
+   assertEquals((await sendLimitEarnedOnce(later)).sent, 'messenger');
+   assertEquals((await sendLimitEarnedOnce(later)).reason, 'already_told');
 });

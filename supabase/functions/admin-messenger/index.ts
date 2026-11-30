@@ -10,6 +10,7 @@ import {
    limitEarnedMessengerText,
    limitEarnedWhatsAppLine,
    limitUpWhatsAppLine,
+   sendLimitEarnedOnce,
    spinReadyMessengerText,
    spinReadyWhatsAppLine
 } from '../_shared/limitUpMessage.ts';
@@ -47,7 +48,9 @@ import {
 //                                      (from the DB trigger private.notify_limit_up).
 //   { action: 'limit_up', claim: true, claimId, userId, amount, from, to } → "Your +$X is waiting. Tap to
 //                                      claim." (spec 6p; from app_private.tell_limit_earned when a raise is
-//                                      EARNED. Same switch and channels. Nothing is sent on the claim itself.)
+//                                      EARNED. Same switch. ONE channel: Messenger inside its 24-hour window,
+//                                      else WhatsApp; ONCE per claimId (limit_claims.told_at). The link goes
+//                                      to the dashboard. Nothing is sent on the claim itself.)
 //   { action: 'spin_held', items: [{ spinId, userId, loanId, reason }] } → tells the TEAM (Discord), one message, that Limit
 //                                      Spin is due but cannot open: growth is paused, or they are not approved
 //                                      (from app_private.unlock_limit_spins_at via pg_net). Nothing is sent
@@ -379,7 +382,7 @@ serve(async (req) => {
          if (!(amount > 0) || !/^[0-9a-f-]{36}$/i.test(claimId)) return json({ ok: false, reason: 'bad_input' }, 400);
          const { data: claim } = await svc
             .from('limit_claims')
-            .select('id, source, claimed_at')
+            .select('id, source, claimed_at, told_at')
             .eq('id', claimId)
             .eq('user_id', user.id)
             .maybeSingle();
@@ -387,34 +390,69 @@ serve(async (req) => {
          if (claim.claimed_at) return json({ ok: false, reason: 'already_claimed' });
          // A won spin: "your spin is ready" (the wheel shows the amount; the claim button comes after it).
          const fromSpin = claim.source === 'spin';
-         let messenger = 'no Messenger';
-         if (user.messenger_verified_at) {
-            const resolved = await resolveContact(svc, user.id, user.messenger_psid);
-            if (!resolved) messenger = 'contact not found';
-            else {
-               const sent = await sendMessengerMessage(resolved.id, {
-                  text: fromSpin ? spinReadyMessengerText(name, lang) : limitEarnedMessengerText(name, amount, lang)
-               });
-               // Outside 24h there is no approved template for "waiting to claim" (moodeng_limit_up says the
-               // limit HAS been updated, which is not true yet): WhatsApp below carries it.
-               messenger = sent.ok ? 'sent' : `not sent (${sent.reason === 'send_failed' ? 'outside 24h' : sent.reason}; no claim template)`;
-            }
+         const reservedAt = new Date().toISOString();
+         // ONE channel (Messenger inside its 24-hour window, else WhatsApp) and ONCE per earned raise: the
+         // claim row is reserved before anything is sent (sendLimitEarnedOnce, _shared/limitUpMessage.ts).
+         let outcome: Awaited<ReturnType<typeof sendLimitEarnedOnce>>;
+         try {
+            outcome = await sendLimitEarnedOnce({
+               reserve: async () => {
+                  const { data: taken, error: takeError } = await svc
+                     .from('limit_claims')
+                     .update({ told_at: reservedAt })
+                     .eq('id', claimId)
+                     .eq('user_id', user.id)
+                     .is('told_at', null)
+                     .is('claimed_at', null)
+                     .select('id');
+                  if (takeError) throw new Error(`limit_claims reserve failed: ${takeError.message}`);
+                  if (Array.isArray(taken) && taken.length) return 'reserved';
+                  const { data: now } = await svc.from('limit_claims').select('claimed_at, told_at').eq('id', claimId).maybeSingle();
+                  return !now ? 'not_found' : now.claimed_at ? 'already_claimed' : 'already_told';
+               },
+               release: async () => {
+                  await svc.from('limit_claims').update({ told_at: null }).eq('id', claimId).eq('told_at', reservedAt);
+               },
+               sendMessenger: user.messenger_verified_at
+                  ? async () => {
+                       const resolved = await resolveContact(svc, user.id, user.messenger_psid);
+                       if (!resolved) return { ok: false, reason: 'contact not found' };
+                       // Outside 24h there is no approved template for "waiting to claim" (moodeng_limit_up says the
+                       // limit HAS been updated, which is not true yet): WhatsApp carries it then.
+                       const sent = await sendMessengerMessage(resolved.id, {
+                          text: fromSpin ? spinReadyMessengerText(name, lang) : limitEarnedMessengerText(name, amount, lang)
+                       });
+                       return sent.ok ? { ok: true } : { ok: false, reason: sent.reason };
+                    }
+                  : null,
+               sendWhatsApp:
+                  user.whatsapp_contact_id && user.notif_whatsapp !== false
+                     ? async () => {
+                          const sent = await sendWhatsAppTemplateTo(
+                             { contactId: user.whatsapp_contact_id },
+                             {
+                                name: FOLLOW_UP_TEMPLATE.name,
+                                language: FOLLOW_UP_TEMPLATE.language,
+                                params: [
+                                   cleanTemplateParam(name),
+                                   cleanTemplateParam(fromSpin ? spinReadyWhatsAppLine(lang) : limitEarnedWhatsAppLine(amount, lang))
+                                ]
+                             }
+                          );
+                          return sent.ok ? { ok: true } : { ok: false, reason: sent.reason };
+                       }
+                     : null
+            });
+         } catch (err) {
+            // The row could not be reserved: say nothing rather than risk telling them twice.
+            console.error('[admin-messenger] limit_up claim: not sent:', err instanceof Error ? err.message : err);
+            return json({ ok: false, reason: 'reserve_failed' }, 500);
          }
-         let whatsapp = 'no WhatsApp';
-         if (user.whatsapp_contact_id && user.notif_whatsapp !== false) {
-            const sent = await sendWhatsAppTemplateTo(
-               { contactId: user.whatsapp_contact_id },
-               {
-                  name: FOLLOW_UP_TEMPLATE.name,
-                  language: FOLLOW_UP_TEMPLATE.language,
-                  params: [
-                     cleanTemplateParam(name),
-                     cleanTemplateParam(fromSpin ? spinReadyWhatsAppLine(lang) : limitEarnedWhatsAppLine(amount, lang))
-                  ]
-               }
-            );
-            whatsapp = sent.ok ? 'sent' : `not sent (${sent.reason})`;
+         // Told already (or claimed in the meantime): nothing is sent and nothing is posted a second time.
+         if (outcome.reason === 'already_told' || outcome.reason === 'already_claimed' || outcome.reason === 'not_found') {
+            return json({ ok: false, reason: outcome.reason === 'not_found' ? 'claim_not_found' : outcome.reason });
          }
+         const { messenger, whatsapp } = outcome;
          const who = user.username ? `@${user.username}` : user.id;
          await postDiscord(
             {
@@ -422,7 +460,7 @@ serve(async (req) => {
             },
             { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] }
          );
-         return json({ ok: true, claim: true, messenger, whatsapp });
+         return json({ ok: outcome.sent !== null, claim: true, sent: outcome.sent, messenger, whatsapp });
       }
       // Stale call (the limit moved again since the trigger fired): say nothing rather than a wrong number.
       if (Number(user.cs) !== to) return json({ ok: false, reason: 'limit_changed' });

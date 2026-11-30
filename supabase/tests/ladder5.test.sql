@@ -2630,6 +2630,31 @@ end $$;
 select pg_temp.check('S8: a borrower''s own loan request goes through under a junk settings row (and its tier is still saved for the team)',
   (select res = 'ok' from fz where i = 99) and pg_temp.rt(2703599) = 3, (select res from fz where i = 99));
 update public.ladder_settings set rules = '{}'::jsonb;
+-- S10: "told once" is a column on the claim row, null until the message went out; reserving it is one statement.
+create temp table told (step text, n integer);
+select pg_temp.mk(27060, '15k_23k');
+insert into public.limit_claims (id, user_id, amount, source) values ('00000000-0000-4000-8000-000000027060', pg_temp.u(27060), 1, 'step');
+insert into told select 'new row', count(*) from public.limit_claims where id = '00000000-0000-4000-8000-000000027060' and told_at is null;
+with r as (update public.limit_claims set told_at = now() where id = '00000000-0000-4000-8000-000000027060' and told_at is null and claimed_at is null returning 1)
+insert into told select 'first reserve', count(*) from r;
+with r as (update public.limit_claims set told_at = now() where id = '00000000-0000-4000-8000-000000027060' and told_at is null and claimed_at is null returning 1)
+insert into told select 'second reserve', count(*) from r;
+select pg_temp.check('S10: a claim row starts untold; the first reserve takes it, a second one gets nothing',
+  (select n from told where step = 'new row') = 1 and (select n from told where step = 'first reserve') = 1 and (select n from told where step = 'second reserve') = 0,
+  (select string_agg(step || '=' || n, ', ') from told));
+create temp table told_seen (step text, j jsonb);
+grant all on told_seen to authenticated;
+set role authenticated;
+select pg_temp.as_user(pg_temp.u(27060));
+insert into told_seen select 'waiting', public.my_limit_claims();
+insert into told_seen select 'claim', public.claim_limit_increase();
+reset role;
+select pg_temp.as_user(null);
+select pg_temp.check('S10: a told raise is claimed as before, and the borrower''s own answers never carry told_at',
+  (select (j->>'total')::numeric = 1 and j::text not like '%told%' from told_seen where step = 'waiting')
+  and (select (j->>'claimed')::numeric = 1 and j::text not like '%told%' from told_seen where step = 'claim'),
+  (select string_agg(step || '=' || j::text, ' | ') from told_seen));
+delete from public.limit_claims where id = '00000000-0000-4000-8000-000000027060';
 select pg_temp.check('settings: the table is closed to borrowers', not has_table_privilege('authenticated', 'public.ladder_settings', 'select')
   and not has_table_privilege('authenticated', 'public.limit_sure_state', 'select') and not has_table_privilege('authenticated', 'public.limit_claims', 'select')
   and not has_table_privilege('anon', 'public.limit_claims', 'select'));

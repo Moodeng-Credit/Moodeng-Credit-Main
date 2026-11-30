@@ -128,6 +128,8 @@
 --        {"claimed": 2, "new_limit": 17, "remaining": 0}
 --        {"claimed": 0, "new_limit": 15, "remaining": 2, "waiting": true, "reason": "overdue" | "hold"}
 --        {"claimed": 5, "new_limit": 25, "remaining": 5, "waiting": true, "reason": "ceiling"}
+--      "Your raise is waiting" goes out on ONE channel (Messenger inside its 24-hour window, else WhatsApp)
+--      and ONCE per earned raise: admin-messenger reserves public.limit_claims.told_at before it sends.
 --      ("hold" = not possible right now, with no reason given to the borrower; never a tier.) Switch telegram_bot_settings 'limit_claims' ('on' also when missing | 'off').
 --   8. app_private.unlock_limit_spins_at: waiting spins are capped again when they open; stuck spins are
 --      marked once and the team told once; banked +$1s land, one per borrower per run.
@@ -448,6 +450,11 @@ begin
                  where c.conrelid = 'public.limit_claims'::regclass and c.conname = 'limit_claims_claimed_amount_check') then
     alter table public.limit_claims add constraint limit_claims_claimed_amount_check check (claimed_amount >= 0 and claimed_amount <= amount);
   end if;
+  -- told_at: when the borrower was told "your raise is waiting" (review 2026-11-30, S10). The edge function
+  -- admin-messenger sets it in ONE statement before it sends (only where it is still null), so the message
+  -- for one earned raise goes out once, whatever calls it twice; it clears it again when no channel could
+  -- deliver. Null = not told (also for every row from before this column).
+  alter table public.limit_claims add column if not exists told_at timestamptz;
   create index if not exists limit_claims_user_idx on public.limit_claims (user_id, earned_at desc);
   create index if not exists limit_claims_waiting_idx on public.limit_claims (user_id) where claimed_at is null;
 

@@ -43,14 +43,69 @@ export const spinReadyWhatsAppLine = (lang: LimitUpLang) =>
 // Spec 6p: a limit increase was EARNED and waits for the borrower's tap. Sent when the row is written
 // (app_private.tell_limit_earned -> admin-messenger limit_up with claim: true); nothing is sent on the claim.
 // One wording for every borrower: the amount is their own, nothing about tiers, caps or chances.
+// The link goes to the DASHBOARD, where the Claim card is (moodeng.app itself is the static home page).
+export const CLAIM_URL = 'https://moodeng.app/dashboard';
 /** Messenger free text (only lands inside Meta's 24h window). */
 export const limitEarnedMessengerText = (name: string, amount: number, lang: LimitUpLang) =>
    lang === 'fil'
-      ? `🎁 ${name}, naghihintay ang +${money(amount)} mo. I-tap para i-claim: https://moodeng.app`
-      : `🎁 ${name}, your +${money(amount)} is waiting. Tap to claim: https://moodeng.app`;
+      ? `🎁 ${name}, naghihintay ang +${money(amount)} mo. I-tap para i-claim: ${CLAIM_URL}`
+      : `🎁 ${name}, your +${money(amount)} is waiting. Tap to claim: ${CLAIM_URL}`;
 
 /** {{2}} of moodeng_follow_up for an earned increase (no "$": Meta template params reject it). */
 export const limitEarnedWhatsAppLine = (amount: number, lang: LimitUpLang) =>
    lang === 'fil'
-      ? `May naghihintay kang dagdag sa credit limit: ${usdc(amount)}. Buksan ang moodeng.app at i-tap ang Claim`
-      : `A credit limit increase of ${usdc(amount)} is waiting for you. Open moodeng.app and tap Claim`;
+      ? `May naghihintay kang dagdag sa credit limit: ${usdc(amount)}. Buksan ang moodeng.app/dashboard at i-tap ang Claim`
+      : `A credit limit increase of ${usdc(amount)} is waiting for you. Open moodeng.app/dashboard and tap Claim`;
+
+// ── "Your raise is waiting": ONE channel, ONCE per earned raise (review 2026-11-30, S10) ──
+// Messenger when it can be delivered (inside Meta's 24-hour window: the sender answers ok), else WhatsApp.
+// Never both. And once per raise: the caller reserves the claim row (limit_claims.told_at, set only where it
+// is still null, in one statement) BEFORE anything is sent, so a second call for the same claim id sends
+// nothing. When no channel could deliver, the reservation is given back, so a later call can still tell them.
+// The senders are passed in, so this can be tested without a network.
+export type EarnedSendResult = { ok: boolean; reason?: string };
+export type EarnedSendDeps = {
+   /** Take the claim row for this message. Anything but 'reserved' = send nothing. */
+   reserve: () => Promise<'reserved' | 'already_told' | 'already_claimed' | 'not_found'>;
+   /** Give the row back (nothing was delivered). */
+   release: () => Promise<void>;
+   /** Null = they have no Messenger to try. */
+   sendMessenger: (() => Promise<EarnedSendResult>) | null;
+   /** Null = they have no WhatsApp to try (or turned it off). */
+   sendWhatsApp: (() => Promise<EarnedSendResult>) | null;
+};
+export type EarnedSendOutcome = {
+   /** The one channel that carried it, or null. */
+   sent: 'messenger' | 'whatsapp' | null;
+   /** Why nothing was sent, when nothing was. */
+   reason?: 'already_told' | 'already_claimed' | 'not_found' | 'not_delivered';
+   /** For the team's log line. */
+   messenger: string;
+   whatsapp: string;
+};
+const attempt = async (send: () => Promise<EarnedSendResult>): Promise<EarnedSendResult> => {
+   try {
+      return await send();
+   } catch (err) {
+      return { ok: false, reason: err instanceof Error ? err.message : 'threw' };
+   }
+};
+export const sendLimitEarnedOnce = async (deps: EarnedSendDeps): Promise<EarnedSendOutcome> => {
+   const state = await deps.reserve();
+   if (state !== 'reserved') return { sent: null, reason: state, messenger: 'not tried', whatsapp: 'not tried' };
+   let messenger = 'no Messenger';
+   let whatsapp = 'no WhatsApp';
+   if (deps.sendMessenger) {
+      const sent = await attempt(deps.sendMessenger);
+      // Delivered on Messenger: WhatsApp is not used (one message, not two).
+      if (sent.ok) return { sent: 'messenger', messenger: 'sent', whatsapp: 'not needed' };
+      messenger = `not sent (${sent.reason === 'send_failed' ? 'outside 24h' : (sent.reason ?? 'failed')})`;
+   }
+   if (deps.sendWhatsApp) {
+      const sent = await attempt(deps.sendWhatsApp);
+      if (sent.ok) return { sent: 'whatsapp', messenger, whatsapp: 'sent' };
+      whatsapp = `not sent (${sent.reason ?? 'failed'})`;
+   }
+   await deps.release();
+   return { sent: null, reason: 'not_delivered', messenger, whatsapp };
+};
