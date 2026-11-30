@@ -12,13 +12,17 @@ Deno.test('feed reminder text: today is day streak + 1; Filipino for fil / tl ac
 });
 
 // A tiny stand-in for the client: records the calls, answers what the test says.
-const fakeSvc = (opts: { rows?: unknown[]; claim?: (user: string) => boolean; error?: { message: string } | null } = {}) => {
+const fakeSvc = (opts: { rows?: unknown[]; claim?: (user: string) => boolean; error?: { message: string } | null; sweep?: unknown } = {}) => {
    const calls: string[] = [];
    const rpc = (name: string, args?: Record<string, unknown>) => {
       calls.push(`rpc:${name}${args?.p_user ? `:${args.p_user}` : ''}`);
       if (opts.error) return Promise.resolve({ data: null, error: opts.error });
       if (name === 'feed_reminder_candidates') return Promise.resolve({ data: opts.rows ?? [], error: null });
       if (name === 'feed_reminder_claim') return Promise.resolve({ data: opts.claim ? opts.claim(String(args?.p_user)) : true, error: null });
+      if (name === 'pandesal_retention_sweep') {
+         if (opts.sweep === 'throw') throw new Error('network');
+         return Promise.resolve({ data: opts.sweep ?? null, error: null });
+      }
       return Promise.resolve({ data: null, error: null });
    };
    return { calls, svc: { rpc } };
@@ -40,7 +44,7 @@ Deno.test('feed reminders: switched off or not deployed (the list call errors) s
 Deno.test('feed reminders: an empty list sends nothing and claims nothing', async () => {
    const { svc, calls } = fakeSvc({ rows: [] });
    assertEquals(await runFeedReminders(svc, {}, () => Promise.resolve({ ok: true })), { ok: true, sent: 0 });
-   assertEquals(calls, ['rpc:feed_reminder_candidates']);
+   assertEquals(calls, ['rpc:pandesal_retention_sweep', 'rpc:feed_reminder_candidates']);
 });
 
 Deno.test('feed reminders: a dry run lists who would be reminded, claims nothing, sends nothing', async () => {
@@ -57,7 +61,7 @@ Deno.test('feed reminders: each one is claimed first; only a claimed one is sent
    const { svc, calls } = fakeSvc({ rows: people, claim: (user) => user !== 'user-b' });
    const out = await runFeedReminders(svc, {}, (psid, content) => (sent.push(`${psid}|${content.text}`), Promise.resolve({ ok: true })));
    assertEquals(out, { ok: true, sent: 1 });
-   assertEquals(calls, ['rpc:feed_reminder_candidates', 'rpc:feed_reminder_claim:user-a', 'rpc:feed_reminder_claim:user-b']);
+   assertEquals(calls, ['rpc:pandesal_retention_sweep', 'rpc:feed_reminder_candidates', 'rpc:feed_reminder_claim:user-a', 'rpc:feed_reminder_claim:user-b']);
    assertEquals(sent, ['psid-a|Moodeng is hungry 🥖 Come feed her: day 4 of your streak.']);
 });
 
@@ -66,4 +70,15 @@ Deno.test('feed reminders: a failed or throwing send is counted, never thrown, a
    let n = 0;
    const out = await runFeedReminders(svc, {}, () => (++n === 1 ? Promise.reject(new Error('network')) : Promise.resolve({ ok: true })));
    assertEquals(out, { ok: true, sent: 1, failed: 1 });
+});
+
+Deno.test('retention sweep: runs on every real run (its answer is passed on), never on a dry run, and a failing sweep never stops the reminders', async () => {
+   const swept = { ok: true, events: 3, logs: 1, trades: 0 };
+   const a = fakeSvc({ rows: [], sweep: swept });
+   assertEquals(await runFeedReminders(a.svc, {}, () => Promise.resolve({ ok: true })), { ok: true, sent: 0, swept });
+   const b = fakeSvc({ rows: people.slice(0, 1), sweep: 'throw' });
+   assertEquals(await runFeedReminders(b.svc, {}, () => Promise.resolve({ ok: true })), { ok: true, sent: 1 });
+   const c = fakeSvc({ rows: people, sweep: swept });
+   await runFeedReminders(c.svc, { dry: true }, () => Promise.resolve({ ok: true }));
+   assertEquals(c.calls.includes('rpc:pandesal_retention_sweep'), false);
 });

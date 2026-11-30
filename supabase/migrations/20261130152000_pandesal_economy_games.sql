@@ -12,8 +12,10 @@
 --   * Rivals: three characters (pio slow, kiko keeps up, tala very quick). At launch from the settings
 --     ranges; kiko is centred a little above the caller's own rolling median (last 10 plays of that game,
 --     + kiko.ahead: half its spread), inside the settings' min / max: to beat her you must beat your usual. Once real_after_plays (50) checked plays of that game exist in the last 7 days:
---     pio = the 25th percentile of real scores, tala = the 90th, kiko = the caller's median + ahead (the
---     60th percentile when they have no history), always strictly between the other two.
+--     pio = the 25th percentile of real scores, tala = the 75th, kiko = the caller's median + ahead (the
+--     60th percentile when they have no history), always strictly between the other two. (Fix round: only
+--     scores at or under the game's human_max count, each person once a day with their best, and each play
+--     moves the three by up to real_jitter_pct (6%) from its server-only seed.)
 --   * game_finish, checked on the server (every answer says "entry_refunded": true | false):
 --       one finish per play (a second one answers 'replayed', nothing changes);
 --       not before the race could have ended (min_s after the start: 'early'; Big Bite has no minimum, it
@@ -35,8 +37,8 @@
 --     such plays of a Manila day use up NO daily play; further ones still get the entry back but use the
 --     play (otherwise leaving every race that goes badly would be a free retry). A play left open past its
 --     window is closed the same way by a sweep on the next game_start or my_pandesal (app_private.game_sweep).
---     The next start of the same game that day after a returned play meets the SAME rivals (same seed): a
---     return is never a way to draw easier rivals.
+--     The next start of the same game that day after any play that was not finished (returned, late, early,
+--     bad trace, impossible, or still open) meets the SAME rivals (same seed): never a way to draw easier ones.
 --   * The client never gets the rivals' final scores before the finish. game_start sends, per rival, a PACE
 --     (counted actions per second) to animate with, and a seed for jitter; the totals are fixed and stored
 --     at the start (from a server-only seed) and first leave the server in game_finish. A rival's pace is
@@ -52,7 +54,10 @@
 --     Manila day adds first_premium (0 by default), once a day.
 --   * "Faster than N of 10 players today": only from real scores, when at least faster_min_players (10)
 --     OTHER people finished that game today; otherwise null and the app shows nothing.
---   * The board shows the three characters and "You". Never another borrower.
+--   * The board shows the three characters of the caller's latest FINISHED play today and "You"; before the
+--     first finish of the day no character at all (never an open play's rivals). Never another borrower.
+--   * The day's net cap counts a play on the Manila day it STARTED on.
+--   * p_log is kept only in the games' own shape (app_private.pandesal_log_clean); a trace only when valid.
 -- Every start and finish is a row in public.game_plays (score, place, seconds, device hint, trace, why a
 -- finish was refused): spec 6m.
 -- ROLLBACK: switch 'games' off. The table can stay.

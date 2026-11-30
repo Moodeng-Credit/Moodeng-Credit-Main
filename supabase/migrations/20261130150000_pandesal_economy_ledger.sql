@@ -33,11 +33,15 @@
 --   'pandesal'            (or 'test' + voucher_rewards_test_user_ids) from a borrower's CUTOVER on, a milestone
 --                         that used to make a food voucher claimable makes a "to claim" Pandesal reward instead
 --                         (public.pandesal_rewards; public.claim_pandesal moves it into "to spend").
---   Cutover (public.voucher_cutovers): written once per borrower, the first time they are seen in pandesal
---   mode (or for everyone at once with public.admin_voucher_rewards_cutover(), run right after flipping the
---   switch). At that moment every voucher they could ALREADY claim is written to
---   public.voucher_grandfathered and stays claimable as a voucher, through the existing functions, for good.
+--   Cutover (public.voucher_cutovers, fix round 2026-11-30): vouchers are grandfathered ONLY by the admin
+--   cutover, public.admin_voucher_rewards_cutover(), run right after flipping the switch (to 'test', and
+--   again to 'pandesal'). Every voucher a person could claim at that moment is written to
+--   public.voucher_grandfathered and stays claimable as a voucher, for good. Anyone without a row after the
+--   run for everyone gets one dated at that run, with NOTHING grandfathered; before any admin run nobody is
+--   cut over and, in pandesal mode, no voucher row can be written at all (see app_private.voucher_cutover).
 --   Moo-Spin prizes won before the cutover stay vouchers too (counted, not matched by id).
+--   In EVERY mode (rollback safety): a milestone or Moo-Spin prize already given as Pandesal, and the prize of a
+--   Moo-Spin bought with Pandesal (public.pandesal_spin_tickets), is never a voucher.
 --   Voucher issuers found (all of them end in ONE of two inserts into public.voucher_claims):
 --     1. public.submit_voucher_claim: first_on_time_repayment, streak_3, streak_5, tier_prime, tier_apex
 --        (tier_rising is retired and only claimable by people who reached it before 2026-11-14: always
@@ -46,8 +50,12 @@
 --     2. public.claim_spin_prize: Moo-Spin prizes grab100, food50, locked50 (reward 'spin_win').
 --   The hooks (two, both thin):
 --   a. ONE BEFORE INSERT trigger on public.voucher_claims (zz_pandesal_voucher_gate). In pandesal mode it
---      refuses (SQLSTATE P0001, 'vouchers_closed') an insert for a reward that is not grandfathered. Anything
---      unexpected inside the gate lets the insert through (today's behaviour), never the other way round.
+--      refuses (SQLSTATE P0001, 'vouchers_closed') an insert for a reward that is not grandfathered; in any
+--      mode one already given as Pandesal. Anything unexpected inside the gate lets the insert through
+--      (today's behaviour), never the other way round.
+--   a2. ONE BEFORE UPDATE OF voucher_claim_id trigger on public.spins (zz_pandesal_spin_gate): linking a
+--      voucher to a prize that is Pandesal (bought with Pandesal, or already given as Pandesal) is refused,
+--      and with it the whole claim_spin_prize call. With no Pandesal rows it never fires.
 --   b. app_private.voucher_eligible(user, reward), the ONE rule every voucher list asks (get_my_rewards,
 --      submit_voucher_claim, admin_unclaimed_vouchers, voucher_daily_digest and through it the daily voucher
 --      digest and its Messenger nudges: read from their latest migration files, not from the live
@@ -82,9 +90,11 @@
 --
 -- APPLY ORDER: after every file of release/tiers-data-games (it reads nothing of theirs here, but parts 2-4
 -- do). Safe to run more than once. New tables; no existing row or column is changed; ONE existing function
--- is renamed and wrapped (hook b above), one trigger is added (hook a).
--- ROLLBACK: set the switches to off / vouchers. Optional: drop trigger zz_pandesal_voucher_gate on
--- public.voucher_claims, and undo hook b as written there; the tables can stay.
+-- is renamed and wrapped (hook b above), two triggers are added (hooks a and a2).
+-- ROLLBACK: set the switches to off / vouchers (what was given as Pandesal stays Pandesal: hooks a / a2 / b
+-- keep it from becoming a voucher too, so leave them in place after a rollback). Only to take the economy
+-- out entirely: drop trigger zz_pandesal_voucher_gate on public.voucher_claims; drop trigger
+-- zz_pandesal_spin_gate on public.spins; undo hook b as written there; the tables can stay.
 -- Tests: supabase/tests/pandesal_economy.test.sql (+ .unchanged_schema.sql, .vouchers_scenario.sql).
 
 -- ── settings ───────────────────────────────────────────────────────────────────────────────────────────

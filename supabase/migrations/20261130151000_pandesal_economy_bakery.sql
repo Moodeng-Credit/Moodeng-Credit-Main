@@ -23,15 +23,20 @@
 --          limit_claims source 'sure', limit_sure_events reason 'bakery'), ref = the trade's id; their check
 --          constraints are not touched. Before the ladder's switch date (app_private.ladder5_from) it
 --          answers not_now.
---   spin   one more Moo-Spin (the /spin wheel; NOT an early-repayment limit spin, which belongs to a loan
+--   spin   one more Moo-Spin (its ticket is recorded in public.pandesal_spin_tickets: its prize is Pandesal or
+--          nothing in every mode, never a voucher) (the /spin wheel; NOT an early-repayment limit spin, which belongs to a loan
 --          and has no way to be granted without one): a spin_tickets row, source 'extra', ready now (the
 --          wheel's own ticket kind; NEW minimal grant function app_private.pandesal_grant_moo_spin, the
 --          wheel has none). Only when the wheel's own app_private.spin_block_reason lets them spin AND
 --          their rewards are Pandesal (voucher_rewards = pandesal for them): while the wheel still gives
 --          food vouchers a spin is not sold for points (no points-into-vouchers).
 --   lucky  one lucky try, PLAYED in the same call through app_private.game_lucky_try_at (its one-a-day rule,
---          two wins a month, caps and notches all apply). If there is no try to be had (already tried today,
---          not eligible) the trade is refused and no points are taken. No new grant function was needed.
+--          two wins a month, caps and notches all apply). Sold ONLY when a win could land (fix round, review
+--          M5 + the owner's ruling): a counted repayment in the last 30 days (needs_repay), not tier 1, fewer
+--          than two wins in 30 days, a chance above 0 (not_now), under the limit cap (at_top) and a whole
+--          dollar of the tier's month left with NO overshoot (month_full): the same checks as the +$1, under
+--          the borrower's row lock. Otherwise refused, no points taken, no try written. The game function is
+--          the release's (not redefined here). No new grant function was needed.
 --   fee    a $1 fee coupon: a row in public.fee_discount_credits. The fee discount has NO grant function (a
 --          credit is written inside its repayment trigger), so this file adds a minimal one,
 --          app_private.pandesal_grant_fee_coupon, which keeps the fee discount's own rules: its switch
@@ -39,7 +44,12 @@
 --          lock, not stackable (no usable credit already), and "never more than half the fees they paid"
 --          (public.fee_discount_lifetime_room, checked here and again by fee_discount_hold when it is
 --          used). Refused with the neutral not_now when not allowed: the borrower is never told why.
--- Every trade and every refusal is a row in public.bakery_trades (spec 6m).
+-- Every trade and every refusal is a row in public.bakery_trades (spec 6m); at most one attempt every 2
+-- seconds (refusals count), at most 50 refusal rows a Manila day. A repeated request key returns the first
+-- stored answer even after a switch changed.
+-- fee coupon: fee_discount_credits.earned_loan_id is NOT NULL and unique in the fee discount's table, so the
+-- coupon's credit carries the trade's id there (not a loan); the source is in fee_discount_events.detail
+-- ('bakery', trade id). Changing that column belongs to the fee discount's migration, not to this file.
 -- ROLLBACK: switch 'bakery' off. Tables can stay.
 
 create table if not exists public.bakery_trades (
