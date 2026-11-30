@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { aiAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, buildMemo, buildSections, combineOpinions, mergeExtracted, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf } from './incomeDocs.ts';
+import { aiAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf } from './incomeDocs.ts';
 
 const tx = (date: string, amount: number, balance: number | null, description = 'x') => ({ date, description, amount, balance, page: 1, source_text: `${date} ${amount}` });
 
@@ -344,4 +344,69 @@ Deno.test('layoutLines keeps money in / out columns apart', () => {
    assertEquals(head.indexOf('Incoming'), inRow.indexOf('240.00'));
    assertEquals(head.indexOf('Outgoing'), outRow.indexOf('49.00'));
    assert(head.startsWith('          Date'));
+});
+
+// ---- Leftover pay + job stability (2026-11-30) ----
+const govPayslip = (overrides: Partial<Extracted> = {}): Extracted =>
+   base({
+      doc_type: 'payslip',
+      institution: 'Department of Education',
+      period_start: '2026-11-01',
+      period_end: '2026-11-30',
+      opening_balance: null,
+      closing_balance: null,
+      transactions: [],
+      payslip: { employer: 'DEPARTMENT OF EDUCATION', gross_pay: 37000, total_deductions: 31400, net_pay: 5600 },
+      fields: [
+         { key: 'position', label: 'Position', value: 'TEACHER II', page: 1, source_text: 'Position: TEACHER II' },
+         { key: 'pera', label: 'P.E.R.A.', value: '2,000.00', page: 1, source_text: 'P.E.R.A.: 2,000.00' }
+      ],
+      ...overrides
+   });
+
+Deno.test('government payslip: leftover, deduction share and job stability', () => {
+   const doc = govPayslip();
+   const pay = payPicture(doc, computeMetrics(doc), null);
+   assertEquals(pay.job.kind, 'government');
+   assertEquals(pay.position, 'TEACHER II');
+   assertEquals(pay.deduction_share, 0.85);
+   assertEquals(pay.leftover_monthly, 5600);
+   // No loan asked yet: judged against a first loan (repay $22) out of ~$98 leftover.
+   assertEquals(pay.repay_share_of_leftover, 0.22);
+   assert(pay.repay_judged.startsWith('a first loan'));
+   const memo = buildMemo(doc, computeMetrics(doc), []);
+   assert(memo.includes('Deductions take 85% of gross'));
+   assert(memo.includes('🏛️ Government job'));
+});
+
+Deno.test('government pay items count even when the employer name is unclear', () => {
+   const doc = govPayslip({ payslip: { employer: 'Region VI', gross_pay: 30000, total_deductions: 9000, net_pay: 21000 } });
+   assertEquals(jobStability(doc, computeMetrics(doc)).kind, 'government');
+});
+
+Deno.test('private payslip is regular payroll; SSS/Pag-IBIG deductions are not government', () => {
+   const doc = govPayslip({
+      institution: 'Acme Retail Inc.',
+      payslip: { employer: 'ACME RETAIL INC.', gross_pay: 15000, total_deductions: 1500, net_pay: 13500 },
+      fields: [{ key: 'sss', label: 'SSS', value: '600', page: 1, source_text: 'SSS 600 Pag-IBIG 200 PhilHealth 375' }]
+   });
+   const m = computeMetrics(doc);
+   assertEquals(jobStability(doc, m).kind, 'regular_payroll');
+   assert(!buildMemo(doc, m, []).includes('Deductions take'));
+});
+
+Deno.test('GCash with no payroll is "other" and gets no job line', () => {
+   const doc = base({ transactions: [tx('2026-08-15', 3000, 4000, 'Received from J'), tx('2026-09-02', 2500, 6500, 'Received from K')] });
+   const m = computeMetrics(doc);
+   assertEquals(jobStability(doc, m).kind, 'other');
+   assert(!/Government job|Regular payroll/.test(buildMemo(doc, m, [])));
+});
+
+Deno.test('stated income near the gross pay is not "income below stated"', () => {
+   const doc = govPayslip();
+   const m = computeMetrics(doc);
+   const near = runChecks(doc, m, { ...ctx, loan: null, statedMonthlyIncome: 33000 });
+   assert(!near.some((f) => f.code === 'income_below_stated'));
+   const far = runChecks(doc, m, { ...ctx, loan: null, statedMonthlyIncome: 60000 });
+   assert(far.some((f) => f.code === 'income_below_stated'));
 });
