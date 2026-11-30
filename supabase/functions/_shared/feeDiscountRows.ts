@@ -1,4 +1,4 @@
-// Fee discount: since migration 20261130200000_fee_discount_private_columns.sql a loan's discount lives in
+// Fee discount: since migration 20261201140000_fee_discount_private_columns.sql a loan's discount lives in
 // public.loan_fee_discounts (team only), not on public.loans, so a loans select no longer carries it. Readers that
 // pass loan rows to feeDiscountAmount.ts merge it back with these, under the old names (fee_discount_amount /
 // fee_discount_state), so the helpers there work unchanged. Service role only (the table has no other grant).

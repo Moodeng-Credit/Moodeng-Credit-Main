@@ -1,4 +1,4 @@
--- Who can read a loan's fee discount: migration 20261130200000_fee_discount_private_columns.sql (privacy fix,
+-- Who can read a loan's fee discount: migration 20261201140000_fee_discount_private_columns.sql (privacy fix,
 -- 2026-11-30). The discount used to be two columns on public.loans, which anyone who can read a loan row can read.
 --
 -- Run against a THROWAWAY Postgres database only (never production), after fee_discount.test.sql's stand-ins:
@@ -7,8 +7,8 @@
 --   psql -d feetest2 -f supabase/tests/fee_discount.test.sql                       -- the stand-ins
 --   psql -d feetest2 -f supabase/tests/fee_discount_private.test.sql               -- loans that already carry a discount
 --   psql -d feetest2 -f supabase/migrations/20261130090000_fee_discount.sql
---   psql -d feetest2 -f supabase/migrations/20261130200000_fee_discount_private_columns.sql
---   psql -d feetest2 -f supabase/migrations/20261130200000_fee_discount_private_columns.sql
+--   psql -d feetest2 -f supabase/migrations/20261201140000_fee_discount_private_columns.sql
+--   psql -d feetest2 -f supabase/migrations/20261201140000_fee_discount_private_columns.sql
 --   psql -d feetest2 -v run_tests=1 -f supabase/tests/fee_discount_private.test.sql
 --
 -- Expected final line: "N/N passed". Everyone here is made up.

@@ -1,5 +1,5 @@
 -- READ-ONLY. Messages that might still hold a locked PDF's password, for a person to look at (privacy fix,
--- 2026-11-30; see migration 20261130190000_hide_pdf_passwords.sql, which already overwrote every message that
+-- 2026-11-30; see migration 20261201130000_hide_pdf_passwords.sql, which already overwrote every message that
 -- looks like a password in the 3 days after a password ask). These are the rest of what each borrower sent in that
 -- window, plus their pre-screening follow-up answers, which the migration does not touch because the team and the
 -- AI score them. Nothing here changes data. Needs migration 20261130190000 (app_private.pdf_password_asks).

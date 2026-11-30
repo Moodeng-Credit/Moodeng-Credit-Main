@@ -1,12 +1,12 @@
--- Tests for migration 20261130190000_hide_pdf_passwords.sql (locked-PDF passwords typed in Messenger).
+-- Tests for migration 20261201130000_hide_pdf_passwords.sql (locked-PDF passwords typed in Messenger).
 --
 -- Run against a THROWAWAY Postgres database only (never production). The \else part creates minimal stand-ins for the
 -- tables the migration reads. Then apply the migration (twice, to show it is safe to re-run) and run the tests:
 --
 --   createdb pwtest
 --   psql -d pwtest -f supabase/tests/hide_pdf_passwords.test.sql                    -- creates the stand-ins
---   psql -d pwtest -f supabase/migrations/20261130190000_hide_pdf_passwords.sql
---   psql -d pwtest -f supabase/migrations/20261130190000_hide_pdf_passwords.sql
+--   psql -d pwtest -f supabase/migrations/20261201130000_hide_pdf_passwords.sql
+--   psql -d pwtest -f supabase/migrations/20261201130000_hide_pdf_passwords.sql
 --   psql -d pwtest -v run_tests=1 -f supabase/tests/hide_pdf_passwords.test.sql
 --
 -- Also runs on the full migration chain (every table real). Expected final line: "N/N passed". Everyone here is made

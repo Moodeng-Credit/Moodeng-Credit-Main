@@ -1,6 +1,6 @@
 // The shape of a locked PDF's password typed in Messenger (privacy fix 2026-11-30; used by pdfPasswordReply.ts and
 // lockedPdfAsk.ts). The same rules exist in SQL as app_private.pdf_password_like (migration
-// 20261130190000_hide_pdf_passwords.sql); pdfPasswordShape.test.ts and supabase/tests/hide_pdf_passwords.test.sql
+// 20261201130000_hide_pdf_passwords.sql); pdfPasswordShape.test.ts and supabase/tests/hide_pdf_passwords.test.sql
 // check the same list of examples. Pure: no Deno, no npm.
 
 /** What every store and forward gets instead of the password. */

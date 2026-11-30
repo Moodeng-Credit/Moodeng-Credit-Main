@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 /**
- * Fee discount (migration 20261130200000_fee_discount_private_columns.sql): a loan's discount is no longer on the
+ * Fee discount (migration 20261201140000_fee_discount_private_columns.sql): a loan's discount is no longer on the
  * public loans row. The borrower and the lender of a loan read theirs through public.my_loan_fee_discounts(); it is
  * merged onto the loan rows under the old column names (fee_discount_amount / fee_discount_state), so
  * mapSupabaseLoanToLoan and src/lib/feeDiscount.ts work unchanged.

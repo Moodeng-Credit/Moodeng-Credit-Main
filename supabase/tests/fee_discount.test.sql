@@ -9,8 +9,8 @@
 --   psql -d feetest -f supabase/tests/fee_discount.test.sql                        -- creates the stand-ins
 --   psql -d feetest -f supabase/migrations/20261130090000_fee_discount.sql
 --   psql -d feetest -f supabase/migrations/20261130090000_fee_discount.sql
---   psql -d feetest -f supabase/migrations/20261130200000_fee_discount_private_columns.sql
---   psql -d feetest -f supabase/migrations/20261130200000_fee_discount_private_columns.sql
+--   psql -d feetest -f supabase/migrations/20261201140000_fee_discount_private_columns.sql
+--   psql -d feetest -f supabase/migrations/20261201140000_fee_discount_private_columns.sql
 --   psql -d feetest -v run_tests=1 -f supabase/tests/fee_discount.test.sql
 --
 -- Since 20261130200000 a loan's discount is in public.loan_fee_discounts (team only), not on public.loans: the
