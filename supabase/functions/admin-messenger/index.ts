@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { runCashoutCheckins } from '../_shared/cashoutCheckinRun.ts';
 import { loadDiditMedia } from '../_shared/diditMedia.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import {
@@ -45,6 +46,9 @@ import {
 //                                      (from the DB trigger private.notify_limit_up).
 //   { action: 'sync_history', userIds? } → saves Facebook names + backfills messenger_contact_events
 //                                      from SendPulse's chat log (_shared/messengerContactLog.ts).
+//   { action: 'cashout_checkin_run', dry?, sinceHours? } → "Did your money arrive?" ~1h after each cash-out,
+//                                      WhatsApp replies, 24h no-reply notes (_shared/cashoutCheckinRun.ts;
+//                                      pg_cron 'cashout-checkin'). dry = who would get it, nothing sent/saved.
 //   { action: 'didit_media', userId } → their Didit sessions: method, document, scores + fresh photo links
 //                                      (_shared/diditMedia.ts; rides here because of the edge function cap).
 //   { action: 'msg_template_probe', userId, name, language?, params, shapes?, messages? } → TEST: tries to send an
@@ -281,6 +285,13 @@ serve(async (req) => {
    // DB trigger private.notify_limit_up (pg_net) when a borrower's limit goes up: tell them on Messenger
    // (free text, so only inside 24h) and WhatsApp (approved template moodeng_follow_up, works any time).
    // Switch limit_up_messages_enabled (telegram_bot_settings, 'true' = on). Posts the result to Discord.
+   // Cash-out check-in (pg_cron 'cashout-checkin' every 10 min; switch cashout_checkin off|test|on).
+   if (body.action === 'cashout_checkin_run') {
+      return json(
+         await runCashoutCheckins(svc, resolveContact, { dry: body.dry === true, sinceHours: Number(body.sinceHours) || undefined })
+      );
+   }
+
    if (body.action === 'limit_up') {
       const userId = typeof body.userId === 'string' ? body.userId : '';
       const from = Number(body.from);
