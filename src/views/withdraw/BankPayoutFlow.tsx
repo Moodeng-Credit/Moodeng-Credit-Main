@@ -6,6 +6,7 @@ import PoweredByStableyard from '@/components/brand/PoweredByStableyard';
 
 import { isValidEmail } from '@/lib/accountEmail';
 import { looksLikeCardNumber } from '@/lib/cardNumber';
+import AccountNumberCard from '@/views/withdraw/AccountNumberCard';
 import { isPlaceholderEmail } from '@/lib/phoneAuth';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { GoldButton } from '@/views/indonesia/ui';
@@ -526,13 +527,16 @@ export default function BankPayoutFlow({
    send,
    onDone,
    mode = 'bank',
-   onUseBank
+   onUseBank,
+   onUseQr
 }: {
    isPreview: boolean;
    /** 'qr': pay out to the person's own bank QR instead of a typed account number. */
    mode?: 'bank' | 'qr';
    /** QR mode: switch to the account-number cash-out (offered when Stableyard won't take a QR). */
    onUseBank?: () => void;
+   /** Bank mode: switch to the bank-QR cash-out (offered on the "use your account number" card). */
+   onUseQr?: () => void;
    spendable: number | null;
    send: (
       toAddress: string,
@@ -543,6 +547,9 @@ export default function BankPayoutFlow({
    onDone: () => void;
 }) {
    const [step, setStep] = useState<Step>('loading');
+   // "Use your account number, not your card number" card, shown before the bank form. Skipped when the
+   // form is filled in from a payout that already worked on this phone.
+   const [accountTip, setAccountTip] = useState(true);
    const [error, setError] = useState('');
    const [busy, setBusy] = useState(false);
    const [setup, setSetup] = useState<FnResult | null>(null);
@@ -665,6 +672,7 @@ export default function BankPayoutFlow({
          setAccountNumber(saved.accountNumber);
          setAccountName(saved.accountName);
          setRemembered(true);
+         setAccountTip(false);
       } else {
          const first = allowWallets ? 'GCASH' : POPULAR_BANKS[0];
          setBankCode((current) =>
@@ -1035,6 +1043,10 @@ export default function BankPayoutFlow({
       );
    }
 
+   if (step === 'form' && accountTip && !error) {
+      return <AccountNumberCard onContinue={() => setAccountTip(false)} onUseQr={onUseQr} />;
+   }
+
    if (step === 'form') {
       return (
          <div className="space-y-[12px]">
@@ -1153,6 +1165,15 @@ export default function BankPayoutFlow({
                            </span>
                         ) : !isEwallet && !accountNumber ? (
                            <span className="text-[12px] text-[var(--text-muted)]">Not the number on your card</span>
+                        ) : null}
+                        {isCardNumber ? (
+                           <button
+                              type="button"
+                              className="block py-[4px] text-[13px] font-semibold text-[#4492f1]"
+                              onClick={() => setAccountTip(true)}
+                           >
+                              Show me where to find it
+                           </button>
                         ) : null}
                      </label>
                      <label className="block">

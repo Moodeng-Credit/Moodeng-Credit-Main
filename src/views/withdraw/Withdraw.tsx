@@ -2678,9 +2678,12 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
 
 /* ─── Straight to GCash / bank (Stableyard) ─────────────────────── */
 // No "on its way to your exchange" toast here: the flow has its own payout status screen.
-function DirectBankFlow({ onDone }: { onDone: () => void }) {
+function DirectBankFlow({ onDone, onUseQr }: { onDone: () => void; onUseQr: () => void }) {
    const { isPreview, spendable, send } = useWithdrawData();
-   return <BankPayoutFlow isPreview={isPreview} spendable={spendable} send={send} onDone={onDone} />;
+   const { qrCashout } = useBankPayoutStatus(isPreview);
+   return (
+      <BankPayoutFlow isPreview={isPreview} spendable={spendable} send={send} onDone={onDone} onUseQr={qrCashout ? onUseQr : undefined} />
+   );
 }
 
 // Cash out to your own bank's QR. "Use my account number instead" opens the bank form (when it's up).
@@ -2771,7 +2774,7 @@ function WithdrawScreen({
                ) : provider === 'maya' ? (
                   <MayaFlow onDone={onDone} />
                ) : provider === 'bank' ? (
-                  <DirectBankFlow onDone={onDone} />
+                  <DirectBankFlow onDone={onDone} onUseQr={() => onSwitch('qr')} />
                ) : provider === 'qr' ? (
                   <DirectQrFlow onDone={onDone} onUseBank={() => onSwitch('bank')} />
                ) : provider === 'binance' ? (
