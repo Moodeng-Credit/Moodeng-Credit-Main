@@ -588,7 +588,8 @@ export const readDailySpin = (raw: unknown): DailySpinResult => {
 
 export const readMissionUse = (raw: unknown): MissionUseResult => {
    const o = obj(raw);
-   if (!isOk(o)) return { ok: false, reason: o && typeof o.reason === 'string' ? o.reason : 'error' };
+   const reason = o && typeof o.reason === 'string' ? o.reason : 'error';
+   if (!isOk(o)) return { ok: false, reason };
    const t = obj(o.try) ?? {};
    const won = bool(t.won);
    const how = !won

@@ -66,7 +66,7 @@ export type MockWorld = {
    /** The games' daily cap in Pandesal (bakery_shelf().earn.games). */
    gamesCap: number;
    /** false = answer the shelf the way the server did before 20261201163000 (no why / back_on / earn). */
-   clarity: boolean;,
+   clarity: boolean;
    /** The daily loop (today_state / daily_spin / daily_mission_use). */
    daily: MockDaily;
 };
