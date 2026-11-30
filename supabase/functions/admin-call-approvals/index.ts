@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { ATTENDANCE_COLUMNS, describeAttendance, zoomActiveForHost } from '../_shared/attendance.ts';
 import { loadCallBrief, makeCallBrief } from '../_shared/callBrief.ts';
+import { pickCallFollowups } from '../_shared/callFollowups.ts';
 import { checkCallForm } from '../_shared/callFormCheck.ts';
 import { getEffectiveCreditLimit, shiftCreditLevel } from '../_shared/creditAndPoints.ts';
 import { postDiscord } from '../_shared/discord.ts';
@@ -37,6 +38,8 @@ import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
 //                                       them directly), same as Telegram's Reject  → { ok, summary }
 //   { action: 'send_fb_steps', userId } send the "add Emma + join the group" message now (call sheet
 //                                       button; also the only way on Cal Video calls)  → { ok, channel, sentAt }
+//   { action: 'followups', userId, notes, redFlags }  call sheet Done: what to ask them for next (Emma's
+//                                     fixed menu + the host's ask:/skip: lines; see _shared/callFollowups.ts)
 //   { action: 'check_form', userId }    re-run the AI form check on their latest call transcript
 //                                       (after the host edits the sheet)  → { ok, check }
 //   { action: 'faces', userIds }      profile picture + pre-screening intro video + photos per person, so
@@ -331,6 +334,12 @@ serve(async (req) => {
 
       if (body.action === 'reject_user' && typeof body.userId === 'string') {
          return json(await rejectUser(svc, body.userId, decidedBy));
+      }
+
+      if (body.action === 'followups' && typeof body.userId === 'string' && UUID_RE.test(body.userId)) {
+         const notes = typeof body.notes === 'string' ? body.notes.slice(0, 6000) : '';
+         const redFlags = typeof body.redFlags === 'string' ? body.redFlags.slice(0, 3000) : '';
+         return json(await pickCallFollowups(svc, body.userId, notes, redFlags));
       }
 
       if (body.action === 'check_form' && typeof body.userId === 'string') {
