@@ -10,7 +10,7 @@ type T = Record<ILang, string>;
 export const CARD_STRINGS = {
    // shared
    name: { en: 'Moodeng', fil: 'Moodeng' },
-   next: { en: 'Next', fil: 'Next' },
+   next: { en: 'Next', fil: 'Susunod' },
    cont: { en: 'Continue', fil: 'Tuloy' },
    send: { en: 'Send', fil: 'I-send' },
    okay: { en: 'Okay', fil: 'Okay' },
@@ -26,9 +26,9 @@ export const CARD_STRINGS = {
    checking: { en: 'One moment…', fil: 'Sandali lang…' },
    uploadFailed: {
       en: 'That didn’t go through. Try again, or tap “I don’t have one right now”.',
-      fil: 'Hindi naipadala. Subukan ulit, o i-tap ang “Wala ako ngayon”.'
+      fil: 'Hindi naipadala. Subukan ulit, o i-tap ang “Wala ako nito ngayon”.'
    },
-   noPhoto: { en: 'I don’t have one right now', fil: 'Wala ako ngayon' },
+   noPhoto: { en: 'I don’t have one right now', fil: 'Wala ako nito ngayon' },
    // 0 · receive
    kProof: { en: 'Your proof', fil: 'Proof mo' },
    docProof: { en: 'proof', fil: 'proof' },
@@ -46,7 +46,7 @@ export const CARD_STRINGS = {
    read1: { en: 'Reading your {doc}…', fil: 'Binabasa ang {doc} mo…' },
    read2: { en: 'Checking the dates…', fil: 'Tinitingnan ang mga petsa…' },
    read3: { en: 'Adding it up…', fil: 'Kinukuwenta…' },
-   readDone: { en: 'All read. Thank you for waiting!', fil: 'Nabasa ko na. Salamat sa paghintay!' },
+   readDone: { en: 'All read. Thank you for waiting!', fil: 'Nabasa ko na. Salamat sa paghihintay!' },
    readS1: { en: 'Reading', fil: 'Binabasa' },
    readS2: { en: 'Dates', fil: 'Mga petsa' },
    readS3: { en: 'Adding it up', fil: 'Kinukuwenta' },
@@ -59,17 +59,17 @@ export const CARD_STRINGS = {
    qpDay: { en: 'Every day', fil: 'Araw-araw' },
    qpWeek: { en: 'Every week', fil: 'Linggo-linggo' },
    qp1530: { en: '15th and 30th', fil: 'Kinsenas at katapusan' },
-   qpChanges: { en: 'It changes', fil: 'Paiba-iba' },
+   qpChanges: { en: 'It changes', fil: 'Pabago-bago' },
    // 3 · video
    vPre: { en: 'Now a short video. Just talk to me!', fil: 'Short video naman. Kausapin mo lang ako!' },
    vTip: { en: 'Stand where it’s bright. Just talk to Moodeng.', fil: 'Tumayo sa maliwanag. Kausapin lang si Moodeng.' },
-   vLang: { en: 'Any language is okay', fil: 'Kahit anong wika, okay' },
+   vLang: { en: 'Any language is okay', fil: 'Okay kahit anong wika' },
    vLen: { en: '15 to 45 seconds', fil: '15 hanggang 45 segundo' },
    vLenS: { en: '15 to 30 seconds', fil: '15 hanggang 30 segundo' },
    recTap: { en: 'Tap to record', fil: 'I-tap para mag-record' },
    recKeep: { en: 'I’m listening. Keep going…', fil: 'Nakikinig ako. Tuloy lang…' },
    recStop: { en: 'Tap to finish', fil: 'I-tap para tapusin' },
-   recMore: { en: 'A little more. At least 15 seconds.', fil: 'Kaunti pa. Kahit 15 segundo.' },
+   recMore: { en: 'A little more. At least 15 seconds.', fil: 'Kaunti pa. Kahit 15 segundo man lang.' },
    recPill: { en: 'Recording', fil: 'Nagre-record' },
    vPrev: { en: 'Nice! Want to send this one?', fil: 'Ayos! Ito na ba ang ise-send?' },
    vPrevLast: { en: 'Nice! This one is good to send.', fil: 'Ayos! Ito na ang ise-send.' },
@@ -135,13 +135,13 @@ export const CARD_STRINGS = {
    hS3: { en: 'Screenshot each page', fil: 'I-screenshot bawat page' },
    hNone: { en: 'No pages yet', fil: 'Wala pang page' },
    hN1: { en: '1 page added', fil: '1 page na' },
-   hN: { en: '{n} pages added', fil: '{n} pages na' },
-   hFrom: { en: '30 days ago', fil: '30 araw nakaraan' },
+   hN: { en: '{n} pages added', fil: '{n} page na' },
+   hFrom: { en: '30 days ago', fil: '30 araw na nakaraan' },
    hTo: { en: 'Today', fil: 'Ngayon' },
    hAdd: { en: 'Add a page', fil: 'Maglagay ng page' },
    hMore: { en: '+ Add another page', fil: '+ Isa pang page' },
    hSend1: { en: 'Send 1 page', fil: 'I-send ang 1 page' },
-   hSend: { en: 'Send {n} pages', fil: 'I-send ang {n} pages' },
+   hSend: { en: 'Send {n} pages', fil: 'I-send ang {n} page' },
    hL1: { en: 'Nice! Now the next page.', fil: 'Ayos! Sunod na page naman.' },
    hL4: { en: 'That covers **30** days. Thank you!', fil: 'Kumpleto na ang **30** araw. Salamat!' },
    hFb: { en: 'Thank you! That is a big help.', fil: 'Salamat! Malaking tulong ’yan.' },
@@ -158,7 +158,7 @@ export const CARD_STRINGS = {
    a3: { en: 'Barangay certificate', fil: 'Barangay certificate' },
    a3s: { en: 'A clear photo', fil: 'Malinaw na photo' },
    a4: { en: 'Passbook photo', fil: 'Photo ng passbook' },
-   a4s: { en: 'Your name and the last lines', fil: 'Pangalan mo at huling mga linya' },
+   a4s: { en: 'Your name and the last lines', fil: 'Pangalan mo at mga huling linya' },
    // the two explainable flags' other ways (help table: payment_plan, last_payment)
    a5: { en: 'Payment plan or part payment', fil: 'Payment plan o hulog' },
    a5s: { en: 'A screenshot of it', fil: 'Screenshot nito' },
@@ -178,23 +178,23 @@ export const CARD_STRINGS = {
    // 9 · almost there / later
    kAlmost: { en: 'Almost there', fil: 'Malapit na' },
    alPre: { en: 'You’re almost there!', fil: 'Malapit ka na!' },
-   alQHist: { en: 'One more thing would help: your GCash history this month.', fil: 'Isa pa sanang tulong: GCash history mo ngayong buwan.' },
-   alQBill: { en: 'One more thing would help: one bill from your home.', fil: 'Isa pa sanang tulong: isang bill sa bahay mo.' },
+   alQHist: { en: 'One more thing would help: your GCash history this month.', fil: 'Isa pang makakatulong: GCash history mo ngayong buwan.' },
+   alQBill: { en: 'One more thing would help: one bill from your home.', fil: 'Isa pang makakatulong: isang bill sa bahay mo.' },
    // The server's passbook wording says "e-wallet"; the card says it this way instead.
    alQPassbook: {
       en: 'No GCash history? That’s okay. Send a photo of your bank passbook pages for this month.',
-      fil: 'Walang GCash history? Okay lang. Mag-send ng photo ng mga pahina ng bank passbook mo ngayong buwan.'
+      fil: 'Walang GCash history? Okay lang. Mag-send ng photo ng mga page ng bank passbook mo ngayong buwan.'
    },
    alNote: { en: 'This helps us say yes.', fil: 'Tulong ito para maka-oo kami.' },
    alAdd: { en: 'Add it now', fil: 'Ilagay ngayon' },
    alLater: { en: 'I’ll do it later', fil: 'Mamaya na lang' },
    alExplain: { en: 'Explain it in a few words instead', fil: 'Ipaliwanag na lang sa ilang salita' },
    alExplainVideo: { en: 'Or say it in a short video', fil: 'O sabihin sa maikling video' },
-   alExplainPh: { en: 'What happened, and what you are doing about it', fil: 'Ano ang nangyari, at ano ang ginagawa mo' },
-   ltLine: { en: 'No rush. I saved your spot!', fil: 'Walang madali. Naka-save ang pwesto mo!' },
+   alExplainPh: { en: 'What happened, and what you are doing about it', fil: 'Ano ang nangyari, at ano ang ginagawa mo tungkol dito' },
+   ltLine: { en: 'No rush. I saved your spot!', fil: 'Walang rush. Naka-save ang puwesto mo!' },
    ltLab: { en: 'We will remind you once on Messenger', fil: 'Isang beses ka naming ire-remind sa Messenger' },
    // The one reminder, word for word as it is sent (HELP_COPY.nudge): always true, even if another round follows.
-   ltMsg: { en: 'One more thing would help.', fil: 'Isa pa sanang tulong.' },
+   ltMsg: { en: 'One more thing would help.', fil: 'Isa pang makakatulong.' },
    ltOpen: { en: 'Open', fil: 'Buksan' },
    ltOk: { en: 'Okay, see you soon', fil: 'Okay, kita tayo ulit' },
    // 11 · welcome back
@@ -210,19 +210,19 @@ export const CARD_STRINGS = {
    setNote: { en: 'We’ll message you on Messenger.', fil: 'Ime-message ka namin sa Messenger.' },
    heldLine: { en: 'Thank you! A teammate will look at this.', fil: 'Salamat! Titingnan ito ng teammate namin.' },
    heldNote: { en: 'Nothing more to do now. We’ll message you on Messenger.', fil: 'Wala ka nang gagawin. Ime-message ka namin sa Messenger.' },
-   nnLine: { en: 'Not now. But you can try again!', fil: 'Hindi pa ngayon. Pero pwede ulit!' },
+   nnLine: { en: 'Not now. But you can try again!', fil: 'Hindi pa ngayon. Pero puwede ulit!' },
    nnLab: { en: 'What would help next time', fil: 'Makakatulong sa susunod' },
    nn1: { en: 'A full 30 days of GCash history', fil: 'Buong 30 araw ng GCash history' },
    nn2: { en: 'One bill with a name and a date', fil: 'Isang bill na may pangalan at petsa' },
-   nnProof: { en: 'A payslip or proof of your pay', fil: 'Payslip o patunay ng sweldo' },
+   nnProof: { en: 'A payslip or proof of your pay', fil: 'Payslip o proof ng sweldo' },
    nnLate: { en: 'Your late bill paid', fil: 'Bayad na ang late mong bill' },
    nnApp: { en: 'Your other loan payments on time', fil: 'On time ang bayad mo sa ibang utang' },
    nnFact: { en: 'Answers to all the questions', fil: 'Sagot sa lahat ng tanong' },
-   nnDate: { en: 'You can try again on', fil: 'Pwede kang sumubok ulit sa' },
+   nnDate: { en: 'You can try again on', fil: 'Puwede kang sumubok ulit sa' },
    clLine: { en: 'Good news! Your first limit is ready.', fil: 'Good news! Ready na ang first limit mo.' },
-   clBtn: { en: 'Claim ${amt}', fil: 'I-claim ang ${amt}' },
+   clBtn: { en: 'Claim ${amt}', fil: 'Kunin ang ${amt}' },
    clSign: { en: 'Your limit', fil: 'Limit mo' },
-   clDone: { en: 'It’s yours! Pay on time and it can grow.', fil: 'Sa’yo na! Magbayad on time at lalaki pa.' }
+   clDone: { en: 'It’s yours! Pay on time and it can grow.', fil: 'Sa’yo na! Magbayad on time at lalaki pa ito.' }
 } as const satisfies Record<string, T>;
 export type CardKey = keyof typeof CARD_STRINGS;
 /** {x} filled in. */

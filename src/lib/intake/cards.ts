@@ -188,9 +188,9 @@ export const OPTIONS = {
       o('changes', 'It changes', 'Pabago-bago')
    ],
    payday: [
-      o('d1530', '15th and 30th', 'Ika-15 at ika-30'),
+      o('d1530', '15th and 30th', 'Kinsenas at katapusan'),
       o('end', 'End of the month', 'Katapusan ng buwan'),
-      o('week', 'Every week', 'Lingguhan'),
+      o('week', 'Every week', 'Linggo-linggo'),
       o('day', 'Every day', 'Araw-araw'),
       o('changes', 'It changes', 'Pabago-bago')
    ],
@@ -205,7 +205,7 @@ export const OPTIONS = {
    late: [
       o('no', 'No', 'Wala'),
       o('little', 'Yes, under 2 months', 'Oo, wala pang 2 buwan'),
-      o('more2', 'Yes, more than 2 months', 'Oo, higit 2 buwan')
+      o('more2', 'Yes, more than 2 months', 'Oo, higit sa 2 buwan')
    ],
    billsby: [
       o('family', 'My parents or family', 'Magulang o pamilya ko'),
@@ -229,19 +229,19 @@ export const OPTIONS = {
       o('limit', 'My limit there is used up', 'Ubos na ang limit ko doon'),
       o('no', 'They said no', 'Hindi sila pumayag'),
       o('late', 'I’m late with them', 'Late ako sa kanila'),
-      o('rather', 'I’d rather not', 'Ayoko na')
+      o('rather', 'I’d rather not', 'Ayoko na lang')
    ],
    appwhy: [
       o('limit', 'My limit is used up', 'Ubos na ang limit ko'),
       o('interest', 'The interest is too high', 'Masyadong mataas ang interes'),
       o('no', 'They said no', 'Hindi sila pumayag'),
       o('late', 'I’m late with them', 'Late ako sa kanila'),
-      o('rather', 'I’d rather not', 'Ayoko na')
+      o('rather', 'I’d rather not', 'Ayoko na lang')
    ],
    g1: [
       o('low', 'Under ₱500', 'Mas mababa sa ₱500'),
       o('mid', '₱500 – 2,000', '₱500 – 2,000'),
-      o('high', 'More than ₱2,000', 'Higit ₱2,000')
+      o('high', 'More than ₱2,000', 'Higit sa ₱2,000')
    ],
    g2: [o('no', 'No', 'Hindi'), o('some', 'Once or twice', 'Isa o dalawang beses'), o('often', 'Often', 'Madalas')],
    people: [o('me', 'Just me', 'Ako lang'), o('few', '1–2 people', '1–2 tao'), o('many', '3 or more', '3 o higit pa')],
@@ -258,9 +258,9 @@ export const OPTIONS = {
    forwho: [o('me', 'For me', 'Para sa akin'), o('family', 'For a family member', 'Para sa kapamilya')],
    rentmode: [o('none', 'I don’t pay rent', 'Wala akong upa'), o('share', 'I share it', 'Hati kami')],
    mismatch: [
-      o('proof_right', 'The proof is right', 'Tama ang patunay'),
-      o('sales', 'That was sales, not what I keep', 'Benta iyon, hindi ang naiiwan sa akin'),
-      o('cash', 'I get the rest in cash', 'Cash ko natatanggap ang iba'),
+      o('proof_right', 'The proof is right', 'Tama ang proof'),
+      o('sales', 'That was sales, not what I keep', 'Benta iyon, hindi ang natitira sa akin'),
+      o('cash', 'I get the rest in cash', 'Cash ko nakukuha ang iba'),
       o('other_account', 'It’s in another account', 'Nasa ibang account')
    ]
 } as const;

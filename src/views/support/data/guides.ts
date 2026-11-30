@@ -272,7 +272,7 @@ I-tap ang "I-explore ang Request Board" para itakda ang loan terms mo. Kailangan
 
 Tumataas ito sa bawat on-time na bayad at bumababa kapag may hindi ka nabayaran o nag-default ka. Ginagamit ito ng mga moo-lender bilang mabilis na senyales para magpasya kung popondohan nila ang request mo.
 
-Nasa Moodeng account mo ang Pandesal points mo. Magbayad on time, mag-ipon ng Pandesal, mas suwertehin: mas maraming Pandesal, mas maganda ang suwerte mo sa Shark Chomp lucky try. Nakukuha lang ang Pandesal sa pagbabayad on time. Hindi ito nagagastos at hindi nabibili.`
+Nasa Moodeng account mo ang Pandesal points mo. Magbayad on time, mag-ipon ng Pandesal, mas swertehin: mas maraming Pandesal, mas maganda ang swerte mo sa Shark Chomp lucky try. Nakukuha lang ang Pandesal sa pagbabayad on time. Hindi ito nagagastos at hindi nabibili.`
    },
    'how-credit-levels-work': {
       title: 'Paano gumagana ang Credit Level',

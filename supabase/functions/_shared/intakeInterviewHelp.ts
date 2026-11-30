@@ -49,7 +49,7 @@ export const HELP_ITEMS: Record<
          label: 'bank passbook photo',
          ask: {
             en: 'No e-wallet history? That’s okay. Send a photo of your bank passbook pages for this month.',
-            fil: 'Walang e-wallet history? Okay lang. Mag-send ng photo ng mga pahina ng bank passbook mo ngayong buwan.'
+            fil: 'Walang e-wallet history? Okay lang. Mag-send ng photo ng mga page ng bank passbook mo ngayong buwan.'
          }
       }
    },
@@ -101,12 +101,12 @@ export const HELP_ITEMS: Record<
 };
 export const HELP_COPY = {
    factLead: { en: 'Almost there. One quick question: ', fil: 'Malapit na. Isang mabilis na tanong: ' },
-   add: { en: 'Add a photo', fil: 'Mag-add ng photo' },
+   add: { en: 'Add a photo', fil: 'Maglagay ng photo' },
    cant: { en: 'I can’t send that', fil: 'Hindi ko iyan maipapadala' },
    later: { en: 'I’ll send it later', fil: 'Ipapadala ko mamaya' },
    // Always true, even when a second help round follows (never "one more thing and we're done").
    // Taglish from the approved cards (al_q_*): needs a native check.
-   nudge: { en: 'One more thing would help.', fil: 'Isa pa sanang tulong.' },
+   nudge: { en: 'One more thing would help.', fil: 'Isa pang makakatulong.' },
    passed: { en: 'Thank you. That’s all we need for now.', fil: 'Salamat. Iyan lang ang kailangan namin sa ngayon.' },
    notNow: {
       en: 'Thank you for trying. It’s a “not now” for this time. What would help next time: {what}. You can try again from {date}.',
@@ -114,7 +114,7 @@ export const HELP_COPY = {
    }
 } as const;
 const WHAT: Record<string, T> = {
-   proof: { en: 'a payslip or proof of pay', fil: 'payslip o patunay ng sweldo' },
+   proof: { en: 'a payslip or proof of pay', fil: 'payslip o proof ng sweldo' },
    history: { en: 'your e-wallet or bank history for a full month', fil: 'e-wallet o bank history mo ng isang buong buwan' },
    bill: { en: 'one bill at home', fil: 'isang bill sa bahay' },
    late_bill: { en: 'your late bill paid', fil: 'bayad na ang late mong bill' },

@@ -161,7 +161,7 @@ export const CONTRADICTION_RULES: readonly Rule[] = [
             ask: [
                {
                   en: `Your proof shows about ${peso(s.provenMonthly)} a month. You told us ${peso(s.saidMonthly)}. Help us understand.`,
-                  fil: `Mga ${peso(s.provenMonthly)} kada buwan ang nasa patunay mo. ${peso(s.saidMonthly)} ang sinabi mo. Tulungan mo kaming maintindihan.`
+                  fil: `Mga ${peso(s.provenMonthly)} kada buwan ang nasa proof mo. ${peso(s.saidMonthly)} ang sinabi mo. Tulungan mo kaming maintindihan.`
                },
                {
                   en: `The paper shows ${peso(s.provenMonthly)}. You said ${peso(s.saidMonthly)}. Where does the other money come in?`,
@@ -169,9 +169,9 @@ export const CONTRADICTION_RULES: readonly Rule[] = [
                }
             ],
             options: [
-               o('proof_right', 'The proof is right', 'Tama ang patunay'),
-               o('sales', 'That was sales, not what I keep', 'Benta iyon, hindi ang naiiwan sa akin'),
-               o('cash', 'I get the rest in cash', 'Cash ko natatanggap ang iba'),
+               o('proof_right', 'The proof is right', 'Tama ang proof'),
+               o('sales', 'That was sales, not what I keep', 'Benta iyon, hindi ang natitira sa akin'),
+               o('cash', 'I get the rest in cash', 'Cash ko nakukuha ang iba'),
                o('other_account', 'It’s in another account', 'Nasa ibang account')
             ]
          };
@@ -221,7 +221,7 @@ export const CONTRADICTION_RULES: readonly Rule[] = [
             ask: [
                {
                   en: `You said sales of ${peso(s.salesMonthly)} and that you keep ${peso(keep)}. Is that after paying for your goods?`,
-                  fil: `Sabi mo ${peso(s.salesMonthly)} ang benta at ${peso(keep)} ang naiiwan. Bawas na ba doon ang puhunan sa paninda?`
+                  fil: `Sabi mo ${peso(s.salesMonthly)} ang benta at ${peso(keep)} ang natitira. Bawas na ba doon ang puhunan sa paninda?`
                },
                {
                   en: `From sales of ${peso(s.salesMonthly)}, is ${peso(keep)} really what is left for you?`,
@@ -229,8 +229,8 @@ export const CONTRADICTION_RULES: readonly Rule[] = [
                }
             ],
             options: [
-               o('sales', 'That was sales, not what I keep', 'Benta iyon, hindi ang naiiwan sa akin'),
-               o('keep', 'Yes, that is what I keep', 'Oo, iyon ang naiiwan sa akin'),
+               o('sales', 'That was sales, not what I keep', 'Benta iyon, hindi ang natitira sa akin'),
+               o('keep', 'Yes, that is what I keep', 'Oo, iyon ang natitira sa akin'),
                UNSURE
             ]
          };
@@ -303,7 +303,7 @@ export const CONTRADICTION_RULES: readonly Rule[] = [
                },
                {
                   en: `Is it ${peso(lo)} or ${peso(hi)} that you keep in a normal month?`,
-                  fil: `${peso(lo)} ba o ${peso(hi)} ang naiiwan sa’yo sa karaniwang buwan?`
+                  fil: `${peso(lo)} ba o ${peso(hi)} ang natitira sa’yo sa karaniwang buwan?`
                }
             ],
             options: [
@@ -334,7 +334,7 @@ export const CONTRADICTION_RULES: readonly Rule[] = [
             ask: [
                {
                   en: `You said you started ${s.tenureMonths} months ago. The ${covers ? 'payment covers' : 'proof is from'} ${n} months${covers ? '' : ' ago'}. Which is right?`,
-                  fil: `Sabi mo ${s.tenureMonths} buwan ka pa lang. ${covers ? `Pang-${n} buwan ang bayad` : `${n} buwan na ang patunay`}. Alin ang tama?`
+                  fil: `Sabi mo ${s.tenureMonths} buwan ka pa lang. ${covers ? `Pang-${n} buwan ang bayad` : `${n} buwan na ang proof`}. Alin ang tama?`
                },
                {
                   en: `How many months have you done this work: ${s.tenureMonths} or ${n}?`,
@@ -342,8 +342,8 @@ export const CONTRADICTION_RULES: readonly Rule[] = [
                }
             ],
             options: [
-               o('longer', `I have worked there ${n} months or more`, `${n} buwan o higit na ako doon`),
-               o('proof_old', 'That proof is from older work', 'Sa dating trabaho ang patunay na iyon'),
+               o('longer', `I have worked there ${n} months or more`, `${n} buwan o mahigit na ako doon`),
+               o('proof_old', 'That proof is from older work', 'Sa dating trabaho ang proof na iyon'),
                UNSURE
             ]
          };
@@ -366,7 +366,7 @@ export const CONTRADICTION_RULES: readonly Rule[] = [
                   en: 'Your video shows a different place from the work you told us about. Where do you work most days?',
                   fil: 'Iba ang lugar sa video mo sa trabahong sinabi mo. Saan ka nagtatrabaho kadalasan?'
                },
-               { en: 'Is the place in your video where you earn your money?', fil: 'Doon ba sa lugar sa video mo ikaw kumikita?' }
+               { en: 'Is the place in your video where you earn your money?', fil: 'Doon ka ba kumikita sa lugar na nasa video mo?' }
             ],
             options: [
                o('other_place', 'I work in two places', 'Dalawa ang pinagtatrabahuhan ko'),

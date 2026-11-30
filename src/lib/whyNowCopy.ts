@@ -34,16 +34,16 @@ export const WHY_NOW_OPTIONS: ReadonlyArray<{ value: WhyNowCategory; label: stri
 // Merged into filipinoScreenTranslations, which the DOM bridge uses to swap the English on screen.
 export const WHY_NOW_FIL: Record<string, string> = {
    [WHY_NOW_TITLE]: 'Bakit ngayon?',
-   [WHY_NOW_SUBTITLE]: 'Walang maling sagot. Makakatulong ito para mas mabilis kaming makapag-oo.',
+   [WHY_NOW_SUBTITLE]: 'Walang maling sagot. Makakatulong ito para mas mabilis kaming maka-oo.',
    [WHY_NOW_NOTE_LABEL]: 'May gusto ka pang idagdag? (optional)',
-   [WHY_NOW_PHOTO_LABEL]: 'Magdagdag ng litrato (optional)',
+   [WHY_NOW_PHOTO_LABEL]: 'Magdagdag ng photo (optional)',
    'My salary is delayed': 'Na-delay ang sahod ko',
    'An emergency': 'May emergency',
    'Stock for my business': 'Paninda para sa negosyo ko',
    'Bills are due': 'May mga bayarin na due na',
    'I just want to keep building': 'Gusto ko lang ituloy ang pagbuo ng credit ko',
    // Data first quick question (2026-11-30) — NEEDS A NATIVE SPEAKER CHECK too.
-   [WHY_NOW_MORE_LABEL]: 'Magdagdag ng note o litrato (optional)',
+   [WHY_NOW_MORE_LABEL]: 'Magdagdag ng note o photo (optional)',
    'How will you repay this one?': 'Paano mo ito babayaran?',
    'What changed since your last loan?': 'Ano ang nagbago mula sa huli mong loan?',
    'When is your next payday?': 'Kailan ang susunod mong sahod?',

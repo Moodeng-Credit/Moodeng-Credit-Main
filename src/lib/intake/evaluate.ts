@@ -430,7 +430,7 @@ export const tier1Check = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode
  */
 const RESULT_WORDS = {
    en: 'Pay it back on time and it can grow, little by little.',
-   fil: 'Bayaran ito sa oras at puwede itong lumaki, paunti-unti.'
+   fil: 'Bayaran ito on time at puwede itong lumaki, paunti-unti.'
 };
 export const RESULT_LINE: Record<GroupId, { en: string; fil: string }> = {
    g1: RESULT_WORDS,

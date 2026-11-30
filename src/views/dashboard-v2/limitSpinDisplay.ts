@@ -394,7 +394,7 @@ export const SPIN_WAIT_COPY = {
       unlocks: 'Magbubukas ang spin mo sa',
       unlocksSoon: 'Malapit nang magbukas ang spin mo',
       almost: 'Malapit nang maging ready ang spin mo',
-      opens8: 'Magbubukas ang spin mo ng 8 AM',
+      opens8: 'Magbubukas ang spin mo sa 8 AM',
       chomp: 'Talunin ang level 3 ng Shark Chomp: +$1 sa spin mo 🦈',
       chompPlain: 'Naghihintay? Laruin ang Shark Chomp 🦈'
    }
@@ -528,7 +528,7 @@ export const tierAdviceLine = (phase: TierPhase, dates: { growsFrom: string; ear
    if (phase === 'full') return fil ? 'Magbayad na: ito ang pinakamagandang araw mo.' : 'Pay now: these are your best days.';
    if (phase === 'early') {
       return fil
-         ? `Magbayad mula ${dates.growsFrom} para tumaas ang limit mo. Kapag ngayon: isang spin, walang siguradong dagdag.`
+         ? `Magbayad mula ${dates.growsFrom} para tumaas ang limit mo. Kung ngayon: isang spin, walang siguradong dagdag.`
          : `Pay from ${dates.growsFrom} to grow your limit. Pay now: one spin, no sure raise.`;
    }
    return fil
@@ -572,7 +572,7 @@ export const tierWheelSlices = (prizes: readonly number[] | null | undefined, am
 export const SURE_NEEDS_REPAY_COPY = {
    en: 'Your +$1 is ready. Repay a loan on time to unlock it.',
    // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
-   fil: 'Handa na ang +$1 mo. Magbayad ng loan sa oras para ma-unlock ito.'
+   fil: 'Handa na ang +$1 mo. Magbayad ng loan on time para ma-unlock ito.'
 } as const;
 export const getLostSpinView = ({
    notches,

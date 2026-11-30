@@ -29,7 +29,7 @@ export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
    mismatch2: { title: t('Help us understand', 'Tulungan mo kaming maintindihan') },
    band: {
       title: t('How much comes in each month?', 'Magkano ang pumapasok kada buwan?'),
-      sub: t('Your best guess is fine. You’ll show proof soon.', 'Okay lang ang hula mo. Magpapakita ka ng patunay mamaya.')
+      sub: t('Your best guess is fine. You’ll show proof soon.', 'Okay lang kahit tantya. Magpapakita ka ng proof mamaya.')
    },
    side: { title: t('Any other money coming in?', 'May iba ka pa bang kita?') },
    proof: { title: t('Show one payslip', 'Ipakita ang isang payslip') },
@@ -60,7 +60,7 @@ export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
       title: t('Some payments look like betting. About how much a month?', 'May mga bayad na mukhang sugal. Mga magkano kada buwan?'),
       sub: t('No wrong answer.', 'Walang maling sagot.')
    },
-   g2: { title: t('Has it ever made you miss a bill?', 'Nakalimutan mo na bang magbayad ng bill dahil dito?') },
+   g2: { title: t('Has it ever made you miss a bill?', 'May bill ka na bang hindi nabayaran dahil dito?') },
    people: { title: t('Who do you support?', 'Sino ang sinusuportahan mo?') },
    purpose: { title: t('What is this loan for?', 'Para saan ang loan na ito?') },
    payback: { title: t('How will you pay it back?', 'Paano mo ito babayaran?') },
@@ -72,20 +72,20 @@ export const PROOF_COPY: Record<'job' | 'sell' | 'family', { title: Text; needs:
    job: {
       title: t('Show one payslip', 'Ipakita ang isang payslip'),
       needs: [
-         t('A photo or a screenshot', 'Litrato o screenshot'),
-         t('The whole page', 'Buong pahina'),
-         t('From this month or last month', 'Ngayong buwan o noong nakaraang buwan')
+         t('A photo or a screenshot', 'Photo o screenshot'),
+         t('The whole page', 'Buong page'),
+         t('From this month or last month', 'Ngayong buwan o last month')
       ],
-      cta: t('Add your payslip', 'Idagdag ang payslip mo')
+      cta: t('Add your payslip', 'Ilagay ang payslip mo')
    },
    sell: {
       title: t('Show money coming in', 'Ipakita ang perang pumapasok'),
       needs: [
          t('A payslip, or a screenshot of money you receive', 'Payslip, o screenshot ng perang natatanggap mo'),
-         t('The whole page', 'Buong pahina'),
-         t('From this month or last month', 'Ngayong buwan o noong nakaraang buwan')
+         t('The whole page', 'Buong page'),
+         t('From this month or last month', 'Ngayong buwan o last month')
       ],
-      cta: t('Add your proof', 'Idagdag ang patunay mo')
+      cta: t('Add your proof', 'Ilagay ang proof mo')
    },
    family: {
       title: t('Show the money coming in', 'Ipakita ang perang dumarating'),
@@ -94,13 +94,13 @@ export const PROOF_COPY: Record<'job' | 'sell' | 'family', { title: Text; needs:
          t('The last 2 or 3 months', 'Huling 2 o 3 buwan'),
          t('With the sender’s name showing', 'Kita ang pangalan ng nagpadala')
       ],
-      cta: t('Add your history', 'Idagdag ang history mo')
+      cta: t('Add your history', 'Ilagay ang history mo')
    }
 };
 
 export const UI = {
    startTitle: t('A few questions so your loan fits you', 'Ilang tanong para tama ang loan mo'),
-   startSub: t('A few minutes. Have proof of your income ready.', 'Ilang minuto lang. Ihanda ang patunay ng kita mo.'),
+   startSub: t('A few minutes. Have proof of your income ready.', 'Ilang minuto lang. Ihanda ang income proof mo.'),
    startKick: t('Quick questions', 'Mabilis na tanong'),
    start: t('Start', 'Simulan'),
    next: t('Next', 'Susunod'),
@@ -113,7 +113,7 @@ export const UI = {
    numbersOnly: t('Numbers only', 'Numero lang'),
    tooBig: t('Too big', 'Masyadong malaki'),
    uploadFailed: t('Couldn’t send. Check your connection and try again.', 'Hindi naipadala. Tingnan ang internet mo at subukan ulit.'),
-   badFile: t('Please send a photo (JPG or PNG) or a PDF.', 'Magpadala ng litrato (JPG o PNG) o PDF.'),
+   badFile: t('Please send a photo (JPG or PNG) or a PDF.', 'Magpadala ng photo (JPG o PNG) o PDF.'),
    bigFile: t('That file is too big. Send a screenshot instead.', 'Masyadong malaki ang file. Screenshot na lang.'),
    daysAWeek: t('Days a week', 'Ilang araw kada linggo'),
    fromWhat: t('From what?', 'Galing saan?'),
@@ -128,12 +128,12 @@ export const UI = {
    payMonth: t('About how much do you pay each month?', 'Mga magkano ang binabayaran mo kada buwan?'),
    anyLate: t('Is any payment late?', 'May bayad bang late?'),
    appTotal: t('How much do you still owe them in total?', 'Magkano pa ang kabuuang utang mo sa kanila?'),
-   appWhy: t('Why not borrow from them again?', 'Bakit hindi ka na lang ulit umutang sa kanila?'),
+   appWhy: t('Why not borrow from them again?', 'Bakit hindi ka na ulit humiram sa kanila?'),
    // Spec 3.8
    salesMonth: t('Sales each month', 'Benta kada buwan'),
-   keptTitle: t('After costs, about how much is left for you?', 'Pagkatapos ng gastos, mga magkano ang naiiwan sa iyo?'),
-   keptSub: t('Sales are not the same as what you keep.', 'Iba ang benta sa naiiwan sa iyo.'),
-   keptMonth: t('About how much do you keep each month?', 'Mga magkano ang naiiwan sa iyo kada buwan?'),
+   keptTitle: t('After costs, about how much is left for you?', 'Pagkatapos ng gastos, mga magkano ang natitira sa iyo?'),
+   keptSub: t('Sales are not the same as what you keep.', 'Iba ang benta sa natitira sa iyo.'),
+   keptMonth: t('About how much do you keep each month?', 'Mga magkano ang natitira sa iyo kada buwan?'),
    addOther: t('Add the other account', 'Idagdag ang ibang account'),
    appTitleRich: t('Other lending apps', 'Ibang lending apps'),
    appWhyRich: t('Why add Moodeng?', 'Bakit gusto mo rin ang Moodeng?'),
@@ -150,7 +150,7 @@ export const UI = {
    notYetTitle: t('Not yet', 'Hindi pa ngayon'),
    // Spec 6g: no "earn with us", money or invite code on "Not yet" (only verified / repaying people are paid).
    notYetComeBack: t('Come back when you have your own income.', 'Bumalik ka kapag may sarili ka nang kita.'),
-   remindLater: t('Remind me later', 'Paalalahanan mo ako mamaya'),
+   remindLater: t('Remind me later', 'I-remind mo ako mamaya'),
    freeLessons: t('Free money lessons', 'Libreng aral tungkol sa pera'),
    close: t('Close', 'Isara')
 };
@@ -170,10 +170,10 @@ export const cardTitle = (card: CardId, answers: IntakeAnswers, lang: Lang, read
       const peso = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
       if (shown == null)
          return lang === 'fil'
-            ? `Wala kaming makitang halaga sa patunay mo. ${said} ang sinabi mo. Tulungan mo kaming maintindihan.`
+            ? `Wala kaming makitang halaga sa proof mo. ${said} ang sinabi mo. Tulungan mo kaming maintindihan.`
             : `We couldn’t find an amount on your proof. You told us ${said}. Help us understand.`;
       return lang === 'fil'
-         ? `Mga ${peso(shown)} ang nasa patunay mo. ${said} ang sinabi mo. Tulungan mo kaming maintindihan.`
+         ? `Mga ${peso(shown)} ang nasa proof mo. ${said} ang sinabi mo. Tulungan mo kaming maintindihan.`
          : `Your proof shows about ${peso(shown)}. You told us ${said}. Help us understand.`;
    }
    return CARD_COPY[card].title[lang];

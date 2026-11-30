@@ -111,7 +111,7 @@ describe('the voucher milestone pop-up follows the rewards mode', () => {
       expect(html).not.toMatch(/\+<\/span><span[^>]*>\d/);
    });
    it('Filipino (draft for the native check)', () => {
-      expect(PANDESAL_MILESTONE_COPY.fil.line(10)).toBe('Makakuha ng 10 Pandesal sa una mong on-time na bayad. Gastusin ito sa bakery.');
-      expect(PANDESAL_MILESTONE_COPY.fil.bakery).toBe('Buksan ang bakery');
+      expect(PANDESAL_MILESTONE_COPY.fil.line(10)).toBe('Makakuha ng 10 Pandesal sa una mong on-time na bayad. I-trade ito sa panaderya.');
+      expect(PANDESAL_MILESTONE_COPY.fil.bakery).toBe('Buksan ang panaderya');
    });
 });

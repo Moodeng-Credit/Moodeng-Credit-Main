@@ -492,7 +492,7 @@ const LINK_COPY = {
       en: 'This one is a short video answer. Tap to record it in the app:',
       fil: 'Maikling video ang sagot dito. I-tap para mag-record sa app:'
    },
-   photo: { en: 'Tap to add it in the app:', fil: 'I-tap para i-add ito sa app:' }
+   photo: { en: 'Tap to add it in the app:', fil: 'I-tap para ilagay ito sa app:' }
 } as const;
 
 /** One question as a Messenger message: the text, the numbered options, and "1"…"n" as quick replies. Pure. */

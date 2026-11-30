@@ -414,7 +414,7 @@ describe('HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings', 
    });
    it('later: the one Messenger reminder, word for word', async () => {
       await mount(h(LaterCard, { lang: 'fil', said: true, link: null, onOk: vi.fn() }));
-      expect(text()).toContain('Isa pa sanang tulong.');
+      expect(text()).toContain('Isa pang makakatulong.');
       expect($('[data-main]')?.textContent).toBe('Okay, kita tayo ulit');
    });
    it('welcome back: done items ticked, open ones as circles', async () => {

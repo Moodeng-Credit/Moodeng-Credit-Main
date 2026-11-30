@@ -231,7 +231,7 @@ Deno.test('spec 3.8: the worked case gets ONE specific Messenger request, and th
    );
    assertEquals(
       ask.local,
-      'Sinabi mo na ₱25,000, pero ₱11,773 ang nasa patunay mo. Paki-send ang screenshot ng ibang account o app kung saan pumapasok ang iba.'
+      'Sinabi mo na ₱25,000, pero ₱11,773 ang nasa proof mo. Paki-send ang screenshot ng ibang account o app kung saan pumapasok ang iba.'
    );
    assertEquals(ask.en.startsWith(PROOF_ASK_START), true);
    assertEquals(mismatchLine(result.mismatch!), '💬 Said ₱25,000+ · proof ₱11,773 · answer "I get the rest in cash"');

@@ -23,7 +23,7 @@ export const REPAY_SOURCE_OPTIONS: ReadonlyArray<{ value: RepaySource; label: st
 // Filipino — NEEDS A NATIVE SPEAKER CHECK before repay_source_card is switched on (written 2026-11-30).
 export const REPAY_SOURCE_FIL: Record<string, string> = {
    [REPAY_SOURCE_TITLE]: 'Saan galing ang pambayad mo?',
-   [REPAY_SOURCE_SUBTITLE]: 'Makakatulong ito para mas mabilis kaming makapag-oo.',
+   [REPAY_SOURCE_SUBTITLE]: 'Makakatulong ito para mas mabilis kaming maka-oo.',
    'Salary came in': 'Dumating ang sahod ko',
    'Sold something': 'May ibinenta ako',
    'Business income': 'Kita sa negosyo',

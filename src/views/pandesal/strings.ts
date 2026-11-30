@@ -30,7 +30,7 @@ export const BAKERY_STRINGS = {
    backNext: { en: 'Back next month', fil: 'Balik sa susunod na buwan' },
    /** NEW */
    monthFull: { en: 'This month is full.', fil: 'Puno na ang buwan na ito.' },
-   top: { en: "You're at your top for now", fil: 'Nasa pinakataas ka na muna' },
+   top: { en: "You're at your top for now", fil: 'Nasa tuktok ka na sa ngayon' },
    topSub: { en: 'The other treats are still yours to trade.', fil: 'Puwede mo pa ring i-trade ang ibang treats.' },
    /** NEW (server says the +$ item is not unlocked yet) */
    locked: { en: 'Repay a loan on time to unlock this', fil: 'Magbayad ng loan on time para ma-unlock ito' },
@@ -51,14 +51,14 @@ export const BAKERY_STRINGS = {
    of: { en: '${l} of ${c}', fil: '${l} sa ${c}' },
    d_limit: { en: 'Yay! Your limit went up.', fil: 'Yehey! Tumaas ang limit mo.' },
    d_spin: { en: 'One Moo-Spin is yours.', fil: 'May isang Moo-Spin ka.' },
-   d_lucky: { en: 'One lucky try is yours.', fil: 'May isa ka pang lucky try.' },
+   d_lucky: { en: 'One lucky try is yours.', fil: 'May isang lucky try ka.' },
    d_fee: { en: '${a} off your next fee.', fil: 'Bawas ${a} sa susunod mong fee.' },
    bake: { en: 'Pay on time to bake more Pandesal.', fil: 'Magbayad on time para dumami ang Pandesal mo.' },
    /** CHANGED (CHANGES 32): the chip's number is labelled "to spend" */
    chip: { en: '{n} to spend · Trade', fil: '{n} pang-trade · I-trade' },
    /** NEW (CHANGES 32): the hero's number, when spending is on */
    heroEarned: { en: '{n} earned', fil: '{n} naipon' },
-   ready: { en: '+${a} ready', fil: '+${a} puwede na' },
+   ready: { en: '+${a} ready', fil: '+${a} ready na' },
    visit: { en: 'Visit the bakery', fil: 'Punta sa panaderya' },
    want: { en: 'Want +${a}? Trade Pandesal', fil: 'Gusto mo ng +${a}? I-trade ang Pandesal' },
    /** NEW (contract refusals) */
@@ -68,7 +68,7 @@ export const BAKERY_STRINGS = {
    /** NEW */
    overdue: { en: 'Repay your loan first.', fil: 'Bayaran muna ang loan mo.' },
    /** NEW (the lucky try is played in the trade) */
-   luckyMiss: { en: 'Not this time. It filled one on your bar.', fil: 'Hindi pa ngayon. Napuno nito ang isa sa bar mo.' },
+   luckyMiss: { en: 'Not this time. It filled one on your bar.', fil: 'Hindi pa ngayon. May isang napuno sa bar mo.' },
    /** NEW */
    luckyWon: { en: 'Lucky! +${a} is yours.', fil: "Swerte! Sa'yo na ang +${a}." },
    /** NEW */
@@ -125,9 +125,9 @@ export const HUB_STRINGS = {
    tPlay: { en: 'Play', fil: 'Laro' },
    today: { en: 'Today', fil: 'Ngayon' },
    barT: { en: '{n} tries and you get +${a} for sure', fil: '{n} subok, sigurado ang +${a} mo' },
-   barTop: { en: '{n} tries and +${a} is saved for you', fil: "{n} subok, may naitatabing +${a} para sa'yo" },
+   barTop: { en: '{n} tries and +${a} is saved for you', fil: "{n} subok, at itatabi ang +${a} para sa'yo" },
    barN: { en: '{h} of {n}', fil: '{h} sa {n}' },
-   barHow: { en: 'Every try that misses fills one. Nothing is wasted.', fil: 'Bawat subok na hindi tumama, isang puno. Walang sayang.' },
+   barHow: { en: 'Every try that misses fills one. Nothing is wasted.', fil: 'Bawat subok na hindi tumama, may napupuno. Walang sayang.' },
    barFrom: { en: 'Where yours came from', fil: "Saan galing ang sa'yo" },
    srcSpin: { en: 'A spin that missed', fil: 'Spin na hindi tumama' },
    srcTry: { en: 'A lucky try that missed', fil: 'Lucky try na hindi tumama' },
@@ -153,7 +153,7 @@ export const HUB_STRINGS = {
    claim: { en: 'Claim +${a}', fil: 'Kunin ang +${a}' },
    waiting: { en: 'Your +${a} is waiting', fil: 'Naghihintay ang +${a} mo' },
    winPre: { en: 'Tap to add it to your limit.', fil: 'I-tap para idagdag sa limit mo.' },
-   jarT: { en: 'Repay jar', fil: 'Garapon pambayad' },
+   jarT: { en: 'Repay jar', fil: 'Alkansya pambayad' },
    jarPick: { en: 'Pick the day you plan to repay', fil: 'Piliin ang araw na magbabayad ka' },
    jarTile0: { en: 'Pick your day', fil: 'Piliin ang araw mo' },
    jarWeek: { en: 'Set aside this week', fil: 'Itabi ngayong linggo' },
@@ -163,7 +163,7 @@ export const HUB_STRINGS = {
    jarDone: { en: 'Done this week', fil: 'Tapos na ngayong linggo' },
    jarWait: { en: 'Good job. See you next week.', fil: 'Galing. Sa susunod na linggo ulit.' },
    jarReady: { en: 'Ready to repay', fil: 'Handa nang magbayad' },
-   jarReady2: { en: 'Your jar is full. Repay on {d}.', fil: 'Puno na ang garapon mo. Magbayad sa {d}.' },
+   jarReady2: { en: 'Your jar is full. Repay on {d}.', fil: 'Puno na ang alkansya mo. Magbayad sa {d}.' },
    jarFirst: { en: 'Pick a day first', fil: 'Pumili muna ng araw' },
    due: { en: 'due date', fil: 'due date' },
    quizT: { en: 'Money lesson of the week', fil: 'Aral sa pera ngayong linggo' },
@@ -183,27 +183,27 @@ export const HUB_STRINGS = {
    /** NEW (CHANGES 29: per-question results after submitting) */
    resRight: { en: 'Right', fil: 'Tama' },
    /** NEW */
-   resWrong: { en: 'Not quite', fil: 'Hindi pa' },
+   resWrong: { en: 'Not quite', fil: 'Hindi pa tama' },
    quizWin2: { en: 'A new lesson comes next week.', fil: 'May bagong aral sa susunod na linggo.' },
    playT: { en: 'Play', fil: 'Maglaro' },
    /** CHANGED: the server gives no day count for better luck */
-   playLine: { en: 'Play on more days this week for better luck', fil: 'Maglaro nang mas maraming araw ngayong linggo para mas swertehin' },
+   playLine: { en: 'Play on more days this week for better luck', fil: 'Mas maraming araw na laro ngayong linggo, mas swerte' },
    /** the prototype's line, with the server's target (CHANGES 28) */
-   playLineN: { en: 'Play {n} days this week for better luck', fil: 'Maglaro ng {n} araw ngayong linggo para mas swertehin' },
+   playLineN: { en: 'Play {n} days this week for better luck', fil: 'Maglaro nang {n} araw ngayong linggo, mas swerte' },
    playDaysN: { en: '{h} of {n} days', fil: '{h} sa {n} araw' },
    /** CHANGED (no "of 3") */
    playDays: { en: '{n} days this week', fil: '{n} araw ngayong linggo' },
    /** NEW */
    playDays1: { en: '1 day this week', fil: '1 araw ngayong linggo' },
    playBtn: { en: 'Play {g}', fil: 'Laruin ang {g}' },
-   playWait: { en: 'Today is counted. Come back tomorrow.', fil: 'Bilang na ang ngayon. Balik ka bukas.' },
+   playWait: { en: 'Today is counted. Come back tomorrow.', fil: 'Bilang na ang araw na ito. Balik ka bukas.' },
    luck: { en: 'Luck', fil: 'Swerte' },
    luck1: { en: 'Good', fil: 'Maganda' },
    luck2: { en: 'Better', fil: 'Mas maganda' },
    luck3: { en: 'Best', fil: 'Pinakamaganda' },
    whyDays: { en: 'Days you played', fil: 'Mga araw na naglaro ka' },
    whyLesson: { en: 'Lesson this week', fil: 'Aral ngayong linggo' },
-   yes: { en: 'Done', fil: 'Tapos' },
+   yes: { en: 'Done', fil: 'Tapos na' },
    notyet: { en: 'Not yet', fil: 'Hindi pa' },
    pan: { en: 'Pay on time, earn Pandesal, get luckier.', fil: 'Magbayad on time, kumita ng Pandesal, mas swertehin.' },
    gChomp: { en: 'Shark Chomp', fil: 'Shark Chomp' },
@@ -221,7 +221,7 @@ export const HUB_STRINGS = {
    you: { en: 'You', fil: 'Ikaw' },
    days: { en: '{n} days', fil: '{n} araw' },
    day1: { en: '1 day', fil: '1 araw' },
-   bakT: { en: 'Trade Pandesal', fil: 'Ipagpalit ang Pandesal' },
+   bakT: { en: 'Trade Pandesal', fil: 'I-trade ang Pandesal' },
    bakS: { en: "Moodeng's Panaderya", fil: 'Panaderya ni Moodeng' },
    altM: { en: 'Moodeng', fil: 'Si Moodeng' },
    /** NEW (the reward amount is only known when it lands): replaces "7 days in a row = 20 Pandesal" */
@@ -234,10 +234,10 @@ export const HUB_STRINGS = {
    feet7one: { en: '1 more day to a Pandesal reward', fil: '1 araw pa bago ang Pandesal reward' },
    panT: { en: '{n} days in a row!', fil: '{n} araw na sunod-sunod!' },
    panLine: { en: 'You fed Moodeng every day. This is for you.', fil: "Pinakain mo si Moodeng araw-araw. Para sa'yo ito." },
-   panClaim: { en: 'Claim {n} Pandesal', fil: 'Kunin ang {n} Pandesal' },
+   panClaim: { en: 'Claim {n} Pandesal', fil: 'I-claim ang {n} Pandesal' },
    panDone: { en: '{n} Pandesal are yours', fil: "Sa'yo na ang {n} Pandesal" },
-   panBal: { en: 'Pandesal to spend: {n}', fil: 'Pandesal na magagamit: {n}' },
-   panUse: { en: "Trade them at Moodeng's Panaderya.", fil: 'Ipagpalit sa Panaderya ni Moodeng.' },
+   panBal: { en: 'Pandesal to spend: {n}', fil: 'Pandesal na pang-trade: {n}' },
+   panUse: { en: "Trade them at Moodeng's Panaderya.", fil: 'I-trade sa Panaderya ni Moodeng.' },
    /** NEW */
    failed: { en: 'That did not work. Tap again.', fil: 'Hindi gumana. I-tap ulit.' },
    /** NEW */
