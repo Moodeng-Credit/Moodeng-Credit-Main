@@ -413,7 +413,18 @@ describe('no fixed ladder and no sure growth, in static pages, messages and the 
       expect(page.split('\n').map((line) => CLAIMS.some((claim) => claim.re.test(line)))).toEqual([false, false, false, true]);
    });
    it('static pages, edge function messages and the profile state no fixed first loan and no fixed ladder', () => {
-      expect(claimFindings([...publicHtml, ...edgeFiles, ...profileFiles], CLAIMS)).toEqual([]);
+      // OWNER'S CALL (2026-11-30): the home page's "$15 first loan" lines stay exactly as on staging. They are the
+      // only findings allowed, by file and text; anything else (or any other line) still fails.
+      const ownerKept = [
+         'public/landing/index.html:10 [en start at $15] content="Start with a $15 person-to-person loan.',
+         'public/landing/index.html:961 [en first loan $15] <h2 id="final-heading">Your first loan is $15.</h2>',
+         'public/landing/old-mobile.html:2236 [en first loan $15] <p class="reassure">Start tiny, stress-free — your first loan is $15.</p>',
+         'public/landing/old-mobile.html:2595 [en start at $15] <summary>Why does it start at only $15?</summary>'
+      ];
+      const found = claimFindings([...publicHtml, ...edgeFiles, ...profileFiles], CLAIMS);
+      const kept = (f: string) => ownerKept.some((k) => f.replace(/:\d+ /, ' ').startsWith(k.replace(/:\d+ /, ' ')));
+      expect(found.filter((f) => !kept(f))).toEqual([]);
+      expect(found.filter(kept)).toHaveLength(ownerKept.length);
    });
    it('nothing a borrower reads promises a numbered level, an amount per step, growth every time, or growth when late', () => {
       // Translations (i18n/coverage) are keyed on their English sentence and follow it: the English is what is checked.
