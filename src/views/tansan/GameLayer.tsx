@@ -20,6 +20,7 @@ import { tone } from '@/views/tansan/sound';
 import { SoundButton } from '@/views/tansan/SoundButton';
 import { GAME_HINT, GAME_TITLE, type TansanKey, type TansanT, UNIT_KEY } from '@/views/tansan/strings';
 import type { GameStart } from '@/views/tansan/types';
+import { useVisualViewportFit } from '@/views/tansan/viewportFit';
 
 export type RaceOutcome = { score: number; perSecond: number[]; bite: BiteTrace | null; trace: TraceEntry[]; tapMode: boolean; raw: number; dropped: number; out: boolean };
 type Started = Extract<GameStart, { ok: true }>;
@@ -175,42 +176,8 @@ export default function GameLayer({
    // The layer covers exactly what the phone SHOWS (the visual viewport), never the layout viewport: when the
    // page was zoomed in (an iPhone double-tap on the picker, or a pinch) a plain `inset:0` layer is wider and
    // taller than the screen, so the race, the rivals and the Right pad end up off the edge, and the layer's
-   // touch-action:none then stops the player from zooming back out. Counter-scaled, it looks unzoomed.
-   useEffect(() => {
-      const vv = window.visualViewport;
-      const el = layerRef.current;
-      if (!vv || !el) return;
-      const fit = () => {
-         const s = vv.scale || 1;
-         // also when the layout viewport grew past the screen (Chrome on Android widens it when anything on the
-         // page is wider than the phone): then scale is 1 but the visual viewport is narrower than inset:0
-         const zoomed =
-            Math.abs(s - 1) > 0.01 ||
-            Math.abs(vv.offsetLeft) > 0.5 ||
-            Math.abs(vv.offsetTop) > 0.5 ||
-            vv.width < window.innerWidth - 1 ||
-            vv.height < window.innerHeight - 1;
-         const st = el.style;
-         if (!zoomed) {
-            st.left = st.top = st.width = st.height = st.right = st.bottom = st.transform = st.transformOrigin = '';
-            return;
-         }
-         st.left = `${vv.offsetLeft}px`;
-         st.top = `${vv.offsetTop}px`;
-         st.right = st.bottom = 'auto';
-         st.width = `${vv.width * s}px`;
-         st.height = `${vv.height * s}px`;
-         st.transformOrigin = '0 0';
-         st.transform = `scale(${1 / s})`;
-      };
-      fit();
-      vv.addEventListener('resize', fit);
-      vv.addEventListener('scroll', fit);
-      return () => {
-         vv.removeEventListener('resize', fit);
-         vv.removeEventListener('scroll', fit);
-      };
-   }, []);
+   // touch-action:none then stops the player from zooming back out.
+   useVisualViewportFit(layerRef);
 
    useEffect(() => {
       const layer = layerRef.current;

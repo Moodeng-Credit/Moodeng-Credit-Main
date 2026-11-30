@@ -17,6 +17,7 @@ import { FINAL_EASE_MS } from '@/views/tansan/sims/race';
 import { tone } from '@/views/tansan/sound';
 import { SoundButton } from '@/views/tansan/SoundButton';
 import { GAME_TITLE, type TansanKey, type TansanT } from '@/views/tansan/strings';
+import { useVisualViewportFit } from '@/views/tansan/viewportFit';
 import type { CapRow, GameResult, GamesInfo, GameStart, MyCaps, PeelResult } from '@/views/tansan/types';
 
 import './tansan.css';
@@ -139,6 +140,46 @@ function HowPic({ g, t }: { g: GameId; t: TansanT }) {
             </>
          ) : null}
          {g !== 'bangka' ? <Finger /> : null}
+      </div>
+   );
+}
+
+/** The how-to card, on the visual viewport (a zoomed-in page must still show its Start button). */
+function HowSheet({ how, t, busy, onClose, onStart }: { how: { g: GameId; start: boolean }; t: TansanT; busy: boolean; onClose: () => void; onStart: () => void }) {
+   const ref = useRef<HTMLDivElement>(null);
+   useVisualViewportFit(ref);
+   return (
+      <div
+         ref={ref}
+         className="howwrap"
+         data-how={how.g}
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="tsn-howh"
+         // a tap outside the card closes it (nothing has started yet)
+         onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+         }}
+      >
+         <div className="howcard">
+            <h2 className="h1" id="tsn-howh">
+               {t('howH')}: {t(GAME_TITLE[how.g])}
+            </h2>
+            <HowPic g={how.g} t={t} />
+            <p className="line">{t(HOW[how.g][0])}</p>
+            <p className="line sm">{t(HOW[how.g][1])}</p>
+            <div className="ft">
+               {how.start ? (
+                  <button type="button" className="go" data-act="howstart" disabled={busy} onClick={onStart}>
+                     {t('howStart')}
+                  </button>
+               ) : (
+                  <button type="button" className="go" data-act="howok" onClick={onClose}>
+                     {t('howOk')}
+                  </button>
+               )}
+            </div>
+         </div>
       </div>
    );
 }
@@ -760,47 +801,17 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
             />
          ) : null}
          {how ? (
-            <div
-               className="howwrap"
-               data-how={how.g}
-               role="dialog"
-               aria-modal="true"
-               aria-labelledby="tsn-howh"
-               // a tap outside the card closes it (nothing has started yet)
-               onClick={(e) => {
-                  if (e.target === e.currentTarget) setHow(null);
+            <HowSheet
+               how={how}
+               t={t}
+               busy={busy}
+               onClose={() => setHow(null)}
+               onStart={() => {
+                  howMark(how.g);
+                  setHow(null);
+                  void startRace();
                }}
-            >
-               <div className="howcard">
-                  <h2 className="h1" id="tsn-howh">
-                     {t('howH')}: {t(GAME_TITLE[how.g])}
-                  </h2>
-                  <HowPic g={how.g} t={t} />
-                  <p className="line">{t(HOW[how.g][0])}</p>
-                  <p className="line sm">{t(HOW[how.g][1])}</p>
-                  <div className="ft">
-                     {how.start ? (
-                        <button
-                           type="button"
-                           className="go"
-                           data-act="howstart"
-                           disabled={busy}
-                           onClick={() => {
-                              howMark(how.g);
-                              setHow(null);
-                              void startRace();
-                           }}
-                        >
-                           {t('howStart')}
-                        </button>
-                     ) : (
-                        <button type="button" className="go" data-act="howok" onClick={() => setHow(null)}>
-                           {t('howOk')}
-                        </button>
-                     )}
-                  </div>
-               </div>
-            </div>
+            />
          ) : null}
       </main>
    );
