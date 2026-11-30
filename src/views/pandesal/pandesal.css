@@ -193,6 +193,26 @@
 .pdl-bak .earn li .row b{color:var(--pud)}
 .pdl-bak .earn li .row b.chev{font-size:20px}
 
+/* Moodeng's wardrobe (switch 'wardrobe'): two outfits a row, one purple button per card, a confirm card */
+.pdl-bak .ward{margin:6px 0 18px}
+.pdl-bak .w-line{margin:-4px 2px 10px;font-size:13.5px;font-weight:700;color:#6b5a48}
+.pdl-bak .w-grid{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px}
+.pdl-bak .w-card{display:flex;flex-direction:column;align-items:center;padding:8px 8px 10px;text-align:center;margin-bottom:14px}
+.pdl-bak .w-card .w-art{width:100%;max-width:120px;aspect-ratio:1;object-fit:contain}
+.pdl-bak .w-card .nm{margin-top:4px;font-size:15px}
+.pdl-bak .w-card .price{margin-top:4px}
+.pdl-bak .w-card .gbar{width:100%}
+.pdl-bak .w-card .go{margin-top:auto;min-height:44px;font-size:16px;border-radius:13px}
+.pdl-bak .w-card .price + .go,.pdl-bak .w-card .nm + .go{margin-top:8px}
+.pdl-bak .w-note{margin-top:6px;font-size:13px;font-weight:800;color:var(--deep)}
+.pdl-bak .w-card.worn{box-shadow:0 0 0 3px var(--gold),0 5px 0 var(--wood),0 7px 0 var(--woodd),0 10px 10px -6px rgba(60,30,10,.4)}
+.pdl-bak .w-card.worn .w-note{padding:3px 12px;border-radius:999px;background:#fff4dc;color:#5a3a12}
+.pdl-bak .w-card.short .w-art{opacity:.8}
+.pdl-bak .w-ask{padding:12px 14px 8px;text-align:center}
+.pdl-bak .w-ask .w-big{display:block;width:62%;max-width:220px;aspect-ratio:1;margin:0 auto 6px;object-fit:contain}
+.pdl-bak .w-ask .sum{justify-content:center;text-align:center}
+.pdl-bak .w-keep{margin:-4px 0 12px;font-size:13.5px;font-weight:700;color:#6b5a48}
+
 /* ---------- While you wait ---------- */
 
 .pdl-hub{--pu:#6b55f7;--pud:#4a35c9;--ink:#2b2340;--paper:#fff1df;--tint:#f8d9b0;--deep:#96531a;--gold:#f2b632;--goldd:#b97a06;

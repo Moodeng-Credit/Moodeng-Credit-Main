@@ -2,9 +2,9 @@
 // spin). Light on purpose: no page code, no CSS, no art beyond one roll, so the dashboard chunk does not pull the
 // bakery in. Each one reads my_pandesal once (useEntryState) and renders NOTHING while it loads, when the read
 // fails, or when its server switch is off: the host screen's markup is then exactly what it was.
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useContext, useState } from 'react';
 
-import { useQueryClient } from '@tanstack/react-query';
+import { QueryClient, QueryClientContext, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
@@ -14,6 +14,7 @@ import { PDL_ART } from '@/views/pandesal/art';
 import { chipView } from '@/views/pandesal/bakeryModel';
 import { bt, ht, money, pdlLang } from '@/views/pandesal/strings';
 import type { PandesalClaim } from '@/views/pandesal/types';
+import { wornOutfit } from '@/views/pandesal/wardrobe';
 
 export const BAKERY_PATH = '/bakery';
 export const WAIT_HUB_PATH = '/while-you-wait';
@@ -61,6 +62,32 @@ export const useHeroEarnedLabel = (): string | null => {
    const entry = useEntryState();
    return entry?.bakery ? bt(pdlLang(locale), 'heroEarned', { n: entry.earned }) : null;
 };
+
+/**
+ * Dashboard hero (Moodeng's wardrobe): the outfit Moodeng wears, as { src, alt }; null otherwise (the hero renders
+ * exactly as before). Reads my_wardrobe only while spending and the bakery are on (its own query, never part of
+ * the entry read); off, loading or a failed read = null.
+ */
+export const useWornOutfit = (enabled = true): { src: string; alt: string } | null => {
+   const { locale } = useLocalization();
+   const api = usePandesalApi();
+   const entry = useEntryState(enabled);
+   const client = useContext(QueryClientContext);
+   const on = enabled && Boolean(client) && Boolean(entry?.bakery);
+   const { data } = useQuery(
+      {
+         queryKey: PANDESAL_KEYS.wardrobe,
+         queryFn: () => api.wardrobe(),
+         enabled: on,
+         retry: false,
+         staleTime: 30_000,
+         refetchOnWindowFocus: false
+      },
+      client ?? wardrobeIdleClient
+   );
+   return on ? wornOutfit(data, pdlLang(locale)) : null;
+};
+const wardrobeIdleClient = new QueryClient();
 
 /**
  * The repay streak's reward wording (contract "#2"): null = vouchers mode or unknown (every streak screen reads

@@ -25,6 +25,9 @@ interface DashboardV2HeroProps {
    pandesalEarnedLabel?: string | null;
    /** The ladder gate is open (src/lib/ladderGate.ts). False (closed) = today's copy: "your first $15 loan". */
    ladderLive?: boolean;
+   /** Moodeng's wardrobe: the outfit she wears (whole dressed art, same box and spot); unset = unchanged. Shown on
+    *  their own Moodeng only: browsing the other stages with the arrows shows the stage art as before. */
+   outfit?: { src: string; alt: string } | null;
 }
 
 // The hero is one illustrated scene, so it keeps the Figma frame's vertical positions (minus the
@@ -120,7 +123,15 @@ function PettableMoodeng({ src, alt, mood, isLocked }: { src: string; alt: strin
 
 const formatUsd = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
 
-export default function DashboardV2Hero({ model, showRealAvatar, onVerify, nextLimit = 0, pandesalEarnedLabel = null, ladderLive = false }: DashboardV2HeroProps) {
+export default function DashboardV2Hero({
+   model,
+   showRealAvatar,
+   onVerify,
+   nextLimit = 0,
+   pandesalEarnedLabel = null,
+   ladderLive = false,
+   outfit = null
+}: DashboardV2HeroProps) {
    // No level numbers (2026-11-27): one number they can act on — the next loan, else their limit.
    const showNext = model.isVerified && nextLimit > model.creditLimit;
    const heroAmount = model.isVerified ? (showNext ? nextLimit : model.creditLimit) : 15;
@@ -148,6 +159,7 @@ export default function DashboardV2Hero({ model, showRealAvatar, onVerify, nextL
    const [isCreditTipOpen, setIsCreditTipOpen] = useState(model.creditLevel === 0);
    const browsedTier = MOODENG_TIERS[browsedTierIndex] ?? MOODENG_TIERS[0];
    const markerX = getPandesalMarkerX(model.pandesal);
+   const dressed = outfit && browsedTierIndex === currentTierIndex ? outfit : null;
    const creditAvailable = Math.max(model.creditLimit - model.creditInUse, 0);
    const availablePercent = model.creditLimit > 0 ? (creditAvailable / model.creditLimit) * 100 : 0;
    const fillPercent = availablePercent > 0 ? Math.max(availablePercent, CREDIT_BAR_MIN_PERCENT) : 0;
@@ -225,8 +237,8 @@ export default function DashboardV2Hero({ model, showRealAvatar, onVerify, nextL
 
          {/* Moodeng + tier browsing */}
          <PettableMoodeng
-            src={getMoodengAsset(browsedTier.id, model.mood)}
-            alt={`${browsedTier.label} Moodeng${browsedTierIndex > currentTierIndex ? ' (not reached yet)' : ''}`}
+            src={dressed ? dressed.src : getMoodengAsset(browsedTier.id, model.mood)}
+            alt={dressed ? dressed.alt : `${browsedTier.label} Moodeng${browsedTierIndex > currentTierIndex ? ' (not reached yet)' : ''}`}
             mood={model.mood}
             isLocked={browsedTierIndex > currentTierIndex}
          />

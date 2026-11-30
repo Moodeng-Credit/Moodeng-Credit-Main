@@ -141,7 +141,29 @@ export const BAKERY_STRINGS = {
    r_wins: { en: "You've had {n} lucky +${a} this month. Back on {d}", fil: 'Naka-{n} lucky +${a} ka na ngayong buwan. Balik sa {d}' },
    r_haveOne: { en: 'You have one waiting for your next loan', fil: 'May isa ka nang naghihintay para sa susunod mong loan' },
    r_monthly: { en: 'One a month. Back on {d}', fil: 'Isa kada buwan. Balik sa {d}' },
-   altMoodeng: { en: 'Moodeng', fil: 'Si Moodeng' }
+   altMoodeng: { en: 'Moodeng', fil: 'Si Moodeng' },
+   // NEW (Moodeng's wardrobe, 2026-12-01). Filipino: DRAFT, native check needed.
+   wTitle: { en: "Moodeng's wardrobe", fil: 'Aparador ni Moodeng' },
+   wLine: { en: 'Dress up Moodeng. Your limit stays the same.', fil: 'Bihisan si Moodeng. Hindi nagbabago ang limit mo.' },
+   wGet: { en: 'Get', fil: 'Kunin' },
+   wWear: { en: 'Wear', fil: 'Isuot' },
+   wWearing: { en: 'Wearing', fil: 'Suot niya' },
+   wNone: { en: 'No outfit', fil: 'Walang suot' },
+   wAsk: { en: 'Get the {name} for {n} Pandesal?', fil: 'Kunin ang {name} sa {n} Pandesal?' },
+   wKeep: { en: "Moodeng keeps it. Your limit stays the same.", fil: 'Kay Moodeng na ito. Hindi nagbabago ang limit mo.' },
+   wYes: { en: 'Yes, get it', fil: 'Oo, kunin' },
+   wMine: { en: "It's yours!", fil: "Sa'yo na!" },
+   wWearNow: { en: 'Wear it now', fil: 'Isuot na' },
+   wHave: { en: 'You have it already.', fil: 'Meron ka na nito.' },
+   wAlt: { en: 'Moodeng wearing the {name}', fil: 'Si Moodeng na suot ang {name}' },
+   w_salakot: { en: 'salakot', fil: 'salakot' },
+   w_jeepney: { en: 'jeepney cap', fil: 'cap ng jeepney' },
+   w_crown: { en: 'flower crown', fil: 'korona ng bulaklak' },
+   w_chef: { en: "baker's hat", fil: 'sombrero ng panadero' },
+   w_raincoat: { en: 'raincoat', fil: 'kapote' },
+   w_jersey: { en: 'jersey', fil: 'jersey' },
+   w_barong: { en: 'barong vest', fil: 'barong na vest' },
+   w_gradcap: { en: 'graduation cap', fil: 'toga at cap' }
 } satisfies Record<string, Pair>;
 
 export const HUB_STRINGS = {

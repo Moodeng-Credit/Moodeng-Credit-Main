@@ -30,6 +30,7 @@ import {
 import '@/views/pandesal/pandesal.css';
 import { bt, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import type { BakeryState, ItemId, PandesalClaim } from '@/views/pandesal/types';
+import { WardrobeShelf } from '@/views/pandesal/WardrobeShelf';
 
 type View = 'stall' | 'counter' | 'done';
 
@@ -654,6 +655,8 @@ export function BakeryView() {
                      {cards.map((c) => (
                         <ShelfCard key={c.id} c={c} lang={lang} onTrade={() => pick(c.id)} />
                      ))}
+                     {/* Moodeng's wardrobe (switch 'wardrobe'): renders nothing while off, loading or failed. */}
+                     <WardrobeShelf lang={lang} onSpend={(spend) => setShelf({ spend })} />
                      <div className="earn" data-earn>
                         <div className="sh-t">{bt(lang, 'how')}</div>
                         <ul>
