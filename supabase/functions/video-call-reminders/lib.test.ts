@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { buildCallConfirmTemplate, countdownTitle, gameInvite, minutesLeft, RUNG, spinModeOn, shouldReleaseSlot, skipsDayBeforeReminder, skipsConfirmAsk, targetRung } from './lib.ts';
+import { buildCallConfirmTemplate, countdownTitle, gameInvite, minutesLeft, RUNG, spinModeOn, shouldReleaseSlot, skipsDayBeforeReminder, skipsConfirmAsk, targetRung, callRung } from './lib.ts';
 
 const H = 60 * 60 * 1000;
 const start = Date.parse('2026-09-25T08:00:00Z');
@@ -73,4 +73,18 @@ Deno.test('game invite: mentions the Moo-Spin only while Moo-Spin is on for borr
    assertEquals(spinModeOn('{"mode":"team"}'), false);
    assertEquals(spinModeOn('not json'), false);
    assertEquals(spinModeOn(null), false);
+});
+
+Deno.test('a call booked days ahead gets its day-before reminder early, 22h after booking', () => {
+   const now = Date.parse('2026-11-30T12:00:00Z');
+   const min = (h: number) => h * 60;
+   // Booked 23h ago, call 33h away: past 22h since booking → day-before reminder now.
+   assertEquals(callRung(min(33), new Date(now - 23 * H).toISOString(), now), RUNG.DAY);
+   // Booked 10h ago, call 33h away: not yet.
+   assertEquals(callRung(min(33), new Date(now - 10 * H).toISOString(), now), RUNG.NONE);
+   // Unknown booking time: only the usual 24h-before rung.
+   assertEquals(callRung(min(33), null, now), RUNG.NONE);
+   assertEquals(callRung(min(20), null, now), RUNG.DAY);
+   // Closer rungs still win.
+   assertEquals(callRung(30, new Date(now - 30 * H).toISOString(), now), targetRung(30));
 });

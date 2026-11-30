@@ -78,6 +78,21 @@ export const targetRung = (minutesUntil: number): Rung => {
    return RUNG.NONE;
 };
 
+// Messenger only lets us message someone for 24h after they last wrote to us, and the day-before
+// reminder (24h before) misses anyone who booked further ahead than that (George 2026-11-30: Wednesday
+// calls booked on Monday). So once EARLY_DAY_ASK_AFTER_BOOKING_H have passed since they booked, the
+// day-before reminder goes out early, while they can still get it: "reply OK, or want it sooner?".
+// Their OK reopens the window. The booking time stands in for their last message (they book right
+// after chatting with us).
+export const EARLY_DAY_ASK_AFTER_BOOKING_H = 22;
+
+export const callRung = (minutesUntil: number, scheduledAtIso: string | null, nowMs: number): Rung => {
+   const rung = targetRung(minutesUntil);
+   if (rung !== RUNG.NONE) return rung;
+   const bookedAt = scheduledAtIso ? Date.parse(scheduledAtIso) : NaN;
+   return !Number.isNaN(bookedAt) && nowMs - bookedAt >= EARLY_DAY_ASK_AFTER_BOOKING_H * 60 * 60 * 1000 ? RUNG.DAY : RUNG.NONE;
+};
+
 const leadMs = (scheduledAtIso: string | null, startsAtMs: number): number => {
    const bookedAt = scheduledAtIso ? Date.parse(scheduledAtIso) : NaN;
    return Number.isNaN(bookedAt) || Number.isNaN(startsAtMs) ? Infinity : startsAtMs - bookedAt;
