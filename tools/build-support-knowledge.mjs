@@ -33,7 +33,7 @@ const OUT = r('supabase/functions/support-chat/knowledge.md');
 
 const { FAQS } = await import(r('src/views/support/data/faqs.ts'));
 const { SHARED_FAQS, BORROWER_FAQS, LENDER_FAQS } = await import(r('src/views/account/data/accountFaqs.ts'));
-const { GUIDES } = await import(r('src/views/support/data/guides.ts'));
+const { GUIDES, PANDESAL_SPEND_GUIDE } = await import(r('src/views/support/data/guides.ts'));
 const appMap = await readFile(r('tools/support-knowledge/app-map.md'), 'utf8');
 const siteMap = await readFile(r('tools/support-knowledge/site-map.md'), 'utf8');
 const troubleshooting = await readFile(r('tools/support-knowledge/troubleshooting.md'), 'utf8');
@@ -70,10 +70,19 @@ faqSection('Account FAQ — lenders', LENDER_FAQS);
 
 push('## Step-by-step Guides');
 push();
+// The bot cannot know whether the Pandesal bakery is open for the person asking: the guide's "never spent" line
+// becomes one that is true either way (voucher-mode follow-up). Fails loudly if the guide's words changed.
+const kbBody = (g) => {
+   if (g.slug !== PANDESAL_SPEND_GUIDE.slug) return g.body;
+   if (!g.body.includes(PANDESAL_SPEND_GUIDE.was.en)) {
+      throw new Error(`guide ${g.slug}: the "never spent" line changed; update PANDESAL_SPEND_GUIDE in guides.ts`);
+   }
+   return g.body.replace(PANDESAL_SPEND_GUIDE.was.en, PANDESAL_SPEND_GUIDE.kb);
+};
 for (const g of GUIDES) {
    push(`### ${g.title}`);
    push();
-   push(g.body.trim());
+   push(kbBody(g).trim());
    push();
 }
 
