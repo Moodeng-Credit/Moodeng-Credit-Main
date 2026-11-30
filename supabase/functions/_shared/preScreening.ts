@@ -746,6 +746,8 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
                      if (!path) return { q: q.id, text: null, video: null };
                      const f = await download(path);
                      const file = { mime: (q.kind === 'doc' ? a?.doc_mime : null) || f.mime || 'image/jpeg', bytes: f.bytes };
+                     // A locked PDF makes Gemini refuse the whole request (400 "Unable to process input"): leave it out.
+                     if (q.kind === 'doc' && isLockedPdf(file)) return { q: q.id, text: null, video: null };
                      return q.kind === 'photo' ? { q: q.id, photo: file, extra: photoFacts(a) } : { q: q.id, doc: file };
                   }
                   if (a?.text?.trim() || !a?.video) {
@@ -768,10 +770,14 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
             ),
             loadTeamExamples(svc, row.id).catch(() => [] as TeamExample[])
          ]);
-         if (files.some(isLockedPdf)) pdfLocked = true;
-         gemini = await gradeWithGemini(geminiKey, { name: row.name, otherNames, aboutYou, questions: row.questions, answers, incomeFiles: files, examples });
+         // Locked PDFs never go to Gemini: one of them made it refuse the whole grade (400), which dropped the
+         // pre-screening to the backup grader that can't look at job photos (5 times 2026-11-28…30).
+         const openFiles = files.filter((f) => !isLockedPdf(f));
+         if (openFiles.length < files.length) pdfLocked = true;
+         gemini = await gradeWithGemini(geminiKey, { name: row.name, otherNames, aboutYou, questions: row.questions, answers, incomeFiles: openFiles, examples });
          Object.assign(transcripts, gemini.transcripts);
-         incomeRead = gemini.income;
+         // Only locked files: no AI read, just "password-protected PDF" (no AI call — nothing it can open).
+         incomeRead = gemini.income ?? (files.length && !openFiles.length ? { ...(await readIncomeProof('', files)), problem: 'password-protected PDF' } : null);
          if (incomeRead && !incomeRead.readable && incomeRead.problem) problems.push(`income proof: ${incomeRead.problem}`);
          modelOut = combineReads(gemini.reads);
       } catch (err) {
