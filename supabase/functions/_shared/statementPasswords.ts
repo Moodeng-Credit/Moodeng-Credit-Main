@@ -42,11 +42,9 @@ export const surnameForms = (fullName: string | null | undefined): string[] => {
       surname = words.slice(i);
    }
    const whole = squash(surname.join(''));
-   const parts = surname
-      .flatMap((w) => w.split('-'))
-      .map(squash)
-      .filter((p) => p.length >= 2 && !PARTICLES.has(p));
-   const out = [whole, ...(parts.length > 1 ? parts : [])].filter((x) => x.length >= 2);
+   const all = surname.flatMap((w) => w.split('-')).map(squash);
+   const parts = all.filter((p) => p.length >= 2 && !PARTICLES.has(p));
+   const out = [whole, ...(all.length > 1 ? parts : [])].filter((x) => x.length >= 2);
    return [...new Set(out)];
 };
 
