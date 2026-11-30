@@ -74,7 +74,7 @@ import { STREAK_MIN_MILESTONES, type StreakMilestone, useWeeklyMilestoneStreak }
 import { PaceQuestCard } from '@/views/pace/PaceCards';
 // Pandesal bakery hook: the basket chip (renders nothing unless the bakery is on).
 // Play entry: the steady way into the fiesta games (renders nothing unless games or the hub are on).
-import { PandesalBasketChip, PlayEntryCard, useHeroEarnedLabel } from '@/views/pandesal/entry';
+import { PandesalBasketChip, useHeroEarnedLabel } from '@/views/pandesal/entry';
 import TodayCard from '@/views/pandesal/TodayCard';
 import DashboardStampStrip from '@/views/referral/sharkFighter/DashboardStampStrip';
 
@@ -502,7 +502,7 @@ export default function DashboardV2() {
                      />
                   ) : null}
                   {/* Play entry: last, below the limit/spin cards and every loan section (null when games + hub are off). */}
-                  {isReal ? <PlayEntryCard className="mx-5" /> : null}
+                  {/* The Today card (top) carries Play when Pandesal is on; no second Play card here. */}
                </div>
             )}
          </div>

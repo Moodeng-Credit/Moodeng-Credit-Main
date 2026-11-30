@@ -47,7 +47,8 @@ const FIX = 'src/test/fixtures/play-entry/';
 const CAPTURE = process.env.CAPTURE === '1';
 
 type Tweak = (w: MockWorld) => void;
-const dashboard = async (presets: string[], tweak?: Tweak) => {
+// Static render of `el` with the Pandesal reads already answered (my_pandesal; today_state too when `today`).
+const render = async (el: ReactElement, presets: string[], tweak?: Tweak, today = false) => {
    const world = makeWorld(...presets);
    tweak?.(world);
    const api = createMockPandesalApi(world);
@@ -55,6 +56,7 @@ const dashboard = async (presets: string[], tweak?: Tweak) => {
    if (presets.length) {
       const summary = await api.summary();
       client.setQueryData(PANDESAL_KEYS.entry, entryFrom(summary, summary?.on.bakery ? await api.bakery() : null));
+      if (today && api.today) client.setQueryData(PANDESAL_KEYS.today, await api.today());
    }
    return renderToStaticMarkup(
       createElement(
@@ -66,16 +68,15 @@ const dashboard = async (presets: string[], tweak?: Tweak) => {
             createElement(
                PandesalApiProvider,
                { api },
-               createElement(
-                  MemoryRouter,
-                  { initialEntries: ['/dashboard'] },
-                  createElement(ToastProvider, null, createElement(DashboardV2) as ReactElement)
-               )
+               createElement(MemoryRouter, { initialEntries: ['/dashboard'] }, createElement(ToastProvider, null, el))
             )
          )
       )
    );
 };
+const dashboard = (presets: string[], tweak?: Tweak, today = false) => render(createElement(DashboardV2) as ReactElement, presets, tweak, today);
+/** The Play card on its own (since the daily loop the dashboard no longer shows it: the Today card carries Play). */
+const playCard = (presets: string[], tweak?: Tweak) => render(createElement(PlayEntryCard), presets, tweak);
 
 const check = (name: string, markup: string) => {
    if (CAPTURE) {
@@ -118,29 +119,42 @@ const text = (html: string) =>
       .replace(/&#x27;/g, "'")
       .replace(/\s+/g, ' ')
       .trim();
-// React's server render hoists a preload for each <img>: the card's own one is part of the card.
-const ART_PRELOAD = '<link rel="preload" as="image" href="/tansan/h-dance.webp"/>';
 const BANNED = /\b(bets?|betting|gambl\w*|jackpots?|cashback|win money|loans?|utang|pera|money|\$|₱|USDC)\b|[$₱]/i;
 const setLeft =
    (n: number): Tweak =>
    (w) =>
       Object.assign(w, { play: { ...w.play, left: n } });
 
-describe('switch on: the card on the dashboard', () => {
-   it('is the ONLY difference from the base dashboard, and it sits last (after every loan section)', async () => {
+describe('switch on: ONE Play on the dashboard, and it is the Today card', () => {
+   it('no Play card on the dashboard: before today_state is read it is exactly the base dashboard', async () => {
       box.locale = 'en';
       const on = await dashboard(['base']);
-      const card = on.match(CARD_RE)?.[0] ?? '';
-      expect(card).not.toBe('');
-      expect(on.split(ART_PRELOAD)).toHaveLength(2);
-      expect(on.replace(CARD_RE, '').replace(ART_PRELOAD, '')).toBe(readFileSync(FIX + 'dashboard-games-off-en.html', 'utf8'));
-      // Last child of the dashboard stack: nothing about the loan comes after it.
-      expect(on.indexOf(card) + card.length).toBe(on.indexOf('</div></div></div>', on.indexOf(card)));
-      expect(on.lastIndexOf('data-testid="play-entry-card"')).toBeGreaterThan(on.lastIndexOf('Pay on time'));
+      expect(on).not.toContain('play-entry-card');
+      expect(on).not.toContain('today-card');
+      expect(on).toBe(readFileSync(FIX + 'dashboard-games-off-en.html', 'utf8'));
    });
+   it('with today_state: the Today card is drawn, carries Play, and is the only Play entry', async () => {
+      for (const locale of ['en', 'fil'] as const) {
+         box.locale = locale;
+         const on = await dashboard(['base'], undefined, true);
+         expect(on.match(/data-testid="today-card"/g), locale).toHaveLength(1);
+         expect(on, locale).toContain('data-testid="today-item-play"');
+         expect(on, locale).not.toContain('play-entry-card');
+         expect(on, locale).not.toContain('play-entry-button');
+      }
+   });
+   it('games on but spending off: no Today card and no Play card', async () => {
+      box.locale = 'en';
+      const html = await dashboard(['base'], (w) => Object.assign(w, { on: { ...w.on, spend: false, hub: false } }), true);
+      expect(html).not.toContain('play-entry-card');
+      expect(html).not.toContain('today-card');
+   });
+});
+
+describe('the Play card itself (no longer on the dashboard; the component is kept)', () => {
    it('English: title, line, plays left, ONE purple "Play" to /play, Moodeng art', async () => {
       box.locale = 'en';
-      const card = (await dashboard(['base'])).match(CARD_RE)?.[0] ?? '';
+      const card = (await playCard(['base'])).match(CARD_RE)?.[0] ?? '';
       expect(text(card)).toBe("Play & earn Pandesal Race Moodeng's friends. Win Pandesal for your Moodeng. 3 plays left today Play");
       expect(card.match(/bg-\[#6b55f7\]/g)).toHaveLength(1);
       expect(card).toContain('src="/tansan/h-dance.webp"');
@@ -148,20 +162,20 @@ describe('switch on: the card on the dashboard', () => {
    });
    it('Filipino (draft, native check)', async () => {
       box.locale = 'fil';
-      const card = (await dashboard(['base'])).match(CARD_RE)?.[0] ?? '';
+      const card = (await playCard(['base'])).match(CARD_RE)?.[0] ?? '';
       expect(text(card)).toBe(
          'Maglaro at kumita ng Pandesal Makipagkarera sa mga kaibigan ni Moodeng. Manalo ng Pandesal para sa Moodeng mo. 3 laro pa ngayong araw Maglaro'
       );
    });
    it('plays left: 1 = singular; 0 = "Come back tomorrow" with no button', async () => {
       box.locale = 'en';
-      const one = (await dashboard(['base'], setLeft(1))).match(CARD_RE)?.[0] ?? '';
+      const one = (await playCard(['base'], setLeft(1))).match(CARD_RE)?.[0] ?? '';
       expect(text(one)).toContain('1 play left today Play');
-      const none = (await dashboard(['base'], setLeft(0))).match(CARD_RE)?.[0] ?? '';
+      const none = (await playCard(['base'], setLeft(0))).match(CARD_RE)?.[0] ?? '';
       expect(text(none)).toBe("Play & earn Pandesal Race Moodeng's friends. Win Pandesal for your Moodeng. Come back tomorrow");
       expect(none).not.toContain('<button');
       box.locale = 'fil';
-      const noneFil = (await dashboard(['base'], setLeft(0))).match(CARD_RE)?.[0] ?? '';
+      const noneFil = (await playCard(['base'], setLeft(0))).match(CARD_RE)?.[0] ?? '';
       expect(text(noneFil)).toContain('Balik ka bukas');
       expect(noneFil).not.toContain('<button');
    });
@@ -169,14 +183,15 @@ describe('switch on: the card on the dashboard', () => {
       for (const locale of ['en', 'fil'] as const) {
          box.locale = locale;
          for (const n of [0, 1, 3]) {
-            const card = (await dashboard(['base'], setLeft(n))).match(CARD_RE)?.[0] ?? '';
+            const card = (await playCard(['base'], setLeft(n))).match(CARD_RE)?.[0] ?? '';
+            expect(card, `${locale} ${n}`).not.toBe('');
             expect(text(card), `${locale} ${n}`).not.toMatch(BANNED);
          }
       }
    });
    it('games on but spending off: nothing (/play would send them back)', async () => {
       box.locale = 'en';
-      const html = await dashboard(['base'], (w) => Object.assign(w, { on: { ...w.on, spend: false, hub: false } }));
+      const html = await playCard(['base'], (w) => Object.assign(w, { on: { ...w.on, spend: false, hub: false } }));
       expect(html).not.toContain('play-entry-card');
    });
 });
