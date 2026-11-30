@@ -31,6 +31,9 @@
 --   * A win is EARNED and then claimed like every other raise (spec 6p, app_private.grant_raise_at): with
 --     claims on, the limit moves when the borrower taps Claim; the caps are charged at the win.
 --   * The sure path: every LOST try adds one notch (app_private.sure_notch_at; 5 notches = a guaranteed +$1).
+--     Games alone do not climb the ladder (spec 6q): the 5th notch only pays out for a borrower with a
+--     counted repayment in the last 30 days. Otherwise the bar stays full and the try's answer says so
+--     ("sure_needs_repay": true): repay a loan that counts and it pays out.
 --   * TIER 1 never grows by any path: a tier 1 borrower's try plays with NO chance (recorded with chance 0
 --     and note 'tier1'), is never banked and adds no notch, with or without a team-set number.
 --   * Not for: borrowers who are not approved, growth paused, an overdue loan, joined before 2026-09-01.
@@ -277,6 +280,8 @@ revoke all on function app_private.game_lucky_try_at(uuid, uuid, timestamptz, nu
 
 -- What the borrower's app may know about a try: won, the new limit (or "claim": the +$1 waits for their tap,
 -- or "banked"), the luck level, and where their notch bar stands after a lost one. Nothing else.
+-- "sure_needs_repay": true (only then present) = the bar is full but gives nothing until they repay a loan
+-- that counts (full limit, on time, 7 days or more after funding).
 create or replace function app_private.lucky_try_view(p_try jsonb)
 returns jsonb
 language sql
@@ -293,6 +298,7 @@ as $function$
     || case when jsonb_typeof(p_try->'notch') = 'object'
             then jsonb_build_object('notches', (p_try->'notch'->>'notches')::integer, 'notches_for', (p_try->'notch'->>'need')::integer,
                                     'sure', coalesce(p_try->'notch'->'bump'->>'status', '') in ('applied', 'banked'))
+                 || case when coalesce((p_try->'notch'->>'needs_repay')::boolean, false) then jsonb_build_object('sure_needs_repay', true) else '{}'::jsonb end
             else '{}'::jsonb end
   end;
 $function$;
@@ -320,7 +326,7 @@ grant execute on function public.my_game_luck() to authenticated;
 
 -- Same session proof as 20261128200000, except: no Shark bonus and no Pandesal any more. A level 3+ cleared
 -- in a checked session gives one lucky try a day instead.
---   { points: 0, bonus: false, banked: false, lucky?: { won, luck, limit? | claim? + amount | banked?, notches?, notches_for?, sure? } }
+--   { points: 0, bonus: false, banked: false, lucky?: { won, luck, limit? | claim? + amount | banked?, notches?, notches_for?, sure?, sure_needs_repay? } }
 -- points / bonus / banked stay in the answer (always 0 / false) so older copies of the game keep working.
 create or replace function public.chomp_level_reward(p_level integer, p_session uuid default null)
 returns jsonb

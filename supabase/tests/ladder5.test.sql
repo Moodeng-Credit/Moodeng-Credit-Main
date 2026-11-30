@@ -51,6 +51,12 @@ create or replace function pg_temp.marks(n int) returns bigint language sql as $
 create or replace function pg_temp.mark(n int) returns text language sql as $$ select kind from public.loan_progressions where loan_id = pg_temp.l(n) $$;
 create or replace function pg_temp.spins(n int) returns bigint language sql as $$ select count(*) from public.limit_boost_spins where loan_id = pg_temp.l(n) $$;
 create or replace function pg_temp.banked(n int) returns boolean language sql as $$ select exists (select 1 from public.limit_spin_bonus_bank where user_id = pg_temp.u(n)) $$;
+-- A COUNTED repayment for borrower p, repaid at p_at: a loan at their full limit, funded 10 days before, due
+-- 20 days after, fully paid on time (what the notch bar and the bank need before they give anything: S1).
+create or replace function pg_temp.counted(n int, p int, p_at timestamptz) returns void language sql as $$
+  insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date, repaid_at, repayment_status)
+  select pg_temp.l(n), u.id, app_private.effective_limit(u.cs), 'Lent', p_at - interval '10 days', p_at + interval '20 days', p_at, 'Paid'
+  from public.users u where u.id = pg_temp.u(p) $$;
 -- The tier saved for loan n when it was asked for (the team-only table), or null.
 create or replace function pg_temp.rt(n int) returns integer language sql as $$ select tier from public.loan_request_tiers where loan_id = pg_temp.l(n) $$;
 -- M1: does an answer a borrower can read carry a tier? Any key with "tier" or "group" in it, a key "name",
@@ -537,11 +543,11 @@ insert into results select 'borrower whose payslip changes nothing (tier 2 eithe
 select pg_temp.as_user(pg_temp.u(1));
 insert into results select 'borrower view of a team ceiling: the number, the team as source, their own rule only',
   v = jsonb_build_object('ceiling', 30, 'source', 'team', 'answered', true, 'mode', 'budget', 'prior', 'step', 'has_proof', true, 'income_ask', false,
-        'budget', 5, 'budget_left', 5, 'step', 5, 'prizes', '[1, 2]'::jsonb, 'early_days', 7, 'notches', 0, 'notches_for', 5), v::text from (select public.my_limit_ceiling() v) x;
+        'budget', 5, 'budget_left', 5, 'step', 5, 'prizes', '[1, 2]'::jsonb, 'early_days', 7, 'notches', 0, 'notches_for', 5, 'sure_needs_repay', true), v::text from (select public.my_limit_ceiling() v) x;
 select pg_temp.as_user(pg_temp.u(4));
 insert into results select 'borrower view of a sign-up ceiling: their own rule only',
   v = jsonb_build_object('ceiling', 25, 'source', 'sign_up', 'answered', true, 'mode', 'budget', 'prior', 'step', 'has_proof', true, 'income_ask', false,
-        'budget', 3, 'budget_left', 3, 'step', 1, 'prizes', '[1]'::jsonb, 'early_days', 7, 'notches', 0, 'notches_for', 5), v::text from (select public.my_limit_ceiling() v) x;
+        'budget', 3, 'budget_left', 3, 'step', 1, 'prizes', '[1]'::jsonb, 'early_days', 7, 'notches', 0, 'notches_for', 5, 'sure_needs_repay', true), v::text from (select public.my_limit_ceiling() v) x;
 select pg_temp.as_user(pg_temp.u(2));
 insert into results select 'borrower view of approved proof: the ceiling and the date, never the peso figure',
   (v->>'ceiling')::numeric = 80 and v->>'source' = 'income_proof' and v ? 'proof_until' and not (v ? 'monthly_php') and v->>'mode' = 'budget', v::text from (select public.my_limit_ceiling() v) x;
@@ -796,7 +802,7 @@ reset role;
 select pg_temp.check('my_limit_ceiling: only the keys a borrower may see, for every kind of borrower',
   not exists (select 1 from views, jsonb_object_keys(v) k
               where k not in ('ceiling', 'mode', 'prior', 'source', 'answered', 'proof_until', 'budget', 'budget_left', 'step', 'prizes',
-                                'early_days', 'notches', 'notches_for', 'has_proof', 'income_ask')),
+                                'early_days', 'notches', 'notches_for', 'has_proof', 'income_ask', 'sure_needs_repay')),
   (select jsonb_agg(v)::text from views));
 select pg_temp.check('my_limit_ceiling: never the peso figure, the tier, its name, the start, the review, the evidence or the floor',
   not exists (select 1 from views where v ?| array['monthly_php', 'group', 'tier', 'name', 'frozen', 'tier1_pass', 'start', 'review_for', 'evidence', 'base_ceiling', 'old_rule',
@@ -809,7 +815,8 @@ select pg_temp.check('my_limit_ceiling tier 1: the limit they have as the ceilin
   (select v::text from views where n = 1001));
 select pg_temp.check('my_limit_ceiling tier 2: ceiling 25, at most 3 a month, step 1, the wheel shows +1 only, 7 days, the notch bar',
   (select v from views where n = 1002) = jsonb_build_object('ceiling', 25, 'mode', 'budget', 'prior', 'spin', 'source', 'sign_up', 'answered', true,
-    'has_proof', false, 'income_ask', false, 'budget', 3, 'budget_left', 3, 'step', 1, 'prizes', '[1]'::jsonb, 'early_days', 7, 'notches', 0, 'notches_for', 5),
+    'has_proof', false, 'income_ask', false, 'budget', 3, 'budget_left', 3, 'step', 1, 'prizes', '[1]'::jsonb, 'early_days', 7, 'notches', 0, 'notches_for', 5,
+    'sure_needs_repay', true),
   (select v::text from views where n = 1002));
 select pg_temp.check('my_limit_ceiling said 15_20k with no proof: the same tier 2 rule (words alone change nothing)',
   (select v - 'prior' from views where n = 1004) = (select v - 'prior' from views where n = 1002), (select v::text from views where n = 1004));
@@ -821,7 +828,8 @@ select pg_temp.check('my_limit_ceiling approved document tier 3 (14,001): 35, 5 
   (select v::text from views where n = 1104));
 select pg_temp.check('my_limit_ceiling approved document tier 5: ceiling 80, 10 a month, step 10, prizes +3 +5, the date, no figure',
   (select v - 'proof_until' from views where n = 1108) = jsonb_build_object('ceiling', 80, 'mode', 'budget', 'prior', 'step', 'source', 'income_proof', 'answered', true,
-    'has_proof', true, 'income_ask', false, 'budget', 10, 'budget_left', 10, 'step', 10, 'prizes', '[3, 5]'::jsonb, 'early_days', 7, 'notches', 0, 'notches_for', 5)
+    'has_proof', true, 'income_ask', false, 'budget', 10, 'budget_left', 10, 'step', 10, 'prizes', '[3, 5]'::jsonb, 'early_days', 7, 'notches', 0, 'notches_for', 5,
+    'sure_needs_repay', true)
   and (select v ? 'proof_until' from views where n = 1108), (select v::text from views where n = 1108));
 select pg_temp.check('my_limit_ceiling legacy joiner: step mode, the old ceiling, no tier keys',
   (select v from views where n = 2001) = jsonb_build_object('ceiling', 35, 'mode', 'step', 'prior', 'step', 'source', 'sign_up', 'answered', true, 'has_proof', false, 'income_ask', false)
@@ -2250,6 +2258,46 @@ create temp table v1b as select app_private.apply_loan_progression_roll_at(pg_te
 select pg_temp.check('sure path: the same loan run again counts nothing twice (already; notches, count and limit as they were)',
   (select r->>'status' = 'already' and not (r ? 'sure') and (s->>'notches')::int = 1 and (s->>'repaid')::int = 6 and (s->>'cs')::numeric = 18 from v1b), (select r::text from v1b));
 
+-- V1c / S1. GAMES ALONE DO NOT CLIMB (spec 6q): the notch bar of someone with no counted repayment in the
+-- last 30 days fills and STAYS FULL: nothing granted, nothing banked, the notches are kept.
+select pg_temp.tier(27017, 3);
+create temp table v1c (i int, r jsonb, s jsonb);
+insert into v1c select i, app_private.sure_notch_at(pg_temp.u(27017), 'game', gen_random_uuid(), timestamptz '2026-12-10 12:00+08' + make_interval(days => i)), null from generate_series(1, 8) i;
+select pg_temp.check('S1: eight lost tries with no loan at all: notches 1, 2, 3, 4, then the bar is full and stays at 5 ("needs_repay"); no +$1, nothing banked, no bump in the audit trail (15 stays 15)',
+  (select array_agg((r->>'notches')::int order by i) from v1c) = array[1, 2, 3, 4, 5, 5, 5, 5]
+  and (select bool_and((r->>'needs_repay')::boolean and not (r ? 'bump')) from v1c where i >= 5) and (select bool_and(not (r ? 'needs_repay')) from v1c where i < 5)
+  and pg_temp.cs(27017) = 15 and (pg_temp.sure(27017)->>'notches')::int = 5 and (pg_temp.sure(27017)->>'bank')::int = 0
+  and not exists (select 1 from public.limit_sure_events where user_id = pg_temp.u(27017) and kind in ('bump', 'banked', 'landed'))
+  and not exists (select 1 from public.limit_budget_extras where user_id = pg_temp.u(27017))
+  and not exists (select 1 from public.limit_claims where user_id = pg_temp.u(27017)),
+  (select jsonb_agg(r order by i)::text from v1c));
+select pg_temp.check('S1: the app is told with one plain yes / no: sure_needs_repay is true with the bar full (5 of 5)',
+  (select (v->>'sure_needs_repay')::boolean and (v->>'notches')::int = 5 and (v->>'notches_for')::int = 5 and jsonb_typeof(v->'sure_needs_repay') = 'boolean'
+   from (select app_private.borrower_ceiling_view(pg_temp.u(27017)) v) x), app_private.borrower_ceiling_view(pg_temp.u(27017))::text);
+-- they borrow at their full limit and repay on time, 8 days after funding: the full bar pays out AT that repayment
+select pg_temp.loan(270171, 27017, timestamptz '2026-12-20 10:00+08', 15);
+insert into v1c select 100, pg_temp.tr(270171, interval '8 days', 0.999), pg_temp.sure(27017);
+select pg_temp.check('S1: their first counted repayment pays the waiting bar out: the lost spin''s notch finds the bar full and gives the +$1 (15 -> 16), the notches start again',
+  (select r->'notch'->'bump'->>'status' = 'applied' and (r->'notch'->>'notches')::int = 0 and (r->'sure'->>'count')::int = 1 and not (r->'sure' ? 'bar')
+          and (s->>'cs')::numeric = 16 and (s->>'notches')::int = 0 from v1c where i = 100)
+  and (select count(*) = 1 from public.limit_sure_events where user_id = pg_temp.u(27017) and kind = 'bump' and reason = 'notches'),
+  (select r::text from v1c where i = 100));
+-- the same, when the counted repayment itself adds no notch (a held loan: its step), the bar pays out as "bar",
+-- banked because the step already raised the limit (never two raises from one repayment)
+select pg_temp.tier(27018, 3);
+insert into public.limit_sure_state (user_id, notches, repaid_count) values (pg_temp.u(27018), 5, 0);
+select pg_temp.loan(270181, 27018, timestamptz '2026-12-20 10:00+08', 15);
+insert into v1c select 200, pg_temp.tr(270181, interval '20 days', 0.999), pg_temp.sure(27018);
+select pg_temp.check('S1: a full bar waiting, then a held on-time loan: the step is given (+5, 15 -> 20) and the bar''s +$1 is banked at that same repayment (it lands at the next run); notches 0',
+  (select r->>'kind' = 'full' and r->'sure'->'bar'->>'status' = 'banked' and (r->'sure'->>'count')::int = 1 and (s->>'cs')::numeric = 20 and (s->>'notches')::int = 0 and (s->>'bank')::int = 1
+   from v1c where i = 200), (select r::text || s::text from v1c where i = 200));
+-- 31 days after the last counted repayment the bar needs a new one again
+insert into v1c select 300 + i, app_private.sure_notch_at(pg_temp.u(27017), 'game', gen_random_uuid(), timestamptz '2027-02-01 12:00+08' + make_interval(days => i)), null from generate_series(1, 6) i;
+select pg_temp.check('S1: more than 30 days after their last counted repayment the bar fills and waits again (1, 2, 3, 4, 5, 5; 16 stays 16); my_limit_ceiling says sure_needs_repay',
+  (select array_agg((r->>'notches')::int order by i) from v1c where i > 300) = array[1, 2, 3, 4, 5, 5] and pg_temp.cs(27017) = 16
+  and (app_private.borrower_ceiling_view(pg_temp.u(27017))->>'sure_needs_repay')::boolean,
+  (select jsonb_agg(r order by i)::text from v1c where i > 300));
+
 -- V2. one repayment never raises twice: a step that is also the 3rd repayment -> the guaranteed +1 is banked
 select pg_temp.tier(27002, 3);
 insert into public.limit_sure_state (user_id, notches, repaid_count) values (pg_temp.u(27002), 0, 2);
@@ -2306,6 +2354,11 @@ select pg_temp.mk(27010, '10_14k', 15, 'approved', '2026-08-15+07'); insert into
 select pg_temp.tier(27011, 2); insert into public.limit_spin_bonus_bank (user_id) values (pg_temp.u(27011));
 insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date) values (pg_temp.l(270111), pg_temp.u(27011), 15, 'Lent', '2026-12-01 10:00+08', '2026-12-10 10:00+08');
 select pg_temp.tier(27012, 2); insert into public.limit_spin_bonus_bank (user_id, amount) values (pg_temp.u(27012), 4);
+-- S1: a saved +$1 lands only for a borrower with a counted repayment in the last 30 days. Each of these
+-- borrowers has one (12 days before the runs), so what stops a landing below is what the check names.
+select pg_temp.counted(2700600 + n, 27000 + n, timestamptz '2027-01-20 10:00+08') from unnest(array[6, 7, 8, 9, 10, 11, 12]) n;
+-- 27014: tier 2, two saved, room in the month and under the cap, approved, nothing overdue, but NO loan at all
+select pg_temp.tier(27014, 2); insert into public.limit_spin_bonus_bank (user_id, amount) values (pg_temp.u(27014), 2);
 create temp table v3d (run int, a numeric, b numeric);
 insert into v3d select 1, (app_private.unlock_limit_spins_at(timestamptz '2027-02-01 12:00+08'))::numeric, pg_temp.cs(27012);
 insert into v3d select 2, (app_private.unlock_limit_spins_at(timestamptz '2027-02-01 13:00+08'))::numeric, pg_temp.cs(27012);
@@ -2318,9 +2371,32 @@ select pg_temp.check('bank: at 24 only one fits under the cap 25; the other two 
 select pg_temp.check('bank: nothing lands while growth is paused, not approved, tier 1, a legacy joiner, or with a loan overdue',
   pg_temp.cs(27007) = 15 and pg_temp.cs(27008) = 15 and pg_temp.cs(27009) = 15 and pg_temp.cs(27010) = 15 and pg_temp.cs(27011) = 15
   and (pg_temp.sure(27007)->>'bank')::int = 2 and (pg_temp.sure(27011)->>'bank')::int = 1);
+select pg_temp.check('S1: a saved +$1 does NOT land for a borrower with no counted repayment in the last 30 days (four runs: 15 stays 15, both stay saved), though they are approved, have room and nothing overdue',
+  pg_temp.cs(27014) = 15 and (pg_temp.sure(27014)->>'bank')::int = 2 and app_private.sure_room_at(pg_temp.u(27014), timestamptz '2027-02-01 15:00+08')
+  and not app_private.repaid_lately_at(pg_temp.u(27014), timestamptz '2027-02-01 15:00+08')
+  and not app_private.land_banked_at(pg_temp.u(27014), timestamptz '2027-02-01 15:30+08'), pg_temp.sure(27014)::text);
+-- a loan that does not count changes nothing: too small, repaid late, repaid under 7 days, a test loan, a refunded one
+insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date, repaid_at, repayment_status, is_test, refunded_at) values
+  (pg_temp.l(2701401), pg_temp.u(27014), 5, 'Lent', '2027-01-10 10:00+08', '2027-02-09 10:00+08', '2027-01-25 10:00+08', 'Paid', false, null),
+  (pg_temp.l(2701402), pg_temp.u(27014), 15, 'Lent', '2026-12-20 10:00+08', '2027-01-10 10:00+08', '2027-01-25 10:00+08', 'Paid', false, null),
+  (pg_temp.l(2701403), pg_temp.u(27014), 15, 'Lent', '2027-01-20 10:00+08', '2027-02-19 10:00+08', '2027-01-25 10:00+08', 'Paid', false, null),
+  (pg_temp.l(2701404), pg_temp.u(27014), 15, 'Lent', '2027-01-10 10:00+08', '2027-02-09 10:00+08', '2027-01-25 10:00+08', 'Paid', true, null),
+  (pg_temp.l(2701405), pg_temp.u(27014), 15, 'Lent', '2027-01-10 10:00+08', '2027-02-09 10:00+08', '2027-01-25 10:00+08', 'Paid', false, '2027-01-26 10:00+08');
+select pg_temp.check('S1: loans that do not count do not open it: too small, late, repaid under 7 days, a test loan, a refunded loan',
+  not app_private.repaid_lately_at(pg_temp.u(27014), timestamptz '2027-02-01 16:00+08') and not app_private.land_banked_at(pg_temp.u(27014), timestamptz '2027-02-01 16:00+08')
+  and pg_temp.cs(27014) = 15);
+-- one counted repayment (full limit, on time, 10 days after funding) on 2027-02-01: the next run lands one
+select pg_temp.counted(2701409, 27014, timestamptz '2027-02-01 16:30+08');
+create temp table v3f as select app_private.unlock_limit_spins_at(timestamptz '2027-02-01 17:00+08') as run, pg_temp.cs(27014) as cs;
+select pg_temp.check('S1: after ONE counted repayment the saved +$1 lands at the next run (15 -> 16, one still saved); and 31 days after that repayment nothing lands again',
+  (select cs = 16 from v3f) and (pg_temp.sure(27014)->>'bank')::int = 1
+  and app_private.repaid_lately_at(pg_temp.u(27014), timestamptz '2027-03-03 16:00+08')
+  and not app_private.repaid_lately_at(pg_temp.u(27014), timestamptz '2027-03-03 17:00+08')
+  and not app_private.land_banked_at(pg_temp.u(27014), timestamptz '2027-03-05 12:00+08') and pg_temp.cs(27014) = 16, pg_temp.sure(27014)::text);
 
 -- the sure path starts at the switch (2026-12-08 00:00 Bangkok): nothing before it
 select pg_temp.tier(27013, 2); insert into public.limit_spin_bonus_bank (user_id) values (pg_temp.u(27013));
+select pg_temp.counted(2701301, 27013, timestamptz '2026-12-01 10:00+08');       -- (S1) they repaid a loan that counts a week before
 create temp table v3e as select
   app_private.unlock_limit_spins_at(timestamptz '2026-12-07 12:00+08') as run,
   app_private.land_banked_at(pg_temp.u(27013), timestamptz '2026-12-07 23:59:59+07') as landed,

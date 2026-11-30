@@ -80,6 +80,14 @@
 --      prizes, early_days, notches, notches_for, prior, source, answered, proof_until, and two new facts:
 --      has_proof (yes / no only) and income_ask (the server switch telegram_bot_settings 'income_ask',
 --      'on' | 'off', default off). Never the peso figure, the tier, its name, or the review.
+--      NEW KEY FOR THE APP (2026-11-30, with the notch bar, mode 'budget' only):
+--        "sure_needs_repay": true | false
+--      true  = they have NO counted repayment in the last 30 days: a full notch bar stays full and gives
+--              nothing, and a saved +$1 does not land, until they repay a loan that counts (at their full
+--              limit, on time, 7 days or more after funding). The app should say so when the bar is full
+--              (notches = notches_for), e.g. "Repay a loan on time to unlock your +$1".
+--      false = they have one: the bar pays out as before.
+--      (The lucky try's answer carries the same key, true, when a lost try left the bar full and waiting.)
 --   5. borrower_limit_ceilings.group_id (nullable); ceiling check relaxed from >= 15 to >= 10;
 --      admin_set_limit_ceiling takes whole dollars 10..80 and an optional tier; admin_limit_ceiling shows
 --      the tier, the month (cap / used / left), notches, banked +$1s, claims, the tier 1 pass.
@@ -94,6 +102,11 @@
 --      by the unlock job. A repayment COUNTS (app_private.loan_repay_counts) when the loan was asked for at
 --      the borrower's FULL usable limit, paid on time, and not sooner than 7 days after funding. A smaller
 --      loan counts for nothing (three $1 loans a week used to earn +$1 a week).
+--      GAMES ALONE DO NOT CLIMB THE LADDER (spec 6q): the notch bar's +$1 is only EARNED when the borrower
+--      has at least one counted repayment in the last 30 days (app_private.repaid_lately_at). Without one
+--      the bar stays full (no notch is used up, nothing is granted, nothing is banked) and pays out at
+--      their next counted repayment or their next lost spin / try after it. Saved +$1s land only under the
+--      same condition.
 --   6p. CLAIMED RAISES (spec 6p): every earned raise of a tiered borrower is a row in public.limit_claims
 --      until they tap Claim (public.claim_limit_increase, public.my_limit_claims); caps are charged when it
 --      is earned. Switch telegram_bot_settings 'limit_claims' ('on' also when missing | 'off').
@@ -1291,6 +1304,9 @@ revoke all on function app_private.spin_budget_used(uuid, timestamptz, uuid, boo
 --   income_ask: the server switch for the "Show your income" prompts (telegram_bot_settings income_ask,
 --         'on' | 'off', default off). The website asks nobody unless this is true.
 --   notches / notches_for: the sure path's bar ("3 more and you get +$1 for sure").
+--   sure_needs_repay: true = they have no counted repayment in the last 30 days, so a full bar stays full
+--         and gives nothing until they repay a loan that counts (full limit, on time, 7+ days). A plain
+--         yes / no about their own repayments; nothing about tiers.
 create or replace function app_private.borrower_ceiling_view(p_user uuid)
 returns jsonb
 language plpgsql
@@ -1329,7 +1345,9 @@ begin
       'prizes', app_private.spin_prizes(g.odds_group),
       'early_days', (app_private.ladder_rules()->>'early_min_days')::numeric,
       'notches', coalesce((select s.notches from public.limit_sure_state s where s.user_id = p_user), 0),
-      'notches_for', (app_private.ladder_rules()->'sure'->>'notches_for_bump')::numeric);
+      'notches_for', (app_private.ladder_rules()->'sure'->>'notches_for_bump')::numeric,
+      -- true = no counted repayment in the last 30 days: a full bar gives nothing until they repay one
+      'sure_needs_repay', not app_private.repaid_lately_at(p_user, now()));
   end if;
   return v_out;
 end;
@@ -1834,6 +1852,11 @@ grant execute on function public.my_limit_claims() to authenticated;
 --   * every LOST spin and every LOST lucky try adds one notch; 5 notches = a guaranteed +$1 (notches reset);
 --   * every 3rd COUNTED repayment = a guaranteed +$1. Counted (app_private.loan_repay_counts) = a real loan
 --     asked for at the borrower's full usable limit, fully paid on time, at least 7 days after funding.
+--   * GAMES ALONE DO NOT CLIMB (spec 6q). The bar's +$1 is earned only by a borrower with a counted
+--     repayment in the last 30 days (app_private.repaid_lately_at). For anyone else the bar fills and STAYS
+--     FULL: the notches are kept, nothing is granted and nothing is banked. It pays out the moment they make
+--     a counted repayment (app_private.sure_repaid_at) or at their next lost spin / try after one. A saved
+--     +$1 (the bank) lands only under the same condition.
 -- A guaranteed +$1 is an ordinary raise: it counts inside the month's cap (limit_budget_extras, kind 'sure')
 -- and never passes the limit cap. When it cannot be given right now (the month is used up, the cap is
 -- reached, growth is paused, not approved, something is overdue, or the same repayment already raised the
@@ -1869,6 +1892,25 @@ as $function$
 $function$;
 
 revoke all on function app_private.loan_repay_counts(public.loans, numeric) from public, anon, authenticated;
+
+-- Has this borrower made a COUNTED repayment in the 30 days up to p_now? (Spec 6q: what the notch bar and
+-- the bank need before they give anything. Any counted loan will do, also one funded before the switch.)
+create or replace function app_private.repaid_lately_at(p_user uuid, p_now timestamptz)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select exists (
+    select 1 from public.loans l
+    join public.users u on u.id = l.borrower_user_id
+    where l.borrower_user_id = p_user
+      and l.repaid_at > p_now - interval '30 days' and l.repaid_at <= p_now
+      and app_private.loan_repay_counts(l, u.cs));
+$function$;
+
+revoke all on function app_private.repaid_lately_at(uuid, timestamptz) from public, anon, authenticated;
 
 -- Is a loan of theirs overdue at this moment? The shared definition (app_private.loan_past_due_at).
 create or replace function app_private.overdue_at(p_user uuid, p_now timestamptz)
@@ -1982,8 +2024,12 @@ end;
 $function$;
 
 -- One notch for a lost spin (p_source 'spin', p_ref = the loan) or a lost lucky try ('game', p_ref = the
--- try). Each loan / try counts once. At notches_for_bump the notches reset and a guaranteed +$1 is given.
---   {"notches": 3, "need": 5} | {"notches": 0, "need": 5, "bump": {...}} | null (nothing counted)
+-- try). Each loan / try counts once. At notches_for_bump the notches reset and a guaranteed +$1 is given,
+-- BUT only to a borrower with a counted repayment in the last 30 days (spec 6q: games alone do not climb).
+-- Without one the bar stays full: the notches are kept, nothing is granted, nothing is banked.
+--   {"notches": 3, "need": 5} | {"notches": 0, "need": 5, "bump": {...}}
+--   | {"notches": 5, "need": 5, "needs_repay": true} (full, waiting for a counted repayment)
+--   | null (nothing counted)
 create or replace function app_private.sure_notch_at(p_user uuid, p_source text, p_ref uuid, p_now timestamptz, p_bank boolean default false)
 returns jsonb
 language plpgsql
@@ -2016,6 +2062,11 @@ begin
   on conflict (user_id) do update set notches = public.limit_sure_state.notches + excluded.notches, updated_at = excluded.updated_at
   returning notches into v_n;
   if v_n >= v_need then
+    if not app_private.repaid_lately_at(p_user, p_now) then
+      -- The bar is full and stays full (never more than full): no counted repayment in the last 30 days.
+      update public.limit_sure_state set notches = v_need, updated_at = p_now where user_id = p_user and notches <> v_need;
+      return jsonb_build_object('notches', v_need, 'need', v_need, 'needs_repay', true);
+    end if;
     update public.limit_sure_state set notches = 0, updated_at = p_now where user_id = p_user;
     return jsonb_build_object('notches', 0, 'need', v_need, 'bump', app_private.sure_bump_at(p_user, 'notches', p_ref, p_now, p_bank));
   end if;
@@ -2027,7 +2078,10 @@ $function$;
 -- COUNTED repayment (app_private.loan_repay_counts): a real loan at the borrower's FULL usable limit, fully
 -- paid on time, not sooner than early_min_days after funding. A smaller loan is never counted. Every
 -- repay_every-th one gives a guaranteed +$1.
---   {"count": 3, "every": 3, "bump": {...}} | {"count": 1, "every": 3} | null (not counted)
+-- A counted repayment also pays out a notch bar that was FULL and waiting for one (spec 6q): the notches
+-- reset and the +$1 is given ("bar"), banked when this same repayment already raised the limit.
+--   {"count": 3, "every": 3, "bump": {...}} | {"count": 1, "every": 3} | {"count": 1, "every": 3, "bar": {...}}
+--   | null (not counted)
 create or replace function app_private.sure_repaid_at(p_loan uuid, p_now timestamptz, p_bank boolean default false)
 returns jsonb
 language plpgsql
@@ -2041,6 +2095,10 @@ declare
   v_rows integer;
   v_n integer;
   v_cs numeric;
+  v_need integer := (v_rules->'sure'->>'notches_for_bump')::integer;
+  v_notches integer;
+  v_bump jsonb;
+  v_out jsonb;
 begin
   select * into l from public.loans x where x.id = p_loan;
   if not found or l.borrower_user_id is null or l.funded_at is null or l.funded_at < app_private.ladder5_from() then
@@ -2063,18 +2121,27 @@ begin
   end if;
   insert into public.limit_sure_state (user_id, repaid_count, updated_at) values (l.borrower_user_id, 1, p_now)
   on conflict (user_id) do update set repaid_count = public.limit_sure_state.repaid_count + 1, updated_at = excluded.updated_at
-  returning repaid_count into v_n;
+  returning repaid_count, notches into v_n, v_notches;
+  v_out := jsonb_build_object('count', v_n, 'every', v_every);
   if v_n % v_every = 0 then
-    return jsonb_build_object('count', v_n, 'every', v_every,
-      'bump', app_private.sure_bump_at(l.borrower_user_id, 'repaid', p_loan, p_now, p_bank));
+    v_bump := app_private.sure_bump_at(l.borrower_user_id, 'repaid', p_loan, p_now, p_bank);
+    v_out := v_out || jsonb_build_object('bump', v_bump);
   end if;
-  return jsonb_build_object('count', v_n, 'every', v_every);
+  -- A notch bar that was full and waiting for a counted repayment (spec 6q) pays out now. Never two raises
+  -- from one repayment: it is banked when this repayment already raised the limit.
+  if coalesce(v_notches, 0) >= v_need and app_private.repaid_lately_at(l.borrower_user_id, p_now) then
+    update public.limit_sure_state set notches = 0, updated_at = p_now where user_id = l.borrower_user_id;
+    v_out := v_out || jsonb_build_object('bar', app_private.sure_bump_at(l.borrower_user_id, 'notches', p_loan, p_now,
+      coalesce(p_bank, false) or coalesce(v_bump->>'status', '') = 'applied'));
+  end if;
+  return v_out;
 end;
 $function$;
 
--- A saved +$1 lands: one dollar, only when there is room for it (app_private.sure_room_at). True when it
--- was given (as a waiting claim, or onto the limit when claims are off). Called by the unlock job, at most
--- once per borrower per run.
+-- A saved +$1 lands: one dollar, only when there is room for it (app_private.sure_room_at) AND the borrower
+-- has a counted repayment in the last 30 days (spec 6q: nothing lands for someone who is not borrowing and
+-- repaying; it simply stays saved). True when it was given (as a waiting claim, or onto the limit when
+-- claims are off). Called by the unlock job, at most once per borrower per run.
 create or replace function app_private.land_banked_at(p_user uuid, p_now timestamptz)
 returns boolean
 language plpgsql
@@ -2092,7 +2159,7 @@ begin
   perform 1 from public.users u where u.id = p_user for update;
   -- (sure_room_at is false for tier 1 and for everyone the tiers do not apply to: nothing lands for them)
   if not found or not exists (select 1 from public.limit_spin_bonus_bank b where b.user_id = p_user)
-     or not app_private.sure_room_at(p_user, p_now) then
+     or not app_private.sure_room_at(p_user, p_now) or not app_private.repaid_lately_at(p_user, p_now) then
     return false;
   end if;
   if not app_private.bank_take_one(p_user) then
@@ -2573,6 +2640,7 @@ begin
   if (r->>'status' in ('applied', 'waiting', 'already') or (r->>'status' = 'none' and coalesce(r->>'reason', '') <> 'not_verified')) then
     v_raised := coalesce(app_private.safe_num(r->>'to_limit') > app_private.safe_num(r->>'from_limit'), false)
       or coalesce(r->'notch'->'bump'->>'status', '') = 'applied';
+    -- ("sure" may carry "bump" (every 3rd) and "bar" (a full notch bar paying out at this counted repayment))
     v_sure := app_private.sure_repaid_at(p_loan, p_now, v_raised);
     if v_sure is not null then
       r := r || jsonb_build_object('sure', v_sure);

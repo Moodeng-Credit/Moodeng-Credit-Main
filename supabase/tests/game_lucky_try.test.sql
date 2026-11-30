@@ -298,7 +298,7 @@ select pg_temp.check('chomp_level_reward: level 3 without a checked session give
   and (select not (r ? 'lucky') from g1 where step = 'level3_again')
   and (select count(*) = 1 from public.game_lucky_tries where user_id = pg_temp.u(1701) and session_id = pg_temp.l(1701)), (select jsonb_agg(r)::text from g1));
 select pg_temp.check('what the app gets for a try: only won, luck (1-3), limit / claim + amount / banked, and their notch bar after a lost one. Never the chance, the days'' weight or the roll',
-  (select (select bool_and(k in ('won', 'luck', 'limit', 'banked', 'claim', 'amount', 'notches', 'notches_for', 'sure')) from jsonb_object_keys(r->'lucky') k)
+  (select (select bool_and(k in ('won', 'luck', 'limit', 'banked', 'claim', 'amount', 'notches', 'notches_for', 'sure', 'sure_needs_repay')) from jsonb_object_keys(r->'lucky') k)
           and (r->'lucky'->>'luck')::int between 1 and 3 and jsonb_typeof(r->'lucky'->'won') = 'boolean'
           and r::text !~* 'chance|pct|percent|roll' from g1 where step = 'level3'), (select r::text from g1 where step = 'level3'));
 select pg_temp.check('the old Shark bonus is gone: bonus and banked are always false, the waiting spin got no +$1, nothing was banked by the game',
@@ -318,7 +318,9 @@ select pg_temp.check('lucky_try_view: a banked win says banked and no limit; a l
   and app_private.lucky_try_view('{"won": true, "applied": 1, "banked": false, "to_limit": 26, "level": 3, "chance": 25}'::jsonb) = '{"won": true, "luck": 3, "limit": 26}'::jsonb
   and app_private.lucky_try_view('{"won": true, "applied": 1, "claim": true, "banked": false, "to_limit": 26, "level": 3, "chance": 25}'::jsonb) = '{"won": true, "luck": 3, "claim": true, "amount": 1}'::jsonb
   and app_private.lucky_try_view('{"won": false, "applied": 0, "banked": false, "level": 1, "chance": 6, "notch": {"notches": 2, "need": 5}}'::jsonb) = '{"won": false, "luck": 1, "notches": 2, "notches_for": 5, "sure": false}'::jsonb
-  and app_private.lucky_try_view('{"won": false, "applied": 0, "banked": false, "level": 1, "notch": {"notches": 0, "need": 5, "bump": {"status": "applied"}}}'::jsonb) = '{"won": false, "luck": 1, "notches": 0, "notches_for": 5, "sure": true}'::jsonb);
+  and app_private.lucky_try_view('{"won": false, "applied": 0, "banked": false, "level": 1, "notch": {"notches": 0, "need": 5, "bump": {"status": "applied"}}}'::jsonb) = '{"won": false, "luck": 1, "notches": 0, "notches_for": 5, "sure": true}'::jsonb
+  -- S1: a full bar waiting for a counted repayment: the app is told so, with one plain yes
+  and app_private.lucky_try_view('{"won": false, "applied": 0, "banked": false, "level": 1, "notch": {"notches": 5, "need": 5, "needs_repay": true}}'::jsonb) = '{"won": false, "luck": 1, "notches": 5, "notches_for": 5, "sure": false, "sure_needs_repay": true}'::jsonb);
 select pg_temp.check('grants: the borrower''s app can call chomp_level_reward and my_game_luck, and cannot reach the try itself or the table',
   has_function_privilege('authenticated', 'public.chomp_level_reward(integer, uuid)', 'execute')
   and has_function_privilege('authenticated', 'public.my_game_luck()', 'execute')
@@ -328,6 +330,10 @@ select pg_temp.check('grants: the borrower''s app can call chomp_level_reward an
 
 -- ════ G2. the sure path and claimed raises, from the game ═══════════════════════════════════════════════
 select pg_temp.mk(1801, '10_14k', 15);
+-- (S1) 1801 repaid a loan that counts (their full limit, on time, 10 days after funding) five days before:
+-- the notch bar only pays out for someone who is really borrowing and repaying.
+insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date, repaid_at, repayment_status)
+values (pg_temp.l(18011), pg_temp.u(1801), 15, 'Lent', timestamptz '2026-11-25 10:00+08', timestamptz '2026-12-25 10:00+08', timestamptz '2026-12-05 10:00+08', 'Paid');
 create temp table g2 as select d, pg_temp.try(1801, d, 0.9999) as r, pg_temp.cs(1801) as cs
   from (select timestamptz '2026-12-10 12:00+08' + (i || ' days')::interval as d from generate_series(0, 5) i) x order by d;
 select pg_temp.check('five lost tries on five days: notches 1, 2, 3, 4, then the guaranteed +$1 (15 -> 16) and the bar starts again; the sixth is notch 1',
@@ -340,6 +346,38 @@ create temp table g2b as select pg_temp.try(1801, '2026-12-20 12:00+08', 0.9999)
 select pg_temp.check('the settings row can switch lucky-try notches off (notch_lucky_try 0): a lost try then adds nothing',
   (select r->'notch' = 'null'::jsonb from g2b) and (select notches = 1 from public.limit_sure_state where user_id = pg_temp.u(1801)), (select r::text from g2b));
 update public.ladder_settings set rules = '{}'::jsonb;
+-- S1 (the reviewer's d3 D8): NO borrowing at all, one LOST lucky try a day and the hourly job once a day, for
+-- 180 days, tiers 2 to 5 (claims off: a raise would go straight onto the limit). Before the fix the limit
+-- climbed with games alone (tier 2: 10 -> 25 and 20 banked; tiers 4 and 5: 15 -> 51).
+create temp table d8s (tier int, day int, cs numeric, bank int, notches int);
+do $$
+declare tr int; d int; v_now timestamptz;
+begin
+  for tr in 2..5 loop
+    perform pg_temp.mk(1880 + tr, null, case when tr = 2 then 10 else 15 end);
+    perform pg_temp.prove(1880 + tr, tr);
+    for d in 1..180 loop
+      v_now := timestamptz '2026-12-10 12:00+08' + make_interval(days => d);
+      perform app_private.game_lucky_try_at(pg_temp.u(1880 + tr), null, v_now, 0.999);
+      perform app_private.unlock_limit_spins_at(v_now + interval '1 hour');
+      if d % 30 = 0 then
+        insert into d8s select tr, d, pg_temp.cs(1880 + tr), coalesce((select amount from public.limit_spin_bonus_bank where user_id = pg_temp.u(1880 + tr)), 0),
+          (select notches from public.limit_sure_state where user_id = pg_temp.u(1880 + tr));
+      end if;
+    end loop;
+  end loop;
+end $$;
+select pg_temp.check('S1: 180 days of a lost lucky try every day and NO loan, tiers 2 to 5: zero growth (10 / 15 / 15 / 15 throughout), nothing banked, nothing waiting to be claimed; the bar sits full at 5',
+  (select count(*) = 24 and bool_and(cs = case when tier = 2 then 10 else 15 end and bank = 0 and notches = 5) from d8s)
+  and (select count(*) = 4 * 180 from public.game_lucky_tries where user_id in (select pg_temp.u(1880 + t) from generate_series(2, 5) t))
+  and not exists (select 1 from public.limit_claims where user_id in (select pg_temp.u(1880 + t) from generate_series(2, 5) t))
+  and not exists (select 1 from public.limit_budget_extras where user_id in (select pg_temp.u(1880 + t) from generate_series(2, 5) t))
+  and not exists (select 1 from public.limit_sure_events where kind in ('bump', 'banked', 'landed') and user_id in (select pg_temp.u(1880 + t) from generate_series(2, 5) t))
+  and not exists (select 1 from public.loans where borrower_user_id in (select pg_temp.u(1880 + t) from generate_series(2, 5) t)),
+  (select string_agg('t' || tier || ' d' || day || ': $' || cs || ' bank ' || bank || ' notches ' || notches, ' | ' order by tier, day) from d8s));
+select pg_temp.check('S1: the try''s own answer says the bar is full and waiting (sure_needs_repay), through what the app may see',
+  (select app_private.lucky_try_view(app_private.game_lucky_try_at(pg_temp.u(1883), null, timestamptz '2027-07-01 12:00+08', 0.999))
+     = '{"won": false, "luck": 1, "notches": 5, "notches_for": 5, "sure": false, "sure_needs_repay": true}'::jsonb));
 update public.telegram_bot_settings set value = 'on' where key = 'limit_claims';
 select pg_temp.mk(1802, '10_14k', 24);
 update public.users set account_status = 'active' where id = pg_temp.u(1802);

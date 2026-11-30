@@ -212,8 +212,9 @@ const budgetFreesAt = (t: Tables, userId: unknown, now: number): number | null =
 const pendingClaims = (t: Tables, userId: unknown): number =>
    t.limit_claims.filter((c) => c.user_id === userId && c.claimed_at == null).reduce((sum, c) => sum + num(c.amount), 0);
 
-// Mirrors app_private.growth_budget (without "rule_override", spec 6j: the pace engine is not modelled).
-// Null = no tier growth: tier 1, legacy joiners, Indonesia.
+// Mirrors app_private.growth_budget as app_private.grows_on_tier reads it (without "rule_override", spec
+// 6j: the pace engine is not modelled). Null = no tier growth: tier 1 (in the database: an explicit row of
+// zeros, a cap of $0), legacy joiners, Indonesia.
 const growthBudget = (db: Db): { budget: number; earlyMax: number; step: number; oddsGroup: string } | null => {
    const group = db.group ? SQL_GROUPS[db.group] : null;
    return group && group.mode === 'budget'
@@ -265,6 +266,28 @@ const bankPutOne = (t: Tables, userId: unknown): void => {
    else t.limit_spin_bonus_bank.push({ user_id: userId, amount: 1 });
 };
 
+// Mirrors app_private.loan_repay_counts: THE definition of a counted repayment. A real loan (not a test, not
+// refunded) at the borrower's full usable limit (the limit saved when they asked, or today's when lower),
+// fully paid on time, not sooner than 7 days after funding.
+const loanRepayCounts = (loan: Row, cs: unknown): boolean => {
+   if (!loan.borrower_user_id || loan.refunded_at || loan.is_test === true) return false;
+   if (loan.repayment_status !== 'Paid' || !loan.repaid_at || !loan.funded_at) return false;
+   const funded = Date.parse(String(loan.funded_at));
+   const repaid = Date.parse(String(loan.repaid_at));
+   if (repaid < funded + SQL_EARLY_MIN_DAYS * DAY_MS) return false;
+   if (!server.isRepaidOnTime(String(loan.repaid_at), String(loan.due_date), loan.due_timezone as string | null)) return false;
+   const atRequest = num(loan.limit_when_requested) > 0 ? loan.limit_when_requested : (loan.credit_limit_at_repayment ?? cs);
+   return num(loan.loan_amount) >= Math.min(effectiveLimit(cs), effectiveLimit(atRequest));
+};
+// Mirrors app_private.repaid_lately_at (spec 6q): a counted repayment in the 30 days up to now. What the notch
+// bar and the bank need before they give anything: games alone do not climb the ladder.
+const repaidLately = (t: Tables, user: Row, now: number): boolean =>
+   t.loans.some((l) => {
+      if (l.borrower_user_id !== user.id || !l.repaid_at) return false;
+      const repaid = Date.parse(String(l.repaid_at));
+      return repaid > now - DAYS_30 && repaid <= now && loanRepayCounts(l, user.cs);
+   });
+
 // Mirrors app_private.sure_room_at, without "is a loan of theirs overdue" (the stand-in has no open loans).
 const sureRoom = (db: Db, t: Tables, user: Row, now: number): boolean => {
    const budget = growthBudget(db);
@@ -284,7 +307,8 @@ const sureBump = (db: Db, t: Tables, user: Row, ref: unknown, nowIso: string, ba
    return { status: 'banked' };
 };
 // Mirrors app_private.sure_notch_at for a lost spin (notch_spin 1): each loan counts once; at
-// notches_for_bump the notches reset and a guaranteed +$1 is given.
+// notches_for_bump the notches reset and a guaranteed +$1 is given, but only to a borrower with a counted
+// repayment in the last 30 days. Without one the bar stays full (nothing granted, nothing banked).
 const sureNotch = (db: Db, t: Tables, user: Row, ref: unknown, nowIso: string): Row | null => {
    if (!growthBudget(db) || t.limit_sure_events.some((e) => e.kind === 'notch_spin' && e.ref === ref)) return null;
    t.limit_sure_events.push({ kind: 'notch_spin', ref });
@@ -292,30 +316,40 @@ const sureNotch = (db: Db, t: Tables, user: Row, ref: unknown, nowIso: string): 
    if (!state) t.limit_sure_state.push((state = { user_id: user.id, notches: 0, repaid_count: 0 }));
    state.notches = num(state.notches) + 1;
    if (num(state.notches) >= SQL_NOTCHES_FOR_BUMP) {
+      if (!repaidLately(t, user, Date.parse(nowIso))) {
+         state.notches = SQL_NOTCHES_FOR_BUMP;
+         return { notches: SQL_NOTCHES_FOR_BUMP, need: SQL_NOTCHES_FOR_BUMP, needs_repay: true };
+      }
       state.notches = 0;
       return { notches: 0, need: SQL_NOTCHES_FOR_BUMP, bump: sureBump(db, t, user, ref, nowIso, false) };
    }
    return { notches: state.notches, need: SQL_NOTCHES_FOR_BUMP };
 };
-// Mirrors app_private.sure_repaid_at: a repaid loan counted once (a real loan funded from the switch, paid
-// on time, not sooner than 7 days after funding, whatever its size); every 3rd gives a guaranteed +$1.
+// Mirrors app_private.sure_repaid_at: a repaid loan counted once: funded from the switch and a COUNTED
+// repayment (full usable limit, on time, not sooner than 7 days after funding; never a smaller loan). Every
+// 3rd gives a guaranteed +$1, and a notch bar that was full and waiting pays out ("bar").
 const sureRepaid = (db: Db, t: Tables, loanId: unknown, nowIso: string, bank: boolean): Row | null => {
    const loan = t.loans.find((l) => l.id === loanId);
-   if (!loan || !loan.borrower_user_id || loan.refunded_at || loan.is_test === true) return null;
-   if (loan.repayment_status !== 'Paid' || !loan.repaid_at || !loan.funded_at) return null;
-   const funded = Date.parse(String(loan.funded_at));
-   const repaid = Date.parse(String(loan.repaid_at));
-   if (funded < SQL_LADDER5_FROM || repaid < funded + SQL_EARLY_MIN_DAYS * DAY_MS) return null;
-   if (!server.isRepaidOnTime(String(loan.repaid_at), String(loan.due_date), loan.due_timezone as string | null)) return null;
+   if (!loan || !loan.borrower_user_id || !loan.funded_at) return null;
+   if (Date.parse(String(loan.funded_at)) < SQL_LADDER5_FROM) return null;
    const user = t.users.find((u) => u.id === loan.borrower_user_id);
-   if (!user || !growthBudget(db) || t.limit_sure_events.some((e) => e.kind === 'repaid' && e.ref === loanId)) return null;
+   if (!user || !growthBudget(db) || !loanRepayCounts(loan, user.cs)) return null;
+   if (t.limit_sure_events.some((e) => e.kind === 'repaid' && e.ref === loanId)) return null;
    t.limit_sure_events.push({ kind: 'repaid', ref: loanId });
    let state = t.limit_sure_state.find((s) => s.user_id === user.id);
    if (!state) t.limit_sure_state.push((state = { user_id: user.id, notches: 0, repaid_count: 0 }));
    state.repaid_count = num(state.repaid_count) + 1;
-   return num(state.repaid_count) % SQL_REPAY_EVERY === 0
-      ? { count: state.repaid_count, every: SQL_REPAY_EVERY, bump: sureBump(db, t, user, loanId, nowIso, bank) }
-      : { count: state.repaid_count, every: SQL_REPAY_EVERY };
+   const out: Row = { count: state.repaid_count, every: SQL_REPAY_EVERY };
+   let bump: Row | null = null;
+   if (num(state.repaid_count) % SQL_REPAY_EVERY === 0) {
+      bump = sureBump(db, t, user, loanId, nowIso, bank);
+      out.bump = bump;
+   }
+   if (num(state.notches) >= SQL_NOTCHES_FOR_BUMP && repaidLately(t, user, Date.parse(nowIso))) {
+      state.notches = 0;
+      out.bar = sureBump(db, t, user, loanId, nowIso, bank || bump?.status === 'applied');
+   }
+   return out;
 };
 
 class RpcError extends Error {
@@ -603,9 +637,9 @@ const applyLoanProgressionCore = (db: Db, tx: Tables, args: Row): Row => {
 };
 
 // Mirrors app_private.apply_loan_progression_roll_at (what public.apply_loan_progression runs): the step
-// above, then the sure path counts the repayment (app_private.sure_repaid_at, once per loan, whatever its
-// size). Every 3rd on-time one gives a guaranteed +$1; it is BANKED when this same repayment already raised
-// the limit. One transaction: nothing is kept if anything threw.
+// above, then the sure path counts the repayment (app_private.sure_repaid_at, once per loan, only a loan at
+// the full usable limit). Every 3rd counted one gives a guaranteed +$1; it is BANKED when this same
+// repayment already raised the limit. One transaction: nothing is kept if anything threw.
 const applyLoanProgression = (db: Db, args: Row): Row => {
    const tx: Tables = structuredClone({
       users: db.users,
@@ -620,11 +654,7 @@ const applyLoanProgression = (db: Db, args: Row): Row => {
    });
    let answer = applyLoanProgressionCore(db, tx, args);
    const reason = String(answer.reason ?? '');
-   if (
-      ['applied', 'waiting', 'already'].includes(String(answer.status)) ||
-      (answer.status === 'none' && reason !== 'not_verified') ||
-      (answer.status === 'skip' && reason === 'not_full_limit')
-   ) {
+   if (['applied', 'waiting', 'already'].includes(String(answer.status)) || (answer.status === 'none' && reason !== 'not_verified')) {
       const notchBump = (answer.notch as { bump?: { status?: string } | null } | undefined)?.bump?.status === 'applied';
       const raised = (answer.to_limit != null && num(answer.to_limit) > num(answer.from_limit)) || notchBump;
       const sure = sureRepaid(db, tx, args.p_loan, db.nowIso, raised);
@@ -2575,19 +2605,21 @@ describe('the sure path: a reliable borrower always sees progress', () => {
       expect(pendingClaims(db, USER)).toBe(1);
    });
    it('every 3rd on-time repayment gives +$1; when that same repayment already raised the limit it is saved for later (never two raises from one event)', async () => {
-      // Tier 3, three loans more than 30 days apart, each held into its 2nd half: +5, +5, +5.
-      const { db } = await run(t3({ name: 'x', paidAt: SECOND5, expect: { cs: 20, levelUp: null } }));
+      // Tier 3, three loans more than 30 days apart, each held into its 2nd half: +5, +5, +5. Each loan
+      // carries the limit saved when it was asked for (as every real loan does): a counted repayment is
+      // judged against it, not against the limit after this repayment's own raise.
+      const { db } = await run(t3({ name: 'x', paidAt: SECOND5, loan: { limit_when_requested: 15 }, expect: { cs: 20, levelUp: null } }));
       expect(db.users[0].cs).toBe(20);
-      const second = await nextLoan(db, loanRowOf('loan-2', '2027-01-20T02:00:00Z', '2027-02-06T03:00:00Z', 20));
+      const second = await nextLoan(db, loanRowOf('loan-2', '2027-01-20T02:00:00Z', '2027-02-06T03:00:00Z', 20, { limit_when_requested: 20 }));
       expect(second.result.levelUp).toEqual({ fromLimit: 20, toLimit: 25, spin: false });
       expect(bankAmount(db, USER)).toBe(0);
-      const third = await nextLoan(db, loanRowOf('loan-3', '2027-03-01T02:00:00Z', '2027-03-18T03:00:00Z', 25));
+      const third = await nextLoan(db, loanRowOf('loan-3', '2027-03-01T02:00:00Z', '2027-03-18T03:00:00Z', 25, { limit_when_requested: 25 }));
       expect(third.result.levelUp).toEqual({ fromLimit: 25, toLimit: 30, spin: false });
       expect(db.users[0].cs).toBe(30);
       expect(bankAmount(db, USER)).toBe(1);
       expect(db.limit_budget_extras).toHaveLength(0);
    });
-   it('loans smaller than the limit still count for the sure path: the 3rd on-time one gives +$1, and none of them is a problem to report', async () => {
+   it('loans smaller than the limit do NOT count for the sure path (only a loan at the full usable limit does), and none of them is a problem to report', async () => {
       const first = await run(
          t3({ name: 'x', amount: 10, loan: { limit_when_requested: 15 }, roll: 0.1, expect: { cs: 15, levelUp: null } })
       );
@@ -2603,10 +2635,51 @@ describe('the sure path: a reliable borrower always sees progress', () => {
       }
       expect(outcomes).toEqual(['not_eligible', 'not_eligible', 'not_eligible']);
       expect(alerts).toHaveLength(0);
-      expect(db.users[0].cs).toBe(16);
+      // Three small loans, each on time: before 2026-11-30 the third was "the 3rd on-time repayment" (+$1).
+      expect(db.users[0].cs).toBe(15);
       expect(db.limit_boost_spins).toHaveLength(0);
       expect(db.loan_progressions).toHaveLength(0);
-      expect(db.limit_sure_state[0]).toMatchObject({ notches: 0, repaid_count: 3 });
+      expect(db.limit_sure_state).toHaveLength(0);
+      expect(db.limit_sure_events).toHaveLength(0);
+      expect(bankAmount(db, USER)).toBe(0);
+   });
+   it('games alone do not climb (spec 6q): a full notch bar gives nothing without a counted repayment in the last 30 days, and pays out at the next one', () => {
+      const db: Db = {
+         users: [
+            { id: USER, cs: 15, is_didit: 'ACTIVE', created_at: TRACK_B, credit_progression_paused: false, loan_access_status: 'approved' }
+         ],
+         limit_boost_spins: [],
+         limit_spin_bonus_bank: [],
+         loans: [],
+         loan_progressions: [],
+         limit_claims: [],
+         limit_budget_extras: [],
+         limit_sure_state: [{ user_id: USER, notches: 4, repaid_count: 0 }],
+         limit_sure_events: [],
+         ceiling: 35,
+         group: 'g3',
+         oldRule: 'step',
+         progressionCalls: 0,
+         holds: [],
+         spinListReads: 0,
+         nowIso: EARLY5,
+         claimsOn: false
+      };
+      // The 5th and 6th notch with no loan at all (lost lucky tries): the bar is full and stays full.
+      expect(sureNotch(db, db, db.users[0], 'try-1', EARLY5)).toEqual({ notches: 5, need: 5, needs_repay: true });
+      expect(sureNotch(db, db, db.users[0], 'try-2', EARLY5)).toEqual({ notches: 5, need: 5, needs_repay: true });
+      expect(db.users[0].cs).toBe(15);
+      expect(bankAmount(db, USER)).toBe(0);
+      expect(db.limit_budget_extras).toHaveLength(0);
+      // A loan at the full limit held into its 2nd half and paid on time: the step (+5), and the waiting bar
+      // pays out at that same repayment; saved, because one repayment never raises twice.
+      db.loans.push(loanRowOf('loan-1', F5, SECOND5, 15, { due_date: DUE5 }));
+      db.nowIso = SECOND5;
+      const held = applyLoanProgression(db, { p_loan: 'loan-1', p_kind: 'full', p_expected_cs: 15 });
+      expect(held).toMatchObject({ status: 'applied', kind: 'full', to_limit: 20 });
+      expect(held.sure).toEqual({ count: 1, every: 3, bar: { status: 'banked' } });
+      expect(db.limit_sure_state[0]).toMatchObject({ notches: 0, repaid_count: 1 });
+      expect(bankAmount(db, USER)).toBe(1);
    });
    it('a guaranteed +$1 never beats the month: tier 2 with its $3 used up saves it instead', async () => {
       const { db } = await run(
@@ -3336,8 +3409,9 @@ const unlockDue = (db: Db, nowIso: string): void => {
          opened = true;
       }
    }
-   // app_private.land_banked_at: one saved +$1 per run, never in the run that opened a spin, only with room.
-   if (!opened && bankAmount(db, user.id) > 0 && sureRoom(db, db, user, now) && bankTakeOne(db, user.id)) {
+   // app_private.land_banked_at: one saved +$1 per run, never in the run that opened a spin, only with room,
+   // and only for a borrower with a counted repayment in the last 30 days (spec 6q).
+   if (!opened && bankAmount(db, user.id) > 0 && sureRoom(db, db, user, now) && repaidLately(db, user, now) && bankTakeOne(db, user.id)) {
       db.limit_budget_extras.push({ user_id: user.id, kind: 'sure', amount: 1, created_at: nowIso });
       grantRaise(db, db, user, 1, 'bank', null, nowIso, true);
    }
