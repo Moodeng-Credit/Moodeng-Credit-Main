@@ -602,5 +602,15 @@ export const vietnameseCoverageG: Record<string, string> = {
    "You can claim it a little later": "Bạn có thể nhận sau một chút",
    "Free Pandesal prizes. No catch.": "Giải thưởng Pandesal miễn phí. Không có điều kiện ẩn.",
    "Tap Claim to add it to your Pandesal.": "Nhấn Nhận để thêm vào Pandesal của bạn.",
-   "Spin the real Moo-Spin wheel for a chance at Pandesal. One spin per person.": "Quay vòng Moo-Spin thật để có cơ hội nhận Pandesal. Mỗi người một lượt."
+   "Spin the real Moo-Spin wheel for a chance at Pandesal. One spin per person.": "Quay vòng Moo-Spin thật để có cơ hội nhận Pandesal. Mỗi người một lượt.",
+   // Moo-Spin retired (spec 6s): the moved page and the campaign lucky try. DRAFT, needs the native check.
+   "This has moved": "Mục này đã chuyển",
+   "At Moodeng, a spin now always means your credit limit. You’ll find it on Home.": "Ở Moodeng, lượt quay giờ luôn là hạn mức tín dụng của bạn. Bạn sẽ thấy nó ở Trang chủ.",
+   "Go to Home": "Về Trang chủ",
+   "Read, then try your luck": "Đọc rồi thử vận may",
+   "Watch the video": "Xem video",
+   "I read it": "Tôi đã đọc",
+   "Not quite. Read it once more and try again.": "Chưa đúng. Đọc lại một lần nữa và thử lại.",
+   "No lucky try right now. Come back another day.": "Hiện chưa có lượt thử may mắn. Hãy quay lại vào hôm khác.",
+   "This post’s lucky try has ended.": "Lượt thử may mắn của bài này đã kết thúc."
 };

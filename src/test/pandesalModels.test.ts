@@ -55,13 +55,14 @@ describe('bakery: the other treats, picking, refusals', () => {
    it('small items: server prices, "N more to go" when short, unavailable ones say why and cannot be tapped', async () => {
       const s = await shelf('poor');
       s.items[2] = { ...s.items[2], available: false, reason: 'tried_today' };
+      // (no Moo-Spin: retired for borrowers, spec 6s - never on the shelf, whatever the server sends)
       expect(smallViews(s, 'en')).toEqual([
-         { id: 'spin', name: 'One Moo-Spin', art: null, price: 15, line: '9 more to go', dim: true, pickable: true },
          { id: 'lucky', name: 'One lucky try', art: '★', price: 10, line: 'Back tomorrow', dim: true, pickable: false },
          { id: 'fee', name: '−$1 on your next fee', art: '−$1', price: 25, line: '19 more to go', dim: true, pickable: true }
       ]);
    });
-   it('the Moo-Spin ticket is hidden unless the server offers it', async () => {
+   it('the Moo-Spin ticket is never shown (retired, spec 6s), offered or not', async () => {
+      expect(smallViews(await shelf('base'), 'en').map((v) => v.id)).toEqual(['lucky', 'fee']);
       expect(smallViews(await shelf('spin_off'), 'en').map((v) => v.id)).toEqual(['lucky', 'fee']);
    });
    it('"How to bake more" shows the real award amounts; games give 0', async () => {

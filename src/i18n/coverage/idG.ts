@@ -699,5 +699,15 @@ export const indonesianCoverageG: Record<string, string> = {
    "You can claim it a little later": "Kamu bisa mengklaimnya sebentar lagi",
    "Free Pandesal prizes. No catch.": "Hadiah Pandesal gratis. Tanpa syarat tersembunyi.",
    "Tap Claim to add it to your Pandesal.": "Ketuk Klaim untuk menambahkannya ke Pandesal kamu.",
-   "Spin the real Moo-Spin wheel for a chance at Pandesal. One spin per person.": "Putar roda Moo-Spin yang asli untuk kesempatan dapat Pandesal. Satu putaran per orang."
+   "Spin the real Moo-Spin wheel for a chance at Pandesal. One spin per person.": "Putar roda Moo-Spin yang asli untuk kesempatan dapat Pandesal. Satu putaran per orang.",
+   // Moo-Spin retired (spec 6s): the moved page and the campaign lucky try. DRAFT, needs the native check.
+   "This has moved": "Ini sudah pindah",
+   "At Moodeng, a spin now always means your credit limit. You’ll find it on Home.": "Di Moodeng, putaran sekarang selalu berarti limit kreditmu. Kamu bisa menemukannya di Beranda.",
+   "Go to Home": "Ke Beranda",
+   "Read, then try your luck": "Baca, lalu coba keberuntunganmu",
+   "Watch the video": "Tonton videonya",
+   "I read it": "Sudah saya baca",
+   "Not quite. Read it once more and try again.": "Belum tepat. Baca sekali lagi dan coba lagi.",
+   "No lucky try right now. Come back another day.": "Belum ada lucky try sekarang. Kembali lain hari.",
+   "This post’s lucky try has ended.": "Lucky try untuk postingan ini sudah berakhir."
 };

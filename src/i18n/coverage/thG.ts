@@ -731,5 +731,15 @@ export const thaiCoverageG: Record<string, string> = {
    "You can claim it a little later": "คุณรับได้อีกสักครู่",
    "Free Pandesal prizes. No catch.": "รางวัล Pandesal ฟรี ไม่มีเงื่อนไขแอบแฝง",
    "Tap Claim to add it to your Pandesal.": "แตะ รับ เพื่อเพิ่มเข้า Pandesal ของคุณ",
-   "Spin the real Moo-Spin wheel for a chance at Pandesal. One spin per person.": "หมุนวงล้อ Moo-Spin ของจริงเพื่อลุ้นรับ Pandesal คนละหนึ่งครั้ง"
+   "Spin the real Moo-Spin wheel for a chance at Pandesal. One spin per person.": "หมุนวงล้อ Moo-Spin ของจริงเพื่อลุ้นรับ Pandesal คนละหนึ่งครั้ง",
+   // Moo-Spin retired (spec 6s): the moved page and the campaign lucky try. DRAFT, needs the native check.
+   "This has moved": "ย้ายไปแล้ว",
+   "At Moodeng, a spin now always means your credit limit. You’ll find it on Home.": "ที่ Moodeng การหมุนหมายถึงวงเงินเครดิตของคุณเสมอ คุณจะเจอได้ที่หน้าแรก",
+   "Go to Home": "ไปที่หน้าแรก",
+   "Read, then try your luck": "อ่านแล้วลองเสี่ยงโชค",
+   "Watch the video": "ดูวิดีโอ",
+   "I read it": "อ่านแล้ว",
+   "Not quite. Read it once more and try again.": "ยังไม่ใช่ ลองอ่านอีกครั้งแล้วลองใหม่",
+   "No lucky try right now. Come back another day.": "ตอนนี้ยังไม่มีลัคกี้ทราย กลับมาวันอื่นนะ",
+   "This post’s lucky try has ended.": "ลัคกี้ทรายของโพสต์นี้จบแล้ว"
 };

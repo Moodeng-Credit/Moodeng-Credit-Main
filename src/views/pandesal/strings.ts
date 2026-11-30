@@ -77,6 +77,11 @@ export const BAKERY_STRINGS = {
    claimLimit: { en: 'Claim +${a}', fil: 'Kunin ang +${a}' },
    /** NEW */
    spinGo: { en: 'Spin now', fil: 'Mag-spin na' },
+   /** Moo-Spin retired (spec 6s): a spin bought here and never spun came back. Filipino: DRAFT, native check. */
+   spinBack: {
+      en: 'We closed the Moo-Spin, so the {n} Pandesal you paid for your spin is back in your basket. Thank you!',
+      fil: 'Isinara na namin ang Moo-Spin, kaya ibinalik na namin sa basket mo ang {n} Pandesal na ibinayad mo sa spin. Salamat!'
+   },
    claimSay: { en: '{n} on-time payments in a row!', fil: '{n} sunod-sunod na on-time na bayad!' },
    /** NEW (a reward with no streak count) */
    /** NEW */

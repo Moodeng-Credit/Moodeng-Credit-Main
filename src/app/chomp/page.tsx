@@ -1111,9 +1111,9 @@ export default function SharkChompPage() {
 // Moodeng's House, after each level: Moo-Guard (our own chibi robot guardian, Gemini art) walks in
 // and explains that level's Moodeng rule in a speech bubble; then a small snack shop, the bonus
 // wheel every other level, and one button back out to the next level.
-// Shark Chomp → Moo-Spin: clearing this level earns one real Moo-Spin (server-drawn prizes, incl. food
-// vouchers), once per person (earn_game_spin). Signed in → saved right here; else /spin?game=1 after sign-in.
-const SPIN_LEVEL = 3;
+// Shark Chomp → Moo-Spin (RETIRED for borrowers, spec 6s, 2026-11-30: the card is no longer shown; the code stays
+// like the vouchers, and the server gives a borrower no spin anyway). Level 3 gives the lucky try instead.
+export const SPIN_LEVEL = 3; // (the level the retired Moo-Spin card came at; kept with the card)
 const GUARD_FALLBACK = '/hippos/body/hippo-body.webp';
 const SPIN_SAVED_KEY = 'md_chomp_spin';
 const spinAlreadySaved = () => {
@@ -1309,7 +1309,7 @@ function HouseRoom(props: {
                      </div>
                   ) : null}
                   {luck ? <LuckMeter luck={luck} /> : null}
-                  {wave >= SPIN_LEVEL ? <MooSpinCard /> : null}
+                  {/* (Level 3's Moo-Spin card is gone: Moo-Spin is retired for borrowers, spec 6s; level 3 gives the lucky try.) */}
                   {wheel.due ? <PrizeWheel angle={wheel.angle} onSpin={onSpin} spun={wheel.spun} /> : null}
 
                   <div className="rounded-[18px] bg-white/95 p-3 text-[#594d65] shadow-sm">

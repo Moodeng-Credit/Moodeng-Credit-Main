@@ -126,5 +126,16 @@ export const filipinoCoverageH: Record<string, string> = {
    'Free Pandesal prizes. No catch.': 'Libreng Pandesal na premyo. Walang kapalit.',
    'Tap Claim to add it to your Pandesal.': 'I-tap ang Claim para maidagdag ito sa Pandesal mo.',
    'Spin the real Moo-Spin wheel for a chance at Pandesal. One spin per person.':
-      'I-spin ang totoong Moo-Spin wheel para sa pagkakataong makakuha ng Pandesal. Isang spin bawat tao.'
+      'I-spin ang totoong Moo-Spin wheel para sa pagkakataong makakuha ng Pandesal. Isang spin bawat tao.',
+   // Moo-Spin retired (spec 6s): the moved page and the campaign lucky try. DRAFT, needs the native check.
+   'This has moved': 'Lumipat na ito',
+   'At Moodeng, a spin now always means your credit limit. You’ll find it on Home.':
+      'Sa Moodeng, ang spin ay laging para sa credit limit mo. Makikita mo ito sa Home.',
+   'Go to Home': 'Pumunta sa Home',
+   'Read, then try your luck': 'Basahin, tapos subukan ang swerte mo',
+   'Watch the video': 'Panoorin ang video',
+   'I read it': 'Nabasa ko na',
+   'Not quite. Read it once more and try again.': 'Hindi pa tama. Basahin ulit at subukan muli.',
+   'No lucky try right now. Come back another day.': 'Walang lucky try ngayon. Bumalik sa ibang araw.',
+   'This post’s lucky try has ended.': 'Tapos na ang lucky try ng post na ito.'
 };

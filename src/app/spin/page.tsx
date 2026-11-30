@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 
+import { useQuery } from '@tanstack/react-query';
 import { Gift, Loader2, Lock, Sparkles } from 'lucide-react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 
@@ -7,7 +8,9 @@ import BrandedVideo from '@/components/BrandedVideo';
 
 import { useAnswerSpinCampaign, useRefreshSpinState, useSpinState, useSpinWheel } from '@/hooks/useSpinWheel';
 
+import SpinMoved from '@/app/spin/SpinMoved';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
+import { getSpinPageState } from '@/lib/campaignLucky';
 import {
    BLOCKED_TEXT,
    earnGameSpin,
@@ -327,7 +330,44 @@ export function PrizeRow({
    );
 }
 
+/**
+ * /spin and /spin/CODE. Moo-Spin is RETIRED for borrowers (spec 6s, 2026-11-30): only the team (active admins,
+ * spin_page_state.team) gets the wheel below, exactly as before, so it can be switched back; everyone else (and any
+ * failure, or signed out) gets "This has moved" - plus the campaign's lucky try when that is on for them. The
+ * /spin-preview sample is the team's page.
+ */
 export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
+   if (sample) return <SpinWheelPage sample={sample} />;
+   return <SpinGate />;
+}
+
+function SpinGate() {
+   const { code: rawCode } = useParams();
+   const code = rawCode
+      ? rawCode
+           .toUpperCase()
+           .replace(/[^A-Z0-9]/g, '')
+           .slice(0, 20)
+      : null;
+   const access = useQuery({
+      queryKey: ['spin-page-state', code ?? ''],
+      queryFn: () => getSpinPageState(code),
+      retry: false,
+      staleTime: 60_000
+   });
+   if (access.isLoading) {
+      return (
+         <main className="flex min-h-dvh items-center justify-center bg-[#faf7ff] dark:bg-[#171024]">
+            <Loader2 className="size-8 animate-spin text-[#6b55f7]" />
+         </main>
+      );
+   }
+   if (access.data?.team) return <SpinWheelPage />;
+   return <SpinMoved campaign={access.data?.campaign ?? null} />;
+}
+
+/** The Moo-Spin wheel page (the team's only, and the /spin-preview sample). */
+function SpinWheelPage({ sample }: { sample?: SpinState } = {}) {
    const { code: rawCode } = useParams();
    const code = rawCode
       ? rawCode

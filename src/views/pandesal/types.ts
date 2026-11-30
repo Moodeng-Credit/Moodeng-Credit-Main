@@ -101,6 +101,8 @@ export type PandesalSummary = {
    rewardAmounts?: RewardAmounts | null;
    /** my_pandesal().voucher_cutover_at: their own cutover (a Moo-Spin prize won before it is still a voucher). */
    cutoverAt?: string | null;
+   /** my_pandesal().notice: a bought Moo-Spin refunded after the retirement (shown for 30 days). */
+   notice?: { kind: 'moo_spin_refund'; amount: number } | null;
 };
 
 /** `spin`: the Moo-Spin prizes in Pandesal by prize ({grab100: 50, food50: 25, locked50: 25}). */

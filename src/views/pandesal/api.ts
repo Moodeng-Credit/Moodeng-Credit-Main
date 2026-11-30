@@ -138,8 +138,16 @@ export const readSummary = (raw: unknown): PandesalSummary | null => {
       rewardsMode: o.rewards_mode === 'pandesal' ? 'pandesal' : 'vouchers',
       vouchersLeft: Array.isArray(o.vouchers_left) ? o.vouchers_left.filter((x): x is string => typeof x === 'string') : [],
       ...(o.reward_amounts !== undefined ? { rewardAmounts: readRewardAmounts(o.reward_amounts) } : {}),
-      ...(str(o.voucher_cutover_at) ? { cutoverAt: str(o.voucher_cutover_at) } : {})
+      ...(str(o.voucher_cutover_at) ? { cutoverAt: str(o.voucher_cutover_at) } : {}),
+      ...(readNotice(o.notice) ? { notice: readNotice(o.notice) } : {})
    };
+};
+
+/** my_pandesal().notice → the refunded Moo-Spin line (anything else: none). */
+const readNotice = (raw: unknown): { kind: 'moo_spin_refund'; amount: number } | null => {
+   const o = obj(raw);
+   const amount = o ? whole(o.amount) : null;
+   return o && o.kind === 'moo_spin_refund' && amount && amount > 0 ? { kind: 'moo_spin_refund', amount } : null;
 };
 
 /** my_pandesal().reward_amounts → amounts by streak step and by growth threshold; anything odd is left out. */
