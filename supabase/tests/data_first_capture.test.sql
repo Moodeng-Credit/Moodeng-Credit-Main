@@ -299,9 +299,21 @@ insert into results select 'l11: refunded; l1: not funded; l8: open', (select ou
 insert into results select 'unpaid loans: no repay-time signals', (select reminders_before_paid is null and hours_fund_to_repay is null and repay_hour_local is null from b where loan_id = pg_temp.l(10)), null;
 insert into results select 'lessons columns are NULL while the Base lessons attempts table does not exist', (select bool_and(lessons_attempts is null) from b), null;
 
--- The tier at request time comes from the loan itself (the ladder's insert trigger writes it); group_now stays.
-update public.loans set tier_when_requested = 3 where id = pg_temp.l(4);
-insert into results select 'tier_when_requested = the loan''s own column, NULL when the loan has none; group_now kept',
+-- The tier at request time comes from the ladder's TEAM-ONLY table public.loan_request_tiers (its insert
+-- trigger writes it; never a column on public.loans, which borrowers read); group_now stays. The table is
+-- looked up by name at run time, so the view also works on a database without the ladder.
+insert into results select 'public.loans has no tier column; without the ladder''s tier table the view column reads NULL',
+  not exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'loans' and column_name ~* 'tier')
+  and (to_regclass('public.loan_request_tiers') is not null or (select bool_and(tier_when_requested is null) from public.loan_behaviour)), null;
+-- A stand-in with the ladder's shape (20261129100000), created here unless the ladder already made it.
+create table if not exists public.loan_request_tiers (
+  loan_id uuid primary key, user_id uuid not null, tier integer not null check (tier between 1 and 5), created_at timestamptz not null default now());
+alter table public.loan_request_tiers enable row level security;
+revoke all on public.loan_request_tiers from public, anon, authenticated;
+insert into public.loan_request_tiers (loan_id, user_id, tier) select l.id, l.borrower_user_id, 3 from public.loans l where l.id = pg_temp.l(4)
+on conflict (loan_id) do update set tier = 3;
+delete from public.loan_request_tiers where loan_id = pg_temp.l(5);
+insert into results select 'tier_when_requested = the row in the team-only tier table, NULL when the loan has none; group_now kept',
   (select tier_when_requested = 3 and group_now = 'g3' from public.loan_behaviour where loan_id = pg_temp.l(4))
   and (select tier_when_requested is null from public.loan_behaviour where loan_id = pg_temp.l(5)),
   (select tier_when_requested::text from public.loan_behaviour where loan_id = pg_temp.l(4));
@@ -396,7 +408,7 @@ create table public.loans (
   id uuid primary key, borrower_user_id uuid, loan_status text, repayment_status public.repayment_status,
   created_at timestamptz not null default now(), funded_at timestamptz, due_date timestamptz, due_timezone text,
   repaid_at timestamptz, updated_at timestamptz default now(), refunded_at timestamptz, is_test boolean default false,
-  loan_amount numeric, total_repayment_amount numeric, limit_when_requested numeric, tier_when_requested integer, repayment_schedule_late_at timestamptz,
+  loan_amount numeric, total_repayment_amount numeric, limit_when_requested numeric, repayment_schedule_late_at timestamptz,
   reason text, borrower_wallet text
 );
 create table public.telegram_bot_settings (key text primary key, value text not null);

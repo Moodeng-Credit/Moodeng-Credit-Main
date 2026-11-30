@@ -97,7 +97,9 @@
 --   8. app_private.unlock_limit_spins_at: waiting spins are capped again when they open; stuck spins are
 --      marked once and the team told once; banked +$1s land, one per borrower per run.
 --   9. limit_boost_spins: nullable columns kind, held_since, held_reason, held_alert_tried_at,
---      held_alerted_at. loans.tier_when_requested (the tier when they asked, set by the insert trigger).
+--      held_alerted_at. The tier when a loan was asked for is saved in public.loan_request_tiers (one row
+--      per loan, written by the insert trigger; TEAM ONLY). It is NOT a column on public.loans: borrowers
+--      can read their own loans row, and a tier must never reach a borrower.
 --  10. The $10 floor: effective_limit(), the limit-at-request trigger, my_limit_notice, notify_limit_up (a rise
 --      from $10 is announced; nothing is sent for a claim), enforce_borrower_credit_limits,
 --      record_loan_payment and apply_idr_peg_on_repayment (the limit they record), link_credit_facility_loan
@@ -109,7 +111,7 @@
 --      deploy window (ladder_deploy_state, loan_growth_holds, backfill_window_progressions); one confirmed
 --      alert for stuck spins; every limit reads as at most $135.
 --      New tables: ladder_deploy_state, loan_growth_holds, limit_budget_extras, tier1_passes,
---      ladder_settings, limit_sure_state, limit_sure_events, limit_claims.
+--      ladder_settings, limit_sure_state, limit_sure_events, limit_claims, loan_request_tiers.
 --   Switches after this file: growth is HELD until ladder_mark_functions_deployed() (DEPLOY_NOTES 5);
 --   limit_claims reads ON (set 'off' to apply raises at once); income_ask reads OFF.
 --
@@ -133,9 +135,9 @@
 --      record_loan_payment (20261107170000), apply_idr_peg_on_repayment (20261107200000),
 --      link_credit_facility_loan (20261107140000), enforce_borrower_credit_limits (the number 10 back to 15).
 --   d. Optional: drop the new functions, the columns on limit_boost_spins (kind, held_since, held_reason,
---      held_alert_tried_at, held_alerted_at), group_id, loans.tier_when_requested, and the tables
+--      held_alert_tried_at, held_alerted_at), group_id, and the tables
 --      ladder_deploy_state, loan_growth_holds, limit_budget_extras, tier1_passes, ladder_settings,
---      limit_sure_state, limit_sure_events. limit_claims: first make sure nothing is waiting
+--      limit_sure_state, limit_sure_events, loan_request_tiers. limit_claims: first make sure nothing is waiting
 --      (select count(*) from public.limit_claims where claimed_at is null), or set limit_claims 'off' and let
 --      borrowers claim what they earned. limit_spin_bonus_bank.amount: leave it (the old functions ignore it). Leaving them is harmless. Put the ceiling check back to >= 15
 --      only if no row is below 15. enforce_borrower_credit_limits: restore the body saved in DEPLOY_NOTES
@@ -365,10 +367,22 @@ begin
     passed_at timestamptz not null default now()
   );
 
-  -- The tier the borrower was in when they ASKED for the loan (1 to 5; null = no tier: legacy joiners,
-  -- Indonesia, or it could not be read). Set by the insert trigger beside limit_when_requested, never
-  -- changed afterwards. Team-only: for the loan behaviour dataset (spec 6m).
-  alter table public.loans add column if not exists tier_when_requested integer;
+  -- The tier the borrower was in when they ASKED for a loan (1 to 5). One row per loan, written once by
+  -- the insert trigger on loans (app_private.save_loan_request_tier), never changed afterwards. No row =
+  -- no tier (legacy joiners, Indonesia, a loan from before this file, or the tier could not be read).
+  -- TEAM ONLY, for the loan behaviour dataset (spec 6m). It is its own table and NOT a column on
+  -- public.loans on purpose: a borrower can read their own loans row (the app selects every column, and
+  -- record_loan_payment hands the whole row back), so anything on that row reaches the borrower.
+  -- No foreign key to loans, on purpose: the row is written from a BEFORE INSERT trigger, when the loan row
+  -- is not there yet (a foreign key would fail right there; one checked later could fail the borrower's
+  -- whole request). If a loan row is ever deleted its tier row stays behind and is simply never read.
+  create table if not exists public.loan_request_tiers (
+    loan_id uuid primary key,
+    user_id uuid not null,
+    tier integer not null check (tier between 1 and 5),
+    created_at timestamptz not null default now()
+  );
+  create index if not exists loan_request_tiers_user_idx on public.loan_request_tiers (user_id);
 
   -- Spec 6p: a raise the borrower EARNED (a step, a won spin, a lucky-try win, a guaranteed +$1) and has
   -- not tapped "Claim" for yet. The monthly cap and the limit cap were checked and charged when the row was
@@ -444,7 +458,12 @@ alter table public.ladder_settings enable row level security;
 alter table public.limit_sure_state enable row level security;
 alter table public.limit_sure_events enable row level security;
 alter table public.limit_claims enable row level security;
+alter table public.loan_request_tiers enable row level security;
 revoke all on public.limit_claims from anon, authenticated;
+-- No policy and no grant: only the service role and the security-definer functions here can read it.
+revoke all on public.loan_request_tiers from public, anon, authenticated;
+comment on table public.loan_request_tiers is
+  'TEAM ONLY. The borrower''s tier (1 to 5) when they asked for each loan. Written once by the loans insert trigger (app_private.save_loan_request_tier). Never shown to a borrower; never put on public.loans.';
 revoke all on public.ladder_deploy_state, public.loan_growth_holds, public.limit_budget_extras from anon, authenticated;
 revoke all on public.tier1_passes, public.ladder_settings, public.limit_sure_state, public.limit_sure_events from anon, authenticated;
 
@@ -1542,10 +1561,38 @@ $function$;
 revoke all on function app_private.apply_group_start(uuid) from public, anon, authenticated;
 
 -- ── 10a. the limit when the loan was requested: the floor is $10; and the tier at that moment ───────────
+-- Saves the borrower's tier (1 to 5) for one new loan in public.loan_request_tiers (team only; see the
+-- table). Nothing is saved when they have no tier. It never raises: whatever goes wrong, the tier is left
+-- out and the loan request goes through.
+create or replace function app_private.save_loan_request_tier(p_loan uuid, p_user uuid)
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+  v_tier integer;
+begin
+  if p_loan is null or p_user is null then
+    return;
+  end if;
+  v_tier := (app_private.limit_ceiling(p_user)->>'tier')::integer;
+  if v_tier is null then
+    return;
+  end if;
+  insert into public.loan_request_tiers (loan_id, user_id, tier) values (p_loan, p_user, v_tier)
+  on conflict (loan_id) do nothing;
+exception when others then
+  null;
+end;
+$function$;
+
+revoke all on function app_private.save_loan_request_tier(uuid, uuid) from public, anon, authenticated;
+
 -- Same trigger as in the hardening file; only the function body changes: none saved = $15, never under $10.
--- It also saves the borrower's tier (1 to 5) on the loan (loans.tier_when_requested). SECURITY DEFINER, so
--- reading app_private.limit_ceiling works inside the borrower's own insert; and the read sits in its own
--- block: whatever goes wrong there, the tier is left empty and the request goes through.
+-- It also saves the borrower's tier for this loan, in the team-only table (never on the loans row).
+-- SECURITY DEFINER, so reading app_private works inside the borrower's own insert; and the call sits in
+-- its own block: whatever goes wrong there, the tier is left out and the request goes through.
 create or replace function app_private.set_loan_limit_when_requested()
 returns trigger
 language plpgsql
@@ -1559,13 +1606,12 @@ begin
     select u.cs into v_cs from public.users u where u.id = new.borrower_user_id;
     new.limit_when_requested := case when v_cs is null or v_cs <= 0 then 15 else greatest(v_cs, 10) end;
     begin
-      new.tier_when_requested := (app_private.limit_ceiling(new.borrower_user_id)->>'tier')::integer;
+      perform app_private.save_loan_request_tier(new.id, new.borrower_user_id);
     exception when others then
-      new.tier_when_requested := null;
+      null;
     end;
   else
     new.limit_when_requested := old.limit_when_requested;
-    new.tier_when_requested := old.tier_when_requested;
   end if;
   return new;
 end;

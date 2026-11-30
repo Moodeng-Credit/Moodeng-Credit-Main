@@ -22,8 +22,9 @@
 --   repay_payment_facts          what confirm-loan-payment already knew about each repayment (method, whose
 --                                wallet sent it: instant_wallet / own_wallet / unknown). Never the address.
 --   loan_behaviour (view)        one row per loan, ids only. Admins read it through admin_loan_behaviour().
---                                Reads loans.tier_when_requested (the ladder, 20261129100000) and, when it
---                                exists, base_lesson_attempts (20261130110000) via loan_lesson_signals(), and
+--                                Reads the tier at request time from the ladder's team-only table
+--                                public.loan_request_tiers (20261129100000) via loan_request_tier(), and, when
+--                                it exists, base_lesson_attempts (20261130110000) via loan_lesson_signals(), and
 --                                the fee discount tables (20261130090000) via loan_fee_discount_signals().
 --   admin_user_auto_signals      + quick answers and repay sources (Admin → user page)
 --
@@ -33,6 +34,7 @@
 -- APPLY: after 20261129210000_repeat_loan_observe.sql (and the ladder / pace / lucky-try migrations, whose
 -- tables the view reads). Safe to run twice.
 -- ROLLBACK: drop view public.loan_behaviour; drop function app_private.loan_lesson_signals(uuid, timestamptz, timestamptz),
+--   app_private.loan_request_tier(uuid),
 --   app_private.loan_fee_discount_signals(uuid),
 --   public.admin_loan_behaviour(date, date),
 --   public.why_now_card_info(), public.save_repay_source(uuid, text), public.repay_source_card_state(),
@@ -379,9 +381,12 @@ create index if not exists repay_check_ins_loan_idx on public.repay_check_ins (l
 -- ── 9. The dataset: one row per loan ──────────────────────────────────────────────────────────────────
 -- Ids only: no names, phones, emails, wallet addresses, typed notes, photo paths or loan reasons.
 -- Local times are Asia/Manila. Hours are rounded to 0.1. Read through admin_loan_behaviour() (admins).
--- tier_when_requested is the borrower's tier (1 to 5) when they asked: loans.tier_when_requested, saved by
+-- tier_when_requested is the borrower's tier (1 to 5) when they asked: public.loan_request_tiers, saved by
 -- the ladder's insert trigger (20261129100000; NULL on loans requested before it, and for accounts without
--- a tier). group_now is the borrower's CURRENT group (borrower_limit_ceilings.group_id), kept next to it.
+-- a tier). It is a team-only table, never a column on public.loans (borrowers read their own loans row).
+-- Read through app_private.loan_request_tier(), which looks the table up by name at run time, so this file
+-- also applies on a database where the ladder is not there yet (the column then reads NULL).
+-- group_now is the borrower's CURRENT group (borrower_limit_ceilings.group_id), kept next to it.
 -- limit_when_requested is the real limit at request time.
 -- lessons_* / learning_* come from the Base lessons attempts table (20261130110000_base_lessons.sql) through
 -- app_private.loan_lesson_signals(): that table is looked up by name at run time (to_regclass), so this file
@@ -447,6 +452,25 @@ end;
 $function$;
 revoke all on function app_private.loan_fee_discount_signals(uuid) from public, anon, authenticated;
 
+-- The tier when the loan was asked for (1 to 5), or NULL. Team only: the view below is admin-only too.
+create or replace function app_private.loan_request_tier(p_loan uuid)
+returns integer
+language plpgsql
+stable
+set search_path = ''
+as $function$
+declare
+  v_tier integer;
+begin
+  if p_loan is null or to_regclass('public.loan_request_tiers') is null then
+    return null;
+  end if;
+  execute 'select t.tier from public.loan_request_tiers t where t.loan_id = $1' into v_tier using p_loan;
+  return v_tier;
+end;
+$function$;
+revoke all on function app_private.loan_request_tier(uuid) from public, anon, authenticated;
+
 drop view if exists public.loan_behaviour;
 create view public.loan_behaviour
 with (security_invoker = true)
@@ -462,7 +486,7 @@ select
   l.loan_amount,
   l.total_repayment_amount,
   l.limit_when_requested,
-  l.tier_when_requested,
+  app_private.loan_request_tier(l.id) as tier_when_requested,
   blc.group_id as group_now,
   pace.level as pace_level_at_request,
   v.eligible as auto_approve_eligible,
@@ -581,7 +605,7 @@ left join lateral app_private.loan_fee_discount_signals(l.id) fd on true;
 
 comment on view public.loan_behaviour is
   'Data first (spec 6m): one row per loan, ids only. Admins read it via admin_loan_behaviour(from, to). lessons_*/learning_* are NULL until the Base lessons attempts table (20261130110000) exists.';
-comment on column public.loan_behaviour.tier_when_requested is 'The borrower''s tier (1 to 5) when they asked (loans.tier_when_requested, set by the ladder''s insert trigger). NULL before the ladder.';
+comment on column public.loan_behaviour.tier_when_requested is 'The borrower''s tier (1 to 5) when they asked (public.loan_request_tiers, team only, written by the ladder''s insert trigger). NULL before the ladder.';
 comment on column public.loan_behaviour.group_now is 'The borrower''s group NOW, not at request time (see tier_when_requested).';
 comment on column public.loan_behaviour.discount_amount is 'Fee discount attached to this request when it was made (USDC off the borrower''s side). NULL = none, or the fee discount tables do not exist.';
 comment on column public.loan_behaviour.discount_state is 'What became of that discount: attached | top_up_pending | claimed | sent | absorbed | released | void.';

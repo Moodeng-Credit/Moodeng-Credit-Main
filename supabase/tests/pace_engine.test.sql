@@ -340,6 +340,9 @@ insert into f1 select 'chomp_good', public.pace_complete_chomp(pg_temp.l(6003));
 insert into f1 select 'chomp_again', public.pace_complete_chomp(pg_temp.l(6003));
 insert into f1 select 'pace_after', public.my_pace();
 reset role;
+select pg_temp.check('M1: nothing my_pace or the quest functions answer carries a tier (no tier / group key, no tier id, no tier name), ' || count(*) || ' answers',
+  count(*) >= 10 and not exists (select 1 from f1 x where x.r::text ~* '"[^"]*(tier|group)[^"]*"\s*:' or x.r::text ~ '"name"\s*:' or x.r::text ~ '"(g[1-5]|NO LOAN|STARTER|CORE|GROWTH|PRIME)"'),
+  (select string_agg(x.step || ': ' || left(x.r::text, 160), ' | ') from f1 x where x.r::text ~* 'tier|group')) from f1;
 select pg_temp.check('M-A: LOOKING (my_pace() plain, 6 hours after an early repayment) writes nothing and establishes nothing: the stored limit, no quest, no state, no quest can be done',
   (select r = jsonb_build_object('limit', 35, 'quest', null) from f1 where step = 'look') and (select r = to_jsonb(0) from f1 where step = 'look_state')
   and (select r->>'reason' = 'not_available' from f1 where step = 'chomp_before_form'), (select jsonb_agg(r)::text from f1 where step in ('look', 'look_state', 'chomp_before_form')));

@@ -1410,15 +1410,25 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       expect(guard).not.toMatch(/app_private\./);
       expect(sql).not.toMatch(/function app_private\.guard_ladder_inputs\(\)[\s\S]{0,120}security definer/);
       // The limit-at-request trigger is SECURITY DEFINER (it runs as its owner, who can reach app_private) and
-      // self-contained for the limit. Since 2026-11-30 it also saves the tier at request: exactly ONE read of
-      // app_private.limit_ceiling, inside its own block that swallows any error (the tier is then left empty
-      // and the request still goes through). supabase/tests/ladder5.test.sql proves it with a borrower's own insert.
+      // self-contained for the limit. Since 2026-11-30 it also saves the tier at request: exactly ONE call
+      // into app_private (save_loan_request_tier), inside its own block that swallows any error (the tier is
+      // then left out and the request still goes through). supabase/tests/ladder5.test.sql proves it with a
+      // borrower's own insert.
       const atRequest = sqlBody(sql, 'app_private.set_loan_limit_when_requested');
       expect(sql).toMatch(/function app_private\.set_loan_limit_when_requested\(\)[\s\S]{0,120}security definer/);
       expect(atRequest.match(/app_private\./g) ?? []).toHaveLength(1);
       expect(atRequest).toMatch(
-         /begin\s+new\.tier_when_requested := \(app_private\.limit_ceiling\(new\.borrower_user_id\)->>'tier'\)::integer;\s+exception when others then\s+new\.tier_when_requested := null;\s+end;/
+         /begin\s+perform app_private\.save_loan_request_tier\(new\.id, new\.borrower_user_id\);\s+exception when others then\s+null;\s+end;/
       );
+      // The tier is TEAM ONLY: it lives in its own table with no borrower grants, never on public.loans (a
+      // borrower reads their own loans row, and record_loan_payment hands the whole row back).
+      expect(sql).not.toMatch(/tier_when_requested/);
+      expect(sql).not.toMatch(/alter table public\.loans add column[^;]*tier/i);
+      expect(sql).toMatch(/create table if not exists public\.loan_request_tiers/);
+      expect(sql).toMatch(/alter table public\.loan_request_tiers enable row level security;/);
+      expect(sql).toMatch(/revoke all on public\.loan_request_tiers from public, anon, authenticated;/);
+      // The helper itself never raises either.
+      expect(sqlBody(sql, 'app_private.save_loan_request_tier')).toMatch(/exception when others then\s+null;\s+end;/);
       // The limit itself is still worked out with nothing from app_private.
       expect(atRequest).toMatch(/new\.limit_when_requested := case when v_cs is null or v_cs <= 0 then 15 else greatest\(v_cs, 10\) end;/);
    });

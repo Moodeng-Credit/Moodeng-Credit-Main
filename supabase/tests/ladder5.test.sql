@@ -51,6 +51,12 @@ create or replace function pg_temp.marks(n int) returns bigint language sql as $
 create or replace function pg_temp.mark(n int) returns text language sql as $$ select kind from public.loan_progressions where loan_id = pg_temp.l(n) $$;
 create or replace function pg_temp.spins(n int) returns bigint language sql as $$ select count(*) from public.limit_boost_spins where loan_id = pg_temp.l(n) $$;
 create or replace function pg_temp.banked(n int) returns boolean language sql as $$ select exists (select 1 from public.limit_spin_bonus_bank where user_id = pg_temp.u(n)) $$;
+-- The tier saved for loan n when it was asked for (the team-only table), or null.
+create or replace function pg_temp.rt(n int) returns integer language sql as $$ select tier from public.loan_request_tiers where loan_id = pg_temp.l(n) $$;
+-- M1: does an answer a borrower can read carry a tier? Any key with "tier" or "group" in it, a key "name",
+-- or one of the tier ids / team names as a value.
+create or replace function pg_temp.leaks(v jsonb) returns boolean language sql immutable as $$
+  select coalesce(v::text ~* '"[^"]*(tier|group)[^"]*"\s*:' or v::text ~ '"name"\s*:' or v::text ~ '"(g[1-5]|NO LOAN|STARTER|CORE|GROWTH|PRIME)"', false) $$;
 -- The growth step with the clock passed in.
 -- The database reads the loan itself (Paid, repaid_at, second half or not), so the helper first marks the
 -- loan repaid at p_now, with a due date that puts p_now before the second half for 'early' and inside it
@@ -2377,20 +2383,31 @@ select pg_temp.check('Indonesia: a held loan takes the plain +$10 step (15 -> 25
   and not app_private.apply_group_start(pg_temp.u(27040)) and pg_temp.cs(27040) = 15
   and (app_private.borrower_ceiling_view(pg_temp.u(27041))->>'mode') = 'step', (select r::text from v6));
 
--- V7. the tier at request time is saved on the loan (for the behaviour dataset), and never changes afterwards
+-- V7. the tier at request time is saved for the loan in the TEAM-ONLY table (for the behaviour dataset;
+-- never on the loans row, which the borrower can read), and never changes afterwards
 select pg_temp.tier(27050, 3); select pg_temp.loan(270501, 27050, timestamptz '2026-12-10 10:00+08');
 select pg_temp.tier(27051, 1); select pg_temp.loan(270511, 27051, timestamptz '2026-12-10 10:00+08');
 select pg_temp.mk(27052, '10_14k', 15, 'approved', '2026-08-15+07'); select pg_temp.loan(270521, 27052, timestamptz '2026-12-10 10:00+08');
 select pg_temp.loan(270401, 27040, timestamptz '2026-12-10 10:00+08');                                  -- Indonesia
 update public.users set monthly_income = '10_14k' where id = pg_temp.u(27050);                          -- now tier 2
-update public.loans set loan_amount = 16, tier_when_requested = 5 where id = pg_temp.l(270501);         -- an update cannot change it
-select pg_temp.check('tier at request: 3 for a tier 3 borrower (kept when their tier and the loan change later), 1 for tier 1, 2 for a plain sign-up answer, empty for a legacy joiner and for Indonesia',
-  (select tier_when_requested = 3 from public.loans where id = pg_temp.l(270501))
-  and (select tier_when_requested = 1 from public.loans where id = pg_temp.l(270511))
-  and (select tier_when_requested = 2 from public.loans where id = pg_temp.l(3001))
-  and (select tier_when_requested is null from public.loans where id = pg_temp.l(270521))
-  and (select tier_when_requested is null from public.loans where id = pg_temp.l(270401)),
-  (select string_agg(coalesce(tier_when_requested::text, 'null'), ',') from public.loans where id in (pg_temp.l(270501), pg_temp.l(270511), pg_temp.l(270521))));
+update public.loans set loan_amount = 16 where id = pg_temp.l(270501);                                  -- a later update of the loan does not touch it
+select pg_temp.check('tier at request: 3 for a tier 3 borrower (kept when their tier and the loan change later), 1 for tier 1, 2 for a plain sign-up answer, no row for a legacy joiner and for Indonesia',
+  pg_temp.rt(270501) = 3 and pg_temp.rt(270511) = 1 and pg_temp.rt(3001) = 2 and pg_temp.rt(270521) is null and pg_temp.rt(270401) is null
+  and (select count(*) = 1 from public.loan_request_tiers where loan_id = pg_temp.l(270501)),
+  concat_ws(',', coalesce(pg_temp.rt(270501)::text, 'null'), coalesce(pg_temp.rt(270511)::text, 'null'), coalesce(pg_temp.rt(270521)::text, 'null')));
+select pg_temp.check('M1: public.loans has NO tier column (a borrower reads their own loans row), and the tier table is closed: row level security on, no policy, nothing granted to borrowers or to everyone',
+  not exists (select 1 from information_schema.columns c where c.table_schema = 'public' and c.table_name = 'loans' and c.column_name ~* 'tier|group')
+  and (select c.relrowsecurity from pg_class c where c.oid = 'public.loan_request_tiers'::regclass)
+  and not exists (select 1 from pg_policies p where p.schemaname = 'public' and p.tablename = 'loan_request_tiers')
+  and not has_table_privilege('authenticated', 'public.loan_request_tiers', 'select') and not has_table_privilege('anon', 'public.loan_request_tiers', 'select')
+  and not has_table_privilege('authenticated', 'public.loan_request_tiers', 'insert')
+  and not exists (select 1 from information_schema.role_table_grants g where g.table_schema = 'public' and g.table_name = 'loan_request_tiers' and g.grantee in ('PUBLIC', 'anon', 'authenticated'))
+  and not has_function_privilege('authenticated', 'app_private.save_loan_request_tier(uuid, uuid)', 'execute'));
+select app_private.save_loan_request_tier(null, pg_temp.u(27050));
+select app_private.save_loan_request_tier(pg_temp.l(270599), null);
+select app_private.save_loan_request_tier(pg_temp.l(270501), pg_temp.u(27051));        -- a second call for a loan that has its row
+select pg_temp.check('M1: saving the tier never raises and saves nothing without a loan or a borrower; a loan''s row is written once and kept',
+  not exists (select 1 from public.loan_request_tiers where loan_id = pg_temp.l(270599) or loan_id is null) and pg_temp.rt(270501) = 3);
 
 -- ════ W. limit increases are CLAIMED (spec 6p): the switch ON ════════════════════════════════════════════
 update public.telegram_bot_settings set value = 'on' where key = 'limit_claims';
@@ -2497,10 +2514,57 @@ select set_config('request.jwt.claims', '', false);
 select pg_temp.check('claims: a waiting raise is not usable until claimed: asking for 16 is refused, 15 is accepted',
   (select failed from asks where name = 'unclaimed asks 16') and (select not failed from asks where name = 'unclaimed asks 15'),
   (select string_agg(name || ':' || coalesce(msg, 'ok'), ' | ') from asks where name like 'unclaimed%'));
-select pg_temp.check('tier at request, inside the BORROWER''S OWN insert (their role cannot reach app_private; the trigger function is security definer): the request went through and the tier (4) was saved',
+select pg_temp.check('tier at request, inside the BORROWER''S OWN insert (their role cannot reach app_private; the trigger function is security definer): the request went through and the tier (4) was saved in the team-only table',
   not has_schema_privilege('authenticated', 'app_private', 'usage')
-  and (select count(*) = 1 and max(tier_when_requested) = 4 and max(limit_when_requested) = 15
-       from public.loans where borrower_user_id = pg_temp.u(28003) and loan_status = 'Requested'));
+  and (select count(*) = 1 and max(t.tier) = 4 and max(l.limit_when_requested) = 15
+       from public.loans l left join public.loan_request_tiers t on t.loan_id = l.id
+       where l.borrower_user_id = pg_temp.u(28003) and l.loan_status = 'Requested'));
+-- M1. Nothing a borrower can read carries a tier: their own loans row, what the payment function hands
+-- back, and every answer of the borrower-callable functions of this file (tiers 1 to 5, a legacy joiner).
+create temp table m1leak (who text, what text, v jsonb);
+grant all on m1leak to authenticated;
+select pg_temp.tier(28091, 1, 20); select pg_temp.tier(28092, 2, 10); select pg_temp.tier(28093, 3); select pg_temp.tier(28094, 4); select pg_temp.tier(28095, 5);
+select pg_temp.mk(28096, '10_14k', 20, 'approved', '2026-08-15+07');
+insert into public.borrower_limit_ceilings (user_id, ceiling_usd, group_id, note) values (pg_temp.u(28095), 70, 'g5', 'team');
+-- each of them earned something that waits, so the claim answers are real ones
+select pg_temp.loan(280900 + n, 28090 + n, timestamptz '2026-12-10 10:00+08', case n when 2 then 10 else 15 end) from generate_series(2, 5) n;
+select pg_temp.tr(280900 + n, interval '20 days', 0.5) from generate_series(2, 5) n;
+update public.users set is_world_id = 'ACTIVE' where id in (select pg_temp.u(28090 + n) from generate_series(1, 6) n);
+select set_config('request.jwt.claims', '{"role":"authenticated"}', false);
+do $$
+declare n int;
+begin
+  for n in 1..6 loop
+    perform set_config('request.jwt.claim.sub', pg_temp.u(28090 + n)::text, false);
+    set local role authenticated;
+    insert into public.loans (borrower_user_id, loan_amount, total_repayment_amount) values (pg_temp.u(28090 + n), 1, 1.1);
+    insert into m1leak select n::text, 'own loans row', to_jsonb(l) from public.loans l where l.borrower_user_id = pg_temp.u(28090 + n);
+    insert into m1leak values (n::text, 'my_limit_ceiling', public.my_limit_ceiling()), (n::text, 'my_limit_notice', public.my_limit_notice()),
+      (n::text, 'my_limit_claims', public.my_limit_claims()), (n::text, 'my_next_limit_spin', coalesce(public.my_next_limit_spin(), '{}'::jsonb)),
+      (n::text, 'claim_limit_increase', public.claim_limit_increase()), (n::text, 'claim_limit_increase again', public.claim_limit_increase());
+    reset role;
+  end loop;
+  perform set_config('request.jwt.claim.sub', '', false);
+end $$;
+select set_config('request.jwt.claims', '', false);
+-- what the payment function hands back (the server passes this loan row on to the borrower's app)
+update public.loans set loan_status = 'Lent', funded_at = now() - interval '9 days', due_date = now() + interval '20 days'
+where borrower_user_id in (select pg_temp.u(28090 + n) from generate_series(1, 6) n) and loan_status = 'Requested';
+insert into m1leak select 'pay', 'record_loan_payment', public.record_loan_payment(l.id, 'repay', l.borrower_user_id, array['0xm1' || l.id::text], '0xm1' || l.id::text, 1100000, '0x00000000000000000000000000000000000000c1')
+from public.loans l where l.borrower_user_id in (select pg_temp.u(28090 + n) from generate_series(1, 6) n) and l.loan_amount = 1;
+select pg_temp.check('M1: the leak detector itself works (it flags a tier key, a group key, a tier id, a team name; it passes a plain answer)',
+  pg_temp.leaks('{"tier_when_requested":3}') and pg_temp.leaks('{"a":{"group":"x"}}') and pg_temp.leaks('{"x":"g3"}') and pg_temp.leaks('{"x":["CORE"]}')
+  and pg_temp.leaks(app_private.limit_ceiling(pg_temp.u(28093))) and not pg_temp.leaks('{"limit":25,"mode":"budget","prizes":[1,2]}'));
+select pg_temp.check('M1: the tier of each of these loans WAS saved for the team (1, 2, 3, 4, 5; none for the legacy joiner)',
+  (select array_agg(t.tier order by t.tier) from public.loan_request_tiers t join public.loans l on l.id = t.loan_id
+   where l.loan_amount = 1 and l.borrower_user_id in (select pg_temp.u(28090 + n) from generate_series(1, 6) n)) = array[1, 2, 3, 4, 5],
+  (select string_agg(t.tier::text, ',' order by t.tier) from public.loan_request_tiers t join public.loans l on l.id = t.loan_id
+   where l.loan_amount = 1 and l.borrower_user_id in (select pg_temp.u(28090 + n) from generate_series(1, 6) n)));
+select pg_temp.check('M1: nothing a borrower can read carries a tier number, a tier id or a tier name: their own loans row, record_loan_payment''s loan, my_limit_ceiling, my_limit_notice, my_limit_claims, my_next_limit_spin, claim_limit_increase (' || count(*) || ' answers, tiers 1 to 5 and a legacy joiner)',
+  count(*) >= 6 * 7 + 6 and count(*) filter (where what = 'record_loan_payment' and v ? 'loan') = 6 and count(*) filter (where what = 'own loans row') >= 6
+  and count(*) filter (where what = 'claim_limit_increase' and (v->>'claimed')::numeric > 0) >= 3
+  and not exists (select 1 from m1leak x where pg_temp.leaks(x.v)),
+  (select string_agg(x.who || ' ' || x.what || ': ' || left(x.v::text, 200), ' | ') from m1leak x where pg_temp.leaks(x.v))) from m1leak;
 -- W4. applied directly, never as a claim: the admin +1, a tier's start amount, legacy joiners, Indonesia
 delete from public.test_http;
 select pg_temp.tier(28004, 4);
@@ -2690,6 +2754,8 @@ create table public.limit_spin_bonus_bank (
   user_id uuid primary key references public.users(id) on delete cascade, banked_at timestamptz not null default now());
 create table public.admin_audit_logs (
   actor_user_id uuid, action text, target_table text, target_user_id uuid, metadata jsonb, created_at timestamptz default now());
+-- (live since 20261107170000; record_loan_payment writes one row per payment hash)
+create table public.used_payment_hashes (hash text primary key, loan_id uuid, created_at timestamptz not null default now());
 create table public.borrower_limit_ceilings (
   user_id uuid primary key references public.users(id) on delete cascade, ceiling_usd numeric not null check (ceiling_usd >= 15),
   note text, set_by uuid, set_at timestamptz not null default now());
