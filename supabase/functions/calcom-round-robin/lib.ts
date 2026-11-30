@@ -222,7 +222,11 @@ export const dropBusySlots = (slots: string[], busy: Array<{ start: string; end:
    });
 
 // Onboarding calls per Bangkok day, across both hosts. Once a day has this many, it's full.
-export const DAILY_CALL_CAP = 12; // George 2026-11-30: raised to 12 (was 8 since 2026-11-15, 4 before)
+// Per host per Bangkok day (George 2026-11-30): Emma takes every call she's free for until she has
+// 10, then her times drop out and new calls go to George (up to 6), alongside hers in the evening.
+export const HOST_DAILY_CAP: Record<string, number> = { emma: 10, george: 6 };
+// Whole team per Bangkok day = the hosts' limits added up (was 12 earlier on 2026-11-30, 8 before).
+export const DAILY_CALL_CAP = Object.values(HOST_DAILY_CAP).reduce((a, b) => a + b, 0);
 // Clustering, as a nudge only (George 2026-11-15: "remove the bunching rule, but try to push them
 // into a cluster"): on a day that already has calls, every free time is still offered, and the ones
 // within CLUSTER_NEAR_MINUTES of a call are "⭐ Recommended" so most people pick a time next to one.
@@ -233,6 +237,14 @@ const CLUSTER_FALLBACK_COUNT = 3;
 const BANGKOK_OFFSET_MS = 7 * 3600000;
 /** The Bangkok calendar day (YYYY-MM-DD) an instant falls on. */
 export const bangkokDay = (iso: string): string => new Date(Date.parse(iso) + BANGKOK_OFFSET_MS).toISOString().slice(0, 10);
+
+export type BookedCall = { start: string; host: string };
+/** True when `host` already has their HOST_DAILY_CAP calls on the Bangkok day of `start`. */
+export const hostDayIsFull = (host: string, start: string, booked: BookedCall[]): boolean =>
+   booked.filter((b) => b.host === host && bangkokDay(b.start) === bangkokDay(start)).length >= (HOST_DAILY_CAP[host] ?? DAILY_CALL_CAP);
+/** `host`'s free times minus the days on which that host is already full. */
+export const dropFullHostDays = (host: string, slots: string[], booked: BookedCall[]): string[] =>
+   slots.filter((s) => !hostDayIsFull(host, s, booked));
 
 /** True when the Bangkok day of `start` already holds DAILY_CALL_CAP calls (the borrower's own excluded by the caller). */
 export const dayIsFull = (start: string, bookedStarts: string[]): boolean =>
