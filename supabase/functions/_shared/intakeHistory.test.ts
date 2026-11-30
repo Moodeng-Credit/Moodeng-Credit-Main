@@ -84,7 +84,8 @@ Deno.test('the construction case: the ₱100,000 transfer is found, and the inte
    assert(JSON.stringify(r).length < 8000, 'fits intake_save_read');
    const answers: IntakeAnswers = {
       work: 'job',
-      band: 'b15',
+      // (b20: a band id that is the same before and after the tiers work renamed b15 → b14)
+      band: 'b20',
       proof: { files: [{ path, name: 'a.jpg', mime: 'image/jpeg', size: 1 }] },
       gcash: { files: [{ path: 't/intake-gcash-1.jpg', name: 'g.jpg', mime: 'image/jpeg', size: 1 }] },
       bill: { files: [{ path: 't/intake-bill-1.jpg', name: 'b.jpg', mime: 'image/jpeg', size: 1 }] }

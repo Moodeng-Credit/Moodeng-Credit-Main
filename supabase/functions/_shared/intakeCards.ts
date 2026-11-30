@@ -332,10 +332,13 @@ const shortRoute = (a: IntakeAnswers, reads: IntakeReads) => {
    const b = routeBand(a, reads);
    return b === 'u10' || b === 'b10';
 };
-/** INTERVIEW (3.11): the bands that must show a 30-day history (the three lowest). */
+/**
+ * INTERVIEW (3.11): the bands that must show a 30-day history (the three lowest). By position, not by id: the
+ * tiers work renamed the third band b15 → b14, so this reads the same on either side of that merge.
+ */
 export const historyRoute = (a: IntakeAnswers, reads: IntakeReads) => {
    const b = routeBand(a, reads);
-   return b === 'u10' || b === 'b10' || b === 'b15';
+   return b !== null && BAND_IDS.indexOf(b) <= 2;
 };
 export const hasApp = (a: IntakeAnswers) => a.debts?.has === 'yes' && (a.debts.who ?? []).includes('app');
 /** Spec 3.7: the lending-app card asked of people who SAID ₱20,000+ (the "Other lending apps" version). */
