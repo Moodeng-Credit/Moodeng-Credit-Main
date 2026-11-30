@@ -846,7 +846,14 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
          break;
       }
       case 'wrong': {
-         scene = oops([{ text: L('p_wrong', { x: docWord }).replace(/\*\*payslip\*\*/, `**${docWord}**`) }]);
+         // The design's sentence names a payslip; the read's own word goes in its place ("an ID" in English).
+         scene = oops([
+            {
+               text: L('p_wrong')
+                  .replace(/\*\*payslip\*\*/, `**${docWord}**`)
+                  .replace(/\ba \*\*ID\*\*/, 'an **ID**')
+            }
+         ]);
          card = (
             <Card
                actions={<Main onClick={() => openHowTo('wrong_doc')}>{L('a_show')}</Main>}
