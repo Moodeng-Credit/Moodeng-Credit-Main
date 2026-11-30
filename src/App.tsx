@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 
 import { useQueryClient } from '@tanstack/react-query';
 import posthog from 'posthog-js';
@@ -91,7 +91,6 @@ import { PROOF_PAGE_SAMPLE } from '@/app/proof/sample';
 import ResetPassword from '@/app/reset-password/page';
 import RoleSelection from '@/app/role-selection/page';
 import type { PhotoPreview } from '@/app/screen/LivePhoto';
-import InterviewResumePage from '@/app/screen/InterviewResumePage';
 import PreScreeningPage, { type ScreenStage } from '@/app/screen/page';
 import SignOutPage from '@/app/sign-out/page';
 import SignUp from '@/app/signup/page';
@@ -214,6 +213,9 @@ const canShowPreviewRoutes = () => {
 
    return window.location.hostname.endsWith('.vercel.app');
 };
+
+// Income interview's own page: loaded only when its link is opened (with the interview's styles and art).
+const InterviewResumePage = lazy(() => import('@/app/screen/InterviewResumePage'));
 
 export default function App() {
    const location = useLocation();
@@ -637,7 +639,14 @@ export default function App() {
             <Route path="/screen" element={<PreScreeningPage />} />
             <Route path="/screen/:code" element={<PreScreeningPage />} />
             {/* Income interview: the link from Messenger and the help rounds (token-based, like the pre-screening itself). */}
-            <Route path="/screen-interview/:token" element={<InterviewResumePage />} />
+            <Route
+               path="/screen-interview/:token"
+               element={
+                  <Suspense fallback={null}>
+                     <InterviewResumePage />
+                  </Suspense>
+               }
+            />
             {import.meta.env.DEV ? (
                <Route
                   path="/screen-preview"
