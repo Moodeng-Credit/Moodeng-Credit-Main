@@ -1,14 +1,30 @@
 -- Behaviour tests for the Pandesal economy (migrations 20261130150000 .. 20261130153000), on ONE throwaway
 -- database with the whole release chain applied in deploy order, plus the LIVE points / voucher / Moo-Spin
--- files it sits on (20261114150000_repay_streak_rewards, 20261118121000_voucher_halfway_rule,
--- 20261122120000_spin_wheel) and stand-ins for the rest of the live schema.
+-- files it sits on. Never against production.
 --
--- Run (never against production): scratchpad/pandesal/run.sh [--twice|--seq2] supabase/tests/pandesal_economy.test.sql
+-- Order (scratchpad/pandesal/run.sh does exactly this in PGlite; --twice = every migration twice back to
+-- back, --seq2 = the whole list and then the whole list again):
+--   part 1 (the stand-ins, the \else half) of: ladder5.test.sql, game_lucky_try.test.sql, pace_engine.test.sql,
+--     integ/rel2-chain-stubs.sql (generated from the other suites' stand-ins), then THIS file's part 1
+--   migrations: 20261114150000_repay_streak_rewards, 20261118121000_voucher_halfway_rule, 20261122120000_spin_wheel
+--     (live already), then the release: 20261128190100, 20261129100000, 20261128200000, 20261129110000,
+--     20261129150000, 20261129160000, 20261129170000, 20261129200000, 20261129210000, 20261130090000,
+--     20261130110000, 20261130120000, 20261130130000, 20261130140000, then 20261130150000 .. 20261130153000
+--   then this file with -v run_tests=1
 -- Expected final line: "N/N passed". Everyone here is made up (numbered ids). Clocks and rolls are passed in.
+--
+-- Two more proofs live next to this file and are run by scratchpad/pandesal/verify.sh on the chain WITHOUT
+-- and WITH the four Pandesal migrations; the printed results must be identical:
+--   pandesal_economy.unchanged_schema.sql   every existing function body, trigger, column and setting
+--   pandesal_economy.vouchers_scenario.sql  voucher issuing end to end (8 made-up people, every reward, Moo-Spin
+--                                           prizes, the digest, the previews), switches off and all-but-vouchers on
+--
 -- Single session: PGlite has one connection, so "two taps at once" cannot be raced here. What is proven
 -- instead: every function that moves the balance takes the borrower's users row lock before it reads the
 -- balance (section B, read from the function bodies), an overspend is refused by the guard AND by the CHECK
 -- on the wallet row, and a long random interleaving never leaves a balance below zero or off its ledger.
+-- Sections: A off = unchanged, B ledger, C voucher rewards, D bakery, E caps, F games, G hub, H the 90-day
+-- random run, I the economy (information row), J grants / RLS / what a borrower can see / measurement.
 
 \if :{?run_tests}
 \set ON_ERROR_STOP 1
@@ -364,6 +380,29 @@ select pg_temp.check('C Moo-Spin: exactly one spin voucher, linked to the old pr
   and (select voucher_claim_id is not null from public.spins where id = pg_temp.l(9101))
   and (select voucher_claim_id is null from public.spins where id = pg_temp.l(9102))
   and app_private.vouchers_left(pg_temp.u(204)) = '[]'::jsonb);
+-- 208: an EXPIRED prize from before the cutover and a new prize after it: the old one cannot stand in for the new one
+select pg_temp.mk(208);
+select app_private.my_pandesal_at(pg_temp.u(208), (select n from t));
+insert into public.spin_tickets (id, user_id, source, used_at, created_at) values
+  (pg_temp.l(9011), pg_temp.u(208), 'welcome', now(), now()), (pg_temp.l(9012), pg_temp.u(208), 'extra', now(), now());
+insert into public.spins (id, user_id, ticket_id, source, segment, prize, amount_php, is_test, expires_at, created_at) values
+  (pg_temp.l(9111), pg_temp.u(208), pg_temp.l(9011), 'welcome', 'new', 'food50', 50, false, now() - interval '1 day', (select n from t) - interval '30 days'),
+  (pg_temp.l(9112), pg_temp.u(208), pg_temp.l(9012), 'extra', 'new', 'food50', 50, false, now() + interval '10 days', (select n from t) + interval '1 hour');
+create temp table c7b as select app_private.my_pandesal_at(pg_temp.u(208), (select n from t) + interval '2 hours') as mine;
+set role authenticated; select pg_temp.as_user(pg_temp.u(208));
+do $$
+declare v_code text := 'ok'; v_msg text;
+begin
+  begin
+    perform public.claim_spin_prize(pg_temp.l(9112), 'Test Person', '+639170000208', 'p208@example.com');
+  exception when others then v_code := sqlstate; v_msg := sqlerrm; end;
+  perform pg_temp.check('C Moo-Spin gate: an expired prize from before the cutover does not let a new prize be taken as a voucher',
+    v_code = 'P0001' and v_msg like 'vouchers_closed%', v_code || ' ' || coalesce(v_msg, ''));
+end $$;
+reset role;
+select pg_temp.check('C Moo-Spin: ... the new prize is Pandesal only (25 to claim), nothing is left as a voucher, no voucher row',
+  (select jsonb_array_length(mine->'claims') = 1 and mine->'claims'->0->>'amount' = '25' and mine->'vouchers_left' = '[]'::jsonb from c7b)
+  and not exists (select 1 from public.voucher_claims where user_id = pg_temp.u(208)), (select mine::text from c7b));
 -- test mode and the all-at-once cutover
 select pg_temp.sw('voucher_rewards', 'test'); select pg_temp.sw('voucher_rewards_test_user_ids', pg_temp.u(206)::text);
 select pg_temp.mk(206); select pg_temp.mk(207);
@@ -493,6 +532,12 @@ select pg_temp.check('D +$1: before the ladder''s switch date it answers not_now
 select pg_temp.check('D spin: while the wheel is not open to them (team mode) the trade is refused, nothing taken',
   app_private.bakery_trade_at(pg_temp.u(301), 'spin', (select n from t) + interval '10 minutes') = '{"ok": false, "reason": "not_now"}'::jsonb and pg_temp.bal(301) = 140);
 update public.telegram_bot_settings set value = (app_private.spin_default_config() || '{"mode": "on"}'::jsonb)::text where key = 'spin_wheel';
+select pg_temp.sw('voucher_rewards', 'vouchers');
+select pg_temp.check('D spin: while the wheel still gives food vouchers (voucher_rewards = vouchers) a spin is NOT sold for points, even with the wheel open',
+  app_private.spin_block_reason(pg_temp.u(301)) is null
+  and app_private.bakery_trade_at(pg_temp.u(301), 'spin', (select n from t) + interval '10 minutes 30 seconds') = '{"ok": false, "reason": "not_now"}'::jsonb
+  and pg_temp.bal(301) = 140 and not exists (select 1 from public.spin_tickets where user_id = pg_temp.u(301)));
+select pg_temp.sw('voucher_rewards', 'pandesal');
 create temp table d6 as select app_private.bakery_trade_at(pg_temp.u(301), 'spin', (select n from t) + interval '11 minutes') as r;
 select pg_temp.check('D spin: 15 Pandesal -> one more Moo-Spin ticket (the wheel''s own "extra" kind), ready now',
   (select r->>'ok' = 'true' and r->>'to_spend' = '125' and r->'result' = '{"spins_ready": 1}'::jsonb from d6)
@@ -531,7 +576,7 @@ select pg_temp.check('D fee: a second coupon inside 30 days is refused (their on
 select pg_temp.sw('fee_discount', 'off');
 select pg_temp.check('D: earned never changed by any trade; every ledger adds up; every trade and refusal is a row',
   pg_temp.earned(301) = 200 and pg_temp.earned(302) = 100 and pg_temp.ledgers_ok()
-  and (select count(*) filter (where ok) = 4 and count(*) filter (where not ok) >= 5 from public.bakery_trades where user_id = pg_temp.u(301)),
+  and (select count(*) filter (where ok) = 4 and count(*) filter (where not ok) >= 6 from public.bakery_trades where user_id = pg_temp.u(301)),
   (select count(*) filter (where ok) || ' ok, ' || count(*) filter (where not ok) || ' refused' from public.bakery_trades where user_id = pg_temp.u(301)));
 
 -- ════ E. bottle caps ═══════════════════════════════════════════════════════════════════════════════════
@@ -1211,5 +1256,192 @@ select name as info, detail from results where name like '%(information)%';
 select name, ok, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;
 \else
--- (no stand-ins of its own: scratchpad/pandesal/prod-stubs.sql and the release chain's stand-ins)
+-- PART 1: stand-ins for the live schema this sits on, loaded AFTER the release chain's stand-ins and BEFORE
+-- the migrations.
+-- Stand-ins for the LIVE points / voucher schema the Pandesal economy sits on (tables as the migrations
+-- left them; functions copied verbatim from their migrations by pandesal/extract.py).
+create table if not exists public.trust_point_events (
+  id bigserial primary key, user_id uuid not null, event_type text not null, delta bigint not null,
+  source_type text not null, source_id uuid not null, created_at timestamptz not null default now(),
+  metadata jsonb not null default '{}'::jsonb);
+create unique index if not exists trust_point_events_unique_event on public.trust_point_events (user_id, source_type, source_id, event_type);
+create table if not exists public.user_trust_points (
+  user_id uuid primary key, points_total bigint not null default 0, updated_at timestamptz not null default now(), last_event_id bigint);
+alter table public.user_trust_points add column if not exists last_event_id bigint, add column if not exists updated_at timestamptz not null default now();
+alter table public.trust_point_events add column if not exists metadata jsonb not null default '{}'::jsonb, add column if not exists created_at timestamptz not null default now();
+create table if not exists public.voucher_claims (
+  id uuid primary key default gen_random_uuid(), user_id uuid not null, reward text not null, friend_referral_id uuid,
+  amount_php numeric(10, 2) not null, full_name text not null, mobile text not null, email text,
+  status text not null default 'pending', admin_note text, sent_at timestamptz,
+  created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+  brand text not null default 'food', received_at timestamptz, receipt_issue_at timestamptz,
+  constraint voucher_claims_status check (status in ('pending', 'sent', 'rejected')));
+create table if not exists public.voucher_codes (id uuid primary key default gen_random_uuid(), claim_id uuid, code text, created_at timestamptz not null default now());
+create table if not exists app_private.voucher_blocked_users (user_id uuid primary key);
+alter table public.users add column if not exists username text, add column if not exists display_name text,
+  add column if not exists email text, add column if not exists messenger_psid text, add column if not exists facebook_name text,
+  add column if not exists facebook_contact text, add column if not exists messenger_verified_at timestamptz,
+  add column if not exists whatsapp_number text, add column if not exists is_test boolean default false,
+  add column if not exists user_role text, add column if not exists preferred_locale text;
+alter table public.friend_referrals add column if not exists created_at timestamptz not null default now();
+alter table public.users add column if not exists account_status text default 'active', add column if not exists ghosted_at timestamptz,
+  add column if not exists blocked_for_good_at timestamptz;
+drop function if exists app_private.loan_reward_from_at(public.loans);
+create table if not exists auth.users (id uuid primary key, phone text);
+drop function if exists private.award_trust_points(uuid, text, uuid, text, bigint, jsonb);
+create or replace function private.award_trust_points(
+  user_id_input uuid,
+  source_type_input text,
+  source_id_input uuid,
+  event_type_input text,
+  delta_input bigint,
+  metadata_input jsonb default '{}'::jsonb
+)
+returns table(applied boolean, event_id bigint, points_total bigint)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  inserted_event_id bigint;
+  existing_event_id bigint;
+  updated_total bigint;
+begin
+  insert into public.trust_point_events (user_id, event_type, delta, source_type, source_id, metadata)
+  values (user_id_input, event_type_input, delta_input, source_type_input, source_id_input, coalesce(metadata_input, '{}'::jsonb))
+  on conflict (user_id, source_type, source_id, event_type) do nothing
+  returning id into inserted_event_id;
+
+  if inserted_event_id is not null then
+    insert into public.user_trust_points (user_id, points_total, updated_at, last_event_id)
+    values (user_id_input, delta_input, now(), inserted_event_id)
+    on conflict (user_id) do update
+      set points_total = public.user_trust_points.points_total + excluded.points_total,
+          updated_at = now(),
+          last_event_id = excluded.last_event_id;
+  else
+    select tpe.id
+    into existing_event_id
+    from public.trust_point_events as tpe
+    where tpe.user_id = user_id_input
+      and tpe.source_type = source_type_input
+      and tpe.source_id = source_id_input
+      and tpe.event_type = event_type_input;
+
+    insert into public.user_trust_points (user_id, points_total, updated_at)
+    values (user_id_input, 0, now())
+    on conflict (user_id) do nothing;
+  end if;
+
+  select utp.points_total
+  into updated_total
+  from public.user_trust_points as utp
+  where utp.user_id = user_id_input;
+
+  return query
+    select inserted_event_id is not null,
+      coalesce(inserted_event_id, existing_event_id),
+      coalesce(updated_total, 0);
+end;
+$$;
+
+create or replace function private.award_repayment_pandesal(p_loan_id uuid)
+returns void
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_loan public.loans;
+  v_paid_at timestamptz;
+  v_streak int := 0;
+  v_bonus bigint;
+  prior public.loans;
+begin
+  select * into v_loan from public.loans where id = p_loan_id;
+  if v_loan.id is null or v_loan.borrower_user_id is null or not app_private.is_loan_repaid_on_time(v_loan) then
+    return;
+  end if;
+
+  perform private.award_trust_points(
+    v_loan.borrower_user_id, 'loan_repayment', v_loan.id, 'on_time_repayment', 10000000,
+    jsonb_build_object('loan_id', v_loan.id, 'reason', 'On-time repayment')
+  );
+
+  -- Count consecutive on-time repayments ending at this one (newest first), stopping at the first late one.
+  v_paid_at := coalesce(v_loan.repaid_at, v_loan.updated_at);
+  for prior in
+    select l.*
+    from public.loans l
+    where l.borrower_user_id = v_loan.borrower_user_id
+      and app_private.is_loan_fully_repaid(l)
+      and coalesce(l.repaid_at, l.updated_at) <= v_paid_at
+    order by coalesce(l.repaid_at, l.updated_at) desc, l.id desc
+  loop
+    exit when not app_private.is_loan_repaid_on_time(prior);
+    v_streak := v_streak + 1;
+  end loop;
+
+  v_bonus := case v_streak when 3 then 15000000 when 5 then 25000000 when 10 then 50000000 else null end;
+  if v_bonus is not null then
+    perform private.award_trust_points(
+      v_loan.borrower_user_id, 'loan_repayment', v_loan.id, 'on_time_streak_' || v_streak, v_bonus,
+      jsonb_build_object('loan_id', v_loan.id, 'streak', v_streak, 'reason', v_streak || ' on-time repayments in a row')
+    );
+  end if;
+end;
+$$;
+
+create or replace function private.award_repayment_pandesal_from_loan()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  perform private.award_repayment_pandesal(new.id);
+  return new;
+end;
+$$;
+
+create or replace function app_private.pandesal_total(p_user_id uuid)
+returns numeric
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce((select points_total from public.user_trust_points where user_id = p_user_id), 0) / 1000000.0;
+$$;
+
+create or replace function app_private.tier_voucher(p_reward text, out min_pandesal numeric, out amount_php numeric)
+language sql
+immutable
+set search_path = ''
+as $$
+  select v.min_pandesal, v.amount_php
+  from (values ('tier_rising', 60::numeric, 50::numeric), ('tier_prime', 200, 100), ('tier_apex', 400, 150)) as v(reward, min_pandesal, amount_php)
+  where v.reward = p_reward;
+$$;
+
+drop trigger if exists award_repayment_pandesal_on_loans on public.loans;
+create trigger award_repayment_pandesal_on_loans
+  after insert or update of repayment_status, repaid_amount, total_repayment_amount, repaid_at, refunded_at
+  on public.loans for each row when (new.repayment_status::text = 'Paid')
+  execute function private.award_repayment_pandesal_from_loan();
+CREATE OR REPLACE FUNCTION app_private.loan_day_end(p_day date, p_zone text)
+RETURNS timestamptz
+LANGUAGE sql
+STABLE
+SET search_path TO ''
+AS $$
+  select (p_day + 1)::timestamp
+    at time zone (case when app_private.is_usable_timezone(p_zone) then p_zone else 'Asia/Manila' end);
+$$;
+create or replace function app_private.is_moodeng_admin() returns boolean language sql stable security definer set search_path to '' as $$
+  select exists (select 1 from public.admin_users a where a.user_id = auth.uid() and a.active) $$;
+-- The chain's stand-ins create cut-down copies of tables that later migrations of the same chain create in full
+-- ("create table if not exists" then keeps the cut-down one). The Pandesal economy calls the real functions on
+-- them, so the cut-down copies go and the migrations create the real tables.
+drop table if exists public.game_lucky_tries, public.chomp_sessions, public.pace_quiz_attempts, public.pace_quest_completions, public.pace_level_history cascade;
 \endif

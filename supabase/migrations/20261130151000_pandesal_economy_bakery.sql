@@ -23,9 +23,12 @@
 --          limit_claims source 'sure', limit_sure_events reason 'bakery'), ref = the trade's id; their check
 --          constraints are not touched. Before the ladder's switch date (app_private.ladder5_from) it
 --          answers not_now.
---   spin   one more Moo-Spin: a spin_tickets row, source 'extra', ready now (the wheel's own ticket kind;
---          NEW minimal grant function app_private.pandesal_grant_moo_spin, the wheel has none). Only when
---          the wheel's own app_private.spin_block_reason lets them spin.
+--   spin   one more Moo-Spin (the /spin wheel; NOT an early-repayment limit spin, which belongs to a loan
+--          and has no way to be granted without one): a spin_tickets row, source 'extra', ready now (the
+--          wheel's own ticket kind; NEW minimal grant function app_private.pandesal_grant_moo_spin, the
+--          wheel has none). Only when the wheel's own app_private.spin_block_reason lets them spin AND
+--          their rewards are Pandesal (voucher_rewards = pandesal for them): while the wheel still gives
+--          food vouchers a spin is not sold for points (no points-into-vouchers).
 --   lucky  one lucky try, PLAYED in the same call through app_private.game_lucky_try_at (its one-a-day rule,
 --          two wins a month, caps and notches all apply). If there is no try to be had (already tried today,
 --          not eligible) the trade is refused and no points are taken. No new grant function was needed.
@@ -152,6 +155,12 @@ declare
   v text;
 begin
   if to_regclass('public.spin_tickets') is null or to_regprocedure('app_private.spin_block_reason(uuid)') is null then
+    return 'not_now';
+  end if;
+  -- Only while this borrower's rewards are Pandesal (voucher_rewards). While the wheel still gives food
+  -- vouchers, a spin bought with Pandesal would turn points into a voucher that costs money: spec 6o took
+  -- vouchers off the shelf.
+  if app_private.voucher_mode_for(p_user) <> 'pandesal' then
     return 'not_now';
   end if;
   v := app_private.spin_block_reason(p_user);
@@ -326,6 +335,12 @@ begin
   end if;
   if p_item is null or p_item not in ('limit', 'spin', 'lucky', 'fee') then
     return jsonb_build_object('ok', false, 'reason', 'unknown_item');
+  end if;
+  if p_item = 'fee' then
+    -- Lock order: the fee discount's per-user lock first, then the borrower's row (the fee discount's own
+    -- repayment trigger takes them in that order; taking them the other way round here could deadlock with
+    -- a repayment being recorded at the same moment).
+    perform pg_catalog.pg_advisory_xact_lock(20261130, pg_catalog.hashtext(p_user::text));
   end if;
   v_bal := app_private.pandesal_sync(p_user, p_now);       -- the borrower's row lock, held to the end
   if exists (select 1 from public.bakery_trades t where t.user_id = p_user and t.ok and t.created_at > p_now - interval '2 seconds' and t.created_at <= p_now) then

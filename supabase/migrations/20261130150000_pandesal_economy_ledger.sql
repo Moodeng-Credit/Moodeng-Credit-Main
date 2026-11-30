@@ -49,8 +49,9 @@
 --      refuses (SQLSTATE P0001, 'vouchers_closed') an insert for a reward that is not grandfathered. Anything
 --      unexpected inside the gate lets the insert through (today's behaviour), never the other way round.
 --   b. app_private.voucher_eligible(user, reward), the ONE rule every voucher list asks (get_my_rewards,
---      submit_voucher_claim, admin_unclaimed_vouchers, voucher_daily_digest and through them the Messenger
---      voucher nudges), is RENAMED to app_private.voucher_milestone_reached: its live body is not copied and
+--      submit_voucher_claim, admin_unclaimed_vouchers, voucher_daily_digest and through it the daily voucher
+--      digest and its Messenger nudges: read from their latest migration files, not from the live
+--      database), is RENAMED to app_private.voucher_milestone_reached: its live body is not copied and
 --      not changed, whatever it is on the day. A wrapper takes its name: the old answer, AND NOT "this reward
 --      is Pandesal for this borrower now" (pandesal mode, cut over, not grandfathered). So a milestone that
 --      became Pandesal disappears from every voucher list by itself: nobody is nudged about a voucher they
@@ -58,8 +59,8 @@
 --      If a later migration replaces voucher_eligible, re-running this file takes the new body as the rule
 --      (renames it again) and wraps it again. ROLLBACK of b: drop function app_private.voucher_eligible(uuid,
 --      text); alter function app_private.voucher_milestone_reached(uuid, text) rename to voucher_eligible;
---   No other existing function is touched (tests: scratchpad/pandesal/unchanged_schema.sql compares every
---   function, trigger, column and setting before and after).
+--   No other existing function is touched (supabase/tests/pandesal_economy.unchanged_schema.sql compares
+--   every function, trigger, column and setting before and after).
 --   NOT changed here, to do before the switch is flipped: app_private.repay_reward_preview still says the
 --   next milestone is worth P50 ("nextPhp"), and the cards / reminders that quote it still say "voucher";
 --   the Moo-Spin page still shows a prize won after the cutover as a voucher to claim (the claim is refused
@@ -80,10 +81,11 @@
 --   Off = no row is written and no existing answer changes.
 --
 -- APPLY ORDER: after every file of release/tiers-data-games (it reads nothing of theirs here, but parts 2-4
--- do). Safe to run more than once. New tables only; no existing row, column or function is changed.
+-- do). Safe to run more than once. New tables; no existing row or column is changed; ONE existing function
+-- is renamed and wrapped (hook b above), one trigger is added (hook a).
 -- ROLLBACK: set the switches to off / vouchers. Optional: drop trigger zz_pandesal_voucher_gate on
--- public.voucher_claims; the tables can stay.
--- Tests: supabase/tests/pandesal_economy.test.sql.
+-- public.voucher_claims, and undo hook b as written there; the tables can stay.
+-- Tests: supabase/tests/pandesal_economy.test.sql (+ .unchanged_schema.sql, .vouchers_scenario.sql).
 
 -- ── settings ───────────────────────────────────────────────────────────────────────────────────────────
 insert into public.telegram_bot_settings (key, value) values
@@ -471,12 +473,15 @@ begin
 end
 $wrap$;
 
--- Moo-Spin prizes won before the cutover that may still be claimed as vouchers: how many of this amount.
+-- Moo-Spin prizes won before the cutover that are theirs as vouchers: how many of this amount. Only prizes
+-- the wheel itself calls claimable or claimed (app_private.spin_status): an expired prize, or a locked one
+-- that never unlocked, is not a voucher they could have had, so it cannot stand in for a later prize.
 create or replace function app_private.voucher_spins_before(p_user uuid, p_amount numeric, p_at timestamptz)
 returns integer language sql stable security definer set search_path to '' as $function$
   select count(*)::integer from public.spins s
   where s.user_id = p_user and not s.is_test and s.prize in ('grab100', 'food50', 'locked50')
-    and s.amount_php = p_amount and s.created_at < p_at;
+    and s.amount_php = p_amount and s.created_at < p_at
+    and app_private.spin_status(s) in ('claimable', 'claimed');
 $function$;
 
 -- THE GATE: before a row goes into public.voucher_claims. Vouchers mode: returns at once (unchanged).
