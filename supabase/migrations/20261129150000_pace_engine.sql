@@ -31,8 +31,8 @@
 --       nothing and establishes nothing. A borrower who does not open the form within those 24 hours stays
 --       at level 0;
 --     count 2 = level 2;  count 3 or more = level 3.
---   Level 0 for: the switch off, borrowers who joined before 2026-09-01, borrowers with a team-set top
---   (borrower_limit_ceilings row), refunded and test loans never count.
+--   Level 0 for: the switch off, borrowers who joined before 2026-09-01, Indonesia (users.market = 'ID'),
+--   borrowers with a team-set top (borrower_limit_ceilings row), refunded and test loans never count.
 --   Paced limit (level 1+) = the lower of the stored limit and (amount of their last repaid loan + bumps
 --   earned since that repayment). Enforced when a borrower asks for a loan (trigger trg_pace_request,
 --   beside the existing gate, same error wording as the gate).
@@ -314,8 +314,9 @@ revoke all on function app_private.pace_mode() from public, anon, authenticated;
 revoke all on function app_private.pace_rules() from public, anon, authenticated;
 
 -- ── the level ───────────────────────────────────────────────────────────────────────────────────────────
--- Is the engine on for this borrower at all? Off, not on the test list, a pre-September-2026 member, or a
--- team-set top: no. (A test list that cannot be read lists nobody.)
+-- Is the engine on for this borrower at all? Off, not on the test list, a pre-September-2026 member, an
+-- Indonesian borrower (users.market = 'ID': Indonesia is exempt from everything new in this release, owner
+-- 2026-11-30), or a team-set top: no. (A test list that cannot be read lists nobody.)
 create or replace function app_private.pace_applies(p_user uuid)
 returns boolean
 language sql
@@ -327,7 +328,8 @@ as $function$
     (app_private.pace_mode() = 'all'
       or (app_private.pace_mode() = 'test'
           and coalesce((select p_user = any(s.test_users) from public.pace_settings s limit 1), false)))
-    and exists (select 1 from public.users u where u.id = p_user and u.created_at >= app_private.ladder_legacy_before())
+    and exists (select 1 from public.users u where u.id = p_user and u.created_at >= app_private.ladder_legacy_before()
+                and u.market is distinct from 'ID')
     and not exists (select 1 from public.borrower_limit_ceilings c where c.user_id = p_user), false);
 $function$;
 

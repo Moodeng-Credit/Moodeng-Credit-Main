@@ -1032,6 +1032,23 @@ select pg_temp.check('H: the settings row and the table''s own rules are back as
   (select s.mode = 'all' and s.rules = h.rules and s.test_users = h.test_users from public.pace_settings s, hset h)
   and (select count(*) = 1 from pg_constraint where conrelid = 'public.pace_settings'::regclass and conname = 'pace_settings_mode_check'));
 
+-- ════ D1. Indonesia (users.market = 'ID') is not paced: exempt from everything new in this release ═══════
+-- The same early repayment and opened request form that pace borrower 1970 above, with the switch on for
+-- everyone: an Indonesian borrower stays at level 0, may ask for their whole stored limit, and nothing is
+-- written about them.
+select pg_temp.mk(1980, null, 35); update public.users set market = 'ID' where id = pg_temp.u(1980);
+select pg_temp.paid(19801, 1980, 25, now() - interval '30 hours', 1);
+select pg_temp.form(1980, now() - interval '1 hour');
+create temp table d1p as select pg_temp.own_request(1980900, 1980, 30) as res;
+select pg_temp.check('D1: with the engine on for everyone an Indonesian borrower is not paced: it does not apply, level 0, the paced limit is the stored 35, no quest, a $30 request of their own goes through with the plain limit saved on it, and no state or history row is written',
+  (select mode = 'all' from public.pace_settings) and app_private.pace_applies(pg_temp.u(1970))
+  and not app_private.pace_applies(pg_temp.u(1980)) and pg_temp.lvl(1980, now(), true) = 0 and pg_temp.lim(1980, now()) = 35
+  and app_private.pace_quest_at(pg_temp.u(1980), now(), true) is null
+  and (select res = 'ok' from d1p)
+  and (select limit_when_requested = 35 and pace_limit_at_request is null from public.loans where id = pg_temp.l(1980900))
+  and pg_temp.state_rows(1980) = 0,
+  (select res from d1p) || ' / level ' || pg_temp.lvl(1980, now(), true) || ' / ' || pg_temp.lim(1980, now()) || ' / rows ' || pg_temp.state_rows(1980));
+
 select name, ok, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;
 \else
