@@ -11,12 +11,13 @@ import ShareWinButton from '@/views/shareWins/ShareWinButton';
 import { Album, CapStage, type Opened } from '@/views/tansan/CapScreen';
 import { ASSET, GAME_IDS, type GameId, RIVAL_IDS, RIVALS } from '@/views/tansan/config';
 import { useReducedMotion, useTansanApi, useTansanCopy } from '@/views/tansan/context';
-import GameLayer, { type RaceOutcome } from '@/views/tansan/GameLayer';
+import GameLayer, { type FinishCard, type RaceOutcome } from '@/views/tansan/GameLayer';
 import { playsLine, resultView } from '@/views/tansan/result';
 import { FINAL_EASE_MS } from '@/views/tansan/sims/race';
 import { tone } from '@/views/tansan/sound';
 import { SoundButton } from '@/views/tansan/SoundButton';
-import { GAME_TITLE, type TansanT } from '@/views/tansan/strings';
+import { GAME_TITLE, type TansanKey, type TansanT } from '@/views/tansan/strings';
+import { useVisualViewportFit } from '@/views/tansan/viewportFit';
 import type { CapRow, GameResult, GamesInfo, GameStart, MyCaps, PeelResult } from '@/views/tansan/types';
 
 import './tansan.css';
@@ -32,7 +33,7 @@ type View =
    | { v: 'cap'; cap: CapRow; opened: PeelResult | null; claimed: number | null; claimFailed: boolean }
    | { v: 'nocap' }
    | { v: 'fiesta' }
-   | { v: 'game'; start: Started; finals: { id: string; score: number }[] | null }
+   | { v: 'game'; start: Started; finals: { id: string; score: number }[] | null; fin?: FinishCard | null }
    | { v: 'saving'; game: GameId }
    | { v: 'result'; r: GameResult }
    | { v: 'notSaved'; line: 'notSaved' | 'notCounted' | 'savedCheck' }
@@ -56,6 +57,133 @@ const RP = [
    [4, 6],
    [66, 6]
 ];
+
+/** How to play: one picture and two lines, shown before the first 2 races of each game, then behind "?". */
+const HOW: Record<GameId, [TansanKey, TansanKey]> = {
+   munch: ['howMunch1', 'howMunch2'],
+   bite: ['howBite1', 'howBite2'],
+   tug: ['howTug1', 'howTug2'],
+   bangka: ['howBangka1', 'howBangka2']
+};
+const HOW_TIMES = 2;
+const howKey = (g: GameId) => `tsn-howto-${g}`;
+function howSeen(g: GameId): number {
+   try {
+      return Number(window.localStorage.getItem(howKey(g))) || 0;
+   } catch {
+      return 0;
+   }
+}
+function howMark(g: GameId) {
+   try {
+      window.localStorage.setItem(howKey(g), String(howSeen(g) + 1));
+   } catch {
+      // private mode: the card just shows again next time
+   }
+}
+
+/** Today's races on this phone (Manila day), only for the "that's your plays for today" card. */
+type TodayRow = { g: GameId; place: number; pay: number; at: number };
+const TODAY_KEY = 'tsn-today';
+const MANILA_MS = 8 * 3600 * 1000;
+const DAY_MS = 24 * 3600 * 1000;
+const manilaDay = (now = Date.now()) => new Date(now + MANILA_MS).toISOString().slice(0, 10);
+function readToday(): TodayRow[] {
+   try {
+      const o = JSON.parse(window.localStorage.getItem(TODAY_KEY) || 'null') as { d?: string; rows?: TodayRow[] } | null;
+      return o?.d === manilaDay() && Array.isArray(o.rows) ? o.rows.filter((r) => GAME_IDS.includes(r.g)).slice(-12) : [];
+   } catch {
+      return [];
+   }
+}
+function addToday(row: TodayRow) {
+   try {
+      window.localStorage.setItem(TODAY_KEY, JSON.stringify({ d: manilaDay(), rows: [...readToday(), row] }));
+   } catch {
+      // fine: the card then shows no list
+   }
+}
+/** Hours and minutes until midnight in Manila (when the server's daily plays reset). */
+function untilManilaMidnight(now = Date.now()) {
+   const left = DAY_MS - ((now + MANILA_MS) % DAY_MS);
+   const mins = Math.max(1, Math.ceil(left / 60000));
+   return { h: Math.floor(mins / 60), m: mins % 60 };
+}
+
+const Finger = () => (
+   <span className="finger" aria-hidden="true">
+      👆
+   </span>
+);
+/** The how-to picture: the game's own art plus the gesture (no new art). */
+function HowPic({ g, t }: { g: GameId; t: TansanT }) {
+   return (
+      <div className={`howpic hp-${g}`} aria-hidden="true">
+         {g === 'munch' ? <img className="a" src={ASSET('munch-a.webp')} alt="" /> : null}
+         {g === 'bite' ? (
+            <>
+               <img className="food" src={ASSET('f-loaf.webp')} alt="" />
+               <img className="a" src={ASSET('h-open.webp')} alt="" />
+            </>
+         ) : null}
+         {g === 'tug' ? (
+            <>
+               <img className="shark" src={ASSET('shark.webp')} alt="" />
+               <i className="rope" />
+               <img className="a" src={ASSET('h-pull.webp')} alt="" />
+            </>
+         ) : null}
+         {g === 'bangka' ? (
+            <>
+               <img className="a" src={ASSET('h-bangka.webp')} alt="" />
+               <span className="mp l">{t('left')}</span>
+               <span className="mp r">{t('right')}</span>
+            </>
+         ) : null}
+         {g !== 'bangka' ? <Finger /> : null}
+      </div>
+   );
+}
+
+/** The how-to card, on the visual viewport (a zoomed-in page must still show its Start button). */
+function HowSheet({ how, t, busy, onClose, onStart }: { how: { g: GameId; start: boolean }; t: TansanT; busy: boolean; onClose: () => void; onStart: () => void }) {
+   const ref = useRef<HTMLDivElement>(null);
+   useVisualViewportFit(ref);
+   return (
+      <div
+         ref={ref}
+         className="howwrap"
+         data-how={how.g}
+         role="dialog"
+         aria-modal="true"
+         aria-labelledby="tsn-howh"
+         // a tap outside the card closes it (nothing has started yet)
+         onClick={(e) => {
+            if (e.target === e.currentTarget) onClose();
+         }}
+      >
+         <div className="howcard">
+            <h2 className="h1" id="tsn-howh">
+               {t('howH')}: {t(GAME_TITLE[how.g])}
+            </h2>
+            <HowPic g={how.g} t={t} />
+            <p className="line">{t(HOW[how.g][0])}</p>
+            <p className="line sm">{t(HOW[how.g][1])}</p>
+            <div className="ft">
+               {how.start ? (
+                  <button type="button" className="go" data-act="howstart" disabled={busy} onClick={onStart}>
+                     {t('howStart')}
+                  </button>
+               ) : (
+                  <button type="button" className="go" data-act="howok" onClick={onClose}>
+                     {t('howOk')}
+                  </button>
+               )}
+            </div>
+         </div>
+      </div>
+   );
+}
 
 const Edge = () => (
    <svg className="edge" viewBox="0 0 370 20" preserveAspectRatio="none" aria-hidden="true">
@@ -102,6 +230,8 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
    const [busy, setBusy] = useState(false);
    const [note, setNote] = useState<string | null>(null);
    const playing = useRef<{ start: Started; tapVersion: boolean } | null>(null);
+   const [how, setHow] = useState<{ g: GameId; start: boolean } | null>(null);
+   const [today, setToday] = useState<TodayRow[]>(readToday);
 
    const refresh = useCallback(
       async (game: GameId) => {
@@ -178,7 +308,17 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
       } else navigate(DASHBOARD_PATH);
    };
 
-   const play = async () => {
+   // the first 2 races of each game open the how-to card first (before game_start: nothing is running yet)
+   const play = () => {
+      if (busy) return;
+      if (howSeen(sel) < HOW_TIMES) {
+         setHow({ g: sel, start: true });
+         return;
+      }
+      void startRace();
+   };
+
+   const startRace = async () => {
       if (busy) return;
       setBusy(true);
       setNote(null);
@@ -230,9 +370,12 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
          void refresh(start.game);
          return;
       }
-      // photo finish (#33): the rival counters ease to the server's totals, then the result (server numbers only)
-      setView({ v: 'game', start, finals: r.rivals });
-      await new Promise((res) => setTimeout(res, rm ? 0 : FINAL_EASE_MS + 250));
+      // photo finish (#33): the rival counters ease to the server's totals and the finish card shows the
+      // server's place + Pandesal, then the result board (server numbers only)
+      addToday({ g: start.game, place: r.place, pay: r.pay, at: Date.now() });
+      setToday(readToday());
+      setView({ v: 'game', start, finals: r.rivals, fin: { place: r.place, pay: r.pay, dailyFull: r.dailyFull } });
+      await new Promise((res) => setTimeout(res, rm ? 1600 : Math.max(FINAL_EASE_MS + 250, 2200)));
       setToSpend(r.balance);
       setPlaysLeft(r.playsLeft);
       tone(r.place <= 1 && r.score > 0 ? 'win' : r.score > 0 ? 'grab' : 'low');
@@ -341,6 +484,9 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
       const short = !noPlays && (need != null || (ent != null && toSpend < ent));
       const shortBy = need ?? (ent != null ? ent - toSpend : null);
       const canPlay = !noPlays && !short;
+      const perDay = games?.playsPerDay ?? 0;
+      // the entry for the short card: the stall's price, else what game_start said was missing
+      const entry = ent != null && ent > 0 ? ent : need != null ? toSpend + need : null;
       body = (
          <div className="ph t-fiesta fi">
             <div className="scene" style={{ backgroundImage: `url(${ASSET('bg-fiesta.webp')})` }}>
@@ -369,6 +515,53 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                      {t('payTable', { a: games.pay[0], b: games.pay[1], c: games.pay[2], d: games.pay[3] })}
                   </p>
                ) : null}
+               {/* out of plays / short of Pandesal: said first, above the stalls */}
+               {canPlay ? null : noPlays ? (
+                  // out of plays: say so plainly, never send them to the bakery (a quiet link only)
+                  <div className="outcard" data-out="">
+                     <img src={ASSET('hop-1.webp')} alt="" />
+                     <h2 className="h1">{perDay > 1 ? t('outH', { n: perDay }) : t('outH1')}</h2>
+                     <p className="line">{t('outL')}</p>
+                     <p className="line sm" data-reset="">
+                        {t('outReset', untilManilaMidnight())}
+                     </p>
+                     {today.length ? (
+                        <div className="board" data-today="">
+                           <h3>
+                              <span>{t('outToday')}</span>
+                           </h3>
+                           {today.map((r) => (
+                              <div key={r.at} className="brow">
+                                 <span className="rk">#{r.place + 1}</span>
+                                 <span className="nm">{t(GAME_TITLE[r.g])}</span>
+                                 <span className="sc">{r.pay > 0 ? t('got', { n: r.pay }) : '·'}</span>
+                              </div>
+                           ))}
+                        </div>
+                     ) : null}
+                     <button type="button" className="lnk" data-act="bakery" onClick={() => navigate(BAKERY_PATH)}>
+                        {t('outVisit')}
+                     </button>
+                  </div>
+               ) : (
+                  // not enough Pandesal to enter: the numbers, and how to get more
+                  <div className="outcard" data-short="">
+                     <img src={ASSET('h-think.webp')} alt="" />
+                     {entry != null ? (
+                        <h2 className="h1" data-need="">
+                           {t('shortH', { n: entry, m: toSpend })}
+                        </h2>
+                     ) : short && shortBy != null && shortBy > 0 ? (
+                        <h2 className="h1" data-need="">
+                           {t('need', { n: shortBy })}
+                        </h2>
+                     ) : null}
+                     <p className="line sm">{t('shortEarn')}</p>
+                     <button type="button" className="lnk" data-act="bakery" onClick={() => navigate(BAKERY_PATH)}>
+                        {t('outVisit')}
+                     </button>
+                  </div>
+               )}
                <div className="stalls">
                   {GAME_IDS.map((g) => {
                      const c = games?.dailyFull ? null : (games?.entry ?? ENTRY_SEEN.get(g));
@@ -417,8 +610,8 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                ) : null}
                {canPlay ? (
                   <>
-                     <div className="ft">
-                        <button type="button" className="go" data-act="play" disabled={busy} onClick={() => void play()}>
+                     <div className="ft playrow">
+                        <button type="button" className="go" data-act="play" disabled={busy} onClick={play}>
                            <span>{t('play', { g: t(GAME_TITLE[sel]) })}</span>
                            {ent != null && ent > 0 ? (
                               <>
@@ -427,26 +620,17 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                               </>
                            ) : null}
                         </button>
+                        <button type="button" className="howq" data-act="howto" aria-label={t('howH')} onClick={() => setHow({ g: sel, start: false })}>
+                           ?
+                        </button>
                      </div>
                      <button type="button" className="lnk" data-act="bakery" onClick={() => navigate(BAKERY_PATH)}>
                         {t('goBakery')}
                      </button>
                   </>
-               ) : (
-                  <>
-                     {short && shortBy != null && shortBy > 0 ? (
-                        <p className="line sm" data-need="">
-                           {t('need', { n: shortBy })}. {t('shortL')}
-                        </p>
-                     ) : null}
-                     <div className="ft">
-                        <button type="button" className="go" data-act="bakery" onClick={() => navigate(BAKERY_PATH)}>
-                           {t('toBakery')}
-                        </button>
-                     </div>
-                  </>
-               )}
-               {/* Below the main button (fix round U0): the rivals, the cap. (Shark Chomp is a stall above since 2026-12-01.) */}
+               ) : null}
+               {/* Below the main button (fix round U0): the rivals, the cap. (Shark Chomp is a stall above since 2026-12-01;
+                   short of Pandesal is the card above the stalls since the games phone fix.) */}
                <div className="rivs">
                   <h3>{t('rivalsH')}</h3>
                   {RIVAL_IDS.map((id) => (
@@ -576,16 +760,16 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                <div className="plays">
                   <span>{rv.playsLine}</span>
                </div>
+               {/* plays left: race again; none left: back to the fiesta, which explains the day's limit. The
+                   bakery is always a quiet link, never the main button (owner: "it took me to the shop?"). */}
                <div className="ft">
-                  <button type="button" className="go" data-act="bakery" onClick={() => navigate(BAKERY_PATH)}>
-                     {t('toBakery')}
+                  <button type="button" className="go" data-act="fiesta" onClick={toFiesta}>
+                     {rv.canRaceAgain ? t('again') : t('backFi')}
                   </button>
                </div>
-               {rv.canRaceAgain ? (
-                  <button type="button" className="lnk" data-act="fiesta" onClick={toFiesta}>
-                     {t('again')}
-                  </button>
-               ) : null}
+               <button type="button" className="lnk" data-act="bakery" onClick={() => navigate(BAKERY_PATH)}>
+                  {t('goBakery')}
+               </button>
                {/* share_wins: "Share my win" for this round (place only, never Pandesal); nothing when off. */}
                <ShareWinButton moment={{ kind: 'game', game: view.r.game, place: view.r.place }} className="lnk" />
             </div>
@@ -608,9 +792,23 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                onDone={(o) => void finish(o)}
                onHiddenTooLong={() => void giveBack()}
                finals={view.finals}
+               finish={view.fin ?? null}
                onTapVersion={() => {
                   if (playing.current) playing.current.tapVersion = true;
                   api.event('tap_version', { game: view.start.game, session: view.start.playId });
+               }}
+            />
+         ) : null}
+         {how ? (
+            <HowSheet
+               how={how}
+               t={t}
+               busy={busy}
+               onClose={() => setHow(null)}
+               onStart={() => {
+                  howMark(how.g);
+                  setHow(null);
+                  void startRace();
                }}
             />
          ) : null}
