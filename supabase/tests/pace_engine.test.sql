@@ -802,6 +802,236 @@ select pg_temp.check('S4: pacing is still enforced at request time: the loan car
   and (select limit_when_requested = 25 and pace_limit_at_request = 25 from public.loans where id = pg_temp.l(19609)),
   (select coalesce(limit_when_requested::text, 'null') || ' / ' || coalesce(pace_limit_at_request::text, 'null') from public.loans where id = pg_temp.l(19609)));
 
+-- ════ H. junk in the settings row (rules, mode, test_users) is clamped, never thrown ═══════════════════════
+-- Like S8 for the ladder's row. A borrower who is REALLY paced (the switch on for everyone, an early
+-- repayment 6 hours ago, the request form opened: level 1, paced limit 25 below the stored 35) and, under
+-- every junk row: the rules, the level, the paced limit, the quest, the app's read, the quiz, the growth
+-- hooks, the "repaid" trigger and, most of all, THEIR OWN LOAN REQUEST. Nothing may raise; the numbers are
+-- the defaults or inside their limits; pacing is still enforced (a request over the paced limit is refused
+-- with the gate's words, a small one goes through with the paced limit saved on it).
+update public.pace_settings set mode = 'all', test_users = '{}';
+create temp table hset as select mode, test_users, rules from public.pace_settings;
+select pg_temp.mk(1970, '20_25k', 35);
+select pg_temp.paid(19701, 1970, 25, now() - interval '30 hours', 1);
+select pg_temp.form(1970, now() - interval '1 hour');
+-- the borrower's own insert, as the app makes it: 'ok' or the error
+create or replace function pg_temp.own_request(p_loan int, p_user int, p_amount numeric) returns text language plpgsql as $$
+declare v text := 'ok';
+begin
+  perform set_config('request.jwt.claims', '{"role":"authenticated"}', true);
+  begin
+    set local role authenticated;
+    insert into public.loans (id, borrower_user_id, loan_amount) values (pg_temp.l(p_loan), pg_temp.u(p_user), p_amount);
+  exception when others then v := sqlstate || ' ' || sqlerrm;
+  end;
+  reset role;
+  perform set_config('request.jwt.claims', '', true);
+  return v;
+end $$;
+create temp table hz (i int, rules text, what text, res text);
+grant all on hz to authenticated;
+select pg_temp.check('H: before any junk: the borrower is paced (level 1, paced limit 25 of a stored 35), a $30 request of their own is refused by the pace gate, in the gate''s words',
+  pg_temp.lvl(1970, now(), true) = 1 and pg_temp.lim(1970, now()) = 25
+  and pg_temp.own_request(1970900, 1970, 30) like 'P0001 loans: request exceeds available credit ($30 requested, $0 already in use, $25 limit)%',
+  pg_temp.lvl(1970, now(), true) || ' / ' || pg_temp.lim(1970, now()) || ' / ' || pg_temp.own_request(1970901, 1970, 30));
+do $$
+declare
+  junk text[] := array['"str"', '[]', 'null', '{}',
+    '{"window_days":"NaN"}', '{"window_days":"Infinity","rerequest_hours":"-Infinity"}', '{"window_days":1e300,"rerequest_hours":1e300}', '{"window_days":1e12}',
+    '{"window_days":-5,"rerequest_hours":-5}', '{"window_days":[30],"rerequest_hours":{"a":1}}',
+    '{"level2_early":0,"level3_early":-3}', '{"level2_early":"NaN","level3_early":1e300}', '{"level2_early":5,"level3_early":2}',
+    '{"cooldown_hours":"x","bump_usd":[1,2]}',
+    '{"cooldown_hours":{"1":1e300,"2":"NaN","3":-1},"bump_usd":{"1":1e300,"2":"Infinity","3":-7}}',
+    '{"cooldown_hours":{"1":true,"2":[],"3":{}},"bump_usd":{"1":"two","2":null,"3":2.9}}',
+    '{"quiz_tries_per_day":1e300}', '{"quiz_tries_per_day":"NaN"}', '{"quiz_tries_per_day":-1}',
+    '{"window_days":30.9,"rerequest_hours":24.5,"quiz_tries_per_day":2.5}'];
+  i int; v text; ln int;
+begin
+  for i in 1..array_length(junk, 1) loop
+    ln := 1970000 + i * 10;
+    begin update public.pace_settings set rules = junk[i]::jsonb;
+    exception when others then insert into hz values (i, junk[i], 'write settings', 'THROWS ' || sqlstate || ' ' || sqlerrm); continue; end;
+    begin insert into hz values (i, junk[i], 'pace_rules', app_private.pace_rules()::text);
+    exception when others then insert into hz values (i, junk[i], 'pace_rules', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
+    begin insert into hz values (i, junk[i], 'level', app_private.pace_level_at(pg_temp.u(1970), now(), true)::text);
+    exception when others then insert into hz values (i, junk[i], 'level', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
+    begin insert into hz values (i, junk[i], 'paced limit', app_private.paced_limit_at(pg_temp.u(1970), now(), true)::text);
+    exception when others then insert into hz values (i, junk[i], 'paced limit', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
+    begin insert into hz values (i, junk[i], 'quest', coalesce(app_private.pace_quest_at(pg_temp.u(1970), now(), true)::text, 'null'));
+    exception when others then insert into hz values (i, junk[i], 'quest', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
+    begin insert into hz values (i, junk[i], 'rule override', coalesce(app_private.growth_rule_override(pg_temp.u(1970)), 'own'));
+    exception when others then insert into hz values (i, junk[i], 'rule override', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
+    -- the app's own calls, as the borrower
+    perform pg_temp.as_user(pg_temp.u(1970));
+    begin insert into hz values (i, junk[i], 'my_pace', public.my_pace(true)::text);
+    exception when others then insert into hz values (i, junk[i], 'my_pace', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
+    begin insert into hz values (i, junk[i], 'quiz start', left(public.pace_quiz_start()::text, 60));
+    exception when others then insert into hz values (i, junk[i], 'quiz start', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
+    perform pg_temp.as_user(null);
+    -- THEIR OWN LOAN REQUEST: a small one goes through (and carries the paced limit); one over the paced limit is refused
+    insert into hz values (i, junk[i], 'own request $1', pg_temp.own_request(ln, 1970, 1));
+    insert into hz select i, junk[i], 'saved on the loan', coalesce(l.limit_when_requested::text, 'null') || ' / ' || coalesce(l.pace_limit_at_request::text, 'null')
+      from public.loans l where l.id = pg_temp.l(ln);
+    begin insert into hz values (i, junk[i], 'growth hook', coalesce(app_private.pace_growth_hook(pg_temp.u(1970), pg_temp.l(ln), now())::text, 'null'));
+    exception when others then insert into hz values (i, junk[i], 'growth hook', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
+    delete from public.loans where id = pg_temp.l(ln);
+    insert into hz values (i, junk[i], 'own request $30', pg_temp.own_request(ln + 1, 1970, 30));
+    delete from public.loans where id = pg_temp.l(ln + 1);
+    -- the "repaid" trigger (a test loan, so the level it works out does not move)
+    begin
+      insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date, is_test)
+      values (pg_temp.l(ln + 2), pg_temp.u(1970), 5, 'Lent', now() - interval '20 days', now() + interval '10 days', true);
+      update public.loans set repayment_status = 'Paid', repaid_at = now() where id = pg_temp.l(ln + 2);
+      delete from public.loans where id = pg_temp.l(ln + 2);
+      insert into hz values (i, junk[i], 'repaid trigger', 'ok');
+    exception when others then insert into hz values (i, junk[i], 'repaid trigger', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
+  end loop;
+end $$;
+select pg_temp.check('H: 20 junk rules values (text, lists, null, NaN, Infinity, 1e12, 1e300, negatives, wrong types, fractions), ' || count(*) || ' calls: nothing raises (rules, level, paced limit, quest, rule override, my_pace, the quiz, the growth hook, the repaid trigger)',
+  count(*) = 20 * 12 and count(*) filter (where res like 'THROWS%') = 0,
+  (select string_agg(i || ' ' || rules || ' ' || what || ': ' || res, ' | ') from hz where res like 'THROWS%')) from hz;
+select pg_temp.check('H: under every junk row the borrower''s OWN LOAN REQUEST goes through (20 of 20), with the paced limit saved on it (25 / 25); and pacing is still enforced: a $30 request is refused with the gate''s words, never with a database error',
+  (select count(*) = 20 and bool_and(res = 'ok') from hz where what = 'own request $1')
+  and (select count(*) = 20 and bool_and(res = '25 / 25') from hz where what = 'saved on the loan')
+  and (select count(*) = 20 and bool_and(res like 'P0001 loans: request exceeds available credit ($30 requested, $0 already in use, $25 limit)%') from hz where what = 'own request $30')
+  and (select count(*) = 20 and bool_and(res = '25') from hz where what = 'paced limit'),
+  (select string_agg(i || ' ' || rules || ' ' || what || ': ' || left(res, 120), ' | ') from hz
+   where (what = 'own request $1' and res <> 'ok') or (what = 'saved on the loan' and res <> '25 / 25') or (what = 'paced limit' and res <> '25')
+      or (what = 'own request $30' and res not like 'P0001 loans: request exceeds available credit%')));
+select pg_temp.check('H: under every junk row the rules are whole numbers inside their limits (1 to 365 days, 0 to 720 hours, level 2 from 2 early repayments and level 3 always at least one more, cooldowns 0 to 720, bumps 0 to 20, 0 to 100 quiz tries)',
+  count(*) = 20 and bool_and((r->>'window_days')::int between 1 and 365 and (r->>'rerequest_hours')::int between 0 and 720
+    and (r->>'level2_early')::int between 2 and 100 and (r->>'level3_early')::int between (r->>'level2_early')::int + 1 and 101
+    and (r->'cooldown_hours'->>'1')::int between 0 and 720 and (r->'cooldown_hours'->>'2')::int between 0 and 720 and (r->'cooldown_hours'->>'3')::int between 0 and 720
+    and (r->'bump_usd'->>'1')::int between 0 and 20 and (r->'bump_usd'->>'2')::int between 0 and 20 and (r->'bump_usd'->>'3')::int between 0 and 20
+    and (r->>'quiz_tries_per_day')::int between 0 and 100
+    and (select array_agg(k order by k) from jsonb_object_keys(r) k) = array['bump_usd', 'cooldown_hours', 'level2_early', 'level3_early', 'quiz_tries_per_day', 'rerequest_hours', 'window_days']),
+  string_agg(r::text, ' | '))
+from (select res::jsonb as r from hz where what = 'pace_rules' and res not like 'THROWS%') q;
+select pg_temp.check('H: a rules value that is not an object, NaN, Infinity, 1e12, 1e300 and wrong types read as the DEFAULTS (30 days, 24 hours, 2 and 3 early, cooldowns 48 / 72 / 72, bumps 2 / 1 / 0, 3 tries), not as a huge number',
+  (select count(*) = 4 and bool_and(res::jsonb = '{"window_days":30,"rerequest_hours":24,"level2_early":2,"level3_early":3,"cooldown_hours":{"1":48,"2":72,"3":72},"bump_usd":{"1":2,"2":1,"3":0},"quiz_tries_per_day":3}'::jsonb)
+   from hz where what = 'pace_rules' and i in (1, 2, 3, 4))
+  and (select count(*) = 5 and bool_and((res::jsonb->>'window_days')::int = 30 and (res::jsonb->>'rerequest_hours')::int = 24) from hz where what = 'pace_rules' and i in (5, 6, 7, 8, 10))
+  and (select (res::jsonb->>'level2_early')::int = 2 and (res::jsonb->>'level3_early')::int = 3 from hz where what = 'pace_rules' and i = 12)
+  and (select res::jsonb->'cooldown_hours' = '{"1":48,"2":72,"3":72}'::jsonb and res::jsonb->'bump_usd' = '{"1":2,"2":1,"3":0}'::jsonb from hz where what = 'pace_rules' and i = 14)
+  and (select (res::jsonb->>'quiz_tries_per_day')::int = 3 from hz where what = 'pace_rules' and i = 17)
+  and (select (res::jsonb->>'quiz_tries_per_day')::int = 3 from hz where what = 'pace_rules' and i = 18),
+  (select string_agg(i || ': ' || res, ' | ') from hz where what = 'pace_rules' and i in (1, 7, 12, 14, 17)));
+select pg_temp.check('H: below the floor reads as the floor (-5 days -> 1, -5 hours -> 0, 0 and -3 early -> 2 and 3, a cooldown of -1 -> 0, a bump of -7 -> 0, -1 tries -> 0); level 3 always needs at least one more than level 2 (5 and 2 -> 5 and 6); fractions are cut down (30.9 -> 30, 24.5 -> 24, 2.5 -> 2, a bump of 2.9 -> 2); unreadable entries inside the two tables read as that level''s default',
+  (select (res::jsonb->>'window_days')::int = 1 and (res::jsonb->>'rerequest_hours')::int = 0 from hz where what = 'pace_rules' and i = 9)
+  and (select (res::jsonb->>'level2_early')::int = 2 and (res::jsonb->>'level3_early')::int = 3 from hz where what = 'pace_rules' and i = 11)
+  and (select (res::jsonb->>'level2_early')::int = 5 and (res::jsonb->>'level3_early')::int = 6 from hz where what = 'pace_rules' and i = 13)
+  -- (so a junk 0 never moves the borrower, who has ONE early repayment, off level 1)
+  and (select count(*) = 20 and bool_and(res = '1') from hz where what = 'level')
+  and (select res::jsonb->'cooldown_hours' = '{"1":48,"2":72,"3":0}'::jsonb and res::jsonb->'bump_usd' = '{"1":2,"2":1,"3":0}'::jsonb from hz where what = 'pace_rules' and i = 15)
+  and (select res::jsonb->'cooldown_hours' = '{"1":48,"2":72,"3":72}'::jsonb and res::jsonb->'bump_usd' = '{"1":2,"2":1,"3":2}'::jsonb from hz where what = 'pace_rules' and i = 16)
+  and (select (res::jsonb->>'quiz_tries_per_day')::int = 0 from hz where what = 'pace_rules' and i = 19)
+  and (select (res::jsonb->>'window_days')::int = 30 and (res::jsonb->>'rerequest_hours')::int = 24 and (res::jsonb->>'quiz_tries_per_day')::int = 2 from hz where what = 'pace_rules' and i = 20),
+  (select string_agg(i || ': ' || res, ' | ') from hz where what = 'pace_rules' and i in (9, 11, 13, 15, 16, 19, 20)));
+-- a quest done under a junk bump: the default (+$2 at level 1), never a huge number
+update public.pace_settings set rules = '{"bump_usd":{"1":1e300,"2":"NaN"},"cooldown_hours":{"1":"Infinity"}}'::jsonb;
+create temp table hq as select app_private.pace_complete_at(pg_temp.u(1970), (app_private.pace_quest_at(pg_temp.u(1970), now(), false)->>'id'), gen_random_uuid(), now()) as r;
+select pg_temp.check('H: a quest completed under a junk bump and cooldown: the default +$2 (25 -> 27), the next one opens in the default 48 hours',
+  (select (r->>'ok')::boolean and (r->>'earned')::numeric = 2 and (r->>'limit')::numeric = 27
+          and (r->>'next_opens_at')::timestamptz between now() + interval '47 hours' and now() + interval '49 hours' from hq), (select r::text from hq));
+update public.pace_settings set rules = (select rules from hset);
+
+-- THE MODE AND THE TEST LIST. The table refuses a junk mode (a check) and a missing one (not null); they are
+-- taken off here, in this throwaway database, to prove the READERS cope when the row is wrong anyway.
+do $$
+declare c record;
+begin
+  for c in select conname from pg_constraint where conrelid = 'public.pace_settings'::regclass and contype = 'c' and pg_get_constraintdef(oid) like '%mode%' loop
+    execute format('alter table public.pace_settings drop constraint %I', c.conname);
+  end loop;
+end $$;
+alter table public.pace_settings alter column mode drop not null;
+alter table public.pace_settings alter column test_users drop not null;
+create temp table hm (i int, mode text, what text, res text);
+grant all on hm to authenticated;
+do $$
+declare
+  modes text[] := array['banana', '', ' all ', 'ALL', 'on', 'true', 'test ', null];
+  i int; ln int; v_due text;
+begin
+  for i in 1..array_length(modes, 1) loop
+    ln := 1971000 + i * 10;
+    begin update public.pace_settings set mode = modes[i];
+    exception when others then insert into hm values (i, modes[i], 'write settings', 'THROWS ' || sqlstate || ' ' || sqlerrm); continue; end;
+    -- (the team summary's "is it due" comes with 20261129170000; this file also runs without it)
+    v_due := 'n/a';
+    begin
+      if to_regprocedure('public.pace_alert_summary_due()') is not null then
+        execute 'select public.pace_alert_summary_due()::text' into v_due;
+      end if;
+    exception when others then v_due := 'THROWS ' || sqlstate || ' ' || sqlerrm; end;
+    begin insert into hm values (i, modes[i], 'reads', app_private.pace_mode() || ' / ' || app_private.pace_applies(pg_temp.u(1970)) || ' / ' || app_private.pace_level_at(pg_temp.u(1970), now(), true)
+        || ' / ' || app_private.paced_limit_at(pg_temp.u(1970), now(), true)
+        || ' / ' || v_due);
+    exception when others then insert into hm values (i, modes[i], 'reads', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
+    insert into hm values (i, modes[i], 'own request $30', pg_temp.own_request(ln, 1970, 30));
+    insert into hm select i, modes[i], 'saved on the loan', coalesce(l.limit_when_requested::text, 'null') || ' / ' || coalesce(l.pace_limit_at_request::text, 'null')
+      from public.loans l where l.id = pg_temp.l(ln);
+    delete from public.loans where id = pg_temp.l(ln);
+    begin
+      insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date, is_test)
+      values (pg_temp.l(ln + 2), pg_temp.u(1970), 5, 'Lent', now() - interval '20 days', now() + interval '10 days', true);
+      update public.loans set repayment_status = 'Paid', repaid_at = now() where id = pg_temp.l(ln + 2);
+      delete from public.loans where id = pg_temp.l(ln + 2);
+      insert into hm values (i, modes[i], 'repaid trigger', 'ok');
+    exception when others then insert into hm values (i, modes[i], 'repaid trigger', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
+  end loop;
+end $$;
+select pg_temp.check('H: a mode that is not exactly "test" or "all" (another word, empty, spaces, capitals, null) reads as OFF: nothing raises, the engine applies to nobody (level 0, the stored limit 35), the team summary is not due, and the same $30 request now goes through unpaced (35 saved on the loan, no paced limit)',
+  (select count(*) = 8 * 4 and count(*) filter (where res like 'THROWS%') = 0 from hm)
+  and (select bool_and(res in ('off / false / 0 / 35 / false', 'off / false / 0 / 35 / n/a')) from hm where what = 'reads')
+  and (select bool_and(res = 'ok') from hm where what = 'own request $30')
+  and (select bool_and(res = '35 / null') from hm where what = 'saved on the loan'),
+  (select string_agg(i || ' [' || coalesce(mode, 'NULL') || '] ' || what || ': ' || left(res, 100), ' | ') from hm where what <> 'repaid trigger'));
+-- the test list, with the switch on 'test'
+create temp table ht (what text, applies boolean);
+update public.pace_settings set mode = 'test', test_users = null;
+insert into ht select 'null', app_private.pace_applies(pg_temp.u(1970));
+update public.pace_settings set test_users = array[null]::uuid[];
+insert into ht select 'a null inside', app_private.pace_applies(pg_temp.u(1970));
+update public.pace_settings set test_users = '{}';
+insert into ht select 'empty', app_private.pace_applies(pg_temp.u(1970));
+update public.pace_settings set test_users = array[pg_temp.u(1), null]::uuid[];
+insert into ht select 'someone else and a null', app_private.pace_applies(pg_temp.u(1970));
+select pg_temp.check('H: a test list that is missing, empty, holds a null or holds only someone else lists nobody: the engine does not apply, and their own request goes through',
+  (select count(*) = 4 and bool_and(applies is false) from ht) and pg_temp.own_request(1971900, 1970, 30) = 'ok',
+  (select string_agg(what || '=' || coalesce(applies::text, 'NULL'), ', ') from ht));
+delete from public.loans where id = pg_temp.l(1971900);
+update public.pace_settings set test_users = array[null, pg_temp.u(1970)]::uuid[];
+select pg_temp.check('H: on the test list (even beside a null) the engine applies again: paced, and the $30 request is refused',
+  app_private.pace_applies(pg_temp.u(1970)) and pg_temp.own_request(1971901, 1970, 30) like 'P0001 loans: request exceeds available credit%');
+-- a missing row: off
+create temp table hrow as select * from public.pace_settings;
+delete from public.pace_settings;
+select pg_temp.check('H: with NO settings row at all: off, the default rules, nothing raises, the request goes through',
+  app_private.pace_mode() = 'off' and not app_private.pace_applies(pg_temp.u(1970)) and (app_private.pace_rules()->>'window_days')::int = 30
+  and pg_temp.lim(1970, now()) = 35 and pg_temp.own_request(1971902, 1970, 30) = 'ok');
+delete from public.loans where id = pg_temp.l(1971902);
+insert into public.pace_settings select * from hrow;
+-- back as it was: the row, and the table's own rules
+update public.pace_settings set mode = (select mode from hset), test_users = (select test_users from hset), rules = (select rules from hset);
+alter table public.pace_settings alter column mode set not null;
+alter table public.pace_settings alter column test_users set not null;
+alter table public.pace_settings add constraint pace_settings_mode_check check (mode in ('off', 'test', 'all'));
+-- LAST LINE OF DEFENCE: something else breaks inside the pace sums (here: a table they read is gone). The
+-- borrower's request must still go through, unpaced, and the one deliberate refusal must still work afterwards.
+alter table public.pace_quest_completions rename to pace_quest_completions_gone;
+create temp table hbroken as select pg_temp.own_request(1972001, 1970, 1) as res;
+insert into hbroken select coalesce(l.limit_when_requested::text, 'null') || ' / ' || coalesce(l.pace_limit_at_request::text, 'null') from public.loans l where l.id = pg_temp.l(1972001);
+alter table public.pace_quest_completions_gone rename to pace_quest_completions;
+delete from public.loans where id = pg_temp.l(1972001);
+select pg_temp.check('H: when the pace sums themselves fail (a table they read is missing), the borrower''s loan request still goes through, with the plain limit saved on it (35, no paced limit); with the table back the engine paces again (a $30 request is refused)',
+  (select array_agg(res order by res) = array['35 / null', 'ok'] from hbroken)
+  and pg_temp.own_request(1972002, 1970, 30) like 'P0001 loans: request exceeds available credit%',
+  (select string_agg(res, ' | ') from hbroken) || ' then ' || pg_temp.own_request(1972003, 1970, 30));
+select pg_temp.check('H: the settings row and the table''s own rules are back as they were (mode all, the seeded rules, the check on mode refuses a junk word again)',
+  (select s.mode = 'all' and s.rules = h.rules and s.test_users = h.test_users from public.pace_settings s, hset h)
+  and (select count(*) = 1 from pg_constraint where conrelid = 'public.pace_settings'::regclass and conname = 'pace_settings_mode_check'));
+
 select name, ok, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;
 \else

@@ -68,7 +68,8 @@ language plpgsql
 set search_path to ''
 as $function$
 begin
-  if old.mode = 'off' and new.mode <> 'off' then
+  -- (compared as the engine reads the switch: anything but 'test' / 'all' is off; never raises on a null)
+  if coalesce(old.mode in ('test', 'all'), false) is false and coalesce(new.mode in ('test', 'all'), false) then
     new.level2_summary_done_at := null;
   end if;
   return new;
@@ -87,7 +88,9 @@ stable
 security definer
 set search_path to ''
 as $function$
-  select coalesce((select s.mode <> 'off' and s.level2_summary_done_at is null from public.pace_settings s), false);
+  -- (the switch as the engine reads it, app_private.pace_mode: a word that is not 'test' or 'all' is off)
+  select app_private.pace_mode() <> 'off'
+    and coalesce((select s.level2_summary_done_at is null from public.pace_settings s limit 1), false);
 $function$;
 
 -- After the summary line went out: the claimed borrowers are told, and the summary of this switch-on is done.

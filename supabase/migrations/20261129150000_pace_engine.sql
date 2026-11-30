@@ -11,6 +11,14 @@
 --   update public.pace_settings set mode = 'test', test_users = array['<user id>']::uuid[];
 --   update public.pace_settings set mode = 'all';     -- or 'off'
 --
+-- JUNK IN THE SETTINGS ROW NEVER BREAKS A LOAN REQUEST (2026-11-30, like the ladder's settings row): every
+-- function here reads the row through app_private.pace_mode() and app_private.pace_rules(). A mode that is
+-- not exactly 'test' or 'all' (or a missing row) reads as 'off'; a test_users that cannot be read lists
+-- nobody; a rules value that is not an object, or a number in it that is text, a list, NaN, Infinity or
+-- absurdly large, reads as the default; a number below its floor reads as the floor. Nothing raises. On top
+-- of that the two loan triggers catch whatever else could go wrong in the pace sums: the request goes
+-- through unpaced and a warning is logged (the ordinary credit-limit gate still applies).
+--
 -- THE RULES (numbers live in pace_settings.rules, so they can be tuned without a deploy)
 --   Pace level, from the loans repaid in the last 30 days, in the order they were repaid:
 --     an EARLY repayment (repaid before the loan's second half, app_private.loan_reward_from_at) counts +1;
@@ -244,9 +252,70 @@ revoke all on public.pace_rule_pins from anon, authenticated;
 revoke all on public.pace_settings, public.pace_state, public.pace_level_history, public.pace_quests,
   public.pace_quest_completions, public.pace_quiz_questions, public.pace_quiz_attempts from anon, authenticated;
 
+-- ── the settings row, read safely ───────────────────────────────────────────────────────────────────────
+-- The switch as every function here reads it: 'off' | 'test' | 'all'. Anything else (another word, null, a
+-- missing row) is 'off'. Never raises.
+create or replace function app_private.pace_mode()
+returns text
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select coalesce((select case when s.mode in ('test', 'all') then s.mode end from public.pace_settings s limit 1), 'off');
+$function$;
+
+-- The rules as every function here reads them: always the same seven keys, always whole numbers inside
+-- their limits (app_private.rule_int: unreadable or absurdly large = the default, below the floor = the
+-- floor). Never raises. Defaults = the row this migration writes.
+--   window_days         30  (1 to 365)    how far back repaid loans are looked at
+--   rerequest_hours     24  (0 to 720)    a request this soon after an early repayment establishes level 1
+--   level2_early         2  (2 to 100)    early repayments for level 2 (one early repayment is level 1, so
+--                                         never under 2: a 0 here would put everyone at level 2)
+--   level3_early         3  (3 to 101)    early repayments for level 3; always at least one more than level 2
+--   cooldown_hours      {"1": 48, "2": 72, "3": 72}  (each 0 to 720)   hours between quests, by level
+--   bump_usd            {"1": 2, "2": 1, "3": 0}     (each 0 to 20)    dollars a quest adds to the paced limit
+--   quiz_tries_per_day   3  (0 to 100)
+create or replace function app_private.pace_rules()
+returns jsonb
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  with s as (
+    select coalesce((select case when jsonb_typeof(x.rules) = 'object' then x.rules end from public.pace_settings x limit 1), '{}'::jsonb) as r
+  ),
+  p as (
+    select s.r,
+      case when jsonb_typeof(s.r->'cooldown_hours') = 'object' then s.r->'cooldown_hours' else '{}'::jsonb end as c,
+      case when jsonb_typeof(s.r->'bump_usd') = 'object' then s.r->'bump_usd' else '{}'::jsonb end as b,
+      app_private.rule_int(s.r->>'level2_early', 2, 2, 100) as l2
+    from s
+  )
+  select jsonb_build_object(
+    'window_days', app_private.rule_int(p.r->>'window_days', 30, 1, 365),
+    'rerequest_hours', app_private.rule_int(p.r->>'rerequest_hours', 24, 0, 720),
+    'level2_early', p.l2,
+    'level3_early', greatest(app_private.rule_int(p.r->>'level3_early', 3, 3, 100), p.l2 + 1),
+    'cooldown_hours', jsonb_build_object(
+      '1', app_private.rule_int(p.c->>'1', 48, 0, 720),
+      '2', app_private.rule_int(p.c->>'2', 72, 0, 720),
+      '3', app_private.rule_int(p.c->>'3', 72, 0, 720)),
+    'bump_usd', jsonb_build_object(
+      '1', app_private.rule_int(p.b->>'1', 2, 0, 20),
+      '2', app_private.rule_int(p.b->>'2', 1, 0, 20),
+      '3', app_private.rule_int(p.b->>'3', 0, 0, 20)),
+    'quiz_tries_per_day', app_private.rule_int(p.r->>'quiz_tries_per_day', 3, 0, 100))
+  from p;
+$function$;
+
+revoke all on function app_private.pace_mode() from public, anon, authenticated;
+revoke all on function app_private.pace_rules() from public, anon, authenticated;
+
 -- ── the level ───────────────────────────────────────────────────────────────────────────────────────────
 -- Is the engine on for this borrower at all? Off, not on the test list, a pre-September-2026 member, or a
--- team-set top: no.
+-- team-set top: no. (A test list that cannot be read lists nobody.)
 create or replace function app_private.pace_applies(p_user uuid)
 returns boolean
 language sql
@@ -254,11 +323,12 @@ stable
 security definer
 set search_path to ''
 as $function$
-  select coalesce((
-    select (s.mode = 'all' or (s.mode = 'test' and p_user = any(s.test_users)))
-      and exists (select 1 from public.users u where u.id = p_user and u.created_at >= app_private.ladder_legacy_before())
-      and not exists (select 1 from public.borrower_limit_ceilings c where c.user_id = p_user)
-    from public.pace_settings s), false);
+  select coalesce(
+    (app_private.pace_mode() = 'all'
+      or (app_private.pace_mode() = 'test'
+          and coalesce((select p_user = any(s.test_users) from public.pace_settings s limit 1), false)))
+    and exists (select 1 from public.users u where u.id = p_user and u.created_at >= app_private.ladder_legacy_before())
+    and not exists (select 1 from public.borrower_limit_ceilings c where c.user_id = p_user), false);
 $function$;
 
 -- The pace level right now (0 to 3), worked out from the loans; nothing is written.
@@ -284,9 +354,10 @@ begin
   if not app_private.pace_applies(p_user) then
     return 0;
   end if;
-  select s.rules into v_rules from public.pace_settings s;
-  v_window := (coalesce(app_private.safe_num(v_rules->>'window_days'), 30) || ' days')::interval;
-  v_hours := (coalesce(app_private.safe_num(v_rules->>'rerequest_hours'), 24) || ' hours')::interval;
+  -- (the rules read safely: whole numbers inside their limits, whatever is in the settings row)
+  v_rules := app_private.pace_rules();
+  v_window := make_interval(days => (v_rules->>'window_days')::integer);
+  v_hours := make_interval(hours => (v_rules->>'rerequest_hours')::integer);
   for r in
     select l.repaid_at, (l.repaid_at < app_private.loan_reward_from_at(l)) as early
     from public.loans l
@@ -302,9 +373,9 @@ begin
       v_early := v_early - 1;        -- a loan held into its second half: one level down
     end if;
   end loop;
-  if v_early >= coalesce(app_private.safe_num(v_rules->>'level3_early'), 3) then
+  if v_early >= (v_rules->>'level3_early')::integer then
     return 3;
-  elsif v_early >= coalesce(app_private.safe_num(v_rules->>'level2_early'), 2) then
+  elsif v_early >= (v_rules->>'level2_early')::integer then
     return 2;
   elsif v_early >= 1 then
     if (p_requesting and p_now <= v_last_early + v_hours)
@@ -425,7 +496,7 @@ begin
   if v_level = 0 then
     return null;
   end if;
-  select s.rules into v_rules from public.pace_settings s;
+  v_rules := app_private.pace_rules();
   select st.last_quest, st.last_quest_at into v_last, v_last_at from public.pace_state st where st.user_id = p_user;
   select q.id, q.kind into v_quest from public.pace_quests q
   where q.active and (q.id is distinct from v_last or (select count(*) from public.pace_quests a where a.active) = 1)
@@ -433,7 +504,7 @@ begin
   if v_quest.id is null then
     return null;
   end if;
-  v_opens := v_last_at + (coalesce(app_private.safe_num(v_rules->'cooldown_hours'->>(v_level::text)), 72) || ' hours')::interval;
+  v_opens := v_last_at + make_interval(hours => coalesce((v_rules->'cooldown_hours'->>(v_level::text))::integer, 72));
   return jsonb_build_object('id', v_quest.id, 'kind', v_quest.kind,
     'available', v_opens is null or v_opens <= p_now, 'opens_at', case when v_opens > p_now then v_opens end);
 end;
@@ -476,9 +547,9 @@ begin
   if exists (select 1 from public.pace_quest_completions c where c.proof = p_proof) then
     return jsonb_build_object('ok', false, 'reason', 'used');
   end if;
-  select s.rules into v_rules from public.pace_settings s;
+  v_rules := app_private.pace_rules();
   v_from := app_private.paced_limit_at(p_user, p_now, false);
-  v_bump := greatest(floor(coalesce(app_private.safe_num(v_rules->'bump_usd'->>(v_level::text)), 0)), 0);
+  v_bump := greatest(coalesce((v_rules->'bump_usd'->>(v_level::text))::integer, 0), 0);
   -- Never past the stored limit, never past the ceiling.
   v_info := app_private.limit_ceiling(p_user);
   v_ceiling := floor(app_private.safe_num(v_info->>'ceiling'));
@@ -660,7 +731,7 @@ begin
       select jsonb_agg(jsonb_build_object('id', q.id, 'question', q.question, 'options', q.options) order by o.ord)
       from unnest(v_ids) with ordinality o(id, ord) join public.pace_quiz_questions q on q.id = o.id));
   end if;
-  select coalesce(app_private.safe_num(s.rules->>'quiz_tries_per_day'), 3)::integer into v_max from public.pace_settings s;
+  v_max := (app_private.pace_rules()->>'quiz_tries_per_day')::integer;
   if (select count(*) from public.pace_quiz_attempts a
       where a.user_id = v_uid and a.created_at > now() - interval '24 hours') >= v_max then
     return jsonb_build_object('ok', false, 'reason', 'tries_used');
@@ -734,7 +805,7 @@ begin
     raise exception 'Admins only' using errcode = '42501';
   end if;
   return jsonb_build_object(
-    'mode', (select s.mode from public.pace_settings s),
+    'mode', app_private.pace_mode(),
     'applies', app_private.pace_applies(p_user),
     'level', app_private.pace_level_at(p_user, now(), true),
     'stored_limit', (select app_private.effective_limit(u.cs) from public.users u where u.id = p_user),
@@ -778,8 +849,16 @@ begin
     select u.cs into v_cs from public.users u where u.id = new.borrower_user_id;
     v_limit := case when v_cs is null or v_cs <= 0 then 15 else greatest(v_cs, 10) end;
     new.pace_limit_at_request := null;
-    if (select s.mode from public.pace_settings s) is distinct from 'off' and app_private.pace_applies(new.borrower_user_id) then
-      v_paced := app_private.paced_limit_at(new.borrower_user_id, now(), true);
+    -- The paced limit. Whatever goes wrong in here, the loan request goes through with the plain limit.
+    if app_private.pace_mode() <> 'off' then
+      begin
+        if app_private.pace_applies(new.borrower_user_id) then
+          v_paced := app_private.paced_limit_at(new.borrower_user_id, now(), true);
+        end if;
+      exception when others then
+        v_paced := null;
+        raise warning 'set_loan_limit_when_requested: the paced limit could not be read for %: %', new.borrower_user_id, sqlerrm;
+      end;
       if v_paced is not null and v_paced < least(v_limit, 135) then
         new.pace_limit_at_request := v_paced;
         v_limit := v_paced;
@@ -898,6 +977,9 @@ grant execute on function public.admin_set_pace_rule_pin(uuid, text, text) to au
 -- not take what they have in use past the paced limit. Same caller check, same "in use" sum and the same
 -- error wording as that gate. SECURITY DEFINER: it runs inside the borrower's insert and reads app_private.
 -- Switch off = returns at once.
+-- It may refuse a request for ONE reason only: it would take them past their paced limit. Anything else that
+-- goes wrong while that limit is worked out (a broken settings row, a lock that cannot be taken, a bug) is a
+-- warning in the log and the request goes through: the ordinary gate still holds it to the stored limit.
 create or replace function app_private.pace_enforce_request()
 returns trigger
 language plpgsql
@@ -909,27 +991,34 @@ declare
   v_paced numeric;
   v_outstanding numeric;
 begin
-  if (select s.mode from public.pace_settings s) is not distinct from 'off' then
+  if app_private.pace_mode() = 'off' then
     return new;
   end if;
-  v_role := coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role', current_user::text);
-  if v_role not in ('authenticated', 'anon') or new.borrower_user_id is null then
+  begin
+    v_role := coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'role', current_user::text);
+    if v_role not in ('authenticated', 'anon') or new.borrower_user_id is null then
+      return new;
+    end if;
+    -- Test mode (or a legacy / team-top borrower): nobody outside the engine is locked or written.
+    if not app_private.pace_applies(new.borrower_user_id) then
+      return new;
+    end if;
+    perform 1 from public.users u where u.id = new.borrower_user_id for update;
+    if app_private.pace_refresh_at(new.borrower_user_id, now(), true, 'request') = 0 then
+      return new;
+    end if;
+    v_paced := app_private.paced_limit_at(new.borrower_user_id, now(), true);
+    select coalesce(sum(l.loan_amount), 0) into v_outstanding
+    from public.loans l
+    where l.borrower_user_id = new.borrower_user_id
+      and ((l.loan_status::text = 'Requested' and l.created_at > now() - interval '7 days')
+        or (l.loan_status::text = 'Lent' and l.repayment_status::text is distinct from 'Paid'));
+  exception when others then
+    -- Never fail a loan request because the pace sums could not be worked out.
+    raise warning 'pace_enforce_request: not checked for % (the request goes through): %', new.borrower_user_id, sqlerrm;
     return new;
-  end if;
-  -- Test mode (or a legacy / team-top borrower): nobody outside the engine is locked or written.
-  if not app_private.pace_applies(new.borrower_user_id) then
-    return new;
-  end if;
-  perform 1 from public.users u where u.id = new.borrower_user_id for update;
-  if app_private.pace_refresh_at(new.borrower_user_id, now(), true, 'request') = 0 then
-    return new;
-  end if;
-  v_paced := app_private.paced_limit_at(new.borrower_user_id, now(), true);
-  select coalesce(sum(l.loan_amount), 0) into v_outstanding
-  from public.loans l
-  where l.borrower_user_id = new.borrower_user_id
-    and ((l.loan_status::text = 'Requested' and l.created_at > now() - interval '7 days')
-      or (l.loan_status::text = 'Lent' and l.repayment_status::text is distinct from 'Paid'));
+  end;
+  -- The one refusal (outside the block above, so it is never swallowed).
   if v_paced is not null and v_outstanding + new.loan_amount > v_paced then
     raise exception 'loans: request exceeds available credit ($% requested, $% already in use, $% limit)',
       new.loan_amount, v_outstanding, v_paced;
@@ -946,7 +1035,7 @@ security definer
 set search_path to ''
 as $function$
 begin
-  if (select s.mode from public.pace_settings s) is not distinct from 'off' or new.borrower_user_id is null then
+  if app_private.pace_mode() = 'off' or new.borrower_user_id is null then
     return null;
   end if;
   begin
