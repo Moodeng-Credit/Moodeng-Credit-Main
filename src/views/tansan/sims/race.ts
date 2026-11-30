@@ -1,0 +1,139 @@
+// The part every fiesta race shares (prototype Race()): a 3-2-1 countdown, a fixed time window, a rate cap,
+// the rivals' pacing and the input trace. Pure: no DOM, no clock. The caller steps it at DT and passes
+// event times in. Nothing here decides a place or a payout: that is the server's answer to game_finish.
+
+import { COUNTDOWN, DT, END_HOLD, type GameId, RACES, type RivalId } from '@/views/tansan/config';
+
+export type Rng = () => number;
+
+/** The prototype's seeded generator (mulberry32 variant), so a seed from game_start replays the same race. */
+export function seededRng(seed: number): Rng {
+   let s = seed | 0;
+   return () => {
+      s = (s + 0x6d2b79f5) | 0;
+      let x = Math.imul(s ^ (s >>> 15), 1 | s);
+      x = (x + Math.imul(x ^ (x >>> 7), 61 | x)) ^ x;
+      return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
+   };
+}
+
+/** A rival as game_start describes it: where it ends (target) and how unevenly it gets there. */
+export type RivalPace = { id: RivalId; target: number; a: number; f: number; ph: number };
+
+/** A rival's count at part u (0..1) of the race: slightly uneven, always ends exactly on target. */
+export function rivalAt(r: RivalPace, u: number): number {
+   const v = Math.max(0, Math.min(1, u));
+   const w = 2 * Math.PI * r.f;
+   const p = 2 * Math.PI * r.ph;
+   const F = (q: number) => q + (r.a / w) * (Math.cos(p) - Math.cos(w * q + p));
+   const end = F(1);
+   if (!(end > 0) || r.target <= 0) return 0;
+   return Math.max(0, Math.min(r.target, Math.floor((r.target * F(v)) / end + 1e-6)));
+}
+
+/** One input as it happened: the fixed step it landed on, what it was, and whether it counted. */
+export type TraceEntry = { tick: number; k: string; v?: number; ok: boolean };
+
+export type RaceCore = ReturnType<typeof createRace>;
+
+export function createRace(game: GameId, rivals: RivalPace[]) {
+   const c = RACES[game];
+   const R = {
+      game,
+      secs: c.secs,
+      t: -COUNTDOWN,
+      tick: 0,
+      score: 0,
+      raw: 0,
+      dropped: 0,
+      running: false,
+      over: false,
+      done: false,
+      endAt: 0,
+      tok: c.burst,
+      tokT: 0,
+      hits: [] as number[],
+      lastHit: -9,
+      rivals,
+      trace: [] as TraceEntry[],
+      /** Set once by the game when the end is not the timer (Big Bite: three landed). */
+      out: false,
+      /** One-shot cues for the renderer/sound ('go', 'end'), drained each frame. */
+      cues: [] as string[]
+   };
+
+   const log = (k: string, ok: boolean, v?: number) => {
+      R.trace.push(v == null ? { tick: R.tick, k, ok } : { tick: R.tick, k, v, ok });
+   };
+
+   /** One counted action. Nothing counts before Go or after time; above capRate a second is dropped. */
+   const count = (k: string): boolean => {
+      if (!R.running) {
+         log(k, false);
+         return false;
+      }
+      R.raw++;
+      R.tok = Math.min(c.burst, R.tok + (R.t - R.tokT) * c.capRate);
+      R.tokT = R.t;
+      if (R.tok < 1 || R.score >= c.capRate * c.secs) {
+         R.dropped++;
+         log(k, false);
+         return false;
+      }
+      R.tok -= 1;
+      R.score++;
+      R.lastHit = R.t;
+      R.hits.push(R.t);
+      log(k, true);
+      return true;
+   };
+
+   const finish = () => {
+      if (R.over) return;
+      R.running = false;
+      R.over = true;
+      R.endAt = R.t + END_HOLD;
+      R.cues.push('end');
+   };
+
+   /** One fixed step of the clock. */
+   const base = (dt: number = DT) => {
+      R.t += dt;
+      R.tick++;
+      if (!R.running && !R.over && R.t >= 0) {
+         R.running = true;
+         R.tokT = R.t;
+         R.cues.push('go');
+      }
+      if (R.running && R.t >= R.secs) finish();
+      if (R.over && R.t >= R.endAt) R.done = true;
+   };
+
+   /** Taps in the last second (the munch combo meter). */
+   const rate = () => {
+      let n = 0;
+      for (let i = R.hits.length - 1; i >= 0 && R.hits[i] > R.t - 1; i--) n++;
+      return n;
+   };
+   const rivalNow = (r: RivalPace) => (R.over ? r.target : rivalAt(r, R.t / R.secs));
+   const drainCues = () => R.cues.splice(0, R.cues.length);
+   /** The countdown / Go / end banner key, or null. */
+   const banner = (): 'n3' | 'n2' | 'n1' | 'go' | 'time' | 'oops' | null => {
+      if (R.t < 0) {
+         const n = Math.min(3, Math.ceil(-R.t / 0.8));
+         return n >= 3 ? 'n3' : n === 2 ? 'n2' : 'n1';
+      }
+      if (R.t < 0.6 && R.running) return 'go';
+      if (R.over) return R.out ? 'oops' : 'time';
+      return null;
+   };
+
+   return { R, c, log, count, finish, base, rate, rivalNow, drainCues, banner };
+}
+
+/** What every game exposes to the screen. */
+export type RaceSim = {
+   game: GameId;
+   core: RaceCore;
+   step: (dt?: number) => void;
+};
