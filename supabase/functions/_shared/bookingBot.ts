@@ -630,6 +630,51 @@ export const bookedCallIntent = (text: string): 'cancel' | 'change' | null => {
    if (RESCHEDULE.test(n) || (CANCEL.test(n) && looksLikeTime(n))) return 'change';
    return null;
 };
+// "Tomorrow can I?", "we do tomorrow", "can we do Friday instead?" from someone with a booked call on another
+// day: they want to move it. Money talk ("I'll pay tomorrow", "send it tomorrow") isn't about the call.
+const DAY_OFFSET: Array<[RegExp, number]> = [
+   [/\b(today|tonight|ngayon|ngayong araw|mamaya|sekarang|hari ini|nanti malam)\b/, 0],
+   [/\b(tomorrow|tmrw|tmr|bukas|besok)\b/, 1],
+   [/\b(day after tomorrow|sa makalawa|makalawa|lusa)\b/, 2]
+];
+const WEEKDAY_RES: Array<[RegExp, number]> = [
+   [/\b(sun|sunday|linggo|minggu)\b/, 0],
+   [/\b(mon|monday|lunes|senin)\b/, 1],
+   [/\b(tue|tues|tuesday|martes|selasa)\b/, 2],
+   [/\b(wed|weds|wednesday|miyerkules|miyerkoles|rabu)\b/, 3],
+   [/\b(thu|thur|thurs|thursday|huwebes|kamis)\b/, 4],
+   [/\b(fri|friday|biyernes|jumat)\b/, 5],
+   [/\b(sat|saturday|sabado|sabtu)\b/, 6]
+];
+/** The date a message names ("tomorrow", "bukas", "Friday"), counted from today (YYYY-MM-DD, their zone). Pure. */
+export const namedDate = (text: string, today: string): string | null => {
+   const n = norm(text);
+   // Longest first: "day after tomorrow" also contains "tomorrow".
+   for (const [re, off] of [...DAY_OFFSET].reverse()) if (re.test(n)) return addDays(today, off);
+   for (const [re, wd] of WEEKDAY_RES) {
+      if (!re.test(n)) continue;
+      const now = new Date(`${today}T00:00:00Z`).getUTCDay();
+      return addDays(today, (wd - now + 7) % 7);
+   }
+   return null;
+};
+const MONEY_TALK =
+   /\b(pay|paid|payment|repay\w*|bayad|babayaran|magbabayad|loan|utang|send|sent|padala|ipapadala|docs?|document\w*|photo|picture|proof|payslip|salary|sahod|sweldo|bayar|kirim)\b/;
+const NOT_CALL_DAY = /\b(payday|work\w*|trabaho|shift|duty|off|submit\w*|id|class|school|pasok|sahod|sweldo|kerja|gajian)\b/;
+const OTHER_TIME = /\b(another|other|ibang|iba ?ng) (day|time|araw|oras)\b|\bjam lain\b|\bhari lain\b/;
+/**
+ * Someone whose call is booked for bookedDate asks to have it on another day ("Tomorrow can I?", "We do
+ * tomorrow", "can I reschedule?"). Short chat messages only, not money talk. Pure.
+ */
+export const wantsMovedCall = (text: string, today: string, bookedDate: string): boolean => {
+   const n = norm(text);
+   if (words(n).length > 15 || MONEY_TALK.test(n)) return false;
+   if (RESCHEDULE.test(n) || OTHER_TIME.test(n)) return true;
+   // Just a day ("Tomorrow can I?", "We do tomorrow"): short messages only, not about work or payday.
+   if (words(n).length > 6 || NOT_CALL_DAY.test(n)) return false;
+   const day = namedDate(n, today);
+   return day !== null && day !== bookedDate && day >= today;
+};
 const YES_WORDS = new Set(['yes', 'yeah', 'yea', 'yep', 'yup', 'ye', 'oo', 'opo', 'oho', 'sige', 'ok', 'okay', 'okey', 'oki', 'k', 'sure', 'confirm', 'confirmed', 'go', 'game', 'ya', 'iya', 'g', 'oke', 'baik', 'siap', 'boleh', 'bisa', 'betul', 'benar', 'setuju']);
 const THANKS = new Set(['thanks', 'thank', 'thankyou', 'ty', 'tysm', 'thx', 'tnx', 'salamat', 'maraming', 'makasih', 'terima', 'kasih']);
 // Words that can follow a YES without being a name.

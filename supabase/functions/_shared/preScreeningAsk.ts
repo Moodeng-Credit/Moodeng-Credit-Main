@@ -183,6 +183,12 @@ const THANKS: Record<Lang, string> = {
    fil: 'Salamat! 🙏 Titingnan ng team ang mga sagot mo at magme-message kami dito.',
    id: 'Terima kasih! 🙏 Tim kami akan melihat jawabanmu dan mengabari kamu di sini.'
 };
+// Not everything answered yet: thank them and point at the rest.
+const THANKS_PARTIAL: Record<Lang, string> = {
+   en: 'Thank you! 🙏 Got your answers. If you skipped any of the questions above, just reply here too.',
+   fil: 'Salamat! 🙏 Natanggap namin ang mga sagot mo. Kung may tanong sa taas na hindi mo pa nasagot, i-reply mo lang din dito.',
+   id: 'Terima kasih! 🙏 Jawabanmu sudah kami terima. Kalau ada pertanyaan di atas yang terlewat, balas di sini juga ya.'
+};
 
 // Round 2+: makes plain that we can't go on without these (George 2026-11-29: "we make clear they need to answer").
 const INTRO_AGAIN: Record<Lang, (first: string) => string> = {
@@ -912,19 +918,14 @@ export const handlePreScreeningAnswer = async (svc: SupabaseClient, userId: stri
       if (await teamStepIn(svc, contactId, row.followup_sent_at!)) return false;
 
       const item: FollowupAnswer = { text: text.slice(0, 2000), at: new Date().toISOString() };
-      const { data: appended } = await svc.rpc('append_followup_answers', { p_id: row.id, p_items: [item] });
-      const answers: FollowupAnswer[] = Array.isArray(appended) ? (appended as FollowupAnswer[]) : [...(row.followup_answers ?? []), item];
+      await svc.rpc('append_followup_answers', { p_id: row.id, p_items: [item] });
       const card = row.followup_card!;
       await sendTelegramMessage(card.chat, [`💬 ${row.name} replied on Messenger:`, `“${text.slice(0, 1500)}”`].join('\n'), {
          replyToMessageId: card.msg
       }).catch((err) => console.error('pre-screening ask: post reply failed', err instanceof Error ? err.message : err));
       scheduleRead(row.id);
 
-      // Thank them once they've sent about one message per question.
-      if (answerTexts(answers).length === Math.max(1, (row.followup_questions ?? []).length)) {
-         const m = await messengerOf(svc, userId);
-         await sendMessengerMessage(contactId, { text: THANKS[langOf(m?.preferred_locale, m?.market)] }).catch(() => undefined);
-      }
+      // The thanks goes out once the AI has read the round (evaluateFollowup), however many messages it took.
       return true;
    } catch (err) {
       console.error('pre-screening ask: answer failed', err instanceof Error ? err.message : err);
@@ -1045,6 +1046,22 @@ const saveLoop = (svc: SupabaseClient, row: Row, loop: LoopState, extra: Record<
       .eq('id', row.id)
       .is('team_decision', null);
 
+/** Once per round, after the AI read their replies: "thanks, got your answers" on Messenger. Marks the loop. */
+const thankOnce = async (
+   svc: SupabaseClient,
+   row: Row,
+   contactId: string | null,
+   loop: LoopState,
+   answeredAll: boolean
+): Promise<LoopState> => {
+   const round = row.followup_sent_at;
+   if (!round || loop.thanked_for === round || !contactId || !row.user_id) return loop;
+   const m = await messengerOf(svc, row.user_id);
+   const lang = langOf(m?.preferred_locale, m?.market);
+   const sent = await sendMessengerMessage(contactId, { text: (answeredAll ? THANKS : THANKS_PARTIAL)[lang] }).catch(() => ({ ok: false }));
+   return sent.ok ? { ...loop, thanked_for: round } : loop;
+};
+
 /**
  * The follow-up loop (preScreenLoop.ts). Reads this round's replies (text + photos + other messages)
  * once, then: AI-made photo → ❌; auto ✅ when it reaches the bar with no red flags; a finished round
@@ -1152,7 +1169,7 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
 
       // Round still open (not everything answered, wait not over): keep waiting for more.
       if (!(read?.answered_all) && !opts.closing) {
-         await saveLoop(svc, row, seenLoop);
+         await saveLoop(svc, row, read ? await thankOnce(svc, row, contactId, seenLoop, false) : seenLoop);
          return { done: 'waiting' };
       }
 
@@ -1168,7 +1185,8 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
       if (step.next === 'ask' || (step.next === 'reject' && rejectMode !== 'on' && round < LOOP_MAX_ROUNDS)) {
          return { done: (await askAgain(svc, row, answers, read, card, goodBar, closed)) ? 'asked' : 'ask_failed' };
       }
-      await saveLoop(svc, row, { ...closed, stopped: step.why });
+      const handedOver = read ? await thankOnce(svc, row, contactId, closed, read.answered_all) : closed;
+      await saveLoop(svc, row, { ...handedOver, stopped: step.why });
       await sendTelegramMessage(card.chat, `👤 ${step.why} — your call: ✅ or ❌ on the card.`, { replyToMessageId: card.msg }).catch(() => undefined);
       return { done: 'team' };
    } catch (err) {
@@ -1198,7 +1216,11 @@ async function askAgain(
       score: loop.score,
       at: new Date().toISOString()
    };
-   const asks = { ...(row.asks ?? {}), _followups: [...earlierRounds(row.asks), round], _loop: { ...loop, evaluated_through: null } };
+   const asks = {
+      ...(row.asks ?? {}),
+      _followups: [...earlierRounds(row.asks), round],
+      _loop: { ...loop, evaluated_through: null }
+   };
    const next = { ...row, asks, followup_answers: [] };
    const n = earlierRounds(asks).length + 1;
    const missing = read?.missing?.length ? read.missing : read ? [] : round.questions;
