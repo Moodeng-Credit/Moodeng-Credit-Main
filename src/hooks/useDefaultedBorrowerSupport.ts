@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import {
    EMPTY_DEFAULTED_BORROWER_SUPPORT,
    calculateDefaultedBorrowerSupport,
+   type DefaultableLoan,
    type DefaultedBorrowerSupport
 } from '@/lib/defaultedBorrowerSupport';
 import { withMyFeeDiscounts } from '@/lib/myLoanFeeDiscounts';
@@ -37,7 +38,7 @@ export async function fetchDefaultedBorrowerSupport(userId: string): Promise<Def
       throw new Error(error.message);
    }
 
-   return calculateDefaultedBorrowerSupport(await withMyFeeDiscounts(supabase, data ?? []));
+   return calculateDefaultedBorrowerSupport(await withMyFeeDiscounts<DefaultableLoan & { id?: string | null }>(supabase, data ?? []));
 }
 
 export function useDefaultedBorrowerSupport(userId?: string | null, refreshKey?: unknown): DefaultedBorrowerSupportState {

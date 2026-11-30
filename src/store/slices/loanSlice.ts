@@ -176,7 +176,7 @@ export const createLoan = createAsyncThunk('loans/create', async (loanData: Crea
    trackMetaEvent('SubmitApplication', { value: loanData.loanAmount, currency: 'USD' });
 
    // A held fee discount is bound to the request by the insert trigger (team-only table): read it back.
-   const [withDiscount] = await withMyFeeDiscounts(supabase, [data]);
+   const [withDiscount] = await withMyFeeDiscounts<LoanRow>(supabase, [data]);
    return mapSupabaseLoanToLoan(withDiscount ?? data);
 });
 
@@ -190,7 +190,7 @@ export const fetchLoans = createAsyncThunk('loans/fetch', async () => {
    }
 
    // Fee discounts: only on the signed-in person's own loans (borrowed or funded); nobody else's.
-   return (await withMyFeeDiscounts(supabase, data || [])).map(mapSupabaseLoanToLoan);
+   return (await withMyFeeDiscounts<LoanRow>(supabase, data || [])).map(mapSupabaseLoanToLoan);
 });
 
 export const getLenderRepaidCount = createAsyncThunk('loans/getLenderRepaidCount', async (lenderUserId: string) => {
@@ -243,7 +243,7 @@ export const getUserLoans = createAsyncThunk(
          throw new Error(error.message);
       }
 
-      return (await withMyFeeDiscounts(supabase, data || [])).map(mapSupabaseLoanToLoan);
+      return (await withMyFeeDiscounts<LoanRow>(supabase, data || [])).map(mapSupabaseLoanToLoan);
    }
 );
 
