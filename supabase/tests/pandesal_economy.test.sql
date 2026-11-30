@@ -523,9 +523,17 @@ begin
   perform pg_temp.check('C: a borrower cannot run the all-at-once cutover', v_code = '42501', v_code);
 end $$;
 reset role;
-insert into public.voucher_claims (user_id, reward, amount_php, full_name, mobile) values (pg_temp.u(207), 'affiliate_payout', 250, 'Test Person', '+639170000207');
-select pg_temp.check('C gate: affiliate_payout is not a borrower reward: it goes through in pandesal mode',
-  (select count(*) = 1 from public.voucher_claims where user_id = pg_temp.u(207) and reward = 'affiliate_payout'));
+-- (voucher-mode follow-up 20261201090000: referral pay is USDC only; no new affiliate voucher in pandesal mode.
+--  Before it, this row went through: affiliate_payout is not a borrower reward and the release gate leaves it alone.)
+do $$
+declare v text := 'ok';
+begin
+  begin
+    insert into public.voucher_claims (user_id, reward, amount_php, full_name, mobile) values (pg_temp.u(207), 'affiliate_payout', 250, 'Test Person', '+639170000207');
+  exception when others then v := sqlstate || ' ' || sqlerrm; end;
+  perform pg_temp.check('C gate: no new affiliate_payout voucher in pandesal mode (refused by zz_voucher_mode_affiliate_gate, 20261201090000)',
+    v like 'P0001 vouchers_closed%' and (select count(*) = 0 from public.voucher_claims where user_id = pg_temp.u(207) and reward = 'affiliate_payout'), v);
+end $$;
 
 -- ════ D. the bakery ════════════════════════════════════════════════════════════════════════════════════
 select pg_temp.sw('bakery', 'on');
