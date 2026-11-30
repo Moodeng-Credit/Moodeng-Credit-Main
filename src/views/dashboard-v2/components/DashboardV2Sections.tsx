@@ -29,6 +29,7 @@ import {
 } from '@/views/dashboard-v2/dashboardV2Model';
 import type { LadderRuleView } from '@/views/dashboard-v2/limitSpinDisplay';
 import type { DashboardV2Due, DashboardV2Milestone, DashboardV2Model } from '@/views/dashboard-v2/types';
+import { useStreakRewardUnit } from '@/views/pandesal/entry';
 import { voucherMissingMessage } from '@/views/dashboard-v2/voucherMissingMessage';
 
 const PILL_BUTTON =
@@ -343,7 +344,9 @@ function DueRow({ due, streak }: { due: DashboardV2Due; streak: RepayStreak | nu
    // What paying this one on time is worth: the food voucher, or the streak it grows / saves.
    // Before the loan's halfway day the line names the dates that count ("Pay Dec 1 – Dec 16 → ₱50 food").
    const rewardWindow = getRewardWindow(due);
-   const rewardLine = streak ? getRepayRewardLine(streak, due.daysRemaining, locale, rewardWindow) : null;
+   // Pandesal hook (contract "#2"): the reward reads as Pandesal when the server says so.
+   const rewardUnit = useStreakRewardUnit(Boolean(streak));
+   const rewardLine = streak ? getRepayRewardLine(streak, due.daysRemaining, locale, rewardWindow, rewardUnit) : null;
    return (
       <div
          className={clsx(

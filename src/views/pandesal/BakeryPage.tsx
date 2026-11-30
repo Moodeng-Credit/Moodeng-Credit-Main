@@ -31,6 +31,7 @@ import {
    smallViews,
    stallSay
 } from '@/views/pandesal/bakeryModel';
+import { newTradeKey } from '@/views/pandesal/api';
 import { bt, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import type { BakeryState, ItemId, PandesalClaim } from '@/views/pandesal/types';
 import '@/views/pandesal/pandesal.css';
@@ -245,6 +246,7 @@ function ClaimCard({
             setFailed(true);
             return;
          }
+         api.event('bakery_claim', { kind: claim.kind, amount: res.claimed });
          const fin = () => {
             setClaimed(res.claimed || claim.amount);
             setShown({ ...shown, spend: res.spend, earned: res.earned });
@@ -327,6 +329,9 @@ export function BakeryView() {
    const [dismissed, setDismissed] = useState<string[]>([]);
    // The reward being claimed stays on screen (its 'claimed' moment) after the fresh read no longer lists it.
    const [heldClaim, setHeldClaim] = useState<PandesalClaim | null>(null);
+   const tradeKey = useRef<{ item: ItemId; key: string } | null>(null);
+   // Remounts the hold button after a lost answer, so the next hold / tap can send again.
+   const [counterKey, setCounterKey] = useState(0);
    const [limitClaimed, setLimitClaimed] = useState<number | null>(null);
    const hopDeltas = useRef<Record<number, string>>({});
    const nHop = useRef(1);
@@ -345,7 +350,12 @@ export function BakeryView() {
       void queryClient.invalidateQueries({ queryKey: PANDESAL_KEYS.entry });
    }, [queryClient]);
 
+   // Measurement (screen_event, CHANGES 31): the bakery opened, each moment, each pick / trade / claim.
+   useEffect(() => {
+      api.event('bakery_open', { lang });
+   }, [api, lang]);
    const go = (v: View) => {
+      api.event('bakery_view', { view: v });
       setView(v);
       setArmed(false);
       setTip(null);
@@ -404,6 +414,10 @@ export function BakeryView() {
          if (scene.current && scene.current.getBoundingClientRect().top < 0) window.scrollTo(0, 0);
          return;
       }
+      // One key per intended trade (CHANGES 26): kept across a retry of the same item, so a second send after a
+      // lost answer can never trade twice.
+      if (!tradeKey.current || tradeKey.current.item !== id) tradeKey.current = { item: id, key: newTradeKey() };
+      api.event('bakery_pick', { item: id });
       setSel(id);
       setDone(null);
       go('counter');
@@ -413,13 +427,20 @@ export function BakeryView() {
       void once.run(async () => {
          if (!s || !sel) return;
          const before = s;
-         const res = await api.trade(sel);
+         if (!tradeKey.current || tradeKey.current.item !== sel) tradeKey.current = { item: sel, key: newTradeKey() };
+         const res = await api.trade(sel, tradeKey.current.key);
+         if (!res.ok && (res.reason === 'error' || res.reason === 'too_fast')) {
+            // No answer: stay at the counter. The same key goes again on the next try, so it can't trade twice.
+            setFailed(true);
+            setCounterKey((k) => k + 1);
+            return;
+         }
+         tradeKey.current = null;
+         api.event('bakery_trade', { item: sel, ok: res.ok, reason: res.ok ? null : res.reason, repeat: res.ok ? res.repeat : false });
          if (!res.ok) {
             setSel(null);
             go('stall');
-            // No answer (timeout / network): bakery_trade is not idempotent and may have gone through, so never
-            // "tap again"; the fresh shelf shows what happened.
-            setTip(res.reason === 'error' ? bt(lang, 'tradeUnsure') : refusalSay(lang, res.reason, res.need));
+            setTip(refusalSay(lang, res.reason, res.need));
             refresh();
             return;
          }
@@ -597,11 +618,11 @@ export function BakeryView() {
                      <div className="earn" data-earn ref={earnRef}>
                         <div className="sh-t">{bt(lang, 'how')}</div>
                         <ul>
-                           {earnRows(lang).map((r) => (
+                           {earnRows(s, lang).map((r) => (
                               <li key={r.label} className={r.zero ? 'z' : undefined}>
                                  <span>{r.label}</span>
                                  <b>
-                                    {r.zero ? '+0' : '+'}
+                                    +{r.amount}
                                     <RollIcon />
                                  </b>
                               </li>
@@ -625,7 +646,7 @@ export function BakeryView() {
                         </span>
                      </div>
                      <HoldButton
-                        key={sel}
+                        key={`${sel}-${counterKey}`}
                         label={once.busy ? bt(lang, 'busy') : counter.button}
                         still={still}
                         disabled={once.busy}
@@ -634,7 +655,7 @@ export function BakeryView() {
                         onConfirm={confirm}
                      />
                      <p className="hint" data-hint aria-live="polite">
-                        {counter.hint}
+                        {failed ? bt(lang, 'failed') : counter.hint}
                      </p>
                      <p className="line sm">{counter.left}</p>
                      <button

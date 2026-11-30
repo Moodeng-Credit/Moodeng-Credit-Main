@@ -421,3 +421,5 @@
 .pdl-hub .board .me .nm{font-weight:900}
 .pdl-hub .q{overflow-wrap:anywhere}
 .pdl-hub .tile:focus-visible,.pdl-hub .go:focus-visible{outline:3px solid #7a9cff;outline-offset:2px}
+.pdl-hub .board li.ok .rk{color:#3f8a5a}
+.pdl-hub .board li .dy{font-size:13px}

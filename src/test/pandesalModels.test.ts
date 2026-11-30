@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { canPick, chipView, doneView, entryFrom, heroView, refusalSay, rewardSay, smallViews, stallSay } from '@/views/pandesal/bakeryModel';
-import { boardView, feedView, hubParts, jarDays, jarView, sureView } from '@/views/pandesal/hubModel';
+import { canPick, chipView, doneView, earnRows, entryFrom, heroView, refusalSay, rewardSay, smallViews, stallSay } from '@/views/pandesal/bakeryModel';
+import { boardView, feedView, hubParts, jarDays, jarView, playDaysLine, playLine, sureView } from '@/views/pandesal/hubModel';
 import { createMockPandesalApi, makeWorld } from '@/views/pandesal/mockApi';
 import type { BakeryState, HubState } from '@/views/pandesal/types';
+
+let keyN = 0;
+const key = () => `00000000-0000-4000-8000-${String(++keyN).padStart(12, '0')}`;
 
 // Every state the bakery and the hub can show, worked out from server-shaped answers (the mock's, which pass
 // through the real readers). Sample numbers only.
@@ -34,8 +37,8 @@ describe('bakery: the +$1 on the shelf', () => {
    it('at the top: no price, the kind line, no button', async () => {
       expect(heroView(await shelf('cap'), 'en')).toMatchObject({ state: 'at_top', price: null, note: "You're at your top for now", button: null });
    });
-   it('not unlocked: "Repay a loan on time to unlock +$1"; not now: neutral words', async () => {
-      expect(heroView(await shelf('locked'), 'en')).toMatchObject({ state: 'locked', note: 'Repay a loan on time to unlock +$1', button: null });
+   it('not unlocked: "Repay a loan on time to unlock this"; not now: neutral words', async () => {
+      expect(heroView(await shelf('locked'), 'en')).toMatchObject({ state: 'locked', note: 'Repay a loan on time to unlock this', button: null });
       const s = await shelf('base');
       s.items[0] = { ...s.items[0], available: false, reason: 'not_now' };
       expect(heroView(s, 'en')).toMatchObject({ state: 'not_now', note: 'Not right now', button: null });
@@ -53,10 +56,27 @@ describe('bakery: the other treats, picking, refusals', () => {
       const s = await shelf('poor');
       s.items[2] = { ...s.items[2], available: false, reason: 'tried_today' };
       expect(smallViews(s, 'en')).toEqual([
-         { id: 'spin', name: 'One more spin', art: null, price: 15, line: '9 more to go', dim: true, pickable: true },
+         { id: 'spin', name: 'One Moo-Spin', art: null, price: 15, line: '9 more to go', dim: true, pickable: true },
          { id: 'lucky', name: 'One lucky try', art: '★', price: 10, line: 'Back tomorrow', dim: true, pickable: false },
          { id: 'fee', name: '−$1 on your next fee', art: '−$1', price: 25, line: '19 more to go', dim: true, pickable: true }
       ]);
+   });
+   it('the Moo-Spin ticket is hidden unless the server offers it', async () => {
+      expect(smallViews(await shelf('spin_off'), 'en').map((v) => v.id)).toEqual(['lucky', 'fee']);
+   });
+   it('"How to bake more" shows the real award amounts; games give 0', async () => {
+      expect(earnRows(await shelf('base'), 'en')).toEqual([
+         { label: 'Pay on time', amount: 10, zero: false },
+         { label: '3 in a row', amount: 15, zero: false },
+         { label: '5 in a row', amount: 25, zero: false },
+         { label: '10 in a row', amount: 50, zero: false },
+         { label: 'Games give luck, not Pandesal', amount: 0, zero: true }
+      ]);
+   });
+   it('item amounts come from the shelf', async () => {
+      const s = await shelf('base');
+      s.items[0] = { ...s.items[0], gives: 2 };
+      expect(heroView(s, 'en')).toMatchObject({ name: '+$2 on your limit', art: '+$2', button: { label: 'Get +$2' } });
    });
    it('canPick mirrors the shelf; the bubble is kind', async () => {
       expect(canPick(await shelf('base'), 'limit')).toEqual({ ok: true });
@@ -75,28 +95,28 @@ describe('bakery: the other treats, picking, refusals', () => {
 describe('bakery: after a trade (one tap; the limit sign steps up)', () => {
    it('+$1: from → to on the sign, "$16 of $25"', async () => {
       const before = await shelf('base');
-      const res = await createMockPandesalApi(makeWorld('base')).trade('limit');
+      const res = await createMockPandesalApi(makeWorld('base')).trade('limit', key());
       if (!res.ok) throw new Error('trade refused');
       expect(doneView(res, before, 'en')).toEqual({ kind: 'limit', say: 'Yay! Your limit went up.', from: 15, to: 16, of: '$16 of $25', top: 25 });
    });
    it('lucky try: a miss shows the bar; a win to claim has ONE button "Claim +$1"', async () => {
       const before = await shelf('base');
-      const miss = await createMockPandesalApi(makeWorld('base')).trade('lucky');
+      const miss = await createMockPandesalApi(makeWorld('base')).trade('lucky', key());
       if (!miss.ok) throw new Error('refused');
       expect(doneView(miss, before, 'en')).toEqual({ kind: 'lucky_miss', say: 'Not this time. It filled one on your bar.', bar: { have: 4, need: 5 } });
       const w = makeWorld('base');
       w.luckyWins = true;
-      const win = await createMockPandesalApi(w).trade('lucky');
+      const win = await createMockPandesalApi(w).trade('lucky', key());
       if (!win.ok) throw new Error('refused');
       expect(doneView(win, before, 'en')).toMatchObject({ kind: 'lucky_claim', button: 'Claim +$1', amount: 1 });
    });
    it('spin and fee', async () => {
       const before = await shelf('rich');
       const api = createMockPandesalApi(makeWorld('rich'));
-      const spin = await api.trade('spin');
-      const fee = await api.trade('fee');
+      const spin = await api.trade('spin', key());
+      const fee = await api.trade('fee', key());
       if (!spin.ok || !fee.ok) throw new Error('refused');
-      expect(doneView(spin, before, 'en')).toEqual({ kind: 'spin', say: 'One more spin is yours.' });
+      expect(doneView(spin, before, 'en')).toEqual({ kind: 'spin', say: 'One Moo-Spin is yours.' });
       expect(doneView(fee, before, 'en')).toEqual({ kind: 'fee', say: '$1 off your next fee.', art: '−$1' });
    });
 });
@@ -111,7 +131,7 @@ describe('rewards and the dashboard chip', () => {
    it('chip: "42 · Trade" with "+$1 ready", or "Claim" when a reward waits; hidden when off or unread', async () => {
       const api = createMockPandesalApi(makeWorld('base'));
       expect(chipView(entryFrom(await api.summary(), await api.bakery()), 'en')).toEqual({
-         label: '42 · Trade',
+         label: '42 to spend · Trade',
          aria: 'Pandesal to spend: 42. Open the bakery',
          badge: '+$1 ready',
          badgeKind: 'ready'
@@ -135,7 +155,8 @@ describe('hub: feeding Moodeng', () => {
    it('mid-week: "Day 5 is waiting", 3 more days to the reward', async () => {
       const v = feedView((await hub('base')).feed!, 'en');
       expect(v.line).toBe('Day 5 is waiting. Feed her today.');
-      expect(v.milestoneLine).toBe('3 more days to a Pandesal reward');
+      expect(v.milestoneLine).toBe('3 more days = 20 Pandesal');
+      expect(feedView({ ...(await hub('base')).feed!, milestoneAmount: null }, 'en').milestoneLine).toBe('3 more days to a Pandesal reward');
    });
    it('fed today: "Yum!", the button is "Fed today" and disabled (once a day)', async () => {
       const v = feedView((await hub('fed')).feed!, 'en');
@@ -146,7 +167,7 @@ describe('hub: feeding Moodeng', () => {
       expect(v).toMatchObject({ missed: true, pose: 'sleep', line: 'She missed you. Start again today.', best: 'Your best so far: 6 days in a row.' });
    });
    it('one day to go', async () => {
-      expect(feedView((await hub('seven')).feed!, 'en').milestoneLine).toBe('1 more day to a Pandesal reward');
+      expect(feedView((await hub('seven')).feed!, 'en').milestoneLine).toBe('1 more day = 20 Pandesal');
    });
 });
 
@@ -164,6 +185,22 @@ describe('hub: the "+$1 for sure" bar', () => {
          justFilled: null
       });
    });
+   it('where the notches came from, oldest first', async () => {
+      const h = await hub('base');
+      expect(sureView(h.sure!, 0, 'en').sources).toEqual(['A spin that missed', 'A lucky try that missed', 'A spin that missed']);
+   });
+   it('server states: saved for next month / kept at the top, with what is saved', async () => {
+      const m = await hub('sure_saved');
+      expect(sureView(m.sure!, 0, 'en')).toMatchObject({ mode: 'saved', tileLine: 'Saved for next month', savedLine: '+$1 saved for next month', button: { kind: 'ok' } });
+      const t = await hub('sure_top');
+      expect(sureView(t.sure!, 0, 'en')).toMatchObject({ mode: 'kept', title: '5 tries and +$1 is saved for you', tileLine: 'You are at the top for now', savedLine: '+$1 kept safe for you' });
+   });
+   it('the play target from the server', () => {
+      expect(playLine('en', 3)).toBe('Play 3 days this week for better luck');
+      expect(playDaysLine('en', 2, 3)).toBe('2 of 3 days');
+      expect(playDaysLine('fil', 4, 3)).toBe('3 sa 3 araw');
+      expect(playLine('en', null)).toBe('Play on more days this week for better luck');
+   });
    it('just filled by a missed spin: says so', async () => {
       const h = await hub('sure_four');
       expect(sureView(h.sure!, 0, 'en', true).justFilled).toBe('Your spin filled one.');
@@ -177,7 +214,8 @@ describe('hub: the "+$1 for sure" bar', () => {
       const h = (await api.hub())!;
       const c = (await api.limitClaims())!;
       expect(c).toEqual({ total: 2, sureWaiting: false });
-      expect(sureView(h.sure!, c.sureWaiting ? h.limitClaims.total : 0, 'en')).toMatchObject({ mode: 'filling', have: 3, tileLine: '3 of 5' });
+      expect(h.sure?.state).toBe('filling');
+      expect(sureView(h.sure!, h.limitClaims.total, 'en')).toMatchObject({ mode: 'filling', have: 3, tileLine: '3 of 5' });
       const r = createMockPandesalApi(makeWorld('sure_ready'));
       expect(await r.limitClaims()).toEqual({ total: 1, sureWaiting: true });
    });

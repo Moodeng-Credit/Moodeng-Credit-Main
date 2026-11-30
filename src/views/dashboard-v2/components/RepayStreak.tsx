@@ -15,18 +15,29 @@ import {
    getRewardRuleCopy,
    getStreakCardCopy,
    hasStreakToShow,
+   PHP_REWARD,
    STREAK_LENGTH,
-   STREAK_VOUCHERS
+   STREAK_VOUCHERS,
+   type StreakRewardUnit
 } from '@/views/dashboard-v2/dashboardV2Model';
+// Pandesal hook (contract "#2"): streak rewards read as Pandesal, and are claimed as Pandesal, when the server says so.
+import { StreakPandesalClaim, useStreakRewardUnit } from '@/views/pandesal/entry';
 import { VoucherClaimPopup } from '@/views/dashboard-v2/DashboardV2Rewards';
 import type { DashboardV2Due } from '@/views/dashboard-v2/types';
+
+/** Under a paying step: "₱50" (vouchers) or "+15" Pandesal (contract "#2"; "+" alone while the amount is unknown). */
+const stepLabel = (php: number, step: number, unit: StreakRewardUnit) => {
+   if (unit.kind === 'php') return `₱${php}`;
+   const n = unit.byStep[step];
+   return n ? `+${n}` : '+';
+};
 
 // Green, not gold: the success screen already has its one gold button (Pay next loan / Borrow again).
 const CLAIM_BUTTON =
    'flex h-[44px] w-full items-center justify-center rounded-full bg-[#3c8248] text-[16px] font-bold text-white shadow-[0_2px_1px_rgba(63,89,79,0.4)] active:scale-[0.98]';
 
 /** One dot per on-time repayment, with the food voucher under the steps that pay one. */
-export function StreakSteps({ streak }: { streak: RepayStreak }) {
+export function StreakSteps({ streak, unit = PHP_REWARD }: { streak: RepayStreak; unit?: StreakRewardUnit }) {
    return (
       <ol className="flex items-start" aria-label={`${streak.current} on time in a row`}>
          {Array.from({ length: STREAK_LENGTH }, (_, index) => {
@@ -53,7 +64,7 @@ export function StreakSteps({ streak }: { streak: RepayStreak }) {
                      />
                   </div>
                   <span className={clsx('h-4 text-[12px] font-bold leading-4', voucher ? 'text-[#3c8248]' : 'text-transparent')}>
-                     {voucher ? `₱${voucher.amountPhp}` : '·'}
+                     {voucher ? stepLabel(voucher.amountPhp, step, unit) : '·'}
                   </span>
                </li>
             );
@@ -63,7 +74,7 @@ export function StreakSteps({ streak }: { streak: RepayStreak }) {
 }
 
 /** The tracker's dots: small, purple when done, the ₱ voucher under the steps that pay one. */
-function TrackerSteps({ streak }: { streak: RepayStreak }) {
+function TrackerSteps({ streak, unit = PHP_REWARD }: { streak: RepayStreak; unit?: StreakRewardUnit }) {
    return (
       <ol className="flex items-start" aria-label={`${streak.current} on time in a row`}>
          {Array.from({ length: STREAK_LENGTH }, (_, index) => {
@@ -109,7 +120,7 @@ function TrackerSteps({ streak }: { streak: RepayStreak }) {
                         voucher ? 'text-[#B07A00] dark:text-[#F5C451]' : 'text-transparent'
                      )}
                   >
-                     {voucher ? `₱${voucher.amountPhp}` : '·'}
+                     {voucher ? stepLabel(voucher.amountPhp, step, unit) : '·'}
                   </span>
                </li>
             );
@@ -140,8 +151,9 @@ export function RepayStreakCard({ streak, limit = 0, nextLimit = 0 }: { streak: 
    const { locale } = useLocalization();
    const showStreak = hasStreakToShow(streak);
    const showLimit = limit > 0 && nextLimit > limit;
+   const unit = useStreakRewardUnit(showStreak);
    if (!showStreak && !showLimit) return null;
-   const copy = getStreakCardCopy(streak, locale);
+   const copy = getStreakCardCopy(streak, locale, unit);
    const t = TRACKER_COPY[locale === 'fil' ? 'fil' : 'en'];
    return (
       <div className="mt-3 flex flex-col gap-3 rounded-[18px] bg-[#FAF7FF] px-4 py-4 dark:bg-dv2-page" data-testid="repay-streak-card">
@@ -154,7 +166,7 @@ export function RepayStreakCard({ streak, limit = 0, nextLimit = 0 }: { streak: 
                </span>
             ) : null}
          </div>
-         {showStreak ? <TrackerSteps streak={streak} /> : null}
+         {showStreak ? <TrackerSteps streak={streak} unit={unit} /> : null}
          <ul className="flex flex-col gap-1.5 text-[14px] leading-[18px] tracking-[-0.01em] text-[#40344F] dark:text-[#D9CFEA]">
             {showStreak ? (
                <li className="flex items-start gap-2">
@@ -269,12 +281,13 @@ export function RepayStreakCelebration({ isPreview = false }: { isPreview?: bool
    const rewards = isPreview ? (previewEarly ? SAMPLE_EARLY_REPAY : SAMPLE_AFTER_REPAY) : live.rewards;
    const isReady = isPreview || live.isReady;
    const voucher = rewards.claimable[0] ?? null;
+   const unit = useStreakRewardUnit(!isPreview);
 
    if (!isReady) return null;
    // Paid before halfway and nothing to claim: no streak dots, just why there's no reward.
    if (rewards.streak.earlyPaid && !voucher) return <EarlyPaidCard locale={locale} />;
    if (!hasStreakToShow(rewards.streak) && !voucher) return null;
-   const copy = getStreakCardCopy(rewards.streak, locale);
+   const copy = getStreakCardCopy(rewards.streak, locale, unit);
 
    return (
       <section
@@ -283,11 +296,16 @@ export function RepayStreakCelebration({ isPreview = false }: { isPreview?: bool
          aria-label="Your repay streak"
       >
          <p className="text-[20px] font-black italic leading-6 text-[#3c8248]">{copy.title}</p>
-         <StreakSteps streak={rewards.streak} />
+         <StreakSteps streak={rewards.streak} unit={unit} />
          {voucher ? (
             <button type="button" onClick={() => setClaiming(voucher)} className={CLAIM_BUTTON}>
                Claim ₱{voucher.amountPhp} food
             </button>
+         ) : unit.kind === 'pandesal' ? (
+            <>
+               <StreakPandesalClaim enabled={!isPreview} className={CLAIM_BUTTON} />
+               <p className="text-[14px] font-medium leading-[18px] text-[#6f7d1d]">{copy.caption}</p>
+            </>
          ) : (
             <p className="text-[14px] font-medium leading-[18px] text-[#6f7d1d]">{copy.caption}</p>
          )}

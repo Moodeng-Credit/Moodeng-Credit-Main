@@ -6,7 +6,7 @@ import type { RepayStreak } from '@/lib/friendReferrals';
 import { getDaysUntilDueDay, getDueDayEnd, getLoanTimezone, getRewardFromAt } from '@/lib/loanDeadline';
 import { currentDueDate } from '@/lib/repaymentSchedule';
 import type { Loan } from '@/types/loanTypes';
-import { getRepayRewardLabel, getRepayRewardLine, getRewardWindow } from '@/views/dashboard-v2/dashboardV2Model';
+import { getRepayRewardLabel, getRepayRewardLine, getRewardWindow, PHP_REWARD, type StreakRewardUnit } from '@/views/dashboard-v2/dashboardV2Model';
 import {
    capOldRuleNext,
    getTierOffer,
@@ -53,8 +53,11 @@ export const getFastRepayNotice = ({
    streak,
    locale,
    ceiling = null,
-   ladder = null
+   ladder = null,
+   rewardUnit = PHP_REWARD
 }: {
+   /** Pandesal hook (contract "#2"): how a streak reward reads; default = the food voucher, as before. */
+   rewardUnit?: StreakRewardUnit;
    /** The borrower's active (funded, unpaid) loans. */
    loans: Loan[];
    /** Their income ceiling (useLimitCeiling): the level-up never shows past it. */
@@ -147,10 +150,10 @@ export const getFastRepayNotice = ({
    const window = getRewardWindow({ rewardFrom: rewardFrom?.toISOString() ?? null, deadline: deadline.toISOString(), zone }, now);
    // Only when there's a window to wait for: otherwise paying now already earns what it can.
    const rewardLine =
-      window && streak ? getRepayRewardLine(streak, getDaysUntilDueDay(currentDueDate(loan), zone, now), locale, window) : null;
+      window && streak ? getRepayRewardLine(streak, getDaysUntilDueDay(currentDueDate(loan), zone, now), locale, window, rewardUnit) : null;
 
    if (!levelUp && !rewardLine) return null;
-   const reward = rewardLine && window && streak ? { ...window, label: getRepayRewardLabel(streak) } : null;
+   const reward = rewardLine && window && streak ? { ...window, label: getRepayRewardLabel(streak, rewardUnit) } : null;
    return { loanId: loan.id, fundedAt: loan.fundedAt ?? null, countsFrom, zone, levelUp, rewardLine, reward };
 };
 

@@ -13,7 +13,7 @@ import { useLocalization } from '@/i18n';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import { PANDESAL_KEYS, useAfterLimitChange, useOnce, usePandesalApi, useStill } from '@/views/pandesal/apiContext';
 import { LimitSign, PDL_ART } from '@/views/pandesal/art';
-import { boardView, feedView, hubParts, jarView, luckLabel, playDaysLine, SURE_DOLLARS, sureView } from '@/views/pandesal/hubModel';
+import { boardView, feedView, hubParts, jarView, luckLabel, playDaysLine, playLine, sureView } from '@/views/pandesal/hubModel';
 import { ht, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import type { HubState, LessonQuestion, PandesalClaim } from '@/views/pandesal/types';
 import '@/views/pandesal/pandesal.css';
@@ -45,17 +45,50 @@ const HEART = (
       />
    </svg>
 );
-// Play days count Shark Chomp and the points games (app_private.play_days_week); the Base lessons' replay games
-// do not, so they are not offered here. The points games get their own routes from the games port.
-const GAMES: { id: string; key: 'gChomp'; to: string; icon: ReactNode }[] = [
+// Every game that counts toward play days (CHANGES 30): Shark Chomp, the four points games (/play, from the games
+// port) and the three Base games played again for fun (/base-games).
+const ROLL_ICON = <img src={PDL_ART('roll')} alt="" draggable={false} style={{ width: 26, height: 20, objectFit: 'contain' }} />;
+const GAMES: { id: string; key: 'gChomp' | 'gMunch' | 'gBite' | 'gTug' | 'gBangka' | 'gPin' | 'gBas' | 'gCoin'; to: string; icon: ReactNode }[] = [
+   { id: 'munch', key: 'gMunch', to: '/play', icon: ROLL_ICON },
+   { id: 'bite', key: 'gBite', to: '/play', icon: ROLL_ICON },
+   { id: 'tug', key: 'gTug', to: '/play', icon: ROLL_ICON },
+   { id: 'bangka', key: 'gBangka', to: '/play', icon: ROLL_ICON },
+   { id: 'chomp', key: 'gChomp', to: '/chomp', icon: (
+      <svg viewBox="0 0 26 26" aria-hidden="true">
+         <path d="M3 20c2-9 8-15 14-16-1 3-1 5 0 7 3 1 5 4 6 9z" fill="#7fb6d9" />
+         <circle cx="16" cy="14" r="1.3" fill="#2b2340" />
+      </svg>
+   ) },
    {
-      id: 'chomp',
-      key: 'gChomp',
-      to: '/game',
+      id: 'pin',
+      key: 'gPin',
+      to: '/base-games',
       icon: (
          <svg viewBox="0 0 26 26" aria-hidden="true">
-            <path d="M3 20c2-9 8-15 14-16-1 3-1 5 0 7 3 1 5 4 6 9z" fill="#7fb6d9" />
-            <circle cx="16" cy="14" r="1.3" fill="#2b2340" />
+            <circle cx="13" cy="13" r="9" fill="#b9a8ff" />
+            <circle cx="10" cy="10" r="3" fill="#fff" opacity=".7" />
+         </svg>
+      )
+   },
+   {
+      id: 'bas',
+      key: 'gBas',
+      to: '/base-games',
+      icon: (
+         <svg viewBox="0 0 26 26" aria-hidden="true">
+            <path d="M4 11h18l-2.5 11h-13z" fill="#d9a55b" />
+            <path d="M7 11c0-4 3-7 6-7s6 3 6 7" fill="none" stroke="#b07a2e" strokeWidth="2.2" />
+         </svg>
+      )
+   },
+   {
+      id: 'coin',
+      key: 'gCoin',
+      to: '/base-games',
+      icon: (
+         <svg viewBox="0 0 26 26" aria-hidden="true">
+            <circle cx="13" cy="13" r="9.5" fill="#f2b632" />
+            <circle cx="13" cy="13" r="6" fill="none" stroke="#fff3c4" strokeWidth="2" />
          </svg>
       )
    }
@@ -96,7 +129,7 @@ function Go({ label, onClick, disabled, testId }: { label: string; onClick: () =
       </div>
    );
 }
-function Notches({ have, need, big, fresh, label }: { have: number; need: number; big?: boolean; fresh?: number | null; label: string }) {
+function Notches({ have, need, big, fresh, label, amount }: { have: number; need: number; big?: boolean; fresh?: number | null; label: string; amount: number }) {
    return (
       <div className={`notches${big ? ' big5' : ''}`} role="img" aria-label={label}>
          {Array.from({ length: need }, (_, i) => (
@@ -104,7 +137,7 @@ function Notches({ have, need, big, fresh, label }: { have: number; need: number
                {CK}
             </span>
          ))}
-         <span className="gold">+${money(SURE_DOLLARS)}</span>
+         <span className="gold">+${money(amount)}</span>
       </div>
    );
 }
@@ -131,7 +164,7 @@ function Lesson({ lang, onBack, onPassed }: { lang: PdlLang; onBack: () => void;
    const weekQ = useQuery({ queryKey: ['pandesal', 'lesson'], queryFn: () => api.lessonWeek(), retry: false, staleTime: 0 });
    const [i, setI] = useState(0);
    const [picks, setPicks] = useState<number[]>([]);
-   const [result, setResult] = useState<{ passed: boolean; luck: number | null; triesLeft: number | null } | null>(null);
+   const [result, setResult] = useState<{ passed: boolean; luck: number | null; triesLeft: number | null; results: boolean[] | null; asked: LessonQuestion[] } | null>(null);
    const [failed, setFailed] = useState(false);
    const w = weekQ.data;
    const wrap = (children: ReactNode, pose: string, title?: string) => (
@@ -144,6 +177,21 @@ function Lesson({ lang, onBack, onPassed }: { lang: PdlLang; onBack: () => void;
       </div>
    );
    if (weekQ.isLoading) return wrap(<p className="line sm">{ht(lang, 'busy')}</p>, 'think', ht(lang, 'quizT'));
+   // After submitting: right / not quite per question (CHANGES 29). The right option itself is never shown.
+   const marks =
+      result?.results && result.results.length === result.asked.length ? (
+         <ul className="board" data-results>
+            {result.asked.map((q, k) => (
+               <li key={q.id} className={result.results?.[k] ? 'ok' : ''}>
+                  <span className="rk">{result.results?.[k] ? '✓' : '·'}</span>
+                  <span className="nm" style={{ whiteSpace: 'normal' }}>
+                     {q.question}
+                  </span>
+                  <span className="dy">{ht(lang, result.results?.[k] ? 'resRight' : 'resWrong')}</span>
+               </li>
+            ))}
+         </ul>
+      ) : null;
    const passed = result?.passed || (w?.ok && w.done && w.passed);
    if (passed) {
       const luck = result?.luck === 1 || result?.luck === 2 || result?.luck === 3 ? result.luck : null;
@@ -151,6 +199,7 @@ function Lesson({ lang, onBack, onPassed }: { lang: PdlLang; onBack: () => void;
          <div data-quizdone="1">
             <h2 className="h1">{ht(lang, 'quizWin')}</h2>
             {luck ? <LuckRow luck={luck} lang={lang} center /> : null}
+            {marks}
             <p className="line sm">{ht(lang, 'quizWin2')}</p>
             <Go label={ht(lang, 'ok')} onClick={onBack} />
          </div>,
@@ -162,6 +211,7 @@ function Lesson({ lang, onBack, onPassed }: { lang: PdlLang; onBack: () => void;
       return wrap(
          <div data-quizfail="1">
             <h2 className="h1">{ht(lang, 'lessonFail')}</h2>
+            {marks}
             <p className="line sm">{tries > 0 ? ht(lang, 'lessonTries', { n: tries }) : ht(lang, 'lessonNoTries')}</p>
             {tries > 0 ? (
                <Go
@@ -213,7 +263,7 @@ function Lesson({ lang, onBack, onPassed }: { lang: PdlLang; onBack: () => void;
             setFailed(true);
             return;
          }
-         setResult(r);
+         setResult({ ...r, asked: w.questions });
          if (r.passed) onPassed();
       });
    };
@@ -272,8 +322,6 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
    const fromSpin = (location.state as { from?: string } | null)?.from === 'spin';
    const hubQ = useQuery({ queryKey: PANDESAL_KEYS.hub, queryFn: () => api.hub(), retry: false, staleTime: 0, refetchOnWindowFocus: false });
    const summaryQ = useQuery({ queryKey: PANDESAL_KEYS.summary, queryFn: () => api.summary(), retry: false, staleTime: 0, refetchOnWindowFocus: false });
-   // Is the sure-path +$1 among the waiting raises? (hub_state's limit_claims counts every waiting raise.)
-   const claimsQ = useQuery({ queryKey: ['pandesal', 'limit-claims'], queryFn: () => api.limitClaims(), retry: false, staleTime: 0, refetchOnWindowFocus: false });
    const [view, setView] = useState<HubView>(initialView ?? (fromSpin ? 'bar' : 'home'));
    const [fx, setFx] = useState<'fed' | 'pan' | 'claim' | null>(null);
    const [failed, setFailed] = useState(false);
@@ -295,7 +343,12 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
       void queryClient.invalidateQueries({ queryKey: PANDESAL_KEYS.entry });
       void queryClient.invalidateQueries({ queryKey: ['pandesal', 'limit-claims'] });
    }, [queryClient]);
+   // Measurement (screen_event, CHANGES 31).
+   useEffect(() => {
+      api.event('hub_open', { lang, from_spin: fromSpin });
+   }, [api, lang, fromSpin]);
    const open = (v: HubView) => {
+      api.event('hub_view', { view: v });
       setFx(null);
       setFailed(false);
       setView(v);
@@ -326,8 +379,8 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
    }
 
    const feed = h.feed ? feedView(h.feed, lang) : null;
-   const sureWaiting = Boolean(claimsQ.data?.sureWaiting);
-   const sure = h.sure ? sureView(h.sure, sureWaiting ? h.limitClaims.total : 0, lang, fromSpin) : null;
+   const sure = h.sure ? sureView(h.sure, h.limitClaims.total, lang, fromSpin) : null;
+   const limitNow = h.limit?.now ?? null;
    const jar = h.jar ? jarView(h.jar, lang, fmt) : null;
    const board = boardView(h, lang);
 
@@ -354,6 +407,7 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                  }
                : old
          );
+         api.event('hub_feed', { streak: r.streak, already: r.already, milestone: Boolean(r.milestone) });
          if (r.milestone) setMilestone({ id: r.milestone.claimId, kind: 'feed_7', amount: r.milestone.amount });
          if (!r.already) setFx('fed');
          refresh();
@@ -368,6 +422,7 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
             refresh();
             return;
          }
+         api.event('hub_claim_sure', { amount: r.claimed });
          setClaimed({ from: r.newLimit - r.claimed, to: r.newLimit });
          setFx('claim');
          setHub((old) => ({ ...old, limitClaims: { count: 0, total: 0 } }));
@@ -384,6 +439,7 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
             setFailed(true);
             return;
          }
+         api.event('hub_claim_pandesal', { kind: 'feed_7', amount: r.claimed });
          setPanDone({ amount: r.claimed || feedClaim.amount, spend: r.spend });
          setMilestone(null);
          setFx('pan');
@@ -404,7 +460,7 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
    // ── the bar ──
    if (view === 'bar' && sure) {
       const winning = sure.mode === 'ready' || claimed !== null;
-      const a = money(claimed ? claimed.to - claimed.from : h.limitClaims.total || SURE_DOLLARS);
+      const a = money(claimed ? claimed.to - claimed.from : h.limitClaims.total || h.sure!.amount);
       if (winning) {
          return (
             <div className="pdl-cell">
@@ -412,6 +468,8 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                   <Scene bg="bg-steps">
                      {claimed ? (
                         <LimitSign label={ht(lang, 'limit')} from={still ? null : claimed.from} to={claimed.to} push />
+                     ) : limitNow !== null ? (
+                        <LimitSign label={ht(lang, 'limit')} from={null} to={limitNow} />
                      ) : (
                         <img className="trophy" src={PDL_ART('gift')} alt="" draggable={false} />
                      )}
@@ -423,7 +481,7 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                         <span className="gold">{ht(lang, 'winUp', { a })}</span>
                      </h2>
                      <p className="line">{claimed ? ht(lang, 'winUp2', { n: money(claimed.to) }) : ht(lang, 'winPre')}</p>
-                     <Notches have={sure.need} need={sure.need} big label={ht(lang, 'barN', { h: sure.need, n: sure.need })} />
+                     <Notches have={sure.need} need={sure.need} big amount={h.sure!.amount} label={ht(lang, 'barN', { h: sure.need, n: sure.need })} />
                      {sure.monthLine ? (
                         <p className="month" data-month>
                            {sure.monthLine}
@@ -440,24 +498,49 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
             </div>
          );
       }
+      // Saved for next month / kept at the top: the prototype's award screen, without a claim.
+      const award = sure.mode === 'saved' || sure.mode === 'kept';
       return (
          <div className="pdl-cell">
-            <div className="ph t-bar" data-sure={sure.mode}>
-               <Scene bg="bg-steps">
-                  <Hip pose="think" alt={ht(lang, 'altM')} />
+            <div className={`ph t-bar${award ? ' win' : ''}`} data-sure={sure.mode}>
+               <Scene bg={sure.mode === 'kept' ? 'bg-top' : 'bg-steps'}>
+                  {limitNow !== null ? <LimitSign label={ht(lang, 'limit')} from={null} to={limitNow} /> : null}
+                  <Hip pose={award ? 'dance' : 'think'} alt={ht(lang, 'altM')} />
                </Scene>
                <div className="body">
-                  <h2 className="h1">{sure.title}</h2>
-                  <Notches have={sure.have} need={sure.need} big fresh={sure.justFilled ? sure.have - 1 : null} label={sure.countLine} />
+                  <h2 className="h1">{award ? sure.tileLine : sure.title}</h2>
+                  <Notches have={sure.have} need={sure.need} big amount={h.sure!.amount} fresh={sure.justFilled ? sure.have - 1 : null} label={sure.countLine} />
                   {sure.justFilled ? (
                      <p className="just" data-justfilled>
                         {sure.justFilled}
                      </p>
                   ) : null}
                   {sure.howLine ? <p className="line sm">{sure.howLine}</p> : null}
+                  {sure.sources.length && !award ? (
+                     <>
+                        <p className="q">{ht(lang, 'barFrom')}</p>
+                        <ul className="src" data-sources>
+                           {sure.sources.map((line, i) => (
+                              <li key={i}>
+                                 <i>{i + 1}</i>
+                                 {line}
+                              </li>
+                           ))}
+                        </ul>
+                     </>
+                  ) : null}
                   {sure.monthLine ? (
                      <p className="month" data-month>
                         {sure.monthLine}
+                     </p>
+                  ) : null}
+                  {sure.savedLine ? (
+                     <p className="savedrow" data-saved>
+                        <img src={PDL_ART('gift')} alt="" draggable={false} />
+                        <span>
+                           {sure.savedLine}
+                           {sure.mode === 'saved' ? <small>{ht(lang, 'giftLater')}</small> : null}
+                        </span>
                      </p>
                   ) : null}
                   <Go label={ht(lang, 'ok')} onClick={() => open('home')} testId="hub-bar-ok" />
@@ -614,12 +697,21 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                   <Hip pose="dance" alt={ht(lang, 'altM')} />
                </Scene>
                <div className="body">
-                  <h2 className="h1">{ht(lang, 'playLine')}</h2>
+                  <h2 className="h1">{playLine(lang, h.play.target)}</h2>
+                  {h.play.target ? (
+                     <div className="pdays" role="img" aria-label={playDaysLine(lang, h.play.daysThisWeek, h.play.target)}>
+                        {Array.from({ length: h.play.target }, (_, i) => (
+                           <i key={i} className={i < h.play!.daysThisWeek ? 'on' : ''}>
+                              {i + 1}
+                           </i>
+                        ))}
+                     </div>
+                  ) : null}
                   <LuckRow luck={h.luck} lang={lang} center />
                   <div className="why">
                      <div>
                         <span>{ht(lang, 'whyDays')}</span>
-                        <b data-playdays>{playDaysLine(lang, h.play.daysThisWeek)}</b>
+                        <b data-playdays>{playDaysLine(lang, h.play.daysThisWeek, h.play.target)}</b>
                      </div>
                      {h.lesson ? (
                         <div>
@@ -734,7 +826,7 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                            className="chip goldc"
                            data-chip="limit"
                            // The sure +$1 is claimed on the bar; any other waiting raise on the dashboard's claim card.
-                           onClick={() => (sure && sureWaiting ? open('bar') : navigate('/dashboard'))}
+                           onClick={() => (sure?.mode === 'ready' ? open('bar') : navigate('/dashboard'))}
                         >
                            <img src={PDL_ART('gift')} alt="" draggable={false} />
                            <span>{ht(lang, 'waiting', { a: money(h.limitClaims.total) })}</span>
@@ -772,8 +864,8 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                      <button type="button" className="tile wide" data-tile="bar" onClick={() => open('bar')}>
                         {CHEV}
                         <h3>{sure.title}</h3>
-                        <Notches have={sure.have} need={sure.need} label={sure.countLine} />
-                        <p>{sure.mode === 'ready' ? <span className="gold">{sure.tileLine}</span> : sure.tileLine}</p>
+                        <Notches have={sure.have} need={sure.need} amount={h.sure!.amount} label={sure.countLine} />
+                        <p data-tileline>{sure.mode === 'ready' ? <span className="gold">{sure.tileLine}</span> : sure.tileLine}</p>
                      </button>
                   ) : null}
                   {jar ? (
@@ -796,9 +888,9 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                      <button type="button" className="tile wide" data-tile="play" onClick={() => open('play')}>
                         {CHEV}
                         <h3>
-                           {ht(lang, 'playT')} · {playDaysLine(lang, h.play.daysThisWeek)}
+                           {ht(lang, 'playT')} · {playDaysLine(lang, h.play.daysThisWeek, h.play.target)}
                         </h3>
-                        <p>{ht(lang, 'playLine')}</p>
+                        <p>{playLine(lang, h.play.target)}</p>
                         <LuckRow luck={h.luck} lang={lang} />
                      </button>
                   ) : null}

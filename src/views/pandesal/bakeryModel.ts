@@ -20,11 +20,10 @@ export const ROLLS_PER_SPRITE = 12;
 export const MAX_ROLLS = 8;
 /** Hold-to-trade length (the prototype's). */
 export const HOLD_MS = 1100;
-/**
- * The shelf answer carries no dollar amounts (contract v1): the +$1 item and the fee coupon are $1 by the spec
- * (6n). A trade's answer carries the real amount and the done screen shows that one.
- */
+/** Used only when an answer leaves out an item's `gives` (the spec's $1, 6n); the server's number wins. */
 export const SHELF_DOLLARS = 1;
+/** Dollars a +$ / fee item gives, from the shelf (bakery_shelf items[].gives). */
+export const givesOf = (s: BakeryState | null, id: ItemId): number => (s ? (itemById(s, id)?.gives ?? SHELF_DOLLARS) : SHELF_DOLLARS);
 
 export const rollSprites = (n: number) => (n <= 0 ? 0 : Math.min(MAX_ROLLS, Math.ceil(n / ROLLS_PER_SPRITE)));
 
@@ -48,7 +47,7 @@ export const reasonLine = (lang: PdlLang, reason: ItemReason | null): string => 
       case 'at_top':
          return bt(lang, 'top');
       case 'needs_repay':
-         return bt(lang, 'locked', { a: money(SHELF_DOLLARS) });
+         return bt(lang, 'locked');
       case 'tried_today':
          return bt(lang, 'triedToday');
       default:
@@ -89,10 +88,11 @@ export const heroView = (s: BakeryState, lang: PdlLang): HeroView | null => {
    const state = heroState(item);
    const month = s.month;
    const pips = month && month.cap <= 12 ? { filled: month.used, total: month.cap } : null;
+   const step = item.gives ?? SHELF_DOLLARS;
    const base: HeroView = {
       state,
-      name: itemName(lang, 'limit'),
-      art: itemArtLabel('limit'),
+      name: itemName(lang, 'limit', step),
+      art: itemArtLabel('limit', step),
       monthLine: month ? bt(lang, 'month', { u: money(month.used), c: money(month.cap) }) : null,
       pips,
       reachLine: null,
@@ -123,18 +123,20 @@ export const heroView = (s: BakeryState, lang: PdlLang): HeroView | null => {
          };
       }
       default:
-         return { ...base, button: { kind: 'pick', label: bt(lang, 'get', { a: money(SHELF_DOLLARS) }) } };
+         return { ...base, button: { kind: 'pick', label: bt(lang, 'get', { a: money(step) }) } };
    }
 };
 
 export type SmallView = { id: ItemId; name: string; art: string | null; price: number; line: string | null; dim: boolean; pickable: boolean };
 export const smallViews = (s: BakeryState, lang: PdlLang): SmallView[] =>
    s.items
-      .filter((it) => it.id !== 'limit')
+      // The Moo-Spin ticket is shown only while the server offers it (it answers not_now while the wheel is not
+      // open to them, or still gives vouchers).
+      .filter((it) => it.id !== 'limit' && !(it.id === 'spin' && !it.available))
       .map((it) => ({
          id: it.id,
-         name: itemName(lang, it.id),
-         art: itemArtLabel(it.id),
+         name: itemName(lang, it.id, it.gives ?? SHELF_DOLLARS),
+         art: itemArtLabel(it.id, it.gives ?? SHELF_DOLLARS),
          price: it.price,
          line: !it.available ? reasonLine(lang, it.reason) : !it.canAfford ? bt(lang, 'more', { n: it.need }) : null,
          dim: !it.available || !it.canAfford,
@@ -156,9 +158,9 @@ export const counterView = (s: BakeryState, id: ItemId, armed: boolean, lang: Pd
    const item = itemById(s, id);
    if (!item) return null;
    return {
-      title: itemName(lang, id),
+      title: itemName(lang, id, item.gives ?? SHELF_DOLLARS),
       price: item.price,
-      art: itemArtLabel(id),
+      art: itemArtLabel(id, item.gives ?? SHELF_DOLLARS),
       button: bt(lang, 'trade', { n: item.price }),
       hint: bt(lang, armed ? 'again' : 'hold'),
       left: bt(lang, 'left', { n: Math.max(0, s.spend - item.price) })
@@ -228,11 +230,20 @@ export const stallSay = (s: BakeryState, lang: PdlLang, tip: string | null): str
    return bt(lang, Number.isFinite(cheapest) && s.spend < cheapest ? 'helloPoor' : 'hello');
 };
 
-/** "How to bake more": on-time payments earn Pandesal; games give luck, never Pandesal (spec 6d). */
-export const earnRows = (lang: PdlLang): { label: string; zero: boolean }[] => [
-   { label: bt(lang, 'e1'), zero: false },
-   { label: bt(lang, 'e3'), zero: true }
-];
+/**
+ * "How to bake more": what the existing points rules really give (bakery_shelf().awards); games give luck,
+ * never Pandesal (spec 6d). A row whose amount the server did not send is left out.
+ */
+export const earnRows = (s: BakeryState, lang: PdlLang): { label: string; amount: number; zero: boolean }[] => {
+   const a = s.awards;
+   const rows: { label: string; amount: number; zero: boolean }[] = [];
+   if (a.onTime) rows.push({ label: bt(lang, 'e1'), amount: a.onTime, zero: false });
+   if (a.streak3) rows.push({ label: bt(lang, 'e2', { n: 3 }), amount: a.streak3, zero: false });
+   if (a.streak5) rows.push({ label: bt(lang, 'e2', { n: 5 }), amount: a.streak5, zero: false });
+   if (a.streak10) rows.push({ label: bt(lang, 'e2', { n: 10 }), amount: a.streak10, zero: false });
+   rows.push({ label: bt(lang, 'e3'), amount: 0, zero: true });
+   return rows;
+};
 
 export const rewardSay = (c: PandesalClaim, lang: PdlLang): string => {
    const m = /^streak_(\d+)$/.exec(c.kind);
@@ -248,6 +259,12 @@ export const entryFrom = (summary: PandesalSummary | null, shelf: BakeryState | 
    const bakery = summary.on.spend && summary.on.bakery && summary.spend !== null;
    const limit = shelf ? itemById(shelf, 'limit') : null;
    return {
+      limitStep: limit?.gives ?? SHELF_DOLLARS,
+      earned: summary.earned,
+      rewardsMode: summary.rewardsMode,
+      vouchersLeft: summary.vouchersLeft,
+      claims: summary.claims,
+      awards: shelf?.awards ?? null,
       bakery,
       hub: summary.on.hub,
       spend: shelf?.spend ?? summary.spend ?? 0,
@@ -263,7 +280,7 @@ export const chipView = (e: EntryState | null, lang: PdlLang) => {
    return {
       label: bt(lang, 'chip', { n: e.spend }),
       aria: bt(lang, 'chipAria', { n: e.spend }),
-      badge: badgeKind === 'claim' ? bt(lang, 'claimBadge') : badgeKind === 'ready' ? bt(lang, 'ready', { a: money(SHELF_DOLLARS) }) : null,
+      badge: badgeKind === 'claim' ? bt(lang, 'claimBadge') : badgeKind === 'ready' ? bt(lang, 'ready', { a: money(e.limitStep) }) : null,
       badgeKind
    };
 };

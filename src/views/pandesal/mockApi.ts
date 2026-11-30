@@ -15,7 +15,7 @@ import {
    readSummary,
    readTrade
 } from '@/views/pandesal/api';
-import type { ItemId, PandesalApi } from '@/views/pandesal/types';
+import type { ItemId, PandesalApi, TradeResult } from '@/views/pandesal/types';
 
 type Item = { id: ItemId; price: number };
 export type MockWorld = {
@@ -35,7 +35,13 @@ export type MockWorld = {
    /** The waiting raise is the sure-path +$1 (my_limit_claims what = 'bonus'). */
    limitClaimsSure: boolean;
    feed: { streak: number; best: number; week: boolean[]; every: number; reward: number };
-   sure: { notches: number; need: number } | null;
+   sure: { notches: number; need: number; sources?: ('spin' | 'try')[]; saved?: number; state?: string } | null;
+   /** The Moo-Spin wheel sells spins for Pandesal (else the spin item answers not_now). */
+   spinOpen: boolean;
+   rewardsMode: 'vouchers' | 'pandesal';
+   vouchersLeft: string[];
+   /** Events sent through screen_event. */
+   events: { kind: string; [k: string]: unknown }[];
    jar: { total: number; first: string; due: string; planned: string | null; weeks: number; ticks: number; ticked: boolean } | null;
    lesson: { done: boolean; passed: boolean; tries: number };
    play: { days: number; left: number };
@@ -71,7 +77,11 @@ export const baseWorld = (): MockWorld => ({
    limitClaims: 0,
    limitClaimsSure: false,
    feed: { streak: 4, best: 4, week: WEEK(4, false), every: 7, reward: 20 },
-   sure: { notches: 3, need: 5 },
+   sure: { notches: 3, need: 5, sources: ['spin', 'try', 'spin'] },
+   spinOpen: true,
+   rewardsMode: 'pandesal',
+   vouchersLeft: [],
+   events: [],
    jar: { total: 11, first: '2026-12-15', due: '2026-12-30', planned: '2026-12-30', weeks: 4, ticks: 2, ticked: false },
    lesson: { done: false, passed: false, tries: 3 },
    play: { days: 2, left: 3 },
@@ -105,10 +115,16 @@ export const MOCK_PRESETS: Record<string, (w: MockWorld) => void> = {
    sure_ready: (w) => Object.assign(w, { sure: { notches: 0, need: 5 }, limitClaims: 1, limitClaimsSure: true }),
    /** A spin win waits to be claimed (not the sure bar): the bar stays at 3 of 5. */
    other_raise: (w) => Object.assign(w, { limitClaims: 2, limitClaimsSure: false }),
-   sure_four: (w) => Object.assign(w, { sure: { notches: 4, need: 5 } }),
+   sure_four: (w) => Object.assign(w, { sure: { notches: 4, need: 5, sources: ['spin', 'try', 'spin', 'spin'] } }),
+   sure_saved: (w) => Object.assign(w, { sure: { notches: 1, need: 5, sources: ['spin'], saved: 1, state: 'month_full' }, month: { used: 3, cap: 3 } }),
+   sure_top: (w) => Object.assign(w, { limit: 25, sure: { notches: 2, need: 5, sources: ['try', 'spin'], saved: 1, state: 'at_top' } }),
+   spin_off: (w) => Object.assign(w, { spinOpen: false }),
    jar_full: (w) => Object.assign(w, { jar: { total: 11, first: '2026-12-15', due: '2026-12-30', planned: '2026-12-23', weeks: 3, ticks: 3, ticked: true } }),
    lesson_done: (w) => Object.assign(w, { lesson: { done: true, passed: true, tries: 2 }, luck: 3 }),
-   off: (w) => Object.assign(w, { on: { spend: false, bakery: false, caps: false, games: false, hub: false } }),
+   off: (w) => Object.assign(w, { on: { spend: false, bakery: false, caps: false, games: false, hub: false }, rewardsMode: 'vouchers' }),
+   vouchers: (w) => Object.assign(w, { rewardsMode: 'vouchers' }),
+   streak_reward: (w) => Object.assign(w, { claims: [{ id: 'c-s3', kind: 'streak_3', amount: 15 }] }),
+   spin_prize: (w) => Object.assign(w, { claims: [{ id: 'c-spin', kind: 'spin_prize', amount: 25 }] }),
    broken: (w) => Object.assign(w, { broken: true })
 };
 
@@ -139,7 +155,9 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
          else if (w.month && w.month.used >= w.month.cap) reason = 'month_full';
       }
       if (it.id === 'lucky' && w.triedToday) reason = 'tried_today';
-      return { id: it.id, price: it.price, can_afford: canAfford, need: canAfford ? 0 : it.price - w.spend, available: reason === null, reason };
+      if (it.id === 'spin' && !w.spinOpen) reason = 'not_now';
+      const gives = it.id === 'limit' ? { limit_amount: 1 } : it.id === 'fee' ? { fee_amount: 1 } : it.id === 'spin' ? { spins: 1 } : { lucky_tries: 1 };
+      return { id: it.id, price: it.price, can_afford: canAfford, need: canAfford ? 0 : it.price - w.spend, available: reason === null, reason, gives };
    };
    const jarJson = () =>
       w.jar
@@ -165,7 +183,8 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
             to_spend: spendOn() ? w.spend : null,
             claims: w.claims.map((c) => ({ ...c, created_at: '2026-11-30T01:00:00Z' })),
             claims_total: w.claims.reduce((s, c) => s + c.amount, 0),
-            rewards_mode: 'pandesal',
+            rewards_mode: w.rewardsMode,
+            vouchers_left: w.vouchersLeft,
             on: w.on
          });
       },
@@ -181,7 +200,8 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
             items: w.items.map(shelfItem),
             month: w.month,
             limit: { now: w.limit, top: w.top },
-            hint: { on_time_payments: Math.ceil(need / w.ontime) }
+            hint: { on_time_payments: Math.ceil(need / w.ontime) },
+            awards: { on_time: w.ontime, streak_3: 15, streak_5: 25, streak_10: 50 }
          });
       },
       trade: async (item) => {
@@ -207,7 +227,7 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
                w.limitClaimsSure = false;
                result = { won: true, luck: w.luck, claim: true, amount: 1 };
             } else {
-               if (w.sure) w.sure = { ...w.sure, notches: Math.min(w.sure.need, w.sure.notches + 1) };
+               if (w.sure) w.sure = { ...w.sure, notches: Math.min(w.sure.need, w.sure.notches + 1), sources: [...(w.sure.sources ?? []), 'try' as const].slice(0, w.sure.need) };
                result = { won: false, luck: w.luck, notches: w.sure?.notches ?? 0, notches_for: w.sure?.need ?? 5, sure: false };
             }
          }
@@ -247,17 +267,30 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
                fed_today: w.feed.week[6],
                week,
                milestone_every: w.feed.every,
-               to_milestone: w.feed.every - (w.feed.streak % w.feed.every)
+               to_milestone: w.feed.every - (w.feed.streak % w.feed.every),
+               milestone_amount: w.feed.reward
             },
-            sure: w.sure ? { notches: w.sure.notches, notches_for: w.sure.need, needs_repay: w.needsRepay, month: w.month } : null,
+            sure: w.sure
+               ? {
+                    notches: w.sure.notches,
+                    notches_for: w.sure.need,
+                    needs_repay: w.needsRepay,
+                    month: w.month,
+                    amount: 1,
+                    saved: w.sure.saved ?? 0,
+                    sources: w.sure.sources ?? [],
+                    state: w.sure.state ?? (w.limitClaims > 0 && w.limitClaimsSure ? 'waiting' : w.needsRepay ? 'needs_repay' : 'filling')
+                 }
+               : null,
             limit_claims: { count: w.limitClaims ? 1 : 0, total: w.limitClaims },
             pandesal: { earned: w.earned, to_spend: spendOn() ? w.spend : null, claims: w.claims.length, claims_total: w.claims.reduce((s, c) => s + c.amount, 0) },
             caps: { unpeeled: 0 },
             jar: jarJson(),
             lesson: { done_this_week: w.lesson.done, passed_this_week: w.lesson.passed, tries_left: w.lesson.tries },
-            play: { days_this_week: w.play.days, plays_left_today: w.play.left },
+            play: { days_this_week: w.play.days, plays_left_today: w.play.left, target: 3 },
             luck: w.luck,
             board: w.rank ? { rank: w.rank, of: 57 } : null,
+            limit: { now: w.limit, top: w.top },
             on: w.on
          });
       },
@@ -310,11 +343,28 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
       },
       lessonAnswer: async (_attempt, answers) => {
          await wait('lesson_answer');
-         const passed = answers.join(',') === '0,1,2';
+         const right = [0, 1, 2];
+         const results = right.map((r, i) => answers[i] === r);
+         const passed = results.every(Boolean);
          w.lesson = { done: passed, passed, tries: Math.max(0, w.lesson.tries - 1) };
          if (passed) w.luck = 3;
-         return readLessonAnswer({ ok: true, passed, luck: w.luck, tries_left: w.lesson.tries });
+         return readLessonAnswer({ ok: true, passed, luck: w.luck, tries_left: w.lesson.tries, results });
+      },
+      event: (kind, fields) => {
+         w.events.push({ ...(fields ?? {}), kind });
       }
+   };
+   // bakery_trade with a key: the same key again answers the first result (repeat: true) and takes nothing twice.
+   const byKey = new Map<string, TradeResult>();
+   const keyedTrade = async (item: ItemId, key: string): Promise<TradeResult> => {
+      const first = byKey.get(key);
+      if (first) {
+         opts.log?.push('bakery_trade');
+         return first.ok ? { ...first, repeat: true } : first;
+      }
+      const r = await api.trade(item, key);
+      if (key) byKey.set(key, r);
+      return r;
    };
    // Like the real adapter: a failing read is null, a failing action is its "error" answer. Never a throw.
    const err = { ok: false, reason: 'error' };
@@ -323,7 +373,7 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
       summary: safe(api.summary, () => null),
       bakery: safe(api.bakery, () => null),
       hub: safe(api.hub, () => null),
-      trade: safe(api.trade, () => readTrade(err, 'limit')),
+      trade: safe(keyedTrade, () => readTrade(err, 'limit')),
       claimPandesal: safe(api.claimPandesal, () => readClaimPandesal(err)),
       limitClaims: safe(api.limitClaims, () => null),
       claimLimit: safe(api.claimLimit, () => ({ ok: false as const })),
@@ -331,6 +381,7 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
       jarSet: safe(api.jarSet, () => readJarSet(err)),
       jarTick: safe(api.jarTick, () => readJarTick(err)),
       lessonWeek: safe(api.lessonWeek, () => readLessonWeek(err)),
-      lessonAnswer: safe(api.lessonAnswer, () => readLessonAnswer(err))
+      lessonAnswer: safe(api.lessonAnswer, () => readLessonAnswer(err)),
+      event: api.event
    };
 };

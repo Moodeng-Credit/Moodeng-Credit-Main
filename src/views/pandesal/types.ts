@@ -9,7 +9,11 @@ export const ITEM_IDS: readonly ItemId[] = ['limit', 'spin', 'lucky', 'fee'];
 /** Why an item can't be traded now (bakery_shelf items[].reason). The price is separate (canAfford / need). */
 export type ItemReason = 'month_full' | 'at_top' | 'needs_repay' | 'tried_today' | 'not_now';
 
-export type BakeryItem = { id: ItemId; price: number; canAfford: boolean; need: number; available: boolean; reason: ItemReason | null };
+/** `gives`: what one trade gives (bakery_shelf items[].gives): dollars for limit / fee, a count for spin / lucky. */
+export type BakeryItem = { id: ItemId; price: number; canAfford: boolean; need: number; available: boolean; reason: ItemReason | null; gives: number | null };
+
+/** What the existing points rules really give (bakery_shelf().awards), for "How to bake more". */
+export type Awards = { onTime: number | null; streak3: number | null; streak5: number | null; streak10: number | null };
 
 export type MonthRoom = { used: number; cap: number };
 
@@ -25,6 +29,7 @@ export type BakeryState = {
    top: number | null;
    /** On-time payments still needed to afford the +$1 (0 = affordable, null = unknown). */
    hint: number | null;
+   awards: Awards;
 };
 
 /** The full refusal list a bakery trade can answer. */
@@ -41,12 +46,12 @@ export type TradeResultBody =
    | { item: 'fee'; amount: number };
 
 export type TradeResult =
-   | { ok: true; item: ItemId; price: number; earned: number; spend: number; result: TradeResultBody | null }
+   | { ok: true; item: ItemId; price: number; earned: number; spend: number; result: TradeResultBody | null; repeat: boolean }
    | { ok: false; reason: TradeRefusal; need: number | null };
 
 /** A reward that arrives as Pandesal and waits for a "Claim" tap (my_pandesal().claims). */
 export type ClaimKind = 'first_on_time' | 'streak_3' | 'streak_5' | 'tier_prime' | 'tier_apex' | 'spin_prize' | 'feed_7' | 'other';
-export type PandesalClaim = { id: string; kind: ClaimKind; amount: number };
+export type PandesalClaim = { id: string; kind: ClaimKind; amount: number; createdAt?: string | null };
 
 export type OnSwitches = { spend: boolean; bakery: boolean; caps: boolean; games: boolean; hub: boolean };
 
@@ -57,6 +62,10 @@ export type PandesalSummary = {
    claims: PandesalClaim[];
    claimsTotal: number;
    on: OnSwitches;
+   /** 'pandesal' = rewards that used to be vouchers arrive as Pandesal to claim. */
+   rewardsMode: 'vouchers' | 'pandesal';
+   /** Reward names still honoured as vouchers for this person (e.g. 'spin_win'). */
+   vouchersLeft: string[];
 };
 
 export type ClaimPandesalResult =
@@ -64,8 +73,22 @@ export type ClaimPandesalResult =
    | { ok: false; reason: 'off' | 'not_found' | 'overdue' | 'error' };
 
 export type FeedDay = { day: string; fed: boolean };
-export type HubFeed = { streak: number; best: number; fedToday: boolean; week: FeedDay[]; every: number | null; toMilestone: number | null };
-export type HubSure = { notches: number; need: number; needsRepay: boolean; month: MonthRoom | null };
+export type HubFeed = { streak: number; best: number; fedToday: boolean; week: FeedDay[]; every: number | null; toMilestone: number | null; milestoneAmount: number | null };
+export type SureState = 'filling' | 'waiting' | 'needs_repay' | 'month_full' | 'at_top';
+export type SureSource = 'spin' | 'try';
+export type HubSure = {
+   notches: number;
+   need: number;
+   needsRepay: boolean;
+   month: MonthRoom | null;
+   /** The raise a full bar gives, in dollars. */
+   amount: number;
+   /** +$ kept for later (they land by themselves). */
+   saved: number;
+   /** One per filled notch, oldest first. */
+   sources: SureSource[];
+   state: SureState;
+};
 export type HubJar = {
    loanId: string;
    dueDay: string;
@@ -79,7 +102,7 @@ export type HubJar = {
    full: boolean;
 };
 export type HubLesson = { doneThisWeek: boolean; passedThisWeek: boolean; triesLeft: number };
-export type HubPlay = { daysThisWeek: number; playsLeftToday: number };
+export type HubPlay = { daysThisWeek: number; playsLeftToday: number; target: number | null };
 export type HubBoard = { rank: number; of: number | null };
 
 /** hub_state(). Parts are null when the server sends none (no open loan, no sure bar, not on the board yet). */
@@ -93,6 +116,8 @@ export type HubState = {
    play: HubPlay | null;
    luck: 1 | 2 | 3 | null;
    board: HubBoard | null;
+   /** The usable limit and their top (null = not sent). */
+   limit: { now: number; top: number | null } | null;
    on: OnSwitches;
 };
 
@@ -108,7 +133,9 @@ export type LessonWeek =
    | { ok: true; done: false; attempt: string; questions: LessonQuestion[] }
    | { ok: true; done: true; passed: boolean }
    | { ok: false; reason: 'off' | 'not_available' | 'tries_used' | 'too_fast' | 'error' };
-export type LessonAnswerResult = { ok: true; passed: boolean; luck: number | null; triesLeft: number | null } | { ok: false; reason: 'off' | 'not_found' | 'error' };
+export type LessonAnswerResult =
+   | { ok: true; passed: boolean; luck: number | null; triesLeft: number | null; results: boolean[] | null }
+   | { ok: false; reason: 'off' | 'not_found' | 'error' };
 
 /** Raises waiting for "Claim" (existing my_limit_claims): `sureWaiting` = one of them is the sure-path +$1. */
 export type LimitClaimsInfo = { total: number; sureWaiting: boolean };
@@ -125,6 +152,17 @@ export type EntryState = {
    limitReady: boolean;
    /** A Pandesal reward waits for its Claim tap. */
    rewardWaiting: boolean;
+   /** What the +$ item gives, in dollars. */
+   limitStep: number;
+   /** "Pandesal earned" (the dashboard hero's number). */
+   earned: number;
+   /** my_pandesal().rewards_mode: 'pandesal' = streak / spin rewards arrive as Pandesal to claim. */
+   rewardsMode: 'vouchers' | 'pandesal';
+   vouchersLeft: string[];
+   /** Rewards waiting for "Claim N Pandesal". */
+   claims: PandesalClaim[];
+   /** The real award amounts (from the shelf; null while the bakery is off). */
+   awards: Awards | null;
 };
 
 /**
@@ -135,7 +173,8 @@ export type EntryState = {
 export interface PandesalApi {
    summary(): Promise<PandesalSummary | null>;
    bakery(): Promise<BakeryState | null>;
-   trade(item: ItemId): Promise<TradeResult>;
+   /** `key`: one fresh uuid per intended trade; the same key again never trades twice (contract CHANGES 26). */
+   trade(item: ItemId, key: string): Promise<TradeResult>;
    claimPandesal(id: string): Promise<ClaimPandesalResult>;
    limitClaims(): Promise<LimitClaimsInfo | null>;
    claimLimit(): Promise<LimitClaimResult>;
@@ -145,4 +184,6 @@ export interface PandesalApi {
    jarTick(): Promise<JarTickResult>;
    lessonWeek(): Promise<LessonWeek>;
    lessonAnswer(attempt: string, answers: number[]): Promise<LessonAnswerResult>;
+   /** Measurement (screen_event): fire and forget, never throws, never blocks. */
+   event(kind: string, fields?: Record<string, unknown>): void;
 }

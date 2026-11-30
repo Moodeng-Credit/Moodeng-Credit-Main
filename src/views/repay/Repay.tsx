@@ -2264,7 +2264,8 @@ export default function Repay() {
                   ) : null}
                   <RepayStreakCelebration isPreview={usePreviewLoans} />
                   {/* Fee discount: the Early Payer medal, only when this repayment just earned one. */}
-                  <EarlyPayerMedal isPreview={usePreviewLoans} />
+                  {/* Pandesal hook (contract CHANGES 11): a bakery coupon is not a loan → plain tag, no medal. */}
+                  <EarlyPayerMedal isPreview={usePreviewLoans} loanIds={loans.map((loan) => loan.id)} />
                   <AffiliateUnlockedCard isPreview={usePreviewLoans} />
                   <div className="flex w-full flex-col gap-3">
                      {hasMoreLoans ? (

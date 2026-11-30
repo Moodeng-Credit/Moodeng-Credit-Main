@@ -7,12 +7,17 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { earnedByLoan } from '@/components/feeDiscount/EarlyPayerMedal';
+import { getRepayRewardLine, getStreakCardCopy } from '@/views/dashboard-v2/dashboardV2Model';
+import DashboardV2Hero from '@/views/dashboard-v2/components/DashboardV2Hero';
 import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
+import { RepayStreakCard, StreakSteps } from '@/views/dashboard-v2/components/RepayStreak';
+import { SAMPLE_STATES } from '@/views/dashboard-v2/sampleStates';
 import LimitSpinWheel from '@/views/dashboard-v2/components/LimitSpinWheel';
 import { PANDESAL_KEYS, PandesalApiProvider } from '@/views/pandesal/apiContext';
 import { BakeryView } from '@/views/pandesal/BakeryPage';
 import { entryFrom } from '@/views/pandesal/bakeryModel';
-import { BakeryVisitLink, PandesalBasketChip, TradePandesalLink } from '@/views/pandesal/entry';
+import { BakeryVisitLink, PandesalBasketChip, StreakPandesalClaim, TradePandesalLink, useHeroEarnedLabel, useSpinPandesal, useStreakRewardUnit } from '@/views/pandesal/entry';
 import { createMockPandesalApi, makeWorld } from '@/views/pandesal/mockApi';
 import { WaitHubView } from '@/views/pandesal/WaitHubPage';
 
@@ -130,7 +135,7 @@ describe('switches on: the ways in show up', () => {
    it('dashboard: the basket chip with "+$1 ready"', async () => {
       await mount(createElement(PandesalBasketChip, {}), 'base');
       const chip = host.querySelector('[data-testid=pandesal-chip]');
-      expect(chip?.textContent).toBe('42 · Trade+$1 ready');
+      expect(chip?.textContent).toBe('42 to spend · Trade+$1 ready');
       expect(chip?.getAttribute('aria-label')).toBe('Pandesal to spend: 42. Open the bakery');
    });
    it('dashboard: a waiting reward makes the badge "Claim" (Filipino: I-claim)', async () => {
@@ -189,5 +194,88 @@ describe('double taps send one request', () => {
       expect(log.filter((f) => f === 'bakery_trade')).toHaveLength(1);
       expect(w.limit).toBe(16);
       expect(host.querySelector('[data-say]')?.textContent).toBe('Yay! Your limit went up.');
+   });
+});
+
+// ── round 3: the hero's "earned" label, the streak in Pandesal mode (#2), the Moo-Spin page (#3), the medal (#11) ──
+const STREAK = { current: 2, best: 2, nextStep: 3, toGo: 1, nextPhp: 50 };
+function HeroWithHook() {
+   return createElement(DashboardV2Hero, { model: SAMPLE_STATES.verified, showRealAvatar: false, pandesalEarnedLabel: useHeroEarnedLabel() });
+}
+function StepsWithHook() {
+   return createElement(StreakSteps, { streak: STREAK, unit: useStreakRewardUnit() });
+}
+
+describe('round 3: switches off / vouchers mode = the base markup', () => {
+   it('vouchers mode (spending on): the streak card and steps are the base markup', async () => {
+      expect(await staticWith(createElement(RepayStreakCard, { streak: STREAK, limit: 15, nextLimit: 25 }), 'vouchers')).toBe(fixture('repay-streak-card.html'));
+      expect(await staticWith(createElement(StepsWithHook), 'vouchers')).toBe(fixture('streak-steps.html'));
+   });
+   for (const preset of ['off', 'broken']) {
+      it(`hero, streak card, streak steps (${preset})`, async () => {
+         expect(await staticWith(createElement(HeroWithHook), preset)).toBe(fixture('hero-verified.html'));
+         expect(await staticWith(createElement(RepayStreakCard, { streak: STREAK, limit: 15, nextLimit: 25 }), preset)).toBe(fixture('repay-streak-card.html'));
+         expect(await staticWith(createElement(StepsWithHook), preset)).toBe(fixture('streak-steps.html'));
+      });
+   }
+});
+
+describe('round 3: on', () => {
+   it('the hero labels its number "earned"; the chip "to spend"', async () => {
+      const hero = await staticWith(createElement(HeroWithHook), 'base');
+      expect(hero).toContain('142 earned');
+      expect(hero).not.toBe(fixture('hero-verified.html'));
+   });
+   it('Pandesal mode: the streak reads in Pandesal, from the server amounts', async () => {
+      const card = await staticWith(createElement(RepayStreakCard, { streak: STREAK, limit: 15, nextLimit: 25 }), 'base');
+      expect(card).toContain('Next on-time payment → 15 Pandesal');
+      expect(card).not.toContain('₱');
+      const steps = await staticWith(createElement(StepsWithHook), 'base');
+      expect(steps).toContain('+10');
+      expect(steps).toContain('+15');
+      expect(steps).toContain('+25');
+      expect(getStreakCardCopy(STREAK, 'en').caption).toBe('Next on-time payment → ₱50 food');
+      expect(getRepayRewardLine({ ...STREAK, toGo: 1 }, 3, 'en', null, { kind: 'pandesal', byStep: { 3: 15 } })).toBe('Pay on time → 15 Pandesal');
+      expect(getRepayRewardLine({ ...STREAK, toGo: 1 }, 3, 'fil', null, { kind: 'pandesal', byStep: {} })).toBe('Magbayad on time → Pandesal');
+   });
+   it('Pandesal mode: the paid screen claims the streak reward as Pandesal, once', async () => {
+      await mount(createElement(StreakPandesalClaim, { className: 'x' }), 'streak_reward');
+      const b = host.querySelector('[data-testid=streak-pandesal-claim]');
+      expect(b?.textContent).toBe('Claim 15 Pandesal');
+      await act(async () => {
+         b?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+         b?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      });
+      await flush();
+      expect(log.filter((f) => f === 'claim_pandesal')).toHaveLength(1);
+      expect(host.textContent).toBe('+15 Pandesal. Nice baking!');
+   });
+   it('vouchers mode: no Pandesal claim button', async () => {
+      await mount(createElement(StreakPandesalClaim, { className: 'x' }), 'streak_reward', 'vouchers');
+      expect(host.innerHTML).toBe('');
+   });
+   it('Moo-Spin page: Pandesal mode gives the claim and Pandesal labels; vouchers mode gives nothing', async () => {
+      let seen: ReturnType<typeof useSpinPandesal> = null;
+      function Probe() {
+         seen = useSpinPandesal();
+         return null;
+      }
+      await mount(createElement(Probe), 'spin_prize');
+      expect(seen).not.toBeNull();
+      expect(seen!.claimFor(0)).toMatchObject({ id: 'c-spin', amount: 25 });
+      expect(seen!.wheelLabel('grab100')).toBe('50');
+      expect(seen!.wheelLabel('food50')).toBe('25');
+      expect(seen!.wheelLabel('none')).toBeNull();
+      expect(await seen!.claim(seen!.claimFor(0)!)).toBe(25);
+      act(() => root.unmount());
+      root = createRoot(host);
+      await mount(createElement(Probe), 'spin_prize', 'vouchers');
+      expect(seen).toBeNull();
+   });
+   it('early-payer medal: a bakery coupon (not one of their loans) is not "You paid early"', () => {
+      const mine = { enabled: true, available: true, earned_loan_id: 'bakery-1', earned_at: new Date().toISOString(), earned_amount: 1 };
+      expect(earnedByLoan(mine, ['loan-1', 'loan-2'])).toBe(false);
+      expect(earnedByLoan({ ...mine, earned_loan_id: 'loan-2' }, ['loan-1', 'loan-2'])).toBe(true);
+      expect(earnedByLoan(mine, null)).toBe(true);
    });
 });

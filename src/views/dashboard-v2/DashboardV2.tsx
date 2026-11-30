@@ -40,7 +40,7 @@ import AddIncomeCard from '@/views/dashboard-v2/components/AddIncomeCard';
 import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 // Pandesal bakery hook: the basket chip (renders nothing unless the bakery is on).
-import { PandesalBasketChip } from '@/views/pandesal/entry';
+import { PandesalBasketChip, useHeroEarnedLabel } from '@/views/pandesal/entry';
 import {
    ConnectFacebookBanner,
    ConnectWalletBanner,
@@ -154,6 +154,9 @@ export default function DashboardV2() {
    // and the popup must stay open to show its thank-you screen.
    const [claimingVoucher, setClaimingVoucher] = useState<ClaimableVoucher | null>(null);
    const isLoading = isReal && !isReady;
+   // Pandesal hook (contract CHANGES 32): the hero's number reads "N earned" while spending is on.
+   const pandesalEarned = useHeroEarnedLabel();
+   const heroEarnedLabel = isReal ? pandesalEarned : null;
    const isBorrower = useIsBorrower();
    const userId = useSelector((state: RootState) => state.auth.user?.id) ?? '';
    const authUser = useSelector((state: RootState) => state.auth.user);
@@ -330,6 +333,8 @@ export default function DashboardV2() {
                model={model}
                showRealAvatar={isReal}
                nextLimit={heroNextLimit}
+               // Pandesal hook: "N earned" while spending is on (null = unchanged).
+               pandesalEarnedLabel={heroEarnedLabel}
                // Sample states have no account to send anywhere, so they open the verify chooser instead.
                onVerify={
                   isReal

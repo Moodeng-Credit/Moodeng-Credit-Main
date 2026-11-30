@@ -4,8 +4,6 @@
 import { ht, money, type PdlLang } from '@/views/pandesal/strings';
 import type { HubFeed, HubJar, HubState, HubSure } from '@/views/pandesal/types';
 
-/** The sure raise is $1 by the spec (6c / 6q); hub_state carries no amount (contract v1). */
-export const SURE_DOLLARS = 1;
 
 export type HubPose = 'eat' | 'sleep' | 'hungry';
 
@@ -46,13 +44,25 @@ export const feedView = (f: HubFeed, lang: PdlLang): FeedView => {
       line,
       best: missed && f.best > 0 ? ht(lang, 'best', { n: f.best }) : null,
       feet,
-      milestoneLine: f.every && to !== null && to > 0 ? (to === 1 ? ht(lang, 'feet7one') : ht(lang, 'feet7', { n: to })) : null,
+      milestoneLine:
+         f.every && to !== null && to > 0
+            ? f.milestoneAmount
+               ? to === 1
+                  ? ht(lang, 'feet7a1', { a: f.milestoneAmount })
+                  : ht(lang, 'feet7a', { n: to, a: f.milestoneAmount })
+               : to === 1
+                 ? ht(lang, 'feet7one')
+                 : ht(lang, 'feet7', { n: to })
+            : null,
       button: { label: ht(lang, f.fedToday ? 'fedBtn' : 'feed'), disabled: f.fedToday }
    };
 };
 
-/** The sure-path bar. `ready`: a guaranteed raise waits to be claimed (my_limit_claims via hub_state). */
-export type SureMode = 'filling' | 'ready' | 'locked';
+/**
+ * The sure-path bar, from the server's own `state` (CHANGES 28): filling; waiting (a +$X is theirs to claim now);
+ * needs_repay (full, "Repay a loan on time to unlock it"); month_full (saved for next month); at_top (kept).
+ */
+export type SureMode = 'filling' | 'ready' | 'locked' | 'saved' | 'kept';
 export type SureView = {
    mode: SureMode;
    title: string;
@@ -63,26 +73,47 @@ export type SureView = {
    tileLine: string;
    monthLine: string | null;
    howLine: string | null;
+   /** "Where yours came from": one line per filled notch, oldest first. */
+   sources: string[];
+   /** "+$1 saved for next month" / "+$1 kept safe for you" (null when nothing is saved). */
+   savedLine: string | null;
    /** The one purple button on the bar screen. */
    button: { kind: 'claim' | 'ok'; label: string };
    justFilled: string | null;
 };
 
 export const sureView = (s: HubSure, waiting: number, lang: PdlLang, justFilled = false): SureView => {
-   const a = money(waiting > 0 ? waiting : SURE_DOLLARS);
-   const mode: SureMode = waiting > 0 ? 'ready' : s.needsRepay ? 'locked' : 'filling';
+   const a = money(s.state === 'waiting' && waiting > 0 ? waiting : s.amount);
+   const mode: SureMode =
+      s.state === 'waiting' ? 'ready' : s.state === 'needs_repay' ? 'locked' : s.state === 'month_full' ? 'saved' : s.state === 'at_top' ? 'kept' : 'filling';
    // A full bar resets on the server when its raise is earned: show it full while that raise waits.
    const have = mode === 'ready' && s.notches === 0 ? s.need : s.notches;
    const countLine = ht(lang, 'barN', { h: have, n: s.need });
+   const tile: Record<SureMode, string> = {
+      ready: ht(lang, 'winUp', { a }),
+      locked: ht(lang, 'barLocked'),
+      saved: ht(lang, 'winMonth'),
+      kept: ht(lang, 'winTop'),
+      filling: countLine
+   };
+   const how: Record<SureMode, string> = {
+      ready: ht(lang, 'winPre'),
+      locked: ht(lang, 'barLocked'),
+      saved: ht(lang, 'winMonth2', { a: money(s.amount) }),
+      kept: ht(lang, 'winTop2', { a: money(s.amount) }),
+      filling: s.notches === 0 ? ht(lang, 'barNone') : ht(lang, 'barHow')
+   };
    return {
       mode,
-      title: ht(lang, 'barT', { n: s.need, a: money(SURE_DOLLARS) }),
+      title: ht(lang, mode === 'kept' ? 'barTop' : 'barT', { n: s.need, a: money(s.amount) }),
       have,
       need: s.need,
       countLine,
-      tileLine: mode === 'ready' ? ht(lang, 'winUp', { a }) : mode === 'locked' ? ht(lang, 'barLocked') : countLine,
+      tileLine: tile[mode],
       monthLine: s.month ? ht(lang, 'month', { u: money(s.month.used), c: money(s.month.cap) }) : null,
-      howLine: mode === 'ready' ? ht(lang, 'winPre') : mode === 'locked' ? ht(lang, 'barLocked') : s.notches === 0 ? ht(lang, 'barNone') : ht(lang, 'barHow'),
+      howLine: how[mode],
+      sources: s.sources.map((x) => ht(lang, x === 'spin' ? 'srcSpin' : 'srcTry')),
+      savedLine: s.saved > 0 ? ht(lang, mode === 'kept' ? 'keptN' : 'savedN', { n: money(s.saved) }) : null,
       button: mode === 'ready' ? { kind: 'claim', label: ht(lang, 'claim', { a }) } : { kind: 'ok', label: ht(lang, 'ok') },
       justFilled: justFilled && mode === 'filling' && s.notches > 0 ? ht(lang, 'justFilled') : null
    };
@@ -163,7 +194,9 @@ export const jarView = (j: HubJar, lang: PdlLang, fmt: (usd: number) => string):
 
 export const luckLabel = (lang: PdlLang, luck: 1 | 2 | 3) => ht(lang, luck === 3 ? 'luck3' : luck === 2 ? 'luck2' : 'luck1');
 
-export const playDaysLine = (lang: PdlLang, n: number) => (n === 1 ? ht(lang, 'playDays1') : ht(lang, 'playDays', { n }));
+export const playDaysLine = (lang: PdlLang, n: number, target: number | null = null) =>
+   target ? ht(lang, 'playDaysN', { h: Math.min(n, target), n: target }) : n === 1 ? ht(lang, 'playDays1') : ht(lang, 'playDays', { n });
+export const playLine = (lang: PdlLang, target: number | null) => (target ? ht(lang, 'playLineN', { n: target }) : ht(lang, 'playLine'));
 
 /** The streak board: their own rank and count only. Never another borrower (decision e). */
 export const boardView = (h: HubState, lang: PdlLang) => {

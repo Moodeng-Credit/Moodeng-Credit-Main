@@ -27,6 +27,7 @@ import {
    tierNextLimit,
    tierPhaseAt
 } from '@/views/dashboard-v2/limitSpinDisplay';
+import { useStreakRewardUnit } from '@/views/pandesal/entry';
 import type { DashboardV2Due } from '@/views/dashboard-v2/types';
 
 const HOUR = 3_600_000;
@@ -249,6 +250,8 @@ export default function NextLoanCard({
    const { locale } = useLocalization();
    const t = COPY[locale === 'fil' ? 'fil' : 'en'];
    const phpRate = useUsdcRate('php');
+   // Pandesal hook (contract "#2"): the streak line reads as Pandesal when the server says so.
+   const rewardUnit = useStreakRewardUnit(Boolean(streak));
    const inPhilippines = useMemo(() => isLikelyPhilippines(), []);
    const today = now ?? Date.now();
 
@@ -310,7 +313,7 @@ export default function NextLoanCard({
    const usedUp = rulesKnown && tierOffer?.why === 'used';
    // A two-payment loan: the amount shown is the next part, so the date beside it is that part's day.
    const partDeadline = due?.finalDeadline && due.finalDeadline !== due.deadline ? new Date(due.deadline).getTime() - 1 : null;
-   const streakCopy = streak && hasStreakToShow(streak) ? getStreakCardCopy(streak, locale) : null;
+   const streakCopy = streak && hasStreakToShow(streak) ? getStreakCardCopy(streak, locale, rewardUnit) : null;
 
    // 'plain' and their rule since the switch both have days that grow the limit: show them as a range.
    const showsRange = mode === 'plain' || budgetMode;
