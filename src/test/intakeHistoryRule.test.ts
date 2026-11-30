@@ -76,6 +76,64 @@ describe('the 30-day statement from every applicant (the cards)', () => {
    });
 });
 
+describe('the statement rule cannot be skipped round, and works with the statement step', () => {
+   const done = (band: BandId, over: Partial<IntakeAnswers> = {}): IntakeAnswers =>
+      job(band, {
+         rent: { mode: 'none', amount: null },
+         bills: { none: true, amount: null },
+         debts: { has: 'no', who: [], monthly: null, late: null },
+         purpose: { v: 'bills' },
+         payback: 'payday',
+         ...over
+      });
+   it('"I don\'t have one" on the history card: a person decides (no_history); without the rule nothing changes', () => {
+      const a = done('b25', { gcash: { skipped: true, files: [] } });
+      expect(evaluateIntake(a, { ...ON, proof: read('proof', 30_000) }).holds).toContain('no_history');
+      expect(evaluateIntake(a, { ...ON, proof: read('proof', 30_000) }).outcome).toBe('held');
+      expect(evaluateIntake(a, { proof: read('proof', 30_000) }).holds).not.toContain('no_history');
+   });
+   it('both switches on (history_all + statement_required): a statement given at the proof card is not asked again as the history', () => {
+      // The statement step saves itself as the GCash card's answer and read (statement: true).
+      const stmtRead = read('gcash', 30_000, {
+         statement: true,
+         period_days: 30,
+         history: {
+            lines: 40,
+            from: '2026-11-01',
+            to: '2026-11-30',
+            span_days: 30,
+            active_days: 20,
+            longest_gap_days: 2,
+            stops_early: false,
+            missing: false,
+            short: false,
+            largest_in: [{ php: 15_000, date: '2026-11-15', text: 'Salary' }],
+            money_in: 30_000,
+            bet: {
+               total: 0,
+               shareOfIn: null,
+               days: 0,
+               count: 0,
+               names: [],
+               patterns: { cashin_then_bet: 0, late_night: 0, after_loan: 0 },
+               lenderOut: 0,
+               lenders: [],
+               hold: false,
+               holdWhy: []
+            }
+         }
+      } as Partial<IntakeRead>);
+      const a = done('b25', { proof: undefined, gcash: file('gcash') });
+      const r: IntakeReads = { ...ON, gcash: stmtRead };
+      const cards = visibleCards(a, r).map((c) => c.id);
+      expect(cards).not.toContain('proof');
+      const res = evaluateIntake(a, r);
+      expect(res.holds).not.toContain('incomplete');
+      expect(res.holds).not.toContain('no_history');
+      expect(evidenceOf(a, r).hasHistory).toBe(true);
+   });
+});
+
 describe('the 30-day statement from every applicant (the interview)', () => {
    const top = job('b25');
    it('the top bands: asked for the history only with the rule (or when something does not add up, as before)', () => {

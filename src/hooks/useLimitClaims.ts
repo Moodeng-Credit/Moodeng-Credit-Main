@@ -51,7 +51,9 @@ export const useLimitClaims = (enabled: boolean): { claims: LimitClaims; known: 
  */
 export const claimsAfterClaim = (before: LimitClaims | undefined, result: ClaimResult | null): LimitClaims | undefined => {
    if (!result) return before;
-   return result.remaining > 0 ? { total: result.remaining, sureWaiting: before?.sureWaiting ?? false } : NOTHING;
+   // (the saved +$1 count is not changed by a claim: keep it until the fresh read)
+   const banked = before?.banked ? { banked: before.banked } : {};
+   return result.remaining > 0 ? { total: result.remaining, sureWaiting: before?.sureWaiting ?? false, ...banked } : { ...NOTHING, ...banked };
 };
 
 /**

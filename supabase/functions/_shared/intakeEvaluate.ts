@@ -10,6 +10,7 @@ import {
    extraRead,
    type GroupId,
    hasApp,
+   history30,
    HOLD_RATIO,
    type IntakeAnswers,
    type IntakeReads,
@@ -50,6 +51,7 @@ export type HoldCode =
    | 'no_read'
    | 'incomplete'
    | 'unproven'
+   | 'no_history'
    | 'tier1_pass'
    | 'tier1_not_now';
 
@@ -69,6 +71,7 @@ export const HOLD_LABEL: Record<HoldCode, string> = {
    no_read: 'Proof could not be read',
    incomplete: 'Some answers are missing for the income the proof shows',
    unproven: 'Said at least twice what the proof shows',
+   no_history: 'No 30-day bank / e-wallet history (the statement rule is on): a person decides',
    tier1_pass: 'Tier 1 (under ₱10,000 proven): the harsh check found nothing against them — a person confirms every pass',
    tier1_not_now: 'Tier 1 (under ₱10,000 proven): the harsh check says not now'
 };
@@ -172,6 +175,9 @@ const holdsOf = (a: IntakeAnswers, reads: IntakeReads, open: boolean): HoldCode[
    if (proven && still != null && still >= HOLD_RATIO * proven) out.push('unproven');
    if (a.purpose?.v === 'health' && a.purpose.forWho === 'family') out.push('health');
    if (a.payback === 'unsure') out.push('unsure');
+   // Spec "3.11 update" (statement rule on): the 30-day history card skipped ("I don't have one") is not a way
+   // round the requirement: a person decides (the alternatives table). Rule off: unchanged.
+   if (history30(reads) && a.gcash?.skipped === true && visibleCards(a, reads).some((c) => c.id === 'gcash')) out.push('no_history');
    if (isFamily(a)) {
       const close = a.famwho === 'children' || a.famwho === 'partner';
       if (close && famRegular(a, reads)) {
