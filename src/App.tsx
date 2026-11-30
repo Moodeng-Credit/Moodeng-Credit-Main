@@ -183,6 +183,9 @@ function Layout({ children }: { children: React.ReactNode }) {
    );
 }
 
+// Tansan hook: caps + fiesta games (/play, /play/cap) load as their own chunk.
+const TansanPage = lazy(() => import('@/views/tansan/TansanPage'));
+
 const BOTTOM_NAV_ROUTES = [
    '/request-board',
    '/repay',
@@ -622,6 +625,31 @@ export default function App() {
             <Route path="/game" element={<SharkChompRoute />} />
             <Route path="/game/:code" element={<SharkChompRoute />} />
             <Route path="/chomp" element={<SharkChompRoute />} />
+            {/* Tansan hook: the fiesta ground and peel-your-cap (signed-in borrowers; off = back to the dashboard). */}
+            <Route
+               path="/play"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <TansanPage />
+                        </Suspense>
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
+            <Route
+               path="/play/cap"
+               element={
+                  <ProtectedRoute>
+                     <RoleGuard>
+                        <Suspense fallback={null}>
+                           <TansanPage startAt="cap" />
+                        </Suspense>
+                     </RoleGuard>
+                  </ProtectedRoute>
+               }
+            />
             {/* The money quiz: one of the "earn a higher limit" quests (spec 6f, src/lib/pace.ts). */}
             <Route
                path="/money-quiz"

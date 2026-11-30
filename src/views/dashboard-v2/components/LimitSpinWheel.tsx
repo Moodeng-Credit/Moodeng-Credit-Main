@@ -4,6 +4,8 @@ import { cards2Copy } from '@/components/cards2/copy';
 import { isCardsV2Enabled } from '@/components/cards2/flag';
 import SpinCard from '@/components/cards2/SpinCard';
 import { useFloatingParticles } from '@/components/motion/TapDelight';
+// Tansan hook (spec 6r): "…but you got a cap!" under a spin's result when the server has a cap to peel.
+import CapHandoff from '@/views/tansan/CapHandoffLazy';
 
 import { useLocalization } from '@/i18n';
 import { afterSpinSave, getSpinResultView, pickLandingSlices } from '@/views/dashboard-v2/limitSpinDisplay';
@@ -557,6 +559,8 @@ function LimitSpinWheelV1({
                <span className="text-[14px] font-semibold leading-5 text-[#40344F] dark:text-[#D9CFEA]">{lost.bar.line}</span>
             </div>
          ) : null}
+         {/* Tansan hook: renders nothing unless caps are on and a cap waits (never blocks this card). */}
+         {done ? <CapHandoff where="spin" lost={isLost} /> : null}
          {won && !claimWaits ? (
             // Achievement badge: one compact row (medal · name · bar to the next badge), same corners as the stage.
             <div

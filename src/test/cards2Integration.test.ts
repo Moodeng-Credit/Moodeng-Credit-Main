@@ -51,3 +51,15 @@ describe('the at-the-top card (cards v2)', () => {
       expect(src).toMatch(/isCardsV2Enabled\(\) && atCeiling \? \(\s*<AtTopCardV2/);
    });
 });
+
+describe('the v2 spin card keeps the other branches\' hooks', () => {
+   it('the cap hand-off (tansan) and the "While you wait" hand-off (Pandesal hub) are in it, as in the first-look wheel', () => {
+      const card = readFileSync('src/components/cards2/SpinCard.tsx', 'utf8');
+      const wheel = readFileSync('src/views/dashboard-v2/components/LimitSpinWheel.tsx', 'utf8');
+      for (const src of [card, wheel]) {
+         expect(src).toContain("import CapHandoff from '@/views/tansan/CapHandoffLazy';");
+         expect(src).toMatch(/<CapHandoff where="spin" lost=\{isLost\} \/>/);
+         expect(src).toMatch(/<LostSpinHandoff\s+active=\{isLost\}/);
+      }
+   });
+});

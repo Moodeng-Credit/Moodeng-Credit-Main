@@ -17,6 +17,8 @@ import SpinWheelSvg, { type WheelValue } from '@/components/cards2/SpinWheelSvg'
 import { afterSpinSave, getSpinResultView, pickLandingSlices } from '@/views/dashboard-v2/limitSpinDisplay';
 // Pandesal hub hook (spec 6q): a missed spin hands off to "While you wait" when the hub is on.
 import { LostSpinHandoff } from '@/views/pandesal/entry';
+// Tansan hook (spec 6r): the cap hand-off under a spin's result.
+import CapHandoff from '@/views/tansan/CapHandoffLazy';
 
 // B1–B3 spin (cards v2): a drop-in for LimitSpinWheel with the SAME props and the same rules. The server
 // already drew the result; the wheel only lands on it (pickLandingSlices, with its relabel). The slices are
@@ -348,6 +350,9 @@ export default function SpinCard({
                            ) : null}
                         </>
                      ) : null}
+                     {/* Tansan hook (spec 6r), as on the first-look wheel: "…but you got a cap!" when caps are on and one
+                         waits (renders nothing otherwise; never blocks this card). */}
+                     <CapHandoff where="spin" lost={isLost} />
                      {/* Pandesal hub hook (spec 6q), as on the first-look wheel: after a MISSED spin with the hub
                          switched on, the one button is "While you wait" (saves the spin as seen, then opens the hub).
                          Otherwise this footer is unchanged. */}
