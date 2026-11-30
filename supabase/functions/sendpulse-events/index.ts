@@ -359,7 +359,7 @@ serve(async (req) => {
          // Just a mobile number from someone with a call booked: their answer to "want a text reminder?".
          // "REWARD": their repay streak and what paying on time earns (the day-before reminder asks for it).
          if (typed && (await handleRewardMessage(svc, known!.userId, contactId, typed))) continue;
-         // "SPIN" / "SPIN CODE" (Facebook posts ask for it): a button to their Moo-Spin. Their message reopened the 24 hours.
+         // "SPIN" / "SPIN CODE": the team only gets the Moo-Spin button (retired for borrowers, spec 6s); a borrower's SPIN goes on.
          if (typed && (await handleSpinMessage(svc, known!.userId, contactId, typed))) continue;
          // "1"/"2"/"3" (typed, or a quick-reply tap, which arrives as its title) to the repay check-in "Is
          // everything okay?" within 48h. Before the cash-out answers: an early repayer is often inside their

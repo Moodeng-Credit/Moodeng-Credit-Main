@@ -17,9 +17,8 @@ import {
    sendWaitingMessenger
 } from '../_shared/videoCall.ts';
 import { autoMarkNoShow, closeReleasedCall, promptAdminsForAttendance } from '../_shared/videoCallOutcome.ts';
-import { buildCallConfirmTemplate, CALL_CONFIRM_WHATSAPP_SETTING_KEY, CONFIRM_CLOSES_MIN, COUNTDOWN_SORRY, countdownTitle, gameInvite, minutesLeft, spinModeOn, RUNG, type Rung, shouldReleaseSlot, skipsConfirmAsk, skipsDayBeforeReminder, callRung } from './lib.ts';
+import { buildCallConfirmTemplate, CALL_CONFIRM_WHATSAPP_SETTING_KEY, CONFIRM_CLOSES_MIN, COUNTDOWN_SORRY, countdownTitle, gameInvite, minutesLeft, RUNG, type Rung, shouldReleaseSlot, skipsConfirmAsk, skipsDayBeforeReminder, callRung } from './lib.ts';
 import { cancelCalBooking } from '../_shared/calcomCancel.ts';
-import { loadRewardUnits } from '../_shared/voucherRewardsMode.ts';
 import { cancelCallButton } from '../_shared/callCancel.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { postDiscord } from '../_shared/discord.ts';
@@ -194,7 +193,8 @@ const countdown = async (svc: Svc, u: ReminderUser, minutes: number) => {
    const title = countdownTitle(minutes);
    const body = `${minutes > 0 ? 'Tap to join when it starts.' : 'Tap to join now.'} Have your ID ready and video on.\n\n${COUNTDOWN_SORRY}`;
    await push(svc, u, title, body, u.video_call_join_url ?? `${SITE_URL}/request-board`);
-   const invite = gameInvite(buildWaitGameUrl(u), spinOnThisRun, pandesalThisRun.has(u.id));
+   // Moo-Spin is retired for borrowers (spec 6s): the reminder never mentions a spin, whatever the wheel's mode.
+   const invite = gameInvite(buildWaitGameUrl(u), false);
    const game: TelegramInlineKeyboard = minutes >= 10 ? [[{ text: invite.button, url: buildWaitGameUrl(u) }]] : [];
    const buttons = [...(joinButton(u) ?? []), ...game];
    await telegram(
@@ -208,11 +208,7 @@ const countdown = async (svc: Svc, u: ReminderUser, minutes: number) => {
    logMessenger(u, await sendCountdownMessenger(u, minutes, invite.text));
 };
 
-// Read once per run: is Moo-Spin on for borrowers? (Only then do reminders mention the game's spin.)
-let spinOnThisRun = false;
-// Read once per run, for everyone in it: whose Moo-Spin prizes are Pandesal now (voucher_rewards). Empty on any
-// failure = today's food voucher words.
-let pandesalThisRun = new Set<string>();
+
 
 // The ✅ ask reached nobody (Messenger's 24h window closed, no WhatsApp / Telegram / app), so the call is
 // kept but may well be a no-show: tell the team group + Discord #bookings so the host isn't waiting
@@ -354,8 +350,6 @@ serve(async (req) => {
 
    const svc = createClient(SUPABASE_URL, SERVICE_KEY);
    if (!(await isInternalRequest(svc, req))) return json({ error: 'unauthorized' }, 401);
-   const { data: spinRow } = await svc.from('telegram_bot_settings').select('value').eq('key', 'spin_wheel').maybeSingle();
-   spinOnThisRun = spinModeOn(spinRow?.value as string | undefined);
    const now = Date.now();
 
    // Every booking from LOOKBACK_H ago to 8 days ahead that hasn't finished the ladder or been decided.
@@ -376,11 +370,6 @@ serve(async (req) => {
    const zoomByHost = new Map<string, boolean>();
    const tally: Record<string, number> = {};
    const users = (data ?? []) as ReminderUser[];
-   pandesalThisRun = new Set<string>();
-   if (spinOnThisRun && users.length) {
-      const units = await loadRewardUnits(svc, users.map((u) => u.id));
-      for (const [id, unit] of units) if (unit.kind === 'pandesal') pandesalThisRun.add(id);
-   }
 
    for (const u of users) {
       const startsAt = Date.parse(u.video_call_starts_at);

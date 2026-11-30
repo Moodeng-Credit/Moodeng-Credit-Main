@@ -1,4 +1,5 @@
-// "SPIN" (or "SPIN CODE") typed to the Page by a known borrower → a button to their Moo-Spin.
+// "SPIN" (or "SPIN CODE") typed to the Page by a TEAM member → a button to the Moo-Spin. (Retired for borrowers,
+// spec 6s: a borrower's SPIN is not answered here and goes to the support inbox like any message.)
 //
 // Why it exists: Messenger only lets the Page message someone for 24 hours after their last message.
 // A Facebook post / video says "comment or message SPIN for a free spin": their SPIN reopens the 24
@@ -46,7 +47,12 @@ const modeOf = (raw: unknown): string => {
    }
 };
 
-/** True when the message was SPIN and we answered it (so it isn't also a support ticket). */
+const isTeam = async (svc: Svc, userId: string): Promise<boolean> => {
+   const { data: admin } = await svc.from('admin_users').select('user_id').eq('user_id', userId).eq('active', true).maybeSingle();
+   return Boolean(admin);
+};
+
+/** True when the message was SPIN and we answered it (so it isn't also a support ticket). Team members only. */
 export const handleSpinMessage = async (svc: Svc, userId: string, contactId: string, text: string): Promise<boolean> => {
    try {
       const typedCode = parseSpinMessage(text);
@@ -54,10 +60,10 @@ export const handleSpinMessage = async (svc: Svc, userId: string, contactId: str
       const { data: setting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'spin_wheel').maybeSingle();
       const mode = modeOf(setting?.value);
       if (mode === 'off') return false;
-      if (mode === 'team') {
-         const { data: admin } = await svc.from('admin_users').select('user_id').eq('user_id', userId).eq('active', true).maybeSingle();
-         if (!admin) return false;
-      }
+      // Moo-Spin is retired for borrowers (spec 6s, 2026-11-30: one wheel, the Limit Spin). Only the team gets the
+      // wheel's button, in 'team' or 'on' mode alike; anyone else's SPIN is an ordinary message (false: it goes on to
+      // the support inbox, where a person answers).
+      if (!(await isTeam(svc, userId))) return false;
 
       const nowIso = new Date().toISOString();
       let query = svc
