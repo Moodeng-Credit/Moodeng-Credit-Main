@@ -362,7 +362,11 @@ serve(async (req) => {
          // "1"–"4" / QR / GCrypto / PDAX / Maya: their answer to the funded message's "How will you cash out?".
          if (typed && (await handleCashOutMessage(svc, known!.userId, contactId, typed))) continue;
          // Their reply to the team's 💬 Ask more questions after pre-screening: posted under the Telegram card.
-         if (typed && (await handlePreScreeningAnswer(svc, known!.userId, contactId, typed))) continue;
+         // (Already under the card as a reply; still tried as the 🔒 locked-PDF password, quietly.)
+         if (typed && (await handlePreScreeningAnswer(svc, known!.userId, contactId, typed))) {
+            await copyUnlockReply(svc, known!.userId, typed, { quiet: true });
+            continue;
+         }
          // After the 🔒 locked-PDF ask: what they type (likely the password) is copied under the card; handling goes on.
          if (typed) await copyUnlockReply(svc, known!.userId, typed);
          // "DOCS" (sent from /documents) and their answers to the AI's questions about their proof of income.

@@ -143,10 +143,13 @@ export const passwordGuesses = (text: string): string[] => {
    return [...new Set(out)].slice(0, 8);
 };
 
-/** One word that looks like a password (letters + digits, no spaces): worth telling them if it didn't work. Pure. */
+/** One word that looks like a password (letters + digits, or an 8-digit birthdate): worth telling them if it didn't work. An amount ("15000") or a mobile number isn't. Pure. */
 export const looksLikePassword = (text: string) => {
    const t = text.trim();
-   return !/\s/.test(t) && t.length >= 4 && t.length <= 40 && /\d/.test(t);
+   // A PH mobile number is their answer to "want a text reminder?", not a password.
+   if (/^(\+?63|0)9\d{9}$/.test(t.replace(/[\s-]/g, ''))) return false;
+   if (/\s/.test(t) || t.length < 4 || t.length > 40) return false;
+   return (/\p{L}/u.test(t) && /\d/.test(t)) || /^\d{8}$/.test(t);
 };
 
 const WORKED: Record<Lang, (first: string) => string> = {
@@ -167,7 +170,7 @@ declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | unde
  * card, then kyc-cross-check tries it on the PDF (tryPdfPassword; its own run, so reading the file has time).
  * Doesn't swallow the message — the usual handling (support ticket…) still runs. Never throws.
  */
-export async function copyUnlockReply(svc: SupabaseClient, userId: string, text: string): Promise<void> {
+export async function copyUnlockReply(svc: SupabaseClient, userId: string, text: string, opts: { quiet?: boolean } = {}): Promise<void> {
    try {
       const { data } = await svc
          .from('pre_screenings')
@@ -180,7 +183,8 @@ export async function copyUnlockReply(svc: SupabaseClient, userId: string, text:
       const row = data as PsRow | null;
       if (!awaitingUnlock(row, Date.now()) || row!.grade?.pdf_unlocked_at) return;
       const card = row!.team_card;
-      if (card?.chat && card.msg) {
+      // quiet: the follow-up questions already posted this reply under the card.
+      if (card?.chat && card.msg && !opts.quiet) {
          await sendTelegramMessage(card.chat, `🔒 ${row!.name} replied after the locked-PDF ask (maybe the password):\n“${text.slice(0, 500)}”`, {
             replyToMessageId: card.msg
          }).catch(() => undefined);
