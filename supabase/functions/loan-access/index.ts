@@ -10,6 +10,7 @@ import { runBookCallNudges } from '../_shared/bookCallNudge.ts';
 import { runIntakeRemindLater } from '../_shared/intakeRemindLater.ts';
 import { runPrescreenStartNudges } from '../_shared/prescreenStartNudge.ts';
 import { runPaceLevel2Alerts } from '../_shared/paceTeamAlert.ts';
+import { runFeedReminders } from '../_shared/feedReminder.ts';
 import { cancelUpcomingCall } from '../_shared/callCancel.ts';
 import { cancelAndOfferRebook } from '../_shared/callRebook.ts';
 import { approveUser, BORROWER_COLUMNS, decideRejectFollowUp, getAdminChatId, ghostUser, notifyAdminsOfRequest, notifyBorrower, PAGE_INBOX_URL, rejectUser, REQUEST_COLUMNS, shortId, SITE_URL, unghostUser, who } from '../_shared/loanAccess.ts';
@@ -43,6 +44,8 @@ import { getMessengerContact } from '../_shared/sendpulse.ts';
 //                                   (_shared/bookCallNudge.ts). Claimed per reminder, so extra calls are harmless.
 //                                   The same run posts the pace engine's first-time "level 2" team line
 //                                   (_shared/paceTeamAlert.ts; pace_state.told_at, any hour, switch-independent).
+//                                   The same run sends "Moodeng is hungry" (_shared/feedReminder.ts; switch
+//                                   feed_reminder, default off).
 //   action=start_nudge (hourly cron) — connected Facebook but never sent the pre-screening: up to two
 //                                   reminders (Messenger + push + text + WhatsApp), 09:00–21:00 Manila
 //                                   (_shared/prescreenStartNudge.ts). Claimed per reminder, like book_nudge.
@@ -429,7 +432,16 @@ serve(async (req) => {
                feeDiscount = { ok: false, error: err instanceof Error ? err.message : String(err) };
             }
          }
-         return json({ ...nudges, pace, ...(feeDiscount ? { fee_discount: feeDiscount } : {}) });
+         // PANDESAL ECONOMY HOOK (spec 6q): "Moodeng is hungry", once a day per person, switch feed_reminder (default
+         // off; _shared/feedReminder.ts). On its own: it never breaks the jobs above.
+         let feed: unknown;
+         try {
+            feed = await runFeedReminders(svc, { dry: body.dry === true });
+         } catch (err) {
+            console.error('book_nudge: feed reminders failed', err);
+            feed = { ok: false, sent: 0, error: err instanceof Error ? err.message : String(err) };
+         }
+         return json({ ...nudges, pace, ...(feeDiscount ? { fee_discount: feeDiscount } : {}), feed });
       }
       if (body.action === 'start_nudge') {
          if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);
