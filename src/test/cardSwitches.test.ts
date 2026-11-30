@@ -16,7 +16,7 @@ import { isWhichLoanCardEnabled, whichLoanView } from '@/lib/whichLoan';
 import { getLostSpinView } from '@/views/dashboard-v2/limitSpinDisplay';
 import WhichLoanCard from '@/views/dashboard/components/WhichLoanCard';
 
-// Runtime card switches (20261201213000_card_switches): cards_v2 / which_loan_card read once per person, off by
+// Runtime card switches (20261201223000_card_switches): cards_v2 / which_loan_card read once per person, off by
 // default, the build flags still force them on, and a component re-renders when the answer lands. Made-up ids.
 
 const rpc = vi.fn();
