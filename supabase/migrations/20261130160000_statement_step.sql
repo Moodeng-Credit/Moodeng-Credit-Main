@@ -1,6 +1,11 @@
 -- Statement step (spec 3.11 update, Emma + George 2026-11-30): every borrower shows a bank or pay-app
 -- history covering about the last 30 days, at registration AND before every loan request when the one on
--- file is older than history_refresh_days. Indonesia (users.market = 'ID') is never asked.
+-- file is older than history_refresh_days. Indonesia (users.market = 'ID') is never asked, when exempt
+-- (app_private.is_id_exempt, from the ladder file: no loan ever asked off the Indonesia track; fix round
+-- 2026-11-30, review).
+-- "I can't do any of these" (status no_statement) is NOT a fresh history: it covers the ONE loan request
+-- that follows it, then the next request asks again (fix round 2026-11-30, review). Decided from the
+-- borrower's loans themselves (the first request after the mark), not from whether the team card linked it.
 --
 -- Switch: telegram_bot_settings.statement_required = off | test | on. Default off = today's behaviour exactly
 -- (my_statement_state() says required: false and the app shows nothing new). test = only the user ids in
@@ -135,7 +140,7 @@ begin
     return false;
   end if;
   select u.market into v_market from public.users u where u.id = p_user;
-  if upper(coalesce(v_market, '')) = 'ID' then
+  if upper(coalesce(v_market, '')) = 'ID' and app_private.is_id_exempt(p_user) then
     return false;
   end if;
   if v_mode = 'on' then
@@ -151,6 +156,22 @@ begin
   return coalesce(v_listed, false);
 end;
 $$;
+
+-- The loan request a closed statement row covers when it is a no_statement mark: the first request the
+-- borrower made at or after the mark (null = none yet). Any other row: null (not limited to one request).
+create or replace function app_private.statement_used_by(p_row public.borrower_statements)
+returns uuid
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select case when p_row.status = 'no_statement' and p_row.submitted_at is not null then (
+    select l.id from public.loans l
+     where l.borrower_user_id = p_row.user_id and l.created_at >= p_row.submitted_at
+     order by l.created_at, l.id limit 1) end;
+$$;
+revoke all on function app_private.statement_used_by(public.borrower_statements) from public, anon, authenticated;
 
 -- ── 4. borrower functions ───────────────────────────────────────────────────────────────────────────────
 -- {required, stale, last_at, reason ('never' | 'older_than' | 'partial' | null), source_hint, min_days,
@@ -179,7 +200,9 @@ begin
    where s.user_id = v_uid and s.status <> 'open' and s.submitted_at is not null
    order by s.submitted_at desc limit 1;
   select * into v_open from public.borrower_statements s where s.user_id = v_uid and s.status = 'open' limit 1;
-  v_stale := v_last.id is null or v_last.submitted_at < now() - make_interval(days => v_refresh);
+  -- A no_statement mark is fresh for the next request only: once a request was made after it, ask again.
+  v_stale := v_last.id is null or v_last.submitted_at < now() - make_interval(days => v_refresh)
+    or app_private.statement_used_by(v_last) is not null;
   return jsonb_build_object(
     'required', true,
     'stale', v_stale,
@@ -469,6 +492,9 @@ begin
   end if;
   select * into v_row from public.borrower_statements s
    where s.user_id = p_user and s.status <> 'open' and s.submitted_at > now() - make_interval(days => v_refresh)
+     -- a no_statement mark covers only the first request after it (this one, or none yet)
+     and (s.status <> 'no_statement' or coalesce(app_private.statement_used_by(s), p_loan) is not distinct from p_loan
+          or s.loan_id is not distinct from p_loan)
    -- Fresh is fresh whatever it was linked to (a second request inside the window was never asked again);
    -- one already tied to this request first, then the newest. Only an unlinked one is tied to this request.
    order by (s.loan_id is not distinct from p_loan) desc, s.submitted_at desc limit 1;

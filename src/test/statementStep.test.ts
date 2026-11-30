@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { repeatAutoEligible, type EligInput } from '../../supabase/functions/_shared/repeatAutoEligible';
 import { coverageOf, fileRange, isFresh, isOld, manilaToday, twoLongest } from '../../supabase/functions/_shared/statementCoverage';
 import { candidatePasswords, lastFours, MAX_CANDIDATES, squash, surnameForms, typedMatchesSurname } from '../../supabase/functions/_shared/statementPasswords';
-import { statementEligOf, statementReasons, statementTeamLine } from '../../supabase/functions/_shared/statementTeam';
+import { STATEMENT_COULD_NOT_CHECK, statementEligOf, statementForPreScreening, statementForRequest, statementReasons, statementTeamLine } from '../../supabase/functions/_shared/statementTeam';
 import { isBlankPixels } from '@/lib/statement/blank';
 import { FIRST_LIST, fileRouteOf, HOWTO, MORE_LIST, PROVIDER_IDS } from '@/lib/statement/howto';
 import { canSubmit, doneKind, gateOf, isFinished, parseStatementState, uploadButtons, viewAfterRead, viewAfterWrongPassword } from '@/lib/statement/machine';
@@ -222,6 +222,66 @@ describe('the gate and the cards\' rules', () => {
    it('end states: complete / partial / a person (no statement, other proof)', () => {
       expect(['complete', 'partial', 'alternative', 'no_statement', 'open'].map(doneKind)).toEqual(['all', 'part', 'person', 'person', 'person']);
       expect(['complete', 'partial', 'alternative', 'no_statement', 'open'].map(isFinished)).toEqual([true, true, true, true, false]);
+   });
+});
+
+// Fix round 2026-11-30 (review s13): when the database cannot answer and the switch is on, the card says so.
+const fakeSvc = (opts: { link?: { data?: unknown; error?: { message: string } | null } | 'throw'; settings?: Array<{ key: string; value: string }> | 'error'; stmtError?: boolean }) => ({
+   rpc: async () => {
+      if (opts.link === 'throw') throw new Error('network down');
+      return { data: opts.link?.data ?? null, error: opts.link?.error ?? null };
+   },
+   from: (table: string) => {
+      const q = {
+         select: () => q,
+         eq: () => q,
+         neq: () => q,
+         in: () => q,
+         order: () => q,
+         limit: () => q,
+         maybeSingle: async () =>
+            table === 'telegram_bot_settings'
+               ? { data: Array.isArray(opts.settings) ? (opts.settings.find((r) => r.key === 'statement_required') ?? null) : null, error: null }
+               : { data: null, error: opts.stmtError ? { message: 'boom' } : null },
+         then: (resolve: (v: unknown) => unknown) =>
+            resolve(opts.settings === 'error' ? { data: null, error: { message: 'boom' } } : { data: opts.settings ?? [], error: null })
+      };
+      return q;
+   }
+});
+
+describe('the team card when the statement cannot be read', () => {
+   const on = [{ key: 'statement_required', value: 'on' }];
+   it('an error from statement_link_loan with the switch on: "🧾 could not check" (never a missing line), and the auto-approve input says no fresh history', async () => {
+      const r = await statementForRequest(fakeSvc({ link: { error: { message: 'timeout' } }, settings: on }), 'u1', 'l1');
+      expect(r.line).toBe(STATEMENT_COULD_NOT_CHECK);
+      expect(r.line).toBe('🧾 could not check');
+      expect(statementReasons(r.elig)).toEqual(['no fresh 30-day history']);
+   });
+   it('a thrown call or an answer of the wrong shape: the same', async () => {
+      expect((await statementForRequest(fakeSvc({ link: 'throw', settings: on }), 'u1', 'l1')).line).toBe('🧾 could not check');
+      expect((await statementForRequest(fakeSvc({ link: { data: { nope: 1 } }, settings: on }), 'u1', 'l1')).line).toBe('🧾 could not check');
+   });
+   it('switch off (or test without them): no line, exactly as before; a switch that cannot be read counts as on', async () => {
+      expect((await statementForRequest(fakeSvc({ link: { error: { message: 'x' } }, settings: [{ key: 'statement_required', value: 'off' }] }), 'u1', 'l1')).line).toBeNull();
+      expect(
+         (await statementForRequest(fakeSvc({ link: { error: { message: 'x' } }, settings: [{ key: 'statement_required', value: 'test' }, { key: 'statement_test_users', value: '["u2"]' }] }), 'u1', 'l1')).line
+      ).toBeNull();
+      expect(
+         (await statementForRequest(fakeSvc({ link: { error: { message: 'x' } }, settings: [{ key: 'statement_required', value: 'test' }, { key: 'statement_test_users', value: '["u1"]' }] }), 'u1', 'l1')).line
+      ).toBe('🧾 could not check');
+      expect((await statementForRequest(fakeSvc({ link: { error: { message: 'x' } }, settings: 'error' }), 'u1', 'l1')).line).toBe('🧾 could not check');
+   });
+   it('a normal answer is unchanged: not required = no line; no fresh statement = the old-app line; a no_statement mark = "marked for a person"', async () => {
+      expect((await statementForRequest(fakeSvc({ link: { data: { required: false, fresh: false, statement: null } }, settings: on }), 'u1', 'l1')).line).toBeNull();
+      expect((await statementForRequest(fakeSvc({ link: { data: { required: true, fresh: false, statement: null } }, settings: on }), 'u1', 'l1')).line).toBe('🧾 no fresh statement (old app)');
+      expect(
+         (await statementForRequest(fakeSvc({ link: { data: { required: true, fresh: true, statement: { status: 'no_statement', alternative: 'none' } } }, settings: on }), 'u1', 'l1')).line
+      ).toBe('🧾 no statement — none');
+   });
+   it('the pre-screening card: a read error with the switch on says "could not check"', async () => {
+      expect(await statementForPreScreening(fakeSvc({ settings: on, stmtError: true }), 'p1')).toBe('🧾 could not check');
+      expect(await statementForPreScreening(fakeSvc({ settings: on }), 'p1')).toBeNull();
    });
 });
 

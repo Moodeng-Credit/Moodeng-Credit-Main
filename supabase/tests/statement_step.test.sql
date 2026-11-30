@@ -232,8 +232,8 @@ select pg_temp.check('no trigger on loans reads statements (the request is never
 set role service_role;
 select pg_temp.check('link: a fresh one is tied to the request (not the 40-day-old partial; no file paths returned)', (select (r->>'fresh')::boolean and r->'statement'->>'status' in ('no_statement', 'alternative') and not (r->'statement' ? 'files') from (select public.statement_link_loan(pg_temp.u(2), pg_temp.u(501)) r) x));
 select pg_temp.check('link again: the same one, still fresh', (public.statement_link_loan(pg_temp.u(2), pg_temp.u(501))->'statement'->>'loan_id')::uuid = pg_temp.u(501));
-select pg_temp.check('a second request: the other fresh, unlinked one is tied to it',
-  (select (r->>'fresh')::boolean and (r->'statement'->>'loan_id')::uuid = pg_temp.u(504) from (select public.statement_link_loan(pg_temp.u(2), pg_temp.u(504)) r) x));
+select pg_temp.check('a second request: still fresh, through the passbook alternative (the "no statement" mark covered only the first request after it: fix round 2026-11-30)',
+  (select (r->>'fresh')::boolean and r->'statement'->>'status' = 'alternative' from (select public.statement_link_loan(pg_temp.u(2), pg_temp.u(504)) r) x));
 select pg_temp.check('a third request inside the refresh window, every fresh one already linked: still fresh (never "old app"), nothing re-linked',
   (select (r->>'fresh')::boolean and (r->'statement'->>'loan_id')::uuid in (pg_temp.u(501), pg_temp.u(504)) from (select public.statement_link_loan(pg_temp.u(2), pg_temp.u(505)) r) x));
 select pg_temp.check('old app (stale statement only): required, not fresh, nothing linked', (select (r->>'required')::boolean and not (r->>'fresh')::boolean and r->'statement' = 'null'::jsonb from (select public.statement_link_loan(pg_temp.u(1), pg_temp.u(502)) r) x));
@@ -241,11 +241,43 @@ select pg_temp.check('Indonesia: not required', (public.statement_link_loan(pg_t
 reset role;
 select pg_temp.check('linked in the table (once)', (select count(*) = 1 from public.borrower_statements where loan_id = pg_temp.u(501)) and not exists (select 1 from public.borrower_statements where loan_id = pg_temp.u(505)));
 
+-- 9b. Fix round 2026-11-30 (review s13): "I can't do any of these" covers ONE request; the next one asks again.
+select pg_temp.mode('on');
+insert into public.users (id, market) values (pg_temp.u(6), 'PH') on conflict do nothing;
+select pg_temp.as_user(6);
+set role authenticated;
+select public.statement_mark((public.statement_open('loan_request', null)->>'id')::uuid, 'no_statement');
+create temp table nost (step text, v jsonb);
+grant all on nost to authenticated, service_role;
+insert into nost select 'after mark', public.my_statement_state();
+reset role;
+insert into public.loans (id, borrower_user_id, created_at) values (pg_temp.u(601), pg_temp.u(6), clock_timestamp() + interval '1 second');
+set role authenticated;
+insert into nost select 'after one request', public.my_statement_state();
+reset role;
+set role service_role;
+insert into nost select 'link the request', public.statement_link_loan(pg_temp.u(6), pg_temp.u(601));
+reset role;
+insert into public.loans (id, borrower_user_id, created_at) values (pg_temp.u(602), pg_temp.u(6), clock_timestamp() + interval '2 seconds');
+set role service_role;
+insert into nost select 'link the next request', public.statement_link_loan(pg_temp.u(6), pg_temp.u(602));
+insert into nost select 'the first again', public.statement_link_loan(pg_temp.u(6), pg_temp.u(601));
+reset role;
+select pg_temp.check('no statement: right after the mark the step is satisfied (not stale), for the next request',
+  (select v->>'stale' = 'false' from nost where step = 'after mark'), (select v::text from nost where step = 'after mark'));
+select pg_temp.check('no statement: once one request was made after it, the step asks again (stale, reason older_than), not for 30 days',
+  (select v->>'stale' = 'true' from nost where step = 'after one request'), (select v::text from nost where step = 'after one request'));
+select pg_temp.check('no statement: the request it covers is linked to it (fresh, no_statement: "marked for a person" on the team card); the next request is not covered (not fresh) and the first stays linked',
+  (select (v->>'fresh')::boolean and v->'statement'->>'status' = 'no_statement' and (v->'statement'->>'loan_id')::uuid = pg_temp.u(601) from nost where step = 'link the request')
+  and (select (v->>'required')::boolean and not (v->>'fresh')::boolean from nost where step = 'link the next request')
+  and (select (v->>'fresh')::boolean from nost where step = 'the first again'),
+  (select jsonb_agg(v)::text from nost where step like '%link%' or step = 'the first again'));
+
 -- 10. Team reads.
 select pg_temp.as_user(9);
 set role authenticated;
 select pg_temp.check('admin: every statement of a borrower', (select jsonb_array_length(r) = 3 from (select public.admin_user_statements(pg_temp.u(2)) r) x));
-select pg_temp.check('admin: the behaviour companion by date', jsonb_array_length(public.admin_loan_statement_behaviour(current_date - 1, current_date + 1)) = 5);
+select pg_temp.check('admin: the behaviour companion by date', jsonb_array_length(public.admin_loan_statement_behaviour(current_date - 1, current_date + 1)) = 7);
 select pg_temp.raises('the behaviour view is not readable directly', $$select count(*) from public.loan_statement_behaviour$$, 'permission denied');
 reset role;
 select pg_temp.check('behaviour companion: ids and counts only (no names, files or free text)',
@@ -287,6 +319,9 @@ alter table public.pre_screenings add column if not exists intake_reads jsonb;
 create table if not exists public.loans (id uuid primary key default gen_random_uuid(), borrower_user_id uuid, created_at timestamptz not null default now());
 create table if not exists public.telegram_bot_settings (key text primary key, value text);
 create table if not exists public.test_admins (id uuid primary key);
+-- (the ladder file's app_private.is_id_exempt, when this file runs alone: market ID = exempt)
+create or replace function app_private.is_id_exempt(p_user uuid) returns boolean language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.users u where u.id = p_user and u.market = 'ID') $$;
 create or replace function app_private.is_moodeng_admin() returns boolean language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.test_admins a where a.id = auth.uid()) $$;
 grant execute on function app_private.is_moodeng_admin() to authenticated;

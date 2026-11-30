@@ -4,6 +4,7 @@
 //   🧾 30 days: ₱11,800 in · 29/30 days · betting ₱0 · other lenders ₱1,200
 //   🧾 partial: ₱6,200 in · 17/30 days · betting ₱0 · other lenders ₱0
 //   🧾 no statement — passbook photo        🧾 no statement — none        🧾 no fresh statement (old app)
+//   🧾 could not check   (the switch is on but the statement could not be read: never a missing line)
 //   suffixes: · 🔒 opened with the standard password | · 🔒 password typed by borrower | · 🔒 could not open
 //             · ⚠️ other name on it   · photo of a screen
 // Pure functions first (vitest imports this file); the loaders take any Supabase client.
@@ -81,22 +82,65 @@ type Svc = any;
 export type RequestStatement = { required: boolean; fresh: boolean; row: StatementRow | null; line: string | null; elig: StatementElig | null };
 const NONE: RequestStatement = { required: false, fresh: false, row: null, line: null, elig: null };
 
+/** The team line when the switch is on for this borrower but their statement could not be read. */
+export const STATEMENT_COULD_NOT_CHECK = '🧾 could not check';
+/** Could not check, for a request: the line, and "no fresh 30-day history" for the would-auto-approve check (a person looks). */
+const COULD_NOT_CHECK: RequestStatement = {
+   required: true,
+   fresh: false,
+   row: null,
+   line: STATEMENT_COULD_NOT_CHECK,
+   elig: statementEligOf(null, false)
+};
+
+/**
+ * Is the step switched on for this borrower (telegram_bot_settings statement_required: 'on', or 'test' with
+ * them in statement_test_users)? Used only when the statement itself could not be read, so the card says
+ * "could not check" instead of leaving the line out. A switch that cannot be read counts as on (better one
+ * line too many than a silently missing one). Indonesia is not known here: the database decides that, and
+ * this is only reached when the database could not answer. Never throws.
+ */
+export const statementSwitchOnFor = async (svc: Svc, userId: string | null): Promise<boolean> => {
+   try {
+      const { data, error } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['statement_required', 'statement_test_users']);
+      if (error || !Array.isArray(data)) return true;
+      const get = (k: string) => (data as Array<{ key?: string; value?: unknown }>).find((r) => r.key === k)?.value;
+      const mode = String(get('statement_required') ?? 'off').trim().toLowerCase();
+      if (mode === 'on') return true;
+      if (mode !== 'test') return false;
+      try {
+         const list = JSON.parse(String(get('statement_test_users') ?? '[]'));
+         return Array.isArray(list) && Boolean(userId) && list.map(String).includes(String(userId));
+      } catch {
+         return false;
+      }
+   } catch {
+      return true;
+   }
+};
+
 /**
  * For one loan request: link the borrower's fresh statement to it and return the team line + the eligibility
- * input. Not required (switch off, not on the test list, Indonesia) or any failure → no line, nothing changes.
- * Never throws.
+ * input. Not required (switch off, not on the test list, Indonesia) → no line, nothing changes. When the
+ * database could not answer (an error, or an answer that is not the expected shape) and the switch is on for
+ * them → "🧾 could not check" (fix round 2026-11-30, review: never a silently missing line). Never throws.
  */
 export const statementForRequest = async (svc: Svc, userId: string | null, loanId: string | null): Promise<RequestStatement> => {
    if (!userId) return NONE;
+   const couldNot = async (why: string) => {
+      console.error('statement: request statement could not be read', why);
+      return (await statementSwitchOnFor(svc, userId)) ? COULD_NOT_CHECK : NONE;
+   };
    try {
       const { data, error } = await svc.rpc('statement_link_loan', { p_user: userId, p_loan: loanId });
-      if (error || !data || data.required !== true) return NONE;
+      if (error) return await couldNot(error.message ?? String(error));
+      if (!data || typeof data !== 'object' || typeof (data as { required?: unknown }).required !== 'boolean') return await couldNot('unexpected answer');
+      if (data.required !== true) return NONE;
       const row = (data.statement ?? null) as StatementRow | null;
       const fresh = data.fresh === true;
       return { required: true, fresh, row, line: statementTeamLine(row, fresh), elig: statementEligOf(row, fresh) };
    } catch (err) {
-      console.error('statement: request line skipped', err instanceof Error ? err.message : err);
-      return NONE;
+      return await couldNot(err instanceof Error ? err.message : String(err));
    }
 };
 
@@ -106,7 +150,7 @@ export const statementForPreScreening = async (svc: Svc, preScreeningId: string)
       const { data: mode } = await svc.from('telegram_bot_settings').select('value').eq('key', 'statement_required').maybeSingle();
       const v = String((mode as { value?: string } | null)?.value ?? 'off').trim().toLowerCase();
       if (v !== 'on' && v !== 'test') return null;
-      const { data } = await svc
+      const { data, error } = await svc
          .from('borrower_statements')
          .select('status, income_in_php, days_covered, bet_total_php, bet_days, bet_hold, lender_out_php, holder_match, holder_said_mine, unlock, unlock_surname_match, route, alternative, page_capped, submitted_at')
          .eq('pre_screening_id', preScreeningId)
@@ -114,8 +158,10 @@ export const statementForPreScreening = async (svc: Svc, preScreeningId: string)
          .order('submitted_at', { ascending: false })
          .limit(1)
          .maybeSingle();
+      // The switch is on but the statement could not be read: say so (fix round 2026-11-30, review).
+      if (error) return STATEMENT_COULD_NOT_CHECK;
       return data ? statementTeamLine(data as StatementRow, true) : null;
    } catch {
-      return null;
+      return STATEMENT_COULD_NOT_CHECK;
    }
 };
