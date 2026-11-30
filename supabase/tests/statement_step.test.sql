@@ -6,7 +6,7 @@
 --   psql -d statementtest -f supabase/tests/statement_step.test.sql                       -- part 1 creates stand-ins
 --   psql -d statementtest -f supabase/migrations/20261130160500_statement_step.sql
 --   psql -d statementtest -f supabase/migrations/20261130160500_statement_step.sql        -- again: safe twice
---   psql -d statementtest -f supabase/migrations/20261130180000_statement_read_failed.sql
+--   psql -d statementtest -f supabase/migrations/20261130180500_statement_read_failed.sql
 --   psql -d statementtest -v run_tests=1 -f supabase/tests/statement_step.test.sql
 --
 -- Expected final line: "N/N passed". Everyone here is made up (numbered ids, no names).
@@ -95,7 +95,7 @@ select pg_temp.raises('open: a bad app id is refused', $$select public.statement
 select pg_temp.raises('mark: a value outside the list is refused', format($$select public.statement_mark(%L, 'problem', 'lying')$$, (select id from ids)), 'bad_value');
 select pg_temp.raises('mark: an unknown action is refused', format($$select public.statement_mark(%L, 'status', 'complete')$$, (select id from ids)), 'bad_what');
 select pg_temp.check('mark: problems are kept once each', (public.statement_mark((select id from ids), 'problem', 'blank')->>'ok')::boolean and (public.statement_mark((select id from ids), 'problem', 'blank')->>'ok')::boolean);
--- fix round 2026-11-30 (20261130180000_statement_read_failed.sql): could-not-check is a problem of its own
+-- fix round 2026-11-30 (20261130180500_statement_read_failed.sql): could-not-check is a problem of its own
 select pg_temp.check('mark: read_failed (our read failed, they went on) is kept',
   (public.statement_mark((select id from ids), 'problem', 'read_failed')->>'ok')::boolean);
 select pg_temp.check('mark: how-to, route', (public.statement_mark((select id from ids), 'howto', 'idle_60s')->>'ok')::boolean and (public.statement_mark((select id from ids), 'route', 'screenshots')->>'ok')::boolean);
