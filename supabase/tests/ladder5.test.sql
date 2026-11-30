@@ -3233,6 +3233,27 @@ select pg_temp.check('90 days at random: nothing was earned on a loan repaid und
               where p.to_limit > p.from_limit and (l.repaid_at < l.funded_at + interval '7 days' or l.repaid_at >= l.due_date + interval '2 days'))
   and exists (select 1 from public.loans l join sim s on s.id = l.borrower_user_id where l.repaid_at < l.funded_at + interval '7 days'));
 
+-- my_limit_claims().banked: the caller's own saved +$1 count for the "Boosts" bar (0 to 20, a whole number).
+select pg_temp.mk(99801, '10_14k'); select pg_temp.mk(99802, '10_14k'); select pg_temp.mk(99803, '10_14k');
+insert into public.limit_spin_bonus_bank (user_id, amount) values (pg_temp.u(99802), 3), (pg_temp.u(99803), 20);
+create temp table banked_seen (who int, r jsonb);
+grant all on banked_seen to authenticated;
+set role authenticated;
+select pg_temp.as_user(pg_temp.u(99801)); insert into banked_seen select 1, public.my_limit_claims();
+select pg_temp.as_user(pg_temp.u(99802)); insert into banked_seen select 2, public.my_limit_claims();
+select pg_temp.as_user(pg_temp.u(99803)); insert into banked_seen select 3, public.my_limit_claims();
+select pg_temp.as_user(null);
+reset role;
+select pg_temp.check('my_limit_claims().banked: 0 with nothing saved, their own count otherwise (3, 20), a JSON whole number, never another borrower''s',
+  (select r -> 'banked' = '0'::jsonb from banked_seen where who = 1) and (select r -> 'banked' = '3'::jsonb from banked_seen where who = 2)
+  and (select r -> 'banked' = '20'::jsonb from banked_seen where who = 3)
+  and (select bool_and(jsonb_typeof(r -> 'banked') = 'number' and (r ->> 'banked') ~ '^[0-9]+$' and (r ->> 'banked')::int between 0 and 20) from banked_seen),
+  (select string_agg(r ->> 'banked', ',' order by who) from banked_seen));
+select pg_temp.check('my_limit_claims() carries exactly total, banked and items (nothing else about the bank)',
+  (select bool_and((select array_agg(k order by k) from jsonb_object_keys(r) k) = array['banked', 'items', 'total']) from banked_seen),
+  (select (select string_agg(k, ',' order by k) from jsonb_object_keys(r) k) from banked_seen where who = 2));
+delete from public.limit_spin_bonus_bank where user_id in (pg_temp.u(99802), pg_temp.u(99803));
+
 select name, ok, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;
 \else

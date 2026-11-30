@@ -1977,8 +1977,11 @@ stable
 security definer
 set search_path to ''
 as $function$
+  -- 'banked': the caller's own saved +$1s (limit_spin_bonus_bank.amount), a whole number 0 to 20, for the
+  -- dashboard's "Boosts" bar. Nothing else about the bank is sent.
   select case when auth.uid() is null then null else jsonb_build_object(
     'total', app_private.pending_claims(auth.uid()),
+    'banked', least(greatest(coalesce((select b.amount from public.limit_spin_bonus_bank b where b.user_id = auth.uid()), 0), 0), 20)::integer,
     'items', (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'amount', c.amount - c.claimed_amount,
                 'what', case c.source when 'step' then 'repaid' when 'spin' then 'spin' when 'game' then 'game' else 'bonus' end,
                 'earned_at', c.earned_at) order by c.earned_at, c.id), '[]'::jsonb)
