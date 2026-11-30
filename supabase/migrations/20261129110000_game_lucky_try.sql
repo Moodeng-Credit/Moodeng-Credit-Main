@@ -24,10 +24,14 @@
 --   * Prize: +$1 on the limit. At most 2 wins in any rolling 30 days (a third try in that time plays with
 --     no chance and is recorded as such).
 --   * Never past the limit cap: at the cap the win is banked (limit_spin_bonus_bank; it lands on its own
---     when there is room, inside the month's cap: app_private.land_banked_at in the ladder file).
---   * Monthly cap (tier 2 $3, tier 3 $5, tiers 4-5 $10; the five tiers of 2026-11-30): a game win may take
---     the month to at most cap + $2. Spins, steps and guaranteed +$1s still stop at the cap, and a game win
---     counts as used for them (limit_budget_extras, kind 'game'). A win that would pass cap + $2 is banked.
+--     when there is room, inside the month's cap: app_private.land_banked_at in the ladder file). The bank
+--     holds at most 20: a win that cannot be applied while the bank is full is NOT saved, and the try is
+--     recorded with note 'bank_full' (banked false), not silently as banked.
+--   * Monthly cap (tier 2 $3, tier 3 $5, tiers 4-5 $10; the five tiers of 2026-11-30): in TIERS 2 AND 3 a
+--     game win may take the month to at most cap + $2 (tier 2: $5, tier 3: $7). TIERS 4 AND 5 stay inside
+--     their $10 month: no overshoot. (A tier 4 or 5 borrower treated with tier 2's numbers for a while,
+--     spec 6j, gets tier 2's cap and its + $2.) Spins, steps and guaranteed +$1s still stop at the cap, and
+--     a game win counts as used for them (limit_budget_extras, kind 'game'). A win past that is banked.
 --   * A win is EARNED and then claimed like every other raise (spec 6p, app_private.grant_raise_at): with
 --     claims on, the limit moves when the borrower taps Claim; the caps are charged at the win.
 --   * The sure path: every LOST try adds one notch (app_private.sure_notch_at; 5 notches = a guaranteed +$1).
@@ -182,6 +186,8 @@ declare
   v_info jsonb;
   v_ceiling numeric;
   v_budget numeric;
+  v_odds_group text;
+  v_over numeric := 0;
   v_applied numeric := 0;
   v_banked boolean := false;
   v_note text;
@@ -225,10 +231,14 @@ begin
   -- path, with or without a team number: the try plays with no chance (nothing applied, nothing banked,
   -- and no notch either: app_private.sure_notch_at gives tier 1 none).
   v_info := app_private.limit_ceiling(p_user);
-  select g.budget_usd into v_budget from app_private.growth_budget(v_info) g;
+  select g.budget_usd, g.odds_group into v_budget, v_odds_group from app_private.growth_budget(v_info) g;
   if v_info->>'group' = 'g1' or v_budget <= 0 then
     v_chance := 0;
     v_note := 'tier1';
+  end if;
+  -- How far past the month's cap a game win may go: $2 in tiers 2 and 3, nothing in tiers 4 and 5.
+  if v_odds_group in ('g2', 'g3') then
+    v_over := 2;
   end if;
   v_won := p_roll < v_chance / 100.0;
   -- The limit they have earned: stored plus what waits to be claimed (spec 6p).
@@ -240,7 +250,9 @@ begin
     if v_ceiling is null or v_ceiling <= 0 or v_cs + 1 > least(v_ceiling, 135) then
       v_banked := true;
       v_note := 'at_ceiling';
-    elsif v_budget is not null and app_private.spin_budget_used(p_user, p_now, null, true) + 1 > v_budget + 2 then
+    -- The month: tiers 2 and 3 may go $2 past their cap on a game win; tiers 4 and 5 stay inside their $10
+    -- (v_over, set above).
+    elsif v_budget is not null and app_private.spin_budget_used(p_user, p_now, null, true) + 1 > v_budget + v_over then
       v_banked := true;
       v_note := 'over_month';
     else
@@ -259,7 +271,12 @@ begin
     insert into public.limit_budget_extras (user_id, kind, amount, ref, created_at) values (p_user, 'game', v_applied, v_id, p_now);
     v_claim := app_private.grant_raise_at(p_user, v_applied, 'game', v_id, p_now, v_budget is not null);
   elsif v_banked then
-    perform app_private.bank_put_one(p_user);
+    -- The bank holds 20 at most. Full: this win is not saved, and the try says so (never "banked" when it was not).
+    if not app_private.bank_put_one(p_user) then
+      v_banked := false;
+      v_note := 'bank_full';
+      update public.game_lucky_tries set banked = false, note = 'bank_full' where id = v_id;
+    end if;
   elsif not v_won then
     -- A lost try: one notch on the sure path (tiers 2 to 5 only; nobody else collects them).
     v_notch := app_private.sure_notch_at(p_user, 'game', v_id, p_now, false);

@@ -2337,6 +2337,21 @@ select pg_temp.check('S1: more than 30 days after their last counted repayment t
   and (app_private.borrower_ceiling_view(pg_temp.u(27017))->>'sure_needs_repay')::boolean,
   (select jsonb_agg(r order by i)::text from v1c where i > 300));
 
+-- Nit: the bank holds 20 at most; a guaranteed +$1 that cannot be given now while it is full is not earned,
+-- and is logged as "bank_full" (it looked banked before, while nothing was saved).
+select pg_temp.tier(27019, 3);
+insert into public.limit_spin_bonus_bank (user_id, amount) values (pg_temp.u(27019), 19);
+create temp table v1d as select 1 as i, app_private.sure_bump_at(pg_temp.u(27019), 'repaid', null, timestamptz '2026-12-20 12:00+08', true) as r
+  union all select 2, app_private.sure_bump_at(pg_temp.u(27019), 'repaid', null, timestamptz '2026-12-20 12:01+08', true)
+  union all select 3, app_private.sure_bump_at(pg_temp.u(27019), 'notches', null, timestamptz '2026-12-20 12:02+08', true);
+select pg_temp.check('nit: the bank at 19: one more is banked (20); the next two are NOT (status bank_full, logged as bank_full with amount 0, the bank stays at 20); bank_put_one says whether it saved',
+  (select array_agg(r->>'status' order by i) from v1d) = array['banked', 'bank_full', 'bank_full']
+  and (pg_temp.sure(27019)->>'bank')::int = 20 and pg_temp.cs(27019) = 15
+  and (select count(*) filter (where kind = 'banked' and amount = 1) = 1 and count(*) filter (where kind = 'bank_full' and amount = 0) = 2 from public.limit_sure_events where user_id = pg_temp.u(27019))
+  and not app_private.bank_put_one(pg_temp.u(27019)) and (pg_temp.sure(27019)->>'bank')::int = 20
+  and app_private.bank_take_one(pg_temp.u(27019)) and app_private.bank_put_one(pg_temp.u(27019)) and (pg_temp.sure(27019)->>'bank')::int = 20,
+  (select jsonb_agg(r order by i)::text from v1d));
+
 -- V2. one repayment never raises twice: a step that is also the 3rd repayment -> the guaranteed +1 is banked
 select pg_temp.tier(27002, 3);
 insert into public.limit_sure_state (user_id, notches, repaid_count) values (pg_temp.u(27002), 0, 2);

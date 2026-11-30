@@ -466,15 +466,19 @@ begin
   -- lucky try count exactly once: a unique index on (kind, ref)).
   --   notch_spin (ref = loan)  notch_game (ref = lucky try)  repaid (ref = loan)
   --   bump (a guaranteed +$1 raised the limit)  banked (it was saved instead)  landed (a saved one raised it)
+  --   bank_full (it could not be given now and the bank already holds 20: it was NOT earned, amount 0)
   create table if not exists public.limit_sure_events (
     id uuid primary key default gen_random_uuid(),
     user_id uuid not null references public.users(id) on delete cascade,
-    kind text not null check (kind in ('notch_spin', 'notch_game', 'repaid', 'bump', 'banked', 'landed')),
+    kind text not null,
     ref uuid,
     reason text,
     amount numeric not null default 0,
     created_at timestamptz not null default now()
   );
+  alter table public.limit_sure_events drop constraint if exists limit_sure_events_kind_check;
+  alter table public.limit_sure_events add constraint limit_sure_events_kind_check
+    check (kind in ('notch_spin', 'notch_game', 'repaid', 'bump', 'banked', 'landed', 'bank_full'));
   create unique index if not exists limit_sure_events_once on public.limit_sure_events (kind, ref)
     where kind in ('notch_spin', 'notch_game', 'repaid') and ref is not null;
   create index if not exists limit_sure_events_user_idx on public.limit_sure_events (user_id, created_at desc);
@@ -1223,8 +1227,9 @@ $function$;
 -- loan repaid inside the window that the old code handled (repaid before "functions deployed at", limit at
 -- repayment saved, no marker and no Limit Spin row of its own). Everything the limit has grown since that
 -- repayment, minus every raise that IS recorded since then (spins opened, +$10 step markers, game wins and
--- admin steps), is counted as used. It may count too much (a referral boost in that time counts as a raise
--- too); it never counts too little while such a loan is inside the window.
+-- admin steps), is counted as used. It may count too much (a raise the team typed in by hand in that time
+-- counts as a raise too); it never counts too little while such a loan is inside the window.
+-- (Referral codes are not such a raise: they stopped raising limits on 2026-11-13, 20261113160000.)
 create or replace function app_private.unmarked_raises(p_user uuid, p_now timestamptz)
 returns numeric
 language sql
@@ -2075,15 +2080,25 @@ begin
 end;
 $function$;
 
--- Puts one +$1 into the bank (at most 20 saved).
-create or replace function app_private.bank_put_one(p_user uuid)
-returns void
-language sql
+-- Puts one +$1 into the bank (at most 20 saved). True when it was saved; FALSE when the bank is full (20):
+-- nothing is saved then, and the caller records it as "bank_full" (it used to look saved when it was not).
+-- (Dropped first: it returned nothing before, and a function's return type cannot be changed in place.)
+drop function if exists app_private.bank_put_one(uuid);
+create function app_private.bank_put_one(p_user uuid)
+returns boolean
+language plpgsql
 security definer
 set search_path to ''
 as $function$
+declare
+  v_rows integer;
+begin
   insert into public.limit_spin_bonus_bank (user_id, amount) values (p_user, 1)
-  on conflict (user_id) do update set amount = least(public.limit_spin_bonus_bank.amount + 1, 20);
+  on conflict (user_id) do update set amount = public.limit_spin_bonus_bank.amount + 1
+  where public.limit_spin_bonus_bank.amount < 20;
+  get diagnostics v_rows = row_count;
+  return v_rows > 0;
+end;
 $function$;
 
 -- May one more dollar be added to this borrower's stored limit right now? (The caller holds the row lock.)
@@ -2123,6 +2138,8 @@ $function$;
 
 -- One guaranteed +$1. p_bank true = do not raise now, save it (the same event already raised the limit).
 --   {"status": "applied", "from": 15, "to": 16} | {"status": "banked"} | null (not on the tier rules)
+--   | {"status": "bank_full"}: it could not be given now and the bank already holds 20 saved +$1s: this
+--     one is NOT earned (logged in limit_sure_events as 'bank_full', amount 0)
 create or replace function app_private.sure_bump_at(p_user uuid, p_reason text, p_ref uuid, p_now timestamptz, p_bank boolean default false)
 returns jsonb
 language plpgsql
@@ -2142,7 +2159,10 @@ begin
     return jsonb_build_object('status', 'applied', 'from', v_cs, 'to', v_cs + 1,
       'claim', app_private.grant_raise_at(p_user, 1, 'sure', p_ref, p_now, true) is not null);
   end if;
-  perform app_private.bank_put_one(p_user);
+  if not app_private.bank_put_one(p_user) then
+    insert into public.limit_sure_events (user_id, kind, ref, reason, amount, created_at) values (p_user, 'bank_full', p_ref, p_reason, 0, p_now);
+    return jsonb_build_object('status', 'bank_full');
+  end if;
   insert into public.limit_sure_events (user_id, kind, ref, reason, amount, created_at) values (p_user, 'banked', p_ref, p_reason, 1, p_now);
   return jsonb_build_object('status', 'banked');
 end;
@@ -3054,7 +3074,8 @@ grant execute on function public.admin_growth_holds() to authenticated;
 --   the raise counts toward the monthly budget. raise <= 0 -> nothing is written (the loan stays refused by
 --   the deploy-window rule).
 -- It CAN detect: a +$10 / +$20 step the old code applied on that repayment.
--- It CANNOT tell a step from any other raise in the same gap (a referral boost, an admin +1 level): those
+-- It CANNOT tell a step from any other raise in the same gap (an admin +1 level, a limit typed in by hand;
+--   not a referral code: those stopped raising limits on 2026-11-13): those
 --   are marked as this loan's step too (the safe side: the loan cannot grow again). It cannot see a raise
 --   when credit_limit_at_repayment is empty (unverified borrower at the time), and it never looks at loans
 --   repaid before p_from (default: when this migration first ran).
@@ -3602,8 +3623,8 @@ $ddl$;
 -- public.enforce_borrower_credit_limits (trigger trg_enforce_borrower_credit_limits, before insert on
 -- loans) was never in a migration. This is the live body with one line changed: it read every limit as at
 -- least $15, so a borrower with a $10 limit could have asked for $15. Now: none saved = $15, never under $10.
--- (Its comment line about the numbers is updated to match.) Settings as live: security definer,
--- search_path = public.
+-- (Its comment lines about the numbers and about referral codes are updated to match: a code has not
+-- raised a limit since 2026-11-13.) Settings as live: security definer, search_path = public.
 create or replace function public.enforce_borrower_credit_limits()
 returns trigger
 language plpgsql
@@ -3681,8 +3702,8 @@ begin
   end if;
 
   -- Mirrors getEffectiveCreditLimit (creditLeveling.ts): clamp cs into
-  -- [MIN_CREDIT_LIMIT=10, MAX_CREDIT_LIMIT=135], none saved = STARTING_CREDIT_LIMIT=15. Referral boosts are
-  -- already baked into cs by redeem_referral_code().
+  -- [MIN_CREDIT_LIMIT=10, MAX_CREDIT_LIMIT=135], none saved = STARTING_CREDIT_LIMIT=15. (Referral codes no
+  -- longer raise a limit, since 2026-11-13; a boost given before that is simply part of cs.)
   v_effective_limit := least(greatest(coalesce(nullif(greatest(v_cs, 0), 0), 15), 10), 135);
 
   -- Mirrors isLoanUsingBorrowerCredit (borrowerCreditUsage.ts): live requests

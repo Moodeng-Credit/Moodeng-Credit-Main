@@ -205,6 +205,35 @@ select pg_temp.check('M2: tier 1 (no loan tier): the try plays with NO chance (a
           and r2->'notch' = 'null'::jsonb and r2->>'note' = 'tier1' from d9) and pg_temp.cs(1405) = 15
   and not exists (select 1 from public.limit_sure_state where user_id = pg_temp.u(1405))
   and not exists (select 1 from public.limit_spin_bonus_bank where user_id = pg_temp.u(1405)), (select r::text || r2::text from d9));
+-- Nit: the +$2 a game win may go past the month's cap is for tiers 2 and 3 only. Tiers 4 and 5 stay inside
+-- their $10 month. Each borrower here has the whole month used already (a raise 5 days before).
+select pg_temp.mk(1410 + t, null, 20), pg_temp.prove(1410 + t, t) from generate_series(2, 5) t;
+update public.users set cs = 12 where id = pg_temp.u(1412);
+insert into public.limit_budget_extras (user_id, kind, amount, created_at)
+select pg_temp.u(1410 + t), 'admin', case t when 2 then 3 when 3 then 5 else 10 end, timestamptz '2026-12-05 12:00+08' from generate_series(2, 5) t;
+create temp table d10 as select t, d, pg_temp.try(1410 + t, d, 0) as r from generate_series(2, 5) t,
+  (values (timestamptz '2026-12-10 12:00+08'), ('2026-12-11 12:00+08')) v(d);
+select pg_temp.check('nit: with the month''s cap used up, two wins in tiers 2 and 3 are applied (cap + $2: tier 2 12 -> 14, tier 3 20 -> 22); in tiers 4 and 5 both are BANKED (20 stays 20; they went to 22 before): no overshoot past their $10 month',
+  pg_temp.cs(1412) = 14 and pg_temp.cs(1413) = 22 and pg_temp.cs(1414) = 20 and pg_temp.cs(1415) = 20
+  and (select bool_and((r->>'won')::boolean and (r->>'applied')::numeric = 1) from d10 where t in (2, 3))
+  and (select bool_and((r->>'won')::boolean and (r->>'applied')::numeric = 0 and (r->>'banked')::boolean and r->>'note' = 'over_month') from d10 where t in (4, 5))
+  and (select bool_and(amount = 2) from public.limit_spin_bonus_bank where user_id in (pg_temp.u(1414), pg_temp.u(1415)))
+  and (select count(*) = 2 from public.limit_spin_bonus_bank where user_id in (pg_temp.u(1414), pg_temp.u(1415))),
+  (select jsonb_agg(jsonb_build_object('t', t, 'applied', r->'applied', 'note', r->'note') order by t, d)::text from d10));
+-- Nit: the bank holds 20 at most. A win that cannot be applied while it is full is not saved and is recorded
+-- as "bank_full", never silently as "banked".
+select pg_temp.mk(1420, '10_14k', 25);                                   -- tier 2 at its cap
+insert into public.limit_spin_bonus_bank (user_id, amount) values (pg_temp.u(1420), 19);
+create temp table d11 as select d, pg_temp.try(1420, d, 0) as r, (select amount from public.limit_spin_bonus_bank where user_id = pg_temp.u(1420)) as bank
+from (values (timestamptz '2026-12-10 12:00+08'), ('2026-12-11 12:00+08')) v(d) order by d;
+select pg_temp.check('nit: the bank at 19: the first win is banked (20); the second finds it full: not saved, the try says "bank_full" and banked false (it said banked before), the bank stays at 20',
+  (select (r->>'banked')::boolean and r->>'note' = 'at_ceiling' from d11 where d = timestamptz '2026-12-10 12:00+08')
+  and (select (r->>'won')::boolean and not (r->>'banked')::boolean and r->>'note' = 'bank_full' and (r->>'applied')::numeric = 0 from d11 where d = timestamptz '2026-12-11 12:00+08')
+  and (select amount = 20 from public.limit_spin_bonus_bank where user_id = pg_temp.u(1420)) and pg_temp.cs(1420) = 25
+  and (select count(*) = 1 from public.game_lucky_tries where user_id = pg_temp.u(1420) and won and not banked and note = 'bank_full')
+  and app_private.lucky_try_view((select r from d11 where d = timestamptz '2026-12-11 12:00+08')) = '{"won": true, "luck": 1}'::jsonb,
+  (select jsonb_agg(r order by d)::text from d11));
+
 -- M2 (the reviewer's g1 / g2): tier 1 with a TEAM NUMBER above the limit. 1406: said under 10k, team number
 -- 40. 1407: the team named tier 1, number 40. Rolls of 0 on two days, then on day 45.
 select pg_temp.mk(1406, 'under_10k', 20); insert into public.borrower_limit_ceilings (user_id, ceiling_usd, note) values (pg_temp.u(1406), 40, 'team');
