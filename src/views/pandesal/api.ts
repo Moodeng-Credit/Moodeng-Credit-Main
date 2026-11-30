@@ -7,6 +7,7 @@
 //   bakery_shelf()                -> BakeryState
 //   bakery_trade(p_item)          -> TradeResult (the +$1 lands on the limit in this call: no second tap)
 //   claim_pandesal(p_id)          -> ClaimPandesalResult
+//   my_limit_claims()             -> LimitClaimsInfo (existing RPC: is the sure-path +$1 among the waiting raises?)
 //   claim_limit_increase()        -> LimitClaimResult (existing RPC: a sure +$1 / a lucky-try win)
 //   hub_state()                   -> HubState
 //   feed_moodeng()                -> FeedResult
@@ -15,6 +16,7 @@
 
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { withTimeout } from '@/lib/withTimeout';
+import { parseLimitClaims } from '@/views/dashboard-v2/limitSpinDisplay';
 import {
    type BakeryItem,
    type BakeryState,
@@ -337,6 +339,7 @@ export const createPandesalApi = (rpc: Rpc = supabaseRpc): PandesalApi => ({
    bakery: () => read(rpc, 'bakery_shelf', readBakery),
    trade: (item) => act(rpc, 'bakery_trade', { p_item: item }, (raw) => readTrade(raw, item)),
    claimPandesal: (id) => act(rpc, 'claim_pandesal', { p_id: id }, readClaimPandesal),
+   limitClaims: () => read(rpc, 'my_limit_claims', (raw) => parseLimitClaims(raw)),
    claimLimit: async () => {
       try {
          return readLimitClaim(await call(rpc, 'claim_limit_increase'));

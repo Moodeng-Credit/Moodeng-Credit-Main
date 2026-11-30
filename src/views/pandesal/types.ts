@@ -110,6 +110,9 @@ export type LessonWeek =
    | { ok: false; reason: 'off' | 'not_available' | 'tries_used' | 'too_fast' | 'error' };
 export type LessonAnswerResult = { ok: true; passed: boolean; luck: number | null; triesLeft: number | null } | { ok: false; reason: 'off' | 'not_found' | 'error' };
 
+/** Raises waiting for "Claim" (existing my_limit_claims): `sureWaiting` = one of them is the sure-path +$1. */
+export type LimitClaimsInfo = { total: number; sureWaiting: boolean };
+
 /** The "Claim +$X" for an earned raise (existing claim_limit_increase). */
 export type LimitClaimResult = { ok: true; claimed: number; newLimit: number } | { ok: false };
 
@@ -134,6 +137,7 @@ export interface PandesalApi {
    bakery(): Promise<BakeryState | null>;
    trade(item: ItemId): Promise<TradeResult>;
    claimPandesal(id: string): Promise<ClaimPandesalResult>;
+   limitClaims(): Promise<LimitClaimsInfo | null>;
    claimLimit(): Promise<LimitClaimResult>;
    hub(): Promise<HubState | null>;
    feed(): Promise<FeedResult>;

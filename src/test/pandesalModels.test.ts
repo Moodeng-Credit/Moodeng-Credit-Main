@@ -172,6 +172,15 @@ describe('hub: the "+$1 for sure" bar', () => {
       const h = await hub('sure_ready');
       expect(sureView(h.sure!, h.limitClaims.total, 'en')).toMatchObject({ mode: 'ready', have: 5, tileLine: '+$1 is yours', button: { kind: 'claim', label: 'Claim +$1' } });
    });
+   it('another raise waiting (a spin win, not the sure +$1): the bar stays as it is', async () => {
+      const api = createMockPandesalApi(makeWorld('other_raise'));
+      const h = (await api.hub())!;
+      const c = (await api.limitClaims())!;
+      expect(c).toEqual({ total: 2, sureWaiting: false });
+      expect(sureView(h.sure!, c.sureWaiting ? h.limitClaims.total : 0, 'en')).toMatchObject({ mode: 'filling', have: 3, tileLine: '3 of 5' });
+      const r = createMockPandesalApi(makeWorld('sure_ready'));
+      expect(await r.limitClaims()).toEqual({ total: 1, sureWaiting: true });
+   });
    it('not unlocked: "Repay a loan on time to unlock it"', async () => {
       const h = await hub('locked');
       expect(sureView(h.sure!, 0, 'en')).toMatchObject({ mode: 'locked', tileLine: 'Repay a loan on time to unlock it' });

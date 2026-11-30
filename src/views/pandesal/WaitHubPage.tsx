@@ -45,40 +45,9 @@ const HEART = (
       />
    </svg>
 );
-const GAMES: { id: string; key: 'gPin' | 'gBas' | 'gCoin' | 'gChomp'; to: string; icon: ReactNode }[] = [
-   {
-      id: 'pin',
-      key: 'gPin',
-      to: '/base-games',
-      icon: (
-         <svg viewBox="0 0 26 26" aria-hidden="true">
-            <circle cx="13" cy="13" r="9" fill="#b9a8ff" />
-            <circle cx="10" cy="10" r="3" fill="#fff" opacity=".7" />
-         </svg>
-      )
-   },
-   {
-      id: 'bas',
-      key: 'gBas',
-      to: '/base-games',
-      icon: (
-         <svg viewBox="0 0 26 26" aria-hidden="true">
-            <path d="M4 11h18l-2.5 11h-13z" fill="#d9a55b" />
-            <path d="M7 11c0-4 3-7 6-7s6 3 6 7" fill="none" stroke="#b07a2e" strokeWidth="2.2" />
-         </svg>
-      )
-   },
-   {
-      id: 'coin',
-      key: 'gCoin',
-      to: '/base-games',
-      icon: (
-         <svg viewBox="0 0 26 26" aria-hidden="true">
-            <circle cx="13" cy="13" r="9.5" fill="#f2b632" />
-            <circle cx="13" cy="13" r="6" fill="none" stroke="#fff3c4" strokeWidth="2" />
-         </svg>
-      )
-   },
+// Play days count Shark Chomp and the points games (app_private.play_days_week); the Base lessons' replay games
+// do not, so they are not offered here. The points games get their own routes from the games port.
+const GAMES: { id: string; key: 'gChomp'; to: string; icon: ReactNode }[] = [
    {
       id: 'chomp',
       key: 'gChomp',
@@ -303,6 +272,8 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
    const fromSpin = (location.state as { from?: string } | null)?.from === 'spin';
    const hubQ = useQuery({ queryKey: PANDESAL_KEYS.hub, queryFn: () => api.hub(), retry: false, staleTime: 0, refetchOnWindowFocus: false });
    const summaryQ = useQuery({ queryKey: PANDESAL_KEYS.summary, queryFn: () => api.summary(), retry: false, staleTime: 0, refetchOnWindowFocus: false });
+   // Is the sure-path +$1 among the waiting raises? (hub_state's limit_claims counts every waiting raise.)
+   const claimsQ = useQuery({ queryKey: ['pandesal', 'limit-claims'], queryFn: () => api.limitClaims(), retry: false, staleTime: 0, refetchOnWindowFocus: false });
    const [view, setView] = useState<HubView>(initialView ?? (fromSpin ? 'bar' : 'home'));
    const [fx, setFx] = useState<'fed' | 'pan' | 'claim' | null>(null);
    const [failed, setFailed] = useState(false);
@@ -322,6 +293,7 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
       void queryClient.invalidateQueries({ queryKey: PANDESAL_KEYS.hub });
       void queryClient.invalidateQueries({ queryKey: PANDESAL_KEYS.summary });
       void queryClient.invalidateQueries({ queryKey: PANDESAL_KEYS.entry });
+      void queryClient.invalidateQueries({ queryKey: ['pandesal', 'limit-claims'] });
    }, [queryClient]);
    const open = (v: HubView) => {
       setFx(null);
@@ -354,7 +326,8 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
    }
 
    const feed = h.feed ? feedView(h.feed, lang) : null;
-   const sure = h.sure ? sureView(h.sure, h.limitClaims.total, lang, fromSpin) : null;
+   const sureWaiting = Boolean(claimsQ.data?.sureWaiting);
+   const sure = h.sure ? sureView(h.sure, sureWaiting ? h.limitClaims.total : 0, lang, fromSpin) : null;
    const jar = h.jar ? jarView(h.jar, lang, fmt) : null;
    const board = boardView(h, lang);
 
@@ -704,7 +677,7 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
    }
 
    // ── home ──
-   const waiting = h.limitClaims.total > 0 && sure;
+   const waiting = h.limitClaims.total > 0;
    return (
       <div className="pdl-cell">
          <div className={`ph home t-home${fx === 'fed' ? ' fx-fed' : ''}`} data-hubhome>
@@ -756,7 +729,13 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                {waiting || feedClaim ? (
                   <div className="gifts">
                      {waiting ? (
-                        <button type="button" className="chip goldc" data-chip="limit" onClick={() => open('bar')}>
+                        <button
+                           type="button"
+                           className="chip goldc"
+                           data-chip="limit"
+                           // The sure +$1 is claimed on the bar; any other waiting raise on the dashboard's claim card.
+                           onClick={() => (sure && sureWaiting ? open('bar') : navigate('/dashboard'))}
+                        >
                            <img src={PDL_ART('gift')} alt="" draggable={false} />
                            <span>{ht(lang, 'waiting', { a: money(h.limitClaims.total) })}</span>
                         </button>

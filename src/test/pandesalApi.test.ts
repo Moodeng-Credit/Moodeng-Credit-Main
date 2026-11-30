@@ -182,7 +182,8 @@ describe('real adapter: actions', () => {
             repay_jar_tick: { ok: true, already: false, ticks: 2, weeks: 3, full: false },
             lesson_week: { ok: true, done: false, attempt: 'a1', questions: [{ id: 12, question: 'Q?', options: ['A', 'B', 'C'] }] },
             lesson_answer: { ok: true, passed: true, luck: 3, tries_left: 2 },
-            claim_limit_increase: { claimed: 1, new_limit: 16 }
+            claim_limit_increase: { claimed: 1, new_limit: 16 },
+            my_limit_claims: { total: 1, items: [{ what: 'bonus', amount: 1 }] }
          })
       );
       expect(await api.feed()).toEqual({ ok: true, already: false, streak: 7, best: 7, milestone: { claimId: 'f7', amount: 20 } });
@@ -191,6 +192,7 @@ describe('real adapter: actions', () => {
       expect(await api.lessonWeek()).toEqual({ ok: true, done: false, attempt: 'a1', questions: [{ id: 12, question: 'Q?', options: ['A', 'B', 'C'] }] });
       expect(await api.lessonAnswer('a1', [0, 1, 2])).toEqual({ ok: true, passed: true, luck: 3, triesLeft: 2 });
       expect(await api.claimLimit()).toEqual({ ok: true, claimed: 1, newLimit: 16 });
+      expect(await api.limitClaims()).toEqual({ total: 1, sureWaiting: true });
       expect(await createPandesalApi(fake({ lesson_week: { ok: true, done: true, passed: true } })).lessonWeek()).toEqual({ ok: true, done: true, passed: true });
       expect(await createPandesalApi(fake({ lesson_week: { ok: false, reason: 'tries_used' } })).lessonWeek()).toEqual({ ok: false, reason: 'tries_used' });
       // CHANGES 5: lesson_week may answer too_fast.

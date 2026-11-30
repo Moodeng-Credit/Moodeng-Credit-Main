@@ -89,6 +89,8 @@ export const BAKERY_STRINGS = {
    busy: { en: 'One moment…', fil: 'Sandali lang…' },
    /** NEW (same words as the limit claim card) */
    failed: { en: 'That did not work. Tap again.', fil: 'Hindi gumana. I-tap ulit.' },
+   /** NEW (a trade with no answer: it may have gone through, so never "tap again") */
+   tradeUnsure: { en: 'Check your basket before you trade again.', fil: 'Tingnan muna ang basket mo bago mag-trade ulit.' },
    /** NEW */
    closed: { en: 'The bakery is closed for now.', fil: 'Sarado muna ang panaderya.' },
    /** NEW */
@@ -176,9 +178,6 @@ export const HUB_STRINGS = {
    yes: { en: 'Done', fil: 'Tapos' },
    notyet: { en: 'Not yet', fil: 'Hindi pa' },
    pan: { en: 'Pay on time, earn Pandesal, get luckier.', fil: 'Magbayad on time, kumita ng Pandesal, mas swertehin.' },
-   gPin: { en: 'Pinball', fil: 'Pinball' },
-   gBas: { en: 'Basket', fil: 'Basket' },
-   gCoin: { en: 'Coin toss', fil: 'Coin toss' },
    gChomp: { en: 'Shark Chomp', fil: 'Shark Chomp' },
    boardT: { en: 'Streak board', fil: 'Streak board' },
    boardYou: { en: "You're #{n} this week", fil: '#{n} ka ngayong linggo' },

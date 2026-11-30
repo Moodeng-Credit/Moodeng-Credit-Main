@@ -32,6 +32,8 @@ export type MockWorld = {
    ontime: number;
    claims: { id: string; kind: string; amount: number }[];
    limitClaims: number;
+   /** The waiting raise is the sure-path +$1 (my_limit_claims what = 'bonus'). */
+   limitClaimsSure: boolean;
    feed: { streak: number; best: number; week: boolean[]; every: number; reward: number };
    sure: { notches: number; need: number } | null;
    jar: { total: number; first: string; due: string; planned: string | null; weeks: number; ticks: number; ticked: boolean } | null;
@@ -67,6 +69,7 @@ export const baseWorld = (): MockWorld => ({
    ontime: 10,
    claims: [],
    limitClaims: 0,
+   limitClaimsSure: false,
    feed: { streak: 4, best: 4, week: WEEK(4, false), every: 7, reward: 20 },
    sure: { notches: 3, need: 5 },
    jar: { total: 11, first: '2026-12-15', due: '2026-12-30', planned: '2026-12-30', weeks: 4, ticks: 2, ticked: false },
@@ -99,7 +102,9 @@ export const MOCK_PRESETS: Record<string, (w: MockWorld) => void> = {
    fed: (w) => Object.assign(w, { feed: { streak: 5, best: 5, week: WEEK(4, true), every: 7, reward: 20 } }),
    broken_streak: (w) => Object.assign(w, { feed: { streak: 0, best: 6, week: [true, true, true, true, false, false, false], every: 7, reward: 20 }, rank: null }),
    seven: (w) => Object.assign(w, { feed: { streak: 6, best: 6, week: WEEK(6, false), every: 7, reward: 20 } }),
-   sure_ready: (w) => Object.assign(w, { sure: { notches: 0, need: 5 }, limitClaims: 1 }),
+   sure_ready: (w) => Object.assign(w, { sure: { notches: 0, need: 5 }, limitClaims: 1, limitClaimsSure: true }),
+   /** A spin win waits to be claimed (not the sure bar): the bar stays at 3 of 5. */
+   other_raise: (w) => Object.assign(w, { limitClaims: 2, limitClaimsSure: false }),
    sure_four: (w) => Object.assign(w, { sure: { notches: 4, need: 5 } }),
    jar_full: (w) => Object.assign(w, { jar: { total: 11, first: '2026-12-15', due: '2026-12-30', planned: '2026-12-23', weeks: 3, ticks: 3, ticked: true } }),
    lesson_done: (w) => Object.assign(w, { lesson: { done: true, passed: true, tries: 2 }, luck: 3 }),
@@ -199,6 +204,7 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
             w.triedToday = true;
             if (w.luckyWins) {
                w.limitClaims += 1;
+               w.limitClaimsSure = false;
                result = { won: true, luck: w.luck, claim: true, amount: 1 };
             } else {
                if (w.sure) w.sure = { ...w.sure, notches: Math.min(w.sure.need, w.sure.notches + 1) };
@@ -215,11 +221,16 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
          w.spend += c.amount;
          return readClaimPandesal({ ok: true, claimed: c.amount, already: false, earned: w.earned, to_spend: w.spend });
       },
+      limitClaims: async () => {
+         await wait('my_limit_claims');
+         return { total: w.limitClaims, sureWaiting: w.limitClaims > 0 && w.limitClaimsSure };
+      },
       claimLimit: async () => {
          await wait('claim_limit_increase');
          if (w.limitClaims <= 0) return readLimitClaim({ claimed: 0, new_limit: w.limit });
          const n = w.limitClaims;
          w.limitClaims = 0;
+         w.limitClaimsSure = false;
          w.limit += n;
          return readLimitClaim({ claimed: n, new_limit: w.limit });
       },
@@ -314,6 +325,7 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
       hub: safe(api.hub, () => null),
       trade: safe(api.trade, () => readTrade(err, 'limit')),
       claimPandesal: safe(api.claimPandesal, () => readClaimPandesal(err)),
+      limitClaims: safe(api.limitClaims, () => null),
       claimLimit: safe(api.claimLimit, () => ({ ok: false as const })),
       feed: safe(api.feed, () => readFeed(err)),
       jarSet: safe(api.jarSet, () => readJarSet(err)),

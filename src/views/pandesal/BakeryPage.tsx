@@ -324,7 +324,7 @@ export function BakeryView() {
    const [settled, setSettled] = useState(false);
    const [failed, setFailed] = useState(false);
    const [hops, setHops] = useState<Record<number, string>>({});
-   const [claimDismissed, setClaimDismissed] = useState(false);
+   const [dismissed, setDismissed] = useState<string[]>([]);
    // The reward being claimed stays on screen (its 'claimed' moment) after the fresh read no longer lists it.
    const [heldClaim, setHeldClaim] = useState<PandesalClaim | null>(null);
    const [limitClaimed, setLimitClaimed] = useState<number | null>(null);
@@ -333,7 +333,7 @@ export function BakeryView() {
    const scene = useRef<HTMLDivElement>(null);
    const earnRef = useRef<HTMLDivElement>(null);
    const s = shelfQ.data ?? null;
-   const claim = heldClaim ?? summaryQ.data?.claims[0] ?? null;
+   const claim = heldClaim ?? summaryQ.data?.claims.find((c) => !dismissed.includes(c.id)) ?? null;
 
    const setShelf = useCallback(
       (patch: Partial<BakeryState>) => queryClient.setQueryData<BakeryState | null>(PANDESAL_KEYS.shelf, (old) => (old ? { ...old, ...patch } : old)),
@@ -417,8 +417,9 @@ export function BakeryView() {
          if (!res.ok) {
             setSel(null);
             go('stall');
-            setTip(refusalSay(lang, res.reason, res.need));
-            if (res.reason === 'too_fast' || res.reason === 'error') setFailed(true);
+            // No answer (timeout / network): bakery_trade is not idempotent and may have gone through, so never
+            // "tap again"; the fresh shelf shows what happened.
+            setTip(res.reason === 'error' ? bt(lang, 'tradeUnsure') : refusalSay(lang, res.reason, res.need));
             refresh();
             return;
          }
@@ -426,7 +427,7 @@ export function BakeryView() {
          setDone(doneView(res, before, lang));
          setLimitClaimed(null);
          go('done');
-         if (res.result?.item === 'limit') afterLimit();
+         if (res.item === 'limit') afterLimit();
          refresh();
       });
 
@@ -461,7 +462,7 @@ export function BakeryView() {
       );
    }
 
-   if (claim && !claimDismissed) {
+   if (claim && !dismissed.includes(claim.id)) {
       return (
          <div className="pdl-cell" data-claimcell>
             <ClaimCard
@@ -476,7 +477,7 @@ export function BakeryView() {
                   refresh();
                }}
                onVisit={() => {
-                  setClaimDismissed(true);
+                  setDismissed((d) => [...d, claim.id]);
                   setHeldClaim(null);
                }}
             />
