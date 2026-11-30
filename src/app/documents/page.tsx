@@ -62,7 +62,8 @@ export type DocumentsPhase = 'loading' | 'pick' | 'sending' | 'checking' | 'rese
 
 // What to fix, by the reason code the checks return (incomeDocs.ts RESEND_TEXT says the same).
 const RESEND_FIX: Record<string, string> = {
-   password_protected: 'Your PDF is locked with a password, so we can’t open it. Please send screenshots of your history instead.',
+   password_protected:
+      'Your PDF is locked with a password, so we can’t open it. Unlock it for free at ilovepdf.com/unlock_pdf and send it again, or send screenshots of your history instead.',
    scanned_pdf: 'We couldn’t read your PDF. Please send screenshots of your history instead.',
    unsupported_file: 'We couldn’t open that photo type. Please send a screenshot or a JPG/PNG photo instead.',
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',

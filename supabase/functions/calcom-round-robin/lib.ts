@@ -222,7 +222,7 @@ export const dropBusySlots = (slots: string[], busy: Array<{ start: string; end:
    });
 
 // Onboarding calls per Bangkok day, across both hosts. Once a day has this many, it's full.
-export const DAILY_CALL_CAP = 8; // George 2026-11-15: "can do max of 8 calls per day" (was 4)
+export const DAILY_CALL_CAP = 12; // George 2026-11-30: raised to 12 (was 8 since 2026-11-15, 4 before)
 // Clustering, as a nudge only (George 2026-11-15: "remove the bunching rule, but try to push them
 // into a cluster"): on a day that already has calls, every free time is still offered, and the ones
 // within CLUSTER_NEAR_MINUTES of a call are "⭐ Recommended" so most people pick a time next to one.

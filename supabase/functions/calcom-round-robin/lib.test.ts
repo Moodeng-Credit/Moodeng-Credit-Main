@@ -157,8 +157,8 @@ const dayOfSlots = (day = '2026-10-29', from = 10, to = 18) => {
    return out;
 };
 
-Deno.test('a day with 8 calls is full: no times offered, and booking it is refused', () => {
-   const booked = ['10:00', '10:15', '10:30', '10:45', '11:00', '11:15', '11:30', '11:45'].map((t) => `2026-10-29T${t}:00+07:00`);
+Deno.test('a day with 12 calls is full: no times offered, and booking it is refused', () => {
+   const booked = ['10:00', '10:15', '10:30', '10:45', '11:00', '11:15', '11:30', '11:45', '12:00', '12:15', '12:30', '12:45'].map((t) => `2026-10-29T${t}:00+07:00`);
    const next = dayOfSlots('2026-10-30');
    const out = clusterSlots([...dayOfSlots(), ...next], booked);
    assertEquals(out.slots, next);

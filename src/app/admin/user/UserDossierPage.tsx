@@ -13,6 +13,13 @@ import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import ProofHistory from '@/app/admin/ProofHistory';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
 import BaseLessonsRow from '@/app/admin/user/BaseLessonsRow';
+import {
+   ANSWER_TEXT,
+   type CashoutCheckin,
+   formatMinutes,
+   loadCashoutCheckins,
+   summarizeCheckins
+} from '@/app/admin/user/cashoutCheckins';
 import LadderRow from '@/app/admin/user/LadderRow';
 import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
 import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
@@ -996,6 +1003,7 @@ function Activity({ d }: { d: Dossier }) {
             {a.messenger_messages ? `${a.messenger_messages} messages · last ${bkkDate(a.messenger_last_seen)}` : null}
          </Row>
          <Row label="Repay reminders">{a.reminders_sent || null}</Row>
+         <CashoutCheckinRows userId={u.id} />
          <Row label="Signed up from">
             {[u.signup_source, u.signup_campaign, u.signup_browser, u.signup_os].filter(Boolean).join(' · ') || null}
          </Row>
@@ -1004,6 +1012,40 @@ function Activity({ d }: { d: Dossier }) {
          </Row>
          <Row label="Lent to others">{d.lent_count ? `${d.lent_count} loans` : null}</Row>
       </Card>
+   );
+}
+
+// "Did your money arrive?" ~1h after each cash-out: how often and how fast they answer (responsiveness).
+function CashoutCheckinRows({ userId }: { userId: string }) {
+   const [rows, setRows] = useState<CashoutCheckin[] | null>(null);
+   useEffect(() => {
+      void loadCashoutCheckins(userId).then(setRows);
+   }, [userId]);
+   if (!rows?.length) return null;
+   const s = summarizeCheckins(rows);
+   const last = rows[0];
+   const lastText = last.replied_at
+      ? `${ANSWER_TEXT[last.answer ?? 'other']} in ${formatMinutes(last.response_minutes ?? 0)}${last.reply_text ? ` · “${last.reply_text.slice(0, 80)}”` : ''}`
+      : last.status === 'sent'
+        ? last.no_reply_at
+           ? '🔕 no reply'
+           : '⏳ waiting'
+        : last.status;
+   return (
+      <>
+         <Row label="Cash-out check-ins">
+            <span className="inline-flex flex-wrap items-center gap-2">
+               {s.asked ? (
+                  <Pill tone={s.tone}>
+                     {`replied ${s.replied}/${s.asked}${s.medianMinutes != null ? ` · median ${formatMinutes(s.medianMinutes)}` : ''}`}
+                  </Pill>
+               ) : null}
+               {s.pending ? <Pill>{`${s.pending} waiting`}</Pill> : null}
+               {s.unreachable ? <Pill>{`${s.unreachable} couldn't reach`}</Pill> : null}
+            </span>
+         </Row>
+         <Row label="Last check-in">{`${bkkDateTime(last.cashout_at)} · ${last.exchange ?? ''} · ${lastText}`}</Row>
+      </>
    );
 }
 

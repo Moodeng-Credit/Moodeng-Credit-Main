@@ -43,6 +43,7 @@ import {
 } from './prescreenV2.ts';
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { withToday } from './aiToday.ts';
+import { askToUnlockPdf, isLockedPdf } from './lockedPdfAsk.ts';
 import { applyUrgency, urgencyCheck } from './preScreenUrgency.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 
@@ -181,6 +182,9 @@ export type PreScreenGrade = {
    lying_down?: boolean;
    /** Said it's urgent or typed in CAPS (preScreenUrgency.ts): cut hard and held under the auto ✅ line. */
    urgency?: { urgent: string | null; caps: boolean } | null;
+   /** Their proof of income is a password-locked PDF: they're asked once on Messenger to unlock it (lockedPdfAsk.ts). */
+   pdf_locked?: boolean;
+   pdf_unlock_asked_at?: string | null;
 };
 
 type Row = {
@@ -742,6 +746,7 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
       (f) => !(f as { kind?: string }).kind || (f as { kind?: string }).kind === 'history'
    );
    let incomeRead: IncomeProofRead | null = null;
+   let pdfLocked = false;
    let modelOut: { summary?: unknown; answers?: unknown; income?: unknown; flags?: unknown; repay_chance?: unknown; reasons?: unknown } | null = null;
    const { otherNames, aboutYou } = await accountFacts(svc, row.user_id, row.name).catch(() => ({ otherNames: [] as string[], aboutYou: null }));
    let gemini: GeminiResult | null = null;
@@ -788,6 +793,7 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
             ),
             loadTeamExamples(svc, row.id).catch(() => [] as TeamExample[])
          ]);
+         if (files.some(isLockedPdf)) pdfLocked = true;
          gemini = await gradeWithGemini(geminiKey, { name: row.name, otherNames, aboutYou, questions: row.questions, answers, incomeFiles: files, examples });
          Object.assign(transcripts, gemini.transcripts);
          incomeRead = gemini.income;
@@ -819,6 +825,7 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
                        };
                     })
                  );
+                 if (loaded.some(isLockedPdf)) pdfLocked = true;
                  incomeRead = await readIncomeProof(apiKey, loaded);
                  if (!incomeRead.readable && incomeRead.problem) problems.push(`income proof: ${incomeRead.problem}`);
               } catch (err) {
@@ -946,7 +953,8 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
       graded_by: gemini ? GEMINI_MODEL : 'deepseek',
       ...(gemini ? { setting_cut: cut.points ? cut : null, lying_down: lying } : {}),
       urgency: urgency ? { urgent: urgency.urgent, caps: urgency.caps } : null,
-      ...(medQ ? { medical } : {})
+      ...(medQ ? { medical } : {}),
+      ...(pdfLocked ? { pdf_locked: true, pdf_unlock_asked_at: row.grade?.pdf_unlock_asked_at ?? null } : {})
    };
    const failed = grade.overall == null;
    await svc
@@ -1015,6 +1023,8 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
          await jobFiles(svc, row),
          Boolean(intakeResult)
       );
+      // Locked PDF: ask them for the password or the unlocked file (once; under the card just posted).
+      if (pdfLocked) await askToUnlockPdf(svc, id);
    }
    await removeOldFiles(svc).catch((err) => console.error('pre-screening cleanup failed', err));
    return { ok: !failed, score: grade.overall, verdict: grade.verdict, problems };
@@ -1046,6 +1056,8 @@ export async function notifyPreScreeningClaimed(svc: SupabaseClient, id: string)
       id,
       !row.team_decision
    );
+   // Graded before they had an account: the locked-PDF ask couldn't go out then.
+   if (row.grade?.pdf_locked) await askToUnlockPdf(svc, id);
    return { ok: true };
 }
 

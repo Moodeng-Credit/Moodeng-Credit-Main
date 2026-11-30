@@ -6,6 +6,7 @@ import { postDiscord } from '../_shared/discord.ts';
 import { PAGE_INBOX_URL } from '../_shared/loanAccess.ts';
 import { decideAutoMatch, MATCH_WINDOW_MS, type OpenAttempt } from '../_shared/messengerAutoMatch.ts';
 import { handleInterviewMessage, handleInterviewVideo } from '../_shared/intakeInterviewWire.ts'; // HOOK: income interview
+import { handleCashoutCheckinMessenger } from '../_shared/cashoutCheckinRun.ts';
 import { handleCashOutMessage } from '../_shared/messengerCashOutHelp.ts';
 import { handleCheckInReply } from '../_shared/repayCheckIn.ts';
 import { handleBookingMessage, handleKeepSpotReply, handleReminderNumber } from '../_shared/messengerBookingBot.ts';
@@ -14,6 +15,7 @@ import { logMessengerContact, rememberMessengerContact, saveFacebookName } from 
 import { handleIncomeDocMessage } from '../_shared/messengerIncomeDocReply.ts';
 import { download as downloadMessengerPhoto, handleProofKeyword, intakeMessengerPhotos, photoIntakeReason } from '../_shared/messengerPhotoIntake.ts';
 import { handlePreScreeningAnswer, handlePreScreeningPhotos } from '../_shared/preScreeningAsk.ts';
+import { copyUnlockReply } from '../_shared/lockedPdfAsk.ts';
 import { handleRewardMessage } from '../_shared/messengerRewardReply.ts';
 import { handleSpinMessage } from '../_shared/messengerSpinReply.ts';
 import { CONNECTED_BY_TIMING_TEXT } from '../_shared/messengerStatusFollowUp.ts';
@@ -350,6 +352,10 @@ serve(async (req) => {
          // "PROOF" (the "Open our Messenger chat" button when the photo picker won't open): ask for the photo here.
          // First: it's an exact keyword, and an earlier handler waiting for an answer mustn't take it.
          if (typed && (await handleProofKeyword(svc, known!.userId, contactId, typed))) continue;
+         // Their reply to the cash-out check-in ("Did your money arrive? 1/2/3", ~1h after a cash-out). Any
+         // message counts as a reply (that's the responsiveness signal); only a clear 1/2/3 answer stops here,
+         // before the funded message's "1–4" cash-out menu can read it.
+         if (known?.userId && !forMenu && (await handleCashoutCheckinMessenger(svc, known.userId, contactId, typed ?? event.text ?? null, new Date(event.at).toISOString()))) continue;
          // Just a mobile number from someone with a call booked: their answer to "want a text reminder?".
          // "REWARD": their repay streak and what paying on time earns (the day-before reminder asks for it).
          if (typed && (await handleRewardMessage(svc, known!.userId, contactId, typed))) continue;
@@ -365,6 +371,8 @@ serve(async (req) => {
          if (typed && (await handleInterviewMessage(svc, known!.userId, contactId, typed))) continue;
          // Their reply to the team's 💬 Ask more questions after pre-screening: posted under the Telegram card.
          if (typed && (await handlePreScreeningAnswer(svc, known!.userId, contactId, typed))) continue;
+         // After the 🔒 locked-PDF ask: what they type (likely the password) is copied under the card; handling goes on.
+         if (typed) await copyUnlockReply(svc, known!.userId, typed);
          // "DOCS" (sent from /documents) and their answers to the AI's questions about their proof of income.
          if (typed && (await handleIncomeDocMessage(svc, known!.userId, contactId, typed))) continue;
          if (typed && (await handleReminderNumber(svc, known!.userId, contactId, typed))) continue;
@@ -390,6 +398,18 @@ serve(async (req) => {
                reason &&
                (await intakeMessengerPhotos(svc, known.userId, contactId, event.imageUrls, reason).catch((err) => {
                   console.error('sendpulse-events: photo intake failed', err instanceof Error ? err.message : err);
+                  return false;
+               }));
+            if (taken) continue;
+         }
+         // A file (PDF statement — e.g. the unlocked one after the 🔒 ask) from someone we expect proof from: same intake.
+         if (known?.userId && event.fileUrls.length) {
+            const reason = await photoIntakeReason(svc, known.userId).catch(() => null);
+            const taken =
+               reason &&
+               reason !== 'payslip_screenshot' &&
+               (await intakeMessengerPhotos(svc, known.userId, contactId, event.fileUrls, reason).catch((err) => {
+                  console.error('sendpulse-events: file intake failed', err instanceof Error ? err.message : err);
                   return false;
                }));
             if (taken) continue;

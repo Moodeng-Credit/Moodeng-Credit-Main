@@ -1,0 +1,36 @@
+import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
+import { awaitingUnlock, isLockedPdf, lockedPdfText, UNLOCK_PDF_URL } from './lockedPdfAsk.ts';
+
+const bytes = (s: string) => new TextEncoder().encode(s);
+const LOCKED = bytes('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R /Encrypt 5 0 R >>\n%%EOF');
+const OPEN = bytes('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R >>\n%%EOF');
+
+Deno.test('locked PDF: by its bytes, whatever the type or name says', () => {
+   assert(isLockedPdf({ name: 'statement.pdf', mime: 'application/pdf', bytes: LOCKED }));
+   assert(isLockedPdf({ name: 'file', mime: 'application/octet-stream', bytes: LOCKED }));
+   assert(!isLockedPdf({ name: 'statement.pdf', mime: 'application/pdf', bytes: OPEN }));
+   assert(!isLockedPdf({ name: 'photo.jpg', mime: 'image/jpeg', bytes: bytes('\xff\xd8\xff /Encrypt ') }));
+});
+
+Deno.test('the ask: password or unlock link, then resend in this chat — in their language', () => {
+   for (const lang of ['en', 'fil', 'id'] as const) {
+      const text = lockedPdfText('Maria Santos', lang);
+      assert(text.startsWith('H'), lang);
+      assert(text.includes('Maria') && !text.includes('Santos'), lang);
+      assert(text.includes(UNLOCK_PDF_URL), lang);
+      assert(text.includes('1️⃣') && text.includes('2️⃣'), lang);
+   }
+   assert(lockedPdfText('Maria', 'en').includes('password'));
+   assert(lockedPdfText('Maria', 'en').includes('here in this chat'));
+});
+
+Deno.test('replies are copied for 2 days after the ask, not after a ❌', () => {
+   const now = Date.parse('2026-11-30T12:00:00Z');
+   const asked = (h: number) => ({ team_decision: null, grade: { pdf_unlock_asked_at: new Date(now - h * 3_600_000).toISOString() } });
+   assertEquals(awaitingUnlock(asked(1), now), true);
+   assertEquals(awaitingUnlock(asked(47), now), true);
+   assertEquals(awaitingUnlock(asked(49), now), false);
+   assertEquals(awaitingUnlock({ ...asked(1), team_decision: 'not_fit' }, now), false);
+   assertEquals(awaitingUnlock({ team_decision: null, grade: {} }, now), false);
+   assertEquals(awaitingUnlock(null, now), false);
+});
