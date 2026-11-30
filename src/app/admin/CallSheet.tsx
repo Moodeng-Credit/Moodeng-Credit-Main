@@ -30,6 +30,7 @@ import {
    type ScreeningAnswers
 } from '@/app/admin/callSheetData';
 import IndonesiaContactCard from '@/app/admin/IndonesiaContactCard';
+import CallFollowupsPanel from '@/app/admin/CallFollowupsPanel';
 import ProofHistory from '@/app/admin/ProofHistory';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
 import SocialHandlesLine from '@/app/admin/SocialHandlesLine';
@@ -592,6 +593,8 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
    const [botAnswers, setBotAnswers] = useState<BotAnswers[]>([]);
    const [rechecking, setRechecking] = useState(false);
    const [askingProof, setAskingProof] = useState(false);
+   // Done → "Ask them for these?" (call follow-ups: Emma's fixed asks + the host's ask: lines).
+   const [followingUp, setFollowingUp] = useState(false);
    const [fbStepsSentAt, setFbStepsSentAt] = useState<string | null>(row.fbStepsSentAt ?? null);
    const [sendingFbSteps, setSendingFbSteps] = useState(false);
    const [rejectNote, setRejectNote] = useState('');
@@ -621,10 +624,10 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
    }, [row.userId, row.callStartsAt]);
 
    useEffect(() => {
-      const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !askingProof && onClose();
+      const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !askingProof && !followingUp && onClose();
       window.addEventListener('keydown', onKey);
       return () => window.removeEventListener('keydown', onKey);
-   }, [onClose, askingProof]);
+   }, [onClose, askingProof, followingUp]);
 
    const touch = () => setStatus('dirty');
    const set = <K extends keyof ScreeningAnswers>(key: K, value: ScreeningAnswers[K]) => {
@@ -849,8 +852,11 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                   disabled={status === 'saving'}
                   onClick={async () => {
                      await save();
-                     onClose();
+                     // Rejected (1) or no-show: nothing to ask. Otherwise show what to ask them for before closing.
+                     if (score === 1 || row.outcome === 'no_show') onClose();
+                     else setFollowingUp(true);
                   }}
+                  title="Save, then see what to ask them for next (bank statement, payslips, GScore, the bill, your ask: lines)"
                   type="button"
                >
                   Done
@@ -1064,7 +1070,7 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                         </Step>
                         <Step n={4} title="Your decision" hint="score 1 rejects them; otherwise mark Showed up on the Calls screen" strong>
                            <div className="space-y-2.5">
-                              <Question n={9} title="Notes">
+                              <Question n={9} title="Notes" hint="a line starting ask: is sent to them as written · skip: bank statement = don’t ask for it">
                                  <textarea
                                     className={`${inputClass} min-h-[96px] h-[200px] resize-y`}
                                     onChange={(e) => (setNotes(e.target.value), touch())}
@@ -1109,6 +1115,17 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                </div>
             </div>
          </div>
+         {followingUp ? (
+            <CallFollowupsPanel
+               firstName={(answers.fullName || profile?.displayName || '').trim().split(/\s+/)[0] || null}
+               name={name}
+               notes={notes}
+               onBack={() => setFollowingUp(false)}
+               onFinish={onClose}
+               redFlags={redFlags}
+               userId={row.userId}
+            />
+         ) : null}
          {askingProof ? (
             <ProofRequestComposer
                firstName={(answers.fullName || profile?.displayName || '').trim().split(/\s+/)[0] || null}

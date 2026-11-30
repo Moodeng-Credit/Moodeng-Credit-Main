@@ -51,7 +51,7 @@ function Tick({ on, onClick, title, hint }: { on: boolean; onClick: () => void; 
 }
 
 /** The borrower's link in a read-only field, with Copy link and the ready-made Messenger message. */
-function LinkBox({ token, firstName }: { token: string; firstName: string | null }) {
+export function LinkBox({ token, firstName }: { token: string; firstName: string | null }) {
    // 'manual' = the browser blocked copying, so the text is selected and they press ⌘C / Ctrl+C.
    const [copied, setCopied] = useState<{ what: 'link' | 'message'; how: 'done' | 'manual' } | null>(null);
    const linkRef = useRef<HTMLInputElement>(null);
