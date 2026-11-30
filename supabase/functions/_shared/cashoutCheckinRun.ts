@@ -7,8 +7,14 @@
 //   handleCashoutCheckinMessenger — sendpulse-events, for every Messenger message from a known borrower:
 //                         their first message after a check-in is their reply (time + answer recorded).
 //
-// Channel: Messenger free text when they're inside Meta's 24h window, else the approved WhatsApp template
-// moodeng_follow_up, else 'unreachable' (nothing sent; not counted as "didn't reply").
+// Channel, first that works:
+//   1. Messenger free text + quick replies, when they're inside Meta's 24h window.
+//   2. Messenger Page utility template moodeng_cashout_check (straight through Meta, any time), when we know
+//      their Page-scoped id from our message log.
+//   3. WhatsApp template moodeng_follow_up.
+//   4. moodeng_cashout_check again, finding their Page-scoped id by exact Facebook name.
+//   Otherwise 'unreachable' (nothing sent; not counted as "didn't reply").
+// WhatsApp replies are read for every open check-in, whichever channel asked.
 // Switch telegram_bot_settings.cashout_checkin: off | test (is_test accounts only) | on. Dry run sends
 // nothing and writes nothing, whatever the switch says.
 import { DEFAULT_CASHOUT_ALERT_CHAT_ID, formatBangkok } from './cashoutAlert.ts';
@@ -19,6 +25,7 @@ import {
    checkinLang,
    checkinMessengerText,
    checkinNoReplyTeamLine,
+   checkinPlace,
    checkinReplyTeamLine,
    checkinThanksText,
    checkinWhatsAppLine,
@@ -26,7 +33,7 @@ import {
    minutesBetween,
    parseCheckinReply
 } from './cashoutCheckin.ts';
-import { cleanTemplateParam } from './metaMessenger.ts';
+import { cleanTemplateParam, findPsidByName, sendUtilityTemplate } from './metaMessenger.ts';
 import {
    FOLLOW_UP_TEMPLATE,
    getMessengerContact,
@@ -77,6 +84,13 @@ export type ResolveMessengerContact = (
    userId: string,
    storedId: string | null
 ) => Promise<{ id: string; contact: SendPulseContact } | null>;
+/** Facebook's Page-scoped id for a SendPulse Messenger contact, from our message log (null = never logged). */
+export type MetaPsidForContact = (svc: Svc, contactId: string) => Promise<string | null>;
+
+// Approved Page utility template (created 2026-11-30, approved at once):
+// "Hi {{1}}, your Moodeng cash-out of {{2}} to {{3}} was sent. Did it arrive? Reply 1 if it arrived, 2 if not
+// yet, or 3 if you had a problem, and we will help you."
+export const CASHOUT_CHECK_TEMPLATE = 'moodeng_cashout_check';
 
 const readMode = async (svc: Svc): Promise<Mode> => {
    const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'cashout_checkin').maybeSingle();
@@ -205,6 +219,7 @@ type Plan = {
 export const runCashoutCheckins = async (
    svc: Svc,
    resolveContact: ResolveMessengerContact,
+   metaPsid: MetaPsidForContact,
    opts: { dry?: boolean; sinceHours?: number } = {}
 ) => {
    const dry = Boolean(opts.dry);
@@ -263,10 +278,19 @@ export const runCashoutCheckins = async (
       }
       const messengerOpen = Boolean(messengerContact && isInsideMessagingWindow(messengerContact.contact));
       const whatsappOk = Boolean(u.whatsapp_contact_id && u.notif_whatsapp !== false);
-      const channel: Plan['channel'] = messengerOpen ? 'messenger' : whatsappOk ? 'whatsapp' : null;
-      const reachNote = channel
-         ? `${channel === 'messenger' ? 'Messenger (inside 24h)' : `WhatsApp template${u.messenger_verified_at ? ' (Messenger outside 24h)' : ''}`}`
-         : `unreachable (${u.messenger_verified_at ? 'Messenger outside 24h' : 'no Messenger'}, ${u.whatsapp_contact_id ? 'WhatsApp off' : 'no WhatsApp'})`;
+      // Outside 24h: the Page template needs their Page-scoped id (read-only lookup in our log).
+      const loggedPsid = !messengerOpen && messengerContact ? await metaPsid(svc, messengerContact.id) : null;
+      const byName = !messengerOpen && !loggedPsid && !whatsappOk && Boolean(u.messenger_verified_at && u.facebook_name?.trim());
+      const channel: Plan['channel'] = messengerOpen || loggedPsid || byName ? 'messenger' : whatsappOk ? 'whatsapp' : null;
+      const reachNote = messengerOpen
+         ? 'Messenger (inside 24h)'
+         : loggedPsid
+           ? 'Messenger template (outside 24h)'
+           : whatsappOk
+             ? `WhatsApp template${u.messenger_verified_at ? ' (Messenger outside 24h, no Page id)' : ''}`
+             : byName
+               ? 'Messenger template (Page id by Facebook name)'
+               : `unreachable (${u.messenger_verified_at ? 'Messenger: no Page id' : 'no Messenger'}, ${u.whatsapp_contact_id ? 'WhatsApp off' : 'no WhatsApp'})`;
 
       if (dry) {
          plans.push({
@@ -308,6 +332,15 @@ export const runCashoutCheckins = async (
          if (r.ok) usedChannel = 'messenger';
          else details.push(`messenger: ${r.reason}`);
       }
+      const amt = Number(c.amount);
+      const templateParams = [name, `${Number.isInteger(amt) ? amt : amt.toFixed(2)} USDC`, checkinPlace(c.exchange, 'en')];
+      if (!usedChannel && loggedPsid) {
+         const r = await sendUtilityTemplate(svc, loggedPsid, { name: CASHOUT_CHECK_TEMPLATE, params: templateParams });
+         if (r.ok) {
+            usedChannel = 'messenger';
+            details.push('messenger template');
+         } else details.push(`messenger template: ${r.reason}`);
+      }
       if (!usedChannel && whatsappOk) {
          const r = await sendWhatsAppTemplateTo(
             { contactId: u.whatsapp_contact_id! },
@@ -319,6 +352,16 @@ export const runCashoutCheckins = async (
          );
          if (r.ok) usedChannel = 'whatsapp';
          else details.push(`whatsapp: ${r.reason}`);
+      }
+      if (!usedChannel && u.messenger_verified_at && u.facebook_name?.trim() && !loggedPsid) {
+         const psid = await findPsidByName(svc, u.facebook_name);
+         if (psid) {
+            const r = await sendUtilityTemplate(svc, psid, { name: CASHOUT_CHECK_TEMPLATE, params: templateParams });
+            if (r.ok) {
+               usedChannel = 'messenger';
+               details.push('messenger template (by name)');
+            } else details.push(`messenger template: ${r.reason}`);
+         }
       }
       const status = usedChannel ? 'sent' : details.length ? 'failed' : 'unreachable';
       await svc
@@ -347,14 +390,15 @@ export const runCashoutCheckins = async (
       .gte('sent_at', new Date(Date.now() - REPLY_WINDOW_MS).toISOString());
    const open = (openRows ?? []) as Array<CheckinRow & { no_reply_at: string | null }>;
    const replies: string[] = [];
-   const waUserIds = [...new Set(open.filter((r) => r.channel === 'whatsapp').map((r) => r.user_id))];
+   // Every open check-in, whichever channel asked: someone asked on Messenger may answer on WhatsApp.
+   const waUserIds = [...new Set(open.map((r) => r.user_id))];
    const { data: waUsers } = waUserIds.length
       ? await svc.from('users').select('id, whatsapp_contact_id').in('id', waUserIds)
       : { data: [] };
    const waContact = new Map(
       ((waUsers ?? []) as Array<{ id: string; whatsapp_contact_id: string | null }>).map((u) => [u.id, u.whatsapp_contact_id])
    );
-   for (const row of open.filter((r) => r.channel === 'whatsapp')) {
+   for (const row of open) {
       const contactId = waContact.get(row.user_id);
       if (!contactId) continue;
       const msgs = await listWhatsAppMessages(contactId, 20);
