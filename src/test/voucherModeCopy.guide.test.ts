@@ -1,13 +1,13 @@
-import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LocalizationProvider } from '@/i18n';
-import GuideDetail from '@/views/support/GuideDetail';
 import { getGuideForLocale, guideBodyWithBakery, PANDESAL_SPEND_GUIDE } from '@/views/support/data/guides';
+import GuideDetail from '@/views/support/GuideDetail';
 
 // The Pandesal guide's "never spent" line (voucher-mode follow-up, KB item): unchanged on screen while the bakery is
 // off for the reader; the bakery line while it is on; the bot's knowledge base says what is true either way.

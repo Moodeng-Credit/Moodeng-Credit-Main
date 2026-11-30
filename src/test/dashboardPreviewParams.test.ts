@@ -59,14 +59,12 @@ describe('sample-data query params never apply on the live dashboard', () => {
       }
    );
 
-   it.each([
-      '/dashboard-v2-preview',
-      '/dashboard-v2-preview/',
-      '/Dashboard-V2-Preview',
-      '/dashboard-v2-preview/milestones'
-   ])('live site, %s: a dedicated preview route keeps its params', (path) => {
-      expect(allowedOnLive(path)).toBe(true);
-   });
+   it.each(['/dashboard-v2-preview', '/dashboard-v2-preview/', '/Dashboard-V2-Preview', '/dashboard-v2-preview/milestones'])(
+      'live site, %s: a dedicated preview route keeps its params',
+      (path) => {
+         expect(allowedOnLive(path)).toBe(true);
+      }
+   );
 
    it('default = real: a page outside any preview route ignores the params on the live site', () => {
       expect(arePreviewParamsAllowed({ optIn: false, previewHost: false, pathname: '/dashboard-v2-preview' })).toBe(false);

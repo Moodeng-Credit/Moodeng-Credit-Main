@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
 import { createElement, type ReactElement } from 'react';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
@@ -11,16 +11,21 @@ import { MooSpinCard } from '@/app/chomp/page';
 import SpinPage, { ResultSheet } from '@/app/spin/page';
 import { LocalizationProvider } from '@/i18n';
 import { SPIN_PREVIEW_STATE } from '@/lib/spinWheel';
+import { MILESTONE_CASES, PROFILE_STATES, SPIN_RESULTS } from '@/test/fixtures/voucherModeCases';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import { PANDESAL_REMINDERS_BODY, TurnOnRemindersBanner } from '@/views/dashboard-v2/components/DashboardV2Banners';
 import { RepayStreakCelebration } from '@/views/dashboard-v2/components/RepayStreak';
-import { getRewardRuleCopy, PANDESAL_RULE_COPY, PHP_REWARD, type StreakRewardUnit, type VoucherState } from '@/views/dashboard-v2/dashboardV2Model';
 import DashboardV2Milestones, { pandesalRowReward } from '@/views/dashboard-v2/DashboardV2Milestones';
+import {
+   getRewardRuleCopy,
+   PANDESAL_RULE_COPY,
+   PHP_REWARD,
+   type StreakRewardUnit,
+   type VoucherState
+} from '@/views/dashboard-v2/dashboardV2Model';
 import type { SpinPandesal } from '@/views/pandesal/entry';
 import type { PandesalClaim } from '@/views/pandesal/types';
 import { OwnFirstRewardCard } from '@/views/user-profile/OwnFirstRewardCard';
-
-import { MILESTONE_CASES, PROFILE_STATES, SPIN_RESULTS } from '@/test/fixtures/voucherModeCases';
 
 // Voucher-mode follow-up (2026-12-01): every surface it touches, in BOTH modes. Vouchers mode must render the
 // fixtures written before the change (src/test/fixtures/voucher-mode, voucherModeCopy.fixtures.test.ts); Pandesal
@@ -165,7 +170,9 @@ describe('own profile card (S9)', () => {
    it('pandesal mode, the reward waits: "10 Pandesal" + Claim, no lock, no food', () => {
       pandesalMode();
       mode.firstClaim = CLAIM;
-      const out = html(withApp(createElement(OwnFirstRewardCard, { voucherState: 'none', streakBest: 1, onClaimVoucher: () => undefined })));
+      const out = html(
+         withApp(createElement(OwnFirstRewardCard, { voucherState: 'none', streakBest: 1, onClaimVoucher: () => undefined }))
+      );
       expect(out).toContain('10 Pandesal');
       expect(out).toContain('Earned from your first on-time repayment');
       expect(out).toContain('data-testid="own-reward-claim"');
@@ -192,7 +199,8 @@ describe('own profile card (S9)', () => {
    });
    it('pandesal mode with a REAL voucher of theirs (grandfathered / being sent): the voucher card as before', () => {
       pandesalMode();
-      for (const state of ['loading', 'claimable', 'pending', 'sent', 'rejected'] as const) expect(card(state, 1)).toBe(fixture(`profile-card.${state}.html`));
+      for (const state of ['loading', 'claimable', 'pending', 'sent', 'rejected'] as const)
+         expect(card(state, 1)).toBe(fixture(`profile-card.${state}.html`));
    });
    it('UserProfile renders this card with the server’s streak', () => {
       const src = readFileSync('src/views/user-profile/UserProfile.tsx', 'utf8');
@@ -246,7 +254,10 @@ describe('Milestones page: streak and growth rows (S3)', () => {
 });
 
 describe('Moo-Spin page and Shark Chomp card (P2, P3, P4, P6)', () => {
-   const PDL = { pandesalMode: true, wheelLabel: (p: string) => ({ food50: '25', locked50: '25', grab100: '50' })[p] ?? null } as unknown as SpinPandesal;
+   const PDL = {
+      pandesalMode: true,
+      wheelLabel: (p: string) => ({ food50: '25', locked50: '25', grab100: '50' })[p] ?? null
+   } as unknown as SpinPandesal;
    it('vouchers mode: page, results and card = fixtures', () => {
       expect(html(withApp(createElement(SpinPage, { sample: SPIN_PREVIEW_STATE } as never)))).toBe(fixture('spin-page.html'));
       for (const r of SPIN_RESULTS)
@@ -266,7 +277,10 @@ describe('Moo-Spin page and Shark Chomp card (P2, P3, P4, P6)', () => {
       expect(out).toContain('Free Pandesal prizes. No catch.');
       expect(out).not.toContain('Free food prizes');
       const sheets = Object.fromEntries(
-         SPIN_RESULTS.map((r) => [r.prize, html(createElement(ResultSheet, { result: r, pdl: PDL, onClaim: () => undefined, onClose: () => undefined }))])
+         SPIN_RESULTS.map((r) => [
+            r.prize,
+            html(createElement(ResultSheet, { result: r, pdl: PDL, onClaim: () => undefined, onClose: () => undefined }))
+         ])
       );
       expect(sheets.grab100).toContain('You won 50 Pandesal!');
       expect(sheets.grab100).toContain('Tap Claim to add it to your Pandesal.');

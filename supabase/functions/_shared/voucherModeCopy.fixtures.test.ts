@@ -1,8 +1,8 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
+import { gameInvite } from '../video-call-reminders/lib.ts';
 import { spinReplyText } from './messengerSpinReply.ts';
 import { repaidTimingLines, type RewardTiming } from './rewardTiming.ts';
-import { gameInvite } from '../video-call-reminders/lib.ts';
 
 // Vouchers mode must stay byte-identical (follow-up "voucher-mode-copy"): fixtures/voucher-mode-texts.json was
 // written from the release (944d1362c) before any text changed. Every call here passes no mode = today's text.

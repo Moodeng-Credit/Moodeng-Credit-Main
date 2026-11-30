@@ -25,7 +25,15 @@ const RAW = {
    rewards_mode: 'pandesal',
    vouchers_left: [],
    on: { spend: false, bakery: false, caps: false, games: false, hub: false },
-   reward_amounts: { first_on_time: 10, streak_3: 15, streak_5: 25, grow: [{ at: 200, amount: 50 }, { at: 400, amount: 75 }] }
+   reward_amounts: {
+      first_on_time: 10,
+      streak_3: 15,
+      streak_5: 25,
+      grow: [
+         { at: 200, amount: 50 },
+         { at: 400, amount: 75 }
+      ]
+   }
 };
 const probe = () => {
    let out: unknown;
@@ -66,7 +74,10 @@ describe('reward amounts from my_pandesal', () => {
          pdl: true,
          claim: { id: 'c1', kind: 'first_on_time', amount: 10, createdAt: '2026-12-01T01:00:00Z' }
       });
-      state.entry = { ...(entryFrom(readSummary(RAW), null) as EntryState), awards: { onTime: 11, streak3: 16, streak5: 26, streak10: 50 } };
+      state.entry = {
+         ...(entryFrom(readSummary(RAW), null) as EntryState),
+         awards: { onTime: 11, streak3: 16, streak5: 26, streak10: 50 }
+      };
       expect((probe().unit as { byStep: unknown }).byStep).toEqual({ 1: 11, 3: 16, 5: 26 });
       const { reward_amounts: _drop, ...old } = RAW;
       state.entry = entryFrom(readSummary(old), null);

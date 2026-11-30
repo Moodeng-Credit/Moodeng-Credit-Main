@@ -1,9 +1,9 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
+import { gameInvite } from '../video-call-reminders/lib.ts';
 import { spinReplyCard, spinReplyText } from './messengerSpinReply.ts';
 import { repaidTimingLines, type RewardTiming, unlockRewardLines } from './rewardTiming.ts';
 import { loadRewardUnits } from './voucherRewardsMode.ts';
-import { gameInvite } from '../video-call-reminders/lib.ts';
 
 // Voucher-mode follow-up: the server texts in BOTH modes and on a failed lookup. Vouchers mode (and every failure)
 // must give the fixtures written before the change (fixtures/voucher-mode-texts.json); Pandesal mode never says food
@@ -35,7 +35,10 @@ const isPandesal = async (client: unknown, id: string) =>
    (await loadRewardUnits(client as any, [id])).get(id)?.kind === 'pandesal';
 
 Deno.test('extracted texts, vouchers mode = fixtures (SPIN card, /unlockreward lines)', () => {
-   assertEquals(spinReplyCard('PAYDAY'), { title: FIX['spinCard.title'], button: { title: FIX['spinCard.button'], url: 'https://moodeng.app/spin/PAYDAY' } });
+   assertEquals(spinReplyCard('PAYDAY'), {
+      title: FIX['spinCard.title'],
+      button: { title: FIX['spinCard.button'], url: 'https://moodeng.app/spin/PAYDAY' }
+   });
    assertEquals(spinReplyCard(null).button.url, 'https://moodeng.app/spin');
    assertEquals(unlockRewardLines.usage(), FIX['unlockReward.usage']);
    assertEquals(unlockRewardLines.result(['streak_3']), FIX['unlockReward.claimable']);
@@ -65,7 +68,10 @@ Deno.test('pandesal mode: the call reminder line (spin on); spin off = the plain
 Deno.test('pandesal mode: team lines (Loan repaid card, /unlockreward)', () => {
    const lines = repaidTimingLines(timing({}), '@maria', true);
    assertEquals(lines[0], FIX['repaidTimingLines.early'][0]);
-   assertEquals(lines[1], 'No streak Pandesal for this one (the usual on-time Pandesal still came). If they ask for it: /unlockreward @maria');
+   assertEquals(
+      lines[1],
+      'No streak Pandesal for this one (the usual on-time Pandesal still came). If they ask for it: /unlockreward @maria'
+   );
    assertEquals(repaidTimingLines(timing({ early: false, heldHours: 480 }), '@maria', true), FIX['repaidTimingLines.onTime']);
    assert(!FOOD.test(unlockRewardLines.result([], true)));
    // a voucher still honoured (grandfathered) is still named as a voucher

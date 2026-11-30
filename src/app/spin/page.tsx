@@ -220,14 +220,14 @@ export function ResultSheet({
         ? // Pandesal mode: no brand, no voucher window (a Pandesal prize is not bound by the 14 days).
           'Tap Claim to add it to your Pandesal.'
         : result.prize === 'grab100'
-        ? 'GrabMart or 2 food links. Claim it in the next 14 days.'
-        : result.prize === 'food50'
-          ? 'Jollibee & more. Claim it in the next 14 days.'
-          : result.prize === 'locked50'
-            ? 'It unlocks when your next loan is repaid on time.'
-            : result.prize === 'extra'
-              ? `Your next spin opens ${result.nextAt ? whenLabel(result.nextAt) : 'tomorrow'}.`
-              : 'Watch our Facebook page for your next spin.';
+          ? 'GrabMart or 2 food links. Claim it in the next 14 days.'
+          : result.prize === 'food50'
+            ? 'Jollibee & more. Claim it in the next 14 days.'
+            : result.prize === 'locked50'
+              ? 'It unlocks when your next loan is repaid on time.'
+              : result.prize === 'extra'
+                ? `Your next spin opens ${result.nextAt ? whenLabel(result.nextAt) : 'tomorrow'}.`
+                : 'Watch our Facebook page for your next spin.';
    return (
       <div
          className="fixed inset-0 z-[70] flex items-end justify-center bg-black/60 px-4 pb-6 sm:items-center"
@@ -418,7 +418,9 @@ export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
                      <Sparkles className="size-4" /> Moo-Spin
                   </p>
                   <h1 className="text-[24px] font-black leading-7 text-[#3b2f4a] dark:text-[#f5f0ff]">{headline}</h1>
-                  <p className="text-[14px] text-[#7b6b8c]">{pdl?.pandesalMode ? 'Free Pandesal prizes. No catch.' : 'Free food prizes. No catch.'}</p>
+                  <p className="text-[14px] text-[#7b6b8c]">
+                     {pdl?.pandesalMode ? 'Free Pandesal prizes. No catch.' : 'Free food prizes. No catch.'}
+                  </p>
                </div>
             </div>
 

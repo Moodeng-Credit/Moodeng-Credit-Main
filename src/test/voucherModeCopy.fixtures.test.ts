@@ -10,15 +10,14 @@ import { MooSpinCard } from '@/app/chomp/page';
 import SpinPage, { PrizeRow, ResultSheet } from '@/app/spin/page';
 import { LocalizationProvider } from '@/i18n';
 import { SPIN_PREVIEW_STATE } from '@/lib/spinWheel';
+import { MILESTONE_CASES, PROFILE_STATES, SPIN_RESULTS } from '@/test/fixtures/voucherModeCases';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import { TurnOnRemindersBanner } from '@/views/dashboard-v2/components/DashboardV2Banners';
 import { ClaimVoucherButton } from '@/views/dashboard-v2/components/DashboardV2Sections';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import { RepayStreakCelebration } from '@/views/dashboard-v2/components/RepayStreak';
-import { getRewardRuleCopy } from '@/views/dashboard-v2/dashboardV2Model';
 import DashboardV2Milestones from '@/views/dashboard-v2/DashboardV2Milestones';
-
-import { MILESTONE_CASES, PROFILE_STATES, SPIN_RESULTS } from '@/test/fixtures/voucherModeCases';
+import { getRewardRuleCopy } from '@/views/dashboard-v2/dashboardV2Model';
 
 // VOUCHERS MODE MUST STAY BYTE-IDENTICAL (follow-up "voucher-mode-copy", 2026-11-30). These fixtures were written
 // on release/tiers-data-games 944d1362c BEFORE any copy changed (the only edit then: `export` on the spin page's
@@ -132,7 +131,6 @@ export const BASE_PROFILE_CARD = (ownVoucherState: 'loading' | 'claimable' | 'pe
         );
 };
 
-
 describe('vouchers mode: own profile food voucher card (verbatim base markup)', () => {
    for (const state of PROFILE_STATES) {
       it(state, async () => {
@@ -140,7 +138,6 @@ describe('vouchers mode: own profile food voucher card (verbatim base markup)', 
       });
    }
 });
-
 
 describe('vouchers mode: Milestones page (streak and Prime / Apex rows)', () => {
    for (const [name, model] of Object.entries(MILESTONE_CASES)) {
@@ -151,16 +148,17 @@ describe('vouchers mode: Milestones page (streak and Prime / Apex rows)', () => 
    }
 });
 
-
 describe('vouchers mode: Moo-Spin page and Shark Chomp level-3 card', () => {
    it('page (sample data)', async () => {
-      await expect(html(withQuery(createElement(SpinPage, { sample: SPIN_PREVIEW_STATE } as never)))).toMatchFileSnapshot(`${FIX}/spin-page.html`);
+      await expect(html(withQuery(createElement(SpinPage, { sample: SPIN_PREVIEW_STATE } as never)))).toMatchFileSnapshot(
+         `${FIX}/spin-page.html`
+      );
    });
    for (const r of SPIN_RESULTS) {
       it(`result sheet ${r.prize}`, async () => {
-         await expect(html(createElement(ResultSheet, { result: r, onClaim: () => undefined, onClose: () => undefined }))).toMatchFileSnapshot(
-            `${FIX}/spin-result.${r.prize}.html`
-         );
+         await expect(
+            html(createElement(ResultSheet, { result: r, onClaim: () => undefined, onClose: () => undefined }))
+         ).toMatchFileSnapshot(`${FIX}/spin-result.${r.prize}.html`);
       });
    }
    it('prize rows', async () => {
