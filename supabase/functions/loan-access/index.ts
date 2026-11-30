@@ -19,6 +19,7 @@ import { isIdStep, loadIdStatus, notifyIdNextStep, sendIdTelegram } from '../_sh
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { checkFacebookProfile } from '../_shared/facebookProfileCheck.ts';
 import { getMessengerContact } from '../_shared/sendpulse.ts';
+import { liveDbPingDeps, newDbPingMemory, runDbPing } from '../_shared/dbPing.ts';
 
 // Connect → Approve → Apply (docs/HANDOFF_BORROWER_VERIFICATION.md §13).
 //
@@ -62,6 +63,11 @@ import { getMessengerContact } from '../_shared/sendpulse.ts';
 //   action=referral_alert (DB trigger on redeem) — posts "🎟️ code X used by …" to the admin
 //                                   Telegram + Discord. Deduped by referral_redemptions.alerted_at,
 //                                   so it can only ever fire once per real redemption.
+//   action=db_ping (public key, Mac launchd every 3 min) {state?, prev_timeout?} — times one tiny
+//                                   database read; over 5 s or failed → "⚠️ Database is not answering"
+//                                   to the team Telegram without touching the database (≤1 per 30 min),
+//                                   then one "✅ answering again". Returns {ok, ms, alerted?, recovered?,
+//                                   state} only — never data, never caller text (_shared/dbPing.ts).
 //
 // The decision itself happens in telegram-webhook (buttons or /approve /reject).
 // verify_jwt stays on (project default): every caller needs a valid project token, and submit
@@ -78,6 +84,9 @@ const CORS = {
 };
 const json = (body: Record<string, unknown>, status = 200) =>
    new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+
+// db_ping's own memory: a second layer only (workers are short-lived; the Mac carries the signed state).
+const dbPingMemory = newDbPingMemory();
 
 const MAX_REASON = 500;
 const MAX_NAME = 80;
@@ -405,6 +414,11 @@ serve(async (req) => {
    const body = ((await req.json().catch(() => ({}))) ?? {}) as Record<string, unknown>;
 
    try {
+      // First, before anything that reads the database: the outside-the-database alarm.
+      if (body.action === 'db_ping') {
+         const res = await runDbPing({ state: body.state, prev_timeout: body.prev_timeout }, liveDbPingDeps(svc, SERVICE_KEY), dbPingMemory);
+         return json(res);
+      }
       if (body.action === 'submit') return await submit(req, svc, body);
       if (body.action === 'expire') return await expire(svc);
       if (body.action === 'referral_alert') return await referralAlert(svc, body);
