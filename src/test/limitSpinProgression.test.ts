@@ -36,7 +36,14 @@ type Tables = {
    /** The sure path's once-per-loan events: { kind, ref }. */
    limit_sure_events: Row[];
 };
-type Db = Tables & {
+/** The 48-hour grace (spec 6w), kept apart from Tables (the fake admin's tables). Missing = none. */
+type GraceTables = {
+   /** The saved half dollar: { user_id, halves (0 | 1) }. */
+   limit_half_steps?: Row[];
+   /** One row per loan repaid in grace: { loan_id, user_id, would_step, paid, halves_before, halves_after }. */
+   loan_grace_steps?: Row[];
+};
+type Db = Tables & GraceTables & {
    /** What app_private.limit_ceiling answers for the borrower: the database's own picture. */
    ceiling: number | null;
    /** Their tier (g1..g5); null = a legacy joiner or Indonesia; undefined = the function from before the ladder migration (no "group" key). */
@@ -397,9 +404,10 @@ const recordHold = (db: Db, loan: unknown, reason: string, replace: boolean): vo
 //   - game wins and admin steps in the month's cap (no rows are ever put into limit_budget_extras for them);
 //   - the 08:00-21:00 Manila window of the unlock job, held-spin alerts, test loans in limit_ceiling;
 //   - "a loan of theirs is overdue" in the sure path's room check;
-//   - two-payment schedules in "on time" (the loan's due_date is used);
+//   - two-payment schedules in "on time" and in the 48-hour grace (the loan's due_date is used);
+//   - a paced loan repaid in grace (nothing, reason grace_paced; the pace engine is not modelled at all);
 //   - resolving / stamping a recorded hold (only "a hold exists for this loan" is kept).
-const applyLoanProgressionCore = (db: Db, tx: Tables, args: Row): Row => {
+const applyLoanProgressionCore = (db: Db, tx: Tables & GraceTables, args: Row): Row => {
    const pLoan = args.p_loan;
    const pKind = args.p_kind;
    const pDrawn = args.p_drawn == null ? null : num(args.p_drawn);
@@ -484,12 +492,26 @@ const applyLoanProgressionCore = (db: Db, tx: Tables, args: Row): Row => {
    // On time is required for the step AND for the spin (and, below, for a 'step' or first-rules 'spin' of
    // anyone who is not a legacy joiner).
    const onTime = server.isRepaidOnTime(String(loan.repaid_at), String(loan.due_date), loan.due_timezone as string | null);
-   let tierCase: 'too_early' | 'full' | 'late' | 'early' | null = null;
+   // Late by less than 48 hours after the end of the due day (migration 20261201180000): half the step.
+   const inGrace = server.isRepaidWithinGrace(String(loan.repaid_at), String(loan.due_date), loan.due_timezone as string | null);
+   let tierCase: 'too_early' | 'full' | 'late' | 'grace' | 'early' | null = null;
    if (rule === 'tier') {
-      tierCase = repaid < funded + SQL_EARLY_MIN_DAYS * DAY_MS ? 'too_early' : !onTime ? 'late' : repaid >= rewardFrom ? 'full' : 'early';
+      tierCase =
+         repaid < funded + SQL_EARLY_MIN_DAYS * DAY_MS
+            ? 'too_early'
+            : !onTime
+              ? inGrace
+                 ? 'grace'
+                 : 'late'
+              : repaid >= rewardFrom
+                ? 'full'
+                : 'early';
    }
 
-   if (status !== 'approved' && (rule === 'step' || (rule === 'tier' && (tierCase === 'full' || tierCase === 'early')))) {
+   if (
+      status !== 'approved' &&
+      (rule === 'step' || (rule === 'tier' && (tierCase === 'full' || tierCase === 'early' || tierCase === 'grace')))
+   ) {
       recordHold(db, pLoan, 'not_approved', true);
       return { status: 'not_approved', access: status, cs };
    }
@@ -522,6 +544,33 @@ const applyLoanProgressionCore = (db: Db, tx: Tables, args: Row): Row => {
       if (cap <= 0) {
          mark('none', at, at);
          return { status: 'none', reason: (left as number) <= 0 ? 'budget' : 'ceiling', kind };
+      }
+      if (tierCase === 'grace') {
+         // Paid late, within 48 hours: half of what on time would get now, in half dollars (server.graceHalfStep).
+         const would = Math.min((growth as { step: number }).step, cap);
+         const halves = tx.limit_half_steps ?? (tx.limit_half_steps = []);
+         const saved = halves.find((h) => h.user_id === user.id);
+         const before = saved ? num(saved.halves) : 0;
+         const { paid, halvesAfter } = server.graceHalfStep(would, before);
+         if (saved) saved.halves = halvesAfter;
+         else halves.push({ user_id: user.id, halves: halvesAfter });
+         (tx.loan_grace_steps ?? (tx.loan_grace_steps = [])).push({
+            loan_id: pLoan,
+            user_id: user.id,
+            would_step: would,
+            paid,
+            halves_before: before,
+            halves_after: halvesAfter
+         });
+         const grace = { would_step: would, paid, half_saved: halvesAfter === 1 };
+         if (paid > 0) {
+            to = at + paid;
+            mark('step', at, to);
+            const claim = grantRaise(db, tx, user, paid, 'step', pLoan, nowIso, true);
+            return { status: 'applied', spin: false, kind: 'grace', from_limit: at, to_limit: to, claim, grace };
+         }
+         mark('none', at, at);
+         return { status: 'none', reason: 'grace_half_saved', kind: 'grace', grace };
       }
       if (tierCase === 'full') {
          // Held into its second half and paid on time: the tier's step, now.
@@ -650,7 +699,7 @@ const applyLoanProgressionCore = (db: Db, tx: Tables, args: Row): Row => {
 // the full usable limit). Every 3rd counted one gives a guaranteed +$1; it is BANKED when this same
 // repayment already raised the limit. One transaction: nothing is kept if anything threw.
 const applyLoanProgression = (db: Db, args: Row): Row => {
-   const tx: Tables = structuredClone({
+   const tx: Tables & GraceTables = structuredClone({
       users: db.users,
       limit_boost_spins: db.limit_boost_spins,
       limit_spin_bonus_bank: db.limit_spin_bonus_bank,
@@ -659,7 +708,9 @@ const applyLoanProgression = (db: Db, args: Row): Row => {
       limit_claims: db.limit_claims,
       limit_budget_extras: db.limit_budget_extras,
       limit_sure_state: db.limit_sure_state,
-      limit_sure_events: db.limit_sure_events
+      limit_sure_events: db.limit_sure_events,
+      limit_half_steps: db.limit_half_steps ?? [],
+      loan_grace_steps: db.loan_grace_steps ?? []
    });
    let answer = applyLoanProgressionCore(db, tx, args);
    const reason = String(answer.reason ?? '');
@@ -1942,9 +1993,29 @@ const TIER_CASES: Case[] = TIER_ROWS.flatMap((t) => {
          paidAt: '2027-01-09T15:59:00Z',
          expect: { cs: s + t.step, levelUp: { from: s, to: s + t.step, spin: false }, row: 'none', marker: 'step' }
       }),
+      // Late within 48 hours (spec 6w, 2026-12-01): half the step, whole dollars (tier 2: $0 now, a half saved).
+      Math.floor(t.step / 2) > 0
+         ? tier({
+              name: `one minute late (within the 48-hour grace): half the step, +$${Math.floor(t.step / 2)}, no alert`,
+              paidAt: '2027-01-09T16:00:00Z',
+              expect: {
+                 cs: s + Math.floor(t.step / 2),
+                 levelUp: { from: s, to: s + Math.floor(t.step / 2), spin: false },
+                 row: 'none',
+                 marker: 'step',
+                 outcome: 'applied',
+                 alerts: 0,
+                 calls: 1
+              }
+           })
+         : tier({
+              name: 'one minute late (within the 48-hour grace): half of +$1 is a saved half, nothing now, no alert',
+              paidAt: '2027-01-09T16:00:00Z',
+              expect: { cs: s, levelUp: null, row: 'none', marker: 'none', outcome: 'none', alerts: 0, calls: 1 }
+           }),
       tier({
-         name: 'one minute late: nothing, recorded on the loan, no alert',
-         paidAt: '2027-01-09T16:00:00Z',
+         name: '49 hours late (past the grace): nothing, recorded on the loan, no alert',
+         paidAt: '2027-01-11T17:00:00Z',
          expect: { cs: s, levelUp: null, row: 'none', marker: 'none', outcome: 'none', alerts: 0, calls: 1 }
       }),
       tier({
@@ -3672,5 +3743,126 @@ describe('D3: a lucky-try win is only earned by a borrower with a counted repaym
       expect(win).toMatchObject({ applied: 1, banked: false, to_limit: 16, claim: false });
       expect(db.users[0].cs).toBe(16);
       expect(bankAmount(db, USER)).toBe(0);
+   });
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════
+// Late within 48 hours = half step (owner, 2026-12-01; spec 6w; migration 20261201180000_grace_half_step.sql)
+// ════════════════════════════════════════════════════════════════════════════════════════════════════════
+// DUE5's due day ends 2027-01-09T16:00Z (midnight in Manila). The SQL itself: supabase/tests/grace_half_step.chain.test.sql.
+const GRACE_10H = '2027-01-10T02:00:00Z';
+const GRACE_47H59 = '2027-01-11T15:59:00Z';
+const LATE_48H = '2027-01-11T16:00:00Z';
+const LATE_49H = '2027-01-11T17:00:00Z';
+const GRACE_MIGRATION = readFileSync(join(__dirname, '../../supabase/migrations/20261201180000_grace_half_step.sql'), 'utf8');
+
+describe('late within 48 hours = half step (tiers 2 to 5, gate open)', () => {
+   it('the grace window, the half arithmetic and the 48 hours are one rule in the app, the edge functions and the database', async () => {
+      const client = await import('@/lib/creditLeveling');
+      expect(client.LATE_GRACE_HOURS).toBe(48);
+      expect(server.LATE_GRACE_HOURS).toBe(client.LATE_GRACE_HOURS);
+      expect(GRACE_MIGRATION).toMatch(/function app_private\.late_grace_hours\(\)[\s\S]*?select 48;/);
+      for (const paid of ['2027-01-09T15:59:00Z', '2027-01-09T16:00:00Z', GRACE_10H, GRACE_47H59, LATE_48H, LATE_49H]) {
+         expect(server.isRepaidWithinGrace(paid, DUE5, 'Asia/Manila')).toBe(client.isRepaidWithinGrace(paid, DUE5, 'Asia/Manila'));
+      }
+      for (const would of [-1, 0, 1, 2, 3, 5, 10, Number.NaN]) {
+         for (const before of [0, 1]) expect(server.graceHalfStep(would, before)).toEqual(client.graceHalfStep(would, before));
+      }
+   });
+   it('on time is never grace; up to 47 h 59 min after the end of the due day is; 48 h and later is not', () => {
+      expect(server.isRepaidWithinGrace('2027-01-09T15:59:00Z', DUE5, 'Asia/Manila')).toBe(false);
+      expect(server.isRepaidWithinGrace('2027-01-09T16:00:00Z', DUE5, 'Asia/Manila')).toBe(true);
+      expect(server.isRepaidWithinGrace(GRACE_47H59, DUE5, 'Asia/Manila')).toBe(true);
+      expect(server.isRepaidWithinGrace(LATE_48H, DUE5, 'Asia/Manila')).toBe(false);
+      expect(server.isRepaidWithinGrace(LATE_49H, DUE5, 'Asia/Manila')).toBe(false);
+   });
+   it('half in half dollars: $1 -> 0 + a half; two halves -> $1; $5 -> $2 + a half; $10 -> $5; nothing due -> nothing, the half kept', () => {
+      expect(server.graceHalfStep(1, 0)).toEqual({ paid: 0, halvesAfter: 1 });
+      expect(server.graceHalfStep(1, 1)).toEqual({ paid: 1, halvesAfter: 0 });
+      expect(server.graceHalfStep(5, 0)).toEqual({ paid: 2, halvesAfter: 1 });
+      expect(server.graceHalfStep(3, 1)).toEqual({ paid: 2, halvesAfter: 0 });
+      expect(server.graceHalfStep(10, 0)).toEqual({ paid: 5, halvesAfter: 0 });
+      expect(server.graceHalfStep(10, 1)).toEqual({ paid: 5, halvesAfter: 1 });
+      expect(server.graceHalfStep(0, 1)).toEqual({ paid: 0, halvesAfter: 1 });
+      // never more than what on time would have paid
+      for (const would of [1, 2, 3, 5, 10])
+         for (const before of [0, 1]) expect(server.graceHalfStep(would, before).paid).toBeLessThanOrEqual(would);
+   });
+   it('tier 2: two grace repayments make +$1 once (the first saves a half, the second pays it); neither counts for the sure path', async () => {
+      const first = await run(t2({ name: 'x', paidAt: GRACE_10H, expect: { cs: 10, levelUp: null } }));
+      expect(first.result.outcome).toBe('none');
+      expect(first.result.levelUp).toBeNull();
+      expect(first.db.users[0].cs).toBe(10);
+      expect(first.db.limit_half_steps).toEqual([{ user_id: USER, halves: 1 }]);
+      expect(first.db.loan_progressions.at(-1)).toMatchObject({ kind: 'none' });
+      const funded = iso(F5, 31);
+      const due = new Date(Date.parse(funded) + 30 * DAY_MS);
+      const endOfDueDay = Date.parse(`${due.toISOString().slice(0, 10)}T16:00:00Z`);
+      const second = await nextLoan(first.db, loanRowOf('loan-2', funded, new Date(endOfDueDay + 10 * 3_600_000).toISOString(), 10));
+      expect(second.result.outcome).toBe('applied');
+      expect(second.result.levelUp).toEqual({ fromLimit: 10, toLimit: 11, spin: false, grace: true });
+      expect(first.db.users[0].cs).toBe(11);
+      expect(first.db.limit_half_steps).toEqual([{ user_id: USER, halves: 0 }]);
+      expect(first.db.limit_sure_events.filter((e) => e.kind === 'repaid')).toHaveLength(0);
+      expect(first.db.limit_boost_spins).toHaveLength(0);
+   });
+   it('tier 3: half of $5 = $2 now and a half saved; tier 4 at 47 h 59 min: +$5', async () => {
+      const t3run = await run(t3({ name: 'x', paidAt: GRACE_10H, expect: { cs: 17, levelUp: { from: 15, to: 17 } } }));
+      expect(t3run.result.levelUp).toMatchObject({ fromLimit: 15, toLimit: 17, grace: true });
+      expect(t3run.db.limit_half_steps).toEqual([{ user_id: USER, halves: 1 }]);
+      expect(t3run.db.loan_grace_steps).toEqual([
+         { loan_id: 'loan-1', user_id: USER, would_step: 5, paid: 2, halves_before: 0, halves_after: 1 }
+      ]);
+      const t4run = await run(t4({ name: 'x', paidAt: GRACE_47H59, expect: { cs: 20, levelUp: { from: 15, to: 20 } } }));
+      expect(t4run.result.levelUp).toMatchObject({ fromLimit: 15, toLimit: 20, grace: true });
+      expect(t4run.db.limit_half_steps).toEqual([{ user_id: USER, halves: 0 }]);
+   });
+   it('claims on: the half step is earned, then claimed (the stored limit waits)', async () => {
+      const { db, result } = await run(
+         t3({ name: 'x', paidAt: GRACE_10H, claimsOn: true, expect: { cs: 15, levelUp: { from: 15, to: 17 } } })
+      );
+      expect(result.levelUp).toMatchObject({ fromLimit: 15, toLimit: 17, claim: true, grace: true });
+      expect(db.users[0].cs).toBe(15);
+      expect(db.limit_claims).toEqual([expect.objectContaining({ amount: 2, source: 'step' })]);
+   });
+   it('48 h and 49 h late: nothing, as before (no half, no grace record)', async () => {
+      for (const paidAt of [LATE_48H, LATE_49H]) {
+         const { db, result } = await run(t4({ name: 'x', paidAt, expect: { cs: 15, levelUp: null } }));
+         expect(result.outcome).toBe('none');
+         expect(db.limit_half_steps ?? []).toHaveLength(0);
+         expect(db.loan_grace_steps ?? []).toHaveLength(0);
+      }
+   });
+   it('the month used up or at the cap: nothing paid and no half saved', async () => {
+      const { db, result } = await run(
+         t2({
+            name: 'x',
+            paidAt: GRACE_10H,
+            extras: [
+               { created_at: '2027-01-01T00:00:00.000Z' },
+               { created_at: '2027-01-02T00:00:00.000Z' },
+               { created_at: '2027-01-03T00:00:00.000Z' }
+            ],
+            expect: { cs: 10, levelUp: null }
+         })
+      );
+      expect(result.outcome).toBe('none');
+      expect(db.limit_half_steps ?? []).toHaveLength(0);
+      const atCap = await run(t2({ name: 'x', cs: 25, paidAt: GRACE_10H, expect: { cs: 25, levelUp: null } }));
+      expect(atCap.db.limit_half_steps ?? []).toHaveLength(0);
+   });
+   it('legacy joiners keep their own rule (a late step still grows, no half)', async () => {
+      const { db, result } = await run(
+         after5({
+            name: 'legacy',
+            joined: LEGACY,
+            group: null,
+            ceiling: 60,
+            paidAt: GRACE_10H,
+            expect: { cs: 25, levelUp: { from: 15, to: 25 } }
+         })
+      );
+      expect(result.levelUp).not.toHaveProperty('grace');
+      expect(db.limit_half_steps ?? []).toHaveLength(0);
    });
 });

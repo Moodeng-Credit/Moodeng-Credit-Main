@@ -71,6 +71,24 @@ export const repaidTimingLines = (timing: RewardTiming | null, handle: string | 
    ];
 };
 
+/** The team card's line for a loan repaid late but within 48 hours after the end of its due day (spec 6w). */
+export const GRACE_TEAM_LINE = '⏰ paid within grace: half step';
+
+/**
+ * For the "Loan repaid" card: [GRACE_TEAM_LINE] when the growth step recorded this loan as repaid within the
+ * 48-hour grace (public.loan_grace_steps, migration 20261201180000; written before this card is sent).
+ * Nothing recorded, the table missing (migration not applied) or any error: no line. Never throws.
+ */
+export const loadGraceTeamLines = async (supabase: SupabaseClient, loanId: string | null | undefined): Promise<string[]> => {
+   if (!loanId) return [];
+   try {
+      const { data, error } = await supabase.from('loan_grace_steps').select('loan_id').eq('loan_id', loanId).maybeSingle();
+      return !error && data ? [GRACE_TEAM_LINE] : [];
+   } catch {
+      return [];
+   }
+};
+
 /**
  * The /unlockreward answers (team only). `pandesal`: the borrower's streak rewards are Pandesal now; then
  * unlock_early_reward's `claimable` lists only vouchers still honoured (grandfathered), and the Pandesal the

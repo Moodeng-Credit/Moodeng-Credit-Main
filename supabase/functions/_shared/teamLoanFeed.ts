@@ -13,6 +13,7 @@ import { buildTxExplorerLink, getLoanOutstandingAmount } from './loanNotificatio
 import { getMessengerContact, messengerDisplayName } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { idFlag } from './idTrack.ts';
+import { loadGraceTeamLines } from './rewardTiming.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -169,6 +170,8 @@ export const postLoanRepaidToTeam = async (svc: SupabaseClient, loanId: string):
       const description = [
          `✅ ${idFlag(loan.market)}${await borrowerLabel(borrower)} repaid ${usdc(loan.repaid_amount ?? loan.total_repayment_amount)}${feeDiscountTeamNote(loan)} to ${handle(lender)}`,
          `${loan.tracking_id ?? loan.id}`,
+         // Paid late but within the 48-hour grace: half step (the growth step ran before this post).
+         ...(await loadGraceTeamLines(svc, loan.id)),
          tx ? `🔗 ${tx}` : ''
       ]
          .filter(Boolean)

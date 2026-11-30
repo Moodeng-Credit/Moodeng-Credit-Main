@@ -24,7 +24,16 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
  * rules are the safe side, never the reverse. The query is the same one LimitStaysCard shows its notice
  * from (one call, one cache entry).
  */
-export type LimitNoticeAnswer = { show: boolean; limit?: number; since?: string | null; late?: boolean; late_since?: string | null };
+export type LimitNoticeAnswer = {
+   show: boolean;
+   limit?: number;
+   since?: string | null;
+   late?: boolean;
+   late_since?: string | null;
+   /** Gate open, since 2026-12-01: their latest repayment was within the 48-hour grace (half step). */
+   grace?: boolean;
+   grace_since?: string | null;
+};
 
 export const LIMIT_NOTICE_QUERY_KEY = ['my-limit-notice'] as const;
 

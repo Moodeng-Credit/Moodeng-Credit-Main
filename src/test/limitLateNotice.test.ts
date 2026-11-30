@@ -3,7 +3,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 
-import LimitStaysCard, { LIMIT_LATE_COPY, limitNoticeKind } from '@/views/dashboard-v2/components/LimitStaysCard';
+import LimitStaysCard, { LIMIT_GRACE_COPY, LIMIT_LATE_COPY, limitNoticeKind } from '@/views/dashboard-v2/components/LimitStaysCard';
 
 // public.my_limit_notice (2026-11-30) answers {"show", "limit", "since", "late", "late_since"}. "late" = their
 // last full-limit loan was paid after its due day, so the limit did not grow this time. It is its own short
@@ -71,5 +71,42 @@ describe('the "paid late" notice', () => {
    });
    it('says nothing about a tier, an amount per step, or other borrowers', () => {
       expect(JSON.stringify(LIMIT_LATE_COPY)).not.toMatch(/\btier\b|STARTER|CORE|GROWTH|PRIME|NO LOAN|\$\d|₱|level \d|others/i);
+   });
+});
+
+// Since 2026-12-01 (migration 20261201180000, gate open): "grace": true / "grace_since" (sent only when true):
+// their latest repayment was late but within 48 hours after the end of the due day, so the limit grew HALF
+// the usual step. The server leaves such a loan out of "late".
+describe('the "paid a little late" (48-hour grace) notice', () => {
+   it('grace alone: the grace notice; only strictly true counts; an answer without the key never shows it', () => {
+      expect(limitNoticeKind({ show: false, late: false, grace: true, grace_since: '2026-12-20T03:00:00+00:00' })).toBe('grace');
+      for (const grace of ['true', 1, null, undefined, false] as unknown[]) {
+         expect(limitNoticeKind({ show: false, late: false, grace: grace as boolean })).toBeNull();
+      }
+   });
+   it('with another notice: the later repayment wins; times that cannot be compared: late, then grace, then stays', () => {
+      expect(
+         limitNoticeKind({ show: false, late: true, late_since: '2026-12-01T00:00:00Z', grace: true, grace_since: '2026-12-20T00:00:00Z' })
+      ).toBe('grace');
+      expect(
+         limitNoticeKind({ show: false, late: true, late_since: '2026-12-21T00:00:00Z', grace: true, grace_since: '2026-12-20T00:00:00Z' })
+      ).toBe('late');
+      expect(limitNoticeKind({ show: true, since: '2026-12-25T00:00:00Z', grace: true, grace_since: '2026-12-20T00:00:00Z' })).toBe(
+         'stays'
+      );
+      expect(limitNoticeKind({ show: true, since: '2026-12-01T00:00:00Z', grace: true, grace_since: '2026-12-20T00:00:00Z' })).toBe(
+         'grace'
+      );
+      expect(limitNoticeKind({ show: true, grace: true })).toBe('grace');
+      expect(limitNoticeKind({ show: false, late: true, grace: true })).toBe('late');
+   });
+   it('the words, in English and Filipino (Filipino marked for a native check)', () => {
+      expect(LIMIT_GRACE_COPY.en.title).toBe('You paid a little late, so your Moodeng grew half as much this time.');
+      expect(LIMIT_GRACE_COPY.fil.title.length).toBeGreaterThan(0);
+      const markup = renderToStaticMarkup(createElement(LimitStaysCard, { language: 'en', preview: true, previewGrace: true }));
+      expect(words(markup)).toBe(`${LIMIT_GRACE_COPY.en.title} ${LIMIT_GRACE_COPY.en.body}`);
+      expect(markup).toContain('data-testid="limit-grace-notice"');
+      expect(markup).not.toMatch(/<a |<button|\$\d/);
+      expect(JSON.stringify(LIMIT_GRACE_COPY)).not.toMatch(/\btier\b|STARTER|CORE|GROWTH|PRIME|NO LOAN|\$\d|₱|level \d|others|48/i);
    });
 });

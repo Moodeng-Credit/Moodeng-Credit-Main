@@ -25,7 +25,8 @@ export type LoanSideEffectError = {
 // `claim`: the raise was EARNED and waits for the borrower's "Claim" tap (spec 6p): the stored limit has not
 // moved; fromLimit / toLimit are the limit they have earned before and after. Same shape as the server's
 // CreditLevelUp (supabase/functions/_shared/creditProgression.ts).
-export type CreditLevelUp = { fromLimit: number; toLimit: number; spin?: boolean; unlocksAt?: string; claim?: boolean };
+// grace: paid late but within 48 hours after the end of the due day: this raise is half the on-time step.
+export type CreditLevelUp = { fromLimit: number; toLimit: number; spin?: boolean; unlocksAt?: string; claim?: boolean; grace?: true };
 
 /** Thrown when the payment is confirmed-pending on-chain (HTTP 202) — caller should retry later, NOT treat as failure. */
 export class PaymentNotConfirmedError extends Error {

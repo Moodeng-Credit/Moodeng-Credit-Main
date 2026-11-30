@@ -19,7 +19,7 @@ import { buildRepaymentReceivedPushPayload } from '../_shared/pushMessages.ts';
 import { postLoanRepaidToTeam } from '../_shared/teamLoanFeed.ts';
 import { postRepayNextLoanRead } from '../_shared/repayNextLoanRead.ts';
 import { sendRepayCheckIn } from '../_shared/repayCheckIn.ts';
-import { loadRewardTiming, repaidTimingLines } from '../_shared/rewardTiming.ts';
+import { loadGraceTeamLines, loadRewardTiming, repaidTimingLines } from '../_shared/rewardTiming.ts';
 import { loadRewardUnits } from '../_shared/voucherRewardsMode.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import {
@@ -246,7 +246,9 @@ serve(async (req) => {
          // Food voucher or Pandesal for this borrower (never throws: any failure = the voucher wording).
          const pandesal = (await loadRewardUnits(supabase, [borrower.id])).get(borrower.id)?.kind === 'pandesal';
          const timingLines = repaidTimingLines(await loadRewardTiming(supabase, loan.id), unlockHandle, pandesal);
-         const text = [feedText, ...timingLines].join('\n');
+         // Paid late but within the 48-hour grace (the growth step ran before this card): half step.
+         const graceLines = await loadGraceTeamLines(supabase, loan.id);
+         const text = [feedText, ...timingLines, ...graceLines].join('\n');
          const card = await sendTelegramMessage(teamChatId, text, {
             inlineKeyboard: [[{ text: 'View loan', url: actionUrl }]]
          });

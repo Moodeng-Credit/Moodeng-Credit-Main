@@ -30,6 +30,36 @@ export const isRepaidOnTime = (paidAt: string | Date, dueDate: string | Date, du
    parseDateSafely(paidAt).getTime() <
    pastDueAt(parseDateSafely(dueDate), isUsableTimezone(dueTimezone) ? dueTimezone : DEFAULT_TIMEZONE).getTime();
 
+/**
+ * Late within 48 hours = half step (owner, 2026-12-01; spec 6w). The hours after the end of the due day in
+ * which a LATE repayment still earns half of the on-time step (tier rule, gate open). Same number as
+ * app_private.late_grace_hours() (migration 20261201180000) and src/lib/creditLeveling.ts.
+ */
+export const LATE_GRACE_HOURS = 48;
+
+/**
+ * Late, but less than LATE_GRACE_HOURS after the end of the due day (the same clock as isRepaidOnTime).
+ * False when on time. (One due date only; the database also reads two-payment schedules.)
+ */
+export const isRepaidWithinGrace = (paidAt: string | Date, dueDate: string | Date, dueTimezone?: string | null): boolean => {
+   const paid = parseDateSafely(paidAt).getTime();
+   const end = pastDueAt(parseDateSafely(dueDate), isUsableTimezone(dueTimezone) ? dueTimezone : DEFAULT_TIMEZONE).getTime();
+   return paid >= end && paid < end + LATE_GRACE_HOURS * 3_600_000;
+};
+
+/**
+ * The half step, in half dollars (same arithmetic as app_private.apply_loan_progression_core_at): what an
+ * on-time repayment would get now (whole dollars) plus the borrower's saved half (0 or 1); whole dollars
+ * are paid, a half left over is saved. `would` <= 0: nothing paid, the saved half stays as it is.
+ */
+export const graceHalfStep = (would: number, halvesBefore: number): { paid: number; halvesAfter: number } => {
+   const saved = halvesBefore >= 1 ? 1 : 0;
+   const step = Number.isFinite(would) ? Math.max(0, Math.floor(would)) : 0;
+   if (step <= 0) return { paid: 0, halvesAfter: saved };
+   const total = step + saved;
+   return { paid: Math.floor(total / 2), halvesAfter: total % 2 };
+};
+
 // --- credit tiers (ported from src/config/creditTiers.ts) --------------------------------------
 
 // $15, $25, $35, $45 … (+$10 a level), top $135 (never named to borrowers).

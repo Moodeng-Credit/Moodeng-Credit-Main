@@ -25,6 +25,36 @@ export { CREDIT_TIERS, MAX_CREDIT_LIMIT, MIN_CREDIT_LIMIT };
 export const isRepaidOnTime = (paidAt: string | Date, dueDate: string | Date, dueTimezone?: string | null): boolean =>
    parseDateSafely(paidAt).getTime() < getLoanPastDueAt(dueDate, dueTimezone).getTime();
 
+/**
+ * Late within 48 hours = half step (owner, 2026-12-01; spec 6w). The hours after the end of the due day in
+ * which a LATE repayment still earns half of the on-time step (tier rule, gate open). Same number as
+ * app_private.late_grace_hours() (migration 20261201180000) and _shared/creditAndPoints.ts.
+ */
+export const LATE_GRACE_HOURS = 48;
+
+/**
+ * Late, but less than LATE_GRACE_HOURS after the end of the due day (the same clock as isRepaidOnTime).
+ * False when on time. (One due date only; the database also reads two-payment schedules.)
+ */
+export const isRepaidWithinGrace = (paidAt: string | Date, dueDate: string | Date, dueTimezone?: string | null): boolean => {
+   const paid = parseDateSafely(paidAt).getTime();
+   const end = getLoanPastDueAt(dueDate, dueTimezone).getTime();
+   return paid >= end && paid < end + LATE_GRACE_HOURS * 3_600_000;
+};
+
+/**
+ * The half step, in half dollars (same arithmetic as app_private.apply_loan_progression_core_at): what an
+ * on-time repayment would get now (whole dollars) plus the borrower's saved half (0 or 1); whole dollars
+ * are paid, a half left over is saved. `would` <= 0: nothing paid, the saved half stays as it is.
+ */
+export const graceHalfStep = (would: number, halvesBefore: number): { paid: number; halvesAfter: number } => {
+   const saved = halvesBefore >= 1 ? 1 : 0;
+   const step = Number.isFinite(would) ? Math.max(0, Math.floor(would)) : 0;
+   if (step <= 0) return { paid: 0, halvesAfter: saved };
+   const total = step + saved;
+   return { paid: Math.floor(total / 2), halvesAfter: total % 2 };
+};
+
 type CreditProgressionInput = {
    currentLimit: number | null | undefined;
    isVerified: boolean;

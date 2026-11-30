@@ -1210,8 +1210,9 @@ select pg_temp.check('spin_budget_used: exactly 30 days still counts, one second
 -- L7. late: a loan held into its second half but paid after its due day earns nothing
 select pg_temp.tier(3061, 4); select pg_temp.loan(3061, 3061, (select f from t)); select pg_temp.loan(30611, 3061, (select f from t));
 create temp table l7 (name text, r jsonb);
-insert into l7 select 'late', pg_temp.tr(3061, interval '32 days', 0);
-select pg_temp.check('tier 4, repaid 2 days after the due day: nothing (none / late), marker none, no spin',
+-- (3 days after the due day: past the 48-hour grace of 20261201180000, which pays half a step inside it)
+insert into l7 select 'late', pg_temp.tr(3061, interval '33 days', 0);
+select pg_temp.check('tier 4, repaid 3 days after the due day: nothing (none / late), marker none, no spin',
   (select r->>'status' = 'none' and r->>'reason' = 'late' from l7 where name = 'late') and pg_temp.cs(3061) = 15 and pg_temp.mark(3061) = 'none' and pg_temp.spins(3061) = 0,
   (select r::text from l7 where name = 'late'));
 insert into l7 select 'due day', pg_temp.tr(30611, interval '30 days' + interval '5 hours', 0);
@@ -3197,7 +3198,8 @@ update public.telegram_bot_settings set value = 'on' where key = 'limit_claims';
 
 -- ════ X. each tier's 90 days, at random, claims ON: nothing ever passes the monthly cap or the limit cap ═══
 -- Three borrowers per tier (2 to 5). Each takes loan after loan at the limit they can borrow (the stored
--- limit), holds it a random time (under 7 days / early / second half on time / late), the spin's roll is
+-- limit), holds it a random time (under 7 days / early / second half on time / late: 4 days after the due
+-- date, past the 48-hour grace of 20261201180000, whose half steps grace_half_step.chain.test.sql covers), the spin's roll is
 -- random, the unlock job runs every day at noon, and they claim at random moments (or never). A saved +$1
 -- is dropped into the bank now and then (a banked lucky-try win). Then every raise EARNED is added up.
 select setseed(0.4242);
@@ -3218,7 +3220,7 @@ begin
         perform pg_temp.loan(v_loan, n, v_now, v_cs);
         v_hold := case floor(random() * 6)::int
           when 0 then interval '1 day' * (1 + floor(random() * 5)) when 1 then interval '7 days' when 2 then interval '1 day' * (8 + floor(random() * 6))
-          when 3 then interval '15 days' when 4 then interval '1 day' * (16 + floor(random() * 14)) else interval '32 days' end;
+          when 3 then interval '15 days' when 4 then interval '1 day' * (16 + floor(random() * 14)) else interval '34 days' end;
         perform pg_temp.tr(v_loan, v_hold, random()::numeric * 0.9999);
         v_now := v_now + v_hold + interval '1 hour';
         -- the days in between: the unlock job at noon, a saved +$1 now and then, a claim now and then
