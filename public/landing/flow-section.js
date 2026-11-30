@@ -131,7 +131,10 @@
    var visible = false;
    var measure = function () {
       section.style.height = '';
-      top = (header ? Math.min(header.getBoundingClientRect().height, 120) : 64) + 12;
+      // Sit in the middle of the screen while it sticks, so a tall window has even space above and
+      // below instead of one large gap underneath (George, 2026-11-30); never under the header.
+      var under = (header ? Math.min(header.getBoundingClientRect().height, 120) : 64) + 12;
+      top = Math.max(under, Math.round((window.innerHeight - inner.offsetHeight) / 2));
       section.style.setProperty('--flow-top', top + 'px');
       travel = Math.round(window.innerHeight * 0.45) * (cards.length - 1);
       section.style.height = section.offsetHeight + travel + 'px';
