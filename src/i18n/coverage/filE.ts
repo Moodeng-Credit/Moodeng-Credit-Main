@@ -97,5 +97,14 @@ export const filipinoCoverageE: Record<string, string> = {
    // ContactsStep Android Messenger hints
    "Messenger didn't open? Open Facebook, search Moodeng Credit, tap Message, and say hi.":
       'Hindi bumukas ang Messenger? Buksan ang Facebook, i-search ang Moodeng Credit, i-tap ang Message, at mag-hi.',
-   'Opens our chat. Say hi and you’re connected.': 'Bubuksan ang chat namin. Mag-hi at connected ka na.'
+   'Opens our chat. Say hi and you’re connected.': 'Bubuksan ang chat namin. Mag-hi at connected ka na.',
+   // NotificationsUnblockGuide still-blocked steps (2026-11-30)
+   'Phone Settings → Apps → Chrome → Notifications → On': 'Settings ng phone → Apps → Chrome → Notifications → On',
+   'Phone Settings → Apps → Samsung Internet → Notifications → On': 'Settings ng phone → Apps → Samsung Internet → Notifications → On',
+   'Turn on notifications for your browser in phone Settings': 'I-on ang notifications ng browser mo sa Settings ng phone',
+   'Reload this page': 'I-reload ang page na ito',
+   'Still blocked. It’s OK to skip — we’ll still message you before your due date.':
+      'Naka-block pa rin. OK lang i-skip — magme-message pa rin kami bago ang due date mo.',
+   'Continue without reminders': 'Tuloy nang walang reminders',
+   'Reload page': 'I-reload ang page'
 };

@@ -9,6 +9,7 @@ import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connect
 // on their own; a borrower on 2026-10-13 spent 17 minutes on it. Each step shows what they'll see.
 
 const isSamsungInternet = () => typeof navigator !== 'undefined' && /SamsungBrowser/i.test(navigator.userAgent);
+const isAndroid = () => typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
 
 function StepNumber({ n }: { n: number }) {
    return (
@@ -57,6 +58,7 @@ export default function NotificationsUnblockGuide({
 }) {
    if (!open) return null;
    const SiteIcon = isSamsungInternet() ? Lock : SlidersHorizontal;
+   const browserName = isSamsungInternet() ? 'Samsung Internet' : 'Chrome';
 
    return (
       <div className="fixed inset-0 z-[120] flex items-end justify-center bg-[#12071f]/45 sm:items-center" onClick={onClose}>
@@ -132,18 +134,46 @@ export default function NotificationsUnblockGuide({
                      <TapHand className="right-[6px] top-[18px]" />
                   </Picture>
                </li>
+               {/* Still blocked after the steps (2026-11-30: a borrower and our team kept trying with the ad
+                   blocker off and the browser's notifications on): the two things left that fix it. */}
+               {stillBlocked ? (
+                  <li className="flex flex-col gap-3">
+                     <div className="flex items-center gap-3">
+                        <StepNumber n={4} />
+                        <span className="text-[15px] font-semibold text-[#1b0a36] dark:text-[#F8F4FF]">
+                           {isAndroid()
+                              ? `Phone Settings → Apps → ${browserName} → Notifications → On`
+                              : 'Turn on notifications for your browser in phone Settings'}
+                        </span>
+                     </div>
+                     <div className="flex items-center gap-3">
+                        <StepNumber n={5} />
+                        <span className="text-[15px] font-semibold text-[#1b0a36] dark:text-[#F8F4FF]">Reload this page</span>
+                     </div>
+                  </li>
+               ) : null}
             </ol>
 
             <div className="mt-5 flex flex-col gap-1">
                {stillBlocked ? (
-                  <p role="status" className="mb-1 text-center text-[14px] font-medium text-[#a06a00]">
-                     Still blocked. Try the steps again, or continue without reminders.
-                  </p>
-               ) : null}
-               <PrimaryButton disabled={isChecking} onClick={onCheckAgain}>
-                  {isChecking ? 'Checking…' : 'Check again'}
-               </PrimaryButton>
-               <GhostButton onClick={onClose}>Not now</GhostButton>
+                  <>
+                     {/* Reminders are already optional once blocked (Continue is open), but "Still blocked" read
+                         like a wall, so the way on comes first and the retry second. */}
+                     <p role="status" className="mb-1 text-center text-[14px] font-medium text-[#a06a00]">
+                        Still blocked. It’s OK to skip — we’ll still message you before your due date.
+                     </p>
+                     <PrimaryButton onClick={onClose}>Continue without reminders</PrimaryButton>
+                     {/* Chrome applies a changed site setting only after a reload, so "Check again" can't see it. */}
+                     <GhostButton onClick={() => window.location.reload()}>Reload page</GhostButton>
+                  </>
+               ) : (
+                  <>
+                     <PrimaryButton disabled={isChecking} onClick={onCheckAgain}>
+                        {isChecking ? 'Checking…' : 'Check again'}
+                     </PrimaryButton>
+                     <GhostButton onClick={onClose}>Not now</GhostButton>
+                  </>
+               )}
             </div>
          </div>
       </div>
