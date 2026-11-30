@@ -28,6 +28,7 @@ Deno.test('a first-time "Get Started" without a code', () => {
          text: null,
          hasAttachment: false,
          imageUrls: [],
+         fileUrls: [],
          isButtonTap: false,
          isPostback: false,
          payload: null
@@ -136,6 +137,14 @@ Deno.test('what the person wrote: platform text first, then last_message; attach
       }
    };
    assertEquals(parseSendPulseEvents([photos], NOW)[0].imageUrls, ['https://scontent.xx.fbcdn.net/v/a.jpg?x=1', 'https://scontent.xx.fbcdn.net/v/b.jpg?x=2']);
+   assertEquals(parseSendPulseEvents([photos], NOW)[0].fileUrls, []);
+   // A PDF sent in the chat: type "file" (shape seen in messenger_contact_events, 2026-11-29).
+   const pdf = {
+      ...photos,
+      info: { message: { channel_data: { message: { attachments: [{ type: 'file', payload: { url: 'https://cdn.fbsbx.com/v/t59/statement.pdf?x=1', title: null } }] } } } }
+   };
+   const parsed = parseSendPulseEvents([pdf], NOW)[0];
+   assertEquals([parsed.fileUrls, parsed.imageUrls, parsed.hasAttachment], [['https://cdn.fbsbx.com/v/t59/statement.pdf?x=1'], [], true]);
 
    // The 👍 like is an "image" sticker: never a photo, and it reads as a typed 👍 (2026-11-25).
    const sticker = (id: string) => ({

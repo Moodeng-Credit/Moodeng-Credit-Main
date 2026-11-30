@@ -37,12 +37,14 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const DOCS_RE = /^\s*docs?\s*[.!]*\s*$/i;
 
 type Lang = 'en' | 'fil' | 'id';
-const REPLY: Record<Lang, (n: number) => string> = {
-   en: (n) =>
-      `Got it ✅ We received your ${n === 1 ? 'photo' : `${n} photos`}. We're checking ${n === 1 ? 'it' : 'them'} now and will message you here. Thank you! 🦛`,
-   fil: (n) =>
-      `Natanggap na namin ✅ ang ${n === 1 ? 'photo' : `${n} photos`} mo. Chine-check na namin ngayon at magme-message kami dito. Salamat! 🦛`,
-   id: (n) => `Sudah kami terima ✅ ${n === 1 ? 'fotonya' : `${n} foto`}. Sedang kami cek, nanti kami kabari di sini. Terima kasih! 🦛`
+// kind: 'photo' unless a PDF came in the batch ('file').
+const REPLY: Record<Lang, (n: number, kind?: 'photo' | 'file') => string> = {
+   en: (n, kind = 'photo') =>
+      `Got it ✅ We received your ${n === 1 ? kind : `${n} ${kind}s`}. We're checking ${n === 1 ? 'it' : 'them'} now and will message you here. Thank you! 🦛`,
+   fil: (n, kind = 'photo') =>
+      `Natanggap na namin ✅ ang ${n === 1 ? kind : `${n} ${kind}s`} mo. Chine-check na namin ngayon at magme-message kami dito. Salamat! 🦛`,
+   id: (n, kind = 'photo') =>
+      `Sudah kami terima ✅ ${n === 1 ? (kind === 'file' ? 'filenya' : 'fotonya') : `${n} ${kind === 'file' ? 'file' : 'foto'}`}. Sedang kami cek, nanti kami kabari di sini. Terima kasih! 🦛`
 };
 
 const SCREENSHOT_QID = 'p2';
@@ -169,6 +171,26 @@ export async function download(url: string): Promise<{ bytes: Uint8Array; mime: 
    }
 }
 
+/**
+ * A photo, or a PDF sent as a file (proof of income only). fbcdn often labels files octet-stream, so a PDF is
+ * known by its first bytes. Null when it's neither.
+ */
+export async function downloadProof(url: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
+   try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+      if (!res.ok) return null;
+      const header = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (!bytes.length || bytes.length > MAX_BYTES) return null;
+      if (String.fromCharCode(...bytes.subarray(0, 5)) === '%PDF-') return { bytes, mime: 'application/pdf' };
+      return /^image\/(jpeg|png|webp)$/.test(header) ? { bytes, mime: header } : null;
+   } catch {
+      return null;
+   }
+}
+
+const extOf = (mime: string) => (mime === 'application/pdf' ? 'pdf' : mime === 'image/png' ? 'png' : mime === 'image/webp' ? 'webp' : 'jpg');
+
 const startCheck = (docId: string) => {
    const base = Deno.env.get('SUPABASE_URL') ?? '';
    const token = Deno.env.get('ADMIN_API_TOKEN') ?? '';
@@ -200,16 +222,16 @@ export async function intakeMessengerPhotos(
    if (reason === 'payslip_screenshot') return await answerPayslipScreenshot(svc, userId, contactId, urls);
    const saved: Array<{ path: string; name: string; mime: string; size: number }> = [];
    for (const url of urls.slice(0, MAX_FILES)) {
-      const img = await download(url);
+      const img = await downloadProof(url);
       if (!img) continue;
-      const ext = img.mime === 'image/png' ? 'png' : img.mime === 'image/webp' ? 'webp' : 'jpg';
+      const ext = extOf(img.mime);
       const path = `${userId}/messenger-${crypto.randomUUID()}.${ext}`;
       const { error } = await svc.storage.from('income-docs').upload(path, img.bytes, { contentType: img.mime, upsert: false });
       if (error) {
          console.error('messenger photo intake: upload failed', error.message);
          continue;
       }
-      saved.push({ path, name: `messenger-photo.${ext}`, mime: img.mime, size: img.bytes.length });
+      saved.push({ path, name: `messenger-${ext === 'pdf' ? 'file' : 'photo'}.${ext}`, mime: img.mime, size: img.bytes.length });
    }
    if (!saved.length) return false;
 
@@ -246,7 +268,8 @@ export async function intakeMessengerPhotos(
 
    const { data: user } = await svc.from('users').select('preferred_locale, market, username, display_name').eq('id', userId).maybeSingle();
    const lang = langOf(user?.preferred_locale, user?.market) as Lang;
-   const sent = await sendMessengerMessage(contactId, { text: REPLY[lang](total) });
+   const kind = saved.some((f) => f.mime === 'application/pdf') ? 'file' : 'photo';
+   const sent = await sendMessengerMessage(contactId, { text: REPLY[lang](total, kind) });
    if (!sent.ok) console.error('messenger photo intake: reply failed', sent.reason);
 
    // Proof for a pre-screening that went in (without it, or more of it): say so under its card (once, on the first batch).
@@ -263,7 +286,7 @@ export async function intakeMessengerPhotos(
       if (card?.chat && card.msg) {
          await sendTelegramMessage(
             card.chat,
-            `📄 ${who} sent ${reason === 'prescreen_recent' ? 'more' : 'their'} proof of income on Messenger (${total} photo${total === 1 ? '' : 's'}). It's being checked now — the result will be posted here as a reply.`,
+            `📄 ${who} sent ${reason === 'prescreen_recent' ? 'more' : 'their'} proof of income on Messenger (${total} ${kind}${total === 1 ? '' : 's'}). It's being checked now — the result will be posted here as a reply.`,
             {
                replyToMessageId: card.msg
             }

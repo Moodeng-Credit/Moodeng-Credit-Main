@@ -33,6 +33,8 @@ export type SendPulseEvent = {
    hasAttachment: boolean;
    // Photos they sent: Messenger's image URLs (fbcdn, they expire — download straight away).
    imageUrls: string[];
+   // Files they sent (type "file": a PDF statement…), same kind of URL. Only proof-of-income intake reads them.
+   fileUrls: string[];
    isButtonTap: boolean;
    // A tap on a menu / card button (a postback: the ☰ menu, Get Started, a flow's button) — not a quick
    // reply, whose tap arrives as the button's text.
@@ -92,12 +94,18 @@ const readMessage = (e: Json, contact: Json | null, incoming: boolean) => {
       .map((a) => asString(asObject(a!.payload)?.url))
       .filter((u): u is string => !!u && /^https:\/\//.test(u))
       .slice(0, 6);
+   const fileUrls = others
+      .filter((a) => a && asString(a.type) === 'file')
+      .map((a) => asString(asObject(a!.payload)?.url))
+      .filter((u): u is string => !!u && /^https:\/\//.test(u))
+      .slice(0, 6);
    // A like counts as a typed 👍 (so "ok"-style handlers answer it); other stickers stay an attachment.
    return {
       // (contact.last_message for a sticker is no text of theirs, so the like wins over it.)
       text: isLike && !others.length && !(asString(platform?.text) ?? asString(message?.text)) ? '👍' : text,
       hasAttachment: others.length > 0 || (stickers.length > 0 && !isLike),
       imageUrls,
+      fileUrls,
       isButtonTap,
       isPostback
    };
@@ -124,7 +132,7 @@ export const parseSendPulseEvents = (body: unknown, now = Date.now()): SendPulse
       const fromPerson = !NOT_FROM_PERSON.test(title) && (title === '' || FROM_PERSON.test(title));
       // Codes only count when the person sent them (or their link set mdng_code on the contact).
       const incoming = fromPerson && /incoming|message/i.test(title) && !/subscri/i.test(title);
-      const message = incoming ? readMessage(e, contact, true) : { text: null, hasAttachment: false, imageUrls: [] as string[], isButtonTap: false, isPostback: false };
+      const message = incoming ? readMessage(e, contact, true) : { text: null, hasAttachment: false, imageUrls: [] as string[], fileUrls: [] as string[], isButtonTap: false, isPostback: false };
       const sentSources = fromPerson ? [JSON.stringify(contact?.last_message ?? ''), JSON.stringify(e.info ?? '')] : [];
       const codeSources = fromPerson ? [...sentSources, asString(variables?.mdng_code)] : [];
       return [

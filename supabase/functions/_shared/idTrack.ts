@@ -158,7 +158,8 @@ const NEXT_BUTTON: Record<IdLocale, Record<IdNext, string>> = {
 
 // Bahasa versions of the "please resend" reasons (incomeDocs.ts RESEND_TEXT).
 const RESEND_ID: Record<string, string> = {
-   password_protected: 'PDF-mu dikunci kata sandi. Kirim screenshot riwayat transaksimu saja.',
+   password_protected:
+      'PDF-mu dikunci kata sandi. Buka kuncinya gratis di https://www.ilovepdf.com/unlock_pdf (buka di Chrome) lalu kirim lagi — atau balas di chat Messenger kami dengan kata sandinya, atau kirim screenshot riwayat transaksimu saja.',
    scanned_pdf: 'PDF-mu tidak bisa kami baca. Kirim screenshot riwayat transaksimu saja.',
    unsupported_file: 'Jenis foto itu tidak bisa dibuka. Kirim screenshot atau foto JPG/PNG.',
    unreadable: 'Dokumennya kurang jelas. Foto ulang di tempat terang, 4 sudut terlihat dan angkanya tajam.',
