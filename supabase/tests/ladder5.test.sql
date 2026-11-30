@@ -502,6 +502,14 @@ insert into results select 'a period ending in the future is dated the day it wa
 insert into results select 'safe_num reads numbers and returns null for anything else',
   app_private.safe_num('12.5') = 12.5 and app_private.safe_num(' 9 ') = 9 and app_private.safe_num('nine') is null
   and app_private.safe_num('') is null and app_private.safe_num(null) is null, '';
+insert into results select 'S8: safe_num does not take NaN or Infinity for a number (they would compare above everything); large and small real numbers still read',
+  app_private.safe_num('NaN') is null and app_private.safe_num('nan') is null and app_private.safe_num('Infinity') is null and app_private.safe_num('-Infinity') is null
+  and app_private.safe_num(' inf ') is null and app_private.safe_num('1e12') = 1000000000000 and app_private.safe_num('-5') = -5 and app_private.safe_num('1e-3') = 0.001, '';
+insert into results select 'S8: one whole number out of a settings row: junk or absurdly large = the default, below the floor = the floor, a fraction is cut down',
+  app_private.rule_int('NaN', 7, 7, 60) = 7 and app_private.rule_int('Infinity', 7, 7, 60) = 7 and app_private.rule_int('1e12', 7, 7, 60) = 7
+  and app_private.rule_int('[1]', 7, 7, 60) = 7 and app_private.rule_int(null, 7, 7, 60) = 7 and app_private.rule_int('-5', 7, 7, 60) = 7
+  and app_private.rule_int('7.9', 7, 7, 60) = 7 and app_private.rule_int('10', 7, 7, 60) = 10 and app_private.rule_int('60', 7, 7, 60) = 60
+  and app_private.rule_int('61', 7, 7, 60) = 7 and app_private.rule_int('-Infinity', 5, 3, 100) = 5 and app_private.rule_int('1e30', 1, 0, 1) = 1, '';
 
 -- What the borrower's own app is told.
 grant select on results to authenticated;
@@ -2363,6 +2371,93 @@ select pg_temp.check('settings: a prize above the tier''s largest is cut to it (
 select pg_temp.tier(27030, 2); select pg_temp.loan(270301, 27030, timestamptz '2026-12-10 10:00+08');
 create temp table v5 as select pg_temp.tr(270301, interval '8 days', 0.999) as r;
 select pg_temp.check('settings: with tier 2 set to always win, the spin still gives +1 and no more (15 -> 16)', pg_temp.cs(27030) = 16, (select r::text from v5));
+-- S8. junk in the settings row is clamped, never thrown (the reviewer's fuzz, scenario s8): for each junk
+-- row, read the rules, read the borrower's card, run an early repayment (a spin), a held repayment (a step)
+-- and a notch. Nothing may raise, and the numbers must be the defaults or inside their limits.
+create temp table fz (i int, rules text, what text, res text);
+select pg_temp.tier(27035, 3);
+do $$
+declare
+  junk text[] := array['"str"', '[]', 'null', '{"spin":"x"}', '{"spin":{"g3":"x","g2":7}}',
+    '{"spin":{"g3":[1,"a",null,{"usd":"abc","pct":-5},{"usd":99,"pct":1e9},{"usd":2.9,"pct":"NaN"}]}}',
+    '{"sure":"x"}', '{"sure":{"notches_for_bump":"NaN","repay_every":"NaN"}}', '{"early_min_days":"Infinity"}', '{"early_min_days":1e12}', '{"early_min_days":-5}',
+    '{"sure":{"repay_every":1e12,"notches_for_bump":1e12}}', '{"sure":{"notch_spin":"NaN","notch_lucky_try":1e30}}', '{"tier1_ai_bar":"NaN"}',
+    '{"spin":{"g3":[{"usd":"NaN","pct":"NaN"}],"g2":[{"usd":"Infinity","pct":"Infinity"}]}}', '{"early_min_days":7.9,"sure":{"repay_every":2.5}}',
+    '{"early_min_days":[7],"tier1_ai_bar":{"a":1},"sure":{"notches_for_bump":true,"repay_every":"three","notch_spin":[],"notch_lucky_try":{}}}',
+    '{"early_min_days":"-Infinity","tier1_ai_bar":1e300,"sure":{"notches_for_bump":"-Infinity","repay_every":-1e300}}'];
+  i int; v text; ln int; r jsonb;
+begin
+  for i in 1..array_length(junk, 1) loop
+    begin update public.ladder_settings set rules = junk[i]::jsonb;
+    exception when others then insert into fz values (i, junk[i], 'write settings', 'THROWS ' || sqlstate || ' ' || sqlerrm); continue; end;
+    begin r := app_private.ladder_rules(); insert into fz values (i, junk[i], 'ladder_rules', r::text);
+    exception when others then insert into fz values (i, junk[i], 'ladder_rules', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
+    begin v := app_private.borrower_ceiling_view(pg_temp.u(27035))::text; insert into fz values (i, junk[i], 'card', 'ok');
+    exception when others then insert into fz values (i, junk[i], 'card', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
+    ln := 2703500 + i * 3;
+    begin perform pg_temp.loan(ln, 27035, timestamptz '2026-12-10 10:00+08' + make_interval(days => i * 40), pg_temp.cs(27035));
+      v := pg_temp.tr(ln, interval '8 days', 0.999)::text; insert into fz values (i, junk[i], 'early repayment', 'ok ' || left(v, 90));
+    exception when others then insert into fz values (i, junk[i], 'early repayment', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
+    begin perform pg_temp.loan(ln + 1, 27035, timestamptz '2026-12-10 10:00+08' + make_interval(days => i * 40), pg_temp.cs(27035));
+      v := pg_temp.tr(ln + 1, interval '20 days', 0)::text; insert into fz values (i, junk[i], 'held repayment', 'ok ' || left(v, 90));
+    exception when others then insert into fz values (i, junk[i], 'held repayment', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
+    begin v := coalesce(app_private.sure_notch_at(pg_temp.u(27035), 'game', gen_random_uuid(), timestamptz '2026-12-10 12:00+08' + make_interval(days => i * 40))::text, 'null');
+      insert into fz values (i, junk[i], 'notch', 'ok ' || v);
+    exception when others then insert into fz values (i, junk[i], 'notch', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
+  end loop;
+end $$;
+select pg_temp.check('S8: 18 junk settings rows (text, lists, null, NaN, Infinity, 1e12, 1e300, wrong types), ' || count(*) || ' calls: nothing raises (rules, the borrower''s card, an early and a held repayment, a notch)',
+  count(*) = 18 * 5 and count(*) filter (where res like 'THROWS%') = 0,
+  (select string_agg(i || ' ' || rules || ' ' || what || ': ' || res, ' | ') from fz where res like 'THROWS%')) from fz;
+select pg_temp.check('S8: under every junk row the numbers are whole and inside their limits (7 to 60 days, 3 to 100 notches, every 2nd to 100th, bar 85 to 100, notch 0 or 1), and the spin table is an object',
+  bool_and((r->>'early_min_days')::int between 7 and 60 and (r->'sure'->>'notches_for_bump')::int between 3 and 100 and (r->'sure'->>'repay_every')::int between 2 and 100
+    and (r->>'tier1_ai_bar')::int between 85 and 100 and (r->'sure'->>'notch_spin')::int in (0, 1) and (r->'sure'->>'notch_lucky_try')::int in (0, 1)
+    and jsonb_typeof(r->'spin') = 'object'),
+  (select string_agg(x.i || ': ' || x.res, ' | ') from fz x where x.what = 'ladder_rules' and x.i in (8, 9, 10, 12)))
+from (select res::jsonb as r from fz where what = 'ladder_rules' and res not like 'THROWS%') q;
+select pg_temp.check('S8: NaN, Infinity, 1e12, 1e300 and wrong types read as the DEFAULTS (7 days, 5 notches, every 3rd, bar 85, notch 1), not as a huge number; 7.9 and 2.5 are cut to 7 and 2',
+  (select bool_and((res::jsonb->>'early_min_days')::int = 7 and (res::jsonb->'sure'->>'notches_for_bump')::int = 5 and (res::jsonb->'sure'->>'repay_every')::int = 3
+     and (res::jsonb->>'tier1_ai_bar')::int = 85 and (res::jsonb->'sure'->>'notch_spin')::int = 1 and (res::jsonb->'sure'->>'notch_lucky_try')::int = 1)
+   from fz where what = 'ladder_rules' and i in (1, 2, 3, 7, 8, 9, 10, 11, 12, 13, 14, 17))
+  and (select (res::jsonb->>'early_min_days')::int = 7 and (res::jsonb->'sure'->>'repay_every')::int = 2 from fz where what = 'ladder_rules' and i = 16)
+  -- row 18: -Infinity is junk (the default), 1e300 is absurd (the default), and -1e300 is a real number below the floor (the floor, every 2nd)
+  and (select (res::jsonb->>'early_min_days')::int = 7 and (res::jsonb->>'tier1_ai_bar')::int = 85 and (res::jsonb->'sure'->>'notches_for_bump')::int = 5
+         and (res::jsonb->'sure'->>'repay_every')::int = 2 from fz where what = 'ladder_rules' and i = 18),
+  (select string_agg(i || ': ' || left(res, 400), ' | ') from fz where what = 'ladder_rules' and i in (8, 10, 12, 17, 18)));
+select pg_temp.check('S8: a "spin" that is not an object reads as the default table; entries that cannot be read never win',
+  (select res::jsonb->'spin' = '{"g2":[{"usd":1,"pct":20}],"g3":[{"usd":1,"pct":20},{"usd":2,"pct":10}],"g4":[{"usd":3,"pct":25},{"usd":5,"pct":10}],"g5":[{"usd":3,"pct":28},{"usd":5,"pct":12}]}'::jsonb
+   from fz where what = 'ladder_rules' and i = 4)
+  and (select res::jsonb->'spin' = '{"g3":"x","g2":7}'::jsonb from fz where what = 'ladder_rules' and i = 5),
+  (select left(res, 300) from fz where what = 'ladder_rules' and i = 4));
+-- (the last junk row is still in place here) NaN / Infinity prizes and chances: before the fix they read as
+-- "always wins the tier's largest prize"; they must lose on every roll.
+update public.ladder_settings set rules = '{"spin":{"g3":[{"usd":"NaN","pct":"NaN"}],"g2":[{"usd":"Infinity","pct":"Infinity"}],"g4":[{"usd":"NaN","pct":50}],"g5":[{"usd":3,"pct":"NaN"},{"usd":5,"pct":"Infinity"}]}}'::jsonb;
+select pg_temp.check('S8: a NaN or Infinity prize or chance never wins (every roll loses) and shows no prize on the wheel',
+  not exists (select 1 from (values ('g2'), ('g3'), ('g4'), ('g5')) g(id), (values (0::numeric), (0.1), (0.5), (0.999)) x(roll) where app_private.spin_prize(g.id, x.roll) <> 0)
+  and app_private.spin_prizes('g2') = '[]'::jsonb and app_private.spin_prizes('g3') = '[]'::jsonb and app_private.spin_prizes('g5') = '[]'::jsonb,
+  (select string_agg(g.id || '@' || x.roll || '=' || app_private.spin_prize(g.id, x.roll), ' ') from (values ('g2'), ('g3'), ('g4'), ('g5')) g(id), (values (0::numeric), (0.5)) x(roll)));
+update public.ladder_settings set rules = '{"spin":{"g3":[{"usd":99,"pct":1e9}]}}'::jsonb;
+select pg_temp.check('S8: a huge prize with a huge chance is still only the tier''s largest prize (tier 3: +2)', app_private.spin_prize('g3', 0.999) = 2 and app_private.spin_prizes('g3') = '[2]'::jsonb);
+-- A borrower's own loan request goes through under a junk settings row.
+update public.ladder_settings set rules = '{"early_min_days":1e12,"sure":{"notches_for_bump":"NaN"}}'::jsonb;
+grant select, insert on public.loans to authenticated;
+do $$
+declare v_err text := 'ok';
+begin
+  perform set_config('request.jwt.claims', '{"role":"authenticated"}', true);
+  perform set_config('request.jwt.claim.sub', pg_temp.u(27035)::text, true);
+  begin
+    set local role authenticated;
+    insert into public.loans (id, borrower_user_id, loan_amount) values (pg_temp.l(2703599), pg_temp.u(27035), 1);
+  exception when others then v_err := sqlstate || ' ' || sqlerrm;
+  end;
+  reset role;
+  perform set_config('request.jwt.claims', '', true);
+  perform set_config('request.jwt.claim.sub', '', true);
+  insert into fz values (99, 'bad row', 'borrower insert', v_err);
+end $$;
+select pg_temp.check('S8: a borrower''s own loan request goes through under a junk settings row (and its tier is still saved for the team)',
+  (select res = 'ok' from fz where i = 99) and pg_temp.rt(2703599) = 3, (select res from fz where i = 99));
 update public.ladder_settings set rules = '{}'::jsonb;
 select pg_temp.check('settings: the table is closed to borrowers', not has_table_privilege('authenticated', 'public.ladder_settings', 'select')
   and not has_table_privilege('authenticated', 'public.limit_sure_state', 'select') and not has_table_privilege('authenticated', 'public.limit_claims', 'select')

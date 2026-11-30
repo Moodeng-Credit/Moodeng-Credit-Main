@@ -468,22 +468,48 @@ revoke all on public.ladder_deploy_state, public.loan_growth_holds, public.limit
 revoke all on public.tier1_passes, public.ladder_settings, public.limit_sure_state, public.limit_sure_events from anon, authenticated;
 
 -- ── 3. AI-read evidence (from the branch income-evidence-rule, unchanged readers) ───────────────────────
--- A number out of text, or null. Never raises.
+-- A number out of text, or null. Never raises. "NaN", "Infinity" and "-Infinity" are NOT numbers here
+-- (Postgres would read them as numeric values that compare above everything, so a "NaN" chance or prize
+-- in a settings row would have read as "always wins the largest prize"): they come back as null.
 create or replace function app_private.safe_num(p_text text)
 returns numeric
 language plpgsql
 immutable
 set search_path to ''
 as $function$
+declare
+  v numeric;
 begin
   if p_text is null or btrim(p_text) = '' then
     return null;
   end if;
-  return btrim(p_text)::numeric;
+  v := btrim(p_text)::numeric;
+  if v::text in ('NaN', 'Infinity', '-Infinity') then
+    return null;
+  end if;
+  return v;
 exception when others then
   return null;
 end;
 $function$;
+
+-- One whole number out of a settings row: unreadable (not a number, NaN, Infinity, the wrong type) or
+-- absurdly large (above p_max) = the built-in default; below p_min = p_min. Never raises, and always
+-- gives back a plain integer the rules can use.
+create or replace function app_private.rule_int(p_text text, p_default integer, p_min integer, p_max integer)
+returns integer
+language sql
+immutable
+set search_path to ''
+as $function$
+  select case
+    when x.v is null or x.v > p_max then p_default
+    when x.v < p_min then p_min
+    else floor(x.v)::integer end
+  from (select app_private.safe_num(p_text) as v) x;
+$function$;
+
+revoke all on function app_private.rule_int(text, integer, integer, integer) from public, anon, authenticated;
 
 -- Monthly pesos from the pre-screening income read (pre_screenings.grade->'income'->'read'), or null when it
 -- does not qualify. Qualifies: a readable peso payslip with no problem and no warnings and a net pay.
@@ -615,6 +641,11 @@ revoke all on function app_private.limit_ai_evidence(uuid) from public, anon, au
 --   tier1_ai_bar     85   the AI pass bar of the harsh check (read by the edge functions; never below 85)
 -- To tune:  update public.ladder_settings set rules = rules || '{"spin": {"g2": [{"usd": 1, "pct": 15}]}}', updated_at = now();
 -- (a "spin" object replaces the whole default spin table: give all four tiers.)
+-- JUNK IN THE ROW NEVER BREAKS A REPAYMENT (app_private.rule_int, app_private.safe_num): a value that is not
+-- a number (text, a list, NaN, Infinity) or is absurdly large reads as the default above; a value below the
+-- floor reads as the floor. Sanity tops: early_min_days 60, notches_for_bump 100, repay_every 100,
+-- tier1_ai_bar 100. A "spin" that is not an object reads as the default table; inside a spin object an
+-- entry that cannot be read simply never wins.
 create or replace function app_private.ladder_rules()
 returns jsonb
 language sql
@@ -642,15 +673,15 @@ as $function$
     from d, s
   )
   select m.r || jsonb_build_object(
-    'early_min_days', greatest(coalesce(floor(app_private.safe_num(m.r->>'early_min_days')), 7), 7),
-    'tier1_ai_bar', least(greatest(coalesce(floor(app_private.safe_num(m.r->>'tier1_ai_bar')), 85), 85), 100),
-    'spin', case when jsonb_typeof(m.r->'spin') = 'object' then m.r->'spin' else '{}'::jsonb end,
+    'early_min_days', app_private.rule_int(m.r->>'early_min_days', 7, 7, 60),
+    'tier1_ai_bar', app_private.rule_int(m.r->>'tier1_ai_bar', 85, 85, 100),
+    'spin', case when jsonb_typeof(m.r->'spin') = 'object' then m.r->'spin' else d.rules->'spin' end,
     'sure', jsonb_build_object(
-      'notches_for_bump', greatest(coalesce(floor(app_private.safe_num(m.r->'sure'->>'notches_for_bump')), 5), 3),
-      'repay_every', greatest(coalesce(floor(app_private.safe_num(m.r->'sure'->>'repay_every')), 3), 2),
-      'notch_spin', least(greatest(coalesce(floor(app_private.safe_num(m.r->'sure'->>'notch_spin')), 1), 0), 1),
-      'notch_lucky_try', least(greatest(coalesce(floor(app_private.safe_num(m.r->'sure'->>'notch_lucky_try')), 1), 0), 1)))
-  from m;
+      'notches_for_bump', app_private.rule_int(m.r->'sure'->>'notches_for_bump', 5, 3, 100),
+      'repay_every', app_private.rule_int(m.r->'sure'->>'repay_every', 3, 2, 100),
+      'notch_spin', app_private.rule_int(m.r->'sure'->>'notch_spin', 1, 0, 1),
+      'notch_lucky_try', app_private.rule_int(m.r->'sure'->>'notch_lucky_try', 1, 0, 1)))
+  from m, d;
 $function$;
 
 -- 0 <= x < 1 from the last 48 random bits of a version-4 UUID (core Postgres, no extension).

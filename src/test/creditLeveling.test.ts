@@ -1175,8 +1175,9 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       expect(server.EARLY_MIN_DAYS).toBe(client.EARLY_MIN_DAYS);
       const rules = sqlBody(await read(MIGRATION), 'app_private.ladder_rules');
       expect(rules).toContain(`'early_min_days', ${client.EARLY_MIN_DAYS},`);
-      // A settings row can only make it longer, never shorter.
-      expect(rules).toContain(`'early_min_days', greatest(coalesce(floor(app_private.safe_num(m.r->>'early_min_days')), 7), 7)`);
+      // A settings row can only make it longer, never shorter (and junk or an absurd number reads as 7:
+      // app_private.rule_int(text, default, floor, top)).
+      expect(rules).toContain(`'early_min_days', app_private.rule_int(m.r->>'early_min_days', ${client.EARLY_MIN_DAYS}, ${client.EARLY_MIN_DAYS}, 60)`);
       // The default spin prizes in the settings never pass the tier's largest prize.
       for (const id of ['g2', 'g3', 'g4', 'g5'] as const) {
          const line = new RegExp(`'${id}', jsonb_build_array\\((.*)\\)`).exec(rules)?.[1] ?? '';
