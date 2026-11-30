@@ -13,6 +13,7 @@ import { ExpiredLoanRequestNotifier } from '@/components/ExpiredLoanRequestNotif
 import Footer from '@/components/Footer';
 import { LenderFundingPrompt } from '@/components/funding/LenderFundingPrompt';
 import LenderHomeScreenPushPrompt from '@/components/funding/LenderHomeScreenPushPrompt';
+import { DuplicateAccountGate } from '@/components/DuplicateAccountGate';
 import { GuestAccountGate } from '@/components/GuestAccountGate';
 import Header from '@/components/Header/Header';
 import InAppBrowserNotice from '@/components/InAppBrowserNotice';
@@ -383,6 +384,8 @@ export default function App() {
          <SafariHelpSheet />
          {/* Guests (email-first sign-up) confirm their email + set a password after connecting Facebook. */}
          <GuestAccountGate />
+         {/* Two accounts, one person: "You already have a Moodeng account" (switch duplicate_account_help). */}
+         <DuplicateAccountGate />
          {/* Back after Facebook killed the page mid-sign-in: one tap to the code screen. */}
          <PendingCodeBanner />
          {/* Tells the static home page whether to show "Continue where you left off" or "Sign out". */}

@@ -5,6 +5,7 @@ import { postDiscord } from '../_shared/discord.ts';
 import { analyseIncomeDocument, backfillBorrowerQuestions, notifyIncomeDecision, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
 import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
+import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
 import { linkedSweep } from '../_shared/linkedAccounts.ts';
 import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.ts';
 import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
@@ -327,6 +328,7 @@ serve(async (req) => {
       pdf_password_try?: string;
       text?: string;
       linked_sweep?: boolean;
+      dup_account?: number | string;
       quiet?: boolean;
    };
 
@@ -340,6 +342,14 @@ serve(async (req) => {
    // Every 30 min (cron prescreen-sweep): nudge people who haven't answered the follow-up questions,
    // remind the team about cards still without ✅/❌. {"dry": true} = say what it would do.
    // New accounts linked to rejected / ghosted / overdue ones (every 30 min; "dry": true previews).
+   // Two accounts, one person: the sign-up card showed, or they tapped "This isn't me" (my_other_account /
+   // duplicate_account_not_me call this with the duplicate_account_events id). One line to the admin chat.
+   if (body.dup_account !== undefined) {
+      const eventId = Number(body.dup_account);
+      if (!Number.isInteger(eventId) || eventId <= 0) return jsonResponse({ error: 'bad dup_account id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await postDuplicateAccount(svc, eventId, { dry: body.dry === true }));
+   }
    if (body.linked_sweep === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await linkedSweep(svc, { dry: body.dry === true }));

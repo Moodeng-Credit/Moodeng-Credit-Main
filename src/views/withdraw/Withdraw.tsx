@@ -27,6 +27,7 @@ import { useAccount, useReadContract, useWaitForTransactionReceipt } from 'wagmi
 
 import { PhFlag } from '@/components/auth/PhFlag';
 import GuideCards, { type GuideCard } from '@/components/guide/GuideCards';
+import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
 import { openSupportContacts } from '@/components/support/supportContacts';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
@@ -34,6 +35,7 @@ import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { useGeoCheck } from '@/hooks/useGeoCheck';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useLoanData } from '@/hooks/useLoanData';
+import { useLocalization } from '@/i18n';
 import useWallet, { type PaymentMethod, useActivePaymentMethod } from '@/hooks/useWallet';
 
 import { parseDateSafely } from '@/utils/dateFormatters';
@@ -2954,6 +2956,11 @@ export default function Withdraw() {
    // Floor (not round) to 2dp so "Max" can never land a hair above the real balance
    // and revert on-chain — sub-cent dust is left behind rather than over-sent.
    const spendable = isPreview ? previewBal : onChainBalance != null ? Math.floor(onChainBalance * 100) / 100 : null;
+   // Nothing to cash out here (no funded loan, no balance), but the same person's other account has money
+   // waiting: say so instead of an empty cash-out (switch duplicate_account_help; null when off).
+   const ownEmpty = !isPreview && fundedLoans.length === 0 && (walletAddress ? onChainBalance != null && onChainBalance < 0.01 : true);
+   const otherCashout = useOtherAccountCashout(ownEmpty);
+   const { locale } = useLocalization();
 
    const data = useMemo<WithdrawData>(
       () => ({
@@ -3088,7 +3095,23 @@ export default function Withdraw() {
             className="withdraw-flow fixed inset-0 z-50 overflow-hidden flex justify-center"
          >
             <div className="relative h-full w-full max-w-[440px] flex flex-col">
-               <WithdrawFlow />
+               {otherCashout ? (
+                  <div className="flex h-full flex-col overflow-y-auto px-4 pb-6 pt-[30px]">
+                     <button
+                        type="button"
+                        aria-label="Back"
+                        onClick={() => navigate('/dashboard')}
+                        className="flex h-[40px] w-[40px] shrink-0 items-center justify-center rounded-full border border-[var(--border-card-2)] bg-[var(--surface)]"
+                     >
+                        <ChevronLeft className="h-[20px] w-[20px] text-[var(--ink)]" strokeWidth={2.5} />
+                     </button>
+                     <div className="flex flex-1 items-center">
+                        <OtherAccountCashout info={otherCashout} lang={locale === 'fil' ? 'fil' : 'en'} where="withdraw" className="w-full" />
+                     </div>
+                  </div>
+               ) : (
+                  <WithdrawFlow />
+               )}
             </div>
          </div>
       </WithdrawDataContext.Provider>

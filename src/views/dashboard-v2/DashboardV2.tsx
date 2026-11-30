@@ -8,6 +8,7 @@ import { ConfirmEmailReminder } from '@/components/account/ConfirmEmailReminder'
 import { ConnectFacebookLoginCard } from '@/components/account/ConnectFacebookLoginCard';
 import { isCardsV2Enabled } from '@/components/cards2/flag';
 import ContactLinesCard from '@/components/ContactLinesCard';
+import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
 import GuidedTourPreview from '@/components/GuidedTourPreview';
 import VerifyYourselfModal from '@/components/verification/VerifyYourselfModal';
 
@@ -171,6 +172,10 @@ export default function DashboardV2() {
       (state.loans.loans.gloans || []).some((loan) => loan.borrowerUser === userId)
    );
    const allLoans = useSelector((state: RootState) => state.loans.loans.gloans);
+   // Nothing to cash out here, but the same person's other account has money waiting (switch duplicate_account_help).
+   const otherCashout = useOtherAccountCashout(
+      isReal && Boolean(userId) && !(allLoans || []).some((loan) => loan.borrowerUser === userId && loan.loanStatus === 'Lent')
+   );
    const myLoans = useMemo(() => (allLoans || []).filter((loan) => loan.borrowerUser === userId), [allLoans, userId]);
    // In manual review — or declined — without a confirmed Facebook/WhatsApp line: point them to the
    // Facebook step, so the team can tell them the result (review) or talk them through it (declined).
@@ -388,6 +393,7 @@ export default function DashboardV2() {
                <div className="dv2-stack mt-[30px] flex flex-col gap-[30px]">
                   {/* A Limit Spin they haven't watched yet, one still waiting to open, or a raise waiting to be claimed. */}
                   {isReal ? <PandesalBasketChip className="mx-5 -mb-[18px]" /> : null}
+                  {otherCashout ? <OtherAccountCashout info={otherCashout} lang={language} where="dashboard" className="mx-5" /> : null}
                   {isReal ? <LimitSpinPrompt className="mx-5" /> : null}
                   {isReal ? <PaceQuestCard className="mx-5" quest={pace?.quest ?? null} language={language} /> : null}
                   {/* Instant-wallet borrowers' balance + Cash out (renders nothing otherwise), as on /dashboard. */}
