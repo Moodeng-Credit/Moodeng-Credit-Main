@@ -79,6 +79,7 @@ import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
 import type { Loan } from '@/types/loanTypes';
 import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
+import { LIMIT_GRACE_COPY } from '@/views/dashboard-v2/components/LimitStaysCard';
 // Pandesal bakery hook: "Visit the bakery" on the paid screen (renders nothing unless the bakery is on).
 import { BakeryVisitLink, useStreakRewardUnit } from '@/views/pandesal/entry';
 import {
@@ -723,6 +724,8 @@ export default function Repay() {
        * a spin that added nothing comes with no level-up at all (the card hides itself when there is none).
        */
       ownRuleLoan?: boolean;
+      /** Paid late but within 48 hours: this repayment grew the limit by half the usual step (spec 6w). */
+      graceHalf?: boolean;
       /** Data first: the loan just repaid, and whether "Where did the money come from?" shows first. */
       loanId?: string;
       askSource?: boolean;
@@ -1501,6 +1504,7 @@ export default function Repay() {
                // the 2nd half" advice. On their rule since the switch that advice is exactly right.
                fastRepayFactOnly: ruleOf(null) === 'old_spin',
                limitSpin: Boolean(serverLevelUp?.spin),
+               graceHalf: serverLevelUp?.grace === true,
                ownRuleLoan: ruleOf(selectedLoan.fundedAt) === 'budget',
                loanId: selectedLoan.id,
                // Repaid before its 2nd half: one tap first (the payment above is already confirmed).
@@ -2252,6 +2256,14 @@ export default function Repay() {
                   </div>
                   <div className="flex w-full flex-col gap-2 text-left">
                      {completion.creditLevelUp && !completion.limitSpin ? <DoneRow>New limit: ${shownLimit(completion.creditLevelUp.newLimit)}</DoneRow> : null}
+                     {completion.graceHalf ? (
+                        <p
+                           className="rounded-[14px] bg-[#fff6dc] px-4 py-3 text-[14px] leading-[20px] text-[#6b4a00] dark:bg-[#3a2e10] dark:text-[#ffe27a]"
+                           data-testid="repay-grace-note"
+                        >
+                           {LIMIT_GRACE_COPY.en.title}
+                        </p>
+                     ) : null}
                      {completion.fastRepayLimit ? (
                         <p
                            className="rounded-[14px] bg-[#fff6dc] px-4 py-3 text-[14px] leading-[20px] text-[#6b4a00] dark:bg-[#3a2e10] dark:text-[#ffe27a]"

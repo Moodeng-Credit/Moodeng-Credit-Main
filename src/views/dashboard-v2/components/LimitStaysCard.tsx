@@ -15,22 +15,52 @@ import type { DashboardV2Language } from '@/views/dashboard-v2/types';
 // there is nothing to discuss, only "pay on time next time"). Like the first one it is not closed by a tap:
 // the server stops sending it (30 days after that repayment, or as soon as the limit grows).
 
-export type LimitNotice = { show: boolean; limit?: number; since?: string | null; late?: boolean; late_since?: string | null };
+// Since 2026-12-01 (spec 6w, gate open only) also "grace" / "grace_since": their latest repayment was late but
+// within 48 hours after the end of the due day, so the limit grew by HALF the usual step (or saved a half).
+// The server leaves such a loan out of "late" (it did grow). An older server never sends "grace".
+export type LimitNotice = {
+   show: boolean;
+   limit?: number;
+   since?: string | null;
+   late?: boolean;
+   late_since?: string | null;
+   grace?: boolean;
+   grace_since?: string | null;
+};
 
 /**
- * Which notice to show (pure, for tests): 'late', 'stays' (repaid too early / reset), or null. Only strictly
- * true counts. When the server says both, the one about the LATER repayment wins (it is the news); when the
- * times can't be compared, the late one (it is the one they can still act on next time).
+ * Which notice to show (pure, for tests): 'late', 'grace', 'stays' (repaid too early / reset), or null. Only
+ * strictly true counts. When the server says more than one, the one about the LATEST repayment wins (it is
+ * the news); when the times can't be compared, late first, then grace (the ones they can still act on next
+ * time), then stays.
  */
-export const limitNoticeKind = (notice: LimitNotice | null | undefined): 'late' | 'stays' | null => {
+export const limitNoticeKind = (notice: LimitNotice | null | undefined): 'late' | 'grace' | 'stays' | null => {
    if (!notice || typeof notice !== 'object') return null;
-   const stays = notice.show === true;
-   const late = notice.late === true;
-   if (!stays || !late) return late ? 'late' : stays ? 'stays' : null;
    const at = (value: unknown) => (typeof value === 'string' ? Date.parse(value.replace(/(\.\d{3})\d+/, '$1')) : Number.NaN);
-   const staysAt = at(notice.since);
-   const lateAt = at(notice.late_since);
-   return Number.isFinite(staysAt) && Number.isFinite(lateAt) && staysAt > lateAt ? 'stays' : 'late';
+   // In priority order (used when the times can't be compared).
+   const shown = (
+      [
+         ['late', notice.late === true, at(notice.late_since)],
+         ['grace', notice.grace === true, at(notice.grace_since)],
+         ['stays', notice.show === true, at(notice.since)]
+      ] as const
+   ).filter(([, on]) => on);
+   if (shown.length === 0) return null;
+   if (shown.length === 1 || shown.some(([, , time]) => !Number.isFinite(time))) return shown[0][0];
+   return shown.reduce((best, next) => (next[2] > best[2] ? next : best))[0];
+};
+
+export const LIMIT_GRACE_COPY: Record<DashboardV2Language, { title: string; body: string }> = {
+   en: {
+      title: 'You paid a little late, so your Moodeng grew half as much this time.',
+      body: 'Pay on time next time and it can grow more.'
+   },
+   fil: {
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-01)
+      title: 'Medyo late ang bayad mo, kaya kalahati lang ang inilaki ng Moodeng mo ngayon.',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-01)
+      body: 'Magbayad on time sa susunod para mas lumaki pa ito.'
+   }
 };
 
 export const LIMIT_LATE_COPY: Record<DashboardV2Language, { title: string; body: string }> = {
@@ -74,25 +104,35 @@ const messengerLink = () => {
 export default function LimitStaysCard({
    language,
    preview,
-   previewLate
+   previewLate,
+   previewGrace
 }: {
    language: DashboardV2Language;
    preview?: boolean;
    /** Preview pages only: show the "paid late" notice instead. */
    previewLate?: boolean;
+   /** Preview pages only: show the "paid a little late, grew half as much" notice instead. */
+   previewGrace?: boolean;
 }) {
    // The same read src/lib/ladderGate.ts judges the ladder gate from (one call, one cache entry).
    const { data } = useQuery(limitNoticeQuery(!preview));
-   const notice: LimitNotice | undefined = preview ? (previewLate ? { show: false, late: true } : { show: true, limit: 15 }) : data;
+   const notice: LimitNotice | undefined = preview
+      ? previewGrace
+         ? { show: false, late: false, grace: true }
+         : previewLate
+           ? { show: false, late: true }
+           : { show: true, limit: 15 }
+      : data;
    const kind = limitNoticeKind(notice);
    if (!kind || !notice) return null;
-   if (kind === 'late') {
-      const late = LIMIT_LATE_COPY[language] ?? LIMIT_LATE_COPY.en;
+   if (kind === 'late' || kind === 'grace') {
+      const late =
+         kind === 'grace' ? (LIMIT_GRACE_COPY[language] ?? LIMIT_GRACE_COPY.en) : (LIMIT_LATE_COPY[language] ?? LIMIT_LATE_COPY.en);
       return (
          <section
             className="mx-5 flex flex-col gap-2 rounded-[20px] border border-[#f1d58a] bg-[#fff8e1] px-4 py-4 dark:border-[#5a4818] dark:bg-[#2a2210]"
             aria-label="Your limit"
-            data-testid="limit-late-notice"
+            data-testid={kind === 'grace' ? 'limit-grace-notice' : 'limit-late-notice'}
          >
             <p className="text-[18px] font-black leading-6 text-[#6b4a00] dark:text-[#ffe27a]">{late.title}</p>
             <p className="text-[14px] leading-[20px] text-[#6b5a2e] dark:text-[#e8d9a8]">{late.body}</p>

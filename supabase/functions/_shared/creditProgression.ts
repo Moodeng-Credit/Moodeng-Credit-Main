@@ -7,7 +7,9 @@
 // THE TIER RULE (tiers 2 to 5, a loan funded from LADDER5_FROM): this file only checks "verified and fully
 // repaid" and hands the loan to the database, which decides EVERYTHING else from the loan itself: a
 // full-limit loan or not, under 7 days (nothing), early (one spin, drawn there), held into its 2nd half and
-// on time (the tier's step), late (nothing), the month's cap and the limit cap. The kind sent ('early' or
+// on time (the tier's step), late by less than 48 hours after the end of the due day (half the step, a
+// left-over half dollar saved; kind 'grace', migration 20261201180000), later (nothing), the month's cap
+// and the limit cap. The kind sent ('early' or
 // 'full') is only this file's reading; the database ignores which of the two it is. Every fully repaid
 // loan is sent, also one smaller than the limit: the database answers skip / not_full_limit, which is not
 // a problem to report. (A smaller loan earns nothing and is not counted for the sure path either: only a
@@ -47,7 +49,8 @@ export type SideEffectError = { type: 'award_points' | 'loan_notification' | 'cr
 // isn't approved right now): the limit isn't raised yet.
 // claim: the raise was EARNED and waits for the borrower's "Claim" tap (spec 6p): the stored limit has not
 // moved; fromLimit / toLimit are the limit they have earned before and after.
-export type CreditLevelUp = { fromLimit: number; toLimit: number; spin?: boolean; unlocksAt?: string; claim?: boolean };
+// grace: repaid late but within 48 hours after the end of the due day (spec 6w): this is HALF the on-time step.
+export type CreditLevelUp = { fromLimit: number; toLimit: number; spin?: boolean; unlocksAt?: string; claim?: boolean; grace?: true };
 
 /**
  * What happened, in one word (for the admin re-run tool and the tests):
@@ -89,7 +92,7 @@ type SpinRow = { loan_id: string | null; unlocks_at: string | null; applied_at: 
 /** What public.apply_loan_progression (and loan_progression_done) answers. */
 export type ProgressionAnswer = {
    status: 'applied' | 'waiting' | 'already' | 'changed' | 'none' | 'skip' | 'paused' | 'not_approved';
-   kind?: 'step' | 'spin' | 'none' | 'early' | 'full';
+   kind?: 'step' | 'spin' | 'none' | 'early' | 'full' | 'grace';
    reason?: string;
    rule?: string;
    access?: string | null;
@@ -104,6 +107,12 @@ export type ProgressionAnswer = {
    /** The sure path: a lost spin's notch, and the count of on-time repayments (with a guaranteed +$1 when due). */
    notch?: { notches?: number; need?: number; bump?: { status?: string } | null } | null;
    sure?: { count?: number; every?: number; bump?: { status?: string } | null } | null;
+   /**
+    * Repaid late but within 48 hours after the end of the due day (kind 'grace', spec 6w): what on time would
+    * have got, the whole dollars earned now, and whether a half dollar is saved. Sent with 'applied' (some
+    * dollars) and with 'none' / reason 'grace_half_saved' (only a half was saved).
+    */
+   grace?: { would_step?: number | string; paid?: number | string; half_saved?: boolean } | null;
 };
 
 type Kind = 'step' | 'spin' | 'early' | 'full';
@@ -391,7 +400,13 @@ export const applyCreditProgression = async (
       const to = toNumber(answer.to_limit ?? target);
       switch (answer.status) {
          case 'applied':
-            return end('applied', { fromLimit: from, toLimit: to, spin: Boolean(answer.spin), ...(answer.claim ? { claim: true } : {}) });
+            return end('applied', {
+               fromLimit: from,
+               toLimit: to,
+               spin: Boolean(answer.spin),
+               ...(answer.claim ? { claim: true } : {}),
+               ...(answer.kind === 'grace' ? { grace: true as const } : {})
+            });
          case 'waiting':
             return end('waiting', {
                fromLimit: from,
@@ -423,7 +438,8 @@ export const applyCreditProgression = async (
             continue;
          case 'none':
             // Nothing to add: at the cap, the month is used up, a lost spin, paid late, tier 1. Recorded on
-            // the loan. Under 7 days after funding: the loan simply does not count.
+            // the loan. Under 7 days after funding: the loan simply does not count. (Paid within the 48-hour
+            // grace with only half a dollar to give: reason 'grace_half_saved', the half is saved.)
             return end(answer.reason === 'too_early' || answer.reason === 'not_verified' ? 'not_eligible' : 'none');
          default: {
             // 'skip': the database would not touch this loan (refunded, not Paid, not a full-limit loan, no
@@ -524,9 +540,9 @@ export const rerunLoanGrowth = async (
    const last = result.errors.length ? result.errors[result.errors.length - 1].message : null;
    const summaries: Record<ProgressionOutcome, string> = {
       applied: up
-         ? up.claim
-            ? `Earned +$${up.toLimit - up.fromLimit} ($${up.fromLimit} → $${up.toLimit}). It is waiting for the borrower to tap Claim; the stored limit has not changed yet.`
-            : `Limit grew $${up.fromLimit} → $${up.toLimit}.`
+         ? (up.claim
+              ? `Earned +$${up.toLimit - up.fromLimit} ($${up.fromLimit} → $${up.toLimit}). It is waiting for the borrower to tap Claim; the stored limit has not changed yet.`
+              : `Limit grew $${up.fromLimit} → $${up.toLimit}.`) + (up.grace ? ' Paid within the 48-hour grace: half step.' : '')
          : 'Applied.',
       waiting: up
          ? `A spin was saved; it opens ${up.unlocksAt ?? 'later'}. The limit has not changed yet.`
@@ -534,7 +550,7 @@ export const rerunLoanGrowth = async (
       already: up
          ? `This loan already had its growth ($${up.fromLimit} → $${up.toLimit}${up.unlocksAt ? ', spin still waiting' : ''}). Nothing changed.`
          : 'This loan was already looked at and had nothing to add. Nothing changed.',
-      none: 'Nothing to add: they are at their cap, this month’s growth is used up, the spin lost, the loan was paid late, or they are in the no-loan tier.',
+      none: 'Nothing to add: they are at their cap, this month’s growth is used up, the spin lost, the loan was paid late (within the 48-hour grace only half a dollar was due, and it is saved), or they are in the no-loan tier.',
       not_eligible: 'This loan does not grow the limit (not verified, smaller than their limit, or paid too early). Nothing changed.',
       paused: 'Growth is paused for this borrower. Unpause it first, then run this again. Nothing changed.',
       not_approved: 'The borrower is not approved right now, so the step was not applied. Nothing changed.',
