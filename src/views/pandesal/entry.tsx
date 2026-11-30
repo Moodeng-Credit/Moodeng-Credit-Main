@@ -195,6 +195,9 @@ export const useSpinPandesal = (enabled = true): SpinPandesal | null => {
 const QUIET_LINK =
    'inline-flex min-h-[44px] items-center justify-center px-2 text-[15px] font-semibold text-[#6010D2] underline underline-offset-[3px] dark:text-[#C4B8FF]';
 
+/** Is the bakery switch on for them (my_pandesal().on.bakery)? False while unknown or off. */
+export const useBakeryOn = (enabled = true): boolean => Boolean(useEntryState(enabled)?.bakery);
+
 /** Paid screen: "Visit the bakery", a secondary link (the limit Claim card stays the main button). */
 export function BakeryVisitLink({ enabled = true }: { enabled?: boolean }) {
    const { locale } = useLocalization();

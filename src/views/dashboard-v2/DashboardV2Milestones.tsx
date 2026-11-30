@@ -265,7 +265,7 @@ export default function DashboardV2Milestones() {
 
                   {/* Food vouchers still ahead: the repay streak (3 and 5 in a row), then Prime / Apex. */}
                   <h2 className="mt-8 text-[20px] font-bold italic leading-6 text-[#594d65] dark:text-[#d9cfe6]">
-                     Grow Moodeng, eat on us
+                     {rewardUnit.kind === 'pandesal' ? 'Grow Moodeng, earn Pandesal' : 'Grow Moodeng, eat on us'}
                   </h2>
                   <div className="mt-3 rounded-[8px] bg-dv2-card px-1.5 py-2">
                      {voucherRows.map((tier, index) => {
@@ -320,6 +320,8 @@ export default function DashboardV2Milestones() {
                isVerified={model.isVerified}
                onClose={() => setOpenMilestone(null)}
                onVerify={() => setIsVerifyOpen(true)}
+               rewardModeEnabled={isReal}
+               language={language}
             />
          ) : null}
          {claimingVoucher ? (

@@ -465,6 +465,8 @@ export default function DashboardV2() {
                isVerified={model.isVerified}
                onClose={() => setOpenMilestone(null)}
                onVerify={handleVerify}
+               rewardModeEnabled={isReal}
+               language={language}
             />
          ) : null}
          {/* Same "Verify Yourself" chooser as onboarding, Milestones, the loan form and Repay. */}

@@ -167,6 +167,8 @@ export const filipinoCoverageB: Record<string, string> = {
    'Your first one unlocks when you post a request': 'Mabubuksan ang una mo kapag nag-post ka ng request',
    'Grow Trust with feeding': 'Pakainin para lumago ang tiwala',
    'Grow Moodeng, eat on us': 'Palakihin si Moodeng, libre namin ang kain',
+   // Pandesal mode (fix round 2026-11-30): DRAFT, needs the native check.
+   'Grow Moodeng, earn Pandesal': 'Palakihin si Moodeng, kumita ng Pandesal',
    'Back to dashboard': 'Bumalik sa Dashboard',
    'Loading milestones': 'Naglo-load ang mga milestone',
    'Reputation milestones': 'Mga milestone ng reputasyon',
