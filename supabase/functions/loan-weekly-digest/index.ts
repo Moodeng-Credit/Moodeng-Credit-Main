@@ -27,6 +27,10 @@ import { bangkokDay, bangkokWeek, buildTeamLoansDue, type TeamDueLoan, UPCOMING_
 import { nextMilestone, parseRepaymentSchedule } from '../_shared/repaymentSchedule.ts';
 import { feeDiscountTeamNote, feeDiscountView } from '../_shared/feeDiscountAmount.ts';
 import { buildUnsentRequestMessage, UNSENT_ADMIN_URL, UNSENT_IDLE_MINUTES, UNSENT_MAX_AGE_HOURS } from '../_shared/unsentLoanRequests.ts';
+import { BILLS_ADMIN_URL, buildBillsText, type BillsDueRow } from '../_shared/billsDigest.ts';
+import { readVaultLoansDue } from '../_shared/billsDigestRead.ts';
+import { ALCHEMY_BASE_URL } from '../_shared/usdcTransfer.ts';
+import { VAULT_ADDRESS } from '../_shared/vaultWatch.ts';
 
 const corsHeaders = {
    'Access-Control-Allow-Origin': '*',
@@ -189,6 +193,28 @@ const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = 
       signalReport = report.ok;
    }
    return { ok: true, day: today.key, loans: rows.length, signal_report: signalReport };
+};
+
+// { event: 'bills', dry? }: Sundays 18:00 Bangkok, what the team owes now (BitRepo vault loans borrowers
+// repaid that the vault still shows late, affiliate payouts whose payday came, lenders whose borrower is
+// 7+ days late) to loans_due_chat_id with a button to Admin → Finance → Bills. Nothing due = no message.
+const sendBillsDue = async (supabase: SupabaseClient, dry: boolean) => {
+   const { data, error } = await supabase.rpc('bills_due_for_digest');
+   if (error) throw new Error(`bills_due: ${error.message}`);
+   const due = data as BillsDueRow;
+   const vault = await readVaultLoansDue(
+      Deno.env.get('BASE_RPC_URL')?.trim() || ALCHEMY_BASE_URL,
+      VAULT_ADDRESS,
+      due.vault_loans.map((r) => r.id)
+   );
+   const text = buildBillsText(due, vault);
+   if (!text) return { ok: true, skipped: 'nothing due' };
+   if (dry) return { ok: true, dry: true, text };
+   const { data: chat } = await supabase.from('telegram_bot_settings').select('value').eq('key', 'loans_due_chat_id').maybeSingle();
+   const chatId = (chat?.value as string | undefined)?.trim();
+   if (!chatId) return { ok: false, error: 'loans_due_chat_id is not set' };
+   await sendTelegramMessage(chatId, text, { inlineKeyboard: [[{ text: 'Open Bills', url: BILLS_ADMIN_URL }]] });
+   return { ok: true, sent: true };
 };
 
 // { event: 'signal_report', dry? }: which signals at funding (AI pre-screen, income doc, call, referral…)
@@ -387,6 +413,15 @@ serve(async (req) => {
          });
       } catch (err) {
          console.error('signal_report failed', err instanceof Error ? err.message : err);
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+      }
+   }
+   if (body.event === 'bills') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      try {
+         return new Response(JSON.stringify(await sendBillsDue(svc, body.dry === true)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      } catch (err) {
+         console.error('bills failed', err instanceof Error ? err.message : err);
          return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
       }
    }

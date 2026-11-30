@@ -60,6 +60,8 @@ Deno.test('cash-out check-in: reading replies', () => {
       ['stuck po sa gcrypto, help', 'trouble'],
       ['👍', 'yes'],
       ['how do i pay back?', 'other'],
+      ['can I borrow again after 3 days', 'other'],
+      ['pay on dec 2', 'other'],
       ['', 'other']
    ];
    for (const [text, want] of cases) assertEquals(parseCheckinReply(text), want, text);

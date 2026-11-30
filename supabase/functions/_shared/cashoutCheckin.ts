@@ -46,13 +46,14 @@ export const checkinWhatsAppLine = (amount: number, exchange: string | null, lan
       ? `Dumating na ba ang ${usdc(amount)} mo sa ${checkinPlace(exchange, lang)}? Reply 1 = Oo, 2 = Hindi pa, 3 = May problema. Pwede ka ring mag-iwan ng maikling salita tungkol sa Moodeng`
       : `Did your ${usdc(amount)} arrive in ${checkinPlace(exchange, lang)}? Reply 1 = Yes, 2 = Not yet, 3 = Had trouble. A quick word about Moodeng is welcome too`;
 
-// The reply. Numbers first (a bare "1", "1 ✅ Yes, arrived", "1 po"), then words. "not yet" / "wala pa"
+// The reply. A leading number first (a bare "1", "1 ✅ Yes, arrived", "1 po"; digits elsewhere, like
+// "after 3 days", mean nothing), then words. "not yet" / "wala pa"
 // must win over "yes"/"oo" inside the same message ("oo pero wala pa"), and trouble over both.
 const TROUBLE =
-   /\b(3|trouble|problem|problema|issue|error|failed|fail|stuck|nawala|lost|scam|help|tulong)\b|may problema|hindi gumana|di gumana|😟|⚠️/iu;
-const NOT_YET = /\b(2|not yet|wala pa|hindi pa|di pa|indi pa|pending|processing|waiting|hinihintay|naghihintay)\b|⏳/iu;
+   /\b(trouble|problem|problema|issue|error|failed|fail|stuck|nawala|lost|scam|help|tulong)\b|may problema|hindi gumana|di gumana|😟|⚠️/iu;
+const NOT_YET = /\b(not yet|wala pa|hindi pa|di pa|indi pa|pending|processing|waiting|hinihintay|naghihintay)\b|⏳/iu;
 const YES =
-   /\b(1|yes|yup|yep|yeah|oo|opo|arrived|received|got it|dumating|natanggap|nareceive|na-receive|nakuha|pumasok|ok(?:ay)?|okie|oki|thanks?|thank you|ty|salamat)\b|✅|👍|🙏/iu;
+   /\b(yes|yup|yep|yeah|oo|opo|arrived|received|got it|dumating|natanggap|nareceive|na-receive|nakuha|pumasok|ok(?:ay)?|okie|oki|thanks?|thank you|ty|salamat)\b|✅|👍|🙏/iu;
 
 /** What their reply means. 'other' = they wrote something we can't read as an answer (still a response). */
 export const parseCheckinReply = (text: string | null | undefined): CheckinAnswer => {

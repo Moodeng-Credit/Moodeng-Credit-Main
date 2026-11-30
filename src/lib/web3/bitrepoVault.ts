@@ -124,7 +124,7 @@ export async function drawFromVault(params: {
  * Pays `amount` (USDC base units) from the connected wallet toward a vault loan: approves the vault
  * for exactly that amount if needed, then repays. The vault never takes more than the loan owes.
  */
-const vaultAllowance = async (owner: string): Promise<bigint> =>
+export const vaultAllowance = async (owner: string): Promise<bigint> =>
    (await readContract(config, {
       address: USDC_ADDRESS as `0x${string}`,
       abi: ERC20_ABI,
@@ -158,7 +158,7 @@ export async function repayVaultLoan(owner: string, loanId: string, amount: bigi
 }
 
 /** The wallet can't send a batch (no EIP-5792 / no atomic batch), as opposed to the user saying no. */
-const batchUnsupported = (err: unknown): boolean => {
+export const batchUnsupported = (err: unknown): boolean => {
    const e = err as { name?: string; code?: number; cause?: { code?: number } };
    const code = e?.code ?? e?.cause?.code;
    return /NotSupported|Unsupported|Atomic/i.test(e?.name ?? '') || code === 4200 || code === 5700 || code === 5710 || code === -32601;
