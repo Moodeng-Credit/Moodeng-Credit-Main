@@ -51,7 +51,7 @@ export function OtherAccountsRow({ userId }: { userId: string }) {
       let live = true;
       void getSupabaseBrowserClient()
          .rpc('admin_other_accounts' as never, { p_user_id: userId } as never)
-         .then(({ data, error }) => {
+         .then(({ data, error }: { data: unknown; error: unknown }) => {
             if (live && !error && Array.isArray(data)) setRows(data as OtherAccountRow[]);
          });
       return () => {
