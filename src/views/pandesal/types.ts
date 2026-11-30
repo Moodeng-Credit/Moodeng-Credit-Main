@@ -107,7 +107,7 @@ export type LessonQuestion = { id: number; question: string; options: string[] }
 export type LessonWeek =
    | { ok: true; done: false; attempt: string; questions: LessonQuestion[] }
    | { ok: true; done: true; passed: boolean }
-   | { ok: false; reason: 'off' | 'not_available' | 'tries_used' | 'error' };
+   | { ok: false; reason: 'off' | 'not_available' | 'tries_used' | 'too_fast' | 'error' };
 export type LessonAnswerResult = { ok: true; passed: boolean; luck: number | null; triesLeft: number | null } | { ok: false; reason: 'off' | 'not_found' | 'error' };
 
 /** The "Claim +$X" for an earned raise (existing claim_limit_increase). */

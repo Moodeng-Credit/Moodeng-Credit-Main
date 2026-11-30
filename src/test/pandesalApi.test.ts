@@ -193,6 +193,8 @@ describe('real adapter: actions', () => {
       expect(await api.claimLimit()).toEqual({ ok: true, claimed: 1, newLimit: 16 });
       expect(await createPandesalApi(fake({ lesson_week: { ok: true, done: true, passed: true } })).lessonWeek()).toEqual({ ok: true, done: true, passed: true });
       expect(await createPandesalApi(fake({ lesson_week: { ok: false, reason: 'tries_used' } })).lessonWeek()).toEqual({ ok: false, reason: 'tries_used' });
+      // CHANGES 5: lesson_week may answer too_fast.
+      expect(await createPandesalApi(fake({ lesson_week: { ok: false, reason: 'too_fast' } })).lessonWeek()).toEqual({ ok: false, reason: 'too_fast' });
       expect(await createPandesalApi(fake({ claim_limit_increase: { claimed: 0, new_limit: 15 } })).claimLimit()).toEqual({ ok: false });
    });
 });

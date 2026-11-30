@@ -214,7 +214,13 @@ function Lesson({ lang, onBack, onPassed }: { lang: PdlLang; onBack: () => void;
    if (!w || !w.ok || w.done) {
       return wrap(
          <>
-            <p className="line">{w && !w.ok && w.reason === 'tries_used' ? ht(lang, 'lessonNoTries') : ht(lang, 'closed')}</p>
+            <p className="line">
+               {w && !w.ok && w.reason === 'tries_used'
+                  ? ht(lang, 'lessonNoTries')
+                  : w && !w.ok && (w.reason === 'too_fast' || w.reason === 'error')
+                    ? ht(lang, 'failed')
+                    : ht(lang, 'closed')}
+            </p>
             <Go label={ht(lang, 'ok')} onClick={onBack} />
          </>,
          'think',

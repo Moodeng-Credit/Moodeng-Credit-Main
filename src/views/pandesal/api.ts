@@ -287,7 +287,7 @@ export const readJarTick = (raw: unknown): JarTickResult => {
 
 export const readLessonWeek = (raw: unknown): LessonWeek => {
    const o = obj(raw);
-   if (!isOk(o)) return { ok: false, reason: refusal(o, ['off', 'not_available', 'tries_used'] as const) };
+   if (!isOk(o)) return { ok: false, reason: refusal(o, ['off', 'not_available', 'tries_used', 'too_fast'] as const) };
    if (o.done === true) return { ok: true, done: true, passed: bool(o.passed) };
    const attempt = str(o.attempt);
    const questions = (Array.isArray(o.questions) ? o.questions : [])
