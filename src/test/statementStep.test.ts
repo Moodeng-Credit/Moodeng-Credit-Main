@@ -8,7 +8,7 @@ import { coverageOf, fileRange, isFresh, isOld, manilaToday, twoLongest } from '
 import { candidatePasswords, lastFours, MAX_CANDIDATES, squash, surnameForms, typedMatchesSurname } from '../../supabase/functions/_shared/statementPasswords';
 import { STATEMENT_COULD_NOT_CHECK, statementEligOf, statementForPreScreening, statementForRequest, statementReasons, statementTeamLine } from '../../supabase/functions/_shared/statementTeam';
 import { isBlankPixels } from '@/lib/statement/blank';
-import { FIRST_LIST, fileRouteOf, HOWTO, MORE_LIST, PROVIDER_IDS } from '@/lib/statement/howto';
+import { FIRST_LIST, fileRouteOf, HOWTO, type HowToRoute, MORE_LIST, PROVIDER_IDS } from '@/lib/statement/howto';
 import { canSubmit, doneKind, gateOf, isFinished, MAX_READ_RETRIES, noCheckButtons, parseStatementState, uploadButtons, viewAfterRead, viewAfterWrongPassword } from '@/lib/statement/machine';
 import { STATEMENT_STRINGS } from '@/lib/statement/strings';
 import { barSegments, coverageLines, dayWord, longDayWord, seenLabel } from '@/lib/statement/words';
@@ -380,11 +380,31 @@ describe('the how-to table (data, not code)', () => {
          if (file) expect(p.routes[0]).toBe(file);
       }
    });
-   it('nothing is marked checked on a phone except the GCash emailed PDF (the owner checked it); the GCash rule drives the unlock', () => {
-      const verified = PROVIDER_IDS.flatMap((id) => HOWTO[id].routes.filter((r) => r.verified).map((r) => `${id}:${r.id}`));
-      expect(verified).toEqual(['gcash:pdf']);
+   it('only the GCash emailed PDF is checked on a phone; the rest of the verified list comes from official pages; the GCash rule drives the unlock', () => {
+      const routes = PROVIDER_IDS.flatMap((id) =>
+         HOWTO[id].routes.map((r) => ({ key: `${id}:${r.id}`, r: r as HowToRoute, sources: HOWTO[id].sources }))
+      );
+      expect(routes.filter((x) => x.r.confidence === 'phone').map((x) => x.key)).toEqual(['gcash:pdf']);
+      expect(routes.filter((x) => x.r.verified).map((x) => x.key)).toEqual([
+         'gcash:pdf',
+         'gcash:shots',
+         'gotyme:shots',
+         'cimb:pdf',
+         'shopeepay:pdf',
+         'shopeepay:shots',
+         'tonik:shots',
+         'coins:shots',
+         'palawanpay:shots'
+      ]);
+      for (const x of routes) {
+         if (x.r.verified) expect(['phone', 'official', 'two_sources'], x.key).toContain(x.r.confidence);
+         else expect(['weak', 'not_found'], x.key).toContain(x.r.confidence);
+         if (x.r.verified && x.r.confidence !== 'phone') expect(x.sources.length, x.key).toBeGreaterThan(0);
+      }
       expect(HOWTO.gcash.routes[0].password_rule).toBe('gcash_surname_last4');
-      expect(PROVIDER_IDS.filter((id) => HOWTO[id].video !== null)).toEqual([]);
+      // The only video is GoTyme's own channel (no creator videos).
+      expect(PROVIDER_IDS.filter((id) => HOWTO[id].video !== null)).toEqual(['gotyme']);
+      for (const id of PROVIDER_IDS) for (const s of HOWTO[id].sources) expect(s.url).toMatch(/^https:\/\//);
    });
    it('lists: GCash, Maya, BPI, BDO, UnionBank, Landbank, Other first; the rest behind Other', () => {
       expect(FIRST_LIST).toEqual(['gcash', 'maya', 'bpi', 'bdo', 'unionbank', 'landbank', 'other']);

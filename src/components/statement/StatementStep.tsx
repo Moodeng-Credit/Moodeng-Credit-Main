@@ -581,7 +581,7 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
                   </div>
                ) : null}
                <Steps label={L('example')} lang={lang} steps={r.steps} />
-               {state.test && !r.verified ? <div className="phold rise">{L('h_unver')}</div> : null}
+               {state.test && r.confidence !== 'phone' ? <div className="phold rise">{L('h_unver')}</div> : null}
                {r.note ? <p className="cap rise">{r.note[lang]}</p> : null}
                {ownVideo ? (
                   playing ? (
