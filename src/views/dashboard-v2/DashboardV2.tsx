@@ -315,6 +315,7 @@ export default function DashboardV2() {
             allMilestonesHref={`/dashboard/milestones${previewSearch}`}
             onGet={setOpenMilestone}
             onClaim={() => setClaimingVoucher(ownVoucher.voucher)}
+            rewardModeEnabled={isReal}
          />
          <div className="mt-3">
             <DashboardStampStrip preview={!isReal} onOpen={() => navigate('/affiliate')} />

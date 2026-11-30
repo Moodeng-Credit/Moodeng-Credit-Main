@@ -118,6 +118,19 @@ export const streakRewardText = (php: number, step: number | null, unit: StreakR
    return n ? `${n} Pandesal` : 'Pandesal';
 };
 
+/**
+ * A milestone row's reward in Pandesal mode: "₱50 food voucher" (the 1st on-time repayment) becomes the Pandesal
+ * that replaces it (the server's amount for step 1). Vouchers mode, or any other reward: the row as it is. Pure.
+ */
+export const milestoneInMode = (milestone: DashboardV2Milestone, unit: StreakRewardUnit): DashboardV2Milestone => {
+   if (unit.kind !== 'pandesal' || !milestone.isVoucher) return milestone;
+   const php = /₱(\d+) food voucher/.exec(milestone.reward)?.[1];
+   return php ? { ...milestone, reward: streakRewardText(Number(php), 1, unit) } : milestone;
+};
+/** The row's picture: the coupon for a voucher in vouchers mode, the Pandesal once rewards are Pandesal. Pure. */
+export const milestoneIconIsCoupon = (milestone: Pick<DashboardV2Milestone, 'isVoucher'>, unit: StreakRewardUnit) =>
+   Boolean(milestone.isVoucher) && unit.kind !== 'pandesal';
+
 /** "Dec 1" in the loan's own zone. */
 const shortDate = (at: Date, zone?: string) => {
    try {

@@ -245,8 +245,30 @@ describe('VideoCard / ShowMeCard', () => {
       expect($('.recb')).toBeNull();
       expect(byText('Send')).not.toBeNull();
    });
+   it('in a normal browser (not an app\'s): no "Open in Chrome", Type instead is offered', async () => {
+      const ua = navigator.userAgent;
+      for (const plain of [
+         'Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+         'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
+      ]) {
+         Object.defineProperty(navigator, 'userAgent', { value: plain, configurable: true });
+         gum.mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
+         await act(async () => root.unmount());
+         root = createRoot(container);
+         await mount(card().el);
+         await click($('.recb'));
+         await settle();
+         const labels = $$('.ft button, .ft a').map((b) => b.textContent);
+         expect(labels).not.toContain('Open in Chrome to record');
+         expect(labels).toContain('Type instead');
+      }
+      Object.defineProperty(navigator, 'userAgent', { value: ua, configurable: true });
+   });
    it('a recording that did not work: Try again → Messenger → Open in Chrome → Type instead, measured', async () => {
       gum.mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
+      // Inside Messenger's browser: the Chrome help is offered there.
+      const ua0 = navigator.userAgent;
+      Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 13; wv) [FB_IAB/MESSENGER;FBAV/470.0]', configurable: true });
       const c = card();
       await mount(c.el);
       await click($('.recb'));
@@ -286,6 +308,7 @@ describe('VideoCard / ShowMeCard', () => {
       await typeInto($('input.field') as HTMLInputElement, 'Cashier ako');
       await click($('[data-main]'));
       expect(c.out.at(-1)).toEqual({ kind: 'type', text: 'Cashier ako' });
+      Object.defineProperty(navigator, 'userAgent', { value: ua0, configurable: true });
    });
    it('a live view that never shows a picture is a recording that did not work (the fallbacks follow)', async () => {
       Object.defineProperty(HTMLMediaElement.prototype, 'readyState', { get: () => 0, configurable: true });

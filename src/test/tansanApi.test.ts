@@ -426,6 +426,15 @@ describe('result view-model uses only the server answer', () => {
       expect(v.fasterLine).toBeNull();
       expect(v.canRaceAgain).toBe(true);
    });
+   it('one bite / pull / stroke is singular; 0 and 2+ are plural; the board header stays plural', () => {
+      expect(resultView({ ...base, score: 1, place: 3 }, t).headline).toBe('You: 1 bite · #4 today');
+      expect(resultView({ ...base, score: 1, place: 3 }, t).unit).toBe('bites');
+      expect(resultView({ ...base, score: 2, place: 3 }, t).headline).toBe('You: 2 bites · #4 today');
+      expect(resultView({ ...base, score: 0, place: 3 }, t).headline).toBe('You: 0 bites · #4 today');
+      expect(resultView({ ...base, game: 'tug', score: 1, place: 3 }, t).headline).toBe('You: 1 pull · #4 today');
+      expect(resultView({ ...base, game: 'bangka', score: 1, place: 3 }, t).headline).toBe('You: 1 stroke · #4 today');
+      expect(resultView({ ...base, game: 'bangka', score: 3, place: 3 }, t).headline).toBe('You: 3 strokes · #4 today');
+   });
    it('no "beat" line when the server numbers do not give one; your best shows as a ghost row', () => {
       const v = resultView({ ...base, newBest: false, best: 80, nextPlaceMore: null }, t);
       expect(v.beatLine).toBe('');

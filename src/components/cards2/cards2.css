@@ -25,6 +25,13 @@
    -webkit-text-size-adjust: 100%;
    width: 100%;
    text-align: left;
+   /* Scrolled to (focus, a link to the card): clear of the fixed bottom nav, never under it (U1). */
+   scroll-margin-top: 12px;
+   scroll-margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 112px);
+}
+.c2 button,
+.c2 a {
+   scroll-margin-bottom: calc(env(safe-area-inset-bottom, 0px) + 112px);
 }
 .c2 p {
    margin: 0;
@@ -802,8 +809,12 @@
 }
 .c2 .chalk b {
    top: 39%;
-   font-size: 23px;
+   /* the date stays on one line ("Wed, Dec 30"), never "Wed, Dec / 2" */
+   left: 3%;
+   right: 3%;
+   font-size: 21px;
    line-height: 1.05;
+   white-space: nowrap;
 }
 .c2 .attop .scene {
    height: 270px;

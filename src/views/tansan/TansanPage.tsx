@@ -398,39 +398,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                         </button>
                      );
                   })}
-                  <a className="stall wide chomp" href={CHOMP_PATH} data-chomp="">
-                     <svg viewBox="0 0 34 34" aria-hidden="true">
-                        <path d="M3 24c6-2 9-9 12-18 3 8 8 14 16 18z" fill="#8fb3c9" />
-                        <path d="M2 26c5 3 9-3 14 0s9-3 16 0v6H2z" fill="#bfe6f5" />
-                     </svg>
-                     <span>
-                        <b>{t('gChomp')}</b>
-                        <small>{t('chompSub')}</small>
-                     </span>
-                  </a>
                </div>
-               <div className="rivs">
-                  <h3>{t('rivalsH')}</h3>
-                  {RIVAL_IDS.map((id) => (
-                     <div key={id} className="riv">
-                        <img src={ASSET(RIVALS[id].img)} alt="" />
-                        <span>
-                           <b>{RIVALS[id].name}</b> · {t(RIVALS[id].line)}
-                        </span>
-                     </div>
-                  ))}
-               </div>
-               {on.caps && nextCap ? (
-                  <button
-                     type="button"
-                     className="chip"
-                     data-act="tocap"
-                     onClick={() => setView({ v: 'cap', cap: nextCap, opened: null, claimed: null, claimFailed: false })}
-                  >
-                     <img src={ASSET('cap-gold.webp')} alt="" />
-                     {t('seeCap')}
-                  </button>
-               ) : null}
                {note ? (
                   <p className="notice" role="alert">
                      {note}
@@ -467,6 +435,41 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                      </div>
                   </>
                )}
+               {/* Below the main button (fix round U0): Shark Chomp, the rivals, the cap. */}
+               <div className="stalls">
+                  <a className="stall wide chomp" href={CHOMP_PATH} data-chomp="">
+                     <svg viewBox="0 0 34 34" aria-hidden="true">
+                        <path d="M3 24c6-2 9-9 12-18 3 8 8 14 16 18z" fill="#8fb3c9" />
+                        <path d="M2 26c5 3 9-3 14 0s9-3 16 0v6H2z" fill="#bfe6f5" />
+                     </svg>
+                     <span>
+                        <b>{t('gChomp')}</b>
+                        <small>{t('chompSub')}</small>
+                     </span>
+                  </a>
+               </div>
+               <div className="rivs">
+                  <h3>{t('rivalsH')}</h3>
+                  {RIVAL_IDS.map((id) => (
+                     <div key={id} className="riv">
+                        <img src={ASSET(RIVALS[id].img)} alt="" />
+                        <span>
+                           <b>{RIVALS[id].name}</b> · {t(RIVALS[id].line)}
+                        </span>
+                     </div>
+                  ))}
+               </div>
+               {on.caps && nextCap ? (
+                  <button
+                     type="button"
+                     className="chip"
+                     data-act="tocap"
+                     onClick={() => setView({ v: 'cap', cap: nextCap, opened: null, claimed: null, claimFailed: false })}
+                  >
+                     <img src={ASSET('cap-gold.webp')} alt="" />
+                     {t('seeCap')}
+                  </button>
+               ) : null}
             </div>
          </div>
       );

@@ -24,6 +24,8 @@ import {
    getRewardRuleCopy,
    getRewardWindow,
    getVoucherState,
+   milestoneIconIsCoupon,
+   milestoneInMode,
    OWN_VOUCHER,
    type VoucherState
 } from '@/views/dashboard-v2/dashboardV2Model';
@@ -165,19 +167,24 @@ export function MilestonesSection({
    model,
    allMilestonesHref,
    onGet,
-   onClaim
+   onClaim,
+   rewardModeEnabled = true
 }: {
    model: DashboardV2Model;
    allMilestonesHref: string;
    onGet: (milestone: DashboardV2Milestone) => void;
    onClaim: () => void;
+   /** Read the rewards mode (the Pandesal entry); off for the sample dashboards. */
+   rewardModeEnabled?: boolean;
 }) {
    const voucherState = getVoucherState(model.rewards, OWN_VOUCHER, model.referralLoading).state;
+   // Food voucher or Pandesal, as the Milestones page and the due row decide it (vouchers unless the server says pandesal).
+   const rewardUnit = useStreakRewardUnit(rewardModeEnabled);
 
    return (
       <TabbedCard title="Reputation Milestones" titleId="dv2-milestones-title" tabWidth="37%">
          <div className="relative flex flex-col px-4 pb-6 pt-4">
-            {model.milestones.map((milestone, index) => (
+            {model.milestones.map((row, index) => ({ milestone: milestoneInMode(row, rewardUnit), index })).map(({ milestone, index }) => (
                <Fragment key={milestone.id}>
                   {index > 0 ? <Divider /> : null}
                   <div
@@ -197,7 +204,7 @@ export function MilestonesSection({
                            )}
                         >
                            <DesignImage
-                              src={milestone.isVoucher ? DASHBOARD_V2_ASSETS.coupon : DASHBOARD_V2_ASSETS.pandesal}
+                              src={milestoneIconIsCoupon(milestone, rewardUnit) ? DASHBOARD_V2_ASSETS.coupon : DASHBOARD_V2_ASSETS.pandesal}
                               className="h-8 w-8 object-contain"
                            />
                         </span>

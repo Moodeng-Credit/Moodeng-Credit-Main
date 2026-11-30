@@ -108,7 +108,7 @@
 /* the game layer: fills the screen, nothing scrolls */
 .tsn .glayer{position:fixed;inset:0;z-index:60;background:#bfe6f5;display:flex;flex-direction:column;touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none}
 .tsn .ghud{flex:0 0 auto;display:flex;align-items:center;gap:8px;padding:8px 10px;background:rgba(255,255,255,.92);z-index:2}
-.tsn .ghud b{font-size:15px;font-weight:900;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tsn .ghud b{font-size:15px;line-height:1.1;font-weight:900;flex:1;min-width:0;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:break-word}
 .tsn .ghud .won{display:inline-flex;align-items:center;gap:4px;background:#fbf0d6;border-radius:999px;padding:3px 10px;font-weight:900;font-size:16px;color:#7a4a12}
 .tsn .ghud .won img{height:17px}
 .tsn .gwrap{position:relative;flex:1 1 auto;min-height:0}

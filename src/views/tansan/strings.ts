@@ -68,6 +68,10 @@ export const TANSAN_STRINGS = {
    uBites: { en: 'bites', fil: 'kagat' },
    uPulls: { en: 'pulls', fil: 'hila' },
    uStrokes: { en: 'strokes', fil: 'sagwan' },
+   // NEW (fix round): one of each, for "You: 1 bite" (Filipino has no plural: the same word).
+   uBite: { en: 'bite', fil: 'kagat' },
+   uPull: { en: 'pull', fil: 'hila' },
+   uStroke: { en: 'stroke', fil: 'sagwan' },
    soundOn: { en: 'Sound on', fil: 'May tunog' },
    soundOff: { en: 'Sound off', fil: 'Walang tunog' },
    board: { en: "Today's race", fil: 'Karera ngayong araw' },
@@ -125,6 +129,7 @@ export const tansanT = (lang: TansanLang): TansanT => (key, vars) => tansanText(
 export const GAME_TITLE = { munch: 'gMunch', bite: 'gBite', tug: 'gTug', bangka: 'gBangka' } as const;
 export const GAME_HINT = { munch: 'hMunch', bite: 'hBite', tug: 'hTug', bangka: 'hBangka' } as const;
 export const UNIT_KEY = { bites: 'uBites', pulls: 'uPulls', strokes: 'uStrokes' } as const;
+export const UNIT_ONE_KEY = { bites: 'uBite', pulls: 'uPull', strokes: 'uStroke' } as const;
 
 /** Words the borrower must never see (spec 0 addendum + the prototype's list). */
 export const BANNED_WORDS = /\b(wallet|loan shark|bet|bets|betting|gamble|gambling|jackpot|casino|cashback|cash back|win money|tier|tiers|limited|odds|taya|sugal)\b/i;

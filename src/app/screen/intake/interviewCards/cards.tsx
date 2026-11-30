@@ -9,6 +9,7 @@ import { CARD_STRINGS, type CardKey, fill, MAX_ATTEMPTS } from '@/app/screen/int
 import { browserHint, canRecordHere, type Clip, MIN_SECONDS, useClip } from '@/app/screen/intake/interviewCards/useClip';
 import { messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 import { PickerHelp } from '@/app/screen/PickerHelp';
+import { detectInAppBrowser } from '@/lib/inAppBrowser';
 import type { ILang } from '@/lib/intake/interview';
 import { STAGGER_MS, type TurnLine } from '@/lib/intake/typewriter';
 
@@ -387,7 +388,14 @@ export function VideoCard({
 
    const caption =
       rec.phase === 'rec' ? (early ? L('recMore') : rec.seconds >= MIN_SECONDS ? L('recStop') : L('recKeep')) : L('recTap');
-   const fallbacks = videoFallbacks({ attemptsLeft: left, messenger, chromeHelp: true, typeAllowed: typeAllowed || failedHere });
+   const fallbacks = videoFallbacks({
+      attemptsLeft: left,
+      messenger,
+      // "Open in Chrome to record" only inside an app's browser (Facebook, Messenger, Instagram, TikTok...);
+      // in Chrome or Safari it would send them where they already are.
+      chromeHelp: detectInAppBrowser().isInApp,
+      typeAllowed: typeAllowed || failedHere
+   });
    return (
       <>
          <Body>

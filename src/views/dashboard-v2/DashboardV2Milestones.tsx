@@ -15,6 +15,8 @@ import { VoucherStatusPill } from '@/views/dashboard-v2/components/DashboardV2Se
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import {
    getVoucherState,
+   milestoneIconIsCoupon,
+   milestoneInMode,
    OWN_VOUCHER,
    STREAK_VOUCHERS,
    streakRewardText,
@@ -82,27 +84,22 @@ function MilestoneRowAction({
    );
 }
 
-/**
- * A milestone row's reward in Pandesal mode: "₱50 food voucher" (the 1st on-time repayment) becomes the Pandesal
- * that replaces it (the server's amount for step 1). Vouchers mode, or any other reward: the row as it is. Pure.
- */
-// eslint-disable-next-line react-refresh/only-export-components -- a pure helper next to the rows it serves
-export const milestoneInMode = (milestone: DashboardV2Milestone, unit: StreakRewardUnit): DashboardV2Milestone => {
-   if (unit.kind !== 'pandesal' || !milestone.isVoucher) return milestone;
-   const php = /₱(\d+) food voucher/.exec(milestone.reward)?.[1];
-   return php ? { ...milestone, reward: streakRewardText(Number(php), 1, unit) } : milestone;
-};
+// The pure helper lives in the model now (the dashboard's own milestones row uses it too); kept importable here.
+// eslint-disable-next-line react-refresh/only-export-components -- a re-export of a pure helper
+export { milestoneInMode };
 
 function MilestoneRow({
    milestone,
    onGet,
    onClaim,
-   voucherState
+   voucherState,
+   rewardUnit
 }: {
    milestone: DashboardV2Milestone;
    onGet: () => void;
    onClaim: () => void;
    voucherState: VoucherState;
+   rewardUnit: StreakRewardUnit;
 }) {
    const isHighlighted = milestone.isVoucher || milestone.isTopReward;
 
@@ -115,7 +112,7 @@ function MilestoneRow({
       >
          <div className="flex min-w-0 items-center gap-1">
             <DesignImage
-               src={milestone.isVoucher ? DASHBOARD_V2_ASSETS.coupon : DASHBOARD_V2_ASSETS.pandesal}
+               src={milestoneIconIsCoupon(milestone, rewardUnit) ? DASHBOARD_V2_ASSETS.coupon : DASHBOARD_V2_ASSETS.pandesal}
                className="h-10 w-10 shrink-0 object-contain"
             />
             <div className="min-w-0">
@@ -257,6 +254,7 @@ export default function DashboardV2Milestones() {
                            {index > 0 ? <div className="h-px bg-[#ece9f1] dark:bg-[#2c2439]" aria-hidden="true" /> : null}
                            <MilestoneRow
                               milestone={milestoneInMode(milestone, rewardUnit)}
+                              rewardUnit={rewardUnit}
                               onGet={() => setOpenMilestone(milestone)}
                               onClaim={() => setClaimingVoucher(ownVoucher.voucher)}
                               voucherState={ownVoucher.state}
@@ -282,7 +280,10 @@ export default function DashboardV2Milestones() {
                                     isReached && 'bg-gradient-to-r from-[#fff3c4] to-[#fffdf5] dark:from-[#3a3216] dark:to-dv2-card'
                                  )}
                               >
-                                 <DesignImage src={DASHBOARD_V2_ASSETS.coupon} className="h-10 w-10 shrink-0 object-contain" />
+                                 <DesignImage
+                                    src={rewardUnit.kind === 'pandesal' ? DASHBOARD_V2_ASSETS.pandesal : DASHBOARD_V2_ASSETS.coupon}
+                                    className="h-10 w-10 shrink-0 object-contain"
+                                 />
                                  <div className="min-w-0 flex-1">
                                     <p className="text-[18px] font-medium leading-6 text-[#833000] dark:text-[#ffc46b]">
                                        {tier.step ? <>Repay {tier.step} loans on time in a row</> : <>Grow Moodeng to {tier.label}</>}

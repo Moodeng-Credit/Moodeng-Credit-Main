@@ -5,7 +5,7 @@
 
 import { RACES, type RivalId, RIVALS } from '@/views/tansan/config';
 import { sharkPulledOut } from '@/views/tansan/sims/tug';
-import { type TansanT, UNIT_KEY } from '@/views/tansan/strings';
+import { type TansanT, UNIT_KEY, UNIT_ONE_KEY } from '@/views/tansan/strings';
 import type { GameResult } from '@/views/tansan/types';
 
 export type BoardLine = { id: 'you' | RivalId | 'best'; rank: number | null; name: string; score: number; me: boolean; ghost: boolean; tag: string | null; img: string | null };
@@ -76,7 +76,8 @@ export function resultView(r: GameResult, t: TansanT): ResultView {
    if (r.game === 'tug') extraLine = t(sharkPulledOut(r.score) ? 'sharkWin' : 'sharkLose');
    if (r.game === 'bangka' && r.place === 0 && r.score > 0) extraLine = t('freshTray');
    return {
-      headline: t('resH', { n: r.score, u: unit, p: r.place + 1 }),
+      // "You: 1 bite" / "You: 2 bites" (the board's column header keeps the plural).
+      headline: t('resH', { n: r.score, u: r.score === 1 ? t(UNIT_ONE_KEY[RACES[r.game].unit]) : unit, p: r.place + 1 }),
       unit,
       big: r.pay > 0 ? r.pay : null,
       payLine,
