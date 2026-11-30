@@ -7,13 +7,13 @@ import { ASSET, type BaseApp, jeepDataUrl, type Net, wrongNets } from '@/views/b
 import type { BaseRecorder } from '@/views/baseLessons/recorder';
 import { createToss, FLY, type Toss, TOL } from '@/views/baseLessons/sims/tossSim';
 import { buzz, pop, tone } from '@/views/baseLessons/sound';
-import { BaseCard, canvasImg, imgReady, netItems, Picker, useBaseCopy, useReducedMotion } from '@/views/baseLessons/ui';
+import { BaseCard, canvasImg, imgReady, netItems, Picker, useBaseCopy } from '@/views/baseLessons/ui';
 
 export default function CoinTossGame({ app, rec, onAgain }: { app: BaseApp | null; rec: BaseRecorder; onAgain: () => void }) {
    const c = useBaseCopy();
-   const rmPref = useReducedMotion();
-   const [tapMode, setTapMode] = useState(rmPref);
-   const [fb, setFb] = useState<{ t: string; k: '' | 'good' | 'bad' }>({ t: rmPref ? c.tapBaseJeep : c.tossHow, k: '' });
+   // The real game for everyone (owner 2026-12-01): Reduce Motion no longer swaps in the tap version; the "Tap version" button stays.
+   const [tapMode, setTapMode] = useState(false);
+   const [fb, setFb] = useState<{ t: string; k: '' | 'good' | 'bad' }>({ t: c.tossHow, k: '' });
    const [won, setWon] = useState(false);
    const cv = useRef<HTMLCanvasElement>(null);
    const sc = useRef<HTMLDivElement>(null);
@@ -251,11 +251,6 @@ export default function CoinTossGame({ app, rec, onAgain }: { app: BaseApp | nul
       };
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [tapMode]);
-
-   useEffect(() => {
-      if (rmPref) rec.tapVersion();
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, []);
 
    return (
       <BaseCard

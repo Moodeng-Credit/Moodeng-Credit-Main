@@ -8,7 +8,7 @@ import { ASSET, type BaseApp, jeepDataUrl, type Net, wrongNets } from '@/views/b
 import type { BaseRecorder } from '@/views/baseLessons/recorder';
 import { createPinball, FL, LANE_Y, type Pinball, R, SLINGS, TH, TW, type Wall, WALLS } from '@/views/baseLessons/sims/pinballSim';
 import { buzz, pop, tone } from '@/views/baseLessons/sound';
-import { BaseCard, canvasImg, imgReady, netItems, Picker, useBaseCopy, useReducedMotion, Yay } from '@/views/baseLessons/ui';
+import { BaseCard, canvasImg, imgReady, netItems, Picker, useBaseCopy, Yay } from '@/views/baseLessons/ui';
 
 export default function PinballGame({
    app,
@@ -24,8 +24,8 @@ export default function PinballGame({
    kick?: string;
 }) {
    const c = useBaseCopy();
-   const rmPref = useReducedMotion();
-   const [tapMode, setTapMode] = useState(rmPref);
+   // The real game for everyone (owner 2026-12-01): Reduce Motion no longer swaps in the tap version; the "Tap version" button stays.
+   const [tapMode, setTapMode] = useState(false);
    const [say, setSay] = useState<{ t: string; k: '' | 'good' | 'bad' }>({ t: c.pinballHow, k: '' });
    const [won, setWon] = useState(false);
    const [ready, setReady] = useState(true);
@@ -505,13 +505,6 @@ export default function PinballGame({
       setTapMode(true);
       setSay({ t: c.pinballTapHow, k: '' });
    };
-   useEffect(() => {
-      if (rmPref) {
-         rec.tapVersion();
-         setSay({ t: c.pinballTapHow, k: '' });
-      }
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, []);
 
    return (
       <BaseCard
