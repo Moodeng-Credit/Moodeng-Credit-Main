@@ -377,7 +377,6 @@ declare
   v_ids integer[];
   v_right integer;
   v_pass boolean;
-  v_results jsonb;
 begin
   if not app_private.pe_on('hub', p_user) then
     return jsonb_build_object('ok', false, 'reason', 'off');
@@ -389,14 +388,15 @@ begin
   if v_ids is null or p_answers is null or cardinality(p_answers) <> cardinality(v_ids) then
     return jsonb_build_object('ok', false, 'reason', 'not_found');
   end if;
-  -- Right or wrong for each question they just answered, in order (only ever AFTER the answers are in; the
-  -- right option itself is still never sent).
-  select count(*) filter (where q.correct = p_answers[o.ord]), jsonb_agg(q.correct = p_answers[o.ord] order by o.ord) into v_right, v_results
+  -- Only passed or not (review SHOULD 3): never which answer was right or wrong, never how many. The
+  -- questions are the release's pace quiz bank, whose own check says no more than "wrong"; the lesson keeps
+  -- that secrecy (how many were right is stored for the team only).
+  select count(*) filter (where q.correct = p_answers[o.ord]) into v_right
   from unnest(v_ids) with ordinality o(id, ord)
   join public.pace_quiz_questions q on q.id = o.id;
   v_pass := v_right = cardinality(v_ids);
   update public.lesson_attempts set answered_at = p_now, answers = p_answers, right_count = v_right, passed = v_pass where id = p_attempt;
-  return jsonb_build_object('ok', true, 'passed', v_pass, 'results', v_results, 'luck', app_private.hub_luck_at(p_user, p_now),
+  return jsonb_build_object('ok', true, 'passed', v_pass, 'luck', app_private.hub_luck_at(p_user, p_now),
     'tries_left', app_private.lesson_tries_left(p_user, p_now));
 end;
 $function$;
@@ -677,6 +677,7 @@ begin
     and u.messenger_psid is not null
     and exists (select 1 from public.messenger_contacts mc where mc.contact_id = u.messenger_psid and mc.last_seen_at > v_now - interval '23 hours')
     and app_private.pandesal_ok(u.id)
+    and not coalesce(u.is_test, false)
     and app_private.pe_on('feed_reminder', u.id) and app_private.pe_on('hub', u.id)
   order by f.streak desc
   limit least(greatest(coalesce(p_limit, 50), 1), 200);
@@ -848,27 +849,84 @@ create table if not exists public.tansan_events (
   created_at timestamptz not null default now()
 );
 create index if not exists tansan_events_user_idx on public.tansan_events (user_id, created_at desc);
+create index if not exists tansan_events_created_idx on public.tansan_events (created_at);
 alter table public.tansan_events enable row level security;
 revoke all on public.tansan_events from public, anon, authenticated;
 
+-- What may be stored of an event (review M4): only known keys, each a short scalar. A string is at most 40
+-- characters of letters, digits and _ . : - (an id fits; free text does not); a number at most 1e9 either
+-- way; true / false / null. Any other key or value is left out (the rest of the event is kept).
+create or replace function app_private.pandesal_event_clean(p jsonb)
+returns jsonb language sql immutable set search_path to '' as $function$
+  select coalesce(jsonb_object_agg(x.key, x.value), '{}'::jsonb)
+  from jsonb_each(case when jsonb_typeof(p) = 'object' then p else '{}'::jsonb end) x
+  where x.key in ('game', 'session', 'why', 'cap', 'how', 'on', 'where', 'lost', 'lang', 'view', 'item', 'ok', 'reason',
+                  'repeat', 'from_spin', 'streak', 'already', 'milestone', 'amount', 'from', 'badge', 'screen', 'ms',
+                  'seconds', 'step', 'count', 'version', 'result', 'design', 'level', 'place', 'score')
+    and case jsonb_typeof(x.value)
+          when 'boolean' then true when 'null' then true
+          when 'number' then abs((x.value #>> '{}')::numeric) <= 1000000000
+          when 'string' then (x.value #>> '{}') ~ '^[A-Za-z0-9_.:-]{0,40}$'
+          else false end;
+$function$;
+
 -- One event: {"kind": "tap_version" | "peel" | "sound" | "abandon" | "screen_time" | any ^[a-z0-9_]{1,40}$, ...}.
--- At most 2 kB, at most 60 a minute per person. Stored only; nothing is decided from it.
+-- At most events.max_bytes (500) as sent; only the known keys are kept (pandesal_event_clean). At most
+-- events.per_minute (20) a minute and events.per_day (300) a Manila day per person: past either, the event
+-- is DROPPED silently (the answer is still {"ok": true}; nothing is written). Stored only; nothing is decided
+-- from it. Old events are removed by public.pandesal_retention_sweep.
 create or replace function app_private.tansan_event_at(p_user uuid, p jsonb, p_now timestamptz, p_checked boolean default false)
 returns jsonb language plpgsql security definer set search_path to '' as $function$
+declare
+  c jsonb := app_private.pe_cfg()->'events';
 begin
   if not coalesce(p_checked, false)
      and not (app_private.pe_on('games', p_user) or app_private.pe_on('caps', p_user) or app_private.pe_on('hub', p_user)) then
     return jsonb_build_object('ok', false, 'reason', 'off');
   end if;
   if p is null or jsonb_typeof(p) <> 'object' or jsonb_typeof(p->'kind') is distinct from 'string'
-     or (p->>'kind') !~ '^[a-z0-9_]{1,40}$' or pg_column_size(p) > 2000 then
+     or (p->>'kind') !~ '^[a-z0-9_]{1,40}$' or octet_length(p::text) > app_private.pe_int(c->>'max_bytes', 500, 100, 2000) then
     return jsonb_build_object('ok', false, 'reason', 'bad_event');
   end if;
-  if (select count(*) from public.tansan_events e where e.user_id = p_user and e.created_at > p_now - interval '1 minute' and e.created_at <= p_now) >= 60 then
-    return jsonb_build_object('ok', false, 'reason', 'too_fast');
+  if (select count(*) from public.tansan_events e where e.user_id = p_user and e.created_at > p_now - interval '1 minute' and e.created_at <= p_now)
+       >= app_private.pe_int(c->>'per_minute', 20, 1, 60)
+     or (select count(*) from public.tansan_events e where e.user_id = p_user and e.created_at <= p_now
+           and e.created_at >= ((p_now at time zone 'Asia/Manila')::date::timestamp at time zone 'Asia/Manila'))
+       >= app_private.pe_int(c->>'per_day', 300, 1, 5000) then
+    return jsonb_build_object('ok', true);
   end if;
-  insert into public.tansan_events (user_id, kind, data, created_at) values (p_user, p->>'kind', p - 'kind', p_now);
+  insert into public.tansan_events (user_id, kind, data, created_at) values (p_user, p->>'kind', app_private.pandesal_event_clean(p - 'kind'), p_now);
   return jsonb_build_object('ok', true);
+end;
+$function$;
+
+-- Retention (review M4): raw measurement older than pandesal_economy.retention_days (90) goes: the events
+-- (tansan_events), the full input logs and traces of game plays (the play row itself stays, with its score,
+-- place and seconds), and refused bakery trades (a refusal row is only measurement). At most 5,000 rows of
+-- each a call. Service role only; called by the hourly loan-access book_nudge run (_shared/feedReminder.ts),
+-- no function or cron of its own. p_now: the clock (tests).
+create or replace function public.pandesal_retention_sweep(p_now timestamptz default now())
+returns jsonb language plpgsql security definer set search_path to '' as $function$
+declare
+  v_before timestamptz := coalesce(p_now, now()) - make_interval(days => app_private.pe_int(app_private.pe_cfg()->>'retention_days', 90, 7, 3650));
+  v_events integer := 0;
+  v_logs integer := 0;
+  v_trades integer := 0;
+begin
+  if to_regclass('public.tansan_events') is not null then
+    delete from public.tansan_events e where e.id in (select x.id from public.tansan_events x where x.created_at < v_before order by x.created_at limit 5000);
+    get diagnostics v_events = row_count;
+  end if;
+  if to_regclass('public.game_plays') is not null then
+    update public.game_plays p set input_log = null, trace = null
+    where p.id in (select x.id from public.game_plays x where x.started_at < v_before and (x.input_log is not null or x.trace is not null) limit 5000);
+    get diagnostics v_logs = row_count;
+  end if;
+  if to_regclass('public.bakery_trades') is not null then
+    delete from public.bakery_trades t where t.id in (select x.id from public.bakery_trades x where not x.ok and x.created_at < v_before limit 5000);
+    get diagnostics v_trades = row_count;
+  end if;
+  return jsonb_build_object('ok', true, 'events', v_events, 'logs', v_logs, 'trades', v_trades);
 end;
 $function$;
 create or replace function public.tansan_event(p jsonb)
@@ -893,6 +951,9 @@ $function$;
 revoke all on function public.screen_event(jsonb) from public, anon;
 grant execute on function public.screen_event(jsonb) to authenticated;
 revoke all on function app_private.tansan_event_at(uuid, jsonb, timestamptz, boolean) from public, anon, authenticated;
+revoke all on function app_private.pandesal_event_clean(jsonb) from public, anon, authenticated;
+revoke all on function public.pandesal_retention_sweep(timestamptz) from public, anon, authenticated;
+grant execute on function public.pandesal_retention_sweep(timestamptz) to service_role;
 revoke all on function public.tansan_event(jsonb) from public, anon;
 grant execute on function public.tansan_event(jsonb) to authenticated;
 
