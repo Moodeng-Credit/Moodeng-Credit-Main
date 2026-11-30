@@ -74,7 +74,7 @@ import { STREAK_MIN_MILESTONES, type StreakMilestone, useWeeklyMilestoneStreak }
 import { PaceQuestCard } from '@/views/pace/PaceCards';
 // Pandesal bakery hook: the basket chip (renders nothing unless the bakery is on).
 // Play entry: the steady way into the fiesta games (renders nothing unless games or the hub are on).
-import { PandesalBasketChip, useHeroEarnedLabel } from '@/views/pandesal/entry';
+import { PandesalBasketChip, useHeroEarnedLabel, useWornOutfit } from '@/views/pandesal/entry';
 import TodayCard from '@/views/pandesal/TodayCard';
 import DashboardStampStrip from '@/views/referral/sharkFighter/DashboardStampStrip';
 
@@ -165,6 +165,8 @@ export default function DashboardV2() {
    // Pandesal hook (contract CHANGES 32): the hero's number reads "N earned" while spending is on.
    const pandesalEarned = useHeroEarnedLabel();
    const heroEarnedLabel = isReal ? pandesalEarned : null;
+   const wornOutfit = useWornOutfit();
+   const heroOutfit = isReal ? wornOutfit : null;
    const isBorrower = useIsBorrower();
    const userId = useSelector((state: RootState) => state.auth.user?.id) ?? '';
    const authUser = useSelector((state: RootState) => state.auth.user);
@@ -378,6 +380,8 @@ export default function DashboardV2() {
                   nextLimit={heroNextLimit}
                   // Pandesal hook: "N earned" while spending is on (null = unchanged).
                   pandesalEarnedLabel={heroEarnedLabel}
+                  // Moodeng's wardrobe: the outfit she wears (null = unchanged).
+                  outfit={heroOutfit}
                   // The ladder gate: closed = today's "your first $15 loan". Sample previews show the new copy.
                   ladderLive={!gateClosed}
                   // Sample states have no account to send anywhere, so they open the verify chooser instead.

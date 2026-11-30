@@ -14,6 +14,7 @@
 //   feed_moodeng()                -> FeedResult
 //   repay_jar_set(p_day) / repay_jar_tick()
 //   lesson_week() / lesson_answer(p_attempt, p_answers)
+//   my_wardrobe() / wardrobe_buy(p_item, p_key) / wardrobe_wear(p_item)   Moodeng's wardrobe (never the limit)
 //   screen_event(p)               -> measurement, fire and forget
 //   today_state()                 -> TodayState (the daily loop, 20261201190000)
 //   daily_spin()                  -> DailySpinResult (drawn on the server; the client sends nothing)
@@ -55,7 +56,14 @@ import {
    type TodayState,
    type TradeRefusal,
    type TradeResult,
-   type TradeResultBody
+   type TradeResultBody,
+   WARDROBE_IDS,
+   type WardrobeBuyResult,
+   type WardrobeId,
+   type WardrobeItem,
+   type WardrobeRefusal,
+   type WardrobeState,
+   type WardrobeWearResult
 } from '@/views/pandesal/types';
 
 export const PANDESAL_TIMEOUT_MS = 6000;
@@ -604,6 +612,50 @@ export const readMissionUse = (raw: unknown): MissionUseResult => {
    return { ok: true, won, how, amount: num(t.amount) ?? 1, newLimit: num(t.limit) };
 };
 
+// ── Moodeng's wardrobe ──
+const wardrobeId = (v: unknown): WardrobeId | null =>
+   (WARDROBE_IDS as readonly string[]).includes(v as string) ? (v as WardrobeId) : null;
+
+/** my_wardrobe(): {ok:false} / garbage = null (hidden). Items without art in the app are left out. */
+export const readWardrobe = (raw: unknown): WardrobeState | null => {
+   const o = obj(raw);
+   if (!o || o.ok !== true || !Array.isArray(o.items)) return null;
+   const spend = whole(o.to_spend);
+   if (spend === null) return null;
+   const items: WardrobeItem[] = [];
+   for (const r of o.items) {
+      const it = obj(r);
+      const id = wardrobeId(it?.id);
+      const price = whole(it?.price);
+      if (!it || !id || price === null || price <= 0 || items.some((x) => x.id === id)) continue;
+      items.push({ id, price, owned: bool(it.owned), worn: false });
+   }
+   const wornId = wardrobeId(o.worn);
+   const worn = wornId && items.some((i) => i.id === wornId && i.owned) ? wornId : null;
+   for (const i of items) i.worn = i.id === worn;
+   return items.length ? { spend, worn, items } : null;
+};
+
+const WARDROBE_REFUSALS: WardrobeRefusal[] = ['off', 'unknown_item', 'too_fast', 'not_now', 'owned', 'short', 'error'];
+export const readWardrobeBuy = (raw: unknown, asked: WardrobeId): WardrobeBuyResult => {
+   const o = obj(raw) ?? {};
+   if (o.ok === true) {
+      const spend = whole(o.to_spend);
+      const price = whole(o.price);
+      if (spend !== null && price !== null) return { ok: true, item: wardrobeId(o.item) ?? asked, price, spend, repeat: bool(o.repeat) };
+      return { ok: false, reason: 'error', need: null };
+   }
+   const reason = WARDROBE_REFUSALS.includes(o.reason as WardrobeRefusal) ? (o.reason as WardrobeRefusal) : 'error';
+   return { ok: false, reason, need: reason === 'short' ? whole(o.need) : null };
+};
+
+export const readWardrobeWear = (raw: unknown): WardrobeWearResult => {
+   const o = obj(raw) ?? {};
+   if (o.ok === true) return { ok: true, worn: wardrobeId(o.worn) };
+   const r = o.reason;
+   return { ok: false, reason: r === 'off' || r === 'too_fast' || r === 'not_owned' ? r : 'error' };
+};
+
 // ── the adapter ──
 const call = async (rpc: Rpc, fn: string, args?: Record<string, unknown>): Promise<unknown> => {
    const { data, error } = await withTimeout(Promise.resolve(rpc(fn, args)), PANDESAL_TIMEOUT_MS, `${fn} timeout`);
@@ -652,6 +704,9 @@ export const createPandesalApi = (rpc: Rpc = supabaseRpc): PandesalApi => ({
    today: () => read(rpc, 'today_state', readToday),
    dailySpin: () => act(rpc, 'daily_spin', undefined, readDailySpin),
    missionUse: () => act(rpc, 'daily_mission_use', undefined, readMissionUse),
+   wardrobe: () => read(rpc, 'my_wardrobe', readWardrobe),
+   wardrobeBuy: (item, key) => act(rpc, 'wardrobe_buy', { p_item: item, p_key: key }, (raw) => readWardrobeBuy(raw, item)),
+   wardrobeWear: (item) => act(rpc, 'wardrobe_wear', { p_item: item }, readWardrobeWear),
    event: (kind, fields) => {
       // screen_event: at most 2 kB and 60 a minute on the server; dropped quietly on any failure.
       if (!/^[a-z0-9_]{1,40}$/.test(kind)) return;

@@ -33,7 +33,9 @@ export const PANDESAL_KEYS = {
    summary: ['pandesal', 'summary'] as const,
    shelf: ['pandesal', 'shelf'] as const,
    hub: ['pandesal', 'hub'] as const,
-   today: ['pandesal', 'today'] as const
+   today: ['pandesal', 'today'] as const,
+   /** my_wardrobe: its own read, never part of `entry` (a failing or missing RPC must not hide the entry points). */
+   wardrobe: ['pandesal', 'wardrobe'] as const
 };
 
 /**

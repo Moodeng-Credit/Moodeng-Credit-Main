@@ -14,6 +14,7 @@ import { useLocalization } from '@/i18n';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import { PANDESAL_KEYS, useAfterLimitChange, useOnce, usePandesalApi, useStill } from '@/views/pandesal/apiContext';
 import { LimitSign, PDL_ART } from '@/views/pandesal/art';
+import { useWornOutfitWhen } from '@/views/pandesal/entry';
 import { boardView, feedView, hubParts, jarView, luckLabel, playDaysLine, playLine, sureView } from '@/views/pandesal/hubModel';
 import '@/views/pandesal/pandesal.css';
 import { ht, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
@@ -132,7 +133,9 @@ function Say({ b, s }: { b: string; s?: string }) {
       </div>
    );
 }
-function Hip({ pose, alt }: { pose: string; alt: string }) {
+function Hip({ pose, alt, outfit = null }: { pose: string; alt: string; outfit?: { src: string; alt: string } | null }) {
+   // Moodeng's wardrobe: the outfit she wears replaces the pose, except asleep (a missed day keeps its picture).
+   if (outfit && pose !== 'sleep') return <img className="hip dressed" src={outfit.src} alt={outfit.alt} draggable={false} />;
    return <img className="hip" src={PDL_ART(`h-${pose}`)} alt={alt} draggable={false} />;
 }
 function Go({ label, onClick, disabled, testId }: { label: string; onClick: () => void; disabled?: boolean; testId?: string }) {
@@ -364,6 +367,8 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
    const parts = hubParts(h);
    const fmt = useCallback((usd: number) => `₱${Math.round(Math.max(0, usd) * phpRate).toLocaleString('en-PH')}`, [phpRate]);
    const feedClaim = milestone ?? summaryQ.data?.claims.find((c) => c.kind === 'feed_7') ?? null;
+   // Moodeng's wardrobe (switch 'wardrobe'): read only while spending and the bakery are on; null = as before.
+   const outfit = useWornOutfitWhen(Boolean(summaryQ.data?.on.spend && summaryQ.data?.on.bakery));
 
    const setHub = useCallback(
       (fn: (old: HubState) => HubState) => queryClient.setQueryData<HubState | null>(PANDESAL_KEYS.hub, (old) => (old ? fn(old) : old)),
@@ -882,7 +887,7 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                      </div>
                   )
                ) : null}
-               <Hip pose={feed?.pose ?? 'ready'} alt={ht(lang, 'altM')} />
+               <Hip pose={feed?.pose ?? 'ready'} alt={ht(lang, 'altM')} outfit={outfit} />
                <img className="roll" src={PDL_ART('roll')} alt="" draggable={false} />
                {HEART}
             </Scene>
