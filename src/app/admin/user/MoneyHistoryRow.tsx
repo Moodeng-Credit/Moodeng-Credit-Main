@@ -122,7 +122,7 @@ function MoneyList({ context }: { context: MoneyHistoryContext }) {
 export function MoneyHistoryRow({ userId }: { userId: string }) {
    const [open, setOpen] = useState(false);
    const adminId = useSelector((state: RootState) => state.auth.user?.id);
-   const { context, isLoading } = useMoneyHistoryContext(open ? adminId : null, userId);
+   const { context, isLoading } = useMoneyHistoryContext(open ? (adminId ?? 'admin') : null, userId);
 
    return (
       <section className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] px-5 py-4" data-testid="admin-money-history">
