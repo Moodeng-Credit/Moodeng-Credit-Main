@@ -86,7 +86,17 @@ export const readMonth = (v: unknown): MonthRoom | null => {
    return used === null || cap === null || cap <= 0 ? null : { used: Math.min(used, cap), cap };
 };
 
-const CLAIM_KINDS: readonly ClaimKind[] = ['first_on_time', 'streak_3', 'streak_5', 'tier_prime', 'tier_apex', 'spin_prize', 'feed_7'];
+const CLAIM_KINDS: readonly ClaimKind[] = [
+   'first_on_time',
+   'streak_3',
+   'streak_5',
+   'tier_prime',
+   'tier_apex',
+   'spin_prize',
+   'feed_7',
+   'invite_friend',
+   'invite_card'
+];
 const ITEM_REASONS: readonly ItemReason[] = ['month_full', 'at_top', 'needs_repay', 'tried_today', 'not_now'];
 const TRADE_REFUSALS: readonly TradeRefusal[] = [
    'off',

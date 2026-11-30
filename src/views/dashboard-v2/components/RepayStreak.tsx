@@ -20,10 +20,11 @@ import {
    STREAK_VOUCHERS,
    type StreakRewardUnit
 } from '@/views/dashboard-v2/dashboardV2Model';
-// Pandesal hook (contract "#2"): streak rewards read as Pandesal, and are claimed as Pandesal, when the server says so.
-import { StreakPandesalClaim, useStreakRewardUnit } from '@/views/pandesal/entry';
 import { VoucherClaimPopup } from '@/views/dashboard-v2/DashboardV2Rewards';
 import type { DashboardV2Due } from '@/views/dashboard-v2/types';
+// Pandesal hook (contract "#2"): streak rewards read as Pandesal, and are claimed as Pandesal, when the server says so.
+import { StreakPandesalClaim, useStreakRewardUnit } from '@/views/pandesal/entry';
+import ShareWinButton from '@/views/shareWins/ShareWinButton';
 
 /** Under a paying step: "₱50" (vouchers) or "+15" Pandesal (contract "#2"; "+" alone while the amount is unknown). */
 const stepLabel = (php: number, step: number, unit: StreakRewardUnit) => {
@@ -267,6 +268,10 @@ const SAMPLE_EARLY_REPAY: Pick<MyRewards, 'streak' | 'claimable'> = {
    claimable: []
 };
 
+/** share_wins: the quiet link under the streak card (green like the card's words). */
+const SHARE_WIN_LINK =
+   'inline-flex min-h-[44px] items-center justify-center self-center px-2 text-[15px] font-semibold text-[#3c8248] underline underline-offset-[3px]';
+
 /**
  * Right after a repayment: the streak it built and, when it earned a food voucher, the button to claim
  * it on the spot (the reward used to arrive as a bot message the next morning).
@@ -313,6 +318,10 @@ export function RepayStreakCelebration({ isPreview = false }: { isPreview?: bool
             <p className="text-[12px] leading-[16px] text-[#6f7d1d]">
                Late payments and payments before your loan&apos;s halfway day don&apos;t count.
             </p>
+         ) : null}
+         {/* share_wins: one quiet "Share my win" (a promise kept), never a pop-up; nothing when the switch is off. */}
+         {rewards.streak.current >= 1 ? (
+            <ShareWinButton moment={{ kind: 'streak', n: rewards.streak.current }} enabled={!isPreview} className={SHARE_WIN_LINK} />
          ) : null}
          {claiming ? <VoucherClaimPopup voucher={claiming} isPreview={isPreview} onClose={() => setClaiming(null)} /> : null}
       </section>

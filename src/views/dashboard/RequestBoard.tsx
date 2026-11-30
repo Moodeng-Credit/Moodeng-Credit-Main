@@ -112,6 +112,7 @@ import SuccessModal from '@/views/dashboard/components/SuccessModal';
 import UserCard from '@/views/dashboard/components/UserCard';
 import FundWalletSheet from '@/views/fund/FundWalletSheet';
 import LoadMoreButton from '@/views/profile/components/shared/LoadMoreButton';
+import InviteEarnLabel from '@/views/referral/InviteEarnLabel';
 import { getFaqsForLocale } from '@/views/support/data/faqs';
 
 // Temporarily hides the lender "IMPORTANT NOTE" fee banner on the request board.
@@ -2548,7 +2549,9 @@ function RequestBoard$() {
                               ) : showReferralCard ? (
                                  <>
                                     <p className="text-md-b3 font-semibold uppercase tracking-wide text-md-primary-1200">Affiliate</p>
-                                    <p className="text-md-h5 font-semibold text-md-heading max-[374px]:text-[22px]">Earn $5 per friend</p>
+                                    <p className="text-md-h5 font-semibold text-md-heading max-[374px]:text-[22px]">
+                                       <InviteEarnLabel cash="Earn $5 per friend" />
+                                    </p>
                                     <p className="text-md-b2 font-medium text-md-neutral-700">Invite friends who borrow and repay.</p>
                                  </>
                               ) : journey.onboarding && journey.step ? (

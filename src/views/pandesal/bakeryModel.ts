@@ -269,6 +269,8 @@ export const rewardSay = (c: PandesalClaim, lang: PdlLang): string => {
    if (m) return bt(lang, 'claimSay', { n: Number(m[1]) });
    if (c.kind === 'first_on_time') return bt(lang, 'claimSayFirst');
    if (c.kind === 'feed_7') return bt(lang, 'claimSayFeed');
+   if (c.kind === 'invite_friend') return bt(lang, 'claimSayInvite');
+   if (c.kind === 'invite_card') return bt(lang, 'claimSayCard');
    return bt(lang, 'claimSayAny');
 };
 

@@ -9,6 +9,7 @@ import LimitClaimCardV2 from '@/views/dashboard-v2/components/LimitClaimCardV2';
 import { type ClaimResult, type ClaimWaitReason, LIMIT_CLAIM_COPY } from '@/views/dashboard-v2/limitSpinDisplay';
 // Pandesal bakery hook: the quiet "Want +$1? Trade Pandesal" link (renders nothing unless the bakery is on).
 import { TradePandesalLink } from '@/views/pandesal/entry';
+import ShareWinButton from '@/views/shareWins/ShareWinButton';
 
 // "You earned +$X" with ONE purple button, "Claim +$X" (spec 6p, 2026-11-30). A raise is earned on the
 // server and waits; the limit only moves on this tap. X is the server's total of everything waiting. After
@@ -123,6 +124,8 @@ function LimitClaimCardV1({ enabled = true, className = '' }: { enabled?: boolea
                </p>
             ) : null}
             <TradePandesalLink />
+            {/* share_wins: "Share my win" (Moodeng grew); nothing when the switch is off. */}
+            <ShareWinButton moment={{ kind: 'grew' }} enabled={enabled} />
          </section>
       );
    }

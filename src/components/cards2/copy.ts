@@ -75,6 +75,10 @@ const en = {
    youGet: (amount: number) => `You get a stamp and ${usd(amount)}.`,
    perFriend: (amount: number) => `${usd(amount)} for each friend who pays on time.`,
    fullCard: (every: number, bonus: number) => `${every} stamps = +${usd(bonus)} more.`,
+   // invite_reward = pandesal (20261201120000)
+   youGetPdl: (n: number) => `You get a stamp and ${n} Pandesal.`,
+   perFriendPdl: (n: number) => `${n} Pandesal for each friend who pays on time.`,
+   fullCardPdl: (every: number, bonus: number) => `${every} stamps = +${bonus} Pandesal more.`,
    planeAlt: 'Moodeng throws a paper plane',
    next: 'Next',
    shareMyLink: 'Share my link',
@@ -156,6 +160,10 @@ const fil: Cards2Copy = {
    youGet: (amount) => `May stamp ka at ${usd(amount)}.`,
    perFriend: (amount) => `${usd(amount)} sa bawat kaibigang nagbayad on time.`,
    fullCard: (every, bonus) => `${every} stamp = +${usd(bonus)} pa.`,
+   // NATIVE CHECK NEEDED (invite_reward = pandesal)
+   youGetPdl: (n) => `May stamp ka at ${n} Pandesal.`,
+   perFriendPdl: (n) => `${n} Pandesal sa bawat kaibigang nagbayad on time.`,
+   fullCardPdl: (every, bonus) => `${every} stamp = +${bonus} Pandesal pa.`,
    planeAlt: 'Si Moodeng, naghahagis ng eroplanong papel',
    next: 'Susunod',
    shareMyLink: 'I-share ang link ko',

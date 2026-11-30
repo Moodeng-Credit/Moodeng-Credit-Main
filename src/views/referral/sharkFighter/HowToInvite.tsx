@@ -1,3 +1,5 @@
+import { useLocalization } from '@/i18n';
+import { inviteLang, inviteText, type PandesalInvite } from '@/views/referral/inviteRewardCopy';
 import { inviteMessage } from '@/views/referral/sharkFighter/inviteMessage';
 
 // "How to invite" (Figma "How to invite – /affiliate"): the link, the code for friends who sign up without
@@ -12,19 +14,26 @@ export default function HowToInvite({
    link,
    rewardUsd,
    onShare,
-   onCopy
+   onCopy,
+   pandesal = null
 }: {
    code: string;
    link: string;
    rewardUsd: number;
    onShare: () => void;
    onCopy: () => void;
+   /** invite_reward = pandesal: step 4 in Pandesal; null = cash, unchanged. */
+   pandesal?: PandesalInvite | null;
 }) {
+   const { locale } = useLocalization();
    const steps: { title: string; body: string; chip?: { text: string; big?: boolean } }[] = [
       { title: 'Send your link', body: 'Tap Share. Your code is already inside the link.', chip: { text: displayLink(link) } },
       { title: 'Friend signs up', body: 'They open the link and make an account. Done, you’re linked.' },
       { title: 'No link? Give your code', body: 'On the first screen “Who invited you?” they type:', chip: { text: code, big: true } },
-      { title: 'Friend repays on time', body: `You get a stamp + $${rewardUsd} 🎉` }
+      {
+         title: 'Friend repays on time',
+         body: pandesal ? inviteText(inviteLang(locale), 'stepBody', { n: pandesal.perFriend }) : `You get a stamp + $${rewardUsd} 🎉`
+      }
    ];
    return (
       <section

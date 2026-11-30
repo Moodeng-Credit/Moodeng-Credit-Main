@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { useNavigate } from 'react-router-dom';
 
+import ShareWinButton from '@/views/shareWins/ShareWinButton';
 import { Album, CapStage, type Opened } from '@/views/tansan/CapScreen';
 import { ASSET, GAME_IDS, type GameId, RIVAL_IDS, RIVALS } from '@/views/tansan/config';
 import { useReducedMotion, useTansanApi, useTansanCopy } from '@/views/tansan/context';
@@ -587,6 +588,8 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                      {t('again')}
                   </button>
                ) : null}
+               {/* share_wins: "Share my win" for this round (place only, never Pandesal); nothing when off. */}
+               <ShareWinButton moment={{ kind: 'game', game: view.r.game, place: view.r.place }} className="lnk" />
             </div>
          </div>
       );

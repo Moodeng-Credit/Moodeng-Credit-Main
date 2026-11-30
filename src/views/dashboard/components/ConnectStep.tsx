@@ -25,6 +25,7 @@ import CallTextReminder from '@/views/dashboard/components/CallTextReminder';
 import ContactsStep from '@/views/dashboard/components/ContactsStep';
 import { CALL_READY_ITEMS } from '@/views/dashboard/components/CallReadyCheck';
 import VideoCallStep, { ConfirmLaterNotice } from '@/views/dashboard/components/VideoCallStep';
+import InvitePerkText from '@/views/referral/InvitePerkText';
 
 // PART 1 of Connect → Approve → Apply (docs/HANDOFF_BORROWER_VERIFICATION.md §13) — shown in the
 // 'approval' and 'call' borrower flows (never in 'open').
@@ -360,7 +361,7 @@ export default function ConnectStep({
                                     Quick ID check — have it ready
                                  </PerkRow>
                                  <PerkRow icon={<Gift aria-hidden="true" className="size-[18px]" strokeWidth={2} />}>
-                                    <b className="text-[#6b55f7]">$2 cash</b> for every friend who repays on time
+                                    <InvitePerkText />
                                  </PerkRow>
                               </>
                            ) : (
