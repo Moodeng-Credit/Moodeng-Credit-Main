@@ -12,7 +12,7 @@ import { buildInviteLink } from '@/views/dashboard-v2/dashboardV2Model';
 import ShareFightSheet from '@/views/referral/sharkFighter/ShareFightSheet';
 import { type ShareMoment, WIN_FILE_NAME, winCaption, winImageCopy, winLang, winSheetTexts, winText } from '@/views/shareWins/strings';
 
-// "Share my win" (share_wins switch: off | test | on, migration 20261201100000; spec 6u). ONE quiet link on the
+// "Share my win" (share_wins switch: off | test | on, migration 20261201110000; spec 6u). ONE quiet link on the
 // screen of the moment (a promise kept, Moodeng grew, a game round); a tap opens the same sheet and drawn card
 // as "Share my fight" (selfie or Moodeng), with words that never mention a loan or money. Nothing is posted by
 // itself and the photo stays on the phone. Off, unknown, signed out, preview, or a failed read: renders nothing,

@@ -21,7 +21,7 @@ import type { PandesalInvite } from '@/views/referral/inviteRewardCopy';
 // frames. The ONE real action is "Share my link" (last step; "Share now" from the first steps): the device
 // share sheet, else the link is copied ("Copied"). Nothing hints at an action that does nothing.
 // Every amount is the server's (get_my_interest_refunds: rewardUsd, bonusEvery, bonusUsd, stamps).
-// invite_reward = pandesal (20261201100000): `pandesal` gives the amounts in Pandesal; without it, unchanged.
+// invite_reward = pandesal (20261201110000): `pandesal` gives the amounts in Pandesal; without it, unchanged.
 
 type Step = 1 | 2 | 3 | 4;
 const STEPS = 3;

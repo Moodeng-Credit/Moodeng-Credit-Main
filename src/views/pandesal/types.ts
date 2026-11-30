@@ -84,7 +84,7 @@ export type ClaimKind =
    | 'tier_apex'
    | 'spin_prize'
    | 'feed_7'
-   /** invite_reward = pandesal (20261201100000): a friend who paid on time; a full Shark Fighter Card. */
+   /** invite_reward = pandesal (20261201110000): a friend who paid on time; a full Shark Fighter Card. */
    | 'invite_friend'
    | 'invite_card'
    | 'other';

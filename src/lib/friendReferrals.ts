@@ -331,7 +331,7 @@ export interface MyInterestRefunds {
    /** Full cards already rewarded. */
    bonusesEarned: number;
    /**
-    * invite_reward switch (migration 20261201100000): 'cash' = today ($ above); 'pandesal' = friends and full
+    * invite_reward switch (migration 20261201110000): 'cash' = today ($ above); 'pandesal' = friends and full
     * cards earn Pandesal to claim instead. Only sent by the server in Pandesal mode (or when Pandesal invite
     * rewards exist), so a missing key is cash.
     */

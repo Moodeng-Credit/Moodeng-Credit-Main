@@ -12,7 +12,7 @@ const GOLD_GRADIENT = 'linear-gradient(180deg, #ffe27a 0%, #ffbe1a 100%)';
 // Shark Fighter Card (George, 2026-11-22; Figma "Shark Fighter Card – /refer"). Every friend who joins with
 // your code and repays on time fills one stamp ($2 each); the 10th stamp is a $20 bonus, then a new card starts.
 // Stamp art: public/shark-fighter/stamp-1..10.webp (Gemini, from the Moodeng sisters).
-// invite_reward = pandesal (20261201100000): the same card in Pandesal (`pandesal` prop); without it, unchanged.
+// invite_reward = pandesal (20261201110000): the same card in Pandesal (`pandesal` prop); without it, unchanged.
 
 export function StampGrid({
    stamps,
