@@ -118,7 +118,8 @@ export default function GameLayer({
    rm,
    onDone,
    onTapVersion,
-   onHiddenTooLong
+   onHiddenTooLong,
+   finals = null
 }: {
    start: Started;
    t: TansanT;
@@ -127,6 +128,8 @@ export default function GameLayer({
    onTapVersion?: () => void;
    /** The tab stayed hidden past hiddenGiveUpMs: the page gives the race back (game_abandon). */
    onHiddenTooLong?: () => void;
+   /** game_finish's rival totals: the counters ease to them (#33). */
+   finals?: { id: string; score: number }[] | null;
 }) {
    const game = start.game;
    const rules = RACES[game];
@@ -172,6 +175,7 @@ export default function GameLayer({
       let lastT = 0;
       let acc = 0;
       let finished = false;
+      let reported = false;
       let shownSecs = -1;
       let shownScore = -1;
       const size = () => {
@@ -211,20 +215,22 @@ export default function GameLayer({
          const d = Math.min(0.1, (now - lastT) / 1000);
          lastT = now;
          acc += d;
-         while (acc >= DT) {
+         // after the race the clock stops; the frame keeps drawing for the photo finish (setFinals)
+         while (acc >= DT && !live.core.R.done) {
             live.step(DT);
             acc -= DT;
          }
+         if (live.core.R.done) acc = 0;
+         live.core.tickWall(now);
          for (const c of live.core.drainCues()) cue(c);
          for (const c of live.cues()) cue(c);
          const R = live.core.R;
          if (R.t >= 0) setBeforeGo(false);
          if (x) live.renderer.draw(x, W, H);
          hud();
-         if (R.done) {
-            finished = true;
+         if (R.done && !reported) {
+            reported = true;
             doneRef.current({ score: R.score, perSecond: R.perSec.slice(), bite: live.bite?.() ?? null, trace: R.trace.slice(), tapMode, raw: R.raw, dropped: R.dropped, out: R.out });
-            return;
          }
          raf = requestAnimationFrame(frame);
       };
@@ -240,7 +246,7 @@ export default function GameLayer({
          if (document.hidden) {
             cancelAnimationFrame(raf);
             giveUp = window.setTimeout(() => {
-               if (finished) return;
+               if (finished || reported) return;
                finished = true;
                hiddenRef.current?.();
             }, hiddenGiveUpMs(start));
@@ -292,6 +298,10 @@ export default function GameLayer({
       // a new sim only when switching to the tap version (before Go)
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, [tapMode]);
+
+   useEffect(() => {
+      if (finals) liveRef.current?.core.setFinals(finals, performance.now(), rm);
+   }, [finals, rm]);
 
    const pad = (side: Side) => ({
       onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => {

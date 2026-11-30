@@ -66,7 +66,8 @@ export function parsePandesal(raw: unknown): Pandesal | null {
            playsPerDay: whole(g.plays_per_day),
            playsLeft: whole(g.plays_left),
            pay: Array.isArray(g.pay) ? g.pay.map((x) => whole(x)) : [],
-           firstPremium: whole(g.first_premium)
+           firstPremium: whole(g.first_premium),
+           dailyFull: g.daily_full === true
         }
       : null;
    const gamesOn = spend && on.games === true;
@@ -120,21 +121,30 @@ export function parseStart(raw: unknown, game: GameId): GameStart {
    }
    const playId = str(o.session);
    const seed = Math.floor(num(o.seed, NaN));
-   const rows = parseRows(o.rivals).filter((r): r is { id: RivalId; score: number } => r.id !== 'you');
-   if (!playId || !Number.isFinite(seed) || rows.length === 0) return { ok: false, reason: 'error' };
+   // #33: rivals come as a pace (counted actions per second); their totals arrive only with game_finish
+   const paces: { id: RivalId; pace: number }[] = [];
+   for (const r of Array.isArray(o.rivals) ? o.rivals : []) {
+      const x = obj(r);
+      const pace = x ? num(x.pace, NaN) : NaN;
+      if (!x || !isRival(x.id) || !Number.isFinite(pace) || pace < 0) return { ok: false, reason: 'error' };
+      paces.push({ id: x.id, pace });
+   }
+   const durationS = whole(o.duration_s) || 0;
+   if (!playId || !Number.isFinite(seed) || paces.length === 0 || durationS <= 0) return { ok: false, reason: 'error' };
    const pay = Array.isArray(o.pay) ? o.pay.map((p) => whole(p)) : [];
    return {
       ok: true,
       playId,
       game,
       seed,
-      rivals: paceFromSeed(seed, rows),
+      rivals: paceFromSeed(seed, paces, durationS),
       entry: whole(o.entry),
       pay,
-      durationS: whole(o.duration_s),
+      durationS,
       windowS: whole(o.window_s),
       toSpend: whole(o.to_spend),
-      playsLeft: whole(o.plays_left)
+      playsLeft: whole(o.plays_left),
+      dailyFull: o.daily_full === true
    };
 }
 
@@ -182,7 +192,8 @@ export function parseFinish(raw: unknown, game: GameId, payTable: number[] = [])
       playsLeft: whole(o.plays_left),
       nextPlaceMore: above != null && above > pay ? above - pay : null,
       fasterThan: fast != null && fast >= 1 && fast <= 9 ? Math.floor(fast) : null,
-      entryRefunded: refunded === true
+      entryRefunded: refunded === true,
+      dailyFull: o.daily_full === true
    };
 }
 

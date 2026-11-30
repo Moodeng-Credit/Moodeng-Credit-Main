@@ -18,6 +18,8 @@ export type ResultView = {
    payLine: string;
    beatLine: string;
    extraLine: string | null;
+   /** #35: today's game Pandesal is used up (kind line, never an error). */
+   dailyLine: string | null;
    fasterLine: string | null;
    playsLine: string;
    podium: PodiumSpot[];
@@ -67,8 +69,9 @@ export function resultView(r: GameResult, t: TansanT): ResultView {
    }
 
    const last = rows.length - 1;
-   const payLine = r.pay > 0 ? (r.place === last ? t('keep', { n: r.pay }) : t('won', { n: r.pay })) : `${t('tryH')}. ${t('tryL', { n: r.balance })}`;
-   const beatLine = r.place === 0 ? t('first') : r.nextPlaceMore != null && r.nextPlaceMore > 0 ? t('beat', { p: r.place, n: r.nextPlaceMore }) : '';
+   const payLine =
+      r.pay > 0 ? (r.place === last ? t('keep', { n: r.pay }) : t('won', { n: r.pay })) : r.dailyFull ? t('dailyFull') : `${t('tryH')}. ${t('tryL', { n: r.balance })}`;
+   const beatLine = r.place === 0 ? t('first') : !r.dailyFull && r.nextPlaceMore != null && r.nextPlaceMore > 0 ? t('beat', { p: r.place, n: r.nextPlaceMore }) : '';
    let extraLine: string | null = null;
    if (r.game === 'tug') extraLine = t(sharkPulledOut(r.score) ? 'sharkWin' : 'sharkLose');
    if (r.game === 'bangka' && r.place === 0 && r.score > 0) extraLine = t('freshTray');
@@ -79,6 +82,7 @@ export function resultView(r: GameResult, t: TansanT): ResultView {
       payLine,
       beatLine,
       extraLine,
+      dailyLine: r.dailyFull && r.pay > 0 ? t('dailyFull') : null,
       fasterLine: r.fasterThan != null && r.score > 0 ? t('faster', { n: r.fasterThan }) : null,
       playsLine: playsLine(t, r.playsLeft),
       podium,

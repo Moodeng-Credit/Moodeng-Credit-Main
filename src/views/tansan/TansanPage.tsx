@@ -13,6 +13,7 @@ import { Album, CapStage, type Opened } from '@/views/tansan/CapScreen';
 import { ASSET, GAME_IDS, type GameId, RIVAL_IDS, RIVALS } from '@/views/tansan/config';
 import { useReducedMotion, useTansanApi, useTansanCopy } from '@/views/tansan/context';
 import GameLayer, { type RaceOutcome } from '@/views/tansan/GameLayer';
+import { FINAL_EASE_MS } from '@/views/tansan/sims/race';
 import { playsLine, resultView } from '@/views/tansan/result';
 import { tone } from '@/views/tansan/sound';
 import { SoundButton } from '@/views/tansan/SoundButton';
@@ -29,7 +30,7 @@ type View =
    | { v: 'cap'; cap: CapRow; opened: PeelResult | null; claimed: number | null; claimFailed: boolean }
    | { v: 'nocap' }
    | { v: 'fiesta' }
-   | { v: 'game'; start: Started }
+   | { v: 'game'; start: Started; finals: { id: string; score: number }[] | null }
    | { v: 'saving'; game: GameId }
    | { v: 'result'; r: GameResult }
    | { v: 'notSaved'; line: 'notSaved' | 'notCounted' | 'savedCheck' }
@@ -176,12 +177,13 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
       const s = await api.gameStart(sel);
       setBusy(false);
       if (s.ok) {
-         ENTRY_SEEN.set(sel, s.entry);
+         if (!s.dailyFull) ENTRY_SEEN.set(sel, s.entry);
+         if (s.dailyFull) setGames((g) => (g ? { ...g, dailyFull: true } : g));
          setToSpend(s.toSpend);
          setPlaysLeft(s.playsLeft);
          setNeed(null);
          playing.current = { start: s, tapVersion: false };
-         setView({ v: 'game', start: s });
+         setView({ v: 'game', start: s, finals: null });
          return;
       }
       if (s.reason === 'short') setNeed(s.need ?? null);
@@ -196,7 +198,6 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
       const p = playing.current;
       if (!p) return;
       const { start } = p;
-      setView({ v: 'saving', game: start.game });
       const r = await api.gameFinish({ playId: start.playId, game: start.game, score: o.score, perSecond: o.perSecond, bite: o.bite, pay: start.pay, trace: o.trace, tapMode: o.tapMode });
       playing.current = null;
       if (!r.ok) {
@@ -212,6 +213,9 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
          void refresh(start.game);
          return;
       }
+      // photo finish (#33): the rival counters ease to the server's totals, then the result (server numbers only)
+      setView({ v: 'game', start, finals: r.rivals });
+      await new Promise((res) => setTimeout(res, rm ? 0 : FINAL_EASE_MS + 250));
       setToSpend(r.balance);
       setPlaysLeft(r.playsLeft);
       tone(r.place <= 1 && r.score > 0 ? 'win' : r.score > 0 ? 'grab' : 'low');
@@ -305,7 +309,8 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
          </div>
       );
    } else if (view.v === 'fiesta') {
-      const ent = games?.entry ?? ENTRY_SEEN.get(sel);
+      const dailyFull = Boolean(games?.dailyFull);
+      const ent = dailyFull ? 0 : (games?.entry ?? ENTRY_SEEN.get(sel));
       const noPlays = playsLeft === 0;
       const short = !noPlays && (need != null || (ent != null && toSpend < ent));
       const shortBy = need ?? (ent != null ? ent - toSpend : null);
@@ -329,14 +334,18 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                      <span>{playsLine(t, playsLeft)}</span>
                   </div>
                ) : null}
-               {games && games.pay.length >= 4 ? (
+               {dailyFull ? (
+                  <p className="line sm" data-dailyfull="">
+                     {t('dailyFull')}
+                  </p>
+               ) : games && games.pay.length >= 4 ? (
                   <p className="line sm" data-paytable="">
                      {t('payTable', { a: games.pay[0], b: games.pay[1], c: games.pay[2], d: games.pay[3] })}
                   </p>
                ) : null}
                <div className="stalls">
                   {GAME_IDS.map((g) => {
-                     const c = games?.entry ?? ENTRY_SEEN.get(g);
+                     const c = games?.dailyFull ? null : (games?.entry ?? ENTRY_SEEN.get(g));
                      const dim = c != null && toSpend < c;
                      return (
                         <button
@@ -403,7 +412,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                      <div className="ft">
                         <button type="button" className="go" data-act="play" disabled={busy} onClick={() => void play()}>
                            <span>{t('play', { g: t(GAME_TITLE[sel]) })}</span>
-                           {ent != null ? (
+                           {ent != null && ent > 0 ? (
                               <>
                                  <img src={ASSET('roll.webp')} alt="" />
                                  {ent}
@@ -495,6 +504,11 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                   {rv.payLine}
                </p>
                {rv.extraLine ? <p className="line sm">{rv.extraLine}</p> : null}
+               {rv.dailyLine ? (
+                  <p className="line sm" data-dailyfull="">
+                     {rv.dailyLine}
+                  </p>
+               ) : null}
                {rv.beatLine ? (
                   <p className="line sm" data-beat="">
                      {rv.beatLine}
@@ -554,6 +568,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                rm={rm}
                onDone={(o) => void finish(o)}
                onHiddenTooLong={() => void giveBack()}
+               finals={view.finals}
                onTapVersion={() => {
                   if (playing.current) playing.current.tapVersion = true;
                   api.event('tap_version', { game: view.start.game, session: view.start.playId });

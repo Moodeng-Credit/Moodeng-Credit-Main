@@ -6,6 +6,9 @@ import { COUNTDOWN, DT, END_HOLD, type GameId, RACES, type RivalId } from '@/vie
 
 export type Rng = () => number;
 
+/** How long the "photo finish" eases rival counters to the server's totals. */
+export const FINAL_EASE_MS = 600;
+
 /** The prototype's seeded generator (mulberry32 variant), so a seed from game_start replays the same race. */
 export function seededRng(seed: number): Rng {
    let s = seed | 0;
@@ -21,12 +24,13 @@ export function seededRng(seed: number): Rng {
 export type RivalPace = { id: RivalId; target: number; a: number; f: number; ph: number };
 
 /**
- * game_start gives each rival's final score and one seed; the uneven pace is drawn from that seed in rival
- * order, so the race the player watches ends exactly on the scores game_finish repeats.
+ * Contract #33: game_start gives each rival a pace (counted actions per second) and an animation-only seed;
+ * the real totals arrive only in game_finish. The animation runs to pace × duration with seed-drawn jitter
+ * that averages out; the result then eases each counter to the server's number (setFinals).
  */
-export function paceFromSeed(seed: number, rivals: { id: RivalId; score: number }[]): RivalPace[] {
+export function paceFromSeed(seed: number, rivals: { id: RivalId; pace: number }[], durationS: number): RivalPace[] {
    const rnd = seededRng((seed ^ 0x2545f491) | 0);
-   return rivals.map((r) => ({ id: r.id, target: Math.max(0, Math.floor(r.score)), a: 0.12 + rnd() * 0.14, f: 1 + rnd() * 1.5, ph: rnd() }));
+   return rivals.map((r) => ({ id: r.id, target: Math.max(0, Math.round(r.pace * durationS)), a: 0.12 + rnd() * 0.14, f: 1 + rnd() * 1.5, ph: rnd() }));
 }
 
 /** A rival's count at part u (0..1) of the race: slightly uneven, always ends exactly on target. */
@@ -138,7 +142,23 @@ export function createRace(game: GameId, rivals: RivalPace[]) {
       for (let i = R.hits.length - 1; i >= 0 && R.hits[i] > R.t - 1; i--) n++;
       return n;
    };
-   const rivalNow = (r: RivalPace) => (R.over ? r.target : rivalAt(r, R.t / R.secs));
+   /** The server's totals (game_finish), eased in over FINAL_EASE_MS of wall time from where the animation ended. */
+   const finals = { map: null as Map<string, number> | null, t0: 0, now: 0 };
+   const setFinals = (rows: { id: string; score: number }[], nowMs: number, instant = false) => {
+      finals.map = new Map(rows.map((r) => [r.id, r.score]));
+      finals.t0 = instant ? nowMs - FINAL_EASE_MS : nowMs;
+      finals.now = nowMs;
+   };
+   const tickWall = (nowMs: number) => {
+      finals.now = nowMs;
+   };
+   const rivalNow = (r: RivalPace) => {
+      const shown = R.over ? r.target : rivalAt(r, R.t / R.secs);
+      const fin = finals.map?.get(r.id);
+      if (fin == null) return shown;
+      const u = Math.max(0, Math.min(1, (finals.now - finals.t0) / FINAL_EASE_MS));
+      return Math.round(shown + (fin - shown) * (1 - (1 - u) * (1 - u)));
+   };
    const drainCues = () => R.cues.splice(0, R.cues.length);
    /** The countdown / Go / end banner key, or null. */
    const banner = (): 'n3' | 'n2' | 'n1' | 'go' | 'time' | 'oops' | null => {
@@ -151,7 +171,7 @@ export function createRace(game: GameId, rivals: RivalPace[]) {
       return null;
    };
 
-   return { R, c, log, count, addScore, finish, base, rate, rivalNow, drainCues, banner };
+   return { R, c, log, count, addScore, finish, base, rate, rivalNow, setFinals, tickWall, drainCues, banner };
 }
 
 /** What every game exposes to the screen. */

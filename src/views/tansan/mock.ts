@@ -10,11 +10,13 @@ import type { CapKind, TansanApi } from '@/views/tansan/types';
 
 type Rival = [number, number] | { def: number; spread: number; min: number; max: number };
 export const MOCK_RACES: Record<GameId, { entry: number; pay: number[]; capRate: number; secs: number; rivals: Record<RivalId, Rival> }> = {
-   munch: { entry: 3, pay: [10, 6, 4, 1], capRate: 15, secs: 10, rivals: { pio: [50, 58], kiko: { def: 70, spread: 6, min: 59, max: 91 }, tala: [92, 104] } },
-   bite: { entry: 3, pay: [10, 6, 4, 1], capRate: 4, secs: 30, rivals: { pio: [9, 13], kiko: { def: 19, spread: 3, min: 14, max: 25 }, tala: [26, 30] } },
-   tug: { entry: 3, pay: [10, 6, 4, 1], capRate: 8, secs: 8, rivals: { pio: [17, 21], kiko: { def: 27, spread: 3, min: 22, max: 36 }, tala: [38, 44] } },
-   bangka: { entry: 3, pay: [10, 6, 4, 1], capRate: 12, secs: 10, rivals: { pio: [48, 56], kiko: { def: 68, spread: 6, min: 57, max: 85 }, tala: [88, 98] } }
+   munch: { entry: 3, pay: [5, 4, 3, 3], capRate: 15, secs: 10, rivals: { pio: [50, 58], kiko: { def: 70, spread: 6, min: 59, max: 91 }, tala: [92, 104] } },
+   bite: { entry: 3, pay: [5, 4, 3, 3], capRate: 4, secs: 30, rivals: { pio: [9, 13], kiko: { def: 19, spread: 3, min: 14, max: 25 }, tala: [26, 30] } },
+   tug: { entry: 3, pay: [5, 4, 3, 3], capRate: 8, secs: 8, rivals: { pio: [17, 21], kiko: { def: 27, spread: 3, min: 22, max: 36 }, tala: [38, 44] } },
+   bangka: { entry: 3, pay: [5, 4, 3, 3], capRate: 12, secs: 10, rivals: { pio: [48, 56], kiko: { def: 68, spread: 6, min: 57, max: 85 }, tala: [88, 98] } }
 };
+/** Contract #35: net Pandesal from games per day. */
+export const DAILY_NET = 10;
 export const MOCK_CAP = { small: [3, 8] as const, big: [15, 25] as const, pBig: 0.18, pGold: 0.04, albumSize: 20 };
 const GAME_OF: Record<string, GameId> = { bamboo: 'munch', bite: 'bite', tug: 'tug', bangka: 'bangka' };
 
@@ -46,6 +48,8 @@ export type MockState = {
    forceFinish?: 'impossible' | 'late' | 'bad_trace';
    /** Returned plays today (the first 2 use no daily play, #18). */
    returnedToday: number;
+   /** Net game Pandesal today; at DAILY_NET the day is full (#35). */
+   netToday: number;
    seed: number;
    /** Force every game's seed (harness). */
    gameSeed?: number;
@@ -66,6 +70,7 @@ export const mockState = (over: Partial<MockState> = {}): MockState => ({
    limit: 15,
    fail: {},
    returnedToday: 0,
+   netToday: 0,
    seed: 5,
    delayMs: 5,
    ...over
@@ -74,7 +79,7 @@ export const mockState = (over: Partial<MockState> = {}): MockState => ({
 export function createMockRpc(state: MockState) {
    const rnd = seededRng(state.seed);
    const ri = (a: number, b: number) => a + Math.floor(rnd() * (b - a + 1));
-   const sessions = new Map<string, { game: GameId; rivals: { id: RivalId; score: number }[]; seed: number; done: boolean; refunded: boolean }>();
+   const sessions = new Map<string, { game: GameId; rivals: { id: RivalId; score: number }[]; seed: number; entry: number; full: boolean; done: boolean; refunded: boolean }>();
    const lastSeed = new Map<GameId, number>();
    const events: Record<string, unknown>[] = [];
    const logs: unknown[] = [];
@@ -92,7 +97,7 @@ export function createMockRpc(state: MockState) {
    const answer = (fn: string, a: Record<string, unknown>): unknown => {
       if (fn === 'my_pandesal') {
          const gOn = state.spendOn && state.gamesOn;
-         const games = gOn ? { entry: 3, plays_per_day: 3, plays_left: state.playsLeft, pay: MOCK_RACES.munch.pay, first_premium: 2 } : null;
+         const games = gOn ? { entry: 3, plays_per_day: 3, plays_left: state.playsLeft, pay: MOCK_RACES.munch.pay, first_premium: 0, daily_full: state.netToday >= DAILY_NET } : null;
          return { ok: true, earned: 100, to_spend: state.spendOn ? state.toSpend : null, claims: [], claims_total: 0, rewards_mode: 'pandesal', vouchers_left: [], on: on(), games };
       }
       if (fn === 'tansan_event') {
@@ -108,7 +113,7 @@ export function createMockRpc(state: MockState) {
          if (s.refunded) return { ok: true, already: true, entry_refunded: true, to_spend: state.toSpend, plays_left: state.playsLeft };
          s.done = true;
          s.refunded = true;
-         state.toSpend += MOCK_RACES[s.game].entry;
+         state.toSpend += s.entry;
          state.returnedToday += 1;
          if (state.returnedToday <= 2) state.playsLeft += 1;
          lastSeed.set(s.game, s.seed);
@@ -168,20 +173,38 @@ export function createMockRpc(state: MockState) {
          if (!game) return { ok: false, reason: 'unknown_game' };
          const R = MOCK_RACES[game];
          if (state.playsLeft <= 0) return { ok: false, reason: 'daily_cap' };
-         if (state.toSpend < R.entry) return { ok: false, reason: 'short', need: R.entry - state.toSpend };
-         state.toSpend -= R.entry;
+         // #35: a full day still plays, for nothing
+         const full = state.netToday >= DAILY_NET;
+         const entry = full ? 0 : R.entry;
+         if (state.toSpend < entry) return { ok: false, reason: 'short', need: entry - state.toSpend };
+         state.toSpend -= entry;
          state.playsLeft -= 1;
          // after a returned play the next start of that game meets the same rivals (#18)
          const seed = lastSeed.get(game) ?? state.gameSeed ?? Math.floor(rnd() * 2147483646);
          lastSeed.delete(game);
          const pick = seededRng(seed ^ 0x5bd1e995);
-         const rivals = RIVAL_IDS.map((id) => {
+         // #33: a pace is sent; the real total (pace × duration, ±8% hidden last stretch) only at the finish
+         const paced = RIVAL_IDS.map((id) => {
             const r = rivalRange(game, id, state.best[game] ?? 0);
-            return { id, score: Math.round(r[0] + pick() * (r[1] - r[0])) };
+            const target = r[0] + pick() * (r[1] - r[0]);
+            return { id, pace: Math.round((target / R.secs) * 100) / 100, score: Math.max(0, Math.round(target * (1 + (pick() * 2 - 1) * 0.08))) };
          });
          const session = `00000000-0000-4000-8000-${String(++n).padStart(12, '0')}`;
-         sessions.set(session, { game, rivals, seed, done: false, refunded: false });
-         return { ok: true, session, game: SERVER_GAME[game], seed, duration_s: R.secs, entry: R.entry, window_s: R.secs + 90, rivals, pay: R.pay, plays_left: state.playsLeft, to_spend: state.toSpend };
+         sessions.set(session, { game, rivals: paced.map((x) => ({ id: x.id, score: x.score })), seed, entry, full, done: false, refunded: false });
+         return {
+            ok: true,
+            session,
+            game: SERVER_GAME[game],
+            seed,
+            duration_s: R.secs,
+            entry,
+            window_s: R.secs + 90,
+            rivals: paced.map((x) => ({ id: x.id, pace: x.pace })),
+            pay: R.pay,
+            plays_left: state.playsLeft,
+            to_spend: state.toSpend,
+            daily_full: full
+         };
       }
       if (fn === 'game_finish') {
          const s = sessions.get(String(a.p_session));
@@ -193,7 +216,7 @@ export function createMockRpc(state: MockState) {
             const back = state.forceFinish !== 'impossible';
             if (back) {
                s.refunded = true;
-               state.toSpend += R.entry;
+               state.toSpend += s.entry;
             }
             return { ok: false, reason: state.forceFinish, entry_refunded: back };
          }
@@ -201,7 +224,7 @@ export function createMockRpc(state: MockState) {
          if (!(score >= 0) || score > R.capRate * R.secs + R.capRate) return { ok: false, reason: 'impossible', entry_refunded: false };
          const refund = (reason: string) => {
             s.refunded = true;
-            state.toSpend += R.entry;
+            state.toSpend += s.entry;
             return { ok: false, reason, entry_refunded: true };
          };
          const tr = a.p_trace;
@@ -215,12 +238,18 @@ export function createMockRpc(state: MockState) {
          }
          if (a.p_log != null && JSON.stringify(a.p_log).length < 16000) logs.push(a.p_log);
          const place = placeOf(score, s.rivals);
-         const payout = payFor(s.game, score, place);
+         let payout = s.full ? 0 : payFor(s.game, score, place);
+         let dailyFull = s.full;
+         if (!s.full && state.netToday + payout - s.entry > DAILY_NET) {
+            payout = Math.max(0, DAILY_NET - state.netToday + s.entry);
+            dailyFull = true;
+         }
+         if (!s.full) state.netToday += payout - s.entry;
          const best = state.best[s.game] ?? 0;
          const newBest = score > best && score > 0;
          if (newBest) state.best[s.game] = score;
          state.toSpend += payout;
-         return { ok: true, place: place + 1, score, rivals: s.rivals, payout, premium: 0, to_spend: state.toSpend, best: Math.max(best, score), new_best: newBest, faster_than: null, plays_left: state.playsLeft, entry_refunded: false };
+         return { ok: true, place: place + 1, score, rivals: s.rivals, payout, premium: 0, to_spend: state.toSpend, best: Math.max(best, score), new_best: newBest, faster_than: null, plays_left: state.playsLeft, entry_refunded: false, daily_full: dailyFull };
       }
       if (fn === 'game_board') {
          if (!(state.spendOn && state.gamesOn)) return off;

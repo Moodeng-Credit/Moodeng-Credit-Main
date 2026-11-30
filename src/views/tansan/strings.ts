@@ -96,6 +96,7 @@ export const TANSAN_STRINGS = {
    tryAgain: { en: 'Try again', fil: 'Subukan ulit' },
    claimFailed: { en: 'We could not add it yet. Try again.', fil: 'Hindi pa namin ito maidagdag. Subukan ulit.' },
    gotCap: { en: 'You got a cap!', fil: 'May tansan ka!' },
+   dailyFull: { en: "That's all the Pandesal for today. Play for fun, come back tomorrow.", fil: 'Tapos na ang Pandesal para ngayong araw. Maglaro para sa saya, balik bukas.' },
    notCounted: { en: 'That race did not count.', fil: 'Hindi nabilang ang karerang iyon.' },
    savedCheck: { en: 'Your race was saved. Your basket is up to date.', fil: 'Na-save ang karera mo. Updated na ang basket mo.' },
    stoppedH: { en: 'That race was stopped.', fil: 'Natigil ang karerang iyon.' },

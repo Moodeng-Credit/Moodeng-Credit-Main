@@ -25,7 +25,7 @@ export type Golden = { amount: number; claimId: string | null; newLimit: number 
 export type PeelResult = { capId: string; kind: CapKind; pts: number; design: number; toSpend: number | null; golden: Golden | null; already: boolean };
 
 /** my_pandesal().games (contract #23): the same numbers for all four games; null while games are off. */
-export type GamesInfo = { entry: number; playsPerDay: number; playsLeft: number; pay: number[]; firstPremium: number };
+export type GamesInfo = { entry: number; playsPerDay: number; playsLeft: number; pay: number[]; firstPremium: number; dailyFull: boolean };
 /** my_pandesal: which surfaces are on, the basket, the stall numbers. */
 export type Pandesal = { capsOn: boolean; gamesOn: boolean; toSpend: number | null; games: GamesInfo | null };
 
@@ -44,6 +44,8 @@ export type GameStart =
         windowS: number;
         toSpend: number;
         playsLeft: number;
+        /** #35: today's game Pandesal is used up: this play costs nothing and pays nothing (still playable). */
+        dailyFull: boolean;
      }
    | { ok: false; reason: StartRefusal; need?: number };
 
@@ -83,6 +85,7 @@ export type GameResult = {
    /** "Faster than n of 10 players today", only when the server supplies it. */
    fasterThan: number | null;
    entryRefunded: boolean;
+   dailyFull: boolean;
 };
 export type FinishRefusal = 'off' | 'not_found' | 'replayed' | 'early' | 'late' | 'impossible' | 'bad_trace' | 'error';
 /** entryRefunded: true / false from the server (#19); null = no answer at all (offline). */
