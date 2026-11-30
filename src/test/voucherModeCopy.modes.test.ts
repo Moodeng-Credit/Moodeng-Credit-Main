@@ -110,6 +110,14 @@ describe('repay screen note and paid-early card (S7, S6)', () => {
       expect(getRewardRuleCopy('fil', PANDESAL).countsFrom('Dis 1')).toBe(PANDESAL_RULE_COPY.fil.countsFrom('Dis 1'));
       // the other lines do not change
       expect(getRewardRuleCopy('en', PANDESAL).halfwayRule).toBe(getRewardRuleCopy('en').halfwayRule);
+      // the early note under a loan's reward line agrees with the paid-early card
+      expect(getRewardRuleCopy('en', PANDESAL).earlyNote).toBe(
+         'Paying earlier is fine. You still get your usual Pandesal, but not the streak reward.'
+      );
+      expect(getRewardRuleCopy('en').earlyNote).toBe('Paying earlier is fine, but earns no reward');
+      expect(readFileSync('src/views/dashboard-v2/components/DashboardV2Sections.tsx', 'utf8')).toContain(
+         '{getRewardRuleCopy(locale, rewardUnit).earlyNote}'
+      );
    });
    it('the repay screen passes the borrower’s mode to the note', () => {
       const src = readFileSync('src/views/repay/Repay.tsx', 'utf8');
@@ -254,9 +262,13 @@ describe('Milestones page: streak and growth rows (S3)', () => {
 });
 
 describe('Moo-Spin page and Shark Chomp card (P2, P3, P4, P6)', () => {
+   // Server amounts (my_pandesal().reward_amounts.spin), deliberately not the client's old 25 / 50 map.
+   const AMOUNTS: Record<string, number> = { food50: 26, locked50: 27, grab100: 51 };
    const PDL = {
       pandesalMode: true,
-      wheelLabel: (p: string) => ({ food50: '25', locked50: '25', grab100: '50' })[p] ?? null
+      wheelLabel: (p: string) => (AMOUNTS[p] ? String(AMOUNTS[p]) : null),
+      prizeAmount: (p: string) => AMOUNTS[p] ?? null,
+      isPandesalPrize: () => true
    } as unknown as SpinPandesal;
    it('vouchers mode: page, results and card = fixtures', () => {
       expect(html(withApp(createElement(SpinPage, { sample: SPIN_PREVIEW_STATE } as never)))).toBe(fixture('spin-page.html'));
@@ -266,8 +278,18 @@ describe('Moo-Spin page and Shark Chomp card (P2, P3, P4, P6)', () => {
          );
       expect(html(createElement(MooSpinCard))).toBe(fixture('chomp-moo-spin-card.html'));
    });
+   it('vouchers mode: never "cash" on the page (the one intended change: food prize, ₱100 GrabMart / ₱50 food left)', () => {
+      const out = html(withApp(createElement(SpinPage, { sample: SPIN_PREVIEW_STATE } as never)));
+      expect(out).toContain('Free to play. One food prize per person every 30 days. Left this week: ₱100 GrabMart ×0, ₱50 food ×6.');
+      expect(out).not.toMatch(/cash|bet\b|gambl|jackpot|win money/i);
+   });
+   it('pandesal mode: a prize from before their cutover is still theirs as a voucher and keeps its voucher name', () => {
+      mode.spin = { ...PDL, claimFor: () => null, isPandesalPrize: () => false };
+      const out = html(withApp(createElement(SpinPage, { sample: SPIN_PREVIEW_STATE } as never)));
+      expect(out).toContain('₱50 food (next loan)');
+   });
    it('vouchers mode with Pandesal prizes from a rollback (pdl present, mode vouchers): page header unchanged', () => {
-      mode.spin = { ...PDL, pandesalMode: false, wheelLabel: () => null, claimFor: () => null };
+      mode.spin = { ...PDL, pandesalMode: false, wheelLabel: () => null, claimFor: () => null, isPandesalPrize: () => false };
       const out = html(withApp(createElement(SpinPage, { sample: SPIN_PREVIEW_STATE } as never)));
       expect(out).toContain('Free food prizes. No catch.');
    });
@@ -276,17 +298,34 @@ describe('Moo-Spin page and Shark Chomp card (P2, P3, P4, P6)', () => {
       const out = html(withApp(createElement(SpinPage, { sample: SPIN_PREVIEW_STATE } as never)));
       expect(out).toContain('Free Pandesal prizes. No catch.');
       expect(out).not.toContain('Free food prizes');
+      // footer: never "cash"; Pandesal amounts from the server, no peso amount anywhere on the page
+      expect(out).toContain('Free to play. One big prize per person every 30 days.');
+      expect(out).toContain('Left this week: 51 Pandesal ×0, 26 Pandesal ×6.');
+      // the locked prize row (owner: "25 Pandesal (after your next on-time repayment)", amount from the server)
+      expect(out).toContain('27 Pandesal (after your next on-time repayment)');
+      expect(out).toContain('26 Pandesal');
+      // (the only ₱ left is the sample campaign's money lesson, "put ₱100 aside": the post's text, not a prize)
+      const noLesson = out.replace('Before you spend, put ₱100 aside. Small, every payday.', '').replace('Put ₱100 aside', '');
+      expect(noLesson).not.toContain('₱');
+      expect(out).not.toMatch(/cash|food/i);
+      // a server without the amounts: no "Left this week" at all
+      mode.spin = { ...PDL, claimFor: () => null, prizeAmount: () => null };
+      const noAmounts = html(withApp(createElement(SpinPage, { sample: SPIN_PREVIEW_STATE } as never)));
+      expect(noAmounts).not.toContain('Left this week');
+      expect(noAmounts).toContain('Pandesal (after your next on-time repayment)');
+      expect(noAmounts).not.toContain('₱50 food');
+      mode.spin = { ...PDL, claimFor: () => null };
       const sheets = Object.fromEntries(
          SPIN_RESULTS.map((r) => [
             r.prize,
             html(createElement(ResultSheet, { result: r, pdl: PDL, onClaim: () => undefined, onClose: () => undefined }))
          ])
       );
-      expect(sheets.grab100).toContain('You won 50 Pandesal!');
+      expect(sheets.grab100).toContain('You won 51 Pandesal!');
       expect(sheets.grab100).toContain('Tap Claim to add it to your Pandesal.');
-      expect(sheets.grab100).toContain('Claim 50 Pandesal');
-      expect(sheets.food50).toContain('You won 25 Pandesal!');
-      expect(sheets.locked50).toContain('You won 25 Pandesal!');
+      expect(sheets.grab100).toContain('Claim 51 Pandesal');
+      expect(sheets.food50).toContain('You won 26 Pandesal!');
+      expect(sheets.locked50).toContain('You won 27 Pandesal!');
       expect(sheets.locked50).toContain('It unlocks when your next loan is repaid on time.');
       for (const s of Object.values(sheets)) {
          expect(s).not.toMatch(FOOD);

@@ -161,9 +161,17 @@ export type SpinPandesal = {
    claim: (c: PandesalClaim) => Promise<number | null>;
    /** Right after a spin: read my_pandesal again and claim that spin's row (Pandesal mode: else the newest; null = none / failed). */
    claimNewest: (spinId?: string | null) => Promise<number | null>;
-   /** The wheel's labels in Pandesal (contract: food prize 25, GrabMart prize 50). */
+   /** The wheel's labels in Pandesal (the server's my_pandesal().reward_amounts.spin; contract: food 25, GrabMart 50). */
    wheelLabel: (prize: string) => string | null;
+   /** A prize's Pandesal amount from the server (null = unknown). */
+   prizeAmount: (prize: string) => number | null;
+   /**
+    * Is this prize Pandesal (Pandesal mode, won at or after their own cutover; with no cutover yet, every prize)?
+    * False = vouchers mode, or a prize from before the cutover that is still theirs as a voucher.
+    */
+   isPandesalPrize: (createdAt: string | null | undefined) => boolean;
 };
+/** Fallback only for a server without reward_amounts.spin (older than 20261201090000). */
 export const SPIN_PRIZE_PANDESAL: Record<string, number> = { food50: 25, locked50: 25, grab100: 50 };
 export const useSpinPandesal = (enabled = true): SpinPandesal | null => {
    const api = usePandesalApi();
@@ -187,6 +195,7 @@ export const useSpinPandesal = (enabled = true): SpinPandesal | null => {
       if (!pandesalMode || list.some((c) => c.spinId)) return null;
       return i >= 0 ? (list[i] ?? null) : (list[0] ?? null);
    };
+   const amountOf = (prize: string): number | null => entry.rewardAmounts?.spin?.[prize] ?? SPIN_PRIZE_PANDESAL[prize] ?? null;
    const claim = async (c: PandesalClaim) => {
       const r = await api.claimPandesal(c.id);
       void queryClient.invalidateQueries({ queryKey: PANDESAL_KEYS.entry });
@@ -204,7 +213,14 @@ export const useSpinPandesal = (enabled = true): SpinPandesal | null => {
       voucherStillOk: pandesalMode ? entry.vouchersLeft.includes('spin_win') : true,
       pandesalMode,
       claim,
-      wheelLabel: (prize) => (pandesalMode && SPIN_PRIZE_PANDESAL[prize] ? String(SPIN_PRIZE_PANDESAL[prize]) : null)
+      wheelLabel: (prize) => (pandesalMode && amountOf(prize) ? String(amountOf(prize)) : null),
+      prizeAmount: (prize) => amountOf(prize),
+      isPandesalPrize: (createdAt) => {
+         if (!pandesalMode) return false;
+         const cut = entry.cutoverAt ? Date.parse(entry.cutoverAt) : NaN;
+         const at = createdAt ? Date.parse(createdAt) : NaN;
+         return Number.isNaN(cut) || Number.isNaN(at) || at >= cut;
+      }
    };
 };
 

@@ -231,8 +231,6 @@ export const vietnameseCoverageB: Record<string, string> = {
 
    // src/views/dashboard-v2/DashboardV2Rewards.tsx
    'You repaid on time. Treat yourself!': 'Bạn đã trả nợ đúng hạn. Tự thưởng cho mình nhé!',
-   'Your friend repaid on time. Free meal!': 'Bạn của bạn đã trả nợ đúng hạn. Được ăn miễn phí!',
-   'You repaid on time. Free meal!': 'Bạn đã trả nợ đúng hạn. Được ăn miễn phí!',
    'Moodeng grew to Rising. Treat yourself!': 'Moodeng đã lên Rising. Tự thưởng cho mình nhé!',
    'Moodeng grew to Prime. Treat yourself!': 'Moodeng đã lên Prime. Tự thưởng cho mình nhé!',
    'Moodeng reached Apex. Feast time!': 'Moodeng đã đạt Apex. Ăn mừng thôi!',

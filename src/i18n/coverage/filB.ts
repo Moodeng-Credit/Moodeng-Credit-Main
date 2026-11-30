@@ -194,8 +194,6 @@ export const filipinoCoverageB: Record<string, string> = {
    'Close share': 'Isara ang share',
    'More share options': 'Iba pang paraan ng pag-share',
    'You repaid on time. Treat yourself!': 'Nakapagbayad ka on time. I-treat mo ang sarili mo!',
-   'Your friend repaid on time. Free meal!': 'Nakapagbayad on time ang kaibigan mo. Libreng kain!',
-   'You repaid on time. Free meal!': 'Nakapagbayad ka on time. Libreng kain!',
    'Moodeng grew to Rising. Treat yourself!': 'Lumaki si Moodeng hanggang Rising. I-treat mo ang sarili mo!',
    'Moodeng grew to Prime. Treat yourself!': 'Lumaki si Moodeng hanggang Prime. I-treat mo ang sarili mo!',
    'Moodeng reached Apex. Feast time!': 'Naabot ni Moodeng ang Apex. Handaan na!',

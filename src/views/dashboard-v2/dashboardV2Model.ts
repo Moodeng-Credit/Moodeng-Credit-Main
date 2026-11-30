@@ -205,12 +205,14 @@ export const getRepayRewardLine = (
  * loan's halfway day still gets the usual on-time Pandesal (+10 earned), but not the streak reward (no first-on-time
  * / 3 / 5 in a row Pandesal to claim, no streak step). So the words name the streak reward, never "no Pandesal".
  */
-export const PANDESAL_RULE_COPY: Record<StreakLocale, { earlyPaidBody: string; countsFrom: (from: string) => string }> = {
+export const PANDESAL_RULE_COPY: Record<StreakLocale, { earlyNote: string; earlyPaidBody: string; countsFrom: (from: string) => string }> = {
    en: {
+      earlyNote: 'Paying earlier is fine. You still get your usual Pandesal, but not the streak reward.',
       earlyPaidBody: 'Early payments still get your usual Pandesal, but not the streak reward. Want it anyway? Message us.',
       countsFrom: (from) => `🥖 Streak Pandesal counts from ${from}.`
    },
    fil: {
+      earlyNote: 'Puwedeng magbayad nang mas maaga. May karaniwang Pandesal ka pa rin, pero walang streak reward.',
       earlyPaidBody:
          'May karaniwang Pandesal ka pa rin sa maagang bayad, pero walang streak reward. Gusto mo pa rin? Mag-message sa amin.',
       countsFrom: (from) => `🥖 Bilang ang streak Pandesal simula ${from}.`
@@ -223,7 +225,7 @@ export const getRewardRuleCopy = (locale: string, unit: StreakRewardUnit = PHP_R
    // The food reward lines become the streak's Pandesal in Pandesal mode; vouchers mode reads exactly as before.
    const pdl = unit.kind === 'pandesal' ? PANDESAL_RULE_COPY[streakLocale(locale)] : null;
    return {
-      earlyNote: copy.earlyNote,
+      earlyNote: pdl ? pdl.earlyNote : copy.earlyNote,
       halfwayRule: copy.halfwayRule,
       earlyPaidTitle: copy.earlyPaidTitle,
       earlyPaidBody: pdl ? pdl.earlyPaidBody : copy.earlyPaidBody,

@@ -995,7 +995,7 @@ export const blogPosts: BlogPost[] = [
             heading: 'Where the risk really sits',
             body: [
                'For a borrower, the real risk in P2P is almost never the fact that a person is funding the loan. It is unclear terms and invasive data collection. A loan that hides its fees or reaches into your phone is dangerous no matter who funds it.',
-               'For a lender, the real risk is funding blindly. Lending to a stranger with no context and no verification is how people lose money. A good platform gives the lender enough context to judge a request and enough tools to spread risk across several small loans instead of one large gamble.',
+               'For a lender, the real risk is funding blindly. Lending to a stranger with no context and no verification is how people lose money. A good platform gives the lender enough context to judge a request and enough tools to spread risk across several small loans instead of putting it all on one large loan.',
                'Safety, in other words, is not a property of the word peer-to-peer. It is a property of the platform sitting in the middle and the rules it enforces.'
             ]
          },

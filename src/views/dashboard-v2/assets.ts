@@ -59,8 +59,7 @@ export const DASHBOARD_V2_ASSETS = {
    foodGreenwich: `${BASE}/food-greenwich.png`,
    foodMangInasal: `${BASE}/food-manginasal.png`,
    foodRedRibbon: `${BASE}/food-redribbon.png`,
-   foodGrabMart: `${BASE}/food-grabmart.png`,
-   voucherBannerFood: `${BASE}/banner-voucher-food.png` // right side of banner_3 (no copy), for the English banner
+   foodGrabMart: `${BASE}/food-grabmart.png`
 } as const;
 
 /** process_bar_{tier} — 440×28 track with the current tier's node highlighted. */

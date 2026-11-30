@@ -217,8 +217,6 @@ export const thaiCoverageB: Record<string, string> = {
 
    // src/views/dashboard-v2/DashboardV2Rewards.tsx
    'You repaid on time. Treat yourself!': 'คุณชำระคืนตรงเวลา ให้รางวัลตัวเองหน่อย!',
-   'Your friend repaid on time. Free meal!': 'เพื่อนของคุณชำระคืนตรงเวลา รับมื้อฟรีไปเลย!',
-   'You repaid on time. Free meal!': 'คุณชำระคืนตรงเวลา รับมื้อฟรีไปเลย!',
    'Moodeng grew to Rising. Treat yourself!': 'Moodeng โตถึงระดับ Rising แล้ว ให้รางวัลตัวเองหน่อย!',
    'Moodeng grew to Prime. Treat yourself!': 'Moodeng โตถึงระดับ Prime แล้ว ให้รางวัลตัวเองหน่อย!',
    'Moodeng reached Apex. Feast time!': 'Moodeng ถึงระดับ Apex แล้ว ได้เวลาฉลอง!',

@@ -17,8 +17,10 @@
 -- 2. public.my_pandesal() (the thin public wrapper; app_private.my_pandesal_at is not touched) also answers
 --    "reward_amounts": the Pandesal each reward that replaced a voucher gives (pe_cfg rewards; defaults
 --    {"first_on_time": 10, "streak_3": 15, "streak_5": 25, "grow": [{"at": 200, "amount": 50}, {"at": 400, "amount": 75}]}),
---    so the Milestones page shows the real number for the two growth rows (Pandesal earned 200 / 400). Config numbers
---    only: no other person's data, no level name, same grants as before.
+--    so the Milestones page shows the real number for the two growth rows (Pandesal earned 200 / 400); "spin": the
+--    Moo-Spin prizes in Pandesal ({"grab100": 50, "food50": 25, "locked50": 25}). And "voucher_cutover_at": the
+--    caller's own cutover moment (a Moo-Spin prize won before it is still a voucher). Config numbers and the caller's
+--    own date only: no other person's data, no level name, same grants as before.
 --
 -- Vouchers mode: nothing changes (the wrapper returns the base answer, the trigger returns at once).
 -- Safe to run more than once. Needs 20261130150500_pandesal_economy_ledger (voucher_mode_for, pe_cfg): without it
@@ -117,12 +119,31 @@ begin
     'first_on_time', app_private.pe_int(v->>'first_on_time', 0, 0, 500),
     'streak_3', app_private.pe_int(v->>'streak_3', 0, 0, 500),
     'streak_5', app_private.pe_int(v->>'streak_5', 0, 0, 500),
-    'grow', v_grow));
+    'grow', v_grow,
+    'spin', jsonb_build_object(
+      'grab100', app_private.pe_int(v->>'spin_grab100', 0, 0, 500),
+      'food50', app_private.pe_int(v->>'spin_food50', 0, 0, 500),
+      'locked50', app_private.pe_int(v->>'spin_locked50', 0, 0, 500))));
 exception when others then
   return null;
 end;
 $function$;
 revoke all on function app_private.voucher_mode_reward_amounts() from public, anon, authenticated;
+
+-- The caller's own voucher cutover moment (public.voucher_cutovers): a Moo-Spin prize won before it is still a
+-- voucher, one won after it is Pandesal (the Moo-Spin page names each prize by this). Null = none / unreadable.
+create or replace function app_private.voucher_mode_cutover_at(p_user uuid)
+returns timestamptz language plpgsql stable security definer set search_path to '' as $function$
+declare
+  v timestamptz;
+begin
+  select c.at into v from public.voucher_cutovers c where c.user_id = p_user;
+  return v;
+exception when others then
+  return null;
+end;
+$function$;
+revoke all on function app_private.voucher_mode_cutover_at(uuid) from public, anon, authenticated;
 
 create or replace function public.my_pandesal()
 returns jsonb language plpgsql security definer set search_path to '' as $function$
@@ -133,7 +154,8 @@ begin
     raise exception 'not authenticated' using errcode = '28000';
   end if;
   v := app_private.my_pandesal_at(auth.uid(), now());
-  return v || jsonb_strip_nulls(jsonb_build_object('reward_amounts', app_private.voucher_mode_reward_amounts()));
+  return v || jsonb_strip_nulls(jsonb_build_object('reward_amounts', app_private.voucher_mode_reward_amounts(),
+    'voucher_cutover_at', app_private.voucher_mode_cutover_at(auth.uid())));
 end;
 $function$;
 revoke all on function public.my_pandesal() from public, anon;

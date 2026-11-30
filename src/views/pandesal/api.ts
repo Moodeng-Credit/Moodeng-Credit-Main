@@ -137,7 +137,8 @@ export const readSummary = (raw: unknown): PandesalSummary | null => {
       on: readOn(o.on),
       rewardsMode: o.rewards_mode === 'pandesal' ? 'pandesal' : 'vouchers',
       vouchersLeft: Array.isArray(o.vouchers_left) ? o.vouchers_left.filter((x): x is string => typeof x === 'string') : [],
-      ...(o.reward_amounts !== undefined ? { rewardAmounts: readRewardAmounts(o.reward_amounts) } : {})
+      ...(o.reward_amounts !== undefined ? { rewardAmounts: readRewardAmounts(o.reward_amounts) } : {}),
+      ...(str(o.voucher_cutover_at) ? { cutoverAt: str(o.voucher_cutover_at) } : {})
    };
 };
 
@@ -160,7 +161,10 @@ export const readRewardAmounts = (raw: unknown): RewardAmounts | null => {
       const amount = r ? pos(r.amount) : undefined;
       if (at && amount) grow[at] = amount;
    }
-   return { byStep, grow };
+   const spinRaw = obj(o.spin);
+   const spin: Partial<Record<string, number>> = {};
+   for (const k of ['grab100', 'food50', 'locked50']) if (spinRaw && pos(spinRaw[k])) spin[k] = pos(spinRaw[k]);
+   return spinRaw ? { byStep, grow, spin } : { byStep, grow };
 };
 
 export const readItem = (raw: unknown): BakeryItem | null => {

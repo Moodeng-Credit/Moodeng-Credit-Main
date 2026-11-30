@@ -1037,6 +1037,20 @@ export const PANDESAL_SPEND_GUIDE = {
    kb: 'Pandesal is never bought and never cash. Your Pandesal earned (the number lenders see) grows when you pay on time. If the Pandesal bakery is open for someone, they also have Pandesal to spend: they can trade it at the bakery, and trading never lowers their Pandesal earned. If the bakery is not open for them, their Pandesal is not spent at all.'
 };
 
+/** The public (SEO) page's both-ways line: it cannot know the reader either. Filipino is a DRAFT for the native check. */
+export const PANDESAL_SPEND_PUBLIC: Record<string, string> = {
+   en: PANDESAL_SPEND_GUIDE.kb,
+   fil: 'Hindi nabibili ang Pandesal at hindi ito pera. Lumalaki ang Pandesal earned mo (ang nakikita ng mga lender) kapag nagbayad ka on time. Kung bukas ang Pandesal bakery para sa isang tao, may Pandesal to spend din siya: puwede niya itong i-trade sa bakery, at hindi nababawasan ng trade ang Pandesal earned niya. Kung hindi bukas ang bakery para sa kanya, hindi nagagastos ang Pandesal niya.'
+};
+
+/** The public guide page's body: the "never spent" line becomes the both-ways line (other guides unchanged). Pure. */
+export const guideBodyPublic = (guide: GuideArticle, locale: string): string => {
+   if (guide.slug !== PANDESAL_SPEND_GUIDE.slug) return guide.body;
+   const lang = locale === 'fil' ? 'fil' : 'en';
+   const was = PANDESAL_SPEND_GUIDE.was[lang];
+   return guide.body.includes(was) ? guide.body.replace(was, PANDESAL_SPEND_PUBLIC[lang]) : guide.body;
+};
+
 /** The guide's body for a reader with the bakery on (unchanged for any other guide or language). Pure. */
 export const guideBodyWithBakery = (guide: GuideArticle, locale: string): string => {
    if (guide.slug !== PANDESAL_SPEND_GUIDE.slug) return guide.body;

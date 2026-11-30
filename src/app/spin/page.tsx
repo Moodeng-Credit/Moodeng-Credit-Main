@@ -51,7 +51,7 @@ const youtubeId = (url: string | null): string | null => {
    return match ? match[1] : null;
 };
 
-/** Cash slices go grey when this week's pot has none left (team test spins ignore the pot). */
+/** Prize slices go grey when this week's pot has none left (team test spins ignore the pot). */
 const soldOut = (prize: SpinPrize, state: SpinState | undefined) => {
    if (!state || state.test) return false;
    if (prize === 'grab100') return state.potLeft.grab100 <= 0;
@@ -262,15 +262,36 @@ export function ResultSheet({
    );
 }
 
-export function PrizeRow({ win, onClaim, pandesal = null }: { win: SpinWin; onClaim: () => void; pandesal?: number | null }) {
-   const name =
-      pandesal !== null
-         ? `${pandesal} Pandesal`
-         : win.prize === 'grab100'
-           ? '₱100 voucher'
-           : win.prize === 'locked50'
-             ? '₱50 food (next loan)'
-             : '₱50 food';
+/** "Left this week": peso prizes in vouchers mode; Pandesal amounts in Pandesal mode, or nothing when unknown. */
+const potLine = (pot: SpinState['potLeft'], pdl: SpinPandesal | null): string | null => {
+   if (!pdl?.pandesalMode) return ` Left this week: ₱100 GrabMart ×${pot.grab100}, ₱50 food ×${pot.food50}.`;
+   const big = pdl.prizeAmount('grab100');
+   const small = pdl.prizeAmount('food50');
+   if (!big || !small || typeof pot.grab100 !== 'number' || typeof pot.food50 !== 'number') return null;
+   return ` Left this week: ${big} Pandesal ×${pot.grab100}, ${small} Pandesal ×${pot.food50}.`;
+};
+
+export function PrizeRow({
+   win,
+   onClaim,
+   pandesal = null,
+   pandesalPrize = false
+}: {
+   win: SpinWin;
+   onClaim: () => void;
+   pandesal?: number | null;
+   /** A prize that is Pandesal (won after their cutover, Pandesal mode): never a peso amount, no voucher window. */
+   pandesalPrize?: boolean;
+}) {
+   const name = pandesalPrize
+      ? `${pandesal !== null ? `${pandesal} Pandesal` : 'Pandesal'}${win.prize === 'locked50' ? ' (after your next on-time repayment)' : ''}`
+      : pandesal !== null
+        ? `${pandesal} Pandesal`
+        : win.prize === 'grab100'
+          ? '₱100 voucher'
+          : win.prize === 'locked50'
+            ? '₱50 food (next loan)'
+            : '₱50 food';
    return (
       <li className="flex items-center gap-3 rounded-[16px] bg-white px-3 py-2.5 shadow-[0_1px_4px_rgba(80,60,120,0.12)] dark:bg-[#1b1428]">
          <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-[#fff3c4] text-[#5a3a12]">
@@ -280,7 +301,7 @@ export function PrizeRow({ win, onClaim, pandesal = null }: { win: SpinWin; onCl
             <span className="block text-[16px] font-bold text-[#3b2f4a] dark:text-[#f5f0ff]">{name}</span>
             <span className="block text-[13px] text-[#7b6b8c]">
                {win.status === 'claimable'
-                  ? win.expiresAt && win.prize !== 'locked50'
+                  ? win.expiresAt && win.prize !== 'locked50' && !pandesalPrize
                      ? `Claim by ${dayLabel(win.expiresAt)}`
                      : 'Ready to claim'
                   : win.status === 'locked'
@@ -502,11 +523,15 @@ export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
                               const ci = prizes.filter((w) => w.status === 'claimable').indexOf(win);
                               const c = pdl && ci >= 0 ? pdl.claimFor(ci, win.id) : null;
                               const done = pdlClaimed[win.id];
+                              // Pandesal mode: a prize won after their cutover is Pandesal (amount from the server); one
+                              // from before is still theirs as a voucher and keeps its voucher name.
+                              const pdlPrize = Boolean(pdl?.isPandesalPrize(win.createdAt));
                               return (
                                  <PrizeRow
                                     key={win.id}
                                     win={done !== undefined ? { ...win, status: 'claimed' } : win}
-                                    pandesal={done ?? c?.amount ?? null}
+                                    pandesal={done ?? c?.amount ?? (pdlPrize ? (pdl?.prizeAmount(win.prize) ?? null) : null)}
+                                    pandesalPrize={pdlPrize}
                                     onClaim={() => claimPrize(win.id, win.amountPhp, ci)}
                                  />
                               );
@@ -516,8 +541,11 @@ export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
                   ) : null}
 
                   <p className="text-center text-[12px] leading-4 text-[#9a8fab]">
-                     Free to play. One cash prize per person every 30 days.
-                     {data.test ? null : ` Left this week: ₱100 ×${data.potLeft.grab100}, ₱50 ×${data.potLeft.food50}.`}
+                     {/* Never "cash" (owner: no real-money words, any mode). Pandesal mode: no peso amount on the page. */}
+                     {pdl?.pandesalMode
+                        ? 'Free to play. One big prize per person every 30 days.'
+                        : 'Free to play. One food prize per person every 30 days.'}
+                     {data.test ? null : potLine(data.potLeft, pdl)}
                   </p>
                </>
             )}

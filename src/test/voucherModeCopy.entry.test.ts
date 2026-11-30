@@ -32,8 +32,10 @@ const RAW = {
       grow: [
          { at: 200, amount: 50 },
          { at: 400, amount: 75 }
-      ]
-   }
+      ],
+      spin: { grab100: 51, food50: 26, locked50: 27 }
+   },
+   voucher_cutover_at: '2026-12-02T00:00:00Z'
 };
 const probe = () => {
    let out: unknown;
@@ -51,7 +53,12 @@ afterEach(() => {
 
 describe('reward amounts from my_pandesal', () => {
    it('parses the amounts; leaves out anything odd', () => {
-      expect(readRewardAmounts(RAW.reward_amounts)).toEqual({ byStep: { 1: 10, 3: 15, 5: 25 }, grow: { 200: 50, 400: 75 } });
+      expect(readRewardAmounts(RAW.reward_amounts)).toEqual({
+         byStep: { 1: 10, 3: 15, 5: 25 },
+         grow: { 200: 50, 400: 75 },
+         spin: { grab100: 51, food50: 26, locked50: 27 }
+      });
+      expect(readSummary(RAW)!.cutoverAt).toBe('2026-12-02T00:00:00Z');
       expect(readRewardAmounts({ first_on_time: -1, streak_3: 'x', grow: [{ at: 200 }, 'bad', { at: 400, amount: 75 }] })).toEqual({
          byStep: {},
          grow: { 400: 75 }
@@ -59,11 +66,11 @@ describe('reward amounts from my_pandesal', () => {
       expect(readRewardAmounts(null)).toBeNull();
    });
    it('an older server (no key): the summary and the entry state are exactly as before', () => {
-      const { reward_amounts: _drop, ...old } = RAW;
+      const { reward_amounts: _drop, voucher_cutover_at: _c, ...old } = RAW;
       const summary = readSummary(old)!;
       expect('rewardAmounts' in summary).toBe(false);
       expect('rewardAmounts' in entryFrom(summary, null)!).toBe(false);
-      expect(readSummary(RAW)!.rewardAmounts).toEqual({ byStep: { 1: 10, 3: 15, 5: 25 }, grow: { 200: 50, 400: 75 } });
+      expect(readSummary(RAW)!.rewardAmounts?.grow).toEqual({ 200: 50, 400: 75 });
    });
    it('the unit: vouchers mode = food; pandesal + bakery off = the server amounts; bakery on = the shelf (as before)', () => {
       state.entry = entryFrom(readSummary({ ...RAW, rewards_mode: 'vouchers' }), null);
@@ -79,7 +86,7 @@ describe('reward amounts from my_pandesal', () => {
          awards: { onTime: 11, streak3: 16, streak5: 26, streak10: 50 }
       };
       expect((probe().unit as { byStep: unknown }).byStep).toEqual({ 1: 11, 3: 16, 5: 26 });
-      const { reward_amounts: _drop, ...old } = RAW;
+      const { reward_amounts: _drop, voucher_cutover_at: _c, ...old } = RAW;
       state.entry = entryFrom(readSummary(old), null);
       expect(probe().unit).toEqual({ kind: 'pandesal', byStep: {} });
    });

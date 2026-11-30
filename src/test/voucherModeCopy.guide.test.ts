@@ -6,7 +6,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { LocalizationProvider } from '@/i18n';
-import { getGuideForLocale, guideBodyWithBakery, PANDESAL_SPEND_GUIDE } from '@/views/support/data/guides';
+import { getGuideForLocale, guideBodyPublic, guideBodyWithBakery, PANDESAL_SPEND_GUIDE } from '@/views/support/data/guides';
 import GuideDetail from '@/views/support/GuideDetail';
 
 // The Pandesal guide's "never spent" line (voucher-mode follow-up, KB item): unchanged on screen while the bakery is
@@ -71,5 +71,12 @@ describe('Pandesal guide: "never spent"', () => {
          expect(kb).not.toContain('never spent');
          expect(kb).toContain(f.endsWith('.md') ? PANDESAL_SPEND_GUIDE.kb : JSON.stringify(PANDESAL_SPEND_GUIDE.kb).slice(1, -1));
       }
+   });
+   it('the public (SEO) guide page: the same both-ways line as the bot, never "never spent"', () => {
+      expect(guideBodyPublic(guide, 'en')).toBe(guide.body.replace(PANDESAL_SPEND_GUIDE.was.en, PANDESAL_SPEND_GUIDE.kb));
+      expect(guideBodyPublic(getGuideForLocale(PANDESAL_SPEND_GUIDE.slug, 'fil')!, 'fil')).not.toContain('Hindi ito nagagastos');
+      const other = getGuideForLocale('how-to-request-your-first-loan', 'en')!;
+      expect(guideBodyPublic(other, 'en')).toBe(other.body);
+      expect(readFileSync('src/views/support/PublicGuide.tsx', 'utf8')).toContain('const body = guideBodyPublic(guide, locale);');
    });
 });

@@ -29,10 +29,10 @@ const PRIMARY_GRADIENT = 'linear-gradient(77.66deg, #9584ff 0.5%, #6b55f7 98.16%
 const FIELD =
    'h-12 w-full rounded-[12px] border-2 border-[#e8e4ff] bg-dv2-card px-3.5 text-[16px] text-[#0f172b] outline-none placeholder:text-[#c0b9c8] focus:border-[#7b67f9] dark:border-[#3a2f55] dark:bg-dv2-page dark:focus:border-[#7b67f9]';
 
-const CLAIM_HEADLINE: Record<VoucherReward, string> = {
+// (The retired friend-referral vouchers, never claimable since 2026-11-01, have no headline: their "Free meal!" lines
+//  were removed with the voucher-mode follow-up.)
+const CLAIM_HEADLINE: Partial<Record<VoucherReward, string>> = {
    first_on_time_repayment: 'You repaid on time. Treat yourself!',
-   referral_inviter: 'Your friend repaid on time. Free meal!',
-   referral_invitee: 'You repaid on time. Free meal!',
    tier_rising: 'Moodeng grew to Rising. Treat yourself!',
    tier_prime: 'Moodeng grew to Prime. Treat yourself!',
    tier_apex: 'Moodeng reached Apex. Feast time!',
@@ -202,7 +202,7 @@ export function VoucherClaimPopup({
                   <div className="flex flex-col items-center gap-3">
                      <DesignImage src={DASHBOARD_V2_ASSETS.mooMenuChef} alt="" className="h-28 w-28 object-contain" />
                      <p id="dv2-voucher-title" className="text-[22px] font-bold leading-6 text-[#594d65] dark:text-[#e6def2]">
-                        {CLAIM_HEADLINE[voucher.reward]}
+                        {CLAIM_HEADLINE[voucher.reward] ?? 'Treat yourself!'}
                      </p>
                      <p className="text-[16px] leading-5 text-[#45556c]">Pick your treat</p>
                      <div className="grid w-full grid-cols-2 gap-2.5">

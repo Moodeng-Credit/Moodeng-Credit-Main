@@ -286,6 +286,7 @@ export const entryFrom = (summary: PandesalSummary | null, shelf: BakeryState | 
       claims: summary.claims,
       awards: shelf?.awards ?? null,
       ...(summary.rewardAmounts !== undefined ? { rewardAmounts: summary.rewardAmounts } : {}),
+      ...(summary.cutoverAt ? { cutoverAt: summary.cutoverAt } : {}),
       bakery,
       hub: summary.on.hub,
       spend: shelf?.spend ?? summary.spend ?? 0,

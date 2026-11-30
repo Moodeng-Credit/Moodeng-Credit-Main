@@ -103,7 +103,9 @@ set role authenticated; select pg_temp.as_user(pg_temp.u(803));
 create temp table d1 as select public.my_pandesal() as mine;
 reset role;
 select pg_temp.check('D my_pandesal: reward_amounts are the server''s numbers (10 / 15 / 25, growth 200 -> 50, 400 -> 75), the rest unchanged',
-  (select mine->'reward_amounts' = '{"first_on_time": 10, "streak_3": 15, "streak_5": 25, "grow": [{"at": 200, "amount": 50}, {"at": 400, "amount": 75}]}'::jsonb
+  (select mine->'reward_amounts' = '{"first_on_time": 10, "streak_3": 15, "streak_5": 25, "grow": [{"at": 200, "amount": 50}, {"at": 400, "amount": 75}],
+                                     "spin": {"grab100": 50, "food50": 25, "locked50": 25}}'::jsonb
+     and not mine ? 'voucher_cutover_at'
      and mine - 'reward_amounts' = app_private.my_pandesal_at(pg_temp.u(803), now()) from d1),
   (select mine::text from d1));
 select pg_temp.sw('pandesal_economy', '{"rewards": {"tier_prime": 60}}');
@@ -125,6 +127,7 @@ select pg_temp.check('D grants: anon cannot call my_pandesal, nobody but the own
   not has_function_privilege('anon', 'public.my_pandesal()', 'execute')
   and has_function_privilege('authenticated', 'public.my_pandesal()', 'execute')
   and not has_function_privilege('authenticated', 'app_private.voucher_mode_reward_amounts()', 'execute')
+  and not has_function_privilege('authenticated', 'app_private.voucher_mode_cutover_at(uuid)', 'execute')
   and not has_function_privilege('authenticated', 'app_private.affiliate_voucher_available(uuid)', 'execute')
   and not has_function_privilege('authenticated', 'app_private.affiliate_voucher_available_base(uuid)', 'execute'));
 
@@ -139,6 +142,12 @@ values (pg_temp.l(811), pg_temp.u(811), 15, 16.5, 'Lent', now() - interval '2 da
        (pg_temp.l(812), pg_temp.u(812), 15, 16.5, 'Lent', now() - interval '20 days', now() - interval '20 days', now() + interval '10 days', 15);
 update public.loans set repayment_status = 'Paid', repaid_at = now() - interval '1 minute', repaid_amount = total_repayment_amount,
   updated_at = now() - interval '1 minute' where id in (pg_temp.l(811), pg_temp.l(812));
+set role authenticated; select pg_temp.as_user(pg_temp.u(811));
+create temp table e0 as select public.my_pandesal() as mine;
+reset role;
+select pg_temp.check('E my_pandesal: after the cutover it gives the caller''s own cutover moment (Moo-Spin prizes before it stay vouchers)',
+  (select (mine->>'voucher_cutover_at')::timestamptz = (select c.at from public.voucher_cutovers c where c.user_id = pg_temp.u(811)) from e0),
+  (select mine::text from e0));
 create temp table e1 as select n, app_private.my_pandesal_at(pg_temp.u(n), now()) as mine,
   (select count(*) from public.trust_point_events e where e.user_id = pg_temp.u(n) and e.event_type = 'on_time_repayment') as on_time_events,
   (select current_streak from app_private.repay_streak(pg_temp.u(n))) as streak

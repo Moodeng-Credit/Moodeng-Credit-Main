@@ -178,8 +178,6 @@ export const indonesianCoverageB: Record<string, string> = {
    // src/views/dashboard-v2/DashboardV2Rewards.tsx
    'You repaid on time. Treat yourself!': 'Kamu bayar tepat waktu. Saatnya traktir diri sendiri!',
    'Tell us where to send your food voucher.': 'Beri tahu kami ke mana kode voucher makanan kamu harus dikirim.',
-   'Your friend repaid on time. Free meal!': 'Temanmu bayar tepat waktu. Makan gratis!',
-   'You repaid on time. Free meal!': 'Kamu bayar tepat waktu. Makan gratis!',
    'Moodeng grew to Rising. Treat yourself!': 'Moodeng tumbuh ke Rising. Saatnya traktir diri sendiri!',
    'Moodeng grew to Prime. Treat yourself!': 'Moodeng tumbuh ke Prime. Saatnya traktir diri sendiri!',
    'Moodeng reached Apex. Feast time!': 'Moodeng mencapai Apex. Saatnya pesta makan!',

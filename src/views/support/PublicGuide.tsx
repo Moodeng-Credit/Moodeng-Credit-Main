@@ -7,7 +7,7 @@ import { usePageSeo } from '@/hooks/usePageSeo';
 import { useLocalization } from '@/i18n';
 import { useLadderLive } from '@/lib/ladderGate';
 import NeedMoreHelp from '@/views/support/components/NeedMoreHelp';
-import { getGuideForLocale, getGuidesForLocale, type GuideArticle, GUIDES } from '@/views/support/data/guides';
+import { getGuideForLocale, getGuidesForLocale, type GuideArticle, guideBodyPublic, GUIDES } from '@/views/support/data/guides';
 import HowCreditLevelsWork from '@/views/support/HowCreditLevelsWork';
 import '@/views/support/PublicGuide.css';
 import QrCashoutGuide, { QR_CASHOUT_GUIDE_SLUG } from '@/views/support/QrCashoutGuide';
@@ -37,7 +37,9 @@ function GuideArticleView({
    locale: string;
    ladderLive: boolean;
 }): JSX.Element {
-   const description = metaDescription(guide.body);
+   // The Pandesal guide's "never spent" line: the both-ways line (voucher-mode follow-up), like the support bot's.
+   const body = guideBodyPublic(guide, locale);
+   const description = metaDescription(body);
    const related = getGuidesForLocale(locale, ladderLive)
       .filter((item) => item.slug !== slug)
       .slice(0, 3);
@@ -86,7 +88,7 @@ function GuideArticleView({
             <p className="public-guide__eyebrow">Moodeng Academy</p>
             <h1>{guide.title}</h1>
             <p className="public-guide__meta">By the Moodeng Team · Updated {guide.lastUpdated}</p>
-            <div className="public-guide__body">{guide.body}</div>
+            <div className="public-guide__body">{body}</div>
          </article>
 
          {related.length > 0 ? (
