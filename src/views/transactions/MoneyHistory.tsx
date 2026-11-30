@@ -91,7 +91,7 @@ export function WrongNetworkCard({ verdict, copy, checking }: { verdict: WrongNe
             {...link}
             className="mt-md-3 flex h-12 w-full items-center justify-center gap-2 rounded-md-lg bg-[#0a7cff] text-md-b1 font-semibold text-white"
          >
-            <span className="h-5 w-5">
+            <span className="h-6 w-6 rounded-full bg-white p-[2px]">
                <MessengerGlyph />
             </span>
             {copy.messenger}
