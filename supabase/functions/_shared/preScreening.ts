@@ -18,7 +18,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { postDiscord } from './discord.ts';
 import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, settingCut } from './geminiPreScreen.ts';
-import { type IncomeProofRead, parseRepayChance, readIncomeProof } from './incomeDocs.ts';
+import { type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { intakeCardLines, placeIntake } from './intakePlacement.ts';
 import { statementForPreScreening } from './statementTeam.ts'; // HOOK: statement step
 import { incomeCheckRow } from './incomeCheckLink.ts';
@@ -44,6 +44,7 @@ import {
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { withToday } from './aiToday.ts';
 import { askToUnlockPdf, isLockedPdf } from './lockedPdfAsk.ts';
+import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
 import { applyUrgency, urgencyCheck } from './preScreenUrgency.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 
@@ -185,6 +186,9 @@ export type PreScreenGrade = {
    /** Their proof of income is a password-locked PDF: they're asked once on Messenger to unlock it (lockedPdfAsk.ts). */
    pdf_locked?: boolean;
    pdf_unlock_asked_at?: string | null;
+   /** How a locked proof-of-income PDF was opened (pdfUnlock.ts): 'standard' = a published rule; never the password. */
+   pdf_unlock?: 'standard' | 'failed' | null;
+   pdf_unlock_line?: string | null;
 };
 
 type Row = {
@@ -747,6 +751,8 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
    );
    let incomeRead: IncomeProofRead | null = null;
    let pdfLocked = false;
+   // How a locked proof-of-income PDF was opened, for the team card (never the password).
+   let pdfUnlock: 'standard' | 'failed' | null = null;
    let modelOut: { summary?: unknown; answers?: unknown; income?: unknown; flags?: unknown; repay_chance?: unknown; reasons?: unknown } | null = null;
    const { otherNames, aboutYou } = await accountFacts(svc, row.user_id, row.name).catch(() => ({ otherNames: [] as string[], aboutYou: null }));
    let gemini: GeminiResult | null = null;
@@ -793,10 +799,27 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
             ),
             loadTeamExamples(svc, row.id).catch(() => [] as TeamExample[])
          ]);
-         if (files.some(isLockedPdf)) pdfLocked = true;
-         gemini = await gradeWithGemini(geminiKey, { name: row.name, otherNames, aboutYou, questions: row.questions, answers, incomeFiles: files, examples });
+         // Locked PDFs: the published-rule passwords first (pdfUnlock.ts, memory only); only a file nothing opens
+         // sets pdfLocked, which sends #1913's ask. An opened one is read from its text by the DeepSeek reader
+         // (Gemini gets file bytes, which stay locked), so it never goes to Gemini.
+         const unlocked = files.some(isLockedPdf) ? await unlockLockedPdfs(files, isLockedPdf, await loadPasswordAccount(svc, row.user_id), 'unknown') : null;
+         if (unlocked?.stillLocked.length) pdfLocked = true;
+         if (unlocked) pdfUnlock = unlocked.unlock ?? (Object.keys(unlocked.passwords).length ? null : 'failed');
+         const openedFiles = unlocked ? files.filter((f) => unlocked.passwords[f.name]) : [];
+         gemini = await gradeWithGemini(geminiKey, {
+            name: row.name,
+            otherNames,
+            aboutYou,
+            questions: row.questions,
+            answers,
+            incomeFiles: openedFiles.length ? files.filter((f) => !unlocked?.passwords[f.name]) : files,
+            examples
+         });
          Object.assign(transcripts, gemini.transcripts);
          incomeRead = gemini.income;
+         if (openedFiles.length && apiKey && !(incomeRead && incomeRead.readable)) {
+            incomeRead = (await readIncomeDoc(apiKey, openedFiles, { passwords: unlocked!.passwords })).read;
+         }
          if (incomeRead && !incomeRead.readable && incomeRead.problem) problems.push(`income proof: ${incomeRead.problem}`);
          modelOut = combineReads(gemini.reads);
       } catch (err) {
@@ -825,8 +848,13 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
                        };
                     })
                  );
-                 if (loaded.some(isLockedPdf)) pdfLocked = true;
-                 incomeRead = await readIncomeProof(apiKey, loaded);
+                 // Locked PDFs: the published-rule passwords first; only what nothing opens sends #1913's ask.
+                 const unlocked = loaded.some(isLockedPdf)
+                    ? await unlockLockedPdfs(loaded, isLockedPdf, await loadPasswordAccount(svc, row.user_id), 'unknown')
+                    : null;
+                 if (unlocked?.stillLocked.length) pdfLocked = true;
+                 if (unlocked) pdfUnlock = unlocked.unlock ?? (Object.keys(unlocked.passwords).length ? null : 'failed');
+                 incomeRead = unlocked ? (await readIncomeDoc(apiKey, loaded, { passwords: unlocked.passwords })).read : await readIncomeProof(apiKey, loaded);
                  if (!incomeRead.readable && incomeRead.problem) problems.push(`income proof: ${incomeRead.problem}`);
               } catch (err) {
                  problems.push(`income proof: ${err instanceof Error ? err.message : String(err)}`);
@@ -954,7 +982,8 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
       ...(gemini ? { setting_cut: cut.points ? cut : null, lying_down: lying } : {}),
       urgency: urgency ? { urgent: urgency.urgent, caps: urgency.caps } : null,
       ...(medQ ? { medical } : {}),
-      ...(pdfLocked ? { pdf_locked: true, pdf_unlock_asked_at: row.grade?.pdf_unlock_asked_at ?? null } : {})
+      ...(pdfLocked ? { pdf_locked: true, pdf_unlock_asked_at: row.grade?.pdf_unlock_asked_at ?? null } : {}),
+      ...(pdfUnlock ? { pdf_unlock: pdfUnlock, pdf_unlock_line: unlockTeamLine(pdfUnlock) } : {})
    };
    const failed = grade.overall == null;
    await svc
@@ -1010,6 +1039,8 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
                : null,
             ...perAnswer,
             incomeLine(grade.income ?? null),
+            // How a locked proof-of-income PDF was opened (never the password); nothing when none was locked.
+            grade.pdf_unlock_line ?? null,
             ...intakeCardLines(intakeResult),
             // HOOK statement step: the 30-day history line (switch off or none given → nothing).
             await statementForPreScreening(svc, id),

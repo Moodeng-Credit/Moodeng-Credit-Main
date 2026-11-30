@@ -1,5 +1,6 @@
 import { extractText, getDocumentProxy } from 'npm:unpdf@1.8.1';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
 
 import { postDiscord } from './discord.ts';
 import { sendEmail } from './email.ts';
@@ -1842,8 +1843,11 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       ).catch(() => undefined);
    };
 
+   // How a locked PDF was opened ("🔒 opened with the standard password"), added to the team's reply. No password.
+   let unlockLine: string | null = null;
    const finish = async (patch: Record<string, unknown>, replyText?: string) => {
       await supabase.from('income_documents').update({ ...patch, analyzed_at: new Date().toISOString() }).eq('id', id);
+      if (replyText && unlockLine) replyText = `${replyText}\n${unlockLine}`;
       // Not a resend ask and not approved by itself → it waits for the team's Approve / Reject.
       if (replyText) await reply(replyText, patch.verdict !== 'resend' && patch.decision !== 'approved', patch.decision !== 'approved');
       // Indonesia track: "✅ Bukti penghasilan selesai — langkah berikutnya: …" on Telegram, unless
@@ -1900,6 +1904,8 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const uploads: TelegramUpload[] = [];
    let locked = false;
    let unsupported = false;
+   // Locked PDFs wait here for the published-rule passwords (pdfUnlock.ts) before anyone is asked.
+   const lockedFiles: Array<LoadedFile & { info: PdfInfo }> = [];
    for (const f of files) {
       const { data: blob, error } = await supabase.storage.from('income-docs').download(f.path);
       if (error || !blob) return toTeam({ status: 'failed', error: `download failed: ${f.path}` }, 'couldn’t open the files');
@@ -1911,7 +1917,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       if (mime === 'application/pdf') {
          const info = readPdfInfo(bytes);
          if (info.encrypted) {
-            locked = true;
+            lockedFiles.push({ name: f.name ?? f.path, mime, bytes, info });
             continue;
          }
          pdfs.push(info);
@@ -1920,6 +1926,22 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
          continue;
       }
       loaded.push({ name: f.name ?? f.path, mime, bytes });
+   }
+
+   // Locked PDFs: the passwords their provider publishes, from the borrower's own account (memory only, for
+   // this read). Opened ones are read like any other; the rest are "locked" (the ask below, #1913's wording).
+   const passwords: Record<string, string> = {};
+   if (lockedFiles.length) {
+      const opened = await unlockLockedPdfs(lockedFiles, () => true, await loadPasswordAccount(supabase, row.user_id), 'unknown');
+      for (const f of lockedFiles) {
+         const pw = opened.passwords[f.name];
+         if (!pw) continue;
+         passwords[f.name] = pw;
+         pdfs.push(f.info);
+         loaded.push({ name: f.name, mime: f.mime, bytes: f.bytes });
+      }
+      locked = opened.stillLocked.length > 0;
+      unlockLine = unlockTeamLine(opened.unlock ?? (Object.keys(passwords).length ? null : 'failed'));
    }
 
    // The files themselves, under the ping, so the team opens them inside Telegram.
@@ -1980,7 +2002,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    // 2–5. Read, work out, check, score, note.
    let doc: Extracted;
    try {
-      doc = await extract(apiKey, loaded);
+      doc = await extract(apiKey, loaded, '', { passwords });
    } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       // A scanned PDF has no text to read — the borrower can fix that with screenshots.
