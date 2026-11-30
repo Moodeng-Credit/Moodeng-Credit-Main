@@ -535,7 +535,8 @@ const handleQr = async (
    // Without this, everyone who hadn't set up yet never saw the QR card (2026-11-13).
    const statusFlags = { bankUp: body.bankUp !== false, qrCashout: body.qrCashout === true };
    if (!accountId && action === 'status') return json({ ok: true, step: 'status', noAccount: true, kyc: null, ...statusFlags });
-   if (!accountId) return json({ error: 'No Stableyard account yet. Open the deposit test first to create one.' }, 409);
+   // Shown to borrowers, so no admin/test-page wording (2026-11-30: a borrower got "Open the deposit test").
+   if (!accountId) return json({ error: 'Cash-out isn’t set up yet. Close this and tap Cash out again.' }, 409);
 
    const fail = (result: { status: number; error: string; code?: string; requestId?: string; data?: unknown }) =>
       json(
