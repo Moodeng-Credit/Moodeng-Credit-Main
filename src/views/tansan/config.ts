@@ -4,6 +4,12 @@
 
 export type GameId = 'munch' | 'bite' | 'tug' | 'bangka';
 export const GAME_IDS: readonly GameId[] = ['munch', 'bite', 'tug', 'bangka'];
+/**
+ * What borrowers can pick on /play (owner decision 2026-12-01: Bangka Race is out, Shark Chomp takes its slot as
+ * the fourth tile). Bangka's sim, renderer and strings stay in the code but no tile or link reaches it; the
+ * server has no per-game switch, so game_start('bangka') is only hidden here, not refused.
+ */
+export const PLAY_IDS: readonly GameId[] = ['munch', 'bite', 'tug'];
 export type RivalId = 'pio' | 'kiko' | 'tala';
 export const RIVAL_IDS: readonly RivalId[] = ['pio', 'kiko', 'tala'];
 

@@ -74,7 +74,8 @@ import { STREAK_MIN_MILESTONES, type StreakMilestone, useWeeklyMilestoneStreak }
 import { PaceQuestCard } from '@/views/pace/PaceCards';
 // Pandesal bakery hook: the basket chip (renders nothing unless the bakery is on).
 // Play entry: the steady way into the fiesta games (renders nothing unless games or the hub are on).
-import { PandesalBasketChip, PlayEntryCard, useHeroEarnedLabel, useWornOutfit } from '@/views/pandesal/entry';
+import { PandesalBasketChip, useHeroEarnedLabel, useWornOutfit } from '@/views/pandesal/entry';
+import TodayCard from '@/views/pandesal/TodayCard';
 import DashboardStampStrip from '@/views/referral/sharkFighter/DashboardStampStrip';
 
 // Mirrors the live dashboard's tour (the request board hands off with ?tour=1&requestBoardTourSteps=N).
@@ -403,6 +404,8 @@ export default function DashboardV2() {
                   {/* A Limit Spin they haven't watched yet, one still waiting to open, or a raise waiting to be claimed. */}
                   {isReal ? <PandesalBasketChip className="mx-5 -mb-[18px]" /> : null}
                   {isReal ? <LimitSpinPrompt className="mx-5" /> : null}
+                  {/* The daily Pandesal loop: renders nothing unless spending is on for them. */}
+                  {isReal ? <TodayCard className="mx-5" /> : null}
                   {isReal ? <PaceQuestCard className="mx-5" quest={pace?.quest ?? null} language={language} /> : null}
                   {/* Instant-wallet borrowers' balance + Cash out (renders nothing otherwise), as on /dashboard. */}
                   {isReal ? (
@@ -503,7 +506,7 @@ export default function DashboardV2() {
                      />
                   ) : null}
                   {/* Play entry: last, below the limit/spin cards and every loan section (null when games + hub are off). */}
-                  {isReal ? <PlayEntryCard className="mx-5" /> : null}
+                  {/* The Today card (top) carries Play when Pandesal is on; no second Play card here. */}
                </div>
             )}
          </div>

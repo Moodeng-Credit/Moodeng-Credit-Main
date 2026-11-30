@@ -82,6 +82,7 @@ import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import { LIMIT_GRACE_COPY } from '@/views/dashboard-v2/components/LimitStaysCard';
 // Pandesal bakery hook: "Visit the bakery" on the paid screen (renders nothing unless the bakery is on).
 import { BakeryVisitLink, useStreakRewardUnit } from '@/views/pandesal/entry';
+import { TodayGoalLine } from '@/views/pandesal/TodayCard';
 import {
    capOldRuleNext,
    capSpinOffer,
@@ -2300,6 +2301,8 @@ export default function Repay() {
                      <LimitClaimCard className="w-full" enabled={!usePreviewLoans} />
                   )}
                   <BakeryVisitLink enabled={!usePreviewLoans} />
+                  {/* The daily loop's next goal / "You waited it out!" (spend on only; nothing otherwise). */}
+                  <TodayGoalLine className="w-full" enabled={!usePreviewLoans} />
                   {/* Only when this payment earned a spin: Shark Chomp adds +$1 to it. */}
                   {completion.limitSpin ? (
                      <a href="/game" className="text-[15px] font-semibold text-[#6010D2] dark:text-[#C4B8FF]">

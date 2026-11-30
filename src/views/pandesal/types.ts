@@ -255,6 +255,8 @@ export type EntryState = {
    games?: boolean;
    /** Fiesta plays left today (my_pandesal().games.plays_left); null = not known. */
    playsLeft?: number | null;
+   /** my_pandesal().on.spend: the spendable balance (and with it the Today card) is on for them. */
+   spendOn?: boolean;
 };
 
 /**
@@ -284,8 +286,53 @@ export interface PandesalApi {
    wardrobeWear(item: WardrobeId | null): Promise<WardrobeWearResult>;
    /** Measurement (screen_event): fire and forget, never throws, never blocks. */
    event(kind: string, fields?: Record<string, unknown>): void;
+   /** The Today card (today_state, 20261201190000). Optional: older stand-ins have none (the card then hides). */
+   today?(): Promise<TodayState | null>;
+   /** One daily / extra Pandesal spin, drawn on the server (daily_spin). */
+   dailySpin?(): Promise<DailySpinResult>;
+   /** The weekly mission's lucky try (daily_mission_use). */
+   missionUse?(): Promise<MissionUseResult>;
 }
 
+/** today_state(): the daily loop for one person. `on` false = draw nothing (switch off, Indonesia, unknown). */
+export type TodayGoal =
+   | { kind: 'loan'; amount: number; from: string; due: string; now: boolean; daysLeft: number }
+   | { kind: 'next'; amount: number };
+export type TodayMission = { days: number; need: number; done: boolean; ready: boolean; used: boolean };
+export type TodayState = {
+   on: boolean;
+   day: string | null;
+   overdue: boolean;
+   notNow: boolean;
+   spin: {
+      daily: boolean;
+      extra: boolean;
+      left: number;
+      full: boolean;
+      doneToday: boolean;
+      slices: number[];
+      last: { prize: number; kind: string } | null;
+   };
+   feed: { on: boolean; done: boolean };
+   play: { on: boolean; done: boolean; left: number | null };
+   streak: { days: number; today: boolean; next: { at: number; amount: number } | null };
+   mission: TodayMission | null;
+   goal: TodayGoal | null;
+   waitedOut: { amount: number } | null;
+   earnedToday: number;
+   ceiling: number;
+   toSpend: number;
+};
+export type DailySpinResult =
+   | { ok: true; prize: number; kind: 'daily' | 'early'; slices: number[]; left: number; streak: number; toSpend: number }
+   | { ok: false; reason: 'off' | 'not_now' | 'overdue' | 'done' | 'full' | 'error' };
+/**
+ * The lucky try's own answer (app_private.lucky_try_view): a win lands on the limit now (`limit`), waits for its
+ * Claim tap (`claim`), or is saved for later (`saved`: the month is full, or a counted repayment is needed first).
+ */
+export type MissionUseResult =
+   | { ok: true; won: boolean; how: 'limit' | 'claim' | 'saved' | null; amount: number; newLimit: number | null }
+   | { ok: false; reason: string };
 // ── Moodeng's wardrobe (20261201203000_moodeng_wardrobe.sql): outfits bought with "to spend", never the limit ──
 /** The outfits the app has art for (public/wardrobe/<id>.webp). Anything else the server lists is not shown. */
 export const WARDROBE_IDS = ['salakot', 'jeepney', 'crown', 'chef', 'raincoat', 'jersey', 'barong', 'gradcap'] as const;

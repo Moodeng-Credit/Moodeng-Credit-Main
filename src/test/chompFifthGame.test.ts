@@ -134,7 +134,7 @@ describe('games off: every surface is exactly staging', () => {
 });
 
 describe('games on: Shark Chomp is the fifth game', () => {
-   it('hub Play card: Chomp next to the four, its own art and "Free to play" (en / fil)', async () => {
+   it('hub Play card: Chomp as the fourth game (Bangka out), its own art and "Free to play" (en / fil)', async () => {
       for (const [locale, note] of [
          ['en', 'Free to play'],
          ['fil', 'Libreng laruin']
@@ -142,8 +142,10 @@ describe('games on: Shark Chomp is the fifth game', () => {
          box.locale = locale;
          await hubPlay(true);
          const games = [...host.querySelectorAll('.games .game')];
-         expect(games.slice(0, 5).map((g) => g.getAttribute('href'))).toEqual(['/play', '/play', '/play', '/play', '/chomp']);
-         const chomp = games[4];
+         // Bangka Race left on 2026-12-01: Munch, Big Bite, Tug of War, then Shark Chomp in Bangka's slot
+         expect(games.slice(0, 4).map((g) => g.getAttribute('href'))).toEqual(['/play', '/play', '/play', '/chomp']);
+         expect(host.textContent).not.toMatch(/Bangka/);
+         const chomp = games[3];
          expect(chomp.hasAttribute('data-free')).toBe(true);
          expect(chomp.querySelector('img')?.getAttribute('src')).toBe('/chomp/chomp-open.webp');
          expect(chomp.querySelector('small')?.textContent).toBe(note);
@@ -151,7 +153,7 @@ describe('games on: Shark Chomp is the fifth game', () => {
          act(() => root.render(createElement('div')));
       }
    });
-   it('/play: a fifth tile next to the four stalls, opening /chomp, "Free to play"; no second Chomp link', async () => {
+   it('/play: Chomp as the fourth tile after the three race stalls (Bangka out), opening /chomp, "Free to play"; no second Chomp link', async () => {
       const api = createMockApi(mockState({ delayMs: 0 }));
       await act(async () => {
          root.render(
@@ -167,12 +169,14 @@ describe('games on: Shark Chomp is the fifth game', () => {
          );
       });
       await flush();
-      expect(host.querySelectorAll('[data-stall]').length).toBe(4);
+      // Bangka Race is out of the picker (2026-12-01): three races + Shark Chomp as the fourth tile
+      expect(host.querySelectorAll('[data-stall]').length).toBe(3);
+      expect(host.querySelector('[data-stall=bangka]')).toBeNull();
       const tiles = host.querySelectorAll('[data-chomp]');
       expect(tiles.length).toBe(1);
       const tile = tiles[0];
       expect(tile.parentElement).toBe(host.querySelector('[data-stall]')?.parentElement);
-      expect(tile.previousElementSibling?.getAttribute('data-stall')).toBe('bangka');
+      expect(tile.previousElementSibling?.getAttribute('data-stall')).toBe('tug');
       expect(tile.getAttribute('href')).toBe('/chomp');
       expect(tile.querySelector('b')?.textContent).toBe('Shark Chomp');
       expect(tile.querySelector('.cost.free')?.textContent).toBe('Free to play');

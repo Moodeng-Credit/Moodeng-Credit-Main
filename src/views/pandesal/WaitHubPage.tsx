@@ -18,6 +18,7 @@ import { useWornOutfitWhen } from '@/views/pandesal/entry';
 import { boardView, feedView, hubParts, jarView, luckLabel, playDaysLine, playLine, sureView } from '@/views/pandesal/hubModel';
 import '@/views/pandesal/pandesal.css';
 import { ht, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
+import TodayCard from '@/views/pandesal/TodayCard';
 import type { HubState, LessonQuestion, PandesalClaim } from '@/views/pandesal/types';
 
 type HubView = 'home' | 'bar' | 'pan' | 'jar' | 'quiz' | 'play' | 'board';
@@ -55,14 +56,14 @@ const ROLL_ICON = <img src={PDL_ART('roll')} alt="" draggable={false} style={{ w
 const CHOMP_ICON = <img src="/chomp/chomp-open.webp" alt="" draggable={false} style={{ width: 26, height: 20, objectFit: 'contain' }} />;
 const GAMES: {
    id: string;
-   key: 'gChomp' | 'gMunch' | 'gBite' | 'gTug' | 'gBangka' | 'gPin' | 'gBas' | 'gCoin';
+   key: 'gChomp' | 'gMunch' | 'gBite' | 'gTug' | 'gPin' | 'gBas' | 'gCoin';
    to: string;
    icon: ReactNode;
 }[] = [
    { id: 'munch', key: 'gMunch', to: '/play', icon: ROLL_ICON },
    { id: 'bite', key: 'gBite', to: '/play', icon: ROLL_ICON },
    { id: 'tug', key: 'gTug', to: '/play', icon: ROLL_ICON },
-   { id: 'bangka', key: 'gBangka', to: '/play', icon: ROLL_ICON },
+   // Bangka Race left the games on 2026-12-01 (owner decision); Shark Chomp below takes its slot.
    {
       id: 'chomp',
       key: 'gChomp',
@@ -1037,6 +1038,8 @@ export default function WaitHubPage() {
          <div className="top-bar">
             <Link to="/dashboard">← {ht(lang, 'back')}</Link>
          </div>
+         {/* The daily loop (spend on only; nothing otherwise). */}
+         <TodayCard className="mx-auto mb-3 w-full max-w-[440px]" />
          <WaitHubView phpRate={phpRate} />
       </main>
    );

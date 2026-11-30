@@ -15,7 +15,10 @@
 //   repay_jar_set(p_day) / repay_jar_tick()
 //   lesson_week() / lesson_answer(p_attempt, p_answers)
 //   my_wardrobe() / wardrobe_buy(p_item, p_key) / wardrobe_wear(p_item)   Moodeng's wardrobe (never the limit)
-//   screen_event(p)             -> measurement, fire and forget
+//   screen_event(p)               -> measurement, fire and forget
+//   today_state()                 -> TodayState (the daily loop, 20261201190000)
+//   daily_spin()                  -> DailySpinResult (drawn on the server; the client sends nothing)
+//   daily_mission_use()           -> MissionUseResult (the weekly mission's lucky try)
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { withTimeout } from '@/lib/withTimeout';
 import { parseLimitClaims } from '@/views/dashboard-v2/limitSpinDisplay';
@@ -26,6 +29,7 @@ import {
    type ClaimKind,
    type ClaimPandesalResult,
    type EarnRates,
+   type DailySpinResult,
    type FeedResult,
    type HubJar,
    type HubState,
@@ -39,6 +43,7 @@ import {
    type LessonWeek,
    type LimitClaimResult,
    type LuckyResult,
+   type MissionUseResult,
    type MonthRoom,
    type OnSwitches,
    type PandesalApi,
@@ -47,6 +52,8 @@ import {
    type RewardAmounts,
    type SureSource,
    type SureState,
+   type TodayGoal,
+   type TodayState,
    type TradeRefusal,
    type TradeResult,
    type TradeResultBody,
@@ -502,6 +509,109 @@ export const readLessonAnswer = (raw: unknown): LessonAnswerResult => {
    };
 };
 
+// ── the daily loop (20261201190000) ──
+const wholes = (v: unknown): number[] =>
+   (Array.isArray(v) ? v : [])
+      .map((x) => whole(x))
+      .filter((x): x is number => x !== null && x > 0)
+      .slice(0, 12);
+
+const readGoal = (v: unknown): TodayGoal | null => {
+   const o = obj(v);
+   if (!o) return null;
+   const amount = whole(o.amount) || 1;
+   if (o.kind === 'next') return { kind: 'next', amount };
+   const from = day(o.from);
+   const due = day(o.due);
+   if (o.kind !== 'loan' || !from || !due) return null;
+   return { kind: 'loan', amount, from, due, now: bool(o.now), daysLeft: whole(o.days_left) ?? 0 };
+};
+
+export const readToday = (raw: unknown): TodayState | null => {
+   const o = obj(raw);
+   if (!isOk(o)) return null;
+   if (o.on !== true) {
+      return null;
+   }
+   const sp = obj(o.spin) ?? {};
+   const last = obj(sp.last);
+   const lastPrize = last ? whole(last.prize) : null;
+   const fd = obj(o.feed) ?? {};
+   const pl = obj(o.play) ?? {};
+   const st = obj(o.streak) ?? {};
+   const nx = obj(st.next);
+   const nxAt = nx ? whole(nx.at) : null;
+   const nxAmount = nx ? whole(nx.amount) : null;
+   const m = obj(o.mission);
+   const need = m ? whole(m.need) : null;
+   const wo = obj(o.waited_out);
+   const woAmount = wo ? whole(wo.amount) : null;
+   return {
+      on: true,
+      day: day(o.day),
+      overdue: bool(o.overdue),
+      notNow: bool(o.not_now),
+      spin: {
+         daily: bool(sp.daily),
+         extra: bool(sp.extra),
+         left: whole(sp.left) ?? 0,
+         full: bool(sp.full),
+         doneToday: bool(sp.done_today),
+         slices: wholes(sp.slices),
+         last: lastPrize ? { prize: lastPrize, kind: str(last?.kind) ?? 'daily' } : null
+      },
+      feed: { on: bool(fd.on), done: bool(fd.done) },
+      play: { on: bool(pl.on), done: bool(pl.done), left: whole(pl.left) },
+      streak: {
+         days: whole(st.days) ?? 0,
+         today: bool(st.today),
+         next: nxAt && nxAmount ? { at: nxAt, amount: nxAmount } : null
+      },
+      mission:
+         m && need
+            ? { days: Math.min(whole(m.days) ?? 0, need), need, done: bool(m.done), ready: bool(m.ready), used: bool(m.used) }
+            : null,
+      goal: readGoal(o.goal),
+      waitedOut: woAmount ? { amount: woAmount } : null,
+      earnedToday: whole(o.earned_today) ?? 0,
+      ceiling: whole(o.ceiling) ?? 0,
+      toSpend: whole(o.to_spend) ?? 0
+   };
+};
+
+export const readDailySpin = (raw: unknown): DailySpinResult => {
+   const o = obj(raw);
+   const prize = o ? whole(o.prize) : null;
+   if (!isOk(o) || !prize) return { ok: false, reason: refusal(o, ['off', 'not_now', 'overdue', 'done', 'full'] as const) };
+   return {
+      ok: true,
+      prize,
+      kind: o.kind === 'early' ? 'early' : 'daily',
+      slices: wholes(o.slices),
+      left: whole(o.left) ?? 0,
+      streak: whole(o.streak) ?? 0,
+      toSpend: whole(o.to_spend) ?? 0
+   };
+};
+
+export const readMissionUse = (raw: unknown): MissionUseResult => {
+   const o = obj(raw);
+   const reason = o && typeof o.reason === 'string' ? o.reason : 'error';
+   if (!isOk(o)) return { ok: false, reason };
+   const t = obj(o.try) ?? {};
+   const won = bool(t.won);
+   const how = !won
+      ? null
+      : num(t.limit) !== null
+        ? 'limit'
+        : bool(t.claim)
+          ? 'claim'
+          : bool(t.banked) || bool(t.bank_full)
+            ? 'saved'
+            : null;
+   return { ok: true, won, how, amount: num(t.amount) ?? 1, newLimit: num(t.limit) };
+};
+
 // ── Moodeng's wardrobe ──
 const wardrobeId = (v: unknown): WardrobeId | null =>
    (WARDROBE_IDS as readonly string[]).includes(v as string) ? (v as WardrobeId) : null;
@@ -591,6 +701,9 @@ export const createPandesalApi = (rpc: Rpc = supabaseRpc): PandesalApi => ({
    jarTick: () => act(rpc, 'repay_jar_tick', undefined, readJarTick),
    lessonWeek: () => act(rpc, 'lesson_week', undefined, readLessonWeek),
    lessonAnswer: (attempt, answers) => act(rpc, 'lesson_answer', { p_attempt: attempt, p_answers: answers }, readLessonAnswer),
+   today: () => read(rpc, 'today_state', readToday),
+   dailySpin: () => act(rpc, 'daily_spin', undefined, readDailySpin),
+   missionUse: () => act(rpc, 'daily_mission_use', undefined, readMissionUse),
    wardrobe: () => read(rpc, 'my_wardrobe', readWardrobe),
    wardrobeBuy: (item, key) => act(rpc, 'wardrobe_buy', { p_item: item, p_key: key }, (raw) => readWardrobeBuy(raw, item)),
    wardrobeWear: (item) => act(rpc, 'wardrobe_wear', { p_item: item }, readWardrobeWear),
