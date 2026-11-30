@@ -4,8 +4,12 @@
 -- 1. The money quiz's real questions: the three PLACEHOLDER rows go, twelve real ones come in (4 about paying on
 --    time and the due date, 4 about sending USDC on the Base network only, 4 about simple budgeting). Plain
 --    8th-grade English, three options, one clearly right, the right one spread over the three positions.
---    `correct` = position of the right option, counted from 0 (never sent to the app). English only: the
---    table has no language column yet.
+--    `correct` = position of the right option, counted from 0 (never sent to the app). All twelve are English
+--    (pace_quiz_questions.lang = 'en'). pace_quiz_start() serves the caller's language and falls back to
+--    English, so Filipino speakers get these until Filipino rows exist.
+--    TODO (a native Filipino speaker): write the twelve questions in Filipino and insert them with
+--    lang = 'fil' (same three topics, three options, the right one spread over the positions). None are
+--    invented here on purpose.
 -- 2. pace_state.told_at: when the team was told (Telegram, once) that this borrower first reached pace
 --    level 2. Written by loan-access action=book_nudge (hourly cron, _shared/paceTeamAlert.ts) only after
 --    the message went out. No new cron, no new function.
@@ -16,8 +20,8 @@
 
 delete from public.pace_quiz_questions where placeholder;
 
-insert into public.pace_quiz_questions (question, options, correct, active, placeholder)
-select q.question, q.options, q.correct, true, false
+insert into public.pace_quiz_questions (question, options, correct, active, placeholder, lang)
+select q.question, q.options, q.correct, true, false, 'en'
 from (values
   -- paying on time and the due date
   ('Where can you see the due date of your loan?',
@@ -48,6 +52,7 @@ from (values
    '["Buy it now and pay your loan late", "Borrow more money to buy it", "Wait until your loan is paid"]'::jsonb, 2)
 ) q(question, options, correct)
 where not exists (select 1 from public.pace_quiz_questions x where x.question = q.question);
+-- (Rows from a run before the language column existed are English too: the column's default.)
 
 alter table public.pace_state add column if not exists told_at timestamptz;
 create index if not exists pace_state_level2_untold_idx on public.pace_state (first_level2_at)

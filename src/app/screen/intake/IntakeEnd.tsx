@@ -1,9 +1,10 @@
 // Income questions: the three end screens. "You're set" (first loan + the group's own growth line),
 // "a person will look at this" (never a reason), and "Not yet" (kind, no amounts, no invite or earn offer: spec 6g).
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
 import { langOf, UI } from '@/app/screen/intake/copy';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
+import { requestIntakeReminder } from '@/lib/intake/api';
 import type { IntakeResult } from '@/lib/intake/evaluate';
 import { RESULT_LINE } from '@/lib/intake/evaluate';
 import { ConnectHero, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -18,8 +19,20 @@ const INTAKE_ART = {
 /** The free money lessons (public page). */
 const LESSONS_URL = '/academy/money';
 
-export default function IntakeEnd({ result, locale, onDone }: { result: IntakeResult; locale: string; onDone: () => void }) {
+export default function IntakeEnd({
+   result,
+   locale,
+   onDone,
+   token
+}: {
+   result: IntakeResult;
+   locale: string;
+   onDone: () => void;
+   /** Their pre-screening link: "Remind me later" stores the reminder date on that row. */
+   token?: string | null;
+}) {
    const lang = langOf(locale);
+   const [reminding, setReminding] = useState(false);
    useEffect(() => {
       trackPrescreenStep(`intake_end:${result.outcome}`, { reason: result.notYetReason, group: result.group });
    }, [result.outcome, result.notYetReason, result.group]);
@@ -30,9 +43,16 @@ export default function IntakeEnd({ result, locale, onDone }: { result: IntakeRe
          <div className={card}>
             <ConnectHero image={INTAKE_ART.notYet} subtitle={UI.notYetComeBack[lang]} title={UI.notYetTitle[lang]} />
             <PrimaryButton
+               disabled={reminding}
                onClick={() => {
-                  trackPrescreenStep('intake_remind_later', { reason: result.notYetReason });
-                  onDone();
+                  if (reminding) return;
+                  setReminding(true);
+                  // Stored first (one Messenger reminder in 30 days), then on: leaving the page would cut the
+                  // call short. A failed or slow save never keeps them here.
+                  void requestIntakeReminder(token).then((saved) => {
+                     trackPrescreenStep('intake_remind_later', { reason: result.notYetReason, saved });
+                     onDone();
+                  });
                }}
             >
                {UI.remindLater[lang]}

@@ -7,6 +7,7 @@ import { postDiscord } from '../_shared/discord.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { collectGateDigest, formatGateDigest } from '../_shared/gateDigest.ts';
 import { runBookCallNudges } from '../_shared/bookCallNudge.ts';
+import { runIntakeRemindLater } from '../_shared/intakeRemindLater.ts';
 import { runPrescreenStartNudges } from '../_shared/prescreenStartNudge.ts';
 import { runPaceLevel2Alerts } from '../_shared/paceTeamAlert.ts';
 import { cancelUpcomingCall } from '../_shared/callCancel.ts';
@@ -45,6 +46,8 @@ import { getMessengerContact } from '../_shared/sendpulse.ts';
 //   action=start_nudge (hourly cron) — connected Facebook but never sent the pre-screening: up to two
 //                                   reminders (Messenger + push + text + WhatsApp), 09:00–21:00 Manila
 //                                   (_shared/prescreenStartNudge.ts). Claimed per reminder, like book_nudge.
+//                                   The same run sends the income questions' "Remind me later" (30 days
+//                                   after a Not yet; _shared/intakeRemindLater.ts).
 //   action=id_step (borrower JWT, Indonesia track) — the app finished a step it saves itself; the
 //                                   bot says "✅ done — next: …" on Telegram (_shared/idTrack.ts).
 //   action=cancel_rejected_calls (server only) — cancels calls still booked by rejected people.
@@ -430,7 +433,17 @@ serve(async (req) => {
       }
       if (body.action === 'start_nudge') {
          if (!(await isInternalRequest(svc, req))) return json({ ok: false, error: 'unauthorized' }, 401);
-         return json(await runPrescreenStartNudges(svc, Date.now(), { dry: body.dry === true }));
+         const started = await runPrescreenStartNudges(svc, Date.now(), { dry: body.dry === true });
+         // Same hourly run: "Remind me later" from the income questions' Not yet screen, 30 days on
+         // (_shared/intakeRemindLater.ts). On its own: it never breaks the reminders above.
+         let intakeRemind: unknown;
+         try {
+            intakeRemind = await runIntakeRemindLater(svc, Date.now(), { dry: body.dry === true });
+         } catch (err) {
+            console.error('start_nudge: intake remind later failed', err);
+            intakeRemind = { ok: false, error: err instanceof Error ? err.message : String(err) };
+         }
+         return json({ ...started, intake_remind: intakeRemind });
       }
       if (body.action === 'id_step') return await idStep(req, svc, body);
       if (body.action === 'cancel_rejected_calls') return await cancelRejectedCalls(req, svc);

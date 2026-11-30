@@ -762,6 +762,7 @@ select pg_temp.check('random run: no stored limit was changed by the engine',
 select name, ok, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;
 \else
--- No stand-ins of its own: this file uses those of ladder5.test.sql and game_lucky_try.test.sql (part 1 of each).
-select 1;
+-- Uses the stand-ins of ladder5.test.sql and game_lucky_try.test.sql (part 1 of each), plus the account
+-- language column the quiz reads (live since 20261023160000_preferred_locale.sql).
+alter table public.users add column if not exists preferred_locale text;
 \endif

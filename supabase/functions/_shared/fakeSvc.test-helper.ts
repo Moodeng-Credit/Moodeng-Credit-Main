@@ -1,5 +1,5 @@
 // A tiny stand-in for the Supabase client, for deno tests of handlers (no network, no database).
-// rows: table → rows; filters eq / is / gte / in / not-null / neq are applied; order + limit too.
+// rows: table → rows; filters eq / is / gte / lte / in / not-null / neq are applied; order + limit too.
 // Writes (insert / update / upsert) are recorded in `writes` and applied to `rows`.
 type Row = Record<string, unknown>;
 
@@ -29,7 +29,12 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
                svc.writes.push({ table, op, values, filters });
                const list = (rows[table] ??= []);
                if (op === 'insert' || op === 'upsert') list.push(...((Array.isArray(values) ? values : [values]) as Row[]));
-               if (op === 'update') for (const r of list.filter((r) => preds.every((p) => p(r)))) Object.assign(r, values);
+               if (op === 'update') {
+                  // Like the real client with .select(): the rows that matched BEFORE the write come back changed.
+                  const hit = list.filter((r) => preds.every((p) => p(r)));
+                  for (const r of hit) Object.assign(r, values);
+                  return { data: hit, error: null };
+               }
                return { data: null, error: null };
             }
             svc.reads.push(table);
@@ -49,6 +54,7 @@ export const fakeSvc = (rows: Record<string, Row[]>, rpcs: Record<string, unknow
             neq: (c: string, v: unknown) => (preds.push((r) => r[c] !== v), b),
             is: (c: string, v: unknown) => (filters.push(`${c} is ${v}`), preds.push((r) => (r[c] ?? null) === v), b),
             gte: (c: string, v: string) => (preds.push((r) => String(r[c] ?? '') >= v), b),
+            lte: (c: string, v: string) => (filters.push(`${c}<=${v}`), preds.push((r) => r[c] != null && String(r[c]) <= v), b),
             in: (c: string, v: unknown[]) => (preds.push((r) => v.includes(r[c])), b),
             not: (c: string, _o: string, _v: unknown) => (preds.push((r) => r[c] != null), b),
             order: (col: string, o?: { ascending?: boolean }) => ((order = { col, asc: o?.ascending !== false }), b),

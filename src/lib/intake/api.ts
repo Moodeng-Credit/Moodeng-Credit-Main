@@ -5,6 +5,28 @@ import type { CardId, IntakeRead, UploadFile } from '@/lib/intake/cards';
 import { intakeUploadPath } from '@/lib/intake/ui';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
+/** How long the "Not yet" screen waits for "Remind me later" to be stored before it moves on anyway. */
+export const REMIND_TIMEOUT_MS = 4000;
+
+/**
+ * "Remind me later" on the "Not yet" screen: stores a reminder date 30 days out on their pre-screening
+ * (pre_screening_remind_later, migration 20261130140000). The reminder is ONE Messenger message from the
+ * hourly job; Messenger only delivers it if they wrote to the Page in the 24 hours before, so most people
+ * get nothing and the team is told instead. Never throws; resolves false when it could not be stored.
+ */
+export const requestIntakeReminder = async (token: string | null | undefined): Promise<boolean> => {
+   if (!token) return false;
+   try {
+      const call = Promise.resolve(getSupabaseBrowserClient().rpc('pre_screening_remind_later' as never, { p_token: token } as never)).then(
+         ({ data, error }) => !error && (data as { status?: unknown } | null)?.status === 'saved'
+      );
+      const timeout = new Promise<boolean>((resolve) => window.setTimeout(() => resolve(false), REMIND_TIMEOUT_MS));
+      return await Promise.race([call, timeout]);
+   } catch {
+      return false;
+   }
+};
+
 /** How long the phone waits for the AI read before going on without it. */
 export const READ_TIMEOUT_MS = 20_000;
 

@@ -181,8 +181,21 @@ create table if not exists public.pace_quiz_questions (
   options jsonb not null check (jsonb_typeof(options) = 'array'),
   correct integer not null,
   active boolean not null default true,
-  placeholder boolean not null default false
+  placeholder boolean not null default false,
+  lang text not null default 'en'
 );
+-- The language a question is written in ('en' | 'fil'). pace_quiz_start() serves the caller's account
+-- language (users.preferred_locale) and falls back to English when that language has fewer than three
+-- active questions. Added here for a table created by an earlier run of this file.
+alter table public.pace_quiz_questions add column if not exists lang text not null default 'en';
+do $lang$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'pace_quiz_questions_lang_check' and conrelid = 'public.pace_quiz_questions'::regclass) then
+    alter table public.pace_quiz_questions add constraint pace_quiz_questions_lang_check check (lang in ('en', 'fil'));
+  end if;
+end
+$lang$;
+create index if not exists pace_quiz_questions_lang_idx on public.pace_quiz_questions (lang) where active;
 -- Three PLACEHOLDER questions so the flow can be tested. The real twelve are written separately (HANDOFF).
 insert into public.pace_quiz_questions (question, options, correct, placeholder)
 select q.question, q.options, q.correct, true
@@ -567,9 +580,51 @@ begin
 end;
 $function$;
 
+-- The quiz's language for one account: 'fil' when their saved language is Filipino, else English.
+create or replace function app_private.pace_quiz_lang(p_user uuid)
+returns text
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select coalesce((select case when lower(btrim(coalesce(u.preferred_locale, ''))) = 'fil' then 'fil' else 'en' end
+                   from public.users u where u.id = p_user), 'en')
+$function$;
+
+-- Three random active questions in one language: p_lang when it has at least three, else English.
+-- Null when even English has fewer than three.
+create or replace function app_private.pace_quiz_pick(p_lang text)
+returns integer[]
+language plpgsql
+volatile
+security definer
+set search_path to ''
+as $function$
+declare
+  v_ids integer[];
+begin
+  select array_agg(x.id) into v_ids
+  from (select q.id from public.pace_quiz_questions q where q.active and q.lang = coalesce(p_lang, 'en') order by random() limit 3) x;
+  if (v_ids is null or cardinality(v_ids) < 3) and coalesce(p_lang, 'en') <> 'en' then
+    select array_agg(x.id) into v_ids
+    from (select q.id from public.pace_quiz_questions q where q.active and q.lang = 'en' order by random() limit 3) x;
+  end if;
+  if v_ids is null or cardinality(v_ids) < 3 then
+    return null;
+  end if;
+  return v_ids;
+end;
+$function$;
+revoke all on function app_private.pace_quiz_lang(uuid) from public, anon, authenticated;
+revoke all on function app_private.pace_quiz_pick(text) from public, anon, authenticated;
+
 -- Quest 'quiz', step 1: three questions. {"ok": true, "attempt": uuid, "questions": [{"id", "question", "options"}]}
 -- Never which option is right. At most quiz_tries_per_day tries in any 24 hours. A page reload does not burn a
 -- try: while an attempt is unanswered and under 30 minutes old, the same attempt and questions come back.
+-- Language: the three questions are drawn from the caller's account language (users.preferred_locale,
+-- pace_quiz_questions.lang); when that language has fewer than three active questions (today: every
+-- language but English), from the English ones. An attempt is always in one language.
 create or replace function public.pace_quiz_start()
 returns jsonb
 language plpgsql
@@ -610,7 +665,8 @@ begin
       where a.user_id = v_uid and a.created_at > now() - interval '24 hours') >= v_max then
     return jsonb_build_object('ok', false, 'reason', 'tries_used');
   end if;
-  select array_agg(x.id) into v_ids from (select q.id from public.pace_quiz_questions q where q.active order by random() limit 3) x;
+  -- Their language when it has three questions, else English (app_private.pace_quiz_pick).
+  v_ids := app_private.pace_quiz_pick(app_private.pace_quiz_lang(v_uid));
   if v_ids is null or cardinality(v_ids) < 3 then
     return jsonb_build_object('ok', false, 'reason', 'not_available');
   end if;

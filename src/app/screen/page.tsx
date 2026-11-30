@@ -2055,6 +2055,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                   locale={locale}
                   onDone={() => (intakeResult.outcome === 'not_yet' ? window.location.assign('/dashboard') : setStage('waiting'))}
                   result={intakeResult}
+                  token={token}
                />
             ) : null}
 
