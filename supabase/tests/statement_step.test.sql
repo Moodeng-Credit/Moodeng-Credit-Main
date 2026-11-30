@@ -226,7 +226,8 @@ select pg_temp.raises('a seventh statement in a day is refused', $$select public
 reset role;
 
 -- 9. Linking a request (service role, from the team-card function). Old app = no fresh one: not rejected.
-insert into public.loans (id, borrower_user_id) values (pg_temp.u(501), pg_temp.u(2)), (pg_temp.u(502), pg_temp.u(1)), (pg_temp.u(503), pg_temp.u(4)), (pg_temp.u(504), pg_temp.u(2)), (pg_temp.u(505), pg_temp.u(2));
+-- (requests come after the statements above; one transaction here, so they are stamped a moment later)
+insert into public.loans (id, borrower_user_id, created_at) select x, b, clock_timestamp() + interval '1 second' from (values (pg_temp.u(501), pg_temp.u(2)), (pg_temp.u(502), pg_temp.u(1)), (pg_temp.u(503), pg_temp.u(4)), (pg_temp.u(504), pg_temp.u(2)), (pg_temp.u(505), pg_temp.u(2))) v(x, b);
 select pg_temp.check('no trigger on loans reads statements (the request is never blocked by this step)',
   not exists (select 1 from pg_trigger t join pg_proc p on p.oid = t.tgfoid where t.tgrelid = 'public.loans'::regclass and (t.tgname ilike '%statement%' or p.prosrc ilike '%borrower_statements%')));
 set role service_role;

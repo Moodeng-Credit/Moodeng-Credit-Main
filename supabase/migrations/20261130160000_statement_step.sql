@@ -158,7 +158,7 @@ end;
 $$;
 
 -- The loan request a closed statement row covers when it is a no_statement mark: the first request the
--- borrower made at or after the mark (null = none yet). Any other row: null (not limited to one request).
+-- borrower made after the mark (null = none yet). Any other row: null (not limited to one request).
 create or replace function app_private.statement_used_by(p_row public.borrower_statements)
 returns uuid
 language sql
@@ -168,7 +168,7 @@ set search_path = ''
 as $$
   select case when p_row.status = 'no_statement' and p_row.submitted_at is not null then (
     select l.id from public.loans l
-     where l.borrower_user_id = p_row.user_id and l.created_at >= p_row.submitted_at
+     where l.borrower_user_id = p_row.user_id and l.created_at > p_row.submitted_at
      order by l.created_at, l.id limit 1) end;
 $$;
 revoke all on function app_private.statement_used_by(public.borrower_statements) from public, anon, authenticated;

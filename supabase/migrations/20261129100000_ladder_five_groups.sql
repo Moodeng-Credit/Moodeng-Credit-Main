@@ -5,10 +5,13 @@
 -- 20261128190100_limit_spin_hardening.sql: apply that one first (it is not live yet either), then this one,
 -- then the edge functions.
 --
--- DEPLOY_NOTES (fix rounds 2026-11-29). One sitting, at a quiet hour, well before 2026-12-08 00:00 Bangkok
--- (app_private.ladder5_from). The old edge code raises limits directly with NO per-loan marker. Until step 5
--- the NEW functions raise nothing at all (they record a hold on each repaid loan and alert once), so it
--- does not matter in which order the edge functions go out or how long that takes.
+-- DEPLOY_NOTES (fix rounds 2026-11-29 / 2026-11-30). One sitting, at a quiet hour, well before 2026-12-08
+-- 00:00 Bangkok (app_private.ladder5_from). THE GATE (app_private.ladder_live: "functions deployed at" set,
+-- step 5) decides everything: while it is closed the database answers staging's ceilings (no tier caps, no
+-- "no proof = tier 2", no $10 start at approval) and the growth step answers not_deployed WITHOUT writing
+-- anything; the new edge code then runs staging's own growth code (_shared/creditProgressionStaging.ts) and
+-- the old edge code does what it always did. So until step 5 every repayment grows exactly as on staging,
+-- nothing is held, and it does not matter in which order the edge functions go out.
 --   0. BEFORE anything: save the live body of the loan-request gate (it was never in a migration):
 --        select pg_get_functiondef('public.enforce_borrower_credit_limits'::regproc);
 --      Keep the output with the rollback notes. Check it differs from section 10d below only in the limit
@@ -35,19 +38,16 @@
 --   4. Deploy EVERY edge function that grows a limit or imports _shared/creditProgression.ts /
 --      _shared/repaymentFollowUps.ts: confirm-loan-payment, telegram-webhook, video-call-reminders,
 --      admin-call-approvals (and any other the import search finds on the day). Check each one is live.
---   5. Only then, by hand, once:
+--   5. Only then, by hand, once, in the SAME sitting as steps 3 and 4 (minutes, not days):
 --        select app_private.ladder_mark_functions_deployed();
---      It stores "functions deployed at". Nothing else ever sets it. From then on the growth step works, and
---      refuses every loan repaid BEFORE that moment unless a hold is recorded for it.
---   6. Markers for raises the old code made since step 3 (p_to = now, the default):
+--      It stores "functions deployed at" and OPENS THE GATE: from then on the tiers apply and the growth step
+--      works; every loan repaid BEFORE that moment was staging's code's and is refused ('before_deploy').
+--   6. Right after step 5, markers for raises the staging code made since step 3 (p_to = now, the default):
 --        select app_private.backfill_window_progressions();
 --      Read its answer ({"looked_at", "marked"}); running it again must answer "marked": 0.
---   7. Release the holds recorded between steps 4 and 5 (reason 'not_deployed'):
---        select loan_id, user_id, created_at from public.loan_growth_holds where reason = 'not_deployed' and resolved_at is null;
---      Re-run growth for each on the user page (a loan the backfill marked answers "already"; nothing doubles).
---      A loan repaid in the window with NO hold (the old code handled it and did not raise) stays refused;
---      if it should have grown: select public.admin_allow_loan_growth('<loan id>', 'what was checked');
---      then Re-run growth.
+--   7. Nothing to release: no 'not_deployed' hold is recorded any more (fix round 2026-11-30). A loan
+--      repaid before step 5 that should have grown and did not: select public.admin_allow_loan_growth(
+--      '<loan id>', 'what was checked'); then Re-run growth on the user page.
 --   8. Deploy the website.
 --   9. Checks: select * from public.ladder_deploy_state;  (both times set)
 --              select count(*) from public.loan_growth_holds where reason = 'not_deployed' and resolved_at is null;  (0)
@@ -154,7 +154,8 @@
 --      alert for stuck spins; every limit reads as at most $135.
 --      New tables: ladder_deploy_state, loan_growth_holds, limit_budget_extras, tier1_passes,
 --      ladder_settings, limit_sure_state, limit_sure_events, limit_claims, loan_request_tiers.
---   Switches after this file: growth is HELD until ladder_mark_functions_deployed() (DEPLOY_NOTES 5);
+--   Switches after this file: the GATE is closed until ladder_mark_functions_deployed() (DEPLOY_NOTES 5):
+--   staging's ceilings and start, staging's growth (by its own code), nothing held;
 --   limit_claims is OFF (raises are applied at once; set 'on' once the website with the Claim button is
 --   live); income_ask reads OFF.
 --
@@ -1105,8 +1106,9 @@ revoke all on function app_private.has_income_proof(uuid) from public, anon, aut
 -- old_rule: 'spin' | 'step', the growth rule for a loan funded BEFORE ladder5_from (the first spin ladder:
 --   prior ceiling $35 and joined from October 2026). Loans funded later go by the tier.
 -- grandfathered (+ group_top): the ceiling is the limit they have because it is above the tier's cap.
--- Legacy joiners (before 2026-09-01) and Indonesia (users.market = 'ID'): limit_ceiling_legacy's answer plus
---   "group": null. Nothing else: the tiers do not apply to them.
+-- Legacy joiners (before 2026-09-01), EXEMPT Indonesian borrowers (app_private.is_id_exempt) and EVERYONE
+--   while the ladder gate is closed (app_private.ladder_live): limit_ceiling_legacy's answer (staging's
+--   function, word for word) plus "group": null. Nothing else: the tiers do not apply to them.
 create or replace function app_private.limit_ceiling(p_user uuid)
 returns jsonb
 language plpgsql

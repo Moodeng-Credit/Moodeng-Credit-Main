@@ -29,7 +29,10 @@
 --      (b) the start amount, for EVERYONE who has never had a funded loan, whether or not the income
 --      questions placed them (owner, 2026-11-30): app_private.apply_group_start sets $10 for tier 2 (a tier
 --      1 pass included); tiers 3 to 5 keep the default $15. Before, a tier 2 borrower approved while the
---      income questions were switched off started at $15.
+--      income questions were switched off started at $15. ONLY ONCE THE LADDER GATE IS OPEN (fix round
+--      2026-11-30, review: app_private.ladder_mark_functions_deployed, DEPLOY_NOTES G1): while it is closed
+--      limit_ceiling answers staging's ceiling with no tier, so apply_group_start changes nothing and an
+--      approval keeps staging's $15.
 --      The trigger never breaks an approval: whatever goes wrong inside it is only a warning.
 --   6b. app_private.limit_intake_evidence(user): what the income questions PROVED (the server's own read of
 --      the proof, intake_result.shownPhp), for the ladder (app_private.limit_ceiling reads it as AI-read
@@ -744,7 +747,7 @@ revoke all on function app_private.limit_intake_evidence(uuid) from public, anon
 --   * The start amount: for EVERYONE approved who has never had a funded loan, placed by the income
 --     questions or not (owner, 2026-11-30). app_private.apply_group_start sets $10 for a tier 2 borrower
 --     still on the default limit (none, or $15); tiers 3 to 5 keep the default $15; tier 1 without a pass,
---     legacy joiners and Indonesia are left exactly as they are.
+--     legacy joiners and Indonesia are left exactly as they are; and EVERYONE while the ladder gate is closed.
 --   * It never breaks an approval: whatever goes wrong in here is a warning, and the approval stands.
 create or replace function app_private.intake_group_start_on_approve()
 returns trigger
