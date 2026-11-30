@@ -740,18 +740,42 @@ describe('Borrower progress timeline', () => {
       expect(events.some((event) => event.type === 'credit_limit_unlocked')).toBe(false);
    });
 
-   it('shows the level-up for a full-limit loan even when it was repaid late', () => {
-      const late = createLoan({
+   // Growth is only shown where this page can know it (ProgressHistory): a late loan grows the limit only for
+   // a borrower who joined before 2026-09-01, or when it was repaid before the on-time rule (2026-11-30).
+   const lateLoan = (over: Partial<Loan> = {}) =>
+      createLoan({
          id: 'late',
          loanAmount: 15,
          creditLimitAtRepayment: 15,
          dueDate: '2026-09-01T00:00:00.000Z',
          repaidAt: '2026-09-20T00:00:00.000Z',
-         updatedAt: '2026-09-20T00:00:00.000Z'
+         updatedAt: '2026-09-20T00:00:00.000Z',
+         ...over
       });
-      const unlocked = eventsFor([late]).find((event) => event.type === 'credit_limit_unlocked');
+   const unlockedOf = (events: ReturnType<typeof eventsFor>) => events.find((event) => event.type === 'credit_limit_unlocked');
+
+   it('a late full-limit loan from before the on-time rule still shows its growth, with no "Level N"', () => {
+      const unlocked = unlockedOf(eventsFor([lateLoan()]));
       expect(unlocked?.amount).toBe(20);
-      expect(unlocked?.description).toBe('Unlocked Level 2: a $20 limit.');
+      expect(unlocked?.description).toBe('Credit limit grew to $20.');
+      expect(unlocked?.description).not.toMatch(/Level \d/);
+   });
+   it('paid late from 2026-11-30: no growth is shown (it did not grow), except for a borrower who joined before 2026-09-01', () => {
+      const late = lateLoan({ dueDate: '2026-12-01T00:00:00.000Z', repaidAt: '2026-12-05T00:00:00.000Z', updatedAt: '2026-12-05T00:00:00.000Z' });
+      expect(unlockedOf(eventsFor([late]))).toBeUndefined();
+      const legacy = buildBorrowerTimelineEvents({ ...baseUser, cs: 20, createdAt: '2026-08-01T00:00:00.000Z' }, [late]);
+      expect(unlockedOf(legacy)?.description).toMatch(/^Credit limit grew to \$\d+\.$/);
+   });
+   it('paid on time before the switch: the growth is shown', () => {
+      const onTime = lateLoan({ dueDate: '2026-12-06T00:00:00.000Z', repaidAt: '2026-12-02T00:00:00.000Z', updatedAt: '2026-12-02T00:00:00.000Z' });
+      expect(unlockedOf(eventsFor([onTime]))?.description).toMatch(/^Credit limit grew to \$\d+\.$/);
+   });
+   it('from the switch the raise is the server\'s (and is claimed): this page shows no made-up number', () => {
+      const after = lateLoan({ dueDate: '2026-12-30T00:00:00.000Z', repaidAt: '2026-12-20T00:00:00.000Z', updatedAt: '2026-12-20T00:00:00.000Z' });
+      expect(unlockedOf(eventsFor([after]))).toBeUndefined();
+      // A borrower who joined before 2026-09-01 has no tiers: unchanged.
+      const legacy = buildBorrowerTimelineEvents({ ...baseUser, cs: 20, createdAt: '2026-08-01T00:00:00.000Z' }, [after]);
+      expect(unlockedOf(legacy)).toBeDefined();
    });
 });
 

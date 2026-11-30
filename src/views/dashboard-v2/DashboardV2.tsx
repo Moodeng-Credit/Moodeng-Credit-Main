@@ -381,7 +381,7 @@ export default function DashboardV2() {
                   ) : null}
                   {/* The 48-hour rule: why their limit didn't go up, and how to talk to us about it. */}
                   {isReal || (previewParams && searchParams.has('limit')) ? (
-                     <LimitStaysCard language={language} preview={!isReal} />
+                     <LimitStaysCard language={language} preview={!isReal} previewLate={!isReal && searchParams.get('limit') === 'late'} />
                   ) : null}
                   {/* Never answered the income question: one tap sets a limit that fits them (2026-11-27). The
                       Track A/B card is gone: borrowers only see their own next number. */}

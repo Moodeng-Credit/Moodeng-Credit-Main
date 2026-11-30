@@ -7,7 +7,6 @@ import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { useLoanData } from '@/hooks/useLoanData';
 
 import type { RootState } from '@/store/store';
-
 import '@/views/academy/AcademyGuide.css';
 import '@/views/creditLevelingGuide/CreditLevelingGuide.css';
 import NeedMoreHelp from '@/views/support/components/NeedMoreHelp';
@@ -19,7 +18,7 @@ export type CreditLevelsVariant = 'support' | 'public';
 
 const PAGE_TITLE = 'How Credit Levels Work on Moodeng Credit';
 const PAGE_DESCRIPTION =
-   'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small, and it grows a little each time you repay a full-limit loan on time. Learn what a Credit-Building Loan is and how to unlock your next level.';
+   'Credit Levels set how much you can borrow on Moodeng Credit. Your first limit is small. Pay on time, at least 7 days after you get the loan, and it can grow little by little. Learn what a Credit-Building Loan is.';
 // The public marketing route is the canonical home for this content so search
 // engines index one URL even though it also renders inside the in-app support area.
 const CANONICAL_PATH = '/learn/how-credit-levels-work';
@@ -28,7 +27,7 @@ const CANONICAL_PATH = '/learn/how-credit-levels-work';
 // depend on the borrower's own rule, and this page is public, so it never shows one fixed ladder.
 // A signed-in borrower's own next limit is on their Dashboard.
 const levels = [0, 1, 2, 3].map((i) => ({
-   level: `Level ${i + 1}`,
+   level: i === 0 ? 'First limit' : i === 1 ? 'Next limit' : i === 2 ? 'After that' : 'Later',
    limit: i === 0 ? 'Small' : 'A bit more',
    state: i === 0 ? 'Start' : i === 1 ? 'Next' : 'Locked',
    unlock: i === 0 ? 'Verify, then make your first request' : 'Repay your full limit on time'
@@ -47,15 +46,15 @@ const pillars = [
       icon: 'trending',
       eyebrow: 'How you grow',
       title: 'Repay your full limit',
-      lead: 'A full-limit loan repaid on time raises your cap.',
-      detail: 'That single clean repayment is what moves you up — nothing else does.',
+      lead: 'A full-limit loan repaid on time can raise your limit.',
+      detail: 'Pay at least 7 days after you get the loan. Nothing else moves you up.',
       shot: 'apply' as const
    },
    {
       icon: 'stairs',
       eyebrow: 'The pace',
       title: 'One level at a time',
-      lead: 'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows your next one.',
+      lead: 'Your first limit is small. Pay on time and it can grow, little by little. Your Dashboard shows your next one.',
       detail: 'No skipping or buying ahead — each level is earned from the one before.',
       shot: 'levelup' as const
    }
@@ -78,7 +77,7 @@ const loanTypes = [
       title: 'Credit-Building Loan',
       altName: 'also called a Credit Growth Loan',
       definition: 'A loan for your full current limit. The level-up loan.',
-      effectLimit: 'Unlocks the next level',
+      effectLimit: 'Can grow',
       effectTrust: 'Goes up',
       useWhen: 'you’re ready to grow your limit and sure you can repay on time.'
    }
@@ -113,7 +112,7 @@ const relatedGuides = [
 const faqsFor = (timing: TimingCopy) => [
    {
       q: 'What is a Credit Level on Moodeng?',
-      a: 'A Credit Level is your borrowing limit. Your first limit is small, and it grows as you complete Credit-Building Loans.'
+      a: 'A Credit Level is your borrowing limit. Your first limit is small. Pay on time and it can grow, little by little.'
    },
    {
       q: 'How do I move to the next level?',
@@ -587,10 +586,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                   <span className="hclw-meta-pill">Updated Jun 2026 · 5 min read</span>
                </div>
                <h1>How Credit Levels work</h1>
-               <p>
-                  Your Credit Level is your borrowing limit. Your first limit is small — and it grows a little each time you repay a
-                  full-limit loan on time.
-               </p>
+               <p>Your Credit Level is your borrowing limit. Your first limit is small. Pay on time and it can grow, little by little.</p>
                <div className="credit-leveling-hero__actions">
                   <Link to="/request-board">Request a loan</Link>
                   <Link to="/credit-leveling-guide">Deep dive</Link>
@@ -635,7 +631,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                <div className="credit-leveling-section__header">
                   <div className="credit-leveling-kicker">The basics</div>
                   <h2>Three things to know</h2>
-                  <p>Credit Levels reward one clear pattern: borrow your full limit, repay it on time, unlock the next limit.</p>
+                  <p>Credit Levels reward one clear pattern: borrow your full limit and repay it on time. Then your limit can grow.</p>
                </div>
                <img src="/hippos/thinking.png" alt="" className="hclw-section-mascot" loading="lazy" />
             </div>
@@ -663,13 +659,13 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                <div className="credit-leveling-section__header">
                   <div className="credit-leveling-kicker">The ladder</div>
                   <h2>Your limit grows one level at a time</h2>
-                  <p>Everyone starts at Level 1. Each successful Credit-Building Loan unlocks the next borrowing limit.</p>
+                  <p>Everyone starts small. Repay a Credit-Building Loan on time and your limit can grow.</p>
                </div>
                <img src="/hippos/sitting-down-pointing-hippo.png" alt="" className="hclw-section-mascot" loading="lazy" />
             </div>
             <div className="credit-leveling-ladder" aria-label="Credit level progression">
                {levels.map((item, index) => (
-                  <article className={index === 0 ? 'is-current' : undefined} key={item.level}>
+                  <article className={index === 0 ? 'is-current' : undefined} key={index}>
                      <div className="credit-leveling-ladder__top">
                         <span>{item.level}</span>
                         <b>{item.state}</b>
@@ -684,7 +680,7 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
             <p className="credit-leveling-ladder__more">…and a bit more for each level after that. Your Dashboard shows your next limit.</p>
 
             <figure className="hclw-scene">
-               <p className="hclw-scene__lead">Repay on time, and the next level unlocks itself.</p>
+               <p className="hclw-scene__lead">Repay on time, and your limit can grow.</p>
                <img
                   src="/hippos/credit-building-scene.png"
                   alt="A borrower hippo at a Moodeng kiosk following the credit-building flow: request, repay on time, then level up"
@@ -732,7 +728,9 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                   </article>
                ))}
             </div>
-            <p className="hclw-loan-footnote">Most borrowers use both — Trust-Building Loans to stay active, Credit-Building Loans to climb.</p>
+            <p className="hclw-loan-footnote">
+               Most borrowers use both — Trust-Building Loans to stay active, Credit-Building Loans to climb.
+            </p>
 
             <figure className="hclw-scene">
                <p className="hclw-scene__lead">Trust is the currency before the credit.</p>
@@ -742,8 +740,8 @@ export default function HowCreditLevelsWork({ variant = 'support' }: HowCreditLe
                   loading="lazy"
                />
                <figcaption>
-                  Every loan you repay cleanly — even a small Trust-Building Loan — deposits reputation that moo-lenders can see. That trust is
-                  what gets your next request funded faster.
+                  Every loan you repay cleanly — even a small Trust-Building Loan — deposits reputation that moo-lenders can see. That trust
+                  is what gets your next request funded faster.
                </figcaption>
             </figure>
          </section>

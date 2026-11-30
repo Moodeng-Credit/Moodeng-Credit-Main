@@ -32,7 +32,7 @@ import { formatDate, parseDateSafely } from '@/utils/dateFormatters';
 import { formatNumber, toNumber } from '@/utils/decimalHelpers';
 import { getLoanPastDueAt, isLoanPastDue, isPublicDefault, wasRepaidPublicLate } from '@/utils/loanOverdue';
 
-import { getCreditLevelNumber, getCreditTrack, getPastNextCreditTier, MAX_CREDIT_LIMIT } from '@/config/creditTiers';
+import { getPastNextCreditTier, isLegacyJoiner, LADDER5_FROM, MAX_CREDIT_LIMIT } from '@/config/creditTiers';
 import { getEffectiveCreditLimit, getFullLimitLoans } from '@/lib/creditLeveling';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { fetchUserProfiles, getUserProfile } from '@/store/slices/authSlice';
@@ -255,6 +255,9 @@ const daysBetween = (start: string | Date, end: string | Date): number => {
    return Math.round((endTime - startTime) / (1000 * 60 * 60 * 24));
 };
 
+/** From this day a loan paid late does not grow the limit (except for borrowers who joined before 2026-09-01). */
+const ON_TIME_TO_GROW_FROM = Date.parse('2026-11-30T00:00:00+07:00');
+
 export function buildBorrowerTimelineEvents(borrower: User, loans: Loan[]): BorrowerTimelineEvent[] {
    const events: BorrowerTimelineEvent[] = [
       {
@@ -392,16 +395,24 @@ export function buildBorrowerTimelineEvents(borrower: User, loans: Loan[]): Borr
             tone: isLate ? 'red' : 'green'
          });
 
-         // A repaid full-limit loan levels up, late or not (most late payments are tech trouble).
+         // "The limit grew" is worked out here from the loans, so it is only shown where this page can know it:
+         //   - a borrower who joined before 2026-09-01 keeps the old rule (a repaid full-limit loan grows the
+         //     limit, late or not);
+         //   - everyone else needs an ON-TIME repayment (owner, 2026-11-30; earlier late repayments did grow
+         //     the limit and stay shown);
+         //   - from the switch (LADDER5_FROM) their raise is decided on the server and claimed in the app:
+         //     this page cannot know it, so it says nothing rather than a number that may be wrong.
          const limitBefore = fullLimitLoans.get(loan);
-         if (limitBefore !== undefined && limitBefore < MAX_CREDIT_LIMIT) {
+         const legacy = isLegacyJoiner(borrower.createdAt);
+         const growthKnown = legacy || (paidDate.getTime() < LADDER5_FROM && (isOnTime || paidDate.getTime() < ON_TIME_TO_GROW_FROM));
+         if (growthKnown && limitBefore !== undefined && limitBefore < MAX_CREDIT_LIMIT) {
             const nextLimit = getPastNextCreditTier(limitBefore, loan.repaidAt ?? loan.updatedAt, borrower.createdAt);
             if (nextLimit > limitBefore) {
                events.push({
                   id: `${loan.id}-credit-unlocked-${nextLimit}`,
                   type: 'credit_limit_unlocked',
                   title: 'Credit Limit Unlocked',
-                  description: `Unlocked Level ${getCreditLevelNumber(nextLimit, getCreditTrack(borrower.createdAt))}: a $${nextLimit} limit.`,
+                  description: `Credit limit grew to $${nextLimit}.`,
                   date: loan.updatedAt,
                   amount: nextLimit,
                   badgeLabel: 'Level Up',

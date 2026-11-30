@@ -170,8 +170,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       subtitle: { en: 'Yes — this is built for small loans', fil: 'Oo — para dito ginawa ang Moodeng' },
       question: { en: 'Can I get a small loan with Moodeng?', fil: 'Puwede ba akong makakuha ng maliit na loan?' },
       intro: {
-         en: 'Yes — small loans are exactly what Moodeng is for. Your first loan is small, with no minimum amount, no subscription, and no fees. You request what you need up to your current limit (in the Philippines every loan is 30 days with a flat 10%), and moo-lenders decide whether to fund you. Your limit grows a little each time you pay on time, so you can start small and grow into larger loans only when you are ready.',
-         fil: 'Oo — para talaga sa maliliit na loan ginawa ang Moodeng. Maliit ang una mong loan, walang minimum na halaga, walang subscription, at walang fee. Ire-request mo ang kailangan mo hanggang sa kasalukuyang limit mo (sa Pilipinas, 30 araw at flat na 10% ang bawat loan), at ang mga moo-lender ang magpapasya kung popondohan ka. Lumalaki nang kaunti ang limit mo tuwing nagbabayad ka on time, kaya puwede kang magsimula sa maliit at kumuha lang ng mas malalaking loan kapag handa ka na.'
+         en: 'Yes — small loans are exactly what Moodeng is for. Your first loan is small, with no minimum amount, no subscription, and no fees. You request what you need up to your current limit (in the Philippines every loan is 30 days with a flat 10%), and moo-lenders decide whether to fund you. Pay on time and your limit can grow little by little, so you can start small and grow into larger loans only when you are ready.',
+         // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (the sentence about the limit)
+         fil: 'Oo — para talaga sa maliliit na loan ginawa ang Moodeng. Maliit ang una mong loan, walang minimum na halaga, walang subscription, at walang fee. Ire-request mo ang kailangan mo hanggang sa kasalukuyang limit mo (sa Pilipinas, 30 araw at flat na 10% ang bawat loan), at ang mga moo-lender ang magpapasya kung popondohan ka. Magbayad on time at puwedeng lumaki nang paunti-unti ang limit mo, kaya puwede kang magsimula sa maliit at kumuha lang ng mas malalaking loan kapag handa ka na.'
       },
       keywords: ['minimum', 'smallest', 'first loan amount']
    },
@@ -587,8 +588,9 @@ export const HELP_TOPICS: HelpTopic[] = [
       subtitle: { en: 'Start small and grow as you repay', fil: 'Simula sa maliit, tumataas habang nagbabayad ka' },
       question: { en: 'What is a Credit Level and how do I move up?', fil: 'Ano ang Credit Level at paano ako aakyat ng level?' },
       intro: {
-         en: 'Credit Levels control how much you can borrow at a time. Your first limit is small. It grows when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time. Your limit grows a little each time, and your Dashboard always shows your next limit.',
-         fil: 'Kinokontrol ng Credit Level kung magkano ang puwede mong hiramin sa isang pagkakataon. Maliit ang una mong limit. Lumalaki ito kapag natapos mo ang Credit-Building Loan — loan sa buong kasalukuyang limit mo, binayaran nang buo at on time. Lumalaki nang kaunti ang limit mo bawat beses, at laging nasa Dashboard mo ang susunod mong limit.'
+         en: 'Credit Levels control how much you can borrow at a time. Your first limit is small. It can grow when you complete a Credit-Building Loan — a loan at your full current limit, repaid in full and on time, at least 7 days after you get it. It grows little by little, and your Dashboard always shows your next limit.',
+         // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (the sentences about the limit)
+         fil: 'Kinokontrol ng Credit Level kung magkano ang puwede mong hiramin sa isang pagkakataon. Maliit ang una mong limit. Puwede itong lumaki kapag natapos mo ang Credit-Building Loan — loan sa buong kasalukuyang limit mo, binayaran nang buo at on time, hindi bababa sa 7 araw matapos mo itong makuha. Paunti-unti itong lumalaki, at laging nasa Dashboard mo ang susunod mong limit.'
       },
       guide: { path: '/learn/how-credit-levels-work', label: { en: 'How Credit Levels work', fil: 'Paano gumagana ang Credit Level' } },
       keywords: ['credit level', 'limit', 'level up', 'increase limit']
@@ -598,19 +600,21 @@ export const HELP_TOPICS: HelpTopic[] = [
       category: 'credit',
       emoji: '📈',
       title: { en: 'Grow my credit limit', fil: 'Palakihin ang credit limit' },
-      subtitle: { en: 'A little each time you pay on time', fil: 'Kaunti tuwing on time ang bayad mo' },
+      // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
+      subtitle: { en: 'Little by little, when you pay on time', fil: 'Paunti-unti, kapag on time ang bayad mo' },
       question: { en: 'How do I increase my credit limit?', fil: 'Paano ko mapapataas ang credit limit ko?' },
       steps: {
          en: [
-            'Repay on time. On-time repayment earns Pandesal points, and repaying a full-limit loan on time moves you up a level.',
+            'Repay on time. On-time repayment earns Pandesal points, and repaying a full-limit loan on time can move you up a level.',
             'To move up a level, take a Credit-Building Loan — a loan at your full current limit — and repay it in full and on time.',
-            'Your first limit is small. It grows a little each time you pay on time, and your Dashboard shows your next one.',
+            'Your first limit is small. Pay on time and it can grow, little by little. Your Dashboard shows your next one.',
             'A referral code tells us who invited you — entered at the start of the loan application.'
          ],
          fil: [
-            'Magbayad on time. Nagdadagdag ng Pandesal points ang on-time na bayad, at kapag nabayaran mo nang on time ang full-limit na loan, aakyat ka ng isang level.',
+            // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (this line and the third)
+            'Magbayad on time. Nagdadagdag ng Pandesal points ang on-time na bayad, at kapag nabayaran mo nang on time ang full-limit na loan, puwede kang umakyat ng isang level.',
             'Para tumaas ng level, kumuha ng Credit-Building Loan — loan sa buong kasalukuyang limit — at bayaran nang buo at on time.',
-            'Maliit ang una mong limit. Lumalaki ito nang kaunti tuwing nagbabayad ka on time, at nasa Dashboard mo ang susunod.',
+            'Maliit ang una mong limit. Magbayad on time at puwede itong lumaki, paunti-unti. Nasa Dashboard mo ang susunod.',
             'Sinasabi ng referral code kung sino ang nag-invite sa iyo — inilalagay sa simula ng loan application.'
          ]
       },

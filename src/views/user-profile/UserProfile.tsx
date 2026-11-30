@@ -38,7 +38,7 @@ import { formatNumber, toNumber } from '@/utils/decimalHelpers';
 import { calculateLenderDiversity, getDiversityStatus } from '@/utils/diversityScore';
 import { isLoanPastDue, isPublicDefault } from '@/utils/loanOverdue';
 
-import { CREDIT_STEP, CREDIT_TIERS, getCreditLevelNumber, getCreditTrack } from '@/config/creditTiers';
+import { getCreditLevelNumber, getCreditTrack } from '@/config/creditTiers';
 import { UniqueLendersLabel } from '@/i18n/SentenceLabels';
 import { getBorrowerUsedCreditAmount } from '@/lib/borrowerCreditUsage';
 import { getEffectiveCreditLimit, getFullLimitLoans } from '@/lib/creditLeveling';
@@ -1792,20 +1792,6 @@ const CreditLevelBottomSheet = ({ isOpen, onClose }: { isOpen: boolean; onClose:
 
    if (!isOpen) return null;
 
-   // The first four levels from the ladder, then "and so on": the full list would name the top.
-   const shades = [
-      'from-[#c4b5fd] to-[#b9a2fb] text-white',
-      'from-[#a78bfa] to-[#9977f2] text-white',
-      'from-[#8b5cf6] to-[#7c4df1] text-white',
-      'from-[#7c3aed] to-[#6d28d9] text-white'
-   ];
-   const creditLevels = CREDIT_TIERS.slice(0, 4).map((amount, i) => ({
-      level: i + 1,
-      amount,
-      stars: '⭐'.repeat(i + 1),
-      className: shades[i]
-   }));
-
    const handleDragStart = (event: PointerEvent<HTMLDivElement>) => {
       dragStartY.current = event.clientY;
       dragOffsetRef.current = 0;
@@ -1872,34 +1858,12 @@ const CreditLevelBottomSheet = ({ isOpen, onClose }: { isOpen: boolean; onClose:
             <div className="max-h-[calc(88dvh-112px)] overflow-y-auto px-6 pb-[calc(2rem+env(safe-area-inset-bottom))] pt-6">
                <div className="space-y-4 text-[20px] leading-[1.45] text-[#4b5563]">
                   <p>Credit Level shows the borrower’s current borrowing tier.</p>
-                  <p>Borrowers level up by taking a Credit Building loan at their current limit and repaying it successfully.</p>
+                  <p>Borrowers can level up by taking a Credit Building loan at their current limit and repaying it on time.</p>
                </div>
-               <p className="mt-7 text-[18px] font-bold uppercase tracking-[0.02em] text-[#6b7280]">Credit Levels</p>
-               <div className="mt-4 space-y-3">
-                  {creditLevels.map((level) => (
-                     <div
-                        key={level.level}
-                        className="flex items-center justify-between gap-4 rounded-[18px] border-2 border-[#eadfff] bg-[#fbfaff] px-4 py-4 shadow-[0_8px_18px_rgba(48,24,92,0.04)]"
-                     >
-                        <div className="flex min-w-0 items-center gap-4">
-                           <span
-                              className={`flex h-[64px] w-[64px] shrink-0 items-center justify-center rounded-[18px] bg-gradient-to-br text-[28px] font-bold ${level.className}`}
-                           >
-                              {level.level}
-                           </span>
-                           <span className="min-w-0">
-                              <span className="block text-[19px] font-bold leading-tight text-[#1f2937]">Level {level.level}</span>
-                              <span className="mt-1 block text-[16px] font-medium leading-tight text-[#6b7280]">Credit limit</span>
-                           </span>
-                        </div>
-                        <div className="shrink-0 text-right">
-                           <p className="text-[24px] font-bold leading-tight text-md-primary-900">${level.amount}</p>
-                           <p className="mt-1 text-[15px] leading-none">{level.stars}</p>
-                        </div>
-                     </div>
-                  ))}
-               </div>
-               <p className="mt-4 text-center text-[17px] font-semibold text-[#6b7280]">{`…and $${CREDIT_STEP} more for each level after that.`}</p>
+               {/* No ladder and no amounts: how much and how fast a limit grows is the borrower's own rule. */}
+               <p className="mt-7 text-[18px] leading-[1.45] text-[#4b5563]">
+                  A borrower who pays on time, at least 7 days after getting the loan, can grow their limit little by little.
+               </p>
             </div>
          </div>
       </div>
@@ -2195,8 +2159,8 @@ const LoanMixBottomSheet = ({
                      iconClassName="bg-[#f0fdf4]"
                      title="Credit Building"
                      label="Credit-level signal"
-                     description="A full-limit loan. If it is repaid successfully, it can unlock the borrower’s next credit level."
-                     example="Example: borrowing the full $25 limit to unlock the $35 level."
+                     description="A full-limit loan. If it is repaid on time, the borrower’s limit can grow."
+                     example="Example: borrowing the full limit and repaying it on time."
                   />
                </div>
 

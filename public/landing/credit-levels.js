@@ -9,22 +9,22 @@
       trust: {
          kicker: 'Trust-Building Loan',
          title: 'A smaller loan builds your record.',
-         body: 'Repay the agreed total on time. Your repayment history grows, while your current limit stays at $15.',
+         body: 'Repay the agreed total on time. Your repayment history grows, while your limit stays the same.',
          history: 'Stronger',
-         limit: 'Still $15',
+         limit: 'The same',
          type: 'Trust-Building',
-         amount: '$10',
+         amount: 'Less than your limit',
          repay: 'Agreed before funding'
       },
       credit: {
          kicker: 'Credit-Building Loan',
-         title: 'A full-limit loan can unlock $25.',
-         body: 'Borrow your full $15 limit and repay the accepted terms on time. Your history grows and your next Credit Level can unlock.',
+         title: 'A full-limit loan can grow your limit.',
+         body: 'Borrow your full limit and repay on time, at least 7 days after you get the loan. Your history grows and your limit can grow, little by little.',
          history: 'Stronger',
-         limit: '$25 unlocked',
+         limit: 'Can grow',
          type: 'Credit-Building',
-         amount: '$15',
-         repay: 'Example: $18 total'
+         amount: 'Your full limit',
+         repay: 'Agreed before funding'
       }
    };
 

@@ -73,7 +73,7 @@ export default function CreditLevelingGuide(): JSX.Element {
    usePageSeo({
       title: 'Credit Leveling Guide | Moodeng Credit',
       description:
-         'How Moodeng credit levels work: your first limit is small and it grows a little each time you repay a full-limit loan on time, plus trust-building vs credit-building loans.',
+         'How Moodeng credit levels work: your first limit is small and it can grow little by little when you repay a full-limit loan on time, plus trust-building vs credit-building loans.',
       canonicalPath: '/credit-leveling-guide'
    });
 

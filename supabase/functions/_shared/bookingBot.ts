@@ -297,8 +297,9 @@ const T: Record<string, Record<'en' | 'fil', Text>> = {
    // No "of N": how many follow-ups apply depends on their answers, and a total that changes confuses.
    question: { en: (n, q) => `Question ${n} · ${q}`, fil: (n, q) => `Tanong ${n} · ${q}` },
    expectations: {
-      en: `Thanks! 🙏 Before you confirm, so it's clear 👇\n\n• Your first loan is small.\n• Your limit grows step by step: each loan repaid on time unlocks the next level. It takes a few loans, not a few days.\n• It can't be rushed, but if you pay on time, Moodeng grows with you 🦛`,
-      fil: `Salamat! 🙏 Bago mo i-confirm, para malinaw 👇\n\n• Maliit ang unang loan mo.\n• Tumataas ang limit mo nang paunti-unti: bawat loan na nabayaran sa oras, may susunod na level. Ilang loan ito, hindi ilang araw.\n• Hindi ito mapapabilis, pero kapag on time ka, lalaki kasama mo ang Moodeng 🦛`
+      // NEEDS A NATIVE SPEAKER CHECK (2026-11-30) (the Filipino line about the limit)
+      en: `Thanks! 🙏 Before you confirm, so it's clear 👇\n\n• Your first loan is small.\n• Pay on time, at least 7 days after you get the loan, and your limit can grow little by little. It takes a few loans, not a few days.\n• It can't be rushed, but if you pay on time, Moodeng grows with you 🦛`,
+      fil: `Salamat! 🙏 Bago mo i-confirm, para malinaw 👇\n\n• Maliit ang unang loan mo.\n• Magbayad sa oras, hindi bababa sa 7 araw matapos mong makuha ang loan, at puwedeng tumaas ang limit mo nang paunti-unti. Ilang loan ito, hindi ilang araw.\n• Hindi ito mapapabilis, pero kapag on time ka, lalaki kasama mo ang Moodeng 🦛`
    },
    gotIt: { en: '👍 Got it', fil: '👍 Naiintindihan ko' },
    confirmTime: {

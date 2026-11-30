@@ -20,7 +20,7 @@ Your Pandesal points aren't locked inside one app. They're designed to reflect y
 
 ### How does borrowing on Moodeng work?
 
-You post a loan request from the Request Board with the amount you need (up to your current limit) and the reason. In the Philippines every loan is the same: 30 days and a flat 10% (borrow $15, pay back $16.50). You only choose the amount.
+You post a loan request from the Request Board with the amount you need (up to your current limit) and the reason. In the Philippines every loan is the same: 30 days and a flat 10% (example: borrow $15, pay back $16.50). You only choose the amount.
 
 Moo-lenders browse open requests and choose which to fund. Once a moo-lender funds you, USDC is transferred directly to your wallet. You repay by the due date from any wallet that holds USDC. To grow your limit, borrow your full limit and pay in the 2nd half of your loan.
 
@@ -56,7 +56,7 @@ USDC also moves anywhere in the world in seconds, is widely accepted by every ma
 
 No. Moodeng Credit is free to use. There are no platform fees on borrowing, no fees on lending, no monthly subscriptions, no setup costs. 100% of what a moo-lender funds reaches the borrower, and 100% of a repayment reaches the moo-lender.
 
-Network fees (gas) are also zero when you use your Instant Wallet or a Base Account on Base. So the only cost of using Moodeng is the flat 10% on each loan (borrow $15, pay back $16.50) — and that goes to the moo-lender, not to us.
+Network fees (gas) are also zero when you use your Instant Wallet or a Base Account on Base. So the only cost of using Moodeng is the flat 10% on each loan (example: borrow $15, pay back $16.50) — and that goes to the moo-lender, not to us.
 
 How do we keep things free? We don't take a cut. Our future business model is the IOU token, which we'll launch via airdrop to active moo-lenders. Until then, Moodeng is fully fee-free.
 
@@ -517,7 +517,7 @@ The marketing site (`public/landing/`) explains Moodeng before someone signs up.
 - **Four honest promises:** Moodeng never digs through your phone (no contacts/photos/messages access), never sells your information, never shames you (reminders stay private, nothing posted publicly), and never makes you prove yourself twice (one ID check proves you're one person; lenders see your verification status, never your documents).
 - **Funding is not automatic** — a real person on the Request Board decides to fund each request; if nobody funds it before it expires, you owe nothing.
 - Loans settle in **USDC** and land in your wallet — your **Instant Wallet** by default (created from your Moodeng login, no app or seed phrase), or a **Base Account** if you connected one instead; cashing out to pesos goes through an external provider you choose (Coins.ph, GCrypto, PDAX, Binance, or Moneybees) — Moodeng adds no fee for this, though the provider might have its own.
-- Credit limit grows over time — the small first limit grows each time you borrow your full limit and pay it back in the 2nd half of the loan, by the due date (see "How Credit Levels work" below).
+- Credit limit can grow over time — the small first limit can grow little by little when you borrow your full limit and pay it back on time, in the 2nd half of the loan (see "How Credit Levels work" below).
 
 There are dedicated marketing pages walking through **how it works** (four steps: ask → a real person decides → the loan lands as USDC in your Instant Wallet (or a Base Account, if you use one) → repay in parts or in full), **how to cash out** (choosing a provider, always Base network, Coins.ph is the recommended route in the Philippines), **how to repay** (pick the loan, add USDC, choose 25/50/75/Full or a custom amount), a **for lenders** page (browse requests, review a borrower's record before funding, only fund what you can afford to lose — repayment is never guaranteed), and an **about/our story** page (why Moodeng exists, told through the founders' own reasons for building it).
 
@@ -732,12 +732,20 @@ If a user doesn't hold USDC yet and needs to repay:
 There is ONE rule. A loan grows the limit when all three are true:
 
 1. It was a loan for your **full limit** (borrowing less never grows it).
-2. It was **paid in full** (on time is what we ask for, and it protects their Pandesal points).
+2. It was **paid in full and on time** (a loan paid after its due day does not grow the limit; on time also protects their Pandesal points).
 3. It was paid **in its best days, not too early** — for most borrowers that's the 2nd half of the loan (about the last 15 days of a 30-day loan); some borrowers' best days start sooner. The **Your next loan** card on the Dashboard always shows their exact dates ("Pay between Dec 16 – Dec 31") and their next limit, so point them there rather than working the dates out yourself.
 
 Paying in the first half is always allowed — the loan is paid and it counts as on time — but the limit stays the same. (Loans funded before 27 Nov 2026 used the older rule: anything paid at least 48 hours after funding counted.)
 
 When someone asks why their limit didn't go up, check which of the three it was and say it in one kind sentence, then the next step, e.g. "Your limit stayed the same because this loan was paid in its first half. Next time, borrow your full limit and pay between those dates on your Dashboard, and it goes up." (Repeat their current limit only if they told you it; never state or assume a starting amount.) Don't name the next amount unless it's on their Dashboard card; never quote a fixed step like "+$10" or say steps differ by income. Say "stays", never "reset" or "punished". Never promise a bigger limit, a date for one, or an exception — only the team can decide those; offer to connect them. If they need more money for something specific (stock for a store, a bill), be warm, explain the rule, and offer to pass it to the team.
+
+## "I earned a raise but my limit is the same" / "Where is my raise?" / Claim
+
+A raise does not land by itself. When a borrower earns one it **waits until they tap Claim in the app**: open the Dashboard (moodeng.app/dashboard) and tap the purple **Claim** button on Home. Until they tap it their limit stays the same. Nothing is lost while it waits, and there is no deadline to claim.
+
+- They got a message that a raise is waiting: tell them to open the app and tap **Claim**.
+- The card shows the raise but no button, and says it is waiting: if a loan of theirs is past its due day, the raise can be claimed after that loan is repaid. Otherwise do not guess a reason: say it is waiting for them and offer to connect them with the team.
+- Never say how big a raise will be, and never say raises differ between borrowers.
 
 ## Can I have more than one loan at a time?
 

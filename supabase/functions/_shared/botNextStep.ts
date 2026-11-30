@@ -288,7 +288,7 @@ const STEPS = {
       '15-min video call with George or Emma',
       'Ask for your first loan (verify your ID as the last step)',
       'A Moo-lender funds you',
-      'Repay on time, your limit grows'
+      'Repay on time, your limit can grow'
    ],
    fil: [
       'Mag-sign up',
@@ -296,7 +296,8 @@ const STEPS = {
       '15-min video call kasama si George o Emma',
       'Humiram ng unang loan mo (i-verify ang ID sa huling hakbang)',
       'Popondohan ka ng Moo-lender',
-      'Magbayad sa oras, tataas ang limit mo'
+      // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
+      'Magbayad sa oras, puwedeng tumaas ang limit mo'
    ]
 };
 
@@ -353,7 +354,7 @@ export const borrowReply = (
    if (step === 6 && loans.active) {
       const due = formatDue(loans.active.due, loans.active.timeZone, locale);
       doNow = say(
-         `pay back ${money(loans.active.owed)}${due ? ` by ${due}` : ''}. On time = a higher limit next time.`,
+         `pay back ${money(loans.active.owed)}${due ? ` by ${due}` : ''}. Pay on time and your limit can grow.`,
          `bayaran ang ${money(loans.active.owed)}${due ? ` bago mag-${due}` : ''}. Kapag on time, mas mataas ang limit mo sa susunod.`
       );
       buttons = [{ title: say('Repay', 'Magbayad'), url: withLang(`${SITE_URL}/repay`, locale) }];
@@ -388,7 +389,7 @@ export const borrowReply = (
    if (step === 7) {
       return {
          text: `${hi}${say(
-            `🎉 You've done all 6 steps and repaid ${loans.repaidCount} ${loans.repaidCount === 1 ? 'loan' : 'loans'}. Ask for your next one anytime, your limit grows each time.`,
+            `🎉 You've done all 6 steps and repaid ${loans.repaidCount} ${loans.repaidCount === 1 ? 'loan' : 'loans'}. Ask for your next one anytime. Pay on time and your limit can grow, little by little.`,
             `🎉 Natapos mo na ang 6 na hakbang at nabayaran ang ${loans.repaidCount} loan. Humiram ulit kahit kailan, tumataas ang limit mo bawat beses.`
          )}\n\n${back}`,
          cardTitle,

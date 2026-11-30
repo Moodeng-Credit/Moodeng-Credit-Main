@@ -49,7 +49,7 @@ export const repayLine = (repay: NextRepay, now = new Date()): string => {
    const amount = `${formatAmount(repay.amount)} USDC`;
    return repay.dueIso.slice(0, 10) < today
       ? `Your payment of ${amount} is overdue. Repay now to protect your credit level.`
-      : `Don't forget: repay ${amount} by ${formatDay(repay.dueIso)} to level up to bigger loans.`;
+      : `Don't forget: repay ${amount} by ${formatDay(repay.dueIso)}. Pay on time and your limit can grow.`;
 };
 
 export const REPAY_URL = 'https://moodeng.app/repay';
