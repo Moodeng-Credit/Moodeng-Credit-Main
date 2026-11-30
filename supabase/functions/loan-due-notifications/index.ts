@@ -7,6 +7,7 @@ import {
    sendBorrowerLoanNotification
 } from '../_shared/borrowerNotificationDelivery.ts';
 import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
 import { sumRemainingIdr } from '../_shared/fxRates.ts';
 import { dueDayBounds, loanTimezone, localHour, QUIET_HOURS_END, resolveTimezone } from '../_shared/loanDeadline.ts';
 import { loadBorrowerTimezones, postDueTeamFeed } from '../_shared/loanDueTeamFeed.ts';
@@ -378,7 +379,7 @@ serve(async (req) => {
 
    const { data: loanRows, error } = await supabase
       .from('loans')
-      .select('*' /* incl. the fee-discount columns when they exist */)
+      .select('*' /* the fee discount is merged on below (loan_fee_discounts) */)
       .eq('loan_status', 'Lent')
       .in('repayment_status', ['Unpaid', 'Partial'])
       // Test loans don't get borrower reminders or team posts.
@@ -390,7 +391,7 @@ serve(async (req) => {
    }
 
    // Split loans (2 payments) are reminded about their next payment: its day and its amount.
-   const loans = (loanRows ?? []).map((loan) => reminderView(feeDiscountView(loan))); // fee discount: the borrower's side
+   const loans = (await withFeeDiscounts(supabase, loanRows ?? [])).map((loan) => reminderView(feeDiscountView(loan))); // fee discount: the borrower's side
 
    const borrowerIds = Array.from(new Set((loans ?? []).map((loan) => loan.borrower_user_id).filter(Boolean))) as string[];
    const borrowers = await loadBorrowers(supabase, borrowerIds);

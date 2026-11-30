@@ -26,6 +26,7 @@ import { type AiCostSummary, aiCostLines, buildSignalReport, type SignalRow } fr
 import { bangkokDay, bangkokWeek, buildTeamLoansDue, type TeamDueLoan, UPCOMING_DAYS } from '../_shared/teamLoansDue.ts';
 import { nextMilestone, parseRepaymentSchedule } from '../_shared/repaymentSchedule.ts';
 import { feeDiscountTeamNote, feeDiscountView } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
 import { buildUnsentRequestMessage, UNSENT_ADMIN_URL, UNSENT_IDLE_MINUTES, UNSENT_MAX_AGE_HOURS } from '../_shared/unsentLoanRequests.ts';
 import { BILLS_ADMIN_URL, buildBillsText, type BillsDueRow } from '../_shared/billsDigest.ts';
 import { readVaultLoansDue } from '../_shared/billsDigestRead.ts';
@@ -135,9 +136,9 @@ const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = 
 
    // Partly paid loans count too (repayment_status 'Partial'); the date filter happens below, since a
    // two-payment loan's due_date is its LAST part while its next part can be due much sooner.
-   const { data: loans, error } = await supabase
+   const { data: loanRows, error } = await supabase
       .from('loans')
-      .select('*' /* incl. the fee-discount columns when they exist */)
+      .select('*' /* the fee discount is merged on below (loan_fee_discounts) */)
       .eq('loan_status', 'Lent')
       .in('repayment_status', ['Unpaid', 'Partial'])
       .is('repaid_at', null)
@@ -146,6 +147,7 @@ const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = 
       .is('offplatform_settled_at', null)
       .not('due_date', 'is', null);
    if (error) throw new Error(error.message);
+   const loans = await withFeeDiscounts(supabase, loanRows ?? []);
    const horizon = today.start.getTime() + UPCOMING_DAYS * 24 * 60 * 60 * 1000;
    const due = (loans ?? [])
       .map((raw: any) => {
@@ -441,10 +443,10 @@ serve(async (req) => {
 
    const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
 
-   const { data: loans, error } = await supabase
+   const { data: loanRows, error } = await supabase
       .from('loans')
       .select(
-         '*' /* incl. the fee-discount columns when they exist */
+         '*' /* the fee discount is merged on below (loan_fee_discounts) */
       )
       .eq('loan_status', 'Lent')
       .in('repayment_status', ['Unpaid', 'Partial']);
@@ -452,6 +454,7 @@ serve(async (req) => {
    if (error) {
       return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: corsHeaders });
    }
+   const loans = await withFeeDiscounts(supabase, loanRows ?? []);
 
    const borrowerIds = Array.from(new Set((loans ?? []).map((loan) => loan.borrower_user_id).filter(Boolean))) as string[];
    const borrowers = await loadBorrowers(supabase, borrowerIds);

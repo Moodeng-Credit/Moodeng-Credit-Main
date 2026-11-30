@@ -3,6 +3,7 @@ import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
 import { getLoanRequestCooldownMessage, type LoanRequestRepostStatus } from '@/lib/loanRequestRepostStatus';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { fetchMyLoanFeeDiscounts, withMyFeeDiscounts } from '@/lib/myLoanFeeDiscounts';
 import { parseRepaymentSchedule } from '@/lib/repaymentSchedule';
 import type { Database, Json } from '@/lib/supabase/types';
 import { fetchUser } from '@/store/slices/authSlice';
@@ -94,7 +95,8 @@ const mapSupabaseLoanToLoan = (row: LoanRow): Loan => ({
    ...mapIdrPeg(row as IdrPegRow),
    repaymentSchedule: parseRepaymentSchedule((row as { repayment_schedule?: unknown }).repayment_schedule) ?? undefined,
    repaymentScheduleLateAt: (row as { repayment_schedule_late_at?: string | null }).repayment_schedule_late_at ?? undefined,
-   // Fee discount (src/lib/feeDiscount.ts). Absent on every loan while the switch is off.
+   // Fee discount (src/lib/feeDiscount.ts): merged on by withMyFeeDiscounts for the viewer's own loans only.
+   // Absent on every loan while the switch is off.
    feeDiscountAmount: Number((row as { fee_discount_amount?: number | string | null }).fee_discount_amount ?? 0) || undefined,
    feeDiscountState: (row as { fee_discount_state?: string | null }).fee_discount_state ?? undefined
 });
@@ -173,19 +175,23 @@ export const createLoan = createAsyncThunk('loans/create', async (loanData: Crea
 
    trackMetaEvent('SubmitApplication', { value: loanData.loanAmount, currency: 'USD' });
 
-   return mapSupabaseLoanToLoan(data);
+   // A held fee discount is bound to the request by the insert trigger (team-only table): read it back.
+   const [withDiscount] = await withMyFeeDiscounts<LoanRow>(supabase, [data]);
+   return mapSupabaseLoanToLoan(withDiscount ?? data);
 });
 
 export const fetchLoans = createAsyncThunk('loans/fetch', async () => {
    const supabase = supabaseClient();
 
+   // Fee discounts: only on the signed-in person's own loans (borrowed or funded); nobody else's. Asked in parallel.
+   const discounts = fetchMyLoanFeeDiscounts(supabase);
    const { data, error } = await supabase.from('loans').select('*').order('created_at', { ascending: false });
 
    if (error) {
       throw new Error(error.message);
    }
 
-   return (data || []).map(mapSupabaseLoanToLoan);
+   return (await withMyFeeDiscounts<LoanRow>(supabase, data || [], discounts)).map(mapSupabaseLoanToLoan);
 });
 
 export const getLenderRepaidCount = createAsyncThunk('loans/getLenderRepaidCount', async (lenderUserId: string) => {
@@ -228,6 +234,7 @@ export const getUserLoans = createAsyncThunk(
          return [];
       }
 
+      const discounts = fetchMyLoanFeeDiscounts(supabase);
       const { data, error } = await supabase
          .from('loans')
          .select('*')
@@ -238,7 +245,7 @@ export const getUserLoans = createAsyncThunk(
          throw new Error(error.message);
       }
 
-      return (data || []).map(mapSupabaseLoanToLoan);
+      return (await withMyFeeDiscounts<LoanRow>(supabase, data || [], discounts)).map(mapSupabaseLoanToLoan);
    }
 );
 

@@ -5,11 +5,13 @@
 // Right after the pre-screening card is posted (or when the person signs up, if they did it before), they get one
 // Messenger message: reply with the password, or unlock it on iLovePDF and send the unlocked file here. For the
 // next few days a PDF or photo they send in the chat becomes a proof-of-income document with the usual checks
-// (messengerPhotoIntake.ts: users.messenger_photo_intake_until), and whatever they type in the 2 days after the
-// ask is copied under the pre-screening card so the team sees a password next to the case.
+// (messengerPhotoIntake.ts: users.messenger_photo_intake_until). A reply that looks like the password is hidden
+// before anything stores it (pdfPasswordReply.ts: only "🔒 password sent (hidden)" is saved or forwarded) and tried
+// on the PDF once, in memory; their other replies in the 2 days after the ask are copied under the card.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { openLockedPdf, readIncomeProof, readPdfInfo } from './incomeDocs.ts';
 import { type Lang, langOf } from './messengerIncomeDocReply.ts';
+import { looksLikePasswordReply } from './pdfPasswordShape.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -118,7 +120,7 @@ export async function askToUnlockPdf(svc: SupabaseClient, id: string): Promise<v
       })).catch(() => null);
       const pushed = Boolean(push && (push as { sent?: number }).sent);
       await note(
-         `🔒 Proof of income is a password-locked PDF — asked them on Messenger${pushed ? ' (+ push)' : ''} to reply with the password or unlock it (iLovePDF) and send it again in the chat. A file they send there is checked automatically; anything they type in the next 2 days shows up here.`
+         `🔒 Proof of income is a password-locked PDF — asked them on Messenger${pushed ? ' (+ push)' : ''} to reply with the password or unlock it (iLovePDF) and send it again in the chat. A file they send there is checked automatically. A password they type is tried on the PDF and never shown or kept; their other replies in the next 2 days show up here.`
       );
    } catch (err) {
       console.error('locked pdf ask failed', err instanceof Error ? err.message : err);
@@ -163,15 +165,16 @@ const DIDNT_WORK: Record<Lang, string> = {
    id: `Maaf, password itu tidak bisa membuka PDF-nya 🙏 Coba cek dan kirim lagi, atau buka kuncinya di ${UNLOCK_PDF_URL} lalu kirim filenya di sini. Screenshot juga bisa.`
 };
 
-declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
-
 /**
- * sendpulse-events: what they type after the 🔒 ask (likely the password) is copied under the pre-screening
- * card, then kyc-cross-check tries it on the PDF (tryPdfPassword; its own run, so reading the file has time).
- * Doesn't swallow the message — the usual handling (support ticket…) still runs. Never throws.
+ * sendpulse-events: a reply after the 🔒 ask that does NOT look like the password ("I don't know it", "where do I
+ * find it?") is copied under the pre-screening card. A password-looking reply never gets here: pdfPasswordReply.ts
+ * hides it before anything stores it and is the only path that tries a text on the PDF. Doesn't swallow the
+ * message — the usual handling (support ticket…) still runs. Never throws.
  */
-export async function copyUnlockReply(svc: SupabaseClient, userId: string, text: string, opts: { quiet?: boolean } = {}): Promise<void> {
+export async function copyUnlockReply(svc: SupabaseClient, userId: string, text: string): Promise<void> {
    try {
+      // Belt and braces: never quote anything password-shaped, even if a caller skipped the gate.
+      if (looksLikePasswordReply(text)) return;
       const { data } = await svc
          .from('pre_screenings')
          .select('id, name, team_decision, team_card, grade')
@@ -183,32 +186,26 @@ export async function copyUnlockReply(svc: SupabaseClient, userId: string, text:
       const row = data as PsRow | null;
       if (!awaitingUnlock(row, Date.now()) || row!.grade?.pdf_unlocked_at) return;
       const card = row!.team_card;
-      // quiet: the follow-up questions already posted this reply under the card.
-      if (card?.chat && card.msg && !opts.quiet) {
-         await sendTelegramMessage(card.chat, `🔒 ${row!.name} replied after the locked-PDF ask (maybe the password):\n“${text.slice(0, 500)}”`, {
+      if (card?.chat && card.msg) {
+         await sendTelegramMessage(card.chat, `🔒 ${row!.name} replied after the locked-PDF ask (not a password):\n“${text.slice(0, 500)}”`, {
             replyToMessageId: card.msg
          }).catch(() => undefined);
       }
-      const run = fetch(`${Deno.env.get('SUPABASE_URL') ?? ''}/functions/v1/kyc-cross-check`, {
-         method: 'POST',
-         headers: { 'Content-Type': 'application/json', 'X-Admin-Token': Deno.env.get('ADMIN_API_TOKEN') ?? '' },
-         body: JSON.stringify({ pdf_password_try: row!.id, text: text.slice(0, 500) }),
-         signal: AbortSignal.timeout(120_000)
-      }).catch((err) => console.error('locked pdf: password try call failed', err instanceof Error ? err.message : err));
-      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(run);
-      else await run;
    } catch (err) {
       console.error('locked pdf reply copy failed', err instanceof Error ? err.message : err);
    }
 }
 
 /**
- * kyc-cross-check {"pdf_password_try": id, "text": …}: tries what they typed on each locked PDF of that
- * pre-screening. If one opens: reads the income proof with the password, saves it on the grade (pdf_locked
- * off, pdf_unlocked_at), posts the read under the card and tells them it worked. A one-word reply that
- * looks like a password and opens nothing: tells them it didn't work. The password itself is never saved.
+ * kyc-cross-check {"pdf_password_try": id, "text": …} (sent only by pdfPasswordReply.handleHiddenPasswordReply):
+ * tries what they typed on each locked PDF of that pre-screening. If one opens: reads the income proof with the
+ * password, saves it on the grade (pdf_locked off, pdf_unlocked_at), posts the read under the card and tells them
+ * it worked. A one-word reply that looks like a password and opens nothing: tells them it didn't work. The
+ * password is never saved, logged, returned, posted or put in an AI prompt: it only opens the file in memory.
  */
 export async function tryPdfPassword(svc: SupabaseClient, id: string, text: string) {
+   // Only a text the gate hid may be tried (so a text that opens the file was never stored anywhere).
+   if (!looksLikePasswordReply(text)) return { done: 'not_a_password' };
    const { data } = await svc.from('pre_screenings').select('id, name, user_id, team_decision, team_card, grade, income_files').eq('id', id).maybeSingle();
    const row = data as (PsRow & { income_files: Array<{ path: string; name: string; mime: string }> | null }) | null;
    if (!row?.user_id || !awaitingUnlock(row, Date.now()) || row.grade?.pdf_unlocked_at) return { done: 'skip' };

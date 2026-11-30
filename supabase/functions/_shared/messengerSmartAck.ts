@@ -13,6 +13,7 @@ import { withToday } from './aiToday.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { fmtDate, loanRuleFor, payFromAt } from './messengerLoanTiming.ts';
 import { borrowerOwes } from './feeDiscountAmount.ts';
+import { withFeeDiscounts } from './feeDiscountRows.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -130,12 +131,12 @@ type LoanRow = {
 const loadLoan = async (svc: Svc, userId: string, locale: Locale): Promise<AckLoan | null> => {
    const { data } = await svc
       .from('loans')
-      .select('*' /* incl. the fee-discount columns when they exist */)
+      .select('*' /* the fee discount is merged on below (loan_fee_discounts) */)
       .eq('borrower_user_id', userId)
       .is('refunded_at', null)
       .order('created_at', { ascending: false })
       .limit(6);
-   const open = ((data ?? []) as LoanRow[]).filter((l) => l.loan_status === 'Lent' && l.repayment_status !== 'Paid');
+   const open = (await withFeeDiscounts(svc, (data ?? []) as LoanRow[])).filter((l) => l.loan_status === 'Lent' && l.repayment_status !== 'Paid');
    if (open.length !== 1 || open[0].repayment_schedule || !open[0].due_date) return null;
    const loan = open[0];
    const owed = Math.round(borrowerOwes(loan) * 100) / 100; // total − repaid (− an attached fee discount)

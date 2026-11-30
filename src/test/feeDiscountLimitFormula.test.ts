@@ -10,7 +10,8 @@ import { describe, expect, it } from 'vitest';
 // the current record_loan_payment differ.
 
 const DIR = join(process.cwd(), 'supabase', 'migrations');
-const FEE_FILE = '20261130090000_fee_discount.sql';
+// The trigger's live body is the newest migration that defines it (20261201140000 recreated it when the discount
+// moved to public.loan_fee_discounts; 20261130090000 first wrote it).
 
 const squash = (sql: string) => sql.replace(/\s+/g, ' ').trim();
 
@@ -31,22 +32,23 @@ export const functionBody = (sql: string, name: string): string | null => {
 export const limitFormulas = (body: string): string[] =>
    [...body.matchAll(/select\s+(case\s+when\s+u\.is_world_id[\s\S]*?end)\s+into\s+v_limit/gi)].map((m) => squash(m[1]));
 
-/** The newest migration (by file name) that defines public.record_loan_payment. */
-const currentRecordLoanPayment = () => {
+/** The newest migration (by file name) that defines this function. */
+const currentDefinition = (name: string) => {
    const files = readdirSync(DIR)
       .filter((f) => f.endsWith('.sql'))
       .sort();
    for (const file of files.reverse()) {
-      const body = functionBody(readFileSync(join(DIR, file), 'utf8'), 'public.record_loan_payment');
+      const body = functionBody(readFileSync(join(DIR, file), 'utf8'), name);
       if (body) return { file, body };
    }
-   throw new Error('public.record_loan_payment not found in any migration');
+   throw new Error(`${name} not found in any migration`);
 };
 
 describe('fee discount: the limit recorded at repayment is the same formula as record_loan_payment', () => {
-   const current = currentRecordLoanPayment();
+   const current = currentDefinition('public.record_loan_payment');
    const source = limitFormulas(current.body);
-   const fee = functionBody(readFileSync(join(DIR, FEE_FILE), 'utf8'), 'public.fee_discount_on_repayment');
+   const feeDef = currentDefinition('public.fee_discount_on_repayment');
+   const fee = feeDef.body;
 
    it('record_loan_payment has exactly one such formula (the one the trigger copies)', () => {
       expect(source).toHaveLength(1);
@@ -54,6 +56,7 @@ describe('fee discount: the limit recorded at repayment is the same formula as r
    });
 
    it('both copies in fee_discount_on_repayment (the normal close and the error fallback) are identical to it', () => {
+      expect(feeDef.file >= '20261201140000').toBe(true);
       expect(fee).not.toBeNull();
       const copies = limitFormulas(fee ?? '');
       expect(copies).toHaveLength(2);

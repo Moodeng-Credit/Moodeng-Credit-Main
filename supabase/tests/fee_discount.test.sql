@@ -9,7 +9,12 @@
 --   psql -d feetest -f supabase/tests/fee_discount.test.sql                        -- creates the stand-ins
 --   psql -d feetest -f supabase/migrations/20261130090000_fee_discount.sql
 --   psql -d feetest -f supabase/migrations/20261130090000_fee_discount.sql
+--   psql -d feetest -f supabase/migrations/20261201140000_fee_discount_private_columns.sql
+--   psql -d feetest -f supabase/migrations/20261201140000_fee_discount_private_columns.sql
 --   psql -d feetest -v run_tests=1 -f supabase/tests/fee_discount.test.sql
+--
+-- Since 20261201140000 a loan's discount is in public.loan_fee_discounts (team only), not on public.loans: the
+-- checks read it with pg_temp.fd_state(loan) / pg_temp.fd_amount(loan). Who can read it: fee_discount_private.test.sql.
 --
 -- Expected final line: "N/N passed". Everyone here is made up (u1..u30). Time is moved by shifting stored
 -- timestamps into the past, so nothing depends on the clock. pg_temp.pay() does what
@@ -98,6 +103,15 @@ begin
   reset role;
   return ok;
 end $$;
+-- A loan's discount (public.loan_fee_discounts; it used to be the loans columns fee_discount_state / _amount).
+create or replace function pg_temp.fd_state(p uuid) returns text language sql stable as $$
+  select d.state from public.loan_fee_discounts d where d.loan_id = p $$;
+create or replace function pg_temp.fd_amount(p uuid) returns numeric language sql stable as $$
+  select d.amount from public.loan_fee_discounts d where d.loan_id = p $$;
+-- The server writing it directly (what "update public.loans set fee_discount_… " did in these checks).
+create or replace function pg_temp.fd_put(p uuid, st text, amt numeric) returns void language sql as $$
+  insert into public.loan_fee_discounts (loan_id, amount, state) values (p, amt, st)
+  on conflict (loan_id) do update set amount = excluded.amount, state = excluded.state $$;
 
 -- A discounted $20 → $22 loan for user n, funded (9 days ago) by an ordinary lender. paid = what the borrower pays now.
 create or replace function pg_temp.discounted(n int, paid numeric default null, lender text default '0x00000000000000000000000000000000000000aa') returns uuid language plpgsql as $$
@@ -126,7 +140,7 @@ create temp table a_paid as select * from pg_temp.pay((select id from a), 22);
 insert into results select 'A2 off: early full repay earns nothing',
   not exists (select 1 from public.fee_discount_credits), null;
 insert into results select 'A3 off: loan closes as before',
-  (select repayment_status::text = 'Paid' and repaid_amount = 22 and fee_discount_state is null and fee_discount_amount is null from a_paid), null;
+  (select repayment_status::text = 'Paid' and repaid_amount = 22 and pg_temp.fd_state(id) is null and pg_temp.fd_amount(id) is null from a_paid), null;
 create temp table a2 as select pg_temp.lent(pg_temp.u(1), 20, 22) id;
 insert into results select 'A4 off: $21 of $22 stays Partial with $21 recorded',
   (select repayment_status::text = 'Partial' and repaid_amount = 21 and repaid_at is null from pg_temp.pay((select id from a2), 21)), null;
@@ -138,7 +152,7 @@ insert into results select 'A6 off: my_fee_discount says not enabled',
 reset role;
 create temp table a_req as select pg_temp.request(pg_temp.u(1), 20, 22) id;
 insert into results select 'A7 off: a request is inserted with no discount',
-  (select fee_discount_amount is null and fee_discount_state is null and loan_status::text = 'Requested' from public.loans where id = (select id from a_req)), null;
+  (select pg_temp.fd_amount(id) is null and pg_temp.fd_state(id) is null and loan_status::text = 'Requested' from public.loans where id = (select id from a_req)), null;
 insert into results select 'A8 off: no ledger rows at all',
   not exists (select 1 from public.fee_discount_events) and not exists (select 1 from public.fee_discount_uses), null;
 -- A credit that exists from before the switch went off is not offered while it is off.
@@ -309,24 +323,27 @@ insert into results select 'G0 authenticated has no access to app_private, the t
   and not has_function_privilege('anon', 'public.my_fee_discount()', 'execute')
   and has_function_privilege('authenticated', 'public.my_fee_discount()', 'execute'), null;
 insert into results select 'G1 with a hold: the request carries the discount',
-  (select fee_discount_amount = 1 and fee_discount_state = 'attached' and total_repayment_amount = 22 from public.loans where id = (select id from f_req)), null;
+  (select pg_temp.fd_amount(id) = 1 and pg_temp.fd_state(id) = 'attached' and total_repayment_amount = 22 from public.loans where id = (select id from f_req)), null;
 insert into results select 'G2 the use is attached to that loan, and the ledger says so',
   (select state = 'attached' and hold_expires_at is null from public.fee_discount_uses where loan_id = (select id from f_req))
   and exists (select 1 from public.fee_discount_events where kind = 'attached' and loan_id = (select id from f_req)), null;
--- without a hold, and trying to set the columns by hand
+-- without a hold, and trying to set the discount by hand
 select pg_temp.as_user(pg_temp.u(19));
 set role authenticated;
-insert into public.loans (id, borrower_user_id, loan_amount, total_repayment_amount, due_date, fee_discount_amount, fee_discount_state)
-values (pg_temp.u(901), pg_temp.u(19), 20, 22, now() + interval '30 days', 5, 'attached');
+insert into public.loans (id, borrower_user_id, loan_amount, total_repayment_amount, due_date)
+values (pg_temp.u(901), pg_temp.u(19), 20, 22, now() + interval '30 days');
 reset role;
-insert into results select 'G3 no hold: inserted, and a hand-set discount is wiped',
-  (select fee_discount_amount is null and fee_discount_state is null from public.loans where id = pg_temp.u(901)), null;
+insert into results select 'G3 no hold: inserted with no discount, and a hand-set discount is refused',
+  pg_temp.fd_amount(pg_temp.u(901)) is null and pg_temp.fd_state(pg_temp.u(901)) is null
+  and not pg_temp.try_as(pg_temp.u(19), format('insert into public.loan_fee_discounts (loan_id, amount, state) values (%L, 5, %L)', pg_temp.u(901), 'attached')), null;
 select pg_temp.as_user(pg_temp.u(19));
 set role authenticated;
-update public.loans set fee_discount_amount = 1, fee_discount_state = 'attached', loan_reason = 'x' where id = pg_temp.u(901);
+update public.loans set loan_reason = 'x' where id = pg_temp.u(901);
 reset role;
-insert into results select 'G4 a borrower update cannot set the columns (the rest of the update goes through)',
-  (select fee_discount_amount is null and fee_discount_state is null and loan_reason = 'x' from public.loans where id = pg_temp.u(901)), null;
+insert into results select 'G4 a borrower update cannot set the discount (the rest of the update goes through)',
+  pg_temp.fd_amount(pg_temp.u(901)) is null and pg_temp.fd_state(pg_temp.u(901)) is null
+  and (select loan_reason = 'x' from public.loans where id = pg_temp.u(901))
+  and not pg_temp.try_as(pg_temp.u(19), format('update public.loan_fee_discounts set amount = 1, state = %L where loan_id = %L', 'attached', pg_temp.u(901))), null;
 insert into results select 'G5 a borrower cannot write repaid_amount at all (money lock raises)',
   not pg_temp.try_as(pg_temp.u(19), format('update public.loans set repaid_amount = 21 where id = %L', pg_temp.u(901))), null;
 -- a hold that doesn't fit the request is not bound: two payments, small fee
@@ -334,40 +351,40 @@ select pg_temp.credit(pg_temp.u(20)); select pg_temp.paid_fee(pg_temp.u(20), 8);
 select pg_temp.hold(pg_temp.u(20), 80, 88);
 create temp table g_split as select pg_temp.request(pg_temp.u(20), 80, 88, '[{"due":"2026-12-15","amount":44},{"due":"2026-12-30","amount":44}]'::jsonb) id;
 insert into results select 'G6 two-payment request: not attached, the hold just stays a hold',
-  (select fee_discount_state is null from public.loans where id = (select id from g_split))
+  (select pg_temp.fd_state(id) is null from public.loans where id = (select id from g_split))
   and (select state = 'held' from public.fee_discount_uses where user_id = pg_temp.u(20)), null;
 create temp table g_small as select pg_temp.request(pg_temp.u(20), 10, 11) id;
 insert into results select 'G7 $1-fee request: not attached',
-  (select fee_discount_state is null from public.loans where id = (select id from g_small)), null;
+  (select pg_temp.fd_state(id) is null from public.loans where id = (select id from g_small)), null;
 -- an internal error is swallowed: the request is inserted untouched
 alter table public.fee_discount_events add constraint boom check (kind <> 'attached') not valid;
 create temp table g_err as select pg_temp.request(pg_temp.u(20), 20, 22) id;
 alter table public.fee_discount_events drop constraint boom;
 insert into results select 'G8 internal error: request still inserted, with no discount',
-  (select loan_status::text = 'Requested' and fee_discount_amount is null and fee_discount_state is null and total_repayment_amount = 22
+  (select loan_status::text = 'Requested' and pg_temp.fd_amount(id) is null and pg_temp.fd_state(id) is null and total_repayment_amount = 22
      from public.loans where id = (select id from g_err)), null;
 insert into results select 'G9 ...and the hold is left as it was (nothing half-written)',
   (select state = 'held' and loan_id is null from public.fee_discount_uses where user_id = pg_temp.u(20)), null;
 create temp table g_ok as select pg_temp.request(pg_temp.u(20), 20, 22) id;
-insert into results select 'G10 next request binds it', (select fee_discount_state = 'attached' from public.loans where id = (select id from g_ok)), null;
+insert into results select 'G10 next request binds it', (select pg_temp.fd_state(id) = 'attached' from public.loans where id = (select id from g_ok)), null;
 -- Indonesia loan row never binds, even with a hold row forced in
 select pg_temp.credit(pg_temp.u(21));
 insert into public.fee_discount_uses (credit_id, user_id, amount, state, hold_expires_at)
 select id, user_id, 1, 'held', now() + interval '10 minutes' from public.fee_discount_credits where user_id = pg_temp.u(21);
 insert into public.loans (id, borrower_user_id, loan_amount, total_repayment_amount, market, due_date)
 values (pg_temp.u(902), pg_temp.u(21), 20, 22, 'ID', now() + interval '30 days');
-insert into results select 'G11 Indonesia loan row: never attached', (select fee_discount_state is null from public.loans where id = pg_temp.u(902)), null;
+insert into results select 'G11 Indonesia loan row: never attached', (select pg_temp.fd_state(id) is null from public.loans where id = pg_temp.u(902)), null;
 
 -- ════ H. Repaying a discounted loan ═══════════════════════════════════════════════════════════════════════
 -- u18's request f_req ($20 → $22, −$1) gets funded by an ordinary lender.
 select pg_temp.fund((select id from f_req));
 create temp table h_part as select * from pg_temp.pay((select id from f_req), 10);
 insert into results select 'H1 $10 of $22: Partial, nothing else changes',
-  (select repayment_status::text = 'Partial' and repaid_amount = 10 and fee_discount_state = 'attached' from h_part), null;
+  (select repayment_status::text = 'Partial' and repaid_amount = 10 and pg_temp.fd_state(id) = 'attached' from h_part), null;
 create temp table h_paid as select * from pg_temp.pay((select id from f_req), 11);
 insert into results select 'H2 $21 paid in all: the loan is Paid in full ($22 recorded), now',
   (select repayment_status::text = 'Paid' and repaid_amount = 22 and total_repayment_amount = 22 and repaid_at is not null
-          and credit_limit_at_repayment = 20 and fee_discount_state = 'top_up_pending' and fee_discount_amount = 1 from h_paid),
+          and credit_limit_at_repayment = 20 and pg_temp.fd_state(id) = 'top_up_pending' and pg_temp.fd_amount(id) = 1 from h_paid),
   (select to_jsonb(h_paid)::text from h_paid);
 insert into results select 'H3 the use: borrower paid $21, $1 owed by the reserve to the lender wallet',
   (select state = 'top_up_pending' and borrower_paid = 21 and top_up_amount = 1 and destination = '0x00000000000000000000000000000000000000aa'
@@ -379,10 +396,10 @@ insert into results select 'H5 no overdue for them, and the credit is spent',
 -- THE guard: a loan WITHOUT a discount is never closed by a part payment, switch on
 create temp table h_plain as select pg_temp.lent(pg_temp.u(22), 20, 22) id;
 insert into results select 'H6 switch on, no discount: $21 of $22 stays Partial',
-  (select repayment_status::text = 'Partial' and repaid_amount = 21 and repaid_at is null and fee_discount_state is null from pg_temp.pay((select id from h_plain), 21)), null;
+  (select repayment_status::text = 'Partial' and repaid_amount = 21 and repaid_at is null and pg_temp.fd_state(id) is null from pg_temp.pay((select id from h_plain), 21)), null;
 -- a loan whose column says attached but with no use row behind it: the table is the authority
 create temp table h_fake as select pg_temp.lent(pg_temp.u(22), 20, 22) id;
-update public.loans set fee_discount_amount = 1, fee_discount_state = 'attached' where id = (select id from h_fake);
+select pg_temp.fd_put((select id from h_fake), 'attached', 1);
 insert into results select 'H7 column says attached but no use row: stays Partial',
   (select repayment_status::text = 'Partial' and repaid_amount = 21 from pg_temp.pay((select id from h_fake), 21)), null;
 -- pays more than needed but less than the total: only the gap is topped up
@@ -398,7 +415,7 @@ create temp table h_full as select pg_temp.request(pg_temp.u(24), 20, 22) id;
 select pg_temp.fund((select id from h_full));
 create temp table h_full_paid as select * from pg_temp.pay((select id from h_full), 22);
 insert into results select 'H9 paid the full $22: released, no top-up',
-  (select repayment_status::text = 'Paid' and fee_discount_state = 'released' from h_full_paid)
+  (select repayment_status::text = 'Paid' and pg_temp.fd_state(id) = 'released' from h_full_paid)
   and (select state = 'released' and top_up_amount = 0 from public.fee_discount_uses where loan_id = (select id from h_full)), null;
 insert into results select 'H10 ...and the credit is theirs again, unused',
   (public.fee_discount_available_credit(pg_temp.u(24))).id is not null
@@ -409,7 +426,7 @@ create temp table h_abs as select pg_temp.request(pg_temp.u(25), 20, 22) id;
 select pg_temp.fund((select id from h_abs), '0x00000000000000000000000000000000000000EE');
 create temp table h_abs_paid as select * from pg_temp.pay((select id from h_abs), 21);
 insert into results select 'H11 lender wallet is the reserve: Paid, absorbed, nothing to send',
-  (select repayment_status::text = 'Paid' and repaid_amount = 22 and fee_discount_state = 'absorbed' from h_abs_paid)
+  (select repayment_status::text = 'Paid' and repaid_amount = 22 and pg_temp.fd_state(id) = 'absorbed' from h_abs_paid)
   and (select state = 'absorbed' and top_up_amount = 1 and settled_at is not null from public.fee_discount_uses where loan_id = (select id from h_abs))
   and exists (select 1 from public.fee_discount_events where kind = 'absorbed' and loan_id = (select id from h_abs)), null;
 insert into results select 'H12 an absorbed loan cannot be claimed for a top-up',
@@ -421,7 +438,7 @@ select pg_temp.fund((select id from h_off));
 select pg_temp.setting('fee_discount', 'off');
 create temp table h_off_paid as select * from pg_temp.pay((select id from h_off), 21);
 insert into results select 'H13 switched off after attaching: still closes at $21 (they were shown that fee)',
-  (select repayment_status::text = 'Paid' and fee_discount_state = 'top_up_pending' from h_off_paid), null;
+  (select repayment_status::text = 'Paid' and pg_temp.fd_state(id) = 'top_up_pending' from h_off_paid), null;
 insert into results select 'H14 ...but nothing new is earned while off',
   not exists (select 1 from public.fee_discount_credits where earned_loan_id = (select id from h_off)), null;
 select pg_temp.setting('fee_discount', 'on');
@@ -432,20 +449,21 @@ select pg_temp.fund((select id from h_late));
 update public.loans set due_date = now() - interval '3 days' where id = (select id from h_late);
 select pg_temp.pay((select id from h_late), 21);
 insert into results select 'H15 paid late: still closes at $21, earns nothing',
-  (select repayment_status::text = 'Paid' and fee_discount_state = 'top_up_pending' from public.loans where id = (select id from h_late))
+  (select repayment_status::text = 'Paid' and pg_temp.fd_state(id) = 'top_up_pending' from public.loans where id = (select id from h_late))
   and not exists (select 1 from public.fee_discount_credits where earned_loan_id = (select id from h_late)), null;
 -- an internal error at repayment (the ledger insert fails): the borrower must not be stranded
 select pg_temp.credit(pg_temp.u(28)); select pg_temp.paid_fee(pg_temp.u(28), 8); select pg_temp.hold(pg_temp.u(28));
 create temp table h_err as select pg_temp.request(pg_temp.u(28), 20, 22) id;
 select pg_temp.fund((select id from h_err));
 alter table public.fee_discount_events add constraint boom check (kind <> 'used') not valid;
-create temp table h_err_part as select * from pg_temp.pay((select id from h_err), 10);
+-- (the discount state is read as it was right after this payment: it lives in its own table now, not on the row)
+create temp table h_err_part as select *, pg_temp.fd_state(id) fd_state_then from pg_temp.pay((select id from h_err), 10);
 create temp table h_err_paid as select * from pg_temp.pay((select id from h_err), 11);
 insert into results select 'H16 internal error on a part payment: recorded exactly as written ($10, Partial)',
-  (select repayment_status::text = 'Partial' and repaid_amount = 10 and fee_discount_state = 'attached' from h_err_part), null;
+  (select repayment_status::text = 'Partial' and repaid_amount = 10 and fd_state_then = 'attached' from h_err_part), null;
 insert into results select 'H16a internal error when their side is paid: the loan STILL closes in full ($22, Paid, repaid_at), top-up pending',
   (select repayment_status::text = 'Paid' and repaid_amount = 22 and repaid_at is not null and credit_limit_at_repayment = 20
-          and fee_discount_state = 'top_up_pending' and fee_discount_amount = 1 from h_err_paid), (select to_jsonb(h_err_paid)::text from h_err_paid);
+          and pg_temp.fd_state(id) = 'top_up_pending' and pg_temp.fd_amount(id) = 1 from h_err_paid), (select to_jsonb(h_err_paid)::text from h_err_paid);
 insert into results select 'H16b one error row says so; nothing half-written (the use is still attached)',
   (select count(*) = 1 from public.fee_discount_errors where loan_id = (select id from h_err) and place = 'repayment'
       and (detail ->> 'closed_for_borrower')::boolean and (detail ->> 'borrower_paid')::numeric = 21 and (detail ->> 'top_up')::numeric = 1)
@@ -484,7 +502,7 @@ create trigger t_paid_seen after update of repayment_status on public.loans for 
 create temp table h_rep2 as select public.fee_discount_repair() r;
 insert into results select 'H16h repair closes it the normal way: Paid in full, top-up pending, no longer overdue',
   (select (r ->> 'closed')::int = 1 from h_rep2)
-  and (select repayment_status::text = 'Paid' and repaid_amount = 22 and fee_discount_state = 'top_up_pending' from public.loans where id = (select id from h_stuck))
+  and (select repayment_status::text = 'Paid' and repaid_amount = 22 and pg_temp.fd_state(id) = 'top_up_pending' from public.loans where id = (select id from h_stuck))
   and (select state = 'top_up_pending' and top_up_amount = 1 from public.fee_discount_uses where loan_id = (select id from h_stuck))
   and not public.fee_discount_has_overdue(pg_temp.u(41)), (select r::text from h_rep2);
 insert into results select 'H16i a repair close is seen by AFTER UPDATE OF repayment_status triggers (pace, loan state events)',
@@ -492,7 +510,7 @@ insert into results select 'H16i a repair close is seen by AFTER UPDATE OF repay
 drop trigger t_paid_seen on public.loans;
 -- a loan that says top_up_pending with no discount row behind it: logged once for a person
 create temp table h_orphan as select pg_temp.lent(pg_temp.u(42), 20, 22) id;
-update public.loans set fee_discount_state = 'top_up_pending', fee_discount_amount = 1 where id = (select id from h_orphan);
+select pg_temp.fd_put((select id from h_orphan), 'top_up_pending', 1);
 insert into results select 'H16i an orphan is logged once, not sent',
   (public.fee_discount_repair() ->> 'orphans')::int = 1 and (public.fee_discount_repair() ->> 'orphans')::int = 0
   and public.fee_discount_claim_top_up((select id from h_orphan), 20000000, 20000000, '0x00000000000000000000000000000000000000cc') ->> 'error' = 'no_discount', null;
@@ -565,14 +583,14 @@ insert into results select 'I12b a revert is refused without the proof, under 10
 select public.fee_discount_attempt_result((select (r -> 'claim' ->> 'attempt_id')::uuid from i_claim), 'reverted', 'mined, failed', 'broadcast', '0x' || repeat('ab', 32), (select p from rproof));
 insert into results select 'I13 reverted: pending again, the borrower''s loan still Paid',
   (select state = 'top_up_pending' and last_error = 'mined, failed' from public.fee_discount_uses where loan_id = (select id from f_req))
-  and (select repayment_status::text = 'Paid' and fee_discount_state = 'top_up_pending' from public.loans where id = (select id from f_req)), null;
+  and (select repayment_status::text = 'Paid' and pg_temp.fd_state(id) = 'top_up_pending' from public.loans where id = (select id from f_req)), null;
 create temp table i_claim2 as select public.fee_discount_claim_top_up((select id from f_req), 20000000, 20000000, '0x00000000000000000000000000000000000000cc') r;
 insert into results select 'I14 second attempt after a proven failure', (select (r -> 'claim' ->> 'attempt_no')::int = 2 from i_claim2), (select r::text from i_claim2);
 select public.fee_discount_attempt_signed((select (r -> 'claim' ->> 'attempt_id')::uuid from i_claim2), '0x' || repeat('11', 32), 9, '0xraw');
 create temp table i_done as select public.fee_discount_attempt_result((select (r -> 'claim' ->> 'attempt_id')::uuid from i_claim2), 'confirmed', null, 'broadcast', '0x' || repeat('11', 32)) r;
 insert into results select 'I15 confirmed: sent, with the tx hash, on the loan too',
   (select state = 'sent' and tx_hash = '0x' || repeat('11', 32) and settled_at is not null from public.fee_discount_uses where loan_id = (select id from f_req))
-  and (select fee_discount_state = 'sent' and repaid_amount = 22 from public.loans where id = (select id from f_req)), null;
+  and (select pg_temp.fd_state(id) = 'sent' and repaid_amount = 22 from public.loans where id = (select id from f_req)), null;
 insert into results select 'I16 the top-up tx hash is spent, so it cannot be handed in as a repayment',
   exists (select 1 from public.used_payment_hashes where hash = '0x' || repeat('11', 32) and loan_id = (select id from f_req)), null;
 insert into results select 'I17 ledger: top_up_sent with the hash',
@@ -606,7 +624,7 @@ select pg_temp.setting('fee_discount_reserve_wallet', '0x00000000000000000000000
 create temp table i_abs as select public.fee_discount_claim_top_up((select id from h_off), 20000000, 20000000, '0x00000000000000000000000000000000000000cc') r;
 insert into results select 'I24 lender wallet is (now) the reserve: absorbed at claim time, nothing sent',
   (select (r ->> 'absorbed')::boolean from i_abs)
-  and (select fee_discount_state = 'absorbed' from public.loans where id = (select id from h_off))
+  and (select pg_temp.fd_state(id) = 'absorbed' from public.loans where id = (select id from h_off))
   and not exists (select 1 from public.fee_discount_top_up_attempts where loan_id = (select id from h_off) and outcome <> 'dead'), null;
 select pg_temp.setting('fee_discount_reserve_wallet', '0x00000000000000000000000000000000000000ee');
 insert into results select 'I25 mark_alerted: true once, then false',
@@ -650,7 +668,7 @@ create temp table j_old as select pg_temp.request(pg_temp.u(31), 20, 22) id;
 update public.loans set created_at = now() - interval '9 days' where id = (select id from j_old);
 select public.fee_discount_sweep();
 insert into results select 'J6 request unfunded for 8+ days: void, and the loan no longer shows it',
-  (select fee_discount_amount is null and fee_discount_state = 'void' from public.loans where id = (select id from j_old)), null;
+  (select pg_temp.fd_amount(id) is null and pg_temp.fd_state(id) = 'void' from public.loans where id = (select id from j_old)), null;
 -- closed by hand while the trigger could not see it (H16 style): sweep releases
 select pg_temp.credit(pg_temp.u(32)); select pg_temp.paid_fee(pg_temp.u(32), 8); select pg_temp.hold(pg_temp.u(32));
 create temp table j_hand as select pg_temp.request(pg_temp.u(32), 20, 22) id;
@@ -835,7 +853,7 @@ reset role;
 insert into results select 'M16 the owner resolves: sent, note kept, hash spent, open attempt closed (confirmed if it is that hash), never claimable again',
   (select no_note ->> 'error' = 'note_required' and other_loans_hash ->> 'error' = 'hash_belongs_to_another_loan' and (ok ->> 'ok')::boolean and (ok2 ->> 'ok')::boolean from m5)
   and (select state = 'sent' and resolved_note like 'I sent%' and needs_person_at is null and tx_hash = '0x' || repeat('b5', 32) from public.fee_discount_uses where loan_id = (select id from m4))
-  and (select fee_discount_state = 'sent' from public.loans where id = (select id from m4))
+  and (select pg_temp.fd_state(id) = 'sent' from public.loans where id = (select id from m4))
   and exists (select 1 from public.used_payment_hashes where hash = '0x' || repeat('b5', 32))
   and (select outcome = 'confirmed' from public.fee_discount_top_up_attempts where id = (select a::uuid from m2c2))
   and public.fee_discount_claim_top_up((select id from m2), 20000000, 20000000, '0x00000000000000000000000000000000000000cc') ->> 'error' = 'not_pending'
@@ -940,14 +958,14 @@ insert into results select 'N14 the day after: overdue, no discount',
 -- ════ P. A payment plan added to a discounted loan gives the discount back ═════════════════════════════════
 select pg_temp.credit(pg_temp.u(63)); select pg_temp.paid_fee(pg_temp.u(63), 20); select pg_temp.hold(pg_temp.u(63), 80, 88);
 create temp table p1 as select pg_temp.request(pg_temp.u(63), 80, 88) id;
-insert into results select 'P0 the $80 request has the discount', (select fee_discount_state = 'attached' from public.loans where id = (select id from p1)), null;
+insert into results select 'P0 the $80 request has the discount', (select pg_temp.fd_state(id) = 'attached' from public.loans where id = (select id from p1)), null;
 grant select on p1 to authenticated;
 select pg_temp.as_user(pg_temp.u(63));
 set role authenticated;
 update public.loans set repayment_schedule = '[{"due":"2099-12-15","amount":44},{"due":"2099-12-30","amount":44}]'::jsonb where id = (select id from p1);
 reset role;
 insert into results select 'P1 the borrower adds a 2-part plan: the discount is released, the credit is theirs again',
-  (select fee_discount_state = 'released' and jsonb_array_length(repayment_schedule) = 2 from public.loans where id = (select id from p1))
+  (select pg_temp.fd_state(id) = 'released' and jsonb_array_length(repayment_schedule) = 2 from public.loans where id = (select id from p1))
   and (select state = 'released' from public.fee_discount_uses where loan_id = (select id from p1))
   and (public.fee_discount_available_credit(pg_temp.u(63))).id is not null, null;
 select pg_temp.fund((select id from p1));
@@ -955,21 +973,18 @@ select pg_temp.pay((select id from p1), 44);
 insert into results select 'P2 ...and the loan needs its full $88: $44 + $43 leaves $1',
   (select repayment_status::text = 'Partial' and repaid_amount = 87 from pg_temp.pay((select id from p1), 43)), null;
 insert into results select 'P3 the last dollar closes it with no top-up',
-  (select repayment_status::text = 'Paid' and fee_discount_state = 'released' from pg_temp.pay((select id from p1), 1))
+  (select repayment_status::text = 'Paid' and pg_temp.fd_state(id) = 'released' from pg_temp.pay((select id from p1), 1))
   and not exists (select 1 from public.fee_discount_uses where loan_id = (select id from p1) and state in ('top_up_pending', 'absorbed')), null;
 -- the team sets a plan by hand on a funded discounted loan
 create temp table p2 as select pg_temp.discounted(64) id;
 update public.loans set repayment_schedule = '[{"due":"2099-12-15","amount":11},{"due":"2099-12-30","amount":11}]'::jsonb where id = (select id from p2);
 insert into results select 'P4 a hand-set plan does the same; $21 no longer closes the loan',
-  (select fee_discount_state = 'released' from public.loans where id = (select id from p2))
+  (select pg_temp.fd_state(id) = 'released' from public.loans where id = (select id from p2))
   and (select repayment_status::text = 'Partial' from pg_temp.pay((select id from p2), 21)), null;
 -- a borrower cannot use the "released" door for anything else
-select pg_temp.as_user(pg_temp.u(63));
-set role authenticated;
-update public.loans set fee_discount_state = 'attached', fee_discount_amount = 2 where id = (select id from p1);
-reset role;
 insert into results select 'P5 a borrower cannot put it back by hand',
-  (select fee_discount_state = 'released' from public.loans where id = (select id from p1)), null;
+  not pg_temp.try_as(pg_temp.u(63), format('update public.loan_fee_discounts set state = %L, amount = 2 where loan_id = %L', 'attached', (select id from p1)))
+  and pg_temp.fd_state((select id from p1)) = 'released', null;
 
 -- ════ Q. Fees from a lender tied to the borrower are not "fees paid" ════════════════════════════════════════
 create or replace function pg_temp.fee_from(p uuid, lender uuid, fee numeric, lw text default null, bw text default null, code uuid default null) returns void language sql as $$
@@ -1027,7 +1042,7 @@ insert into results select 'R5 an hour later: a fresh run',
 select pg_temp.as_user(pg_temp.u(1));
 insert into public.loans (id, borrower_user_id, loan_amount, total_repayment_amount, due_date) values (pg_temp.u(972), pg_temp.u(72), 20, 22, now() + interval '30 days');
 insert into results select 'R6 a loan inserted for them by someone else does not take their hold',
-  (select fee_discount_state is null from public.loans where id = pg_temp.u(972))
+  (select pg_temp.fd_state(id) is null from public.loans where id = pg_temp.u(972))
   and (select state = 'held' from public.fee_discount_uses where user_id = pg_temp.u(72) and state = 'held'), null;
 
 -- ════ S. One nonce authority for the server wallet; the hourly job's list ══════════════════════════════════

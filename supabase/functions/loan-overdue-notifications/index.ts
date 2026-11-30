@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { type ScheduleView, reminderRowCounts, reminderView } from '../_shared/repaymentSchedule.ts';
 import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import {
@@ -306,7 +307,7 @@ serve(async (req) => {
    const { data: loanRows, error } = await supabase
       .from('loans')
       .select(
-         '*' /* incl. the fee-discount columns when they exist */
+         '*' /* the fee discount is merged on below (loan_fee_discounts) */
       )
       .eq('loan_status', 'Lent')
       .in('repayment_status', ['Unpaid', 'Partial'])
@@ -318,7 +319,7 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: error.message }), { status: 500, headers: corsHeaders });
    }
 
-   const loans = (loanRows ?? []).map((loan) => reminderView(feeDiscountView(loan))); // fee discount: the borrower's side
+   const loans = (await withFeeDiscounts(supabase, loanRows ?? [])).map((loan) => reminderView(feeDiscountView(loan))); // fee discount: the borrower's side
 
    // `due_date < now` only says the due day has BEGUN (it is midnight UTC of that date). A loan is
    // overdue once the due day has ENDED in the borrower's own timezone.

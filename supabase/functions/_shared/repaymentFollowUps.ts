@@ -15,6 +15,7 @@ import { applyCreditProgression as applyCreditProgressionWith } from './creditPr
 import type { CreditLevelUp, SideEffectError } from './creditProgression.ts';
 import { postDiscord } from './discord.ts';
 import { feeDiscountTeamNote } from './feeDiscountAmount.ts';
+import { withFeeDiscount } from './feeDiscountRows.ts';
 import { notifyBorrowerPartialRepayment } from './partialRepaymentNotice.ts';
 import { postPartialRepaymentToTeam } from './teamLoanFeed.ts';
 
@@ -94,7 +95,9 @@ export const runRepaymentFollowUps = async (
       userAgent: string | null;
    }
 ): Promise<{ errors: SideEffectError[]; creditLevelUp: CreditLevelUp | null }> => {
-   const { loanId, updatedLoan, paidNow } = args;
+   const { loanId, paidNow } = args;
+   // record_loan_payment hands back the loans row; its fee discount (loan_fee_discounts) is merged on here.
+   const updatedLoan = (await withFeeDiscount(admin, args.updatedLoan)) ?? args.updatedLoan;
    const errors: SideEffectError[] = [];
    let creditLevelUp: CreditLevelUp | null = null;
    try {
