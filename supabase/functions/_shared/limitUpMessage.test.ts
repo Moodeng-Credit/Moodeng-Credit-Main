@@ -211,3 +211,21 @@ Deno.test('a won spin that waits to be claimed: "your spin is ready" also opens 
    }
 });
 
+
+// Fix round 2026-11-30 (gate closed = staging): a raise that is NOT a claim reads exactly as on staging —
+// "spin ready" only for a spin that WAITED for day 3, and the moodeng_limit_up template outside the 24-hour
+// window for every such raise (a waited spin too). The claim wording stays only for claim: true.
+Deno.test('admin-messenger limit_up (not a claim): staging behaviour — waited filter + template fallback', async () => {
+   const src = await Deno.readTextFile(new URL('../admin-messenger/index.ts', import.meta.url));
+   const start = src.indexOf("if (Number(user.cs) !== to) return json({ ok: false, reason: 'limit_changed' });");
+   const end = src.indexOf("if (body.action === 'send')", start);
+   if (start < 0 || end < 0) throw new Error('limit_up non-claim branch not found');
+   const branch = src.slice(start, end);
+   if (!/\.from\('limit_boost_spins'\)[\s\S]*?\.eq\('waited', true\)/.test(branch)) throw new Error('waited filter missing');
+   if (/to_limit/.test(branch)) throw new Error('non-claim branch must not match spins by to_limit (staging does not)');
+   if (/no spin template/.test(branch)) throw new Error('template fallback must not be skipped for a spin');
+   if (!/sendUtilityTemplate\(svc, psid, \{ name: 'moodeng_limit_up'/.test(branch)) throw new Error('moodeng_limit_up fallback missing');
+   // and the claim branch (before it) still has its own wording
+   const claim = src.slice(src.indexOf('if (body.claim === true) {'), start);
+   if (!/limitEarnedMessengerText/.test(claim) || !/sendLimitEarnedOnce/.test(claim)) throw new Error('claim branch changed');
+});

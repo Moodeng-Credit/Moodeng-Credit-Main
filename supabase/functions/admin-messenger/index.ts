@@ -483,20 +483,19 @@ serve(async (req) => {
       }
       // Stale call (the limit moved again since the trigger fired): say nothing rather than a wrong number.
       if (Number(user.cs) !== to) return json({ ok: false, reason: 'limit_changed' });
-      // A Limit Spin just raised this limit (one that waited and was opened by app_private.unlock_limit_spins,
-      // or one applied right at repayment): "your spin is ready", without the amount, because the wheel in
-      // the app shows it. Both paths save the spin row in the same transaction as the limit change, so it is
-      // here by now. Only when THAT spin made this raise (its to_limit is this `to`): any other raise in the
-      // same 15 minutes (a referral boost, an admin step) gets the normal limit message.
-      const { data: readySpins } = await svc
+      // A raise that is not a claim reads exactly as on staging (fix round 2026-11-30, gate closed = staging):
+      // a Limit Spin that waited for day 3 just unlocked (app_private.unlock_limit_spins): "your spin is
+      // ready", without the amount (the wheel shows it). Spins applied right at repayment keep the normal note.
+      const { data: readySpin } = await svc
          .from('limit_boost_spins')
-         .select('id, to_limit')
+         .select('id')
          .eq('user_id', user.id)
+         .eq('waited', true)
          .is('seen_at', null)
          .gte('applied_at', new Date(Date.now() - 15 * 60_000).toISOString())
-         .order('applied_at', { ascending: false })
-         .limit(5);
-      const spinReady = (Array.isArray(readySpins) ? readySpins : []).some((row) => Number(row.to_limit) === to);
+         .limit(1)
+         .maybeSingle();
+      const spinReady = Boolean(readySpin);
 
       let messenger = 'no Messenger';
       if (user.messenger_verified_at) {
@@ -513,17 +512,13 @@ serve(async (req) => {
                const psid =
                   (await metaPsidForContact(svc, resolved.id)) ??
                   (user.facebook_name ? await findPsidByName(svc, user.facebook_name) : null);
-               // A spin: that template names the new limit, which would spoil the wheel, and there is no approved
-               // "spin ready" Messenger template yet. WhatsApp below carries it (moodeng_follow_up has no amount).
-               if (spinReady) messenger = `not sent (${sent.reason === 'send_failed' ? 'outside 24h' : sent.reason}; no spin template)`;
-               else {
-                  const viaMeta = psid
-                     ? await sendUtilityTemplate(svc, psid, { name: 'moodeng_limit_up', params: [name, `$${from}`, `$${to}`] })
-                     : null;
-                  messenger = viaMeta?.ok
-                     ? 'sent (template)'
-                     : `not sent (${sent.reason === 'send_failed' ? 'outside 24h' : sent.reason}; template: ${viaMeta ? viaMeta.reason : 'no Messenger id'})`;
-               }
+               // As on staging: the template goes out for every raise that is not a claim, a waited spin too.
+               const viaMeta = psid
+                  ? await sendUtilityTemplate(svc, psid, { name: 'moodeng_limit_up', params: [name, `$${from}`, `$${to}`] })
+                  : null;
+               messenger = viaMeta?.ok
+                  ? 'sent (template)'
+                  : `not sent (${sent.reason === 'send_failed' ? 'outside 24h' : sent.reason}; template: ${viaMeta ? viaMeta.reason : 'no Messenger id'})`;
             }
          }
       }
@@ -547,7 +542,7 @@ serve(async (req) => {
       const who = user.username ? `@${user.username}` : user.id;
       await postDiscord(
          {
-            content: `${spinReady ? '🎡 Spin ready' : '🎉 Limit up'} $${from} → $${to} for ${who}${user.is_test ? ' (test)' : ''}. Messenger: ${messenger} · WhatsApp: ${whatsapp}`
+            content: `${spinReady ? '🎡 Spin unlocked (day 3)' : '🎉 Limit up'} $${from} → $${to} for ${who}${user.is_test ? ' (test)' : ''}. Messenger: ${messenger} · WhatsApp: ${whatsapp}`
          },
          { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] }
       );

@@ -4,7 +4,8 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { ATTENDANCE_COLUMNS, describeAttendance, zoomActiveForHost } from '../_shared/attendance.ts';
 import { loadCallBrief, makeCallBrief } from '../_shared/callBrief.ts';
 import { checkCallForm } from '../_shared/callFormCheck.ts';
-import { capLevelUpAtCeiling, getEffectiveCreditLimit, shiftCreditLevel, toNumber } from '../_shared/creditAndPoints.ts';
+import { ladderGateOf, newStep, shiftRefused, stagingStep } from '../_shared/adminCreditLevel.ts';
+import { capLevelUpAtCeiling, toNumber } from '../_shared/creditAndPoints.ts';
 import { rerunLoanGrowth } from '../_shared/creditProgression.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { fbStepsSentForCall } from '../_shared/facebookSteps.ts';
@@ -323,8 +324,29 @@ serve(async (req) => {
             created_at: string | null;
          };
          const before = person.cs;
-         const shown = getEffectiveCreditLimit(before, true);
-         const step = shiftCreditLevel(before, body.direction, person.created_at);
+         // Ladder gate closed (the new functions not marked deployed): staging's button, unchanged (fix round
+         // 2026-11-30, gate closed = staging). Open or unreadable: the new ladder through admin_shift_limit.
+         const { data: gateRow, error: gateError } = await svc.from('ladder_deploy_state').select('functions_deployed_at').limit(1).maybeSingle();
+         if (ladderGateOf(gateRow as { functions_deployed_at?: string | null } | null, gateError) === 'closed') {
+            const old = stagingStep(before, body.direction, person.created_at);
+            if (old.next === old.shown) {
+               return json({
+                  ok: false,
+                  summary: `Already at the ${body.direction === 'up' ? 'top' : 'bottom'} ($${old.shown}) — nothing changed.`,
+                  cs: before
+               });
+            }
+            // Compare-and-set on the value we read, so a repayment level-up landing at the same moment
+            // isn't silently overwritten (same pattern as repaymentFollowUps.ts).
+            const update = svc.from('users').update({ cs: old.next }).eq('id', body.userId);
+            const { data: saved, error: saveError } = await (before === null ? update.is('cs', null) : update.eq('cs', before)).select('id');
+            if (saveError) return json(shiftRefused(saveError.message, before));
+            if (!saved?.length) return json({ ok: false, summary: 'Their limit just changed — reload and try again.' });
+            const summary = `Credit limit $${old.shown} → $${old.next} for ${who(person)}.`;
+            await postDiscord({ content: `🎚️ ${summary} (${decidedBy})` }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
+            return json({ ok: true, summary, cs: old.next });
+         }
+         const { shown, next: step } = newStep(before, body.direction, person.created_at);
          let next = step;
          if (body.direction === 'up' && step > shown) {
             // Never past their income ceiling (the same read the repayment path uses). Unreadable = no raise.
@@ -354,7 +376,8 @@ serve(async (req) => {
             p_actor: callerId,
             p_note: decidedBy
          });
-         if (shiftError) throw new Error(shiftError.message);
+         // Refused (outside its whole 10–135, a raise past the ceiling…) or failed: a kind no, never a 500.
+         if (shiftError) return json(shiftRefused(shiftError.message, before));
          const shift = (shifted ?? {}) as { status?: string; to?: number | string; ceiling?: number | string };
          if (shift.status === 'changed') return json({ ok: false, summary: 'Their limit just changed — reload and try again.' });
          if (shift.status === 'ceiling') {
