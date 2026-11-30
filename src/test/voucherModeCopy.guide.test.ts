@@ -12,6 +12,12 @@ import GuideDetail from '@/views/support/GuideDetail';
 // The Pandesal guide's "never spent" line (voucher-mode follow-up, KB item): unchanged on screen while the bakery is
 // off for the reader; the bakery line while it is on; the bot's knowledge base says what is true either way.
 const bakery = vi.hoisted(() => ({ on: false, asked: [] as boolean[] }));
+// The "never spent" line is only in the guide's ladder-live text (with the ladder gate closed the guide reads its
+// staging copy, which has no such line): these checks run with the gate open.
+vi.mock('@/lib/ladderGate', async (importOriginal) => ({
+   ...(await importOriginal<typeof import('@/lib/ladderGate')>()),
+   useLadderLive: () => true
+}));
 vi.mock('@/views/pandesal/entry', () => ({
    useBakeryOn: (enabled = true) => {
       bakery.asked.push(enabled);
@@ -37,10 +43,10 @@ afterEach(() => {
 });
 
 describe('Pandesal guide: "never spent"', () => {
-   const guide = getGuideForLocale(PANDESAL_SPEND_GUIDE.slug, 'en')!;
+   const guide = getGuideForLocale(PANDESAL_SPEND_GUIDE.slug, 'en', true)!;
    it('the guide text itself is unchanged (the line is still there for the bakery-off reader)', () => {
       expect(guide.body).toContain(PANDESAL_SPEND_GUIDE.was.en);
-      expect(getGuideForLocale(PANDESAL_SPEND_GUIDE.slug, 'fil')!.body).toContain(PANDESAL_SPEND_GUIDE.was.fil);
+      expect(getGuideForLocale(PANDESAL_SPEND_GUIDE.slug, 'fil', true)!.body).toContain(PANDESAL_SPEND_GUIDE.was.fil);
    });
    it('bakery off (or unknown): the screen shows the guide exactly as written', () => {
       const out = page(PANDESAL_SPEND_GUIDE.slug);
@@ -53,9 +59,9 @@ describe('Pandesal guide: "never spent"', () => {
       expect(out).not.toContain('never spent');
       expect(out).toContain('You can trade Pandesal at the bakery');
       expect(guideBodyWithBakery(guide, 'en')).toBe(guide.body.replace(PANDESAL_SPEND_GUIDE.was.en, PANDESAL_SPEND_GUIDE.bakery.en));
-      const fil = getGuideForLocale(PANDESAL_SPEND_GUIDE.slug, 'fil')!;
+      const fil = getGuideForLocale(PANDESAL_SPEND_GUIDE.slug, 'fil', true)!;
       expect(guideBodyWithBakery(fil, 'fil')).toContain('Puwede mong i-trade ang Pandesal sa bakery');
-      const other = getGuideForLocale('how-to-request-your-first-loan', 'en')!;
+      const other = getGuideForLocale('how-to-request-your-first-loan', 'en', true)!;
       expect(guideBodyWithBakery(other, 'en')).toBe(other.body);
       bakery.asked = [];
       page('how-to-request-your-first-loan');
@@ -74,8 +80,8 @@ describe('Pandesal guide: "never spent"', () => {
    });
    it('the public (SEO) guide page: the same both-ways line as the bot, never "never spent"', () => {
       expect(guideBodyPublic(guide, 'en')).toBe(guide.body.replace(PANDESAL_SPEND_GUIDE.was.en, PANDESAL_SPEND_GUIDE.kb));
-      expect(guideBodyPublic(getGuideForLocale(PANDESAL_SPEND_GUIDE.slug, 'fil')!, 'fil')).not.toContain('Hindi ito nagagastos');
-      const other = getGuideForLocale('how-to-request-your-first-loan', 'en')!;
+      expect(guideBodyPublic(getGuideForLocale(PANDESAL_SPEND_GUIDE.slug, 'fil', true)!, 'fil')).not.toContain('Hindi ito nagagastos');
+      const other = getGuideForLocale('how-to-request-your-first-loan', 'en', true)!;
       expect(guideBodyPublic(other, 'en')).toBe(other.body);
       expect(readFileSync('src/views/support/PublicGuide.tsx', 'utf8')).toContain('const body = guideBodyPublic(guide, locale);');
    });
