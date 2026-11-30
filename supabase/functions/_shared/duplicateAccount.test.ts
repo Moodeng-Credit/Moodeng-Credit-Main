@@ -1,19 +1,29 @@
 import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { type DupEvent, dupAccountLine } from './duplicateAccount.ts';
+import { dupAccountLine, type DupEvent } from './duplicateAccount.ts';
 
 const NEW = '00000000-0000-4000-8000-000000000002';
 const OLD = '00000000-0000-4000-8000-000000000001';
-const ev = (over: Partial<DupEvent> = {}): DupEvent => ({ id: 1, user_id: NEW, other_user_id: OLD, kind: 'shown', via: ['same Messenger'], ...over });
+const ev = (over: Partial<DupEvent> = {}): DupEvent => ({
+   id: 1,
+   user_id: NEW,
+   other_user_id: OLD,
+   kind: 'shown',
+   via: ['same Messenger'],
+   ...over
+});
 const person = (id: string, username: string | null, is_test = false) => ({ id, username, display_name: null, is_test });
 
 Deno.test('shown: one line, both accounts, why, admin link', () => {
    const line = dupAccountLine(ev(), person(NEW, 'new_one'), person(OLD, 'old_one'));
    assertEquals(line.includes('\n'), false);
-   assertEquals(line, `👥 @new_one already has an account: @old_one (same Messenger). The app asked them to sign in there · https://moodeng.app/admin/user/${NEW}`);
+   assertEquals(
+      line,
+      `👥 @new_one already has an account: @old_one (same Messenger). The app asked them to sign in there · https://moodeng.app/admin/user/${NEW}`
+   );
 });
 
-Deno.test("not me: one line that says they carry on", () => {
+Deno.test('not me: one line that says they carry on', () => {
    const line = dupAccountLine(ev({ kind: 'not_me', via: ['same phone number', 'same ID'] }), person(NEW, 'new_one'), person(OLD, null));
    assertEquals(line.includes('\n'), false);
    assertStringIncludes(line, `🙋 @new_one tapped "This isn't me" about other account ${OLD.slice(0, 8)} (same phone number, same ID)`);
@@ -21,5 +31,8 @@ Deno.test("not me: one line that says they carry on", () => {
 
 Deno.test('test accounts are marked, and missing people fall back to the id', () => {
    assertStringIncludes(dupAccountLine(ev(), person(NEW, 'tester', true), null), '🧪 👥 @tester already has an account: 00000000');
-   assertStringIncludes(dupAccountLine(ev({ via: [] }), null, null), `👥 ${NEW.slice(0, 8)} already has an account: ${OLD.slice(0, 8)}. The app`);
+   assertStringIncludes(
+      dupAccountLine(ev({ via: [] }), null, null),
+      `👥 ${NEW.slice(0, 8)} already has an account: ${OLD.slice(0, 8)}. The app`
+   );
 });

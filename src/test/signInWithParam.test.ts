@@ -2,8 +2,8 @@
 // the page must render EXACTLY what it rendered before: the fixtures in src/test/fixtures/duplicate-off/ were
 // captured from the base commit's SignInPage (fe8e64c35) with DUP_CAPTURE=1; this compares against them.
 import { act, createElement } from 'react';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRoot, type Root } from 'react-dom/client';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

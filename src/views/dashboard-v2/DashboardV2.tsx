@@ -8,8 +8,8 @@ import { ConfirmEmailReminder } from '@/components/account/ConfirmEmailReminder'
 import { ConnectFacebookLoginCard } from '@/components/account/ConnectFacebookLoginCard';
 import { isCardsV2Enabled } from '@/components/cards2/flag';
 import ContactLinesCard from '@/components/ContactLinesCard';
-import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
 import GuidedTourPreview from '@/components/GuidedTourPreview';
+import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
 import VerifyYourselfModal from '@/components/verification/VerifyYourselfModal';
 
 import { useConfirmVoucherReceived } from '@/hooks/useFriendReferrals';

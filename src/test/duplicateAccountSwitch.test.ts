@@ -7,6 +7,13 @@ import { act, createElement as h } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { DuplicateAccountGate } from '@/components/DuplicateAccountGate';
+import { useOtherAccountCashout } from '@/components/OtherAccountCashout';
+
+import { clearOtherAccountCache } from '@/hooks/useOtherAccount';
+
+import type { OtherAccount } from '@/lib/otherAccount';
+
 (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const fx = vi.hoisted(() => {
@@ -15,7 +22,14 @@ const fx = vi.hoisted(() => {
       answer: OFF as unknown,
       error: null as null | { message: string },
       calls: [] as Array<{ fn: string; args: unknown }>,
-      user: { id: 'u-new', userRole: 'borrower', loanAccessStatus: 'none', hasMessengerLink: true, whatsappVerified: false, hasVerifiedContact: true } as Record<string, unknown> | null,
+      user: {
+         id: 'u-new',
+         userRole: 'borrower',
+         loanAccessStatus: 'none',
+         hasMessengerLink: true,
+         whatsappVerified: false,
+         hasVerifiedContact: true
+      } as Record<string, unknown> | null,
       pathname: '/dashboard',
       locale: 'en'
    };
@@ -38,11 +52,6 @@ vi.mock('react-redux', () => ({
 }));
 vi.mock('react-router-dom', () => ({ useLocation: () => ({ pathname: fx.state.pathname, search: '' }) }));
 vi.mock('@/i18n', () => ({ useLocalization: () => ({ locale: fx.state.locale }) }));
-
-import { DuplicateAccountGate } from '@/components/DuplicateAccountGate';
-import { useOtherAccountCashout } from '@/components/OtherAccountCashout';
-import { clearOtherAccountCache } from '@/hooks/useOtherAccount';
-import type { OtherAccount } from '@/lib/otherAccount';
 
 let container: HTMLDivElement;
 let root: Root;
@@ -68,7 +77,14 @@ beforeEach(() => {
    fx.state.calls = [];
    fx.state.pathname = '/dashboard';
    fx.state.locale = 'en';
-   fx.state.user = { id: 'u-new', userRole: 'borrower', loanAccessStatus: 'none', hasMessengerLink: true, whatsappVerified: false, hasVerifiedContact: true };
+   fx.state.user = {
+      id: 'u-new',
+      userRole: 'borrower',
+      loanAccessStatus: 'none',
+      hasMessengerLink: true,
+      whatsappVerified: false,
+      hasVerifiedContact: true
+   };
    hookOut = 'unset';
    container = document.createElement('div');
    document.body.appendChild(container);
@@ -96,13 +112,20 @@ describe('switch off = nothing changes', () => {
       expect(hookOut).toBeNull();
    });
    it('signed out, lenders, approved and rejected accounts never ask', async () => {
-      for (const user of [null, { id: 'l', userRole: 'lender' }, { id: 'a', loanAccessStatus: 'approved' }, { id: 'r', loanAccessStatus: 'rejected' }]) {
+      for (const user of [
+         null,
+         { id: 'l', userRole: 'lender' },
+         { id: 'a', loanAccessStatus: 'approved' },
+         { id: 'r', loanAccessStatus: 'rejected' }
+      ]) {
          clearOtherAccountCache();
          fx.state.calls = [];
          fx.state.user = user;
          fx.state.answer = { has_other: true, method: 'phone', phone_last4: '1234', amount_usdc: 15 };
          expect(await mount(h(DuplicateAccountGate))).toBe('');
-         expect(fx.state.calls.filter((c) => c.fn === 'my_other_account' && (c.args as { p_context: string }).p_context === 'signup')).toHaveLength(0);
+         expect(
+            fx.state.calls.filter((c) => c.fn === 'my_other_account' && (c.args as { p_context: string }).p_context === 'signup')
+         ).toHaveLength(0);
       }
    });
 });

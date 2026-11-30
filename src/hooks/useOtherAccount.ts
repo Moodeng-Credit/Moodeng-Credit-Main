@@ -51,7 +51,9 @@ const load = (key: string, context: OtherAccountContext): Promise<OtherAccount> 
  */
 export function useOtherAccount(userId: string | null | undefined, context: OtherAccountContext, enabled: boolean, recheckKey = '') {
    const key = userId ? keyOf(userId, context, recheckKey) : '';
-   const [info, setInfo] = useState<OtherAccount>(() => (enabled && key ? (fresh(key, context)?.value ?? NO_OTHER_ACCOUNT) : NO_OTHER_ACCOUNT));
+   const [info, setInfo] = useState<OtherAccount>(() =>
+      enabled && key ? (fresh(key, context)?.value ?? NO_OTHER_ACCOUNT) : NO_OTHER_ACCOUNT
+   );
    useEffect(() => {
       if (!enabled || !key) {
          setInfo(NO_OTHER_ACCOUNT);

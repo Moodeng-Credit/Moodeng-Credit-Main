@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
 import OtherAccountCard from '@/components/OtherAccountCard';
+
 import {
    formatOtherAmount,
    howItSignsIn,
@@ -23,7 +24,11 @@ const FACEBOOK: OtherAccount = { hasOther: true, method: 'facebook', phoneLast4:
 
 const card = (variant: 'signup' | 'cashout', info: OtherAccount, lang: 'en' | 'fil') =>
    renderToStaticMarkup(h(OtherAccountCard, { variant, info, lang, onSignIn: () => undefined, onNotMe: () => undefined }));
-const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+const text = (html: string) =>
+   html
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
 
 describe('reading the server', () => {
    it('only has_other true counts', () => {
@@ -63,7 +68,9 @@ describe('the words', () => {
       }
    });
    it('never: wallet, tier, score, rejected', () => {
-      const all = JSON.stringify(OTHER_ACCOUNT_STRINGS) + ['phone', 'facebook', 'email'].map((m) => howItSignsIn({ method: m as 'phone', phoneLast4: '1234' }, 'en')).join();
+      const all =
+         JSON.stringify(OTHER_ACCOUNT_STRINGS) +
+         ['phone', 'facebook', 'email'].map((m) => howItSignsIn({ method: m as 'phone', phoneLast4: '1234' }, 'en')).join();
       expect(all).not.toMatch(/wallet|tier|score|reject/i);
    });
    it('says which sign-in in plain words', () => {

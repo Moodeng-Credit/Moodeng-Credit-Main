@@ -35,7 +35,6 @@ import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { useGeoCheck } from '@/hooks/useGeoCheck';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useLoanData } from '@/hooks/useLoanData';
-import { useLocalization } from '@/i18n';
 import useWallet, { type PaymentMethod, useActivePaymentMethod } from '@/hooks/useWallet';
 
 import { parseDateSafely } from '@/utils/dateFormatters';
@@ -43,6 +42,7 @@ import { parseDateSafely } from '@/utils/dateFormatters';
 import { COINS_PH_SUSPENDED, COINS_PH_SUSPENDED_MESSAGE, COINS_PH_SUSPENDED_TITLE } from '@/config/paymentRails';
 import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
 import { cashOutRepayFigure } from '@/lib/feeDiscount';
+import { useLocalization } from '@/i18n';
 import { clearPendingBasePayment, registerPendingBasePayment } from '@/lib/basePayReconciliation';
 import { recordWithdrawal } from '@/lib/recordWithdrawal';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
@@ -3109,7 +3109,12 @@ export default function Withdraw() {
                         <ChevronLeft className="h-[20px] w-[20px] text-[var(--ink)]" strokeWidth={2.5} />
                      </button>
                      <div className="flex flex-1 items-center">
-                        <OtherAccountCashout info={otherCashout} lang={locale === 'fil' ? 'fil' : 'en'} where="withdraw" className="w-full" />
+                        <OtherAccountCashout
+                           info={otherCashout}
+                           lang={locale === 'fil' ? 'fil' : 'en'}
+                           where="withdraw"
+                           className="w-full"
+                        />
                      </div>
                   </div>
                ) : (

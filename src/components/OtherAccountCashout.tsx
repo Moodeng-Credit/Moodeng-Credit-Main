@@ -1,7 +1,9 @@
 import { useSelector } from 'react-redux';
 
 import OtherAccountCard from '@/components/OtherAccountCard';
+
 import { useOtherAccount, useSwitchToOtherAccount } from '@/hooks/useOtherAccount';
+
 import type { OtherAccount, OtherAccountLang } from '@/lib/otherAccount';
 import type { RootState } from '@/store/store';
 
@@ -29,5 +31,14 @@ export default function OtherAccountCashout({
    className?: string;
 }) {
    const { busy, go } = useSwitchToOtherAccount();
-   return <OtherAccountCard variant="cashout" info={info} lang={lang} busy={busy} className={className} onSignIn={() => void go(info.method, where)} />;
+   return (
+      <OtherAccountCard
+         variant="cashout"
+         info={info}
+         lang={lang}
+         busy={busy}
+         className={className}
+         onSignIn={() => void go(info.method, where)}
+      />
+   );
 }

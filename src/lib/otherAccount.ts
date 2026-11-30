@@ -34,7 +34,12 @@ export function parseOtherAccount(raw: unknown): OtherAccount {
    const method = METHODS.includes(r.method as OtherAccountMethod) ? (r.method as OtherAccountMethod) : 'email';
    const last4 = typeof r.phone_last4 === 'string' && /^\d{4}$/.test(r.phone_last4) ? r.phone_last4 : null;
    const amount = Number(r.amount_usdc);
-   return { hasOther: true, method, phoneLast4: method === 'phone' ? last4 : null, amountUsdc: Number.isFinite(amount) && amount > 0 ? amount : 0 };
+   return {
+      hasOther: true,
+      method,
+      phoneLast4: method === 'phone' ? last4 : null,
+      amountUsdc: Number.isFinite(amount) && amount > 0 ? amount : 0
+   };
 }
 
 /** Never throws: a failed check is "no other account" (the screen stays as it was). */
@@ -107,5 +112,7 @@ export function otherAccountText(
    lang: OtherAccountLang,
    info: Pick<OtherAccount, 'method' | 'phoneLast4' | 'amountUsdc'> = NO_OTHER_ACCOUNT
 ): string {
-   return OTHER_ACCOUNT_STRINGS[key][lang].replace('{how}', howItSignsIn(info, lang)).replace('{amount}', formatOtherAmount(info.amountUsdc));
+   return OTHER_ACCOUNT_STRINGS[key][lang]
+      .replace('{how}', howItSignsIn(info, lang))
+      .replace('{amount}', formatOtherAmount(info.amountUsdc));
 }

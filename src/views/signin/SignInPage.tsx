@@ -81,14 +81,17 @@ export default function SignInPage() {
    // Facebook is the bold blue button and the code form's button is outlined — unless this phone last logged
    // in with a phone/email code (then their usual way stays bold).
    const facebookLeads = useMemo(
-      () => (startOnPhone ? false : signInWith === 'facebook' ? facebookPrimary : facebookLeadsCodeLayout(facebookPrimary, getLastUsedAuth())),
+      () =>
+         startOnPhone ? false : signInWith === 'facebook' ? facebookPrimary : facebookLeadsCodeLayout(facebookPrimary, getLastUsedAuth()),
       [facebookPrimary, startOnPhone, signInWith]
    );
    // Wherever Facebook leads (normal browsers + Facebook/Messenger), one layout (George, 2026-11-25: "the
    // left one is nicer"): Facebook, a light "or your number/email" line, one box with the send arrow inside
    // (+63 in the Philippines, email elsewhere; password one tap away), then the small tiles.
    const codeLayout = facebookPrimary;
-   const [usePassword, setUsePassword] = useState(() => !startOnPhone && !codeLayout && !phoneFirst && !showPasswordlessSignup(inApp.isInApp));
+   const [usePassword, setUsePassword] = useState(
+      () => !startOnPhone && !codeLayout && !phoneFirst && !showPasswordlessSignup(inApp.isInApp)
+   );
    // Which box the form shows, for the "or your number" / "or your email" line above it.
    const [formChannel, setFormChannel] = useState<OtpChannel>(phoneFirst || startOnPhone ? 'sms' : 'email');
    const [codeChannel, setCodeChannel] = useState<OtpChannel | undefined>(phoneFirst || startOnPhone ? 'sms' : undefined);
