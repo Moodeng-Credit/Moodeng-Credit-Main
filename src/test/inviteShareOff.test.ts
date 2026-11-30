@@ -1,0 +1,128 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+
+import { configureStore } from '@reduxjs/toolkit';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { createElement, type ReactElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { Provider } from 'react-redux';
+import { MemoryRouter } from 'react-router-dom';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+
+import AffiliateDashboardPage from '@/app/affiliate/page';
+import EarnCard from '@/components/cards2/EarnCard';
+import { CARDS2_COPY } from '@/components/cards2/copy';
+import { RepayStreakCelebration } from '@/views/dashboard-v2/components/RepayStreak';
+import { PandesalApiProvider } from '@/views/pandesal/apiContext';
+import { createMockPandesalApi, makeWorld } from '@/views/pandesal/mockApi';
+import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
+import HowToInvite from '@/views/referral/sharkFighter/HowToInvite';
+import ShareFightSheet from '@/views/referral/sharkFighter/ShareFightSheet';
+import { MiniStampStrip, SharkFighterCard, StampGrid } from '@/views/referral/sharkFighter/SharkFighterStamps';
+
+// Both new switches OFF (invite_reward = cash, share_wins = off): every screen this branch touches renders
+// byte-for-byte what origin/staging rendered. The fixtures were captured from the untouched tree
+// (CAPTURE=1 vitest run src/test/inviteShareOff.test.ts, before any edit) and must never be re-captured.
+
+vi.mock('@/i18n', () => ({ useLocalization: () => ({ locale: 'en' }) }));
+
+const FIX = 'src/test/fixtures/invite-share-off/';
+const CAPTURE = process.env.CAPTURE === '1';
+const noop = () => undefined;
+
+const store = configureStore({ reducer: { auth: () => ({ user: { id: '', userRole: 'borrower' } }) } });
+
+const html = (el: ReactElement, path = '/') => {
+   const api = createMockPandesalApi(makeWorld('off'));
+   return renderToStaticMarkup(
+      createElement(
+         Provider,
+         { store },
+         createElement(
+            QueryClientProvider,
+            { client: new QueryClient() },
+            createElement(PandesalApiProvider, { api }, createElement(MemoryRouter, { initialEntries: [path] }, el))
+         )
+      )
+   );
+};
+
+const check = (name: string, markup: string) => {
+   if (CAPTURE) {
+      mkdirSync(FIX, { recursive: true });
+      writeFileSync(FIX + name, markup);
+      return;
+   }
+   expect(markup).toBe(readFileSync(FIX + name, 'utf8'));
+};
+
+const CASES: Array<[string, () => ReactElement, string?]> = [
+   ['stamp-grid.html', () => createElement(StampGrid, { stamps: 3, every: 10, bonusUsd: 20 })],
+   [
+      'shark-card.html',
+      () => createElement(SharkFighterCard, { stamps: 3, every: 10, rewardUsd: 2, bonusUsd: 20, bonusesEarned: 0, unlocked: true })
+   ],
+   [
+      'shark-card-full.html',
+      () => createElement(SharkFighterCard, { stamps: 10, every: 10, rewardUsd: 2, bonusUsd: 20, bonusesEarned: 1, unlocked: true })
+   ],
+   [
+      'shark-card-locked.html',
+      () => createElement(SharkFighterCard, { stamps: 0, every: 10, rewardUsd: 2, bonusUsd: 20, bonusesEarned: 0, unlocked: false })
+   ],
+   ['mini-strip.html', () => createElement(MiniStampStrip, { stamps: 3, every: 10, rewardUsd: 2, bonusUsd: 20, unlocked: true, onOpen: noop })],
+   [
+      'mini-strip-locked.html',
+      () => createElement(MiniStampStrip, { stamps: 0, every: 10, rewardUsd: 2, bonusUsd: 20, unlocked: false, onOpen: noop })
+   ],
+   [
+      'how-to-invite.html',
+      () => createElement(HowToInvite, { code: 'MARIAC12345', link: 'https://moodeng.app/r/MARIAC12345', rewardUsd: 2, onShare: noop, onCopy: noop })
+   ],
+   ['affiliate-unlocked-card.html', () => createElement(AffiliateUnlockedCard, { isPreview: true })],
+   [
+      'earn-card.html',
+      () =>
+         createElement(EarnCard, {
+            copy: CARDS2_COPY.en,
+            rewardUsd: 2,
+            bonusEvery: 10,
+            bonusUsd: 20,
+            stamps: 3,
+            link: 'https://moodeng.app/r/MARIAC12345',
+            onShare: async () => 'failed' as const,
+            initialStep: 3
+         })
+   ],
+   [
+      'earn-card-fil.html',
+      () =>
+         createElement(EarnCard, {
+            copy: CARDS2_COPY.fil,
+            rewardUsd: 2,
+            bonusEvery: 10,
+            bonusUsd: 20,
+            stamps: 3,
+            link: 'https://moodeng.app/r/MARIAC12345',
+            onShare: async () => 'failed' as const,
+            initialStep: 3
+         })
+   ],
+   ['share-fight-sheet.html', () => createElement(ShareFightSheet, { streak: 3, caption: 'caption', onClose: noop })],
+   ['repay-streak-celebration.html', () => createElement(RepayStreakCelebration, { isPreview: true })],
+   ['affiliate-page-personal.html', () => createElement(AffiliateDashboardPage, { sample: true }), '/affiliate-preview'],
+   ['affiliate-page-locked.html', () => createElement(AffiliateDashboardPage, { sample: true }), '/affiliate-preview?locked=1'],
+   ['affiliate-page-belle.html', () => createElement(AffiliateDashboardPage, { sample: true }), '/affiliate-preview?as=belle']
+];
+
+describe('invite_reward = cash and share_wins = off: the screens are exactly origin/staging', () => {
+   // A fixed clock (paydays and "N days ago" lines on the sample pages).
+   beforeAll(() => {
+      vi.useFakeTimers({ now: new Date('2026-11-30T12:00:00Z'), toFake: ['Date'] });
+   });
+   afterAll(() => {
+      vi.useRealTimers();
+   });
+   for (const [name, make, path] of CASES) {
+      it(name, () => check(name, html(make(), path)));
+   }
+});
