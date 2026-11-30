@@ -31,6 +31,14 @@ returns void language sql as $$
 create or replace function pg_temp.loan(n int, p int, p_funded timestamptz, p_amount numeric default 15) returns void language sql as $$
   insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at) values (pg_temp.l(n), pg_temp.u(p), p_amount, 'Lent', p_funded) $$;
 create or replace function pg_temp.cs(n int) returns numeric language sql as $$ select cs::numeric from public.users where id = pg_temp.u(n) $$;
+-- D3 (owner, 2026-11-30): a lucky-try WIN is only earned by a borrower with a COUNTED repayment in the last
+-- 30 days. pg_temp.repays(n) makes borrower n someone who borrows and repays: one counted repayment every
+-- 25 days from 2026-11-25 to early 2028 (a loan far above any limit, funded 10 days before it was repaid, on
+-- time). The sections about the try itself (B to G2) use it; the D3 section below is about borrowers without one.
+create or replace function pg_temp.repays(n int) returns void language sql as $$
+  insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date, repaid_at, repayment_status)
+  select gen_random_uuid(), pg_temp.u(n), 135, 'Lent', d - interval '10 days', d + interval '3 days', d, 'Paid'
+  from generate_series(timestamptz '2026-11-25 09:00+08', timestamptz '2028-01-31 09:00+08', interval '25 days') d $$;
 create or replace function pg_temp.ap(p_loan int, p_kind text, p_cs numeric, p_step numeric, p_drawn numeric, p_now timestamptz)
 returns jsonb language plpgsql as $$
 begin
@@ -123,8 +131,8 @@ select pg_temp.check('random_unit: always in [0, 1), and not constant',
   (select min(r) >= 0 and max(r) < 1 and count(distinct r) > 150 from (select app_private.random_unit() r from generate_series(1, 200)) x));
 
 -- ════ B. one try: the roll, the row, the limit ═══════════════════════════════════════════════════════════
-select pg_temp.mk(1201, '20_25k', 15); select pg_temp.played(1201, 5, (select n from t)); select pg_temp.points(1201, 45);    -- chance 5 + 5 + 3 = 13
-select pg_temp.mk(1202, '20_25k', 15); select pg_temp.played(1202, 5, (select n from t)); select pg_temp.points(1202, 45);
+select pg_temp.mk(1201, '20_25k', 15); select pg_temp.repays(1201); select pg_temp.played(1201, 5, (select n from t)); select pg_temp.points(1201, 45);    -- chance 5 + 5 + 3 = 13
+select pg_temp.mk(1202, '20_25k', 15); select pg_temp.repays(1202); select pg_temp.played(1202, 5, (select n from t)); select pg_temp.points(1202, 45);
 create temp table b1 as select pg_temp.try(1201, (select n from t), 0.129999) as r;
 create temp table b2 as select pg_temp.try(1202, (select n from t), 0.13) as r;
 select pg_temp.check('a roll just under the chance (13%) wins: +$1 on the limit (15 -> 16)',
@@ -157,7 +165,7 @@ exception when others then insert into b6 values (true); end $$;
 select pg_temp.check('a roll outside [0, 1) is an error, not a win', (select failed from b6));
 
 -- ════ C. two wins in any 30 days ═════════════════════════════════════════════════════════════════════════
-select pg_temp.mk(1301, '25k_plus', 15);
+select pg_temp.mk(1301, '25k_plus', 15); select pg_temp.repays(1301);
 create temp table c1 as select d, pg_temp.try(1301, d, 0) as r from (values
   (timestamptz '2026-12-01 12:00+08'), ('2026-12-02 12:00+08'), ('2026-12-03 12:00+08'), ('2026-12-31 12:00+08'), ('2026-12-31 13:00+08'), ('2027-01-01 12:00:01+08')) v(d) order by d;
 select pg_temp.check('two wins, then a third try inside 30 days plays with no chance (recorded: chance 0, win_cap) and the limit stays at +2',
@@ -169,7 +177,7 @@ select pg_temp.check('exactly 30 days after the first win it still counts (close
   and (select (r->>'won')::boolean from c1 where d = '2027-01-01 12:00:01+08') and pg_temp.cs(1301) = 18, pg_temp.cs(1301)::text);
 
 -- ════ D. the monthly cap: a soft cap of cap + $2 for game wins only ══════════════════════════════════════
-select pg_temp.mk(1401, '10_14k', 15);                                   -- tier 2: $3 a month, cap 25
+select pg_temp.mk(1401, '10_14k', 15); select pg_temp.repays(1401);                                   -- tier 2: $3 a month, cap 25
 select pg_temp.loan(14011, 1401, '2026-12-08 10:00+08'); select pg_temp.loan(14012, 1401, '2026-12-16 10:00+08', 20);
 create temp table d1 as select pg_temp.ap(14011, 'full', 15, null, null, '2026-12-15 10:00+08') as r;      -- held 7 days into its second half: +1 = 16
 insert into public.limit_budget_extras (user_id, kind, amount, created_at) values (pg_temp.u(1401), 'admin', 2, '2026-12-15 11:00+08');   -- the rest of the month's 3
@@ -182,20 +190,20 @@ select pg_temp.check('tier 2 with the month''s $3 used: two game wins still appl
 select pg_temp.check('game wins count as used: the next held loan adds nothing (used 5 of 3)',
   (select r->>'status' = 'none' and r->>'reason' = 'budget' from d4) and pg_temp.cs(1401) = 18
   and app_private.spin_budget_used(pg_temp.u(1401), '2026-12-25 10:00+08', null, true) = 5, (select r::text from d4));
-select pg_temp.mk(1402, '20_25k', 15); select pg_temp.prove(1402, 3);    -- tier 3: $5 a month
+select pg_temp.mk(1402, '20_25k', 15); select pg_temp.repays(1402); select pg_temp.prove(1402, 3);    -- tier 3: $5 a month
 select pg_temp.loan(14021, 1402, '2026-12-08 10:00+08');
 create temp table d5 as select pg_temp.try(1402, '2026-12-10 12:00+08', 0) as r;                           -- 16 (used 1)
 create temp table d6 as select pg_temp.ap(14021, 'full', 16, null, null, '2026-12-15 10:00+08') as r;      -- only 4 left: 20
 select pg_temp.check('a game win first: the held loan then gets what is left of the month (tier 3: +4, 16 -> 20); steps never pass the cap',
   pg_temp.cs(1402) = 20 and (select (r->>'to_limit')::numeric = 20 from d6), (select r::text from d6));
-select pg_temp.mk(1403, '10_14k', 10);                                   -- tier 2: $3 a month
+select pg_temp.mk(1403, '10_14k', 10); select pg_temp.repays(1403);                                   -- tier 2: $3 a month
 insert into public.limit_boost_spins (user_id, loan_id, drawn, bonus, from_limit, to_limit, unlocks_at, applied_at, waited, kind)
   values (pg_temp.u(1403), null, 5, 0, 5, 10, '2026-12-05 10:00+08', '2026-12-05 10:00+08', false, 'spin');  -- an old +5: already at 3 + 2
 create temp table d7 as select pg_temp.try(1403, '2026-12-10 12:00+08', 0) as r;
 select pg_temp.check('tier 2 already at cap + $2 in the month (an old +5): a win is banked, not applied',
   (select (r->>'won')::boolean and (r->>'banked')::boolean and (r->>'applied')::numeric = 0 and r->>'note' = 'over_month' from d7) and pg_temp.cs(1403) = 10
   and exists (select 1 from public.limit_spin_bonus_bank where user_id = pg_temp.u(1403)), (select r::text from d7));
-select pg_temp.mk(1404, '10_14k', 10);
+select pg_temp.mk(1404, '10_14k', 10); select pg_temp.repays(1404);
 create temp table d8 as select d, pg_temp.try(1404, d, 0) as r from (values (timestamptz '2026-12-10 12:00+08'), ('2026-12-11 12:00+08')) v(d);
 select pg_temp.check('tier 2 with nothing used: two wins apply (10 -> 12)', pg_temp.cs(1404) = 12);
 select pg_temp.mk(1405, 'under_10k', 15);
@@ -207,7 +215,7 @@ select pg_temp.check('M2: tier 1 (no loan tier): the try plays with NO chance (a
   and not exists (select 1 from public.limit_spin_bonus_bank where user_id = pg_temp.u(1405)), (select r::text || r2::text from d9));
 -- Nit: the +$2 a game win may go past the month's cap is for tiers 2 and 3 only. Tiers 4 and 5 stay inside
 -- their $10 month. Each borrower here has the whole month used already (a raise 5 days before).
-select pg_temp.mk(1410 + t, null, 20), pg_temp.prove(1410 + t, t) from generate_series(2, 5) t;
+select pg_temp.mk(1410 + t, null, 20), pg_temp.prove(1410 + t, t) from generate_series(2, 5) t; select pg_temp.repays(1410 + t) from generate_series(2, 5) t;
 update public.users set cs = 12 where id = pg_temp.u(1412);
 insert into public.limit_budget_extras (user_id, kind, amount, created_at)
 select pg_temp.u(1410 + t), 'admin', case t when 2 then 3 when 3 then 5 else 10 end, timestamptz '2026-12-05 12:00+08' from generate_series(2, 5) t;
@@ -222,7 +230,7 @@ select pg_temp.check('nit: with the month''s cap used up, two wins in tiers 2 an
   (select jsonb_agg(jsonb_build_object('t', t, 'applied', r->'applied', 'note', r->'note') order by t, d)::text from d10));
 -- Nit: the bank holds 20 at most. A win that cannot be applied while it is full is not saved and is recorded
 -- as "bank_full", never silently as "banked".
-select pg_temp.mk(1420, '10_14k', 25);                                   -- tier 2 at its cap
+select pg_temp.mk(1420, '10_14k', 25); select pg_temp.repays(1420);                                   -- tier 2 at its cap
 insert into public.limit_spin_bonus_bank (user_id, amount) values (pg_temp.u(1420), 19);
 create temp table d11 as select d, pg_temp.try(1420, d, 0) as r, (select amount from public.limit_spin_bonus_bank where user_id = pg_temp.u(1420)) as bank
 from (values (timestamptz '2026-12-10 12:00+08'), ('2026-12-11 12:00+08')) v(d) order by d;
@@ -231,7 +239,7 @@ select pg_temp.check('nit: the bank at 19: the first win is banked (20); the sec
   and (select (r->>'won')::boolean and not (r->>'banked')::boolean and r->>'note' = 'bank_full' and (r->>'applied')::numeric = 0 from d11 where d = timestamptz '2026-12-11 12:00+08')
   and (select amount = 20 from public.limit_spin_bonus_bank where user_id = pg_temp.u(1420)) and pg_temp.cs(1420) = 25
   and (select count(*) = 1 from public.game_lucky_tries where user_id = pg_temp.u(1420) and won and not banked and note = 'bank_full')
-  and app_private.lucky_try_view((select r from d11 where d = timestamptz '2026-12-11 12:00+08')) = '{"won": true, "luck": 1}'::jsonb,
+  and app_private.lucky_try_view((select r from d11 where d = timestamptz '2026-12-11 12:00+08')) = '{"won": true, "luck": 1, "bank_full": true}'::jsonb,
   (select jsonb_agg(r order by d)::text from d11));
 
 -- M2 (the reviewer's g1 / g2): tier 1 with a TEAM NUMBER above the limit. 1406: said under 10k, team number
@@ -252,7 +260,7 @@ select pg_temp.check('M2: tier 1 with a team number of 40 (named by the team or 
   (select jsonb_agg(r)::text from d9b));
 
 -- ════ E. never past the ceiling: banked as a boost ═══════════════════════════════════════════════════════
-select pg_temp.mk(1501, '15_20k', 45);                                   -- far above the tier 2 cap
+select pg_temp.mk(1501, '15_20k', 45); select pg_temp.repays(1501);                                   -- far above the tier 2 cap
 create temp table e1 as select pg_temp.try(1501, (select n from t), 0) as r;
 select pg_temp.check('at the ceiling a win is banked (limit_spin_bonus_bank), the limit stays, nothing counts as used',
   (select (r->>'won')::boolean and (r->>'banked')::boolean and (r->>'applied')::numeric = 0 and r->>'note' = 'at_ceiling' from e1) and pg_temp.cs(1501) = 45
@@ -261,11 +269,11 @@ select pg_temp.check('at the ceiling a win is banked (limit_spin_bonus_bank), th
 select pg_temp.mk(1502, 'under_200', 50); select pg_temp.loan(15021, 1502, '2026-11-20 10:00+08', 50);    -- frozen above the g2 top
 create temp table e2 as select pg_temp.try(1502, (select n from t), 0) as r;
 select pg_temp.check('a borrower frozen above their group''s top: banked too, the limit does not grow', (select (r->>'banked')::boolean from e2) and pg_temp.cs(1502) = 50);
-select pg_temp.mk(1503, '10_14k', 24);
+select pg_temp.mk(1503, '10_14k', 24); select pg_temp.repays(1503);
 create temp table e3 as select d, pg_temp.try(1503, d, 0) as r from (values (timestamptz '2026-12-19 12:00+08'), ('2026-12-20 12:00+08')) v(d);
 select pg_temp.check('one dollar under the cap: the first win applies (24 -> 25), the second is banked', pg_temp.cs(1503) = 25
   and (select (r->>'banked')::boolean from e3 where d = '2026-12-20 12:00+08'));
-select pg_temp.mk(1504, '20_25k', 25); select pg_temp.prove(1504, 4); select pg_temp.loan(15041, 1504, '2026-12-08 10:00+08', 25);
+select pg_temp.mk(1504, '20_25k', 25); select pg_temp.repays(1504); select pg_temp.prove(1504, 4); select pg_temp.loan(15041, 1504, '2026-12-08 10:00+08', 25);
 create temp table e4 as select pg_temp.try(1504, '2026-12-10 12:00+08', 0) as r;
 create temp table e5 as select pg_temp.ap(15041, 'full', 26, null, null, '2026-12-23 10:00+08') as r;
 select pg_temp.check('tier 4: the $1 is not swallowed by the step, and it counts in the month (25 -> 26, then the held loan adds the 9 that are left: 35)',
@@ -329,7 +337,7 @@ select pg_temp.check('chomp_level_reward: level 3 without a checked session give
   and (select not (r ? 'lucky') from g1 where step = 'level3_again')
   and (select count(*) = 1 from public.game_lucky_tries where user_id = pg_temp.u(1701) and session_id = pg_temp.l(1701)), (select jsonb_agg(r)::text from g1));
 select pg_temp.check('what the app gets for a try: only won, luck (1-3), limit / claim + amount / banked, and their notch bar after a lost one. Never the chance, the days'' weight or the roll',
-  (select (select bool_and(k in ('won', 'luck', 'limit', 'banked', 'claim', 'amount', 'notches', 'notches_for', 'sure', 'sure_needs_repay')) from jsonb_object_keys(r->'lucky') k)
+  (select (select bool_and(k in ('won', 'luck', 'limit', 'banked', 'claim', 'amount', 'notches', 'notches_for', 'sure', 'sure_needs_repay', 'saved_needs_repay', 'bank_full')) from jsonb_object_keys(r->'lucky') k)
           and (r->'lucky'->>'luck')::int between 1 and 3 and jsonb_typeof(r->'lucky'->'won') = 'boolean'
           and r::text !~* 'chance|pct|percent|roll' from g1 where step = 'level3'), (select r::text from g1 where step = 'level3'));
 select pg_temp.check('the old Shark bonus is gone: bonus and banked are always false, the waiting spin got no +$1, nothing was banked by the game',
@@ -360,7 +368,7 @@ select pg_temp.check('grants: the borrower''s app can call chomp_level_reward an
   and not has_table_privilege('authenticated', 'public.game_lucky_tries', 'select'));
 
 -- ════ G2. the sure path and claimed raises, from the game ═══════════════════════════════════════════════
-select pg_temp.mk(1801, '10_14k', 15);
+select pg_temp.mk(1801, '10_14k', 15); select pg_temp.repays(1801);
 -- (S1) 1801 repaid a loan that counts (their full limit, on time, 10 days after funding) five days before:
 -- the notch bar only pays out for someone who is really borrowing and repaying.
 insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date, repaid_at, repayment_status)
@@ -409,8 +417,104 @@ select pg_temp.check('S1: 180 days of a lost lucky try every day and NO loan, ti
 select pg_temp.check('S1: the try''s own answer says the bar is full and waiting (sure_needs_repay), through what the app may see',
   (select app_private.lucky_try_view(app_private.game_lucky_try_at(pg_temp.u(1883), null, timestamptz '2027-07-01 12:00+08', 0.999))
      = '{"won": false, "luck": 1, "notches": 5, "notches_for": 5, "sure": false, "sure_needs_repay": true}'::jsonb));
+-- ════ D3. games alone do not climb, WINS included (owner, 2026-11-30) ═══════════════════════════════════
+-- The reviewer's D9: tier 2 at $10, NO loan ever, a try every day for 150 days, a winning roll on every
+-- 15th day (the two wins a month the rules allow), the hourly job once a day. Before: $10 -> $17.
+select pg_temp.mk(1900, '10_14k', 10);
+do $$
+declare d int; v_now timestamptz;
+begin
+  for d in 1..150 loop
+    v_now := timestamptz '2026-12-10 12:00+08' + make_interval(days => d);
+    perform app_private.game_lucky_try_at(pg_temp.u(1900), null, v_now, case when d % 15 = 1 then 0 else 0.999 end);
+    perform app_private.unlock_limit_spins_at(v_now + interval '1 hour');
+  end loop;
+end $$;
+select pg_temp.check('D3: a NON-BORROWER (tier 2, no loan ever) with two winning rolls a month for 150 days ends at their START limit ($10; it was $17 before): every win is saved, none is earned, nothing lands, the month is never charged, nothing waits to be claimed',
+  pg_temp.cs(1900) = 10
+  and (select count(*) filter (where won) between 5 and 10 and bool_and(applied_usd = 0 and to_limit = from_limit) and bool_and(banked and note = 'needs_repay') filter (where won)
+       from public.game_lucky_tries where user_id = pg_temp.u(1900))
+  and (select amount from public.limit_spin_bonus_bank where user_id = pg_temp.u(1900)) = (select count(*) from public.game_lucky_tries where user_id = pg_temp.u(1900) and won)
+  and not exists (select 1 from public.limit_budget_extras where user_id = pg_temp.u(1900))
+  and not exists (select 1 from public.limit_claims where user_id = pg_temp.u(1900))
+  and not exists (select 1 from public.limit_sure_events where user_id = pg_temp.u(1900) and kind in ('bump', 'landed'))
+  and not exists (select 1 from public.loans where borrower_user_id = pg_temp.u(1900)),
+  (select 'cs ' || pg_temp.cs(1900) || ', wins ' || count(*) filter (where won) || ', bank ' || coalesce((select amount::text from public.limit_spin_bonus_bank where user_id = pg_temp.u(1900)), 'none')
+     || ', notes ' || coalesce(string_agg(distinct note, ',') filter (where won), '') from public.game_lucky_tries where user_id = pg_temp.u(1900)));
+select pg_temp.check('D3: never more than 2 wins in any 30 days, saved ones included',
+  (select coalesce(max(c), 0) <= 2 from (select (select count(*) from public.game_lucky_tries y where y.user_id = x.user_id and y.won and y.created_at <= x.created_at and y.created_at >= x.created_at - interval '30 days') c
+                                         from public.game_lucky_tries x where x.user_id = pg_temp.u(1900) and x.won) q));
+-- what the try answers, and what the app may see of it
+select pg_temp.mk(1901, '10_14k', 10);
+create temp table d3a as select pg_temp.try(1901, timestamptz '2026-12-20 12:00+08', 0) as r;
+select pg_temp.check('D3: the try''s answer for a saved win: won, nothing applied, banked, note needs_repay, "saved_needs_repay": true and 1 dollar saved; the app sees banked (an older app says "saved") + saved_needs_repay + amount 1, and no limit, no claim',
+  (select (r->>'won')::boolean and (r->>'applied')::numeric = 0 and (r->>'banked')::boolean and r->>'note' = 'needs_repay' and (r->>'saved_needs_repay')::boolean
+          and (r->>'saved')::int = 1 and (r->>'to_limit')::numeric = 10 and not (r->>'claim')::boolean from d3a)
+  and (select app_private.lucky_try_view(r) = '{"won": true, "luck": 1, "banked": true, "saved_needs_repay": true, "amount": 1}'::jsonb from d3a)
+  and pg_temp.cs(1901) = 10 and (select amount = 1 from public.limit_spin_bonus_bank where user_id = pg_temp.u(1901)),
+  (select r::text || ' view ' || app_private.lucky_try_view(r)::text from d3a));
+-- the 30 days, exactly: a counted repayment 31 days before the win does not count, one 29 days before does
+select pg_temp.mk(1902, '20_25k', 15); select pg_temp.prove(1902, 4);
+select pg_temp.mk(1903, '20_25k', 15); select pg_temp.prove(1903, 4);
+insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date, repaid_at, repayment_status) values
+  (pg_temp.l(19021), pg_temp.u(1902), 15, 'Lent', '2026-12-09 12:00+08', '2027-01-08 12:00+08', '2026-12-19 11:00+08', 'Paid'),   -- 31 days and an hour before
+  (pg_temp.l(19031), pg_temp.u(1903), 15, 'Lent', '2026-12-09 12:00+08', '2027-01-08 12:00+08', '2026-12-21 12:00+08', 'Paid'),   -- 29 days before
+  (pg_temp.l(19032), pg_temp.u(1903), 14, 'Lent', '2026-12-09 12:00+08', '2027-01-08 12:00+08', '2026-12-22 12:00+08', 'Paid');   -- smaller than the limit: never counted
+create temp table d3b as select n, pg_temp.try(n, timestamptz '2027-01-19 12:00+08', 0) as r, pg_temp.cs(n) as cs from (values (1902), (1903)) v(n);
+select pg_temp.check('D3: the same rule as the sure path (app_private.repaid_lately_at): a counted repayment 31 days ago -> the win is saved (15 stays 15); one 29 days ago -> the win is EARNED as before (15 -> 16, charged to the month, no "saved" keys)',
+  (select (r->>'banked')::boolean and r->>'note' = 'needs_repay' and cs = 15 from d3b where n = 1902)
+  and (select (r->>'applied')::numeric = 1 and not (r->>'banked')::boolean and r->>'note' is null and cs = 16 and not (r ? 'saved_needs_repay') and not (r ? 'saved') from d3b where n = 1903)
+  and (select count(*) = 1 from public.limit_budget_extras where user_id = pg_temp.u(1903) and kind = 'game')
+  and not exists (select 1 from public.limit_budget_extras where user_id = pg_temp.u(1902)),
+  (select jsonb_agg(r order by n)::text from d3b));
+-- the saved wins LAND once they repay a loan that counts: one dollar a run of the job, inside the month's cap
+-- (tier 2: $3 in any 30 days), and stop again 30 days after that repayment.
+create temp table d3c (step text, cs numeric, bank integer, landed bigint, used numeric);
+create or replace function pg_temp.d3c(p_step text, p_now timestamptz) returns void language sql as $$
+  insert into d3c select p_step, pg_temp.cs(1900), coalesce((select amount from public.limit_spin_bonus_bank where user_id = pg_temp.u(1900)), 0),
+    (select count(*) from public.limit_sure_events where user_id = pg_temp.u(1900) and kind = 'landed'),
+    app_private.spin_budget_used(pg_temp.u(1900), p_now, null, true) $$;
+select pg_temp.d3c('before', timestamptz '2027-05-20 12:00+08');
+insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date) values (pg_temp.l(19001), pg_temp.u(1900), 10, 'Lent', '2027-05-20 12:00+08', '2027-06-19 12:00+08');
+create temp table d3c_r as select pg_temp.ap(19001, 'full', 10, null, null, timestamptz '2027-06-10 12:00+08') as r;       -- held into its second half, on time
+select pg_temp.d3c('repaid', timestamptz '2027-06-10 12:00+08');
+do $$ declare d int; begin
+  for d in 1..10 loop perform app_private.unlock_limit_spins_at(timestamptz '2027-06-10 13:00+08' + make_interval(days => d)); end loop;
+end $$;
+select pg_temp.d3c('ten days of the job', timestamptz '2027-06-20 13:00+08');
+do $$ declare d int; begin
+  for d in 31..60 loop perform app_private.unlock_limit_spins_at(timestamptz '2027-06-10 13:00+08' + make_interval(days => d)); end loop;
+end $$;
+select pg_temp.d3c('days 31 to 60, no new repayment', timestamptz '2027-08-09 13:00+08');
+select pg_temp.check('D3: the saved wins land once they make a counted repayment: one dollar a run, and with that repayment''s own raises never more than the month''s cap (tier 2: $3 in 30 days: 10 -> 13); each landing takes one out of the bank and is logged',
+  (select cs = 10 and landed = 0 from d3c where step = 'before')
+  -- (the repayment itself gave the tier's step, 10 -> 11, and the full notch bar's +$1 went into the bank)
+  and (select r.cs = 11 and a.cs = 13 and a.used = 3 and a.landed = 2 and a.landed = r.bank - a.bank and a.cs - r.cs = a.landed
+       from d3c a, d3c r where a.step = 'ten days of the job' and r.step = 'repaid'),
+  (select string_agg(step || ': $' || cs || ' bank ' || bank || ' landed ' || landed || ' used ' || used, ' | ') from d3c) || ' ' || (select r::text from d3c_r));
+select pg_temp.check('D3: more than 30 days after that repayment (no new one) nothing more lands, though the month has room again and wins are still saved',
+  (select a.cs = b.cs and a.landed = b.landed and a.bank = b.bank and a.bank > 0 and a.used = 0
+   from d3c a, d3c b where a.step = 'days 31 to 60, no new repayment' and b.step = 'ten days of the job'),
+  (select string_agg(step || ': $' || cs || ' bank ' || bank || ' landed ' || landed || ' used ' || used, ' | ') from d3c));
+-- the bank's 20: a non-borrower's win that finds it full is NOT saved, and the app is told
+select pg_temp.mk(1904, '10_14k', 10);
+insert into public.limit_spin_bonus_bank (user_id, amount) values (pg_temp.u(1904), 19);
+create temp table d3d as select d, pg_temp.try(1904, d, 0) as r from (values (timestamptz '2026-12-20 12:00+08'), ('2026-12-21 12:00+08')) v(d) order by d;
+select pg_temp.check('D3: the bank''s maximum is respected: at 19 the win is saved (20, saved_needs_repay); the next finds it full: not saved, note bank_full, banked false, no "saved" keys, and the app gets "bank_full": true (never "saved", never a new limit)',
+  (select (r->>'banked')::boolean and (r->>'saved_needs_repay')::boolean and (r->>'saved')::int = 1 from d3d where d = timestamptz '2026-12-20 12:00+08')
+  and (select (r->>'won')::boolean and not (r->>'banked')::boolean and r->>'note' = 'bank_full' and not (r ? 'saved_needs_repay') from d3d where d = timestamptz '2026-12-21 12:00+08')
+  and (select app_private.lucky_try_view(r) = '{"won": true, "luck": 1, "bank_full": true}'::jsonb from d3d where d = timestamptz '2026-12-21 12:00+08')
+  and (select amount = 20 from public.limit_spin_bonus_bank where user_id = pg_temp.u(1904)) and pg_temp.cs(1904) = 10,
+  (select jsonb_agg(r order by d)::text from d3d));
+-- Indonesia has no tiers and keeps what it had (D1): a win goes straight onto the limit, with no loan at all
+select pg_temp.mk(1905, null, 15, 'approved', '2026-10-15+07'); update public.users set market = 'ID' where id = pg_temp.u(1905);
+create temp table d3e as select pg_temp.try(1905, timestamptz '2026-12-20 12:00+08', 0) as r;
+select pg_temp.check('D3 / D1: Indonesia (users.market = ID, no tier) is not touched by this rule: with no loan at all a win still goes straight onto the limit (15 -> 16), nothing saved, no new keys in the answer',
+  (select (r->>'won')::boolean and (r->>'applied')::numeric = 1 and not (r->>'banked')::boolean and not (r ? 'saved_needs_repay') and not (r ? 'saved') from d3e)
+  and pg_temp.cs(1905) = 16 and not exists (select 1 from public.limit_spin_bonus_bank where user_id = pg_temp.u(1905))
+  and (select app_private.lucky_try_view(r) = '{"won": true, "luck": 1, "limit": 16}'::jsonb from d3e), (select r::text from d3e));
 update public.telegram_bot_settings set value = 'on' where key = 'limit_claims';
-select pg_temp.mk(1802, '10_14k', 24);
+select pg_temp.mk(1802, '10_14k', 24); select pg_temp.repays(1802);
 update public.users set account_status = 'active' where id = pg_temp.u(1802);
 create temp table g3 as select d, pg_temp.try(1802, d, 0) as r, pg_temp.cs(1802) as cs from (values (timestamptz '2026-12-10 12:00+08'), ('2026-12-11 12:00+08')) v(d) order by d;
 select pg_temp.check('claims on: a win is EARNED (a waiting row, source game, the try as ref; the stored limit stays 24) and charged at once: the month counts it and the cap is reached, so the second win is banked',

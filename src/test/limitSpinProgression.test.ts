@@ -3528,3 +3528,102 @@ describe("the month's cap holds over months of borrowing, however they repay", (
       120_000
    );
 });
+
+// D3 (owner, 2026-11-30): the lucky try's WIN branch, mirrored (app_private.game_lucky_try_at in
+// 20261129110000_game_lucky_try.sql; the chance, the one-try-a-day rule and the two wins a month are checked
+// in the real SQL, supabase/tests/game_lucky_try.test.sql). Games alone do not climb, wins included: on the
+// tier rules a win is EARNED only with a counted repayment in the last 30 days (repaidLately); without one it
+// is SAVED in the bank (at most 20) and lands like every other saved +$1 (unlockDue above). Indonesia and
+// legacy joiners (no tier) are not touched: the win goes straight onto the limit.
+const luckyWin = (db: Db, nowIso: string, tryId: string): Row => {
+   const now = Date.parse(nowIso);
+   const user = db.users[0];
+   const growth = growthBudget(db);
+   const at = effectiveLimit(user.cs) + pendingClaims(db, user.id);
+   const ceiling = Math.floor(num(db.ceiling));
+   const over = growth && (growth.oddsGroup === 'g2' || growth.oddsGroup === 'g3') ? 2 : 0;
+   const save = (note: string, needsRepay: boolean): Row => {
+      if (bankAmount(db, user.id) >= 20) return { won: true, applied: 0, banked: false, note: 'bank_full' };
+      bankPutOne(db, user.id);
+      return { won: true, applied: 0, banked: true, note, ...(needsRepay ? { saved_needs_repay: true, saved: 1 } : {}) };
+   };
+   if (growth && !repaidLately(db, user, now)) return save('needs_repay', true);
+   if (!(ceiling > 0) || at + 1 > Math.min(ceiling, 135)) return save('at_ceiling', false);
+   if (growth && budgetUsed(db, user.id, now, null, true) + 1 > growth.budget + over) return save('over_month', false);
+   db.limit_budget_extras.push({ user_id: user.id, kind: 'game', amount: 1, ref: tryId, created_at: nowIso });
+   const claim = grantRaise(db, db, user, 1, 'game', tryId, nowIso, growth !== null);
+   return { won: true, applied: 1, banked: false, note: null, from_limit: at, to_limit: at + 1, claim };
+};
+
+describe('D3: a lucky-try win is only earned by a borrower with a counted repayment in the last 30 days', () => {
+   // A borrower as the model has them, with no loan yet (the loan `run` makes is taken out again).
+   const fresh = async (c: Partial<Case> = {}) => {
+      const { db } = await run(t2({ name: 'x', paidAt: UNDER7, expect: { cs: 10, levelUp: null }, ...c }));
+      db.loans = [];
+      db.loan_progressions = [];
+      db.limit_sure_events = [];
+      db.limit_sure_state = [];
+      return db;
+   };
+   const START = Date.parse('2026-12-10T04:00:00Z');
+
+   it('a non-borrower: two winning tries a month for 150 days, the job every day: the limit ends where it started, every win is saved, nothing lands', async () => {
+      const db = await fresh();
+      const answers: Row[] = [];
+      for (let d = 1; d <= 150; d += 1) {
+         const nowIso = new Date(START + d * DAY_MS).toISOString();
+         if (d % 15 === 1) answers.push(luckyWin(db, nowIso, `try-${d}`));
+         unlockDue(db, new Date(START + d * DAY_MS + 3_600_000).toISOString());
+      }
+      expect(db.users[0].cs).toBe(10);
+      expect(answers).toHaveLength(10);
+      for (const a of answers) expect(a).toMatchObject({ won: true, applied: 0, banked: true, note: 'needs_repay', saved_needs_repay: true, saved: 1 });
+      expect(bankAmount(db, USER)).toBe(10);
+      expect(db.limit_budget_extras).toHaveLength(0);
+      expect(db.limit_claims).toHaveLength(0);
+   });
+   it('the saved wins land once they make a counted repayment, one dollar a run and never past the month (tier 2: $3), and stop 30 days after it', async () => {
+      const db = await fresh();
+      for (let d = 1; d <= 5; d += 1) luckyWin(db, new Date(START + d * DAY_MS).toISOString(), `try-${d}`);
+      expect(bankAmount(db, USER)).toBe(5);
+      // A loan at their full $10, held into its second half and paid on time.
+      const funded = iso(F5, 10);
+      const repaid = iso(F5, 30);
+      await nextLoan(db, loanRowOf('loan-2', funded, repaid, 10));
+      expect(db.users[0].cs).toBe(11); // the tier's own step for that loan
+      for (let d = 1; d <= 10; d += 1) unlockDue(db, iso(repaid, d));
+      expect(db.users[0].cs).toBe(13); // two saved wins landed: the month's $3 is used
+      expect(bankAmount(db, USER)).toBe(3);
+      for (let d = 31; d <= 60; d += 1) unlockDue(db, iso(repaid, d));
+      expect(db.users[0].cs).toBe(13); // no counted repayment in the last 30 days any more: nothing lands
+      expect(bankAmount(db, USER)).toBe(3);
+   });
+   it('with a counted repayment in the last 30 days the win is earned as before (and charged to the month)', async () => {
+      const db = await fresh();
+      const repaid = iso(F5, 30);
+      await nextLoan(db, loanRowOf('loan-2', iso(F5, 10), repaid, 10));
+      const win = luckyWin(db, iso(repaid, 29), 'try-1');
+      expect(win).toMatchObject({ applied: 1, banked: false, from_limit: 11, to_limit: 12 });
+      expect(win).not.toHaveProperty('saved_needs_repay');
+      expect(db.users[0].cs).toBe(12);
+      expect(db.limit_budget_extras.filter((e) => e.kind === 'game')).toHaveLength(1);
+      // 31 days after that repayment the next win is saved again.
+      expect(luckyWin(db, iso(repaid, 31), 'try-2')).toMatchObject({ applied: 0, banked: true, saved_needs_repay: true });
+      expect(db.users[0].cs).toBe(12);
+   });
+   it('the bank holds 20: a non-borrower with a full bank wins nothing more, and is not told it was saved', async () => {
+      const db = await fresh({ banked: true });
+      db.limit_spin_bonus_bank[0].amount = 20;
+      const win = luckyWin(db, new Date(START + DAY_MS).toISOString(), 'try-1');
+      expect(win).toEqual({ won: true, applied: 0, banked: false, note: 'bank_full' });
+      expect(bankAmount(db, USER)).toBe(20);
+      expect(db.users[0].cs).toBe(10);
+   });
+   it('Indonesia and legacy joiners (no tier) are not touched: with no loan at all a win goes straight onto the limit', async () => {
+      const db = await fresh({ group: null, ceiling: 60, cs: 15, market: 'ID' });
+      const win = luckyWin(db, new Date(START + DAY_MS).toISOString(), 'try-1');
+      expect(win).toMatchObject({ applied: 1, banked: false, to_limit: 16, claim: false });
+      expect(db.users[0].cs).toBe(16);
+      expect(bankAmount(db, USER)).toBe(0);
+   });
+});

@@ -17,6 +17,12 @@ import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/sup
 // `amount` instead of `limit` (the limit has not moved; they tap "Claim" on Home). A lost try may carry the
 // bar to a sure +$1: `notches` of `notches_for`, and `sure` when this try filled it. `sure_needs_repay`
 // (only ever true): the bar is full but stays full until they repay a loan that counts (spec 6q).
+//
+// WINS follow the same rule (owner, 2026-11-30): a win is only earned by a borrower with a counted repayment in
+// the last 30 days. Without one it is SAVED: the answer carries `banked: true`, `saved_needs_repay: true` and
+// `amount` (the dollars saved), and the line is "+$1 saved. Repay a loan on time to unlock it." It lands by
+// itself once they repay a loan that counts. `bank_full: true` = a win that could not be saved (they already
+// hold 20 saved +$1s): nothing was added, and the line must not say "saved" or "on your limit".
 
 /** One lucky try's result, exactly as much as the server tells the app. */
 export type LuckyTry = {
@@ -27,7 +33,12 @@ export type LuckyTry = {
    banked?: boolean;
    /** The win waits to be claimed (`amount` dollars): the limit has NOT moved. */
    claim?: boolean;
+   /** Dollars waiting to be claimed (`claim`) or saved until they repay (`savedNeedsRepay`). */
    amount?: number;
+   /** The win is saved (`amount` dollars) and unlocks when they repay a loan on time. Only ever true. */
+   savedNeedsRepay?: boolean;
+   /** The win could not be saved: their saved +$1s are full. Nothing was added. Only ever true. */
+   bankFull?: boolean;
    /** After a lost try: the bar to a sure +$1. */
    notches?: number;
    notchesFor?: number;
@@ -56,21 +67,29 @@ export function parseLuckyTry(data: unknown): LuckyTry | undefined {
       notches_for?: unknown;
       sure?: unknown;
       sure_needs_repay?: unknown;
+      saved_needs_repay?: unknown;
+      bank_full?: unknown;
    };
    if (typeof value.won !== 'boolean') return undefined;
    const limit = Number(value.limit);
    const claim = value.won && value.claim === true;
+   // Saved until they repay: only a banked win can be that (never together with a claim).
+   const saved = value.won && !claim && value.banked === true && value.saved_needs_repay === true;
+   const bankFull = value.won && !claim && value.banked !== true && value.bank_full === true;
    const amount = Number(value.amount);
+   const wholeAmount = Number.isFinite(amount) && amount >= 1 ? Math.floor(amount) : 1;
    const whole = (raw: unknown): number | null => (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : null);
    const notches = value.won ? null : whole(value.notches);
    const notchesFor = value.won ? null : whole(value.notches_for);
    return {
       won: value.won,
       luck: luckLevel(value.luck),
-      // A win that waits to be claimed never carries "the new limit": it has not moved.
-      ...(value.won && !claim && Number.isFinite(limit) && limit > 0 ? { limit } : {}),
+      // A win that waits to be claimed, is saved, or could not be saved never carries "the new limit": it has not moved.
+      ...(value.won && !claim && !saved && !bankFull && Number.isFinite(limit) && limit > 0 ? { limit } : {}),
       ...(value.won && value.banked === true ? { banked: true } : {}),
       ...(claim ? { claim: true, amount: Number.isFinite(amount) && amount > 0 ? amount : 1 } : {}),
+      ...(saved ? { savedNeedsRepay: true, amount: wholeAmount } : {}),
+      ...(bankFull ? { bankFull: true } : {}),
       ...(notches !== null && notchesFor !== null && notchesFor >= 1 ? { notches: Math.min(notches, notchesFor), notchesFor } : {}),
       ...(!value.won && value.sure === true ? { sure: true } : {}),
       ...(!value.won && value.sure_needs_repay === true ? { sureNeedsRepay: true } : {})
@@ -83,6 +102,10 @@ export function parseLuckyTry(data: unknown): LuckyTry | undefined {
  */
 export function luckyTryLine(lucky: LuckyTry, showLimit = true): string {
    if (lucky.won) {
+      // Saved until they repay a loan on time (owner, 2026-11-30): exactly this line, with the real amount.
+      if (lucky.savedNeedsRepay) return `+$${lucky.amount ?? 1} saved. Repay a loan on time to unlock it.`;
+      // Their saved +$1s are full: nothing was added, so never "saved" and never "on your limit".
+      if (lucky.bankFull) return '🍀 You won, but your saved +$1s are full. This one was not added';
       if (lucky.banked) return '🍀 You won! +$1 is saved for you';
       if (lucky.claim) return `🍀 You won! +$${lucky.amount ?? 1} is waiting. Claim it on Home`;
       return lucky.limit && showLimit ? `🍀 You won! +$1. Your limit is now $${lucky.limit}` : '🍀 You won! +$1 on your limit';

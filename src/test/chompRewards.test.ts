@@ -93,6 +93,54 @@ describe('lucky try parsing', () => {
       expect(luckyTryLine({ won: true, luck: 1, banked: true })).toBe('🍀 You won! +$1 is saved for you');
       expect(luckyTryLine({ won: false, luck: 1 })).toBe('🍀 No win today. Try again tomorrow');
    });
+   // D3 (owner, 2026-11-30): a win is only earned with a counted repayment in the last 30 days; else it is saved.
+   it('a win saved until they repay: the exact line, with the real amount, and never "your limit"', async () => {
+      const { parseLuckyTry, parseLevelReward, luckyTryLine } = await import('@/lib/chompRewards');
+      const saved = parseLuckyTry({ won: true, luck: 1, banked: true, saved_needs_repay: true, amount: 1 });
+      expect(saved).toEqual({ won: true, luck: 1, banked: true, savedNeedsRepay: true, amount: 1 });
+      expect(luckyTryLine(saved as NonNullable<typeof saved>)).toBe('+$1 saved. Repay a loan on time to unlock it.');
+      expect(luckyTryLine(saved as NonNullable<typeof saved>, false)).toBe('+$1 saved. Repay a loan on time to unlock it.');
+      // A larger saved amount is said as it is; a missing or broken amount reads as 1.
+      const three = parseLuckyTry({ won: true, luck: 3, banked: true, saved_needs_repay: true, amount: 3 });
+      expect(luckyTryLine(three as NonNullable<typeof three>)).toBe('+$3 saved. Repay a loan on time to unlock it.');
+      for (const amount of [undefined, null, 'x', 0, -2, Number.NaN]) {
+         const odd = parseLuckyTry({ won: true, luck: 1, banked: true, saved_needs_repay: true, amount });
+         expect(odd, String(amount)).toEqual({ won: true, luck: 1, banked: true, savedNeedsRepay: true, amount: 1 });
+      }
+      // Even if a limit came along, it is not shown as moved.
+      expect(parseLuckyTry({ won: true, luck: 1, banked: true, saved_needs_repay: true, amount: 1, limit: 16 })).not.toHaveProperty('limit');
+      // Only a plain true on a banked win counts; a lost try and a claimed win never read as "saved".
+      expect(parseLuckyTry({ won: true, luck: 1, banked: true, saved_needs_repay: 'true' })).toEqual({ won: true, luck: 1, banked: true });
+      expect(parseLuckyTry({ won: true, luck: 1, saved_needs_repay: true, limit: 16 })).toEqual({ won: true, luck: 1, limit: 16 });
+      expect(parseLuckyTry({ won: false, luck: 1, banked: true, saved_needs_repay: true })).toEqual({ won: false, luck: 1 });
+      expect(parseLuckyTry({ won: true, luck: 1, claim: true, amount: 1, banked: true, saved_needs_repay: true })).toEqual({
+         won: true,
+         luck: 1,
+         banked: true,
+         claim: true,
+         amount: 1
+      });
+      // An older banked answer (at their top, or the month is used up) reads as before.
+      expect(luckyTryLine({ won: true, luck: 1, banked: true })).toBe('🍀 You won! +$1 is saved for you');
+      // Through the level reward, as the game gets it.
+      const reward = parseLevelReward({
+         points: 0,
+         bonus: false,
+         banked: false,
+         lucky: { won: true, luck: 2, banked: true, saved_needs_repay: true, amount: 1 }
+      });
+      expect(reward?.lucky).toEqual({ won: true, luck: 2, banked: true, savedNeedsRepay: true, amount: 1 });
+   });
+   it('a win that could not be saved (their saved +$1s are full): nothing was added, and the line says so', async () => {
+      const { parseLuckyTry, luckyTryLine } = await import('@/lib/chompRewards');
+      const full = parseLuckyTry({ won: true, luck: 1, bank_full: true });
+      expect(full).toEqual({ won: true, luck: 1, bankFull: true });
+      const line = luckyTryLine(full as NonNullable<typeof full>);
+      expect(line).toBe('🍀 You won, but your saved +$1s are full. This one was not added');
+      expect(line).not.toMatch(/on your limit|is saved for you|limit is now/i);
+      expect(parseLuckyTry({ won: true, luck: 1, bank_full: true, limit: 16 })).toEqual({ won: true, luck: 1, bankFull: true });
+      expect(parseLuckyTry({ won: false, luck: 1, bank_full: true })).toEqual({ won: false, luck: 1 });
+   });
    it('a lost try: the bar to a sure +$1, and the try that fills it', async () => {
       const { parseLuckyTry, luckyTryLine } = await import('@/lib/chompRewards');
       const lost = parseLuckyTry({ won: false, luck: 1, notches: 2, notches_for: 5, sure: false });

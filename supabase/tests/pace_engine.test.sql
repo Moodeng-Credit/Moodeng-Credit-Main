@@ -267,6 +267,11 @@ select pg_temp.check('tier 4 with $4 of the month already used by a spin: quests
   (select (r->>'earned')::numeric = 2 and (r->>'limit')::numeric = 22 from d3) and (select (r->>'earned')::numeric = 2 and (r->>'limit')::numeric = 24 from d4)
   and app_private.spin_budget_used(pg_temp.u(403), '2026-12-13 13:00+08', null, true) = 4, (select r::text from d3) || (select r::text from d4));
 -- with the game lucky try: both count as used; only the game win may go $2 over
+-- (D3, 2026-11-30: a win is only earned with a COUNTED repayment in the last 30 days, so they get one: a
+-- loan at their full $30, held into its second half and paid on time on 2026-12-08, before the early one.
+-- It is first in time and not early, so the pace level and the paced limit are what they were.)
+insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date, repayment_status, repaid_at, created_at)
+values (pg_temp.l(4039), pg_temp.u(403), 30, 'Lent', '2026-11-20 10:00+08', '2026-12-10 10:00+08', 'Paid', '2026-12-08 10:00+08', '2026-11-20 09:00+08');
 insert into public.chomp_sessions (user_id, started_at, last_level) values (pg_temp.u(403), '2026-12-14 11:00+08', 3);
 create temp table d5 as select d, app_private.game_lucky_try_at(pg_temp.u(403), null, d, 0) as r from (values
   (timestamptz '2026-12-14 12:00+08'), ('2026-12-15 12:00+08')) v(d);

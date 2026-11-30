@@ -34,6 +34,17 @@
 --     a game win counts as used for them (limit_budget_extras, kind 'game'). A win past that is banked.
 --   * A win is EARNED and then claimed like every other raise (spec 6p, app_private.grant_raise_at): with
 --     claims on, the limit moves when the borrower taps Claim; the caps are charged at the win.
+--   * GAMES ALONE DO NOT CLIMB, wins included (owner, 2026-11-30; the same rule as the sure path, spec 6q):
+--     a win is only EARNED as a raise by a borrower with a COUNTED repayment in the last 30 days
+--     (app_private.repaid_lately_at: a loan at their full limit, paid on time, 7 days or more after
+--     funding). For anyone else on the tier rules the win is SAVED in the bank (note 'needs_repay'; the
+--     bank's 20 and 'bank_full' as above) and lands like every other saved +$1: one dollar at a time, when
+--     the unlock job finds room AND they have a counted repayment in the last 30 days
+--     (app_private.land_banked_at), inside the month's cap. The month is not charged while it is saved.
+--     The try's answer says so: "saved_needs_repay": true and how many dollars were saved (the prize is $1
+--     today; a larger prize would be saved dollar by dollar, as far as the bank has room).
+--     Only for borrowers on the tier rules (tiers 2 to 5). Indonesia (users.market = 'ID') has no tiers
+--     and keeps what it had: a win goes straight onto the limit, under their old ceiling.
 --   * The sure path: every LOST try adds one notch (app_private.sure_notch_at; 5 notches = a guaranteed +$1).
 --     Games alone do not climb the ladder (spec 6q): the 5th notch only pays out for a borrower with a
 --     counted repayment in the last 30 days. Otherwise the bar stays full and the try's answer says so
@@ -190,6 +201,9 @@ declare
   v_over numeric := 0;
   v_applied numeric := 0;
   v_banked boolean := false;
+  v_prize integer := 1;            -- a win is +$1
+  v_saved integer := 0;            -- dollars of this win put in the bank
+  v_needs_repay boolean := false;  -- saved because they have no counted repayment in the last 30 days
   v_note text;
   v_to numeric;
   v_id uuid;
@@ -247,7 +261,13 @@ begin
 
   if v_won then
     v_ceiling := floor(app_private.safe_num(v_info->>'ceiling'));
-    if v_ceiling is null or v_ceiling <= 0 or v_cs + 1 > least(v_ceiling, 135) then
+    -- Games alone do not climb (owner, 2026-11-30): on the tier rules a win is earned only with a counted
+    -- repayment in the last 30 days; without one it is saved, and lands once they have one.
+    if v_budget is not null and not app_private.repaid_lately_at(p_user, p_now) then
+      v_banked := true;
+      v_needs_repay := true;
+      v_note := 'needs_repay';
+    elsif v_ceiling is null or v_ceiling <= 0 or v_cs + 1 > least(v_ceiling, 135) then
       v_banked := true;
       v_note := 'at_ceiling';
     -- The month: tiers 2 and 3 may go $2 past their cap on a game win; tiers 4 and 5 stay inside their $10
@@ -271,8 +291,13 @@ begin
     insert into public.limit_budget_extras (user_id, kind, amount, ref, created_at) values (p_user, 'game', v_applied, v_id, p_now);
     v_claim := app_private.grant_raise_at(p_user, v_applied, 'game', v_id, p_now, v_budget is not null);
   elsif v_banked then
-    -- The bank holds 20 at most. Full: this win is not saved, and the try says so (never "banked" when it was not).
-    if not app_private.bank_put_one(p_user) then
+    -- The bank holds 20 at most: the win is saved dollar by dollar, as far as there is room. Nothing saved
+    -- (the bank is full): the try says so (never "banked" when it was not).
+    for i in 1..v_prize loop
+      exit when not app_private.bank_put_one(p_user);
+      v_saved := v_saved + 1;
+    end loop;
+    if v_saved = 0 then
       v_banked := false;
       v_note := 'bank_full';
       update public.game_lucky_tries set banked = false, note = 'bank_full' where id = v_id;
@@ -285,7 +310,9 @@ begin
   return jsonb_build_object('id', v_id, 'won', v_won, 'applied', v_applied, 'banked', v_banked, 'from_limit', v_cs, 'to_limit', v_to,
     'claim', v_claim is not null, 'notch', v_notch,
     'chance', v_chance, 'days', (v_luck->>'days')::integer, 'pandesal', (v_luck->>'pandesal')::numeric,
-    'bonus', (v_luck->>'bonus')::integer, 'level', (v_luck->>'level')::integer, 'note', v_note);
+    'bonus', (v_luck->>'bonus')::integer, 'level', (v_luck->>'level')::integer, 'note', v_note)
+    -- (only when true, so every other answer reads exactly as it did)
+    || case when v_banked and v_needs_repay then jsonb_build_object('saved_needs_repay', true, 'saved', v_saved) else '{}'::jsonb end;
 end;
 $function$;
 
@@ -297,6 +324,11 @@ revoke all on function app_private.game_lucky_try_at(uuid, uuid, timestamptz, nu
 
 -- What the borrower's app may know about a try: won, the new limit (or "claim": the +$1 waits for their tap,
 -- or "banked"), the luck level, and where their notch bar stands after a lost one. Nothing else.
+-- A WIN SAVED UNTIL THEY REPAY (owner, 2026-11-30): "banked": true (so an older app says "saved"), plus
+--   "saved_needs_repay": true (only then present) and "amount": the dollars saved (1 today).
+--   The app says: "+$1 saved. Repay a loan on time to unlock it."
+-- A win that could NOT be saved because the bank is full (20): "bank_full": true (only then present), no
+--   "limit", no "claim", no "banked": nothing was added.
 -- "sure_needs_repay": true (only then present) = the bar is full but gives nothing until they repay a loan
 -- that counts (full limit, on time, 7 days or more after funding).
 create or replace function app_private.lucky_try_view(p_try jsonb)
@@ -312,6 +344,10 @@ as $function$
     || case when (p_try->>'won')::boolean and (p_try->>'applied')::numeric > 0 and coalesce((p_try->>'claim')::boolean, false)
             then jsonb_build_object('claim', true, 'amount', (p_try->>'applied')::numeric) else '{}'::jsonb end
     || case when (p_try->>'won')::boolean and (p_try->>'banked')::boolean then jsonb_build_object('banked', true) else '{}'::jsonb end
+    || case when (p_try->>'won')::boolean and (p_try->>'banked')::boolean and coalesce((p_try->>'saved_needs_repay')::boolean, false)
+            then jsonb_build_object('saved_needs_repay', true, 'amount', greatest(coalesce((p_try->>'saved')::numeric, 1), 1)) else '{}'::jsonb end
+    || case when (p_try->>'won')::boolean and not coalesce((p_try->>'banked')::boolean, false) and p_try->>'note' = 'bank_full'
+            then jsonb_build_object('bank_full', true) else '{}'::jsonb end
     || case when jsonb_typeof(p_try->'notch') = 'object'
             then jsonb_build_object('notches', (p_try->'notch'->>'notches')::integer, 'notches_for', (p_try->'notch'->>'need')::integer,
                                     'sure', coalesce(p_try->'notch'->'bump'->>'status', '') in ('applied', 'banked'))
@@ -343,7 +379,8 @@ grant execute on function public.my_game_luck() to authenticated;
 
 -- Same session proof as 20261128200000, except: no Shark bonus and no Pandesal any more. A level 3+ cleared
 -- in a checked session gives one lucky try a day instead.
---   { points: 0, bonus: false, banked: false, lucky?: { won, luck, limit? | claim? + amount | banked?, notches?, notches_for?, sure?, sure_needs_repay? } }
+--   { points: 0, bonus: false, banked: false, lucky?: { won, luck, limit? | claim? + amount | banked? (+ saved_needs_repay? + amount) | bank_full?,
+--                                                        notches?, notches_for?, sure?, sure_needs_repay? } }
 -- points / bonus / banked stay in the answer (always 0 / false) so older copies of the game keep working.
 create or replace function public.chomp_level_reward(p_level integer, p_session uuid default null)
 returns jsonb
