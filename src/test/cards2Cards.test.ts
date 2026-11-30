@@ -277,6 +277,15 @@ describe('B1–B3 the spin', () => {
       expect(vibrate).not.toHaveBeenCalled();
    });
 
+   it('a raise that is all Shark bonus: no wheel to spin, the bonus on the ticket and labelled', async () => {
+      await mount(createElement(LimitSpinWheel, { amount: 0, bonus: 1, toLimit: 16, ceiling: 35 }));
+      expect(q('[data-testid="cards2-wheel"]')).toBeNull();
+      expect(q('[data-testid="cards2-ticket"]')?.textContent).toContain('+$1');
+      expect(q('[data-testid="cards2-ticket"]')?.textContent).toContain('🦈 Shark bonus +$1');
+      expect(q('[data-sign] .old')?.textContent).toBe('$15');
+      expect(q('[data-sign] .new')?.textContent).toBe('$16');
+   });
+
    it('the teaser: the first spin may stop on "again", then "One more spin!", then the real result', async () => {
       const random = vi.spyOn(Math, 'random').mockReturnValue(0.1);
       await mount(createElement(LimitSpinWheel, { amount: 4, toLimit: 19, ceiling: 35 }));
@@ -415,6 +424,20 @@ describe('D1 / D2 Earn with Moodeng (auto-playing explainer, one real action: sh
       act(() => root?.unmount());
       await mount(earn({ onShare, link: '' }));
       expect((q('[data-testid="cards2-share-now"]') as HTMLButtonElement).disabled).toBe(true);
+   });
+
+   it('no share sheet and no clipboard: it shows the link to copy, never nothing', async () => {
+      await mount(earn({ onShare: async () => 'failed' as const }));
+      await click(q('[data-testid="cards2-share-now"]'));
+      expect(card()?.getAttribute('data-step')).toBe('4');
+      expect(q('[data-testid="cards2-link"]')?.textContent).toBe(LINK);
+      expect(q('[data-testid="cards2-share-note"]')?.textContent).toBe('Copy your link above and send it.');
+   });
+
+   it('the share picture is drawn ahead once the link is known', async () => {
+      const onPrepare = vi.fn();
+      await mount(earn({ onPrepare }));
+      expect(onPrepare).toHaveBeenCalledTimes(1);
    });
 
    describe('shareInvite', () => {

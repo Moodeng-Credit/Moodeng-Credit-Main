@@ -7,7 +7,7 @@ import { useNavigate } from 'react-router-dom';
 import Cards2Localized from '@/components/cards2/Cards2Localized';
 import EarnCard from '@/components/cards2/EarnCard';
 import { isCardsV2Enabled } from '@/components/cards2/flag';
-import { shareInvite } from '@/components/cards2/shareInvite';
+import { prepareShareImage, shareInvite } from '@/components/cards2/shareInvite';
 
 import { useFriendReferrals } from '@/hooks/useFriendReferrals';
 
@@ -62,6 +62,9 @@ export function AffiliateUnlockedCard({ isPreview = false }: { isPreview?: boole
                      stamps={cardProgress(data.stamps, data.bonusEvery).filled}
                      link={code ? link : ''}
                      onShare={async () => (code ? shareInvite({ copy, code, link, caption: inviteMessage(code, link) }) : 'failed')}
+                     onPrepare={() => {
+                        if (code) void prepareShareImage(copy, code).catch(() => undefined);
+                     }}
                   />
                </div>
             )}

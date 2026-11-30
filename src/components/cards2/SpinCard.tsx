@@ -79,6 +79,8 @@ export default function SpinCard({
    const bonusOnly = amount <= 0 && bonus > 0;
    const isLost = Boolean(lost);
    const noWheel = isLost && !(sliceValues && sliceValues.length >= 4);
+   // Nothing to spin: a miss without their slice list, or a raise that is all Shark bonus (the wheel added $0).
+   const hideWheel = noWheel || bonusOnly;
    const [phase, setPhase] = useState<Phase>(bonusOnly || noWheel ? 'done' : 'ready');
    const [retried, setRetried] = useState(false);
    const [angle, setAngle] = useState(0);
@@ -238,14 +240,14 @@ export default function SpinCard({
          <Cards2Card
             theme="spin"
             on={on}
-            className={`spin${big ? ' big' : ''}${noWheel ? ' nowheel' : ''}`}
+            className={`spin${big ? ' big' : ''}${hideWheel ? ' nowheel' : ''}`}
             data-bg={String(BACKGROUNDS.indexOf(bg))}
             data-state={state}
             data-result={done ? (isLost ? 'lost' : 'won') : undefined}
             aria-label="Limit spin"
          >
             <PaintedHeader bg={bg} title={<span data-testid={done && lost ? 'limit-spin-lost' : undefined}>{title}</span>}>
-               {noWheel ? null : (
+               {hideWheel ? null : (
                   <div className="wz">
                      <div className="wheelwrap">
                         <div className="ptr" aria-hidden="true" />
@@ -283,9 +285,7 @@ export default function SpinCard({
                   />
                ) : null}
                {won ? (
-                  <Ticket text={winText}>
-                     {bonus > 0 && amount > 0 ? <span className="sharktag">{copy.sharkBonus(bonus)}</span> : null}
-                  </Ticket>
+                  <Ticket text={winText}>{bonus > 0 ? <span className="sharktag">{copy.sharkBonus(bonus)}</span> : null}</Ticket>
                ) : null}
                <WoodenSign
                   label={copy.yourLimit}

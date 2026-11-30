@@ -316,10 +316,12 @@ export default function LimitSpinPrompt({
       rerender();
    };
 
+   // cards v2 hook (VITE_CARDS_V2): the painted spin card is a card of its own, so no white frame around it.
+   const cardsV2 = isCardsV2Enabled();
    return (
       <section
-         className={`rounded-[20px] bg-white px-4 py-5 shadow-[var(--dv2-shadow)] dark:bg-dv2-card ${className}`}
-         aria-label="Limit spin"
+         className={cardsV2 ? className : `rounded-[20px] bg-white px-4 py-5 shadow-[var(--dv2-shadow)] dark:bg-dv2-card ${className}`}
+         aria-label={cardsV2 ? undefined : 'Limit spin'}
       >
          <LimitSpinWheel
             key={spinId}

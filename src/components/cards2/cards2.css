@@ -2469,3 +2469,4 @@
 .c2 .earn.auto .s2 .who.fr {
    cursor: default;
 }
+.c2 .earn.auto .url{user-select:all;-webkit-user-select:all}

@@ -9,6 +9,7 @@ import EarnCard from '@/components/cards2/EarnCard';
 import FeeLineCard from '@/components/cards2/FeeLineCard';
 import LimitGrewCard, { type LimitGrewView } from '@/components/cards2/LimitGrewCard';
 import ShareCard from '@/components/cards2/ShareCard';
+import { shareInvite } from '@/components/cards2/shareInvite';
 import SpinCard from '@/components/cards2/SpinCard';
 import SpinRestingCard from '@/components/cards2/SpinRestingCard';
 
@@ -130,7 +131,14 @@ function App() {
                bonusUsd={20}
                stamps={3}
                link="https://moodeng.app/invite/SAMPLE00000"
-               onShare={async () => 'copied' as const}
+               onShare={() =>
+                  shareInvite({
+                     copy,
+                     code: 'SAMPLE00000',
+                     link: 'https://moodeng.app/invite/SAMPLE00000',
+                     caption: 'Join me https://moodeng.app/invite/SAMPLE00000'
+                  })
+               }
             />
          </Box>
          <Box id="D2">

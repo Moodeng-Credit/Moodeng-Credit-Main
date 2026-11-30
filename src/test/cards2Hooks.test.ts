@@ -72,6 +72,13 @@ describe('cards v2 hooks, flag on', () => {
       expect(html).not.toContain('🎡');
    });
 
+   it('the spin is its own painted card: no white frame around it', () => {
+      queries['my-unseen-limit-spin'] = { id: 'spin-1', drawn: 3, from_limit: 15, to_limit: 18, kind: null };
+      const html = renderToStaticMarkup(createElement(LimitSpinPrompt));
+      expect(html).toContain('data-testid="cards2-wheel"');
+      expect(html).not.toContain('bg-white px-4 py-5');
+   });
+
    it('the earn card for a borrower who can be paid; nothing for one who can’t yet', () => {
       queries['friend-referrals/interest-refunds'] = {
          isAffiliate: true,

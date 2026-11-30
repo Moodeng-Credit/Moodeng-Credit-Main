@@ -119,6 +119,32 @@ for (const lang of ['en', 'fil'] as const) {
          if (shots) await d1.screenshot({ path: `${shots}/${info.project.name}-${lang}-D1-link.png` });
       });
 
+      test('Share my link opens the share sheet with the drawn D2 picture (share stubbed)', async ({ page }) => {
+         await page.addInitScript(() => {
+            const w = window as unknown as { __shared: unknown[] };
+            w.__shared = [];
+            Object.defineProperty(navigator, 'canShare', { configurable: true, value: () => true });
+            Object.defineProperty(navigator, 'share', {
+               configurable: true,
+               value: async (data: { files?: File[]; text?: string }) => {
+                  w.__shared.push({ type: data.files?.[0]?.type, size: data.files?.[0]?.size, text: data.text });
+               }
+            });
+         });
+         await page.goto(`/?lang=${lang}`);
+         const d1 = page.locator('[data-h="D1"]');
+         await d1.getByTestId('cards2-share-now').click();
+         await expect.poll(() => page.evaluate(() => (window as unknown as { __shared: unknown[] }).__shared.length)).toBe(1);
+         const shared = (await page.evaluate(() => (window as unknown as { __shared: unknown[] }).__shared[0])) as {
+            type: string;
+            size: number;
+            text: string;
+         };
+         expect(shared.type).toBe('image/png');
+         expect(shared.size).toBeGreaterThan(50_000);
+         expect(shared.text).toContain('https://moodeng.app/invite/SAMPLE00000');
+      });
+
       test.describe('reduced motion', () => {
          test('end states at once: the top card, the medal, the fee line, the spin', async ({ page }, info) => {
             await page.emulateMedia({ reducedMotion: 'reduce' });

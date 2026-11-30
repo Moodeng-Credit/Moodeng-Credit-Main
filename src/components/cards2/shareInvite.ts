@@ -1,6 +1,23 @@
 import type { Cards2Copy } from '@/components/cards2/copy';
 import { drawShareCardImage } from '@/components/cards2/shareCardImage';
 
+// The share picture, drawn ahead (once per code and language) so the share sheet opens straight from the tap.
+const prepared = new Map<string, Promise<Blob>>();
+const keyFor = (copy: Cards2Copy, code: string) => `${copy.shareLine}|${code}`;
+
+/** Draws the D2 picture ahead of the tap. Safe to call many times. */
+export function prepareShareImage(copy: Cards2Copy, code: string, draw = drawShareCardImage): Promise<Blob> {
+   const key = keyFor(copy, code);
+   let picture = prepared.get(key);
+   if (!picture) {
+      picture = draw(copy, code);
+      // A failed drawing can be tried again later.
+      picture.catch(() => prepared.delete(key));
+      prepared.set(key, picture);
+   }
+   return picture;
+}
+
 export type ShareOutcome = 'shared' | 'copied' | 'cancelled' | 'failed';
 
 /**
@@ -25,7 +42,7 @@ export async function shareInvite({
    if (nav && typeof nav.share === 'function') {
       let files: File[] | undefined;
       try {
-         const blob = await draw(copy, code);
+         const blob = await prepareShareImage(copy, code, draw);
          const file = new File([blob], 'moodeng.png', { type: 'image/png' });
          if (nav.canShare?.({ files: [file] })) files = [file];
       } catch {

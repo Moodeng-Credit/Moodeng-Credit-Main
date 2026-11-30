@@ -1,7 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import type { Cards2Copy } from '@/components/cards2/copy';
-import { Cards2Card, MoodengPose, PaintedHeader, prefersReducedMotion, PurpleButton, QuietButton } from '@/components/cards2/primitives';
+import {
+   Cards2Card,
+   MoodengPose,
+   PaintedHeader,
+   prefersReducedMotion,
+   PurpleButton,
+   QuietButton,
+   usePlayOnce
+} from '@/components/cards2/primitives';
 import type { ShareOutcome } from '@/components/cards2/shareInvite';
 
 // D1 "Earn with Moodeng" (cards v2; owner feedback 2026-11-30: no drag games). A short explainer that PLAYS
@@ -47,11 +55,23 @@ export type EarnCardProps = {
    link: string;
    /** Opens the share sheet (shareInvite). */
    onShare: () => Promise<ShareOutcome>;
+   /** Called once the link is known, so the share picture is ready before the tap (shareInvite prepareShareImage). */
+   onPrepare?: () => void;
    /** Starting step (previews / tests). */
    initialStep?: Step;
 };
 
-export default function EarnCard({ copy, rewardUsd, bonusEvery, bonusUsd, stamps, link, onShare, initialStep = 1 }: EarnCardProps) {
+export default function EarnCard({
+   copy,
+   rewardUsd,
+   bonusEvery,
+   bonusUsd,
+   stamps,
+   link,
+   onShare,
+   onPrepare,
+   initialStep = 1
+}: EarnCardProps) {
    const [step, setStep] = useState<Step>(initialStep);
    // `run` counts plays of the current step: a new step or a replay tap starts a new one.
    const [run, setRun] = useState(0);
@@ -61,15 +81,25 @@ export default function EarnCard({ copy, rewardUsd, bonusEvery, bonusUsd, stamps
    const every = Math.max(2, Math.floor(bonusEvery) || 10);
    const filled = Math.max(0, Math.min(every, Math.floor(stamps) || 0));
 
+   // The first step waits until the card is seen (below the fold on the paid screen it would play unseen).
+   const cardRef = useRef<HTMLElement | null>(null);
+   const seen = usePlayOnce(cardRef);
    useEffect(() => {
       setPlayed(false);
+      if (!seen) return;
       if (prefersReducedMotion()) {
          setPlayed(true);
          return;
       }
       const timer = window.setTimeout(() => setPlayed(true), PLAY_DELAY_MS);
       return () => window.clearTimeout(timer);
-   }, [step, run]);
+   }, [step, run, seen]);
+
+   useEffect(() => {
+      if (link) onPrepare?.();
+      // Once per link.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [link]);
 
    const go = (next: Step) => {
       setStep(next);
@@ -83,6 +113,11 @@ export default function EarnCard({ copy, rewardUsd, bonusEvery, bonusUsd, stamps
       const outcome = await onShare();
       setSharing(false);
       if (outcome === 'copied') setShareNote(copy.copied);
+      // No share sheet and no clipboard (some in-app browsers): show the link to copy by hand, never nothing.
+      if (outcome === 'failed') {
+         setStep(4);
+         setShareNote(copy.copyLinkAbove);
+      }
    };
 
    const s1 = step === 1 && played;
@@ -91,6 +126,7 @@ export default function EarnCard({ copy, rewardUsd, bonusEvery, bonusUsd, stamps
 
    return (
       <Cards2Card
+         cardRef={cardRef}
          theme="earn"
          className="earn auto"
          aria-label={copy.earnTitle}
