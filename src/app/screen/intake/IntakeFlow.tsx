@@ -4,16 +4,21 @@
 // Behaviour: Back keeps answers; the phone's Back moves one card back; a reload picks up from the saved
 // answers (draft_intake); one-tap answers go on after a 250 ms highlight; after every card change input is
 // ignored for 350 ms so a double tap can't answer the next card unseen.
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { type ComponentType, lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import { cardSub, cardTitle, langOf, UI } from '@/app/screen/intake/copy';
 import IntakeCard, { type UploadState } from '@/app/screen/intake/IntakeCard';
+import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
+// HOOK: income interview
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { readIntakeCard, saveIntakeCard, uploadIntakeFiles } from '@/lib/intake/api';
 import { cardById, type CardId, type IntakeAnswers, type IntakeReads, type UploadValue } from '@/lib/intake/cards';
 import { evaluateIntake, type IntakeResult } from '@/lib/intake/evaluate';
 import { AUTO_ADVANCE_MS, createInputLock, navReducer, progressOf } from '@/lib/intake/ui';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
+
+// HOOK income interview: loaded only when the start reply says it is on (its styles and art come with it).
+const InterviewFlow = lazy(() => import('@/app/screen/intake/InterviewFlow'));
 
 const card = 'flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card';
 const DOC_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
@@ -58,7 +63,9 @@ export default function IntakeFlow({
    boot,
    locale,
    onFinish,
-   onExitBack
+   onExitBack,
+   recorder,
+   interview = false
 }: {
    token: string | null;
    boot: IntakeBoot;
@@ -67,6 +74,10 @@ export default function IntakeFlow({
    onFinish: (result: IntakeResult, boot: IntakeBoot) => void;
    /** Back on the first card: the page goes to the question before. */
    onExitBack: () => void;
+   /** HOOK income interview: the page's own answer recorder, for the interview's short video answers. */
+   recorder?: ComponentType<RecorderProps>;
+   /** HOOK income interview: what the start reply said (prescreen_config.interview). False = the interview is never mounted. */
+   interview?: boolean;
 }) {
    const lang = langOf(locale);
    const [answers, setAnswers] = useState<IntakeAnswers>(boot.answers ?? {});
@@ -87,10 +98,15 @@ export default function IntakeFlow({
    latest.current = { answers, reads, nav };
 
    // The end: tell the page (the server works it out again from what was saved).
+   // HOOK income interview (prescreen_config.interview, default off): after the last card the interview runs,
+   // then the cards finish as before. Off, no link, or its start call fails → it calls back at once: today's flow.
+   const [interviewed, setInterviewed] = useState(false);
+   // "Not yet" (student, nothing coming in, an allowance) is closed kindly as before: no interview.
+   const noInterview = !token || !interview || evaluateIntake(answers, reads).outcome === 'not_yet';
    useEffect(() => {
-      if (nav.done) onFinish(evaluateIntake(answers, reads), { answers, reads });
+      if (nav.done && (interviewed || noInterview)) onFinish(evaluateIntake(answers, reads), { answers, reads });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finish
-   }, [nav.done]);
+   }, [nav.done, interviewed]);
 
    // Every card change: lock input for a moment, one analytics event, back to the top.
    useEffect(() => {
@@ -211,6 +227,20 @@ export default function IntakeFlow({
          </div>
       );
    }
+   // HOOK income interview: shown between the last card and the finish.
+   if (nav.done && token && !noInterview && !interviewed)
+      return (
+         <Suspense fallback={null}>
+            <InterviewFlow
+               Recorder={recorder}
+               answers={answers}
+               locale={locale}
+               onDone={() => setInterviewed(true)}
+               reads={reads}
+               token={token}
+            />
+         </Suspense>
+      );
    if (!current || nav.done) return null;
    return (
       <div className={card} key={current} {...guards}>

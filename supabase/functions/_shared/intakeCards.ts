@@ -69,6 +69,35 @@ export type IntakeRead = {
    amount_due?: number | null;
    due_date?: string | null;
    months_late?: number | null;
+   // INTERVIEW (spec 3.10 / 3.11): worked out in code from the extracted lines (supabase/functions/_shared/intakeHistory.ts).
+   holder_name?: string | null;
+   /** Whole months between the document's last date and the day it was read (0 = this month). */
+   age_months?: number | null;
+   history?: {
+      lines: number;
+      from: string | null;
+      to: string | null;
+      span_days: number;
+      active_days: number;
+      longest_gap_days: number;
+      stops_early: boolean;
+      missing: boolean;
+      short: boolean;
+      largest_in: Array<{ php: number; date: string; text: string }>;
+      money_in: number;
+      bet: {
+         total: number;
+         shareOfIn: number | null;
+         days: number;
+         count: number;
+         names: string[];
+         patterns: { cashin_then_bet: number; late_night: number; after_loan: number };
+         lenderOut: number;
+         lenders: string[];
+         hold: boolean;
+         holdWhy: string[];
+      };
+   } | null;
 };
 /** extra = the other account sent on the "help us understand" card. */
 export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra', IntakeRead>>;
@@ -232,7 +261,8 @@ export const MAX_PESO = 9_999_999;
 const peso = (v: unknown, min = 1) => typeof v === 'number' && Number.isInteger(v) && v >= min && v <= MAX_PESO;
 const shortText = (v: unknown) => typeof v === 'string' && v.trim().length > 0 && v.length <= 60;
 /** Files per upload card (6 in all, like the rest of pre-screening). */
-export const MAX_FILES: Record<'proof' | 'bill' | 'gcash', number> = { proof: 3, bill: 1, gcash: 2 };
+// INTERVIEW (3.11): a 30-day history is several scrolling screenshots (was 2; the database takes 6 from migration 20261130100000).
+export const MAX_FILES: Record<'proof' | 'bill' | 'gcash', number> = { proof: 3, bill: 1, gcash: 6 };
 const uploadOk = (card: 'proof' | 'bill' | 'gcash') => (v: unknown) => {
    const files = (v as UploadValue | null)?.files;
    if ((v as UploadValue | null)?.skipped === true) return Array.isArray(files) && files.length === 0;
@@ -306,6 +336,14 @@ const shortRoute = (a: IntakeAnswers, reads: IntakeReads) => {
    const b = routeBand(a, reads);
    return b === 'u10' || b === 'b10';
 };
+/**
+ * INTERVIEW (3.11): the bands that must show a 30-day history (the three lowest). By position, not by id: the
+ * tiers work renamed the third band b15 → b14, so this reads the same on either side of that merge.
+ */
+export const historyRoute = (a: IntakeAnswers, reads: IntakeReads) => {
+   const b = routeBand(a, reads);
+   return b !== null && BAND_IDS.indexOf(b) <= 2;
+};
 export const hasApp = (a: IntakeAnswers) => a.debts?.has === 'yes' && (a.debts.who ?? []).includes('app');
 /** Spec 3.7: the lending-app card asked of people who SAID more than ₱20,000 (the "Other lending apps" version). */
 export const richAppCard = (a: IntakeAnswers) => a.band === 'b20' || a.band === 'b25';
@@ -319,6 +357,8 @@ export const sideNamed = (a: IntakeAnswers) => sideAsked(a) && a.side?.has === '
 /** Betting seen in money-in history: the family proof, or the GCash screenshot. */
 export const bettingRead = (a: IntakeAnswers, reads: IntakeReads) => {
    const r = isFamily(a) ? readFor(a, reads, 'proof') : readFor(a, reads, 'gcash');
+   // INTERVIEW (3.11): the code-computed read of the lines (history.bet) when there is one.
+   if (usable(r) && r?.history && r.history.bet.total > 0) return { total_php: r.history.bet.total, count: r.history.bet.count };
    return usable(r) && r?.betting && r.betting.count > 0 ? r.betting : null;
 };
 
@@ -525,6 +565,10 @@ export const CARDS: readonly CardDef[] = [
       options: appWhyOptions
    },
    { id: 'bill', kind: 'upload', showWhen: shortRoute, valid: uploadOk('bill') },
+   // INTERVIEW (spec 3.11, evidence by tier): NOT changed here. The three lowest bands are asked for the 30-day
+   // history by the interview itself (interview.ts limitsOf / photoDue), saved as this card's answer. To ask it on
+   // the cards instead, use historyRoute(a, r) in place of `routeBand(a, r) === 'u10'` on the next three lines
+   // (16 card-sequence tests in src/test/intakeCards.test.ts then need 'gcash' added).
    { id: 'gcash', kind: 'upload', showWhen: (a, r) => routeBand(a, r) === 'u10' && !isFamily(a), valid: uploadOk('gcash') },
    choice('g1', OPTIONS.g1, (a, r) => routeBand(a, r) === 'u10' && Boolean(bettingRead(a, r))),
    choice('g2', OPTIONS.g2, (a, r) => routeBand(a, r) === 'u10' && Boolean(bettingRead(a, r))),

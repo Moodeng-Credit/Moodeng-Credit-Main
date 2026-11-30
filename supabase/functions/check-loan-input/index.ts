@@ -4,6 +4,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { alertDeepSeekFailure } from '../_shared/deepseekAlert.ts';
 import { readIntakeUpload } from '../_shared/intakeRead.ts';
+import { handleInterviewKind, INTERVIEW_KINDS } from '../_shared/intakeInterviewWire.ts'; // HOOK: income interview
 import { coachAnswer, coachClip, coachDoc, planJob, planMoney, sendHelp } from '../_shared/prescreenV2.ts';
 import { LOAN_REASON_GUIDE } from './loanReasonGuide.ts';
 
@@ -346,6 +347,16 @@ const handlePrescreen = async (req: Request, body: Record<string, unknown>) => {
    return jsonResponse(verdict);
 };
 
+// HOOK income interview (intakeInterviewWire.ts): the caller's own open pre-screening only (token + user).
+const handleInterview = async (req: Request, body: Record<string, unknown>) => {
+   const userId = callerUserId(req);
+   if (!userId) return jsonResponse({ ok: false, error: 'sign_in' }, 401);
+   const url = Deno.env.get('SUPABASE_URL');
+   const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+   if (!url || !key) return jsonResponse({ ok: false, error: 'not_configured' }, 500);
+   return jsonResponse(await handleInterviewKind(createClient(url, key), userId, body));
+};
+
 serve(async (req) => {
    if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
@@ -353,6 +364,8 @@ serve(async (req) => {
       if (req.headers.get('content-type')?.includes('application/json')) {
          const peek = (await req.clone().json().catch(() => null)) as Record<string, unknown> | null;
          if (peek && typeof peek.kind === 'string' && PRESCREEN_KINDS.has(peek.kind)) return await handlePrescreen(req, peek);
+         // HOOK income interview: classify one typed answer / read one recorded answer / word a follow-up / finish.
+         if (peek && typeof peek.kind === 'string' && INTERVIEW_KINDS.has(peek.kind)) return await handleInterview(req, peek);
       }
       const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
       // Fail open — if the key isn't configured, never block a borrower's input.

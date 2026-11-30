@@ -5,6 +5,7 @@ import { adminUserUrl, OPEN_IN_ADMIN_TEXT, sendAdminCard } from '../_shared/admi
 import { postDiscord } from '../_shared/discord.ts';
 import { PAGE_INBOX_URL } from '../_shared/loanAccess.ts';
 import { decideAutoMatch, MATCH_WINDOW_MS, type OpenAttempt } from '../_shared/messengerAutoMatch.ts';
+import { handleInterviewMessage, handleInterviewVideo } from '../_shared/intakeInterviewWire.ts'; // HOOK: income interview
 import { handleCashOutMessage } from '../_shared/messengerCashOutHelp.ts';
 import { handleCheckInReply } from '../_shared/repayCheckIn.ts';
 import { handleBookingMessage, handleKeepSpotReply, handleReminderNumber } from '../_shared/messengerBookingBot.ts';
@@ -360,6 +361,8 @@ serve(async (req) => {
          if (typed && (await handleCheckInReply(svc, known!.userId, contactId, typed))) continue;
          // "1"–"3" / QR / GCrypto / PDAX (or Maya): their answer to the funded message's "How will you cash out?".
          if (typed && (await handleCashOutMessage(svc, known!.userId, contactId, typed))) continue;
+         // HOOK income interview: their answer to the interview's Messenger follow-up (numbered quick replies or typed).
+         if (typed && (await handleInterviewMessage(svc, known!.userId, contactId, typed))) continue;
          // Their reply to the team's 💬 Ask more questions after pre-screening: posted under the Telegram card.
          if (typed && (await handlePreScreeningAnswer(svc, known!.userId, contactId, typed))) continue;
          // "DOCS" (sent from /documents) and their answers to the AI's questions about their proof of income.
@@ -374,6 +377,9 @@ serve(async (req) => {
          // last week before the due date, no fast borrow-repay loops (flags possible limit-gaming to the team).
          // Answers, then still falls through to the ticket below.
          if (typed) await handleLoanTimingMessage(svc, known!.userId, contactId, typed);
+         // HOOK income interview (3.10 addendum 2): a video sent here because the app could not record. Only when
+         // their interview waits for one; an attachment with no usable link gets "tap the link and type instead".
+         if (known?.userId && (event.videoUrls.length || (event.hasAttachment && !event.imageUrls.length)) && (await handleInterviewVideo(svc, known.userId, contactId, event.videoUrls))) continue;
          // Photos from someone we're expecting proof of income from (couldn't upload in Messenger's browser):
          // straight into an income document + its checks (messengerPhotoIntake.ts), not a support ticket.
          // Photos while we wait for their follow-up answers: part of the answers (read with the text).

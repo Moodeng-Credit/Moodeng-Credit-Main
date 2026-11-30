@@ -1,0 +1,121 @@
+// Income questions / interview (spec 3.10, 3.11): what CODE works out from the transaction lines the
+// document AI extracted from a history or statement (incomeDocs.readIncomeDoc already returns every row as
+// strict JSON: date, signed amount, description, the row's own text). Nothing here asks an AI anything.
+//   - the largest single incoming transfers, with their dates (the "₱100,000 for 3 months" case),
+//   - the dates covered, the longest silent stretch, whether it stops well before today,
+//   - betting: matches against the team's maintained list (telegram_bot_settings.gambling_merchants),
+//     total, share of money in, days, names, and the patterns (cash-in then a bet, late night, right after
+//     a lending-app disbursement),
+//   - repayments to other lenders (telegram_bot_settings.lender_names).
+// Stored on pre_screenings.intake_reads[card].history (small: a summary, never the lines themselves).
+import type { Extracted } from './incomeDocs.ts';
+import { bettingRead, type BettingRead, GAMBLING_SEED, historyGaps, LENDER_SEED, type TxLine } from './intakeInterviewSignals.ts';
+
+/** Files read for one history (scrolling screenshots or statement pages), and rows kept. Hard caps. */
+export const HISTORY_MAX_FILES = 6;
+export const HISTORY_CHUNK_FILES = 3;
+export const HISTORY_MAX_LINES = 600;
+
+export type HistoryFacts = {
+   lines: number;
+   from: string | null;
+   to: string | null;
+   span_days: number;
+   active_days: number;
+   longest_gap_days: number;
+   stops_early: boolean;
+   missing: boolean;
+   short: boolean;
+   /** The three largest single amounts coming in. */
+   largest_in: Array<{ php: number; date: string; text: string }>;
+   money_in: number;
+   bet: BettingRead;
+};
+export type Lists = { merchants: readonly string[]; lenders: readonly string[] };
+export const DEFAULT_LISTS: Lists = { merchants: GAMBLING_SEED, lenders: LENDER_SEED };
+/** A settings value as a list of names, or the seed when it is missing or malformed. Pure. */
+export const toList = (raw: unknown, seed: readonly string[]): readonly string[] => {
+   const list = Array.isArray(raw)
+      ? raw.filter((x): x is string => typeof x === 'string' && x.trim().length >= 2 && x.length <= 60).map((x) => x.trim())
+      : [];
+   return list.length ? list.slice(0, 400) : seed;
+};
+
+const TIME = /\b([01]?\d|2[0-3]):([0-5]\d)\s*(am|pm)?\b/i;
+/** The reader's rows as plain lines: amount always positive, direction separate, the time when the row prints one. Pure. */
+export const toLines = (doc: Pick<Extracted, 'transactions'>): TxLine[] =>
+   doc.transactions
+      .filter((t) => /^\d{4}-\d{2}-\d{2}/.test(t.date) && Number.isFinite(t.amount) && t.amount !== 0)
+      .slice(0, HISTORY_MAX_LINES)
+      .map((t) => {
+         const m = `${t.source_text}`.match(TIME);
+         let time: string | null = null;
+         if (m) {
+            let h = Number(m[1]);
+            if (m[3]?.toLowerCase() === 'pm' && h < 12) h += 12;
+            if (m[3]?.toLowerCase() === 'am' && h === 12) h = 0;
+            time = `${String(h).padStart(2, '0')}:${m[2]}`;
+         }
+         return {
+            date: t.date.slice(0, 10),
+            time,
+            amount: Math.abs(t.amount),
+            dir: t.amount > 0 ? ('in' as const) : ('out' as const),
+            text: `${t.description} ${t.source_text}`.slice(0, 200)
+         };
+      });
+
+/** Rows from several reads of the same history (overlapping screenshots): the same row is kept once. Pure. */
+export const mergeTransactions = (docs: Array<Pick<Extracted, 'transactions'>>): Extracted['transactions'] => {
+   const seen = new Set<string>();
+   const out: Extracted['transactions'] = [];
+   for (const d of docs) {
+      for (const t of d.transactions) {
+         const key = `${t.date}|${t.amount}|${t.description.toLowerCase().replace(/\s+/g, ' ').trim()}|${t.balance ?? ''}`;
+         if (seen.has(key)) continue;
+         seen.add(key);
+         out.push(t);
+      }
+   }
+   return out.sort((a, b) => a.date.localeCompare(b.date)).slice(0, HISTORY_MAX_LINES);
+};
+
+/**
+ * Everything the interview needs from one history. `provenMonthly` = their proven income when known (the
+ * betting hold compares against it), `today` = YYYY-MM-DD (to see a history that stops early). Pure.
+ */
+export const historyFacts = (
+   doc: Pick<Extracted, 'transactions'>,
+   lists: Lists = DEFAULT_LISTS,
+   provenMonthly: number | null = null,
+   today: string | null = null
+): HistoryFacts => {
+   const lines = toLines(doc);
+   const gaps = historyGaps(lines, today);
+   const dates = lines.map((l) => l.date).sort();
+   const ins = lines.filter((l) => l.dir === 'in');
+   return {
+      lines: lines.length,
+      from: dates[0] ?? null,
+      to: dates[dates.length - 1] ?? null,
+      span_days: gaps.spanDays,
+      active_days: gaps.activeDays,
+      longest_gap_days: gaps.longestGap,
+      stops_early: gaps.stopsEarly,
+      missing: gaps.missing,
+      short: gaps.short,
+      largest_in: [...ins]
+         .sort((a, b) => b.amount - a.amount)
+         .slice(0, 3)
+         .map((l) => ({ php: Math.round(l.amount), date: l.date, text: l.text.slice(0, 60) })),
+      money_in: Math.round(ins.reduce((n, l) => n + l.amount, 0)),
+      bet: bettingRead(lines, provenMonthly, lists.merchants, lists.lenders)
+   };
+};
+
+/** Whole months between a document's last date and today (0 = this month). Null when either is unknown. Pure. */
+export const ageMonths = (periodEnd: string | null | undefined, today: string): number | null => {
+   if (!periodEnd || !/^\d{4}-\d{2}-\d{2}/.test(periodEnd) || !/^\d{4}-\d{2}-\d{2}/.test(today)) return null;
+   const d = (Date.parse(`${today.slice(0, 10)}T00:00:00Z`) - Date.parse(`${periodEnd.slice(0, 10)}T00:00:00Z`)) / 86_400_000;
+   return Number.isFinite(d) ? Math.max(0, Math.floor(d / 30)) : null;
+};

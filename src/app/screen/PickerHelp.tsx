@@ -202,35 +202,53 @@ function MessengerFirstHelp({ onCamera, onSkip, skipLabel }: { onCamera: () => v
    );
 }
 
+/** Other words for the box (the income interview's video cards); left out = the photo wording, unchanged. */
+export type PickerHelpWords = { title: string; camera: string; cameraHint: string; settings: string; chrome: string; permission?: string; allow?: string };
+
 /** What to do when the file picker won't open. */
 export function PickerHelp({
    onCamera,
    onSkip,
    skipLabel,
-   messenger
+   messenger,
+   words,
+   secondaryCamera = false
 }: {
    onCamera: () => void;
    onSkip?: () => void;
    skipLabel?: string;
    /** Messenger first: "Send it on Messenger" + a 20-minute countdown (the server picks the photos up automatically). */
    messenger?: boolean;
+   /** Other words for the box (the income interview's video cards); left out = the photo wording, unchanged. */
+   words?: PickerHelpWords;
+   /** The camera button as a secondary (white) button, where the card already has its one purple button. */
+   secondaryCamera?: boolean;
 }) {
    const meta = typeof navigator !== 'undefined' && isMetaAndroid(navigator.userAgent);
    if (messenger) return <MessengerFirstHelp onCamera={onCamera} onSkip={onSkip} skipLabel={skipLabel} />;
    return (
       <div className="flex flex-col gap-3 rounded-[16px] border-2 border-[#f5c46b] bg-[#fff8e8] px-4 py-4 dark:border-[#6b5420] dark:bg-[#2e2512]">
-         <p className="text-[16px] font-bold text-[#5a4300] dark:text-[#f3dfa8]">Can’t open your photos? No problem 🙂</p>
-         <button className="rounded-[14px] bg-[#6b55f7] px-4 py-3 text-[16px] font-bold text-white" onClick={onCamera} type="button">
-            📷 Take a photo of it instead
+         <p className="text-[16px] font-bold text-[#5a4300] dark:text-[#f3dfa8]">{words?.title ?? 'Can’t open your photos? No problem 🙂'}</p>
+         <button
+            className={
+               secondaryCamera
+                  ? 'rounded-[14px] border-2 border-[#e5ddf0] bg-white px-4 py-3 text-[16px] font-bold text-[#594d65]'
+                  : 'rounded-[14px] bg-[#6b55f7] px-4 py-3 text-[16px] font-bold text-white'
+            }
+            data-secondary={secondaryCamera ? '1' : undefined}
+            onClick={onCamera}
+            type="button"
+         >
+            {words?.camera ?? '📷 Take a photo of it instead'}
          </button>
          <p className="-mt-1 text-[13px] text-[#7a6420] dark:text-[#d9c58a]">
-            Like your payslip on paper, or your GCash screen on another phone.
+            {words?.cameraHint ?? 'Like your payslip on paper, or your GCash screen on another phone.'}
          </p>
          {meta ? (
             <div className="rounded-[12px] bg-white/70 px-3 py-2 text-[14px] leading-[20px] text-[#5a4300] dark:bg-black/20 dark:text-[#f3dfa8]">
-               <b>Or let Messenger use your photos:</b>
+               <b>{words?.settings ?? 'Or let Messenger use your photos:'}</b>
                <br />
-               Phone <b>Settings</b> → <b>Apps</b> → <b>Messenger</b> → <b>Permissions</b> → <b>Photos and videos</b> → <b>Allow all</b>.
+               Phone <b>Settings</b> → <b>Apps</b> → <b>Messenger</b> → <b>Permissions</b> → <b>{words?.permission ?? 'Photos and videos'}</b> → <b>{words?.allow ?? 'Allow all'}</b>.
                Then come back and tap again.
             </div>
          ) : null}
@@ -239,7 +257,7 @@ export function PickerHelp({
                className="text-center text-[14px] font-semibold text-[#7661f9] underline"
                href={typeof window !== 'undefined' ? buildAndroidIntentUrl(window.location.href) : '#'}
             >
-               Or open this page in Chrome (you may need to sign in again)
+               {words?.chrome ?? 'Or open this page in Chrome (you may need to sign in again)'}
             </a>
          ) : null}
          {onSkip ? <GhostButton onClick={onSkip}>{skipLabel ?? 'Skip for now'}</GhostButton> : null}
