@@ -27,11 +27,12 @@
 --     when there is room, inside the month's cap: app_private.land_banked_at in the ladder file). The bank
 --     holds at most 20: a win that cannot be applied while the bank is full is NOT saved, and the try is
 --     recorded with note 'bank_full' (banked false), not silently as banked.
---   * Monthly cap (tier 2 $3, tier 3 $5, tiers 4-5 $10; the five tiers of 2026-11-30): in TIERS 2 AND 3 a
---     game win may take the month to at most cap + $2 (tier 2: $5, tier 3: $7). TIERS 4 AND 5 stay inside
---     their $10 month: no overshoot. (A tier 4 or 5 borrower treated with tier 2's numbers for a while,
---     spec 6j, gets tier 2's cap and its + $2.) Spins, steps and guaranteed +$1s still stop at the cap, and
---     a game win counts as used for them (limit_budget_extras, kind 'game'). A win past that is banked.
+--   * Monthly cap (tier 2 $3, tier 3 $5, tiers 4-5 $10; the five tiers of 2026-11-30): a game win counts
+--     INSIDE the tier's month, in every tier, with NO overshoot (owner's ruling 2026-11-30; it replaces the
+--     earlier "+$2 for tiers 2 and 3" of spec 6c). The same for the free Shark Chomp try and the bakery's.
+--     (A tier 4 or 5 borrower treated with tier 2's numbers for a while, spec 6j, gets tier 2's cap.) A win
+--     counts as used for spins, steps and guaranteed +$1s (limit_budget_extras, kind 'game'). A win past the
+--     month is banked (note 'over_month').
 --   * A win is EARNED and then claimed like every other raise (spec 6p, app_private.grant_raise_at): with
 --     claims on, the limit moves when the borrower taps Claim; the caps are charged at the win.
 --   * GAMES ALONE DO NOT CLIMB, wins included (owner, 2026-11-30; the same rule as the sure path, spec 6q):
@@ -250,10 +251,8 @@ begin
     v_chance := 0;
     v_note := 'tier1';
   end if;
-  -- How far past the month's cap a game win may go: $2 in tiers 2 and 3, nothing in tiers 4 and 5.
-  if v_odds_group in ('g2', 'g3') then
-    v_over := 2;
-  end if;
+  -- How far past the month's cap a game win may go: NOTHING, in every tier (owner, 2026-11-30: game and
+  -- lucky-try wins count inside the tier's monthly number). v_over stays 0; kept so the rule is one line.
   v_won := p_roll < v_chance / 100.0;
   -- The limit they have earned: stored plus what waits to be claimed (spec 6p).
   v_cs := app_private.effective_limit(v_raw) + app_private.pending_claims(p_user);
@@ -270,8 +269,7 @@ begin
     elsif v_ceiling is null or v_ceiling <= 0 or v_cs + 1 > least(v_ceiling, 135) then
       v_banked := true;
       v_note := 'at_ceiling';
-    -- The month: tiers 2 and 3 may go $2 past their cap on a game win; tiers 4 and 5 stay inside their $10
-    -- (v_over, set above).
+    -- The month: a game win stays inside the tier's monthly number (v_over = 0, above).
     elsif v_budget is not null and app_private.spin_budget_used(p_user, p_now, null, true) + 1 > v_budget + v_over then
       v_banked := true;
       v_note := 'over_month';

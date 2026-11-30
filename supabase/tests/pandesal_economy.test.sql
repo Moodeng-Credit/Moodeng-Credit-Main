@@ -1633,7 +1633,9 @@ select pg_temp.check('H: the run really exercised everything in every tier: ' ||
   count(*) filter (where kind = 'spin') > 3 and count(*) filter (where kind = 'step') > 2 and count(*) filter (where kind = 'game') > 5
   and count(*) filter (where why = 'bakery') > 30 and count(*) filter (where why = 'cap') > 0
   and count(*) filter (where kind = 'sure' and why in ('repaid', 'notches')) > 3 and count(distinct tier) = 4
-  and (select count(*) filter (where r->>'reason' = 'month_full') > 50 and count(*) filter (where r->>'reason' = 'at_top') > 0
+  -- (at_top is no longer reached in this run since game wins stay inside the month, owner 2026-11-30; the
+  --  at_top refusal has its own checks in section D)
+  and (select count(*) filter (where r->>'reason' = 'month_full') > 50
               and count(*) filter (where r->>'reason' = 'needs_repay') > 0 from h_trades),
   'spin ' || count(*) filter (where kind = 'spin') || ', step ' || count(*) filter (where kind = 'step') || ', game ' || count(*) filter (where kind = 'game')
   || ', bakery ' || count(*) filter (where why = 'bakery') || ', golden cap ' || count(*) filter (where why = 'cap')
@@ -1642,8 +1644,8 @@ select pg_temp.check('H: the run really exercised everything in every tier: ' ||
 select pg_temp.check('H: every bakery +$1, golden cap +$1, spin, step and guaranteed +$1 leaves the closed 30-day window at or under the tier''s monthly cap (game wins counted as used)',
   not exists (select 1 from runs where kind in ('spin', 'step', 'sure') and total > budget),
   (select jsonb_agg(to_jsonb(x))::text from (select * from runs where kind in ('spin', 'step', 'sure') and total > budget limit 5) x));
-select pg_temp.check('H: a game win never takes the window past the monthly cap + $2',
-  not exists (select 1 from runs where kind = 'game' and total > budget + 2));
+select pg_temp.check('H: a game win never takes the window past the monthly cap (no overshoot, owner 2026-11-30)',
+  not exists (select 1 from runs where kind = 'game' and total > budget));
 select pg_temp.check('H tier 2: never more than $3 in any closed 30 days without a game win in it, and every single raise is exactly +$1 (bakery and golden caps included)',
   not exists (select 1 from runs where tier = 2 and amt <> 1)
   and not exists (select 1 from runs r where r.tier = 2 and r.kind <> 'game' and r.total > 3),
