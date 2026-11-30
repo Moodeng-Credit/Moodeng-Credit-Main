@@ -225,6 +225,9 @@ const canShowPreviewRoutes = () => {
    return window.location.hostname.endsWith('.vercel.app');
 };
 
+// Income interview's own page: loaded only when its link is opened (with the interview's styles and art).
+const InterviewResumePage = lazy(() => import('@/app/screen/InterviewResumePage'));
+
 export default function App() {
    const location = useLocation();
    const isPosthogEnabled = import.meta.env.PROD && Boolean(import.meta.env.VITE_PUBLIC_POSTHOG_KEY);
@@ -655,6 +658,15 @@ export default function App() {
             <Route path="/creator" element={<CreatorApplyPage />} />
             <Route path="/screen" element={<PreScreeningPage />} />
             <Route path="/screen/:code" element={<PreScreeningPage />} />
+            {/* Income interview: the link from Messenger and the help rounds (token-based, like the pre-screening itself). */}
+            <Route
+               path="/screen-interview/:token"
+               element={
+                  <Suspense fallback={null}>
+                     <InterviewResumePage />
+                  </Suspense>
+               }
+            />
             {import.meta.env.DEV ? (
                <Route
                   path="/screen-preview"

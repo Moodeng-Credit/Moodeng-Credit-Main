@@ -21,6 +21,7 @@ import { blockRows, hasLinkedFlag } from './blockForGood.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
 import { HOLD_LABEL, type HoldCode } from './intakeEvaluate.ts';
 import { intakeBlocksAutoGood, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion, tier1Line } from './intakePlacement.ts';
+import { interviewFollowupFor, interviewGateFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
 import { autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
@@ -657,6 +658,9 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       const fake = aiMadeEvidence(row.grade);
       const rejectMode = autoRejectMode(await setting(svc, 'prescreen_auto_reject'));
       if (fake && rejectMode !== 'off' && (await autoRejectPreScreening(svc, row, card, fake, rejectMode))) return;
+      // HOOK income interview (prescreen_config.interview): its summary goes under the card; when it says a person
+      // decides, or is still asking on Messenger, nothing below runs. No interview on this row → false, no change.
+      if (await interviewGateFor(svc, row.id, card)) return;
       const { data: askSetting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'prescreen_auto_ask_below').maybeSingle();
       const bar = autoAskThreshold((askSetting as { value?: string | null } | null)?.value);
       // Income questions: "Not yet" closes it kindly; any hold (or no saved result) leaves it to a person.
@@ -763,6 +767,8 @@ export async function autoAskIfWeak(
          ).catch(() => undefined);
          return;
       }
+      // HOOK income interview: for rows with the interview, its one-at-a-time questions go out instead of open ones.
+      if (await interviewFollowupFor(svc, row.id, card)) return;
       const qs = await draftQuestions(svc, row, null);
       if (!qs.length) {
          await sendTelegramMessage(card.chat, `🤖 ${why} — the AI couldn’t write questions just now. Tap 💬 Ask more.`, {
@@ -1406,6 +1412,8 @@ export const costsWhy = (m: MedicalRead) =>
 export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boolean; now?: number } = {}) {
    const now = opts.now ?? Date.now();
    const dry = opts.dry === true;
+   // HOOK income interview: one kind nudge per help round, only inside their Messenger window.
+   if (!dry) await interviewHelpNudges(svc).catch(() => []);
    const out = {
       nudged: [] as string[],
       nudge_failed: [] as string[],

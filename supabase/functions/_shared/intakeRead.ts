@@ -9,6 +9,8 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { computeMetrics, type Extracted, type IncomeProofRead, readIncomeDoc } from './incomeDocs.ts';
 import { docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
+import { ageMonths, DEFAULT_LISTS, HISTORY_CHUNK_FILES, HISTORY_MAX_FILES, historyFacts, type Lists, mergeTransactions, toList } from './intakeHistory.ts'; // INTERVIEW hook
+import { GAMBLING_SEED, LENDER_SEED } from './intakeInterviewSignals.ts'; // INTERVIEW hook
 
 const BUCKET = 'pre-screenings';
 // extra = the other account sent on the "help us understand" card (spec 3.8), read like proof.
@@ -96,8 +98,11 @@ export const toIntakeRead = (
    card: 'proof' | 'bill' | 'gcash' | 'extra',
    path: string,
    read: IncomeProofRead,
-   doc: Extracted | null
+   doc: Extracted | null,
+   // INTERVIEW hook: the team's lists and today's date, for the history facts worked out in code.
+   ctx: { lists?: Lists; today?: string } = {}
 ): IntakeRead => {
+   const today = ctx.today ?? new Date().toISOString().slice(0, 10);
    const base: IntakeRead = {
       path,
       status: read.readable ? 'read' : 'unreadable',
@@ -106,7 +111,10 @@ export const toIntakeRead = (
       monthly_php: null,
       period_days: days(read.period_start, read.period_end),
       currency: read.currency,
-      warnings: read.warnings.slice(0, 6)
+      warnings: read.warnings.slice(0, 6),
+      // INTERVIEW hook: whose name is on it, and how old it is.
+      holder_name: read.holder_name ? read.holder_name.slice(0, 80) : null,
+      age_months: ageMonths(read.period_end, today)
    };
    if (!read.readable || !doc) return base;
    if (card === 'bill') {
@@ -120,9 +128,12 @@ export const toIntakeRead = (
    const metrics = computeMetrics(doc);
    const history = read.doc_type !== 'payslip';
    const { senders, regular } = sendersOf(doc);
+   const monthly = intakeMonthlyPhp(read, metrics.regular_deposits);
    return {
       ...base,
-      monthly_php: intakeMonthlyPhp(read, metrics.regular_deposits),
+      monthly_php: monthly,
+      // INTERVIEW hook: largest transfers in, dates covered, betting and lender repayments, all worked out in code.
+      ...(history && doc.transactions.length ? { history: historyFacts(doc, ctx.lists ?? DEFAULT_LISTS, card === 'gcash' ? null : monthly, today) } : {}),
       ...(history
          ? { monthly_in: read.monthly_in, betting: bettingOf(doc, Math.max(1, Math.round(metrics.months_covered || 1))), senders, regular }
          : {})
@@ -153,7 +164,8 @@ export async function readIntakeUpload(
    paths: unknown,
    apiKey: string | undefined
 ): Promise<{ ok: boolean; error?: string; read?: IntakeRead }> {
-   const list = (Array.isArray(paths) ? paths : [paths]).filter((p): p is string => typeof p === 'string').slice(0, 3);
+   // INTERVIEW hook: a history may be up to 6 files (scrolling screenshots), read 3 at a time.
+   const list = (Array.isArray(paths) ? paths : [paths]).filter((p): p is string => typeof p === 'string').slice(0, card === 'gcash' ? HISTORY_MAX_FILES : 3);
    if (!/^[0-9a-f]{32}$/.test(token) || typeof card !== 'string' || !CARDS.has(card) || !list.length)
       return { ok: false, error: 'bad_request' };
    if (list.some((p) => !p.startsWith(`${token}/intake-${card}-`) || p.includes('..'))) return { ok: false, error: 'bad_path' };
@@ -180,13 +192,35 @@ export async function readIntakeUpload(
       );
       if (files.some((f) => !f)) read = failed(path, 'failed');
       else {
-         const out = await readIncomeDoc(apiKey, files as Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }>, {
-            bill: card === 'bill'
-         }).catch(() => null);
-         read = out ? toIntakeRead(card as 'proof' | 'bill' | 'gcash' | 'extra', path, out.read, out.doc) : failed(path, 'failed');
+         // INTERVIEW hook: chunks of 3 files (hard cap 6), the rows merged; the team's betting / lender lists from settings.
+         const all = files as Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }>;
+         const chunks: Array<typeof all> = [];
+         for (let i = 0; i < all.length; i += HISTORY_CHUNK_FILES) chunks.push(all.slice(i, i + HISTORY_CHUNK_FILES));
+         const outs = (await Promise.all(chunks.map((c) => readIncomeDoc(apiKey, c, { bill: card === 'bill' }).catch(() => null)))).filter((o): o is NonNullable<typeof o> => Boolean(o));
+         const out = outs.find((o) => o.read.readable) ?? outs[0] ?? null;
+         const doc = out?.doc && outs.length > 1 ? { ...out.doc, transactions: mergeTransactions(outs.flatMap((o) => (o.doc ? [o.doc] : []))) } : (out?.doc ?? null);
+         read = out ? toIntakeRead(card as 'proof' | 'bill' | 'gcash' | 'extra', path, out.read, doc, { lists: await loadLists(svc) }) : failed(path, 'failed');
       }
    }
    const { error } = await svc.rpc('intake_save_read', { p_id: row.id, p_card: card, p_read: read });
    if (error) console.warn('intake read: save failed', error.message);
    return { ok: true, read };
+}
+
+/** INTERVIEW hook: the team's maintained lists (telegram_bot_settings.gambling_merchants / lender_names), else the seeds. */
+export async function loadLists(svc: SupabaseClient): Promise<Lists> {
+   try {
+      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', 'lender_names']);
+      const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
+      const parse = (key: string) => {
+         try {
+            return JSON.parse(rows.find((r) => r.key === key)?.value ?? 'null');
+         } catch {
+            return null;
+         }
+      };
+      return { merchants: toList(parse('gambling_merchants'), GAMBLING_SEED), lenders: toList(parse('lender_names'), LENDER_SEED) };
+   } catch {
+      return DEFAULT_LISTS;
+   }
 }

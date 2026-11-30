@@ -1,0 +1,671 @@
+// Income interview inside the income questions (spec 3.9–3.12), behind prescreen_config.interview, in the
+// approved design (reg-cards/HANDOFF.md): one Scene that never reloads; Moodeng types each line; answers rise
+// once she has spoken; one purple button per card. Every card has a way forward (answers, typing, "I don't
+// have one", the video fallbacks) — nothing here can leave someone stuck.
+// The questions and every rule are the engine's (src/lib/intake/interview.ts); the server replays the saved
+// raw answers through its own copy and never trusts what this screen worked out. Nothing about a tier, a score
+// or a bar is ever shown. Off (or the start call fails): nothing of this mounts, today's flow goes on.
+import { cloneElement, type ComponentType, isValidElement, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+import { langOf } from '@/app/screen/intake/copy';
+import {
+   AlmostCard,
+   AlmostRing,
+   AltChooser,
+   AskCard,
+   DropCard,
+   Ending,
+   HistoryCard,
+   LandedDoc,
+   LaterCard,
+   MessengerWaitCard,
+   ReadingCard,
+   ReadingProp,
+   ResumeCard,
+   type Stage,
+   TypeBox,
+   VideoCard,
+   type VideoOut
+} from '@/app/screen/intake/interviewCards/cards';
+import {
+   ALT_WAYS,
+   almostLine,
+   dateWords,
+   dropOf,
+   kickOf,
+   linesOf,
+   lookOf,
+   optionsOf,
+   replyOf,
+   resumeItems,
+   wouldWords
+} from '@/app/screen/intake/interviewCards/look';
+import Scene, { type SceneProps } from '@/app/screen/intake/interviewCards/Scene';
+import { CARD_STRINGS, type CardKey, fill } from '@/app/screen/intake/interviewCards/strings';
+import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
+import { readIntakeCard, saveIntakeCard, uploadIntakeFiles } from '@/lib/intake/api';
+import { type IntakeAnswers, type IntakeReads, MAX_FILES } from '@/lib/intake/cards';
+import {
+   applyAnswer,
+   type Evidence,
+   evidenceOf,
+   type InterviewState,
+   limitsOf,
+   needsAi,
+   nextQuestion,
+   type Question,
+   type RawAnswer,
+   UI_COPY
+} from '@/lib/intake/interview';
+import {
+   classifySaved,
+   finishInterview,
+   followWording,
+   type HelpTurn,
+   helpTurn,
+   readSavedVideo,
+   saveStep,
+   startInterview,
+   uploadInterviewClip,
+   waitMessengerVideo
+} from '@/lib/intake/interviewApi';
+import { afterCards, PHOTO_CARD, resumeState } from '@/lib/intake/interviewUi';
+import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
+
+/** The pre-screening page's own recorder (AnswerRecorder). Kept in the props for the callers; the cards now record themselves. */
+export type RecorderProps = {
+   busy: boolean;
+   onUse: (clip: { video: Blob | null; audio: Blob | null; seconds: number; url: string | null }) => void;
+   maxSeconds?: number;
+   useLabel?: string;
+   onTypeInstead?: (text: string) => void;
+};
+
+type Ask = Extract<Question, { done: false }>;
+const DOC_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+const READ_LINE_MS = 2300;
+type HelpView = 'ask' | 'alt' | 'type' | 'video';
+type Photo = { phase: 'ask' } | { phase: 'landed' | 'reading' | 'read'; step: number };
+
+export default function InterviewFlow({
+   token,
+   answers,
+   reads,
+   locale,
+   onDone
+}: {
+   token: string;
+   /** Missing on the resume page (after the pre-screening was sent): they come with the start reply. */
+   answers?: IntakeAnswers;
+   reads?: IntakeReads;
+   locale: string;
+   Recorder?: ComponentType<RecorderProps>;
+   /** The interview is over, or is off for this pre-screening: go on exactly as before. */
+   onDone: () => void;
+}) {
+   const lang = langOf(locale);
+   const L = useCallback((k: CardKey, vars?: Record<string, string | number>) => fill(CARD_STRINGS[k][lang], vars), [lang]);
+   const [state, setState] = useState<InterviewState | null>(null);
+   const [ev, setEv] = useState<Evidence>(() => evidenceOf(answers ?? {}, reads ?? {}));
+   const [liveReads, setLiveReads] = useState<IntakeReads>(reads ?? {});
+   const [liveAnswers, setLiveAnswers] = useState<IntakeAnswers>(answers ?? {});
+   const [busy, setBusy] = useState(false);
+   const [note, setNote] = useState<string | null>(null);
+   const [late, setLate] = useState(false);
+   const [resume, setResume] = useState(false);
+   // The state before the last answer, while it can still be changed (not once the server has read it).
+   const [undo, setUndo] = useState<InterviewState | null>(null);
+   const [help, setHelp] = useState<HelpTurn | null>(null);
+   const [helpView, setHelpView] = useState<HelpView>('ask');
+   const [wording, setWording] = useState<{ id: string; question: string; options: Array<{ id: string; label: string }> } | null>(null);
+   // The words she has finished saying (answers rise only for the words now on screen).
+   const [saidKey, setSaidKey] = useState<string | null>(null);
+   const [stage, setStage] = useState<Stage>({});
+   const [reply, setReply] = useState<string | null>(null);
+   const [hop, setHop] = useState(0);
+   const [photo, setPhoto] = useState<Photo>({ phase: 'ask' });
+   const photoRef = useRef<Photo['phase']>('ask');
+   photoRef.current = photo.phase;
+   const [mvWait, setMvWait] = useState(false);
+   // A follow-up answered by video ("Answer by video").
+   const [byVideo, setByVideo] = useState(false);
+   const replyDone = useRef<(() => void) | null>(null);
+   // What was added during the interview (a history, a bill): a second start (back from Messenger) keeps it.
+   const live = useRef<{ answers: IntakeAnswers; reads: IntakeReads } | null>(null);
+   const attempts = useRef<Record<string, number>>({});
+   const shownAt = useRef(performance.now());
+   const finished = useRef(false);
+
+   // Is it on for this pre-screening? Off (or the call failed) → today's flow, at once; nothing is drawn.
+   const boot = useCallback(
+      (first: boolean) =>
+         startInterview(token).then((r) => {
+            if (afterCards(r, r === null) === 'skip') {
+               if (first) onDone();
+               return null;
+            }
+            const a = (!first && live.current?.answers) || answers || r?.answers || {};
+            const rd = (!first && live.current?.reads) || reads || r?.reads || {};
+            live.current = { answers: a, reads: rd };
+            setLiveAnswers(a);
+            setLiveReads(rd);
+            const resumed = resumeState(a, rd, r?.steps ?? []);
+            setEv(resumed.ev);
+            setState(resumed.state);
+            if (first) {
+               setLate(Boolean(r?.late));
+               setResume(resumed.used > 0 || Boolean(r?.late));
+               trackPrescreenStep('interview:start', { resumed: resumed.used });
+            }
+            return resumed;
+         }),
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the link and the cards' answers do not change
+      [token]
+   );
+   useEffect(() => {
+      void boot(true);
+   }, [boot]);
+
+   const q = useMemo(() => (state ? nextQuestion(state, ev, lang) : null), [state, ev, lang]);
+
+   // The end: the server works out its (team-only) summary; then the help rounds if it has one thing to ask.
+   useEffect(() => {
+      if (!q?.done || finished.current) return;
+      finished.current = true;
+      trackPrescreenStep('interview:done', { asked: state?.asked ?? 0, why: q.why });
+      void finishInterview(token)
+         .then(() => helpTurn(token, lang))
+         .then((h) => (h && (!h.done || h.text) ? setHelp(h) : onDone()))
+         .catch(onDone);
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finish
+   }, [q?.done]);
+
+   // A new card: reset, start the clock, ask for the follow-up's wording (the rule-written one shows meanwhile).
+   const qid = q && !q.done ? `${q.id}:${q.level}:${state?.asked}` : null;
+   useEffect(() => {
+      if (!q || q.done) return;
+      shownAt.current = performance.now();
+      setNote(null);
+      setWording(null);
+      setStage({});
+      setPhoto({ phase: 'ask' });
+      setMvWait(false);
+      setByVideo(false);
+      trackPrescreenStep(`interview:${q.id}`, { level: q.level, n: q.progress.n });
+      if (q.kind === 'follow' && q.contra !== 'said_vs_shown' && !q.last) {
+         const id = qid;
+         void followWording(token, lang).then((w) => {
+            const ids = new Set(q.options.map((o) => o.id));
+            if (id === qid && w?.question && w.options?.length && w.options.every((o) => ids.has(o.id)))
+               setWording({ id: q.id, question: w.question, options: w.options });
+         });
+      }
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once per card
+   }, [qid]);
+
+   /** Her short reply, typed, then 700 ms; resolves when it is time to move on. */
+   const sayReply = (text: string) =>
+      new Promise<void>((resolve) => {
+         setHop((n) => n + 1);
+         replyDone.current = resolve;
+         setReply(text);
+      });
+
+   /** One answer: saved raw, read by the AI only when the engine says the parser could not, then applied. */
+   const answer = async (ask: Ask, raw: RawAnswer, extra: { videoPath?: string | null; evidence?: Evidence; picked?: string | null } = {}) => {
+      if (!state || busy) return;
+      setBusy(true);
+      const ms = Math.round(performance.now() - shownAt.current);
+      const withMs = { ...raw, ms } as RawAnswer;
+      const seq = state.asked + 1;
+      const evidence = extra.evidence ?? ev;
+      const talk = ask.kind === 'photo' ? Promise.resolve() : sayReply(replyOf(ask, extra.picked ?? null, lang));
+      const work = (async () => {
+         const saved = await saveStep(token, {
+            seq,
+            qid: ask.id,
+            kind: ask.kind,
+            fact: ask.fact,
+            level: ask.level,
+            raw: raw.kind === 'text' ? raw.text : null,
+            option: raw.kind === 'option' ? raw.id : raw.kind === 'photo' ? (raw.ok ? 'photo_read' : 'photo_unread') : null,
+            ms,
+            videoPath: extra.videoPath ?? null,
+            retakes: raw.kind === 'video' ? (raw.retakes ?? 0) : null
+         });
+         if (raw.kind === 'video' && extra.videoPath && saved)
+            return applyAnswer(state, evidence, { ...withMs, kind: 'video', read: await readSavedVideo(token, seq), retakes: raw.retakes ?? 0 });
+         if (raw.kind === 'text' && saved && needsAi(state, evidence, withMs)) return applyAnswer(state, evidence, withMs, await classifySaved(token, seq));
+         return applyAnswer(state, evidence, withMs);
+      })();
+      const [next] = await Promise.all([work, talk]);
+      if (extra.evidence) setEv(extra.evidence);
+      setUndo(
+         raw.kind === 'option' || (raw.kind === 'text' && !next.last?.typedFallback && next.last?.how !== 'ai' && next.ai === state.ai)
+            ? state
+            : null
+      );
+      setReply(null);
+      setState(next);
+      setBusy(false);
+   };
+
+   // The receive → reading → "she speaks" sequence, in one scene: the page lands on the desk, she reads (the
+   // last line holds until the read returns), "All read", then the scene slides to the dialogue.
+   const reading = useRef<Promise<{ ok: boolean; evidence: Evidence } | null> | null>(null);
+   const onPhoto = (ask: Ask, files: File[]) => {
+      const card = PHOTO_CARD[ask.photo ?? 'proof'] ?? 'extra';
+      if (files.some((f) => !DOC_TYPES.has(f.type) || f.size > 10 * 1024 * 1024)) return setNote(L('uploadFailed'));
+      setNote(null);
+      setStage({});
+      setHop((n) => n + 1);
+      setPhoto({ phase: 'landed', step: 0 });
+      reading.current = (async () => {
+         const sent = await uploadIntakeFiles(token, card, files.slice(0, card === 'extra' ? 2 : MAX_FILES[card]));
+         if (!sent) return null;
+         const read = await readIntakeCard(token, card, sent);
+         const nextReads = { ...liveReads, [card]: read };
+         // Saved as that card's answer (like every other upload), so the server's own read counts as evidence.
+         const value = card === 'extra' ? { v: 'other_account' as const, files: sent } : { files: sent };
+         const nextAnswers: IntakeAnswers =
+            card === 'extra' ? { ...liveAnswers, mismatch: value as IntakeAnswers['mismatch'] } : { ...liveAnswers, [card]: value };
+         saveIntakeCard(token, card === 'extra' ? 'mismatch' : card, value);
+         setLiveReads(nextReads);
+         setLiveAnswers(nextAnswers);
+         live.current = { answers: nextAnswers, reads: nextReads };
+         return { ok: read.status === 'read' && read.readable, evidence: evidenceOf(nextAnswers, nextReads) };
+      })();
+      void reading.current.then((r) => {
+         if (!r) {
+            setPhoto({ phase: 'ask' });
+            setNote(L('uploadFailed'));
+         }
+      });
+   };
+   // Reading lines: 2.3 s each, the last one held until the read is back.
+   useEffect(() => {
+      if (photo.phase !== 'reading') return undefined;
+      if (photo.step < 2) {
+         const t = window.setTimeout(() => setPhoto({ phase: 'reading', step: photo.step + 1 }), READ_LINE_MS);
+         return () => window.clearTimeout(t);
+      }
+      let alive = true;
+      void reading.current?.then((r) => alive && r && setPhoto({ phase: 'read', step: 3 }));
+      return () => {
+         alive = false;
+      };
+   }, [photo]);
+
+   const onVideo = async (ask: Ask, o: VideoOut) => {
+      if (o.kind === 'event') {
+         if (o.name === 'interview:video_fail') attempts.current[ask.id] = Number(o.data.attempts ?? 0);
+         return trackPrescreenStep(o.name, { ...o.data, q: ask.id });
+      }
+      if (o.kind === 'type') {
+         trackPrescreenStep('interview:video_fallback', { which: 'type', q: ask.id });
+         return answer(ask, { kind: 'text', text: o.text });
+      }
+      if (o.kind === 'messenger') {
+         trackPrescreenStep('interview:video_fallback', { which: 'messenger', q: ask.id });
+         // The link itself opens the chat (MessengerLink, the existing helper's routes); this marks the wait.
+         void waitMessengerVideo(token);
+         setMvWait(true);
+         return undefined;
+      }
+      attempts.current[ask.id] = o.attempts;
+      setBusy(true);
+      const path = await uploadInterviewClip(token, ask.video ?? ask.contra ?? 'answer', o.clip.blob);
+      setBusy(false);
+      // An upload that failed counts as a recording that did not work: the card then offers the other ways.
+      return answer(ask, { kind: 'video', read: null, retakes: o.retakes }, { videoPath: path });
+   };
+   // Back from Messenger: their video is picked up with the saved steps.
+   const backFromMessenger = async () => {
+      setBusy(true);
+      const before = state?.asked ?? 0;
+      const r = await boot(false);
+      setBusy(false);
+      if (r && r.state.asked > before) {
+         trackPrescreenStep('interview:video_fallback', { which: 'messenger', worked: true });
+         setMvWait(false);
+      } else setNote(L('checking'));
+   };
+
+   // ── the help rounds ("Almost there") ──
+   const turn = async (input: { item: string; result: 'given' | 'cant' | 'later' }) => {
+      setBusy(true);
+      const next = await helpTurn(token, lang, input);
+      setBusy(false);
+      setNote(null);
+      setHelpView('ask');
+      setStage({});
+      if (!next || (next.done && !next.text && !next.link && next.outcome !== 'major')) return onDone();
+      setHelp(next);
+   };
+   const helpSave = (raw: string | null, option: string | null, videoPath: string | null) =>
+      help && !help.done
+         ? saveStep(token, {
+              seq: help.seq ?? 101,
+              qid: `help:${help.item}`,
+              kind: 'help',
+              fact: null,
+              level: 1,
+              raw,
+              option,
+              ms: Math.round(performance.now() - shownAt.current),
+              videoPath
+           })
+         : Promise.resolve(false);
+   const helpFiles = async (files: File[]) => {
+      if (!help || help.done) return;
+      if (files.some((f) => !DOC_TYPES.has(f.type) || f.size > 10 * 1024 * 1024)) return setNote(L('uploadFailed'));
+      setBusy(true);
+      if (help.explain || help.card === 'extra') {
+         // A receipt / plan picture for a minor flag: kept with the help step, never as an income card's answer.
+         const sent = await uploadIntakeFiles(token, 'extra', files.slice(0, 2));
+         if (!sent || !(await helpSave(sent.map((f) => f.path).join(' '), help.alt === 'payment_plan' ? 'plan' : 'receipt', null))) {
+            setBusy(false);
+            return setNote(L('uploadFailed'));
+         }
+         return turn({ item: help.item, result: 'given' });
+      }
+      const card = help.card;
+      const sent = await uploadIntakeFiles(token, card, files.slice(0, MAX_FILES[card]));
+      if (!sent) {
+         setBusy(false);
+         return setNote(L('uploadFailed'));
+      }
+      saveIntakeCard(token, card, { files: sent });
+      await readIntakeCard(token, card, sent);
+      return turn({ item: help.item, result: 'given' });
+   };
+
+   // ── what the scene shows now ──
+   let scene: Omit<SceneProps, 'name' | 'children' | 'footer' | 'onSaid'> | null = null;
+   let content: ReactNode = null;
+   // `said` is filled in below, once the words on screen are known.
+   const base = { lang, said: false, busy };
+
+   if (resume && state && q && (!q.done || help)) {
+      // "Welcome back! 2 things left." (a second sitting, or the help rounds on a later day).
+      const r = resumeItems(ev, limitsOf(state, ev), !q.done, lang);
+      scene = { bg: 'home', hip: 'app-hello', view: 'talk', lines: [{ text: r.line }] };
+      content = <ResumeCard {...base} items={r.items} onGo={() => setResume(false)} />;
+   } else if (help) {
+      const h = help;
+      if (h.done) {
+         const kind = h.outcome === 'passed' ? 'set' : h.outcome === 'not_now' ? 'notnow' : h.link ? 'later' : 'held';
+         if (kind === 'later') {
+            scene = { bg: 'lantern', hip: 'h-clock', view: 'talk', lines: [{ text: L('ltLine') }] };
+            content = <LaterCard {...base} link={h.link} onOk={onDone} />;
+         } else {
+            const line =
+               kind === 'set' ? (late ? L('setLine') : (h.text ?? L('setLine'))) : kind === 'notnow' ? L('nnLine') : L('heldLine');
+            scene = {
+               bg: kind === 'set' ? 'fiesta' : kind === 'notnow' ? 'steps' : 'dusk',
+               hip: kind === 'set' ? 'h-calendar' : kind === 'notnow' ? 'h-not-yet' : 'h-person-checks',
+               view: 'talk',
+               kick: L('kDone'),
+               lines: [{ text: line }]
+            };
+            content = (
+               <Ending
+                  {...base}
+                  date={dateWords(h.retry_on, lang)}
+                  kind={kind}
+                  would={kind === 'notnow' ? wouldWords(h.would, lang) : undefined}
+                  onGo={onDone}
+               />
+            );
+         }
+      } else if (helpView === 'alt') {
+         scene = { bg: 'earn', hip: 'h-list', view: 'talk', kick: L('kMore'), lines: [{ text: L('aLine') }] };
+         content = (
+            <AltChooser
+               {...base}
+               item={h.item}
+               onNone={() =>
+                  void (async () => {
+                     // None of these: past the item and its other way too (never stuck).
+                     setBusy(true);
+                     const alt = await helpTurn(token, lang, { item: h.item, result: 'cant' });
+                     if (alt && !alt.done && alt.item === h.item && alt.alt) {
+                        setHelp(alt);
+                        await turn({ item: h.item, result: 'cant' });
+                     } else {
+                        setBusy(false);
+                        setHelpView('ask');
+                        if (!alt || (alt.done && !alt.text && !alt.link && alt.outcome !== 'major')) onDone();
+                        else setHelp(alt);
+                     }
+                  })()
+               }
+               onPick={() => void turn({ item: h.item, result: 'cant' })}
+            />
+         );
+      } else if (helpView === 'type') {
+         scene = { bg: 'hill', hip: 'h-note', view: 'talk', kick: L('kAlmost'), lines: [{ text: almostLine(h.item, h.alt, h.text, lang) }] };
+         content = (
+            <TypeBox
+               busy={busy}
+               lang={lang}
+               onSend={(text) =>
+                  void (async () => {
+                     setBusy(true);
+                     if (await helpSave(text, null, null)) await turn({ item: h.item, result: 'given' });
+                     else (setBusy(false), setNote(L('uploadFailed')));
+                  })()
+               }
+               placeholder={L('alExplainPh')}
+            />
+         );
+      } else if (helpView === 'video') {
+         scene = { bg: 'bay', hip: 'h-listen', view: 'talk', kick: L('kAlmost'), lines: [{ text: almostLine(h.item, h.alt, h.text, lang) }] };
+         content = (
+            <VideoCard
+               {...base}
+               maxSeconds={30}
+               messenger={false}
+               onOut={(o) =>
+                  void (async () => {
+                     if (o.kind === 'type') {
+                        setBusy(true);
+                        if (await helpSave(o.text, null, null)) await turn({ item: h.item, result: 'given' });
+                        else setBusy(false);
+                     } else if (o.kind === 'clip') {
+                        setBusy(true);
+                        const path = await uploadInterviewClip(token, `help_${h.item}`, o.clip.blob);
+                        if (path && (await helpSave(null, null, path))) await turn({ item: h.item, result: 'given' });
+                        else (setBusy(false), setNote(L('uploadFailed')));
+                     } else if (o.kind === 'event') trackPrescreenStep(o.name, { ...o.data, q: `help:${h.item}` });
+                  })()
+               }
+               question={almostLine(h.item, h.alt, h.text, lang)}
+               show={false}
+               stage={setStage}
+               typeAllowed
+               used={0}
+            />
+         );
+      } else {
+         scene = {
+            bg: 'hill',
+            hip: 'h-heart',
+            view: 'talk',
+            kick: L('kAlmost'),
+            prop: <AlmostRing />,
+            lines: [{ text: L('alPre') }, { text: almostLine(h.item, h.alt, h.text, lang) }]
+         };
+         content = (
+            <AlmostCard
+               {...base}
+               explain={Boolean(h.explain)}
+               hasAlt={!h.alt && Boolean(ALT_WAYS[h.item]?.length)}
+               multiple={h.multiple}
+               onAlt={() => setHelpView('alt')}
+               onExplain={(how) => (setStage({}), setHelpView(how))}
+               onFiles={(f) => void helpFiles(f)}
+               onLater={() => void turn({ item: h.item, result: 'later' })}
+            />
+         );
+      }
+   } else if (state && q && !q.done) {
+      const look = lookOf(q);
+      const text = wording && wording.id === q.id ? `${q.last ? UI_COPY.last[lang] : ''}${wording.question}` : q.text;
+      const options = optionsOf(q, wording && wording.id === q.id ? wording.options : q.options, lang);
+      const onBack = undo && !busy ? () => (trackPrescreenStep('interview:back', { n: undo.asked + 1 }), setState(undo), setUndo(null)) : null;
+      if (q.kind === 'photo' && q.photo !== 'history') {
+         const drop = dropOf(q.photo, lang);
+         const lines: TurnLine[] =
+            photo.phase === 'ask'
+               ? [{ text: drop.hi }]
+               : photo.phase === 'landed'
+                 ? [{ text: L('recvGot') }]
+                 : photo.phase === 'reading'
+                   ? [{ text: [L('read1', { doc: drop.doc }), L('read2'), L('read3')][photo.step] }]
+                   : [{ text: L('readDone') }];
+         scene = {
+            bg: 'home',
+            hip: photo.phase === 'ask' ? 'app-hello' : 'h-read',
+            view: 'desk',
+            desk: true,
+            kick: photo.phase === 'ask' ? L('kProof') : L('kRead'),
+            lines,
+            prop: photo.phase === 'landed' ? <LandedDoc /> : photo.phase !== 'ask' ? <ReadingProp /> : null
+         };
+         content =
+            photo.phase === 'ask' ? (
+               <DropCard {...base} btn={drop.btn} notes={drop.notes} onFiles={(f) => onPhoto(q, f)} onNone={() => void answer(q, { kind: 'option', id: 'none' }, { picked: 'none' })} />
+            ) : (
+               <ReadingCard lang={lang} step={Math.min(photo.step, 3)} />
+            );
+      } else if (q.kind === 'photo') {
+         scene = { ...look, view: 'talk', kick: L('kMore'), lines: [{ text: L('hPre') }, { text: L('hQ') }] };
+         content =
+            photo.phase === 'ask' ? (
+               <HistoryCard
+                  {...base}
+                  max={MAX_FILES.gcash}
+                  onNone={() => void answer(q, { kind: 'option', id: 'none' }, { picked: 'none' })}
+                  onSend={(f) => onPhoto(q, f)}
+                  stage={setStage}
+               />
+            ) : (
+               <ReadingCard lang={lang} step={Math.min(photo.step, 3)} />
+            );
+         if (photo.phase !== 'ask')
+            scene = {
+               bg: 'home',
+               hip: 'h-read',
+               view: 'desk',
+               desk: true,
+               kick: L('kRead'),
+               prop: photo.phase === 'landed' ? <LandedDoc /> : <ReadingProp />,
+               lines: [
+                  {
+                     text:
+                        photo.phase === 'landed'
+                           ? L('recvGot')
+                           : photo.phase === 'read'
+                             ? L('readDone')
+                             : [L('read1', { doc: L('docHistory') }), L('read2'), L('read3')][photo.step]
+                  }
+               ]
+            };
+      } else if ((q.kind === 'video' || byVideo) && !mvWait) {
+         scene = { ...look, view: 'talk', kick: kickOf(q, lang), lines: linesOf(q, text, lang) };
+         content = (
+            <VideoCard
+               {...base}
+               maxSeconds={q.maxSeconds ?? 45}
+               messenger
+               onOut={(o) => void onVideo(q, o)}
+               question={text}
+               show={q.video === 'v_show'}
+               stage={setStage}
+               typeAllowed={q.kind === 'video' ? q.allowType : true}
+               used={attempts.current[q.id] ?? 0}
+            />
+         );
+      } else if (mvWait) {
+         scene = { ...look, view: 'talk', kick: kickOf(q, lang), lines: [{ text: L('vMessengerWait') }] };
+         content = (
+            <MessengerWaitCard
+               {...base}
+               onBack={() => void backFromMessenger()}
+               onType={() => (setMvWait(false), trackPrescreenStep('interview:video_fallback', { which: 'type_after_messenger', q: q.id }))}
+            />
+         );
+      } else {
+         const lump = q.kind === 'follow' && q.contra === 'lump_vs_rate' ? q.template : null;
+         scene = { ...look, view: 'talk', kick: q.kind === 'follow' ? '' : kickOf(q, lang), lines: linesOf(q, text, lang), onBack };
+         content = (
+            <AskCard
+               {...base}
+               allowType={q.allowType}
+               key={qid}
+               note={q.sub}
+               onNext={(a) => void answer(q, 'id' in a ? { kind: 'option', id: a.id } : { kind: 'text', text: a.text }, { picked: 'id' in a ? a.id : null })}
+               onVideo={q.allowVideo ? () => (setStage({}), setByVideo(true)) : null}
+               options={options}
+               tiles={
+                  lump && lump.a.php && lump.b.php
+                     ? [
+                          { top: L('fT1'), big: `₱${lump.a.php.toLocaleString('en-PH')}`, low: L('fT1b') },
+                          { top: L('fT2'), big: `₱${lump.b.php.toLocaleString('en-PH')}`, low: L('fT2b') }
+                       ]
+                     : null
+               }
+            />
+         );
+      }
+   }
+
+   // The words on screen; "said" resets whenever they change (answers rise again once she has spoken).
+   const lines: TurnLine[] = reply ? [{ text: reply }] : (stage.lines ?? scene?.lines ?? []);
+   const linesKey = lines.map((l) => l.text).join('\n');
+   const said = saidKey === linesKey;
+   const onSaid = () => {
+      if (reply) {
+         window.setTimeout(() => replyDone.current?.(), REACT_MS);
+         return;
+      }
+      if (photo.phase === 'landed') window.setTimeout(() => setPhoto((p) => (p.phase === 'landed' ? { phase: 'reading', step: 0 } : p)), REACT_MS);
+      else if (photo.phase === 'read' && q && !q.done)
+         window.setTimeout(
+            () =>
+               void reading.current?.then(
+                  (r) => r && photoRef.current === 'read' && (setPhoto({ phase: 'ask' }), void answer(q, { kind: 'photo', ok: r.ok }, { evidence: r.evidence }))
+               ),
+            REACT_MS
+         );
+      setSaidKey(linesKey);
+   };
+
+   if (!scene || !content) return null;
+   return (
+      <Scene
+         {...scene}
+         big={stage.big ?? scene.big}
+         card={help ? (help.done ? 'end' : `help-${helpView}`) : resume ? 'resume' : q && !q.done ? q.kind : 'end'}
+         hip={stage.hip ?? scene.hip}
+         hop={hop}
+         lines={lines}
+         name={L('name')}
+         onBack={scene.onBack ?? null}
+         backLabel={L('back')}
+         onSaid={onSaid}
+         prop={stage.prop ?? scene.prop}
+         vf={stage.vf ?? null}
+         vfLabel={stage.vfLabel ?? null}
+         vfNode={stage.vfNode ?? null}
+      >
+         {reply ? null : isValidElement<{ said?: boolean }>(content) ? cloneElement(content, { said }) : content}
+         {note ? (
+            <p className="cap rise" role="status">
+               {note}
+            </p>
+         ) : null}
+      </Scene>
+   );
+}
