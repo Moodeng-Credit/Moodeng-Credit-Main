@@ -4,6 +4,11 @@ import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 
+import Cards2Localized from '@/components/cards2/Cards2Localized';
+import EarnCard from '@/components/cards2/EarnCard';
+import { isCardsV2Enabled } from '@/components/cards2/flag';
+import { prepareShareImage, shareInvite } from '@/components/cards2/shareInvite';
+
 import { useFriendReferrals } from '@/hooks/useFriendReferrals';
 
 import { EMPTY_INTEREST_REFUNDS, getMyInterestRefunds } from '@/lib/friendReferrals';
@@ -40,6 +45,32 @@ export function AffiliateUnlockedCard({ isPreview = false }: { isPreview?: boole
    const code = isPreview ? SAMPLE_CODE : inviteCode;
    const streak = isPreview ? 3 : rewards.streak.current;
    const link = code ? buildInviteLink(code) : '';
+
+   // cards v2 hook (VITE_CARDS_V2): the same numbers, drawn as card D1 (the share sheet carries the D2 picture). Only for
+   // borrowers whose friends can earn them money (get_my_interest_refunds isAffiliate). Off = the card below.
+   if (isCardsV2Enabled()) {
+      if (!isPreview && !data.isAffiliate) return null;
+      return (
+         <Cards2Localized
+            render={(copy) => (
+               <div className="w-full">
+                  <EarnCard
+                     copy={copy}
+                     rewardUsd={data.rewardUsd}
+                     bonusEvery={data.bonusEvery}
+                     bonusUsd={data.bonusUsd}
+                     stamps={cardProgress(data.stamps, data.bonusEvery).filled}
+                     link={code ? link : ''}
+                     onShare={async () => (code ? shareInvite({ copy, code, link, caption: inviteMessage(code, link) }) : 'failed')}
+                     onPrepare={() => {
+                        if (code) void prepareShareImage(copy, code).catch(() => undefined);
+                     }}
+                  />
+               </div>
+            )}
+         />
+      );
+   }
 
    return (
       <section

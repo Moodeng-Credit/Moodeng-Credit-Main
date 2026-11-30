@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
 
+import Cards2Localized from '@/components/cards2/Cards2Localized';
+import EarlyPayerCard from '@/components/cards2/EarlyPayerCard';
+import { isCardsV2Enabled } from '@/components/cards2/flag';
+
 import { shortDollars } from '@/lib/feeDiscount';
 import { fetchMyFeeDiscount, type MyFeeDiscount } from '@/lib/feeDiscountApi';
 
@@ -63,12 +67,18 @@ export function EarlyPayerMedal({
          >
             <img src="/pandesal/tag.webp" alt="" aria-hidden="true" className="h-[44px] w-auto shrink-0 select-none" draggable={false} />
             <div className="flex flex-col gap-0.5">
-               <span className="text-[16px] font-extrabold leading-[20px] text-[#6b4a00] dark:text-[#ffe27a]">−{shortDollars(amount)} on your next fee</span>
+               <span className="text-[16px] font-extrabold leading-[20px] text-[#6b4a00] dark:text-[#ffe27a]">
+                  −{shortDollars(amount)} on your next fee
+               </span>
                <span className="text-[13px] leading-[18px] text-[#7a6a4f] dark:text-[#bfb29a]">Use it within 60 days.</span>
             </div>
          </div>
       );
    }
+   // cards v2 hook (VITE_CARDS_V2): the same earned amount, drawn as card C1. Off = the medal below. (After the
+   // bakery coupon above: a coupon is never shown as an Early Payer medal, in either look.)
+   if (isCardsV2Enabled())
+      return <Cards2Localized render={(copy) => <EarlyPayerCard amount={amount} copy={copy} className={className} />} />;
    return (
       <div
          className={`flex w-full items-center gap-3 rounded-[18px] border border-[#f0d58a] bg-[#fff6dc] px-4 py-3 text-left dark:border-[#5c4a16] dark:bg-[#3a2e10] ${className}`}
@@ -78,7 +88,9 @@ export function EarlyPayerMedal({
          <div className="flex flex-col gap-0.5">
             <span className="text-[18px] font-extrabold leading-[22px] text-[#2b2116] dark:text-[#f5efe3]">You paid early!</span>
             <span className="text-[12px] font-bold uppercase tracking-[0.04em] text-[#8a6a1c] dark:text-[#ffe27a]">Early Payer medal</span>
-            <span className="text-[16px] font-extrabold leading-[20px] text-[#6b4a00] dark:text-[#ffe27a]">−{shortDollars(amount)} on your next fee</span>
+            <span className="text-[16px] font-extrabold leading-[20px] text-[#6b4a00] dark:text-[#ffe27a]">
+               −{shortDollars(amount)} on your next fee
+            </span>
             <span className="text-[13px] leading-[18px] text-[#7a6a4f] dark:text-[#bfb29a]">Use it within 60 days.</span>
          </div>
       </div>

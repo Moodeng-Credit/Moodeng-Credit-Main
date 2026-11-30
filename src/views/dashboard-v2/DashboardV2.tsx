@@ -4,8 +4,9 @@ import { useSelector } from 'react-redux';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 
 import { AddEmailCard } from '@/components/account/AddEmailCard';
-import { ConnectFacebookLoginCard } from '@/components/account/ConnectFacebookLoginCard';
 import { ConfirmEmailReminder } from '@/components/account/ConfirmEmailReminder';
+import { ConnectFacebookLoginCard } from '@/components/account/ConnectFacebookLoginCard';
+import { isCardsV2Enabled } from '@/components/cards2/flag';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import GuidedTourPreview from '@/components/GuidedTourPreview';
 import VerifyYourselfModal from '@/components/verification/VerifyYourselfModal';
@@ -18,15 +19,6 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 
 import { getIncomeNextLimit, getNextCreditTier, LADDER5_FROM } from '@/config/creditTiers';
-import {
-   capOldRuleNext,
-   getTierOffer,
-   type LadderRuleView,
-   oldRuleRaiseCap,
-   previewLadder,
-   ruleForLoan,
-   tierNextLimit
-} from '@/views/dashboard-v2/limitSpinDisplay';
 import { countsFromAt } from '@/lib/creditLeveling';
 import type { ClaimableVoucher } from '@/lib/friendReferrals';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
@@ -37,10 +29,7 @@ import { getVerificationUiState } from '@/lib/verificationUiState';
 import type { RootState } from '@/store/store';
 import WalletBalanceCard from '@/views/account/WalletBalanceCard';
 import AddIncomeCard from '@/views/dashboard-v2/components/AddIncomeCard';
-import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
-import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
-// Pandesal bakery hook: the basket chip (renders nothing unless the bakery is on).
-import { PandesalBasketChip, useHeroEarnedLabel } from '@/views/pandesal/entry';
+import AtTopCardV2 from '@/views/dashboard-v2/components/AtTopCardV2';
 import {
    ConnectFacebookBanner,
    ConnectWalletBanner,
@@ -49,7 +38,6 @@ import {
    WithdrawBanner
 } from '@/views/dashboard-v2/components/DashboardV2Banners';
 import DashboardV2Hero from '@/views/dashboard-v2/components/DashboardV2Hero';
-import { buildFastRepayPreviewLoan, FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
 import { MilestonePopup, MilestoneStreakPopup } from '@/views/dashboard-v2/components/DashboardV2Popups';
 import {
    LoanSummarySection,
@@ -58,16 +46,30 @@ import {
    UpcomingDuesSection,
    VoucherFollowUpCard
 } from '@/views/dashboard-v2/components/DashboardV2Sections';
+import { buildFastRepayPreviewLoan, FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
+import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import LimitStaysCard from '@/views/dashboard-v2/components/LimitStaysCard';
-import { PaceQuestCard } from '@/views/pace/PaceCards';
 import RatesAnnouncement from '@/views/dashboard-v2/components/RatesAnnouncement';
+import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
 import { findOpenFullLimitLoan } from '@/views/dashboard-v2/dashboardV2Model';
 import { getVoucherFollowUp, getVoucherState, OWN_VOUCHER } from '@/views/dashboard-v2/dashboardV2Model';
 import DashboardV2PreviewBar from '@/views/dashboard-v2/DashboardV2Preview';
 import { VoucherClaimPopup } from '@/views/dashboard-v2/DashboardV2Rewards';
+import {
+   capOldRuleNext,
+   getTierOffer,
+   type LadderRuleView,
+   oldRuleRaiseCap,
+   previewLadder,
+   ruleForLoan,
+   tierNextLimit
+} from '@/views/dashboard-v2/limitSpinDisplay';
 import type { DashboardV2Milestone } from '@/views/dashboard-v2/types';
 import { useDashboardV2Preview } from '@/views/dashboard-v2/useDashboardV2Preview';
 import { STREAK_MIN_MILESTONES, type StreakMilestone, useWeeklyMilestoneStreak } from '@/views/dashboard-v2/useWeeklyMilestoneStreak';
+import { PaceQuestCard } from '@/views/pace/PaceCards';
+// Pandesal bakery hook: the basket chip (renders nothing unless the bakery is on).
+import { PandesalBasketChip, useHeroEarnedLabel } from '@/views/pandesal/entry';
 import DashboardStampStrip from '@/views/referral/sharkFighter/DashboardStampStrip';
 
 // Mirrors the live dashboard's tour (the request board hands off with ?tour=1&requestBoardTourSteps=N).
@@ -200,8 +202,7 @@ export default function DashboardV2() {
    const ceiling = previewCeiling && Number.isFinite(previewCeiling) ? previewCeiling : (liveCeiling?.ceiling ?? null);
    // Their own growth rule, as the server told it (never worked out from the ceiling number). Preview:
    // ?mode=budget&budget=5&left=3&step=5&prizes=1,2 (their rule since the switch) or ?prior=spin (the first spin ladder).
-   const ladder: LadderRuleView | null =
-      previewParams && !isReal ? previewLadder(searchParams) : liveCeiling ? { ...liveCeiling } : null;
+   const ladder: LadderRuleView | null = previewParams && !isReal ? previewLadder(searchParams) : liveCeiling ? { ...liveCeiling } : null;
    const openFullLimitLoan = findOpenFullLimitLoan(myLoans, payOnTimeLimit);
    const openFullLimitFundedAt = openFullLimitLoan?.fundedAt ?? null;
    const rule = ruleForLoan(ladder, openFullLimitFundedAt);
@@ -240,15 +241,15 @@ export default function DashboardV2() {
         ? // Below the stored limit right now: a loan at this limit does not grow it, so no next number.
           payOnTimeLimit
         : tierNow
-        ? // A full-limit loan that is already late adds nothing on this rule: no next number while it is out.
-          model.dues.some((due) => due.isOverdue && (due.principal ?? 0) >= payOnTimeLimit - 0.01)
-           ? payOnTimeLimit
-           : (tierNextLimit(payOnTimeLimit, tierNow) ?? payOnTimeLimit)
-        : capOldRuleNext(
-             payOnTimeLimit,
-             getIncomeNextLimit(payOnTimeLimit, ceiling, authUser?.createdAt, openFullLimitFundedAt, rule),
-             oldRuleCap
-          );
+          ? // A full-limit loan that is already late adds nothing on this rule: no next number while it is out.
+            model.dues.some((due) => due.isOverdue && (due.principal ?? 0) >= payOnTimeLimit - 0.01)
+             ? payOnTimeLimit
+             : (tierNextLimit(payOnTimeLimit, tierNow) ?? payOnTimeLimit)
+          : capOldRuleNext(
+               payOnTimeLimit,
+               getIncomeNextLimit(payOnTimeLimit, ceiling, authUser?.createdAt, openFullLimitFundedAt, rule),
+               oldRuleCap
+            );
    // Header = the card: a loan out that's below their limit can't grow it, so show their limit, not a next one.
    // Same while their ceiling isn't known yet: the next number depends on it.
    const heroNextLimit =
@@ -265,7 +266,10 @@ export default function DashboardV2() {
    const showTour = searchParams.has('tour') && shouldShowGuidedTour(BORROWER_GUIDED_TOUR_ID, userId, false);
    // "Before you repay" carousel for a loan funded under 48 hours ago. Preview: ?fast=1.
    const isFastPreview = previewParams && !isReal && searchParams.get('fast') === '1';
-   const fastRepayLoans = useMemo(() => (isFastPreview ? [buildFastRepayPreviewLoan()] : isReal ? myLoans : []), [isFastPreview, isReal, myLoans]);
+   const fastRepayLoans = useMemo(
+      () => (isFastPreview ? [buildFastRepayPreviewLoan()] : isReal ? myLoans : []),
+      [isFastPreview, isReal, myLoans]
+   );
    const fastRepay = useFastRepayNotice({ loans: fastRepayLoans, isPreview: isFastPreview });
    const showFastRepay = fastRepay.isOpen && Boolean(fastRepay.notice) && !showTour && !openMilestone && !isVerifyOpen && !claimingVoucher;
    const ownVoucher = getVoucherState(model.rewards, OWN_VOUCHER, model.referralLoading);
@@ -326,24 +330,28 @@ export default function DashboardV2() {
             {/* The hero shows the usable limit (my_pace): on a cold load it waits with the sections, so the
                 stored limit never flashes first. */}
             {isLoading ? (
-               <div className="h-[408px] w-full animate-pulse bg-[#ece9f1] dark:bg-dv2-card" aria-busy="true" aria-label="Loading your limit" />
+               <div
+                  className="h-[408px] w-full animate-pulse bg-[#ece9f1] dark:bg-dv2-card"
+                  aria-busy="true"
+                  aria-label="Loading your limit"
+               />
             ) : (
-            <DashboardV2Hero
-               key={`${previewState}-${model.tier}-${model.isVerified}-${model.creditLevel}`}
-               model={model}
-               showRealAvatar={isReal}
-               nextLimit={heroNextLimit}
-               // Pandesal hook: "N earned" while spending is on (null = unchanged).
-               pandesalEarnedLabel={heroEarnedLabel}
-               // Sample states have no account to send anywhere, so they open the verify chooser instead.
-               onVerify={
-                  isReal
-                     ? () => {
-                          if (!verifyJourney.isLoading) verifyJourney.go();
-                       }
-                     : () => setIsVerifyOpen(true)
-               }
-            />
+               <DashboardV2Hero
+                  key={`${previewState}-${model.tier}-${model.isVerified}-${model.creditLevel}`}
+                  model={model}
+                  showRealAvatar={isReal}
+                  nextLimit={heroNextLimit}
+                  // Pandesal hook: "N earned" while spending is on (null = unchanged).
+                  pandesalEarnedLabel={heroEarnedLabel}
+                  // Sample states have no account to send anywhere, so they open the verify chooser instead.
+                  onVerify={
+                     isReal
+                        ? () => {
+                             if (!verifyJourney.isLoading) verifyJourney.go();
+                          }
+                        : () => setIsVerifyOpen(true)
+                  }
+               />
             )}
 
             {isLoading ? (
@@ -396,7 +404,20 @@ export default function DashboardV2() {
                   {isReal && userId && model.isVerified && liveCeiling?.source === 'sign_up' && !liveCeiling.answered ? (
                      <AddIncomeCard userId={userId} language={language} />
                   ) : null}
-                  {isReal && userId ? <ShowIncomeCard userId={userId} language={language} verified={model.isVerified} joinedAt={authUser?.createdAt} hasOpenOverdueLoan={model.dues.some((due) => due.isOverdue)} /> : null}
+                  {/* (At their top with cards v2, the at-the-top card below carries "Show my income": not both.) */}
+                  {isReal && userId && !(isCardsV2Enabled() && atCeiling) ? (
+                     <ShowIncomeCard
+                        userId={userId}
+                        language={language}
+                        verified={model.isVerified}
+                        joinedAt={authUser?.createdAt}
+                        hasOpenOverdueLoan={model.dues.some((due) => due.isOverdue)}
+                     />
+                  ) : null}
+                  {/* cards v2 hook (VITE_CARDS_V2): at their own top, card A2/B4 replaces the note inside "Your next loan". */}
+                  {isCardsV2Enabled() && atCeiling ? (
+                     <AtTopCardV2 limit={payOnTimeLimit} variant={ladder?.mode === 'budget' ? 'flag' : 'steps'} locale={language} />
+                  ) : null}
                   {/* Anything to repay sits near the top, with the streak and what paying on time earns. */}
                   {model.dues.length ? (
                      <UpcomingDuesSection

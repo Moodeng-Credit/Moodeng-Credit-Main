@@ -2,6 +2,8 @@ import { useMemo } from 'react';
 
 import clsx from 'clsx';
 
+import { isCardsV2Enabled } from '@/components/cards2/flag';
+
 import { INCOME_LADDER_FROM, LADDER5_FROM, LIMIT_SPIN_UNLOCK_DAYS } from '@/config/creditTiers';
 import { useLocalization } from '@/i18n';
 import { SECOND_HALF_RULE_FROM } from '@/lib/creditLeveling';
@@ -514,7 +516,7 @@ export default function NextLoanCard({
             <p className="text-[14px] text-[#70617F] dark:text-[#A89BB8]">{t.top}</p>
          )}
 
-         {atCeiling ? (
+         {atCeiling && !isCardsV2Enabled() ? (
             // Income ceiling (2026-11-27): fair wording, never a label like "low income"; proof is optional.
             <div className="flex flex-col gap-2 rounded-[14px] bg-white px-3.5 py-3 shadow-[0_1px_3px_rgba(76,45,140,0.08)] dark:bg-[#221A30] dark:shadow-none">
                <p className="text-[14px] leading-[20px] text-[#40344F] dark:text-[#D9CFEA]">{t.ceiling(limit)}</p>

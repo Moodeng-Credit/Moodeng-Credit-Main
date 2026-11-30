@@ -644,18 +644,25 @@ export const LIMIT_CLAIM_COPY = {
    }
 } as const;
 
-/** public.my_limit_claims → what the card needs. Anything unreadable = nothing waiting (the card stays hidden). */
-export type LimitClaims = { total: number; sureWaiting: boolean };
+/**
+ * public.my_limit_claims → what the card needs. Anything unreadable = nothing waiting (the card stays hidden).
+ * `banked`: the borrower's own saved +$1s (a whole number 0–20, for the at-the-top card's Boosts bar);
+ * unreadable or missing = 0 (the bar stays hidden). It does not depend on anything waiting to be claimed.
+ */
+export type LimitClaims = { total: number; sureWaiting: boolean; banked?: number };
 export const parseLimitClaims = (raw: unknown): LimitClaims => {
-   const none: LimitClaims = { total: 0, sureWaiting: false };
-   if (!raw || typeof raw !== 'object') return none;
-   const value = raw as { total?: unknown; items?: unknown };
+   if (!raw || typeof raw !== 'object') return { total: 0, sureWaiting: false };
+   const value = raw as { total?: unknown; items?: unknown; banked?: unknown };
+   const savedRaw = typeof value.banked === 'number' ? value.banked : Number.NaN;
+   const banked = Number.isInteger(savedRaw) && savedRaw > 0 ? Math.min(savedRaw, 20) : 0;
+   const withBanked = banked > 0 ? { banked } : {};
    const total = typeof value.total === 'boolean' || value.total == null || value.total === '' ? Number.NaN : Number(value.total);
-   if (!Number.isFinite(total) || !(total > 0)) return none;
+   if (!Number.isFinite(total) || !(total > 0)) return { total: 0, sureWaiting: false, ...withBanked };
    const items = Array.isArray(value.items) ? value.items : [];
    return {
       total,
-      sureWaiting: items.some((item) => Boolean(item) && typeof item === 'object' && (item as { what?: unknown }).what === 'bonus')
+      sureWaiting: items.some((item) => Boolean(item) && typeof item === 'object' && (item as { what?: unknown }).what === 'bonus'),
+      ...withBanked
    };
 };
 

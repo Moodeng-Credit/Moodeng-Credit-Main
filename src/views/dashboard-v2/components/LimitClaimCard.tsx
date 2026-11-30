@@ -1,8 +1,11 @@
 import { useState } from 'react';
 
+import { isCardsV2Enabled } from '@/components/cards2/flag';
+
 import { useClaimLimitIncrease, useLimitClaims } from '@/hooks/useLimitClaims';
 
 import { useLocalization } from '@/i18n';
+import LimitClaimCardV2 from '@/views/dashboard-v2/components/LimitClaimCardV2';
 import { type ClaimResult, type ClaimWaitReason, LIMIT_CLAIM_COPY } from '@/views/dashboard-v2/limitSpinDisplay';
 // Pandesal bakery hook: the quiet "Want +$1? Trade Pandesal" link (renders nothing unless the bakery is on).
 import { TradePandesalLink } from '@/views/pandesal/entry';
@@ -78,7 +81,21 @@ export const afterClaimAnswer = (
    };
 };
 
-export default function LimitClaimCard({ enabled = true, className = '' }: { enabled?: boolean; className?: string }) {
+/** The raise waits (overdue, paused, not approved, the ceiling…): what the server said, in plain words. Both looks use it. */
+export function LimitClaimWaiting({ title, line, className = '' }: { title: string; line: string; className?: string }) {
+   return (
+      <section
+         className={`flex flex-col gap-3 rounded-[20px] bg-white px-4 py-4 text-left shadow-[var(--dv2-shadow)] dark:bg-dv2-card ${className}`}
+         aria-label="Limit"
+         data-testid="limit-claim-waiting"
+      >
+         <p className="text-[19px] font-extrabold leading-6 text-[#040033] dark:text-[#F0EAFF]">{title}</p>
+         <p className="text-[14px] font-semibold leading-5 text-[#40344F] dark:text-[#D9CFEA]">{line}</p>
+      </section>
+   );
+}
+
+function LimitClaimCardV1({ enabled = true, className = '' }: { enabled?: boolean; className?: string }) {
    const { locale } = useLocalization();
    const { claims } = useLimitClaims(enabled);
    const claim = useClaimLimitIncrease();
@@ -110,14 +127,7 @@ export default function LimitClaimCard({ enabled = true, className = '' }: { ena
       );
    }
 
-   if (view.kind === 'waiting') {
-      return (
-         <section className={shell} aria-label="Limit" data-testid="limit-claim-waiting">
-            <p className="text-[19px] font-extrabold leading-6 text-[#040033] dark:text-[#F0EAFF]">{view.title}</p>
-            <p className="text-[14px] font-semibold leading-5 text-[#40344F] dark:text-[#D9CFEA]">{view.line}</p>
-         </section>
-      );
-   }
+   if (view.kind === 'waiting') return <LimitClaimWaiting className={className} line={view.line} title={view.title} />;
 
    const onClaim = () => {
       if (claim.isPending) return;
@@ -145,4 +155,9 @@ export default function LimitClaimCard({ enabled = true, className = '' }: { ena
          ) : null}
       </section>
    );
+}
+
+// cards v2 hook (VITE_CARDS_V2): the same data, drawn as card A1. Off = the card above, unchanged.
+export default function LimitClaimCard(props: { enabled?: boolean; className?: string }) {
+   return isCardsV2Enabled() ? <LimitClaimCardV2 {...props} /> : <LimitClaimCardV1 {...props} />;
 }

@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 
+import Cards2Localized from '@/components/cards2/Cards2Localized';
+import { isCardsV2Enabled } from '@/components/cards2/flag';
+import FeeLineCard from '@/components/cards2/FeeLineCard';
 import { discountedFee, type FeeDiscountQuote, quotedDiscount, shortDollars } from '@/lib/feeDiscount';
 import {
    FEE_DISCOUNT_CHANGED_EVENT,
@@ -81,6 +84,14 @@ export function useFeeDiscountForRequest(amount: number, total: number, split: b
 export function FeeDiscountLine({ amount, total, discount }: { amount: number; total: number; discount: number }) {
    const line = discountedFee(amount, total, discount);
    if (line.off <= 0) return null;
+   // cards v2 hook (VITE_CARDS_V2): the same numbers, drawn as card F1's fee line. Off = the line below.
+   if (isCardsV2Enabled()) {
+      return (
+         <Cards2Localized
+            render={(copy) => <FeeLineCard fee={line.fee} feeToPay={line.feeToPay} off={line.off} copy={copy} format={shortDollars} />}
+         />
+      );
+   }
 
    return (
       <div
