@@ -16,8 +16,11 @@
 --   skipped_at  they tapped "Skip for now" in registration (the step does not open again; the reminder line and
 --               the hub tile still offer it until done_at is set)
 --
--- public.call_lesson_context() → jsonb (signed in): {on:false} | {on:true, done, skipped, shown}
---   ("When to pay" now teaches the one growth rule, so there is no low-income version to pick.)
+-- public.call_lesson_context() → jsonb (signed in): {on:false} | {on:true, done, skipped, shown, grows}
+--   grows = can this person's limit grow at all? false only when app_private.limit_ceiling says 'frozen' (the
+--   ladder's no-growth group). The lesson then teaches "pay by day 30 / late = no new loans" and no growth zones.
+--   Never named or explained to the borrower. Before income review the group comes from their sign-up income
+--   answer (no answer = the default group, which grows); the ladder gate closed, or any error = true.
 -- public.call_lesson_mark(p_result text) → jsonb: 'shown' | 'done' | 'skipped' (first time kept; 'done' always
 --   wins over a skip). {ok:false} when the switch is off for them.
 -- public.call_lesson_due_for(p_user uuid) → boolean (service role only, for the call messages): switch on for that
@@ -76,16 +79,23 @@ returns jsonb language plpgsql stable security definer set search_path to '' as 
 declare
   v_me uuid := auth.uid();
   v_row public.call_lesson_progress;
+  v_grows boolean := true;
 begin
   if v_me is null or not app_private.call_lesson_on(v_me) then
     return jsonb_build_object('on', false);
   end if;
   select * into v_row from public.call_lesson_progress p where p.user_id = v_me;
+  begin
+    v_grows := not coalesce((app_private.limit_ceiling(v_me) ->> 'frozen')::boolean, false);
+  exception when others then
+    v_grows := true;
+  end;
   return jsonb_build_object(
     'on', true,
     'done', v_row.done_at is not null,
     'skipped', v_row.skipped_at is not null,
-    'shown', v_row.shown_at is not null
+    'shown', v_row.shown_at is not null,
+    'grows', coalesce(v_grows, true)
   );
 end;
 $function$;

@@ -1,4 +1,4 @@
--- Behaviour tests for 20261201190000_call_lesson, on ONE throwaway database: this file's stand-ins (the \else
+-- Behaviour tests for 20261201223000_call_lesson, on ONE throwaway database: this file's stand-ins (the \else
 -- block), then the migration (twice: it must be safe to re-run), then this file with -v run_tests=1.
 -- Expected last line "N/N passed". Everyone here is made up.
 
@@ -48,7 +48,9 @@ select pg_temp.check('test: Indonesia never, even when listed', pg_temp.ctx(pg_t
 
 select pg_temp.sw('call_lesson', 'on');
 select pg_temp.check('on: fresh person = not done, not skipped, not shown',
-  pg_temp.ctx(pg_temp.u(1)) = '{"on": true, "done": false, "skipped": false, "shown": false}'::jsonb);
+  pg_temp.ctx(pg_temp.u(1)) = '{"on": true, "done": false, "skipped": false, "shown": false, "grows": true}'::jsonb);
+select pg_temp.check('the no-growth group: grows false', not (pg_temp.ctx(pg_temp.u(2)) ->> 'grows')::boolean);
+select pg_temp.check('limit_ceiling failing: grows true', (pg_temp.ctx(pg_temp.u(4)) ->> 'grows')::boolean);
 select pg_temp.check('on: due for the call messages', public.call_lesson_due_for(pg_temp.u(1)));
 select pg_temp.check('on: a market-less account is on too', (pg_temp.ctx(pg_temp.u(4)) ->> 'on')::boolean);
 select pg_temp.check('a bad result word is refused', pg_temp.mark(pg_temp.u(1), 'nope') = '{"ok": false}'::jsonb);
@@ -87,4 +89,11 @@ alter default privileges in schema app_private grant all on functions to anon, a
 create table public.users (id uuid primary key, market text);
 create table public.telegram_bot_settings (key text primary key, value text not null);
 revoke all on public.users, public.telegram_bot_settings from anon, authenticated;
+-- limit_ceiling: user 2 is in the no-growth group ('frozen'), user 4 makes it fail, everyone else grows.
+create or replace function app_private.limit_ceiling(p_user uuid) returns jsonb language plpgsql stable security definer set search_path = '' as $$
+begin
+  if p_user = '00000000-0000-0000-0000-000000000004'::uuid then raise exception 'boom'; end if;
+  if p_user = '00000000-0000-0000-0000-000000000002'::uuid then return '{"ceiling": 15, "frozen": true}'::jsonb; end if;
+  return '{"ceiling": 25}'::jsonb;
+end $$;
 \endif

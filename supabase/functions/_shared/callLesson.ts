@@ -1,4 +1,4 @@
-// "3 things to know before your call" (switch telegram_bot_settings.call_lesson, migration 20261201190000): the
+// "3 things to know before your call" (switch telegram_bot_settings.call_lesson, migration 20261201223000): the
 // line the booked-call and day-before Messenger messages carry while the switch is on for that person and they have
 // not played the lesson to the end. Switch off, not due, an error, or the function missing = undefined, and the
 // message is exactly what it was.

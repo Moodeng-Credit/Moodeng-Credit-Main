@@ -157,6 +157,7 @@ export default function ConnectBeforeKyc() {
       return (
          <div className="connect-ui mx-auto flex w-full max-w-[440px] flex-col bg-white dark:bg-[#100d17]">
             <CallLessonStep
+               grows={lesson.state?.on === true ? lesson.state.grows : true}
                onDone={() => setLessonClosed(true)}
                onSkip={() => setLessonClosed(true)}
                userId={user.id}

@@ -1,6 +1,7 @@
 import { useSelector } from 'react-redux';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
+import { useCallLesson } from '@/hooks/useCallLesson';
 import type { RootState } from '@/store/store';
 import CallLessonStep, { type CallLessonWhere } from '@/views/onboarding/CallLessonStep';
 
@@ -12,6 +13,7 @@ export default function BeforeYourCallPage() {
    const navigate = useNavigate();
    const [params] = useSearchParams();
    const userId = useSelector((state: RootState) => state.auth.user?.id ?? null);
+   const { state } = useCallLesson(userId);
    const where: CallLessonWhere = params.get('from') === 'hub' ? 'hub' : 'page';
    const leave = () => {
       if (window.history.length > 1) navigate(-1);
@@ -21,6 +23,7 @@ export default function BeforeYourCallPage() {
    return (
       <main className="connect-ui mx-auto flex w-full max-w-[440px] flex-col bg-white">
          <CallLessonStep
+            grows={state?.on === true ? state.grows : true}
             onDone={() => undefined}
             onSkip={leave}
             skipLabel="Close"

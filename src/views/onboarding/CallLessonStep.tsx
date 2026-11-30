@@ -16,13 +16,15 @@ export type CallLessonWhere = 'registration' | 'page' | 'hub';
 type Props = {
    userId: string | null | undefined;
    where: CallLessonWhere;
+   /** false = their limit does not grow (call_lesson_context): no growth zones in "When to pay". */
+   grows?: boolean;
    onDone: () => void;
    onSkip: () => void;
    /** The quiet link's words: "Skip for now" before the booking, "Close" elsewhere. */
    skipLabel?: string;
 };
 
-export default function CallLessonStep({ userId, where, onDone, onSkip, skipLabel = 'Skip for now' }: Props) {
+export default function CallLessonStep({ userId, where, grows = true, onDone, onSkip, skipLabel = 'Skip for now' }: Props) {
    const iframeRef = useRef<HTMLIFrameElement>(null);
    const { locale } = useLocalization();
    const finished = useRef(false);
@@ -79,7 +81,7 @@ export default function CallLessonStep({ userId, where, onDone, onSkip, skipLabe
          <iframe
             ref={iframeRef}
             className="block min-h-0 w-full flex-1 border-0"
-            src={callLessonSrc({ lang: locale === 'fil' ? 'tl' : 'en' })}
+            src={callLessonSrc({ lang: locale === 'fil' ? 'tl' : 'en', grows })}
             title="3 things to know before your call"
          />
       </div>

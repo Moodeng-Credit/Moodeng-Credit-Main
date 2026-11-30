@@ -1,6 +1,6 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-// "3 things to know before your call" (switch telegram_bot_settings.call_lesson, migration 20261201190000):
+// "3 things to know before your call" (switch telegram_bot_settings.call_lesson, migration 20261201223000):
 // the static lesson in public/lessons/before-your-call.html, shown once per person right before they book their
 // call (ConnectBeforeKyc), on its own page (/before-your-call, linked from the call messages) and as a tile in
 // "While you wait". Server: public.call_lesson_context() / public.call_lesson_mark(). Any error, a missing
@@ -12,7 +12,8 @@ export const CALL_LESSON_PATH = '/before-your-call';
 export const LESSONS_SOURCE = 'moodeng-lessons';
 export const LESSONS_HOST = 'moodeng-lessons-host';
 
-export type CallLessonState = { on: false } | { on: true; done: boolean; skipped: boolean; shown: boolean };
+/** grows: can this person's limit grow at all (false = "When to pay" teaches on time vs late only). */
+export type CallLessonState = { on: false } | { on: true; done: boolean; skipped: boolean; shown: boolean; grows: boolean };
 export type CallLessonResult = 'shown' | 'done' | 'skipped';
 
 const OFF: CallLessonState = { on: false };
@@ -21,7 +22,7 @@ export const parseCallLesson = (data: unknown): CallLessonState => {
    if (!data || typeof data !== 'object' || Array.isArray(data)) return OFF;
    const v = data as Record<string, unknown>;
    if (v.on !== true) return OFF;
-   return { on: true, done: v.done === true, skipped: v.skipped === true, shown: v.shown === true };
+   return { on: true, done: v.done === true, skipped: v.skipped === true, shown: v.shown === true, grows: v.grows !== false };
 };
 
 export const fetchCallLesson = async (): Promise<CallLessonState> => {
@@ -79,12 +80,13 @@ export const callLessonDue = (state: CallLessonState | undefined, userId: string
 };
 
 /**
- * The lesson page's own URL with the app's language. v=h hides the page's preview-only version switch ("When to
- * pay" teaches the one growth rule now, so there is no other version to pick).
+ * The lesson page's own URL with the app's language. v=h hides the page's preview-only version switch; g=0 = their
+ * limit does not grow ("When to pay" teaches on time vs late only).
  */
-export const callLessonSrc = (opts: { lang?: 'en' | 'tl' } = {}) => {
+export const callLessonSrc = (opts: { lang?: 'en' | 'tl'; grows?: boolean } = {}) => {
    const q = new URLSearchParams();
    q.set('v', 'h');
+   if (opts.grows === false) q.set('g', '0');
    if (opts.lang === 'tl') q.set('l', 'tl');
    return `${CALL_LESSON_SRC}?${q.toString()}`;
 };

@@ -28,7 +28,7 @@ const supa = vi.hoisted(() => {
          if (state.mode === 'missing') return Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
          if (state.mode === 'off') return Promise.resolve({ data: { on: false }, error: null });
          return Promise.resolve({
-            data: { on: true, done: state.mode === 'done', skipped: state.mode === 'skipped', shown: state.mode === 'shown' },
+            data: { on: true, done: state.mode === 'done', skipped: state.mode === 'skipped', shown: state.mode === 'shown', grows: state.mode !== 'flat' },
             error: null
          });
       }
@@ -215,6 +215,12 @@ describe('call_lesson on: the lesson step', () => {
       expect(supa.rpcCalls).not.toContainEqual(['call_lesson_mark', { p_result: 'done' }]);
    });
 
+   it('a limit that does not grow: the lesson page is told (g=0), nothing else changes', async () => {
+      supa.state.mode = 'flat';
+      await render();
+      expect(container.querySelector('iframe')?.getAttribute('src')).toBe('/lessons/before-your-call.html?v=h&g=0');
+   });
+
    it('opened before but left without a finish or a skip: shown again', async () => {
       supa.state.mode = 'shown';
       await render();
@@ -277,12 +283,13 @@ describe('callLesson helpers', () => {
       expect(parseCallLesson(null)).toEqual({ on: false });
       expect(parseCallLesson({ on: 'yes' })).toEqual({ on: false });
       expect(parseCallLesson([1])).toEqual({ on: false });
-      expect(parseCallLesson({ on: true, done: true })).toEqual({ on: true, done: true, skipped: false, shown: false });
+      expect(parseCallLesson({ on: true, done: true })).toEqual({ on: true, done: true, skipped: false, shown: false, grows: true });
+      expect(parseCallLesson({ on: true, grows: false })).toEqual({ on: true, done: false, skipped: false, shown: false, grows: false });
    });
    it('due only with the switch on, signed in, not done / skipped', () => {
       expect(callLessonDue(undefined, USER_ID)).toBe(false);
       expect(callLessonDue({ on: false }, USER_ID)).toBe(false);
-      const on = { on: true as const, done: false, skipped: false, shown: true };
+      const on = { on: true as const, done: false, skipped: false, shown: true, grows: true };
       expect(callLessonDue(on, null)).toBe(false);
       expect(callLessonDue(on, USER_ID)).toBe(true);
       expect(callLessonDue({ ...on, done: true }, USER_ID)).toBe(false);
@@ -295,5 +302,6 @@ describe('callLesson helpers', () => {
    it('the lesson URL carries the version and the language', () => {
       expect(callLessonSrc()).toBe('/lessons/before-your-call.html?v=h');
       expect(callLessonSrc({ lang: 'tl' })).toBe('/lessons/before-your-call.html?v=h&l=tl');
+      expect(callLessonSrc({ grows: false })).toBe('/lessons/before-your-call.html?v=h&g=0');
    });
 });
