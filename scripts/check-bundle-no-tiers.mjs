@@ -33,10 +33,15 @@
  *   The income questions' own answer bands ("₱10,000 – 14,000", and their ids u10 / b10 / b14 …) are what
  *   the applicant picks from and are allowed.
  *
- * NOT COVERED (open, 2026-11-30): the income questions work out the applicant's result on the phone
- * (src/lib/intake/evaluate.ts, the same text as the server's copy), so the built files still hold which
- * answer band leads to which tier ID (u10 → g1 … b25 → g4) and the first limit by tier id (10 / 15). No
- * names and no caps. Taking that out means the end screen must get its result from the server instead.
+ * KNOWN GAP, REPORTED BUT NOT FAILING YET (open, 2026-11-30): the income questions work out the applicant's
+ * result on the phone. src/lib/intake/evaluate.ts is the same text as the server's copy, team wording
+ * included, so the borrower files still hold (findKnownGaps):
+ *   - which answer band leads to which tier ID (u10 → g1 … b25 → g4) and the first limit by tier id (10 / 15);
+ *   - the team's notes of that evaluator, which name tier NUMBERS with a peso edge ("Tier 1 (under ₱10,000
+ *     proven) …", "… move them to tier 5").
+ * No tier names and no caps. Closing it means the end screen gets its result from the server and the team
+ * wording leaves the phone's copy. Every run prints what it found; `--strict` (pnpm run check:bundle --
+ * --strict) makes it fail, for the day the gap is closed.
  *
  * BLIND CHECK: if the tier table is found NOWHERE in the build (not even in the team files), the patterns no
  * longer match what the minifier writes, so "clean" would mean nothing: that is a failure too. The same when
@@ -95,6 +100,18 @@ export const findTierData = (text) => {
    return found;
 };
 
+/** The open gap described at the top: tier ids and tier numbers from the income questions' evaluator. */
+export const KNOWN_GAP_PATTERNS = [
+   { name: 'answer band → tier id', re: /\bu10\s*:\s*["']g1["']\s*,\s*b10\s*:\s*["']g2["']/ },
+   { name: 'first limit by tier id', re: /\bg1\s*:\s*null\s*,\s*g2\s*:\s*10\s*,\s*g3\s*:\s*15\b/ },
+   { name: 'team note with a tier number and a peso edge', re: /\bTier [1-5] \((?:under|over) ₱[\d,]+|₱[\d,]+[^"'`]{0,40}\btier [1-5]\b/ }
+];
+export const findKnownGaps = (text) =>
+   KNOWN_GAP_PATTERNS.flatMap((pattern) => {
+      const match = pattern.re.exec(text);
+      return match ? [{ name: pattern.name, snippet: snippet(text, match.index, match[0].length) }] : [];
+   });
+
 const STATIC_IMPORT = /\bfrom\s*["'](\.{1,2}\/[^"']+?\.js)["']|\bimport\s*["'](\.{1,2}\/[^"']+?\.js)["']/g;
 const LAZY_IMPORT = /\bimport\(\s*["'](\.{1,2}\/[^"']+?\.js)["']\s*\)/g;
 
@@ -138,12 +155,20 @@ export const borrowerReachable = (entries, files) => {
 };
 
 /** The whole check on a dist folder: { ok, problems: [text], reached, adminRoots, teamOnly }. */
-export const checkDist = (dist) => {
+export const checkDist = (dist, { strict = false } = {}) => {
    const problems = [];
+   const gaps = [];
    const assets = join(dist, 'assets');
    const indexHtml = join(dist, 'index.html');
    if (!existsSync(indexHtml) || !existsSync(assets)) {
-      return { ok: false, problems: [`no build found in ${dist} (run "pnpm run build" first)`], reached: [], adminRoots: [], teamOnly: [] };
+      return {
+         ok: false,
+         problems: [`no build found in ${dist} (run "pnpm run build" first)`],
+         gaps,
+         reached: [],
+         adminRoots: [],
+         teamOnly: []
+      };
    }
    const files = new Map(
       readdirSync(assets)
@@ -161,6 +186,7 @@ export const checkDist = (dist) => {
    }
    for (const name of [...reached].sort()) {
       for (const finding of findTierData(files.get(name))) problems.push(`${name}: ${finding.name}: …${finding.snippet}…`);
+      for (const gap of findKnownGaps(files.get(name))) gaps.push(`${name}: ${gap.name}: …${gap.snippet}…`);
    }
    const teamOnly = [...files.keys()].filter((name) => !reached.has(name));
    const tableSeen = teamOnly.some((name) => findTierData(files.get(name)).length > 0);
@@ -169,20 +195,32 @@ export const checkDist = (dist) => {
          'blind: the tier table was found in NO built file, not even the team pages. The patterns no longer match the build; fix findTierData.'
       );
    }
-   return { ok: problems.length === 0, problems, reached: [...reached], adminRoots, teamOnly };
+   if (strict) problems.push(...gaps.map((gap) => `known gap (strict): ${gap}`));
+   return { ok: problems.length === 0, problems, gaps, reached: [...reached], adminRoots, teamOnly };
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-   const dist = resolve(process.argv[2] ?? 'dist');
-   const result = checkDist(dist);
+   const args = process.argv.slice(2);
+   const strict = args.includes('--strict');
+   const dist = resolve(args.find((arg) => !arg.startsWith('--')) ?? 'dist');
+   const result = checkDist(dist, { strict });
+   const printGaps = (log) => {
+      if (!result.gaps.length || strict) return;
+      log(
+         `! KNOWN GAP, still open (${result.gaps.length}): the income questions' evaluator runs on the phone, so tier ids and tier numbers are in the borrower files:`
+      );
+      for (const gap of result.gaps) log(`  - ${gap}`);
+   };
    if (result.ok) {
       console.log(
-         `✓ no tier names, tier table or peso edges in the ${result.reached.length} files a borrower can load ` +
+         `✓ no tier NAMES, no tier table and no peso edges of the table in the ${result.reached.length} files a borrower can load ` +
             `(${result.adminRoots.length} team route roots, ${result.teamOnly.length} files only they lead to or nothing imports)`
       );
+      printGaps(console.log);
       process.exit(0);
    }
    console.error(`✗ tier data in the borrower bundle (${dist}):`);
    for (const problem of result.problems) console.error(`  - ${problem}`);
+   printGaps(console.error);
    process.exit(1);
 }

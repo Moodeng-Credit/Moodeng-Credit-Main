@@ -3,7 +3,15 @@ import { tmpdir } from 'node:os';
 import { dirname, join, relative } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
 
-import { borrowerReachable, checkDist, entriesOf, findTierData, importsOf, isAdminRoot } from '../../scripts/check-bundle-no-tiers.mjs';
+import {
+   borrowerReachable,
+   checkDist,
+   entriesOf,
+   findKnownGaps,
+   findTierData,
+   importsOf,
+   isAdminRoot
+} from '../../scripts/check-bundle-no-tiers.mjs';
 
 // Review 2026-11-30, S9: the five income tiers (names, the tier table, its peso edges) are for the team only
 // and must not be in what a borrower's browser downloads. Three guards:
@@ -181,6 +189,30 @@ describe('the whole check, on small made-up builds', () => {
       expect(result.ok).toBe(false);
       expect(result.problems.join('\n')).toMatch(/blind/);
    });
+   it('the known open gap (the income questions run on the phone) is reported on every run, and fails only with --strict', () => {
+      const GAP =
+         'const m={u10:"g1",b10:"g2",b14:"g3",b20:"g4",b25:"g4"},st={g1:null,g2:10,g3:15,g4:15,g5:15},h={tier1_pass:"Tier 1 (under ₱10,000 proven): the harsh check found nothing"};a.push("Shows more than ₱25,000 — a person can move them to tier 5");';
+      expect(findKnownGaps(GAP).map((gap: { name: string }) => gap.name)).toEqual([
+         'answer band → tier id',
+         'first limit by tier id',
+         'team note with a tier number and a peso edge'
+      ]);
+      // It is not counted as the tier table (no names, no caps): that is why it is its own, visible list.
+      expect(findTierData(GAP)).toEqual([]);
+      // The applicant's own answer bands alone are not the gap.
+      expect(findKnownGaps('b10:{label:{en:"₱10,000 – 14,000"},lo:1e4,hi:14e3},f=e=>e<1e4?"u10":"b10"')).toEqual([]);
+      const files = {
+         'index-1.js': `${GAP}const a=()=>import("./admin-page-2.js");`,
+         'admin-page-2.js': TABLE
+      };
+      const loose = build(files);
+      expect(loose.ok).toBe(true);
+      expect(loose.gaps).toHaveLength(3);
+      const dist = made[made.length - 1];
+      const strict = checkDist(dist, { strict: true });
+      expect(strict.ok).toBe(false);
+      expect(strict.problems.join('\n')).toMatch(/known gap \(strict\): index-1\.js: answer band → tier id/);
+   });
    it('fails with no build to check', () => {
       expect(checkDist(join(tmpdir(), 'no-such-build-here')).ok).toBe(false);
    });
@@ -267,6 +299,15 @@ describe('the source: the team-only tier table is reached only through the lazil
    it('through the team pages it IS reached (so the walk above would have seen it)', () => {
       const seen = reach(join(SRC, 'main.tsx'), () => false);
       expect(seen.has(TEAM_TABLE)).toBe(true);
+   });
+   it("the known open gap is exactly the income questions' evaluator: tier NUMBERS in borrower-reachable source are only there", () => {
+      const seen = reach(join(SRC, 'main.tsx'), (file) => roots.includes(file));
+      const files = [...seen.keys()]
+         .filter((file) => /\.(ts|tsx)$/.test(file))
+         .filter((file) => /(['"`])[^'"`\n]*\btier [1-5]\b[^'"`\n]*\1/i.test(withoutComments(readFileSync(file, 'utf8'))))
+         .map((file) => relative(REPO, file));
+      // If this list grows, a tier number has reached another borrower file: move it to a team-only file.
+      expect(files).toEqual(['src/lib/intake/evaluate.ts']);
    });
    it('no tier name is written in any source file a borrower page can reach', () => {
       const seen = reach(join(SRC, 'main.tsx'), (file) => roots.includes(file));
