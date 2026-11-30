@@ -80,7 +80,7 @@ describe('Quick question rotation', () => {
       expect([...REPAY_SOURCES]).toEqual([...shared.REPAY_SOURCES]);
    });
    it('the migration holds the same lists', () => {
-      const sql = readFileSync('supabase/migrations/20261130120000_data_first_capture.sql', 'utf8');
+      const sql = readFileSync('supabase/migrations/20261130120500_data_first_capture.sql', 'utf8');
       expect(sql).toContain(`array[${QUICK_QUESTIONS.map((q) => `'${q}'`).join(', ')}]`);
       for (const q of QUICK_QUESTIONS) expect(sql).toMatch(new RegExp(`when '${q}'\\s+then array\\[${QUICK_OPTIONS[q].map((o) => `'${o}'`).join(', ')}\\]`));
       expect(sql).toContain(`source in (${REPAY_SOURCES.map((s) => `'${s}'`).join(', ')})`);

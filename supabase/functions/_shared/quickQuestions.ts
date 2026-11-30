@@ -1,6 +1,6 @@
 // Data first (spec 6m, 2026-11-30): the ONE rotating quick question on the "Why now?" card, and the
 // "Where did the money come from?" answers after an early repayment. Keys only + the team's short labels.
-// The database holds the same lists (migration 20261130120000: private.quick_pool / private.quick_options,
+// The database holds the same lists (migration 20261130120500: private.quick_pool / private.quick_options,
 // repay_sources.source); the borrower's words (English + Filipino) live in src/lib/whyNowCopy.ts and
 // src/lib/repaySource.ts. Pure: no Supabase, no Deno, so vitest imports it too.
 

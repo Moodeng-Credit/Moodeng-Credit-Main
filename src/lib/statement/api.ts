@@ -1,4 +1,4 @@
-// Statement step: the calls the cards make (migration 20261130160000_statement_step.sql; the read is
+// Statement step: the calls the cards make (migration 20261130160500_statement_step.sql; the read is
 // check-loan-input kind statement_read, supabase/functions/_shared/statementRead.ts). Everything FAILS OPEN:
 // a missing function, an error or a timeout on my_statement_state means "not required", so an old database
 // or a broken call never stops anyone (the team card says when a request came without a statement).

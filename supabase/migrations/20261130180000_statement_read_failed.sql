@@ -1,5 +1,5 @@
 -- Statement step, fix round 2026-11-30 (browser run B2): statement_mark also takes problem 'read_failed'.
--- Additive on top of 20261130160000_statement_step.sql (which may already be applied): the same function, one
+-- Additive on top of 20261130160500_statement_step.sql (which may already be applied): the same function, one
 -- more allowed value. Until this runs the client's read_failed mark is refused (and ignored by the client), the
 -- borrower still goes on, and the team card reads "🧾 no statement — none" instead of "🧾 could not check".
 -- statement_save_read needs no change: read_failed is marked just before no_statement closes the row.

@@ -1,5 +1,5 @@
 // The app's copy of the quick-question pool and the early-repay source answers (data first, 2026-11-30).
-// Kept in sync with supabase/functions/_shared/quickQuestions.ts and migration 20261130120000
+// Kept in sync with supabase/functions/_shared/quickQuestions.ts and migration 20261130120500
 // (private.quick_pool / private.quick_options / repay_sources.source); src/test/dataFirst.test.ts checks
 // the two copies match. Pure.
 

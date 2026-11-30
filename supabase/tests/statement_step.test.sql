@@ -1,11 +1,12 @@
--- Behaviour tests for migration 20261130160000_statement_step.sql.
+-- Behaviour tests for migration 20261130160500_statement_step.sql.
 --
 -- Run against a THROWAWAY Postgres database only (never production):
 --
 --   createdb statementtest
 --   psql -d statementtest -f supabase/tests/statement_step.test.sql                       -- part 1 creates stand-ins
---   psql -d statementtest -f supabase/migrations/20261130160000_statement_step.sql
---   psql -d statementtest -f supabase/migrations/20261130160000_statement_step.sql        -- again: safe twice
+--   psql -d statementtest -f supabase/migrations/20261130160500_statement_step.sql
+--   psql -d statementtest -f supabase/migrations/20261130160500_statement_step.sql        -- again: safe twice
+--   psql -d statementtest -f supabase/migrations/20261130180000_statement_read_failed.sql
 --   psql -d statementtest -v run_tests=1 -f supabase/tests/statement_step.test.sql
 --
 -- Expected final line: "N/N passed". Everyone here is made up (numbered ids, no names).
@@ -94,6 +95,9 @@ select pg_temp.raises('open: a bad app id is refused', $$select public.statement
 select pg_temp.raises('mark: a value outside the list is refused', format($$select public.statement_mark(%L, 'problem', 'lying')$$, (select id from ids)), 'bad_value');
 select pg_temp.raises('mark: an unknown action is refused', format($$select public.statement_mark(%L, 'status', 'complete')$$, (select id from ids)), 'bad_what');
 select pg_temp.check('mark: problems are kept once each', (public.statement_mark((select id from ids), 'problem', 'blank')->>'ok')::boolean and (public.statement_mark((select id from ids), 'problem', 'blank')->>'ok')::boolean);
+-- fix round 2026-11-30 (20261130180000_statement_read_failed.sql): could-not-check is a problem of its own
+select pg_temp.check('mark: read_failed (our read failed, they went on) is kept',
+  (public.statement_mark((select id from ids), 'problem', 'read_failed')->>'ok')::boolean);
 select pg_temp.check('mark: how-to, route', (public.statement_mark((select id from ids), 'howto', 'idle_60s')->>'ok')::boolean and (public.statement_mark((select id from ids), 'route', 'screenshots')->>'ok')::boolean);
 select pg_temp.raises('submit with nothing read is refused', format($$select public.statement_submit(%L)$$, (select id from ids)), 'not_enough');
 select pg_temp.raises('as a borrower: the table is not readable', $$select count(*) from public.borrower_statements$$, 'permission denied');
@@ -104,7 +108,7 @@ select pg_temp.raises('as a borrower: linking a loan is refused', format($$selec
 select pg_temp.raises('as a borrower: the admin read is refused', format($$select public.admin_user_statements(%L)$$, pg_temp.u(1)), 'Admins only');
 reset role;
 select pg_temp.check('opened at registration: tied to their open pre-screening (kept when reopened from the loan form, which wins the context), app remembered, problems once',
-  (select context = 'loan_request' and pre_screening_id = pg_temp.u(101) and source_app = 'gcash' and problems = array['blank'] and howto = 'idle_60s' and route = 'screenshots'
+  (select context = 'loan_request' and pre_screening_id = pg_temp.u(101) and source_app = 'gcash' and problems = array['blank', 'read_failed'] and howto = 'idle_60s' and route = 'screenshots'
      from public.borrower_statements where id = (select id from ids)));
 select pg_temp.as_user(2);
 update public.telegram_bot_settings set value = 'on' where key = 'statement_required';

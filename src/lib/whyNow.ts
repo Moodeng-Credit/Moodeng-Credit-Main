@@ -27,7 +27,7 @@ export const parseWhyNowCardInfo = (raw: unknown): WhyNowCardInfo => {
 
 /**
  * Show the card, and which quick question (data first)? why_now_card_info(); when that RPC is not there
- * yet (migration 20261130120000 not applied) the older why_now_card_state() answers, with no question.
+ * yet (migration 20261130120500 not applied) the older why_now_card_state() answers, with no question.
  */
 export const fetchWhyNowCardInfo = async (): Promise<WhyNowCardInfo> => {
    const { data, error } = await getSupabaseBrowserClient().rpc('why_now_card_info' as never);

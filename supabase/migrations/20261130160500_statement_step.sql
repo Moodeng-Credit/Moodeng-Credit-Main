@@ -530,7 +530,7 @@ $$;
 
 -- Behaviour record (spec 6m): what the statement step measured, per loan. No names, no free text, no
 -- amounts beyond the totals. Looked up by table name at run time, so the loan_behaviour view (file
--- 20261130120000, not edited here) can join it later in either apply order.
+-- 20261130120500, not edited here) can join it later in either apply order.
 create or replace function app_private.loan_statement_signals(p_loan uuid)
 returns table (
   source_app text, route text, files_count smallint, seconds_to_complete integer, first_try_days_covered smallint,

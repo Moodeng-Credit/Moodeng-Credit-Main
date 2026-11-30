@@ -1,5 +1,5 @@
 // Passive per-loan signals (data first, spec 6m, 2026-11-30). The database works these out for every loan
-// in the public.loan_behaviour view (migration 20261130120000); these pure functions are the same rules in
+// in the public.loan_behaviour view (migration 20261130120500); these pure functions are the same rules in
 // TypeScript, for tests and for the admin export (CSV), so the two cannot quietly drift. Local time is
 // Asia/Manila (UTC+8 all year, no daylight saving).
 

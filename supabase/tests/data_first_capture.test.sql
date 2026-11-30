@@ -1,4 +1,4 @@
--- Behaviour tests for migration 20261130120000_data_first_capture.sql: why-now modes + quick question,
+-- Behaviour tests for migration 20261130120500_data_first_capture.sql: why-now modes + quick question,
 -- repay source, proof freshness, the loan_behaviour view and its admin export.
 --
 -- Run against a THROWAWAY Postgres database only (never production). Part 1 creates minimal stand-ins
@@ -8,7 +8,7 @@
 --
 --   psql -d t -f supabase/tests/data_first_capture.test.sql
 --   psql -d t -f supabase/migrations/20261129210000_repeat_loan_observe.sql
---   psql -d t -f supabase/migrations/20261130120000_data_first_capture.sql
+--   psql -d t -f supabase/migrations/20261130120500_data_first_capture.sql
 --   psql -d t -v run_tests=1 -f supabase/tests/data_first_capture.test.sql
 --
 -- Expected final line: "N/N passed".

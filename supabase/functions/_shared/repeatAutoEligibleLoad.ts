@@ -78,7 +78,7 @@ const loadLoans = async (svc: Svc, uid: string): Promise<EligLoan[]> => {
 };
 
 // Why-now answers (all of theirs: the streak rule reads earlier requests too). '*' so a copy deployed
-// before migration 20261130120000 (quick_question / quick_answer) still reads the answers.
+// before migration 20261130120500 (quick_question / quick_answer) still reads the answers.
 const loadContexts = async (svc: Svc, uid: string): Promise<Ctx[]> => {
    const { data } = await svc
       .from('loan_request_context')
