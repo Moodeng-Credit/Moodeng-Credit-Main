@@ -1,4 +1,5 @@
-// /play (fiesta ground) and /play/cap (peel your cap): the tansan caps and the four fiesta races.
+// /play (fiesta ground) and /play/cap (peel your cap): the tansan caps and the fiesta games (Bamboo Munch, Big Bite,
+// Tug of War + the Shark Chomp tile; Bangka Race is out of the picker since 2026-12-01, see PLAY_IDS).
 // Signed-in borrowers only (ProtectedRoute in App.tsx), its own lazy chunk. Every surface shows only when its
 // server switch is on (my_pandesal().on); with both off the route goes back to the dashboard.
 // The server decides everything that is won: the cap's value (peel_cap), the entry and plays left
@@ -9,7 +10,7 @@ import { useNavigate } from 'react-router-dom';
 
 import ShareWinButton from '@/views/shareWins/ShareWinButton';
 import { Album, CapStage, type Opened } from '@/views/tansan/CapScreen';
-import { ASSET, GAME_IDS, type GameId, RIVAL_IDS, RIVALS } from '@/views/tansan/config';
+import { ASSET, type GameId, PLAY_IDS, RIVAL_IDS, RIVALS } from '@/views/tansan/config';
 import { useReducedMotion, useTansanApi, useTansanCopy } from '@/views/tansan/context';
 import GameLayer, { type FinishCard, type RaceOutcome } from '@/views/tansan/GameLayer';
 import { playsLine, resultView } from '@/views/tansan/result';
@@ -91,7 +92,7 @@ const manilaDay = (now = Date.now()) => new Date(now + MANILA_MS).toISOString().
 function readToday(): TodayRow[] {
    try {
       const o = JSON.parse(window.localStorage.getItem(TODAY_KEY) || 'null') as { d?: string; rows?: TodayRow[] } | null;
-      return o?.d === manilaDay() && Array.isArray(o.rows) ? o.rows.filter((r) => GAME_IDS.includes(r.g)).slice(-12) : [];
+      return o?.d === manilaDay() && Array.isArray(o.rows) ? o.rows.filter((r) => PLAY_IDS.includes(r.g)).slice(-12) : [];
    } catch {
       return [];
    }
@@ -563,7 +564,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                   </div>
                )}
                <div className="stalls">
-                  {GAME_IDS.map((g) => {
+                  {PLAY_IDS.map((g) => {
                      const c = games?.dailyFull ? null : (games?.entry ?? ENTRY_SEEN.get(g));
                      const dim = c != null && toSpend < c;
                      return (
@@ -593,7 +594,7 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                         </button>
                      );
                   })}
-                  {/* The fifth game (2026-12-01): Shark Chomp, free to play; its levels pay Pandesal inside today's cap. */}
+                  {/* The fourth tile (2026-12-01, in Bangka's old slot): Shark Chomp, free to play; its levels pay Pandesal inside today's cap. */}
                   <a className="stall chomp" href={CHOMP_PATH} data-chomp="">
                      <span className="pic">
                         <img className="s" src={ASSET('stall.webp')} alt="" style={{ filter: 'hue-rotate(150deg)' }} />
