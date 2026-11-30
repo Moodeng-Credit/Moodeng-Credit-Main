@@ -14,6 +14,7 @@ import {
    closeInterview,
    type Evidence,
    evidenceOf,
+   evidenceTimeline,
    type InterviewState,
    limitsOf,
    MAX_VIDEO_TRIES,
@@ -21,6 +22,7 @@ import {
    nextQuestion,
    type Question,
    type RawAnswer,
+   replayStep,
    seedState,
    settleVideoPick,
    type StepLog,
@@ -168,36 +170,60 @@ const rawOf = (step: StepRow): RawAnswer => {
 };
 const aiOf = (step: StepRow): AiRead | undefined => (step.server?.ai ? (step.server.ai as AiRead) : undefined);
 
-export type Replay = { state: InterviewState; ev: Evidence; logs: Array<StepLog & { channel: string; step_seq: number }>; skipped: number };
+/**
+ * ev: the evidence the QUESTIONS follow, the same as the phone's (no account name: the phone never has it).
+ * decideEv: everything, with the account's name compared with the name on the proof — for the decision only.
+ */
+export type Replay = {
+   state: InterviewState;
+   ev: Evidence;
+   decideEv: Evidence;
+   logs: Array<StepLog & { channel: string; step_seq: number }>;
+   skipped: number;
+};
 /**
  * The saved raw answers, through the server's engine. A step whose question is not the one the engine
  * asks next (the phone and the server saw different evidence) is skipped and counted: the decision then
  * says so and goes to a person. Pure.
  */
 export const replay = (l: Loaded, upTo: { channel: string; seq: number } | null = null): Replay => {
-   const ev = evidenceOf(l.ps.answers, l.ps.reads, l.extra);
-   let state = seedState(l.ps.answers, ev);
-   const logs: Replay['logs'] = [];
-   let skipped = 0;
    const steps = l.steps
       .filter((s) => s.kind !== 'help')
       .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.seq - b.seq);
-   for (const step of steps) {
-      if (upTo && step.channel === upTo.channel && step.seq === upTo.seq) break;
-      const q = nextQuestion(state, ev, 'en');
+   // Each step with the evidence it was asked under (a photo sent at a photo question is on file only from its own step on).
+   // HOTFIX 2026-12-01: without the account's name, as on the phone (with it, a recent proof in their own name
+   // skipped "is this proof yours?" here while the phone asked it: every such step was dropped → a person).
+   const tl = evidenceTimeline(
+      l.ps.answers,
+      l.ps.reads,
+      { ...l.extra, accountName: null },
+      steps.map((s) => s.qid)
+   );
+   const saved = steps.map((s) => ({ qid: s.qid, raw: rawOf(s), ai: aiOf(s) }));
+   let state = seedState(tl.answers, tl.at[0]);
+   const logs: Replay['logs'] = [];
+   let skipped = 0;
+   let ev = tl.at[steps.length];
+   for (const [i, step] of steps.entries()) {
+      if (upTo && step.channel === upTo.channel && step.seq === upTo.seq) {
+         ev = tl.at[i];
+         break;
+      }
+      const q = nextQuestion(state, tl.at[i], 'en');
       if (q.done) break;
-      if (q.id !== step.qid) {
+      const raw = rawOf(step);
+      // The AI's read counts only if the server asked for it (it is on the step) and the engine would have.
+      const ai = q.id === step.qid && needsAi(state, tl.at[i], raw) ? aiOf(step) : undefined;
+      const next = replayStep(state, tl.at, i, { qid: step.qid, raw, ai }, saved);
+      if (!next) {
          skipped += 1;
          continue;
       }
-      const raw = rawOf(step);
-      // The AI's read counts only if the server asked for it (it is on the step) and the engine would have.
-      const ai = needsAi(state, ev, raw) ? aiOf(step) : undefined;
-      state = applyAnswer(state, ev, raw, ai);
+      state = next;
       if (state.last) logs.push({ ...state.last, channel: step.channel, step_seq: step.seq });
    }
    if (skipped && !state.flags.includes('replay_gap')) state = { ...state, flags: [...state.flags, 'replay_gap'] };
-   return { state, ev, logs, skipped };
+   return { state, ev, decideEv: evidenceOf(l.ps.answers, l.ps.reads, l.extra), logs, skipped };
 };
 
 const stepUpdates = (r: Replay) =>
@@ -226,7 +252,7 @@ export const placeInterview = async (
       const r = replay(l);
       const state =
          finished && !r.state.closed ? closeInterview(r.state, nextQuestion(r.state, r.ev).done ? 'complete' : 'silence') : r.state;
-      const d = decide(state, r.ev, bars);
+      const d = decide(state, r.decideEv, bars);
       // A replay that dropped steps never clears anyone by itself.
       const decision: Decision = r.skipped
          ? { ...d, route: 'person', personWhy: [...d.personWhy, 'Some answers could not be matched to their questions: read the steps'] }
@@ -805,13 +831,13 @@ export const helpTurn = async (
    const work = (h: HelpState) => {
       const r = replay(withExplained(l, h));
       const state = r.state.closed ? r.state : closeInterview(r.state, 'complete');
-      const d = decide(state, r.ev, bars);
+      const d = decide(state, r.decideEv, bars);
       // Only evidence items and the explainable flags are asked in the wired rounds; fact asks are not (yet).
       let help = h;
-      let ask = helpNext(d, r.ev, help, lang, today);
+      let ask = helpNext(d, r.decideEv, help, lang, today);
       for (let i = 0; i < 8 && !ask.done && !(ask.item in HELP_CARD) && !HELP_EXPLAIN.has(ask.item); i += 1) {
          help = { ...help, cantAlt: [...help.cantAlt, ask.item] };
-         ask = helpNext(d, r.ev, help, lang, today);
+         ask = helpNext(d, r.decideEv, help, lang, today);
       }
       return { r, state, d, help, ask };
    };
@@ -870,7 +896,9 @@ export const helpTurn = async (
          ...(end.outcome === 'not_now'
             ? {
                  retry_on: end.retryOn,
-                 would: [...new Set(whatWouldHelp(cur.d, cur.r.ev, emptyHelp()).map((x) => (x.item.startsWith('fact:') ? 'fact' : x.item)))]
+                 would: [
+                    ...new Set(whatWouldHelp(cur.d, cur.r.decideEv, emptyHelp()).map((x) => (x.item.startsWith('fact:') ? 'fact' : x.item)))
+                 ]
               }
             : {})
       };

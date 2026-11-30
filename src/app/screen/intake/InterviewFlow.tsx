@@ -70,7 +70,7 @@ import {
    uploadInterviewClip,
    waitMessengerVideo
 } from '@/lib/intake/interviewApi';
-import { afterCards, PHOTO_CARD, resumeState } from '@/lib/intake/interviewUi';
+import { afterCards, PHOTO_CARD, phoneSteps, resumeState } from '@/lib/intake/interviewUi';
 import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
 // HOOK statement step (spec 3.11 update): the history question becomes the statement step when it is on.
 import { type StatementResult, useStatementStep } from '@/components/statement/StatementStep';
@@ -253,27 +253,36 @@ export default function InterviewFlow({
       if (!state || busy) return;
       setBusy(true);
       const ms = Math.round(performance.now() - shownAt.current);
-      const withMs = { ...raw, ms } as RawAnswer;
-      const seq = state.asked + 1;
+      // HOTFIX 2026-12-01: the question is the one asked (under `ev`, the evidence on screen); what the answer
+      // added (a photo, "could not give one") is `evidence` and counts from the next question on.
       const evidence = extra.evidence ?? ev;
       const talk = ask.kind === 'photo' ? Promise.resolve() : sayReply(replyOf(ask, extra.picked ?? null, lang));
       const work = (async () => {
-         const saved = await saveStep(token, {
-            seq,
-            qid: ask.id,
-            kind: ask.kind,
-            fact: ask.fact,
-            level: ask.level,
-            raw: raw.kind === 'text' ? raw.text : null,
-            option: raw.kind === 'option' ? raw.id : raw.kind === 'photo' ? (raw.ok ? 'photo_read' : 'photo_unread') : null,
-            ms,
-            videoPath: extra.videoPath ?? null,
-            retakes: raw.kind === 'video' ? (raw.retakes ?? 0) : null
-         });
-         if (raw.kind === 'video' && extra.videoPath && saved)
-            return applyAnswer(state, evidence, { ...withMs, kind: 'video', read: await readSavedVideo(token, seq), retakes: raw.retakes ?? 0 });
-         if (raw.kind === 'text' && saved && needsAi(state, evidence, withMs)) return applyAnswer(state, evidence, withMs, await classifySaved(token, seq));
-         return applyAnswer(state, evidence, withMs);
+         let cur = state;
+         // Words after a refused camera: the refusal is saved first as the failed recording (phoneSteps).
+         for (const step of phoneSteps(state, ev, ask, { ...raw, ms } as RawAnswer, extra.videoPath ?? null)) {
+            const sq = step.ask;
+            const r = step.raw;
+            const seq = cur.asked + 1;
+            const saved = await saveStep(token, {
+               seq,
+               qid: sq.id,
+               kind: sq.kind,
+               fact: sq.fact,
+               level: sq.level,
+               // A failed recording is saved with nothing in it, as before (the server rebuilds NOT_RECORDED).
+               raw: r.kind === 'text' ? r.text || null : null,
+               option: r.kind === 'option' ? r.id : r.kind === 'photo' ? (r.ok ? 'photo_read' : 'photo_unread') : null,
+               ms,
+               videoPath: r.kind === 'video' ? (extra.videoPath ?? null) : null,
+               retakes: raw.kind === 'video' ? (raw.retakes ?? 0) : null
+            });
+            if (r.kind === 'video' && extra.videoPath && saved)
+               cur = applyAnswer(cur, evidence, { ...r, read: await readSavedVideo(token, seq), retakes: r.retakes ?? 0 }, undefined, ev);
+            else if (r.kind === 'text' && saved && needsAi(cur, ev, r)) cur = applyAnswer(cur, evidence, r, await classifySaved(token, seq), ev);
+            else cur = applyAnswer(cur, evidence, r, undefined, ev);
+         }
+         return cur;
       })();
       const [next] = await Promise.all([work, talk]);
       if (extra.evidence) setEv(extra.evidence);
