@@ -18,9 +18,13 @@
 //  10. not "salary delayed" as the Why-now answer on 2+ requests in a row (a reason, never a reject)
 //  11. the last loan was not repaid early with "Borrowed elsewhere" money (the repay source card, data
 //      first 2026-11-30; a reason, never a reject; no answer = nothing)
+//  12. statement step (spec 3.11 update), only while statement_required is not off: a fresh complete 30-day
+//      history is on file, without betting or repayments to other lenders (reasons, never a reject; switch
+//      off / not asked = not evaluated, so every verdict is exactly as before)
 // Pure: no Supabase, no Deno, so vitest (src/test/repeatAutoEligible.test.ts) runs it too.
 import { isRepaidOnTime, isTooEarlyRepay } from './creditAndPoints.ts';
 import { quickAnswerLine } from './quickQuestions.ts';
+import { type StatementElig, statementReasons } from './statementTeam.ts';
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
@@ -71,6 +75,8 @@ export type EligInput = {
    context: Record<string, WhyNowCategory | undefined>;
    /** "Where did the money come from?" answers by loan id (repay_sources). Missing = none given. */
    repaySources?: Record<string, string | undefined>;
+   /** Statement step (statementTeam.statementEligOf). Missing / null = switch off or not asked: not evaluated. */
+   statement?: StatementElig | null;
 };
 
 export type EligResult = { eligible: boolean; reasons: string[] };
@@ -167,6 +173,9 @@ export const repeatAutoEligible = (input: EligInput): EligResult => {
 
    // 11. Repaid the last loan early with borrowed money.
    if (input.repaySources?.[last.id] === 'borrowed_elsewhere') reasons.push('repaid last loan with borrowed money');
+
+   // 12. The 30-day history (statement step), only when it is switched on for them.
+   reasons.push(...statementReasons(input.statement));
 
    return { eligible: reasons.length === 0, reasons };
 };

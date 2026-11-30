@@ -86,7 +86,7 @@ const NONE: RequestStatement = { required: false, fresh: false, row: null, line:
  * input. Not required (switch off, not on the test list, Indonesia) or any failure → no line, nothing changes.
  * Never throws.
  */
-export const statementForRequest = async (svc: Svc, userId: string | null, loanId: string): Promise<RequestStatement> => {
+export const statementForRequest = async (svc: Svc, userId: string | null, loanId: string | null): Promise<RequestStatement> => {
    if (!userId) return NONE;
    try {
       const { data, error } = await svc.rpc('statement_link_loan', { p_user: userId, p_loan: loanId });

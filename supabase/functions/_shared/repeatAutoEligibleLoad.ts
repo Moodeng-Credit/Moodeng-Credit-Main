@@ -14,6 +14,7 @@
 // only then works out the verdict (so the card's own verdict, saved before its id, can't overwrite it).
 import { loadLinkedAccounts } from './linkedAccounts.ts';
 import type { CapStatus } from './loanCap.ts';
+import { statementForRequest } from './statementTeam.ts';
 import {
    autoApproveLine,
    type EligLoan,
@@ -113,6 +114,8 @@ const verdictLine = async (
          : Promise.resolve({ data: null })
    ]);
    const src = source as { loan_id?: string; source?: string } | null;
+   // Statement step: switch off / not asked → null, the verdict is exactly as before (a dry run links nothing).
+   const stmt = await statementForRequest(svc, uid, opts.dry ? null : loan.id);
    const context: Record<string, WhyNowCategory | undefined> = {};
    for (const c of contexts) if (isWhyNowCategory(c.category)) context[c.loan_id] = c.category;
 
@@ -126,7 +129,8 @@ const verdictLine = async (
       timingFlagsAt: ((flags ?? []) as Array<{ created_at: string }>).map((f) => f.created_at),
       failed: { read: Boolean(readError), flags: Boolean(flagsError) },
       context,
-      repaySources: src?.loan_id && src.source ? { [src.loan_id]: src.source } : {}
+      repaySources: src?.loan_id && src.source ? { [src.loan_id]: src.source } : {},
+      statement: stmt.elig
    });
    if (!opts.dry) {
       const { error: saveError } = await svc.from('repeat_autofund_verdicts').upsert({

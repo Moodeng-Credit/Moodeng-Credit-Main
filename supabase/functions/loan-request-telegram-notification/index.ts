@@ -4,6 +4,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { adminUserUrl } from '../_shared/adminCards.ts';
 import { capStatus } from '../_shared/loanCap.ts';
 import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
+import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: statement step
 import { readSwitches, rememberRequestCard, repeatRequestLines, whyNowFollowUp } from '../_shared/repeatAutoEligibleLoad.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { tier1RequestNote } from '../_shared/incomeLadder.ts';
@@ -247,7 +248,10 @@ serve(async (req) => {
             tierInfo = null;
          }
       }
-      const adminMessage = composeAdminMessage(tier1RequestNote(tierInfo) + softCapNote, income?.line, autoLines, message);
+      // HOOK statement step (switch statement_required): 🧾 the 30-day history line; links the fresh statement to this
+      // request. Not asked (switch off, test list, Indonesia) → no line. No fresh one (an old app) → said, never blocked.
+      const statement = await statementForRequest(supabase, loan.borrower_user_id, dryRun ? null : loan.id);
+      const adminMessage = composeAdminMessage(tier1RequestNote(tierInfo) + softCapNote, income?.line, statement.line ? [...autoLines, statement.line] : autoLines, message);
 
       if (dryRun) {
          return new Response(JSON.stringify({ message, adminMessage, loanUrl }), {
