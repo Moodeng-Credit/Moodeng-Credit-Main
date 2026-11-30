@@ -32,16 +32,20 @@
 --   WAIT IT OUT   a borrower whose previous loan was repaid within 7 days of funding, who then repays the next
 --                 loan in its second half (app_private.loan_reward_from_at) and on time, as a counted repayment
 --                 (app_private.loan_repay_counts), on the tier rule from ladder5_from: ONE bonus, once per person
---                 (daily.waited_out, default 50). Gate-open only.
---   WEEKLY MISSION  active on daily.mission_days (5) different days of one Manila week (Mon-Sun) -> ONE free lucky
---                 try, played through app_private.game_lucky_try_at with every one of its rules
+--                 (daily.waited_out, default 50). Paid INSIDE the day's guard: what fits today now, the rest on the
+--                 next days (rewards ref '<loan>:<day>'), never more than the bonus in all. Gate-open only.
+--   WEEKLY MISSION  played on daily.mission_days (5) different days of one Manila week (Mon-Sun), counted by the
+--                 hub's own rule (app_private.play_days_week: a checked Shark Chomp session, a finished fiesta
+--                 game, a Base game played again) -> ONE free lucky try, played through
+--                 app_private.game_lucky_try_at with every one of its rules
 --                 (app_private.pandesal_lucky_block_at first: one a day, nothing overdue, a whole dollar of the
 --                 month left, a counted repayment in the last 30 days, two wins in 30 days at most). Usable until
 --                 the end of the next week. Gate-open only (the lucky try itself does nothing while the gate is
 --                 closed). A lucky try's win is the existing +$1 inside the tier's monthly cap.
 --   NEXT GOAL     today_state().goal: the open loan's second-half window in Manila dates ("Repay from Dec 18 for
---                 a sure +$1"), or {"kind": "next"} with no open loan; only where the tier rule applies and a +$1
---                 could land (app_private.pandesal_dollar_block_at null or needs_repay). Read only.
+--                 a sure +$1"), or {"kind": "next"} with no open loan; only where the tier rule applies, a +$1
+--                 could land (app_private.pandesal_dollar_block_at null or needs_repay) and the open loan is at the
+--                 full limit (the growth step's own check: a smaller loan never grows). Read only.
 --
 -- ECONOMY GUARD (daily.ceiling, default 25 whole Pandesal a Manila day). Spins, come-back bonuses and the
 -- wait-it-out bonus are counted together with what games and feeding can give that day. Games and feeding pay
@@ -51,10 +55,8 @@
 --   A spin pays least(drawn, room); with no room left at all the spin is not used ("Full today") and stays for
 --   tomorrow (the daily one is simply that day's; an extra spin keeps its two days).
 --   A come-back bonus pays least(bonus, room) and waits while the room is 0 (same run, same key: never twice).
---   The wait-it-out bonus is paid IN FULL (a once-in-a-lifetime repayment milestone, like the existing streak
---   rewards) but counts in the day's total, so nothing else of this file pays that day once it has.
---   Worst ordinary day with the defaults: 25 (10 games + 15 room; 10 on a 7th feeding day). With the wait-it-out
---   bonus: 50 + games 10 + feed 5 = 65, once per person ever.
+--   The wait-it-out bonus is paid first, least(what is left of it, room), the rest on the next days.
+--   Worst day with the defaults, whatever happens: 25 (10 games + 15 for this file; 10 on a 7th feeding day).
 --
 -- CREDIT: every Pandesal amount is a public.pandesal_rewards row (kinds daily_spin, come_back, waited_out) that is
 -- claimed in the same call (the same ledger posting as app_private.claim_pandesal_at: kind 'claim', ref the
@@ -334,14 +336,19 @@ begin
 end;
 $function$;
 
--- The loan that earns the wait-it-out bonus (null = none, or already given).
+-- The loan that earns the wait-it-out bonus (null = none). Once one has started paying, it is that loan for good.
 create or replace function app_private.daily_waited_loan(p_user uuid, p_now timestamptz)
 returns uuid language plpgsql stable security definer set search_path to '' as $function$
 declare
   v_id uuid;
+  v_ref text;
 begin
-  if not app_private.ladder_live()
-     or exists (select 1 from public.pandesal_rewards w where w.user_id = p_user and w.kind = 'waited_out') then
+  select split_part(w.ref, ':', 1) into v_ref from public.pandesal_rewards w
+  where w.user_id = p_user and w.kind = 'waited_out' order by w.created_at, w.id limit 1;
+  if v_ref is not null then
+    return v_ref::uuid;
+  end if;
+  if not app_private.ladder_live() then
     return null;
   end if;
   select l2.id into v_id
@@ -375,10 +382,10 @@ declare
   v_days integer;
   m record;
 begin
-  if not app_private.ladder_live() then
+  if not app_private.ladder_live() or not app_private.pe_on('games', p_user) then
     return null;
   end if;
-  select count(*)::integer into v_days from app_private.daily_active_days(p_user, v_week, v_week + 6);
+  v_days := app_private.play_days_week(p_user, p_now);
   select x.week, x.used_at into m from public.daily_missions x
   where x.user_id = p_user and x.week >= v_week - 7 and x.used_at is null order by x.week desc limit 1;
   return jsonb_build_object('days', least(v_days, v_need), 'need', v_need,
@@ -405,8 +412,13 @@ declare
 begin
   v_loan := app_private.daily_waited_loan(p_user, p_now);
   if v_loan is not null then
-    perform app_private.daily_grant(p_user, 'waited_out', v_loan::text,
-      app_private.pe_int(app_private.daily_cfg()->>'waited_out', 50, 0, 500), p_now);
+    v_amt := app_private.pe_int(app_private.daily_cfg()->>'waited_out', 50, 0, 500)
+             - floor(coalesce((select sum(w.amount) from public.pandesal_rewards w
+                               where w.user_id = p_user and w.kind = 'waited_out'), 0) / 1000000.0)::integer;
+    v_amt := least(v_amt, app_private.daily_room(p_user, p_now));
+    if v_amt >= 1 then
+      perform app_private.daily_grant(p_user, 'waited_out', v_loan::text || ':' || app_private.pe_day(p_now), v_amt, p_now);
+    end if;
   end if;
   if v_days > 0 and jsonb_typeof(app_private.daily_cfg()->'streak') = 'object' then
     for m in
@@ -423,12 +435,15 @@ begin
       perform app_private.daily_grant(p_user, 'come_back', (v_streak->>'start') || ':' || m.at, v_amt, p_now);
     end loop;
   end if;
-  if app_private.ladder_live() then
-    select count(*)::integer into v_n from app_private.daily_active_days(p_user, v_week, v_week + 6);
-    if v_n >= v_need then
-      insert into public.daily_missions (user_id, week, days, done_at) values (p_user, v_week, v_n, p_now)
-      on conflict (user_id, week) do nothing;
-    end if;
+  -- (last week too: a fifth day on Sunday night first seen on Monday still counts for that week)
+  if app_private.ladder_live() and app_private.pe_on('games', p_user) then
+    for m in select x.wk, x.at from (values (v_week, p_now), (v_week - 7, (v_week::timestamp at time zone 'Asia/Manila') - interval '1 second')) x(wk, at) loop
+      v_n := app_private.play_days_week(p_user, m.at);
+      if v_n >= v_need then
+        insert into public.daily_missions (user_id, week, days, done_at) values (p_user, m.wk, v_n, p_now)
+        on conflict (user_id, week) do nothing;
+      end if;
+    end loop;
   end if;
 end;
 $function$;
@@ -457,6 +472,12 @@ begin
     return jsonb_build_object('kind', 'next', 'amount', 1);
   end if;
   if l.funded_at < app_private.ladder5_from() or p_now >= app_private.loan_past_due_at(l) then
+    return null;
+  end if;
+  -- the growth step's own full-limit check (app_private.loan_repay_counts): a smaller loan never grows
+  if coalesce(l.loan_amount, 0) < (select least(app_private.effective_limit(u.cs),
+                                                app_private.effective_limit(coalesce(nullif(l.limit_when_requested, 0), u.cs)))
+                                   from public.users u where u.id = p_user) then
     return null;
   end if;
   v_from := (coalesce(app_private.loan_reward_from_at(l), l.funded_at + interval '48 hours') at time zone 'Asia/Manila')::date;
@@ -502,8 +523,9 @@ begin
   from jsonb_each(case when jsonb_typeof(app_private.daily_cfg()->'streak') = 'object' then app_private.daily_cfg()->'streak' else '{}'::jsonb end) e(k, v)
   where app_private.pe_int(k, 0, 0, 365) > (v_streak->>'days')::integer and app_private.pe_int(v #>> '{}', 0, 0, 200) > 0
   order by 1 limit 1;
-  select floor(w.amount / 1000000.0)::integer as amount, w.created_at into v_waited from public.pandesal_rewards w
-  where w.user_id = p_user and w.kind = 'waited_out' and w.created_at > p_now - interval '3 days';
+  select app_private.pe_int(app_private.daily_cfg()->>'waited_out', 50, 0, 500) as amount, min(w.created_at) as created_at into v_waited
+  from public.pandesal_rewards w where w.user_id = p_user and w.kind = 'waited_out'
+  having min(w.created_at) > p_now - interval '3 days';
   return jsonb_build_object('ok', true, 'on', true, 'day', v_day,
     'overdue', v_over, 'not_now', not v_ok,
     'spin', jsonb_build_object('daily', v_daily, 'extra', v_extra,

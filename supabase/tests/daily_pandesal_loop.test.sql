@@ -19,6 +19,10 @@ create or replace function public.t_spin(p int, p_at timestamptz, p_roll numeric
   select app_private.daily_spin_at(public.t_u(p), p_at, p_roll) $$;
 create or replace function public.t_today(p int, p_at timestamptz) returns jsonb language sql as $$
   select app_private.today_at(public.t_u(p), p_at) $$;
+-- a finished fiesta game for person p on Manila day d (what play_days_week counts)
+create or replace function public.t_play(p int, d date) returns void language sql as $$
+  insert into public.game_plays (user_id, game, play_day, started_at, seed, duration_s, rivals, status, finished_at)
+  values (public.t_u(p), 'bamboo', d, (d + time '09:00') at time zone 'Asia/Manila', 1, 10, '[]', 'done', (d + time '09:01') at time zone 'Asia/Manila') $$;
 create temp table t_snap as select public.t_limits() as limits, public.t_limit_rows() as rows;
 
 -- ── A. pandesal_spend off (the default): nothing at all ────────────────────────────────────────────────
@@ -122,14 +126,20 @@ select public.t_check('D1 the growth step: full, applied (unchanged)',
   (select r->>'status' = 'applied' and r->>'kind' = 'full'
    from (select app_private.apply_loan_progression_roll_at(public.t_l(2), 'full', 15, null, null, '2026-12-30 12:01+08', 0.5) r) x));
 select public.t_check('D2 no extra Pandesal spin for a second-half loan', (public.t_today(1, '2026-12-30 13:00+08')->'spin'->>'extra')::boolean = false);
-select public.t_check('D3 waited it out: +50 once', public.t_rw(1, 'waited_out') = 1
-  and (select amount from public.pandesal_rewards where user_id = public.t_u(1) and kind = 'waited_out') = 50000000
+select public.t_check('D3 waited it out: what fits today (25 of 50), claimed', public.t_rw(1, 'waited_out') = 1
+  and (select amount from public.pandesal_rewards where user_id = public.t_u(1) and kind = 'waited_out') = 25000000
   and (select claimed_at is not null from public.pandesal_rewards where user_id = public.t_u(1) and kind = 'waited_out'));
-select public.t_check('D4 the card shows it', (public.t_today(1, '2026-12-30 14:00+08')->'waited_out'->>'amount')::int = 50);
-select public.t_check('D5 never twice', public.t_rw(1, 'waited_out') = 1);
+select public.t_check('D4 the card shows the whole bonus', (public.t_today(1, '2026-12-30 14:00+08')->'waited_out'->>'amount')::int = 50);
+select public.t_today(1, '2026-12-31 09:00+08') is not null as d5_look_1;
+select public.t_today(1, '2027-01-02 09:00+08') is not null as d5_look_2;
+select public.t_check('D5 the rest the next day, then never more', public.t_rw(1, 'waited_out') = 2
+  and (select sum(amount) from public.pandesal_rewards where user_id = public.t_u(1) and kind = 'waited_out') = 50000000);
 select public.t_check('D6 the wait-it-out day has no room left for more', (public.t_today(1, '2026-12-30 15:00+08')->'spin'->>'full')::boolean);
 select public.t_check('D7 and a spin that day is "full", nothing written', public.t_spin(1, '2026-12-30 15:00+08')->>'reason' = 'full'
   and not exists (select 1 from public.daily_spins where user_id = public.t_u(1) and day = '2026-12-30'));
+select public.t_check('D9 never past the day''s ceiling, the bonus day included',
+  (select max(t) from (select app_private.pe_day(created_at) d, sum(amount) / 1000000 t from public.pandesal_rewards
+                       where user_id = public.t_u(1) and kind in ('daily_spin', 'come_back', 'waited_out') group by 1) x) <= 25);
 -- C (03) has no quick loan just before its second-half loan: no bonus
 select public.t_loan(34, 3, '2027-01-12 10:00+08');
 select public.t_repay(34, '2027-01-30 12:00+08');
@@ -146,8 +156,9 @@ select public.t_check('E3 a 3-day run while overdue earns nothing', public.t_tod
 select public.t_check('E4 no goal while overdue', public.t_today(4, '2026-12-10 11:00+08')->'goal' = 'null'::jsonb);
 -- repaid: the waiting run bonus is paid at the next look (same run)
 select public.t_repay(40, '2026-12-10 12:00+08');
-select public.t_check('E5 repaid: the day-3 bonus is paid once', (select public.t_today(4, '2026-12-10 13:00+08') is not null)
-  and public.t_rw(4, 'come_back') = 1 and public.t_today(4, '2026-12-10 13:30+08') is not null and public.t_rw(4, 'come_back') = 1);
+select public.t_today(4, '2026-12-10 13:00+08') is not null as e5_look_1;
+select public.t_today(4, '2026-12-10 13:30+08') is not null as e5_look_2;
+select public.t_check('E5 repaid: the day-3 bonus is paid once', public.t_rw(4, 'come_back') = 1);
 
 -- ── F. Indonesia: unchanged ────────────────────────────────────────────────────────────────────────────
 select public.t_check('F1 Indonesia: off', public.t_today(5, '2026-12-10 10:00+08') = '{"ok": true, "on": false}'
@@ -160,13 +171,21 @@ select public.t_spin(7, (d::date + time '10:00') at time zone 'Asia/Manila', 0.0
 select public.t_check('H1 day 3 of the run: come-back bonus 3', public.t_rw(7, 'come_back') = 1
   and (select amount from public.pandesal_rewards where user_id = public.t_u(7) and kind = 'come_back') = 3000000
   and (select ref from public.pandesal_rewards where user_id = public.t_u(7) and kind = 'come_back') = '2027-01-04:3');
-select public.t_check('H2 looking again: not twice', public.t_today(7, '2027-01-06 18:00+08') is not null and public.t_rw(7, 'come_back') = 1);
+select public.t_today(7, '2027-01-06 18:00+08') is not null as h2_look;
+select public.t_check('H2 looking again: not twice', public.t_rw(7, 'come_back') = 1);
 select public.t_check('H3 streak 3, next at 7 (+6)', (select t->'streak'->>'days' = '3' and t->'streak'->'next' = '{"at": 7, "amount": 6}'
   from (select public.t_today(7, '2027-01-06 18:00+08') t) x));
 -- a feed counts as the day's action (no spin on Jan 7)
 insert into public.moodeng_feeds (user_id, day, streak) values (public.t_u(7), '2027-01-07', 1);
+-- the mission counts PLAY days (games switch on): spins and feeds alone do not finish it
+update public.telegram_bot_settings set value = 'on' where key = 'games';
 select public.t_spin(7, '2027-01-08 10:00+08', 0.0);
-select public.t_check('H4 mission: 5 active days this week (Mon Jan 4 .. Fri Jan 8)', exists (select 1 from public.daily_missions where user_id = public.t_u(7) and week = '2027-01-04')
+select public.t_check('H3b five days of spins and feeds are not five play days', not exists (select 1 from public.daily_missions where user_id = public.t_u(7))
+  and public.t_today(7, '2027-01-08 10:30+08')->'mission'->>'days' = '0');
+select public.t_play(7, d::date) from generate_series(date '2027-01-04', date '2027-01-08', interval '1 day') d;
+select public.t_today(7, '2027-01-08 10:45+08') is not null as h4_look;
+select public.t_check('H4 mission: 5 play days this week (Mon Jan 4 .. Fri Jan 8)',
+  exists (select 1 from public.daily_missions where user_id = public.t_u(7) and week = '2027-01-04')
   and (public.t_today(7, '2027-01-08 11:00+08')->'mission'->>'ready')::boolean);
 select public.t_check('H5 the mission card: 5 of 5', (select t->'mission'->>'days' = '5' and t->'mission'->>'need' = '5' and (t->'mission'->>'done')::boolean
   from (select public.t_today(7, '2027-01-08 11:00+08') t) x));
@@ -182,7 +201,8 @@ select public.t_check('H7 missed a day: run back to 1', public.t_today(7, '2027-
 
 -- C (03) repaid on time in its second half on Jan 30 (a counted repayment): five active days Feb 1-5 ->
 -- the mission's lucky try is played through the lucky try's own function
-select public.t_spin(3, (d::date + time '10:00') at time zone 'Asia/Manila', 0.0) from generate_series(date '2027-02-01', date '2027-02-05', interval '1 day') d;
+select public.t_play(3, d::date) from generate_series(date '2027-02-01', date '2027-02-05', interval '1 day') d;
+select public.t_spin(3, '2027-02-05 10:00+08', 0.0);
 create temp table t_h8 as select app_private.daily_mission_use_at(public.t_u(3), '2027-02-05 12:00+08', 0.0) as r;
 select r as h8_use from t_h8;
 select public.t_check('H8 the mission''s lucky try is played (its result is the lucky try''s own view)',
@@ -190,6 +210,14 @@ select public.t_check('H8 the mission''s lucky try is played (its result is the 
   and exists (select 1 from public.game_lucky_tries where user_id = public.t_u(3))
   and (select used_at is not null from public.daily_missions where user_id = public.t_u(3) and week = '2027-02-01'));
 select public.t_check('H9 used once: a second use finds nothing', app_private.daily_mission_use_at(public.t_u(3), '2027-02-05 18:00+08', 0.0)->>'reason' = 'none');
+-- over the week boundary: five play days Mon Jan 11 .. Fri Jan 15, first looked at on Mon Jan 18
+select public.t_play(6, d::date) from generate_series(date '2027-01-11', date '2027-01-15', interval '1 day') d;
+select public.t_today(6, '2027-01-18 09:00+08') is not null as h10_look;
+select public.t_check('H10 a week finished but first seen the next Monday still counts',
+  exists (select 1 from public.daily_missions where user_id = public.t_u(6) and week = '2027-01-11')
+  and (public.t_today(6, '2027-01-18 09:05+08')->'mission'->>'ready')::boolean);
+update public.telegram_bot_settings set value = 'off' where key = 'games';
+select public.t_check('H11 games off: no mission on the card', public.t_today(6, '2027-01-18 09:10+08')->'mission' = 'null'::jsonb);
 
 -- ── I. the daily ceiling ───────────────────────────────────────────────────────────────────────────────
 -- games on: their 10 is reserved; a ceiling of 12 leaves 2 for the spin
@@ -225,6 +253,12 @@ select public.t_check('J1 open loan: its second-half window in Manila dates', (s
 select public.t_check('J2 inside the window: now', (public.t_today(1, '2027-02-20 10:00+08')->'goal'->>'now')::boolean);
 select public.t_repay(3, '2027-02-20 11:00+08');
 select public.t_check('J3 no open loan: next', public.t_today(1, '2027-02-20 12:00+08')->'goal'->>'kind' = 'next');
+-- a loan under the full limit never grows: no "sure +$1"
+select public.t_loan(4, 1, '2027-02-21 10:00+08');
+update public.loans set loan_amount = 10 where id = public.t_l(4);
+select public.t_check('J4 a loan under the limit: no goal', public.t_today(1, '2027-02-22 10:00+08')->'goal' = 'null'::jsonb);
+select public.t_repay(4, '2027-02-23 10:00+08');
+
 
 -- ── K. the limit never moved because of this file ──────────────────────────────────────────────────────
 select public.t_check('K1 every limit as the growth step left it (only D1 and C2 raised or spun)',
@@ -246,3 +280,9 @@ select public.t_check('K3 grants: borrowers can call the three public functions 
   and not has_function_privilege('anon', 'public.daily_spin()', 'execute')
   and not has_function_privilege('authenticated', 'app_private.daily_spin_at(uuid, timestamptz, numeric)', 'execute'));
 
+-- ── N. not in good standing (pending): nothing to do, nothing earned ──────────────────────────────────
+update public.users set loan_access_status = 'pending' where id = public.t_u(9);
+select public.t_check('N1 pending: the card is told not_now', (public.t_today(9, '2027-03-01 10:00+08')->>'not_now')::boolean);
+select public.t_check('N2 pending: spin refused, nothing written', public.t_spin(9, '2027-03-01 10:00+08')->>'reason' = 'not_now'
+  and not exists (select 1 from public.daily_spins where user_id = public.t_u(9) and day = '2027-03-01'));
+update public.users set loan_access_status = 'approved' where id = public.t_u(9);

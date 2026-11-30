@@ -5,9 +5,12 @@
 // Renders NOTHING unless my_pandesal says spending is on for them (so with the switch off the host screen is
 // exactly what it was, and today_state is not even asked), and nothing while loading or when the read fails.
 // Feed shows only with the hub on, Play only with games on. Every number comes from the server.
+// Inside the hub page `.pdl-hub button { color: inherit }` outranks a plain text colour class, so the two coloured
+// buttons use `!text-…`. The spin sheet is portalled to <body> (no parent can clip or transform a fixed layer).
 import { useContext, useState } from 'react';
 
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
+import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
@@ -108,7 +111,7 @@ export const useTodayState = (enabled = true): TodayState | null => {
 const ICONS: Record<ItemId, string> = { spin: '🎡', feed: '🥣', play: '🎮' };
 const CARD = 'flex flex-col gap-3 rounded-[24px] bg-white p-4 shadow-[0_2px_14px_rgba(64,22,140,0.10)] dark:bg-[#1E1729]';
 const PURPLE =
-   'h-[52px] w-full rounded-2xl bg-[linear-gradient(180deg,#7a2cf0,#5a0fc8)] text-[17px] font-extrabold text-white shadow-[0_5px_0_#3d0890] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3d0890] disabled:opacity-70';
+   'h-[52px] w-full rounded-2xl bg-[linear-gradient(180deg,#7a2cf0,#5a0fc8)] text-[17px] font-extrabold !text-white shadow-[0_5px_0_#3d0890] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3d0890] disabled:opacity-70';
 
 function Flame({ days, lang }: { days: number; lang: PdlLang }) {
    return (
@@ -141,7 +144,7 @@ export function TodayGoalLine({ enabled = true, className = '' }: { enabled?: bo
    const { locale } = useLocalization();
    const lang = pdlLang(locale);
    const s = useTodayState(enabled);
-   if (!s || s.overdue) return null;
+   if (!s || s.overdue || s.notNow) return null;
    const goal = goalLine(s.goal, lang);
    if (!goal && !s.waitedOut) return null;
    return (
@@ -175,7 +178,8 @@ export default function TodayCard({ className = '', enabled = true }: { classNam
    const [failed, setFailed] = useState(false);
    const [spinUp, setSpinUp] = useState<SpinUp | null>(null);
    const [mission, setMission] = useState<string | null>(null);
-   if (!s) return null;
+   // Not in good standing right now (pending, ghosted, blocked): nothing to do here, so nothing is drawn.
+   if (!s || s.notNow) return null;
 
    const refresh = () => {
       void queryClient?.invalidateQueries({ queryKey: PANDESAL_KEYS.today });
@@ -212,8 +216,17 @@ export default function TodayCard({ className = '', enabled = true }: { classNam
       once.run(async () => {
          if (!api.missionUse) return;
          const r = await api.missionUse();
-         if (r.ok) setMission(r.won && r.amount ? tt(lang, 'missionWon', { a: r.amount }) : tt(lang, 'missionMiss'));
-         else setMission(r.reason === 'error' ? tt(lang, 'failed') : tt(lang, 'missionWait'));
+         if (r.ok) {
+            setMission(
+               r.how === 'limit' && r.newLimit !== null
+                  ? tt(lang, 'missionWonLimit', { n: r.newLimit })
+                  : r.how === 'claim'
+                    ? tt(lang, 'missionWon', { a: r.amount })
+                    : r.how === 'saved'
+                      ? tt(lang, 'missionSaved')
+                      : tt(lang, 'missionMiss')
+            );
+         } else setMission(r.reason === 'error' ? tt(lang, 'failed') : tt(lang, 'missionWait'));
          refresh();
       });
 
@@ -339,7 +352,7 @@ export default function TodayCard({ className = '', enabled = true }: { classNam
                      type="button"
                      disabled={once.busy}
                      onClick={() => void takeMission()}
-                     className="min-h-[44px] rounded-xl border-2 border-[#6010D2] text-[15px] font-extrabold text-[#6010D2] dark:border-[#C4B8FF] dark:text-[#C4B8FF]"
+                     className="min-h-[44px] rounded-xl border-2 border-[#6010D2] text-[15px] font-extrabold !text-[#6010D2] dark:border-[#C4B8FF] dark:!text-[#C4B8FF]"
                      data-testid="today-mission-use"
                   >
                      {tt(lang, 'missionGo')}
@@ -360,30 +373,33 @@ export default function TodayCard({ className = '', enabled = true }: { classNam
             </p>
          ) : null}
 
-         {spinUp ? (
-            <div
-               className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(16,6,40,0.55)] sm:items-center"
-               role="dialog"
-               aria-modal="true"
-               data-testid="today-spin-sheet"
-            >
-               <div className="max-h-[100dvh] w-full max-w-[440px] overflow-y-auto rounded-t-[28px] bg-white px-4 pb-6 pt-5 dark:bg-[#1E1729] sm:rounded-[28px]">
-                  <LimitSpinWheel
-                     amount={spinUp.prize}
-                     toLimit={0}
-                     sliceValues={pandesalWheelSlices(spinUp.slices)}
-                     teaser={false}
-                     sharkOffer={false}
-                     pandesal={{
-                        kind: spinUp.kind,
-                        onPlay: s.play.on && (s.play.left ?? 0) > 0 ? () => navigate(PLAY_PATH) : null,
-                        onBakery: entry?.bakery ? () => navigate(BAKERY_PATH) : null,
-                        onClose: closeSpin
-                     }}
-                  />
-               </div>
-            </div>
-         ) : null}
+         {spinUp && typeof document !== 'undefined'
+            ? createPortal(
+                 <div
+                    className="fixed inset-0 z-50 flex items-end justify-center bg-[rgba(16,6,40,0.55)] sm:items-center"
+                    role="dialog"
+                    aria-modal="true"
+                    data-testid="today-spin-sheet"
+                 >
+                    <div className="max-h-[100dvh] w-full max-w-[440px] overflow-y-auto rounded-t-[28px] bg-white px-4 pb-6 pt-5 dark:bg-[#1E1729] sm:rounded-[28px]">
+                       <LimitSpinWheel
+                          amount={spinUp.prize}
+                          toLimit={0}
+                          sliceValues={pandesalWheelSlices(spinUp.slices)}
+                          teaser={false}
+                          sharkOffer={false}
+                          pandesal={{
+                             kind: spinUp.kind,
+                             onPlay: s.play.on && (s.play.left ?? 0) > 0 ? () => navigate(PLAY_PATH) : null,
+                             onBakery: entry?.bakery ? () => navigate(BAKERY_PATH) : null,
+                             onClose: closeSpin
+                          }}
+                       />
+                    </div>
+                 </div>,
+                 document.body
+              )
+            : null}
       </section>
    );
 }

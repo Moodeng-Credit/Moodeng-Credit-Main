@@ -320,4 +320,10 @@ export type TodayState = {
 export type DailySpinResult =
    | { ok: true; prize: number; kind: 'daily' | 'early'; slices: number[]; left: number; streak: number; toSpend: number }
    | { ok: false; reason: 'off' | 'not_now' | 'overdue' | 'done' | 'full' | 'error' };
-export type MissionUseResult = { ok: true; won: boolean; claim: boolean; amount: number | null } | { ok: false; reason: string };
+/**
+ * The lucky try's own answer (app_private.lucky_try_view): a win lands on the limit now (`limit`), waits for its
+ * Claim tap (`claim`), or is saved for later (`saved`: the month is full, or a counted repayment is needed first).
+ */
+export type MissionUseResult =
+   | { ok: true; won: boolean; how: 'limit' | 'claim' | 'saved' | null; amount: number; newLimit: number | null }
+   | { ok: false; reason: string };

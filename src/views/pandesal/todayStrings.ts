@@ -33,6 +33,11 @@ export const TODAY_STRINGS = {
    missionDone: { en: 'Week done! Your lucky try is ready', fil: 'Tapos ang linggo! Handa na ang lucky try mo' },
    missionUsed: { en: 'Lucky try used this week', fil: 'Nagamit na ang lucky try ngayong linggo' },
    missionGo: { en: 'Use my lucky try', fil: 'Gamitin ang lucky try ko' },
+   missionWonLimit: { en: '+$1! Your limit is now ${n}.', fil: '+$1! ${n} na ang limit mo.' },
+   missionSaved: {
+      en: '+$1 is yours! It is saved and lands when it can.',
+      fil: "Sa'yo ang +$1! Naka-save ito at papasok kapag puwede na."
+   },
    missionWon: { en: '+${a} on your limit! Claim it on your dashboard.', fil: '+${a} sa limit mo! I-claim sa dashboard mo.' },
    missionMiss: {
       en: 'Not this time. Your luck grows when you play.',

@@ -590,7 +590,17 @@ export const readMissionUse = (raw: unknown): MissionUseResult => {
    const o = obj(raw);
    if (!isOk(o)) return { ok: false, reason: o && typeof o.reason === 'string' ? o.reason : 'error' };
    const t = obj(o.try) ?? {};
-   return { ok: true, won: bool(t.won), claim: bool(t.claim), amount: num(t.amount) };
+   const won = bool(t.won);
+   const how = !won
+      ? null
+      : num(t.limit) !== null
+        ? 'limit'
+        : bool(t.claim)
+          ? 'claim'
+          : bool(t.banked) || bool(t.bank_full)
+            ? 'saved'
+            : null;
+   return { ok: true, won, how, amount: num(t.amount) ?? 1, newLimit: num(t.limit) };
 };
 
 // ── the adapter ──

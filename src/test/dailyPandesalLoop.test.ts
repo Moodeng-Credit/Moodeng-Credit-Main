@@ -43,7 +43,8 @@ const click = async (el: Element | null) => {
       el?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
    });
 };
-const $ = (id: string) => host.querySelector(`[data-testid="${id}"]`);
+// (the spin sheet is portalled to <body>)
+const $ = (id: string) => host.querySelector(`[data-testid="${id}"]`) ?? document.body.querySelector(`[data-testid="${id}"]`);
 
 beforeEach(() => {
    box.locale = 'en';
@@ -101,13 +102,26 @@ describe('readers', () => {
       expect(readDailySpin({ ok: false, reason: 'weird' })).toEqual({ ok: false, reason: 'error' });
       expect(readDailySpin({ ok: true, prize: 0 })).toEqual({ ok: false, reason: 'error' });
    });
-   it('daily_mission_use', () => {
-      expect(readMissionUse({ ok: true, try: { won: true, claim: true, amount: 1 } })).toEqual({
+   it("daily_mission_use: every shape of the lucky try's own view", () => {
+      // the shape the SQL test H8 really returned (limit claims off: the +$1 lands now)
+      expect(readMissionUse({ ok: true, try: { won: true, luck: 1, limit: 17 } })).toEqual({
          ok: true,
          won: true,
-         claim: true,
+         how: 'limit',
+         amount: 1,
+         newLimit: 17
+      });
+      expect(readMissionUse({ ok: true, try: { won: true, claim: true, amount: 1 } })).toMatchObject({
+         won: true,
+         how: 'claim',
          amount: 1
       });
+      expect(readMissionUse({ ok: true, try: { won: true, banked: true, saved_needs_repay: true, amount: 1 } })).toMatchObject({
+         won: true,
+         how: 'saved'
+      });
+      expect(readMissionUse({ ok: true, try: { won: true, bank_full: true } })).toMatchObject({ won: true, how: 'saved' });
+      expect(readMissionUse({ ok: true, try: { won: false, luck: 2 } })).toMatchObject({ won: false, how: null });
       expect(readMissionUse({ ok: false, reason: 'needs_repay' })).toEqual({ ok: false, reason: 'needs_repay' });
    });
 });
@@ -271,6 +285,30 @@ describe('the Today card', () => {
       expect($('today-item-feed')?.getAttribute('data-done')).toBe('true');
       expect($('today-next')?.textContent).toBe('Play a game');
    });
+   it('not in good standing (pending, ghosted, blocked): nothing at all', async () => {
+      await mount(createElement('div', null, createElement(TodayCard), createElement(TodayGoalLine)), 'today_not_now');
+      expect(host.innerHTML).toBe('<div></div>');
+   });
+   it("the mission's lucky try: a win that landed says the new limit", async () => {
+      const world = makeWorld('today_done');
+      world.luckyWins = true;
+      log = [];
+      const api = createMockPandesalApi(world, { log });
+      const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      await act(async () => {
+         root.render(
+            createElement(
+               QueryClientProvider,
+               { client },
+               createElement(PandesalApiProvider, { api }, createElement(MemoryRouter, null, createElement(TodayCard)))
+            )
+         );
+      });
+      await flush();
+      await click($('today-mission-use'));
+      await flush();
+      expect($('today-mission')?.textContent).toContain('+$1! Your limit is now $16.');
+   });
    it('all done: the line, the ready mission button', async () => {
       await mount(createElement(TodayCard), 'today_done');
       expect($('today-all-done')?.textContent).toBe('All done today. See you tomorrow!');
@@ -278,6 +316,7 @@ describe('the Today card', () => {
       await click($('today-mission-use'));
       await flush();
       expect(log).toContain('daily_mission_use');
+      expect($('today-mission')?.textContent).toContain('Not this time.');
    });
    it('overdue: "Pay first to spin again", no checklist, no goal', async () => {
       await mount(createElement(TodayCard), 'today_overdue');

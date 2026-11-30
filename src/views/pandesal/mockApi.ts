@@ -89,6 +89,8 @@ export type MockDaily = {
    goal: Record<string, unknown> | null;
    waitedOut: number | null;
    earned: number;
+   /** Not approved / ghosted / blocked right now (today_state not_now). */
+   notNow: boolean;
 };
 
 export const baseDaily = (): MockDaily => ({
@@ -106,7 +108,8 @@ export const baseDaily = (): MockDaily => ({
    mission: { days: 2, need: 5, done: false, ready: false, used: false },
    goal: { kind: 'loan', amount: 1, from: '2026-12-18', due: '2026-12-31', now: false, days_left: 5 },
    waitedOut: null,
-   earned: 0
+   earned: 0,
+   notNow: false
 });
 
 const ITEMS: Item[] = [
@@ -254,6 +257,7 @@ export const MOCK_PRESETS: Record<string, (w: MockWorld) => void> = {
       }),
    today_overdue: (w) => Object.assign(w, { daily: { ...w.daily, overdue: true, goal: null, streak: 0, next: { at: 3, amount: 3 } } }),
    today_extra: (w) => Object.assign(w, { daily: { ...w.daily, extra: true, goal: { kind: 'next', amount: 1 } } }),
+   today_not_now: (w) => Object.assign(w, { daily: { ...w.daily, notNow: true } }),
    today_waited: (w) => Object.assign(w, { daily: { ...w.daily, waitedOut: 50, goal: { kind: 'next', amount: 1 } } })
 };
 
@@ -568,7 +572,7 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
          on: w.on.spend,
          day: '2026-12-13',
          overdue: d.overdue,
-         not_now: false,
+         not_now: d.notNow,
          spin: {
             daily: d.daily,
             extra: d.extra,
@@ -627,7 +631,8 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
          const m = w.daily.mission;
          if (!m?.ready) return readMissionUse({ ok: false, reason: 'none' });
          w.daily = { ...w.daily, mission: { ...m, ready: false, used: true } };
-         return readMissionUse({ ok: true, try: w.luckyWins ? { won: true, claim: true, amount: 1 } : { won: false, luck: 2 } });
+         // the lucky try's own shapes (lucky_try_view): a win lands on the limit now (limit claims off)
+         return readMissionUse({ ok: true, try: w.luckyWins ? { won: true, luck: 2, limit: w.limit + 1 } : { won: false, luck: 2 } });
       }
    };
    return {
