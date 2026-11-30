@@ -271,7 +271,8 @@ describe('the how-to table (data, not code)', () => {
       for (const id of PROVIDER_IDS) {
          const p = HOWTO[id];
          expect(p.routes.length).toBeGreaterThan(0);
-         expect(p.video === null || /^https:\/\//.test(p.video.url)).toBe(true);
+         const video = p.video as { url: string } | null;
+         expect(video === null || /^https:\/\//.test(video.url)).toBe(true);
          for (const r of p.routes) {
             expect(r.steps.length).toBeGreaterThan(0);
             expect(r.steps.length).toBeLessThanOrEqual(5);
