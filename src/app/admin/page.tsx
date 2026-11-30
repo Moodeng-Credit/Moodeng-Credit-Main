@@ -86,6 +86,7 @@ import UnsentLoanRequestsSection from './UnsentLoanRequestsSection';
 import ProgressSection from './ProgressSection';
 import ProofRequestsSection from './ProofRequestsSection';
 import AffiliatePayoutsSection from './AffiliatePayoutsSection';
+import BillsSection from './BillsSection';
 import CreatorApplicationsSection from './CreatorApplicationsSection';
 import InterestRefundsSection from './InterestRefundsSection';
 import RemoveLoanRequestDialog from '@/app/admin/RemoveLoanRequestDialog';
@@ -1838,6 +1839,18 @@ function AdminPanel() {
          {activeTab === 'pre-screening' ? <PreScreeningSection /> : null}
 
          {activeTab === 'proof-requests' ? <ProofRequestsSection /> : null}
+
+         {activeTab === 'bills' ? (
+            <section className="space-y-6">
+               <div>
+                  <h2 className="break-words text-2xl font-black sm:text-3xl">Bills</h2>
+                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
+                     What we owe right now (BitRepo vault, affiliates, lenders whose borrower is late), paid in one tap.
+                  </p>
+               </div>
+               <BillsSection />
+            </section>
+         ) : null}
 
          {activeTab === 'credit-line' ? (
             <section className="space-y-6">
