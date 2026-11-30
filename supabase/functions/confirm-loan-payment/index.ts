@@ -5,6 +5,7 @@ import { adminUserUrl, OPEN_IN_ADMIN_TEXT } from '../_shared/adminCards.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { computeYearOneIouPointsDelta, getYearOneIouBorrowerBonusPoints, LOAN_FUNDING_POINTS_PER_USDC } from '../_shared/creditAndPoints.ts';
 import { feeDiscountSides } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
 import { handleFeeDiscountAction, isFeeDiscountAction, sendFeeDiscountTopUp } from '../_shared/feeDiscountHandler.ts';
 import { DEFAULT_TIMEZONE, loanTimezone, pastDueAt } from '../_shared/loanDeadline.ts';
 import { type CreditLevelUp, runRepaymentFollowUps, type SideEffectError } from '../_shared/repaymentFollowUps.ts';
@@ -242,7 +243,9 @@ serve(async (req) => {
       return jsonResponse({ error: 'This transaction has already been used to update a loan' }, 409);
    }
 
-   const { data: loan, error: loanError } = await admin.from('loans').select('*').eq('id', loanId).maybeSingle();
+   const { data: loanRow, error: loanError } = await admin.from('loans').select('*').eq('id', loanId).maybeSingle();
+   // The fee discount lives in loan_fee_discounts (team only), merged on under its old names.
+   const loan = await withFeeDiscount(admin, loanRow);
    if (loanError) {
       return jsonResponse({ error: 'Failed to load loan' }, 500);
    }
@@ -522,7 +525,7 @@ serve(async (req) => {
          { prefer: ['DISCORD_REPAY_WEBHOOK_URL'] }
       );
    }
-   const updatedLoan = (recorded as { loan?: Record<string, unknown> } | null)?.loan;
+   const updatedLoan = await withFeeDiscount(admin, (recorded as { loan?: Record<string, unknown> } | null)?.loan);
    if (!updatedLoan) {
       return jsonResponse({ error: 'Failed to update loan' }, 500);
    }

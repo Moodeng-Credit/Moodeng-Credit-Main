@@ -12,6 +12,7 @@ import { type BotLocale, borrowCardImage, signUpUrl, toBotLocale } from './messe
 import { bookingBotAnswers, loadBookingBotMode } from './bookingBotSwitch.ts';
 import { isKycVerified, kycTriesLeft, needsPreKycGate } from './preKycGate.ts';
 import { borrowerOwes } from './feeDiscountAmount.ts';
+import { withFeeDiscounts } from './feeDiscountRows.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -413,7 +414,7 @@ export const borrowReply = (
 const loadLoanState = async (svc: Svc, userId: string): Promise<LoanState> => {
    const { data, error } = await svc
       .from('loans')
-      .select('*' /* incl. the fee-discount columns when they exist */)
+      .select('*' /* the fee discount is merged on below (loan_fee_discounts) */)
       .eq('borrower_user_id', userId)
       .or('is_test.is.null,is_test.eq.false')
       .order('created_at', { ascending: false });
@@ -421,7 +422,7 @@ const loadLoanState = async (svc: Svc, userId: string): Promise<LoanState> => {
       if (error) console.error('[borrow] loans lookup failed', error.message);
       return NO_LOANS;
    }
-   const rows = data as Array<Record<string, unknown>>;
+   const rows = await withFeeDiscounts(svc, data as Array<Record<string, unknown>>);
    const live = rows.filter((l) => !l.refunded_at);
    const active = live.find((l) => l.funded_at && !l.repaid_at && l.repayment_status !== 'Paid');
    return {

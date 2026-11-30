@@ -106,7 +106,9 @@ as $$
   with asks as (
     select ps.user_id, (ps.grade->>'pdf_unlock_asked_at')::timestamptz as asked_at
       from public.pre_screenings ps
-     where ps.user_id is not null and nullif(ps.grade->>'pdf_unlock_asked_at', '') is not null
+     where ps.user_id is not null
+       -- an ISO time, as askToUnlockPdf writes it (anything else is skipped, never a failed migration)
+       and coalesce(ps.grade->>'pdf_unlock_asked_at', '') ~ '^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}'
     union all
     select d.user_id, d.notified_at
       from public.income_documents d

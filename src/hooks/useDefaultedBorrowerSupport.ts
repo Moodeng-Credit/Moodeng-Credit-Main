@@ -5,6 +5,7 @@ import {
    calculateDefaultedBorrowerSupport,
    type DefaultedBorrowerSupport
 } from '@/lib/defaultedBorrowerSupport';
+import { withMyFeeDiscounts } from '@/lib/myLoanFeeDiscounts';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 
 type DefaultedBorrowerSupportState = {
@@ -26,7 +27,7 @@ export async function fetchDefaultedBorrowerSupport(userId: string): Promise<Def
    const supabase = getSupabaseBrowserClient();
    const { data, error } = await supabase
       .from('loans')
-      // '*': those six fields plus the two fee-discount columns when they exist (nothing breaks before they do)
+      // '*': those six fields. Their fee discount (team-only table) is merged on below for their own loans.
       .select('*')
       .eq('borrower_user_id', userId)
       .eq('loan_status', 'Lent')
@@ -36,7 +37,7 @@ export async function fetchDefaultedBorrowerSupport(userId: string): Promise<Def
       throw new Error(error.message);
    }
 
-   return calculateDefaultedBorrowerSupport(data ?? []);
+   return calculateDefaultedBorrowerSupport(await withMyFeeDiscounts(supabase, data ?? []));
 }
 
 export function useDefaultedBorrowerSupport(userId?: string | null, refreshKey?: unknown): DefaultedBorrowerSupportState {

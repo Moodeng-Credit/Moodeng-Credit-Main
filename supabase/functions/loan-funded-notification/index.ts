@@ -9,6 +9,7 @@ import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { LoanNotificationType } from '../_shared/loanNotifications.ts';
 import { postLoanFundedToTeam } from '../_shared/teamLoanFeed.ts';
 import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
 import {
    calculateTrustPointRewardDelta,
    markLoansRepaid
@@ -107,11 +108,12 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: 'loanId is required' }), { status: 400, headers: corsHeaders });
    }
 
-   const { data: loan, error: loanError } = await supabase
+   const { data: loanRow, error: loanError } = await supabase
       .from('loans')
-      .select('*' /* incl. the fee-discount columns when they exist */)
+      .select('*' /* the fee discount is merged on below (loan_fee_discounts) */)
       .eq('id', loanId)
       .maybeSingle();
+   const loan = await withFeeDiscount(supabase, loanRow);
 
    if (loanError) {
       return new Response(JSON.stringify({ error: loanError.message }), { status: 500, headers: corsHeaders });

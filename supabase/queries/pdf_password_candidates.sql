@@ -22,7 +22,7 @@ union all
 select 'pre_screenings.followup_answers', ps.id::text || '#' || (x.n - 1)::text, ps.user_id, (x.item->>'at')::timestamptz, x.item->>'text'
   from public.pre_screenings ps
   cross join lateral jsonb_array_elements(coalesce(ps.followup_answers, '[]'::jsonb)) with ordinality as x(item, n)
- where x.item ? 'text'
+ where x.item ? 'text' and coalesce(x.item->>'at', '') ~ '^\d{4}-\d{2}-\d{2}'
    and exists (select 1 from asks a where a.user_id = ps.user_id
                  and (x.item->>'at')::timestamptz >= a.asked_at and (x.item->>'at')::timestamptz < a.asked_at + interval '3 days')
 union all
@@ -31,7 +31,8 @@ select 'pre_screenings.asks._followups', ps.id::text || '#round' || (r.n - 1)::t
   from public.pre_screenings ps
   cross join lateral jsonb_array_elements(case when jsonb_typeof(ps.asks->'_followups') = 'array' then ps.asks->'_followups' else '[]'::jsonb end) with ordinality as r(round, n)
   cross join lateral jsonb_array_elements_text(case when jsonb_typeof(r.round->'answers') = 'array' then r.round->'answers' else '[]'::jsonb end) as a2(answer)
- where exists (select 1 from asks a where a.user_id = ps.user_id
+ where coalesce(r.round->>'at', '') ~ '^\d{4}-\d{2}-\d{2}'
+   and exists (select 1 from asks a where a.user_id = ps.user_id
                  and (r.round->>'at')::timestamptz >= a.asked_at and (r.round->>'at')::timestamptz < a.asked_at + interval '3 days')
 order by at desc nulls last;
 

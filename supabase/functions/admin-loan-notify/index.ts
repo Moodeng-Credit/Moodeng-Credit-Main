@@ -7,6 +7,7 @@ import { getTeamTimezone, loadBorrowerTimezones } from '../_shared/loanDueTeamFe
 import { buildConnectEmail } from '../_shared/loanNotifications.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { borrowerOwes } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
 
 // Usernames, names and admin-typed reasons go into the HTML email: escape them.
 const escapeHtml = (value: string) =>
@@ -81,11 +82,12 @@ serve(async (req) => {
    if (kind !== 'extension' && kind !== 'nudge' && kind !== 'connect') return json({ error: 'Invalid kind' }, 400);
    if (!loanId) return json({ error: 'Missing loanId' }, 400);
 
-   const { data: loan, error: loanError } = await supabase
+   const { data: loanRow, error: loanError } = await supabase
       .from('loans')
-      .select('*' /* incl. the fee-discount columns when they exist */)
+      .select('*' /* the fee discount is merged on below (loan_fee_discounts) */)
       .eq('id', loanId)
       .maybeSingle();
+   const loan = await withFeeDiscount(supabase, loanRow);
    if (loanError || !loan) return json({ error: 'Loan not found' }, 404);
 
    const borrowerId = loan.borrower_user_id;

@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { buildCashoutMessengerText, type NextRepay, pickNextRepay, REPAY_URL, repayLine } from '../_shared/cashoutRepayReminder.ts';
 import { sendEmail } from '../_shared/email.ts';
+import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
 import { sendIdTelegramTo } from '../_shared/idTrack.ts';
 import { isServerCaller } from '../_shared/internalAuth.ts';
 import { sendMessengerMessage } from '../_shared/sendpulse.ts';
@@ -284,13 +285,13 @@ serve(async (req) => {
    // What they owe next and when, so the cash-out notice doubles as a repay reminder.
    const { data: openLoans, error: openLoansError } = await supabase
       .from('loans')
-      .select('*' /* incl. the fee-discount columns when they exist */)
+      .select('*' /* the fee discount is merged on below (loan_fee_discounts) */)
       .eq('borrower_user_id', borrower.id)
       .eq('loan_status', 'Lent')
       .eq('is_test', false)
       .neq('repayment_status', 'Paid');
    if (openLoansError) console.error('Open loans lookup failed:', openLoansError.message);
-   const repay = pickNextRepay((openLoans ?? []) as Parameters<typeof pickNextRepay>[0]);
+   const repay = pickNextRepay((await withFeeDiscounts(supabase, openLoans ?? [])) as Parameters<typeof pickNextRepay>[0]);
 
    // Messenger, for borrowers who connected their Facebook (most of them). SendPulse/Meta reject it
    // outside 24h of their last message; email + Telegram still go out.

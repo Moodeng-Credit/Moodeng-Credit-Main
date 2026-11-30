@@ -1,4 +1,5 @@
 import { feeDiscountBorrowerPaidView, feeDiscountLenderView, feeDiscountSides } from '../_shared/feeDiscountAmount.ts';
+import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
@@ -143,12 +144,13 @@ serve(async (req) => {
       return new Response(JSON.stringify({ error: 'loanId is required' }), { status: 400, headers: corsHeaders });
    }
 
-   const { data: loan, error: loanError } = await supabase
+   const { data: loanRow, error: loanError } = await supabase
       .from('loans')
-      // '*' so the two fee-discount columns are read when they exist and nothing breaks before they do.
       .select('*')
       .eq('id', loanId)
       .maybeSingle();
+   // The fee discount lives in loan_fee_discounts (team only), merged on under its old names.
+   const loan = await withFeeDiscount(supabase, loanRow);
 
    if (loanError) {
       return new Response(JSON.stringify({ error: loanError.message }), { status: 500, headers: corsHeaders });

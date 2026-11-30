@@ -21,6 +21,7 @@
 import { countsFromAt, growthRuleFor, ladderGroup, secondHalfStartAt } from './creditAndPoints.ts';
 import type { GrowthRule } from './creditAndPoints.ts';
 import { borrowerOwes, type FeeDiscountLoan } from './feeDiscountAmount.ts';
+import { withFeeDiscounts } from './feeDiscountRows.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
 import { isIdTrackUser } from './idTrack.ts';
 import { getAdminChatId } from './loanAccess.ts';
@@ -259,15 +260,14 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
          svc.from('messenger_contacts').select('locale').eq('contact_id', contactId).maybeSingle(),
          svc
             .from('loans')
-            // '*' so the two fee-discount columns are read when they exist and nothing breaks before they do.
-            .select('*')
+            .select('*' /* the fee discount is merged on below (loan_fee_discounts) */)
             .eq('borrower_user_id', userId)
             .is('refunded_at', null)
             .order('created_at', { ascending: false })
             .limit(6)
       ]);
       type L = { repayment_schedule?: unknown; funded_at: string | null; due_date: string | null; due_timezone: string | null; total_repayment_amount: number | string | null; repaid_amount: number | string | null; repayment_status: string | null; loan_status: string | null; repaid_at: string | null };
-      const rows = (loans ?? []) as L[];
+      const rows = await withFeeDiscounts(svc, (loans ?? []) as L[]);
       const openRows = rows.filter((l) => l.loan_status === 'Lent' && l.repayment_status !== 'Paid');
       const openRow = openRows[0];
       const split = Boolean(openRow?.repayment_schedule);

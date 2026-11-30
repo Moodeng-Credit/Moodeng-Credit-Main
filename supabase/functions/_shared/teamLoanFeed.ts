@@ -4,6 +4,7 @@
 // loan-funded-notification (confirm-loan-payment and the app) can't both post it.
 
 import { feeDiscountTeamNote } from './feeDiscountAmount.ts';
+import { withFeeDiscount, withFeeDiscounts } from './feeDiscountRows.ts';
 import { adminUserUrl } from './adminCards.ts';
 import { postDiscord } from './discord.ts';
 import { dueDayBounds, formatDeadlineForTeam, localHour, loanTimezone } from './loanDeadline.ts';
@@ -37,7 +38,7 @@ type TeamFeedLoan = {
    market?: string | null;
 };
 
-// '*': the fields below plus the two fee-discount columns when they exist (nothing breaks before they do).
+// '*': the fields below. The fee discount (loan_fee_discounts, team only) is merged on after each read.
 // id, tracking_id, borrower_user_id, lender_user_id, loan_amount, total_repayment_amount, repaid_amount, due_date,
 // due_timezone, hash, is_test, loan_status, repayment_status, funded_at, market
 const LOAN_COLUMNS = '*';
@@ -90,7 +91,7 @@ const loadPeople = async (svc: SupabaseClient, loan: TeamFeedLoan) => {
 
 const loadLoan = async (svc: SupabaseClient, loanId: string): Promise<TeamFeedLoan | null> => {
    const { data } = await svc.from('loans').select(LOAN_COLUMNS).eq('id', loanId).maybeSingle();
-   return (data as TeamFeedLoan | null) ?? null;
+   return ((await withFeeDiscount(svc, data as TeamFeedLoan | null)) as TeamFeedLoan | null) ?? null;
 };
 
 /** "💰 Loan funded" → #loans Discord + admin Telegram. Never throws. */
@@ -303,7 +304,7 @@ export const postUpcomingDueDigest = async (svc: SupabaseClient, now: Date = new
          .gte('due_date', new Date(now.getTime() - 2 * DAY_MS).toISOString())
          .lte('due_date', new Date(now.getTime() + (DIGEST_DAYS + 1) * DAY_MS).toISOString());
       if (loansError) throw new Error(loansError.message);
-      const candidates = ((data ?? []) as TeamFeedLoan[]).filter((loan) => !loan.is_test && loan.borrower_user_id && loan.due_date);
+      const candidates = (await withFeeDiscounts(svc, (data ?? []) as TeamFeedLoan[])).filter((loan) => !loan.is_test && loan.borrower_user_id && loan.due_date);
       if (!candidates.length) return 0;
 
       const zones = await loadBorrowerTimezones(svc, candidates.map((loan) => loan.borrower_user_id as string)).catch(
