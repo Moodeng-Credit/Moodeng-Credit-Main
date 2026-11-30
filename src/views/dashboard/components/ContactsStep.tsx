@@ -333,7 +333,12 @@ export default function ContactsStep({
    // own after sign-in): the site can't ask again, so a tap only ever said "blocked" and Continue stayed
    // locked. A borrower on 2026-10-13 tapped ~30 times over 17 minutes. Reminders become optional
    // here, the card says how to unblock, and Messenger and email still reach them.
-   const pushBlocked = push.isSupported && push.permission === 'denied';
+   // Some Android phones (Oppo, 2026-11-30) answer "denied" when asked while the site setting still reads
+   // "ask" (notifications off for Chrome itself), so pushBlocked never turned true: reminders stayed
+   // Required and Continue stayed locked after "Continue without reminders". A refused ask counts as
+   // blocked until the page reloads (a reload after fixing phone settings asks again as normal).
+   const [pushRefused, setPushRefused] = useState(false);
+   const pushBlocked = push.isSupported && push.permission !== 'granted' && (push.permission === 'denied' || pushRefused);
    // Allowed, but this phone can't actually subscribe (Chrome's push service unreachable — e.g. no
    // working Google Play services). Every tap returns 'failed' before reaching our server, so
    // Continue stayed locked: a borrower on 2026-10-15 tapped 22 times, gave up before booking her
@@ -507,6 +512,7 @@ export default function ContactsStep({
          ...(failure ? { failure_stage: failure.stage, error_name: failure.errorName, error_message: failure.errorMessage } : {})
       });
       if (outcome === 'permission-denied') {
+         setPushRefused(true);
          // Blocked in the browser: show how to unblock (the card now opens the guide), Continue stays open.
          setGuideStillBlocked(showUnblockGuide);
          setShowUnblockGuide(true);
