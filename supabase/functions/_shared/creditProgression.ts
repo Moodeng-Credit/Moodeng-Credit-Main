@@ -37,6 +37,7 @@ import {
    toNumber
 } from './creditAndPoints.ts';
 import type { GrowthRule, LadderGroupId } from './creditAndPoints.ts';
+import { applyStagingCreditProgression } from './creditProgressionStaging.ts';
 
 // deno-lint-ignore no-explicit-any
 type Admin = any;
@@ -187,6 +188,20 @@ export const applyCreditProgression = async (
    if (!doneError && doneRow && (doneRow as ProgressionAnswer).status === 'already') {
       return end('already', fromSaved(doneRow as ProgressionAnswer));
    }
+
+   // THE LADDER GATE (fix round 2026-11-30, review). Until a person opens it (DEPLOY_NOTES G1,
+   // app_private.ladder_mark_functions_deployed) a repayment grows the limit EXACTLY as on staging: staging's
+   // own code (_shared/creditProgressionStaging.ts), nothing held, nothing recorded by the ladder. Only when
+   // the gate positively reads closed; when it cannot be read we go on below, and the database's growth step
+   // checks the gate again itself (it answers not_deployed, writing nothing, and we land here too).
+   const viaStaging = async () => {
+      const r = await applyStagingCreditProgression(admin, loan, (m) => alert(m.content));
+      errors.push(...r.errors);
+      const outcome: ProgressionOutcome = r.levelUp ? (r.levelUp.unlocksAt ? 'waiting' : 'applied') : r.errors.length ? 'held' : 'none';
+      return end(outcome, r.levelUp);
+   };
+   const { data: gateRow, error: gateError } = await admin.rpc('loan_growth_gate', { p_loan: loanId });
+   if (!gateError && (gateRow as { reason?: string | null } | null)?.reason === 'not_deployed') return await viaStaging();
 
    const readBorrower = () => admin.from('users').select('id, cs, is_world_id, is_didit, created_at, market').eq('id', borrowerId).single();
 
@@ -414,17 +429,9 @@ export const applyCreditProgression = async (
             // 'skip': the database would not touch this loan (refunded, not Paid, not a full-limit loan, no
             // funding time, no ceiling, or repaid before the new functions took over).
             if (answer.reason === 'not_deployed') {
-               // "Functions deployed at" is not set yet (DEPLOY_NOTES): old and new functions may both be
-               // running, so the database raises nothing and has recorded a hold on this loan itself. The
-               // team is told once (the first such hold), not once per repayment.
-               const message = 'growth held: the new growth functions are not switched on yet ("functions deployed at" is not set)';
-               errors.push({ type: 'credit_progression', message });
-               if ((answer as { first?: boolean }).first) {
-                  await alert(
-                     `⏳ ${tag}: ${message}. Repayments are being HELD (recorded on each loan), nothing is lost. Finish the deploy (DEPLOY_NOTES: stamp, backfill), then release the held loans with Re-run growth. This is the only message about it.`
-                  );
-               }
-               return end('held');
+               // "Functions deployed at" is not set yet (the gate read above failed, or it was closed just now):
+               // the database wrote nothing. Staging's growth code decides, exactly as before the ladder.
+               return await viaStaging();
             }
             if (answer.reason === 'backfill_pending') {
                // Deploy order (DEPLOY_NOTES): held loans are released only after the backfill has marked what

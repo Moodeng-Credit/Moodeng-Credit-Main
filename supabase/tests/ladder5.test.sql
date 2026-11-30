@@ -3348,6 +3348,16 @@ create temp table z3 as select app_private.limit_ceiling(pg_temp.u(99905)) as c,
 select pg_temp.check('Z3: gate closed: limit_ceiling is limit_ceiling_legacy (staging''s answer) plus "group": null; apply_group_start changes nothing ($15 stays)',
   (select c = legacy || '{"group": null}'::jsonb and not started and not live and (c->>'ceiling')::numeric = 60 from z3) and pg_temp.cs(99905) = 15,
   (select c::text from z3));
+-- (a spin staging's growth code saved waiting while the gate was closed: the release's unlock job opens it
+-- as staging's would, under staging's ceiling, with no monthly cut)
+select pg_temp.mk(99912, 'under_200', 15);
+insert into public.limit_boost_spins (user_id, loan_id, drawn, bonus, from_limit, to_limit, unlocks_at, applied_at, waited)
+values (pg_temp.u(99912), null, 3, 0, 15, 18, timestamptz '2026-12-20 10:00+08', null, true);
+create temp table z3u as select app_private.unlock_limit_spins_at(timestamptz '2026-12-20 12:00+08') as n;
+select pg_temp.check('Z3: gate closed: a waiting spin saved by staging''s code (no kind, +3) is opened by the unlock job: 15 -> 18, under staging''s ceiling (35)',
+  pg_temp.cs(99912) = 18 and (select applied_at is not null and to_limit = 18 from public.limit_boost_spins where user_id = pg_temp.u(99912))
+  and (pg_temp.c(99912)->>'ceiling')::numeric = 35 and pg_temp.c(99912)->>'group' is null,
+  (select to_jsonb(s)::text from public.limit_boost_spins s where s.user_id = pg_temp.u(99912)));
 update public.ladder_deploy_state set functions_deployed_at = timestamptz '2026-10-01 00:00:00+07';
 select pg_temp.check('Z3: gate open: the same borrower is tier 2 (cap 25) and approval starts them at $10',
   pg_temp.c(99905)->>'group' = 'g2' and app_private.apply_group_start(pg_temp.u(99905)) and pg_temp.cs(99905) = 10);

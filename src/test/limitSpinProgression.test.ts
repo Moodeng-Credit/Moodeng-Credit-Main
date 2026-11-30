@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { evaluateCreditProgression } from '@/lib/creditLeveling';
 
@@ -12,6 +12,7 @@ import {
    RERUN_HINT,
    rerunLoanGrowth
 } from '../../supabase/functions/_shared/creditProgression.ts';
+import { applyStagingCreditProgression } from '../../supabase/functions/_shared/creditProgressionStaging.ts';
 
 // The whole credit-progression decision after a repayment (the tier rule, a +$10 step, or the first spin
 // ladder), run against a tiny in-memory stand-in for the database: one named case per kind of borrower. No
@@ -55,7 +56,7 @@ type Db = Tables & {
    progressionCalls: number;
    /** false = the loan was repaid before the new functions took over (the deploy window). */
    gateAllowed?: boolean;
-   /** true = "functions deployed at" is not set yet: the database holds every loan and raises nothing. */
+   /** true = "functions deployed at" is not set yet: the database writes nothing; staging's code runs (and may write users.cs, spins, the bank). */
    notDeployed?: boolean;
    /** Holds (public.loan_growth_holds): recorded by the growth step itself or through record_loan_growth_hold. */
    holds: { loan: string; reason: string }[];
@@ -435,10 +436,9 @@ const applyLoanProgressionCore = (db: Db, tx: Tables, args: Row): Row => {
    const repaid = Date.parse(String(loan.repaid_at));
 
    // The deploy window.
+   // (fix round 2026-11-30: closed = nothing written, the caller runs staging's growth code)
    if (db.notDeployed) {
-      const first = !db.holds.some((hold) => hold.reason === 'not_deployed');
-      recordHold(db, pLoan, 'not_deployed', false);
-      return { status: 'skip', reason: 'not_deployed', first };
+      return { status: 'skip', reason: 'not_deployed' };
    }
    if (db.gateAllowed === false && !db.holds.some((hold) => hold.loan === pLoan)) return { status: 'skip', reason: 'before_deploy' };
 
@@ -675,14 +675,34 @@ const applyLoanProgression = (db: Db, args: Row): Row => {
 
 const fakeAdmin = (db: Db) => {
    const from = (table: keyof Tables) => {
-      let op: 'select' | 'update' = 'select';
+      let op: 'select' | 'update' | 'insert' | 'delete' = 'select';
       let payload: Row = {};
       const filters: Array<(row: Row) => boolean> = [];
       let order: { col: string; ascending: boolean } | null = null;
       let max: number | null = null;
       const run = () => {
-         // The code under test only reads tables; every write goes through apply_loan_progression.
-         if (op === 'update') return { data: null, error: { message: `direct write to ${table}` } };
+         // The code under test only reads tables; every write goes through apply_loan_progression. Except with
+         // the ladder gate closed: then staging's own growth code runs, which writes users.cs, spins and the
+         // bank itself (exactly as on staging).
+         if (op !== 'select' && !db.notDeployed) return { data: null, error: { message: `direct write to ${table}` } };
+         if (op === 'insert') {
+            const row = { id: `${table}-${db[table].length + 1}`, ...payload };
+            if (table === 'limit_boost_spins' && db[table].some((r) => r.loan_id != null && r.loan_id === row.loan_id)) {
+               return { data: null, error: { code: '23505', message: 'duplicate key' } };
+            }
+            db[table].push(row);
+            return { data: [{ ...row }], error: null };
+         }
+         if (op === 'delete') {
+            const keep = db[table].filter((row) => !filters.every((test) => test(row)));
+            (db as unknown as Record<string, Row[]>)[table] = keep;
+            return { data: null, error: null };
+         }
+         if (op === 'update') {
+            const hit = db[table].filter((row) => filters.every((test) => test(row)));
+            for (const row of hit) Object.assign(row, payload);
+            return { data: hit.map((row) => ({ ...row })), error: null };
+         }
          if (table === 'users' && db.usersError) return { data: null, error: db.usersError };
          if (table === 'limit_boost_spins') db.spinListReads += 1;
          let rows = db[table].filter((row) => filters.every((test) => test(row)));
@@ -701,6 +721,8 @@ const fakeAdmin = (db: Db) => {
       const builder = {
          select: () => builder,
          update: (row: Row) => ((op = 'update'), (payload = row), void payload, builder),
+         insert: (row: Row) => ((op = 'insert'), (payload = row), Promise.resolve(run())),
+         delete: () => ((op = 'delete'), builder),
          eq: (col: string, value: unknown) => (filters.push((row) => row[col] === value), builder),
          is: (col: string, value: unknown) => (filters.push((row) => (row[col] ?? null) === value), builder),
          order: (col: string, opts?: { ascending?: boolean }) => ((order = { col, ascending: opts?.ascending !== false }), builder),
@@ -738,6 +760,7 @@ const fakeAdmin = (db: Db) => {
          }
          // The deploy window (public.loan_growth_gate) and recorded holds (public.record_loan_growth_hold).
          if (name === 'loan_growth_gate') {
+            if (db.notDeployed) return { data: { allowed: false, reason: 'not_deployed' }, error: null };
             return { data: { allowed: db.gateAllowed !== false || db.holds.some((hold) => hold.loan === args.p_loan) }, error: null };
          }
          if (name === 'record_loan_growth_hold') {
@@ -3142,33 +3165,57 @@ describe('review fixes S1-S5', () => {
       expect(held.db.limit_sure_events).toHaveLength(0);
    });
 
-   it('fix round 2 M2: before "functions deployed at" is set nothing is raised; the team is told once, not per repayment', async () => {
-      const first = await run(
-         t4({ name: 'x', paidAt: SECOND5, loan: { limit_when_requested: 15 }, notDeployed: true, expect: { cs: 15, levelUp: null } })
-      );
-      expect(first.result.outcome).toBe('held');
-      expect(first.alerts).toHaveLength(1);
-      expect(first.alerts[0]).toContain('not switched on yet');
-      expect(first.db.holds).toEqual([{ loan: 'loan-1', reason: 'not_deployed' }]);
-      expect(first.db.users[0].cs).toBe(15);
-      // A second repayment while it is still not set: held again, no second message.
-      const alerts: string[] = [];
-      const again2 = await applyCreditProgression(
-         fakeAdmin(first.db),
-         { ...first.db.loans[0], ...paidLoan(SECOND5) },
-         {
-            now: () => Date.parse(SECOND5),
-            alert: async (content) => {
-               alerts.push(content);
-            }
+   it('fix round 2026-11-30 (review s8): with the ladder gate CLOSED staging\'s growth code runs, exactly: the step is applied (15 -> 25), nothing is held or recorded by the ladder', async () => {
+      const r = await run(t4({ name: 'x', paidAt: SECOND5, loan: { limit_when_requested: 15 }, notDeployed: true, expect: { cs: 25, levelUp: { from: 15, to: 25 } } }));
+      expect(r.result.outcome).toBe('applied');
+      expect(r.result.levelUp).toEqual({ fromLimit: 15, toLimit: 25, spin: false });
+      expect(r.db.users[0].cs).toBe(25);
+      expect(r.db.holds).toEqual([]);
+      expect(r.db.progressionCalls).toBe(0); // the ladder's growth step was never asked
+      expect(r.db.loan_progressions).toHaveLength(0);
+      expect(r.db.limit_claims).toHaveLength(0);
+      expect(r.alerts).toHaveLength(0);
+   });
+
+   it('fix round 2026-11-30: gate closed = the same answer as staging\'s own function on the same database (step, late, early spin waiting, spin opening, at the ceiling, Indonesia, legacy)', async () => {
+      const spy = vi.spyOn(Math, 'random').mockReturnValue(0.3);
+      try {
+         const cases: Case[] = [
+            t4({ name: 'step', paidAt: SECOND5, loan: { limit_when_requested: 15 }, notDeployed: true, expect: { cs: null, levelUp: null } }),
+            t4({ name: 'late', paidAt: LATE5, loan: { limit_when_requested: 15 }, notDeployed: true, expect: { cs: null, levelUp: null } }),
+            { name: 'low income day 1', paidAt: DAY1, notDeployed: true, expect: { cs: null, levelUp: null } },
+            { name: 'low income day 4', paidAt: DAY4, notDeployed: true, banked: true, expect: { cs: null, levelUp: null } },
+            { name: 'at the ceiling', cs: 35, notDeployed: true, expect: { cs: null, levelUp: null } },
+            t4({ name: 'Indonesia late', market: 'ID', paidAt: LATE5, loan: { limit_when_requested: 15 }, notDeployed: true, expect: { cs: null, levelUp: null } }),
+            t4({ name: 'legacy', joined: LEGACY, paidAt: SECOND5, cs: 20, loan: { limit_when_requested: 20 }, notDeployed: true, expect: { cs: null, levelUp: null } })
+         ];
+         const seen: string[] = [];
+         for (const c of cases) {
+            const viaRelease = await run(c);
+            // The same starting database, handed straight to staging's function.
+            const fresh = await run({ ...c, notDeployed: true });
+            const before = structuredClone(fresh.db);
+            before.users[0].cs = c.cs === undefined ? 15 : c.cs;
+            before.limit_boost_spins = (c.spins ?? []).map((row) => ({ user_id: USER, seen_at: null, waited: false, bonus: 0, ...row }));
+            before.limit_spin_bonus_bank = c.banked ? [{ user_id: USER, amount: 1 }] : [];
+            const staging = await applyStagingCreditProgression(fakeAdmin(before), viaRelease.db.loans[0], async () => undefined);
+            expect({ name: c.name, levelUp: viaRelease.result.levelUp, cs: viaRelease.db.users[0].cs, spins: viaRelease.db.limit_boost_spins.length, bank: viaRelease.db.limit_spin_bonus_bank.length }).toEqual({
+               name: c.name,
+               levelUp: staging.levelUp,
+               cs: before.users[0].cs,
+               spins: before.limit_boost_spins.length,
+               bank: before.limit_spin_bonus_bank.length
+            });
+            expect(viaRelease.db.holds).toEqual([]);
+            expect(viaRelease.db.progressionCalls).toBe(0);
+            seen.push(viaRelease.result.levelUp ? 'up' : 'none');
          }
-      );
-      expect(again2.outcome).toBe('held');
-      expect(alerts).toHaveLength(0);
-      expect(first.db.users[0].cs).toBe(15);
-      // Nothing was drawn, counted or recorded on the loan while it waits.
-      expect(first.db.loan_progressions).toHaveLength(0);
-      expect(first.db.limit_sure_events).toHaveLength(0);
+         // (not vacuous: some of these grew, some did not)
+         expect(seen).toContain('up');
+         expect(seen).toContain('none');
+      } finally {
+         spy.mockRestore();
+      }
    });
 
    it('fix round S-d: growth that was due but failed is recorded as a hold on the loan', async () => {
