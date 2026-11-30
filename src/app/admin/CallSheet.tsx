@@ -1064,22 +1064,20 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
                         </Step>
                         <Step n={4} title="Your decision" hint="score 1 rejects them; otherwise mark Showed up on the Calls screen" strong>
                            <div className="space-y-2.5">
-                              <div className="grid grid-cols-2 gap-x-3">
-                                 <Question n={9} title="Notes">
-                                    <textarea
-                                       className={`${inputClass} h-[76px] resize-none`}
-                                       onChange={(e) => (setNotes(e.target.value), touch())}
-                                       value={notes}
-                                    />
-                                 </Question>
-                                 <Question n={10} title="Red flags" hint="if any">
-                                    <textarea
-                                       className={`${inputClass} h-[76px] resize-none`}
-                                       onChange={(e) => (setRedFlags(e.target.value), touch())}
-                                       value={redFlags}
-                                    />
-                                 </Question>
-                              </div>
+                              <Question n={9} title="Notes">
+                                 <textarea
+                                    className={`${inputClass} min-h-[96px] h-[200px] resize-y`}
+                                    onChange={(e) => (setNotes(e.target.value), touch())}
+                                    value={notes}
+                                 />
+                              </Question>
+                              <Question n={10} title="Red flags" hint="if any">
+                                 <textarea
+                                    className={`${inputClass} min-h-[60px] h-[76px] resize-y`}
+                                    onChange={(e) => (setRedFlags(e.target.value), touch())}
+                                    value={redFlags}
+                                 />
+                              </Question>
                               <Question n={11} title="Lend to them?" hint="1 = reject · 5 = great">
                                  <div className="flex gap-1.5">
                                     {[1, 2, 3, 4, 5].map((n) => (
