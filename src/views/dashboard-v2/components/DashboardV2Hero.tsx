@@ -23,6 +23,8 @@ interface DashboardV2HeroProps {
    nextLimit?: number;
    /** Pandesal hook (contract CHANGES 32): "142 earned" under their tier while spending is on; unset = unchanged. */
    pandesalEarnedLabel?: string | null;
+   /** The ladder gate is open (src/lib/ladderGate.ts). False (closed) = today's copy: "your first $15 loan". */
+   ladderLive?: boolean;
 }
 
 // The hero is one illustrated scene, so it keeps the Figma frame's vertical positions (minus the
@@ -118,7 +120,7 @@ function PettableMoodeng({ src, alt, mood, isLocked }: { src: string; alt: strin
 
 const formatUsd = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
 
-export default function DashboardV2Hero({ model, showRealAvatar, onVerify, nextLimit = 0, pandesalEarnedLabel = null }: DashboardV2HeroProps) {
+export default function DashboardV2Hero({ model, showRealAvatar, onVerify, nextLimit = 0, pandesalEarnedLabel = null, ladderLive = false }: DashboardV2HeroProps) {
    // No level numbers (2026-11-27): one number they can act on — the next loan, else their limit.
    const showNext = model.isVerified && nextLimit > model.creditLimit;
    const heroAmount = model.isVerified ? (showNext ? nextLimit : model.creditLimit) : 15;
@@ -357,7 +359,9 @@ export default function DashboardV2Hero({ model, showRealAvatar, onVerify, nextL
                   {/* Unverified people can't borrow yet, so "repay a loan" was the wrong next step for them. */}
                   {model.isVerified
                      ? 'Pay back a full-limit loan in its best days to grow your limit.'
-                     : 'Get verified to unlock your first loan.'}
+                     : ladderLive
+                       ? 'Get verified to unlock your first loan.'
+                       : 'Get verified to unlock your first $15 loan.'}
                </p>
             </div>
          ) : null}

@@ -14,6 +14,7 @@ import { toNumber } from '@/utils/decimalHelpers';
 import { getBorrowerUsedCreditAmount } from '@/lib/borrowerCreditUsage';
 import { getEffectiveCreditLimit } from '@/lib/creditLeveling';
 import { isUserVerified } from '@/lib/isUserVerified';
+import { useLadderLive } from '@/lib/ladderGate';
 import { capUsableLimit } from '@/lib/pace';
 import { getDaysUntilDueDay, getDueDayEnd, getLoanTimezone, getRewardFromAt } from '@/lib/loanDeadline';
 import { borrowerRemaining } from '@/lib/feeDiscount';
@@ -51,6 +52,8 @@ export function useDashboardV2Model(): { model: DashboardV2Model; isSignedIn: bo
    // Until that read answers (known), the dashboard stays in its loading state and promises no next limit.
    const { pace, known: paceKnown } = usePace(isSignedIn && isVerified);
    const paceLimit = pace?.limit ?? null;
+   // The ladder gate (src/lib/ladderGate.ts): closed = the level hint reads as on today's website.
+   const ladderLive = useLadderLive(isSignedIn);
 
    const borrowerLoans = useMemo(() => getBorrowerLoans(gloanRequests, user.id), [gloanRequests, user.id]);
    // Same rule as the live dashboard's "Withdraw your USDC" button.
@@ -103,7 +106,8 @@ export function useDashboardV2Model(): { model: DashboardV2Model; isSignedIn: bo
          creditLimit: storedLimit,
          isVerified,
          loans: borrowerLoans,
-         joinedAt: user.createdAt
+         joinedAt: user.createdAt,
+         ladderLive
       });
       const dues: DashboardV2Due[] = dueLoans.map(({ loan, isOverdue }) => {
          const lender = loan.lenderUser ? userProfiles[loan.lenderUser] : undefined;
@@ -171,6 +175,7 @@ export function useDashboardV2Model(): { model: DashboardV2Model; isSignedIn: bo
       hasFundedLoan,
       inviteCode,
       isVerified,
+      ladderLive,
       loanArrays,
       paceKnown,
       paceLimit,

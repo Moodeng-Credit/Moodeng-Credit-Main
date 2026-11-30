@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
-import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { limitNoticeQuery } from '@/lib/ladderGate';
 import type { DashboardV2Language } from '@/views/dashboard-v2/types';
 
 // "Your limit stays at $X" (George, 2026-11-18): for borrowers whose limit didn't go up because they
@@ -81,16 +81,8 @@ export default function LimitStaysCard({
    /** Preview pages only: show the "paid late" notice instead. */
    previewLate?: boolean;
 }) {
-   const { data } = useQuery({
-      queryKey: ['my-limit-notice'],
-      queryFn: async (): Promise<LimitNotice> => {
-         const { data: res, error } = await getSupabaseBrowserClient().rpc('my_limit_notice');
-         if (error || !res || typeof res !== 'object') return { show: false };
-         return res as LimitNotice;
-      },
-      enabled: !preview,
-      staleTime: 5 * 60_000
-   });
+   // The same read src/lib/ladderGate.ts judges the ladder gate from (one call, one cache entry).
+   const { data } = useQuery(limitNoticeQuery(!preview));
    const notice: LimitNotice | undefined = preview ? (previewLate ? { show: false, late: true } : { show: true, limit: 15 }) : data;
    const kind = limitNoticeKind(notice);
    if (!kind || !notice) return null;

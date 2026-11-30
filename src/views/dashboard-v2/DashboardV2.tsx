@@ -19,12 +19,14 @@ import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 
 import { getIncomeNextLimit, getNextCreditTier, LADDER5_FROM } from '@/config/creditTiers';
+import * as stagingTiers from '@/config/creditTiersStaging';
 import { countsFromAt } from '@/lib/creditLeveling';
 import type { ClaimableVoucher } from '@/lib/friendReferrals';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { BORROWER_GUIDED_TOUR_ID, markGuidedTourCompleted, shouldShowGuidedTour } from '@/lib/guidedTourStorage';
 import { isPreviewHost } from '@/lib/previewHost';
 import { needsHomeScreenForPush } from '@/lib/push/webPushClient';
+import { useLadderLive } from '@/lib/ladderGate';
 import { getVerificationUiState } from '@/lib/verificationUiState';
 import type { RootState } from '@/store/store';
 import WalletBalanceCard from '@/views/account/WalletBalanceCard';
@@ -218,7 +220,23 @@ export default function DashboardV2() {
           )
         : Date.now();
    const oldRuleCap = rule === 'budget' ? null : oldRuleRaiseCap(ladder, oldRuleWrittenAt);
-   const rawNextLimit = payOnTimeLimit ? getNextCreditTier(payOnTimeLimit, authUser?.createdAt, openFullLimitFundedAt) : 0;
+   // The ladder gate (src/lib/ladderGate.ts). CLOSED (or not known yet) = the server grows limits with
+   // staging's code, so this card shows staging's numbers, rule line and card (creditTiersStaging,
+   // NextLoanCardStaging), exactly as today's website. The sample previews keep the new card.
+   const ladderLive = useLadderLive(isReal);
+   const gateClosed = isReal && !ladderLive;
+   const stagingRawNextLimit = payOnTimeLimit
+      ? stagingTiers.getNextCreditTier(payOnTimeLimit, authUser?.createdAt, openFullLimitFundedAt)
+      : 0;
+   const stagingNextLimit = payOnTimeLimit
+      ? stagingTiers.getIncomeNextLimit(payOnTimeLimit, ceiling, authUser?.createdAt, openFullLimitFundedAt)
+      : 0;
+   const stagingLowIncome = stagingTiers.isLowIncomeLadder(ceiling, authUser?.createdAt);
+   const rawNextLimit = gateClosed
+      ? stagingRawNextLimit
+      : payOnTimeLimit
+        ? getNextCreditTier(payOnTimeLimit, authUser?.createdAt, openFullLimitFundedAt)
+        : 0;
    // On their rule since the switch the next number (what a loan held into its 2nd half and paid on time
    // leads to) is only known when their step and what is left of the month are known; otherwise (and when
    // nothing is left) the card shows the limit they have.
@@ -237,7 +255,9 @@ export default function DashboardV2() {
    const { pace } = usePace(isReal && model.isVerified);
    const payOnTimeNextLimit = !payOnTimeLimit
       ? 0
-      : model.paceCapped
+      : gateClosed
+        ? stagingNextLimit
+        : model.paceCapped
         ? // Below the stored limit right now: a loan at this limit does not grow it, so no next number.
           payOnTimeLimit
         : tierNow
@@ -252,8 +272,12 @@ export default function DashboardV2() {
             );
    // Header = the card: a loan out that's below their limit can't grow it, so show their limit, not a next one.
    // Same while their ceiling isn't known yet: the next number depends on it.
-   const heroNextLimit =
-      !ceilingKnown || (model.dues.length && !model.dues.some((due) => (due.principal ?? 0) >= payOnTimeLimit - 0.01))
+   const heroNextLimit = gateClosed
+      ? // Staging's header, word for word.
+        model.dues.length && !model.dues.some((due) => (due.principal ?? 0) >= payOnTimeLimit - 0.01)
+         ? payOnTimeLimit
+         : payOnTimeNextLimit
+      : !ceilingKnown || (model.dues.length && !model.dues.some((due) => (due.principal ?? 0) >= payOnTimeLimit - 0.01))
          ? payOnTimeLimit
          : payOnTimeNextLimit;
    const atCeiling =
@@ -344,6 +368,8 @@ export default function DashboardV2() {
                   nextLimit={heroNextLimit}
                   // Pandesal hook: "N earned" while spending is on (null = unchanged).
                   pandesalEarnedLabel={heroEarnedLabel}
+                  // The ladder gate: closed = today's "your first $15 loan". Sample previews show the new copy.
+                  ladderLive={!gateClosed}
                   // Sample states have no account to send anywhere, so they open the verify chooser instead.
                   onVerify={
                      isReal
@@ -430,6 +456,7 @@ export default function DashboardV2() {
                         ceiling={ceiling}
                         rulesKnown={ceilingKnown}
                         proofUntil={liveCeiling?.proofUntil ?? null}
+                        staging={gateClosed ? { lowIncome: stagingLowIncome } : null}
                      />
                   ) : null}
                   {voucherFollowUp ? (
@@ -453,6 +480,7 @@ export default function DashboardV2() {
                         ceiling={ceiling}
                         rulesKnown={ceilingKnown}
                         proofUntil={liveCeiling?.proofUntil ?? null}
+                        staging={gateClosed ? { lowIncome: stagingLowIncome } : null}
                      />
                   ) : null}
                </div>

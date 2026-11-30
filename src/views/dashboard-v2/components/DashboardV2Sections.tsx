@@ -18,6 +18,7 @@ import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import { TabbedCard } from '@/views/dashboard-v2/components/DashboardV2Graphics';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import NextLoanCard from '@/views/dashboard-v2/components/NextLoanCard';
+import NextLoanCardStaging from '@/views/dashboard-v2/components/NextLoanCardStaging';
 import { AddDueToCalendar, RepayStreakCard } from '@/views/dashboard-v2/components/RepayStreak';
 import {
    getRepayRewardLine,
@@ -411,7 +412,8 @@ export function UpcomingDuesSection({
    ladder = null,
    ceiling = null,
    rulesKnown = true,
-   proofUntil = null
+   proofUntil = null,
+   staging = null
 }: {
    model: DashboardV2Model;
    limit?: number;
@@ -426,6 +428,11 @@ export function UpcomingDuesSection({
    rulesKnown?: boolean;
    /** Their approved income proof stops counting after this date. */
    proofUntil?: string | null;
+   /**
+    * The ladder gate is CLOSED (src/lib/ladderGate.ts): show staging's own card, fed by staging's numbers
+    * (`nextLimit` from creditTiersStaging) and staging's low-income test. Null = the gate is open.
+    */
+   staging?: { lowIncome: boolean } | null;
 }) {
    const nextDueId = [...model.dues].filter((due) => !due.isOverdue).sort((a, b) => a.daysRemaining - b.daysRemaining)[0]?.id;
    return (
@@ -447,7 +454,17 @@ export function UpcomingDuesSection({
          </div>
          {/* "Your next loan": next limit + the pay window (their own rule). Shows the old
              "Pay on time" streak card only for someone without a limit yet. */}
-         {limit > 0 ? (
+         {limit > 0 && staging ? (
+            <NextLoanCardStaging
+               dues={model.dues}
+               limit={limit}
+               nextLimit={nextLimit}
+               atCeiling={atCeiling}
+               lowIncome={staging.lowIncome}
+               proofUntil={proofUntil}
+               streak={model.rewards.streak}
+            />
+         ) : limit > 0 ? (
             <NextLoanCard
                dues={model.dues}
                limit={limit}

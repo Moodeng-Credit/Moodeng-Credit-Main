@@ -1,6 +1,7 @@
 import { formatCurrency, formatNumber, toNumber } from '@/utils/decimalHelpers';
 
 import { getCreditLevelNumber, getCreditTrack, getNextCreditTier, MAX_CREDIT_LIMIT } from '@/config/creditTiers';
+import { getNextCreditTier as getNextCreditTierStaging } from '@/config/creditTiersStaging';
 import type { ClaimableVoucher, MyRewards, RepayStreak, VoucherClaimSummary, VoucherReward } from '@/lib/friendReferrals';
 import { trustPointMilestoneRuleById } from '@/shared/points';
 import { borrowerRemaining } from '@/lib/feeDiscount';
@@ -276,16 +277,22 @@ export const getCreditLevelProgress = ({
    creditLimit,
    isVerified,
    loans,
-   joinedAt
+   joinedAt,
+   ladderLive = false
 }: {
    creditLimit: number;
    isVerified: boolean;
    loans: Loan[];
    /** users.created_at: before October 2026 = Track A (the old ladder). */
    joinedAt?: string | null;
+   /**
+    * The ladder gate is open (src/lib/ladderGate.ts). False (the default, and while it is closed) = today's
+    * website: "Verify to unlock your $15 loan" and staging's next limit (creditTiersStaging).
+    */
+   ladderLive?: boolean;
 }): { level: number; progress: number; hint: CreditLevelHint } => {
    if (!isVerified || creditLimit <= 0) {
-      return { level: 0, progress: 0, hint: { highlight: 'Verify', rest: ' to unlock your first loan' } };
+      return { level: 0, progress: 0, hint: { highlight: 'Verify', rest: ladderLive ? ' to unlock your first loan' : ' to unlock your $15 loan' } };
    }
 
    const level = getCreditLevelNumber(creditLimit, getCreditTrack(joinedAt));
@@ -296,7 +303,8 @@ export const getCreditLevelProgress = ({
 
    const openLoan = findOpenFullLimitLoan(loans, creditLimit);
    // Name the amount it unlocks ("a $25 limit"): with $10 steps the amount says more than the level.
-   const nextLimit = ` a $${formatNumber(getNextCreditTier(creditLimit, joinedAt, openLoan?.fundedAt))} limit`;
+   const nextTier = ladderLive ? getNextCreditTier : getNextCreditTierStaging;
+   const nextLimit = ` a $${formatNumber(nextTier(creditLimit, joinedAt, openLoan?.fundedAt))} limit`;
    if (openLoan) {
       const total = toNumber(openLoan.totalRepaymentAmount);
       const repaid = toNumber(openLoan.repaidAmount);
