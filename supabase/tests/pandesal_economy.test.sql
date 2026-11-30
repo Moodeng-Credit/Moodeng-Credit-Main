@@ -117,7 +117,7 @@ select pg_temp.check('A off: no row in any Pandesal economy table, and nothing e
          and b.tries = (select count(*) from public.game_lucky_tries) and b.evs = (select count(*) from public.trust_point_events)
          and b.pts = (select points_total from public.user_trust_points where user_id = pg_temp.u(101))
          and b.settings = (select count(*) from public.telegram_bot_settings) from a_before b));
-select pg_temp.check('A off: the reminder list is empty', (select count(*) = 0 from public.feed_reminder_candidates()));
+select pg_temp.check('A off: the reminder list is empty', (select count(*) = 0 from public.feed_reminder_candidates(50, timestamptz '2026-12-28 19:00+08')));
 select pg_temp.sw('pandesal_spend', 'test');
 select pg_temp.sw('pandesal_spend_test_user_ids', pg_temp.u(101)::text || ', ' || pg_temp.u(102)::text);
 select pg_temp.sw('bakery', 'on');
@@ -227,7 +227,7 @@ create temp table c0 as select app_private.my_pandesal_at(pg_temp.u(201), (selec
 select pg_temp.check('C vouchers mode: no cutover, no reward rows, the voucher is claimable as today',
   (select mine->>'rewards_mode' = 'vouchers' and mine->'claims' = '[]'::jsonb and mine->'vouchers_left' = '[]'::jsonb from c0)
   and (select count(*) = 0 from public.voucher_cutovers) and (select count(*) = 0 from public.pandesal_rewards)
-  and app_private.voucher_eligible(pg_temp.u(201), 'first_on_time_repayment'));
+  and app_private.voucher_eligible(pg_temp.u(201), 'first_on_time_repayment') and app_private.voucher_milestone_reached(pg_temp.u(201), 'first_on_time_repayment'));
 -- 203 claims a voucher in vouchers mode: the gate lets it through untouched
 set role authenticated; select pg_temp.as_user(pg_temp.u(203)); reset role;
 select pg_temp.repay(2031, 203, '2026-12-09 12:00+08', '2026-12-27 12:00+08', null);
@@ -250,12 +250,23 @@ select pg_temp.repay(2002, 201, '2026-12-10 12:00+08', '2026-12-28 13:00+08', nu
 select pg_temp.repay(2003, 201, '2026-12-11 12:00+08', '2026-12-29 12:00+08', null);
 create temp table c2 as select app_private.my_pandesal_at(pg_temp.u(201), timestamptz '2026-12-29 13:00+08') as mine;
 select pg_temp.check('C: 3 on time in a row after the cutover = a Pandesal reward to claim (15 = the existing 3-in-a-row bonus), decided by the existing voucher rule',
-  app_private.voucher_eligible(pg_temp.u(201), 'streak_3')
+  app_private.voucher_milestone_reached(pg_temp.u(201), 'streak_3')
   and (select jsonb_array_length(mine->'claims') = 1 and mine->'claims'->0->>'kind' = 'streak_3' and mine->'claims'->0->>'amount' = '15'
          and mine->>'claims_total' = '15' from c2)
   and (select delta = 15000000 from public.trust_point_events where user_id = pg_temp.u(201) and event_type = 'on_time_streak_3'),
   (select mine::text from c2));
 select app_private.my_pandesal_at(pg_temp.u(201), timestamptz '2026-12-29 13:05+08');
+set role authenticated; select pg_temp.as_user(pg_temp.u(201));
+create temp table c2b as select public.get_my_rewards() as r;
+reset role;
+select pg_temp.check('C lists: the milestone that became Pandesal is gone from every voucher list (the one rule they all ask is wrapped); the grandfathered voucher is still listed',
+  not app_private.voucher_eligible(pg_temp.u(201), 'streak_3') and app_private.voucher_eligible(pg_temp.u(201), 'first_on_time_repayment')
+  and (select (select array_agg(x->>'reward') from jsonb_array_elements(r->'claimable') x) = array['first_on_time_repayment'] from c2b)
+  and (select not (public.voucher_daily_digest()->'unclaimed')::text like '%streak_3%'), (select r::text from c2b));
+select pg_temp.check('C lists: for someone in vouchers mode the wrapped rule answers exactly what the live rule answers, for every reward',
+  (select bool_and(app_private.voucher_eligible(pg_temp.u(104), t) is not distinct from app_private.voucher_milestone_reached(pg_temp.u(104), t)
+                   and app_private.voucher_eligible(pg_temp.u(203), t) is not distinct from app_private.voucher_milestone_reached(pg_temp.u(203), t))
+   from unnest(array['first_on_time_repayment', 'streak_3', 'streak_5', 'tier_rising', 'tier_prime', 'tier_apex', 'bogus']) t));
 select pg_temp.check('C: looking again makes no second reward', (select count(*) = 1 from public.pandesal_rewards where user_id = pg_temp.u(201)));
 -- the voucher forms: the grandfathered one still works, the new milestone is refused
 set role authenticated; select pg_temp.as_user(pg_temp.u(201));
@@ -265,8 +276,8 @@ begin
   begin
     perform public.submit_voucher_claim('streak_3', null, 'Test Person', '+639170000201', 'p201@example.com');
   exception when others then v_code := sqlstate; v_msg := sqlerrm; end;
-  perform pg_temp.check('C gate: a voucher claim for a milestone reached after the cutover is refused (vouchers_closed)',
-    v_code = 'P0001' and v_msg like 'vouchers_closed%', v_code || ' ' || coalesce(v_msg, ''));
+  perform pg_temp.check('C: the old voucher form refuses a milestone reached after the cutover (not eligible: the wrapped rule)',
+    v_code = '42501' and v_msg like 'not eligible%', v_code || ' ' || coalesce(v_msg, ''));
   v_code := 'ok';
   begin
     perform public.submit_voucher_claim('first_on_time_repayment', null, 'Test Person', '+639170000201', 'p201@example.com');
@@ -274,6 +285,15 @@ begin
   perform pg_temp.check('C gate: the voucher earned before the cutover is still claimable through the old function', v_code = 'ok', v_code || ' ' || coalesce(v_msg, ''));
 end $$;
 reset role;
+do $$
+declare v_code text := 'ok'; v_msg text;
+begin
+  begin
+    insert into public.voucher_claims (user_id, reward, amount_php, full_name, mobile) values (pg_temp.u(201), 'streak_3', 50, 'Test Person', '+639170000201');
+  exception when others then v_code := sqlstate; v_msg := sqlerrm; end;
+  perform pg_temp.check('C gate (second line of defence): even a direct insert of that voucher claim is refused by the trigger (vouchers_closed)',
+    v_code = 'P0001' and v_msg like 'vouchers_closed%', v_code || ' ' || coalesce(v_msg, ''));
+end $$;
 select pg_temp.check('C gate: one voucher row for 201 (the grandfathered one), none for streak_3',
   (select count(*) = 1 and bool_and(reward = 'first_on_time_repayment') from public.voucher_claims where user_id = pg_temp.u(201))
   and app_private.vouchers_left(pg_temp.u(201)) = '[]'::jsonb);
@@ -310,7 +330,7 @@ select app_private.my_pandesal_at(pg_temp.u(205), (select n from t));
 select pg_temp.repay(2051, 205, '2026-12-09 12:00+08', '2026-12-17 12:00+08', null);
 select app_private.my_pandesal_at(pg_temp.u(205), timestamptz '2026-12-28 15:00+08');
 select pg_temp.check('C: a repayment the voucher rules do not count (before the second half) makes no reward',
-  not app_private.voucher_eligible(pg_temp.u(205), 'first_on_time_repayment') and (select count(*) = 0 from public.pandesal_rewards where user_id = pg_temp.u(205)));
+  not app_private.voucher_milestone_reached(pg_temp.u(205), 'first_on_time_repayment') and (select count(*) = 0 from public.pandesal_rewards where user_id = pg_temp.u(205)));
 -- Moo-Spin prizes: one won before the cutover (stays a voucher), one after (Pandesal)
 select app_private.my_pandesal_at(pg_temp.u(204), (select n from t));
 insert into public.spin_tickets (id, user_id, source, used_at, created_at) values
@@ -514,6 +534,680 @@ select pg_temp.check('D: earned never changed by any trade; every ledger adds up
   and (select count(*) filter (where ok) = 4 and count(*) filter (where not ok) >= 5 from public.bakery_trades where user_id = pg_temp.u(301)),
   (select count(*) filter (where ok) || ' ok, ' || count(*) filter (where not ok) || ' refused' from public.bakery_trades where user_id = pg_temp.u(301)));
 
+-- ════ E. bottle caps ═══════════════════════════════════════════════════════════════════════════════════
+select pg_temp.sw('caps', 'on');
+select pg_temp.mk(401); select pg_temp.prove(401, 2); select pg_temp.points(401, 20);
+-- a loan repaid BEFORE caps started gives no cap
+select pg_temp.repay(4000, 401, '2026-12-08 12:00+08', '2026-12-17 12:00+08', 'early');
+create temp table e0 as select app_private.my_caps_at(pg_temp.u(401), timestamptz '2026-12-18 12:00+08') as c;
+select pg_temp.check('E: caps start is stamped the first time anyone is seen with the switch on; repayments before it give no cap',
+  (select c->>'ok' = 'true' and c->'unpeeled' = '[]'::jsonb and c->>'album_size' = '20' from e0)
+  and (select value::timestamptz = timestamptz '2026-12-18 12:00+08' from public.telegram_bot_settings where key = 'caps_since'), (select c::text from e0));
+-- an early repayment (one spin, lost) and a counted repayment
+select pg_temp.repay(4001, 401, '2026-12-10 12:00+08', '2026-12-19 12:00+08', 'early');
+select pg_temp.repay(4002, 401, '2026-12-09 12:00+08', '2026-12-27 12:00+08', 'full');
+select pg_temp.check('E setup: loan 4001 got an early-repayment spin, loan 4002 was a counted repayment',
+  (select count(*) = 1 from public.limit_boost_spins where loan_id = pg_temp.l(4001) and kind = 'early')
+  and (select count(*) = 1 from public.limit_sure_events where ref = pg_temp.l(4002) and kind = 'repaid'));
+create temp table e1 as select app_private.my_caps_at(pg_temp.u(401), (select n from t)) as c;
+select app_private.my_caps_at(pg_temp.u(401), (select n from t) + interval '1 minute');
+select pg_temp.check('E: one cap per repaid loan (spin or counted), written once; the list shows id, design and date only: never what is under it',
+  (select jsonb_array_length(c->'unpeeled') = 2 from e1)
+  and (select count(*) = 2 and count(distinct loan_id) = 2 from public.bottle_caps where user_id = pg_temp.u(401))
+  and (select bool_and((select array_agg(k order by k) from jsonb_object_keys(x) k) = array['created_at', 'design', 'id']) from e1, jsonb_array_elements(c->'unpeeled') x),
+  (select c::text from e1));
+select pg_temp.check('E: a loan that is both an early spin and a counted repayment still gives ONE cap (unique per loan)',
+  (select count(*) = 1 from pg_constraint where conrelid = 'public.bottle_caps'::regclass and contype = 'u'));
+create temp table e2 as select id, kind, points, design from public.bottle_caps where user_id = pg_temp.u(401) and kind <> 'gold' order by created_at, id limit 1;
+create temp table e3 as select pg_temp.bal(401) as bal, pg_temp.earned(401) as earned;
+create temp table e4 as select app_private.peel_cap_at(pg_temp.u(401), (select id from e2), (select n from t) + interval '2 minutes') as r;
+create temp table e5 as select app_private.peel_cap_at(pg_temp.u(401), (select id from e2), (select n from t) + interval '3 minutes') as r;
+select pg_temp.check('E peel: pays exactly the value the server stored when the cap was written, to spend only; a second peel answers already with the same numbers and adds nothing',
+  (select r->>'ok' = 'true' and r->>'already' = 'false' and r->>'kind' = (select kind from e2) and (r->>'points')::int = (select points from e2)
+          and (r->>'to_spend')::numeric = (select bal + (select points from e2) from e3) from e4)
+  and (select r->>'already' = 'true' and (r->>'points')::int = (select points from e2) and (r->>'to_spend')::numeric = (select bal + (select points from e2) from e3) from e5)
+  and (select count(*) = 1 from public.pandesal_ledger where user_id = pg_temp.u(401) and kind = 'cap')
+  and pg_temp.earned(401) = (select earned from e3), (select r::text from e4));
+select pg_temp.check('E peel: not theirs -> not_found; peel_cap takes only an id (the client cannot send a value)',
+  app_private.peel_cap_at(pg_temp.u(301), (select id from e2), (select n from t)) = '{"ok": false, "reason": "not_found"}'::jsonb
+  and (select pg_get_function_identity_arguments(p.oid) = 'p_id uuid' from pg_proc p where p.proname = 'peel_cap' and p.pronamespace = 'public'::regnamespace));
+-- too fast: two different caps within a second
+create temp table e6 as select id from public.bottle_caps where user_id = pg_temp.u(401) and peeled_at is null limit 1;
+update public.bottle_caps set kind = 'small', points = 5 where id = (select id from e6);
+select pg_temp.check('E peel: a second cap inside one second is too_fast (it stays unpeeled), then peels fine',
+  app_private.peel_cap_at(pg_temp.u(401), (select id from e6), (select n from t) + interval '2 minutes 0.5 seconds') = '{"ok": false, "reason": "too_fast"}'::jsonb
+  and (select peeled_at is null from public.bottle_caps where id = (select id from e6)));
+select app_private.peel_cap_at(pg_temp.u(401), (select id from e6), (select n from t) + interval '4 minutes');
+select pg_temp.check('E peel: ... then peels fine (+5)', (select paid_points = 5 and paid_kind = 'small' from public.bottle_caps where id = (select id from e6)));
+-- the draw: 300 caps for a borrower whose month is full (301: 3 of 3 used) and 300 for one with room, gold chance at its maximum (20%)
+select pg_temp.sw('pandesal_economy', '{"caps": {"gold_pct": 20}}');
+insert into public.limit_sure_events (user_id, kind, ref, amount, created_at)
+select pg_temp.u(301), 'repaid', pg_temp.l(410000 + i), 1, (select n from t) from generate_series(1, 300) i;
+select app_private.caps_sync(pg_temp.u(301), (select n from t) + interval '5 minutes');
+select pg_temp.check('E draw: with the month full NO golden cap is ever written (300 caps at a 20% golden chance), and every cap has points in its range',
+  (select count(*) = 301 and count(*) filter (where kind = 'gold') = 0 and count(*) filter (where kind = 'big') between 25 and 95
+          and bool_and(case kind when 'small' then points between 3 and 8 else points between 15 and 25 end)
+          and bool_and(design between 1 and 20) from public.bottle_caps where user_id = pg_temp.u(301)),
+  (select string_agg(kind || ':' || n, ' ') from (select kind, count(*) n from public.bottle_caps where user_id = pg_temp.u(301) group by kind) x));
+select pg_temp.sw('pandesal_economy', '{}');
+select pg_temp.mk(402); select pg_temp.prove(402, 2); select pg_temp.points(402, 20);
+select pg_temp.repay(4020, 402, '2026-12-09 12:00+08', '2026-12-27 12:00+08', 'full');
+do $$
+begin
+  for i in 1..400 loop
+    insert into public.limit_sure_events (user_id, kind, ref, amount, created_at) values (pg_temp.u(402), 'repaid', pg_temp.l(420000 + i), 1, timestamptz '2026-12-28 12:00+08');
+    perform app_private.caps_sync(pg_temp.u(402), timestamptz '2026-12-28 12:00+08');
+  end loop;
+end $$;
+select pg_temp.check('E draw (defaults, a borrower with room): mostly small, sometimes big, rarely golden',
+  (select count(*) = 401 and count(*) filter (where kind = 'small') between 270 and 345 and count(*) filter (where kind = 'big') between 40 and 110
+          and count(*) filter (where kind = 'gold') between 3 and 40 from public.bottle_caps where user_id = pg_temp.u(402)),
+  (select string_agg(kind || ':' || n, ' ') from (select kind, count(*) n from public.bottle_caps where user_id = pg_temp.u(402) group by kind) x));
+-- golden caps: each peel EARNS a +$1 through the ladder; the month's cap holds (402: 1 of 3 used by its step)
+select pg_temp.sw('limit_claims', 'on');
+create temp table e7 (i int, r jsonb);
+do $$
+declare c record; i int := 0;
+begin
+  for c in select id from public.bottle_caps where user_id = pg_temp.u(402) and kind = 'gold' order by created_at, id limit 4 loop
+    i := i + 1;
+    insert into e7 values (i, app_private.peel_cap_at(pg_temp.u(402), c.id, timestamptz '2026-12-28 13:00+08' + i * interval '1 minute'));
+  end loop;
+end $$;
+select pg_temp.check('E golden: the first two golden caps each give a +$1 TO CLAIM (0 points); once the month is full (3 of 3) the next golden cap pays its stored big-cap points instead: never empty, never past the month',
+  (select r->>'kind' = 'gold' and r->>'points' = '0' and r->'golden'->>'amount' = '1' and r->'golden' ? 'claim_id' from e7 where i = 1)
+  and (select r->>'kind' = 'gold' and r->'golden' ? 'claim_id' from e7 where i = 2)
+  and (select r->>'kind' = 'big' and (r->>'points')::int between 15 and 25 and r->'golden' = 'null'::jsonb from e7 where i = 3)
+  and app_private.spin_budget_used(pg_temp.u(402), timestamptz '2026-12-28 14:00+08', null, true) = 3
+  and app_private.pending_claims(pg_temp.u(402)) = 2 and pg_temp.cs(402) = 16
+  and not exists (select 1 from public.limit_spin_bonus_bank where user_id = pg_temp.u(402)),
+  (select string_agg(r::text, ' | ' order by i) from e7));
+create temp table e8 as select app_private.claim_limit_increase_at(pg_temp.u(402), ((select r from e7 where i = 1)->'golden'->>'claim_id')::uuid, timestamptz '2026-12-28 14:00+08') as r;
+select pg_temp.check('E golden: the borrower claims it with the existing claim function', (select r->>'claimed' = '1' and r->>'new_limit' = '17' from e8), (select r::text from e8));
+select pg_temp.sw('limit_claims', 'off');
+select pg_temp.check('E: ledgers add up after caps', pg_temp.ledgers_ok());
+
+-- ════ F. the games ═════════════════════════════════════════════════════════════════════════════════════
+select pg_temp.sw('games', 'on');
+select pg_temp.mk(501); select pg_temp.points(501, 100);
+create temp table g (k text primary key, r jsonb);
+create temp table gt as select timestamptz '2026-12-21 10:00:00+08' as n;      -- a Monday
+insert into g select 's1', app_private.game_start_at(pg_temp.u(501), 'bamboo', 'ios-messenger', (select n from gt), 4242);
+select pg_temp.check('F start: takes the entry (3), fixes three rivals (slow < middle < quick, inside the settings ranges), gives a seed, a window and the payouts; never a percentage',
+  (select r->>'ok' = 'true' and r->>'to_spend' = '97' and r->>'entry' = '3' and r->>'duration_s' = '10' and r->>'window_s' = '40' and r->>'plays_left' = '2'
+     and r->>'seed' = '4242' and r->'pay' = '[8, 5, 3, 1]'::jsonb
+     and (select array_agg(x->>'id' order by ord) from jsonb_array_elements(r->'rivals') with ordinality y(x, ord)) = array['pio', 'kiko', 'tala']
+     and (r->'rivals'->0->>'score')::int between 50 and 58 and (r->'rivals'->1->>'score')::int between 59 and 91 and (r->'rivals'->2->>'score')::int between 92 and 104
+     and r::text !~* 'pct|percent|chance|odds' from g where k = 's1'), (select r::text from g where k = 's1'));
+insert into g select 's1b', app_private.game_start_at(pg_temp.u(501), 'bamboo', null, (select n from gt) + interval '1 second', 4242);
+select pg_temp.check('F start: the same seed gives the same rivals (the server fixes them, the client only animates)',
+  (select (select r->'rivals' from g where k = 's1') = (select r->'rivals' from g where k = 's1b')));
+-- finish s1: 80 beats the slow and the middle rival (kiko is at most 76 for a first-timer) -> 2nd
+insert into g select 'f1', app_private.game_finish_at(pg_temp.u(501), ((select r from g where k = 's1')->>'session')::uuid, 80, '[8,8,8,8,8,8,8,8,8,8]'::jsonb, (select n from gt) + interval '14 seconds');
+select pg_temp.check('F finish: 2nd of four pays 5; rivals'' scores are the ones fixed at the start; no "faster than" line without real data',
+  (select r->>'ok' = 'true' and r->>'place' = '2' and r->>'payout' = '5' and r->>'premium' = '0' and r->>'to_spend' = '99' and r->>'best' = '80' and r->>'new_best' = 'true'
+     and r->'faster_than' = 'null'::jsonb and r->'rivals' = (select r->'rivals' from g where k = 's1') from g where k = 'f1'), (select r::text from g where k = 'f1'));
+insert into g select 'f1r', app_private.game_finish_at(pg_temp.u(501), ((select r from g where k = 's1')->>'session')::uuid, 150, null, (select n from gt) + interval '15 seconds');
+select pg_temp.check('F finish: one finish per play: a second one is replayed and pays nothing',
+  (select r = '{"ok": false, "reason": "replayed"}'::jsonb from g where k = 'f1r') and pg_temp.bal(501) = 99);
+-- finish s1b: 120 beats everyone -> 1st, + the first-place premium of the day
+insert into g select 'f1b', app_private.game_finish_at(pg_temp.u(501), ((select r from g where k = 's1b')->>'session')::uuid, 120, null, (select n from gt) + interval '16 seconds');
+select pg_temp.check('F finish: 1st pays 8, plus the first-place premium (2) once a day',
+  (select r->>'place' = '1' and r->>'payout' = '8' and r->>'premium' = '2' and r->>'to_spend' = '109' and r->>'plays_left' = '1' from g where k = 'f1b'), (select r::text from g where k = 'f1b'));
+insert into g select 's3', app_private.game_start_at(pg_temp.u(501), 'tug', null, (select n from gt) + interval '5 minutes', 7);
+insert into g select 'f3', app_private.game_finish_at(pg_temp.u(501), ((select r from g where k = 's3')->>'session')::uuid, 60, null, (select n from gt) + interval '5 minutes 12 seconds');
+select pg_temp.check('F finish: a second 1st place the same day pays 8 with NO premium',
+  (select r->>'place' = '1' and r->>'payout' = '8' and r->>'premium' = '0' from g where k = 'f3'), (select r::text from g where k = 'f3'));
+insert into g select 's4', app_private.game_start_at(pg_temp.u(501), 'bangka', null, (select n from gt) + interval '10 minutes', 7);
+select pg_temp.check('F daily cap: the 4th start of a Manila day is refused (daily_cap), no entry taken',
+  (select r = '{"ok": false, "reason": "daily_cap"}'::jsonb from g where k = 's4') and pg_temp.bal(501) = 114 and (select count(*) = 3 from public.game_plays where user_id = pg_temp.u(501)));
+-- next day: the checks that refuse a finish
+insert into g select 'd2a', app_private.game_start_at(pg_temp.u(501), 'bamboo', null, (select n from gt) + interval '1 day', 1);
+insert into g select 'd2a_f', app_private.game_finish_at(pg_temp.u(501), ((select r from g where k = 'd2a')->>'session')::uuid, 154, null, (select n from gt) + interval '1 day 12 seconds');
+insert into g select 'd2b', app_private.game_start_at(pg_temp.u(501), 'bamboo', null, (select n from gt) + interval '1 day 1 minute', 1);
+insert into g select 'd2b_f', app_private.game_finish_at(pg_temp.u(501), ((select r from g where k = 'd2b')->>'session')::uuid, 20, null, (select n from gt) + interval '1 day 1 minute 3 seconds');
+insert into g select 'd2c', app_private.game_start_at(pg_temp.u(501), 'bamboo', null, (select n from gt) + interval '1 day 2 minutes', 1);
+insert into g select 'd2c_f', app_private.game_finish_at(pg_temp.u(501), ((select r from g where k = 'd2c')->>'session')::uuid, 70, null, (select n from gt) + interval '1 day 2 minutes 41 seconds');
+select pg_temp.check('F plausibility: more than cap rate x seconds + burst (15 x 10 + 3 = 153) is impossible; finishing a 10-second race after 3 seconds is early; after its window (10 + 30 s) is late',
+  (select r = '{"ok": false, "reason": "impossible"}'::jsonb from g where k = 'd2a_f')
+  and (select r = '{"ok": false, "reason": "early"}'::jsonb from g where k = 'd2b_f')
+  and (select r = '{"ok": false, "reason": "late"}'::jsonb from g where k = 'd2c_f'),
+  (select string_agg(k || ':' || r::text, ' ') from g where k like 'd2%_f'));
+select pg_temp.check('F plausibility: a refused finish closes the play: nothing is paid, the entry stays spent (3 x 3), and it cannot be finished again',
+  pg_temp.bal(501) = 105
+  and (select count(*) = 3 and bool_and(payout = 0 and place is null) from public.game_plays where user_id = pg_temp.u(501) and status = 'rejected')
+  and app_private.game_finish_at(pg_temp.u(501), ((select r from g where k = 'd2a')->>'session')::uuid, 60, null, (select n from gt) + interval '1 day 13 seconds') = '{"ok": false, "reason": "replayed"}'::jsonb);
+-- day 3: traces, a zero, bite ending early
+insert into g select 'd3a', app_private.game_start_at(pg_temp.u(501), 'bamboo', null, (select n from gt) + interval '2 days', 1);
+insert into g select 'd3a_f', app_private.game_finish_at(pg_temp.u(501), ((select r from g where k = 'd3a')->>'session')::uuid, 60, '[6,6,6,6,6,6,6,6,6,5]'::jsonb, (select n from gt) + interval '2 days 13 seconds');
+insert into g select 'd3b', app_private.game_start_at(pg_temp.u(501), 'bamboo', null, (select n from gt) + interval '2 days 1 minute', 1);
+insert into g select 'd3b_f', app_private.game_finish_at(pg_temp.u(501), ((select r from g where k = 'd3b')->>'session')::uuid, 0, null, (select n from gt) + interval '2 days 1 minute 13 seconds');
+insert into g select 'd3c', app_private.game_start_at(pg_temp.u(501), 'bite', null, (select n from gt) + interval '2 days 2 minutes', 1);
+insert into g select 'd3c_f', app_private.game_finish_at(pg_temp.u(501), ((select r from g where k = 'd3c')->>'session')::uuid, 12, '[3,3,3,3]'::jsonb, (select n from gt) + interval '2 days 2 minutes 6 seconds');
+select pg_temp.check('F trace: a trace that does not add up to the score is bad_trace; a score of 0 is last and pays 0; Big Bite may end early (three landed) with a score its seconds allow',
+  (select r = '{"ok": false, "reason": "bad_trace"}'::jsonb from g where k = 'd3a_f')
+  and (select r->>'ok' = 'true' and r->>'place' = '4' and r->>'payout' = '0' from g where k = 'd3b_f')
+  and (select r->>'ok' = 'true' and (r->>'payout')::int >= 1 from g where k = 'd3c_f'),
+  (select string_agg(k || ':' || r::text, ' ') from g where k like 'd3%_f'));
+-- day 4: more trace shapes, Big Bite too many for its seconds
+insert into g select 'd4a', app_private.game_start_at(pg_temp.u(501), 'bamboo', null, (select n from gt) + interval '3 days', 1);
+insert into g select 'd4a_f', app_private.game_finish_at(pg_temp.u(501), ((select r from g where k = 'd4a')->>'session')::uuid, 60, '[30,30]'::jsonb, (select n from gt) + interval '3 days 13 seconds');
+insert into g select 'd4b', app_private.game_start_at(pg_temp.u(501), 'bamboo', null, (select n from gt) + interval '3 days 1 minute', 1);
+insert into g select 'd4b_f', app_private.game_finish_at(pg_temp.u(501), ((select r from g where k = 'd4b')->>'session')::uuid, 13, '[1,1,1,1,1,1,1,1,1,1,1,1,1]'::jsonb, (select n from gt) + interval '3 days 1 minute 13 seconds');
+insert into g select 'd4c', app_private.game_start_at(pg_temp.u(501), 'bite', null, (select n from gt) + interval '3 days 2 minutes', 1);
+insert into g select 'd4c_f', app_private.game_finish_at(pg_temp.u(501), ((select r from g where k = 'd4c')->>'session')::uuid, 29, null, (select n from gt) + interval '3 days 2 minutes 6 seconds');
+select pg_temp.check('F trace: more in one second than the cap allows, or a trace longer than the race, is bad_trace; Big Bite 29 in 6 seconds (4 a second + 4) is impossible',
+  (select r = '{"ok": false, "reason": "bad_trace"}'::jsonb from g where k = 'd4a_f')
+  and (select r = '{"ok": false, "reason": "bad_trace"}'::jsonb from g where k = 'd4b_f')
+  and (select r = '{"ok": false, "reason": "impossible"}'::jsonb from g where k = 'd4c_f'),
+  (select string_agg(k || ':' || r::text, ' ') from g where k like 'd4%_f'));
+-- who cannot start
+select pg_temp.mk(502); select pg_temp.points(502, 2);
+select pg_temp.mk(503, '10_14k', 15, 'pending'); select pg_temp.points(503, 50);
+select pg_temp.check('F start refusals: fewer points than the entry -> short (+need), nothing written; not approved -> not_now; unknown game; someone else''s session -> not_found',
+  app_private.game_start_at(pg_temp.u(502), 'bamboo', null, (select n from gt), 1) = '{"ok": false, "reason": "short", "need": 1}'::jsonb
+  and app_private.game_start_at(pg_temp.u(503), 'bamboo', null, (select n from gt), 1) = '{"ok": false, "reason": "not_now"}'::jsonb
+  and app_private.game_start_at(pg_temp.u(501), 'poker', null, (select n from gt), 1) = '{"ok": false, "reason": "unknown_game"}'::jsonb
+  and app_private.game_finish_at(pg_temp.u(502), ((select r from g where k = 'd4a')->>'session')::uuid, 10, null, (select n from gt)) = '{"ok": false, "reason": "not_found"}'::jsonb
+  and not exists (select 1 from public.game_plays where user_id in (pg_temp.u(502), pg_temp.u(503))) and pg_temp.bal(502) = 2);
+-- rate limit (the daily cap raised so it is not what stops them)
+select pg_temp.sw('pandesal_economy', '{"games": {"plays_per_day": 20}}');
+select pg_temp.mk(504); select pg_temp.points(504, 100);
+create temp table g5 as select i, app_private.game_start_at(pg_temp.u(504), 'tug', null, (select n from gt) + i * interval '5 seconds', i) as r from generate_series(1, 6) i;
+select pg_temp.check('F rate limit: at most 4 starts in a minute; the 5th is too_fast and takes no entry',
+  (select count(*) filter (where r->>'ok' = 'true') = 4 and count(*) filter (where r = '{"ok": false, "reason": "too_fast"}'::jsonb) = 2 from g5) and pg_temp.bal(504) = 88);
+select pg_temp.sw('pandesal_economy', '{}');
+-- the middle rival follows the caller: someone whose own median is 88
+select pg_temp.mk(505); select pg_temp.points(505, 100);
+insert into public.game_plays (user_id, game, play_day, started_at, seed, duration_s, rivals, status, finished_at, score, place)
+select pg_temp.u(505), 'bamboo', date '2026-12-15' + i, timestamptz '2026-12-15 10:00+08' + i * interval '1 day', 1, 10, '[]'::jsonb, 'done',
+       timestamptz '2026-12-15 10:00:12+08' + i * interval '1 day', 86 + i, 2 from generate_series(0, 4) i;
+create temp table g6 as select s, app_private.game_rivals_at(pg_temp.u(505), 'bamboo', (select n from gt), s) as r from generate_series(1, 40) s;
+select pg_temp.check('F rivals: the middle rival is centred just above the caller''s own median (88 + 3 +/- 6, inside the settings'' 59..91) and always strictly between the other two',
+  (select bool_and((r->'rivals'->1->>'score')::int between 85 and 91 and (r->'rivals'->0->>'score')::int < (r->'rivals'->1->>'score')::int
+                   and (r->'rivals'->1->>'score')::int < (r->'rivals'->2->>'score')::int and r->>'source' = 'settings') from g6),
+  (select string_agg(r->'rivals'->1->>'score', ',') from g6));
+-- real scores: 60 checked plays by other people in the last 7 days -> the rivals come from them
+select pg_temp.mk(n) from generate_series(520, 579) n;
+insert into public.game_plays (user_id, game, play_day, started_at, seed, duration_s, rivals, status, finished_at, score, place)
+select pg_temp.u(520 + i), 'tug', date '2026-12-20', timestamptz '2026-12-20 10:00+08', 1, 8, '[]'::jsonb, 'done', timestamptz '2026-12-20 10:00:10+08', 20 + (i % 30), 2
+from generate_series(0, 59) i;
+create temp table g7 as select app_private.game_rivals_at(pg_temp.u(501), 'tug', (select n from gt), 5) as r,
+  (select percentile_disc(0.25) within group (order by score) from public.game_plays where game = 'tug' and status = 'done' and user_id between pg_temp.u(520) and pg_temp.u(579)) as p25,
+  (select percentile_disc(0.90) within group (order by score) from public.game_plays where game = 'tug' and status = 'done' and user_id between pg_temp.u(520) and pg_temp.u(579)) as p90;
+select pg_temp.check('F rivals from real scores (50+ plays in 7 days): slow = the 25th percentile, quick = the 90th, the middle one the caller''s median clamped between them',
+  (select r->>'source' = 'real' and (r->'rivals'->0->>'score')::int = p25 and (r->'rivals'->2->>'score')::int = p90
+          and (r->'rivals'->1->>'score')::int between p25 + 1 and p90 - 1 from g7), (select r::text || ' p25 ' || p25 || ' p90 ' || p90 from g7));
+select pg_temp.check('F rivals: bamboo (no real plays yet) still comes from the settings',
+  app_private.game_rivals_at(pg_temp.u(501), 'bamboo', (select n from gt), 5)->>'source' = 'settings');
+-- "faster than N of 10": only from real scores of today
+select pg_temp.check('F faster_than: null with fewer than 10 other players today',
+  app_private.game_faster_than(pg_temp.u(501), 'tug', 40, timestamptz '2026-12-21 12:00+08') is null
+  and app_private.game_faster_than(pg_temp.u(501), 'tug', 40, timestamptz '2026-12-20 12:00+08') is not null);
+select pg_temp.check('F faster_than: with 60 other players today it is their real share below the score, as N of 10 (never 10, never 0)',
+  app_private.game_faster_than(pg_temp.u(501), 'tug', 35, timestamptz '2026-12-20 12:00+08')
+    = floor(10.0 * (select count(*) from public.game_plays where game = 'tug' and user_id between pg_temp.u(520) and pg_temp.u(579) and score < 35) / 60)
+  and app_private.game_faster_than(pg_temp.u(501), 'tug', 999, timestamptz '2026-12-20 12:00+08') = 9
+  and app_private.game_faster_than(pg_temp.u(501), 'tug', 20, timestamptz '2026-12-20 12:00+08') is null);
+-- the board
+create temp table g8 as select app_private.game_board_at(pg_temp.u(501), 'bamboo', (select n from gt) + interval '1 hour') as b;
+select pg_temp.check('F board: the three characters and "you" (today''s best), best first; your best ever; never another borrower',
+  (select b->>'ok' = 'true' and b->>'your_best' = '120' and (select array_agg(x->>'id' order by x->>'id') from jsonb_array_elements(b->'rows') x) = array['kiko', 'pio', 'tala', 'you']
+          and b->'rows'->0->>'id' = 'you' and b->'rows'->0->>'score' = '120' and b::text !~ '[0-9a-f]{8}-[0-9a-f]{4}-' from g8), (select b::text from g8));
+select pg_temp.check('F: no game answer carries anyone''s id but the play''s own session',
+  (select bool_and(regexp_replace(r::text, '"session": "[0-9a-f-]{36}"', '') !~ '[0-9a-f]{8}-[0-9a-f]{4}-') from g));
+select pg_temp.check('F: earned never moved by playing (100 by hand, still 100); every start and finish is a row with score, place, seconds, device; ledgers add up',
+  pg_temp.earned(501) = 100 and pg_temp.ledgers_ok()
+  and (select count(*) = 12 and count(*) filter (where status = 'done') = 5 and count(*) filter (where status = 'rejected') = 7
+              and bool_and(elapsed_ms is not null) and count(*) filter (where device = 'ios-messenger') = 1 from public.game_plays where user_id = pg_temp.u(501)),
+  (select count(*) || ' plays, done ' || count(*) filter (where status = 'done') || ', rejected ' || count(*) filter (where status = 'rejected') from public.game_plays where user_id = pg_temp.u(501)));
+
+-- ════ G. the hub ═══════════════════════════════════════════════════════════════════════════════════════
+select pg_temp.sw('hub', 'on');
+select pg_temp.mk(601); select pg_temp.prove(601, 2); select pg_temp.points(601, 30);
+create temp table h (k text primary key, r jsonb);
+create temp table ht as select timestamptz '2026-12-07 09:00:00+08' as n;      -- a Monday
+insert into h select 'f1', app_private.feed_moodeng_at(pg_temp.u(601), (select n from ht));
+insert into h select 'f1again', app_private.feed_moodeng_at(pg_temp.u(601), (select n from ht) + interval '10 hours');
+insert into h select 'f2', app_private.feed_moodeng_at(pg_temp.u(601), (select n from ht) + interval '1 day');
+select pg_temp.check('G feed: once a Manila day: day 1 streak 1, the same day again answers already (no second row), the next day streak 2; no Pandesal for an ordinary day',
+  (select r = '{"ok": true, "already": false, "streak": 1, "best": 1, "milestone": null}'::jsonb from h where k = 'f1')
+  and (select r->>'already' = 'true' and r->>'streak' = '1' from h where k = 'f1again')
+  and (select r->>'streak' = '2' and r->'milestone' = 'null'::jsonb from h where k = 'f2')
+  and (select count(*) = 2 from public.moodeng_feeds where user_id = pg_temp.u(601))
+  and (select count(*) = 0 from public.pandesal_rewards where user_id = pg_temp.u(601)), (select string_agg(k || ':' || r::text, ' ') from h));
+-- a missed day resets; then seven in a row
+insert into h select 'f4', app_private.feed_moodeng_at(pg_temp.u(601), (select n from ht) + interval '3 days');
+insert into h select 'f' || (4 + i), app_private.feed_moodeng_at(pg_temp.u(601), (select n from ht) + (3 + i) * interval '1 day') from generate_series(1, 6) i;
+select pg_temp.check('G feed: a missed day starts again at 1; the 7th day in a row gives ONE Pandesal reward to claim (5, from the settings), best = 7',
+  (select r->>'streak' = '1' from h where k = 'f4')
+  and (select r->>'streak' = '7' and r->>'best' = '7' and r->'milestone'->>'amount' = '5' and r->'milestone' ? 'claim_id' from h where k = 'f10')
+  and (select count(*) = 1 and bool_and(kind = 'feed_7' and amount = 5000000 and claimed_at is null) from public.pandesal_rewards where user_id = pg_temp.u(601)),
+  (select r::text from h where k = 'f10'));
+create temp table h1 as select app_private.claim_pandesal_at(pg_temp.u(601), ((select r from h where k = 'f10')->'milestone'->>'claim_id')::uuid, (select n from ht) + interval '9 days 1 hour') as r;
+select pg_temp.check('G feed: the milestone reward is claimed into "to spend" only (30 -> 35); earned stays 30',
+  (select r->>'claimed' = '5' and r->>'to_spend' = '35' and r->>'earned' = '30' from h1), (select r::text from h1));
+-- the board: five other feeders with live streaks 3, 5, 9, 12, and one that died
+select pg_temp.mk(n) from generate_series(611, 615) n;
+insert into public.moodeng_feeds (user_id, day, streak) values
+  (pg_temp.u(611), date '2026-12-16', 3), (pg_temp.u(612), date '2026-12-16', 5), (pg_temp.u(613), date '2026-12-15', 9),
+  (pg_temp.u(614), date '2026-12-16', 12), (pg_temp.u(615), date '2026-12-10', 30);
+create temp table h2 as select app_private.hub_state_at(pg_temp.u(601), (select n from ht) + interval '9 days 2 hours') as s;
+select pg_temp.check('G hub_state: one call: feed (streak 7, fed today, 7-day row), claims, caps, jar, lesson, play, luck 1..3, board = rank and count only',
+  (select s->>'ok' = 'true' and s->'feed'->>'streak' = '7' and s->'feed'->>'fed_today' = 'true' and jsonb_array_length(s->'feed'->'week') = 7
+     and s->'feed'->'week'->6->>'day' = '2026-12-16' and s->'feed'->>'to_milestone' = '7'
+     and s->'board' = '{"rank": 3, "of": 5}'::jsonb and s->>'luck' = '1' and s->'pandesal'->>'to_spend' = '35' and s->'jar' = 'null'::jsonb
+     and s->'lesson'->>'tries_left' = '3' and s->'play'->>'plays_left_today' = '3'
+     and s->'sure' ? 'notches_for' and s->'limit_claims'->>'count' = '0'
+     and (select array_agg(k order by k) from jsonb_object_keys(s) k) = array['board', 'caps', 'feed', 'jar', 'lesson', 'limit_claims', 'luck', 'ok', 'on', 'pandesal', 'play', 'sure']
+   from h2), (select s::text from h2));
+select pg_temp.check('G hub_state: nothing about tiers, chances or other people (no names, no ids but their own loan)',
+  (select s::text !~* 'tier|"group"|g[1-5]"|pct|percent|chance|odds|starter|username|display_name' and s::text !~ '0000-0000-0000-0000000006(11|12|13|14|15)' from h2));
+-- the repay jar
+select pg_temp.check('G jar: without an open loan -> no_loan',
+  app_private.repay_jar_set_at(pg_temp.u(601), date '2026-12-20', (select n from ht)) = '{"ok": false, "reason": "no_loan"}'::jsonb
+  and app_private.repay_jar_tick_at(pg_temp.u(601), (select n from ht)) = '{"ok": false, "reason": "no_loan"}'::jsonb);
+insert into public.loans (id, borrower_user_id, loan_amount, total_repayment_amount, loan_status, funded_at, created_at, due_date)
+values (pg_temp.l(6001), pg_temp.u(601), 10, 11, 'Lent', '2026-12-10 12:00+08', '2026-12-10 12:00+08', '2027-01-09 00:00+00');
+create temp table h3 as select app_private.jar_view_at(pg_temp.u(601), timestamptz '2026-12-17 09:00+08') as j;
+select pg_temp.check('G jar: the days on offer run from the start of the loan''s second half to its due day',
+  (select j->>'first_day' = app_private.pe_day(app_private.loan_reward_from_at(l))::text and j->>'due_day' = '2027-01-09' and j->>'total' = '11' and j->'planned_day' = 'null'::jsonb
+   from h3, public.loans l where l.id = pg_temp.l(6001)), (select j::text from h3));
+select pg_temp.check('G jar: a day in the first half, or after the due day, is bad_day; ticking without a plan is no_plan',
+  app_private.repay_jar_set_at(pg_temp.u(601), date '2026-12-20', timestamptz '2026-12-17 09:00+08') = '{"ok": false, "reason": "bad_day"}'::jsonb
+  and app_private.repay_jar_set_at(pg_temp.u(601), date '2027-01-10', timestamptz '2026-12-17 09:00+08') = '{"ok": false, "reason": "bad_day"}'::jsonb
+  and app_private.repay_jar_tick_at(pg_temp.u(601), timestamptz '2026-12-17 09:00+08') = '{"ok": false, "reason": "no_plan"}'::jsonb
+  and not exists (select 1 from public.repay_jars));
+insert into h select 'j1', app_private.repay_jar_set_at(pg_temp.u(601), date '2027-01-06', timestamptz '2026-12-17 09:00+08');
+insert into h select 'j2', app_private.repay_jar_tick_at(pg_temp.u(601), timestamptz '2026-12-17 10:00+08');
+insert into h select 'j3', app_private.repay_jar_tick_at(pg_temp.u(601), timestamptz '2026-12-19 10:00+08');
+insert into h select 'j4', app_private.repay_jar_tick_at(pg_temp.u(601), timestamptz '2026-12-22 10:00+08');
+insert into h select 'j5', app_private.repay_jar_tick_at(pg_temp.u(601), timestamptz '2026-12-29 10:00+08');
+insert into h select 'j6', app_private.repay_jar_tick_at(pg_temp.u(601), timestamptz '2027-01-05 10:00+08');
+select pg_temp.check('G jar: a plan 20 days out = 3 weekly ticks; one tick a week (a second tap the same week answers already); full after the third; no Pandesal for it',
+  (select r->>'ok' = 'true' and r->'jar'->>'planned_day' = '2027-01-06' and r->'jar'->>'weeks' = '3' from h where k = 'j1')
+  and (select r = '{"ok": true, "already": false, "ticks": 1, "weeks": 3, "full": false}'::jsonb from h where k = 'j2')
+  and (select r->>'already' = 'true' and r->>'ticks' = '1' from h where k = 'j3')
+  and (select r->>'ticks' = '2' from h where k = 'j4') and (select r->>'ticks' = '3' and r->>'full' = 'true' from h where k = 'j5')
+  and (select r->>'already' = 'true' and r->>'ticks' = '3' from h where k = 'j6')
+  and (select count(*) = 3 from public.repay_jar_ticks where user_id = pg_temp.u(601))
+  and pg_temp.bal(601) = 35, (select string_agg(k || ':' || r::text, ' ') from h where k like 'j%'));
+-- the lesson of the week (the account language is Filipino: no Filipino questions exist yet -> English)
+update public.users set preferred_locale = 'fil' where id = pg_temp.u(601);
+insert into h select 'l1', app_private.lesson_week_at(pg_temp.u(601), timestamptz '2026-12-21 10:00+08');
+insert into h select 'l1again', app_private.lesson_week_at(pg_temp.u(601), timestamptz '2026-12-21 10:05+08');
+select pg_temp.check('G lesson: three questions from the existing quiz table (English fallback), the same attempt on a reload, and never which option is right',
+  (select r->>'ok' = 'true' and r->>'done' = 'false' and jsonb_array_length(r->'questions') = 3 and r::text !~* 'correct'
+          and (select bool_and((select array_agg(k order by k) from jsonb_object_keys(q) k) = array['id', 'options', 'question']) from jsonb_array_elements(r->'questions') q)
+          and (select bool_and(exists (select 1 from public.pace_quiz_questions p where p.id = (q->>'id')::int and p.active and p.lang = 'en')) from jsonb_array_elements(r->'questions') q)
+   from h where k = 'l1')
+  and (select (select r->>'attempt' from h where k = 'l1') = (select r->>'attempt' from h where k = 'l1again'))
+  and (select count(*) = 1 from public.lesson_attempts where user_id = pg_temp.u(601)), (select r::text from h where k = 'l1'));
+-- one wrong answer, then all right
+insert into h select 'l2', app_private.lesson_answer_at(pg_temp.u(601), ((select r from h where k = 'l1')->>'attempt')::uuid,
+  (select array_agg((p.correct + case when o.ord = 1 then 1 else 0 end) % 3 order by o.ord)
+   from public.lesson_attempts a, unnest(a.question_ids) with ordinality o(id, ord) join public.pace_quiz_questions p on p.id = o.id
+   where a.id = ((select r from h where k = 'l1')->>'attempt')::uuid), timestamptz '2026-12-21 10:06+08');
+insert into h select 'l3', app_private.lesson_week_at(pg_temp.u(601), timestamptz '2026-12-21 10:07+08');
+insert into h select 'l4', app_private.lesson_answer_at(pg_temp.u(601), ((select r from h where k = 'l3')->>'attempt')::uuid,
+  (select array_agg(p.correct order by o.ord)
+   from public.lesson_attempts a, unnest(a.question_ids) with ordinality o(id, ord) join public.pace_quiz_questions p on p.id = o.id
+   where a.id = ((select r from h where k = 'l3')->>'attempt')::uuid), timestamptz '2026-12-21 10:08+08');
+insert into h select 'l5', app_private.lesson_week_at(pg_temp.u(601), timestamptz '2026-12-21 10:09+08');
+insert into h select 'l6', app_private.lesson_answer_at(pg_temp.u(601), ((select r from h where k = 'l3')->>'attempt')::uuid, array[0, 0, 0], timestamptz '2026-12-21 10:10+08');
+select pg_temp.check('G lesson: one wrong -> not passed (2 tries left, luck unchanged, never how many were right); all right -> passed, luck goes up; then the week is done; an attempt is answered once; no Pandesal',
+  (select r = '{"ok": true, "passed": false, "luck": 1, "tries_left": 2}'::jsonb from h where k = 'l2')
+  and (select (select r->>'attempt' from h where k = 'l3') <> (select r->>'attempt' from h where k = 'l1'))
+  and (select r = '{"ok": true, "passed": true, "luck": 2, "tries_left": 1}'::jsonb from h where k = 'l4')
+  and (select r = '{"ok": true, "done": true, "passed": true}'::jsonb from h where k = 'l5')
+  and (select r = '{"ok": false, "reason": "not_found"}'::jsonb from h where k = 'l6')
+  and pg_temp.bal(601) = 35 and pg_temp.earned(601) = 30, (select string_agg(k || ':' || r::text, ' ') from h where k like 'l%'));
+select pg_temp.check('G lesson: next week it is open again; luck is back to 1',
+  app_private.hub_luck_at(pg_temp.u(601), timestamptz '2026-12-28 10:00+08') = 1 and not app_private.lesson_passed(pg_temp.u(601), timestamptz '2026-12-28 10:00+08'));
+-- three wrong tries in a week
+select pg_temp.mk(602);
+do $$
+declare r jsonb; i int;
+begin
+  for i in 1..3 loop
+    r := app_private.lesson_week_at(pg_temp.u(602), timestamptz '2026-12-21 11:00+08' + i * interval '1 minute');
+    perform app_private.lesson_answer_at(pg_temp.u(602), (r->>'attempt')::uuid,
+      (select array_agg((p.correct + 1) % 3 order by o.ord) from unnest(array(select (q->>'id')::int from jsonb_array_elements(r->'questions') q)) with ordinality o(id, ord)
+       join public.pace_quiz_questions p on p.id = o.id), timestamptz '2026-12-21 11:00:30+08' + i * interval '1 minute');
+  end loop;
+end $$;
+select pg_temp.check('G lesson: after this week''s three tries -> tries_used',
+  app_private.lesson_week_at(pg_temp.u(602), timestamptz '2026-12-21 12:00+08') = '{"ok": false, "reason": "tries_used"}'::jsonb);
+-- luck: three play days this week
+insert into public.chomp_sessions (user_id, started_at, last_level) values
+  (pg_temp.u(601), timestamptz '2026-12-21 20:00+08', 2), (pg_temp.u(601), timestamptz '2026-12-22 20:00+08', 1), (pg_temp.u(601), timestamptz '2026-12-20 20:00+08', 3);
+select pg_temp.check('G luck: two play days this week (Sunday belongs to last week) + the passed lesson = 2',
+  app_private.play_days_week(pg_temp.u(601), timestamptz '2026-12-23 10:00+08') = 2 and app_private.hub_luck_at(pg_temp.u(601), timestamptz '2026-12-23 10:00+08') = 2);
+insert into public.game_plays (user_id, game, play_day, started_at, seed, duration_s, rivals, status, finished_at, score, place)
+values (pg_temp.u(601), 'tug', date '2026-12-23', timestamptz '2026-12-23 09:00+08', 1, 8, '[]'::jsonb, 'done', timestamptz '2026-12-23 09:00:10+08', 30, 2);
+select pg_temp.check('G luck: a third play day (a finished fiesta game counts) + the passed lesson = 3, the top; never more',
+  app_private.play_days_week(pg_temp.u(601), timestamptz '2026-12-23 10:00+08') = 3 and app_private.hub_luck_at(pg_temp.u(601), timestamptz '2026-12-23 10:00+08') = 3);
+-- "Moodeng is hungry"
+update public.users set messenger_psid = 'psid-' || right(id::text, 3) where id in (pg_temp.u(601), pg_temp.u(611), pg_temp.u(612), pg_temp.u(613), pg_temp.u(614));
+insert into public.messenger_contacts (contact_id, last_seen_at) values
+  ('psid-601', timestamptz '2026-12-17 10:00+08'), ('psid-611', timestamptz '2026-12-17 10:00+08'), ('psid-612', timestamptz '2026-12-15 10:00+08'),
+  ('psid-614', timestamptz '2026-12-17 10:00+08');
+-- on 2026-12-17: 601 (streak 7), 611 (3), 612 (5), 614 (12) fed yesterday; 613 (9) fed the day before (streak dead)
+select pg_temp.check('G reminder: switched off -> nobody', (select count(*) = 0 from public.feed_reminder_candidates(50, timestamptz '2026-12-17 19:00+08')));
+select pg_temp.sw('feed_reminder', 'on');
+insert into public.moodeng_feeds (user_id, day, streak) values (pg_temp.u(611), date '2026-12-17', 4);
+create temp table h5 as select * from public.feed_reminder_candidates(50, timestamptz '2026-12-17 19:00+08');
+select pg_temp.check('G reminder: only a live streak of 2+ that was not fed today, inside the 24-hour Messenger window: 601 and 614 (611 fed today, 612 is outside the window, 613''s streak is dead)',
+  (select array_agg(right(user_id::text, 3) order by user_id) = array['601', '614'] from h5), (select string_agg(right(user_id::text, 3) || ':' || streak, ',') from h5));
+select pg_temp.check('G reminder: not before the set hour (18:00 Manila) and not late at night',
+  (select count(*) = 0 from public.feed_reminder_candidates(50, timestamptz '2026-12-17 17:59+08'))
+  and (select count(*) = 0 from public.feed_reminder_candidates(50, timestamptz '2026-12-17 22:10+08')));
+create temp table h6 as select public.feed_reminder_claim(pg_temp.u(601), 7, timestamptz '2026-12-17 19:00+08') as first, false as second;
+update h6 set second = public.feed_reminder_claim(pg_temp.u(601), 7, timestamptz '2026-12-17 20:00+08');
+select pg_temp.check('G reminder: claimed before sending, once a day: the second claim is false and they leave the list',
+  (select first and not second from h6)
+  and (select array_agg(right(user_id::text, 3)) = array['614'] from public.feed_reminder_candidates(50, timestamptz '2026-12-17 20:00+08')));
+select pg_temp.sw('feed_reminder', 'off');
+select pg_temp.check('G: ledgers add up after the hub', pg_temp.ledgers_ok());
+
+-- ════ H. the long random run: 90 days of loans, spins, steps, lucky tries, the sure path, bakery +$1s and golden caps ══
+-- 12 made-up borrowers, three in each of tiers 2 to 5, starting at $15, plenty of Pandesal, claims ON (two
+-- in three claim now and then). Golden caps at their maximum chance so they really happen. Whatever is asked for:
+-- every raise that is not a game win leaves the closed 30-day window at or under the tier's monthly cap, a game
+-- win at or under cap + $2, nobody passes their limit cap, and a bakery / golden +$1 is never banked.
+select pg_temp.sw('limit_claims', 'on');
+select pg_temp.sw('pandesal_economy', '{"caps": {"gold_pct": 20}}');
+select pg_temp.sw('caps_since', '2026-12-01 00:00:00+08');
+create temp table h_trades (who int, at timestamptz, r jsonb);
+do $$
+declare
+  who int; v_tier int; tt timestamptz; noon timestamptz; cs numeric; k text; r jsonb; n int := 0; f timestamptz; c record;
+begin
+  perform setseed(0.31337);
+  for who in 8001..8012 loop
+    v_tier := 2 + (who % 4);
+    perform pg_temp.mk(who, 'under_200', 15);
+    perform pg_temp.prove(who, v_tier);
+    perform pg_temp.points(who, 5000);
+    tt := timestamptz '2026-12-09 09:00+08';
+    while tt < timestamptz '2027-03-09 00:00+08' loop
+      tt := tt + (6 + random() * 54) * interval '1 hour';
+      noon := ((tt at time zone 'Asia/Manila')::date::timestamp + time '12:00') at time zone 'Asia/Manila';
+      perform app_private.unlock_limit_spins_at(noon);
+      if random() < 0.45 then
+        n := n + 1;
+        select u.cs into cs from public.users u where u.id = pg_temp.u(who);
+        k := case when random() < 0.5 then 'early' else 'full' end;
+        f := case when k = 'early' then noon - (7.2 + random() * 5) * interval '1 day' else noon - (17 + random() * 9) * interval '1 day' end;
+        if f >= timestamptz '2026-12-08 00:00+07' then
+          insert into public.loans (id, borrower_user_id, loan_amount, total_repayment_amount, loan_status, funded_at, created_at, due_date, limit_when_requested)
+          values (pg_temp.l(800000 + n), pg_temp.u(who), cs, round(cs * 1.1, 2), 'Lent', f, f, f + interval '30 days', cs);
+          update public.loans set repayment_status = 'Paid', repaid_at = noon, repaid_amount = total_repayment_amount, updated_at = noon where id = pg_temp.l(800000 + n);
+          perform app_private.apply_loan_progression_roll_at(pg_temp.l(800000 + n), k, cs, null, 1, noon, random()::numeric);
+        end if;
+      end if;
+      if random() < 0.4 then
+        insert into public.chomp_sessions (user_id, started_at, last_level) values (pg_temp.u(who), noon, 3);
+        perform app_private.game_lucky_try_at(pg_temp.u(who), null, noon + interval '1 minute', (case when random() < 0.5 then 0 else 0.9999 end)::numeric);
+      end if;
+      -- the Pandesal economy, as hard as it can be pushed: +$1 at the bakery (twice), every cap peeled
+      if random() < 0.7 then
+        insert into h_trades values (who, noon + interval '5 minutes', app_private.bakery_trade_at(pg_temp.u(who), 'limit', noon + interval '5 minutes'));
+        insert into h_trades values (who, noon + interval '6 minutes', app_private.bakery_trade_at(pg_temp.u(who), 'limit', noon + interval '6 minutes'));
+      end if;
+      if random() < 0.2 then
+        insert into h_trades values (who, noon + interval '7 minutes', app_private.bakery_trade_at(pg_temp.u(who), 'lucky', noon + interval '7 minutes'));
+      end if;
+      perform app_private.caps_sync(pg_temp.u(who), noon + interval '8 minutes');
+      n := n + 1;
+      for c in select b.id from public.bottle_caps b where b.user_id = pg_temp.u(who) and b.peeled_at is null order by b.created_at loop
+        n := n + 1;
+        perform app_private.peel_cap_at(pg_temp.u(who), c.id, noon + interval '9 minutes' + (n % 50) * interval '2 seconds');
+      end loop;
+      if who % 3 <> 0 and random() < 0.3 then
+        perform app_private.claim_limit_increase_at(pg_temp.u(who), null, noon + interval '30 minutes');
+      end if;
+    end loop;
+  end loop;
+end $$;
+create temp table ev as
+  select s.user_id, s.applied_at as at, s.to_limit - s.from_limit as amt, 'spin'::text as kind, null::text as why from public.limit_boost_spins s where s.applied_at is not null and s.to_limit > s.from_limit
+  union all select p.user_id, p.created_at, p.to_limit - p.from_limit, 'step', null from public.loan_progressions p where p.kind = 'step' and p.to_limit > p.from_limit
+  union all select e.user_id, e.created_at, e.amount, e.kind,
+      (select x.reason from public.limit_sure_events x where x.kind = 'bump' and x.ref = e.ref and x.user_id = e.user_id and x.created_at = e.created_at limit 1)
+    from public.limit_budget_extras e;
+create temp table runs as
+  select e.user_id, e.at, e.kind, e.why, e.amt, g.budget_usd as budget, g.pos as tier,
+    (select sum(x.amt) from ev x where x.user_id = e.user_id and x.at <= e.at and x.at >= e.at - interval '30 days') as total
+  from ev e
+  join public.users u on u.id = e.user_id and u.id between pg_temp.u(8001) and pg_temp.u(8012)
+  join app_private.ladder_groups() g on g.id = app_private.limit_ceiling(u.id)->>'group';
+select pg_temp.check('H: the run really exercised everything in every tier: ' || count(*) || ' raises',
+  count(*) filter (where kind = 'spin') > 3 and count(*) filter (where kind = 'step') > 2 and count(*) filter (where kind = 'game') > 5
+  and count(*) filter (where why = 'bakery') > 30 and count(*) filter (where why = 'cap') > 0
+  and count(*) filter (where kind = 'sure' and why in ('repaid', 'notches')) > 3 and count(distinct tier) = 4
+  and (select count(*) filter (where r->>'reason' = 'month_full') > 50 and count(*) filter (where r->>'reason' = 'at_top') > 0
+              and count(*) filter (where r->>'reason' = 'needs_repay') > 0 from h_trades),
+  'spin ' || count(*) filter (where kind = 'spin') || ', step ' || count(*) filter (where kind = 'step') || ', game ' || count(*) filter (where kind = 'game')
+  || ', bakery ' || count(*) filter (where why = 'bakery') || ', golden cap ' || count(*) filter (where why = 'cap')
+  || ', sure path ' || count(*) filter (where kind = 'sure' and why in ('repaid', 'notches'))
+  || '; refused: ' || (select string_agg(reason || ' ' || n, ', ') from (select r->>'reason' as reason, count(*) n from h_trades where r->>'ok' = 'false' group by 1) x)) from runs;
+select pg_temp.check('H: every bakery +$1, golden cap +$1, spin, step and guaranteed +$1 leaves the closed 30-day window at or under the tier''s monthly cap (game wins counted as used)',
+  not exists (select 1 from runs where kind in ('spin', 'step', 'sure') and total > budget),
+  (select jsonb_agg(to_jsonb(x))::text from (select * from runs where kind in ('spin', 'step', 'sure') and total > budget limit 5) x));
+select pg_temp.check('H: a game win never takes the window past the monthly cap + $2',
+  not exists (select 1 from runs where kind = 'game' and total > budget + 2));
+select pg_temp.check('H tier 2: never more than $3 in any closed 30 days without a game win in it, and every single raise is exactly +$1 (bakery and golden caps included)',
+  not exists (select 1 from runs where tier = 2 and amt <> 1)
+  and not exists (select 1 from runs r where r.tier = 2 and r.kind <> 'game' and r.total > 3),
+  (select string_agg(kind || ':' || amt, ' ') from runs where tier = 2 and amt <> 1));
+select pg_temp.check('H: bakery and golden-cap dollars per borrower per closed 30 days never exceed the tier''s monthly cap on their own either',
+  not exists (select 1 from runs r where r.why in ('bakery', 'cap')
+              and (select sum(x.amt) from runs x where x.user_id = r.user_id and x.why in ('bakery', 'cap') and x.at <= r.at and x.at >= r.at - interval '30 days') > r.budget));
+select pg_temp.check('H: nobody''s earned limit (stored + waiting to be claimed) is above their ceiling, and it is exactly 15 + everything earned',
+  not exists (select 1 from public.users u where u.id between pg_temp.u(8001) and pg_temp.u(8012)
+              and (u.cs + app_private.pending_claims(u.id) > (app_private.limit_ceiling(u.id)->>'ceiling')::numeric
+                   or u.cs + app_private.pending_claims(u.id) <> 15 + coalesce((select sum(e.amt) from ev e where e.user_id = u.id), 0))),
+  (select string_agg(u.cs::text || '+' || app_private.pending_claims(u.id) || ' vs ' || (15 + coalesce((select sum(e.amt) from ev e where e.user_id = u.id), 0)), ', ')
+   from public.users u where u.id between pg_temp.u(8001) and pg_temp.u(8012)));
+select pg_temp.check('H: a bakery or golden-cap +$1 is never banked ("save for next month" does not exist), and a refused trade took no points',
+  not exists (select 1 from public.limit_sure_events e where e.kind = 'banked' and e.reason in ('bakery', 'cap'))
+  and (select count(*) from public.limit_sure_events e where e.kind = 'bump' and e.reason = 'bakery' and e.user_id between pg_temp.u(8001) and pg_temp.u(8012))
+      = (select count(*) from public.pandesal_ledger g where g.kind = 'spend' and g.note = 'limit' and g.user_id between pg_temp.u(8001) and pg_temp.u(8012))
+  and (select count(*) from h_trades where r->>'ok' = 'true' and r->>'item' = 'limit')
+      = (select count(*) from public.pandesal_ledger g where g.kind = 'spend' and g.note = 'limit' and g.user_id between pg_temp.u(8001) and pg_temp.u(8012)));
+select pg_temp.check('H: a bakery +$1 was always claimed in the same call (nothing from the bakery is left waiting); golden-cap dollars wait for the borrower',
+  not exists (select 1 from public.limit_claims c join public.bakery_trades b on b.id = c.ref where c.claimed_at is null)
+  and exists (select 1 from public.limit_claims c join public.bottle_caps b on b.id = c.ref));
+select pg_temp.check('H: after ' || (select count(*) from public.pandesal_ledger) || ' ledger rows no balance is below zero, every wallet equals its ledger, earned is still exactly what the points table holds',
+  pg_temp.ledgers_ok()
+  and not exists (select 1 from public.users u where u.id between pg_temp.u(8001) and pg_temp.u(8012)
+                  and app_private.pandesal_earned_units(u.id) <> (select sum(e.delta) from public.trust_point_events e where e.user_id = u.id)));
+select pg_temp.sw('limit_claims', 'off');
+select pg_temp.sw('pandesal_economy', '{}');
+
+-- ════ I. the economy: three kinds of player over 30 days, default settings ═════════════════════════════
+-- Each: feeds every day, plays all 3 plays every day (Bamboo Munch, scores drawn in the prototype's bands:
+-- casual 55-65, quick 75-90, very fast 95-110), passes the weekly lesson, repays one loan on time in the
+-- month (a counted one) and peels its cap, claims every reward. Twice: at launch (rivals from the settings)
+-- and once real scores drive the rivals. Reported in the check's detail; the bounds below are loose.
+create temp table sim (phase text, who int, kind text, lo int, hi int);
+insert into sim values ('launch', 9001, 'casual', 55, 65), ('launch', 9002, 'quick', 75, 90), ('launch', 9003, 'very fast', 95, 110),
+                       ('real', 9011, 'casual', 55, 65), ('real', 9012, 'quick', 75, 90), ('real', 9013, 'very fast', 95, 110);
+select pg_temp.mk(who) from sim; select pg_temp.prove(who, 2) from sim;
+select pg_temp.points(who, 20) from sim;      -- two earlier on-time repayments: they start with 20 to spend
+create temp table sim_plays (who int, day int, place int, payout int, premium int, source text);
+do $$
+declare
+  s record; d int; i int; t0 timestamptz; r jsonb; f jsonb; v_score int; c record; w record; ph text;
+begin
+  perform setseed(0.777);
+  foreach ph in array array['launch', 'real'] loop
+    perform pg_temp.sw('pandesal_economy', case when ph = 'launch' then '{"games": {"real_after_plays": 100000}}' else '{}' end);
+    for d in 0..29 loop
+      for s in select * from sim where phase = ph order by who loop
+        t0 := timestamptz '2027-04-05 08:00+08' + d * interval '1 day' + (case when ph = 'real' then interval '60 days' else interval '0' end);
+        perform app_private.pandesal_sync(pg_temp.u(s.who), t0);
+        perform app_private.feed_moodeng_at(pg_temp.u(s.who), t0);
+        if d = 20 then      -- the month's loan: funded on day 0, repaid on time in its second half
+          perform pg_temp.repay(900000 + s.who, s.who, t0 - interval '20 days', t0 + interval '1 hour', 'full');
+        end if;
+        if d % 7 = 1 then
+          r := app_private.lesson_week_at(pg_temp.u(s.who), t0 + interval '2 hours');
+          if r->>'attempt' is not null then
+            perform app_private.lesson_answer_at(pg_temp.u(s.who), (r->>'attempt')::uuid,
+              (select array_agg(p.correct order by o.ord) from unnest(array(select (q->>'id')::int from jsonb_array_elements(r->'questions') q)) with ordinality o(id, ord)
+               join public.pace_quiz_questions p on p.id = o.id), t0 + interval '2 hours 1 minute');
+          end if;
+        end if;
+        for i in 1..3 loop
+          r := app_private.game_start_at(pg_temp.u(s.who), 'bamboo', 'sim', t0 + interval '3 hours' + i * interval '2 minutes', null);
+          if (r->>'ok')::boolean then
+            v_score := s.lo + floor(random() * (s.hi - s.lo + 1))::int;
+            f := app_private.game_finish_at(pg_temp.u(s.who), (r->>'session')::uuid, v_score, null, t0 + interval '3 hours' + i * interval '2 minutes' + interval '13 seconds');
+            insert into sim_plays values (s.who, d, (f->>'place')::int, (f->>'payout')::int, (f->>'premium')::int,
+              (select rivals_source from public.game_plays where id = (r->>'session')::uuid));
+          else
+            insert into sim_plays values (s.who, d, null, 0, 0, r->>'reason');
+          end if;
+        end loop;
+        perform app_private.caps_sync(pg_temp.u(s.who), t0 + interval '4 hours');
+        for c in select b.id from public.bottle_caps b where b.user_id = pg_temp.u(s.who) and b.peeled_at is null loop
+          perform app_private.peel_cap_at(pg_temp.u(s.who), c.id, t0 + interval '4 hours 1 minute');
+        end loop;
+        for w in select x.id from public.pandesal_rewards x where x.user_id = pg_temp.u(s.who) and x.claimed_at is null loop
+          perform app_private.claim_pandesal_at(pg_temp.u(s.who), w.id, t0 + interval '5 hours');
+        end loop;
+      end loop;
+    end loop;
+  end loop;
+  perform pg_temp.sw('pandesal_economy', '{}');
+end $$;
+create temp table sim_out as
+  select s.phase, s.kind, s.who,
+    (select count(*) from sim_plays p where p.who = s.who and p.place is not null) as plays,
+    (select count(*) from sim_plays p where p.who = s.who and p.place is null) as not_played,
+    (select round(avg(p.place), 2) from sim_plays p where p.who = s.who and p.place is not null) as avg_place,
+    (select coalesce(sum(-g.delta), 0) / 1000000 from public.pandesal_ledger g where g.user_id = pg_temp.u(s.who) and g.kind = 'game_entry') as entries,
+    (select coalesce(sum(g.delta), 0) / 1000000 from public.pandesal_ledger g where g.user_id = pg_temp.u(s.who) and g.kind = 'game_payout') as payouts,
+    (select coalesce(sum(g.delta), 0) / 1000000 from public.pandesal_ledger g where g.user_id = pg_temp.u(s.who) and g.kind = 'claim') as feed_claims,
+    (select coalesce(sum(g.delta), 0) / 1000000 from public.pandesal_ledger g where g.user_id = pg_temp.u(s.who) and g.kind = 'earn') as repay_earn,
+    (select coalesce(sum(g.delta), 0) / 1000000 from public.pandesal_ledger g where g.user_id = pg_temp.u(s.who) and g.kind = 'cap') as caps,
+    (select w.balance / 1000000 - 20 from public.pandesal_wallets w where w.user_id = pg_temp.u(s.who)) as total,
+    (select string_agg(distinct p.source, '+') from sim_plays p where p.who = s.who) as rivals
+  from sim s;
+select pg_temp.check('I economy (30 days, defaults; price of +$1 = ' || app_private.bakery_price('limit') || ', a tier-2 month allows 3 = ' || 3 * app_private.bakery_price('limit') || ' Pandesal)',
+  (select bool_and(total >= -20) and bool_and(plays + not_played = 90) from sim_out)
+  and (select total from sim_out where phase = 'launch' and kind = 'quick') between 50 and 140
+  and (select total from sim_out where phase = 'launch' and kind = 'casual') between 20 and 130
+  and (select total from sim_out where phase = 'launch' and kind = 'very fast') > (select total from sim_out where phase = 'launch' and kind = 'quick')
+  and (select total from sim_out where phase = 'launch' and kind = 'casual') <= (select total from sim_out where phase = 'launch' and kind = 'quick') + 40,
+  (select string_agg(format('%s/%s: plays %s (unplayed %s), avg place %s, entries -%s, payouts +%s, game net %s, feed milestones +%s, repayment +%s, cap +%s, NET %s = %s x the +$1 price [rivals: %s]',
+     phase, kind, plays, not_played, avg_place, round(entries), round(payouts), round(payouts - entries), round(feed_claims), round(repay_earn), round(caps), round(total), round(total::numeric / app_private.bakery_price('limit'), 1), rivals), E'\n' order by phase, who) from sim_out));
+insert into results select 'I economy table (information)', true, (select detail from results where name like 'I economy (30 days%');
+
+-- ════ J. grants, row level security, and what a borrower can see ═══════════════════════════════════════
+create temp table pe_tables as select unnest(array['pandesal_wallets', 'pandesal_ledger', 'pandesal_rewards', 'voucher_cutovers', 'voucher_grandfathered',
+  'bakery_trades', 'game_plays', 'moodeng_feeds', 'repay_jars', 'repay_jar_ticks', 'lesson_attempts', 'bottle_caps', 'feed_reminders']) as t;
+select pg_temp.check('J: every new table has row level security on, no policy, and no privilege at all for anon or authenticated',
+  (select bool_and(c.relrowsecurity) and count(*) = 13 from pe_tables p join pg_class c on c.oid = ('public.' || p.t)::regclass)
+  and not exists (select 1 from pg_policy pol join pe_tables p on pol.polrelid = ('public.' || p.t)::regclass)
+  and not exists (select 1 from pe_tables p, unnest(array['anon', 'authenticated']) r, unnest(array['select', 'insert', 'update', 'delete']) a
+                  where has_table_privilege(r, 'public.' || p.t, a)),
+  (select string_agg(p.t || '/' || r || '/' || a, ' ') from pe_tables p, unnest(array['anon', 'authenticated']) r, unnest(array['select', 'insert', 'update', 'delete']) a
+   where has_table_privilege(r, 'public.' || p.t, a)));
+select pg_temp.check('J: the two measurement views give nothing to anon or authenticated',
+  not has_table_privilege('authenticated', 'public.user_engagement', 'select') and not has_table_privilege('anon', 'public.user_engagement', 'select')
+  and not has_table_privilege('authenticated', 'public.loan_engagement', 'select') and not has_table_privilege('anon', 'public.loan_engagement', 'select'));
+create temp table pe_fns as
+  select p.oid, n.nspname, p.proname, p.prosecdef, p.provolatile, p.proconfig, pg_get_functiondef(p.oid) as src
+  from (select * from pg_proc where prokind = 'f' and pronamespace in ('app_private'::regnamespace, 'public'::regnamespace) offset 0) p
+  join pg_namespace n on n.oid = p.pronamespace
+  where p.proname ~ '^(pe_|pandesal_|bakery_|game_(start|finish|board|cfg|my_median|rivals_at|plays_left|faster_than)|games_cfg|voucher_(mode_for|cutover|spins_before|claims_pandesal_gate)|vouchers_left|my_pandesal|claim_pandesal|admin_voucher_rewards_cutover|my_caps|peel_cap|caps_|hub_|feed_|jar_|repay_jar_|lesson_|play_days_week|engagement_signals|admin_pandesal)'
+    and p.proname not in ('pandesal_total', 'pandesal_for_luck', 'pandesal_luck_bonus', 'voucher_milestone_reached');
+select pg_temp.check('J: ' || count(*) || ' functions; every one has search_path '''' and is SECURITY DEFINER, except pure helpers that read no table',
+  count(*) > 80 and bool_and(proconfig @> array['search_path=""'])
+  and bool_and(prosecdef or (provolatile = 'i' and src !~* 'from public\.|from app_private\.|into public\.')),
+  string_agg(proname, ',') filter (where not (proconfig @> array['search_path=""']) or not (prosecdef or (provolatile = 'i' and src !~* 'from public\.|into public\.')))) from pe_fns;
+select pg_temp.check('J: nothing in app_private can be run by anon or authenticated; the service-only functions neither',
+  not exists (select 1 from pe_fns f, unnest(array['anon', 'authenticated']) r where f.nspname = 'app_private' and has_function_privilege(r, f.oid, 'execute'))
+  and not exists (select 1 from pe_fns f, unnest(array['anon', 'authenticated']) r
+                  where f.proname in ('feed_reminder_candidates', 'feed_reminder_claim', 'admin_voucher_rewards_cutover') and has_function_privilege(r, f.oid, 'execute'))
+  and (select bool_and(has_function_privilege('service_role', f.oid, 'execute')) from pe_fns f where f.proname in ('feed_reminder_candidates', 'feed_reminder_claim', 'admin_voucher_rewards_cutover')),
+  (select string_agg(f.proname, ',') from pe_fns f where f.nspname = 'app_private' and has_function_privilege('authenticated', f.oid, 'execute')));
+select pg_temp.check('J: the 15 borrower functions (and the admin read) can be run by authenticated and not by anon',
+  (select count(*) = 16 from pe_fns f where f.nspname = 'public' and f.proname in ('my_pandesal', 'claim_pandesal', 'bakery_shelf', 'bakery_trade', 'my_caps', 'peel_cap',
+     'game_start', 'game_finish', 'game_board', 'hub_state', 'feed_moodeng', 'repay_jar_set', 'repay_jar_tick', 'lesson_week', 'lesson_answer', 'admin_pandesal')
+     and has_function_privilege('authenticated', f.oid, 'execute') and not has_function_privilege('anon', f.oid, 'execute')));
+select pg_temp.check('J: every borrower function takes its caller from auth.uid(): none has a user id argument',
+  not exists (select 1 from pe_fns f where f.nspname = 'public' and f.proname not in ('admin_pandesal', 'feed_reminder_claim')
+              and pg_get_function_identity_arguments(f.oid) ~* 'p_user'));
+select pg_temp.check('J: no trigger of the Pandesal economy on loans, on the points tables or on the limit tables; exactly one, on voucher_claims',
+  (select count(*) = 1 and bool_and(tgrelid = 'public.voucher_claims'::regclass) from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+   where not t.tgisinternal and p.oid in (select oid from pe_fns)));
+-- through the real grants, as a signed-in borrower with everything on
+select pg_temp.sw('limit_claims', 'off');
+set role authenticated;
+select pg_temp.as_user(pg_temp.u(601));
+create temp table j_live as select
+  public.my_pandesal() as mine, public.bakery_shelf() as shelf, public.bakery_trade('cake') as trade, public.my_caps() as caps,
+  public.game_board('bamboo') as board, public.hub_state() as hub, public.feed_moodeng() as feed, public.lesson_week() as lesson;
+create temp table j_game as select public.game_start('tug', 'android-chrome') as s;
+create temp table j_fin as select public.game_finish(((select s from j_game)->>'session')::uuid, 5) as f;
+select pg_temp.as_user(null);
+create temp table j_anon (code text);
+do $$
+declare v text := 'ok';
+begin
+  begin perform public.my_pandesal(); exception when others then v := sqlstate; end;
+  insert into j_anon values (v);
+end $$;
+reset role;
+select pg_temp.check('J live: as a signed-in borrower every call answers through its grant (finishing a race at once is "early"); with no user it raises 28000',
+  (select mine->>'ok' = 'true' and shelf->>'ok' = 'true' and trade->>'reason' = 'unknown_item' and caps->>'ok' = 'true' and board->>'ok' = 'true'
+          and hub->>'ok' = 'true' and feed->>'ok' = 'true' and lesson->>'ok' = 'true' from j_live)
+  and (select s->>'ok' = 'true' from j_game) and (select f = '{"ok": false, "reason": "early"}'::jsonb from j_fin)
+  and (select code = '28000' from j_anon),
+  (select mine::text || shelf::text || hub::text from j_live) || (select s::text from j_game) || (select f::text from j_fin) || (select code from j_anon));
+select pg_temp.check('J live: no answer carries a tier, a tier name, a chance or another person''s id',
+  (select bool_and(v::text !~* 'tier|"group"|"g[1-5]"|\m(starter|core|growth|prime)\M|no loan|pct|percent|chance|odds|"roll"')
+          and bool_and(replace(v::text, pg_temp.u(601)::text, '') !~ '00000000-0000-0000-0000-0000000')
+   from j_live, unnest(array[mine, shelf, trade, caps, board, hub, feed, lesson, (select s from j_game), (select f from j_fin)]) v),
+  (select string_agg(v::text, ' ') from j_live, unnest(array[mine, shelf, hub]) v where v::text ~* 'tier|"group"|"g[1-5]"|starter|core|growth|prime|pct|percent|chance|odds'));
+-- the admin read
+insert into public.admin_users (user_id, active) values (pg_temp.u(699), true) on conflict do nothing;
+set role authenticated;
+select pg_temp.as_user(pg_temp.u(699));
+create temp table j_admin as select public.admin_pandesal(pg_temp.u(601)) as a;
+select pg_temp.as_user(pg_temp.u(601));
+create temp table j_admin2 (code text);
+do $$
+declare v text := 'ok';
+begin
+  begin perform public.admin_pandesal(pg_temp.u(601)); exception when others then v := sqlstate; end;
+  insert into j_admin2 values (v);
+end $$;
+reset role;
+select pg_temp.check('J admin_pandesal: balances, ledger tail, claims, caps, plays, trades, feed, jar, lessons for the team; a borrower gets 42501; it writes nothing',
+  (select a ? 'earned' and a ? 'to_spend' and jsonb_array_length(a->'ledger') > 0 and a ? 'caps' and a ? 'plays' and a ? 'trades' and a->'feed' ? 'streak'
+          and jsonb_array_length(a->'jar') = 1 and jsonb_array_length(a->'lessons') >= 2 from j_admin)
+  and (select code = '42501' from j_admin2)
+  and (select provolatile = 's' from pg_proc where proname = 'admin_pandesal'), (select a::text from j_admin));
+-- measurement
+select pg_temp.check('J measurement: user_engagement has one row per person with their plays, caps, feeds, jar ticks, lessons, trades and claims',
+  (select game_starts = 12 and game_finishes = 5 and game_rejected = 7 from public.user_engagement where user_id = pg_temp.u(501))
+  and (select feed_days >= 9 and feed_best_streak = 7 and jar_ticks = 3 and lessons_passed = 1 and lesson_tries = 2 and pandesal_claims = 1 from public.user_engagement where user_id = pg_temp.u(601))
+  and (select trades = 4 and trades_limit = 2 and trades_refused >= 5 and pandesal_spent = 85 from public.user_engagement where user_id = pg_temp.u(301))
+  and (select count(*) from public.user_engagement) = (select count(*) from public.users),
+  (select to_jsonb(x)::text from public.user_engagement x where user_id = pg_temp.u(601)));
+select pg_temp.check('J measurement: loan_engagement has one row per funded loan (what they did between funding and repayment) and joins loan_behaviour on loan_id',
+  (select count(*) from public.loan_engagement) = (select count(*) from public.loans where funded_at is not null)
+  and (select jar_ticks = 3 and lessons_passed = 1 from public.loan_engagement where loan_id = pg_temp.l(6001))
+  and (select count(*) = 1 from public.loan_behaviour b left join public.loan_engagement e using (loan_id) left join public.user_engagement u on u.user_id = b.user_id
+       where b.loan_id = pg_temp.l(6001) and e.jar_ticks = 3 and u.feed_best_streak = 7),
+  (select to_jsonb(x)::text from public.loan_engagement x where loan_id = pg_temp.l(6001)));
+
+select name as info, detail from results where name like '%(information)%';
 select name, ok, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;
 \else

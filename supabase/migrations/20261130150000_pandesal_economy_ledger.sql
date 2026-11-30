@@ -44,10 +44,26 @@
 --        grandfathered, never Pandesal); referral_inviter / referral_invitee are retired (refused by the
 --        function itself); affiliate_payout is an affiliate's pay, not a borrower reward: left alone.
 --     2. public.claim_spin_prize: Moo-Spin prizes grab100, food50, locked50 (reward 'spin_win').
---   The hook: ONE BEFORE INSERT trigger on public.voucher_claims (zz_pandesal_voucher_gate). No existing
---   function body is replaced. In pandesal mode it refuses (SQLSTATE P0001, 'vouchers_closed') an insert for
---   a reward that is not grandfathered. Anything unexpected inside the gate lets the insert through (today's
---   behaviour), never the other way round.
+--   The hooks (two, both thin):
+--   a. ONE BEFORE INSERT trigger on public.voucher_claims (zz_pandesal_voucher_gate). In pandesal mode it
+--      refuses (SQLSTATE P0001, 'vouchers_closed') an insert for a reward that is not grandfathered. Anything
+--      unexpected inside the gate lets the insert through (today's behaviour), never the other way round.
+--   b. app_private.voucher_eligible(user, reward), the ONE rule every voucher list asks (get_my_rewards,
+--      submit_voucher_claim, admin_unclaimed_vouchers, voucher_daily_digest and through them the Messenger
+--      voucher nudges), is RENAMED to app_private.voucher_milestone_reached: its live body is not copied and
+--      not changed, whatever it is on the day. A wrapper takes its name: the old answer, AND NOT "this reward
+--      is Pandesal for this borrower now" (pandesal mode, cut over, not grandfathered). So a milestone that
+--      became Pandesal disappears from every voucher list by itself: nobody is nudged about a voucher they
+--      can no longer claim. In vouchers mode the wrapper answers exactly what the old function answers.
+--      If a later migration replaces voucher_eligible, re-running this file takes the new body as the rule
+--      (renames it again) and wraps it again. ROLLBACK of b: drop function app_private.voucher_eligible(uuid,
+--      text); alter function app_private.voucher_milestone_reached(uuid, text) rename to voucher_eligible;
+--   No other existing function is touched (tests: scratchpad/pandesal/unchanged_schema.sql compares every
+--   function, trigger, column and setting before and after).
+--   NOT changed here, to do before the switch is flipped: app_private.repay_reward_preview still says the
+--   next milestone is worth P50 ("nextPhp"), and the cards / reminders that quote it still say "voucher";
+--   the Moo-Spin page still shows a prize won after the cutover as a voucher to claim (the claim is refused
+--   by the gate; the Pandesal reward is in my_pandesal().claims).
 --   Amounts (public.telegram_bot_settings 'pandesal_economy' -> rewards; defaults in app_private.pe_defaults):
 --     first_on_time 10   = what one on-time repayment already awards (private.award_repayment_pandesal)
 --     streak_3      15   = the existing 3-in-a-row bonus          streak_5  25 = the existing 5-in-a-row bonus
@@ -201,7 +217,8 @@ $function$;
 --   prices       bakery, in Pandesal. limit = 3 on-time repayments' worth.
 --   rewards      Pandesal for each reward that used to be a food voucher; feed_7 = the 7-day feeding milestone
 --   caps         bottle caps: small / big ranges, chance of big and of golden (percent), the album
---   games        the four fiesta games (numbers from the approved prototype, tansan CONFIG.races)
+--   games        the four fiesta games (numbers from the approved prototype, tansan CONFIG.races; kiko.ahead
+--                is new: how far above the caller's own median the middle rival is centred)
 --   feed, lesson, luck   the hub
 create or replace function app_private.pe_defaults()
 returns jsonb language sql immutable set search_path to '' as $function$
@@ -210,20 +227,20 @@ returns jsonb language sql immutable set search_path to '' as $function$
     'on_time', 10,
     'prices', jsonb_build_object('limit', 30, 'spin', 15, 'lucky', 10, 'fee', 25),
     'rewards', jsonb_build_object('first_on_time', 10, 'streak_3', 15, 'streak_5', 25, 'tier_prime', 50, 'tier_apex', 75,
-                                  'spin_food50', 25, 'spin_locked50', 25, 'spin_grab100', 50, 'feed_7', 10),
+                                  'spin_food50', 25, 'spin_locked50', 25, 'spin_grab100', 50, 'feed_7', 5),
     'caps', jsonb_build_object('small', jsonb_build_array(3, 8), 'big', jsonb_build_array(15, 25),
                                'big_pct', 18, 'gold_pct', 4, 'album', 20, 'luck_big_pct', jsonb_build_array(0, 4, 8)),
     'games', jsonb_build_object(
       'plays_per_day', 3, 'entry', 3, 'pay', jsonb_build_array(8, 5, 3, 1), 'first_premium', 2,
       'grace_s', 30, 'starts_per_minute', 4, 'real_after_plays', 50, 'faster_min_players', 10,
       'bamboo', jsonb_build_object('secs', 10, 'cap_rate', 15, 'burst', 3, 'min_s', 10,
-        'pio', jsonb_build_array(50, 58), 'kiko', jsonb_build_object('def', 70, 'spread', 6, 'min', 59, 'max', 91), 'tala', jsonb_build_array(92, 104)),
+        'pio', jsonb_build_array(50, 58), 'kiko', jsonb_build_object('def', 70, 'spread', 6, 'ahead', 3, 'min', 59, 'max', 91), 'tala', jsonb_build_array(92, 104)),
       'bite', jsonb_build_object('secs', 30, 'cap_rate', 4, 'burst', 4, 'min_s', 3,
-        'pio', jsonb_build_array(9, 13), 'kiko', jsonb_build_object('def', 19, 'spread', 3, 'min', 14, 'max', 25), 'tala', jsonb_build_array(26, 30)),
+        'pio', jsonb_build_array(9, 13), 'kiko', jsonb_build_object('def', 19, 'spread', 3, 'ahead', 1, 'min', 14, 'max', 25), 'tala', jsonb_build_array(26, 30)),
       'tug', jsonb_build_object('secs', 8, 'cap_rate', 8, 'burst', 2, 'min_s', 8,
-        'pio', jsonb_build_array(17, 21), 'kiko', jsonb_build_object('def', 27, 'spread', 3, 'min', 22, 'max', 36), 'tala', jsonb_build_array(38, 44)),
+        'pio', jsonb_build_array(17, 21), 'kiko', jsonb_build_object('def', 27, 'spread', 3, 'ahead', 1, 'min', 22, 'max', 36), 'tala', jsonb_build_array(38, 44)),
       'bangka', jsonb_build_object('secs', 10, 'cap_rate', 12, 'burst', 2, 'min_s', 10,
-        'pio', jsonb_build_array(48, 56), 'kiko', jsonb_build_object('def', 68, 'spread', 6, 'min', 57, 'max', 85), 'tala', jsonb_build_array(88, 98))),
+        'pio', jsonb_build_array(48, 56), 'kiko', jsonb_build_object('def', 68, 'spread', 6, 'ahead', 3, 'min', 57, 'max', 85), 'tala', jsonb_build_array(88, 98))),
     'feed', jsonb_build_object('milestone_every', 7, 'remind_hour', 18, 'remind_min_streak', 2),
     'lesson', jsonb_build_object('tries_per_week', 3),
     'luck', jsonb_build_object('play_days', 3));
@@ -391,7 +408,7 @@ begin
   insert into public.voucher_grandfathered (user_id, reward, at)
   select p_user, t.reward, p_now
   from unnest(array['first_on_time_repayment', 'streak_3', 'streak_5', 'tier_rising', 'tier_prime', 'tier_apex']) as t(reward)
-  where app_private.voucher_eligible(p_user, t.reward)
+  where app_private.voucher_milestone_reached(p_user, t.reward)
     and not exists (select 1 from public.voucher_claims c where c.user_id = p_user and c.reward = t.reward and c.status <> 'rejected')
   on conflict do nothing;
   insert into public.voucher_cutovers (user_id, at) values (p_user, p_now) on conflict do nothing;
@@ -417,6 +434,42 @@ begin
   return jsonb_build_object('cut_over', v_n, 'grandfathered', (select count(*) from public.voucher_grandfathered));
 end;
 $function$;
+
+-- ── hook b: the voucher rule is renamed (body untouched) and wrapped ───────────────────────────────────
+-- Is this voucher reward Pandesal for this borrower now? (pandesal mode, cut over, not grandfathered)
+create or replace function app_private.voucher_reward_is_pandesal(p_user uuid, p_reward text)
+returns boolean language sql stable security definer set search_path to '' as $function$
+  select app_private.pandesal_reward_kind(p_reward) is not null
+    and app_private.voucher_mode_for(p_user) = 'pandesal'
+    and exists (select 1 from public.voucher_cutovers c where c.user_id = p_user)
+    and not exists (select 1 from public.voucher_grandfathered g where g.user_id = p_user and g.reward = p_reward);
+$function$;
+revoke all on function app_private.voucher_reward_is_pandesal(uuid, text) from public, anon, authenticated;
+
+do $wrap$
+begin
+  if to_regprocedure('app_private.voucher_eligible(uuid, text)') is null then
+    if to_regprocedure('app_private.voucher_milestone_reached(uuid, text)') is null then
+      raise notice 'pandesal economy: no app_private.voucher_eligible here, nothing wrapped';
+      return;
+    end if;
+  elsif pg_get_functiondef('app_private.voucher_eligible(uuid, text)'::regprocedure) not like '%voucher_milestone_reached%' then
+    -- The live rule (first run, or a later migration replaced the wrapper with a new rule): it becomes the
+    -- rule this file wraps. Its body is moved, not copied.
+    drop function if exists app_private.voucher_milestone_reached(uuid, text);
+    alter function app_private.voucher_eligible(uuid, text) rename to voucher_milestone_reached;
+  end if;
+  execute $f$
+    create or replace function app_private.voucher_eligible(p_user_id uuid, p_reward text)
+    returns boolean language sql stable security definer set search_path to '' as $w$
+      select app_private.voucher_milestone_reached(p_user_id, p_reward)
+        and not coalesce(app_private.voucher_reward_is_pandesal(p_user_id, p_reward), false);
+    $w$
+  $f$;
+  execute 'revoke all on function app_private.voucher_eligible(uuid, text) from public, anon, authenticated';
+  execute 'revoke all on function app_private.voucher_milestone_reached(uuid, text) from public, anon, authenticated';
+end
+$wrap$;
 
 -- Moo-Spin prizes won before the cutover that may still be claimed as vouchers: how many of this amount.
 create or replace function app_private.voucher_spins_before(p_user uuid, p_amount numeric, p_at timestamptz)
@@ -469,7 +522,7 @@ create trigger zz_pandesal_voucher_gate
 
 -- Writes the "to claim" rewards a borrower has reached since their cutover. Idempotent (one row per
 -- borrower, kind and ref). Uses the EXISTING voucher rules to decide that a milestone was reached
--- (app_private.voucher_eligible, app_private.spin_status): no rule is copied here.
+-- (app_private.voucher_milestone_reached = the live voucher_eligible, app_private.spin_status): no rule is copied here.
 create or replace function app_private.pandesal_sync_rewards(p_user uuid, p_now timestamptz)
 returns void language plpgsql security definer set search_path to '' as $function$
 declare
@@ -486,7 +539,7 @@ begin
   for r in
     select t.reward, app_private.pandesal_reward_kind(t.reward) as kind
     from unnest(array['first_on_time_repayment', 'streak_3', 'streak_5', 'tier_prime', 'tier_apex']) as t(reward)
-    where app_private.voucher_eligible(p_user, t.reward)
+    where app_private.voucher_milestone_reached(p_user, t.reward)
       and not exists (select 1 from public.voucher_grandfathered g where g.user_id = p_user and g.reward = t.reward)
       and not exists (select 1 from public.voucher_claims c where c.user_id = p_user and c.reward = t.reward and c.status <> 'rejected')
       and not exists (select 1 from public.pandesal_rewards w where w.user_id = p_user and w.kind = app_private.pandesal_reward_kind(t.reward) and w.ref = '')

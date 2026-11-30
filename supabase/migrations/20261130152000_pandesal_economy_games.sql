@@ -10,10 +10,10 @@
 --     "to spend", refused when they have less (never more than they have). Rate limit: starts_per_minute (4).
 --     The server fixes the three rivals' scores for this play and a seed for pacing their animation.
 --   * Rivals: three characters (pio slow, kiko keeps up, tala very quick). At launch from the settings
---     ranges; kiko is centred on the caller's own rolling median (last 10 plays of that game), inside the
---     settings' min / max. Once real_after_plays (50) checked plays of that game exist in the last 7 days:
---     pio = the 25th percentile of real scores, tala = the 90th, kiko = the caller's median (the 60th
---     percentile when they have no history), always strictly between the other two.
+--     ranges; kiko is centred a little above the caller's own rolling median (last 10 plays of that game,
+--     + kiko.ahead: half its spread), inside the settings' min / max: to beat her you must beat your usual. Once real_after_plays (50) checked plays of that game exist in the last 7 days:
+--     pio = the 25th percentile of real scores, tala = the 90th, kiko = the caller's median + ahead (the
+--     60th percentile when they have no history), always strictly between the other two.
 --   * game_finish, checked on the server:
 --       one finish per play (a second one answers 'replayed');
 --       not before the race could have ended (min_s after the start: 'early') and not after secs + grace_s
@@ -154,7 +154,7 @@ begin
     v_source := 'real';
     v_pio := greatest(round(v_p25), 1);
     v_tala := greatest(round(v_p90), v_pio + 2);
-    v_kiko := round(coalesce(v_mine, v_p60));
+    v_kiko := round(coalesce(v_mine + app_private.pe_int(g->'kiko'->>'ahead', 0, 0, 1000), v_p60));
   else
     v_lo := app_private.pe_int(g->'pio'->>0, 1, 1, 100000);
     v_hi := greatest(app_private.pe_int(g->'pio'->>1, 1, 1, 100000), v_lo);
@@ -163,7 +163,7 @@ begin
     v_hi := greatest(app_private.pe_int(g->'tala'->>1, 1, 1, 100000), v_lo);
     v_tala := greatest(floor(v_lo + app_private.pe_rand(p_seed, 'tala') * (v_hi - v_lo + 1)), v_pio + 2);
     v_lo := app_private.pe_int(g->'kiko'->>'spread', 0, 0, 1000);
-    v_kiko := round(coalesce(v_mine, app_private.pe_int(g->'kiko'->>'def', v_pio + 1, 1, 100000))
+    v_kiko := round(coalesce(v_mine + app_private.pe_int(g->'kiko'->>'ahead', 0, 0, 1000), app_private.pe_int(g->'kiko'->>'def', v_pio + 1, 1, 100000))
                     + (app_private.pe_rand(p_seed, 'kiko') * 2 - 1) * v_lo);
     v_kiko := least(greatest(v_kiko, app_private.pe_int(g->'kiko'->>'min', v_pio + 1, 1, 100000)),
                     app_private.pe_int(g->'kiko'->>'max', v_tala - 1, 1, 100000));
@@ -229,7 +229,7 @@ begin
   end if;
   c := app_private.games_cfg();
   v_bal := app_private.pandesal_sync(p_user, p_now);       -- the borrower's row lock: one start at a time
-  if (select count(*) from public.game_plays p where p.user_id = p_user and p.started_at > p_now - interval '1 minute')
+  if (select count(*) from public.game_plays p where p.user_id = p_user and p.started_at > p_now - interval '1 minute' and p.started_at <= p_now)
      >= (c->>'starts_per_minute')::integer then
     return jsonb_build_object('ok', false, 'reason', 'too_fast');
   end if;

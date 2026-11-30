@@ -13,7 +13,7 @@
 --
 -- FEED  one feed a Manila day (public.moodeng_feeds, one row per person per day). The streak is the run of
 --       days in a row. Every milestone_every-th day (7) writes a Pandesal reward to claim (kind 'feed_7',
---       amount pandesal_economy.rewards.feed_7, default 10 = one on-time repayment's worth).
+--       amount pandesal_economy.rewards.feed_7, default 5 = half an on-time repayment's worth).
 -- JAR   a plan for the open loan: the day they mean to repay (must be in the loan's second half,
 --       app_private.loan_reward_from_at, and on or before the due day) and one "I set money aside" tick a
 --       week. A self-report: it moves no money and gives no Pandesal; it is measured.
@@ -158,7 +158,7 @@ declare
   v_day date := app_private.pe_day(p_now);
   v_streak integer;
   v_every integer := app_private.pe_int(app_private.pe_cfg()->'feed'->>'milestone_every', 7, 2, 365);
-  v_amt integer := app_private.pe_int(app_private.pe_cfg()->'rewards'->>'feed_7', 10, 0, 500);
+  v_amt integer := app_private.pe_int(app_private.pe_cfg()->'rewards'->>'feed_7', 5, 0, 500);
   v_best integer;
   v_reward uuid;
   v_rows integer;
@@ -457,7 +457,9 @@ begin
     group by x.loan_id order by min(x.at)
   loop
     v_roll := app_private.random_unit();
-    v_kind := case when v_room and v_roll < v_gold then 'gold' when v_roll < v_gold + v_big then 'big' else 'small' end;
+    -- (no room for a +$1: the golden share is not there at all, the cap is drawn as an ordinary one)
+    v_kind := case when v_room and v_roll < v_gold then 'gold'
+                   when v_roll < (case when v_room then v_gold else 0 end) + v_big then 'big' else 'small' end;
     v_lo := app_private.pe_int(c->(case when v_kind = 'small' then 'small' else 'big' end)->>0, 1, 1, 1000);
     v_hi := greatest(app_private.pe_int(c->(case when v_kind = 'small' then 'small' else 'big' end)->>1, v_lo, 1, 1000), v_lo);
     v_points := v_lo + floor(app_private.random_unit() * (v_hi - v_lo + 1))::integer;
@@ -516,7 +518,7 @@ begin
     return jsonb_build_object('ok', true, 'already', true, 'kind', b.paid_kind, 'points', b.paid_points, 'design', b.design,
       'to_spend', floor(v_bal / 1000000.0), 'golden', b.golden);
   end if;
-  if exists (select 1 from public.bottle_caps x where x.user_id = p_user and x.peeled_at > p_now - interval '1 second') then
+  if exists (select 1 from public.bottle_caps x where x.user_id = p_user and x.peeled_at > p_now - interval '1 second' and x.peeled_at <= p_now) then
     return jsonb_build_object('ok', false, 'reason', 'too_fast');
   end if;
   v_kind := b.kind;
@@ -611,11 +613,12 @@ $function$;
 -- Who to remind right now. Empty unless the switch is on. One row per person: a streak of at least
 -- remind_min_streak that is still alive (fed yesterday), not fed today, at or after remind_hour Manila,
 -- inside the 24-hour Messenger window, not reminded today.
-create or replace function public.feed_reminder_candidates(p_limit integer default 50)
+-- (p_now: the clock, for tests; the job passes nothing.)
+create or replace function public.feed_reminder_candidates(p_limit integer default 50, p_now timestamptz default now())
 returns table (user_id uuid, streak integer, messenger_psid text, locale text)
 language plpgsql stable security definer set search_path to '' as $function$
 declare
-  v_now timestamptz := now();
+  v_now timestamptz := coalesce(p_now, now());
   v_day date := app_private.pe_day(v_now);
   c jsonb := app_private.pe_cfg()->'feed';
 begin
@@ -645,12 +648,12 @@ $function$;
 
 -- Claims today's reminder for one person BEFORE it is sent (true = this run may send it). An overlapping
 -- run gets false, so nobody is reminded twice.
-create or replace function public.feed_reminder_claim(p_user uuid, p_streak integer default null)
+create or replace function public.feed_reminder_claim(p_user uuid, p_streak integer default null, p_now timestamptz default now())
 returns boolean language plpgsql security definer set search_path to '' as $function$
 declare
   v_rows integer;
 begin
-  insert into public.feed_reminders (user_id, day, streak) values (p_user, app_private.pe_day(now()), p_streak)
+  insert into public.feed_reminders (user_id, day, streak, created_at) values (p_user, app_private.pe_day(coalesce(p_now, now())), p_streak, coalesce(p_now, now()))
   on conflict (user_id, day) do nothing;
   get diagnostics v_rows = row_count;
   return v_rows > 0;
@@ -669,7 +672,7 @@ begin
   if p_user is null or p_from is null then
     return null;
   end if;
-  p_to := coalesce(p_to, now());
+  p_to := coalesce(p_to, 'infinity'::timestamptz);     -- an open loan / the whole history: up to now
   if to_regclass('public.game_plays') is not null then
     execute $q$select jsonb_build_object(
         'game_starts', count(*), 'game_finishes', count(*) filter (where status = 'done'),
@@ -881,9 +884,9 @@ begin
   end loop;
 end
 $grants$;
-revoke all on function public.feed_reminder_candidates(integer) from public, anon, authenticated;
-revoke all on function public.feed_reminder_claim(uuid, integer) from public, anon, authenticated;
-grant execute on function public.feed_reminder_candidates(integer) to service_role;
-grant execute on function public.feed_reminder_claim(uuid, integer) to service_role;
+revoke all on function public.feed_reminder_candidates(integer, timestamptz) from public, anon, authenticated;
+revoke all on function public.feed_reminder_claim(uuid, integer, timestamptz) from public, anon, authenticated;
+grant execute on function public.feed_reminder_candidates(integer, timestamptz) to service_role;
+grant execute on function public.feed_reminder_claim(uuid, integer, timestamptz) to service_role;
 revoke all on function public.admin_pandesal(uuid) from public, anon;
 grant execute on function public.admin_pandesal(uuid) to authenticated;
