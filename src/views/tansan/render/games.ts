@@ -271,6 +271,7 @@ export function biteRenderer(sim: BiteSim, rm: boolean, w: Words): Renderer & { 
    let seenHits = 0;
    let seenChili = 0;
    let seenSw = 0;
+   let seenScore = 0;
    let gulpAt = -9;
    let chiliAt = -9;
    let outAt = -9;
@@ -393,11 +394,15 @@ export function biteRenderer(sim: BiteSim, rm: boolean, w: Words): Renderer & { 
          }
          if (S.chili > seenChili) {
             chiliAt = S.gulp;
-            pop(popX, popY, '−2', '#d8452b', '#fff');
+            // what the chili really took (the score never goes below 0)
+            const lost = seenScore + (sw - seenSw) - R.score;
+            if (lost >= 2) pop(popX, popY, '−2', '#d8452b', '#fff');
+            else if (lost === 1) pop(popX, popY, '−1', '#d8452b', '#fff');
          }
          seenHits = R.hits.length;
          seenChili = S.chili;
          seenSw = sw;
+         seenScore = R.score;
          if (R.out && R.over && outAt < -1) outAt = R.endAt - END_HOLD;
          let near = 9999;
          for (const p of S.pieces) {
