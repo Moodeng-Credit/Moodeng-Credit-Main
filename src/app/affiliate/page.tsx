@@ -619,6 +619,8 @@ const PILL: Record<AffiliateStage, string> = {
 /** A personal-code friend rewarded (or to be rewarded) in Pandesal: its amount and the reader's language. */
 type RowPandesal = { n: number; lang: InviteLang } | null;
 
+const noRowPandesal = (): RowPandesal => null;
+
 function pillText(r: AffiliateReferral, stage: AffiliateStage, pdl: RowPandesal = null) {
    if (pdl) {
       if (stage === 'owed' || (stage === 'repaid' && r.personal)) return inviteText(pdl.lang, 'pill', { n: pdl.n });
@@ -802,7 +804,7 @@ function Friends({
    voucherPhp,
    onVoucher,
    onShare,
-   rowPandesal = () => null,
+   rowPandesal = noRowPandesal,
    pdlLine = null
 }: {
    referrals: AffiliateReferral[];
