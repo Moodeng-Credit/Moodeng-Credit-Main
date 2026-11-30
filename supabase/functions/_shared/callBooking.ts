@@ -156,6 +156,13 @@ const notifyTeamBooking = async (
 };
 
 
+// George 2026-11-30: "emma can do meetings while i do meetings at the same time". The other
+// cofounder used to be invited as a Cal.com guest on every call, which put the call on their
+// calendar and made them look busy then. Off now, so both hosts can take calls at the same time.
+const INVITE_TEAM_GUESTS = false;
+const guestsFor = (hostId: string, emailsByHost: Record<string, string | null>, attendeeEmail: string): string[] =>
+   INVITE_TEAM_GUESTS ? teamGuests(hostId, emailsByHost, attendeeEmail) : [];
+
 // Start times of everyone else's booked calls between `from` and `to` (test accounts and the
 // borrower's own booking left out — a rebook replaces theirs). Feeds the daily cap and clustering;
 // never sent to the borrower.
@@ -343,7 +350,7 @@ export const listCallSlots = async (svc: Svc, user: CallUser, timeZone: string, 
       bookedCallStarts(svc, user.id, new Date(Date.now() - 86400000).toISOString(), new Date(Date.now() + (DAYS_AHEAD + 2) * 86400000).toISOString()),
       loadCallBlocks(svc)
    ]);
-   // Max 4 calls a Bangkok day, and on a day that has calls only the times around them (the
+   // Max DAILY_CALL_CAP calls a Bangkok day, and on a day that has calls only the times around them (the
    // nearest ones ⭐ recommended), so calls come in one block. `recommended` is a subset of `slots`.
    // George's own Google busy times only take away George's times; Emma's stand on their own.
    const hostSlots = perHost.map((slots, i) =>
@@ -447,7 +454,7 @@ export const bookCall = async (svc: Svc, user: CallUser, startRaw: string | null
       const host = resolved.find((h) => h.id === hostId);
       if (!host) continue;
       const metadata = { moodeng_user_id: user.id, moodeng_host: hostId };
-      const guests = teamGuests(hostId, emailsByHost, email);
+      const guests = guestsFor(hostId, emailsByHost, email);
       let result = await createBooking(host.apiKey, host.eventTypeId, start, attendee, metadata, guests);
       // The guest invite is a nice-to-have: if Cal.com refuses it, book the borrower without it.
       if ('error' in result && result.error === 'other' && guests.length) {
@@ -568,7 +575,7 @@ export const moveCallToHost = async (svc: Svc, userId: string, toHost: string, n
    const emailsByHost: Record<string, string | null> = {};
    await Promise.all(HOSTS.map(async (h) => (emailsByHost[h.id] = await fetchAccountEmail(h.apiKey))));
    const metadata = { moodeng_user_id: u.id, moodeng_host: toHost };
-   const guests = teamGuests(toHost, emailsByHost, email);
+   const guests = guestsFor(toHost, emailsByHost, email);
    // A move that already cancelled the old booking but couldn't book the new host leaves the row on
    // `moving-<uid>`: a second try just books (there's nothing left to cancel).
    const resumed = String(u.video_call_booking_uid).startsWith('moving-');
@@ -593,7 +600,7 @@ export const moveCallToHost = async (svc: Svc, userId: string, toHost: string, n
    };
    let result = resumed ? (await waitUntilFree(), await book()) : await book();
    let oldCancelled = resumed;
-   // The other cofounder is a guest on every call, so the old booking itself makes the new host look busy
+   // Older calls have the other cofounder as a guest, so the old booking itself can make the new host look busy
    // at that time. Free it first, then book; if the new host still can't take it, put it back on the old host.
    if (!resumed && 'error' in result && result.error === 'taken') {
       // Point the row away from the old uid first, so Cal.com's cancel webhook matches nobody and the
@@ -607,7 +614,7 @@ export const moveCallToHost = async (svc: Svc, userId: string, toHost: string, n
          if ('error' in result) {
             const back = HOSTS.find((h) => h.id === oldHost);
             const backType = back ? await resolveEventTypeId(back.apiKey) : null;
-            const restored = back && backType ? await createBooking(back.apiKey, backType, start, attendee, { moodeng_user_id: u.id, moodeng_host: oldHost }, teamGuests(oldHost, emailsByHost, email)) : null;
+            const restored = back && backType ? await createBooking(back.apiKey, backType, start, attendee, { moodeng_user_id: u.id, moodeng_host: oldHost }, guestsFor(oldHost, emailsByHost, email)) : null;
             if (restored && 'uid' in restored) {
                await svc.from('users').update({ video_call_booking_uid: restored.uid, video_call_join_url: restored.joinUrl, video_call_meeting_id: meetingIdFromJoinUrl(restored.joinUrl) }).eq('id', u.id);
                return { ok: false, summary: `${who}: ${toHost} couldn't take it even after freeing the slot — rebooked with ${oldHost} at the same time (new link ${restored.joinUrl}).` };
@@ -673,7 +680,7 @@ const moveCallToHostAt = async (svc: Svc, userId: string, toHost: string, newSta
    const emailsByHost: Record<string, string | null> = {};
    await Promise.all(HOSTS.map(async (h) => (emailsByHost[h.id] = await fetchAccountEmail(h.apiKey))));
    const metadata = { moodeng_user_id: u.id, moodeng_host: toHost };
-   const guests = teamGuests(toHost, emailsByHost, email);
+   const guests = guestsFor(toHost, emailsByHost, email);
    let result = await createBooking(host.apiKey, eventTypeId, start, attendee, metadata, guests);
    if ('error' in result && result.error === 'other' && guests.length) result = await createBooking(host.apiKey, eventTypeId, start, attendee, metadata);
    if ('error' in result) return { ok: false, summary: `${who}: ${toHost} isn't free at ${formatCallTimeForTeam(start, 'Asia/Bangkok')} (${result.error}). Call left as it was.` };
