@@ -17,6 +17,9 @@
 \set ON_ERROR_STOP 1
 create temp table results (name text, ok boolean, detail text);
 grant all on results to authenticated, anon;
+-- The ladder gate is open here (DEPLOY_NOTES G1): with it closed the tiers, the $10 start and the tier
+-- ceilings do not apply at all (checked at the end of this file).
+update public.ladder_deploy_state set functions_deployed_at = timestamptz '2026-10-01 00:00:00+07', backfill_done_at = timestamptz '2026-10-01 00:05:00+07';
 create or replace function pg_temp.check(p_name text, p_ok boolean, p_detail text default null) returns void language sql as $$
   insert into results values (p_name, coalesce(p_ok, false), p_detail) $$;
 create or replace function pg_temp.as_user(p uuid) returns void language plpgsql as $$
@@ -505,6 +508,22 @@ update public.telegram_bot_settings set value = (value::jsonb - 'history_all')::
 select pg_temp.check('history_all: borrowers cannot call the rule', not has_function_privilege('authenticated', 'app_private.intake_history_all(uuid)', 'execute'));
 delete from public.pre_screenings where user_id in (pg_temp.u(41), pg_temp.u(42), pg_temp.u(43), pg_temp.u(44), pg_temp.u(45));
 
+-- Fix round 2026-11-30 (review s6): with the ladder gate CLOSED approval gives staging's start ($15 stays) and
+-- the ceiling is staging's; with it open the same borrower starts at $10.
+update public.ladder_deploy_state set functions_deployed_at = null;
+insert into public.users (id, cs, monthly_income, income_type, created_at, loan_access_status) values
+  (pg_temp.u(9401), 15, '10_14k', 'full-time', '2026-11-10+07', 'none'), (pg_temp.u(9402), 15, '10_14k', 'full-time', '2026-11-10+07', 'none');
+update public.users set loan_access_status = 'approved' where id = pg_temp.u(9401);
+select pg_temp.check('review fix: gate closed: a never-funded tier 2 borrower approved keeps $15, and the ceiling is staging''s ($60, "group": null)',
+  (select cs = 15 from public.users where id = pg_temp.u(9401))
+  and app_private.limit_ceiling(pg_temp.u(9401)) = app_private.limit_ceiling_legacy(pg_temp.u(9401)) || '{"group": null}'::jsonb
+  and (app_private.limit_ceiling(pg_temp.u(9401))->>'ceiling')::numeric = 60,
+  app_private.limit_ceiling(pg_temp.u(9401))::text);
+update public.ladder_deploy_state set functions_deployed_at = timestamptz '2026-10-01 00:00:00+07';
+update public.users set loan_access_status = 'approved' where id = pg_temp.u(9402);
+select pg_temp.check('review fix: gate open: the same kind of borrower approved starts at $10 (tier 2, cap 25)',
+  (select cs = 10 from public.users where id = pg_temp.u(9402)) and (app_private.limit_ceiling(pg_temp.u(9402))->>'ceiling')::numeric = 25);
+
 select name, ok, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;
 \else
@@ -530,7 +549,7 @@ create type public.loan_status as enum ('Requested', 'Lent', 'Cancelled');
 create type public.repayment_status as enum ('Unpaid', 'Partial', 'Paid');
 create table public.users (
   id uuid primary key, cs integer default 15, credit_progression_paused boolean, loan_access_status text default 'approved',
-  monthly_income text, income_type text, is_world_id text, is_didit text default 'ACTIVE', mal integer default 3, market text,
+  monthly_income text, income_type text, is_world_id text, is_didit text default 'ACTIVE', mal integer default 3, market text, market_set_at timestamptz,
   payday_type text, payday_start integer, payday_end integer, monthly_expenses text, other_income text, profession text,
   created_at timestamptz not null default now());
 create table public.loans (

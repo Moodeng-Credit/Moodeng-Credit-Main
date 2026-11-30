@@ -2011,11 +2011,12 @@ update public.loans set repayment_status = 'Paid', repaid_at = now() - interval 
 create temp table s19g as select public.apply_loan_progression(pg_temp.l(593191), 'step', 15, 25, null) as r;
 create temp table s19h as select public.apply_loan_progression(pg_temp.l(593201), 'step', 15, 25, null) as r;
 create temp table s19i as select functions_deployed_at as at from public.ladder_deploy_state;
-select pg_temp.check('M2: while "functions deployed at" is not set nothing is raised: each loan gets a recorded hold; only the FIRST answer says "first" (one team alert)',
-  (select r->>'status' = 'skip' and r->>'reason' = 'not_deployed' and (r->>'first')::boolean from s19g)
-  and (select r->>'reason' = 'not_deployed' and not (r->>'first')::boolean from s19h)
-  and pg_temp.cs(59319) = 15 and pg_temp.cs(59320) = 15 and pg_temp.marks(593191) = 0
-  and (select count(*) = 2 from public.loan_growth_holds where reason = 'not_deployed' and loan_id in (pg_temp.l(593191), pg_temp.l(593201))),
+select pg_temp.check('M2 (fix round 2026-11-30): while "functions deployed at" is not set nothing is raised AND nothing is written: no hold, no "first" alert (the edge code runs staging''s growth code instead)',
+  (select r = '{"status": "skip", "reason": "not_deployed"}'::jsonb from s19g)
+  and (select r = '{"status": "skip", "reason": "not_deployed"}'::jsonb from s19h)
+  and pg_temp.cs(59319) = 15 and pg_temp.cs(59320) = 15 and pg_temp.marks(593191) = 0 and pg_temp.marks(593201) = 0
+  and not exists (select 1 from public.loan_growth_holds where loan_id in (pg_temp.l(593191), pg_temp.l(593201)))
+  and (select not_deployed_alerted_at is null from public.ladder_deploy_state),
   (select r::text from s19g) || (select r::text from s19h));
 select pg_temp.check('M2: a call of the new apply_loan_progression never sets "functions deployed at" (only a person does); the gate says not allowed yet',
   (select at is null from s19i) and not (public.loan_growth_gate(pg_temp.l(593191))->>'allowed')::boolean);
@@ -2023,9 +2024,9 @@ create temp table s19m as select app_private.ladder_mark_functions_deployed() as
 select pg_temp.check('M2: ladder_mark_functions_deployed sets it once and does not move a time that is already set',
   (select at is not null from s19m) and app_private.ladder_mark_functions_deployed(timestamptz '2020-01-01') = (select at from s19m));
 create temp table s19n as select public.apply_loan_progression(pg_temp.l(593191), 'step', 15, 25, null) as r;
-select pg_temp.check('M2: after the time is set, the held loan (repaid before it) is released by a re-run because its hold is recorded: 15 -> 25, once',
-  (public.loan_growth_gate(pg_temp.l(593201))->>'allowed')::boolean and (select r->>'status' = 'applied' from s19n) and pg_temp.cs(59319) = 25
-  and public.apply_loan_progression(pg_temp.l(593191), 'step', 25, 35, null)->>'status' = 'already', (select r::text from s19n));
+select pg_temp.check('M2 (fix round 2026-11-30): after the time is set, a loan repaid BEFORE it was the old (staging) code''s: refused as before_deploy, nothing raised, no hold (only a person may allow it)',
+  not (public.loan_growth_gate(pg_temp.l(593201))->>'allowed')::boolean and (select r->>'status' = 'skip' and r->>'reason' = 'before_deploy' from s19n)
+  and pg_temp.cs(59319) = 15 and pg_temp.marks(593191) = 0, (select r::text from s19n));
 update public.ladder_deploy_state set functions_deployed_at = timestamptz '2026-10-01 00:00:00+07', backfill_done_at = timestamptz '2026-10-01 00:05:00+07';
 -- holds are recorded
 select pg_temp.mk(59419, '200_400', 15); select pg_temp.loan(594191, 59419, '2026-12-09 10:00+07');
@@ -2200,11 +2201,15 @@ select pg_temp.loan(620011, 62001, '2026-11-10 10:00+07'); select pg_temp.loan(6
 update public.loans set repayment_status = 'Paid', repaid_at = now() - interval '5 minutes', due_date = now() - interval '5 minutes'
   where id in (pg_temp.l(620011), pg_temp.l(620021), pg_temp.l(620031));
 create temp table u1 as select n, public.apply_loan_progression(pg_temp.l(n), 'step', cs, cs + 10, null) as r from (values (620011, 15), (620021, 20), (620031, 15)) v(n, cs) order by n;
-select pg_temp.check('review 5: before the stamp, three repayments are held; exactly ONE answer carries "first" (claimed on the deploy row, not counted from the holds)',
-  (select count(*) filter (where (r->>'first')::boolean) = 1 and bool_and(r->>'reason' = 'not_deployed') from u1)
-  and (select not_deployed_alerted_at is not null from public.ladder_deploy_state)
-  and (select count(*) = 3 from public.loan_growth_holds where reason = 'not_deployed' and resolved_at is null and loan_id in (pg_temp.l(620011), pg_temp.l(620021), pg_temp.l(620031))),
+select pg_temp.check('review 5 (fix round 2026-11-30): before the stamp, three repayments answer not_deployed and NOTHING is written (no hold, no alert claim)',
+  (select bool_and(r = '{"status": "skip", "reason": "not_deployed"}'::jsonb) and count(*) = 3 from u1)
+  and (select not_deployed_alerted_at is null from public.ladder_deploy_state)
+  and not exists (select 1 from public.loan_growth_holds where loan_id in (pg_temp.l(620011), pg_temp.l(620021), pg_temp.l(620031))),
   (select jsonb_agg(r)::text from u1));
+-- (the team allowed the three by hand after checking them: admin_allow_loan_growth records 'team_checked')
+insert into public.loan_growth_holds (loan_id, user_id, reason, created_at, updated_at)
+select l.id, l.borrower_user_id, 'team_checked', now() - interval '3 minutes' + (row_number() over (order by l.id)) * interval '1 second', now()
+from public.loans l where l.id in (pg_temp.l(620011), pg_temp.l(620021), pg_temp.l(620031));
 create temp table u2 as select app_private.ladder_mark_functions_deployed() as at;
 create temp table u3 as select public.apply_loan_progression(pg_temp.l(620011), 'step', 15, 25, null) as r, public.loan_growth_gate(pg_temp.l(620011)) as gate;
 select pg_temp.check('S-E: stamp set but the backfill not run: a held loan is NOT released (skip backfill_pending; the gate says why); nothing raised, the hold stays open',
@@ -2216,7 +2221,7 @@ create temp table u4 as select public.admin_growth_holds() as r;
 reset role;
 select pg_temp.check('S-D admin_growth_holds: where the deploy stands and the open holds, oldest first',
   (select r->>'deployed_at' is not null and r->'backfill_done_at' = 'null'::jsonb
-          and (select count(*) from jsonb_array_elements(r->'holds') h where h->>'reason' = 'not_deployed'
+          and (select count(*) from jsonb_array_elements(r->'holds') h where h->>'reason' = 'team_checked'
                and h->>'loan_id' in (pg_temp.l(620011)::text, pg_temp.l(620021)::text, pg_temp.l(620031)::text)) = 3
           and (select array_agg(h->>'created_at') = array_agg(h->>'created_at' order by h->>'created_at') from jsonb_array_elements(r->'holds') h) from u4),
   (select r::text from u4));
@@ -3091,19 +3096,19 @@ select pg_temp.claim_at('A2 second tap', 28101, timestamptz '2026-12-31 12:01+08
 select pg_temp.as_user(pg_temp.u(28101));
 insert into s2claims select 'A2 what the app lists', public.my_limit_claims(), null, null;
 select pg_temp.as_user(null);
-select pg_temp.check('S2 / A2: the borrower dropped to tier 2 (cap 25) after earning +10 at 20: the claim gives what fits (+5, 20 -> 25, it took them to 30 before) and the other 5 keeps waiting on the same row; a second tap claims nothing; the app lists 5',
-  (select v = '{"claimed": 5, "new_limit": 25, "remaining": 5, "waiting": true, "reason": "ceiling"}'::jsonb and cs = 25 and pend = 5 from s2claims where name = 'A2 first tap')
-  and (select v = '{"claimed": 0, "new_limit": 25, "remaining": 5, "waiting": true, "reason": "ceiling"}'::jsonb and cs = 25 and pend = 5 from s2claims where name = 'A2 second tap')
-  and (select count(*) = 1 and bool_and(amount = 10 and claimed_amount = 5 and claimed_at is null) from public.limit_claims where user_id = pg_temp.u(28101))
-  and (select (v->>'total')::numeric = 5 and (v->'items'->0->>'amount')::numeric = 5 and jsonb_array_length(v->'items') = 1 from s2claims where name = 'A2 what the app lists')
+select pg_temp.check('S2 / A2 (fix round 2026-11-30): the borrower dropped to tier 2 (cap 25, $3 in any 30 days) after earning +10 at 20: the claim gives what fits tier 2''s 30-day number (+3, 20 -> 23; the cap alone allowed +5, it took them to 30 before) and the other 7 keeps waiting on the same row; a second tap claims nothing; the app lists 7',
+  (select v = '{"claimed": 3, "new_limit": 23, "remaining": 7, "waiting": true, "reason": "ceiling"}'::jsonb and cs = 23 and pend = 7 from s2claims where name = 'A2 first tap')
+  and (select v = '{"claimed": 0, "new_limit": 23, "remaining": 7, "waiting": true, "reason": "ceiling"}'::jsonb and cs = 23 and pend = 7 from s2claims where name = 'A2 second tap')
+  and (select count(*) = 1 and bool_and(amount = 10 and claimed_amount = 3 and claimed_at is null) from public.limit_claims where user_id = pg_temp.u(28101))
+  and (select (v->>'total')::numeric = 7 and (v->'items'->0->>'amount')::numeric = 7 and jsonb_array_length(v->'items') = 1 from s2claims where name = 'A2 what the app lists')
   and (pg_temp.c(28101)->>'ceiling')::numeric = 25, (select jsonb_agg(v)::text from s2claims where name like 'A2%'));
 -- ... and when their ceiling has room again (a payslip again: tier 4, cap 60) the rest is claimed
 insert into public.pre_screenings (user_id, grade, graded_at, verdict)
 values (pg_temp.u(28101), jsonb_build_object('income', jsonb_build_object('score', 9, 'read', jsonb_build_object('doc_type', 'payslip',
   'currency', 'PHP', 'readable', true, 'problem', null, 'warnings', '[]'::jsonb, 'net_pay', 22000))), now() - interval '1 day', 'good');
 select pg_temp.claim_at('A2 room again', 28101, timestamptz '2027-01-02 12:00+08');
-select pg_temp.check('S2 / A2: nothing was lost: once the ceiling has room again the waiting 5 is claimed (25 -> 30) and the row is closed, the whole 10 claimed',
-  (select v = '{"claimed": 5, "new_limit": 30, "remaining": 0}'::jsonb and cs = 30 and pend = 0 from s2claims where name = 'A2 room again')
+select pg_temp.check('S2 / A2: nothing was lost: once their tier is back (tier 4: cap 60, $10 a month) the waiting 7 is claimed (23 -> 30) and the row is closed, the whole 10 claimed',
+  (select v = '{"claimed": 7, "new_limit": 30, "remaining": 0}'::jsonb and cs = 30 and pend = 0 from s2claims where name = 'A2 room again')
   and (select count(*) = 1 and bool_and(amount = 10 and claimed_amount = 10 and claimed_at = timestamptz '2027-01-02 12:00+08' and to_limit = 30) from public.limit_claims where user_id = pg_temp.u(28101)),
   (select v::text from s2claims where name = 'A2 room again'));
 -- A2b: the team lowered their number to 20 (their limit), later raised it to 26
@@ -3281,6 +3286,110 @@ select pg_temp.check('my_limit_claims() carries exactly total, banked and items 
   (select (select string_agg(k, ',' order by k) from jsonb_object_keys(r) k) from banked_seen where who = 2));
 delete from public.limit_spin_bonus_bank where user_id in (pg_temp.u(99802), pg_temp.u(99803));
 
+-- ════ Z. fix round 2026-11-30 (independent review): market guard, Indonesia exemption, gate, linked funders, claims ═══
+-- Z1 (review s4 / s10): a borrower cannot relabel themselves Indonesia; join_id_track-style server code can.
+select pg_temp.mk(99901, '10_14k', 15);
+grant select, update on public.users to authenticated;     -- (as on live: Supabase grants it; RLS keeps them to their own row)
+set role authenticated;
+select pg_temp.as_user(pg_temp.u(99901));
+update public.users set market = 'ID', market_set_at = now(), monthly_income = '10_14k' where id = pg_temp.u(99901);
+select pg_temp.as_user(null);
+reset role;
+select pg_temp.check('Z1: a borrower''s own UPDATE of users.market / market_set_at is quietly kept as it was (no error, the rest of the save goes through)',
+  (select market is null and market_set_at is null from public.users where id = pg_temp.u(99901)));
+create or replace function public.zz_test_join_track() returns text language plpgsql security definer set search_path = '' as $$
+begin
+  update public.users set market = 'ID', market_set_at = now() where id = auth.uid();
+  return 'ID';
+end $$;
+grant execute on function public.zz_test_join_track() to authenticated;
+set role authenticated;
+select pg_temp.as_user(pg_temp.u(99901));
+select public.zz_test_join_track();
+select pg_temp.as_user(null);
+reset role;
+select pg_temp.check('Z1: a SECURITY DEFINER server function (the join_id_track path) still sets the market for the signed-in borrower',
+  (select market = 'ID' and market_set_at is not null from public.users where id = pg_temp.u(99901)));
+drop function public.zz_test_join_track();
+revoke update on public.users from authenticated;
+update public.users set market = null, market_set_at = null where id = pg_temp.u(99901);
+select pg_temp.check('Z1: the service role / owner can still change it',
+  (select market is null from public.users where id = pg_temp.u(99901)));
+-- Z2: the exemption is for a borrower who never asked for a loan off the Indonesia track
+select pg_temp.mk(99902, '10_14k', 15); update public.users set market = 'ID', market_set_at = '2026-11-10+07' where id = pg_temp.u(99902);
+select pg_temp.loan(999021, 99902, '2026-12-10 10:00+08', 15);                      -- asked as ID (the trigger copies 'ID')
+select pg_temp.mk(99903, '10_14k', 15);
+select pg_temp.loan(999031, 99903, '2026-12-10 10:00+08', 15);                      -- asked as PH ...
+update public.users set market = 'ID', market_set_at = now() where id = pg_temp.u(99903);   -- ... then put on the track
+select pg_temp.mk(99904, '10_14k', 15); update public.users set market = 'ID', market_set_at = '2026-12-20+07' where id = pg_temp.u(99904);
+insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, market, created_at)
+values (pg_temp.l(999041), pg_temp.u(99904), 15, 'Lent', '2026-12-10 10:00+08', 'ID', '2026-12-09 10:00+08');   -- a loan from BEFORE the market was set
+select pg_temp.check('Z2: is_id_exempt: yes for an Indonesian borrower whose loans were all asked on the track; no with a loan asked off it, no when the market was set after their first loan, no for PH',
+  app_private.is_id_exempt(pg_temp.u(99902)) and not app_private.is_id_exempt(pg_temp.u(99903)) and not app_private.is_id_exempt(pg_temp.u(99904))
+  and not app_private.is_id_exempt(pg_temp.u(99901)) and not app_private.is_id_exempt(null));
+select pg_temp.check('Z2: the ceiling follows the exemption: the exempt borrower gets the old answer ("group": null), the two who are not get their tier (tier 2, cap 25)',
+  pg_temp.c(99902) ? 'group' and pg_temp.c(99902)->>'group' is null
+  and pg_temp.c(99903)->>'group' = 'g2' and (pg_temp.c(99903)->>'ceiling')::numeric = 25 and pg_temp.c(99904)->>'group' = 'g2',
+  pg_temp.c(99903)::text);
+-- (the on-time rule: a late step for the relabelled borrower answers none / late; for the exempt one it still grows)
+update public.loans set repayment_status = 'Paid', repaid_at = funded_at + interval '40 days', due_date = funded_at + interval '30 days'
+ where id in (pg_temp.l(999021), pg_temp.l(999031));
+create temp table z2 as select n, app_private.apply_loan_progression_roll_at(pg_temp.l(n), case n when 999021 then 'step' else 'full' end, 15, 25, null,
+  (select repaid_at from public.loans where id = pg_temp.l(n)) + interval '1 hour', 0.5) as r from unnest(array[999021, 999031]) n;
+select pg_temp.check('Z2: late repayment: the exempt Indonesian borrower keeps the +$10 step (15 -> 25); the relabelled one gets none / late (on time is required)',
+  (select r->>'status' = 'applied' and (r->>'to_limit')::numeric = 25 from z2 where n = 999021)
+  and (select r->>'status' = 'none' and r->>'reason' = 'late' from z2 where n = 999031) and pg_temp.cs(99903) = 15,
+  (select jsonb_agg(r)::text from z2));
+-- Z3 (review s6): the gate closed = staging: staging's ceiling, no $10 start
+update public.ladder_deploy_state set functions_deployed_at = null;
+select pg_temp.mk(99905, '10_14k', 15);
+create temp table z3 as select app_private.limit_ceiling(pg_temp.u(99905)) as c, app_private.limit_ceiling_legacy(pg_temp.u(99905)) as legacy,
+  app_private.apply_group_start(pg_temp.u(99905)) as started, app_private.ladder_live() as live;
+select pg_temp.check('Z3: gate closed: limit_ceiling is limit_ceiling_legacy (staging''s answer) plus "group": null; apply_group_start changes nothing ($15 stays)',
+  (select c = legacy || '{"group": null}'::jsonb and not started and not live and (c->>'ceiling')::numeric = 60 from z3) and pg_temp.cs(99905) = 15,
+  (select c::text from z3));
+update public.ladder_deploy_state set functions_deployed_at = timestamptz '2026-10-01 00:00:00+07';
+select pg_temp.check('Z3: gate open: the same borrower is tier 2 (cap 25) and approval starts them at $10',
+  pg_temp.c(99905)->>'group' = 'g2' and app_private.apply_group_start(pg_temp.u(99905)) and pg_temp.cs(99905) = 10);
+-- Z4: a loan funded by the borrower or by a linked account is not a counted repayment
+select pg_temp.mk(99906, '10_14k', 15); select pg_temp.mk(99907, null, 15); select pg_temp.mk(99908, null, 15);
+create or replace function public.linked_accounts(p_user uuid) returns jsonb language sql stable as $$
+  select case when p_user = pg_temp.u(99906) then jsonb_build_array(jsonb_build_object('user_id', pg_temp.u(99907), 'via', 'same WhatsApp number'))
+              when p_user = pg_temp.u(99909) then (select 1 / 0)::text::jsonb else '[]'::jsonb end $$;
+select pg_temp.counted(999061, 99906, '2026-12-20 10:00+08'); update public.loans set lender_user_id = pg_temp.u(99907) where id = pg_temp.l(999061);
+select pg_temp.counted(999062, 99906, '2026-12-21 10:00+08'); update public.loans set lender_user_id = pg_temp.u(99908) where id = pg_temp.l(999062);
+select pg_temp.counted(999063, 99906, '2026-12-22 10:00+08'); update public.loans set lender_user_id = pg_temp.u(99906) where id = pg_temp.l(999063);
+select pg_temp.mk(99909, '10_14k', 15);
+select pg_temp.counted(999091, 99909, '2026-12-20 10:00+08'); update public.loans set lender_user_id = pg_temp.u(99908) where id = pg_temp.l(999091);
+select pg_temp.check('Z4: loan_repay_counts: not for a loan funded by a linked account or by themselves; yes for an unrelated lender; not when the links cannot be read',
+  (select not app_private.loan_repay_counts(l, 15) from public.loans l where l.id = pg_temp.l(999061))
+  and (select app_private.loan_repay_counts(l, 15) from public.loans l where l.id = pg_temp.l(999062))
+  and (select not app_private.loan_repay_counts(l, 15) from public.loans l where l.id = pg_temp.l(999063))
+  and (select not app_private.loan_repay_counts(l, 15) from public.loans l where l.id = pg_temp.l(999091)));
+drop function public.linked_accounts(uuid);
+-- Z5: a claim made after a tier drop, of a raise earned over 30 days before: held to today's 30-day number,
+-- charged to this month ('claim'), and a second tap in the same month gives nothing
+update public.telegram_bot_settings set value = 'on' where key = 'limit_claims';
+select pg_temp.tier(99910, 4, 20); select pg_temp.loan(999101, 99910, timestamptz '2026-12-10 10:00+08', 20);
+create temp table z5 (name text, v jsonb);
+insert into z5 select 'earn', pg_temp.tr(999101, interval '20 days', 0.5);
+delete from public.pre_screenings where user_id = pg_temp.u(99910);                 -- proof gone: tier 2 ($3 a month, cap 25)
+insert into z5 select 'claim 40 days later', app_private.claim_limit_increase_at(pg_temp.u(99910), null, timestamptz '2027-02-10 12:00+08');
+insert into z5 select 'again next day', app_private.claim_limit_increase_at(pg_temp.u(99910), null, timestamptz '2027-02-11 12:00+08');
+select pg_temp.check('Z5: an old raise (+10, earned as tier 4) claimed as tier 2: +3 (the 30-day number), recorded as this month''s; the next day nothing (7 still waiting)',
+  (select v->>'status' = 'applied' and (v->>'claim')::boolean from z5 where name = 'earn')
+  and (select v = '{"claimed": 3, "new_limit": 23, "remaining": 7, "waiting": true, "reason": "ceiling"}'::jsonb from z5 where name = 'claim 40 days later')
+  and (select v = '{"claimed": 0, "new_limit": 23, "remaining": 7, "waiting": true, "reason": "ceiling"}'::jsonb from z5 where name = 'again next day')
+  and (select count(*) = 1 and sum(amount) = 3 from public.limit_budget_extras where user_id = pg_temp.u(99910) and kind = 'claim'),
+  (select jsonb_agg(v)::text from z5));
+select pg_temp.tier(99911, 4, 20); select pg_temp.loan(999111, 99911, timestamptz '2026-12-10 10:00+08', 20);
+insert into z5 select 'no drop earn', pg_temp.tr(999111, interval '20 days', 0.5);
+insert into z5 select 'no drop claim', app_private.claim_limit_increase_at(pg_temp.u(99911), null, timestamptz '2027-01-01 12:00+08');
+select pg_temp.check('Z5: no drop: earned +10 (tier 4''s whole month) is claimed whole (20 -> 30) and nothing is recorded as a "claim" extra',
+  (select v = '{"claimed": 10, "new_limit": 30, "remaining": 0}'::jsonb from z5 where name = 'no drop claim')
+  and not exists (select 1 from public.limit_budget_extras where user_id = pg_temp.u(99911) and kind = 'claim'),
+  (select jsonb_agg(v)::text from z5 where name like 'no drop%'));
+
 select name, ok, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;
 \else
@@ -3305,7 +3414,7 @@ create type public.loan_status as enum ('Requested', 'Lent', 'Cancelled');
 create type public.repayment_status as enum ('Unpaid', 'Partial', 'Paid');
 create table public.users (
   id uuid primary key, cs integer default 15, credit_progression_paused boolean, loan_access_status text default 'approved',
-  monthly_income text, income_type text, is_world_id text, is_didit text default 'ACTIVE', mal integer default 3, market text,
+  monthly_income text, income_type text, is_world_id text, is_didit text default 'ACTIVE', mal integer default 3, market text, market_set_at timestamptz,
   created_at timestamptz not null default now());
 create table public.loans (
   id uuid primary key default gen_random_uuid(), borrower_user_id uuid references public.users(id), loan_amount numeric,
@@ -3316,6 +3425,16 @@ create table public.loans (
   is_sellable boolean not null default false, listing_price numeric, listing_tx_hash text, loan_note_owner_wallet text,
   interest_returned_at timestamptz, interest_return_hash text, is_test boolean default false, market text,
   repay_idr numeric, repaid_idr numeric);
+-- (live since 20261107120000: trg_set_loan_market copies users.market onto every new loan; here only when
+-- the test row does not name one itself)
+create or replace function public.zz_stub_set_loan_market() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.market is null then
+    select u.market into new.market from public.users u where u.id = new.borrower_user_id;
+  end if;
+  return new;
+end $$;
+create trigger trg_set_loan_market before insert on public.loans for each row execute function public.zz_stub_set_loan_market();
 create table public.limit_boost_spins (
   id uuid primary key default gen_random_uuid(), user_id uuid not null references public.users(id) on delete cascade,
   loan_id uuid references public.loans(id) on delete set null, drawn numeric not null, from_limit numeric not null,

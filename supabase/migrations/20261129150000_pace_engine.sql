@@ -39,8 +39,11 @@
 --   Quests: one per cooldown (level 1: 48 hours, levels 2 and 3: 72 hours), never the same quest twice in a
 --   row. Bump on completion: level 1 +$2, level 2 +$1, level 3 +$0 (level 3 instead adds one game day to the
 --   luck meter and, where Moo-Spin allows it, its one game ticket). A bump never lifts the paced limit past
---   the stored limit or the ceiling. Bumps do NOT count toward the tier's monthly cap: they never raise
---   the stored limit; only raises of users.cs count (review 5).
+--   the stored limit or the ceiling. Bumps COUNT toward the tier's 30-day number and never pass what is
+--   left of it (spec 6f; fix round 2026-11-30, review; limit_budget_extras kind 'quest'), although they
+--   never raise the stored limit. The catch-up after a held loan (quest 'held') is not counted (owner question).
+--   A loan repaid under 7 days after funding or after its due day gets NO catch-up: the growth step checks
+--   that before it asks this engine (fix round 2026-11-30).
 --   Claimed raises (spec 6p): the paced limit and the catch-up read the STORED limit (users.cs) as before. A
 --   raise that is earned but not yet claimed is not part of what they may ask for, paced or not.
 --   Growth while paced (review 5): the insert trigger saves the PACED limit as the loan's limit at request,
@@ -233,9 +236,18 @@ create table if not exists public.pace_rule_pins (
   set_by uuid,
   set_at timestamptz not null default now()
 );
--- The paced limit a loan was asked at, when it was below the stored limit (set by the insert trigger). Null =
--- not paced, or no gap: the loan grows the stored limit like anyone's.
-alter table public.loans add column if not exists pace_limit_at_request numeric;
+-- The paced limit a loan was asked at, when it was below the stored limit (set by the insert trigger). No row =
+-- not paced, or no gap: the loan grows the stored limit like anyone's. TEAM ONLY (fix round 2026-11-30,
+-- review): NOT a column on public.loans, which anyone may read ("Anyone can read loans"); a borrower is
+-- never told they were paced. No foreign key, like loan_request_tiers: it is written from the BEFORE
+-- INSERT trigger, before the loan row exists.
+create table if not exists public.loan_pace_requests (
+  loan_id uuid primary key,
+  user_id uuid not null,
+  paced_limit numeric not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists loan_pace_requests_user_idx on public.loan_pace_requests (user_id);
   perform set_config('lock_timeout', v_before, true);
 end
 $ddl$;
@@ -249,6 +261,8 @@ alter table public.pace_quiz_questions enable row level security;
 alter table public.pace_quiz_attempts enable row level security;
 alter table public.pace_rule_pins enable row level security;
 revoke all on public.pace_rule_pins from anon, authenticated;
+alter table public.loan_pace_requests enable row level security;
+revoke all on public.loan_pace_requests from public, anon, authenticated;
 revoke all on public.pace_settings, public.pace_state, public.pace_level_history, public.pace_quests,
   public.pace_quest_completions, public.pace_quiz_questions, public.pace_quiz_attempts from anon, authenticated;
 
@@ -329,7 +343,7 @@ as $function$
       or (app_private.pace_mode() = 'test'
           and coalesce((select p_user = any(s.test_users) from public.pace_settings s limit 1), false)))
     and exists (select 1 from public.users u where u.id = p_user and u.created_at >= app_private.ladder_legacy_before()
-                and u.market is distinct from 'ID')
+                and not (u.market is not distinct from 'ID' and app_private.is_id_exempt(u.id)))
     and not exists (select 1 from public.borrower_limit_ceilings c where c.user_id = p_user), false);
 $function$;
 
@@ -559,10 +573,20 @@ begin
     v_bump := greatest(least(v_cs, coalesce(v_ceiling, v_cs)) - v_from, 0);
     v_note := 'at_limit';
   end if;
-  -- No monthly-budget cap and no "used" row: a bump moves only the paced limit, never users.cs.
+  -- Spec 6f (fix round 2026-11-30, review): a bump never exceeds what is left of the tier's 30-day number,
+  -- and it COUNTS as used (limit_budget_extras, kind 'quest'), although it moves only the paced limit,
+  -- never users.cs. (The catch-up after a held loan, quest 'held', is not counted: an owner question.)
+  select b.budget_usd into v_budget from app_private.growth_budget(v_info) b limit 1;
+  if v_budget is not null and v_bump > greatest(floor(v_budget - app_private.spin_budget_used(p_user, p_now, null, true)), 0) then
+    v_bump := greatest(floor(v_budget - app_private.spin_budget_used(p_user, p_now, null, true)), 0);
+    v_note := 'month';
+  end if;
   insert into public.pace_quest_completions (user_id, quest, proof, level, bump, limit_from, limit_to, note, created_at)
   values (p_user, p_quest, p_proof, v_level, v_bump, v_from, v_from + v_bump, v_note, p_now)
   returning id into v_id;
+  if v_budget is not null and v_bump > 0 then
+    insert into public.limit_budget_extras (user_id, kind, amount, ref, created_at) values (p_user, 'quest', v_bump, v_id, p_now);
+  end if;
   -- Level 3: no limit, but the quest counts as a game day for the luck meter (a checked session row for
   -- today) and earns the Moo-Spin game ticket where that system allows it (public.earn_game_spin: one game
   -- ticket per person, its own rules; it reads the signed-in borrower, so it only runs for their own call).
@@ -834,7 +858,8 @@ grant execute on function public.admin_pace(uuid) to authenticated;
 -- ── growth while paced ──────────────────────────────────────────────────────────────────────────────────
 -- The limit saved on a loan when it is asked for (replaces the ladder file's version of this trigger
 -- function; same floor and default). For a paced borrower it is the PACED limit, so a loan at the paced
--- limit is a full-limit loan; when that is below the stored limit it is also noted in pace_limit_at_request.
+-- limit is a full-limit loan; when that is below the stored limit it is also noted in public.loan_pace_requests
+-- (team only; never on the loans row).
 -- Switch off: exactly the ladder file's behaviour.
 create or replace function app_private.set_loan_limit_when_requested()
 returns trigger
@@ -850,7 +875,6 @@ begin
   if tg_op = 'INSERT' then
     select u.cs into v_cs from public.users u where u.id = new.borrower_user_id;
     v_limit := case when v_cs is null or v_cs <= 0 then 15 else greatest(v_cs, 10) end;
-    new.pace_limit_at_request := null;
     -- The paced limit. Whatever goes wrong in here, the loan request goes through with the plain limit.
     if app_private.pace_mode() <> 'off' then
       begin
@@ -862,8 +886,13 @@ begin
         raise warning 'set_loan_limit_when_requested: the paced limit could not be read for %: %', new.borrower_user_id, sqlerrm;
       end;
       if v_paced is not null and v_paced < least(v_limit, 135) then
-        new.pace_limit_at_request := v_paced;
         v_limit := v_paced;
+        begin
+          insert into public.loan_pace_requests (loan_id, user_id, paced_limit) values (new.id, new.borrower_user_id, v_paced)
+          on conflict (loan_id) do nothing;
+        exception when others then
+          raise warning 'set_loan_limit_when_requested: the paced limit could not be noted for %: %', new.borrower_user_id, sqlerrm;
+        end;
       end if;
     end if;
     new.limit_when_requested := v_limit;
@@ -876,7 +905,6 @@ begin
     end;
   else
     new.limit_when_requested := old.limit_when_requested;
-    new.pace_limit_at_request := old.pace_limit_at_request;
   end if;
   return new;
 end;
@@ -900,13 +928,15 @@ declare
   l public.loans%rowtype;
   v_cs numeric;
   v_bump numeric;
+  v_paced numeric;
 begin
   if not app_private.pace_applies(p_user) then
     return null;
   end if;
   select * into l from public.loans x where x.id = p_loan;
+  select r.paced_limit into v_paced from public.loan_pace_requests r where r.loan_id = p_loan;
   select app_private.effective_limit(u.cs) into v_cs from public.users u where u.id = p_user;
-  if l.pace_limit_at_request is null or v_cs is null or v_cs <= l.pace_limit_at_request then
+  if v_paced is null or v_cs is null or v_cs <= v_paced then
     return null;                       -- not paced when asked, or the gap is gone: the usual growth
   end if;
   if l.repaid_at is null or l.repaid_at < coalesce(app_private.loan_reward_from_at(l), 'infinity'::timestamptz) then

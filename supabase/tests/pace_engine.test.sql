@@ -187,8 +187,8 @@ select pg_temp.check('worked example: 31, 33, 35, then +0 and +0: never above th
   (select array_agg((r->>'limit')::numeric order by step) from c1 where step >= 5) = array[31, 33, 35, 35, 35]::numeric[]
   and (select array_agg((r->>'earned')::numeric order by step) from c1 where step >= 5) = array[2, 2, 2, 0, 0]::numeric[]
   and pg_temp.cs(301) = 35 and pg_temp.lim(301, '2026-12-24 12:00+08', false) = 35, (select jsonb_agg(r order by step)::text from c1 where step >= 5));
-select pg_temp.check('worked example: quest bumps are NOT charged to the monthly budget (no limit_budget_extras row; they never raise the stored limit); 7 completions recorded',
-  not exists (select 1 from public.limit_budget_extras where user_id = pg_temp.u(301))
+select pg_temp.check('worked example (fix round 2026-11-30, spec 6f): quest bumps ARE charged to the tier''s 30-day number (one limit_budget_extras row of kind quest per bump above 0: five, $10 = tier 4''s month), though they never raise the stored limit; 7 completions recorded',
+  (select count(*) = 5 and sum(amount) = 10 and bool_and(kind = 'quest') from public.limit_budget_extras where user_id = pg_temp.u(301))
   and (select count(*) = 7 and sum(bump) = 10 from public.pace_quest_completions where user_id = pg_temp.u(301)));
 -- after her next loan the base is that loan
 select pg_temp.paid(3013, 301, 29, '2026-12-24 10:00+08', 1);                   -- borrowed 29, repaid early 12-25: two early in 30 days
@@ -196,9 +196,11 @@ select pg_temp.check('after the next early repayment (a $29 loan): the paced lim
   pg_temp.lim(301, '2026-12-25 12:00+08') = 29 and pg_temp.lvl(301, '2026-12-25 12:00+08') = 2);
 create temp table c2a as select pg_temp.done(301, 'quiz', '2026-12-26 11:00+08') as r;      -- 71 hours after the last quest (12-23 12:00)
 create temp table c2 as select pg_temp.done(301, 'quiz', '2026-12-26 12:30+08') as r;       -- 72.5 hours
-select pg_temp.check('level 2: cooldown 72 hours (refused at 71 hours, done at 72.5), bump +$1 (29 -> 30)',
+select pg_temp.check('level 2: cooldown 72 hours (refused at 71 hours, done at 72.5); the +$1 is cut to +$0 because the five bumps above used tier 4''s $10 for these 30 days (spec 6f: bumps never exceed the month)',
   (select r->>'reason' = 'not_available' and (r->>'opens_at')::timestamptz = '2026-12-26 12:00+08' from c2a)
-  and (select (r->>'earned')::numeric = 1 and (r->>'limit')::numeric = 30 from c2), (select r::text from c2a) || (select r::text from c2));
+  and (select r->>'ok' = 'true' and (r->>'earned')::numeric = 0 and (r->>'limit')::numeric = 29 from c2)
+  and (select note = 'month' from public.pace_quest_completions where user_id = pg_temp.u(301) and created_at = '2026-12-26 12:30+08'),
+  (select r::text from c2a) || (select r::text from c2));
 
 -- no saved request at all: the quest itself keeps level 1, so what she earned does not vanish after the first day
 select pg_temp.mk(302, '20_25k', 35);
@@ -254,8 +256,8 @@ select pg_temp.check('cap: never past the stored limit (+2 becomes +1, 25 -> 26)
 select pg_temp.mk(402, 'under_200', 50);                                        -- frozen above the g2 top (ceiling = 50 = stored)
 select pg_temp.paid(4021, 402, 40, '2026-11-20 10:00+08', 1); select pg_temp.paid(4022, 402, 40, '2026-12-10 10:00+08', 1);
 create temp table d2 as select pg_temp.done(402, 'chomp3', '2026-12-11 12:00+08') as r;
-select pg_temp.check('a quest bump is not charged to the monthly budget (g2, level 2: +1, 40 -> 41, "used" stays 0)',
-  (select (r->>'earned')::numeric = 1 from d2) and app_private.spin_budget_used(pg_temp.u(402), '2026-12-11 13:00+08', null, true) = 0, (select r::text from d2));
+select pg_temp.check('a quest bump is charged to the 30-day number (g2, level 2: +1, 40 -> 41, "used" 0 -> 1)',
+  (select (r->>'earned')::numeric = 1 from d2) and app_private.spin_budget_used(pg_temp.u(402), '2026-12-11 13:00+08', null, true) = 1, (select r::text from d2));
 select pg_temp.mk(403, '20_25k', 30);                                           -- tier 4: 10 a month
 select pg_temp.paid(4031, 403, 20, '2026-12-10 10:00+08', 1);
 insert into public.loans (id, borrower_user_id, loan_amount, loan_status, created_at) values (pg_temp.l(4032), pg_temp.u(403), 5, 'Cancelled', '2026-12-11 11:00+08');
@@ -263,9 +265,9 @@ insert into public.limit_boost_spins (user_id, loan_id, drawn, bonus, from_limit
   values (pg_temp.u(403), null, 4, 0, 26, 30, '2026-12-05 10:00+08', '2026-12-05 10:00+08', false, 'full');   -- $4 of the month used
 create temp table d3 as select pg_temp.done(403, 'chomp3', '2026-12-11 12:00+08') as r;
 create temp table d4 as select pg_temp.done(403, 'quiz', '2026-12-13 12:00+08') as r;
-select pg_temp.check('tier 4 with $4 of the month already used by a spin: quests still earn their full +2 (20 -> 22 -> 24); "used" stays 4',
+select pg_temp.check('tier 4 with $4 of the month already used by a spin: quests earn their +2 while the month has room (20 -> 22 -> 24); "used" 4 -> 8',
   (select (r->>'earned')::numeric = 2 and (r->>'limit')::numeric = 22 from d3) and (select (r->>'earned')::numeric = 2 and (r->>'limit')::numeric = 24 from d4)
-  and app_private.spin_budget_used(pg_temp.u(403), '2026-12-13 13:00+08', null, true) = 4, (select r::text from d3) || (select r::text from d4));
+  and app_private.spin_budget_used(pg_temp.u(403), '2026-12-13 13:00+08', null, true) = 8, (select r::text from d3) || (select r::text from d4));
 -- with the game lucky try: both count as used; only the game win may go $2 over
 -- (D3, 2026-11-30: a win is only earned with a COUNTED repayment in the last 30 days, so they get one: a
 -- loan at their full $30, held into its second half and paid on time on 2026-12-08, before the early one.
@@ -276,10 +278,10 @@ insert into public.chomp_sessions (user_id, started_at, last_level) values (pg_t
 create temp table d5 as select d, app_private.game_lucky_try_at(pg_temp.u(403), null, d, 0) as r from (values
   (timestamptz '2026-12-14 12:00+08'), ('2026-12-15 12:00+08')) v(d);
 create temp table d6 as select pg_temp.done(403, 'chomp3', '2026-12-16 12:00+08') as r;
-select pg_temp.check('quests + game wins: game wins raise the STORED limit and count as used (30 -> 32, used 4 + 2 = 6); quests are not in that sum',
-  pg_temp.cs(403) = 32 and app_private.spin_budget_used(pg_temp.u(403), '2026-12-15 13:00+08', null, true) = 6, (select jsonb_agg(r)::text from d5));
-select pg_temp.check('quests + game wins: the next quest earns +2 again (24 -> 26); the paced limit did not move with the game wins',
-  (select (r->>'earned')::numeric = 2 and (r->>'limit')::numeric = 26 from d6) and pg_temp.lim(403, '2026-12-16 13:00+08') = 26, (select r::text from d6));
+select pg_temp.check('quests + game wins: game wins raise the STORED limit and count as used (30 -> 32); with the spin 4 and the quests 4 the month is full (used 10)',
+  pg_temp.cs(403) = 32 and app_private.spin_budget_used(pg_temp.u(403), '2026-12-15 13:00+08', null, true) = 10, (select jsonb_agg(r)::text from d5));
+select pg_temp.check('quests + game wins: the next quest earns +0 (the month is used up: spec 6f); the paced limit did not move with the game wins (24)',
+  (select r->>'ok' = 'true' and (r->>'earned')::numeric = 0 and (r->>'limit')::numeric = 24 from d6) and pg_temp.lim(403, '2026-12-16 13:00+08') = 24, (select r::text from d6));
 select pg_temp.mk(404, '20_25k', 30);
 select pg_temp.paid(4041, 404, 20, '2026-12-10 10:00+08', 1);
 select pg_temp.form(404, '2026-12-11 11:00+08');
@@ -287,8 +289,8 @@ create temp table d7 as select pg_temp.done(404, 'chomp3', '2026-12-11 12:00+08'
 insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date, repayment_status, repaid_at, created_at)
   values (pg_temp.l(4042), pg_temp.u(404), 30, 'Lent', '2026-12-11 13:00+08', '2026-12-21 13:00+08', 'Paid', '2026-12-18 13:00+08', '2026-12-11 12:30+08');
 create temp table d8 as select app_private.apply_loan_progression_at(pg_temp.l(4042), 'full', 30, null, null, '2026-12-18 13:00+08') as r;
-select pg_temp.check('a quest bump is not "used": a held loan afterwards still gets tier 4''s whole step, the month''s $10, on the stored limit (30 -> 40)',
-  (select (r->>'earned')::numeric = 2 from d7) and (select (r->>'to_limit')::numeric = 40 from d8) and pg_temp.cs(404) = 40, (select r::text from d8));
+select pg_temp.check('a quest bump IS "used" (spec 6f): a held loan afterwards gets what is left of tier 4''s $10 month, +8 (30 -> 38)',
+  (select (r->>'earned')::numeric = 2 from d7) and (select (r->>'to_limit')::numeric = 38 from d8) and pg_temp.cs(404) = 38, (select r::text from d8));
 select pg_temp.mk(405, '20_25k', 35);
 select pg_temp.paid(4051, 405, 25, '2026-12-01 10:00+08', 1); select pg_temp.paid(4052, 405, 25, '2026-12-03 10:00+08', 1); select pg_temp.paid(4053, 405, 25, '2026-12-05 10:00+08', 1);
 create temp table d9 as select pg_temp.done(405, 'chomp3', '2026-12-11 12:00+08') as r;
@@ -537,8 +539,8 @@ select pg_temp.paid(8011, 801, 25, now() - interval '21 days', 1); select pg_tem
 update public.users set cs = 26 where id = pg_temp.u(801);
 create temp table i1 as select pg_temp.lvl(801, now()) as lvl, pg_temp.lim(801, now()) as lim;
 select pg_temp.aged(8013, 801, 25, interval '16 days', interval '10 minutes', (select repaid_at from public.loans where id = pg_temp.l(8012)));
-create temp table i2 as select limit_when_requested as lwr, pace_limit_at_request as paced, pg_temp.grow(8013, 801, now()) as r from public.loans where id = pg_temp.l(8013);
-select pg_temp.check('S-A G-flow: paced 25 under a stored 26: the request trigger saves the PACED limit on the loan (limit at request 25, pace_limit_at_request 25)',
+create temp table i2 as select limit_when_requested as lwr, (select r.paced_limit from public.loan_pace_requests r where r.loan_id = loans.id) as paced, pg_temp.grow(8013, 801, now()) as r from public.loans where id = pg_temp.l(8013);
+select pg_temp.check('S-A G-flow: paced 25 under a stored 26: the request trigger saves the PACED limit on the loan (limit at request 25; the team-only loan_pace_requests row 25)',
   (select lvl = 2 and lim = 25 from i1) and (select lwr = 25 and paced = 25 from i2), (select lwr::text || '/' || coalesce(paced::text, 'null') from i2));
 select pg_temp.check('S-A G-flow: that loan, held into its second half, is a full-limit loan; with a gap the STORED limit is not raised (26 stays 26): a catch-up of +1 closes the gap on the paced limit, level 2 -> 1',
   (select r->>'status' = 'none' and r->>'reason' = 'pace' and r->>'pace' = 'catch_up' and (r->>'earned')::numeric = 1 and (r->>'limit')::numeric = 26 from i2)
@@ -546,7 +548,7 @@ select pg_temp.check('S-A G-flow: that loan, held into its second half, is a ful
   and (select quest = 'held' and bump = 1 and proof = pg_temp.l(8013) from public.pace_quest_completions where user_id = pg_temp.u(801))
   and not exists (select 1 from public.limit_budget_extras where user_id = pg_temp.u(801)), (select r::text from i2));
 select pg_temp.aged(8014, 801, 26, interval '16 days', interval '-1 minutes', (select repaid_at from public.loans where id = pg_temp.l(8012)));
-create temp table i3 as select limit_when_requested as lwr, pace_limit_at_request as paced, pg_temp.grow(8014, 801, now() + interval '2 minutes') as r from public.loans where id = pg_temp.l(8014);
+create temp table i3 as select limit_when_requested as lwr, (select r.paced_limit from public.loan_pace_requests r where r.loan_id = loans.id) as paced, pg_temp.grow(8014, 801, now() + interval '2 minutes') as r from public.loans where id = pg_temp.l(8014);
 select pg_temp.check('S-A G-flow: the next loan at 26 has NO gap (paced = stored): held into its second half, the stored limit grows exactly as for anyone (+$10, 26 -> 36)',
   (select lwr = 26 and paced is null and r->>'status' = 'applied' and (r->>'to_limit')::numeric = 36 from i3) and pg_temp.cs(801) = 36, (select r::text from i3));
 -- B-flow: a budget-group borrower (g2), stored 20, paced 15.
@@ -554,14 +556,29 @@ select pg_temp.mk(802, '10_15k', 20);
 select pg_temp.paid(8021, 802, 15, now() - interval '21 days', 1); select pg_temp.paid(8022, 802, 15, now() - interval '19 days', 1);
 select pg_temp.aged(8023, 802, 15, interval '3 days', interval '1 hour', (select repaid_at from public.loans where id = pg_temp.l(8022)));
 create temp table i4 as select pg_temp.grow(8023, 802, now()) as r;
-select pg_temp.check('S-A B-flow: g2, stored 20, paced 15: a loan at 15 repaid EARLY earns nothing on either limit (gap: no stored raise, no catch-up, no spin); level 3',
-  (select r->>'status' = 'none' and r->>'pace' = 'gap' from i4) and pg_temp.cs(802) = 20 and pg_temp.lim(802, now()) = 15 and pg_temp.lvl(802, now()) = 3
+select pg_temp.check('S-A B-flow: g2, stored 20, paced 15: a loan at 15 repaid EARLY (3 days after funding) earns nothing on either limit: the tier rule''s too_early answer comes before the pace engine (fix round 2026-11-30), no stored raise, no catch-up, no spin; level 3',
+  (select r->>'status' = 'none' and r->>'reason' = 'too_early' and not (r ? 'pace') from i4)
+  and not exists (select 1 from public.pace_quest_completions where proof = pg_temp.l(8023)) and pg_temp.cs(802) = 20 and pg_temp.lim(802, now()) = 15 and pg_temp.lvl(802, now()) = 3
   and not exists (select 1 from public.limit_boost_spins where user_id = pg_temp.u(802)), (select r::text from i4));
 select pg_temp.aged(8024, 802, 15, interval '16 days', interval '-1 minutes', (select repaid_at from public.loans where id = pg_temp.l(8022)));
 create temp table i5 as select pg_temp.grow(8024, 802, now() + interval '2 minutes') as r;
 select pg_temp.check('S-A B-flow: the next loan at 15 HELD into its second half: catch-up capped at the stored limit (+5, paced 15 -> 20), stored unchanged, level 3 -> 2',
   (select r->>'pace' = 'catch_up' and (r->>'earned')::numeric = 5 and (r->>'limit')::numeric = 20 from i5) and pg_temp.cs(802) = 20
   and pg_temp.lim(802, now() + interval '3 minutes') = 20 and pg_temp.lvl(802, now() + interval '3 minutes') = 2, (select r::text from i5));
+-- Fix round 2026-11-30 (review, spec 6f): a paced loan held into its second half but repaid AFTER its due day
+-- gets no catch-up (the late rule is checked before the pace engine).
+select pg_temp.mk(804, '10_15k', 20);
+select pg_temp.paid(8041, 804, 15, now() - interval '21 days', 1); select pg_temp.paid(8042, 804, 15, now() - interval '19 days', 1);
+select pg_temp.aged(8043, 804, 15, interval '35 days', interval '1 minute', (select repaid_at from public.loans where id = pg_temp.l(8042)));
+create temp table i5late as select (select r.paced_limit from public.loan_pace_requests r where r.loan_id = pg_temp.l(8043)) as paced, pg_temp.grow(8043, 804, now()) as r;
+select pg_temp.check('review fix: a PACED loan (15 under a stored 20) held into its second half but repaid late: none / late, no catch-up (no held completion), the paced and stored limits stay',
+  (select paced = 15 and r->>'status' = 'none' and r->>'reason' = 'late' and not (r ? 'pace') from i5late)
+  and not exists (select 1 from public.pace_quest_completions where proof = pg_temp.l(8043)) and pg_temp.cs(804) = 20,
+  (select coalesce(paced::text, 'null') || ' ' || r::text from i5late));
+select pg_temp.check('review fix (privacy): the paced limit is not a column of public.loans (anyone may read loans); its table is closed to borrowers and anon',
+  not exists (select 1 from information_schema.columns c where c.table_schema = 'public' and c.table_name = 'loans' and c.column_name like '%pace%')
+  and not has_table_privilege('authenticated', 'public.loan_pace_requests', 'select') and not has_table_privilege('anon', 'public.loan_pace_requests', 'select')
+  and (select c.relrowsecurity from pg_class c where c.oid = 'public.loan_pace_requests'::regclass));
 -- pB4 E2: the path back from level 3. Stored 35, three early loans of 15.
 select pg_temp.mk(803, '20_25k', 35);
 select pg_temp.paid(8031, 803, 15, now() - interval '25 days', 1); select pg_temp.paid(8032, 803, 15, now() - interval '23 days', 1);
@@ -576,8 +593,9 @@ update i6 set lvl = pg_temp.lvl(803, now()), lim = pg_temp.lim(803, now()) where
 select pg_temp.check('pB4 E2, the path back: level 3 at 15 -> one held loan: catch-up +10 (25), level 2 -> a second held loan: catch-up +10 (35 = stored), level 1; the stored 35 never moved',
   (select array_agg(lvl order by step) = array[3, 2, 1] and array_agg(lim order by step) = array[15, 25, 35]::numeric[] from i6) and pg_temp.cs(803) = 35,
   (select jsonb_agg(jsonb_build_object('lvl', lvl, 'lim', lim, 'r', r) order by step)::text from i6));
-select pg_temp.check('S-A: quest and catch-up bumps never appear in the monthly budget (no limit_budget_extras row of kind quest anywhere)',
-  not exists (select 1 from public.limit_budget_extras where kind = 'quest'));
+select pg_temp.check('S-A: a catch-up after a held loan (quest held) is not charged to the month (owner question); quest bumps are',
+  not exists (select 1 from public.limit_budget_extras e join public.pace_quest_completions c on c.id = e.ref where c.quest = 'held')
+  and exists (select 1 from public.limit_budget_extras where kind = 'quest'));
 
 -- ════ J. spec 6j: from pace level 2, tier 2's step, spin and monthly cap, until back at level 0 ════ ════════════════════════════════
 select pg_temp.mk(811, '20_25k', 25);                                            -- g4, two early repayments now: level 2
@@ -774,7 +792,7 @@ select pg_temp.check('random run: no stored limit was changed by the engine',
 -- runner applies the ladder file once more after this one (suite pace_engine+ladder_again); in every order
 -- the function in place must be the pace engine's, and the hooks must still be the real ones.
 select pg_temp.check('S4: the limit-at-request trigger function in place is the pace engine''s (it saves the paced limit), security definer, and it still saves the tier in the team-only table',
-  (select count(*) = 1 and bool_and(p.prosecdef and p.prosrc like '%pace_limit_at_request%' and p.prosrc like '%paced_limit_at%' and p.prosrc like '%save_loan_request_tier%')
+  (select count(*) = 1 and bool_and(p.prosecdef and p.prosrc like '%loan_pace_requests%' and p.prosrc like '%paced_limit_at%' and p.prosrc like '%save_loan_request_tier%')
    from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app_private' and p.proname = 'set_loan_limit_when_requested'));
 select pg_temp.check('S4: the pace engine''s hooks are still the real ones (not the ladder file''s do-nothing versions)',
   (select count(*) = 2 and bool_and(p.prosrc not in ('select null::text', 'select null::jsonb'))
@@ -797,10 +815,10 @@ begin
   perform set_config('request.jwt.claims', '', true);
   insert into results values ('S4: a paced borrower''s own request still goes through', v_err = 'ok', v_err);
 end $$;
-select pg_temp.check('S4: pacing is still enforced at request time: the loan carries the paced limit (25, below the stored 35) as its limit at request and as pace_limit_at_request',
+select pg_temp.check('S4: pacing is still enforced at request time: the loan carries the paced limit (25, below the stored 35) as its limit at request and in the team-only loan_pace_requests',
   pg_temp.lvl(1960, now()) >= 1
-  and (select limit_when_requested = 25 and pace_limit_at_request = 25 from public.loans where id = pg_temp.l(19609)),
-  (select coalesce(limit_when_requested::text, 'null') || ' / ' || coalesce(pace_limit_at_request::text, 'null') from public.loans where id = pg_temp.l(19609)));
+  and (select limit_when_requested = 25 and (select r.paced_limit from public.loan_pace_requests r where r.loan_id = loans.id) = 25 from public.loans where id = pg_temp.l(19609)),
+  (select coalesce(limit_when_requested::text, 'null') || ' / ' || coalesce((select r.paced_limit from public.loan_pace_requests r where r.loan_id = loans.id)::text, 'null') from public.loans where id = pg_temp.l(19609)));
 
 -- ════ H. junk in the settings row (rules, mode, test_users) is clamped, never thrown ═══════════════════════
 -- Like S8 for the ladder's row. A borrower who is REALLY paced (the switch on for everyone, an early
@@ -870,7 +888,7 @@ begin
     perform pg_temp.as_user(null);
     -- THEIR OWN LOAN REQUEST: a small one goes through (and carries the paced limit); one over the paced limit is refused
     insert into hz values (i, junk[i], 'own request $1', pg_temp.own_request(ln, 1970, 1));
-    insert into hz select i, junk[i], 'saved on the loan', coalesce(l.limit_when_requested::text, 'null') || ' / ' || coalesce(l.pace_limit_at_request::text, 'null')
+    insert into hz select i, junk[i], 'saved on the loan', coalesce(l.limit_when_requested::text, 'null') || ' / ' || coalesce((select r.paced_limit from public.loan_pace_requests r where r.loan_id = l.id)::text, 'null')
       from public.loans l where l.id = pg_temp.l(ln);
     begin insert into hz values (i, junk[i], 'growth hook', coalesce(app_private.pace_growth_hook(pg_temp.u(1970), pg_temp.l(ln), now())::text, 'null'));
     exception when others then insert into hz values (i, junk[i], 'growth hook', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
@@ -969,7 +987,7 @@ begin
         || ' / ' || v_due);
     exception when others then insert into hm values (i, modes[i], 'reads', 'THROWS ' || sqlstate || ' ' || sqlerrm); end;
     insert into hm values (i, modes[i], 'own request $30', pg_temp.own_request(ln, 1970, 30));
-    insert into hm select i, modes[i], 'saved on the loan', coalesce(l.limit_when_requested::text, 'null') || ' / ' || coalesce(l.pace_limit_at_request::text, 'null')
+    insert into hm select i, modes[i], 'saved on the loan', coalesce(l.limit_when_requested::text, 'null') || ' / ' || coalesce((select r.paced_limit from public.loan_pace_requests r where r.loan_id = l.id)::text, 'null')
       from public.loans l where l.id = pg_temp.l(ln);
     delete from public.loans where id = pg_temp.l(ln);
     begin
@@ -1021,7 +1039,7 @@ alter table public.pace_settings add constraint pace_settings_mode_check check (
 -- borrower's request must still go through, unpaced, and the one deliberate refusal must still work afterwards.
 alter table public.pace_quest_completions rename to pace_quest_completions_gone;
 create temp table hbroken as select pg_temp.own_request(1972001, 1970, 1) as res;
-insert into hbroken select coalesce(l.limit_when_requested::text, 'null') || ' / ' || coalesce(l.pace_limit_at_request::text, 'null') from public.loans l where l.id = pg_temp.l(1972001);
+insert into hbroken select coalesce(l.limit_when_requested::text, 'null') || ' / ' || coalesce((select r.paced_limit from public.loan_pace_requests r where r.loan_id = l.id)::text, 'null') from public.loans l where l.id = pg_temp.l(1972001);
 alter table public.pace_quest_completions_gone rename to pace_quest_completions;
 delete from public.loans where id = pg_temp.l(1972001);
 select pg_temp.check('H: when the pace sums themselves fail (a table they read is missing), the borrower''s loan request still goes through, with the plain limit saved on it (35, no paced limit); with the table back the engine paces again (a $30 request is refused)',
@@ -1045,7 +1063,7 @@ select pg_temp.check('D1: with the engine on for everyone an Indonesian borrower
   and not app_private.pace_applies(pg_temp.u(1980)) and pg_temp.lvl(1980, now(), true) = 0 and pg_temp.lim(1980, now()) = 35
   and app_private.pace_quest_at(pg_temp.u(1980), now(), true) is null
   and (select res = 'ok' from d1p)
-  and (select limit_when_requested = 35 and pace_limit_at_request is null from public.loans where id = pg_temp.l(1980900))
+  and (select limit_when_requested = 35 and (select r.paced_limit from public.loan_pace_requests r where r.loan_id = loans.id) is null from public.loans where id = pg_temp.l(1980900))
   and pg_temp.state_rows(1980) = 0,
   (select res from d1p) || ' / level ' || pg_temp.lvl(1980, now(), true) || ' / ' || pg_temp.lim(1980, now()) || ' / rows ' || pg_temp.state_rows(1980));
 

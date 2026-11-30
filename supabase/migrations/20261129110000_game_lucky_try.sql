@@ -44,8 +44,12 @@
 --     (app_private.land_banked_at), inside the month's cap. The month is not charged while it is saved.
 --     The try's answer says so: "saved_needs_repay": true and how many dollars were saved (the prize is $1
 --     today; a larger prize would be saved dollar by dollar, as far as the bank has room).
---     Only for borrowers on the tier rules (tiers 2 to 5). Indonesia (users.market = 'ID') has no tiers
---     and keeps what it had: a win goes straight onto the limit, under their old ceiling.
+--     Only for borrowers on the tier rules (tiers 2 to 5).
+--   * INDONESIA (users.market = 'ID') gets NO lucky try at all (fix round 2026-11-30, review: it used to
+--     put +$1 straight onto an Indonesian borrower's limit with no loan). Exactly as on staging, where the
+--     game never touched an Indonesian limit: game_lucky_try_at answers null (no try, no row), so
+--     chomp_level_reward answers its plain {points: 0, bonus: false, banked: false} and nothing changes.
+--     (The plain market test, not app_private.is_id_exempt: this denies something, it is not a looser rule.)
 --   * The sure path: every LOST try adds one notch (app_private.sure_notch_at; 5 notches = a guaranteed +$1).
 --     Games alone do not climb the ladder (spec 6q): the 5th notch only pays out for a borrower with a
 --     counted repayment in the last 30 days. Otherwise the bar stays full and the try's answer says so
@@ -191,6 +195,7 @@ declare
   v_paused boolean;
   v_status text;
   v_joined timestamptz;
+  v_market text;
   v_luck jsonb;
   v_chance numeric;
   v_wins integer;
@@ -212,10 +217,14 @@ begin
   if p_user is null or p_now is null or p_roll is null or p_roll < 0 or p_roll >= 1 then
     raise exception 'user, clock and a roll in [0, 1) are required' using errcode = '22023';
   end if;
-  select u.cs, coalesce(u.credit_progression_paused, false), u.loan_access_status::text, u.created_at
-  into v_raw, v_paused, v_status, v_joined
+  select u.cs, coalesce(u.credit_progression_paused, false), u.loan_access_status::text, u.created_at, u.market
+  into v_raw, v_paused, v_status, v_joined, v_market
   from public.users u where u.id = p_user for update;
   if not found then
+    return null;
+  end if;
+  -- Indonesia: no lucky try at all (see the header).
+  if v_market is not distinct from 'ID' then
     return null;
   end if;
   -- One try a Manila day, and at least 6 hours since the last one (23:55 and 00:05 are not two tries).

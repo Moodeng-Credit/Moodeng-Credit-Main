@@ -389,9 +389,11 @@ begin
     created_at timestamptz not null default now()
   );
   -- 'game' = a lucky-try win, 'quest' = a pace-engine bump, 'admin' = the team's +1 level button,
-  -- 'sure' = a guaranteed +$1 of the sure path (app_private.sure_bump_at, or a banked one landing).
+  -- 'sure' = a guaranteed +$1 of the sure path (app_private.sure_bump_at, or a banked one landing),
+  -- 'claim' = an old waiting raise claimed after its own 30 days, under a tier that dropped since it was
+  -- earned (app_private.claim_limit_increase_at: it is charged to the month it lands in).
   alter table public.limit_budget_extras drop constraint if exists limit_budget_extras_kind_check;
-  alter table public.limit_budget_extras add constraint limit_budget_extras_kind_check check (kind in ('game', 'quest', 'admin', 'sure'));
+  alter table public.limit_budget_extras add constraint limit_budget_extras_kind_check check (kind in ('game', 'quest', 'admin', 'sure', 'claim'));
 
   -- The bank of saved +$1 raises (live since 20261128060000: one row per borrower = one saved +$1). It now
   -- holds a COUNT: every existing row reads as 1 (the default), nothing is rewritten.
@@ -457,6 +459,9 @@ begin
   -- for one earned raise goes out once, whatever calls it twice; it clears it again when no channel could
   -- deliver. Null = not told (also for every row from before this column).
   alter table public.limit_claims add column if not exists told_at timestamptz;
+  -- budget_at_earn: the tier's 30-day number when the raise was earned (fix round 2026-11-30, review). A
+  -- claim after the tier DROPPED is held to the current tier's number too (claim_limit_increase_at).
+  alter table public.limit_claims add column if not exists budget_at_earn numeric;
   create index if not exists limit_claims_user_idx on public.limit_claims (user_id, earned_at desc);
   create index if not exists limit_claims_waiting_idx on public.limit_claims (user_id) where claimed_at is null;
 
@@ -921,6 +926,48 @@ $function$;
 revoke all on function app_private.growth_budget(jsonb) from public, anon, authenticated;
 revoke all on function app_private.grows_on_tier(jsonb) from public, anon, authenticated;
 
+-- ── 1e. who keeps the old rules: the gate, and Indonesia (fix round 2026-11-30, review) ────────────────
+-- THE LADDER GATE. Until a person runs app_private.ladder_mark_functions_deployed() (DEPLOY_NOTES step 5)
+-- NOTHING of the tiers is in force: limit_ceiling answers exactly what staging answers (limit_ceiling_legacy,
+-- "group": null), so approval keeps staging's start limit (apply_group_start does nothing), no tier cap or
+-- "no proof = tier 2" ceiling applies, and the growth step answers not_deployed without writing anything
+-- (the edge functions then run staging's growth code). "Every switch off = staging" holds while it is closed.
+create or replace function app_private.ladder_live()
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select exists (select 1 from public.ladder_deploy_state d where d.functions_deployed_at is not null);
+$function$;
+
+-- INDONESIA'S EXEMPTION, in one place. True only for a borrower on the Indonesia track (users.market = 'ID')
+-- who has NEVER had a loan requested while not on that track (every loan row carries the market it was asked
+-- under: loans.market, copied by trg_set_loan_market) and whose market was not set after their first loan.
+-- Everywhere the release gives Indonesia a looser rule (the ceiling, the on-time rule for growth, the "paid
+-- late" notice, the pace engine, the statement step) asks this, never users.market alone. Where Indonesia is
+-- DENIED something new (the lucky try, fee discount, Base lessons, Pandesal) the plain market test stays:
+-- the stricter answer. users.market itself cannot be changed from the app (guard_ladder_inputs below);
+-- only join_id_track (one way, refused for anyone with a loan) and the service role write it.
+create or replace function app_private.is_id_exempt(p_user uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select coalesce((
+    select u.market = 'ID'
+      and not exists (select 1 from public.loans l where l.borrower_user_id = u.id and l.market is distinct from 'ID')
+      and (u.market_set_at is null
+           or not exists (select 1 from public.loans l where l.borrower_user_id = u.id and l.created_at < u.market_set_at))
+    from public.users u where u.id = p_user), false);
+$function$;
+
+revoke all on function app_private.ladder_live() from public, anon, authenticated;
+revoke all on function app_private.is_id_exempt(uuid) from public, anon, authenticated;
+
 -- ── 2. the ceiling ──────────────────────────────────────────────────────────────────────────────────────
 -- The function as it was before this migration (20261128030000_ladder_input_guard.sql), word for word.
 -- Kept for borrowers who joined before 2026-09-01: limit_ceiling answers them with exactly this.
@@ -1099,7 +1146,11 @@ begin
   select u.cs, u.created_at, u.monthly_income, u.income_type, u.market into v_cs, v_joined, v_income, v_type, v_market
   from public.users u where u.id = p_user;
 
-  if (v_joined is not null and v_joined < app_private.ladder_legacy_before()) or v_market = 'ID' then
+  -- The gate closed (staging's ceilings for everyone), a legacy joiner, or an exempt Indonesian borrower
+  -- (app_private.is_id_exempt, not users.market alone).
+  if not app_private.ladder_live()
+     or (v_joined is not null and v_joined < app_private.ladder_legacy_before())
+     or (v_market = 'ID' and app_private.is_id_exempt(p_user)) then
     return app_private.limit_ceiling_legacy(p_user) || jsonb_build_object('group', null);
   end if;
 
@@ -1647,6 +1698,12 @@ begin
     return new;
   end if;
   new.created_at := old.created_at;
+  -- The market (Indonesia track) is the server's: only join_id_track (SECURITY DEFINER, so current_user is
+  -- its owner here, not 'authenticated') and the service role change it. A borrower's own update keeps it
+  -- as it was, quietly, like created_at (review 2026-11-30: a PH borrower relabelled themselves 'ID' to
+  -- escape the tier rules).
+  new.market := old.market;
+  new.market_set_at := old.market_set_at;
   if old.monthly_income is not null and new.monthly_income is distinct from old.monthly_income then
     v_old := case old.monthly_income when 'under_10k' then 1 when 'under_200' then 2 when '10_15k' then 2 when '10_14k' then 2 when '15_20k' then 3 when '14_20k' then 3 else 4 end;
     v_new := case new.monthly_income when 'under_10k' then 1 when 'under_200' then 2 when '10_15k' then 2 when '10_14k' then 2 when '15_20k' then 3 when '14_20k' then 3 else 4 end;
@@ -1727,14 +1784,14 @@ revoke all on function app_private.save_loan_request_tier(uuid, uuid) from publi
 -- SECURITY DEFINER, so reading app_private works inside the borrower's own insert; and the call sits in
 -- its own block: whatever goes wrong there, the tier is left out and the request goes through.
 -- RUNNING THIS FILE AGAIN AFTER THE PACE ENGINE (20261129150000) must not undo it: the pace engine replaces
--- this function with its own version (the PACED limit is saved on the loan, and pace_limit_at_request). When
--- that version is in place (its body names pace_limit_at_request) the function is LEFT ALONE here; putting
+-- this function with its own version (the PACED limit is saved on the loan, and in loan_pace_requests). When
+-- that version is in place (its body names loan_pace_requests) the function is LEFT ALONE here; putting
 -- the plain version back would silently switch pacing off for every new loan.
 do $at_request$
 begin
   if exists (
     select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace
-    where n.nspname = 'app_private' and p.proname = 'set_loan_limit_when_requested' and p.prosrc like '%pace_limit_at_request%'
+    where n.nspname = 'app_private' and p.proname = 'set_loan_limit_when_requested' and p.prosrc like '%loan_pace_requests%'
   ) then
     raise notice 'app_private.set_loan_limit_when_requested: the pace engine''s version is in place, left as it is';
   else
@@ -1848,7 +1905,9 @@ begin
     return null;
   end if;
   if coalesce(p_claimable, false) and app_private.limit_claims_on() then
-    insert into public.limit_claims (user_id, amount, source, ref, earned_at) values (p_user, p_amount, p_source, p_ref, p_now)
+    insert into public.limit_claims (user_id, amount, source, ref, earned_at, budget_at_earn)
+    values (p_user, p_amount, p_source, p_ref, p_now,
+            (select b.budget_usd from app_private.growth_budget(app_private.limit_ceiling(p_user)) b limit 1))
     returning id into v_id;
     perform app_private.tell_limit_earned(p_user, p_amount, v_id);
     return v_id;
@@ -1886,6 +1945,9 @@ declare
   v_room numeric;
   v_part numeric;
   v_capped boolean := false;
+  v_budget numeric;
+  v_month numeric;
+  v_month_capped boolean := false;
   r record;
 begin
   if p_user is null or p_now is null then
@@ -1913,19 +1975,45 @@ begin
   end if;
   -- Their ceiling TODAY (the team's number when there is one), never above 135.
   v_ceiling := least(coalesce(floor(app_private.safe_num(v_info->>'ceiling')), 0), 135);
+  -- Their tier's 30-day number TODAY (fix round 2026-11-30, review). A raise was charged to the month of the
+  -- tier it was earned in; when the tier has DROPPED since (budget_at_earn above today's number) the claim
+  -- must also fit today's number: what has been charged in the last 30 days, without the waiting raises
+  -- themselves (they are in it already), plus this claim, stays within it. The rest keeps waiting (reason
+  -- "ceiling", the same neutral answer). An old raise (earned over 30 days ago) claimed this way is charged
+  -- to the month it lands in (limit_budget_extras 'claim'). No drop: exactly as before (a claim never fails
+  -- on the month).
+  select b.budget_usd into v_budget from app_private.growth_budget(v_info) b limit 1;
+  if v_budget is not null then
+    v_month := floor(v_budget - (app_private.spin_budget_used(p_user, p_now, null, true)
+      - coalesce((select sum(c.amount - c.claimed_amount) from public.limit_claims c
+                  where c.user_id = p_user and c.claimed_at is null and c.earned_at >= p_now - interval '30 days'), 0)));
+  end if;
   v_at := v_cs;
   for r in
-    select c.id, c.amount - c.claimed_amount as waiting from public.limit_claims c
+    select c.id, c.amount - c.claimed_amount as waiting, c.earned_at, c.budget_at_earn from public.limit_claims c
     where c.user_id = p_user and c.claimed_at is null and (p_id is null or c.id = p_id)
     order by c.earned_at, c.id
     for update
   loop
     v_room := floor(v_ceiling - v_at);
+    if v_budget is not null and r.budget_at_earn is not null and v_budget < r.budget_at_earn then
+      v_room := least(v_room, greatest(coalesce(v_month, 0), 0));
+      v_month_capped := true;
+    end if;
     if v_room <= 0 then
       v_capped := true;
       exit;
     end if;
     v_part := least(r.waiting, v_room);
+    -- What this part adds to today's month: a raise earned in the last 30 days is in the month already (it
+    -- stops being "waiting"); an older one only when it is held to today's number (then it is recorded).
+    if v_month is not null and r.earned_at >= p_now - interval '30 days' then
+      v_month := v_month - v_part;
+    elsif v_month_capped then
+      v_month := v_month - v_part;
+      insert into public.limit_budget_extras (user_id, kind, amount, ref, created_at) values (p_user, 'claim', v_part, r.id, p_now);
+    end if;
+    v_month_capped := false;
     if v_part >= r.waiting then
       update public.limit_claims
       set claimed_amount = amount, claimed_at = p_now, from_limit = coalesce(from_limit, v_at), to_limit = v_at + v_part
@@ -2023,6 +2111,39 @@ grant execute on function public.my_limit_claims() to authenticated;
 -- when they asked (loans.limit_when_requested: the paced limit when the pace engine held them lower), or
 -- their limit today when that is lower. Loans from before that column was saved go by the limit recorded
 -- at repayment. p_cs: the borrower's stored limit now (users.cs).
+-- NOT counted either (fix round 2026-11-30, review): a loan funded by the borrower themselves or by an
+-- account linked to them (public.linked_accounts: same device, home internet, WhatsApp, Facebook, wallet,
+-- ID; the same check the team and the fee discount use). When the links cannot be read the loan does not
+-- count (no free raise on a check that failed).
+create or replace function app_private.linked_user_ids(p_user uuid)
+returns uuid[]
+language plpgsql
+stable
+security definer
+set search_path to ''
+as $function$
+declare
+  v uuid[];
+begin
+  if p_user is null then
+    return '{}'::uuid[];
+  end if;
+  if to_regprocedure('public.linked_accounts(uuid)') is null then
+    return '{}'::uuid[];      -- (test databases without the linked-accounts migration)
+  end if;
+  execute 'select coalesce(array_agg(distinct (j ->> ''user_id'')::uuid), ''{}''::uuid[])
+             from jsonb_array_elements(coalesce(public.linked_accounts($1), ''[]''::jsonb)) j
+            where j ->> ''user_id'' is not null'
+    into v using p_user;
+  return coalesce(v, '{}'::uuid[]);
+exception when others then
+  raise warning 'linked_user_ids(%): %', p_user, sqlerrm;
+  return null;
+end;
+$function$;
+
+revoke all on function app_private.linked_user_ids(uuid) from public, anon, authenticated;
+
 create or replace function app_private.loan_repay_counts(l public.loans, p_cs numeric)
 returns boolean
 language sql
@@ -2037,7 +2158,10 @@ as $function$
     and coalesce(app_private.is_loan_repaid_on_time(l), false)
     and coalesce(l.loan_amount, 0) >= least(
           app_private.effective_limit(p_cs),
-          app_private.effective_limit(coalesce(nullif(l.limit_when_requested, 0), l.credit_limit_at_repayment, p_cs))),
+          app_private.effective_limit(coalesce(nullif(l.limit_when_requested, 0), l.credit_limit_at_repayment, p_cs)))
+    and l.lender_user_id is distinct from l.borrower_user_id
+    and (l.lender_user_id is null
+         or not coalesce(l.lender_user_id = any(app_private.linked_user_ids(l.borrower_user_id)), true)),
     false);
 $function$;
 
@@ -2424,7 +2548,6 @@ declare
   v_late_grows boolean;
   v_verified boolean;
   v_counts_from timestamptz;
-  v_first_hold boolean;
   v_done record;
   v_spin record;
   v_deployed timestamptz;
@@ -2476,7 +2599,7 @@ begin
 
   select u.cs, coalesce(u.credit_progression_paused, false), u.loan_access_status::text, u.created_at,
          (u.is_world_id::text = 'ACTIVE' or u.is_didit::text = 'ACTIVE'),
-         coalesce(u.market = 'ID', false)
+         u.market = 'ID' and app_private.is_id_exempt(u.id)
   into v_raw, v_paused, v_status, v_joined, v_verified, v_late_grows
   from public.users u where u.id = v_user for update;
   if not found then
@@ -2490,8 +2613,9 @@ begin
   -- below is measured from it; the caller's expectation and the full-limit check stay on the stored limit.
   v_at := v_cs + app_private.pending_claims(v_user);
   v_legacy := v_joined is not null and v_joined < app_private.ladder_legacy_before();
-  -- Who keeps the rule "a late repayment still grows": legacy joiners (the join date) and every Indonesian
-  -- borrower (users.market = 'ID'; owner, 2026-11-30). v_legacy alone still decides the bigger old step.
+  -- Who keeps the rule "a late repayment still grows": legacy joiners (the join date) and every EXEMPT
+  -- Indonesian borrower (app_private.is_id_exempt: on the track, no loan ever asked off it; owner,
+  -- 2026-11-30). v_legacy alone still decides the bigger old step.
   v_late_grows := v_legacy or coalesce(v_late_grows, false);
 
   -- Already grew on this loan (or a spin saved before loan_progressions existed): the saved numbers. For a
@@ -2521,18 +2645,14 @@ begin
   -- the team recorded a hold for this loan (public.admin_allow_loan_growth, after checking it by hand).
   select d.functions_deployed_at, d.backfill_done_at into v_deployed, v_backfilled from public.ladder_deploy_state d;
   -- "Functions deployed at" is set ONLY by a person (app_private.ladder_mark_functions_deployed, DEPLOY_NOTES).
-  -- Until then old and new edge functions may both be running, so NOTHING is raised here: the loan gets a
-  -- recorded hold (the re-run tool releases it once the time is set) and the caller is told whether this
-  -- is the first such hold, so the team is alerted once, not once per repayment.
+  -- Until then old and new edge functions may both be running, so NOTHING is raised here.
+  -- Fix round 2026-11-30 (review): while the gate is closed NOTHING is written here (no hold row, for
+  -- anyone: tiered, legacy or Indonesia) and the caller falls back to staging's growth code
+  -- (_shared/creditProgressionStaging.ts), so a closed gate is exactly staging. The backfill (DEPLOY_NOTES
+  -- step 6) then marks what that code raised, and every loan repaid before the gate opened stays the old
+  -- code's ('before_deploy').
   if v_deployed is null then
-    -- "first" is claimed atomically (one row, one winner): exactly one repayment carries the team alert.
-    update public.ladder_deploy_state set not_deployed_alerted_at = p_now where not_deployed_alerted_at is null
-    returning true into v_first_hold;
-    v_first_hold := coalesce(v_first_hold, false);
-    insert into public.loan_growth_holds (loan_id, user_id, reason, created_at, updated_at)
-    values (p_loan, v_user, 'not_deployed', p_now, p_now)
-    on conflict (loan_id) do nothing;
-    return jsonb_build_object('status', 'skip', 'reason', 'not_deployed', 'first', v_first_hold);
+    return jsonb_build_object('status', 'skip', 'reason', 'not_deployed');
   end if;
   -- The deploy order, enforced: no loan repaid before "functions deployed at" is released (hold or not)
   -- until the backfill has marked what the old code already raised (DEPLOY_NOTES step 6).
@@ -2630,17 +2750,42 @@ begin
     return jsonb_build_object('status', 'changed', 'cs', v_raw);
   end if;
 
-  -- The pace engine first (20261129150000): a loan asked for at a paced limit below the stored limit does
+  -- A kind that does not fit the database's own rule: refused before anything is decided or written.
+  if (case when p_kind in ('early', 'full') then 'tier' else p_kind end) <> v_rule then
+    return jsonb_build_object('status', 'changed', 'reason', 'rule', 'rule', v_rule, 'cs', v_raw);
+  end if;
+
+  -- The rule's own "nothing" cases come BEFORE the pace engine (fix round 2026-11-30, review; spec 6f): a
+  -- paced loan repaid under 7 days after funding, or after its due day, gets no catch-up either. Same
+  -- answers, and the same recording on the loan, as the rule's own branches further down.
+  if v_rule = 'tier' and v_case in ('too_early', 'late') then
+    insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
+    values (p_loan, v_user, 'none', v_at, v_at, p_now);
+    return jsonb_build_object('status', 'none', 'reason', v_case)
+      || case when v_case = 'too_early' then jsonb_build_object('counts_from', v_funded + make_interval(days => v_min_days)) else '{}'::jsonb end;
+  end if;
+  if v_rule = 'step' then
+    v_counts_from := case
+      when v_funded >= timestamptz '2026-11-27 00:00:00+07' then coalesce(app_private.loan_reward_from_at(l), v_funded + interval '48 hours')
+      else v_funded + interval '48 hours' end;
+    if l.repaid_at < v_counts_from then
+      return jsonb_build_object('status', 'none', 'reason', 'too_early', 'counts_from', v_counts_from);
+    end if;
+  end if;
+  if v_rule in ('step', 'spin') and not v_late_grows and not coalesce(app_private.is_loan_repaid_on_time(l), false) then
+    insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
+    values (p_loan, v_user, 'none', v_at, v_at, p_now);
+    update public.loan_growth_holds set resolved_at = p_now where loan_id = p_loan and resolved_at is null;
+    return jsonb_build_object('status', 'none', 'reason', 'late');
+  end if;
+
+  -- The pace engine (20261129150000): a loan asked for at a paced limit below the stored limit does
   -- not raise the STORED limit; the engine gives its own catch-up instead and says what it did.
   v_hook := app_private.pace_growth_hook(v_user, p_loan, p_now);
   if v_hook is not null then
     insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
     values (p_loan, v_user, 'none', v_at, v_at, p_now);
     return jsonb_build_object('status', 'none', 'reason', 'pace') || v_hook;
-  end if;
-
-  if (case when p_kind in ('early', 'full') then 'tier' else p_kind end) <> v_rule then
-    return jsonb_build_object('status', 'changed', 'reason', 'rule', 'rule', v_rule, 'cs', v_raw);
   end if;
 
   -- From the switch, the month's cap covers every raise written to a borrower in tier 2 to 5, whatever rule
@@ -2869,8 +3014,8 @@ revoke all on function app_private.apply_loan_progression_at(uuid, text, numeric
 -- What the edge function calls. The 7-argument version from the hardening file trusted the caller's
 -- ceiling and had no budget: it is dropped so that nothing can still call it.
 -- It never sets "functions deployed at" itself (fix round 2: a first call stamping it while old functions
--- were still running let a loan grow twice). Until a person sets it, every call records a hold and raises
--- nothing.
+-- were still running let a loan grow twice). Until a person sets it, every call answers not_deployed,
+-- writes nothing and raises nothing (the edge code then runs staging's growth code).
 drop function if exists public.apply_loan_progression(uuid, text, numeric, numeric, numeric, numeric, boolean);
 create or replace function public.apply_loan_progression(
   p_loan uuid,
@@ -3536,7 +3681,8 @@ as $function$
   with me as (
     select u.id, app_private.effective_limit(u.cs) as cs, app_private.limit_ceiling(u.id) as info,
       -- "legacy" here = a late repayment still grows their limit: joined before 2026-09-01, or Indonesia
-      ((u.created_at is not null and u.created_at < app_private.ladder_legacy_before()) or coalesce(u.market = 'ID', false)) as legacy
+      ((u.created_at is not null and u.created_at < app_private.ladder_legacy_before())
+        or coalesce(u.market = 'ID' and app_private.is_id_exempt(u.id), false)) as legacy
     from public.users u where u.id = auth.uid()
   ),
   rule as (

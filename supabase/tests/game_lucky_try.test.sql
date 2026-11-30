@@ -506,13 +506,27 @@ select pg_temp.check('D3: the bank''s maximum is respected: at 19 the win is sav
   and (select app_private.lucky_try_view(r) = '{"won": true, "luck": 1, "bank_full": true}'::jsonb from d3d where d = timestamptz '2026-12-21 12:00+08')
   and (select amount = 20 from public.limit_spin_bonus_bank where user_id = pg_temp.u(1904)) and pg_temp.cs(1904) = 10,
   (select jsonb_agg(r order by d)::text from d3d));
--- Indonesia has no tiers and keeps what it had (D1): a win goes straight onto the limit, with no loan at all
-select pg_temp.mk(1905, null, 15, 'approved', '2026-10-15+07'); update public.users set market = 'ID' where id = pg_temp.u(1905);
+-- Indonesia (fix round 2026-11-30, review s12): NO lucky try at all, exactly as on staging (the game never
+-- touched an Indonesian limit there): no try, no row, the limit stays; the game's own call answers its plain shape.
+select pg_temp.mk(1905, null, 15, 'approved', '2026-10-15+07'); update public.users set market = 'ID', account_status = 'active' where id = pg_temp.u(1905);
 create temp table d3e as select pg_temp.try(1905, timestamptz '2026-12-20 12:00+08', 0) as r;
-select pg_temp.check('D3 / D1: Indonesia (users.market = ID, no tier) is not touched by this rule: with no loan at all a win still goes straight onto the limit (15 -> 16), nothing saved, no new keys in the answer',
-  (select (r->>'won')::boolean and (r->>'applied')::numeric = 1 and not (r->>'banked')::boolean and not (r ? 'saved_needs_repay') and not (r ? 'saved') from d3e)
-  and pg_temp.cs(1905) = 16 and not exists (select 1 from public.limit_spin_bonus_bank where user_id = pg_temp.u(1905))
-  and (select app_private.lucky_try_view(r) = '{"won": true, "luck": 1, "limit": 16}'::jsonb from d3e), (select r::text from d3e));
+select pg_temp.check('D3 / review s12: Indonesia (users.market = ID) gets no lucky try: a winning roll with no loan gives nothing (null, no row), the limit stays 15, nothing banked',
+  (select r is null from d3e) and pg_temp.cs(1905) = 15 and not exists (select 1 from public.limit_spin_bonus_bank where user_id = pg_temp.u(1905))
+  and not exists (select 1 from public.game_lucky_tries where user_id = pg_temp.u(1905)), (select coalesce(r::text, 'null') from d3e));
+insert into public.chomp_sessions (id, user_id, started_at, last_level, last_level_at)
+  values (pg_temp.l(1905), pg_temp.u(1905), now() - interval '5 minutes', 2, now() - interval '1 minute');
+create temp table d3f (r jsonb);
+grant all on d3f to authenticated;
+create or replace function app_private.random_unit() returns numeric language sql as $$ select 0::numeric $$;   -- (a sure win, if a try were made)
+set role authenticated;
+select pg_temp.as_user(pg_temp.u(1905));
+insert into d3f select public.chomp_level_reward(3, pg_temp.l(1905));
+reset role;
+select pg_temp.check('D3 / review s12: an Indonesian borrower clearing level 3 in a checked session gets the plain answer {points 0, bonus false, banked false} (no "lucky"), and the limit stays 15',
+  (select r = '{"points": 0, "bonus": false, "banked": false}'::jsonb from d3f) and pg_temp.cs(1905) = 15
+  and not exists (select 1 from public.game_lucky_tries where user_id = pg_temp.u(1905)), (select r::text from d3f));
+create or replace function app_private.random_unit() returns numeric language sql volatile set search_path to '' as $$
+  select ('x' || right(replace(gen_random_uuid()::text, '-', ''), 12))::bit(48)::bigint / 281474976710656.0 $$;
 update public.telegram_bot_settings set value = 'on' where key = 'limit_claims';
 select pg_temp.mk(1802, '10_14k', 24); select pg_temp.repays(1802);
 update public.users set account_status = 'active' where id = pg_temp.u(1802);
