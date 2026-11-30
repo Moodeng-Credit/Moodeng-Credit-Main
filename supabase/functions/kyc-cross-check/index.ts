@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { analyseIncomeDocument, backfillBorrowerQuestions, notifyIncomeDecision, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
+import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
 import { linkedSweep } from '../_shared/linkedAccounts.ts';
 import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.ts';
@@ -323,6 +324,8 @@ serve(async (req) => {
       prescreen_sweep?: boolean;
       prescreen_daily?: boolean;
       prescreen_followup_read?: string;
+      pdf_password_try?: string;
+      text?: string;
       linked_sweep?: boolean;
       quiet?: boolean;
    };
@@ -351,6 +354,12 @@ serve(async (req) => {
       if (!UUID_RE.test(body.prescreen_followup_read)) return jsonResponse({ error: 'bad id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await evaluateFollowup(svc, body.prescreen_followup_read));
+   }
+   // A reply after the 🔒 locked-PDF ask (sendpulse-events via lockedPdfAsk.copyUnlockReply): try it as the password.
+   if (typeof body.pdf_password_try === 'string') {
+      if (!UUID_RE.test(body.pdf_password_try)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await tryPdfPassword(svc, body.pdf_password_try, String(body.text ?? '')));
    }
    if (body.prescreen_sweep === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');

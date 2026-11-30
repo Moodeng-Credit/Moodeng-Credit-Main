@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
-import { awaitingUnlock, isLockedPdf, lockedPdfText, UNLOCK_PDF_URL } from './lockedPdfAsk.ts';
+import { awaitingUnlock, isLockedPdf, lockedPdfText, looksLikePassword, passwordGuesses, UNLOCK_PDF_URL } from './lockedPdfAsk.ts';
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 const LOCKED = bytes('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R /Encrypt 5 0 R >>\n%%EOF');
@@ -33,4 +33,18 @@ Deno.test('replies are copied for 2 days after the ask, not after a ❌', () => 
    assertEquals(awaitingUnlock({ ...asked(1), team_decision: 'not_fit' }, now), false);
    assertEquals(awaitingUnlock({ team_decision: null, grade: {} }, now), false);
    assertEquals(awaitingUnlock(null, now), false);
+});
+
+Deno.test('passwordGuesses: whole reply, after "password", each word', () => {
+   assertEquals(passwordGuesses('abc12345'), ['abc12345']);
+   const g = passwordGuesses('the password is "abc12345" po');
+   assertEquals(g.includes('abc12345'), true);
+   assertEquals(g.length <= 8, true);
+   assertEquals(passwordGuesses('ok'), []);
+});
+
+Deno.test('looksLikePassword: one word with a digit', () => {
+   assertEquals(looksLikePassword('abc12345'), true);
+   assertEquals(looksLikePassword('About the 15,000. Thru cash.'), false);
+   assertEquals(looksLikePassword('okay'), false);
 });

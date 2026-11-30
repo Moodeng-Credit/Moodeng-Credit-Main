@@ -758,7 +758,7 @@ const toBase64 = (bytes: Uint8Array) => {
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
-type LoadedFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> };
+type LoadedFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string };
 
 type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'high' } };
 
@@ -876,8 +876,8 @@ export const layoutLines = (items: PdfTextItem[], ptPerChar = 4): string => {
 };
 
 /** PDF → its text layer, page by page, laid out like the page. Scanned PDFs have none; those come back empty. */
-const pdfText = async (bytes: Uint8Array<ArrayBuffer>) => {
-   const pdf = await getDocumentProxy(new Uint8Array(bytes));
+const pdfText = async (bytes: Uint8Array<ArrayBuffer>, password?: string) => {
+   const pdf = await getDocumentProxy(new Uint8Array(bytes), password ? { password } : undefined);
    try {
       const pages: string[] = [];
       for (let i = 1; i <= pdf.numPages; i++) {
@@ -893,6 +893,22 @@ const pdfText = async (bytes: Uint8Array<ArrayBuffer>) => {
       const { text } = await extractText(pdf, { mergePages: false });
       return (text as string[]).map((t) => t.trim());
    }
+};
+
+/**
+ * Which of these passwords opens this locked PDF (pdf.js checks it), else null. A wrong one throws
+ * PasswordException; each try gets its own copy of the bytes (pdf.js may take the buffer).
+ */
+export const openLockedPdf = async (bytes: Uint8Array, passwords: string[]): Promise<string | null> => {
+   for (const password of passwords) {
+      try {
+         await getDocumentProxy(new Uint8Array(bytes), { password });
+         return password;
+      } catch {
+         // wrong password (or a broken file): try the next one
+      }
+   }
+   return null;
 };
 
 /**
@@ -979,7 +995,7 @@ const extract = async (apiKey: string, files: LoadedFile[]): Promise<Extracted> 
    const unreadable: string[] = [];
    for (const f of files) {
       if (f.mime === 'application/pdf') {
-         const texts = await pdfText(f.bytes).catch(() => [] as string[]);
+         const texts = await pdfText(f.bytes, f.password).catch(() => [] as string[]);
          if (texts.some((t) => t.length > 40)) {
             for (const t of texts) pages.push([{ type: 'text', text: `--- page ${pages.length + 1} (from ${f.name}, PDF text) ---\n${t}` }]);
             continue;
@@ -1066,7 +1082,10 @@ export type IncomeProofRead = {
  * scanned pages), without an income_documents row, a user, or any message. Never throws: a file it
  * can't open comes back as readable=false with the reason.
  */
-export const readIncomeProof = async (apiKey: string, files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }>): Promise<IncomeProofRead> => {
+export const readIncomeProof = async (
+   apiKey: string,
+   files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string }>
+): Promise<IncomeProofRead> => {
    const warnings: string[] = [];
    const loaded: LoadedFile[] = [];
    for (const f of files) {
@@ -1074,7 +1093,7 @@ export const readIncomeProof = async (apiKey: string, files: Array<{ name: strin
       if (markers.aiLabel) warnings.push(`${f.name} is ${markers.aiLabel}`);
       if (markers.generator) warnings.push(`${f.name} carries a ${markers.generator} tag`);
       if (f.mime === 'application/pdf') {
-         if (readPdfInfo(f.bytes).encrypted) {
+         if (readPdfInfo(f.bytes).encrypted && !f.password) {
             warnings.push(`${f.name} is a password-protected PDF`);
             continue;
          }
