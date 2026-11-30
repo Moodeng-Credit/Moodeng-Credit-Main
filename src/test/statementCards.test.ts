@@ -1,0 +1,373 @@
+// Statement step cards (jsdom, reduced motion so each line is complete at once), with the API mocked:
+// the first card, the how-to only when asked / after 60 s / after a wrong document, the upload card's coverage
+// sentences and buttons, a locked file, a blank screenshot, other proof → a person, the loan-request front,
+// one purple button per card, nothing red, no banned word on any card visited.
+import { act, createElement as h, type ReactElement } from 'react';
+
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+vi.setConfig({ testTimeout: 30_000 });
+
+const api = vi.hoisted(() => ({
+   fetchStatementState: vi.fn(),
+   openStatement: vi.fn(async () => 'st-1'),
+   markStatement: vi.fn(async () => true),
+   submitStatement: vi.fn(),
+   uploadStatementFiles: vi.fn(async (_w: unknown, f: File[]) => f.map((_x, i) => `u/statement-${i}.png`)),
+   readStatement: vi.fn(),
+   hasOwnVideo: vi.fn(async () => false)
+}));
+const blank = vi.hoisted(() => ({ isBlankImageFile: vi.fn(async () => false), isBlankPixels: () => false }));
+vi.mock('@/lib/statement/api', () => api);
+vi.mock('@/lib/statement/blank', () => blank);
+vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc: vi.fn(async () => ({ data: null, error: null })) }) }));
+vi.mock('@/components/support/MessengerChatButton', () => ({ messengerSupportLinkProps: () => ({ href: '#m', onClick: () => undefined }) }));
+
+import StatementStep from '@/components/statement/StatementStep';
+import type { StatementState } from '@/lib/statement/machine';
+
+const BANNED = /\b(wallet|loan shark|tier|score|rejected|gambling|desperate|lying)\b/i;
+let container: HTMLDivElement;
+let root: Root;
+const seen: string[] = [];
+const htmls: string[] = [];
+const mount = async (el: ReactElement) => {
+   await act(async () => root.render(el));
+};
+const $ = (s: string) => container.querySelector(s) as HTMLElement | null;
+const $$ = (s: string) => Array.from(container.querySelectorAll(s)) as HTMLElement[];
+const line = () => $$('[data-testid=dialogue] .line').map((l) => l.getAttribute('aria-label')).join(' ');
+const settle = async (ms = 30) => {
+   await act(async () => {
+      await new Promise((r) => setTimeout(r, ms));
+   });
+   seen.push(container.textContent ?? '', line());
+   htmls.push(container.innerHTML);
+};
+const click = async (el: HTMLElement | null | undefined) => {
+   if (!el) throw new Error(`nothing to click in: ${container.textContent}`);
+   await act(async () => el.click());
+   await settle();
+};
+const byText = (t: string | RegExp) => $$('button, a').find((b) => (typeof t === 'string' ? b.textContent?.trim() === t : t.test(b.textContent ?? '')));
+const addFiles = async (list: File[]) => {
+   const input = ($('[data-testid=statement-file-input]') ?? $('[data-testid=file-input]')) as HTMLInputElement;
+   await act(async () => {
+      Object.defineProperty(input, 'files', { value: list, configurable: true });
+      input.dispatchEvent(new Event('change', { bubbles: true }));
+   });
+   await settle(60);
+};
+const png = (n = 'p.png') => new File(['x'], n, { type: 'image/png' });
+const pdf = (n = 's.pdf') => new File(['%PDF'], n, { type: 'application/pdf' });
+const typeInto = async (el: HTMLInputElement, value: string) => {
+   await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, value);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+   });
+};
+const oneMain = () => expect($$('[data-main]').length).toBeLessThanOrEqual(1);
+
+const STATE: StatementState = { required: true, stale: true, last_at: null, reason: 'never', source_hint: null, min_days: 28, refresh_days: 30, open_id: null, test: false };
+const cov = (seenR: Array<[string, string]>, need: Array<[string, string]>, days: number) => ({
+   days,
+   complete: days >= 28,
+   all: days >= 30,
+   seen: seenR.map(([from, to]) => ({ from, to })),
+   need: need.map(([from, to]) => ({ from, to })),
+   window: { from: '2026-11-01', to: '2026-11-30' }
+});
+const reply = (o: Record<string, unknown>) => ({ ok: true, files: [{ path: 'u/statement-0.png', from: null, to: null, problem: null }], problem: null, doc_word: null, locked_path: null, ...o });
+
+beforeEach(() => {
+   container = document.createElement('div');
+   document.body.appendChild(container);
+   root = createRoot(container);
+   window.matchMedia = ((q: string) => ({ matches: /reduce/.test(q), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+   seen.length = 0;
+   htmls.length = 0;
+   for (const f of Object.values(api)) f.mockReset();
+   api.openStatement.mockImplementation(async () => 'st-1');
+   api.markStatement.mockImplementation(async () => true);
+   api.uploadStatementFiles.mockImplementation(async (_w: unknown, f: File[]) => f.map((_x, i) => `u/statement-${i}.png`));
+   api.hasOwnVideo.mockImplementation(async () => false);
+   blank.isBlankImageFile.mockReset();
+   blank.isBlankImageFile.mockImplementation(async () => false);
+});
+afterEach(async () => {
+   await act(async () => root.unmount());
+   container.remove();
+   vi.clearAllMocks();
+   vi.useRealTimers();
+   // Every card visited: no banned word, nothing red.
+   for (const t of seen) expect(t).not.toMatch(BANNED);
+   for (const x of htmls) {
+      expect(x).not.toMatch(/class="[^"]*\b(red|danger|error)\b/);
+      expect(x).not.toMatch(/#f00\b|#ff0000|color:\s*red/i);
+      // One purple main button per card, at most.
+      expect((x.match(/data-main="1"/g) ?? []).length).toBeLessThanOrEqual(1);
+   }
+});
+
+describe('registration: knows how → two uploads → Send → one sentence → done', () => {
+   it('the ask, then coverage sentences after each file, then Send, the reading card, what came in, done', async () => {
+      const onDone = vi.fn();
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone }));
+      await settle();
+      expect(line()).toContain('This helps us say yes faster. Everyone does this.');
+      expect(container.textContent).toContain('From your bank, GCash, Maya or other pay app');
+      expect(container.textContent).toContain('This month and last month is fine');
+      expect(byText('Add your pages')?.hasAttribute('data-main')).toBe(true);
+      expect(byText('I don’t know how')).toBeTruthy();
+      expect(byText('I can’t do this')).toBeTruthy();
+      oneMain();
+      expect(api.openStatement).toHaveBeenCalledWith('registration', null);
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([['2026-11-12', '2026-11-28']], [['2026-11-01', '2026-11-11'], ['2026-11-29', '2026-11-30']], 17) }));
+      await addFiles([png('1.png'), png('2.png')]);
+      expect(api.uploadStatementFiles).toHaveBeenCalledWith({ context: 'registration', token: 'a'.repeat(32) }, expect.any(Array));
+      expect(line()).toContain('I can see 12 Nov to 28 Nov.');
+      expect(line()).toContain('I still need 1 Nov to 11 Nov and 29 Nov to 30 Nov.');
+      expect(container.textContent).toContain('Seen: 12 Nov to 28 Nov');
+      expect($$('.cov u')).toHaveLength(1);
+      expect(byText('Add more pages')?.hasAttribute('data-main')).toBe(true);
+      expect(byText('That is all I have')).toBeTruthy();
+      oneMain();
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([['2026-11-01', '2026-11-30']], [], 30) }));
+      await addFiles([png('3.png')]);
+      expect(line()).toContain('I can see all 30 days. Thank you!');
+      expect(byText('Send 3 pages')?.hasAttribute('data-main')).toBe(true);
+      api.submitStatement.mockResolvedValueOnce({ status: 'complete', income_in_php: 11800, days_covered: 30, bet_total_php: 0, bet_name: null });
+      await click(byText('Send 3 pages'));
+      expect(api.submitStatement).toHaveBeenCalledWith('st-1');
+      expect($('.ivx')?.getAttribute('data-card')).toBe('st-read');
+      for (let i = 0; i < 5; i++) await settle(1400);
+      expect(line()).toBe('I see about ₱11,800 came in this month.');
+      await click(byText('Next'));
+      await settle(1700);
+      expect(line()).toBe('All set. Thank you!');
+      await click(byText('Continue'));
+      expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ status: 'complete', statementId: 'st-1', paths: expect.arrayContaining(['u/statement-0.png']) }));
+   });
+   it('"That is all I have": marked, then sent as partial', async () => {
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 'a'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([['2026-11-14', '2026-11-30']], [['2026-11-01', '2026-11-13']], 17) }));
+      await addFiles([png()]);
+      api.submitStatement.mockResolvedValueOnce({ status: 'partial', income_in_php: 0, days_covered: 17, bet_total_php: 0, bet_name: null });
+      await click(byText('That is all I have'));
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'that_is_all');
+      expect(api.submitStatement).toHaveBeenCalled();
+      for (let i = 0; i < 5; i++) await settle(1400);
+      expect(line()).toBe('Thank you. A teammate may ask for the rest.');
+   });
+});
+
+describe('the how-to: only when asked', () => {
+   it('"I don\'t know how" → Which one? → GCash → its steps (Email PDF first); the choice is remembered', async () => {
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 't'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      await click(byText('I don’t know how'));
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'howto', 'asked');
+      expect(line()).toBe('Which one do you use?');
+      expect($$('.chip').map((c) => c.textContent)).toEqual(['GGCash', 'MMaya', 'BBPI', 'BBDO', 'UUnionBank', 'LLandbank', '+Other']);
+      expect(($('[data-main]') as HTMLButtonElement).disabled).toBe(true);
+      await click($('.chip[data-app=gcash]'));
+      await click($('[data-main]'));
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'source_app', 'gcash');
+      expect(line()).toBe('Here is how to get it from GCash.');
+      expect($$('[role=tab]').map((t) => t.textContent)).toEqual(['Email PDF', 'Screenshots']);
+      expect($$('.stepc')).toHaveLength(5);
+      for (const s of $$('.stepc p span')) expect((s.textContent ?? '').split(/\s+/).length).toBeLessThanOrEqual(10);
+      expect($$('.stepc em')[0].textContent).toBe('Example');
+      expect(container.textContent).not.toContain('Reviewer');
+      expect(byText('My file needs a password')).toBeTruthy();
+      expect(byText('See it done')).toBeUndefined();
+      await click($$('[role=tab]')[1]);
+      expect(byText('My phone won’t let me screenshot')).toBeTruthy();
+      oneMain();
+   });
+   it('reviewer marker only in test mode, only on unchecked routes; her own video only when the file exists (tap to play, muted)', async () => {
+      api.hasOwnVideo.mockResolvedValue(true);
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: { ...STATE, test: true, source_hint: 'gcash' }, token: 't'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      await click(byText('I don’t know how'));
+      expect(line()).toBe('Here is how to get it from GCash.');
+      expect(container.textContent).not.toContain('Reviewer: not checked on a phone yet');
+      await click($$('[role=tab]')[1]);
+      expect(container.textContent).toContain('Reviewer: not checked on a phone yet');
+      expect($('video')).toBeNull();
+      await click(byText('See it done'));
+      const v = $('video') as HTMLVideoElement;
+      expect(v.muted).toBe(true);
+      expect(v.autoplay).toBe(false);
+   });
+   it('after 60 s with nothing added she offers to show how', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: STATE, token: 't'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      expect(byText('Show me how')).toBeUndefined();
+      await act(async () => {
+         vi.advanceTimersByTime(60_000);
+      });
+      await settle();
+      expect(line()).toBe('Need help? I can show you how.');
+      await click(byText('Show me how'));
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'howto', 'idle_60s');
+      expect(line()).toBe('Which one do you use?');
+   });
+   it('a wrong document (a payslip): its word, then "Show me how" opens the remembered app\'s steps', async () => {
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: { ...STATE, source_hint: 'maya' }, token: 't'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce(reply({ problem: 'wrong_doc', doc_word: 'payslip', files: [{ path: 'u/statement-0.png', from: null, to: null, problem: 'wrong_doc' }], coverage: cov([], [['2026-11-01', '2026-11-30']], 0) }));
+      await addFiles([png()]);
+      expect(line()).toBe('This looks like a payslip. I need the list of money in and out.');
+      expect(byText('I know how. Add the right one')).toBeTruthy();
+      await click(byText('Show me how'));
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'howto', 'wrong_doc');
+      expect(line()).toBe('Here is how to get it from Maya.');
+   });
+});
+
+describe('problems, kindly', () => {
+   it('a locked PDF the server could not open: asks for the FILE password (3 tries), sends it once with the read', async () => {
+      await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: STATE, onDone: vi.fn() }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce(reply({ problem: 'locked', locked_path: 'u/statement-0.pdf', files: [{ path: 'u/statement-0.pdf', from: null, to: null, problem: 'locked' }], coverage: cov([], [['2026-11-01', '2026-11-30']], 0) }));
+      await addFiles([pdf()]);
+      expect(line()).toBe('This file is locked. What is its password?');
+      expect(container.textContent).toContain('I only use it to open this file. Never your MPIN or login.');
+      const field = $('input.field') as HTMLInputElement;
+      expect(field.type).toBe('text');
+      expect(field.getAttribute('autocomplete')).toBe('off');
+      expect(field.getAttribute('autocapitalize')).toBe('none');
+      api.readStatement.mockResolvedValueOnce(reply({ problem: 'locked', locked_path: 'u/statement-0.pdf', coverage: cov([], [], 0) }));
+      await typeInto(field, 'nope1234');
+      await click($('[data-main]'));
+      expect(api.readStatement).toHaveBeenLastCalledWith('st-1', ['u/statement-0.pdf'], { password: 'nope1234' });
+      expect(line()).toBe('That did not open it. Try once more?');
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([['2026-11-01', '2026-11-30']], [], 30) }));
+      await typeInto($('input.field') as HTMLInputElement, 'delacruz1234');
+      await click($('[data-main]'));
+      expect(line()).toBe('I can see all 30 days. Thank you!');
+      expect(container.textContent).not.toContain('delacruz1234');
+   });
+   it('three wrong tries → the other ways (a copy without a password, screenshots, a photo)', async () => {
+      await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: STATE, onDone: vi.fn() }));
+      await settle();
+      const locked = reply({ problem: 'locked', locked_path: 'u/statement-0.pdf', coverage: cov([], [], 0) });
+      api.readStatement.mockResolvedValue(locked);
+      await addFiles([pdf()]);
+      for (let i = 0; i < 3; i++) {
+         await typeInto($('input.field') as HTMLInputElement, `x${i}`);
+         await click($('[data-main]'));
+      }
+      expect(line()).toBe('No problem. Let’s do it another way.');
+      expect($$('.opt').map((o) => o.textContent)).toEqual(['Save a copy without a passwordOpen the PDF › Share or Print › Save as PDF', 'Screenshot every page', 'Photo with another phone']);
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'problem', 'password_failed');
+   });
+   it('a blank screenshot (screenshots blocked): not sent; other ways in order, the app\'s own file first', async () => {
+      blank.isBlankImageFile.mockResolvedValueOnce(true);
+      await mount(h(StatementStep, { context: 'registration', lang: 'en', state: { ...STATE, source_hint: 'gcash' }, token: 't'.repeat(32), onDone: vi.fn() }));
+      await settle();
+      await addFiles([png('black.png')]);
+      expect(api.uploadStatementFiles).not.toHaveBeenCalled();
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'problem', 'blank');
+      expect(line()).toBe('That came out blank. Your app may block screenshots.');
+      await click(byText('See other ways'));
+      expect(line()).toContain('Your app keeps its screen private. Not your fault!');
+      expect($$('.opt').map((o) => o.querySelector('.tx')?.childNodes[0]?.textContent)).toEqual(['Get the GCash file instead', 'Photo with another phone', 'Use the website on a computer', 'Show other proof']);
+      expect(byText('I can’t do any of these')).toBeTruthy();
+   });
+   it('someone else\'s name: "Add mine", or "It is mine" (marked for a person, counted)', async () => {
+      await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: STATE, onDone: vi.fn() }));
+      await settle();
+      api.readStatement.mockResolvedValueOnce(reply({ problem: 'other_name', files: [{ path: 'u/statement-0.png', from: '2026-11-01', to: '2026-11-30', problem: 'other_name' }], coverage: cov([['2026-11-01', '2026-11-30']], [], 30) }));
+      await addFiles([png()]);
+      expect(line()).toBe('This one has another name on it. I need the one in your name.');
+      await click(byText('It is mine. The name is different.'));
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'holder_mine', null);
+      expect(byText('Send 1 page')).toBeTruthy();
+   });
+   it('an upload that fails (Messenger\'s browser) → Try again, Send it on Messenger, Open in Chrome', async () => {
+      await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: STATE, onDone: vi.fn() }));
+      await settle();
+      api.uploadStatementFiles.mockResolvedValueOnce(null as never);
+      await addFiles([png()]);
+      expect(line()).toBe('Oh no, your pictures did not open here. Not your fault!');
+      expect(byText('Try again')?.hasAttribute('data-main')).toBe(true);
+      await click(byText('Open in Chrome'));
+      expect(container.textContent).toContain('Tap “Open in Chrome” or “Open in browser”');
+   });
+   it('"I can\'t do this" → "I don\'t have one" → a passbook photo → a teammate looks at it', async () => {
+      const onDone = vi.fn();
+      await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: STATE, onDone }));
+      await settle();
+      await click(byText('I can’t do this'));
+      await click($('.opt[data-id=none]'));
+      await click($('[data-main]'));
+      expect(line()).toBe('No problem. Pick another way.');
+      expect($$('.opt')).toHaveLength(4);
+      await click($('.opt[data-id=passbook]'));
+      await click($('[data-main]'));
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'alternative', 'passbook');
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([], [], 0) }));
+      api.submitStatement.mockResolvedValueOnce({ status: 'alternative', income_in_php: null, days_covered: null, bet_total_php: 0, bet_name: null });
+      await addFiles([png('passbook.png')]);
+      expect(api.readStatement).toHaveBeenCalledWith('st-1', expect.any(Array), { attach: true });
+      await settle(1500);
+      expect(line()).toBe('Thank you. A teammate will look at it.');
+      await click(byText('Continue to your request'));
+      expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ status: 'alternative' }));
+   });
+   it('"None of these": no statement, a person decides, the request goes on', async () => {
+      const onDone = vi.fn();
+      await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: STATE, onDone }));
+      await settle();
+      await click(byText('I can’t do this'));
+      await click($('.opt[data-id=none]'));
+      await click($('[data-main]'));
+      await click(byText('None of these'));
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'no_statement');
+      expect(line()).toBe('Thank you. A teammate will look at it.');
+      await click(byText('Continue to your request'));
+      expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ status: 'no_statement' }));
+   });
+});
+
+describe('the loan request front', () => {
+   it('stale: "Your last one is from 14 October", "GCash, like last time", a new one each time; then the follow-up once', async () => {
+      const onDone = vi.fn();
+      await mount(h(StatementStep, { context: 'loan_request', lang: 'en', state: { ...STATE, reason: 'older_than', last_at: '2026-10-14T03:00:00Z', source_hint: 'gcash' }, onDone }));
+      await settle();
+      expect(line()).toContain('Before your new loan, show me your last 30 days.');
+      expect(line()).toContain('Your last one is from 14 October.');
+      expect(container.textContent).toContain('GCash, like last time');
+      expect(container.textContent).toContain('I need a new one each time. It only takes a minute.');
+      expect(byText('Show me how again')).toBeTruthy();
+      expect(api.openStatement).toHaveBeenCalledWith('loan_request', 'gcash');
+      api.readStatement.mockResolvedValueOnce(reply({ coverage: cov([['2026-11-01', '2026-11-30']], [], 30) }));
+      await addFiles([pdf()]);
+      api.submitStatement.mockResolvedValueOnce({ status: 'complete', income_in_php: 9000, days_covered: 30, bet_total_php: 3200, bet_name: 'BingoPlus' });
+      await click(byText('Send 1 page'));
+      for (let i = 0; i < 5; i++) await settle(1400);
+      await click(byText('Next'));
+      await settle(1700);
+      expect(line()).toBe('I see about ₱3,200 going to BingoPlus this month. Is that right?');
+      expect($$('.opt').map((o) => o.dataset.id)).toEqual(['bet_yes', 'bet_less', 'bet_more', 'bet_not_me']);
+      await click($('.opt[data-id=bet_less]'));
+      await click($('[data-main]'));
+      expect(api.markStatement).toHaveBeenCalledWith('st-1', 'followup', 'bet_less');
+      await settle(1700);
+      await click(byText('Continue to your request'));
+      expect(onDone).toHaveBeenCalledWith(expect.objectContaining({ status: 'complete' }));
+   });
+   it('first time ever at a request: "I don\'t have one from you yet."; Taglish', async () => {
+      await mount(h(StatementStep, { context: 'loan_request', lang: 'fil', state: STATE, onDone: vi.fn() }));
+      await settle();
+      expect(line()).toContain('Bago ang bagong loan mo, ipakita ang huling 30 araw.');
+      expect(line()).toContain('Wala pa akong ganito mula sa’yo.');
+      expect(byText('Ilagay ang mga page')?.hasAttribute('data-main')).toBe(true);
+   });
+});
