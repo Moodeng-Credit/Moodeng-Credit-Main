@@ -73,7 +73,8 @@ import { useDashboardV2Preview } from '@/views/dashboard-v2/useDashboardV2Previe
 import { STREAK_MIN_MILESTONES, type StreakMilestone, useWeeklyMilestoneStreak } from '@/views/dashboard-v2/useWeeklyMilestoneStreak';
 import { PaceQuestCard } from '@/views/pace/PaceCards';
 // Pandesal bakery hook: the basket chip (renders nothing unless the bakery is on).
-import { PandesalBasketChip, useHeroEarnedLabel } from '@/views/pandesal/entry';
+// Play entry: the steady way into the fiesta games (renders nothing unless games or the hub are on).
+import { PandesalBasketChip, PlayEntryCard, useHeroEarnedLabel } from '@/views/pandesal/entry';
 import DashboardStampStrip from '@/views/referral/sharkFighter/DashboardStampStrip';
 
 // Mirrors the live dashboard's tour (the request board hands off with ?tour=1&requestBoardTourSteps=N).
@@ -497,6 +498,8 @@ export default function DashboardV2() {
                         staging={gateClosed ? { lowIncome: stagingLowIncome } : null}
                      />
                   ) : null}
+                  {/* Play entry: last, below the limit/spin cards and every loan section (null when games + hub are off). */}
+                  {isReal ? <PlayEntryCard className="mx-5" /> : null}
                </div>
             )}
          </div>

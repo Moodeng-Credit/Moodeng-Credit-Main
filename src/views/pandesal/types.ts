@@ -114,6 +114,8 @@ export type PandesalSummary = {
    cutoverAt?: string | null;
    /** my_pandesal().notice: a bought Moo-Spin refunded after the retirement (shown for 30 days). */
    notice?: { kind: 'moo_spin_refund'; amount: number } | null;
+   /** my_pandesal().games.plays_left: fiesta plays left today (sent only while the games switch is on; null = not sent). */
+   playsLeft?: number | null;
 };
 
 /** `spin`: the Moo-Spin prizes in Pandesal by prize ({grab100: 50, food50: 25, locked50: 25}). */
@@ -230,6 +232,10 @@ export type EntryState = {
    /** my_pandesal().reward_amounts (null = not sent by this server). */
    rewardAmounts?: RewardAmounts | null;
    cutoverAt?: string | null;
+   /** The fiesta games are on for them (spending AND my_pandesal().on.games, as /play itself reads it). */
+   games?: boolean;
+   /** Fiesta plays left today (my_pandesal().games.plays_left); null = not known. */
+   playsLeft?: number | null;
 };
 
 /**

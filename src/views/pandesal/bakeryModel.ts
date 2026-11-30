@@ -290,6 +290,8 @@ export const entryFrom = (summary: PandesalSummary | null, shelf: BakeryState | 
       ...(summary.cutoverAt ? { cutoverAt: summary.cutoverAt } : {}),
       bakery,
       hub: summary.on.hub,
+      games: summary.on.spend && summary.on.games,
+      playsLeft: summary.playsLeft ?? null,
       spend: shelf?.spend ?? summary.spend ?? 0,
       limitReady: Boolean(bakery && limit && limit.available && limit.canAfford),
       rewardWaiting: bakery && summary.claims.length > 0
