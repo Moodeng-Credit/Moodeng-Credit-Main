@@ -234,5 +234,7 @@
 .tsn .outcard>img{height:84px;display:block;margin:0 auto}
 .tsn .outcard .h1{font-size:19px}
 .tsn .outcard .board{text-align:left;box-shadow:none;background:#faf7f0}
+.tsn .outcard .brow .nm{white-space:normal;overflow:visible}
+.tsn .outcard .brow .sc{white-space:nowrap}
 
 @media (prefers-reduced-motion: reduce){.tsn *{animation:none!important;transition:none!important}}
