@@ -225,7 +225,7 @@ export const passwordHint = (provider: PdfProvider | null | undefined, lang: 'en
    const t = (en: string, fil: string) => ({ text: lang === 'fil' ? fil : en, verified: false as const });
    switch (provider) {
       case 'gcash':
-         return t('Usually your surname in small letters + the last 4 digits of your number, like delacruz1234', 'Kadalasan apelyido mo sa maliliit na titik + huling 4 na numero mo, gaya ng delacruz1234');
+         return t('Usually your surname in small letters + the last 4 digits of your number, like delacruz1234', 'Kadalasan apelyido mo sa maliliit na letra + huling 4 na numero mo, gaya ng delacruz1234');
       case 'bdo':
          return t('Usually your birthday, like Jan081985', 'Kadalasan ang birthday mo, gaya ng Jan081985');
       case 'security_bank':

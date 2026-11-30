@@ -90,9 +90,9 @@ export const PANDESAL_MILESTONE_COPY = {
       head: 'Magbayad on time, kumita ng Pandesal.',
       line: (n: number | null) =>
          n
-            ? `Makakuha ng ${n} Pandesal sa una mong on-time na bayad. Gastusin ito sa bakery.`
-            : 'Makakuha ng Pandesal sa una mong on-time na bayad. Gastusin ito sa bakery.',
-      bakery: 'Buksan ang bakery'
+            ? `Makakuha ng ${n} Pandesal sa una mong on-time na bayad. I-trade ito sa panaderya.`
+            : 'Makakuha ng Pandesal sa una mong on-time na bayad. I-trade ito sa panaderya.',
+      bakery: 'Buksan ang panaderya'
    }
 } as const;
 

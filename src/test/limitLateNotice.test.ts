@@ -53,7 +53,7 @@ describe('the "paid late" notice', () => {
       expect(LIMIT_LATE_COPY.en.title).toBe('Paid late, so your limit did not grow this time.');
       expect(LIMIT_LATE_COPY.en.body).toBe('Pay on time next time and it can grow.');
       expect(LIMIT_LATE_COPY.fil.title).toBe('Late ang bayad, kaya hindi lumaki ang limit mo ngayon.');
-      expect(LIMIT_LATE_COPY.fil.body).toBe('Magbayad sa oras sa susunod at puwede itong lumaki.');
+      expect(LIMIT_LATE_COPY.fil.body).toBe('Magbayad on time sa susunod at puwede itong lumaki.');
    });
    it('renders as its own short card: two lines, no button, no amount', () => {
       const markup = renderToStaticMarkup(createElement(LimitStaysCard, { language: 'en', preview: true, previewLate: true }));
@@ -61,7 +61,7 @@ describe('the "paid late" notice', () => {
       expect(markup).toContain('data-testid="limit-late-notice"');
       expect(markup).not.toMatch(/<a |<button|\$\d/);
       expect(words(renderToStaticMarkup(createElement(LimitStaysCard, { language: 'fil', preview: true, previewLate: true })))).toBe(
-         'Late ang bayad, kaya hindi lumaki ang limit mo ngayon. Magbayad sa oras sa susunod at puwede itong lumaki.'
+         'Late ang bayad, kaya hindi lumaki ang limit mo ngayon. Magbayad on time sa susunod at puwede itong lumaki.'
       );
    });
    it('the older "your limit stays" card is unchanged', () => {

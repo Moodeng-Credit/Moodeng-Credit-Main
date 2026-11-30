@@ -198,7 +198,7 @@ export const proofAskQuestion = (r: IntakeResult | null): { team: string; en: st
    return {
       team: `Said ${said}, proof shows ${shown}: asked for the other account or app.`,
       en: `You told us ${said} but your proof shows ${shown}. Please send a screenshot of the other account or app where the rest arrives.`,
-      local: `Sinabi mo na ${said}, pero ${shown} ang nasa patunay mo. Paki-send ang screenshot ng ibang account o app kung saan pumapasok ang iba.`
+      local: `Sinabi mo na ${said}, pero ${shown} ang nasa proof mo. Paki-send ang screenshot ng ibang account o app kung saan pumapasok ang iba.`
    };
 };
 

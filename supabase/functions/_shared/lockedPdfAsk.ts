@@ -159,7 +159,7 @@ const WORKED: Record<Lang, (first: string) => string> = {
 };
 const DIDNT_WORK: Record<Lang, string> = {
    en: `Sorry, that password didn’t open the PDF 🙏 Please check it and send it again, or unlock it at ${UNLOCK_PDF_URL} and send the file here. Screenshots work too.`,
-   fil: `Pasensya, hindi nabuksan ng password na iyan ang PDF 🙏 Pakicheck at i-send ulit, o i-unlock sa ${UNLOCK_PDF_URL} at i-send dito ang file. Pwede rin ang screenshots.`,
+   fil: `Pasensya, hindi nabuksan ng password na iyan ang PDF 🙏 Pakicheck at i-send ulit, o i-unlock sa ${UNLOCK_PDF_URL} at i-send dito ang file. Puwede rin ang screenshots.`,
    id: `Maaf, password itu tidak bisa membuka PDF-nya 🙏 Coba cek dan kirim lagi, atau buka kuncinya di ${UNLOCK_PDF_URL} lalu kirim filenya di sini. Screenshot juga bisa.`
 };
 

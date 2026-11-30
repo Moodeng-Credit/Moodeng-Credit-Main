@@ -57,7 +57,7 @@ export const FAQ_STAGING_SWAPS: StagingSwaps = [
       'Yes — small loans are exactly what Moodeng is built for. New borrowers start at a $15 limit, and the platform was designed for short-term, low-amount lending: emergency cash, bridging gaps before payday, one-off expenses.'
    ],
    [
-      'Ang Moodeng Credit ay borrowing platform kung saan puwede kang mag-request ng short-term loan sa USDC habang nag-iipon ng Pandesal points sa Moodeng account mo. Magbayad on time, mag-ipon ng Pandesal, mas suwertehin.',
+      'Ang Moodeng Credit ay borrowing platform kung saan puwede kang mag-request ng short-term loan sa USDC habang nag-iipon ng Pandesal points sa Moodeng account mo. Magbayad on time, mag-ipon ng Pandesal, mas swertehin.',
       'Ang Moodeng Credit ay borrowing platform kung saan puwede kang mag-request ng short-term loan sa USDC habang nag-iipon ng Pandesal points na naka-link sa wallet mo.'
    ],
    [
@@ -149,7 +149,7 @@ export const GUIDE_STAGING_SWAPS: StagingSwaps = [
       'Everyone starts at Level 1 with a $15 limit. As you borrow and fully repay, each full-limit loan you repay on time raises your limit and unlocks a new level. Your Dashboard always shows your next limit.'
    ],
    [
-      'Nasa Moodeng account mo ang Pandesal points mo. Magbayad on time, mag-ipon ng Pandesal, mas suwertehin: mas maraming Pandesal, mas maganda ang suwerte mo sa Shark Chomp lucky try. Nakukuha lang ang Pandesal sa pagbabayad on time. Hindi ito nagagastos at hindi nabibili.',
+      'Nasa Moodeng account mo ang Pandesal points mo. Magbayad on time, mag-ipon ng Pandesal, mas swertehin: mas maraming Pandesal, mas maganda ang swerte mo sa Shark Chomp lucky try. Nakukuha lang ang Pandesal sa pagbabayad on time. Hindi ito nagagastos at hindi nabibili.',
       'Dahil nakatali sa wallet mo ang Pandesal points mo, dala mo ito kahit saan — hindi ito nakakulong sa iisang app.'
    ],
    [

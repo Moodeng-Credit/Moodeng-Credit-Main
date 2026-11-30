@@ -42,7 +42,7 @@ export const LIMIT_LATE_COPY: Record<DashboardV2Language, { title: string; body:
       // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
       title: 'Late ang bayad, kaya hindi lumaki ang limit mo ngayon.',
       // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
-      body: 'Magbayad sa oras sa susunod at puwede itong lumaki.'
+      body: 'Magbayad on time sa susunod at puwede itong lumaki.'
    }
 };
 

@@ -74,7 +74,7 @@ describe('income question screens render', () => {
          const html = end({ work: 'student' }, locale);
          expect(html).not.toMatch(/earn|kumita|invite|imbita|\$|affiliate|₱/i);
          expect(html).toContain('/academy/money');
-         expect(html).toContain(locale === 'en' ? 'Remind me later' : 'Paalalahanan');
+         expect(html).toContain(locale === 'en' ? 'Remind me later' : 'I-remind mo ako');
          expect(html).toContain(locale === 'en' ? 'Come back when you have your own income.' : 'Bumalik ka kapag');
       });
       it(`"A person will look at this" (${locale}) gives no reason`, () => {

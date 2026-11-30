@@ -100,7 +100,7 @@ describe('"Your next loan" on the rule since the switch', () => {
       expect(tooEarly).toContain('↑ mula $15');
       const early = card({ dues: [due(20, 10, 15)] }, 'fil');
       expect(early).toMatch(
-         /Magbayad mula [A-Z][a-z]{2} \d+ para tumaas ang limit mo\. Kapag ngayon: isang spin, walang siguradong dagdag\./
+         /Magbayad mula [A-Z][a-z]{2} \d+ para tumaas ang limit mo\. Kung ngayon: isang spin, walang siguradong dagdag\./
       );
       expect(card({ dues: [due(10, 20, 15)] }, 'fil')).toContain('Magbayad na: ito ang pinakamagandang araw mo.');
       for (const text of [tooEarly, early]) expect(text).not.toMatch(NEVER);

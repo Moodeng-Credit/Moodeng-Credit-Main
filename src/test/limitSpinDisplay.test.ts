@@ -765,7 +765,7 @@ describe('their rule since the switch: what the card may promise', () => {
          'Magbayad mula Dec 25 para tumaas ang limit mo. Bago ang Dec 17, walang dagdag.'
       );
       expect(tierAdviceLine('early', dates, 'fil')).toBe(
-         'Magbayad mula Dec 25 para tumaas ang limit mo. Kapag ngayon: isang spin, walang siguradong dagdag.'
+         'Magbayad mula Dec 25 para tumaas ang limit mo. Kung ngayon: isang spin, walang siguradong dagdag.'
       );
       expect(tierAdviceLine('full', dates, 'fil')).toBe('Magbayad na: ito ang pinakamagandang araw mo.');
       expect(tierAdviceLine('late', dates, 'fil')).toBeNull();
@@ -998,7 +998,7 @@ describe('a lost spin: "Try again next time", kindly, with the bar to a sure +$1
       // Nothing was given: never "it is yours".
       expect(en.sure).toBeNull();
       const fil = getLostSpinView({ notches: 5, notchesFor: 5, sureWaiting: false, sureNeedsRepay: true, locale: 'fil' });
-      expect(fil.bar).toEqual({ have: 5, need: 5, line: 'Handa na ang +$1 mo. Magbayad ng loan sa oras para ma-unlock ito.' });
+      expect(fil.bar).toEqual({ have: 5, need: 5, line: 'Handa na ang +$1 mo. Magbayad ng loan on time para ma-unlock ito.' });
       // Full without that fact (an older server, or it is about to pay out): nothing is said, as before.
       expect(getLostSpinView({ notches: 5, notchesFor: 5, sureWaiting: false, locale: 'en' })).toMatchObject({ bar: null, sure: null });
       // The fact alone never fills a bar that is not full, and never changes "it is yours".

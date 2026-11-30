@@ -43,7 +43,7 @@ export const checkinMessengerText = (name: string, amount: number, exchange: str
 /** {{2}} of the WhatsApp template moodeng_follow_up. One line, no "$" (Meta rejects it in params). */
 export const checkinWhatsAppLine = (amount: number, exchange: string | null, lang: CheckinLang) =>
    lang === 'fil'
-      ? `Dumating na ba ang ${usdc(amount)} mo sa ${checkinPlace(exchange, lang)}? Reply 1 = Oo, 2 = Hindi pa, 3 = May problema. Pwede ka ring mag-iwan ng maikling salita tungkol sa Moodeng`
+      ? `Dumating na ba ang ${usdc(amount)} mo sa ${checkinPlace(exchange, lang)}? Reply 1 = Oo, 2 = Hindi pa, 3 = May problema. Puwede ka ring mag-iwan ng maikling salita tungkol sa Moodeng`
       : `Did your ${usdc(amount)} arrive in ${checkinPlace(exchange, lang)}? Reply 1 = Yes, 2 = Not yet, 3 = Had trouble. A quick word about Moodeng is welcome too`;
 
 // The reply. A leading number first (a bare "1", "1 ✅ Yes, arrived", "1 po"; digits elsewhere, like

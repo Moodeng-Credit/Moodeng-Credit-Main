@@ -23,7 +23,7 @@ const LESSONS_URL = '/academy/money';
 /** The growth line under the first limit (the same words for everyone: a borrower only sees their own rule). */
 const RESULT_LINE = {
    en: 'Pay it back on time and it can grow, little by little.',
-   fil: 'Bayaran ito sa oras at puwede itong lumaki, paunti-unti.'
+   fil: 'Bayaran ito on time at puwede itong lumaki, paunti-unti.'
 };
 
 export default function IntakeEnd({

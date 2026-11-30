@@ -214,8 +214,8 @@ export const INCOME_ASK_COPY: Record<
       // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
       stepTitleFresh: 'Bago mo i-send: ipakita ang pinakabago mong kita',
       stepBody: 'Makakatulong ito para lumaki ang limit mo.',
-      stepFacts: ['Payslip, o GCash o Maya history mo', 'Pwede ang photo o screenshot', 'Mga isang minuto lang'],
-      stepButton: 'Idagdag ngayon',
+      stepFacts: ['Payslip, o GCash o Maya history mo', 'Puwede ang photo o screenshot', 'Mga isang minuto lang'],
+      stepButton: 'Ilagay ngayon',
       stepSkip: 'Mamaya na, i-send ang request ko',
       stepRequiredNote: 'Mase-send agad ang request mo pagkatapos.'
    }

@@ -137,10 +137,10 @@ export default function IntakeCard({
                         ? proof.cta[lang]
                         : card === 'bill'
                           ? lang === 'fil'
-                             ? 'Idagdag ang bill mo'
+                             ? 'Ilagay ang bill mo'
                              : 'Add your bill'
                           : lang === 'fil'
-                            ? 'Idagdag ang screenshot mo'
+                            ? 'Ilagay ang screenshot mo'
                             : 'Add your screenshot'}
                   </PrimaryButton>
                   <button className="text-center text-[14px] font-semibold text-[#7661f9] underline" onClick={onSkipUpload} type="button">

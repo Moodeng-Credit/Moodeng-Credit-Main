@@ -55,7 +55,7 @@ describe('cards strings table', () => {
       expect(CARD_STRINGS.think2.en).toBe('Hmm, let me ask that a simpler way…');
       expect(CARD_STRINGS.recMore.en).toBe('A little more. At least 15 seconds.');
       expect(CARD_STRINGS.vFail.en).toBe('Oh no, that did not record. Not your fault!');
-      expect(CARD_STRINGS.ltMsg).toEqual({ en: 'One more thing would help.', fil: 'Isa pa sanang tulong.' });
+      expect(CARD_STRINGS.ltMsg).toEqual({ en: 'One more thing would help.', fil: 'Isa pang makakatulong.' });
       expect(CARD_STRINGS.hSend.en).toBe('Send {n} pages');
       const md = readFileSync('src/app/screen/intake/interviewCards/strings.ts', 'utf8');
       expect(md).toMatch(/needs native check/);

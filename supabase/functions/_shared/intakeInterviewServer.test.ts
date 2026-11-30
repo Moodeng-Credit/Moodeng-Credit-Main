@@ -804,7 +804,7 @@ Deno.test(
       await turn(store(fil), deps(fil), 'u1', TOKEN, 'fil', null);
       await turn(store(fil), deps(fil), 'u1', TOKEN, 'fil', { item: 'history', result: 'cant' });
       assertEquals(await nudge(store(fil), deps(fil), 'ps1'), true);
-      assertEquals(fil.sent.at(-1)!.text, `Isa pa sanang tulong.\nhttps://example.test/screen-interview/${TOKEN}`);
+      assertEquals(fil.sent.at(-1)!.text, `Isa pang makakatulong.\nhttps://example.test/screen-interview/${TOKEN}`);
       assert(!/done|tapos/i.test(fil.sent.at(-1)!.text + w.sent.at(-1)!.text));
       // Someone else cannot take a turn on this link.
       assertEquals(await turn(store(w), deps(w), 'someone-else', TOKEN, 'en', null), { ok: false, error: 'not_found' });

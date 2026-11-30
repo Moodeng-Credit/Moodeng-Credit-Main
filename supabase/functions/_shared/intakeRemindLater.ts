@@ -29,7 +29,7 @@ export const remindLaterText = (locale: 'en' | 'fil', firstName: string | null):
    const hi = firstName ? `Hi ${firstName}!` : 'Hi!';
    return locale === 'fil'
       ? // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
-        `${hi} Hiniling mong paalalahanan ka namin. Kung may sarili ka nang kita ngayon, o perang dumarating buwan-buwan, mag-reply ka lang dito at titingnan ulit ng team namin ang application mo. 🦛`
+        `${hi} Sabi mo i-remind ka namin. Kung may sarili ka nang kita ngayon, o perang dumarating buwan-buwan, mag-reply ka lang dito at titingnan ulit ng team namin ang application mo. 🦛`
       : `${hi} You asked us to remind you. If you now have money you earn, or money that comes in every month, just reply here and our team will look at your application again. 🦛`;
 };
 

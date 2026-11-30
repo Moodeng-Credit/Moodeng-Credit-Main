@@ -457,7 +457,7 @@ export const filipinoCoverageC: Record<string, string> = {
       'Nakatali ang progress mo sa wallet at history ng pagbabayad mo, kaya sumasama ito sa iyo. Hindi binubura ng mga na-miss na bayad ang level mo, pero binabawasan nito ang Pandesal points mo at puwedeng bumagal ang pag-akyat mo.',
    'How big is your first limit?': 'Gaano kalaki ang una mong limit?',
    'As big as you like': 'Kasinlaki ng gusto mo',
-   'Small, on purpose': 'Maliit, sadya',
+   'Small, on purpose': 'Sadyang maliit',
    'Whatever a friend has': 'Kung ano ang sa kaibigan mo',
    'It never changes': 'Hindi ito nagbabago',
    'Yep — your first limit is small. Small, but the climb begins here.':

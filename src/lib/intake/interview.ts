@@ -533,7 +533,7 @@ export const KEPT_BANDS: Array<Opt & { php: number }> = [
 export const FACT_OPTIONS: Record<Exclude<FactId, 'gap'>, Opt[]> = {
    kept: KEPT_BANDS,
    proof_own: [
-      o('mine_recent', 'Yes, mine and recent', 'Oo, akin at bago'),
+      o('mine_recent', 'Yes, mine and recent', 'Oo, akin at bago lang'),
       o('mine_old', 'It’s mine but older', 'Akin pero luma na'),
       o('not_mine', 'It belongs to someone else', 'Sa ibang tao iyon')
    ],
@@ -555,7 +555,7 @@ export const FACT_OPTIONS: Record<Exclude<FactId, 'gap'>, Opt[]> = {
       o('d0', 'No debts', 'Walang utang'),
       o('d1', 'Yes, under ₱1,000 a month', 'Meron, wala pang ₱1,000 kada buwan'),
       o('d2', 'Yes, ₱1,000 to ₱3,000', 'Meron, ₱1,000 hanggang ₱3,000'),
-      o('d3', 'Yes, more than ₱3,000', 'Meron, higit ₱3,000')
+      o('d3', 'Yes, more than ₱3,000', 'Meron, higit sa ₱3,000')
    ],
    household: [
       o('me', 'Just me', 'Ako lang'),
@@ -571,23 +571,23 @@ export const debtsMonthly = (v: FactValue): number | null =>
 /** Level 1 = the simple question, 2 = simpler with an example, 3 = buttons only. */
 export const FACT_COPY: Record<Exclude<FactId, 'gap'>, [T, T, T]> = {
    kept: [
-      { en: 'About how much money do you keep each month?', fil: 'Mga magkano ang naiiwan sa’yo kada buwan?' },
+      { en: 'About how much money do you keep each month?', fil: 'Mga magkano ang natitira sa’yo kada buwan?' },
       {
          en: 'No need to be exact. In one month, how many pesos come to you? Example: 12000',
          fil: 'Kahit hindi eksakto. Sa isang buwan, ilang piso ang napupunta sa’yo? Halimbawa: 12000'
       },
-      { en: 'Tap the one closest to what you keep in a month.', fil: 'Piliin ang pinakamalapit sa naiiwan sa’yo sa isang buwan.' }
+      { en: 'Tap the one closest to what you keep in a month.', fil: 'Piliin ang pinakamalapit sa natitira sa’yo sa isang buwan.' }
    ],
    proof_own: [
       {
          en: 'Is the proof you sent yours, from the last 2 months?',
-         fil: 'Sa’yo ba ang patunay na pinadala mo, at mula sa huling 2 buwan?'
+         fil: 'Sa’yo ba ang proof na pinadala mo, at mula sa huling 2 buwan?'
       },
       {
          en: 'Whose name is on that paper? Is it from this month or last month? Example: mine, last month',
-         fil: 'Kaninong pangalan ang nasa papel? Ngayong buwan ba o nakaraang buwan? Halimbawa: akin, last month'
+         fil: 'Kaninong pangalan ang nasa papel? Ngayong buwan ba o last month? Halimbawa: akin, last month'
       },
-      { en: 'Tap one about the proof you sent.', fil: 'Pumili ng isa tungkol sa patunay na pinadala mo.' }
+      { en: 'Tap one about the proof you sent.', fil: 'Pumili ng isa tungkol sa proof na pinadala mo.' }
    ],
    source: [
       { en: 'Where does your money come from?', fil: 'Saan galing ang pera mo?' },
@@ -626,7 +626,7 @@ export const FACT_COPY: Record<Exclude<FactId, 'gap'>, [T, T, T]> = {
 export const KEPT_SELLER: [T, T, T] = [
    {
       en: 'After your costs, about how much is left for you each month?',
-      fil: 'Pagkatapos ng gastos sa paninda, mga magkano ang naiiwan sa’yo kada buwan?'
+      fil: 'Pagkatapos ng gastos sa paninda, mga magkano ang natitira sa’yo kada buwan?'
    },
    {
       en: 'Take your sales, then take away what you spend on goods. How many pesos are left? Example: 9000',
@@ -675,7 +675,7 @@ export const VIDEO_COPY: Record<VideoId, [T, T]> = {
    v_show: [
       {
          en: 'Show us where you earn: your stall, tools, workplace, or the app where your pay arrives. Say one sentence about it.',
-         fil: 'Ipakita kung saan ka kumikita: tindahan, gamit, pinagtatrabahuhan, o ang app kung saan pumapasok ang bayad mo. Magsabi ng isang pangungusap tungkol dito.'
+         fil: 'Ipakita kung saan ka kumikita: tindahan, gamit, pinagtatrabahuhan, o ang app kung saan pumapasok ang bayad mo. Magsabi ng isang linya tungkol dito.'
       },
       {
          en: 'Point your camera at your work place or tools for 15 seconds and say what it is.',
@@ -704,7 +704,7 @@ export const PHOTO_COPY: Record<string, T> = {
 export const UI_COPY = {
    tapOrType: { en: 'Tap one, or type it.', fil: 'Pumili ng isa, o i-type.' },
    tapOrNumber: { en: 'Tap one, or type the number.', fil: 'Pumili ng isa, o i-type ang number.' },
-   sellerHelp: { en: 'Sales are not the same as what you keep.', fil: 'Iba ang benta sa naiiwan sa’yo.' },
+   sellerHelp: { en: 'Sales are not the same as what you keep.', fil: 'Iba ang benta sa natitira sa’yo.' },
    video: { en: 'Record 15 to 45 seconds. Any language.', fil: 'Mag-record ng 15 hanggang 45 segundo. Kahit anong wika.' },
    show: {
       en: 'Record 15 to 30 seconds. No other people need to be in it.',
@@ -713,8 +713,8 @@ export const UI_COPY = {
    followSub: { en: 'Tap one, or record a short answer.', fil: 'Pumili ng isa, o mag-record ng maikling sagot.' },
    last: { en: 'One last thing and we’re done. ', fil: 'Isa na lang at tapos na tayo. ' },
    unit: { en: 'Is {x} for one day, one week, or one month?', fil: 'Ang {x} ba ay para sa isang araw, isang linggo, o isang buwan?' },
-   addPhoto: { en: 'Add a photo', fil: 'Mag-add ng photo' },
-   noPhoto: { en: 'I don’t have one right now', fil: 'Wala ako ngayon' },
+   addPhoto: { en: 'Add a photo', fil: 'Maglagay ng photo' },
+   noPhoto: { en: 'I don’t have one right now', fil: 'Wala ako nito ngayon' },
    typeInstead: { en: 'Type it instead', fil: 'I-type na lang' },
    progress: { en: '{n} of about {of}', fil: '{n} sa mga {of}' },
    thanks: { en: 'Thank you. That’s all we need for now.', fil: 'Salamat. Iyan lang ang kailangan namin sa ngayon.' },
