@@ -191,14 +191,15 @@ afterEach(async () => {
    vi.clearAllMocks();
 });
 /** Every card before the proof answered (invented). */
-const UP_TO_PROOF = (band: string) => ({
-   work: 'job',
-   payday: 'd1530',
-   wait: 'days',
-   worktime: { type: 'full', days: 6 },
-   band,
-   side: { has: 'no' }
-});
+const UP_TO_PROOF = (band: string): IntakeAnswers =>
+   ({
+      work: 'job',
+      payday: 'd1530',
+      wait: 'days',
+      worktime: { type: 'full', days: 6 },
+      band,
+      side: { has: 'no' }
+   }) as unknown as IntakeAnswers;
 
 describe('3. the step comes at the proof card, before the interviewer, for every band', () => {
    it('a band the interviewer never asks the history of (₱20–25k): the step replaces the proof card and its read reaches the interview', async () => {
