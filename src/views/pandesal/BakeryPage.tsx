@@ -14,17 +14,17 @@ import { PANDESAL_KEYS, useAfterLimitChange, useOnce, usePandesalApi, useStill }
 import { ItemArt, LimitSign, PDL_ART, RollIcon } from '@/views/pandesal/art';
 import {
    canPick,
+   type CardView,
    counterView,
    type DoneView,
    doneView,
    earnRows,
-   heroView,
    HOLD_MS,
    itemArtLabel,
    refusalSay,
    rewardSay,
    rollSprites,
-   smallViews,
+   shelfCards,
    stallSay
 } from '@/views/pandesal/bakeryModel';
 import '@/views/pandesal/pandesal.css';
@@ -56,12 +56,10 @@ function Stage({ s, lang, pose, hops }: { s: BakeryState; lang: PdlLang; pose: s
    const n = rollSprites(s.spend);
    return (
       <>
+         {/* The trophy stays as part of the stall; "earned" is a small line under the scene (bakery clarity):
+             "to spend" on the basket is the one big number, the one the shelf uses. */}
          <div className="tro">
             <img src={PDL_ART('trophy-shelf')} alt="" draggable={false} />
-            <span className="plate">
-               <b data-earned>{s.earned}</b>
-               <small>{bt(lang, 'earned')}</small>
-            </span>
          </div>
          <img className="hip" src={PDL_ART(pose)} alt={bt(lang, 'altMoodeng')} draggable={false} />
          <div className="front" />
@@ -210,6 +208,83 @@ function HoldButton({
    );
 }
 
+/**
+ * One featured shelf card (bakery clarity): art, name, what it does, price, and either ONE purple "Trade" button
+ * (the whole card answers a tap too) or one plain line saying why not / how far to go.
+ */
+function ShelfCard({ c, lang, onTrade }: { c: CardView; lang: PdlLang; onTrade: () => void }) {
+   return (
+      <div
+         className={`plank hero card${c.dim ? ' dim' : ''}${c.tradable ? ' can' : ''}`}
+         data-item={c.id}
+         data-state={c.state}
+         onClick={c.tradable ? onTrade : undefined}
+      >
+         <div className="hero-r">
+            <ItemArt id={c.id} label={c.art} />
+            <div className="hero-t">
+               <div className="nm">{c.name}</div>
+               {c.explain ? (
+                  <div className="x" data-explain>
+                     {c.explain}
+                  </div>
+               ) : null}
+               {c.monthLine ? (
+                  <div className="mo" data-month>
+                     {c.monthLine}
+                  </div>
+               ) : null}
+               {c.pips ? (
+                  <div className="pips" aria-hidden="true">
+                     {Array.from({ length: c.pips.total }, (_, i) => (
+                        <i key={i} className={i < (c.pips?.filled ?? 0) ? 'f' : undefined} />
+                     ))}
+                  </div>
+               ) : null}
+               {c.price !== null ? (
+                  <span className="price" data-price={c.id}>
+                     <RollIcon />
+                     {c.price}
+                  </span>
+               ) : null}
+            </div>
+         </div>
+         {c.gap ? (
+            <div className="gap" data-gap={c.id}>
+               <div className="gap-t">{c.gap.line}</div>
+               <div className="gbar" aria-hidden="true">
+                  <i style={{ width: `${Math.round((c.gap.have / Math.max(1, c.gap.price)) * 100)}%` }} />
+               </div>
+            </div>
+         ) : null}
+         {c.reachLine ? (
+            <div className="reach" data-reach>
+               {c.reachLine}
+            </div>
+         ) : null}
+         {c.status ? (
+            <div className={`note${c.state === 'soon' ? ' soon' : ''}`} data-note={c.id}>
+               {c.status}
+            </div>
+         ) : null}
+         {c.tradable ? (
+            <button
+               type="button"
+               className="go"
+               data-testid="bakery-get"
+               data-get={c.id}
+               onClick={(e) => {
+                  e.stopPropagation();
+                  onTrade();
+               }}
+            >
+               <span>{bt(lang, 'tradeBtn')}</span>
+            </button>
+         ) : null}
+      </div>
+   );
+}
+
 /** "Claim N Pandesal": a reward that arrives as Pandesal (spec 6o). The rolls fly into the basket. */
 function ClaimCard({
    s,
@@ -348,7 +423,6 @@ export function BakeryView() {
    const hopDeltas = useRef<Record<number, string>>({});
    const nHop = useRef(1);
    const scene = useRef<HTMLDivElement>(null);
-   const earnRef = useRef<HTMLDivElement>(null);
    const s = shelfQ.data ?? null;
    const claim = heldClaim ?? summaryQ.data?.claims.find((c) => !dismissed.includes(c.id)) ?? null;
    // A Moo-Spin bought here and never spun was refunded when the wheel was retired (spec 6s): say so kindly.
@@ -484,8 +558,7 @@ export function BakeryView() {
          } else setFailed(true);
       });
 
-   const hero = useMemo(() => (s ? heroView(s, lang) : null), [s, lang]);
-   const smalls = useMemo(() => (s ? smallViews(s, lang) : []), [s, lang]);
+   const cards = useMemo(() => (s ? shelfCards(s, lang) : []), [s, lang]);
 
    if (shelfQ.isLoading) return <div className="pdl-cell" aria-busy="true" style={{ height: 420 }} />;
    if (!s) {
@@ -571,98 +644,47 @@ export function BakeryView() {
                            {bt(lang, 'spinBack', { n: spinBack })}
                         </div>
                      ) : null}
+                     <p className="intro" data-intro>
+                        {bt(lang, 'intro')}
+                     </p>
+                     <p className="earned" data-earned-line>
+                        {bt(lang, 'earnedLine', { n: s.earned })}
+                     </p>
                      <div className="sh-t">{bt(lang, 'shelf')}</div>
-                     {hero ? (
-                        <div className={`plank hero${hero.dim ? ' dim' : ''}`} data-item="limit" data-state={hero.state}>
-                           <div className="hero-r">
-                              <ItemArt id="limit" label={hero.art} />
-                              <div className="hero-t">
-                                 <div className="nm">{hero.name}</div>
-                                 {hero.monthLine ? (
-                                    <div className="mo" data-month>
-                                       {hero.monthLine}
-                                    </div>
-                                 ) : null}
-                                 {hero.pips ? (
-                                    <div className="pips" aria-hidden="true">
-                                       {Array.from({ length: hero.pips.total }, (_, i) => (
-                                          <i key={i} className={i < (hero.pips?.filled ?? 0) ? 'f' : undefined} />
-                                       ))}
-                                    </div>
-                                 ) : null}
-                                 {hero.reachLine ? (
-                                    <div className="reach" data-reach>
-                                       {hero.reachLine}
-                                    </div>
-                                 ) : null}
-                                 {hero.price !== null ? (
-                                    <span className="price" data-price="limit">
-                                       <RollIcon />
-                                       {hero.price}
-                                    </span>
-                                 ) : null}
-                              </div>
-                           </div>
-                           {hero.sub ? <div className="line sm">{hero.sub}</div> : null}
-                           {hero.note ? (
-                              <div className="note" data-note>
-                                 {hero.note}
-                              </div>
-                           ) : null}
-                           {hero.button ? (
-                              <button
-                                 type="button"
-                                 className="go"
-                                 data-testid={hero.button.kind === 'pick' ? 'bakery-get' : 'bakery-how'}
-                                 onClick={() =>
-                                    hero.button?.kind === 'pick'
-                                       ? pick('limit')
-                                       : earnRef.current?.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' })
-                                 }
-                              >
-                                 <span>{hero.button.label}</span>
-                              </button>
-                           ) : null}
-                        </div>
-                     ) : null}
-                     <div className="grid">
-                        {smalls.map((it) => (
-                           <button
-                              key={it.id}
-                              type="button"
-                              className={`plank it${it.dim ? ' dim' : ''}`}
-                              data-item={it.id}
-                              disabled={!it.pickable}
-                              onClick={() => pick(it.id)}
-                           >
-                              <ItemArt id={it.id} label={it.art} />
-                              <span className="it-t">
-                                 <span className="nm">{it.name}</span>
-                                 {it.line ? (
-                                    <span className="moreto" data-more={it.id}>
-                                       {it.line}
-                                    </span>
-                                 ) : null}
-                              </span>
-                              <span className="price" data-price={it.id}>
-                                 <RollIcon />
-                                 {it.price}
-                              </span>
-                           </button>
-                        ))}
-                     </div>
-                     <div className="earn" data-earn ref={earnRef}>
+                     {cards.map((c) => (
+                        <ShelfCard key={c.id} c={c} lang={lang} onTrade={() => pick(c.id)} />
+                     ))}
+                     <div className="earn" data-earn>
                         <div className="sh-t">{bt(lang, 'how')}</div>
                         <ul>
-                           {earnRows(s, lang).map((r) => (
-                              <li key={r.label} className={r.zero ? 'z' : undefined}>
-                                 <span>{r.label}</span>
-                                 <b>
-                                    +{r.amount}
-                                    <RollIcon />
-                                 </b>
-                              </li>
-                           ))}
+                           {earnRows(s, lang).map((r) => {
+                              const inner = (
+                                 <>
+                                    <span>{r.label}</span>
+                                    {r.amount !== null ? (
+                                       <b>
+                                          +{r.amount}
+                                          <RollIcon />
+                                       </b>
+                                    ) : (
+                                       <b className="chev" aria-hidden="true">
+                                          ›
+                                       </b>
+                                    )}
+                                 </>
+                              );
+                              return (
+                                 <li key={r.key} data-earn-row={r.key}>
+                                    {r.to ? (
+                                       <Link to={r.to} className="row" data-testid={`bakery-earn-${r.key}`}>
+                                          {inner}
+                                       </Link>
+                                    ) : (
+                                       inner
+                                    )}
+                                 </li>
+                              );
+                           })}
                         </ul>
                      </div>
                      {failed ? (
@@ -674,12 +696,9 @@ export function BakeryView() {
                ) : null}
                {view === 'counter' && counter && sel ? (
                   <>
-                     <div className="sum">
-                        {counter.title}{' '}
-                        <span className="price" data-price={sel}>
-                           <RollIcon />
-                           {counter.price}
-                        </span>
+                     {/* The confirm step: "Trade 30 Pandesal for +$1 on your limit?" */}
+                     <div className="sum" data-ask>
+                        {counter.title}
                      </div>
                      <HoldButton
                         key={`${sel}-${counterKey}`}

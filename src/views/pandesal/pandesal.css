@@ -172,6 +172,26 @@
 .pdl-bak .top-bar{display:flex;align-items:center;justify-content:space-between;max-width:370px;margin:0 auto 8px;padding:0 2px}
 .pdl-bak .top-bar a,.pdl-hub .top-bar a{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;font-size:15px;font-weight:800;color:var(--pud);text-decoration:none}
 .dark .pdl-bak,.dark .pdl-hub{background:#17121f}
+/* bakery clarity (2026-12-01): one big "to spend", featured cards with their why / gap, rates that link */
+.pdl-bak .btag{padding:2px 8px 3px}
+.pdl-bak .btag b{font-size:27px}
+.pdl-bak .btag small{font-size:10.5px}
+.pdl-bak .intro{margin:4px 2px 2px;text-align:center;font-size:16px;font-weight:800;color:var(--ink)}
+.pdl-bak .earned{margin:0 2px 12px;text-align:center;font-size:12.5px;font-weight:700;color:#7a6a58}
+.pdl-bak .card.can{cursor:pointer}
+.pdl-bak .card.dim .nm{opacity:1}
+.pdl-bak .card .x{margin-top:3px;font-size:13px;font-weight:700;line-height:1.25;color:#6b5a48}
+.pdl-bak .gap{margin-top:9px}
+.pdl-bak .gap-t{font-size:13.5px;font-weight:800;color:var(--deep);text-align:center}
+.pdl-bak .gbar{height:10px;margin-top:5px;border-radius:6px;background:var(--tint);overflow:hidden}
+.pdl-bak .gbar i{display:block;height:100%;border-radius:6px;background:var(--deep)}
+.pdl-bak .card .reach{text-align:center}
+.pdl-bak .note.soon{display:table;margin:9px auto 0;padding:4px 14px;border-radius:999px;background:#efeafc;color:var(--pud)}
+.pdl-bak .earn li{padding:0 2px;min-height:34px}
+.pdl-bak .earn li .row{display:flex;flex:1;justify-content:space-between;align-items:center;gap:10px;min-height:44px;color:var(--pud);text-decoration:none}
+.pdl-bak .earn li .row span{text-decoration:underline;text-underline-offset:3px}
+.pdl-bak .earn li .row b{color:var(--pud)}
+.pdl-bak .earn li .row b.chev{font-size:20px}
 
 /* ---------- While you wait ---------- */
 

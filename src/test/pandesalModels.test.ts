@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { canPick, chipView, doneView, earnRows, entryFrom, heroView, refusalSay, rewardSay, smallViews, stallSay } from '@/views/pandesal/bakeryModel';
+import { canPick, cardView, chipView, doneView, earnRows, entryFrom, refusalSay, rewardSay, shelfCards, stallSay } from '@/views/pandesal/bakeryModel';
 import { boardView, feedView, hubParts, jarDays, jarView, playDaysLine, playLine, sureView } from '@/views/pandesal/hubModel';
 import { createMockPandesalApi, makeWorld } from '@/views/pandesal/mockApi';
 import type { BakeryState, HubState } from '@/views/pandesal/types';
@@ -14,76 +14,91 @@ const key = () => `00000000-0000-4000-8000-${String(++keyN).padStart(12, '0')}`;
 const shelf = async (...p: string[]) => (await createMockPandesalApi(makeWorld(...p)).bakery()) as BakeryState;
 const hub = async (...p: string[]) => (await createMockPandesalApi(makeWorld(...p)).hub()) as HubState;
 
-describe('bakery: the +$1 on the shelf', () => {
-   it('affordable, month has room: price, "This month: $2 of $3", pips, ONE button "Get +$1"', async () => {
-      const v = heroView(await shelf('base'), 'en')!;
+describe('bakery: the +$1 card on the shelf', () => {
+   const limit = async (...p: string[]) => shelfCards(await shelf(...p), 'en').find((c) => c.id === 'limit')!;
+   it('affordable, month has room: price, "This month: $2 of $3", pips, ONE purple "Trade"', async () => {
+      const v = await limit('base');
       expect(v).toMatchObject({ state: 'ok', name: '+$1 on your limit', price: 30, monthLine: 'This month: $2 of $3', pips: { filled: 2, total: 3 }, dim: false });
-      expect(v.button).toEqual({ kind: 'pick', label: 'Get +$1' });
+      expect(v).toMatchObject({ tradable: true, status: null, gap: null });
    });
-   it('short: "24 more to go", the reach line only when close, the button scrolls to "How to bake more"', async () => {
-      const poor = heroView(await shelf('poor'), 'en')!;
-      expect(poor).toMatchObject({ state: 'short', note: '24 more to go', reachLine: '3 more on-time payments', dim: true });
-      expect(heroView({ ...(await shelf('poor')), hint: 5 }, 'en')!.reachLine).toBeNull();
-      expect(poor.button).toEqual({ kind: 'how', label: 'How to bake more' });
-      const close = heroView({ ...(await shelf('poor')), hint: 2 }, 'en')!;
-      expect(close.reachLine).toBe('2 more on-time payments');
-      expect(heroView({ ...(await shelf('poor')), hint: 1 }, 'en')!.reachLine).toBe('1 more on-time payment');
+   it('short: the gap in plain words + a bar, the reach line only when close, no button', async () => {
+      const poor = await limit('poor');
+      expect(poor).toMatchObject({ state: 'short', tradable: false, status: null, reachLine: '3 more on-time payments', dim: false });
+      expect(poor.gap).toEqual({ line: 'You have 6 · need 24 more', have: 6, price: 30 });
+      const s = await shelf('poor');
+      expect(cardView({ ...s, hint: 5 }, s.items[0], 'en').reachLine).toBeNull();
+      expect(cardView({ ...s, hint: 2 }, s.items[0], 'en').reachLine).toBe('2 more on-time payments');
+      expect(cardView({ ...s, hint: 1 }, s.items[0], 'en').reachLine).toBe('1 more on-time payment');
    });
-   it('month full (decision a): "Back next month", no button, nothing to save', async () => {
-      const v = heroView(await shelf('monthfull'), 'en')!;
-      expect(v).toMatchObject({ state: 'month_full', note: 'Back next month', sub: 'This month is full.', button: null });
+   it('month full (decision a): when it comes back, no button, nothing to save', async () => {
+      const v = await limit('monthfull');
+      expect(v).toMatchObject({ state: 'blocked', status: "You've grown enough this month. Back on Dec 24", tradable: false });
       expect(JSON.stringify(v)).not.toMatch(/save/i);
+      expect((await limit('monthfull', 'old_server')).status).toBe("You've grown enough this month. Back next month");
    });
-   it('at the top: no price, the kind line, no button', async () => {
-      expect(heroView(await shelf('cap'), 'en')).toMatchObject({ state: 'at_top', price: null, note: "You're at your top for now", button: null });
+   it('at the top: no price, the plain line, no button', async () => {
+      expect(await limit('cap')).toMatchObject({ state: 'blocked', price: null, status: "You're at your highest limit", tradable: false });
    });
-   it('not unlocked: "Repay a loan on time to unlock this"; not now: neutral words', async () => {
-      expect(heroView(await shelf('locked'), 'en')).toMatchObject({ state: 'locked', note: 'Repay a loan on time to unlock this', button: null });
+   it('needs a repayment / not now: plain words', async () => {
+      expect(await limit('locked')).toMatchObject({ state: 'blocked', status: 'Opens after an on-time payment', tradable: false });
       const s = await shelf('base');
-      s.items[0] = { ...s.items[0], available: false, reason: 'not_now' };
-      expect(heroView(s, 'en')).toMatchObject({ state: 'not_now', note: 'Not right now', button: null });
+      s.items[0] = { ...s.items[0], available: false, reason: 'not_now', why: null };
+      expect(cardView(s, s.items[0], 'en')).toMatchObject({ state: 'blocked', status: 'Not right now', tradable: false });
    });
    it('Filipino', async () => {
-      expect(heroView(await shelf('base'), 'fil')).toMatchObject({ name: '+$1 sa limit mo', monthLine: 'Ngayong buwan: $2 sa $3', button: { label: 'Kunin ang +$1' } });
+      expect(shelfCards(await shelf('base'), 'fil')[0]).toMatchObject({ name: '+$1 sa limit mo', monthLine: 'Ngayong buwan: $2 sa $3' });
    });
    it('no month rule: no strip, no pips', async () => {
-      expect(heroView({ ...(await shelf('base')), month: null }, 'en')).toMatchObject({ monthLine: null, pips: null });
+      const s = { ...(await shelf('base')), month: null };
+      expect(cardView(s, s.items[0], 'en')).toMatchObject({ monthLine: null, pips: null });
    });
 });
 
-describe('bakery: the other treats, picking, refusals', () => {
-   it('small items: server prices, "N more to go" when short, unavailable ones say why and cannot be tapped', async () => {
-      const s = await shelf('poor');
-      s.items[2] = { ...s.items[2], available: false, reason: 'tried_today' };
-      // (no Moo-Spin: retired for borrowers, spec 6s - never on the shelf, whatever the server sends)
-      expect(smallViews(s, 'en')).toEqual([
-         { id: 'lucky', name: 'One lucky try', art: '★', price: 10, line: 'Back tomorrow', dim: true, pickable: false },
-         { id: 'fee', name: '−$1 on your next fee', art: '−$1', price: 25, line: '19 more to go', dim: true, pickable: true }
+describe('bakery: the shelf, picking, refusals', () => {
+   it('three featured cards in order: +$1, −$1 fee, lucky try; the fee and the lucky try say what they do', async () => {
+      const cards = shelfCards(await shelf('base'), 'en');
+      expect(cards.map((c) => [c.id, c.name, c.price, c.tradable])).toEqual([
+         ['limit', '+$1 on your limit', 30, true],
+         ['fee', '−$1 on your next fee', 25, true],
+         ['lucky', 'One lucky try', 10, true]
       ]);
+      expect(cards[1].explain).toBe("Pay $1 less on your next loan's fee.");
+      expect(cards[2].explain).toBe("Today's lucky try at +$1, without playing a game.");
+   });
+   it('short items show the gap; unavailable ones say why and have no button', async () => {
+      const s = await shelf('poor', 'tried');
+      // (no Moo-Spin: retired for borrowers, spec 6s - never on the shelf, whatever the server sends)
+      const cards = shelfCards(s, 'en');
+      expect(cards.find((c) => c.id === 'lucky')).toMatchObject({ state: 'blocked', status: "You've had today's lucky try. Back tomorrow", tradable: false });
+      expect(cards.find((c) => c.id === 'fee')).toMatchObject({ state: 'short', gap: { line: 'You have 6 · need 19 more', have: 6, price: 25 }, tradable: false });
    });
    it('the Moo-Spin ticket is never shown (retired, spec 6s), offered or not', async () => {
-      expect(smallViews(await shelf('base'), 'en').map((v) => v.id)).toEqual(['lucky', 'fee']);
-      expect(smallViews(await shelf('spin_off'), 'en').map((v) => v.id)).toEqual(['lucky', 'fee']);
+      expect(shelfCards(await shelf('base'), 'en').map((v) => v.id)).toEqual(['limit', 'fee', 'lucky']);
+      expect(shelfCards(await shelf('spin_off'), 'en').map((v) => v.id)).toEqual(['limit', 'fee', 'lucky']);
    });
-   it('"How to bake more" shows the real award amounts; games give 0', async () => {
+   it('"How to bake more": the real amounts from the server; games and feeding only while on; no "games give luck"', async () => {
       expect(earnRows(await shelf('base'), 'en')).toEqual([
-         { label: 'Pay on time', amount: 10, zero: false },
-         { label: '3 in a row', amount: 15, zero: false },
-         { label: '5 in a row', amount: 25, zero: false },
-         { label: '10 in a row', amount: 50, zero: false },
-         { label: 'Games give luck, not Pandesal', amount: 0, zero: true }
+         { key: 'on_time', label: 'Pay on time', amount: 10, to: null },
+         { key: 'streak_3', label: '3 in a row', amount: 15, to: null },
+         { key: 'streak_5', label: '5 in a row', amount: 25, to: null },
+         { key: 'streak_10', label: '10 in a row', amount: 50, to: null },
+         { key: 'games', label: 'Fiesta games: up to 10 a day', amount: null, to: '/play' },
+         { key: 'feed', label: 'Feed Moodeng 7 days in a row', amount: 20, to: '/while-you-wait' }
       ]);
+      expect(earnRows(await shelf('owner'), 'en').map((r) => r.key)).toEqual(['on_time', 'streak_3', 'streak_5', 'streak_10', 'games']);
+      expect(earnRows(await shelf('base', 'old_server'), 'en').map((r) => r.key)).toEqual(['on_time', 'streak_3', 'streak_5', 'streak_10']);
+      expect(JSON.stringify(earnRows(await shelf('base'), 'en'))).not.toMatch(/luck/i);
    });
    it('item amounts come from the shelf', async () => {
       const s = await shelf('base');
       s.items[0] = { ...s.items[0], gives: 2 };
-      expect(heroView(s, 'en')).toMatchObject({ name: '+$2 on your limit', art: '+$2', button: { label: 'Get +$2' } });
+      expect(cardView(s, s.items[0], 'en')).toMatchObject({ name: '+$2 on your limit', art: '+$2' });
    });
    it('canPick mirrors the shelf; the bubble is kind', async () => {
       expect(canPick(await shelf('base'), 'limit')).toEqual({ ok: true });
       expect(canPick(await shelf('poor'), 'spin')).toEqual({ ok: false, reason: 'short', need: 9 });
       expect(refusalSay('en', 'short', 9)).toBe('9 more to go. Pay on time to bake more.');
-      expect(refusalSay('en', 'month_full', null)).toBe('Back next month');
+      expect(refusalSay('en', 'month_full', null)).toBe("You've grown enough this month. Back next month");
       expect(refusalSay('en', 'overdue', null)).toBe('Repay your loan first.');
       expect(refusalSay('en', 'too_fast', null)).toBe('That did not work. Tap again.');
    });
