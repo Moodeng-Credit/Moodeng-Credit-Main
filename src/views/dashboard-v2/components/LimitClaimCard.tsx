@@ -4,6 +4,8 @@ import { useClaimLimitIncrease, useLimitClaims } from '@/hooks/useLimitClaims';
 
 import { useLocalization } from '@/i18n';
 import { type ClaimResult, type ClaimWaitReason, LIMIT_CLAIM_COPY } from '@/views/dashboard-v2/limitSpinDisplay';
+// Pandesal bakery hook: the quiet "Want +$1? Trade Pandesal" link (renders nothing unless the bakery is on).
+import { TradePandesalLink } from '@/views/pandesal/entry';
 
 // "You earned +$X" with ONE purple button, "Claim +$X" (spec 6p, 2026-11-30). A raise is earned on the
 // server and waits; the limit only moves on this tap. X is the server's total of everything waiting. After
@@ -103,6 +105,7 @@ export default function LimitClaimCard({ enabled = true, className = '' }: { ena
                   {view.rest}
                </p>
             ) : null}
+            <TradePandesalLink />
          </section>
       );
    }

@@ -18,6 +18,7 @@ import type { Loan } from '@/types/loanTypes';
 import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import DesignImage from '@/views/dashboard-v2/components/DesignImage';
 import { type FastRepayNotice, getFastRepayNotice, isFastRepayNoticeDue } from '@/views/dashboard-v2/fastRepayNotice';
+import { useStreakRewardUnit } from '@/views/pandesal/entry';
 
 // "Before you repay" carousel (George, 2026-11-24): for a loan funded under 48 hours ago, one or two
 // cards to look through before paying it back: keep it 2+ days so it raises your limit, and the days
@@ -200,6 +201,8 @@ export function useFastRepayNotice({ loans, isPreview = false }: { loans: Loan[]
    // number they can't use; the slide is dropped (the food reward line stays). Not known yet = no carousel.
    const { pace, known: paceKnown } = usePace(!isPreview && isVerified);
    const paceCapped = !isPreview && isPaceCapping(getEffectiveCreditLimit(user?.cs, isVerified), pace?.limit);
+   // Pandesal hook (contract "#2"): streak rewards read as Pandesal when the server says so.
+   const rewardUnit = useStreakRewardUnit(!isPreview);
    const notice = useMemo(
       () =>
          !ceilingKnown || !paceKnown
@@ -212,9 +215,10 @@ export function useFastRepayNotice({ loans, isPreview = false }: { loans: Loan[]
                  streak,
                  locale,
                  ceiling,
-                 ladder: ceilingRow
+                 ladder: ceilingRow,
+                 rewardUnit
               })),
-      [loans, isPreview, user?.cs, user?.createdAt, isVerified, streak, locale, ceiling, ceilingRow, ceilingKnown, paceKnown, paceCapped]
+      [loans, isPreview, user?.cs, user?.createdAt, isVerified, streak, locale, ceiling, ceilingRow, ceilingKnown, paceKnown, paceCapped, rewardUnit]
    );
 
    const [closedLoanId, setClosedLoanId] = useState<string | null>(null);

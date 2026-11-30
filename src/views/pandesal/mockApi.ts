@@ -1,0 +1,387 @@
+// A pretend server for the bakery and the hub: the prototypes' behaviour behind the same PandesalApi the real
+// adapter implements, answering in the contract's own JSON shapes (read by api.ts's readers, so the mock also
+// exercises them). Used by the tests and the harness page only; never by the app. All numbers are samples.
+
+import {
+   readBakery,
+   readClaimPandesal,
+   readFeed,
+   readHub,
+   readJarSet,
+   readJarTick,
+   readLessonAnswer,
+   readLessonWeek,
+   readLimitClaim,
+   readSummary,
+   readTrade
+} from '@/views/pandesal/api';
+import type { ItemId, PandesalApi, TradeResult } from '@/views/pandesal/types';
+
+type Item = { id: ItemId; price: number };
+export type MockWorld = {
+   on: { spend: boolean; bakery: boolean; caps: boolean; games: boolean; hub: boolean };
+   earned: number;
+   spend: number;
+   limit: number;
+   top: number | null;
+   month: { used: number; cap: number } | null;
+   needsRepay: boolean;
+   triedToday: boolean;
+   items: Item[];
+   /** Pandesal one on-time payment gives (only for the shelf hint). */
+   ontime: number;
+   claims: { id: string; kind: string; amount: number }[];
+   limitClaims: number;
+   /** The waiting raise is the sure-path +$1 (my_limit_claims what = 'bonus'). */
+   limitClaimsSure: boolean;
+   feed: { streak: number; best: number; week: boolean[]; every: number; reward: number };
+   sure: { notches: number; need: number; sources?: ('spin' | 'try')[]; saved?: number; state?: string } | null;
+   /** The Moo-Spin wheel sells spins for Pandesal (else the spin item answers not_now). */
+   spinOpen: boolean;
+   rewardsMode: 'vouchers' | 'pandesal';
+   vouchersLeft: string[];
+   /** Events sent through screen_event. */
+   events: { kind: string; [k: string]: unknown }[];
+   jar: { total: number; first: string; due: string; planned: string | null; weeks: number; ticks: number; ticked: boolean } | null;
+   lesson: { done: boolean; passed: boolean; tries: number };
+   play: { days: number; left: number };
+   luck: 1 | 2 | 3;
+   rank: number | null;
+   /** The next lucky try wins (+$1 to claim). */
+   luckyWins: boolean;
+   /** Every call fails (to test hidden entry points). */
+   broken: boolean;
+};
+
+const ITEMS: Item[] = [
+   { id: 'limit', price: 30 },
+   { id: 'spin', price: 15 },
+   { id: 'lucky', price: 10 },
+   { id: 'fee', price: 25 }
+];
+const ON = { spend: true, bakery: true, caps: true, games: true, hub: true };
+const WEEK = (fed: number, today: boolean) => [...Array.from({ length: 6 }, (_, i) => i >= 6 - fed), today];
+
+export const baseWorld = (): MockWorld => ({
+   on: { ...ON },
+   earned: 142,
+   spend: 42,
+   limit: 15,
+   top: 25,
+   month: { used: 2, cap: 3 },
+   needsRepay: false,
+   triedToday: false,
+   items: ITEMS.map((i) => ({ ...i })),
+   ontime: 10,
+   claims: [],
+   limitClaims: 0,
+   limitClaimsSure: false,
+   feed: { streak: 4, best: 4, week: WEEK(4, false), every: 7, reward: 20 },
+   sure: { notches: 3, need: 5, sources: ['spin', 'try', 'spin'] },
+   spinOpen: true,
+   rewardsMode: 'pandesal',
+   vouchersLeft: [],
+   events: [],
+   jar: { total: 11, first: '2026-12-15', due: '2026-12-30', planned: '2026-12-30', weeks: 4, ticks: 2, ticked: false },
+   lesson: { done: false, passed: false, tries: 3 },
+   play: { days: 2, left: 3 },
+   luck: 2,
+   rank: 12,
+   luckyWins: false,
+   broken: false
+});
+
+/** Named starting points (the prototypes' reviewer presets, minus "save for next month"). */
+export const MOCK_PRESETS: Record<string, (w: MockWorld) => void> = {
+   base: () => undefined,
+   rich: (w) => Object.assign(w, { earned: 480, spend: 260, month: { used: 1, cap: 3 } }),
+   poor: (w) => Object.assign(w, { earned: 26, spend: 6, month: { used: 0, cap: 3 } }),
+   monthfull: (w) => Object.assign(w, { earned: 210, spend: 90, limit: 18, month: { used: 3, cap: 3 } }),
+   cap: (w) => Object.assign(w, { earned: 320, spend: 90, limit: 25, month: { used: 1, cap: 3 } }),
+   locked: (w) => Object.assign(w, { needsRepay: true, sure: { notches: 1, need: 5 } }),
+   reward: (w) => Object.assign(w, { claims: [{ id: 'c-streak', kind: 'streak_3', amount: 15 }] }),
+   new: (w) =>
+      Object.assign(w, {
+         feed: { streak: 0, best: 0, week: WEEK(0, false), every: 7, reward: 20 },
+         sure: { notches: 0, need: 5 },
+         jar: { total: 11, first: '2026-12-15', due: '2026-12-30', planned: null, weeks: 4, ticks: 0, ticked: false },
+         play: { days: 0, left: 3 },
+         luck: 1,
+         rank: null
+      }),
+   fed: (w) => Object.assign(w, { feed: { streak: 5, best: 5, week: WEEK(4, true), every: 7, reward: 20 } }),
+   broken_streak: (w) => Object.assign(w, { feed: { streak: 0, best: 6, week: [true, true, true, true, false, false, false], every: 7, reward: 20 }, rank: null }),
+   seven: (w) => Object.assign(w, { feed: { streak: 6, best: 6, week: WEEK(6, false), every: 7, reward: 20 } }),
+   sure_ready: (w) => Object.assign(w, { sure: { notches: 0, need: 5 }, limitClaims: 1, limitClaimsSure: true }),
+   /** A spin win waits to be claimed (not the sure bar): the bar stays at 3 of 5. */
+   other_raise: (w) => Object.assign(w, { limitClaims: 2, limitClaimsSure: false }),
+   sure_four: (w) => Object.assign(w, { sure: { notches: 4, need: 5, sources: ['spin', 'try', 'spin', 'spin'] } }),
+   sure_saved: (w) => Object.assign(w, { sure: { notches: 1, need: 5, sources: ['spin'], saved: 1, state: 'month_full' }, month: { used: 3, cap: 3 } }),
+   sure_top: (w) => Object.assign(w, { limit: 25, sure: { notches: 2, need: 5, sources: ['try', 'spin'], saved: 1, state: 'at_top' } }),
+   spin_off: (w) => Object.assign(w, { spinOpen: false }),
+   jar_full: (w) => Object.assign(w, { jar: { total: 11, first: '2026-12-15', due: '2026-12-30', planned: '2026-12-23', weeks: 3, ticks: 3, ticked: true } }),
+   lesson_done: (w) => Object.assign(w, { lesson: { done: true, passed: true, tries: 2 }, luck: 3 }),
+   off: (w) => Object.assign(w, { on: { spend: false, bakery: false, caps: false, games: false, hub: false }, rewardsMode: 'vouchers' }),
+   vouchers: (w) => Object.assign(w, { rewardsMode: 'vouchers' }),
+   streak_reward: (w) => Object.assign(w, { claims: [{ id: 'c-s3', kind: 'streak_3', amount: 15 }] }),
+   spin_prize: (w) => Object.assign(w, { claims: [{ id: 'c-spin', kind: 'spin_prize', amount: 25 }] }),
+   broken: (w) => Object.assign(w, { broken: true })
+};
+
+export const makeWorld = (...presets: string[]): MockWorld => {
+   const w = baseWorld();
+   for (const p of presets) MOCK_PRESETS[p]?.(w);
+   return w;
+};
+
+const sleep = (ms: number) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve());
+
+/** Every answer goes through api.ts's readers, so the mock and the real adapter can never disagree on shapes. */
+export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { delayMs?: number; log?: string[] } = {}): PandesalApi => {
+   const w = world;
+   const wait = async (fn: string) => {
+      opts.log?.push(fn);
+      await sleep(opts.delayMs ?? 0);
+      if (w.broken) throw new Error('mock: broken');
+   };
+   const off = { ok: false, reason: 'off' };
+   const spendOn = () => w.on.spend;
+   const shelfItem = (it: Item) => {
+      const canAfford = w.spend >= it.price;
+      let reason: string | null = null;
+      if (it.id === 'limit') {
+         if (w.needsRepay) reason = 'needs_repay';
+         else if (w.top !== null && w.limit >= w.top) reason = 'at_top';
+         else if (w.month && w.month.used >= w.month.cap) reason = 'month_full';
+      }
+      if (it.id === 'lucky' && w.triedToday) reason = 'tried_today';
+      if (it.id === 'spin' && !w.spinOpen) reason = 'not_now';
+      const gives = it.id === 'limit' ? { limit_amount: 1 } : it.id === 'fee' ? { fee_amount: 1 } : it.id === 'spin' ? { spins: 1 } : { lucky_tries: 1 };
+      return { id: it.id, price: it.price, can_afford: canAfford, need: canAfford ? 0 : it.price - w.spend, available: reason === null, reason, gives };
+   };
+   const jarJson = () =>
+      w.jar
+         ? {
+              loan_id: 'mock-loan',
+              due_day: w.jar.due,
+              first_day: w.jar.first,
+              total: w.jar.total,
+              planned_day: w.jar.planned,
+              weeks: w.jar.weeks,
+              ticks: w.jar.ticks,
+              ticked_this_week: w.jar.ticked,
+              full: w.jar.ticks >= w.jar.weeks
+           }
+         : null;
+   let attempt = 0;
+   const api: PandesalApi = {
+      summary: async () => {
+         await wait('my_pandesal');
+         return readSummary({
+            ok: true,
+            earned: w.earned,
+            to_spend: spendOn() ? w.spend : null,
+            claims: w.claims.map((c) => ({ ...c, created_at: '2026-11-30T01:00:00Z' })),
+            claims_total: w.claims.reduce((s, c) => s + c.amount, 0),
+            rewards_mode: w.rewardsMode,
+            vouchers_left: w.vouchersLeft,
+            on: w.on
+         });
+      },
+      bakery: async () => {
+         await wait('bakery_shelf');
+         if (!w.on.bakery) return readBakery(off);
+         const limitItem = w.items.find((i) => i.id === 'limit');
+         const need = limitItem ? Math.max(0, limitItem.price - w.spend) : 0;
+         return readBakery({
+            ok: true,
+            earned: w.earned,
+            to_spend: w.spend,
+            items: w.items.map(shelfItem),
+            month: w.month,
+            limit: { now: w.limit, top: w.top },
+            hint: { on_time_payments: Math.ceil(need / w.ontime) },
+            awards: { on_time: w.ontime, streak_3: 15, streak_5: 25, streak_10: 50 }
+         });
+      },
+      trade: async (item) => {
+         await wait('bakery_trade');
+         const it = w.items.find((i) => i.id === item);
+         if (!w.on.bakery) return readTrade(off, item);
+         if (!it) return readTrade({ ok: false, reason: 'unknown_item' }, item);
+         const s = shelfItem(it);
+         if (!s.available) return readTrade({ ok: false, reason: s.reason }, item);
+         if (!s.can_afford) return readTrade({ ok: false, reason: 'short', need: s.need }, item);
+         w.spend -= it.price;
+         let result: unknown = null;
+         if (item === 'limit') {
+            w.limit += 1;
+            if (w.month) w.month = { ...w.month, used: w.month.used + 1 };
+            result = { amount: 1, new_limit: w.limit, month: w.month };
+         } else if (item === 'spin') result = { spins_ready: 1 };
+         else if (item === 'fee') result = { amount: 1, expires_at: '2027-01-30T00:00:00Z' };
+         else {
+            w.triedToday = true;
+            if (w.luckyWins) {
+               w.limitClaims += 1;
+               w.limitClaimsSure = false;
+               result = { won: true, luck: w.luck, claim: true, amount: 1 };
+            } else {
+               if (w.sure) w.sure = { ...w.sure, notches: Math.min(w.sure.need, w.sure.notches + 1), sources: [...(w.sure.sources ?? []), 'try' as const].slice(0, w.sure.need) };
+               result = { won: false, luck: w.luck, notches: w.sure?.notches ?? 0, notches_for: w.sure?.need ?? 5, sure: false };
+            }
+         }
+         return readTrade({ ok: true, item, price: it.price, earned: w.earned, to_spend: w.spend, result }, item);
+      },
+      claimPandesal: async (id) => {
+         await wait('claim_pandesal');
+         const c = w.claims.find((x) => x.id === id);
+         if (!c) return readClaimPandesal({ ok: true, claimed: 0, already: true, earned: w.earned, to_spend: w.spend });
+         w.claims = w.claims.filter((x) => x.id !== id);
+         w.spend += c.amount;
+         return readClaimPandesal({ ok: true, claimed: c.amount, already: false, earned: w.earned, to_spend: w.spend });
+      },
+      limitClaims: async () => {
+         await wait('my_limit_claims');
+         return { total: w.limitClaims, sureWaiting: w.limitClaims > 0 && w.limitClaimsSure };
+      },
+      claimLimit: async () => {
+         await wait('claim_limit_increase');
+         if (w.limitClaims <= 0) return readLimitClaim({ claimed: 0, new_limit: w.limit });
+         const n = w.limitClaims;
+         w.limitClaims = 0;
+         w.limitClaimsSure = false;
+         w.limit += n;
+         return readLimitClaim({ claimed: n, new_limit: w.limit });
+      },
+      hub: async () => {
+         await wait('hub_state');
+         if (!w.on.hub) return readHub(off);
+         const today = new Date(Date.UTC(2026, 10, 30));
+         const week = w.feed.week.map((fed, i) => ({ day: new Date(today.getTime() - (6 - i) * 864e5).toISOString().slice(0, 10), fed }));
+         return readHub({
+            ok: true,
+            feed: {
+               streak: w.feed.streak,
+               best: w.feed.best,
+               fed_today: w.feed.week[6],
+               week,
+               milestone_every: w.feed.every,
+               to_milestone: w.feed.every - (w.feed.streak % w.feed.every),
+               milestone_amount: w.feed.reward
+            },
+            sure: w.sure
+               ? {
+                    notches: w.sure.notches,
+                    notches_for: w.sure.need,
+                    needs_repay: w.needsRepay,
+                    month: w.month,
+                    amount: 1,
+                    saved: w.sure.saved ?? 0,
+                    sources: w.sure.sources ?? [],
+                    state: w.sure.state ?? (w.limitClaims > 0 && w.limitClaimsSure ? 'waiting' : w.needsRepay ? 'needs_repay' : 'filling')
+                 }
+               : null,
+            limit_claims: { count: w.limitClaims ? 1 : 0, total: w.limitClaims },
+            pandesal: { earned: w.earned, to_spend: spendOn() ? w.spend : null, claims: w.claims.length, claims_total: w.claims.reduce((s, c) => s + c.amount, 0) },
+            caps: { unpeeled: 0 },
+            jar: jarJson(),
+            lesson: { done_this_week: w.lesson.done, passed_this_week: w.lesson.passed, tries_left: w.lesson.tries },
+            play: { days_this_week: w.play.days, plays_left_today: w.play.left, target: 3 },
+            luck: w.luck,
+            board: w.rank ? { rank: w.rank, of: 57 } : null,
+            limit: { now: w.limit, top: w.top },
+            on: w.on
+         });
+      },
+      feed: async () => {
+         await wait('feed_moodeng');
+         if (!w.on.hub) return readFeed(off);
+         if (w.feed.week[6]) return readFeed({ ok: true, already: true, streak: w.feed.streak, best: w.feed.best, milestone: null });
+         const streak = w.feed.streak + 1;
+         w.feed = { ...w.feed, streak, best: Math.max(w.feed.best, streak), week: [...w.feed.week.slice(0, 6), true] };
+         if (w.rank === null) w.rank = 30;
+         let milestone = null;
+         if (streak % w.feed.every === 0) {
+            const id = `c-feed-${streak}`;
+            w.claims = [...w.claims, { id, kind: 'feed_7', amount: w.feed.reward }];
+            milestone = { claim_id: id, amount: w.feed.reward };
+         }
+         return readFeed({ ok: true, already: false, streak, best: w.feed.best, milestone });
+      },
+      jarSet: async (d) => {
+         await wait('repay_jar_set');
+         if (!w.jar) return readJarSet({ ok: false, reason: 'no_loan' });
+         if (d < w.jar.first || d > w.jar.due) return readJarSet({ ok: false, reason: 'bad_day' });
+         const weeks = Math.max(1, Math.ceil((Date.parse(d) - Date.parse('2026-11-30')) / (7 * 864e5)));
+         w.jar = { ...w.jar, planned: d, weeks: Math.max(weeks, w.jar.ticks + 1) };
+         return readJarSet({ ok: true, jar: jarJson() });
+      },
+      jarTick: async () => {
+         await wait('repay_jar_tick');
+         if (!w.jar) return readJarTick({ ok: false, reason: 'no_loan' });
+         if (!w.jar.planned) return readJarTick({ ok: false, reason: 'no_plan' });
+         if (w.jar.ticked) return readJarTick({ ok: true, already: true, ticks: w.jar.ticks, weeks: w.jar.weeks, full: w.jar.ticks >= w.jar.weeks });
+         w.jar = { ...w.jar, ticks: Math.min(w.jar.weeks, w.jar.ticks + 1), ticked: true };
+         return readJarTick({ ok: true, already: false, ticks: w.jar.ticks, weeks: w.jar.weeks, full: w.jar.ticks >= w.jar.weeks });
+      },
+      lessonWeek: async () => {
+         await wait('lesson_week');
+         if (w.lesson.done) return readLessonWeek({ ok: true, done: true, passed: w.lesson.passed });
+         if (w.lesson.tries <= 0) return readLessonWeek({ ok: false, reason: 'tries_used' });
+         attempt += 1;
+         return readLessonWeek({
+            ok: true,
+            done: false,
+            attempt: `mock-attempt-${attempt}`,
+            questions: [
+               { id: 1, question: 'Payday is here. What do you do first?', options: ['Set aside what I owe', 'Buy a treat', 'Wait and see'] },
+               { id: 2, question: 'You owe ₱640 in 4 weeks. What is the easy way?', options: ['Find it all on the last day', 'Set aside ₱160 each week', 'Borrow from someone else'] },
+               { id: 3, question: 'When is the best time to repay?', options: ['As fast as I can', 'After the due date', 'On the day I planned'] }
+            ]
+         });
+      },
+      lessonAnswer: async (_attempt, answers) => {
+         await wait('lesson_answer');
+         const right = [0, 1, 2];
+         const results = right.map((r, i) => answers[i] === r);
+         const passed = results.every(Boolean);
+         w.lesson = { done: passed, passed, tries: Math.max(0, w.lesson.tries - 1) };
+         if (passed) w.luck = 3;
+         return readLessonAnswer({ ok: true, passed, luck: w.luck, tries_left: w.lesson.tries, results });
+      },
+      event: (kind, fields) => {
+         w.events.push({ ...(fields ?? {}), kind });
+      }
+   };
+   // bakery_trade with a key: the same key again answers the first result (repeat: true) and takes nothing twice.
+   const byKey = new Map<string, TradeResult>();
+   const keyedTrade = async (item: ItemId, key: string): Promise<TradeResult> => {
+      const first = byKey.get(key);
+      if (first) {
+         opts.log?.push('bakery_trade');
+         return first.ok ? { ...first, repeat: true } : first;
+      }
+      const r = await api.trade(item, key);
+      if (key) byKey.set(key, r);
+      return r;
+   };
+   // Like the real adapter: a failing read is null, a failing action is its "error" answer. Never a throw.
+   const err = { ok: false, reason: 'error' };
+   const safe = <A extends unknown[], T>(fn: (...a: A) => Promise<T>, fallback: () => T) => (...a: A) => fn(...a).catch(fallback);
+   return {
+      summary: safe(api.summary, () => null),
+      bakery: safe(api.bakery, () => null),
+      hub: safe(api.hub, () => null),
+      trade: safe(keyedTrade, () => readTrade(err, 'limit')),
+      claimPandesal: safe(api.claimPandesal, () => readClaimPandesal(err)),
+      limitClaims: safe(api.limitClaims, () => null),
+      claimLimit: safe(api.claimLimit, () => ({ ok: false as const })),
+      feed: safe(api.feed, () => readFeed(err)),
+      jarSet: safe(api.jarSet, () => readJarSet(err)),
+      jarTick: safe(api.jarTick, () => readJarTick(err)),
+      lessonWeek: safe(api.lessonWeek, () => readLessonWeek(err)),
+      lessonAnswer: safe(api.lessonAnswer, () => readLessonAnswer(err)),
+      event: api.event
+   };
+};

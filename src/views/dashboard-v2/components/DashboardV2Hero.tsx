@@ -21,6 +21,8 @@ interface DashboardV2HeroProps {
    onVerify?: () => void;
    /** Their next loan after a full-limit repay (income ladder, capped at their ceiling). */
    nextLimit?: number;
+   /** Pandesal hook (contract CHANGES 32): "142 earned" under their tier while spending is on; unset = unchanged. */
+   pandesalEarnedLabel?: string | null;
 }
 
 // The hero is one illustrated scene, so it keeps the Figma frame's vertical positions (minus the
@@ -116,7 +118,7 @@ function PettableMoodeng({ src, alt, mood, isLocked }: { src: string; alt: strin
 
 const formatUsd = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
 
-export default function DashboardV2Hero({ model, showRealAvatar, onVerify, nextLimit = 0 }: DashboardV2HeroProps) {
+export default function DashboardV2Hero({ model, showRealAvatar, onVerify, nextLimit = 0, pandesalEarnedLabel = null }: DashboardV2HeroProps) {
    // No level numbers (2026-11-27): one number they can act on — the next loan, else their limit.
    const showNext = model.isVerified && nextLimit > model.creditLimit;
    const heroAmount = model.isVerified ? (showNext ? nextLimit : model.creditLimit) : 15;
@@ -284,7 +286,7 @@ export default function DashboardV2Hero({ model, showRealAvatar, onVerify, nextL
                >
                   <span className="text-[16px] font-black leading-[10px]">{tier.label}</span>
                   <span className="whitespace-nowrap text-[clamp(12px,3.2vw,14px)] font-semibold leading-[18px]">
-                     {isCurrent ? model.pandesal : tier.minPandesal}pandesal
+                     {isCurrent && pandesalEarnedLabel ? pandesalEarnedLabel : <>{isCurrent ? model.pandesal : tier.minPandesal}pandesal</>}
                   </span>
                </div>
             );

@@ -16,12 +16,31 @@ export const earnedJustNow = (mine: MyFeeDiscount | null | undefined, now: numbe
 };
 
 /**
+ * Was the coupon earned by one of their loans (the medal), or bought in Moodeng's Panaderya (pandesal contract
+ * CHANGES 11: then `earned_loan_id` is not a loan; show the plain fee tag, no "You paid early!")? Without a loan
+ * list, or without an id, it reads as before (the medal). Pure.
+ */
+export const earnedByLoan = (mine: MyFeeDiscount | null | undefined, loanIds?: readonly string[] | null): boolean => {
+   if (!loanIds || !mine?.earned_loan_id) return true;
+   return loanIds.includes(mine.earned_loan_id);
+};
+
+/**
  * The Early Payer medal (card C1), shown on the "You're paid" screen after a loan was repaid in full before
  * its due date: "You paid early!" / "−$1 on your next fee" / "Use it within 60 days."
  * Renders nothing when no discount was just earned (always the case while the switch is off).
  * English text is translated in place by LocalizationDomBridge (src/i18n/coverage/filH.ts).
  */
-export function EarlyPayerMedal({ isPreview = false, className = '' }: { isPreview?: boolean; className?: string }) {
+export function EarlyPayerMedal({
+   isPreview = false,
+   className = '',
+   loanIds = null
+}: {
+   isPreview?: boolean;
+   className?: string;
+   /** The borrower's loan ids: a coupon whose earned_loan_id is not one of them came from the bakery. */
+   loanIds?: readonly string[] | null;
+}) {
    const [mine, setMine] = useState<MyFeeDiscount | null>(null);
    useEffect(() => {
       if (isPreview) return;
@@ -35,6 +54,21 @@ export function EarlyPayerMedal({ isPreview = false, className = '' }: { isPrevi
    }, [isPreview]);
    const amount = earnedJustNow(mine);
    if (amount <= 0) return null;
+   if (!earnedByLoan(mine, loanIds)) {
+      // A bakery coupon: the plain fee tag, no medal.
+      return (
+         <div
+            className={`flex w-full items-center gap-3 rounded-[18px] border border-[#f0d58a] bg-[#fff6dc] px-4 py-3 text-left dark:border-[#5c4a16] dark:bg-[#3a2e10] ${className}`}
+            data-testid="fee-coupon-tag"
+         >
+            <img src="/pandesal/tag.webp" alt="" aria-hidden="true" className="h-[44px] w-auto shrink-0 select-none" draggable={false} />
+            <div className="flex flex-col gap-0.5">
+               <span className="text-[16px] font-extrabold leading-[20px] text-[#6b4a00] dark:text-[#ffe27a]">−{shortDollars(amount)} on your next fee</span>
+               <span className="text-[13px] leading-[18px] text-[#7a6a4f] dark:text-[#bfb29a]">Use it within 60 days.</span>
+            </div>
+         </div>
+      );
+   }
    return (
       <div
          className={`flex w-full items-center gap-3 rounded-[18px] border border-[#f0d58a] bg-[#fff6dc] px-4 py-3 text-left dark:border-[#5c4a16] dark:bg-[#3a2e10] ${className}`}
