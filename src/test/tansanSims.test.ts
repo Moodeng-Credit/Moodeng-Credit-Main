@@ -15,7 +15,7 @@ const rivals = (pio: number, kiko: number, tala: number): RivalPace[] => [
 ];
 
 /** Step a sim until it is done, calling `each(t)` before every step (t = sim time). */
-function run(sim: { step: (dt?: number) => void; core: { R: { t: number; done: boolean } } }, each?: (t: number) => void, maxSecs = 60) {
+function run<R extends { t: number; done: boolean }>(sim: { step: (dt?: number) => void; core: { R: R } }, each?: (t: number) => void, maxSecs = 60): R {
    let n = 0;
    while (!sim.core.R.done && n < maxSecs / DT) {
       each?.(sim.core.R.t);
