@@ -13,7 +13,7 @@ import { readCallTime, writePrepNote } from '../_shared/bookingAi.ts';
 //
 // Two actions (POST JSON): { action: 'slots', timeZone } returns the merged available start times;
 // { action: 'book', start, timeZone } books the slot and stamps users.video_call_scheduled_at.
-// Calls are booked on Emma's calendar, or on George's when only he is free and calls_either_host is on, with the other cofounder as a guest;
+// Calls are booked on Emma's calendar, or on George's when only he is free and calls_either_host is on (no cofounder guest since 2026-11-30, so both can host at once);
 // optional { host: 'emma' | 'george' } on both pins a different host.
 // verify_jwt is on, so only a signed-in borrower can call it; we take their identity from the JWT,
 // never from the body, so nobody can book as someone else. The host Cal.com API keys live only in
