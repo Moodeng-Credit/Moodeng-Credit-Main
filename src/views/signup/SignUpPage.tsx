@@ -17,12 +17,14 @@ import {
    useFacebookPrimary
 } from '@/components/auth';
 import InviteCodeStep from '@/components/invite/InviteCodeStep';
+import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
 import Loading from '@/components/Loading';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
 
 import { useSignedInRedirect } from '@/hooks/useSignedInRedirect';
 
+import { usePrivacyConsent } from '@/lib/privacyConsent';
 import { aboutYouDoneHere } from '@/lib/aboutYou';
 import { buildEmailConfirmationPath } from '@/lib/authPaths';
 import { detectInAppBrowser, isFacebookInApp } from '@/lib/inAppBrowser';
@@ -85,9 +87,12 @@ export default function SignUpPage() {
    });
    // Then one "About you" card: gender, age, kids (src/lib/aboutYou.ts), saved after sign-up.
    const [askAbout, setAskAbout] = useState(() => !aboutYouDoneHere());
+   // Data privacy consent (switch privacy_consent): once, before the first question. Off / unknown = today's page.
+   const privacy = usePrivacyConsent();
    // Already signed in (often a guest whose Facebook page reloaded): straight to their next step.
    const redirectingSignedIn = useSignedInRedirect();
    if (redirectingSignedIn) return <Loading />;
+   if (privacy.needed) return <PrivacyConsentCard version={privacy.version} where="signup" onDone={privacy.done} />;
    // Signed-in people never reach it: useSignedInRedirect sends them on first.
    if (askCode) return <InviteCodeStep onDone={() => setAskCode(false)} signedIn={false} source="signup" />;
    if (askAbout) return <AboutYouStep onDone={() => setAskAbout(false)} signedIn={false} source="signup" />;

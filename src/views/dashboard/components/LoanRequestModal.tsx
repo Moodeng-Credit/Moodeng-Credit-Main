@@ -128,6 +128,8 @@ import WhichLoanCard from '@/views/dashboard/components/WhichLoanCard';
 import WhyNowStep from '@/views/dashboard/components/WhyNowStep';
 
 import { termsTooltipIconSrc } from './termsTooltipIcon';
+import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
+import { usePrivacyConsent } from '@/lib/privacyConsent';
 
 const StatementStep = lazy(() => import('@/components/statement/StatementStep'));
 
@@ -1864,6 +1866,8 @@ export default function LoanRequestModal({
    // HOOK statement step: required and stale → the step first; the form can't be sent until it is done (or
    // they took the "a person decides" way). Indonesia is never asked (the server says so too).
    const statementGate = useStatementGate('loan_request', isOpen && !isIdLoan);
+   // Data privacy consent (switch privacy_consent): an account that never ticked it sees it once, first.
+   const privacyConsent = usePrivacyConsent(isOpen);
    const [statementDone, setStatementDone] = useState(false);
    const showStatement = statementGate.gate === 'loan' && !statementDone;
    const idLang: 'id' | 'en' = (reasonLocale as string) === 'id' ? 'id' : 'en';
@@ -3436,7 +3440,9 @@ export default function LoanRequestModal({
                </button>
             </header>
 
-            {shouldShowReferralStep ? (
+            {privacyConsent.needed ? (
+               <PrivacyConsentCard embedded version={privacyConsent.version} where="loan_request" onDone={privacyConsent.done} onNotNow={onClose} />
+            ) : shouldShowReferralStep ? (
                <div
                   className="flex min-h-0 touch-pan-y flex-col gap-md-2 overflow-y-auto overscroll-contain p-md-2 text-md-b2 text-md-heading"
                   onPointerDown={(event) => startDismissGesture(event, 'referral')}
