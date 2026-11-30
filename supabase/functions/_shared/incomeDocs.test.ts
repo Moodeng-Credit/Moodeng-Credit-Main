@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { aiAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf } from './incomeDocs.ts';
+import { aiAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf } from './incomeDocs.ts';
 
 const tx = (date: string, amount: number, balance: number | null, description = 'x') => ({ date, description, amount, balance, page: 1, source_text: `${date} ${amount}` });
 
@@ -426,4 +426,13 @@ Deno.test('story mismatch: only-the-amount is info, anything else stays orange',
    assertEquals(storyMismatchSeverity(['Says teacher, but GCash shows only sari-sari sales']), 'orange');
    assertEquals(storyMismatchSeverity(['Payslip name differs from ID name']), 'orange');
    assertEquals(storyMismatchSeverity(['Says 20k a month', 'Employer on payslip is not the one they named']), 'orange');
+});
+
+Deno.test('quietNotProof: only a Messenger photo that is not a financial document, with no fake signs', () => {
+   const base = { fromMessenger: true, readable: false, docType: 'other' as const, fileWarnings: false };
+   assertEquals(quietNotProof(base), true);
+   assertEquals(quietNotProof({ ...base, fromMessenger: false }), false); // /documents upload keeps its resend card
+   assertEquals(quietNotProof({ ...base, fileWarnings: true }), false); // AI-made tags still go to the team
+   assertEquals(quietNotProof({ ...base, docType: 'payslip' }), false); // a blurry payslip is still proof
+   assertEquals(quietNotProof({ ...base, readable: true }), false);
 });

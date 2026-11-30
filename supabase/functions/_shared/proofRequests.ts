@@ -1,14 +1,16 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { isCallFollowup, readCallFollowupAnswers, WORRY_ICON } from './callFollowups.ts';
 import { postDiscord } from './discord.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 // Proof requests (see the proof_requests migration): the team asks a new applicant to back up what
-// they said on the call, with one link (moodeng.app/proof/<token>). No automatic checks — this only
+// they said on the call, with one link (moodeng.app/proof/<token>). Nothing here decides — this only
 //   send   tells the applicant on push / Messenger / Telegram (whichever they have) with the link
-//   ping   tells the team (Telegram KYC chat + Discord #kyc) when they've sent it, with a summary
+//   ping   tells the team (Telegram KYC chat + Discord #kyc) when they've sent it, with a summary; for a
+//          call follow-up (call sheet Done, see callFollowups.ts) the AI's read of what they sent follows
 // Both ride on kyc-cross-check: {"proof_request_send": id} and {"proof_request": id}.
 
 const ADMIN_URL = 'https://moodeng.app/admin/proof-requests';
@@ -122,5 +124,53 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
       { embeds: [{ title: `📎 Proof sent — ${who}`, description: `${lines.join('\n').slice(0, 3800)}\n${ADMIN_URL}`, color: 0x6b55f7 }] },
       { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
    ).catch(() => undefined);
+
+   // Sent from a call sheet's Done (Emma's fixed asks): the AI reads the files + answers and posts what
+   // it saw under the ping. Runs after we answer, so pg_net's 30s wait never cuts it off.
+   if (isCallFollowup(row.items as Item[])) {
+      const work = postFollowupRead(supabase, row, who, chat?.value ?? null);
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
+      else await work;
+   }
    return { ok: true };
+};
+
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
+
+const postFollowupRead = async (
+   supabase: SupabaseClient,
+   row: { id: string; user_id: string; items: unknown; answers: unknown; files: unknown },
+   who: string,
+   chatId: string | null
+) => {
+   try {
+      const read = await readCallFollowupAnswers(supabase, {
+         user_id: row.user_id,
+         items: row.items as Item[],
+         answers: (row.answers ?? {}) as Record<string, Answer>,
+         files: (row.files ?? []) as Array<FileRow & { path: string }>
+      });
+      if (!read) {
+         // Never leave the team waiting for a read that isn't coming.
+         if (chatId) {
+            await sendTelegramMessage(chatId, `⚠️ The AI couldn't read ${who}'s proof — please read it by hand.`, {
+               inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]]
+            }).catch(() => undefined);
+         }
+         return;
+      }
+      await supabase.from('proof_requests').update({ ai_read: { ...read, at: new Date().toISOString() } }).eq('id', row.id);
+      const text = [`${WORRY_ICON[read.worry]} AI read of ${who}'s proof (not a decision)`, ...read.lines.map((l) => `• ${l}`)].join('\n');
+      if (chatId) {
+         await sendTelegramMessage(chatId, text.slice(0, 3900), { inlineKeyboard: [[{ text: '👀 Review', url: ADMIN_URL }]] }).catch((err) =>
+            console.error('proof AI read ping failed', err)
+         );
+      }
+      await postDiscord(
+         { embeds: [{ title: `${WORRY_ICON[read.worry]} AI read — ${who}`, description: `${read.lines.join('\n').slice(0, 3800)}\n${ADMIN_URL}`, color: 0x6b55f7 }] },
+         { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
+      ).catch(() => undefined);
+   } catch (err) {
+      console.error('proof AI read failed', err instanceof Error ? err.message : err);
+   }
 };

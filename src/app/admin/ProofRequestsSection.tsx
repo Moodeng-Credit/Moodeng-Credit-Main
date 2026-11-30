@@ -125,6 +125,19 @@ function RequestCard({ r, onChanged }: { r: AdminProofRequest; onChanged: () => 
                {r.review === 'ask_again' && r.status === 'open' ? (
                   <p className="mt-1 text-sm font-bold text-amber-300">↩️ Asked again: “{r.review_note}”</p>
                ) : null}
+               {r.ai_read?.lines?.length ? (
+                  <div className="mt-2 rounded-xl bg-[#2a1453] p-2.5">
+                     <p className="text-sm font-black text-white">
+                        {r.ai_read.worry === 'serious' ? '🔴' : r.ai_read.worry === 'some' ? '🟡' : '🟢'} AI read of what they sent · not a
+                        decision
+                     </p>
+                     <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sm text-[#e4dcf0]">
+                        {r.ai_read.lines.map((line) => (
+                           <li key={line}>{line}</li>
+                        ))}
+                     </ul>
+                  </div>
+               ) : null}
             </div>
             <div className="flex flex-wrap gap-2">
                <button

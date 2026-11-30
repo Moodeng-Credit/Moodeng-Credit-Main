@@ -131,7 +131,7 @@ Copy what the document says. Never guess or fill in a number that is not printed
 - Before you call a total wrong, do the math the way payroll does. Rows like Late, Tardiness, Undertime, Absence, Cash advance or Loan are SUBTRACTED from pay even when the template lists them under Earnings without a minus sign (e.g. Basic 6,600 + Overtime 546.56 − Late 426.65 + COLA 500 = 7,219.91, printed as 7,220). Totals rounded to the whole peso are fine. Only report a total that is off by more than 1 after trying that.
 - A payslip from a small branch often shows a franchise brand's logo (Generika, Mercury Drug, 7-Eleven, Jollibee…) next to the owner's own company name (e.g. "ALIOA DRUGSTORE OPC"): that is one employer, not a mismatch. Put the company name in employer and mention the brand in institution.
 - If you cannot read it (blank, not a financial document, password-protected, too blurry), set readable false, say why in unreadable_reason, and leave the lists empty.
-- Not proof of income: set readable false, doc_type other, and start unreadable_reason with what it is (e.g. "GCrypto home screen, ₱0 balance, no history"). This covers: an app's home or wallet screen that shows only a balance, buttons or ads and no list of money received (GCash/Maya home, GCrypto, GSave, a crypto or stock app); a loan app or lending screen; a receipt or bill for something they paid or bought; a single "Sent" transfer; an ID, selfie, job photo or chat screenshot; an error page or a Moodeng screen. A GCash or Maya transaction list counts as history even if most rows are money out.
+- Not proof of income: set readable false, doc_type other, and start unreadable_reason with what it is (e.g. "GCrypto home screen, ₱0 balance, no history"). This covers: an app's home or wallet screen that shows only a balance, buttons or ads and no list of money received (GCash/Maya home, GCrypto, GSave, a crypto or stock app); a loan app or lending screen; a receipt or bill for something they paid or bought; a single "Sent" transfer; an ID, selfie, job photo or chat screenshot; an error page, a loading or "something went wrong" screen, a Moodeng (moodeng.app) screen or a step of cashing out a loan (a wallet's receive address or QR code, a USDC/crypto send or cash-out screen). A GCash or Maya transaction list counts as history even if most rows are money out.
 - doc_type is one of: gcash_history, maya_history, bank_statement, payslip, remittance, business_permit, gig_earnings (rider/driver app earnings), seller_payout (online shop income), freelance_earnings (freelance platform or PayPal/Wise/Payoneer payouts), sss_contributions, other. Use other only when it is none of these.
 - gig_earnings, seller_payout, freelance_earnings: each day, week or payout shown is one transaction with a positive amount (what they earned or were paid), dated at the end of that day or week; balance is null. institution is the app.
 - sss_contributions: put the employer and each month's contribution in fields, leave transactions empty (a contribution is not money in), and set period_start / period_end to the first and last month shown.
@@ -1802,7 +1802,7 @@ export const MESSENGER_PHOTO_NOTE = 'Sent on Messenger';
  * A Messenger photo we took as proof of income but isn't one: open (or add to) their Messenger support
  * ticket, so a question sent as a screenshot isn't lost. Never throws.
  */
-const ticketForMessengerPhoto = async (supabase: SupabaseClient, userId: string, docUrl: string) => {
+const ticketForMessengerPhoto = async (supabase: SupabaseClient, userId: string, text: string) => {
    try {
       const { data: u } = await supabase.from('users').select('messenger_psid').eq('id', userId).maybeSingle();
       if (!u?.messenger_psid) return;
@@ -1812,7 +1812,7 @@ const ticketForMessengerPhoto = async (supabase: SupabaseClient, userId: string,
          contactId: u.messenger_psid,
          facebookName: null,
          userId,
-         text: `📷 Photo sent on Messenger isn't a financial document (a question? a screenshot?): ${docUrl}`,
+         text,
          hasAttachment: true,
          at: Date.now()
       });
@@ -1837,6 +1837,15 @@ const replyPhotoNotProof = async (supabase: SupabaseClient, userId: string) => {
    if (!sent.ok) console.error('messenger photo not-proof reply failed', sent.reason);
    return sent.ok;
 };
+
+/**
+ * A Messenger photo the AI says isn't proof of income at all (a Moodeng or wallet screen, an error, a selfie,
+ * a chat): it's not posted to the team as proof and its document is removed, so it never shows on the call
+ * sheet or in proof history — only a support ticket, in case it's a question (George, 2026-11-30). A file with
+ * AI-made / editing tags still goes the loud way. Pure.
+ */
+export const quietNotProof = (o: { fromMessenger: boolean; readable: boolean; docType: Extracted['doc_type']; fileWarnings: boolean }) =>
+   o.fromMessenger && !o.readable && o.docType === 'other' && !o.fileWarnings;
 
 /** One send end to end: ping the team, read it, check it, save the result, reply under the ping. */
 export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string, apiKey: string | null | undefined) => {
@@ -1904,16 +1913,34 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const ping = [`📄 Proof of income from ${who}`, whoLine || null, typeof screening === 'string' && screening ? screening : null, `${files.length} file${files.length === 1 ? '' : 's'}${row.note ? ` · "${row.note}"` : ''} (attached below)`, loanLine]
       .filter(Boolean)
       .join('\n');
+   // Photos picked up from their Messenger chat: nothing is posted until the AI has seen them, so a Moodeng
+   // screen or an error screenshot is never announced as proof of income (quietNotProof).
+   const fromMessenger = row.note === MESSENGER_PHOTO_NOTE;
    let pingId: number | undefined;
-   if (chat?.value) {
-      try {
-         const sent = (await sendTelegramMessage(chat.value, ping, { inlineKeyboard: [[{ text: '👀 Open this document', url: docUrl }], resendRow] })) as { message_id?: number } | undefined;
-         pingId = sent?.message_id;
-      } catch (err) {
-         console.error('income doc ping failed', err);
+   let announced = false;
+   let filesSent = false;
+   const uploads: TelegramUpload[] = [];
+   // The files themselves, under the ping, so the team opens them inside Telegram (once, after the ping).
+   const sendFiles = async () => {
+      if (filesSent || !uploads.length || !chat?.value) return;
+      filesSent = true;
+      await sendTelegramFiles(chat.value, uploads, { replyToMessageId: pingId });
+   };
+   const announce = async () => {
+      if (announced) return;
+      announced = true;
+      if (chat?.value) {
+         try {
+            const sent = (await sendTelegramMessage(chat.value, ping, { inlineKeyboard: [[{ text: '👀 Open this document', url: docUrl }], resendRow] })) as { message_id?: number } | undefined;
+            pingId = sent?.message_id;
+         } catch (err) {
+            console.error('income doc ping failed', err);
+         }
       }
-   }
-   await postDiscord({ embeds: [{ title: `📄 Proof of income — ${who}`, description: `${ping.split('\n').slice(1).join('\n')}\n${docUrl}`, color: 0x6b55f7 }] }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }).catch(() => undefined);
+      await postDiscord({ embeds: [{ title: `📄 Proof of income — ${who}`, description: `${ping.split('\n').slice(1).join('\n')}\n${docUrl}`, color: 0x6b55f7 }] }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }).catch(() => undefined);
+      await sendFiles();
+   };
+   if (!fromMessenger) await announce();
    // The result (read OK, couldn't read, resend asked…) goes to both places the ping went.
    // One that waits for the team carries 👀 Check + ✅ Approve / ❌ Reject on Telegram and, when the
    // Discord bot is set up, on Discord too (incomeDocCards.ts). Otherwise Discord gets a webhook post
@@ -1932,8 +1959,10 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       .maybeSingle();
    const psCard = psRow?.team_card as { chat?: number | string; msg?: number } | null;
    const reply = async (text: string, waiting = false, decide = waiting) => {
+      await announce();
       if (psCard?.chat && psCard.msg && String(psCard.chat) !== String(chat?.value)) {
-         await sendTelegramMessage(psCard.chat, `📄 Proof of income result\n\n${text}`.slice(0, 3900), { replyToMessageId: psCard.msg, inlineKeyboard: incomeDocKeyboard(id, false) }).catch((err) =>
+         const head = fromMessenger ? `📄 Proof of income sent on Messenger (${files.length} file${files.length === 1 ? '' : 's'}) — result` : '📄 Proof of income result';
+         await sendTelegramMessage(psCard.chat, `${head}\n\n${text}`.slice(0, 3900), { replyToMessageId: psCard.msg, inlineKeyboard: incomeDocKeyboard(id, false) }).catch((err) =>
             console.error('income doc result under pre-screening failed', err)
          );
       }
@@ -1988,7 +2017,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       // tell them a person will answer — not the robotic "Let's try that again" (2026-11-23: a borrower
       // sent a screenshot of the page they were stuck on and got "doesn't look like proof of income").
       const messengerPhoto = reason === 'not_financial' && row.note === MESSENGER_PHOTO_NOTE;
-      if (messengerPhoto) await ticketForMessengerPhoto(supabase, row.user_id, docUrl);
+      if (messengerPhoto) await ticketForMessengerPhoto(supabase, row.user_id, `📷 Photo sent on Messenger isn't a financial document (a question? a screenshot?): ${docUrl}`);
       if (messengerPhoto && (await replyPhotoNotProof(supabase, row.user_id))) {
          await supabase.from('income_documents').update({ notified_at: new Date().toISOString() }).eq('id', id);
       } else {
@@ -2007,6 +2036,30 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       }
       return result;
    };
+   // A Messenger photo that isn't proof at all: a support ticket (with the photos, for 7 days) and a thank-you,
+   // then the document is removed — no team post, nothing on the call sheet or in proof history.
+   const dropNotProof = async (what: string) => {
+      const links = (
+         await Promise.all(
+            files.map((f) =>
+               supabase.storage
+                  .from('income-docs')
+                  .createSignedUrl(f.path, 7 * 86_400)
+                  .then((r: { data: { signedUrl?: string } | null }) => r.data?.signedUrl ?? null)
+                  .catch(() => null)
+            )
+         )
+      ).filter(Boolean);
+      await ticketForMessengerPhoto(
+         supabase,
+         row.user_id,
+         `📷 Photo sent on Messenger — not proof of income: ${what}. Not posted as proof or put on the call sheet; check if it's a question or a problem.${links.length ? `\n${links.join('\n')}` : ''}`
+      );
+      await replyPhotoNotProof(supabase, row.user_id);
+      const { error } = await supabase.from('income_documents').delete().eq('id', id);
+      if (error) console.error('income doc: not-proof delete failed', error.message);
+      return { ok: true, skipped: 'not_proof', reason: what };
+   };
    // Our side failed (download, AI down) — never the borrower's fault, so it goes to the team.
    const toTeam = (patch: Record<string, unknown>, teamNote: string) =>
       finish({ ...patch, verdict: 'needs_review', checks: buildSections([], { ok: false, note: teamNote }) }, `${VERDICT_LINE.needs_review}: ${teamNote}`);
@@ -2019,7 +2072,6 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const pdfs: PdfInfo[] = [];
    const hashes: string[] = [];
    const facts: FileFacts[] = [];
-   const uploads: TelegramUpload[] = [];
    let locked = false;
    let unsupported = false;
    // Locked PDFs wait here for the published-rule passwords (pdfUnlock.ts) before anyone is asked.
@@ -2062,8 +2114,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       unlockLine = unlockTeamLine(opened.unlock ?? (Object.keys(passwords).length ? null : 'failed'));
    }
 
-   // The files themselves, under the ping, so the team opens them inside Telegram.
-   if (chat?.value) await sendTelegramFiles(chat.value, uploads, { replyToMessageId: pingId });
+   if (announced) await sendFiles();
 
    // AI labels and generator tags are in the file itself: a fake sign, so it always goes to the team.
    const fileWarnings = facts
@@ -2133,6 +2184,9 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    if (!doc.readable) {
       // "not income" (wrong kind of screen) vs "unreadable" (right kind, can't read it) — the team line says which.
       const note = `${doc.doc_type === 'other' ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}`;
+      if (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings })) {
+         return await dropNotProof(doc.unreadable_reason ?? 'not a financial document');
+      }
       const patch = unreadablePatch(note, { doc_type: doc.doc_type, extracted: doc, model: MODEL });
       // Not a financial document: ask for a real one (AI tags are still listed for the team).
       if (doc.doc_type === 'other') return askResend(patch, 'not_financial', fileWarnings ? `${note}\n${fileWarnings}` : note);

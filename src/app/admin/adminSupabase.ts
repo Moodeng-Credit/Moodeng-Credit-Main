@@ -3318,7 +3318,7 @@ export type AdminCallDecision =
 let callApprovalsCache: { at: number; rows: Promise<AdminCallApprovalRow[]> } | null = null;
 
 async function invokeAdminCallApprovals<T>(body: Record<string, unknown>): Promise<T> {
-   if (body.action !== 'list' && body.action !== 'faces' && body.action !== 'brief') callApprovalsCache = null;
+   if (!['list', 'faces', 'brief', 'followups'].includes(String(body.action))) callApprovalsCache = null;
    const { data, error } = await getSupabaseBrowserClient().functions.invoke('admin-call-approvals', { body });
    if (error) {
       const ctx = (error as { context?: Response }).context;
@@ -3425,6 +3425,22 @@ export async function rejectAdminUser(userId: string): Promise<{ ok: boolean; su
 export async function recheckAdminCallForm(userId: string): Promise<FormCheck> {
    const result = await invokeAdminCallApprovals<{ ok: boolean; check: FormCheck }>({ action: 'check_form', userId });
    return result.check;
+}
+
+// Call sheet Done: what to ask them for next. Only Emma's fixed menu (bank statement always; whole-month
+// payslips, GScore, the bill when needed) plus the host's own "ask:" lines — the AI never writes questions.
+export type CallFollowupSuggestion = {
+   item: ProofItem;
+   ask: boolean;
+   why: string;
+   from: 'always' | 'ai' | 'guess' | 'host' | 'skipped';
+};
+export async function getCallFollowups(
+   userId: string,
+   notes: string,
+   redFlags: string
+): Promise<{ suggestions: CallFollowupSuggestion[]; unknownSkips: string[]; ai: boolean }> {
+   return invokeAdminCallApprovals({ action: 'followups', userId, notes, redFlags });
 }
 
 // Send the "add Emma + join the group" message now (Messenger, else Telegram). Throws with a plain
@@ -3586,11 +3602,13 @@ export interface AdminProofRequest {
    review_note: string | null;
    reviewed_at: string | null;
    reviewed_by: string | null;
+   /** Call follow-ups only: the AI's read of what they sent (never a decision). */
+   ai_read?: { lines: string[]; worry: 'none' | 'some' | 'serious'; at?: string } | null;
    user: { id: string; username: string | null; display_name: string | null } | null;
 }
 
 const PROOF_REQUEST_SELECT =
-   'id, token, items, message, status, answers, files, created_by, created_at, expires_at, sent_at, sent_via, opened_at, submitted_at, submit_count, review, review_note, reviewed_at, reviewed_by, user:users!proof_requests_user_id_fkey(id, username, display_name)';
+   'id, token, items, message, status, answers, files, created_by, created_at, expires_at, sent_at, sent_via, opened_at, submitted_at, submit_count, review, review_note, reviewed_at, reviewed_by, ai_read, user:users!proof_requests_user_id_fkey(id, username, display_name)';
 
 export async function listProofRequests(userId?: string): Promise<AdminProofRequest[]> {
    let query = getSupabaseBrowserClient()

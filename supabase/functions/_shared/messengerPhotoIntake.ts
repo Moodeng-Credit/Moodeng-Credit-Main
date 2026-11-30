@@ -20,7 +20,6 @@
 // check starts ~40 s after the first one.
 import { langOf, questionsOpen } from './messengerIncomeDocReply.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
-import { sendTelegramMessage } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -266,33 +265,14 @@ export async function intakeMessengerPhotos(
       startCheck(docId);
    }
 
-   const { data: user } = await svc.from('users').select('preferred_locale, market, username, display_name').eq('id', userId).maybeSingle();
+   const { data: user } = await svc.from('users').select('preferred_locale, market').eq('id', userId).maybeSingle();
    const lang = langOf(user?.preferred_locale, user?.market) as Lang;
    const kind = saved.some((f) => f.mime === 'application/pdf') ? 'file' : 'photo';
    const sent = await sendMessengerMessage(contactId, { text: REPLY[lang](total, kind) });
    if (!sent.ok) console.error('messenger photo intake: reply failed', sent.reason);
 
-   // Proof for a pre-screening that went in (without it, or more of it): say so under its card (once, on the first batch).
-   if ((reason === 'prescreen_skipped' || reason === 'prescreen_recent') && total === saved.length) {
-      const { data: ps } = await svc
-         .from('pre_screenings')
-         .select('team_card')
-         .eq('user_id', userId)
-         .order('created_at', { ascending: false })
-         .limit(1)
-         .maybeSingle();
-      const card = ps?.team_card as { chat?: number | string; msg?: number } | null;
-      const who = user?.username ? `@${user.username}` : (user?.display_name ?? 'They');
-      if (card?.chat && card.msg) {
-         await sendTelegramMessage(
-            card.chat,
-            `📄 ${who} sent ${reason === 'prescreen_recent' ? 'more' : 'their'} proof of income on Messenger (${total} ${kind}${total === 1 ? '' : 's'}). It's being checked now — the result will be posted here as a reply.`,
-            {
-               replyToMessageId: card.msg
-            }
-         ).catch(() => undefined);
-      }
-   }
+   // No team post here: the check posts under their pre-screening card once the AI has seen it, and a photo
+   // that isn't proof of income (a Moodeng screen, an error) is never posted as one (2026-11-30).
    return true;
 }
 
