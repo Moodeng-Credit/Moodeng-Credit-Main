@@ -43,16 +43,26 @@ export type PasswordAsk = {
    prescreen: { id: string; name: string; card: Card; tryIt: boolean } | null;
    /** An income document was sent back as password-protected (nothing tries the password for those). */
    incomeDoc: boolean;
+   /** The lookup failed: a password-shaped message is hidden anyway (never tried), rather than stored in clear. */
+   unsure?: boolean;
 };
+const UNSURE: PasswordAsk = { userIds: [], prescreen: null, incomeDoc: false, unsure: true };
 
-/** An open password ask for whoever has this Messenger contact, or null. Never throws. */
+/**
+ * An open password ask for whoever has this Messenger contact, or null. Fails closed: if a lookup errors, the answer
+ * is an "unsure" ask (the message is hidden, nothing is tried). Never throws.
+ */
 export async function findPasswordAsk(svc: Svc, contactId: string, now = Date.now()): Promise<PasswordAsk | null> {
    try {
-      const { data: users } = await svc.from('users').select('id').eq('messenger_psid', contactId).limit(5);
+      const { data: users, error: usersError } = await svc.from('users').select('id').eq('messenger_psid', contactId).limit(5);
+      if (usersError) {
+         console.error('pdf password gate: user lookup failed', usersError.message ?? 'error');
+         return UNSURE;
+      }
       const userIds = ((users ?? []) as Array<{ id: string }>).map((u) => u.id);
       if (!userIds.length) return null;
       const since = new Date(now - HIDE_WINDOW_MS).toISOString();
-      const { data: rows } = await svc
+      const { data: rows, error: psError } = await svc
          .from('pre_screenings')
          .select('id, name, team_decision, team_card, grade')
          .in('user_id', userIds)
@@ -64,7 +74,7 @@ export async function findPasswordAsk(svc: Svc, contactId: string, now = Date.no
          const at = Date.parse(r.grade?.pdf_unlock_asked_at ?? '');
          return Number.isFinite(at) && now - at < HIDE_WINDOW_MS;
       });
-      const { data: docs } = await svc
+      const { data: docs, error: docError } = await svc
          .from('income_documents')
          .select('id')
          .in('user_id', userIds)
@@ -73,7 +83,8 @@ export async function findPasswordAsk(svc: Svc, contactId: string, now = Date.no
          .gte('created_at', since)
          .limit(1);
       const incomeDoc = Boolean((docs as unknown[] | null)?.length);
-      if (!asked && !incomeDoc) return null;
+      if (psError || docError) console.error('pdf password gate: ask lookup failed', (psError ?? docError)?.message ?? 'error');
+      if (!asked && !incomeDoc) return psError || docError ? { ...UNSURE, userIds } : null;
       const tryIt =
          !!asked &&
          asked.team_decision !== 'not_fit' &&
@@ -82,7 +93,7 @@ export async function findPasswordAsk(svc: Svc, contactId: string, now = Date.no
       return { userIds, prescreen: asked ? { id: asked.id, name: asked.name, card: asked.team_card, tryIt } : null, incomeDoc };
    } catch (err) {
       console.error('pdf password gate: ask lookup failed', err instanceof Error ? err.message : err);
-      return null;
+      return UNSURE;
    }
 }
 

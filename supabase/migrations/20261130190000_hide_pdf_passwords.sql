@@ -47,7 +47,10 @@ declare
     'goodmorning','goodafternoon','goodevening','goodnight','morning','evening','umaga','hapon','gabi','received','natanggap','paid',
     'bayad','wala','hindi','ewan','alam','unlocked','unlock','resend','screenshot','screenshots','ready','tapos','nasend','napadala',
     'help','tulong','already','tomorrow','bukas','mamaya','later','cancel','confirm','confirmed','payslip','statement','gcash','maya',
-    'terima','kasih','sudah','belum','tidak','nothing','forgot','nakalimutan'];
+    'terima','kasih','sudah','belum','tidak','nothing','forgot','nakalimutan',
+    'php','peso','pesos','usd','idr','about','around','mga','salary','sahod','sweldo','income','kita','monthly','month','months',
+    'year','years','days','weeks','hours','what','where','which','when','why','ano','anong','saan','nasaan','paano','bakit',
+    'alin','apa','mana','bagaimana','kenapa'];
   v_a text;
   v_b text;
 begin
@@ -69,16 +72,15 @@ begin
     if v_w ~* '^(https?:|www\.)' or position('://' in v_w) > 0 then return false; end if;
     if regexp_replace(v_w, '[-.]', '', 'g') ~ '^(\+?63|0)9[0-9]{9}$' then return false; end if;
     if lower(v_w) = any(v_stop) then return false; end if;
-    return (v_w ~ '[[:alpha:]]' and (v_w ~ '[0-9]' or v_w ~ '[^[:alnum:]]'))
-        or v_w ~ '^[0-9]{6,12}$'
-        or (v_w ~ '^[[:alpha:]]+$' and char_length(v_w) >= 6);
+    -- after "password" any word counts; alone, only a clear password shape
+    return v_kw or (v_w ~ '[[:alpha:]]' and v_w ~ '[0-9]') or v_w ~ '^[0-9]{8}$';
   end if;
   -- GCash's surname + last 4 digits typed with a space: "delacruz 1234".
   if not v_kw and cardinality(v_rest) = 2 then
     v_a := v_rest[1];
     v_b := v_rest[2];
-    return (v_a ~ '^[[:alpha:]]{3,}$' and not (lower(v_a) = any(v_stop)) and v_b ~ '^[0-9]{4,8}$')
-        or (v_b ~ '^[[:alpha:]]{3,}$' and not (lower(v_b) = any(v_stop)) and v_a ~ '^[0-9]{4,8}$');
+    return (v_a ~ '^[[:alpha:]]{3,}$' and not (lower(v_a) = any(v_stop)) and v_b ~ '^[0-9]{4}$')
+        or (v_b ~ '^[[:alpha:]]{3,}$' and not (lower(v_b) = any(v_stop)) and v_a ~ '^[0-9]{4}$');
   end if;
   if v_kw and cardinality(v_rest) between 2 and 3 then
     foreach v_w in array v_rest loop
@@ -86,7 +88,7 @@ begin
          and not (v_w ~* '^(https?:|www\.)' or position('://' in v_w) > 0)
          and not (regexp_replace(v_w, '[-.]', '', 'g') ~ '^(\+?63|0)9[0-9]{9}$')
          and not (lower(v_w) = any(v_stop))
-         and ((v_w ~ '[[:alpha:]]' and (v_w ~ '[0-9]' or v_w ~ '[^[:alnum:]]')) or v_w ~ '^[0-9]{6,12}$') then
+         and ((v_w ~ '[[:alpha:]]' and v_w ~ '[0-9]') or v_w ~ '^[0-9]{8}$') then
         return true;
       end if;
     end loop;
@@ -147,7 +149,10 @@ begin
   get diagnostics v_events = row_count;
 
   -- 2. The Messenger support ticket (widget_messages; the table comes from the support widget, so it may be absent).
+  -- Its own guard: the table is defined outside this repo (columns as read by messengerSmartAck / relayAgentReply:
+  -- id, conversation_id, sender, body, created_at). If they ever differ, this part is skipped, not the migration.
   if to_regclass('public.widget_messages') is not null and to_regclass('public.widget_conversations') is not null then
+   begin
     execute $q$
       update public.widget_messages m
          set body = $1 || substr(m.body, char_length(split_part(m.body, E'\n', 1)) + 1)
@@ -162,6 +167,10 @@ begin
               and m.created_at >= a.asked_at and m.created_at < a.asked_at + interval '3 days')
     $q$ using v_hidden;
     get diagnostics v_tickets = row_count;
+   exception when undefined_column or undefined_table or datatype_mismatch or undefined_function then
+    raise warning 'hide_pdf_passwords: widget_messages skipped (%); review it with supabase/queries/pdf_password_candidates.sql', sqlerrm;
+    v_tickets := -1;
+   end;
   end if;
 
   -- 3. Team posts saved on the Admin page with the old card's quote of the reply.

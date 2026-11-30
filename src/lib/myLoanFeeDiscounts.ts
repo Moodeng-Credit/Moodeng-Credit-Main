@@ -24,15 +24,23 @@ export const mergeFeeDiscounts = <T extends { id?: string | null }>(rows: T[], d
    });
 };
 
-export const withMyFeeDiscounts = async <T extends { id?: string | null }>(supabase: AnyClient, rows: T[]): Promise<Array<T & WithFeeDiscount>> => {
-   if (!rows.length) return rows;
+/** The signed-in person's loan discounts ([] signed out or on any error). Start it alongside the loans select. */
+export const fetchMyLoanFeeDiscounts = async (supabase: AnyClient): Promise<DiscountRow[]> => {
    try {
       const { data: auth } = await supabase.auth.getSession();
-      if (!auth?.session) return rows;
+      if (!auth?.session) return [];
       const { data, error } = await supabase.rpc('my_loan_fee_discounts' as never);
-      if (error || !Array.isArray(data)) return rows;
-      return mergeFeeDiscounts(rows, data as DiscountRow[]);
+      return error || !Array.isArray(data) ? [] : (data as DiscountRow[]);
    } catch {
-      return rows;
+      return [];
    }
+};
+
+export const withMyFeeDiscounts = async <T extends { id?: string | null }>(
+   supabase: AnyClient,
+   rows: T[],
+   discounts?: Promise<DiscountRow[]>
+): Promise<Array<T & WithFeeDiscount>> => {
+   if (!rows.length) return rows;
+   return mergeFeeDiscounts(rows, await (discounts ?? fetchMyLoanFeeDiscounts(supabase)));
 };

@@ -159,6 +159,30 @@ Deno.test('gate: no ask open → unchanged; not password-shaped → unchanged (n
    });
 });
 
+Deno.test('gate fails closed: a lookup that errors hides a password-shaped message (nothing tried), never stores it in clear', async () => {
+   const erroring = (failOn: string) => {
+      const base = fakeSvc(world({ askedHoursAgo: null }));
+      return {
+         ...base,
+         from: (table: string) =>
+            table === failOn
+               ? new Proxy({}, { get: (_t, k) => (k === 'then' ? (ok: (v: unknown) => unknown) => Promise.resolve({ data: null, error: { message: 'boom' } }).then(ok) : () => erroring(failOn).from(table)) })
+               : base.from(table)
+      };
+   };
+   await run(async () => {
+      for (const table of ['users', 'pre_screenings', 'income_documents']) {
+         const gate = await gatePasswordReply(erroring(table), typedEvent(CANARY));
+         assertEquals([gate.secret, gate.event.text, gate.ask?.unsure, gate.ask?.prescreen ?? null], [CANARY, PASSWORD_HIDDEN, true, null], table);
+         await handleHiddenPasswordReply(fakeSvc(world({ askedHoursAgo: null })), { ...gate, secret: gate.secret!, ask: gate.ask! });
+      }
+      // a plain message is never held back by a failed lookup
+      const plain = await gatePasswordReply(erroring('users'), typedEvent('When is my call?'));
+      assertEquals(plain.event.text, 'When is my call?');
+   });
+   assertEquals(leaks(), []);
+});
+
 Deno.test('gate: a returned income document ("reply with the password") also opens the hide, with nothing to try', async () => {
    await run(async () => {
       const gate = await gatePasswordReply(fakeSvc(world({ askedHoursAgo: null, incomeDocAsk: true })), typedEvent(CANARY));

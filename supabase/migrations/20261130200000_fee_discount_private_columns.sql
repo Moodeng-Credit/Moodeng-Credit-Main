@@ -185,7 +185,14 @@ declare
   v_fd_state_orig text;
 begin
   -- The loans row is held by this UPDATE; the discount row next, then the use row (the stated lock order).
-  select d.amount, d.state into v_fd_amount, v_fd_state from public.loan_fee_discounts d where d.loan_id = new.id for update;
+  -- If it can't be read the loan is treated as having no discount (logged), never a failed payment.
+  begin
+    select d.amount, d.state into v_fd_amount, v_fd_state from public.loan_fee_discounts d where d.loan_id = new.id for update;
+  exception when others then
+    v_fd_amount := null;
+    v_fd_state := null;
+    perform public.fee_discount_log_error(new.id, 'loan_discount_row', sqlerrm, jsonb_build_object('read', true));
+  end;
   v_fd_amount0 := v_fd_amount;
   v_fd_state0 := v_fd_state;
 

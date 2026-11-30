@@ -22,22 +22,23 @@ const STOP = new Set([
    'goodafternoon', 'goodevening', 'goodnight', 'morning', 'evening', 'umaga', 'hapon', 'gabi', 'received', 'natanggap', 'paid', 'bayad',
    'wala', 'hindi', 'ewan', 'alam', 'unlocked', 'unlock', 'resend', 'screenshot', 'screenshots', 'ready', 'tapos', 'nasend', 'napadala',
    'help', 'tulong', 'already', 'tomorrow', 'bukas', 'mamaya', 'later', 'cancel', 'confirm', 'confirmed', 'payslip', 'statement', 'gcash',
-   'maya', 'terima', 'kasih', 'sudah', 'belum', 'tidak', 'nothing', 'forgot', 'nakalimutan'
+   'maya', 'terima', 'kasih', 'sudah', 'belum', 'tidak', 'nothing', 'forgot', 'nakalimutan',
+   // amounts and questions ("php 1200", "what password?")
+   'php', 'peso', 'pesos', 'usd', 'idr', 'about', 'around', 'mga', 'salary', 'sahod', 'sweldo', 'income', 'kita', 'monthly', 'month', 'months',
+   'year', 'years', 'days', 'weeks', 'hours', 'what', 'where', 'which', 'when', 'why', 'ano', 'anong', 'saan', 'nasaan', 'paano', 'bakit',
+   'alin', 'apa', 'mana', 'bagaimana', 'kenapa'
 ]);
 const strip = (w: string) => w.replace(/^["'“”‘’`([{<]+|["'“”‘’`)\]}>.,!?:;]+$/g, '');
 
-/** A password's shape: letters with digits or a symbol, a 6–12 digit number, or (alone) a 6+ letter word. Pure. */
-const strongShape = (w: string) => {
-   const letters = /\p{L}/u.test(w);
-   const digits = /\d/.test(w);
-   const symbol = /[^\p{L}\p{N}]/u.test(w);
-   return (letters && (digits || symbol)) || /^\d{6,12}$/.test(w);
-};
+/** A password's shape: letters mixed with digits ("delacruz1234", "Maria@2020"), or an 8-digit date ("01011990"). Pure. */
+const strongShape = (w: string) => (/\p{L}/u.test(w) && /\d/.test(w)) || /^\d{8}$/.test(w);
 
 /**
- * Does this message look like the password of a locked PDF? Only asked while a password ask is open. Not a PH
- * mobile number, a bot keyword, a link, an amount ("15000") or a sentence; yes for "Juan1990", "delacruz1234",
- * "password: abc123", "ito po 01011990", a lone surname-style word ("delacruz"). Pure.
+ * Does this message look like the password of a locked PDF? Only asked while a password ask is open, and a yes
+ * takes the message out of every other handler, so only clear shapes count: "Juan1990", "delacruz1234",
+ * "ito po 01011990", "delacruz 1234" (GCash: surname + last 4 digits), or a word right after "password"
+ * ("password: delacruz"). Not a mobile number, a bot keyword, a link, an amount ("php 1200", "15000"), a lone
+ * plain word ("Cashier", "GCrypto") or a sentence. Pure.
  */
 export const looksLikePasswordReply = (text: string | null | undefined): boolean => {
    const t = String(text ?? '').trim();
@@ -60,12 +61,13 @@ export const looksLikePasswordReply = (text: string | null | undefined): boolean
    if (rest.length === 1) {
       const w = rest[0];
       if (!ok(w)) return false;
-      return strongShape(w) || (/^\p{L}+$/u.test(w) && w.length >= 6);
+      // after "password" any word counts ("password: delacruz"); alone, only a clear password shape
+      return keyword || strongShape(w);
    }
    // GCash's surname + last 4 digits typed with a space: "delacruz 1234".
    if (!keyword && rest.length === 2) {
       const [a, b] = rest;
-      const pair = (l: string, d: string) => /^\p{L}{3,}$/u.test(l) && !STOP.has(l.toLowerCase()) && /^\d{4,8}$/.test(d);
+      const pair = (l: string, d: string) => /^\p{L}{3,}$/u.test(l) && !STOP.has(l.toLowerCase()) && /^\d{4}$/.test(d);
       return pair(a, b) || pair(b, a);
    }
    // "my password is juan1990 po salamat"? Only a clear password-shaped word next to the keyword.

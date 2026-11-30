@@ -19,8 +19,12 @@ create temp table results (name text, ok boolean, detail text);
 -- 1. The SQL twin agrees with the TypeScript one on every shared example.
 with v(t, expected) as (values
   ('Juan1990', true), ('delacruz1234', true), ('password: abc123', true), ('Password is Delacruz1234 po', true),
-  ('ito po 01011990', true), ('01011990', true), ('delacruz', true), ('DELACRUZ 1234', true), ('1234 delacruz', true),
-  ('pw: Maria@2020', true), ('sandi saya budi1990', true), ('"abc12345"', true), ('ok po Juan1990', true), ('Jollibee', true),
+  ('ito po 01011990', true), ('01011990', true), ('DELACRUZ 1234', true), ('1234 delacruz', true),
+  ('pw: Maria@2020', true), ('sandi saya budi1990', true), ('"abc12345"', true), ('ok po Juan1990', true),
+  ('password: delacruz', true), ('password ko po ay delacruz', true),
+  ('delacruz', false), ('Jollibee', false), ('Cashier', false), ('GCrypto', false), ('Accountant', false), ('about 15000', false),
+  ('php 12000', false), ('php 1200', false), ('9171234567', false), ('150000', false), ('juan@gmail.com', false),
+  ('what password?', false), ('password please', false),
   ('ok', false), ('okay po', false), ('thank you', false), ('Salamat po', false), ('Thankyou', false), ('PROOF', false),
   ('SPIN', false), ('DOCS', false), ('menu', false), ('REWARD', false), ('1', false), ('3', false), ('15000', false),
   ('15,000', false), ('1234', false), ('09171234567', false), ('+639171234567', false), ('0917-123-4567', false),
