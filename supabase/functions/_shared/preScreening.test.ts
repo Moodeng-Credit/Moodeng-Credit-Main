@@ -216,3 +216,10 @@ Deno.test('aboutYouFrom: the sign-up card answers for the story check', () => {
    assertEquals(aboutYouFrom({ about_gender: null, about_age: 27, about_kids: 1 }), null);
    assertEquals(aboutYouFrom(null), null);
 });
+
+Deno.test('payslipBit shows gross, deductions and their share', async () => {
+   const { payslipBit } = await import('./preScreening.ts');
+   assertEquals(payslipBit({ gross_pay: 37242, total_deductions: 31634 }), ' · gross 37,242 − deductions 31,634 (85%)');
+   assertEquals(payslipBit({ gross_pay: null, total_deductions: 100 }), '');
+   assertEquals(payslipBit({}), '');
+});

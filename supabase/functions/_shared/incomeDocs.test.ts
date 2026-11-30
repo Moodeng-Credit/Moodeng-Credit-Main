@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { aiAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf } from './incomeDocs.ts';
+import { aiAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf } from './incomeDocs.ts';
 
 const tx = (date: string, amount: number, balance: number | null, description = 'x') => ({ date, description, amount, balance, page: 1, source_text: `${date} ${amount}` });
 
@@ -409,4 +409,21 @@ Deno.test('stated income near the gross pay is not "income below stated"', () =>
    assert(!near.some((f) => f.code === 'income_below_stated'));
    const far = runChecks(doc, m, { ...ctx, loan: null, statedMonthlyIncome: 60000 });
    assert(far.some((f) => f.code === 'income_below_stated'));
+});
+
+Deno.test('a 2-week document is made monthly (x2), a few days never more than x2', () => {
+   const twoWeeks = base({ doc_type: 'remittance', period_start: '2026-11-04', period_end: '2026-11-18', transactions: [tx('2026-11-05', 7500, null), tx('2026-11-17', 7500, null)], opening_balance: null, closing_balance: null });
+   assertEquals(computeMetrics(twoWeeks).monthly_in, 30000);
+   const fewDays = base({ period_start: '2026-11-10', period_end: '2026-11-12', transactions: [tx('2026-11-11', 9000, null)], opening_balance: null, closing_balance: null });
+   assertEquals(computeMetrics(fewDays).monthly_in, 18000);
+   // A full month or more is unchanged.
+   assertEquals(computeMetrics(base()).monthly_in < 12000, true);
+});
+
+Deno.test('story mismatch: only-the-amount is info, anything else stays orange', () => {
+   assertEquals(storyMismatchSeverity(['Says 33,000/month income, payslip net pay is 5,608.10']), 'info');
+   assertEquals(storyMismatchSeverity(['Says ₱20k salary, remittance shows ₱15k']), 'info');
+   assertEquals(storyMismatchSeverity(['Says teacher, but GCash shows only sari-sari sales']), 'orange');
+   assertEquals(storyMismatchSeverity(['Payslip name differs from ID name']), 'orange');
+   assertEquals(storyMismatchSeverity(['Says 20k a month', 'Employer on payslip is not the one they named']), 'orange');
 });
