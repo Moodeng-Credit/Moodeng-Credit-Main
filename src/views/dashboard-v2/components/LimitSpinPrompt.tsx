@@ -269,6 +269,7 @@ export default function LimitSpinPrompt({
            notches: fresh ? ceilingRow?.notches : null,
            notchesFor: fresh ? ceilingRow?.notchesFor : null,
            sureWaiting: fresh && claimsKnown && claims.sureWaiting,
+           sureNeedsRepay: fresh && ceilingRow?.sureNeedsRepay === true,
            locale
         })
       : null;

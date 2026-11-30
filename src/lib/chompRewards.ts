@@ -15,7 +15,8 @@ import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/sup
 //
 // Since spec 6p (2026-11-30) a won +$1 may WAIT to be claimed: the answer then carries `claim: true` and
 // `amount` instead of `limit` (the limit has not moved; they tap "Claim" on Home). A lost try may carry the
-// bar to a sure +$1: `notches` of `notches_for`, and `sure` when this try filled it.
+// bar to a sure +$1: `notches` of `notches_for`, and `sure` when this try filled it. `sure_needs_repay`
+// (only ever true): the bar is full but stays full until they repay a loan that counts (spec 6q).
 
 /** One lucky try's result, exactly as much as the server tells the app. */
 export type LuckyTry = {
@@ -32,6 +33,8 @@ export type LuckyTry = {
    notchesFor?: number;
    /** This lost try filled the bar: a sure +$1 was given (or saved for later). */
    sure?: boolean;
+   /** The bar is full but gives nothing until they repay a loan on time. */
+   sureNeedsRepay?: boolean;
 };
 export type LevelReward = { points: number; bonus: boolean; banked?: boolean; lucky?: LuckyTry };
 /** The luck meter (public.my_game_luck): a level and the borrower's own two inputs. Never a percentage. */
@@ -52,6 +55,7 @@ export function parseLuckyTry(data: unknown): LuckyTry | undefined {
       notches?: unknown;
       notches_for?: unknown;
       sure?: unknown;
+      sure_needs_repay?: unknown;
    };
    if (typeof value.won !== 'boolean') return undefined;
    const limit = Number(value.limit);
@@ -68,7 +72,8 @@ export function parseLuckyTry(data: unknown): LuckyTry | undefined {
       ...(value.won && value.banked === true ? { banked: true } : {}),
       ...(claim ? { claim: true, amount: Number.isFinite(amount) && amount > 0 ? amount : 1 } : {}),
       ...(notches !== null && notchesFor !== null && notchesFor >= 1 ? { notches: Math.min(notches, notchesFor), notchesFor } : {}),
-      ...(!value.won && value.sure === true ? { sure: true } : {})
+      ...(!value.won && value.sure === true ? { sure: true } : {}),
+      ...(!value.won && value.sure_needs_repay === true ? { sureNeedsRepay: true } : {})
    };
 }
 
@@ -82,6 +87,8 @@ export function luckyTryLine(lucky: LuckyTry, showLimit = true): string {
       if (lucky.claim) return `🍀 You won! +$${lucky.amount ?? 1} is waiting. Claim it on Home`;
       return lucky.limit && showLimit ? `🍀 You won! +$1. Your limit is now $${lucky.limit}` : '🍀 You won! +$1 on your limit';
    }
+   // The bar is full and waiting for a repayment: never "you get +$1 for sure" (nothing was given).
+   if (lucky.sureNeedsRepay) return '🍀 No win today. Your +$1 is ready. Repay a loan on time to unlock it';
    if (lucky.sure) return '🍀 No win today. Your bar is full: you get +$1 for sure';
    const have = lucky.notches ?? 0;
    const more = lucky.notchesFor != null ? lucky.notchesFor - have : 0;

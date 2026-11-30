@@ -112,4 +112,26 @@ describe('lucky try parsing', () => {
       expect(luckyTryLine({ won: false, luck: 1, notches: 0, notchesFor: 5 })).toBe('🍀 No win today. Try again tomorrow');
       expect(luckyTryLine({ won: false, luck: 1, notches: 5, notchesFor: 5 })).toBe('🍀 No win today. Try again tomorrow');
    });
+   it('a lost try that left the bar full and waiting for a repayment (sure_needs_repay) says what unlocks it', async () => {
+      const { parseLuckyTry, luckyTryLine, parseLevelReward } = await import('@/lib/chompRewards');
+      const waiting = parseLuckyTry({ won: false, luck: 2, notches: 5, notches_for: 5, sure: false, sure_needs_repay: true });
+      expect(waiting).toEqual({ won: false, luck: 2, notches: 5, notchesFor: 5, sureNeedsRepay: true });
+      expect(luckyTryLine(waiting as NonNullable<typeof waiting>)).toBe(
+         '🍀 No win today. Your +$1 is ready. Repay a loan on time to unlock it'
+      );
+      // Never "you get +$1 for sure" while it waits, even if both keys came.
+      expect(luckyTryLine({ won: false, luck: 1, notches: 5, notchesFor: 5, sure: true, sureNeedsRepay: true })).not.toMatch(/for sure/);
+      // Only strictly true counts, and never on a win.
+      expect(parseLuckyTry({ won: false, luck: 1, notches: 5, notches_for: 5, sure_needs_repay: 'true' })).toEqual({
+         won: false,
+         luck: 1,
+         notches: 5,
+         notchesFor: 5
+      });
+      expect(parseLuckyTry({ won: true, luck: 1, limit: 26, sure_needs_repay: true })).toEqual({ won: true, luck: 1, limit: 26 });
+      // The whole answer of public.chomp_level_reward carries it through.
+      expect(parseLevelReward({ points: 0, bonus: false, lucky: { won: false, luck: 1, notches: 5, notches_for: 5, sure_needs_repay: true } })?.lucky).toMatchObject({
+         sureNeedsRepay: true
+      });
+   });
 });

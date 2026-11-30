@@ -19,6 +19,7 @@ export type LadderRuleView = {
    earlyDays?: number | null;
    notches?: number | null;
    notchesFor?: number | null;
+   sureNeedsRepay?: boolean | null;
 };
 
 /**
@@ -565,16 +566,26 @@ export const tierWheelSlices = (prizes: readonly number[] | null | undefined, am
  * is waiting to be claimed right now (public.my_limit_claims, what 'bonus'). Only then, and only when the
  * bar reads empty on a fresh answer, do we say this spin filled it. The bar is hidden when its numbers
  * aren't known, and when it reads empty without that +$1 (we can't tell why: say nothing).
+ * `sureNeedsRepay` (public.my_limit_ceiling "sure_needs_repay"): the bar is full but its +$1 is only earned
+ * after a repayment that counts. Then the bar STAYS full on screen and says what unlocks it.
  */
+export const SURE_NEEDS_REPAY_COPY = {
+   en: 'Your +$1 is ready. Repay a loan on time to unlock it.',
+   // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
+   fil: 'Handa na ang +$1 mo. Magbayad ng loan sa oras para ma-unlock ito.'
+} as const;
 export const getLostSpinView = ({
    notches,
    notchesFor,
    sureWaiting,
+   sureNeedsRepay = false,
    locale
 }: {
    notches: number | null | undefined;
    notchesFor: number | null | undefined;
    sureWaiting: boolean;
+   /** The server said so on a fresh answer (strictly true). */
+   sureNeedsRepay?: boolean;
    locale?: string;
 }): { title: string; body: string; bar: { have: number; need: number; line: string } | null; sure: string | null } => {
    const fil = lang(locale) === 'fil';
@@ -588,7 +599,13 @@ export const getLostSpinView = ({
       return { title, body, bar: sure ? { have: need, need, line: sure } : null, sure };
    }
    const more = need - have;
-   if (!(more > 0)) return { title, body, bar: null, sure: null };
+   if (!(more > 0)) {
+      // Full. It stays full and gives nothing until they repay a loan that counts: say what unlocks it.
+      // Full without that fact (it is about to pay out, or the answer is from an older server): say nothing.
+      return sureNeedsRepay
+         ? { title, body, bar: { have: need, need, line: SURE_NEEDS_REPAY_COPY[fil ? 'fil' : 'en'] }, sure: null }
+         : { title, body, bar: null, sure: null };
+   }
    return {
       title,
       body,
@@ -672,7 +689,7 @@ export const parseClaimResult = (raw: unknown): { claimed: number; newLimit: num
 };
 
 /**
- * Preview pages only (?mode=budget&budget=5&left=3&step=5&prizes=1,2&notches=2, or ?prior=spin for the first
+ * Preview pages only (?mode=budget&budget=5&left=3&step=5&prizes=1,2&notches=2&needsRepay=1, or ?prior=spin for the first
  * spin ladder): a made-up growth rule for the sample dashboard. Null = the +$10 steps. Never used with a real
  * borrower.
  */
@@ -697,7 +714,8 @@ export const previewLadder = (params: { get: (key: string) => string | null }): 
          prizes: prizes.length ? prizes : [1],
          earlyDays: EARLY_MIN_DAYS,
          notches: Number.isFinite(notches) && notches >= 0 ? Math.min(Math.floor(notches), 5) : 0,
-         notchesFor: 5
+         notchesFor: 5,
+         ...(params.get('needsRepay') === '1' ? { sureNeedsRepay: true } : {})
       };
    }
    return prior === 'spin' ? { mode: 'step', prior, budget: null, budgetLeft: null } : null;

@@ -992,6 +992,26 @@ describe('a lost spin: "Try again next time", kindly, with the bar to a sure +$1
    it('the bar reads empty and no +$1 is waiting: we cannot tell why, so nothing is said about it', () => {
       expect(getLostSpinView({ notches: 0, notchesFor: 5, sureWaiting: false, locale: 'en' })).toMatchObject({ bar: null, sure: null });
    });
+   it('the bar is full but needs a repayment first (sure_needs_repay): it stays full and says what unlocks it', () => {
+      const en = getLostSpinView({ notches: 5, notchesFor: 5, sureWaiting: false, sureNeedsRepay: true, locale: 'en' });
+      expect(en.bar).toEqual({ have: 5, need: 5, line: 'Your +$1 is ready. Repay a loan on time to unlock it.' });
+      // Nothing was given: never "it is yours".
+      expect(en.sure).toBeNull();
+      const fil = getLostSpinView({ notches: 5, notchesFor: 5, sureWaiting: false, sureNeedsRepay: true, locale: 'fil' });
+      expect(fil.bar).toEqual({ have: 5, need: 5, line: 'Handa na ang +$1 mo. Magbayad ng loan sa oras para ma-unlock ito.' });
+      // Full without that fact (an older server, or it is about to pay out): nothing is said, as before.
+      expect(getLostSpinView({ notches: 5, notchesFor: 5, sureWaiting: false, locale: 'en' })).toMatchObject({ bar: null, sure: null });
+      // The fact alone never fills a bar that is not full, and never changes "it is yours".
+      expect(getLostSpinView({ notches: 2, notchesFor: 5, sureWaiting: false, sureNeedsRepay: true, locale: 'en' }).bar).toEqual({
+         have: 2,
+         need: 5,
+         line: '3 more and you get +$1 for sure'
+      });
+      expect(getLostSpinView({ notches: 0, notchesFor: 5, sureWaiting: true, sureNeedsRepay: true, locale: 'en' }).sure).toBe(
+         'You filled the bar: +$1 is yours.'
+      );
+      expect(`${en.bar?.line} ${fil.bar?.line}`).not.toMatch(/\btier\b|STARTER|CORE|GROWTH|PRIME|NO LOAN|₱/i);
+   });
    it('a +$1 waiting from before never turns "2 of 5" into "it is yours"', () => {
       const view = getLostSpinView({ notches: 2, notchesFor: 5, sureWaiting: true, locale: 'en' });
       expect(view.sure).toBeNull();

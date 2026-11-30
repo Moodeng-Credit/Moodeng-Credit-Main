@@ -192,7 +192,8 @@ describe("reading the server's answer (public.my_limit_ceiling)", () => {
          notchesFor: 5,
          prior: 'spin',
          hasProof: true,
-         incomeAsk: true
+         incomeAsk: true,
+         sureNeedsRepay: false
       });
    });
    it('each own list as the server gives it: [1], [1, 2] or [3, 5]', () => {
@@ -223,7 +224,8 @@ describe("reading the server's answer (public.my_limit_ceiling)", () => {
          notchesFor: null,
          prior: 'step',
          hasProof: false,
-         incomeAsk: false
+         incomeAsk: false,
+         sureNeedsRepay: false
       });
       // Growth keys sent with the plain rule are not kept: nothing may turn it into a spin.
       expect(
@@ -295,6 +297,12 @@ describe("reading the server's answer (public.my_limit_ceiling)", () => {
       }
       expect(parseLimitCeiling({ ...base, notches: 9, notches_for: 5 })).toMatchObject({ notches: 5, notchesFor: 5 });
       expect(parseLimitCeiling({ ...base, notches: 0, notches_for: 5 })).toMatchObject({ notches: 0, notchesFor: 5 });
+      // "sure_needs_repay": only strictly true, and only on the rule it belongs to.
+      expect(parseLimitCeiling({ ...base, notches: 5, notches_for: 5, sure_needs_repay: true })?.sureNeedsRepay).toBe(true);
+      for (const value of [undefined, null, false, 'true', 1]) {
+         expect(parseLimitCeiling({ ...base, notches: 5, notches_for: 5, sure_needs_repay: value })?.sureNeedsRepay).toBe(false);
+      }
+      expect(parseLimitCeiling({ ceiling: 35, mode: 'step', sure_needs_repay: true })?.sureNeedsRepay).toBe(false);
    });
    it('the first days: never fewer than 7, whatever is sent; more is taken', () => {
       const base = { ceiling: 35, mode: 'budget', budget: 5 };
@@ -346,7 +354,8 @@ describe("reading the server's answer (public.my_limit_ceiling)", () => {
          'prizes',
          'proofUntil',
          'source',
-         'step'
+         'step',
+         'sureNeedsRepay'
       ]);
       expect(JSON.stringify(parsed)).not.toMatch(/12000|g2|STARTER|g5|frozen|tier/);
    });

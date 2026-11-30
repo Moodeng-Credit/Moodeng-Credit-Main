@@ -39,6 +39,11 @@ export type LimitCeiling = {
    /** 'budget': the sure path's bar: `notches` of `notchesFor` (a lost spin adds one; full = a sure +$1). */
    notches: number | null;
    notchesFor: number | null;
+   /**
+    * 'budget': true = they have no counted repayment in the last 30 days, so a FULL bar stays full and gives
+    * nothing until they repay a loan on time (public.my_limit_ceiling "sure_needs_repay"). Only strictly true counts.
+    */
+   sureNeedsRepay?: boolean;
    /** The rule for a loan funded before the switch (creditTiers LADDER5_FROM): 'spin' = the first spin ladder. */
    prior: 'spin' | 'step';
    /** They have shown their income (the yes / no only; never an amount). */
@@ -50,7 +55,7 @@ export type LimitCeiling = {
 /** The part of the ceiling answer the growth rule needs (creditTiers growthRuleFor). */
 export type LadderView = Pick<
    LimitCeiling,
-   'mode' | 'budget' | 'budgetLeft' | 'prior' | 'step' | 'prizes' | 'earlyDays' | 'notches' | 'notchesFor'
+   'mode' | 'budget' | 'budgetLeft' | 'prior' | 'step' | 'prizes' | 'earlyDays' | 'notches' | 'notchesFor' | 'sureNeedsRepay'
 >;
 
 const wholeAtLeast = (value: unknown, least: number): number | null => {
@@ -95,6 +100,8 @@ export const parseLimitCeiling = (res: unknown): LimitCeiling | null => {
       earlyDays: hasBudget ? Math.max(wholeAtLeast(value.early_days, 1) ?? EARLY_MIN_DAYS, EARLY_MIN_DAYS) : null,
       notches: notches === null || notchesFor === null ? null : Math.min(notches, notchesFor),
       notchesFor: notches === null ? null : notchesFor,
+      // Strictly true, and only with the rule it belongs to: anything else reads as "the bar pays out".
+      sureNeedsRepay: hasBudget && value.sure_needs_repay === true,
       prior: value.prior === 'spin' ? 'spin' : 'step',
       // Strictly true: a missing key, a string or anything else is "no" / "off".
       hasProof: value.has_proof === true,
