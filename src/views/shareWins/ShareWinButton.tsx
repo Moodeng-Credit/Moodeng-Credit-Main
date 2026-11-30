@@ -1,14 +1,13 @@
 import { useState } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
-import { useSelector } from 'react-redux';
 
 import { useFriendReferrals } from '@/hooks/useFriendReferrals';
 
 import { useLocalization } from '@/i18n';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
-import type { RootState } from '@/store/store';
 import { buildInviteLink } from '@/views/dashboard-v2/dashboardV2Model';
+import { useQueryClientSafe, useUserIdSafe } from '@/views/referral/safeHooks';
 import ShareFightSheet from '@/views/referral/sharkFighter/ShareFightSheet';
 import { type ShareMoment, WIN_FILE_NAME, winCaption, winImageCopy, winLang, winSheetTexts, winText } from '@/views/shareWins/strings';
 
@@ -20,22 +19,26 @@ import { type ShareMoment, WIN_FILE_NAME, winCaption, winImageCopy, winLang, win
 
 export const SHARE_WINS_KEY = ['share-wins'] as const;
 
-/** Is "Share my win" on for this person (public.my_share_wins)? False until the server says yes. */
+/** Is "Share my win" on for this person (public.my_share_wins)? False until the server says yes (and without a store or QueryClient). */
 export const useShareWinsOn = (enabled = true): boolean => {
-   const userId = useSelector((state: RootState) => state.auth.user?.id) ?? '';
-   const { data } = useQuery({
-      queryKey: [...SHARE_WINS_KEY, userId],
-      queryFn: async () => {
-         const { data: raw, error } = await getSupabaseBrowserClient().rpc('my_share_wins');
-         if (error) throw error;
-         return (raw as { on?: unknown } | null)?.on === true;
+   const userId = useUserIdSafe();
+   const { client, present } = useQueryClientSafe();
+   const { data } = useQuery(
+      {
+         queryKey: [...SHARE_WINS_KEY, userId],
+         queryFn: async () => {
+            const { data: raw, error } = await getSupabaseBrowserClient().rpc('my_share_wins');
+            if (error) throw error;
+            return (raw as { on?: unknown } | null)?.on === true;
+         },
+         enabled: enabled && present && Boolean(userId) && isSupabaseBrowserConfigured(),
+         retry: false,
+         staleTime: 5 * 60_000,
+         refetchOnWindowFocus: false
       },
-      enabled: enabled && Boolean(userId) && isSupabaseBrowserConfigured(),
-      retry: false,
-      staleTime: 5 * 60_000,
-      refetchOnWindowFocus: false
-   });
-   return enabled && data === true;
+      client
+   );
+   return enabled && present && data === true;
 };
 
 const QUIET =
@@ -82,7 +85,12 @@ export default function ShareWinButton({
    className?: string;
 }) {
    const on = useShareWinsOn(enabled);
-   const { inviteCode } = useFriendReferrals(on);
    if (!on) return null;
+   return <ShareWinLive moment={moment} className={className} />;
+}
+
+/** Switch on: the link, with the person's invite link in the caption once known. */
+function ShareWinLive({ moment, className }: { moment: ShareMoment; className?: string }) {
+   const { inviteCode } = useFriendReferrals(true);
    return <ShareWinView moment={moment} link={inviteCode ? buildInviteLink(inviteCode) : null} className={className} />;
 }
