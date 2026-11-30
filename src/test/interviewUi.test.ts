@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import type { IntakeAnswers, IntakeReads } from '@/lib/intake/cards';
-import { decide, nextQuestion } from '@/lib/intake/interview';
+import { nextQuestion } from '@/lib/intake/interview';
+import { decide } from '@/lib/intake/interviewDecide';
 import {
    afterCards,
    interviewClipPath,

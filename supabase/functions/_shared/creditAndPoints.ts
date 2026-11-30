@@ -155,6 +155,32 @@ export const ladderGroupForMonthlyPhp = (php: number | null | undefined): Ladder
 };
 
 /**
+ * The tier the ladder gives for what someone SAID and what a proof SHOWED, in monthly pesos
+ * (app_private.limit_ceiling, migration 20261129100000; the income questions lower the said figure to the
+ * proof's before the ladder reads it): the LOWER of said and shown, so unproven income never lifts a tier;
+ * with no readable proof never above tier 2; an AI-read proof (anything but a team-approved document) at
+ * most tier 4, and `review5` says the figure points at tier 5, which only a person gives. Null when there is
+ * nothing to go on. Same edges as ladderGroupForMonthlyPhp (upper edges inclusive). The income interview's
+ * team decision calls this (interviewDecide.ts / intakeInterviewDecide.ts).
+ */
+export const ladderGroupForEvidence = (
+   saidPhp: number | null | undefined,
+   shownPhp: number | null | undefined,
+   opts: { teamApproved?: boolean } = {}
+): { group: LadderGroup; basis: 'proven' | 'said_capped'; review5: boolean } | null => {
+   const said = Number.isFinite(saidPhp) && Number(saidPhp) > 0 ? Number(saidPhp) : null;
+   const shown = Number.isFinite(shownPhp) && Number(shownPhp) > 0 ? Number(shownPhp) : null;
+   if (shown != null) {
+      const group = ladderGroupForMonthlyPhp(said != null ? Math.min(said, shown) : shown);
+      const review5 = group.id === 'g5' && !opts.teamApproved;
+      return { group: review5 ? LADDER_GROUPS.g4 : group, basis: 'proven', review5 };
+   }
+   if (said == null) return null;
+   const group = ladderGroupForMonthlyPhp(said);
+   return { group: group.tier > 2 ? LADDER_GROUPS.g2 : group, basis: 'said_capped', review5: false };
+};
+
+/**
  * The switch (one place to change it; the database's copy is app_private.ladder5_from). A loan funded
  * before it is judged entirely by the rules it was funded under: the first spin ladder (LIMIT_SPIN_ODDS) for
  * loans funded from INCOME_LADDER_FROM by borrowers that ladder covered, the +$10 steps otherwise. A loan

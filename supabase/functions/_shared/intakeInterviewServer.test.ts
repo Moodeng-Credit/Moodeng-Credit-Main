@@ -1,7 +1,8 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
-import { type AiRead, type Decision, DEFAULT_BARS, type InterviewState, type VideoRead } from './intakeInterview.ts';
+import { type AiRead, type InterviewState, type VideoRead } from './intakeInterview.ts';
+import { type Decision, DEFAULT_BARS } from './intakeInterviewDecide.ts';
 import {
    classifyStep,
    type Deps,
@@ -24,9 +25,9 @@ import {
    videoStep
 } from './intakeInterviewServer.ts';
 import { MESSENGER_VIDEO_WAIT_MS, messengerVideo, messengerVideoStrings, waitVideo } from './intakeInterviewServer.ts';
-import { hasBannedWord } from './intakeInterviewSignals.ts';
 // ── help rounds, end to end through the server turn ─────────────────────────────────────────────────
 import { helpNudge as nudge, helpTurn as turn } from './intakeInterviewServer.ts';
+import { hasBannedWord } from './intakeInterviewSignals.ts';
 
 const T0 = Date.UTC(2026, 10, 30, 3);
 const TOKEN = 'a'.repeat(32);
@@ -177,7 +178,8 @@ const deps = (w: World): Deps => ({
    videoUrl: (path) => Promise.resolve(`https://example.test/${path}`),
    resumeUrl: (token) => `https://example.test/screen-interview/${token}`,
    windowOpen: () => Promise.resolve(w.windowOpen),
-   fetchVideo: (url) => Promise.resolve(w.fetched === false || !url.startsWith('https://') ? null : { bytes: new Uint8Array(2048), mime: 'video/mp4' }),
+   fetchVideo: (url) =>
+      Promise.resolve(w.fetched === false || !url.startsWith('https://') ? null : { bytes: new Uint8Array(2048), mime: 'video/mp4' }),
    putClip: (token, video) => Promise.resolve(`${token}/interview-${video}-mv1.mp4`),
    saveAppStep: (_token, st) => {
       appStep(w, st.seq, st.qid, { kind: st.kind, video_path: st.videoPath, retakes: 0, created_at: new Date(w.now).toISOString() });
@@ -416,7 +418,7 @@ Deno.test('a recorded answer to a follow-up: the pick is settled on the server, 
 Deno.test('follow-up wording: the 3.8 card keeps its fixed text; others may be re-worded while the budget lasts', async () => {
    const gap = world({}, { ...ANSWERS, band: 'b25', gcash: file('gcash'), bill: file('bill') }, { proof: read('proof', 11_773) });
    const g = await followWording(store(gap), deps(gap), 'u1', TOKEN, 'en');
-   assertEquals([g.source, g.question], ['fallback', 'Your proof shows about ₱11,773 a month. You told us ₱25,000. Help us understand.']);
+   assertEquals([g.source, g.question], ['fallback', 'Your proof shows about ₱11,773 a month. You told us ₱25,001. Help us understand.']);
    assertEquals(gap.budgets.follow, 3);
    const none = world();
    assertEquals(await followWording(store(none), deps(none), 'u1', TOKEN, 'en'), { ok: false, error: 'no_follow' });
@@ -584,7 +586,7 @@ Deno.test('Messenger: finishing in the app after a link closes the follow-up and
 });
 
 Deno.test('Messenger: a follow-up is worded by the AI from the validated template; numbers pick from OUR numbering', async () => {
-   // Sells, says ₱20,000+ kept on sales of ₱22,000: the sales-vs-keep follow-up.
+   // Sells, says ₱20,000+ kept on sales of ₱22,000: the sales-vs-keep follow-up (the least in "₱20,001 – 25,000" is ₱20,001).
    const w = world(
       { status: 'graded' },
       {
@@ -600,7 +602,7 @@ Deno.test('Messenger: a follow-up is worded by the AI from the validated templat
    );
    await startFollowup(store(w), deps(w), 'ps1', CARD);
    const first = w.sent[0];
-   assert(first.text.includes('AI: You said sales of ₱22,000 and that you keep ₱20,000.'), first.text);
+   assert(first.text.includes('AI: You said sales of ₱22,000 and that you keep ₱20,001.'), first.text);
    assertEquals(w.budgets.follow, 2);
    assertEquals(w.l.iv?.messenger?.opts, ['sales', 'keep', 'unsure']);
    await handleMessage(store(w), deps(w), 'u1', 'psid1', '1');
@@ -613,7 +615,7 @@ Deno.test('Messenger: a follow-up is worded by the AI from the validated templat
       { proof: read('proof', 11_773) }
    );
    await startFollowup(store(gap), deps(gap), 'ps1', CARD);
-   assert(gap.sent[0].text.includes('Your proof shows about ₱11,773 a month. You told us ₱25,000. Help us understand.'));
+   assert(gap.sent[0].text.includes('Your proof shows about ₱11,773 a month. You told us ₱25,001. Help us understand.'));
    assertEquals(gap.budgets.follow, 3);
 });
 
@@ -640,7 +642,7 @@ Deno.test('the team card gate: summary under the card; says whether an automatic
    held.l.contact = { psid: null, lang: 'en' };
    assertEquals(await interviewGate(store(held), deps(held), 'ps1', CARD), true);
    assert(
-      held.team[0].text.includes('⏸ A person decides: Said at least twice what the proof shows (₱25,000 vs ₱11,773)'),
+      held.team[0].text.includes('⏸ A person decides: Said at least twice what the proof shows (₱25,001 vs ₱11,773)'),
       held.team[0].text
    );
    // No interview on this pre-screening: nothing is posted and nothing changes.
@@ -821,44 +823,49 @@ const flagWorld = () => {
    give(w, 'bill');
    return w;
 };
-const helpStep = (w: World, seq: number, item: string, x: Partial<StepRow>) =>
-   appStep(w, seq, `help:${item}`, { kind: 'help', ...x });
+const helpStep = (w: World, seq: number, item: string, x: Partial<StepRow>) => appStep(w, seq, `help:${item}`, { kind: 'help', ...x });
 
-Deno.test('help rounds: "bill late under 2 months" explained in words is saved for the team but still counts; a picture then clears the other flag', async () => {
-   const w = flagWorld();
-   assertEquals((await placeInterview(store(w), 'ps1'))!.decision.minorFlags, ['a bill late under 2 months', 'one lending app, not late']);
-   const first = await turn(store(w), deps(w), 'u1', TOKEN, 'en', null);
-   assert(first.ok && !first.done);
-   if (!first.ok || first.done) return;
-   assertEquals([first.item, first.alt, first.card, first.explain, first.seq], ['late_bill', null, 'extra', true, 101]);
-   assertEquals(first.text, 'This helps us say yes: a photo that shows your late bill is now paid.');
-   // "Given" with nothing saved: not counted, the same ask comes back.
-   const nothing = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'late_bill', result: 'given' });
-   assert(nothing.ok && !nothing.done && nothing.item === 'late_bill' && nothing.seq === 101);
-   assertEquals(w.l.iv?.help?.asks ?? 0, 0);
-   // Too short to be an explanation: still not counted.
-   helpStep(w, 101, 'late_bill', { raw: 'ok' });
-   assert((await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'late_bill', result: 'given' })).ok);
-   assertEquals(w.l.iv?.help?.asks ?? 0, 0);
-   // A typed explanation: saved, counted as given (not asked again), shown to the team — but the flag still counts.
-   w.l.steps.find((s) => s.seq === 101)!.raw = 'Paid it last Friday, they gave me until the 15th for the rest';
-   const next = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'late_bill', result: 'given' });
-   assert(next.ok && !next.done && next.item === 'lending_app' && next.seq === 102);
-   assertEquals(w.placed.at(-1)!.result.minorFlags, ['a bill late under 2 months', 'one lending app, not late']);
-   assertEquals(
-      w.l.iv?.help?.log.map((x) => [x.item, x.result, x.via, x.lifted]),
-      [['late_bill', 'given', 'typed', false]]
-   );
-   // A picture for the lending app clears that one: one minor flag left, which this band allows → over the bar.
-   helpStep(w, 102, 'lending_app', { option_id: 'receipt', raw: `${TOKEN}/intake-extra-1.jpg` });
-   const end = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'lending_app', result: 'given' });
-   assertEquals(end, { ok: true, done: true, outcome: 'passed', text: 'Thank you. That’s all we need for now.', link: null });
-   assertEquals(w.placed.at(-1)!.result.minorFlags, ['a bill late under 2 months']);
-   assertEquals(w.l.iv?.help?.log.at(-1)?.via, 'picture');
-   assert(w.team.at(-1)!.text.includes('typed explanation: read it; the flag still counts'));
-   // The help step is not an interview answer: the replay is the same with or without it.
-   assertEquals(replay(w.l).skipped, replay({ ...w.l, steps: w.l.steps.filter((x) => x.kind !== 'help') }).skipped);
-});
+Deno.test(
+   'help rounds: "bill late under 2 months" explained in words is saved for the team but still counts; a picture then clears the other flag',
+   async () => {
+      const w = flagWorld();
+      assertEquals((await placeInterview(store(w), 'ps1'))!.decision.minorFlags, [
+         'a bill late under 2 months',
+         'one lending app, not late'
+      ]);
+      const first = await turn(store(w), deps(w), 'u1', TOKEN, 'en', null);
+      assert(first.ok && !first.done);
+      if (!first.ok || first.done) return;
+      assertEquals([first.item, first.alt, first.card, first.explain, first.seq], ['late_bill', null, 'extra', true, 101]);
+      assertEquals(first.text, 'This helps us say yes: a photo that shows your late bill is now paid.');
+      // "Given" with nothing saved: not counted, the same ask comes back.
+      const nothing = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'late_bill', result: 'given' });
+      assert(nothing.ok && !nothing.done && nothing.item === 'late_bill' && nothing.seq === 101);
+      assertEquals(w.l.iv?.help?.asks ?? 0, 0);
+      // Too short to be an explanation: still not counted.
+      helpStep(w, 101, 'late_bill', { raw: 'ok' });
+      assert((await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'late_bill', result: 'given' })).ok);
+      assertEquals(w.l.iv?.help?.asks ?? 0, 0);
+      // A typed explanation: saved, counted as given (not asked again), shown to the team — but the flag still counts.
+      w.l.steps.find((s) => s.seq === 101)!.raw = 'Paid it last Friday, they gave me until the 15th for the rest';
+      const next = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'late_bill', result: 'given' });
+      assert(next.ok && !next.done && next.item === 'lending_app' && next.seq === 102);
+      assertEquals(w.placed.at(-1)!.result.minorFlags, ['a bill late under 2 months', 'one lending app, not late']);
+      assertEquals(
+         w.l.iv?.help?.log.map((x) => [x.item, x.result, x.via, x.lifted]),
+         [['late_bill', 'given', 'typed', false]]
+      );
+      // A picture for the lending app clears that one: one minor flag left, which this band allows → over the bar.
+      helpStep(w, 102, 'lending_app', { option_id: 'receipt', raw: `${TOKEN}/intake-extra-1.jpg` });
+      const end = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'lending_app', result: 'given' });
+      assertEquals(end, { ok: true, done: true, outcome: 'passed', text: 'Thank you. That’s all we need for now.', link: null });
+      assertEquals(w.placed.at(-1)!.result.minorFlags, ['a bill late under 2 months']);
+      assertEquals(w.l.iv?.help?.log.at(-1)?.via, 'picture');
+      assert(w.team.at(-1)!.text.includes('typed explanation: read it; the flag still counts'));
+      // The help step is not an interview answer: the replay is the same with or without it.
+      assertEquals(replay(w.l).skipped, replay({ ...w.l, steps: w.l.steps.filter((x) => x.kind !== 'help') }).skipped);
+   }
+);
 
 Deno.test('help rounds: a short video explaining the late bill clears it like a picture', async () => {
    const w = flagWorld();
@@ -867,7 +874,10 @@ Deno.test('help rounds: a short video explaining the late bill clears it like a 
    const r = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'late_bill', result: 'given' });
    assert(r.ok && r.done && r.outcome === 'passed');
    assertEquals(w.placed.at(-1)!.result.minorFlags, ['one lending app, not late']);
-   assertEquals(w.l.iv?.help?.log.map((x) => [x.item, x.via, x.lifted]), [['late_bill', 'video', true]]);
+   assertEquals(
+      w.l.iv?.help?.log.map((x) => [x.item, x.via, x.lifted]),
+      [['late_bill', 'video', true]]
+   );
 });
 
 Deno.test('help rounds: "one lending app, not late" — the alternative from the table, then a receipt picture or a recording', async () => {
@@ -903,7 +913,16 @@ Deno.test('help rounds: "one lending app, not late" — the alternative from the
    // How each kind of explanation is read (a picture or a video wins over words).
    const st = { ...w.l.steps[0], kind: 'help', qid: 'help:late_bill', raw: null, option_id: null, video_path: null };
    assertEquals(explained([{ ...st, video_path: `${TOKEN}/interview-help_late_bill-1.mp4` }], 'late_bill'), 'video');
-   assertEquals(explained([{ ...st, raw: 'Binayaran ko na po' }, { ...st, option_id: 'plan' }], 'late_bill'), 'picture');
+   assertEquals(
+      explained(
+         [
+            { ...st, raw: 'Binayaran ko na po' },
+            { ...st, option_id: 'plan' }
+         ],
+         'late_bill'
+      ),
+      'picture'
+   );
    assertEquals(explained([{ ...st, raw: 'Binayaran ko na po' }], 'late_bill'), 'typed');
    assertEquals(explained([{ ...st, raw: 'ok' }], 'late_bill'), null);
 });
@@ -920,7 +939,10 @@ Deno.test('Messenger video: the waiting question gets the video, read by the sam
    w.now += 60_000;
    assertEquals(await messengerVideo(store(w), deps(w), 'u1', 'psid1', ['https://video.xx.fbcdn.net/v/a.mp4']), true);
    const step = w.l.steps.find((x) => x.seq === 1)!;
-   assertEquals([step.qid, step.video_path, (step.server as { via?: string }).via], ['video:v_work', `${TOKEN}/interview-v_work-mv1.mp4`, 'messenger_video']);
+   assertEquals(
+      [step.qid, step.video_path, (step.server as { via?: string }).via],
+      ['video:v_work', `${TOKEN}/interview-v_work-mv1.mp4`, 'messenger_video']
+   );
    assertEquals((step.server as { read: VideoRead }).read.work, 'cashier');
    assertEquals(w.sent.at(-1)!.text, `Got it. Thank you! Tap to go on in the app:\nhttps://example.test/screen-interview/${TOKEN}`);
    assertEquals(w.l.iv?.messenger?.wait_video, null);
@@ -931,31 +953,34 @@ Deno.test('Messenger video: the waiting question gets the video, read by the sam
    assertEquals(await messengerVideo(store(w), deps(w), 'u1', 'psid1', ['https://video.xx.fbcdn.net/v/b.mp4']), false);
 });
 
-Deno.test('Messenger video: an unknown attachment shape or a failed download → "tap the link and type instead"; stale or expired waits', async () => {
-   const w = tier2();
-   await waitVideo(store(w), deps(w), 'u1', TOKEN);
-   // No URL in the payload (the shape is unverified): asked to type in the app; the wait stays for a real video.
-   assertEquals(await messengerVideo(store(w), deps(w), 'u1', 'psid1', []), true);
-   assert(w.sent.at(-1)!.text.startsWith('I couldn’t open that video here. Tap the link and type your answer instead:'));
-   assert(w.l.iv?.messenger?.wait_video);
-   w.fetched = false;
-   assertEquals(await messengerVideo(store(w), deps(w), 'u1', 'psid1', ['https://video.xx.fbcdn.net/v/a.mp4']), true);
-   assertEquals(w.l.steps.length, 0);
-   // Answered in the app meanwhile (typed after a failed try): nothing to attach to, the wait is cleared.
-   const s = tier2();
-   await waitVideo(store(s), deps(s), 'u1', TOKEN);
-   appStep(s, 1, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4`, server: { read: null } });
-   appStep(s, 2, 'video:v_work', { kind: 'video', raw: 'cashier sa grocery, kinsenas' });
-   assertEquals(await messengerVideo(store(s), deps(s), 'u1', 'psid1', ['https://video.xx.fbcdn.net/v/a.mp4']), true);
-   assert(s.sent.at(-1)!.text.startsWith('Thank you! Please open the link'));
-   assertEquals(s.l.iv?.messenger?.wait_video, null);
-   // Too long ago: not handled here (falls through to the usual photo / support paths).
-   const old = tier2();
-   await waitVideo(store(old), deps(old), 'u1', TOKEN);
-   old.now += MESSENGER_VIDEO_WAIT_MS + 1;
-   assertEquals(await messengerVideo(store(old), deps(old), 'u1', 'psid1', ['https://video.xx.fbcdn.net/v/a.mp4']), false);
-   // Not a recorded question now (tier 4, no base videos): no wait.
-   const t4 = world();
-   assertEquals(await waitVideo(store(t4), deps(t4), 'u1', TOKEN), { ok: false, error: 'not_asked' });
-   for (const t of messengerVideoStrings()) assertEquals(hasBannedWord(t), null);
-});
+Deno.test(
+   'Messenger video: an unknown attachment shape or a failed download → "tap the link and type instead"; stale or expired waits',
+   async () => {
+      const w = tier2();
+      await waitVideo(store(w), deps(w), 'u1', TOKEN);
+      // No URL in the payload (the shape is unverified): asked to type in the app; the wait stays for a real video.
+      assertEquals(await messengerVideo(store(w), deps(w), 'u1', 'psid1', []), true);
+      assert(w.sent.at(-1)!.text.startsWith('I couldn’t open that video here. Tap the link and type your answer instead:'));
+      assert(w.l.iv?.messenger?.wait_video);
+      w.fetched = false;
+      assertEquals(await messengerVideo(store(w), deps(w), 'u1', 'psid1', ['https://video.xx.fbcdn.net/v/a.mp4']), true);
+      assertEquals(w.l.steps.length, 0);
+      // Answered in the app meanwhile (typed after a failed try): nothing to attach to, the wait is cleared.
+      const s = tier2();
+      await waitVideo(store(s), deps(s), 'u1', TOKEN);
+      appStep(s, 1, 'video:v_work', { kind: 'video', video_path: `${TOKEN}/interview-v_work-1.mp4`, server: { read: null } });
+      appStep(s, 2, 'video:v_work', { kind: 'video', raw: 'cashier sa grocery, kinsenas' });
+      assertEquals(await messengerVideo(store(s), deps(s), 'u1', 'psid1', ['https://video.xx.fbcdn.net/v/a.mp4']), true);
+      assert(s.sent.at(-1)!.text.startsWith('Thank you! Please open the link'));
+      assertEquals(s.l.iv?.messenger?.wait_video, null);
+      // Too long ago: not handled here (falls through to the usual photo / support paths).
+      const old = tier2();
+      await waitVideo(store(old), deps(old), 'u1', TOKEN);
+      old.now += MESSENGER_VIDEO_WAIT_MS + 1;
+      assertEquals(await messengerVideo(store(old), deps(old), 'u1', 'psid1', ['https://video.xx.fbcdn.net/v/a.mp4']), false);
+      // Not a recorded question now (tier 4, no base videos): no wait.
+      const t4 = world();
+      assertEquals(await waitVideo(store(t4), deps(t4), 'u1', TOKEN), { ok: false, error: 'not_asked' });
+      for (const t of messengerVideoStrings()) assertEquals(hasBannedWord(t), null);
+   }
+);

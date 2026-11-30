@@ -4,11 +4,7 @@ import type { IntakeAnswers, IntakeReads } from '@/lib/intake/cards';
 import {
    type AiRead,
    applyAnswer,
-   barFor,
-   blocksAuto,
    closeInterview,
-   decide,
-   DEFAULT_BARS,
    emptyState,
    type Evidence,
    evidenceOf,
@@ -23,11 +19,9 @@ import {
    type Question,
    type RawAnswer,
    reopenFact,
-   seedState,
-   teamCardLines,
-   tierOfPhp,
-   toBars
+   seedState
 } from '@/lib/intake/interview';
+import { barFor, blocksAuto, decide, DEFAULT_BARS, teamCardLines, tierOfPhp, toBars } from '@/lib/intake/interviewDecide';
 import { ev, proven, videoRead } from '@/test/interviewSim';
 
 type Ask = Extract<Question, { done: false }>;
@@ -600,11 +594,11 @@ describe('the decision', () => {
       expect(noBill.bar.passes).toBe(false);
       expect(noBill.explore_eligible).toBe(true);
    });
-   it('over ₱25,000 proven: the top tier needs a person', () => {
+   it('over ₱25,000 proven: tier 4, as the ladder places an AI-read proof; only a person gives tier 5', () => {
       const s = emptyState();
       const d = decide(s, proven(31_000));
-      expect(d).toMatchObject({ tier: 5, route: 'person' });
-      expect(d.personWhy).toContain('Shows over ₱25,000: the top tier needs a person');
+      expect(d).toMatchObject({ tier: 4, tierName: 'GROWTH', route: 'person' });
+      expect(d.personWhy).toContain('Shows over ₱25,000 — a person can move them to tier 5');
    });
    it('the lower of said and shown; said ≥ 2× shown after the card = a person', () => {
       const s = emptyState();

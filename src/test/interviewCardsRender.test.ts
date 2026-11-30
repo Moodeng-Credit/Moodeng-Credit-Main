@@ -6,6 +6,23 @@ import { act, createElement as h, type ReactElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import IntakeFlow from '@/app/screen/intake/IntakeFlow';
+import {
+   AlmostCard,
+   AltChooser,
+   AskCard,
+   Ending,
+   HistoryCard,
+   LaterCard,
+   LIVE_START_MS,
+   LiveCam,
+   Playback,
+   ResumeCard,
+   VideoCard,
+   type VideoOut
+} from '@/app/screen/intake/interviewCards/cards';
+import InterviewFlow from '@/app/screen/intake/InterviewFlow';
+
 const api = vi.hoisted(() => ({
    startInterview: vi.fn(),
    saveStep: vi.fn(async () => true),
@@ -18,18 +35,27 @@ const api = vi.hoisted(() => ({
    waitMessengerVideo: vi.fn(async () => true)
 }));
 const files = vi.hoisted(() => ({
-   uploadIntakeFiles: vi.fn(async (_t: string, card: string, f: File[]) => f.map((x, i) => ({ path: `${'a'.repeat(32)}/intake-${card}-${i}.jpg`, name: x.name, mime: x.type, size: x.size }))),
-   readIntakeCard: vi.fn(async () => ({ path: '', status: 'read', readable: true, doc_type: 'receipt', monthly_php: null, period_days: null, currency: 'PHP', warnings: [] })),
+   uploadIntakeFiles: vi.fn(async (_t: string, card: string, f: File[]) =>
+      f.map((x, i) => ({ path: `${'a'.repeat(32)}/intake-${card}-${i}.jpg`, name: x.name, mime: x.type, size: x.size }))
+   ),
+   readIntakeCard: vi.fn(async () => ({
+      path: '',
+      status: 'read',
+      readable: true,
+      doc_type: 'receipt',
+      monthly_php: null,
+      period_days: null,
+      currency: 'PHP',
+      warnings: []
+   })),
    saveIntakeCard: vi.fn()
 }));
 vi.mock('@/lib/intake/interviewApi', () => api);
 vi.mock('@/lib/intake/api', () => ({ ...files, READ_TIMEOUT_MS: 20_000 }));
 vi.mock('@/lib/analytics/prescreenSteps', () => ({ trackPrescreenStep: vi.fn() }));
-vi.mock('@/components/support/MessengerChatButton', () => ({ messengerSupportLinkProps: () => ({ href: '#m', onClick: () => undefined }) }));
-
-import { AlmostCard, AltChooser, AskCard, Ending, HistoryCard, LaterCard, LIVE_START_MS, LiveCam, Playback, ResumeCard, VideoCard, type VideoOut } from '@/app/screen/intake/interviewCards/cards';
-import InterviewFlow from '@/app/screen/intake/InterviewFlow';
-import IntakeFlow from '@/app/screen/intake/IntakeFlow';
+vi.mock('@/components/support/MessengerChatButton', () => ({
+   messengerSupportLinkProps: () => ({ href: '#m', onClick: () => undefined })
+}));
 
 let container: HTMLDivElement;
 let root: Root;
@@ -71,7 +97,12 @@ beforeEach(() => {
    root = createRoot(container);
    window.scrollTo = (() => undefined) as typeof window.scrollTo;
    // Reduced motion: every line is complete at once (and "said" right away).
-   window.matchMedia = ((q: string) => ({ matches: /reduce/.test(q), media: q, addEventListener() {}, removeEventListener() {} })) as unknown as typeof window.matchMedia;
+   window.matchMedia = ((q: string) => ({
+      matches: /reduce/.test(q),
+      media: q,
+      addEventListener() {},
+      removeEventListener() {}
+   })) as unknown as typeof window.matchMedia;
 });
 afterEach(async () => {
    await act(async () => root.unmount());
@@ -222,8 +253,16 @@ describe('VideoCard / ShowMeCard', () => {
       await settle();
       expect(lastLine(c.stages)).toBe('Oh no, that did not record. Not your fault!');
       const labels = $$('.ft button, .ft a').map((b) => b.textContent);
-      expect(labels).toEqual(['Try again', 'Can’t record here? Send a short video to Moodeng on Messenger', 'Open in Chrome to record', 'Type instead']);
-      expect(c.out.find((o) => o.kind === 'event')).toMatchObject({ name: 'interview:video_fail', data: { reason: 'denied', attempts: 1 } });
+      expect(labels).toEqual([
+         'Try again',
+         'Can’t record here? Send a short video to Moodeng on Messenger',
+         'Open in Chrome to record',
+         'Type instead'
+      ]);
+      expect(c.out.find((o) => o.kind === 'event')).toMatchObject({
+         name: 'interview:video_fail',
+         data: { reason: 'denied', attempts: 1 }
+      });
       // The parent records that attempt and re-renders: the open card does not count it twice.
       const again = card({ used: 1 });
       await mount(again.el);
@@ -235,7 +274,10 @@ describe('VideoCard / ShowMeCard', () => {
       await click(link);
       expect(c.out.some((o) => o.kind === 'messenger')).toBe(true);
       const ua = navigator.userAgent;
-      Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 13; wv) [FB_IAB/MESSENGER;FBAV/470.0]', configurable: true });
+      Object.defineProperty(navigator, 'userAgent', {
+         value: 'Mozilla/5.0 (Linux; Android 13; wv) [FB_IAB/MESSENGER;FBAV/470.0]',
+         configurable: true
+      });
       await click(byText('Open in Chrome to record'));
       // The existing PickerHelp (Chrome link, the phone's own camera app).
       expect(text()).toMatch(/Open in Chrome to record \(you may need/);
@@ -263,7 +305,10 @@ describe('VideoCard / ShowMeCard', () => {
    it('the "Open in Chrome" help says it in video words, and its camera button is not a second purple button', async () => {
       gum.mockRejectedValueOnce(Object.assign(new Error('no'), { name: 'NotAllowedError' }));
       const ua = navigator.userAgent;
-      Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (Linux; Android 13; wv) [FB_IAB/MESSENGER;FBAV/470.0]', configurable: true });
+      Object.defineProperty(navigator, 'userAgent', {
+         value: 'Mozilla/5.0 (Linux; Android 13; wv) [FB_IAB/MESSENGER;FBAV/470.0]',
+         configurable: true
+      });
       await mount(card().el);
       await click($('.recb'));
       await settle();
@@ -323,7 +368,19 @@ describe('HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings', 
    it('almost there: one ask, "Add it now", another way, later; an explainable flag also takes words or a video', async () => {
       const onExplain = vi.fn();
       const onLater = vi.fn();
-      await mount(h(AlmostCard, { lang: 'en', said: true, multiple: false, explain: true, hasAlt: true, onFiles: vi.fn(), onAlt: vi.fn(), onLater, onExplain }));
+      await mount(
+         h(AlmostCard, {
+            lang: 'en',
+            said: true,
+            multiple: false,
+            explain: true,
+            hasAlt: true,
+            onFiles: vi.fn(),
+            onAlt: vi.fn(),
+            onLater,
+            onExplain
+         })
+      );
       expect($('[data-main]')?.textContent).toBe('Add it now');
       expect(text()).toContain('This helps us say yes.');
       await click(byText('Explain it in a few words instead'));
@@ -338,18 +395,41 @@ describe('HistoryCard, AltChooser, AlmostCard, LaterCard, ResumeCard, endings', 
       expect($('[data-main]')?.textContent).toBe('Okay, kita tayo ulit');
    });
    it('welcome back: done items ticked, open ones as circles', async () => {
-      await mount(h(ResumeCard, { lang: 'en', said: true, items: [{ label: 'Income proof', done: true }, { label: 'Your answers', done: false }, { label: 'One bill', done: false }], onGo: vi.fn() }));
+      await mount(
+         h(ResumeCard, {
+            lang: 'en',
+            said: true,
+            items: [
+               { label: 'Income proof', done: true },
+               { label: 'Your answers', done: false },
+               { label: 'One bill', done: false }
+            ],
+            onGo: vi.fn()
+         })
+      );
       expect($$('.need li').map((l) => l.className)).toEqual(['', 'now', 'todo']);
    });
    it('endings: not now with the date; the claim sign flips', async () => {
-      await mount(h(Ending, { lang: 'en', said: true, kind: 'notnow', note: 'One bill at home would help.', date: 'December 30, 2026', onGo: vi.fn() }));
+      await mount(
+         h(Ending, {
+            lang: 'en',
+            said: true,
+            kind: 'notnow',
+            note: 'One bill at home would help.',
+            date: 'December 30, 2026',
+            onGo: vi.fn()
+         })
+      );
       expect(text()).toContain('You can try again on');
       expect(text()).toContain('December 30, 2026');
       const stage = vi.fn();
       await mount(h(Ending, { lang: 'en', said: true, kind: 'claim', amount: '10', stage, onGo: vi.fn() }));
       expect($('[data-main]')?.textContent).toBe('Claim $10');
       await click($('[data-main]'));
-      expect(stage.mock.calls.at(-1)?.[0]).toMatchObject({ hip: 'app-approved', lines: [{ text: 'It’s yours! Pay on time and it can grow.' }] });
+      expect(stage.mock.calls.at(-1)?.[0]).toMatchObject({
+         hip: 'app-approved',
+         lines: [{ text: 'It’s yours! Pay on time and it can grow.' }]
+      });
    });
 });
 
@@ -364,14 +444,57 @@ const ANSWERS = {
    debts: { has: 'no', who: [], monthly: null, late: null }
 };
 const READS = {
-   proof: { path: `${TOKEN}/intake-proof-1.jpg`, status: 'read', readable: true, doc_type: 'payslip', monthly_php: 22_400, period_days: 30, currency: 'PHP', warnings: [] }
+   proof: {
+      path: `${TOKEN}/intake-proof-1.jpg`,
+      status: 'read',
+      readable: true,
+      doc_type: 'payslip',
+      monthly_php: 22_400,
+      period_days: 30,
+      currency: 'PHP',
+      warnings: []
+   }
 };
 /** Every main question already answered (a second sitting): straight to the help rounds. */
 const ANSWERED = [
-   { seq: 1, qid: 'fact:proof_own', kind: 'fact', fact: 'proof_own', raw: null, option_id: 'mine_recent', ms: 1, video: false, retakes: null, pub: null },
-   { seq: 2, qid: 'fact:household', kind: 'fact', fact: 'household', raw: null, option_id: 'few', ms: 1, video: false, retakes: null, pub: null }
+   {
+      seq: 1,
+      qid: 'fact:proof_own',
+      kind: 'fact',
+      fact: 'proof_own',
+      raw: null,
+      option_id: 'mine_recent',
+      ms: 1,
+      video: false,
+      retakes: null,
+      pub: null
+   },
+   {
+      seq: 2,
+      qid: 'fact:household',
+      kind: 'fact',
+      fact: 'household',
+      raw: null,
+      option_id: 'few',
+      ms: 1,
+      video: false,
+      retakes: null,
+      pub: null
+   }
 ];
-const ask = (item: string, seq: number) => ({ ok: true, done: false, item, alt: null, round: 1, text: `ask ${item}`, card: 'extra', multiple: false, options: [], seq, explain: true });
+const ask = (item: string, seq: number) => ({
+   ok: true,
+   done: false,
+   item,
+   alt: null,
+   round: 1,
+   text: `ask ${item}`,
+   card: 'extra',
+   multiple: false,
+   options: [],
+   seq,
+   explain: true
+});
 
 describe('InterviewFlow', () => {
    it('off (or the start call fails): nothing mounts, today’s flow goes on', async () => {
@@ -389,14 +512,25 @@ describe('InterviewFlow', () => {
       expect($('.ivx')).toBeNull();
    });
    it('prescreen_config.interview off: the income cards never mount it or call it', async () => {
-      await mount(h(IntakeFlow, { token: TOKEN, boot: { answers: {}, reads: {} }, locale: 'en', interview: false, onFinish: vi.fn(), onExitBack: vi.fn() }));
+      await mount(
+         h(IntakeFlow, {
+            token: TOKEN,
+            boot: { answers: {}, reads: {} },
+            locale: 'en',
+            interview: false,
+            onFinish: vi.fn(),
+            onExitBack: vi.fn()
+         })
+      );
       await settle();
       expect(api.startInterview).not.toHaveBeenCalled();
       expect($('.ivx')).toBeNull();
    });
    it('help ask "bill late under 2 months": explained in words → saved as the help step → re-scored by the server turn', async () => {
       api.startInterview.mockResolvedValueOnce({ on: true, steps: ANSWERED, answers: ANSWERS, reads: READS, late: true });
-      api.helpTurn.mockResolvedValueOnce(ask('late_bill', 101)).mockResolvedValueOnce({ ok: true, done: true, outcome: 'passed', text: 'Thank you.', link: null });
+      api.helpTurn
+         .mockResolvedValueOnce(ask('late_bill', 101))
+         .mockResolvedValueOnce({ ok: true, done: true, outcome: 'passed', text: 'Thank you.', link: null });
       const onDone = vi.fn();
       await mount(h(InterviewFlow, { token: TOKEN, locale: 'en', onDone }));
       await settle();
@@ -410,17 +544,36 @@ describe('InterviewFlow', () => {
       await typeInto($('input.field') as HTMLInputElement, 'Paid it on Friday, the rest on the 15th');
       await click($('[data-main]'));
       await settle();
-      expect(api.saveStep).toHaveBeenCalledWith(TOKEN, expect.objectContaining({ seq: 101, qid: 'help:late_bill', kind: 'help', raw: 'Paid it on Friday, the rest on the 15th', option: null }));
+      expect(api.saveStep).toHaveBeenCalledWith(
+         TOKEN,
+         expect.objectContaining({
+            seq: 101,
+            qid: 'help:late_bill',
+            kind: 'help',
+            raw: 'Paid it on Friday, the rest on the 15th',
+            option: null
+         })
+      );
       expect(api.helpTurn).toHaveBeenLastCalledWith(TOKEN, 'en', { item: 'late_bill', result: 'given' });
       // Passed, and the page was already sent (a later sitting): "You're set!" (no queue position).
-      expect($('[data-testid=dialogue] .line')?.getAttribute('aria-label')).toBe('You’re set! I’ll invite you to a call when a slot opens.');
+      expect($('[data-testid=dialogue] .line')?.getAttribute('aria-label')).toBe(
+         'You’re set! I’ll invite you to a call when a slot opens.'
+      );
       expect(files.saveIntakeCard).not.toHaveBeenCalled();
    });
    it('help ask "one lending app, not late": a receipt picture goes to the link’s extra folder, never an income card', async () => {
       api.startInterview.mockResolvedValueOnce({ on: true, steps: ANSWERED, answers: ANSWERS, reads: READS });
       api.helpTurn
          .mockResolvedValueOnce(ask('lending_app', 102))
-         .mockResolvedValueOnce({ ok: true, done: true, outcome: 'not_now', text: 'What would help next time: your e-wallet or bank history…', link: null, retry_on: '2026-12-30', would: ['history', 'bill'] });
+         .mockResolvedValueOnce({
+            ok: true,
+            done: true,
+            outcome: 'not_now',
+            text: 'What would help next time: your e-wallet or bank history…',
+            link: null,
+            retry_on: '2026-12-30',
+            would: ['history', 'bill']
+         });
       await mount(h(InterviewFlow, { token: TOKEN, locale: 'en', onDone: vi.fn() }));
       await settle();
       await click($('[data-main]'));
@@ -428,7 +581,10 @@ describe('InterviewFlow', () => {
       await addFiles($('[data-testid=file-input]') as HTMLInputElement, [png('receipt.png')]);
       await settle();
       expect(files.uploadIntakeFiles).toHaveBeenCalledWith(TOKEN, 'extra', expect.any(Array));
-      expect(api.saveStep).toHaveBeenCalledWith(TOKEN, expect.objectContaining({ seq: 102, qid: 'help:lending_app', kind: 'help', option: 'receipt' }));
+      expect(api.saveStep).toHaveBeenCalledWith(
+         TOKEN,
+         expect.objectContaining({ seq: 102, qid: 'help:lending_app', kind: 'help', option: 'receipt' })
+      );
       expect(files.saveIntakeCard).not.toHaveBeenCalled();
       expect(api.helpTurn).toHaveBeenLastCalledWith(TOKEN, 'en', { item: 'lending_app', result: 'given' });
       expect(text()).toContain('December 30, 2026');

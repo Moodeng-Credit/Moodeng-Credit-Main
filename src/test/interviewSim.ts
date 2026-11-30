@@ -6,8 +6,6 @@ import {
    type AiRead,
    applyAnswer,
    closeInterview,
-   decide,
-   type Decision,
    emptyState,
    type Evidence,
    type FactId,
@@ -19,9 +17,9 @@ import {
    type Question,
    type RawAnswer,
    type StepLog,
-   tierOfPhp,
    type VideoRead
 } from '@/lib/intake/interview';
+import { decide, type Decision, tierOfPhp } from '@/lib/intake/interviewDecide';
 import { bettingRead, type TxLine } from '@/lib/intake/interviewSignals';
 
 export type Ask = Extract<Question, { done: false }>;

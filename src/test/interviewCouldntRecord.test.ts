@@ -2,16 +2,8 @@
 // satisfy the video ask — no auto ✅, the status note "couldn't record", a person decides. Typed text is kept.
 import { describe, expect, it } from 'vitest';
 
-import {
-   applyAnswer,
-   COULDNT_RECORD,
-   decide,
-   type Evidence,
-   emptyState,
-   type InterviewState,
-   nextQuestion,
-   type RawAnswer
-} from '@/lib/intake/interview';
+import { applyAnswer, emptyState, type Evidence, type InterviewState, nextQuestion, type RawAnswer } from '@/lib/intake/interview';
+import { COULDNT_RECORD, decide } from '@/lib/intake/interviewDecide';
 import { proven, videoRead } from '@/test/interviewSim';
 
 /** Answers every question; `fail` = the video ids whose first recording does not work (then they type). */

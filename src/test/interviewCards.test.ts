@@ -3,7 +3,17 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { almostLine, dateWords, linesOf, lookOf, optionsOf, replyOf, resumeItems, videoFallbacks, wouldWords } from '@/app/screen/intake/interviewCards/look';
+import {
+   almostLine,
+   dateWords,
+   linesOf,
+   lookOf,
+   optionsOf,
+   replyOf,
+   resumeItems,
+   videoFallbacks,
+   wouldWords
+} from '@/app/screen/intake/interviewCards/look';
 import { CARD_STRINGS, MAX_ATTEMPTS, TAGLISH_STATUS } from '@/app/screen/intake/interviewCards/strings';
 import { applicantStrings, emptyState, MAX_VIDEO_TRIES, nextQuestion, type Question } from '@/lib/intake/interview';
 import { HELP_ITEMS, helpStrings } from '@/lib/intake/interviewHelp';
@@ -25,11 +35,21 @@ describe('cards strings table', () => {
       const shownHelp = Object.entries(HELP_ITEMS).flatMap(([item, def]) =>
          (['en', 'fil'] as const).flatMap((l) => [almostLine(item, null, def.ask[l], l), almostLine(item, def.alt.id, def.alt.ask[l], l)])
       );
-      const all = [...Object.values(CARD_STRINGS).flatMap((v) => [v.en, v.fil]), ...shownHelp, ...applicantStrings(), ...wouldWords(['history', 'bill', 'proof', 'late_bill', 'lending_app', 'fact'], 'en'), ...wouldWords(['history', 'bill', 'proof', 'late_bill', 'lending_app', 'fact'], 'fil')];
+      const all = [
+         ...Object.values(CARD_STRINGS).flatMap((v) => [v.en, v.fil]),
+         ...shownHelp,
+         ...applicantStrings(),
+         ...wouldWords(['history', 'bill', 'proof', 'late_bill', 'lending_app', 'fact'], 'en'),
+         ...wouldWords(['history', 'bill', 'proof', 'late_bill', 'lending_app', 'fact'], 'fil')
+      ];
       for (const t of all) expect(t, t).not.toMatch(BANNED);
       // The server's own help sentences (Messenger / the team, the "not now" line) are never put on a card:
       // the only ones with a banned word are replaced above (passbook ask) or worded from item keys (not now).
-      expect(helpStrings().filter((t) => BANNED.test(t)).every((t) => /e-wallet/.test(t))).toBe(true);
+      expect(
+         helpStrings()
+            .filter((t) => BANNED.test(t))
+            .every((t) => /e-wallet/.test(t))
+      ).toBe(true);
    });
    it('the approved wording from STRINGS.md, word for word, where it is used', () => {
       expect(CARD_STRINGS.think2.en).toBe('Hmm, let me ask that a simpler way…');
@@ -57,12 +77,23 @@ describe('the design mapping', () => {
    it('the three wordings: level 2 thinks first ("a simpler way"), level 3 "just tap the closest one"', () => {
       const base = { ...firstVideo, kind: 'fact' as const, fact: 'payday' as const, video: null };
       expect(linesOf({ ...base, level: 1 }, 'Q', 'en')).toEqual([{ text: 'Q' }]);
-      expect(linesOf({ ...base, level: 2 }, 'Q', 'en')).toEqual([{ text: 'Hmm, let me ask that a simpler way…', think: true }, { text: 'Q' }]);
+      expect(linesOf({ ...base, level: 2 }, 'Q', 'en')).toEqual([
+         { text: 'Hmm, let me ask that a simpler way…', think: true },
+         { text: 'Q' }
+      ]);
       expect(linesOf({ ...base, level: 3 }, 'Q', 'fil')[0]).toEqual({ text: 'Okay lang! I-tap lang ang pinakamalapit.', think: true });
    });
    it('approved answer words on the engine’s ids (ids unchanged); the unit question keeps its own words', () => {
       const pay = { ...firstVideo, kind: 'fact' as const, fact: 'payday' as const };
-      const shown = optionsOf(pay, [{ id: 'd1530', label: '15th and 30th' }, { id: 'day', label: 'Every day' }, { id: 'end', label: 'End of the month' }], 'fil');
+      const shown = optionsOf(
+         pay,
+         [
+            { id: 'd1530', label: '15th and 30th' },
+            { id: 'day', label: 'Every day' },
+            { id: 'end', label: 'End of the month' }
+         ],
+         'fil'
+      );
       expect(shown).toEqual([
          { id: 'd1530', label: 'Kinsenas at katapusan' },
          { id: 'day', label: 'Araw-araw' },
@@ -83,9 +114,18 @@ describe('the design mapping', () => {
       expect([one.left, one.line]).toEqual([1, 'Welcome back! **1** thing left.']);
    });
    it('video fallbacks in the approved order: try again → Messenger → Chrome help → type', () => {
-      expect(videoFallbacks({ attemptsLeft: 1, messenger: true, chromeHelp: true, typeAllowed: true })).toEqual(['again', 'messenger', 'chrome', 'type']);
+      expect(videoFallbacks({ attemptsLeft: 1, messenger: true, chromeHelp: true, typeAllowed: true })).toEqual([
+         'again',
+         'messenger',
+         'chrome',
+         'type'
+      ]);
       // Past the retake limit: no "Try again", the other ways stay.
-      expect(videoFallbacks({ attemptsLeft: 0, messenger: true, chromeHelp: true, typeAllowed: true })).toEqual(['messenger', 'chrome', 'type']);
+      expect(videoFallbacks({ attemptsLeft: 0, messenger: true, chromeHelp: true, typeAllowed: true })).toEqual([
+         'messenger',
+         'chrome',
+         'type'
+      ]);
    });
    it('the try-again date in words', () => {
       expect(dateWords('2026-12-30', 'en')).toMatch(/December 30, 2026/);

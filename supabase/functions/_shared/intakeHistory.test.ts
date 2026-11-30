@@ -3,7 +3,8 @@ import { assert, assertEquals } from 'jsr:@std/assert@1';
 import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
 import type { IntakeAnswers } from './intakeCards.ts';
 import { ageMonths, DEFAULT_LISTS, historyFacts, mergeTransactions, toLines, toList } from './intakeHistory.ts';
-import { applyAnswer, decide, evidenceOf, nextQuestion, seedState } from './intakeInterview.ts';
+import { applyAnswer, evidenceOf, nextQuestion, seedState } from './intakeInterview.ts';
+import { decide } from './intakeInterviewDecide.ts';
 import { toIntakeRead } from './intakeRead.ts';
 
 // Invented statements. Amounts are signed the way the reader returns them: + in, − out.

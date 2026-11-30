@@ -6,7 +6,8 @@
 // with what would change it and when they can try again (30 days).
 // Pure: no clock (the caller passes today's date). The server keeps an identical copy
 // (supabase/functions/_shared/intakeInterviewHelp.ts); src/test/interviewSync.test.ts checks the text.
-import { type Decision, type Evidence, FACT_COPY, FACT_OPTIONS, type FactId, FACTS, type ILang } from './intakeInterview.ts';
+import { type Evidence, FACT_COPY, FACT_OPTIONS, type FactId, FACTS, type ILang } from './intakeInterview.ts';
+import { type Decision } from './intakeInterviewDecide.ts';
 
 type T = Record<ILang, string>;
 export const HELP_ROUNDS = 3;

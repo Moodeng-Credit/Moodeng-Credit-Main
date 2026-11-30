@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { teamCardLines } from '@/lib/intake/interview';
+import { teamCardLines } from '@/lib/intake/interviewDecide';
 import { personas, printReport, report, run } from '@/test/interviewSim';
 
 // The evaluation harness as a test (the same run as scripts/interview-eval.ts): simulated applicants with

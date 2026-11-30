@@ -3,9 +3,10 @@
 // would type on tries 1 and 2. They are run twice: "cold" (no proof, nothing known: every fact has to be
 // understood from what they type) and "with proof" (a clean proof of the true amount, history and bill on
 // file: how they do against their band's bar). Numbers are reported separately from the built-in applicants.
-import { decide, type FactId, tierOfPhp } from '@/lib/intake/interview';
+import { type FactId } from '@/lib/intake/interview';
 // ── the parser alone, on what they typed (no videos, no buttons, no AI) ─────────────────────────────
 import { debtsMonthly, understand } from '@/lib/intake/interview';
+import { decide, tierOfPhp } from '@/lib/intake/interviewDecide';
 import raw from '@/test/fixtures/interviewIndependent.json';
 import { type Ask, cooperative, ev, type Persona, proven, type Reply, run, type Run, type Truth, truthTap } from '@/test/interviewSim';
 

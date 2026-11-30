@@ -11,12 +11,7 @@ import { type IntakeAnswers, type IntakeReads, notYetReason } from './intakeCard
 import {
    type AiRead,
    applyAnswer,
-   type Bar,
-   blocksAuto,
    closeInterview,
-   decide,
-   type Decision,
-   DEFAULT_BARS,
    type Evidence,
    evidenceOf,
    type InterviewState,
@@ -29,12 +24,11 @@ import {
    seedState,
    settleVideoPick,
    type StepLog,
-   teamCardLines,
    UI_COPY,
-   type VideoLine,
    type VideoRead
 } from './intakeInterview.ts';
 import type { FollowUp } from './intakeInterviewAi.ts';
+import { type Bar, blocksAuto, decide, type Decision, DEFAULT_BARS, teamCardLines, type VideoLine } from './intakeInterviewDecide.ts';
 import {
    clearedFlags,
    emptyHelp,
@@ -155,7 +149,10 @@ export type Deps = {
    /** Puts a recorded answer in the link's folder (the same bucket and path rule as the phone's uploads). Null = failed. */
    putClip(token: string, video: string, bytes: Uint8Array, mime: string): Promise<string | null>;
    /** Saves a step exactly as the phone would (pre_screening_interview_save, by the service role). */
-   saveAppStep(token: string, step: { seq: number; qid: string; kind: string; fact: string | null; level: number; videoPath: string }): Promise<boolean>;
+   saveAppStep(
+      token: string,
+      step: { seq: number; qid: string; kind: string; fact: string | null; level: number; videoPath: string }
+   ): Promise<boolean>;
 };
 
 const rawOf = (step: StepRow): RawAnswer => {
@@ -395,7 +392,8 @@ export const messengerVideo = async (
       if (deps.now() - Date.parse(w.at) > MESSENGER_VIDEO_WAIT_MS) return false;
       const lang = m.lang ?? 'en';
       const link = deps.resumeUrl(l.ps.token);
-      const say = (k: keyof typeof MV_COPY) => deps.sendMessenger(contactId, { text: `${MV_COPY[k][lang]}\n${link}` }).catch(() => undefined);
+      const say = (k: keyof typeof MV_COPY) =>
+         deps.sendMessenger(contactId, { text: `${MV_COPY[k][lang]}\n${link}` }).catch(() => undefined);
       const clear = () => store.messengerSet(l.ps.id, { ...m, wait_video: null });
       const r = replay(l);
       const q = nextQuestion(r.state, r.ev, 'en');
