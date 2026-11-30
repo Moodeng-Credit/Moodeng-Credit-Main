@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 
@@ -109,7 +110,15 @@ describe("in-app copy: staging's wording while the gate is closed (the default),
       const client = new QueryClient();
       // The gate as src/lib/ladderGate.ts reads it: the ladder body of my_limit_notice always sends "late".
       if (live) client.setQueryData(LIMIT_NOTICE_QUERY_KEY, { show: false, late: false });
-      return renderToStaticMarkup(createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null, element)));
+      // The gate is only read for a signed-in user (signed out = closed, no call): a minimal store with a user.
+      const store = { getState: () => ({ auth: { user: { id: live ? 'u1' : '' } } }), subscribe: () => () => undefined, dispatch: (a: unknown) => a };
+      return renderToStaticMarkup(
+         createElement(
+            Provider,
+            { store: store as never },
+            createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null, element))
+         )
+      );
    };
 
    it("/learn/how-credit-levels-work renders staging's page while closed (also signed out)", () => {

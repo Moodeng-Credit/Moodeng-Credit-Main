@@ -1,4 +1,7 @@
+import { useContext } from 'react';
+
 import { useQuery } from '@tanstack/react-query';
+import { ReactReduxContext } from 'react-redux';
 
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
@@ -41,11 +44,24 @@ export const limitNoticeQuery = (enabled: boolean) => ({
 export const isLadderLiveAnswer = (answer: unknown): boolean =>
    Boolean(answer) && typeof answer === 'object' && typeof (answer as { late?: unknown }).late === 'boolean';
 
+/** Signed in, as the app's store says (no store mounted, as in some tests = not signed in). Never throws. */
+const useSignedIn = (): boolean => {
+   const store = useContext(ReactReduxContext)?.store as { getState?: () => { auth?: { user?: { id?: string } } } } | undefined;
+   try {
+      return Boolean(store?.getState?.()?.auth?.user?.id);
+   } catch {
+      return false;
+   }
+};
+
 /**
- * True only once the server has said the gate is open. `enabled` false (signed out, sample previews that
- * pass false) = closed.
+ * True only once the server has said the gate is open. `enabled` false (sample previews that pass false) =
+ * closed. Signed out = closed and NO call (my_limit_notice is not granted to anon, and prerendered public
+ * pages must not fire it).
  */
 export const useLadderLive = (enabled = true): boolean => {
-   const { data } = useQuery(limitNoticeQuery(enabled));
-   return enabled && isLadderLiveAnswer(data);
+   const signedIn = useSignedIn();
+   const on = enabled && signedIn;
+   const { data } = useQuery(limitNoticeQuery(on));
+   return on && isLadderLiveAnswer(data);
 };

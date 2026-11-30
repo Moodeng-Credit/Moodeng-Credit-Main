@@ -1,6 +1,8 @@
 import { createElement } from 'react';
 
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 
@@ -9,7 +11,7 @@ import * as staging from '@/config/creditTiersStaging';
 import { LocalizationProvider } from '@/i18n';
 import { evaluateCreditProgression as evaluateLive } from '@/lib/creditLeveling';
 import { evaluateCreditProgression as evaluateStaging } from '@/lib/creditLevelingStaging';
-import { isLadderLiveAnswer } from '@/lib/ladderGate';
+import { isLadderLiveAnswer, LIMIT_NOTICE_QUERY_KEY, useLadderLive } from '@/lib/ladderGate';
 import { UpcomingDuesSection } from '@/views/dashboard-v2/components/DashboardV2Sections';
 import { SAMPLE_STATES } from '@/views/dashboard-v2/sampleStates';
 
@@ -36,6 +38,24 @@ describe('ladder gate signal (my_limit_notice)', () => {
       expect(isLadderLiveAnswer(null)).toBe(false);
       expect(isLadderLiveAnswer(undefined)).toBe(false);
       expect(isLadderLiveAnswer('late')).toBe(false);
+   });
+});
+
+describe('useLadderLive: signed out never calls my_limit_notice', () => {
+   it('reads closed and leaves the query disabled with no signed-in user, even with an open answer cached', () => {
+      const client = new QueryClient();
+      client.setQueryData(LIMIT_NOTICE_QUERY_KEY, { show: false, late: false });
+      let seen: boolean | null = null;
+      const Probe = () => {
+         seen = useLadderLive();
+         return null;
+      };
+      const store = { getState: () => ({ auth: { user: { id: '' } } }), subscribe: () => () => undefined, dispatch: (a: unknown) => a };
+      renderToStaticMarkup(createElement(Provider, { store: store as never }, createElement(QueryClientProvider, { client }, createElement(Probe))));
+      expect(seen).toBe(false);
+      const signedIn = { ...store, getState: () => ({ auth: { user: { id: 'u1' } } }) };
+      renderToStaticMarkup(createElement(Provider, { store: signedIn as never }, createElement(QueryClientProvider, { client }, createElement(Probe))));
+      expect(seen).toBe(true);
    });
 });
 
