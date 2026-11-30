@@ -20,6 +20,7 @@ import WalletActivity from '@/views/account/WalletActivity';
 import WalletBalanceCard from '@/views/account/WalletBalanceCard';
 // Base lessons hook: "Play: Base games" row, shown only while the base_lessons switch is on for this account.
 import BasePlayRow from '@/views/baseLessons/BasePlayRow';
+import InviteEarnLabel from '@/views/referral/InviteEarnLabel';
 
 // TODO: Replace with YouTube video URL when available
 const CREDIT_GUIDE_URL = '/credit-leveling-guide';
@@ -445,7 +446,7 @@ export default function Account() {
                         <span className="flex items-center gap-3">
                            <RowIcon src={item.icon} />
                            <span className="text-md-b1 font-medium text-md-neutral-1900 tracking-[-0.02em]">
-                              {copy.accountItems[item.id]}
+                              {item.id === 'affiliate' ? <InviteEarnLabel cash={copy.accountItems.affiliate} /> : copy.accountItems[item.id]}
                            </span>
                         </span>
                         <ChevronRight />

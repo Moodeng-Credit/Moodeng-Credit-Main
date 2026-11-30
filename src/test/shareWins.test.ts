@@ -9,6 +9,7 @@ import { Provider } from 'react-redux';
 import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
+import { buildInviteLink } from '@/views/dashboard-v2/dashboardV2Model';
 import { RepayStreakCelebration } from '@/views/dashboard-v2/components/RepayStreak';
 import ShareWinButton, { ShareWinSheet, ShareWinView } from '@/views/shareWins/ShareWinButton';
 import {
@@ -43,7 +44,8 @@ const everyShareString = (): string[] => {
    for (const v of Object.values(SHARE_WIN_STRINGS)) out.push(v.en, v.fil);
    for (const lang of LANGS) {
       for (const m of MOMENTS) out.push(...Object.values(winImageCopy(lang, m)));
-      out.push(winCaption(lang, 'https://moodeng.app/r/MARIAC12345'), winCaption(lang, null));
+      // the caption as the app builds it (real invite link); the link itself is a code, not words
+      out.push(winCaption(lang, buildInviteLink('MARIAC12345')).replace(buildInviteLink('MARIAC12345'), ''), winCaption(lang, null));
       out.push(...Object.values(winSheetTexts(lang)));
    }
    return out;
@@ -76,7 +78,11 @@ describe('share copy never mentions a loan, debt or money (both languages)', () 
          'not late',
          'pautang',
          'hutang',
-         'pinjaman'
+         'pinjaman',
+         'I paid on time',
+         'pay day',
+         'payment done',
+         'hulog ko'
       ]) {
          expect(SHARE_BANNED.test(bad), bad).toBe(true);
       }

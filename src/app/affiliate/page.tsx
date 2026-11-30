@@ -48,7 +48,7 @@ import { DASHBOARD_V2_ASSETS } from '@/views/dashboard-v2/assets';
 import { buildInviteLink } from '@/views/dashboard-v2/dashboardV2Model';
 import { ShareSheet, VoucherClaimPopup } from '@/views/dashboard-v2/DashboardV2Rewards';
 import InvitePandesalClaim from '@/views/referral/InvitePandesalClaim';
-import { type InviteLang, inviteLang, inviteText, pandesalInviteOf } from '@/views/referral/inviteRewardCopy';
+import { type InviteLang, inviteLang, inviteText, pandesalInviteOf, rowPandesalAmount } from '@/views/referral/inviteRewardCopy';
 import HowToInvite from '@/views/referral/sharkFighter/HowToInvite';
 import { inviteMessage } from '@/views/referral/sharkFighter/inviteMessage';
 import { SharkFighterCard } from '@/views/referral/sharkFighter/SharkFighterStamps';
@@ -1260,8 +1260,7 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
    const lang = inviteLang(locale);
    const pdlInvite = pandesalInviteOf(stampData);
    const rowPandesal = (r: AffiliateReferral): RowPandesal => {
-      if (!r.personal) return null;
-      const n = r.pandesal ?? (pdlInvite && !r.payout_status ? pdlInvite.perFriend : null);
+      const n = rowPandesalAmount(r, pdlInvite);
       return n == null ? null : { n, lang };
    };
    const totals = affiliateTotals(

@@ -18,7 +18,7 @@ import { rewardSay } from '@/views/pandesal/bakeryModel';
 import { createMockPandesalApi, makeWorld } from '@/views/pandesal/mockApi';
 import InvitePandesalClaim from '@/views/referral/InvitePandesalClaim';
 import InvitePerkText from '@/views/referral/InvitePerkText';
-import { INVITE_STRINGS, inviteText, pandesalInviteOf } from '@/views/referral/inviteRewardCopy';
+import { INVITE_STRINGS, inviteText, pandesalInviteOf, rowPandesalAmount } from '@/views/referral/inviteRewardCopy';
 import HowToInvite from '@/views/referral/sharkFighter/HowToInvite';
 import { MiniStampStrip, SharkFighterCard } from '@/views/referral/sharkFighter/SharkFighterStamps';
 
@@ -90,6 +90,15 @@ describe('the server answer', () => {
       });
       expect(pandesalInviteOf(pdl)).toEqual(PDL);
       expect(pdl.pandesalWaiting.map((w) => w.id)).toEqual(['a', 'b']);
+   });
+   it('which /affiliate rows read Pandesal', () => {
+      const base = { personal: true, claimed: false, pandesal: undefined, payout_status: null } as const;
+      expect(rowPandesalAmount(base, PDL)).toBe(30);
+      expect(rowPandesalAmount(base, null)).toBeNull(); // cash mode
+      expect(rowPandesalAmount({ ...base, claimed: true }, PDL)).toBeNull(); // added by hand: tracked, no reward
+      expect(rowPandesalAmount({ ...base, personal: false }, PDL)).toBeNull(); // partner code
+      expect(rowPandesalAmount({ ...base, payout_status: 'unpaid' }, PDL)).toBeNull(); // money already owed
+      expect(rowPandesalAmount({ ...base, pandesal: 30 }, null)).toBe(30); // rewarded in Pandesal, switch back on cash
    });
    it('the bakery names the two new rewards', () => {
       expect(rewardSay({ id: 'x', kind: 'invite_friend', amount: 30 }, 'en')).toBe('A friend you invited paid on time!');

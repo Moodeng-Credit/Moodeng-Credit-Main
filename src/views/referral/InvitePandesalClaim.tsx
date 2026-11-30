@@ -46,6 +46,7 @@ export default function InvitePandesalClaim({ waiting }: { waiting: MyInterestRe
          }
          if (got > 0) setClaimed(got);
          void queryClient.invalidateQueries({ queryKey: ['friend-referrals'] });
+         void queryClient.invalidateQueries({ queryKey: ['affiliate-dashboard'] });
          void queryClient.invalidateQueries({ queryKey: PANDESAL_KEYS.entry });
       });
 

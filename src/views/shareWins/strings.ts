@@ -74,7 +74,7 @@ export const winText = (lang: WinLang, key: WinKey, vars: Record<string, string 
  * Filipino and Indonesian, money, and gambling. "OLA" is only allowed as "illegal OLA(s)" (checked separately).
  */
 export const SHARE_BANNED =
-   /loan|lend|borrow|repa(y|id)|\bow(e|es|ed|ing)\b|debt|utang|bayad|bayar|hiram|humiram|hutang|pinjam|pautang|interest|credit|due\b|late\b|overdue|cash|money|pera\b|piso|peso|usdc|dollar|\$|₱|bet\b|gambl|jackpot|cashback|win money|sugal|taya\b|5-6|shark loan|loan shark/i;
+   /loan|lend|borrow|repa(y|id)|\bpa(y|id|ying|yment)s?\b|hulog|\bow(e|es|ed|ing)\b|debt|utang|bayad|bayar|hiram|humiram|hutang|pinjam|pautang|interest|credit|due\b|late\b|overdue|cash|money|pera\b|piso|peso|usdc|dollar|\$|₱|bet\b|gambl|jackpot|cashback|win money|sugal|taya\b|5-6|shark loan|loan shark/i;
 
 /** "OLA" appears only as "illegal OLA" / "illegal OLAs". */
 export const hasBareOla = (s: string): boolean => /\bOLAs?\b/.test(s.replace(/illegal OLAs?\b/g, ''));

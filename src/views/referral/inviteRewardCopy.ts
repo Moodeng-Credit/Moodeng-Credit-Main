@@ -8,6 +8,7 @@
 // Numbers are {placeholders} filled from the server (get_my_interest_refunds: rewardPandesal, bonusPandesal).
 // Rules (test: src/test/inviteRewardPandesal.test.ts): both languages for every key, same placeholders; never
 // money words ($, ₱, USDC, cash, wallet) and never bet / gamble / jackpot / cashback / win money.
+import type { AffiliateReferral } from '@/lib/affiliateDashboard';
 import type { MyInterestRefunds } from '@/lib/friendReferrals';
 
 export type InviteLang = 'en' | 'fil';
@@ -18,6 +19,19 @@ export type PandesalInvite = { perFriend: number; bonus: number };
 export const pandesalInviteOf = (
    d: Pick<MyInterestRefunds, 'inviteReward' | 'rewardPandesal' | 'bonusPandesal'> | null | undefined
 ): PandesalInvite | null => (d?.inviteReward === 'pandesal' ? { perFriend: d.rewardPandesal, bonus: d.bonusPandesal } : null);
+
+/**
+ * /affiliate: the Pandesal a friend's row shows (null = the row stays as today, in money or "no payout").
+ * Only personal-code friends who were not added by hand; a friend already rewarded in Pandesal stays Pandesal
+ * whatever the switch says now; one already paid or owed money stays money.
+ */
+export const rowPandesalAmount = (
+   r: Pick<AffiliateReferral, 'personal' | 'claimed' | 'pandesal' | 'payout_status'>,
+   pdl: PandesalInvite | null
+): number | null => {
+   if (!r.personal || r.claimed) return null;
+   return r.pandesal ?? (pdl && !r.payout_status ? pdl.perFriend : null);
+};
 
 export const INVITE_STRINGS = {
    // Shark Fighter Card (/affiliate)
@@ -75,6 +89,8 @@ export const INVITE_STRINGS = {
       en: 'They paid on time. Repay a loan of your own to unlock your {n} Pandesal',
       fil: 'Nagbayad sila on time. Magbayad ng sarili mong loan para ma-unlock ang {n} Pandesal mo'
    },
+   // Account menu / Request Board entry
+   earnLabel: { en: 'Earn Pandesal per friend', fil: 'Pandesal sa bawat kaibigan' },
    // Before-approval perk line (ConnectStep)
    perk: { en: 'Pandesal for every friend who pays on time', fil: 'Pandesal sa bawat kaibigang nagbayad on time' }
 } as const satisfies Record<string, { en: string; fil: string }>;
