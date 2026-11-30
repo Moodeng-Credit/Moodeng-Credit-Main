@@ -12,6 +12,7 @@ import { logMessengerContact, rememberMessengerContact, saveFacebookName } from 
 import { handleIncomeDocMessage } from '../_shared/messengerIncomeDocReply.ts';
 import { download as downloadMessengerPhoto, handleProofKeyword, intakeMessengerPhotos, photoIntakeReason } from '../_shared/messengerPhotoIntake.ts';
 import { handlePreScreeningAnswer, handlePreScreeningPhotos } from '../_shared/preScreeningAsk.ts';
+import { copyUnlockReply } from '../_shared/lockedPdfAsk.ts';
 import { handleRewardMessage } from '../_shared/messengerRewardReply.ts';
 import { handleSpinMessage } from '../_shared/messengerSpinReply.ts';
 import { CONNECTED_BY_TIMING_TEXT } from '../_shared/messengerStatusFollowUp.ts';
@@ -357,6 +358,8 @@ serve(async (req) => {
          if (typed && (await handleCashOutMessage(svc, known!.userId, contactId, typed))) continue;
          // Their reply to the team's 💬 Ask more questions after pre-screening: posted under the Telegram card.
          if (typed && (await handlePreScreeningAnswer(svc, known!.userId, contactId, typed))) continue;
+         // After the 🔒 locked-PDF ask: what they type (likely the password) is copied under the card; handling goes on.
+         if (typed) await copyUnlockReply(svc, known!.userId, typed);
          // "DOCS" (sent from /documents) and their answers to the AI's questions about their proof of income.
          if (typed && (await handleIncomeDocMessage(svc, known!.userId, contactId, typed))) continue;
          if (typed && (await handleReminderNumber(svc, known!.userId, contactId, typed))) continue;
@@ -379,6 +382,18 @@ serve(async (req) => {
                reason &&
                (await intakeMessengerPhotos(svc, known.userId, contactId, event.imageUrls, reason).catch((err) => {
                   console.error('sendpulse-events: photo intake failed', err instanceof Error ? err.message : err);
+                  return false;
+               }));
+            if (taken) continue;
+         }
+         // A file (PDF statement — e.g. the unlocked one after the 🔒 ask) from someone we expect proof from: same intake.
+         if (known?.userId && event.fileUrls.length) {
+            const reason = await photoIntakeReason(svc, known.userId).catch(() => null);
+            const taken =
+               reason &&
+               reason !== 'payslip_screenshot' &&
+               (await intakeMessengerPhotos(svc, known.userId, contactId, event.fileUrls, reason).catch((err) => {
+                  console.error('sendpulse-events: file intake failed', err instanceof Error ? err.message : err);
                   return false;
                }));
             if (taken) continue;
