@@ -676,7 +676,7 @@ begin
   if to_regclass('public.game_plays') is not null then
     execute $q$select jsonb_build_object(
         'game_starts', count(*), 'game_finishes', count(*) filter (where status = 'done'),
-        'game_rejected', count(*) filter (where status = 'rejected'), 'game_abandoned', count(*) filter (where status = 'open'),
+        'game_rejected', count(*) filter (where status = 'rejected'), 'game_abandoned', count(*) filter (where status in ('open', 'abandoned', 'expired')),
         'game_days', count(distinct play_day), 'game_firsts', count(*) filter (where status = 'done' and place = 1),
         'game_avg_place', round(avg(place) filter (where status = 'done'), 2),
         'game_points_in', coalesce(sum(entry), 0) / 1000000, 'game_points_out', coalesce(sum(payout + premium), 0) / 1000000)
@@ -801,6 +801,48 @@ begin
     'switches', app_private.pe_on_view(p_user));
 end;
 $function$;
+
+-- ── what the screens did (spec 6m): tap-version switches, drag or tap to peel, sound, abandons, time on a screen ──
+create table if not exists public.tansan_events (
+  id bigint generated always as identity primary key,
+  user_id uuid not null references public.users(id) on delete cascade,
+  kind text not null,
+  data jsonb not null,
+  created_at timestamptz not null default now()
+);
+create index if not exists tansan_events_user_idx on public.tansan_events (user_id, created_at desc);
+alter table public.tansan_events enable row level security;
+revoke all on public.tansan_events from public, anon, authenticated;
+
+-- One event: {"kind": "tap_version" | "peel" | "sound" | "abandon" | "screen_time" | any ^[a-z0-9_]{1,40}$, ...}.
+-- At most 2 kB, at most 60 a minute per person. Stored only; nothing is decided from it.
+create or replace function app_private.tansan_event_at(p_user uuid, p jsonb, p_now timestamptz)
+returns jsonb language plpgsql security definer set search_path to '' as $function$
+begin
+  if not (app_private.pe_on('games', p_user) or app_private.pe_on('caps', p_user) or app_private.pe_on('hub', p_user)) then
+    return jsonb_build_object('ok', false, 'reason', 'off');
+  end if;
+  if p is null or jsonb_typeof(p) <> 'object' or jsonb_typeof(p->'kind') is distinct from 'string'
+     or (p->>'kind') !~ '^[a-z0-9_]{1,40}$' or pg_column_size(p) > 2000 then
+    return jsonb_build_object('ok', false, 'reason', 'bad_event');
+  end if;
+  if (select count(*) from public.tansan_events e where e.user_id = p_user and e.created_at > p_now - interval '1 minute' and e.created_at <= p_now) >= 60 then
+    return jsonb_build_object('ok', false, 'reason', 'too_fast');
+  end if;
+  insert into public.tansan_events (user_id, kind, data, created_at) values (p_user, p->>'kind', p - 'kind', p_now);
+  return jsonb_build_object('ok', true);
+end;
+$function$;
+create or replace function public.tansan_event(p jsonb)
+returns jsonb language plpgsql security definer set search_path to '' as $function$
+begin
+  if auth.uid() is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  return app_private.tansan_event_at(auth.uid(), p, now());
+end;
+$function$;
+revoke all on function app_private.tansan_event_at(uuid, jsonb, timestamptz) from public, anon, authenticated;
+revoke all on function public.tansan_event(jsonb) from public, anon;
+grant execute on function public.tansan_event(jsonb) to authenticated;
 
 -- ── what the app calls ─────────────────────────────────────────────────────────────────────────────────
 create or replace function public.hub_state()

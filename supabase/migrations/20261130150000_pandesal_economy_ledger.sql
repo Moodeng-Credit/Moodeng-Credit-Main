@@ -20,7 +20,7 @@
 --                     next looked at (app_private.pandesal_sync), under their row lock. No trigger on the
 --                     points tables or on loans.
 --        claim        a reward they tapped "Claim" on (public.claim_pandesal)
---        spend        a bakery trade            game_entry / game_payout     a fiesta game
+--        spend        a bakery trade            game_entry / game_payout / game_refund   a fiesta game
 --        cap          a peeled bottle cap       adjust                       the team, by hand (service role)
 --   Units: the same minor units as the points tables (1 Pandesal = 1,000,000). The app only ever sees whole
 --   numbers (floored).
@@ -111,7 +111,7 @@ create table if not exists public.pandesal_wallets (
 create table if not exists public.pandesal_ledger (
   id bigint generated always as identity primary key,
   user_id uuid not null references public.users(id) on delete cascade,
-  kind text not null check (kind in ('opening', 'earn', 'claim', 'spend', 'game_entry', 'game_payout', 'cap', 'adjust')),
+  kind text not null check (kind in ('opening', 'earn', 'claim', 'spend', 'game_entry', 'game_payout', 'game_refund', 'cap', 'adjust')),
   delta bigint not null,
   balance_after bigint not null check (balance_after >= 0),
   ref_type text,
@@ -234,10 +234,10 @@ returns jsonb language sql immutable set search_path to '' as $function$
                                'big_pct', 18, 'gold_pct', 4, 'album', 20, 'luck_big_pct', jsonb_build_array(0, 4, 8)),
     'games', jsonb_build_object(
       'plays_per_day', 3, 'entry', 3, 'pay', jsonb_build_array(8, 5, 3, 1), 'first_premium', 2,
-      'grace_s', 30, 'starts_per_minute', 4, 'real_after_plays', 50, 'faster_min_players', 10,
+      'grace_s', 90, 'free_returns_per_day', 2, 'starts_per_minute', 4, 'real_after_plays', 50, 'faster_min_players', 10,
       'bamboo', jsonb_build_object('secs', 10, 'cap_rate', 15, 'burst', 3, 'min_s', 10,
         'pio', jsonb_build_array(50, 58), 'kiko', jsonb_build_object('def', 70, 'spread', 6, 'ahead', 3, 'min', 59, 'max', 91), 'tala', jsonb_build_array(92, 104)),
-      'bite', jsonb_build_object('secs', 30, 'cap_rate', 4, 'burst', 4, 'min_s', 3,
+      'bite', jsonb_build_object('secs', 30, 'cap_rate', 4, 'burst', 4, 'min_s', 0, 'max_landed', 3,
         'pio', jsonb_build_array(9, 13), 'kiko', jsonb_build_object('def', 19, 'spread', 3, 'ahead', 1, 'min', 14, 'max', 25), 'tala', jsonb_build_array(26, 30)),
       'tug', jsonb_build_object('secs', 8, 'cap_rate', 8, 'burst', 2, 'min_s', 8,
         'pio', jsonb_build_array(17, 21), 'kiko', jsonb_build_object('def', 27, 'spread', 3, 'ahead', 1, 'min', 22, 'max', 36), 'tala', jsonb_build_array(38, 44)),
@@ -620,9 +620,16 @@ returns jsonb language plpgsql security definer set search_path to '' as $functi
 declare
   v_spend boolean := app_private.pe_on('pandesal_spend', p_user);
   v_mode text := app_private.voucher_mode_for(p_user);
+  v_games jsonb;
 begin
   if v_spend then
     perform app_private.pandesal_sync(p_user, p_now);
+  end if;
+  -- The games' numbers for the stalls (part 3; absent until that file is applied), after giving back the
+  -- entry of any play that was never finished.
+  if to_regprocedure('app_private.games_view_at(uuid, timestamptz)') is not null and app_private.pe_on('games', p_user) then
+    execute 'select app_private.game_sweep($1, $2)' using p_user, p_now;
+    execute 'select app_private.games_view_at($1, $2)' into v_games using p_user, p_now;
   end if;
   if v_mode = 'pandesal' then
     perform app_private.pandesal_sync_rewards(p_user, p_now);
@@ -637,6 +644,7 @@ begin
     'claims_total', (select coalesce(floor(sum(w.amount) / 1000000.0), 0) from public.pandesal_rewards w where w.user_id = p_user and w.claimed_at is null),
     'rewards_mode', v_mode,
     'vouchers_left', case when v_mode = 'pandesal' then app_private.vouchers_left(p_user) else '[]'::jsonb end,
+    'games', v_games,
     'on', app_private.pe_on_view(p_user));
 end;
 $function$;
