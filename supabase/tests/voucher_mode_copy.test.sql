@@ -37,6 +37,24 @@ begin
   return v;
 end $$;
 
+-- A tier with the proof it needs and a repaid loan (as pandesal_economy.test.sql does).
+create or replace function pg_temp.prove(n int, p_tier int) returns void language plpgsql as $$
+begin
+  update public.users set monthly_income = case p_tier when 1 then 'under_10k' when 2 then '10_14k' else '20_25k' end where id = pg_temp.u(n);
+end $$;
+create or replace function pg_temp.repay(p_loan int, p_user int, p_funded timestamptz, p_paid timestamptz) returns void language plpgsql as $$
+declare v_cs numeric;
+begin
+  select cs into v_cs from public.users where id = pg_temp.u(p_user);
+  insert into public.loans (id, borrower_user_id, loan_amount, total_repayment_amount, loan_status, funded_at, created_at, due_date, limit_when_requested)
+  values (pg_temp.l(p_loan), pg_temp.u(p_user), v_cs, round(v_cs * 1.1, 2), 'Lent', p_funded, p_funded, p_funded + interval '30 days', v_cs);
+  update public.loans set repayment_status = 'Paid', repaid_at = p_paid, repaid_amount = total_repayment_amount, updated_at = p_paid where id = pg_temp.l(p_loan);
+end $$;
+create or replace function pg_temp.ledgers_ok() returns boolean language sql as $$
+  select not exists (select 1 from public.pandesal_wallets w where w.balance < 0
+           or w.balance <> coalesce((select sum(g.delta) from public.pandesal_ledger g where g.user_id = w.user_id), 0)) $$;
+update public.ladder_deploy_state set functions_deployed_at = timestamptz '2026-10-01 00:00:00+07', backfill_done_at = timestamptz '2026-10-01 00:05:00+07';
+
 -- ════ A. vouchers mode (the default): exactly today ═══════════════════════════════════════════════════════
 select pg_temp.sw('giftaway_enabled', 'true');
 select pg_temp.mk(801); select pg_temp.owed(801, 1);
@@ -159,6 +177,118 @@ select pg_temp.check('E early repayment, pandesal mode: but no streak reward (no
 select pg_temp.check('E second-half repayment, pandesal mode: +10 earned AND the first-on-time reward to claim (10), streak 1',
   (select on_time_events = 1 and mine->'claims'->0->>'kind' = 'first_on_time' and mine->'claims'->0->>'amount' = '10' and streak = 1 from e1 where n = 812),
   (select mine::text || ' streak ' || streak from e1 where n = 812));
+
+
+-- ════ G. Moo-Spin retired for borrowers (spec 6s): the wheel is the team's only ════════════════════════
+select pg_temp.mk(821); select pg_temp.mk(822);
+insert into public.admin_users (user_id, active) values (pg_temp.u(822), true) on conflict (user_id) do update set active = true;
+update public.telegram_bot_settings set value = (app_private.spin_default_config() || '{"mode": "on"}'::jsonb)::text where key = 'spin_wheel';
+select pg_temp.check('G mode on: a borrower is off (the wheel would have let them: base answer null); the team still spins',
+  app_private.spin_block_reason(pg_temp.u(821)) = 'off' and app_private.spin_block_reason_base(pg_temp.u(821)) is null
+  and app_private.spin_block_reason(pg_temp.u(822)) is null);
+set role authenticated; select pg_temp.as_user(pg_temp.u(821));
+create temp table g1 as select public.get_spin_state(null) as st, public.answer_spin_campaign('NOPE', null) as ans;
+reset role;
+select pg_temp.check('G a borrower''s /spin: blocked off, no welcome ticket written, a campaign answer refused',
+  (select st->>'blocked' = 'off' and ans->>'ok' = 'false' from g1)
+  and not exists (select 1 from public.spin_tickets where user_id = pg_temp.u(821)), (select st::text || ans::text from g1));
+update public.telegram_bot_settings set value = (app_private.spin_default_config() || '{"mode": "team"}'::jsonb)::text where key = 'spin_wheel';
+select pg_temp.check('G team mode as today: the team spins, a borrower is off',
+  app_private.spin_block_reason(pg_temp.u(822)) is null and app_private.spin_block_reason(pg_temp.u(821)) = 'off');
+
+-- ════ H. the bakery sells no Moo-Spin; a bought, unspun ticket comes back once ════════════════════════
+select pg_temp.sw('voucher_rewards', 'pandesal'); select pg_temp.sw('pandesal_spend', 'on'); select pg_temp.sw('bakery', 'on');
+select pg_temp.mk(831); select pg_temp.mk(832);
+select private.award_trust_points(pg_temp.u(831), 'loan_repayment', gen_random_uuid(), 'on_time_repayment', 60000000, '{}'::jsonb);
+select private.award_trust_points(pg_temp.u(832), 'loan_repayment', gen_random_uuid(), 'on_time_repayment', 60000000, '{}'::jsonb);
+set role authenticated; select pg_temp.as_user(pg_temp.u(831));
+create temp table h1 as select public.bakery_shelf() as shelf, public.bakery_trade('spin', null) as trade;
+reset role;
+select pg_temp.check('H shelf: no Moo-Spin item, the lucky try stays; buying one is refused (not_now), nothing taken',
+  (select not exists (select 1 from jsonb_array_elements(shelf->'items') i where i->>'id' = 'spin')
+          and exists (select 1 from jsonb_array_elements(shelf->'items') i where i->>'id' = 'lucky')
+          and trade = '{"ok": false, "reason": "not_now"}'::jsonb from h1)
+  and app_private.pandesal_balance(pg_temp.u(831)) = 60000000, (select shelf::text || trade::text from h1));
+-- tickets bought before the retirement (written as the old sale wrote them): 831 has one unspun, 832 one spun
+do $$
+declare v_t uuid; v_tr uuid; n int;
+begin
+  foreach n in array array[831, 832] loop
+    v_tr := gen_random_uuid();
+    perform app_private.pandesal_sync(pg_temp.u(n), now());
+    perform app_private.pandesal_post(pg_temp.u(n), 'spend', -15000000, 'bakery_trade', v_tr, 'spin', now());
+    insert into public.bakery_trades (id, user_id, item, price, ok, result, created_at) values (v_tr, pg_temp.u(n), 'spin', 15000000, true, '{"spins_ready": 1}', now());
+    insert into public.spin_tickets (user_id, source, available_at, used_at, created_at)
+      values (pg_temp.u(n), 'extra', now(), case when n = 832 then now() end, now()) returning id into v_t;
+    insert into public.pandesal_spin_tickets (ticket_id, user_id, trade_id, created_at) values (v_t, pg_temp.u(n), v_tr, now());
+  end loop;
+end $$;
+create temp table h2 as select app_private.moo_spin_refund_all(now()) as first, app_private.moo_spin_refund_all(now()) as again;
+select pg_temp.check('H refund: the unspun ticket''s 15 Pandesal come back once (a second run gives nothing), the ticket is closed; a spun one is not refunded',
+  (select first = 1 and again = 0 from h2)
+  and app_private.pandesal_balance(pg_temp.u(831)) = 60000000 and app_private.pandesal_balance(pg_temp.u(832)) = 45000000
+  and not exists (select 1 from public.spin_tickets where user_id = pg_temp.u(831) and used_at is null)
+  and (select count(*) = 1 from public.pandesal_ledger where user_id = pg_temp.u(831) and kind = 'adjust' and delta = 15000000 and ref_type = 'moo_spin_refund')
+  and pg_temp.ledgers_ok(), (select first || '/' || again from h2));
+set role authenticated; select pg_temp.as_user(pg_temp.u(831));
+create temp table h3 as select public.my_pandesal() as mine;
+select pg_temp.as_user(pg_temp.u(832));
+create temp table h4 as select public.my_pandesal() as mine;
+reset role;
+select pg_temp.check('H my_pandesal: the kind notice for the refunded person only ({kind: moo_spin_refund, amount: 15})',
+  (select mine->'notice' = '{"kind": "moo_spin_refund", "amount": 15}'::jsonb from h3) and (select not mine ? 'notice' from h4), (select mine::text from h3));
+
+-- ════ I. a campaign link gives one lucky try (setting campaign_lucky_try) ═══════════════════════════════
+insert into public.spin_campaigns (code, title, body, question, options, answer_index)
+values ('PAYDAY', 'Payday tip', 'Before you spend, put some aside.', 'What do you do first?', '["Spend it all", "Put some aside"]', 1),
+       ('SECOND', 'Second tip', 'Another lesson.', null, '[]', null)
+on conflict (code) do nothing;
+select pg_temp.mk(841); select pg_temp.prove(841, 2);
+select pg_temp.repay(8410, 841, now() - interval '20 days', now() - interval '2 days');
+insert into public.users (id, cs, market, loan_access_status, created_at) values (pg_temp.u(842), 15, 'ID', 'approved', '2026-11-10+07');
+create temp table i0 as select app_private.campaign_lucky_try_at(pg_temp.u(841), 'PAYDAY', 1, now(), 0.9999) as r;
+select pg_temp.check('I off (the default): no try, nothing written', (select r = '{"ok": false, "reason": "off"}'::jsonb from i0)
+  and not exists (select 1 from public.game_lucky_tries where user_id = pg_temp.u(841)), (select r::text from i0));
+select pg_temp.sw('campaign_lucky_try', 'test'); select pg_temp.sw('campaign_lucky_try_test_user_ids', pg_temp.u(841)::text || ',' || pg_temp.u(842)::text);
+set role authenticated; select pg_temp.as_user(pg_temp.u(841));
+create temp table i1 as select public.spin_page_state('payday') as st, public.spin_page_state(null) as plain;
+select pg_temp.as_user(pg_temp.u(822));
+create temp table i1t as select public.spin_page_state('PAYDAY') as st;
+reset role;
+select pg_temp.check('I spin_page_state: a borrower gets the campaign (never its answer) and not the team flag; the team gets the wheel',
+  (select st->>'team' = 'false' and st->'campaign'->>'code' = 'PAYDAY' and st->'campaign'->>'done' = 'false'
+          and not st->'campaign' ? 'answer_index' and plain->'campaign' = 'null'::jsonb from i1)
+  and (select st->>'team' = 'true' and st->'campaign' = 'null'::jsonb from i1t), (select st::text from i1));
+create temp table i2 as select app_private.campaign_lucky_try_at(pg_temp.u(841), 'PAYDAY', 0, now(), 0.9999) as wrong;
+create temp table i3 as select app_private.campaign_lucky_try_at(pg_temp.u(841), 'PAYDAY', 1, now(), 0.9999) as r;
+select pg_temp.check('I wrong answer: refused, no try; right answer: ONE lucky try through the lucky try itself (its own view: won + luck, never a chance)',
+  (select wrong = '{"ok": false, "reason": "wrong_answer"}'::jsonb from i2)
+  and (select r->>'ok' = 'true' and r->>'already' = 'false' and r->'lucky' ? 'won' and r->'lucky' ? 'luck' and r::text !~* 'chance|pct|percent|odds' from i3)
+  and (select count(*) = 1 from public.game_lucky_tries where user_id = pg_temp.u(841))
+  and (select count(*) = 1 from public.campaign_lucky_tries where user_id = pg_temp.u(841)), (select r::text from i3));
+create temp table i4 as select app_private.campaign_lucky_try_at(pg_temp.u(841), 'PAYDAY', 1, now() + interval '2 days', 0.0) as again,
+  app_private.campaign_lucky_try_at(pg_temp.u(841), 'SECOND', null, now() + interval '1 minute', 0.0) as other_same_day;
+select pg_temp.check('I one per person per campaign (the same answer again, no second try even days later); another campaign the same day: the lucky try''s one-a-day rule says not_now, nothing recorded',
+  (select again->>'already' = 'true' and again->'lucky' = (select r->'lucky' from i3) from i4)
+  and (select other_same_day = '{"ok": false, "reason": "not_now"}'::jsonb from i4)
+  and (select count(*) = 1 from public.game_lucky_tries where user_id = pg_temp.u(841))
+  and not exists (select 1 from public.campaign_lucky_tries where user_id = pg_temp.u(841) and campaign_code = 'SECOND'), (select again::text || other_same_day::text from i4));
+select pg_temp.check('I Indonesia never (even when listed); a campaign that is over says so',
+  app_private.campaign_lucky_try_at(pg_temp.u(842), 'PAYDAY', 1, now(), 0.0) = '{"ok": false, "reason": "off"}'::jsonb
+  and app_private.campaign_lucky_try_at(pg_temp.u(841), 'GONE', 1, now(), 0.0) = '{"ok": false, "reason": "campaign_over"}'::jsonb);
+update public.ladder_deploy_state set functions_deployed_at = null;
+select pg_temp.sw('campaign_lucky_try', 'on');
+select pg_temp.mk(843); select pg_temp.prove(843, 2); select pg_temp.repay(8430, 843, now() - interval '20 days', now() - interval '2 days');
+select pg_temp.check('I the ladder gate closed: no try at all (not_now), nothing written',
+  app_private.campaign_lucky_try_at(pg_temp.u(843), 'PAYDAY', 1, now(), 0.0) = '{"ok": false, "reason": "not_now"}'::jsonb
+  and not exists (select 1 from public.game_lucky_tries where user_id = pg_temp.u(843)));
+update public.ladder_deploy_state set functions_deployed_at = timestamptz '2026-10-01 00:00:00+07';
+select pg_temp.check('I grants: the borrower calls only the two public functions; the table is closed',
+  has_function_privilege('authenticated', 'public.campaign_lucky_try(text, integer)', 'execute')
+  and has_function_privilege('authenticated', 'public.spin_page_state(text)', 'execute')
+  and not has_function_privilege('anon', 'public.campaign_lucky_try(text, integer)', 'execute')
+  and not has_function_privilege('authenticated', 'app_private.campaign_lucky_try_at(uuid, text, integer, timestamptz, numeric)', 'execute')
+  and not has_table_privilege('authenticated', 'public.campaign_lucky_tries', 'select'));
 
 -- Run twice (scratchpad runner --twice applies every migration twice back to back): still one of each.
 select pg_temp.check('F one wrapper, one base, one trigger (also after the file ran twice)',

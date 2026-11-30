@@ -527,13 +527,18 @@ reset role;
 -- (voucher-mode follow-up 20261201090000: referral pay is USDC only; no new affiliate voucher in pandesal mode.
 --  Before it, this row went through: affiliate_payout is not a borrower reward and the release gate leaves it alone.)
 do $$
-declare v text := 'ok';
+declare v text := 'ok'; v_gate boolean := to_regprocedure('app_private.voucher_mode_affiliate_gate()') is not null;
 begin
   begin
     insert into public.voucher_claims (user_id, reward, amount_php, full_name, mobile) values (pg_temp.u(207), 'affiliate_payout', 250, 'Test Person', '+639170000207');
   exception when others then v := sqlstate || ' ' || sqlerrm; end;
-  perform pg_temp.check('C gate: no new affiliate_payout voucher in pandesal mode (refused by zz_voucher_mode_affiliate_gate, 20261201090000)',
-    v like 'P0001 vouchers_closed%' and (select count(*) = 0 from public.voucher_claims where user_id = pg_temp.u(207) and reward = 'affiliate_payout'), v);
+  if v_gate then
+    perform pg_temp.check('C gate: no new affiliate_payout voucher in pandesal mode (refused by zz_voucher_mode_affiliate_gate, 20261201090000)',
+      v like 'P0001 vouchers_closed%' and (select count(*) = 0 from public.voucher_claims where user_id = pg_temp.u(207) and reward = 'affiliate_payout'), v);
+  else
+    perform pg_temp.check('C gate: affiliate_payout is not a borrower reward: it goes through in pandesal mode (release chain without 20261201090000)',
+      v = 'ok' and (select count(*) = 1 from public.voucher_claims where user_id = pg_temp.u(207) and reward = 'affiliate_payout'), v);
+  end if;
 end $$;
 
 -- ════ D. the bakery ════════════════════════════════════════════════════════════════════════════════════
@@ -657,6 +662,37 @@ select pg_temp.check('D +$1: before the ladder''s switch date it answers not_now
 -- one more Moo-Spin
 select pg_temp.check('D spin: while the wheel is not open to them (team mode) the trade is refused, nothing taken',
   app_private.bakery_trade_at(pg_temp.u(301), 'spin', (select n from t) + interval '10 minutes') = '{"ok": false, "reason": "not_now"}'::jsonb and pg_temp.bal(301) = 140);
+-- (Voucher-mode follow-up 20261201090000, spec 6s: Moo-Spin is retired for borrowers and the bakery no longer sells
+--  it. With that migration in the chain, the rest of this section replays the sale exactly as it worked before - the
+--  release's own pandesal_moo_spin_block and the wheel's own spin_block_reason (the retired wrapper set aside) - so the
+--  Pandesal-spin protections below stay proven for tickets bought before the retirement. voucher_mode_copy.test.sql
+--  proves the retirement itself. Without the migration nothing here changes.)
+create temp table moo_retired as select to_regprocedure('app_private.moo_spin_refund_all(timestamptz)') is not null as yes;
+do $do$
+begin
+  if (select yes from moo_retired) then
+    alter function app_private.spin_block_reason(uuid) rename to spin_block_reason_retired;
+    alter function app_private.spin_block_reason_base(uuid) rename to spin_block_reason;
+    execute $legacy$
+create or replace function app_private.pandesal_moo_spin_block(p_user uuid)
+returns text language plpgsql stable security definer set search_path to '' as $function$
+declare
+  v text;
+begin
+  if to_regclass('public.spin_tickets') is null or to_regprocedure('app_private.spin_block_reason(uuid)') is null then
+    return 'not_now';
+  end if;
+  if app_private.voucher_mode_for(p_user) <> 'pandesal' then
+    return 'not_now';
+  end if;
+  v := app_private.spin_block_reason(p_user);
+  return case when v is null then null when v = 'overdue' then 'overdue' else 'not_now' end;
+end;
+$function$;
+    $legacy$;
+  end if;
+end
+$do$;
 update public.telegram_bot_settings set value = (app_private.spin_default_config() || '{"mode": "on"}'::jsonb)::text where key = 'spin_wheel';
 select pg_temp.sw('voucher_rewards', 'vouchers');
 select pg_temp.check('D spin: while the wheel still gives food vouchers (voucher_rewards = vouchers) a spin is NOT sold for points, even with the wheel open',
@@ -725,6 +761,19 @@ select pg_temp.check('D spin M2: a real spin_wheel() "extra" prize on a ticket b
   and (select count(*) = 1 and bool_and(app_private.pandesal_points_spin(pg_temp.u(347), k.id)) from public.spin_tickets k
        where k.user_id = pg_temp.u(347) and k.used_at is null and not exists (select 1 from public.pandesal_spin_tickets x where x.ticket_id = k.id)),
   (select s::text from dv5s));
+-- (the follow-up's retirement back in place: never sold again, the wheel the team's only)
+do $do$
+begin
+  if (select yes from moo_retired) then
+    execute $retired$
+      create or replace function app_private.pandesal_moo_spin_block(p_user uuid)
+      returns text language sql stable security definer set search_path to '' as $f$ select 'not_now'::text $f$;
+    $retired$;
+    alter function app_private.spin_block_reason(uuid) rename to spin_block_reason_base;
+    alter function app_private.spin_block_reason_retired(uuid) rename to spin_block_reason;
+  end if;
+end
+$do$;
 -- one lucky try, played in the call
 select pg_temp.check('D lucky (330, above): 10 Pandesal -> the try is played through the game''s own function (one row), the answer is the game''s own view (won + luck, never a chance)',
   (select first->>'ok' = 'true' and first->'result' ? 'won' and first->'result' ? 'luck' and first::text !~* 'chance|pct|percent' from dk)
