@@ -329,6 +329,61 @@ export const monthlyIncomeUsd = (doc: Extracted, metrics: Metrics) => {
    return monthly > 0 ? round2(monthly / rate) : null;
 };
 
+// ---- Leftover pay + job stability (George 2026-11-30) ---------------------------------------------
+// A public school teacher's payslip: ₱37,242 gross, ₱31,634 deductions (salary loans), ₱5,608 net. The
+// opinion only saw the net pay, read "says ₱33k a month, shows ₱5.6k" as a lie and leaned decline. What
+// she repays us from is the leftover (net pay, plus any side income she told us about); the deductions
+// are debts already paid before payday: a reason for a small loan, not for a no. How stable the job is
+// comes from what the document proves (employer, government pay items), never the job they typed.
+
+export type JobStability = { kind: 'government' | 'regular_payroll' | 'other'; why: string };
+
+const GOV_EMPLOYER =
+   /\b(department of|dept\.? of|dep\.? ?ed|city government|city of|municipal(ity)?|provincial government|province of|barangay|bureau of|armed forces|philippine (national police|army|navy|air force|coast guard)|lgu|state (university|college)|national high school|elementary school|integrated school|pemerintah|kementerian|dinas)\b/i;
+// Pay items only government payslips carry (private payslips show SSS, not GSIS; PERA is a government allowance).
+const GOV_PAY_ITEM = /\b(p\.?\s?e\.?\s?r\.?\s?a\.?|gsis|salary grade|plantilla)(?![a-z])|\bgrade\W{0,3}\d{1,2}\W{1,3}step\b/i;
+const PAYROLL_DEPOSIT = /\b(payroll|salary|sahod|gaji)\b/i;
+
+/** How stable their pay looks, from the document alone. Never a minus: informal work is normal here. Pure. */
+export const jobStability = (doc: Extracted, metrics: Metrics): JobStability => {
+   const employer = doc.payslip?.employer ?? (doc.doc_type === 'payslip' ? doc.institution : null);
+   const fieldText = (doc.fields ?? []).map((f) => `${f.label} ${f.value} ${f.source_text}`).join(' \n');
+   if (doc.doc_type === 'payslip' && employer && GOV_EMPLOYER.test(employer)) return { kind: 'government', why: `government payroll (${employer})` };
+   if (doc.doc_type === 'payslip' && GOV_PAY_ITEM.test(fieldText)) return { kind: 'government', why: `government pay items on the payslip${employer ? ` (${employer})` : ''}` };
+   if (doc.doc_type === 'payslip' && employer && (doc.payslip?.gross_pay ?? 0) > 0) return { kind: 'regular_payroll', why: `payslip from ${employer}` };
+   const salary = metrics.regular_deposits.find((r) => r.months >= 2 && PAYROLL_DEPOSIT.test(r.description));
+   if (salary) return { kind: 'regular_payroll', why: `salary deposit every month ("${salary.description}")` };
+   return { kind: 'other', why: 'no payroll shown' };
+};
+
+// What a first loan looks like when nothing has been asked yet (pre-screening, Messenger photos).
+export const FIRST_LOAN_USD = { amount: 20, repay: 22 };
+
+/**
+ * The payslip's money picture for the team and the opinion: gross, deductions and their share, the
+ * leftover (net pay) in USD, how much of the leftover the repayment takes, and how stable the job is.
+ * Pure.
+ */
+export const payPicture = (doc: Extracted, metrics: Metrics, loan: Pick<LoanContext, 'total_repayment'> | null) => {
+   const p = doc.payslip;
+   const gross = p?.gross_pay && p.gross_pay > 0 ? p.gross_pay : null;
+   const deductions = p?.total_deductions != null && p.total_deductions >= 0 ? p.total_deductions : null;
+   const leftoverUsd = monthlyIncomeUsd(doc, metrics);
+   const repay = loan?.total_repayment ?? FIRST_LOAN_USD.repay;
+   return {
+      employer: p?.employer ?? null,
+      position: (doc.fields ?? []).find((f) => /position|designation|job title|rank/i.test(`${f.key} ${f.label}`))?.value ?? null,
+      gross_pay: gross,
+      deductions,
+      deduction_share: gross && deductions != null ? Math.round((deductions / gross) * 100) / 100 : null,
+      leftover_monthly: p?.net_pay ?? null,
+      leftover_usd: leftoverUsd,
+      repay_share_of_leftover: leftoverUsd ? Math.round((repay / leftoverUsd) * 100) / 100 : null,
+      repay_judged: loan ? 'their loan' : `a first loan (repay $${FIRST_LOAN_USD.repay}), nothing asked yet`,
+      job: jobStability(doc, metrics)
+   };
+};
+
 // ---- Cross-checks across their own sends and other accounts --------------------------------------
 
 const HISTORY_TYPES = new Set<Extracted['doc_type']>(['gcash_history', 'maya_history', 'bank_statement']);
@@ -525,7 +580,9 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    // --- Ability to repay --------------------------------------------------------------------------
    const detectedMonthly = metrics.net_pay ?? (metrics.regular_deposits[0]?.amount || metrics.monthly_in);
    const incomeUsd = monthlyIncomeUsd(doc, metrics);
-   if (ctx.statedMonthlyIncome && detectedMonthly > 0 && ctx.statedMonthlyIncome > detectedMonthly * 2) {
+   // People often say their gross salary: a stated figure near the payslip's gross pay fits.
+   const grossFits = p?.gross_pay != null && p.gross_pay > 0 && ctx.statedMonthlyIncome != null && ctx.statedMonthlyIncome <= p.gross_pay * 1.15;
+   if (ctx.statedMonthlyIncome && detectedMonthly > 0 && ctx.statedMonthlyIncome > detectedMonthly * 2 && !grossFits) {
       flags.push({
          code: 'income_below_stated',
          severity: 'orange',
@@ -642,7 +699,13 @@ export const buildMemo = (doc: Extracted, metrics: Metrics, flags: Flag[]): stri
       lines.push(
          `Net pay ${money(doc.payslip.net_pay, cur)} (gross ${money(doc.payslip.gross_pay, cur)}, deductions ${money(doc.payslip.total_deductions, cur)})${doc.payslip.employer ? ` from ${doc.payslip.employer}` : ''}.`
       );
+      const pay = payPicture(doc, metrics, null);
+      if (pay.deduction_share != null && pay.deduction_share >= 0.5) {
+         lines.push(`💸 Deductions take ${Math.round(pay.deduction_share * 100)}% of gross (likely salary loans, already paid before payday). Leftover ${money(doc.payslip.net_pay, cur)}/month is what repays us.`);
+      }
    }
+   const job = jobStability(doc, metrics);
+   if (job.kind !== 'other') lines.push(`${job.kind === 'government' ? '🏛️ Government job' : '💼 Regular payroll'}: ${job.why}.`);
    if (metrics.transaction_count) {
       lines.push(`${metrics.transaction_count} transactions over ~${metrics.months_covered} months: ${money(metrics.monthly_in, cur)}/month in, ${money(metrics.monthly_out, cur)}/month out.`);
       if (metrics.average_balance != null) lines.push(`Average balance ${money(metrics.average_balance, cur)}, lowest ${money(metrics.lowest_balance, cur)}.`);
@@ -1215,6 +1278,12 @@ You get: the loan they're asking for, what their proof-of-income document shows 
 Weigh them together: does the document match what they told us and said on the call? Can the money that comes in cover this repayment by the due date? Does their repayment history with us (on time, late, how late) support a bigger or smaller loan? Note any red flag (document contradicts their story, income too small, late before, signs the account isn't theirs).
 
 Check that their story fits across every source you have: the job they typed in pre-screening and their answers there, what their job photo showed, what they told us (work, income), the call summary, the document (whose name, which employer or kind of income, how much), and the name on their ID. List in "mismatches" each concrete thing that does not fit, e.g. "Says teacher, but GCash shows only sari-sari sales" or "Payslip name differs from ID name", at most 3, each at most 15 words. Leave it empty when everything fits or there is too little to compare; a missing source is not a mismatch, and small differences in wording or spelling are fine. A franchise brand and the company that runs that branch are the same employer (says "Generika", payslip is from "Alioa Drugstore OPC" with the Generika logo = fits). Paid in cash with no GCash or bank history is common for small shops and fits on its own.
+
+Money left to repay with: a payslip's net pay is what's left after deductions ("pay" has gross, deductions, their share, the leftover and how much of it the repayment takes). Judge affordability on the leftover plus any side income they told us about (a store, canteen, sideline), not on gross. Big deductions on a government or company payroll are usually salary loans and contributions taken out before payday: they show existing debt, so a small loan suits them, but they are not a reason to decline on their own. People often state their gross salary: a stated income near the gross pay fits, and side income on top of a payslip fits too; neither is a mismatch.
+
+Job stability ("pay.job"): a government job (public school teacher, LGU, public hospital) or a regular company payroll rarely loses its income from one month to the next, which counts in their favour. Informal or irregular work is normal here and not a minus on its own.
+
+When no loan amount is given ("first_loan_if_none_asked_usd"), judge that first loan; a missing amount is not a reason to mark them down, and don't ask them for it.
 
 Also estimate "repay_chance": a whole number 0–100, your honest chance that THIS borrower repays THIS loan in full by the due date. For reference, about 83% of this lender's loans so far were repaid on time; move up or down from that on the evidence, and don't round to 100 or 0. Give "reasons": the 1–2 things that moved it most, each at most 8 words.
 
@@ -2062,7 +2131,9 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
             earlier_opinions_on_this_borrower: (earlier ?? []).map((e: { created_at: string; ai_note: string }) => ({ on: e.created_at.slice(0, 10), said: e.ai_note })),
             // In US dollars (the document is in its own currency; monthly_income_usd converts it).
             loan_usd: loanCtx ? { amount: loanCtx.amount, repay: loanCtx.total_repayment, due: loanCtx.due_date ?? 'about 30 days after funding' } : null,
+            ...(loanCtx ? {} : { first_loan_if_none_asked_usd: FIRST_LOAN_USD }),
             monthly_income_usd: monthlyIncomeUsd(doc, metrics),
+            pay: payPicture(doc, metrics, loanCtx),
             document: { type: doc.doc_type, institution: doc.institution, period: [doc.period_start, doc.period_end], currency: doc.currency },
             metrics,
             checks: flags,
@@ -2263,7 +2334,9 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          borrower: await borrowerContext(supabase, claimed.user_id),
          earlier_opinions_on_this_borrower: claimed.ai_note ? [{ on: String(claimed.created_at).slice(0, 10), said: claimed.ai_note }] : [],
          loan_usd: amount != null ? { amount, repay: repay ?? amount, due: claimed.requested_amount == null ? (loan?.due_date ?? null) : 'about 30 days after funding' } : null,
+         ...(amount != null ? {} : { first_loan_if_none_asked_usd: FIRST_LOAN_USD }),
          monthly_income_usd: monthlyIncomeUsd(doc, metrics),
+         pay: payPicture(doc, metrics, amount != null ? { total_repayment: repay ?? amount } : null),
          document: { type: doc.doc_type, institution: doc.institution, period: [doc.period_start, doc.period_end], currency: doc.currency },
          metrics,
          checks: claimed.flags,
