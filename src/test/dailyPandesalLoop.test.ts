@@ -13,7 +13,7 @@ import TodayCard, { goalLine, pandesalWheelSlices, TodayGoalLine, todayView } fr
 import { TODAY_STRINGS } from '@/views/pandesal/todayStrings';
 import type { TodayState } from '@/views/pandesal/types';
 
-// The daily Pandesal loop (20261201171000): the Today card, the wheel's Pandesal mode, the adapter's readers and the
+// The daily Pandesal loop (20261201190000): the Today card, the wheel's Pandesal mode, the adapter's readers and the
 // copy. Mock server only; sample numbers.
 
 const box = vi.hoisted(() => ({ locale: 'en' }));

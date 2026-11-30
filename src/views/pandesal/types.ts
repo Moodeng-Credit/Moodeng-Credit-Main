@@ -280,7 +280,7 @@ export interface PandesalApi {
    lessonAnswer(attempt: string, answers: number[]): Promise<LessonAnswerResult>;
    /** Measurement (screen_event): fire and forget, never throws, never blocks. */
    event(kind: string, fields?: Record<string, unknown>): void;
-   /** The Today card (today_state, 20261201171000). Optional: older stand-ins have none (the card then hides). */
+   /** The Today card (today_state, 20261201190000). Optional: older stand-ins have none (the card then hides). */
    today?(): Promise<TodayState | null>;
    /** One daily / extra Pandesal spin, drawn on the server (daily_spin). */
    dailySpin?(): Promise<DailySpinResult>;

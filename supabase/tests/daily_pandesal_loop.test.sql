@@ -1,4 +1,4 @@
--- Behaviour tests for 20261201171000_daily_pandesal_loop, on ONE throwaway database (PGlite) with every migration
+-- Behaviour tests for 20261201190000_daily_pandesal_loop, on ONE throwaway database (PGlite) with every migration
 -- applied in order (once; then the file again for "twice"). Never against production.
 -- Runner: scratchpad early-spin/sql/run.mjs with early-spin/sql/fixture.sql in front of this file (made-up people:
 -- 01 B, 03 C tier-rule borrowers, 02 L lender, 04 D overdue, 05 I Indonesia, 06 Q gate-closed case; t_loan /

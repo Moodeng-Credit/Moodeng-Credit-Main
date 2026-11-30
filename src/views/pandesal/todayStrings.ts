@@ -1,4 +1,4 @@
-// "Today with Moodeng" (the daily Pandesal loop, 20261201171000) and the wheel's Pandesal mode: every borrower
+// "Today with Moodeng" (the daily Pandesal loop, 20261201190000) and the wheel's Pandesal mode: every borrower
 // string, English + Filipino (Taglish). NATIVE CHECK NEEDED: every Filipino line here was written in the app port
 // (2026-12-01) and has not been read by a native speaker.
 // Rules (test: src/test/dailyPandesalLoop.test.tsx): both languages for every key, the same {placeholders}, no

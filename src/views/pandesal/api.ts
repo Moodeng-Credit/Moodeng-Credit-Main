@@ -15,7 +15,7 @@
 //   repay_jar_set(p_day) / repay_jar_tick()
 //   lesson_week() / lesson_answer(p_attempt, p_answers)
 //   screen_event(p)               -> measurement, fire and forget
-//   today_state()                 -> TodayState (the daily loop, 20261201171000)
+//   today_state()                 -> TodayState (the daily loop, 20261201190000)
 //   daily_spin()                  -> DailySpinResult (drawn on the server; the client sends nothing)
 //   daily_mission_use()           -> MissionUseResult (the weekly mission's lucky try)
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -501,7 +501,7 @@ export const readLessonAnswer = (raw: unknown): LessonAnswerResult => {
    };
 };
 
-// ── the daily loop (20261201171000) ──
+// ── the daily loop (20261201190000) ──
 const wholes = (v: unknown): number[] =>
    (Array.isArray(v) ? v : [])
       .map((x) => whole(x))

@@ -1,4 +1,4 @@
-// "Today with Moodeng" (the daily Pandesal loop, 20261201171000): a three-item checklist (Spin, Feed Moodeng,
+// "Today with Moodeng" (the daily Pandesal loop, 20261201190000): a three-item checklist (Spin, Feed Moodeng,
 // Play), the come-back streak flame, the weekly mission's five dots, the next goal ("Repay from Dec 18 for a
 // sure +$1") and the "You waited it out!" line. One purple button for the next thing left to do; "All done today.
 // See you tomorrow!" when nothing is. Overdue: "Pay first to spin again".

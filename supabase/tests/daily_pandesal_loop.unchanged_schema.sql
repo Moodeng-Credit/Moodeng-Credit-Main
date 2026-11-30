@@ -1,4 +1,4 @@
--- Everything that existed before 20261201171000_daily_pandesal_loop: every function body and its ACL, every
+-- Everything that existed before 20261201190000_daily_pandesal_loop: every function body and its ACL, every
 -- trigger, column, table / column grant, constraint and setting row. Run on the chain WITHOUT and WITH the
 -- migration (once and twice): the printed lines must be the same. Left out by name: the new functions
 -- (app_private.daily_*, app_private.today_at, public.today_state / daily_spin / daily_mission_use), the two new
