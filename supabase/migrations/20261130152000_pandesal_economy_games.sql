@@ -37,8 +37,19 @@
 --     window is closed the same way by a sweep on the next game_start or my_pandesal (app_private.game_sweep).
 --     The next start of the same game that day after a returned play meets the SAME rivals (same seed): a
 --     return is never a way to draw easier rivals.
---   * Payout by place among the four (ties go to the player): pay 8 / 5 / 3 / 1; a score of 0 pays 0. The
---     first 1st place of a Manila day adds first_premium (2), once a day.
+--   * The client never gets the rivals' final scores before the finish. game_start sends, per rival, a PACE
+--     (counted actions per second) to animate with, and a seed for jitter; the totals are fixed and stored
+--     at the start (from a server-only seed) and first leave the server in game_finish. A rival's pace is
+--     her total / seconds, moved by a hidden last-stretch factor of up to sprint_pct (8%) either way, so a
+--     client that animates pace x seconds ends within 8% of the server's total and the result screen then
+--     shows the server's numbers. (sprint_pct 0 = the animation ends within 1 of the total, and the totals
+--     can be worked out from the pace.)
+--   * Net Pandesal from games is capped per Manila day (daily_net_cap, 10): a payout is cut so that the
+--     day's payouts minus entries never pass it; once the day is at the cap a play still works, costs no
+--     entry and pays 0 ("daily_full": true in both answers).
+--   * Payout by place among the four (ties go to the player): pay 5 / 4 / 3 / 3 with an entry of 3: last place gets the
+--     entry back, nobody loses Pandesal by finishing a race; a score of 0 pays 0. The first 1st place of a
+--     Manila day adds first_premium (0 by default), once a day.
 --   * "Faster than N of 10 players today": only from real scores, when at least faster_min_players (10)
 --     OTHER people finished that game today; otherwise null and the app shows nothing.
 --   * The board shows the three characters and "You". Never another borrower.
@@ -60,6 +71,7 @@ create table if not exists public.game_plays (
   device text,
   status text not null default 'open' check (status in ('open', 'done', 'rejected', 'abandoned', 'expired')),
   entry_refunded boolean not null default false,
+  daily_full boolean not null default false,
   uses_play boolean not null default true,
   flagged boolean not null default false,
   input_log jsonb,
@@ -73,6 +85,7 @@ create table if not exists public.game_plays (
   premium bigint not null default 0
 );
 create index if not exists game_plays_user_day_idx on public.game_plays (user_id, play_day);
+create index if not exists game_plays_user_started_idx on public.game_plays (user_id, started_at);
 create index if not exists game_plays_game_done_idx on public.game_plays (game, finished_at) where status = 'done';
 alter table public.game_plays enable row level security;
 revoke all on public.game_plays from public, anon, authenticated;
@@ -127,9 +140,11 @@ returns jsonb language sql stable security definer set search_path to '' as $fun
     'plays_per_day', app_private.pe_int(c->>'plays_per_day', 3, 0, 20),
     'entry', app_private.pe_int(c->>'entry', 3, 0, 100),
     'pay', jsonb_build_array(
-      app_private.pe_int(c->'pay'->>0, 8, 0, 100), app_private.pe_int(c->'pay'->>1, 5, 0, 100),
-      app_private.pe_int(c->'pay'->>2, 3, 0, 100), app_private.pe_int(c->'pay'->>3, 1, 0, 100)),
-    'first_premium', app_private.pe_int(c->>'first_premium', 2, 0, 100),
+      app_private.pe_int(c->'pay'->>0, 5, 0, 100), app_private.pe_int(c->'pay'->>1, 4, 0, 100),
+      app_private.pe_int(c->'pay'->>2, 3, 0, 100), app_private.pe_int(c->'pay'->>3, 3, 0, 100)),
+    'first_premium', app_private.pe_int(c->>'first_premium', 0, 0, 100),
+    'daily_net_cap', app_private.pe_int(c->>'daily_net_cap', 10, 0, 100000),
+    'sprint_pct', app_private.pe_int(c->>'sprint_pct', 8, 0, 30),
     'grace_s', app_private.pe_int(c->>'grace_s', 90, 5, 600),
     'free_returns_per_day', app_private.pe_int(c->>'free_returns_per_day', 2, 0, 20),
     'starts_per_minute', app_private.pe_int(c->>'starts_per_minute', 4, 1, 60),
@@ -202,6 +217,23 @@ returns integer language sql stable security definer set search_path to '' as $f
        where p.user_id = p_user and p.play_day = (p_now at time zone 'Asia/Manila')::date and p.uses_play), 0);
 $function$;
 
+-- Today's net from games in whole Pandesal: payouts minus the entries that were not given back.
+create or replace function app_private.game_net_today(p_user uuid, p_now timestamptz)
+returns integer language sql stable security definer set search_path to '' as $function$
+  select coalesce(floor(sum(p.payout + p.premium - case when p.entry_refunded then 0 else p.entry end) / 1000000.0), 0)::integer
+  from public.game_plays p where p.user_id = p_user and p.play_day = (p_now at time zone 'Asia/Manila')::date;
+$function$;
+
+-- What the client animates a play's rivals with: [{"id", "pace"}], pace = counted actions per second. Never
+-- the totals (see the header).
+create or replace function app_private.game_rival_paces(p_rivals jsonb, p_seed integer, p_secs integer)
+returns jsonb language sql stable security definer set search_path to '' as $function$
+  select coalesce(jsonb_agg(jsonb_build_object('id', r->>'id', 'pace',
+      round((r->>'score')::numeric / greatest(p_secs, 1)
+            * (1 - (app_private.pe_rand(p_seed, 'sprint:' || (r->>'id')) * 2 - 1) * (app_private.games_cfg()->>'sprint_pct')::numeric / 100.0), 2)) order by ord), '[]'::jsonb)
+  from jsonb_array_elements(p_rivals) with ordinality x(r, ord);
+$function$;
+
 -- Gives a play's entry back, once, and closes it. p_free: may it also give the daily play back (an
 -- abandoned or timed-out play; only the first free_returns_per_day of the day do). The caller holds the
 -- borrower's row lock. Returns the balance.
@@ -256,11 +288,12 @@ begin
 end;
 $function$;
 
--- For the stalls, before the first start: {"entry", "plays_per_day", "plays_left", "pay", "first_premium"}.
+-- For the stalls, before the first start: {"entry", "plays_per_day", "plays_left", "pay", "first_premium", "daily_full"}.
 create or replace function app_private.games_view_at(p_user uuid, p_now timestamptz)
 returns jsonb language sql stable security definer set search_path to '' as $function$
   select jsonb_build_object('entry', (c->>'entry')::integer, 'plays_per_day', (c->>'plays_per_day')::integer,
-    'plays_left', app_private.game_plays_left(p_user, p_now), 'pay', c->'pay', 'first_premium', (c->>'first_premium')::integer)
+    'plays_left', app_private.game_plays_left(p_user, p_now), 'pay', c->'pay', 'first_premium', (c->>'first_premium')::integer,
+    'daily_full', app_private.game_net_today(p_user, p_now) >= (c->>'daily_net_cap')::integer)
   from (select app_private.games_cfg() as c) x;
 $function$;
 
@@ -298,6 +331,7 @@ declare
   v_seed integer := coalesce(p_seed, floor(app_private.random_unit() * 2147483647)::integer);
   v_riv jsonb;
   v_last_seed integer;
+  v_full boolean;
   v_id uuid;
   v_day date := (p_now at time zone 'Asia/Manila')::date;
 begin
@@ -324,6 +358,11 @@ begin
     return jsonb_build_object('ok', false, 'reason', 'daily_cap');
   end if;
   v_entry := (c->>'entry')::integer;
+  -- At the day's cap: the play is free and pays nothing.
+  v_full := app_private.game_net_today(p_user, p_now) >= (c->>'daily_net_cap')::integer;
+  if v_full then
+    v_entry := 0;
+  end if;
   if v_bal < app_private.pe_units(v_entry) then
     return jsonb_build_object('ok', false, 'reason', 'short', 'need', v_entry - floor(v_bal / 1000000.0));
   end if;
@@ -338,15 +377,18 @@ begin
   else
     v_riv := app_private.game_rivals_at(p_user, p_game, p_now, v_seed);
   end if;
-  insert into public.game_plays (user_id, game, play_day, started_at, seed, duration_s, entry, rivals, rivals_source, device)
+  insert into public.game_plays (user_id, game, play_day, started_at, seed, duration_s, entry, rivals, rivals_source, device, daily_full)
   values (p_user, p_game, v_day, p_now, v_seed, (g->>'secs')::integer, app_private.pe_units(v_entry), v_riv->'rivals', v_riv->>'source',
-          nullif(left(btrim(coalesce(p_device, '')), 40), ''))
+          nullif(left(btrim(coalesce(p_device, '')), 40), ''), v_full)
   returning id into v_id;
   if v_entry > 0 then
     v_bal := app_private.pandesal_post(p_user, 'game_entry', -app_private.pe_units(v_entry), 'game_play', v_id, p_game, p_now);
   end if;
-  return jsonb_build_object('ok', true, 'session', v_id, 'game', p_game, 'seed', v_seed, 'duration_s', (g->>'secs')::integer,
-    'entry', v_entry, 'window_s', (g->>'secs')::integer + (c->>'grace_s')::integer, 'rivals', v_riv->'rivals', 'pay', c->'pay',
+  -- (the seed sent is for the animation only; the rivals' totals come from the stored, server-only one)
+  return jsonb_build_object('ok', true, 'session', v_id, 'game', p_game,
+    'seed', floor(app_private.pe_rand(v_seed, 'anim') * 2147483647)::integer, 'duration_s', (g->>'secs')::integer,
+    'entry', v_entry, 'window_s', (g->>'secs')::integer + (c->>'grace_s')::integer,
+    'rivals', app_private.game_rival_paces(v_riv->'rivals', v_seed, (g->>'secs')::integer), 'pay', c->'pay', 'daily_full', v_full,
     'plays_left', app_private.game_plays_left(p_user, p_now), 'to_spend', floor(v_bal / 1000000.0));
 end;
 $function$;
@@ -368,6 +410,8 @@ declare
   v_best integer;
   v_prev integer;
   v_log jsonb := case when p_log is not null and pg_column_size(p_log) < 16000 then p_log end;
+  v_room integer;
+  v_capped boolean := false;
 begin
   if not app_private.pe_on('games', p_user) then
     return jsonb_build_object('ok', false, 'reason', 'off', 'entry_refunded', false);
@@ -434,6 +478,18 @@ begin
   else
     v_place := 4;
   end if;
+  -- The day's cap on net Pandesal from games: nothing on a play that started at the cap; otherwise the
+  -- payout is cut to what is left of the day (this play's entry is already counted).
+  if p.daily_full then
+    v_pay := 0; v_prem := 0; v_capped := true;
+  else
+    v_room := greatest((c->>'daily_net_cap')::integer - app_private.game_net_today(p_user, p_now), 0);
+    if v_pay + v_prem > v_room then
+      v_capped := true;
+      v_pay := least(v_pay, v_room);
+      v_prem := least(v_prem, v_room - v_pay);
+    end if;
+  end if;
   select max(x.score) into v_prev from public.game_plays x where x.user_id = p_user and x.game = p.game and x.status = 'done';
   update public.game_plays set status = 'done', finished_at = p_now, elapsed_ms = round(v_secs * 1000)::integer, score = p_score,
     trace = case when pg_column_size(p_trace) < 4000 then p_trace end, input_log = v_log, place = v_place,
@@ -446,7 +502,7 @@ begin
   return jsonb_build_object('ok', true, 'place', v_place, 'score', p_score, 'rivals', p.rivals, 'payout', v_pay, 'premium', v_prem,
     'to_spend', floor(v_bal / 1000000.0), 'best', v_best, 'new_best', p_score > coalesce(v_prev, 0),
     'faster_than', app_private.game_faster_than(p_user, p.game, p_score, p_now),
-    'plays_left', app_private.game_plays_left(p_user, p_now), 'entry_refunded', false);
+    'plays_left', app_private.game_plays_left(p_user, p_now), 'entry_refunded', false, 'daily_full', v_capped);
 end;
 $function$;
 
@@ -563,6 +619,8 @@ revoke all on function app_private.game_abandon_at(uuid, uuid, timestamptz) from
 revoke all on function app_private.game_return(uuid, text, text, boolean, timestamptz) from public, anon, authenticated;
 revoke all on function app_private.game_sweep(uuid, timestamptz) from public, anon, authenticated;
 revoke all on function app_private.games_view_at(uuid, timestamptz) from public, anon, authenticated;
+revoke all on function app_private.game_net_today(uuid, timestamptz) from public, anon, authenticated;
+revoke all on function app_private.game_rival_paces(jsonb, integer, integer) from public, anon, authenticated;
 revoke all on function app_private.game_board_at(uuid, text, timestamptz) from public, anon, authenticated;
 revoke all on function public.game_start(text, text) from public, anon;
 revoke all on function public.game_finish(uuid, integer, jsonb, jsonb) from public, anon;

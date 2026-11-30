@@ -704,24 +704,37 @@ select pg_temp.check('E: ledgers add up after caps', pg_temp.ledgers_ok());
 
 -- ════ F. the games ═════════════════════════════════════════════════════════════════════════════════════
 select pg_temp.sw('games', 'on');
+-- Sections F and F2 check the mechanics with the first build's payouts (8 / 5 / 3 / 1, premium 2) and the day's cap out
+-- of the way; F3 checks the defaults (5 / 4 / 3 / 3, last place gets the entry back) and the cap.
+select pg_temp.sw('pandesal_economy', '{"games": {"pay": [8, 5, 3, 1], "first_premium": 2, "daily_net_cap": 1000, "bamboo": {"kiko": {"ahead": 3}}}}');
 select pg_temp.mk(501); select pg_temp.points(501, 100);
 create temp table g (k text primary key, r jsonb);
 create temp table gt as select timestamptz '2026-12-21 10:00:00+08' as n;      -- a Monday
 insert into g select 's1', app_private.game_start_at(pg_temp.u(501), 'bamboo', 'ios-messenger', (select n from gt), 4242);
 select pg_temp.check('F start: takes the entry (3), fixes three rivals (slow < middle < quick, inside the settings ranges), gives a seed, a window and the payouts; never a percentage',
   (select r->>'ok' = 'true' and r->>'to_spend' = '97' and r->>'entry' = '3' and r->>'duration_s' = '10' and r->>'window_s' = '100' and r->>'plays_left' = '2'
-     and r->>'seed' = '4242' and r->'pay' = '[8, 5, 3, 1]'::jsonb
+     and r ? 'seed' and r->>'seed' <> '4242' and r->'pay' = '[8, 5, 3, 1]'::jsonb and r->>'daily_full' = 'false'
      and (select array_agg(x->>'id' order by ord) from jsonb_array_elements(r->'rivals') with ordinality y(x, ord)) = array['pio', 'kiko', 'tala']
-     and (r->'rivals'->0->>'score')::int between 50 and 58 and (r->'rivals'->1->>'score')::int between 59 and 91 and (r->'rivals'->2->>'score')::int between 92 and 104
-     and r::text !~* 'pct|percent|chance|odds' from g where k = 's1'), (select r::text from g where k = 's1'));
+     and r::text !~* 'pct|percent|chance|odds' from g where k = 's1')
+  and (select seed = 4242 and (rivals->0->>'score')::int between 50 and 58 and (rivals->1->>'score')::int between 59 and 91 and (rivals->2->>'score')::int between 92 and 104
+       from public.game_plays where id = ((select r from g where k = 's1')->>'session')::uuid), (select r::text from g where k = 's1'));
+select pg_temp.check('F start: the answer carries NO rival total: only a pace (actions a second) per rival, within 8% of her stored total / seconds; the seed sent is not the one the totals come from',
+  (select not exists (select 1 from jsonb_array_elements(r->'rivals') x where x ? 'score')
+     and (select bool_and((select array_agg(k order by k) from jsonb_object_keys(x) k) = array['id', 'pace']) from jsonb_array_elements(r->'rivals') x)
+     and (select bool_and(abs((a.x->>'pace')::numeric * 10 - (b.y->>'score')::numeric) <= (b.y->>'score')::numeric * 0.08 + 0.1)
+          from jsonb_array_elements(r->'rivals') with ordinality a(x, i)
+          join jsonb_array_elements((select rivals from public.game_plays where id = (r->>'session')::uuid)) with ordinality b(y, i) using (i))
+   from g where k = 's1'), (select (r->'rivals')::text from g where k = 's1'));
 insert into g select 's1b', app_private.game_start_at(pg_temp.u(501), 'bamboo', null, (select n from gt) + interval '1 second', 4242);
 select pg_temp.check('F start: the same seed gives the same rivals (the server fixes them, the client only animates)',
-  (select (select r->'rivals' from g where k = 's1') = (select r->'rivals' from g where k = 's1b')));
+  (select (select r->'rivals' from g where k = 's1') = (select r->'rivals' from g where k = 's1b')
+     and (select count(distinct rivals::text) = 1 from public.game_plays where user_id = pg_temp.u(501))));
 -- finish s1: 80 beats the slow and the middle rival (kiko is at most 76 for a first-timer) -> 2nd
 insert into g select 'f1', app_private.game_finish_at(pg_temp.u(501), ((select r from g where k = 's1')->>'session')::uuid, 80, '[8,8,8,8,8,8,8,8,8,8]'::jsonb, (select n from gt) + interval '14 seconds');
 select pg_temp.check('F finish: 2nd of four pays 5; rivals'' scores are the ones fixed at the start; no "faster than" line without real data',
   (select r->>'ok' = 'true' and r->>'place' = '2' and r->>'payout' = '5' and r->>'premium' = '0' and r->>'to_spend' = '99' and r->>'best' = '80' and r->>'new_best' = 'true'
-     and r->'faster_than' = 'null'::jsonb and r->'rivals' = (select r->'rivals' from g where k = 's1') from g where k = 'f1'), (select r::text from g where k = 'f1'));
+     and r->'faster_than' = 'null'::jsonb and r->'rivals' = (select rivals from public.game_plays where id = ((select r from g where k = 's1')->>'session')::uuid)
+     and r->'rivals'->0 ? 'score' from g where k = 'f1'), (select r::text from g where k = 'f1'));
 insert into g select 'f1r', app_private.game_finish_at(pg_temp.u(501), ((select r from g where k = 's1')->>'session')::uuid, 150, null, (select n from gt) + interval '15 seconds');
 select pg_temp.check('F finish: one finish per play: a second one is replayed and pays nothing',
   (select r = '{"ok": false, "reason": "replayed", "entry_refunded": false}'::jsonb from g where k = 'f1r') and pg_temp.bal(501) = 99);
@@ -786,12 +799,12 @@ select pg_temp.check('F start refusals: fewer points than the entry -> short (+n
   and app_private.game_finish_at(pg_temp.u(502), ((select r from g where k = 'd4a')->>'session')::uuid, 10, null, (select n from gt))->>'reason' = 'not_found'
   and not exists (select 1 from public.game_plays where user_id in (pg_temp.u(502), pg_temp.u(503))) and pg_temp.bal(502) = 2);
 -- rate limit (the daily cap raised so it is not what stops them)
-select pg_temp.sw('pandesal_economy', '{"games": {"plays_per_day": 20}}');
+select pg_temp.sw('pandesal_economy', '{"games": {"plays_per_day": 20, "pay": [8, 5, 3, 1], "first_premium": 2, "daily_net_cap": 1000, "bamboo": {"kiko": {"ahead": 3}}}}');
 select pg_temp.mk(504); select pg_temp.points(504, 100);
 create temp table g5 as select i, app_private.game_start_at(pg_temp.u(504), 'tug', null, (select n from gt) + i * interval '5 seconds', i) as r from generate_series(1, 6) i;
 select pg_temp.check('F rate limit: at most 4 starts in a minute; the 5th is too_fast and takes no entry',
   (select count(*) filter (where r->>'ok' = 'true') = 4 and count(*) filter (where r = '{"ok": false, "reason": "too_fast"}'::jsonb) = 2 from g5) and pg_temp.bal(504) = 88);
-select pg_temp.sw('pandesal_economy', '{}');
+select pg_temp.sw('pandesal_economy', '{"games": {"pay": [8, 5, 3, 1], "first_premium": 2, "daily_net_cap": 1000, "bamboo": {"kiko": {"ahead": 3}}}}');
 -- the middle rival follows the caller: someone whose own median is 88
 select pg_temp.mk(505); select pg_temp.points(505, 100);
 insert into public.game_plays (user_id, game, play_day, started_at, seed, duration_s, rivals, status, finished_at, score, place)
@@ -838,7 +851,7 @@ select pg_temp.check('F: earned never moved by playing (100 by hand, still 100);
   (select count(*) || ' plays, done ' || count(*) filter (where status = 'done') || ', rejected ' || count(*) filter (where status = 'rejected') from public.game_plays where user_id = pg_temp.u(501)));
 
 -- F2. giving the entry back: abandon, a play never finished, and the strict checks
-select pg_temp.sw('pandesal_economy', '{"games": {"plays_per_day": 6}}');
+select pg_temp.sw('pandesal_economy', '{"games": {"plays_per_day": 6, "pay": [8, 5, 3, 1], "first_premium": 2, "daily_net_cap": 1000, "bamboo": {"kiko": {"ahead": 3}}}}');
 select pg_temp.mk(590); select pg_temp.points(590, 50);
 create temp table g2 (k text primary key, r jsonb);
 create temp table g2t as select timestamptz '2026-12-24 10:00:00+08' as n;
@@ -854,11 +867,12 @@ select pg_temp.check('F2 abandon: the entry comes back once (47 -> 50), the play
   (select string_agg(k || ':' || r::text, ' ') from g2));
 insert into g2 select 'a2', app_private.game_start_at(pg_temp.u(590), 'bamboo', null, (select n from g2t) + interval '1 minute', null);
 select pg_temp.check('F2: after a returned play the same game meets the SAME rivals that day (a return is no way to draw easier ones)',
-  (select (select r->'rivals' from g2 where k = 'a1') = (select r->'rivals' from g2 where k = 'a2') and (select r->>'seed' from g2 where k = 'a1') = (select r->>'seed' from g2 where k = 'a2')));
+  (select (select r->'rivals' from g2 where k = 'a1') = (select r->'rivals' from g2 where k = 'a2') and (select r->>'seed' from g2 where k = 'a1') = (select r->>'seed' from g2 where k = 'a2')
+     and (select count(distinct rivals::text) = 1 and count(*) = 2 from public.game_plays where user_id = pg_temp.u(590) and game = 'bamboo')));
 -- a2 is never finished: the sweep on the next look gives the entry back (second free return of the day)
 create temp table g2m as select app_private.my_pandesal_at(pg_temp.u(590), (select n from g2t) + interval '5 minutes') as m;
 select pg_temp.check('F2 sweep: a play left open past its window (10 + 90 s) is closed on the next my_pandesal: entry back, play not used; my_pandesal carries the stall numbers',
-  (select m->>'to_spend' = '50' and m->'games' = '{"entry": 3, "plays_per_day": 6, "plays_left": 6, "pay": [8, 5, 3, 1], "first_premium": 2}'::jsonb from g2m)
+  (select m->>'to_spend' = '50' and m->'games' = '{"entry": 3, "plays_per_day": 6, "plays_left": 6, "pay": [8, 5, 3, 1], "first_premium": 2, "daily_full": false}'::jsonb from g2m)
   and (select status = 'expired' and entry_refunded and not uses_play from public.game_plays where id = ((select r from g2 where k = 'a2')->>'session')::uuid),
   (select m::text from g2m));
 insert into g2 select 'a2f', app_private.game_finish_at(pg_temp.u(590), ((select r from g2 where k = 'a2')->>'session')::uuid, 60, null, (select n from g2t) + interval '6 minutes');
@@ -897,7 +911,7 @@ select pg_temp.check('F2 Big Bite: a finish after 2 seconds is accepted (no "ear
   and (select input_log = '{"moves": [[120, 1], [480, 3]]}'::jsonb from public.game_plays where id = ((select r from g2 where k = 'c1')->>'session')::uuid)
   and (select input_log is null from public.game_plays where id = ((select r from g2 where k = 'c2')->>'session')::uuid),
   (select string_agg(k || ':' || r::text, ' ') from g2 where k like 'c%f'));
-select pg_temp.sw('pandesal_economy', '{}');
+select pg_temp.sw('pandesal_economy', '{"games": {"pay": [8, 5, 3, 1], "first_premium": 2, "daily_net_cap": 1000, "bamboo": {"kiko": {"ahead": 3}}}}');
 select pg_temp.mk(591); select pg_temp.points(591, 50);
 insert into g2 select 'e1', app_private.game_start_at(pg_temp.u(591), 'bite', null, (select n from g2t), null);
 insert into g2 select 'e1f', app_private.game_finish_at(pg_temp.u(591), ((select r from g2 where k = 'e1')->>'session')::uuid, 10, '{"swallowed": [4, 4, 4], "landed": [2, 2]}'::jsonb, (select n from g2t) + interval '4 seconds');
@@ -920,6 +934,36 @@ select pg_temp.check('F2 tansan_event: one valid event is one row; no kind, a ba
   and (select count(*) filter (where r->>'ok' = 'true') = 59 and count(*) filter (where r->>'reason' = 'too_fast') = 3 from ev2)
   and (select count(*) = 60 and count(*) filter (where kind = 'tap_version' and data = '{"game": "tug", "on": true}'::jsonb) = 1 from public.tansan_events where user_id = pg_temp.u(591)));
 select pg_temp.check('F2: ledgers add up after returns; earned untouched', pg_temp.ledgers_ok() and pg_temp.earned(590) = 50);
+
+-- F3. the defaults: 5 / 4 / 3 / 3 with an entry of 3, and the day's cap on net Pandesal from games
+select pg_temp.sw('pandesal_economy', '{"games": {"plays_per_day": 8, "daily_net_cap": 3}}');
+select pg_temp.mk(592); select pg_temp.points(592, 30);
+create temp table g3 (k text primary key, r jsonb);
+create temp table g3t as select timestamptz '2026-12-25 10:00:00+08' as n;
+insert into g3 select 's1', app_private.game_start_at(pg_temp.u(592), 'bamboo', null, (select n from g3t), 11);
+insert into g3 select 'f1', app_private.game_finish_at(pg_temp.u(592), ((select r from g3 where k = 's1')->>'session')::uuid, 1, null, (select n from g3t) + interval '12 seconds');
+select pg_temp.check('F3 defaults: last place gets the entry back (pays 3 for an entry of 3): nobody loses Pandesal by finishing a race',
+  (select r->'pay' = '[5, 4, 3, 3]'::jsonb from g3 where k = 's1')
+  and (select r->>'place' = '4' and r->>'payout' = '3' and r->>'to_spend' = '30' and r->>'daily_full' = 'false' from g3 where k = 'f1'), (select r::text from g3 where k = 'f1'));
+insert into g3 select 's2', app_private.game_start_at(pg_temp.u(592), 'bamboo', null, (select n from g3t) + interval '1 minute', 11);
+insert into g3 select 'f2', app_private.game_finish_at(pg_temp.u(592), ((select r from g3 where k = 's2')->>'session')::uuid, 150, null, (select n from g3t) + interval '1 minute 12 seconds');
+insert into g3 select 's3', app_private.game_start_at(pg_temp.u(592), 'bamboo', null, (select n from g3t) + interval '2 minutes', 11);
+insert into g3 select 'f3', app_private.game_finish_at(pg_temp.u(592), ((select r from g3 where k = 's3')->>'session')::uuid, 150, null, (select n from g3t) + interval '2 minutes 12 seconds');
+insert into g3 select 's4', app_private.game_start_at(pg_temp.u(592), 'bamboo', null, (select n from g3t) + interval '3 minutes', 11);
+insert into g3 select 'f4', app_private.game_finish_at(pg_temp.u(592), ((select r from g3 where k = 's4')->>'session')::uuid, 150, null, (select n from g3t) + interval '3 minutes 12 seconds');
+select pg_temp.check('F3 day cap (3 here): a win pays 5 for 3 (+2), the next win is CUT so the day stops at +3 (daily_full), and after that a play costs no entry and pays 0, with a kind flag and no refusal',
+  (select r->>'place' = '1' and r->>'payout' = '5' and r->>'daily_full' = 'false' and r->>'to_spend' = '32' from g3 where k = 'f2')
+  and (select r->>'place' = '1' and r->>'payout' = '4' and r->>'daily_full' = 'true' and r->>'to_spend' = '33' from g3 where k = 'f3')
+  and (select r->>'ok' = 'true' and r->>'entry' = '0' and r->>'daily_full' = 'true' and r->>'to_spend' = '33' from g3 where k = 's4')
+  and (select r->>'ok' = 'true' and r->>'place' = '1' and r->>'payout' = '0' and r->>'daily_full' = 'true' and r->>'to_spend' = '33' from g3 where k = 'f4')
+  and app_private.game_net_today(pg_temp.u(592), (select n from g3t) + interval '5 minutes') = 3
+  and (app_private.games_view_at(pg_temp.u(592), (select n from g3t) + interval '5 minutes')->>'daily_full')::boolean,
+  (select string_agg(k || ':' || r::text, ' ') from g3 where k in ('f2', 'f3', 's4', 'f4')));
+insert into g3 select 's5', app_private.game_start_at(pg_temp.u(592), 'bamboo', null, (select n from g3t) + interval '1 day', 11);
+select pg_temp.check('F3 day cap: the next Manila day starts fresh (entry 3 again)',
+  (select r->>'entry' = '3' and r->>'daily_full' = 'false' from g3 where k = 's5'));
+select pg_temp.sw('pandesal_economy', '{}');
+select pg_temp.check('F3: ledgers add up', pg_temp.ledgers_ok());
 
 -- ════ G. the hub ═══════════════════════════════════════════════════════════════════════════════════════
 select pg_temp.sw('hub', 'on');
@@ -1215,20 +1259,29 @@ select pg_temp.check('H: after ' || (select count(*) from public.pandesal_ledger
 select pg_temp.sw('limit_claims', 'off');
 select pg_temp.sw('pandesal_economy', '{}');
 
--- ════ I. the economy: three kinds of player over 30 days, default settings ═════════════════════════════
--- Each: feeds every day, plays all 3 plays every day (Bamboo Munch, scores drawn in the prototype's bands:
--- casual 55-65, quick 75-90, very fast 95-110), passes the weekly lesson, repays one loan on time in the
--- month (a counted one) and peels its cap, claims every reward. Twice: at launch (rivals from the settings)
--- and once real scores drive the rivals. Reported in the check's detail; the bounds below are loose.
-create temp table sim (phase text, who int, kind text, lo int, hi int);
-insert into sim values ('launch', 9001, 'casual', 55, 65), ('launch', 9002, 'quick', 75, 90), ('launch', 9003, 'very fast', 95, 110),
-                       ('real', 9011, 'casual', 55, 65), ('real', 9012, 'quick', 75, 90), ('real', 9013, 'very fast', 95, 110);
+-- ════ I. the economy: three kinds of player over 30 days, default settings, each of the four games ════════
+-- Each: plays all 3 plays every day of ONE game, scores drawn in the prototype's bands for that game (casual /
+-- quick / very fast). Twice: at launch (rivals from the settings) and once real scores drive the rivals.
+-- The Bamboo Munch players also feed every day, pass the weekly lesson, repay one loan on time in the month
+-- (a counted one), peel its cap and claim every reward: their NET is the whole month. Everyone starts with
+-- 20 to spend. Reported in the information row; the bounds checked are the targets.
+create temp table sim (phase text, who int, game text, kind text, lo int, hi int);
+insert into sim
+select ph.phase, 9000 + ph.o * 100 + gm.o * 10 + k.o, gm.game, k.kind, k.lo, k.hi
+from (values ('launch', 0), ('real', 1)) ph(phase, o),
+     (values ('bamboo', 0), ('bite', 1), ('tug', 2), ('bangka', 3)) gm(game, o),
+     lateral (select * from (values
+       ('bamboo', 'casual', 1, 55, 65), ('bamboo', 'quick', 2, 75, 90), ('bamboo', 'very fast', 3, 95, 110),
+       ('bite', 'casual', 1, 10, 16), ('bite', 'quick', 2, 18, 24), ('bite', 'very fast', 3, 26, 31),
+       ('tug', 'casual', 1, 20, 26), ('tug', 'quick', 2, 30, 38), ('tug', 'very fast', 3, 42, 50),
+       ('bangka', 'casual', 1, 55, 65), ('bangka', 'quick', 2, 75, 90), ('bangka', 'very fast', 3, 95, 110)) v(game, kind, o, lo, hi)
+       where v.game = gm.game) k;
 select pg_temp.mk(who) from sim; select pg_temp.prove(who, 2) from sim;
-select pg_temp.points(who, 20) from sim;      -- two earlier on-time repayments: they start with 20 to spend
+select pg_temp.points(who, 20) from sim;
 create temp table sim_plays (who int, day int, place int, payout int, premium int, source text);
 do $$
 declare
-  s record; d int; i int; t0 timestamptz; r jsonb; f jsonb; v_score int; c record; w record; ph text;
+  s record; d int; i int; t0 timestamptz; r jsonb; f jsonb; v_score int; c record; w record; ph text; v_secs int;
 begin
   perform setseed(0.777);
   foreach ph in array array['launch', 'real'] loop
@@ -1237,43 +1290,48 @@ begin
       for s in select * from sim where phase = ph order by who loop
         t0 := timestamptz '2027-04-05 08:00+08' + d * interval '1 day' + (case when ph = 'real' then interval '60 days' else interval '0' end);
         perform app_private.pandesal_sync(pg_temp.u(s.who), t0);
-        perform app_private.feed_moodeng_at(pg_temp.u(s.who), t0);
-        if d = 20 then      -- the month's loan: funded on day 0, repaid on time in its second half
-          perform pg_temp.repay(900000 + s.who, s.who, t0 - interval '20 days', t0 + interval '1 hour', 'full');
-        end if;
-        if d % 7 = 1 then
-          r := app_private.lesson_week_at(pg_temp.u(s.who), t0 + interval '2 hours');
-          if r->>'attempt' is not null then
-            perform app_private.lesson_answer_at(pg_temp.u(s.who), (r->>'attempt')::uuid,
-              (select array_agg(p.correct order by o.ord) from unnest(array(select (q->>'id')::int from jsonb_array_elements(r->'questions') q)) with ordinality o(id, ord)
-               join public.pace_quiz_questions p on p.id = o.id), t0 + interval '2 hours 1 minute');
+        if s.game = 'bamboo' then
+          perform app_private.feed_moodeng_at(pg_temp.u(s.who), t0);
+          if d = 20 then
+            perform pg_temp.repay(900000 + s.who, s.who, t0 - interval '20 days', t0 + interval '1 hour', 'full');
+          end if;
+          if d % 7 = 1 then
+            r := app_private.lesson_week_at(pg_temp.u(s.who), t0 + interval '2 hours');
+            if r->>'attempt' is not null then
+              perform app_private.lesson_answer_at(pg_temp.u(s.who), (r->>'attempt')::uuid,
+                (select array_agg(p.correct order by o.ord) from unnest(array(select (q->>'id')::int from jsonb_array_elements(r->'questions') q)) with ordinality o(id, ord)
+                 join public.pace_quiz_questions p on p.id = o.id), t0 + interval '2 hours 1 minute');
+            end if;
           end if;
         end if;
         for i in 1..3 loop
-          r := app_private.game_start_at(pg_temp.u(s.who), 'bamboo', 'sim', t0 + interval '3 hours' + i * interval '2 minutes', null);
+          r := app_private.game_start_at(pg_temp.u(s.who), s.game, 'sim', t0 + interval '3 hours' + i * interval '3 minutes', null);
           if (r->>'ok')::boolean then
             v_score := s.lo + floor(random() * (s.hi - s.lo + 1))::int;
-            f := app_private.game_finish_at(pg_temp.u(s.who), (r->>'session')::uuid, v_score, null, t0 + interval '3 hours' + i * interval '2 minutes' + interval '13 seconds');
+            v_secs := (r->>'duration_s')::int + 3;
+            f := app_private.game_finish_at(pg_temp.u(s.who), (r->>'session')::uuid, v_score, null, t0 + interval '3 hours' + i * interval '3 minutes' + v_secs * interval '1 second');
             insert into sim_plays values (s.who, d, (f->>'place')::int, (f->>'payout')::int, (f->>'premium')::int,
               (select rivals_source from public.game_plays where id = (r->>'session')::uuid));
           else
             insert into sim_plays values (s.who, d, null, 0, 0, r->>'reason');
           end if;
         end loop;
-        perform app_private.caps_sync(pg_temp.u(s.who), t0 + interval '4 hours');
-        for c in select b.id from public.bottle_caps b where b.user_id = pg_temp.u(s.who) and b.peeled_at is null loop
-          perform app_private.peel_cap_at(pg_temp.u(s.who), c.id, t0 + interval '4 hours 1 minute');
-        end loop;
-        for w in select x.id from public.pandesal_rewards x where x.user_id = pg_temp.u(s.who) and x.claimed_at is null loop
-          perform app_private.claim_pandesal_at(pg_temp.u(s.who), w.id, t0 + interval '5 hours');
-        end loop;
+        if s.game = 'bamboo' then
+          perform app_private.caps_sync(pg_temp.u(s.who), t0 + interval '4 hours');
+          for c in select b.id from public.bottle_caps b where b.user_id = pg_temp.u(s.who) and b.peeled_at is null loop
+            perform app_private.peel_cap_at(pg_temp.u(s.who), c.id, t0 + interval '4 hours 1 minute');
+          end loop;
+          for w in select x.id from public.pandesal_rewards x where x.user_id = pg_temp.u(s.who) and x.claimed_at is null loop
+            perform app_private.claim_pandesal_at(pg_temp.u(s.who), w.id, t0 + interval '5 hours');
+          end loop;
+        end if;
       end loop;
     end loop;
   end loop;
   perform pg_temp.sw('pandesal_economy', '{}');
 end $$;
 create temp table sim_out as
-  select s.phase, s.kind, s.who,
+  select s.phase, s.game, s.kind, s.who,
     (select count(*) from sim_plays p where p.who = s.who and p.place is not null) as plays,
     (select count(*) from sim_plays p where p.who = s.who and p.place is null) as not_played,
     (select round(avg(p.place), 2) from sim_plays p where p.who = s.who and p.place is not null) as avg_place,
@@ -1283,17 +1341,21 @@ create temp table sim_out as
     (select coalesce(sum(g.delta), 0) / 1000000 from public.pandesal_ledger g where g.user_id = pg_temp.u(s.who) and g.kind = 'earn') as repay_earn,
     (select coalesce(sum(g.delta), 0) / 1000000 from public.pandesal_ledger g where g.user_id = pg_temp.u(s.who) and g.kind = 'cap') as caps,
     (select w.balance / 1000000 - 20 from public.pandesal_wallets w where w.user_id = pg_temp.u(s.who)) as total,
-    (select string_agg(distinct p.source, '+') from sim_plays p where p.who = s.who) as rivals
+    (select max(x.net) from (select sum(p.payout + p.premium - p.entry) / 1000000 as net from public.game_plays p where p.user_id = pg_temp.u(s.who) group by p.play_day) x) as best_day
   from sim s;
-select pg_temp.check('I economy (30 days, defaults; price of +$1 = ' || app_private.bakery_price('limit') || ', a tier-2 month allows 3 = ' || 3 * app_private.bakery_price('limit') || ' Pandesal)',
-  (select bool_and(total >= -20) and bool_and(plays + not_played = 90) from sim_out)
-  and (select total from sim_out where phase = 'launch' and kind = 'quick') between 50 and 140
-  and (select total from sim_out where phase = 'launch' and kind = 'casual') between 20 and 130
-  and (select total from sim_out where phase = 'launch' and kind = 'very fast') > (select total from sim_out where phase = 'launch' and kind = 'quick')
-  and (select total from sim_out where phase = 'launch' and kind = 'casual') <= (select total from sim_out where phase = 'launch' and kind = 'quick') + 40,
-  (select string_agg(format('%s/%s: plays %s (unplayed %s), avg place %s, entries -%s, payouts +%s, game net %s, feed milestones +%s, repayment +%s, cap +%s, NET %s = %s x the +$1 price [rivals: %s]',
-     phase, kind, plays, not_played, avg_place, round(entries), round(payouts), round(payouts - entries), round(feed_claims), round(repay_earn), round(caps), round(total), round(total::numeric / app_private.bakery_price('limit'), 1), rivals), E'\n' order by phase, who) from sim_out));
-insert into results select 'I economy table (information)', true, (select detail from results where name like 'I economy (30 days%');
+select pg_temp.check('I economy: nobody goes negative from playing (in any game, against either kind of rival), and no day''s net from games passes the cap (10)',
+  (select bool_and(payouts - entries >= 0) and bool_and(best_day <= 10) and bool_and(plays = 90) from sim_out),
+  (select string_agg(phase || '/' || game || '/' || kind || ' ' || round(payouts - entries) || ' best day ' || round(best_day), ', ') from sim_out where payouts - entries < 0 or best_day > 10 or plays <> 90));
+select pg_temp.check('I economy targets (whole month, Bamboo players; +$1 = ' || app_private.bakery_price('limit') || ', a tier-2 month allows 3 = ' || 3 * app_private.bakery_price('limit') || '): casual about +30 to +60, quick about +80 to +110, very fast at most +200',
+  (select bool_and(case kind when 'casual' then total between 20 and 80 when 'quick' then total between 60 and 120 else total <= 200 end) from sim_out where game = 'bamboo'),
+  (select string_agg(phase || '/' || kind || ' ' || round(total), ', ' order by who) from sim_out where game = 'bamboo'));
+select pg_temp.check('I economy: no game is a clearly better farm: for each kind of player the games'' monthly nets are within 45 of each other',
+  (select bool_and(spread <= 45) from (select phase, kind, max(payouts - entries) - min(payouts - entries) as spread from sim_out group by phase, kind) x),
+  (select string_agg(phase || '/' || kind || ' ' || round(spread), ', ') from (select phase, kind, max(payouts - entries) - min(payouts - entries) as spread from sim_out group by phase, kind) x));
+insert into results select 'I economy table (information)', true,
+  (select string_agg(format('%s | %s | %s | avg place %s | game net %s | best day %s', phase, game, kind, avg_place, round(payouts - entries), round(best_day))
+     || case when game = 'bamboo' then format(' | feed +%s, repayment +%s, cap +%s | MONTH NET %s = %s x the +$1 price', round(feed_claims), round(repay_earn), round(caps), round(total), round(total::numeric / app_private.bakery_price('limit'), 1)) else '' end,
+     E'\n' order by who) from sim_out);
 
 -- ════ J. grants, row level security, and what a borrower can see ═══════════════════════════════════════
 create temp table pe_tables as select unnest(array['pandesal_wallets', 'pandesal_ledger', 'pandesal_rewards', 'voucher_cutovers', 'voucher_grandfathered',
@@ -1312,7 +1374,7 @@ create temp table pe_fns as
   select p.oid, n.nspname, p.proname, p.prosecdef, p.provolatile, p.proconfig, pg_get_functiondef(p.oid) as src
   from (select * from pg_proc where prokind = 'f' and pronamespace in ('app_private'::regnamespace, 'public'::regnamespace) offset 0) p
   join pg_namespace n on n.oid = p.pronamespace
-  where p.proname ~ '^(pe_|pandesal_|bakery_|game_(start|finish|board|cfg|my_median|rivals_at|plays_left|faster_than|abandon|return|sweep)|games_(cfg|view_at)|tansan_event|screen_event|voucher_(mode_for|cutover|spins_before|claims_pandesal_gate|reward_is_pandesal)|vouchers_left|my_pandesal|claim_pandesal|admin_voucher_rewards_cutover|my_caps|peel_cap|caps_|hub_|feed_|jar_|repay_jar_|lesson_|play_days_week|engagement_signals|admin_pandesal)'
+  where p.proname ~ '^(pe_|pandesal_|bakery_|game_(start|finish|board|cfg|my_median|rivals_at|rival_paces|net_today|plays_left|faster_than|abandon|return|sweep)|games_(cfg|view_at)|tansan_event|screen_event|voucher_(mode_for|cutover|spins_before|claims_pandesal_gate|reward_is_pandesal)|vouchers_left|my_pandesal|claim_pandesal|admin_voucher_rewards_cutover|my_caps|peel_cap|caps_|hub_|feed_|jar_|repay_jar_|lesson_|play_days_week|engagement_signals|admin_pandesal)'
     and p.proname not in ('pandesal_total', 'pandesal_for_luck', 'pandesal_luck_bonus', 'voucher_milestone_reached');
 select pg_temp.check('J: ' || count(*) || ' functions; every one has search_path '''' and is SECURITY DEFINER, except pure helpers that read no table',
   count(*) > 80 and bool_and(proconfig @> array['search_path=""'])

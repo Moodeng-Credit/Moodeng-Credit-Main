@@ -52,6 +52,8 @@
 --   between funding and repayment). The loan behaviour dataset joins them:
 --     select b.*, e.*, u.* from public.loan_behaviour b
 --     left join public.loan_engagement e using (loan_id) left join public.user_engagement u using (user_id);
+--   public.loan_engagement works one loan at a time (seven small indexed lookups per loan): an export must
+--   PAGE BY DATE (join it to loans filtered on funded_at, a month at a time), never select the whole view.
 --   20261130120000_data_first_capture.sql (the view file) is not edited. Both views are security_invoker with
 --   no grants: the service role and the SQL editor only.
 -- ROLLBACK: switches off. Tables and views can stay.
