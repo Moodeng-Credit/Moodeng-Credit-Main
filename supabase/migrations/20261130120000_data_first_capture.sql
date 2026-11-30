@@ -23,7 +23,8 @@
 --                                wallet sent it: instant_wallet / own_wallet / unknown). Never the address.
 --   loan_behaviour (view)        one row per loan, ids only. Admins read it through admin_loan_behaviour().
 --                                Reads loans.tier_when_requested (the ladder, 20261129100000) and, when it
---                                exists, base_lesson_attempts (20261130110000) via loan_lesson_signals().
+--                                exists, base_lesson_attempts (20261130110000) via loan_lesson_signals(), and
+--                                the fee discount tables (20261130090000) via loan_fee_discount_signals().
 --   admin_user_auto_signals      + quick answers and repay sources (Admin → user page)
 --
 -- No trigger on loans (a borrower-invoked trigger that touched app_private broke every request on
@@ -32,6 +33,7 @@
 -- APPLY: after 20261129210000_repeat_loan_observe.sql (and the ladder / pace / lucky-try migrations, whose
 -- tables the view reads). Safe to run twice.
 -- ROLLBACK: drop view public.loan_behaviour; drop function app_private.loan_lesson_signals(uuid, timestamptz, timestamptz),
+--   app_private.loan_fee_discount_signals(uuid),
 --   public.admin_loan_behaviour(date, date),
 --   public.why_now_card_info(), public.save_repay_source(uuid, text), public.repay_source_card_state(),
 --   public.income_refresh_state(); re-run the save_loan_request_context / why_now_card_state /
@@ -410,6 +412,41 @@ end;
 $function$;
 revoke all on function app_private.loan_lesson_signals(uuid, timestamptz, timestamptz) from public, anon, authenticated;
 
+-- discount_* come from the fee discount tables (20261130090000_fee_discount.sql), looked up by name at run
+-- time in the same way, so this file applies before or after that migration (NULL until the tables exist).
+--   discount_amount  the discount attached to this request when it was made (fee_discount_uses.amount: what
+--                    comes off the borrower's side). NULL = no discount on this loan. Not loans.fee_discount_amount,
+--                    which changes meaning once the discount is used.
+--   discount_state   what became of it: attached | top_up_pending | claimed | sent | absorbed | released | void
+--   discount_earned  repaying THIS loan earned a discount (a fee_discount_credits row names it). false = no.
+create or replace function app_private.loan_fee_discount_signals(p_loan uuid)
+returns table (amount numeric, state text, earned boolean)
+language plpgsql
+stable
+set search_path = ''
+as $function$
+declare
+  v_amount numeric;
+  v_state text;
+  v_earned boolean;
+begin
+  if p_loan is null then
+    return query select null::numeric, null::text, null::boolean;
+    return;
+  end if;
+  if to_regclass('public.fee_discount_uses') is not null then
+    execute 'select u.amount::numeric, u.state from public.fee_discount_uses u where u.loan_id = $1 limit 1'
+      into v_amount, v_state using p_loan;
+  end if;
+  if to_regclass('public.fee_discount_credits') is not null then
+    execute 'select exists (select 1 from public.fee_discount_credits c where c.earned_loan_id = $1)'
+      into v_earned using p_loan;
+  end if;
+  return query select v_amount, v_state, v_earned;
+end;
+$function$;
+revoke all on function app_private.loan_fee_discount_signals(uuid) from public, anon, authenticated;
+
 drop view if exists public.loan_behaviour;
 create view public.loan_behaviour
 with (security_invoker = true)
@@ -453,6 +490,9 @@ select
   les.attempts as lessons_attempts,
   les.first_try_passes as lessons_first_try_passes,
   les.wrong_picks as learning_wrong_picks,
+  fd.amount as discount_amount,
+  fd.state as discount_state,
+  fd.earned as discount_earned,
   -- outcome
   case
     when l.refunded_at is not null then 'refunded'
@@ -536,12 +576,16 @@ left join lateral (
                and ctx.quick_question is not null and p.quick_question = ctx.quick_question
              order by p.created_at desc limit 1) same_q on true
 ) chg on true
-left join lateral app_private.loan_lesson_signals(l.borrower_user_id, l.created_at, l.repaid_at) les on true;
+left join lateral app_private.loan_lesson_signals(l.borrower_user_id, l.created_at, l.repaid_at) les on true
+left join lateral app_private.loan_fee_discount_signals(l.id) fd on true;
 
 comment on view public.loan_behaviour is
   'Data first (spec 6m): one row per loan, ids only. Admins read it via admin_loan_behaviour(from, to). lessons_*/learning_* are NULL until the Base lessons attempts table (20261130110000) exists.';
 comment on column public.loan_behaviour.tier_when_requested is 'The borrower''s tier (1 to 5) when they asked (loans.tier_when_requested, set by the ladder''s insert trigger). NULL before the ladder.';
 comment on column public.loan_behaviour.group_now is 'The borrower''s group NOW, not at request time (see tier_when_requested).';
+comment on column public.loan_behaviour.discount_amount is 'Fee discount attached to this request when it was made (USDC off the borrower''s side). NULL = none, or the fee discount tables do not exist.';
+comment on column public.loan_behaviour.discount_state is 'What became of that discount: attached | top_up_pending | claimed | sent | absorbed | released | void.';
+comment on column public.loan_behaviour.discount_earned is 'Repaying this loan earned a fee discount. NULL while the fee discount tables do not exist.';
 comment on column public.loan_behaviour.lessons_attempts is 'Base lessons attempts (no replays) started between the request and the repayment. NULL while public.base_lesson_attempts does not exist.';
 revoke all on public.loan_behaviour from public, anon, authenticated;
 

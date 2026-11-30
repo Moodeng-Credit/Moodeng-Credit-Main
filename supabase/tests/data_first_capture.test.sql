@@ -268,7 +268,7 @@ insert into results select 'admin signals carry quick answers and repay sources'
 -- Exact column list, and no personal / free-text field.
 insert into results select 'view columns are exactly the documented list', (
   select string_agg(column_name::text, ',' order by ordinal_position) from information_schema.columns where table_schema = 'public' and table_name = 'loan_behaviour'
-) = 'loan_id,user_id,is_test,requested_at,funded_at,repaid_at,due_date,loan_amount,total_repayment_amount,limit_when_requested,tier_when_requested,group_now,pace_level_at_request,auto_approve_eligible,auto_approve_reasons,why_now_category,why_now_has_note,why_now_has_photo,quick_question,quick_answer,repay_source,check_in_answer,hours_fund_to_repay,hours_repay_to_next_request,request_hour_local,request_weekday_local,repay_hour_local,repay_weekday_local,repay_sender,repay_method,reminders_before_paid,game_days_in_loan,days_active_in_loan,answer_changes_vs_previous,lessons_attempts,lessons_first_try_passes,learning_wrong_picks,outcome,late_days',
+) = 'loan_id,user_id,is_test,requested_at,funded_at,repaid_at,due_date,loan_amount,total_repayment_amount,limit_when_requested,tier_when_requested,group_now,pace_level_at_request,auto_approve_eligible,auto_approve_reasons,why_now_category,why_now_has_note,why_now_has_photo,quick_question,quick_answer,repay_source,check_in_answer,hours_fund_to_repay,hours_repay_to_next_request,request_hour_local,request_weekday_local,repay_hour_local,repay_weekday_local,repay_sender,repay_method,reminders_before_paid,game_days_in_loan,days_active_in_loan,answer_changes_vs_previous,lessons_attempts,lessons_first_try_passes,learning_wrong_picks,discount_amount,discount_state,discount_earned,outcome,late_days',
   (select string_agg(column_name::text, ',' order by ordinal_position) from information_schema.columns where table_schema = 'public' and table_name = 'loan_behaviour');
 insert into results select 'no personal or free-text field in the view', not exists (
   select 1 from information_schema.columns where table_schema = 'public' and table_name = 'loan_behaviour'
@@ -325,9 +325,35 @@ insert into results select 'lessons columns fill from base_lesson_attempts insid
 insert into results select 'a loan with no attempts in it reads 0, not NULL, once the table exists',
   (select lessons_attempts = 0 and lessons_first_try_passes = 0 and learning_wrong_picks = 0 from public.loan_behaviour where loan_id = pg_temp.l(10)),
   (select lessons_attempts::text from public.loan_behaviour where loan_id = pg_temp.l(10));
+-- Fee discount (20261130090000) lands later or earlier: NULL without its tables, values once they exist.
+insert into results select 'discount columns are NULL while the fee discount tables do not exist',
+  (select bool_and(discount_amount is null and discount_state is null and discount_earned is null) from public.loan_behaviour), null;
+create table if not exists public.fee_discount_credits (
+  id uuid primary key default gen_random_uuid(), user_id uuid not null, earned_loan_id uuid not null unique, amount numeric(12, 6) not null,
+  expires_at timestamptz not null default now() + interval '60 days');
+create table if not exists public.fee_discount_uses (
+  id uuid primary key default gen_random_uuid(), credit_id uuid not null, user_id uuid not null, loan_id uuid unique,
+  amount numeric(12, 6) not null, state text not null);
+-- l2 (u2, repaid on time) earned one; it was attached to their next request l3; l4's was given back unused.
+insert into public.fee_discount_credits (id, user_id, earned_loan_id, amount) values
+  ('22222222-0000-0000-0000-000000000001', pg_temp.u(2), pg_temp.l(2), 1);
+insert into public.fee_discount_uses (credit_id, user_id, loan_id, amount, state) values
+  ('22222222-0000-0000-0000-000000000001', pg_temp.u(2), pg_temp.l(3), 1, 'attached'),
+  ('22222222-0000-0000-0000-000000000001', pg_temp.u(3), pg_temp.l(4), 1, 'released'),
+  ('22222222-0000-0000-0000-000000000001', pg_temp.u(2), null, 1, 'held');   -- only a hold: on no loan
+insert into results select 'discount at request: l3 carries $1 attached, l4 $1 released, a loan without one NULL',
+  (select discount_amount = 1 and discount_state = 'attached' from public.loan_behaviour where loan_id = pg_temp.l(3))
+  and (select discount_amount = 1 and discount_state = 'released' from public.loan_behaviour where loan_id = pg_temp.l(4))
+  and (select discount_amount is null and discount_state is null from public.loan_behaviour where loan_id = pg_temp.l(10)),
+  (select string_agg(coalesce(discount_amount::text, 'null') || ':' || coalesce(discount_state, 'null'), ',' order by loan_id) from public.loan_behaviour where loan_id in (pg_temp.l(3), pg_temp.l(4), pg_temp.l(10)));
+insert into results select 'discount earned: yes on the loan whose repayment earned it (l2), no (not NULL) on the others',
+  (select discount_earned from public.loan_behaviour where loan_id = pg_temp.l(2))
+  and (select bool_and(discount_earned = false) from public.loan_behaviour where loan_id <> pg_temp.l(2)), null;
+insert into results select 'the view is still one row per loan with the discount tables in place',
+  (select count(*) from public.loan_behaviour) = (select count(*) from public.loans), null;
 select pg_temp.try('export: admin again', pg_temp.u(99), $q$select public.admin_loan_behaviour(current_date - 400, current_date + 1)::text$q$);
-insert into results select 'the admin export carries the same lesson numbers',
-  (select (r ->> 'lessons_attempts')::int = 3 and (r ->> 'tier_when_requested')::int = 3
+insert into results select 'the admin export carries the same lesson, tier and discount values',
+  (select (r ->> 'lessons_attempts')::int = 3 and (r ->> 'tier_when_requested')::int = 3 and (r ->> 'discount_amount')::numeric = 1 and r ->> 'discount_state' = 'released' and (r ->> 'discount_earned') = 'false'
    from jsonb_array_elements(pg_temp.val('export: admin again')::jsonb -> 'rows') r where (r ->> 'loan_id')::uuid = pg_temp.l(4)),
   null;
 
