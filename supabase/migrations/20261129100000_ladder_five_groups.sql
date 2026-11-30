@@ -95,7 +95,13 @@
 --   7. THE GROWTH RULE (section 7): one rule for tiers 2 to 5, decided by the database from the loan
 --      itself: under 7 days after funding nothing; held into its second half and on time -> the tier's
 --      step; earlier -> ONE spin drawn here from public.ladder_settings (most lose); late -> nothing. Every
---      raise is cut to the month's cap and the limit cap. public.apply_loan_progression keeps its 5
+--      raise is cut to the month's cap and the limit cap.
+--      ON TIME IS REQUIRED TO GROW (owner, 2026-11-30), for EVERY borrower who joined from 2026-09-01, on
+--      every rule: the tier rule, the +$10 step and the first spin ladder, also for a loan funded before the
+--      switch date. A loan paid after its due day earns no step and no spin ('none', reason 'late').
+--      Only legacy joiners (before 2026-09-01) keep the rule they had: lateness does not block their step.
+--      public.my_limit_notice tells the borrower so (new keys, see section 10b):
+--        "late": true | false, "late_since": the repayment time or null public.apply_loan_progression keeps its 5
 --      arguments (the 7-argument one from the hardening file is dropped).
 --   7a. THE SURE PATH: notches from lost spins / lost lucky tries (5 = a guaranteed +$1), every 3rd COUNTED
 --      repayment = a guaranteed +$1, banked when it cannot land (limit_spin_bonus_bank.amount) and landed
@@ -123,7 +129,9 @@
 --      held_alerted_at. The tier when a loan was asked for is saved in public.loan_request_tiers (one row
 --      per loan, written by the insert trigger; TEAM ONLY). It is NOT a column on public.loans: borrowers
 --      can read their own loans row, and a tier must never reach a borrower.
---  10. The $10 floor: effective_limit(), the limit-at-request trigger, my_limit_notice, notify_limit_up (a rise
+--  10. my_limit_notice also carries the new "paid late, so the limit did not grow this time" notice
+--      ("late", "late_since"; the old keys "show", "limit", "since" are unchanged).
+--      The $10 floor: effective_limit(), the limit-at-request trigger, my_limit_notice, notify_limit_up (a rise
 --      from $10 is announced; nothing is sent for a claim), enforce_borrower_credit_limits,
 --      record_loan_payment and apply_idr_peg_on_repayment (the limit they record), link_credit_facility_loan
 --      (loans under $10, not $15, are skipped as tests). Those last five are the live bodies with only that
@@ -2307,7 +2315,8 @@ revoke all on function app_private.land_banked_at(uuid, timestamptz) from public
 --   repaid in its second half (app_private.loan_reward_from_at) and on time
 --                                                           -> the tier's step, applied now (kind 'full'):
 --                                                              tier 2 +$1, tier 3 up to +$5, tiers 4-5 up to +$10
---   repaid in its second half but late                      -> nothing ('none', reason 'late')
+--   repaid late (after its due day), whenever               -> nothing ('none', reason 'late'): on time is
+--                                                              required for the step AND for the spin
 --   repaid earlier (but 7 days or more after funding)       -> ONE spin (kind 'early'), drawn HERE from the
 --                                                              settings row (app_private.spin_prize). Most
 --                                                              spins lose: a spin row with nothing on it
@@ -2322,6 +2331,10 @@ revoke all on function app_private.land_banked_at(uuid, timestamptz) from public
 --                   bank on top), never past the ceiling.
 --   From ladder5_from on, a step or first-rules spin written to a borrower in tier 2 to 5 is cut to what is
 --   left of their month AND to their tier's step (tier 2: +$1 per event).
+--   ON TIME IS REQUIRED here too (owner, 2026-11-30) for everyone who joined from 2026-09-01: a 'step' or a
+--   first-rules 'spin' for a loan paid after its due day answers 'none', reason 'late' (recorded on the
+--   loan), whenever the loan was funded. Legacy joiners (before 2026-09-01) keep today's rule: a late
+--   repayment in the second half still takes its step.
 --   p_expected_cs  the limit the decision was made on. If it moved, nothing is written ('changed').
 -- The database checks for itself that the loan is Paid, not refunded, was a full-limit loan (against
 -- loans.limit_when_requested) and was repaid after the new edge functions took over
@@ -2330,7 +2343,7 @@ revoke all on function app_private.land_banked_at(uuid, timestamptz) from public
 --   applied | waiting   written (the limit raised now / a won spin saved to open later)
 --   already             this loan grew before: the saved numbers, nothing written
 --   none                nothing to add (too early, late, a lost spin, at the cap, the month is used up,
---                       tier 1); recorded on the loan
+--                       tier 1); recorded on the loan (except a 'step' sent too early, which can be re-run)
 --   changed             the limit moved, or (reason 'rule') the kind does not fit the database's rule
 --   paused              growth is paused for this borrower; a hold is recorded
 --   not_approved        the borrower is not approved; a hold is recorded (a first-rules spin is saved waiting)
@@ -2547,10 +2560,11 @@ begin
   -- its second half but under 7 days after funding still earns nothing).
   if v_rule = 'tier' then
     v_min_days := (app_private.ladder_rules()->>'early_min_days')::integer;
+    -- On time is required for the step AND for the spin (a late part of a two-payment loan counts as late).
     v_case := case
       when l.repaid_at < v_funded + make_interval(days => v_min_days) then 'too_early'
-      when l.repaid_at >= coalesce(app_private.loan_reward_from_at(l), v_funded + interval '48 hours')
-        then case when coalesce(app_private.is_loan_repaid_on_time(l), false) then 'full' else 'late' end
+      when not coalesce(app_private.is_loan_repaid_on_time(l), false) then 'late'
+      when l.repaid_at >= coalesce(app_private.loan_reward_from_at(l), v_funded + interval '48 hours') then 'full'
       else 'early' end;
   end if;
 
@@ -2634,6 +2648,14 @@ begin
     if l.repaid_at < v_counts_from then
       return jsonb_build_object('status', 'none', 'reason', 'too_early', 'counts_from', v_counts_from);
     end if;
+    -- On time is required (owner, 2026-11-30) for everyone who joined from 2026-09-01, also for a loan
+    -- funded before the switch. Legacy joiners keep today's rule: lateness does not block their step.
+    if not v_legacy and not coalesce(app_private.is_loan_repaid_on_time(l), false) then
+      insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
+      values (p_loan, v_user, 'none', v_at, v_at, p_now);
+      update public.loan_growth_holds set resolved_at = p_now where loan_id = p_loan and resolved_at is null;
+      return jsonb_build_object('status', 'none', 'reason', 'late');
+    end if;
     -- A step is +$10 at most. Only a legacy borrower (joined before 2026-09-01) keeps the old ladder's
     -- bigger step ($20 -> $40). Anything larger is a caller's mistake, not a rule: refused loudly.
     if p_step_to > v_cs + (case when v_legacy then 20 else 10 end) then
@@ -2658,6 +2680,14 @@ begin
     return jsonb_build_object('status', 'applied', 'spin', false, 'from_limit', v_at, 'to_limit', v_to, 'claim', v_claim is not null);
   else
     -- The first spin rules (a loan funded before the switch): +$2 to +$5, one saved +$1 from the bank on top.
+    -- On time is required here too (owner, 2026-11-30; nobody on this rule is a legacy joiner, but the same
+    -- test is kept): a loan paid after its due day gets no spin.
+    if not v_legacy and not coalesce(app_private.is_loan_repaid_on_time(l), false) then
+      insert into public.loan_progressions (loan_id, user_id, kind, from_limit, to_limit, created_at)
+      values (p_loan, v_user, 'none', v_at, v_at, p_now);
+      update public.loan_growth_holds set resolved_at = p_now where loan_id = p_loan and resolved_at is null;
+      return jsonb_build_object('status', 'none', 'reason', 'late');
+    end if;
     v_kind := 'spin';
     v_drawn := least(floor(p_drawn), 5);
     if exists (select 1 from public.limit_spin_bonus_bank b where b.user_id = v_user) then
@@ -3433,6 +3463,17 @@ grant execute on function public.my_next_limit_spin() to authenticated;
 --     2026-11-27);
 --   * a missing limit is $15 and no limit reads under $10, as everywhere else;
 --   * "below the ceiling" is judged on the whole-dollar ceiling.
+-- NEW (owner, 2026-11-30): "paid late, so the limit did not grow this time". The answer is now
+--   {"show": true|false, "limit": 25, "since": time|null, "late": true|false, "late_since": time|null}
+--   show / limit / since   unchanged: the "repaid too early / reset" notice ("your limit stays at $X")
+--   late                   true = in the last 30 days they fully repaid a full-limit loan AFTER its due day,
+--                          and their limit has not grown since and is still below their ceiling. The app
+--                          shows: "You paid late, so your limit did not grow this time. Pay on or before
+--                          the due day and it grows." (the wording is the app's).
+--   late_since             when that loan was repaid (the latest one), else null
+--   Never for legacy joiners (before 2026-09-01: lateness does not block their step) and never for tier 1
+--   (nothing grows for them anyway; the notice would hint at a rule they do not have). An older app ignores
+--   the two new keys; "show" is NOT set by a late repayment, so the existing card never shows the wrong text.
 create or replace function public.my_limit_notice()
 returns jsonb
 language sql
@@ -3441,14 +3482,16 @@ security definer
 set search_path to ''
 as $function$
   with me as (
-    select u.id, app_private.effective_limit(u.cs) as cs, app_private.limit_ceiling(u.id) as info
+    select u.id, app_private.effective_limit(u.cs) as cs, app_private.limit_ceiling(u.id) as info,
+      (u.created_at is not null and u.created_at < app_private.ladder_legacy_before()) as legacy
     from public.users u where u.id = auth.uid()
   ),
   rule as (
-    select me.id, me.cs,
+    select me.id, me.cs, me.legacy,
       coalesce(floor(app_private.safe_num(me.info->>'ceiling')), 1000) as ceiling,
       app_private.grows_on_tier(me.info) as budget,
-      coalesce(me.info->>'old_rule', 'step') = 'spin' as old_spin
+      coalesce(me.info->>'old_rule', 'step') = 'spin' as old_spin,
+      coalesce(me.info->>'group', '') = 'g1' as tier1
     from me
   ),
   reset as (
@@ -3471,12 +3514,28 @@ as $function$
         else l.funded_at + interval '48 hours'
       end
       and l.repaid_at > now() - interval '30 days'
+  ),
+  -- "paid late, so the limit did not grow this time": a full-limit loan fully repaid after its due day in
+  -- the last 30 days, the limit has not grown since and is below the ceiling. Not for legacy joiners (late
+  -- does not block them) and not for tier 1.
+  late as (
+    select max(l.repaid_at) as at from public.loans l, rule
+    where l.borrower_user_id = rule.id and l.repayment_status = 'Paid' and l.refunded_at is null and not coalesce(l.is_test, false)
+      and not rule.legacy and not rule.tier1
+      and l.credit_limit_at_repayment is not null and l.loan_amount >= l.credit_limit_at_repayment
+      and l.credit_limit_at_repayment >= rule.cs
+      and rule.cs < rule.ceiling
+      and l.funded_at is not null
+      and not coalesce(app_private.is_loan_repaid_on_time(l), false)
+      and l.repaid_at > now() - interval '30 days'
   )
-  select case when rule.id is null then jsonb_build_object('show', false)
+  select case when rule.id is null then jsonb_build_object('show', false, 'late', false)
     else jsonb_build_object(
       'show', (select at from reset) is not null or (select at from fast) is not null,
       'limit', rule.cs,
-      'since', greatest((select at from reset), (select at from fast)))
+      'since', greatest((select at from reset), (select at from fast)),
+      'late', (select at from late) is not null,
+      'late_since', (select at from late))
   end
   from (select 1) one left join rule on true;
 $function$;

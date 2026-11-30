@@ -1586,8 +1586,42 @@ select pg_temp.check('limit notice: no limit saved reads as 15',
   (select (v->>'limit')::numeric = 15 and (v->>'show')::boolean from notices where n = 5009), (select v::text from notices where n = 5009));
 set role authenticated;
 select pg_temp.as_user(null);
-insert into results select 'limit notice: signed out -> show false', public.my_limit_notice() = jsonb_build_object('show', false), public.my_limit_notice()::text;
+insert into results select 'limit notice: signed out -> show false (and late false)', public.my_limit_notice() = jsonb_build_object('show', false, 'late', false), public.my_limit_notice()::text;
 reset role;
+-- S5: the new notice "paid late, so the limit did not grow this time". Loans dated relative to today (the
+-- notice looks 30 days back): funded 45 days ago for 30 days, repaid 5 days ago = 10 days late.
+select pg_temp.tier(5021, 3); select pg_temp.paid_loan(5021, 5021, now() - interval '45 days', interval '40 days', 15);            -- tier 3, late
+select pg_temp.tier(5022, 3); select pg_temp.paid_loan(5022, 5022, now() - interval '45 days', interval '20 days', 15);            -- tier 3, on time
+select pg_temp.mk(5023, '10_14k', 15, 'approved', '2026-08-15+07'); select pg_temp.paid_loan(5023, 5023, now() - interval '45 days', interval '40 days', 15);  -- legacy joiner, late
+select pg_temp.tier(5024, 1); select pg_temp.paid_loan(5024, 5024, now() - interval '45 days', interval '40 days', 15);            -- tier 1, late
+select pg_temp.tier(5025, 3, 20); select pg_temp.paid_loan(5025, 5025, now() - interval '45 days', interval '40 days', 15);        -- late, but the limit has grown since (15 -> 20)
+select pg_temp.tier(5026, 3, 35); select pg_temp.paid_loan(5026, 5026, now() - interval '45 days', interval '40 days', 35);        -- late, at the ceiling already
+select pg_temp.tier(5027, 3); select pg_temp.paid_loan(5027, 5027, now() - interval '45 days', interval '40 days', 10);            -- late, but a loan smaller than the limit
+update public.loans set credit_limit_at_repayment = 15 where id = pg_temp.l(5027);
+select pg_temp.tier(5028, 3); select pg_temp.paid_loan(5028, 5028, now() - interval '90 days', interval '50 days', 15);            -- late, but repaid 40 days ago
+select pg_temp.tier(5029, 3); select pg_temp.paid_loan(5029, 5029, now() - interval '45 days', interval '40 days', 15);
+update public.loans set refunded_at = now() where id = pg_temp.l(5029);                                                            -- late, refunded
+set role authenticated;
+do $$
+declare n int;
+begin
+  for n in 5021..5029 loop
+    perform set_config('request.jwt.claim.sub', ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0')), false);
+    insert into notices values (n, public.my_limit_notice());
+  end loop;
+  perform set_config('request.jwt.claim.sub', '', false);
+end $$;
+reset role;
+select pg_temp.check('S5 notice: a full-limit loan repaid 10 days late in the last 30 days, limit not grown since and below the ceiling -> "late": true with when it was repaid; the old card ("show") is NOT switched on by it; exactly these five keys',
+  (select (v->>'late')::boolean and not (v->>'show')::boolean and (v->>'limit')::numeric = 15 and v->>'since' is null
+          and (v->>'late_since')::timestamptz = (select repaid_at from public.loans where id = pg_temp.l(5021))
+          and (select array_agg(k order by k) from jsonb_object_keys(v) k) = array['late', 'late_since', 'limit', 'show', 'since'] from notices where n = 5021),
+  (select v::text from notices where n = 5021));
+select pg_temp.check('S5 notice: not for a loan paid on time, a legacy joiner (late does not block them), tier 1, a limit that has grown since, a limit at its ceiling, a loan smaller than the limit, a repayment over 30 days ago, a refunded loan',
+  (select count(*) = 8 and bool_and(not (v->>'late')::boolean and v->>'late_since' is null) from notices where n between 5022 and 5029),
+  (select string_agg(n || ': ' || v::text, ' | ' order by n) from notices where n between 5022 and 5029 and (v->>'late')::boolean));
+select pg_temp.check('S5 notice: the answer carries no tier (and every earlier answer has the two new keys)',
+  not exists (select 1 from notices where pg_temp.leaks(v)) and not exists (select 1 from notices where not (v ? 'late')));
 
 -- ════ O. "your limit went up": a rise from $10 is announced ══════════════════════════════════════════════
 select pg_temp.mk(6001, 'under_10k', 10);
@@ -1892,8 +1926,11 @@ select pg_temp.check('M2: a first-rules spin repaid after the switch with the mo
   (select r->>'status' = 'waiting' and (r->>'unlocks_at')::timestamptz = timestamptz '2026-12-09 10:00+07' + interval '30 days' + interval '1 second' from s18b) and pg_temp.cs(59118) = 20
   and (select applied_at is null and drawn = 4 from public.limit_boost_spins where loan_id = pg_temp.l(591181)), (select r::text from s18b));
 select pg_temp.mk(59218, 'under_200', 15); select pg_temp.loan(592181, 59218, '2026-12-01 10:00+07', 15);
+-- (both loans are due well after the repayment: since S5 a first-rules spin needs an on-time repayment too)
+update public.loans set due_date = timestamptz '2026-12-20 10:00+07' where id = pg_temp.l(592181);
 create temp table s18c as select pg_temp.ap(592181, 'spin', 15, null, 4, '2026-12-08 00:00:00+07') as r;
 select pg_temp.mk(59318, 'under_200', 15); select pg_temp.loan(593181, 59318, '2026-12-01 10:00+07', 15);
+update public.loans set due_date = timestamptz '2026-12-20 10:00+07' where id = pg_temp.l(593181);
 insert into public.limit_spin_bonus_bank (user_id) values (pg_temp.u(59318));
 create temp table s18d as select pg_temp.ap(593181, 'spin', 15, null, 5, '2026-12-08 00:00:00+07') as r;
 select pg_temp.check('M2: a first-rules spin opening at once exactly at the switch (tier 2): +4 is cut to +1 (15 -> 16); +5 with a saved +1 is cut to +1 too (15 -> 16)',
@@ -2691,6 +2728,49 @@ create temp table m2s as select public.admin_shift_limit(pg_temp.u(29061), 20, 2
 select pg_temp.check('M2: only the team''s +1 level button moves a tier 1 limit, and only under the team''s number: 20 -> 21 with the number 40; refused at the ceiling without one',
   (select with_number->>'status' = 'applied' and without_number->>'status' = 'ceiling' from m2s) and pg_temp.cs(29061) = 21 and pg_temp.cs(29063) = 20,
   (select with_number::text || ' ' || without_number::text from m2s));
+
+-- V9 / S5. ON TIME IS REQUIRED TO GROW, on every rule, for everyone who joined from 2026-09-01, also for a
+-- loan funded BEFORE the switch (the reviewer's e4: E7, E7c, E7d). Each loan here is at the full limit ($15),
+-- funded for 14 days and repaid on day 24 = 10 days late, well inside "its second half".
+create or replace function pg_temp.late(p_loan int, p int, p_funded timestamptz, p_kind text, p_step numeric, p_drawn numeric, p_held interval default '24 days') returns jsonb language plpgsql as $$
+begin
+  insert into public.loans (id, borrower_user_id, loan_amount, loan_status, funded_at, due_date, repaid_at, repayment_status)
+  values (pg_temp.l(p_loan), pg_temp.u(p), 15, 'Lent', p_funded, p_funded + interval '14 days', p_funded + p_held, 'Paid');
+  return app_private.apply_loan_progression_roll_at(pg_temp.l(p_loan), p_kind, 15, p_step, p_drawn, p_funded + p_held, 0);
+end $$;
+create temp table s5 (name text, r jsonb, cs numeric);
+select pg_temp.mk(29501, '10_14k', 15, 'approved', '2026-08-01+07');                                    -- legacy joiner
+insert into s5 select 'legacy, step, late', pg_temp.late(295011, 29501, '2026-12-10 10:00+08', 'step', 25, null), pg_temp.cs(29501);
+select pg_temp.tier(29502, 4);                                                                           -- tier 4, loan funded BEFORE the switch (the step rule then)
+insert into s5 select 'tier 4, funded before the switch, step, late', pg_temp.late(295021, 29502, '2026-11-29 10:00+08', 'step', 25, null), pg_temp.cs(29502);
+select pg_temp.tier(29503, 4);                                                                           -- tier 4, loan funded after the switch (the tier rule)
+insert into s5 select 'tier 4, tier rule, late', pg_temp.late(295031, 29503, '2026-12-10 10:00+08', 'full', null, null), pg_temp.cs(29503);
+select pg_temp.mk(29504, 'under_200', 15);                                                               -- first spin ladder (joined November, low answer), loan funded 2026-11-30
+insert into s5 select 'first spin ladder, spin, late', pg_temp.late(295041, 29504, '2026-11-30 10:00+08', 'spin', null, 4), pg_temp.cs(29504);
+select pg_temp.mk(29505, null, 15, 'approved', '2026-10-15+07'); update public.users set market = 'ID' where id = pg_temp.u(29505);   -- Indonesia, joined October 2026
+insert into s5 select 'Indonesia joined October, step, late', pg_temp.late(295051, 29505, '2026-12-10 10:00+08', 'step', 25, null), pg_temp.cs(29505);
+-- the same four non-legacy borrowers again, this time ON TIME (repaid on day 12 of 14, in the second half)
+insert into s5 select 'tier 4, funded before the switch, step, on time', pg_temp.late(295022, 29502, '2026-11-30 10:00+08', 'step', 25, null, '12 days'), pg_temp.cs(29502);
+insert into s5 select 'tier 4, tier rule, on time', pg_temp.late(295032, 29503, '2027-02-10 10:00+08', 'full', null, null, '12 days'), pg_temp.cs(29503);
+insert into s5 select 'first spin ladder, spin, on time', pg_temp.late(295042, 29504, '2026-11-30 11:00+08', 'spin', null, 4, '12 days'), pg_temp.cs(29504);
+insert into s5 select 'Indonesia joined October, step, on time', pg_temp.late(295052, 29505, '2026-12-11 10:00+08', 'step', 25, null, '12 days'), pg_temp.cs(29505);
+select pg_temp.check('S5: a LEGACY joiner (before 2026-09-01) keeps today''s rule: a loan repaid 10 days late in its second half still takes the +$10 step (15 -> 25)',
+  (select r->>'status' = 'applied' and cs = 25 from s5 where name = 'legacy, step, late'), (select r::text from s5 where name = 'legacy, step, late'));
+select pg_temp.check('S5: everyone else needs an on-time repayment, on EVERY rule: a late step on a loan funded before the switch, a late tier-rule loan, a late first-rules spin, and a late step of an Indonesian borrower who joined in October all answer none / late (15 stays 15; they answered "applied" or "waiting" before), recorded on the loan',
+  (select count(*) = 4 and bool_and(r->>'status' = 'none' and r->>'reason' = 'late' and cs = 15) from s5 where name like '%, late' and name not like 'legacy%')
+  and pg_temp.mark(295021) = 'none' and pg_temp.mark(295031) = 'none' and pg_temp.mark(295041) = 'none' and pg_temp.mark(295051) = 'none'
+  and pg_temp.spins(295041) = 0
+  and not exists (select 1 from public.limit_claims where user_id in (pg_temp.u(29502), pg_temp.u(29503), pg_temp.u(29504), pg_temp.u(29505)) and earned_at < timestamptz '2026-12-25'),
+  (select jsonb_agg(jsonb_build_object(name, r))::text from s5 where name like '%, late'));
+select pg_temp.check('S5: the same borrowers paying ON TIME grow as before (a step, the tier''s step, a spin, a step)',
+  (select r->>'status' = 'applied' and (r->>'to_limit')::numeric > (r->>'from_limit')::numeric from s5 where name = 'tier 4, funded before the switch, step, on time')
+  and (select r->>'status' = 'applied' and r->>'kind' = 'full' from s5 where name = 'tier 4, tier rule, on time')
+  and (select r->>'status' in ('applied', 'waiting') and (r->>'spin')::boolean from s5 where name = 'first spin ladder, spin, on time')
+  and (select r->>'status' = 'applied' and cs = 25 from s5 where name = 'Indonesia joined October, step, on time'),
+  (select jsonb_agg(jsonb_build_object(name, r))::text from s5 where name like '%on time'));
+create temp table s5b as select app_private.apply_loan_progression_roll_at(pg_temp.l(295021), 'step', 15, 25, null, timestamptz '2027-01-15 10:00+08', 0) as r;
+select pg_temp.check('S5: a late loan run again changes nothing (already; nothing raised)', (select r->>'status' = 'already' from s5b) and pg_temp.mark(295021) = 'none',
+  (select r::text from s5b));
 
 -- ════ W. limit increases are CLAIMED (spec 6p): the switch ON ════════════════════════════════════════════
 -- S3: only 'on' is on. A missing row, 'off' and anything else read OFF.

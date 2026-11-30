@@ -478,16 +478,12 @@ const applyLoanProgressionCore = (db: Db, tx: Tables, args: Row): Row => {
    // The tier rule: which case this repayment is. The 7-day floor first.
    const secondHalf = server.secondHalfStartAt(String(loan.funded_at), loan.due_date as string, loan.due_timezone as string | null);
    const rewardFrom = secondHalf ? secondHalf.getTime() : funded + 48 * 3_600_000;
+   // On time is required for the step AND for the spin (and, below, for a 'step' or first-rules 'spin' of
+   // anyone who is not a legacy joiner).
+   const onTime = server.isRepaidOnTime(String(loan.repaid_at), String(loan.due_date), loan.due_timezone as string | null);
    let tierCase: 'too_early' | 'full' | 'late' | 'early' | null = null;
    if (rule === 'tier') {
-      tierCase =
-         repaid < funded + SQL_EARLY_MIN_DAYS * DAY_MS
-            ? 'too_early'
-            : repaid >= rewardFrom
-              ? server.isRepaidOnTime(String(loan.repaid_at), String(loan.due_date), loan.due_timezone as string | null)
-                 ? 'full'
-                 : 'late'
-              : 'early';
+      tierCase = repaid < funded + SQL_EARLY_MIN_DAYS * DAY_MS ? 'too_early' : !onTime ? 'late' : repaid >= rewardFrom ? 'full' : 'early';
    }
 
    if (status !== 'approved' && (rule === 'step' || (rule === 'tier' && (tierCase === 'full' || tierCase === 'early')))) {
@@ -567,6 +563,11 @@ const applyLoanProgressionCore = (db: Db, tx: Tables, args: Row): Row => {
       // after funding; later ones from the start of their second half.
       const countsFrom = funded >= SQL_SECOND_HALF_FROM ? rewardFrom : funded + 48 * 3_600_000;
       if (repaid < countsFrom) return { status: 'none', reason: 'too_early', counts_from: new Date(countsFrom).toISOString() };
+      // On time is required for everyone who joined from 2026-09-01; legacy joiners keep today's rule.
+      if (!legacy && !onTime) {
+         mark('none', at, at);
+         return { status: 'none', reason: 'late' };
+      }
       if (num(args.p_step_to) > cs + (legacy ? 20 : 10))
          throw new RpcError(`step from ${cs} to ${args.p_step_to} is larger than this borrower's ladder allows`, '22023');
       to = Math.max(at, Math.min(at + Math.floor(num(args.p_step_to)) - cs, ceiling, 135));
@@ -581,6 +582,11 @@ const applyLoanProgressionCore = (db: Db, tx: Tables, args: Row): Row => {
       return { status: 'applied', spin: false, from_limit: at, to_limit: to, claim };
    } else {
       // The first spin rules (a loan funded before the switch): +$2 to +$5, one saved +$1 from the bank on top.
+      // On time is required here too.
+      if (!legacy && !onTime) {
+         mark('none', at, at);
+         return { status: 'none', reason: 'late' };
+      }
       kind = 'spin';
       drawn = Math.min(Math.floor(pDrawn as number), 5);
       if (bankAmount(tx, user.id) > 0) bonus = 1;
@@ -926,9 +932,10 @@ const LOW_INCOME: Case[] = [
       expect: { cs: 18, levelUp: { from: 15, to: 18, spin: true }, row: 'applied' }
    },
    {
-      name: 'paid late (after the due date): still earns the spin',
+      // Since 2026-11-30 on time is required on every rule (it earned the spin before).
+      name: 'paid late (after the due date): no spin, nothing written',
       paidAt: '2027-01-05T03:00:00Z',
-      expect: { cs: 18, levelUp: { from: 15, to: 18, spin: true }, row: 'applied' }
+      expect: { cs: 15, levelUp: null, row: 'none' }
    },
    { name: 'already at the ceiling (35 of 35): nothing, no spin row', cs: 35, expect: { cs: 35, levelUp: null, row: 'none' } },
    {
@@ -2610,10 +2617,16 @@ describe('the sure path: a reliable borrower always sees progress', () => {
       // judged against it, not against the limit after this repayment's own raise.
       const { db } = await run(t3({ name: 'x', paidAt: SECOND5, loan: { limit_when_requested: 15 }, expect: { cs: 20, levelUp: null } }));
       expect(db.users[0].cs).toBe(20);
-      const second = await nextLoan(db, loanRowOf('loan-2', '2027-01-20T02:00:00Z', '2027-02-06T03:00:00Z', 20, { limit_when_requested: 20 }));
+      const second = await nextLoan(
+         db,
+         loanRowOf('loan-2', '2027-01-20T02:00:00Z', '2027-02-06T03:00:00Z', 20, { limit_when_requested: 20 })
+      );
       expect(second.result.levelUp).toEqual({ fromLimit: 20, toLimit: 25, spin: false });
       expect(bankAmount(db, USER)).toBe(0);
-      const third = await nextLoan(db, loanRowOf('loan-3', '2027-03-01T02:00:00Z', '2027-03-18T03:00:00Z', 25, { limit_when_requested: 25 }));
+      const third = await nextLoan(
+         db,
+         loanRowOf('loan-3', '2027-03-01T02:00:00Z', '2027-03-18T03:00:00Z', 25, { limit_when_requested: 25 })
+      );
       expect(third.result.levelUp).toEqual({ fromLimit: 25, toLimit: 30, spin: false });
       expect(db.users[0].cs).toBe(30);
       expect(bankAmount(db, USER)).toBe(1);

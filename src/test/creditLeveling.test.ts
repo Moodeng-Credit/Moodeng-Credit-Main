@@ -212,8 +212,9 @@ describe('Credit leveling logic', () => {
       expect(evaluation.nextLimit).toBe(135);
    });
 
-   it('still levels up a full-limit loan that was repaid late', () => {
-      const evaluation = evaluateCreditProgression({
+   it('does NOT level up a full-limit loan that was repaid late (on time is required since 2026-11-30); only a legacy borrower still does', async () => {
+      const server = await import('../../supabase/functions/_shared/creditAndPoints.ts');
+      const late = {
          currentLimit: 20,
          isVerified: true,
          repaidAmount: 25,
@@ -221,13 +222,36 @@ describe('Credit leveling logic', () => {
          loanAmount: 20,
          dueDate: '2025-02-01T00:00:00.000Z',
          paidAt: '2025-02-03T00:00:00.000Z'
-      });
-
-      expect(evaluation.isLate).toBe(true);
-      expect(evaluation.shouldLevelUp).toBe(true);
-      expect(evaluation.nextLimit).toBe(25);
+      };
+      for (const evaluate of [evaluateCreditProgression, server.evaluateCreditProgression]) {
+         // No join date known, joined on the cut-off day, joined in October or November 2026: not legacy.
+         for (const joinedAt of [
+            undefined,
+            null,
+            '2026-09-01T00:00:00+07:00',
+            '2026-09-19T00:00:00Z',
+            '2026-10-08T00:00:00Z',
+            '2026-11-20T00:00:00Z'
+         ]) {
+            const evaluation = evaluate({ ...late, joinedAt });
+            expect(evaluation.isLate, String(joinedAt)).toBe(true);
+            expect(evaluation.shouldLevelUp, String(joinedAt)).toBe(false);
+         }
+         // A legacy borrower (joined before 2026-09-01 Bangkok) keeps the rule they had: lateness does not block.
+         for (const joinedAt of ['2026-08-19T00:00:00Z', '2026-08-31T16:59:59Z', '2025-01-01T00:00:00Z']) {
+            const evaluation = evaluate({ ...late, joinedAt });
+            expect(evaluation.isLate, joinedAt).toBe(true);
+            expect(evaluation.shouldLevelUp, joinedAt).toBe(true);
+            expect(evaluation.nextLimit, joinedAt).toBe(40);
+         }
+         // The same loan paid on time levels everyone up.
+         for (const joinedAt of [undefined, '2026-10-08T00:00:00Z', '2026-08-19T00:00:00Z']) {
+            const onTime = evaluate({ ...late, paidAt: '2025-01-31T00:00:00.000Z', joinedAt });
+            expect(onTime.isLate, String(joinedAt)).toBe(false);
+            expect(onTime.shouldLevelUp, String(joinedAt)).toBe(true);
+         }
+      }
    });
-
    it('does not level up until the full-limit loan is fully repaid', () => {
       const evaluation = evaluateCreditProgression({
          currentLimit: 20,
@@ -1177,7 +1201,9 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       expect(rules).toContain(`'early_min_days', ${client.EARLY_MIN_DAYS},`);
       // A settings row can only make it longer, never shorter (and junk or an absurd number reads as 7:
       // app_private.rule_int(text, default, floor, top)).
-      expect(rules).toContain(`'early_min_days', app_private.rule_int(m.r->>'early_min_days', ${client.EARLY_MIN_DAYS}, ${client.EARLY_MIN_DAYS}, 60)`);
+      expect(rules).toContain(
+         `'early_min_days', app_private.rule_int(m.r->>'early_min_days', ${client.EARLY_MIN_DAYS}, ${client.EARLY_MIN_DAYS}, 60)`
+      );
       // The default spin prizes in the settings never pass the tier's largest prize.
       for (const id of ['g2', 'g3', 'g4', 'g5'] as const) {
          const line = new RegExp(`'${id}', jsonb_build_array\\((.*)\\)`).exec(rules)?.[1] ?? '';
@@ -1432,6 +1458,19 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       expect(sqlBody(sql, 'app_private.save_loan_request_tier')).toMatch(/exception when others then\s+null;\s+end;/);
       // The limit itself is still worked out with nothing from app_private.
       expect(atRequest).toMatch(/new\.limit_when_requested := case when v_cs is null or v_cs <= 0 then 15 else greatest\(v_cs, 10\) end;/);
+   });
+   it('the database checks on time itself, on every rule, and tells the borrower: the growth step answers none / late and my_limit_notice carries "late"', async () => {
+      const sql = await read(MIGRATION);
+      const core = sqlBody(sql, 'app_private.apply_loan_progression_core_at');
+      // the tier rule: late is decided before "full" or "early" (no step and no spin for a late loan)
+      expect(core).toMatch(
+         /when not coalesce\(app_private\.is_loan_repaid_on_time\(l\), false\) then 'late'\s+when l\.repaid_at >= coalesce\(app_private\.loan_reward_from_at\(l\)/
+      );
+      // the +$10 step and the first spin ladder: the same test, legacy joiners excepted
+      expect(core.match(/if not v_legacy and not coalesce\(app_private\.is_loan_repaid_on_time\(l\), false\) then/g) ?? []).toHaveLength(2);
+      const notice = sqlBody(sql, 'public.my_limit_notice');
+      expect(notice).toMatch(/'late', \(select at from late\) is not null,\s+'late_since', \(select at from late\)/);
+      expect(notice).toMatch(/and not rule\.legacy and not rule\.tier1/);
    });
    it('the 7-argument growth step and the 3-argument ceiling setter are dropped before their replacements exist', async () => {
       const sql = await read(MIGRATION);
