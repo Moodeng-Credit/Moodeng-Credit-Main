@@ -16,7 +16,7 @@ import type { EntryState, PandesalApi } from '@/views/pandesal/types';
 const PandesalApiContext = createContext<PandesalApi | null>(null);
 let realApi: PandesalApi | null = null;
 
-export function PandesalApiProvider({ api, children }: { api: PandesalApi; children: ReactNode }) {
+export function PandesalApiProvider({ api, children }: { api: PandesalApi; children?: ReactNode }) {
    return <PandesalApiContext.Provider value={api}>{children}</PandesalApiContext.Provider>;
 }
 
