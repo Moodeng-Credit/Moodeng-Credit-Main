@@ -6,6 +6,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 
+import { biteInput } from '@/views/tansan/biteInput';
 import { DT, type GameId, RACES } from '@/views/tansan/config';
 import { debugHook } from '@/views/tansan/debug';
 import { clamp, preload } from '@/views/tansan/render/draw';
@@ -63,8 +64,9 @@ function makeLive(start: Started, tapMode: boolean, rm: boolean, w: Words): Live
    if (g === 'bite') {
       const s = createBite(rivals, { seed: start.seed });
       const r = biteRenderer(s, rm, w);
+      const inp = biteInput(s);
       // screen y does not matter: she only slides left and right
-      return { sim: s, bite: () => ({ swallowed: s.S.swallowed.slice(), landed: s.S.landedPerSec.slice() }), core: s.core, step: s.step, renderer: r, down: (id, x) => s.down(id, x), move: (id, x) => s.move(id, x), up: (id) => s.up(id), cues: s.drainCues };
+      return { sim: s, bite: () => ({ swallowed: s.S.swallowed.slice(), landed: s.S.landedPerSec.slice() }), core: s.core, step: s.step, renderer: r, down: inp.down, move: inp.move, up: inp.up, cues: inp.cues };
    }
    if (g === 'tug') {
       const s = createTug(rivals, { tapMode });

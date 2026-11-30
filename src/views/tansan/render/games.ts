@@ -2,8 +2,8 @@
 // the play area's height in those units. Reduced motion (rm) keeps everything readable and still playable,
 // without bobbing, squash, particles or glow. Particles are picture-only (Math.random is fine here).
 
-import { BITE, RIVALS } from '@/views/tansan/config';
-import { banner, type Banner, clamp, cover, type Ctx, img, label, pill, ready, rr, sprite, stalk } from '@/views/tansan/render/draw';
+import { BITE, END_HOLD, RIVALS } from '@/views/tansan/config';
+import { banner, type Banner, clamp, cover, type Ctx, FONT, img, label, pill, ready, rr, sprite, stalk } from '@/views/tansan/render/draw';
 import type { BangkaSim } from '@/views/tansan/sims/bangka';
 import { type BiteSim, GROUND_Y, MOUTH_Y, type Piece, SIM_H, SIM_W } from '@/views/tansan/sims/bite';
 import type { MunchSim } from '@/views/tansan/sims/munch';
@@ -194,17 +194,161 @@ function food(x: Ctx, p: Piece, cx: number, cy: number, t: number, squash: boole
    x.restore();
 }
 
+/** How long a chili knocks her over (sim seconds). GameLayer holds her aims for the same time. */
+export const BITE_TUMBLE = 0.6;
+/** Points swallowed at which she is as full as she gets. */
+const FULL_AT = 32;
+const CHOMP = 0.34;
+const POP_FONT = `900 18px ${FONT}`;
+const CRUMB: Record<string, string[]> = {
+   pandesal: ['#d9a35a', '#f3d39a', '#b97a2e'],
+   bamboo: ['#7cc24a', '#a8d86b', '#4f9a32'],
+   mango: ['#f2a531', '#f7c95a', '#7cc24a'],
+   kangkong: ['#4f9a32', '#7cc24a', '#a8d86b'],
+   chili: ['#d8452b', '#6fae2e', '#f2a531']
+};
+const DUST = ['#d8c99a', '#c9b46a', '#e8dcb5'];
+
+/** One reusable particle: a crumb/leaf (falls, spins) or a dust puff (drifts, grows). */
+type Bit = { on: boolean; dust: boolean; x: number; y: number; vx: number; vy: number; t: number; life: number; r: number; c: string };
+/** One floating "+1" / "+2 ★" / "−2". */
+type Pop = { on: boolean; x: number; y: number; t: number; s: string; c: string; k: string };
+
+const easeOut = (u: number) => 1 - (1 - u) * (1 - u);
+const easeBack = (u: number) => {
+   const c = 1.9;
+   return 1 + (c + 1) * Math.pow(u - 1, 3) + c * Math.pow(u - 1, 2);
+};
+
+/** A once-made reddish copy of a pose, for the chili flash (no ctx.filter: WebKit lacks it). */
+const TINTS = new Map<HTMLImageElement, HTMLCanvasElement | null>();
+function tinted(im: HTMLImageElement): HTMLCanvasElement | null {
+   if (TINTS.has(im)) return TINTS.get(im) ?? null;
+   let cv: HTMLCanvasElement | null = null;
+   if (typeof document !== 'undefined') {
+      cv = document.createElement('canvas');
+      const k = Math.min(1, 240 / im.naturalHeight);
+      cv.width = Math.max(1, Math.round(im.naturalWidth * k));
+      cv.height = Math.max(1, Math.round(im.naturalHeight * k));
+      const c = cv.getContext('2d');
+      if (c) {
+         c.drawImage(im, 0, 0, cv.width, cv.height);
+         c.globalCompositeOperation = 'source-atop';
+         c.fillStyle = 'rgba(232,70,40,.6)';
+         c.fillRect(0, 0, cv.width, cv.height);
+      } else cv = null;
+   }
+   TINTS.set(im, cv);
+   return cv;
+}
+
+/** Five-point star path around (cx, cy). */
+function star(x: Ctx, cx: number, cy: number, r: number) {
+   x.beginPath();
+   for (let i = 0; i < 10; i++) {
+      const a = -Math.PI / 2 + (i * Math.PI) / 5;
+      const rr2 = i % 2 ? r * 0.45 : r;
+      if (i) x.lineTo(cx + Math.cos(a) * rr2, cy + Math.sin(a) * rr2);
+      else x.moveTo(cx + Math.cos(a) * rr2, cy + Math.sin(a) * rr2);
+   }
+   x.closePath();
+}
+
 /**
  * Big Bite draws its fixed 320 × SIM_H field scaled to fit the width, standing on the bottom; any extra
  * height above is sky. `toSim` turns a screen x (logical 320 units) into a sim x — the same since both are 320.
+ * Game feel is picture-only: she grows fuller with points swallowed, chomps with crumbs and a "+1", tumbles
+ * when a chili hits and falls over when three pieces land. Collision, timing and the trace stay the sim's.
+ * Particles and pops live in fixed pools, so a frame allocates nothing new.
  */
-export function biteRenderer(sim: BiteSim, rm: boolean, w: Words): Renderer & { offsetY: (H: number) => number } {
+export function biteRenderer(sim: BiteSim, rm: boolean, w: Words): Renderer & { offsetY: (H: number) => number; live: () => number } {
    const offsetY = (H: number) => H - SIM_H;
+   const bits: Bit[] = [];
+   for (let i = 0; i < 36; i++) bits.push({ on: false, dust: false, x: 0, y: 0, vx: 0, vy: 0, t: 0, life: 1, r: 1, c: '#fff' });
+   const pops: Pop[] = [];
+   for (let i = 0; i < 5; i++) pops.push({ on: false, x: 0, y: 0, t: 0, s: '', c: '', k: '' });
+   let last = sim.core.R.t;
+   let seenHits = 0;
+   let seenChili = 0;
+   let seenSw = 0;
+   let gulpAt = -9;
+   let chiliAt = -9;
+   let outAt = -9;
+   let full = 0;
+   let dusted = -9;
+   let nearType = 'pandesal';
+   const bit = (dust: boolean, px: number, py: number, vx: number, vy: number, life: number, r: number, c: string) => {
+      let b = bits[0];
+      for (let i = 0; i < bits.length; i++) {
+         if (!bits[i].on) {
+            b = bits[i];
+            break;
+         }
+         if (bits[i].t / bits[i].life > b.t / b.life) b = bits[i];
+      }
+      b.on = true;
+      b.dust = dust;
+      b.x = px;
+      b.y = py;
+      b.vx = vx;
+      b.vy = vy;
+      b.t = 0;
+      b.life = life;
+      b.r = r;
+      b.c = c;
+   };
+   const pop = (px: number, py: number, s: string, c: string, k: string) => {
+      let p = pops[0];
+      for (let i = 0; i < pops.length; i++) {
+         if (!pops[i].on) {
+            p = pops[i];
+            break;
+         }
+         if (pops[i].t > p.t) p = pops[i];
+      }
+      p.on = true;
+      p.x = px;
+      p.y = py;
+      p.t = 0;
+      p.s = s;
+      p.c = c;
+      p.k = k;
+   };
+   const puff = (px: number, py: number, n: number) => {
+      for (let i = 0; i < n; i++) {
+         const a = (i / n) * Math.PI;
+         bit(
+            true,
+            px + Math.cos(a) * 18,
+            py - 2,
+            Math.cos(a) * (50 + Math.random() * 30),
+            -12 - Math.random() * 18,
+            0.5 + Math.random() * 0.15,
+            5 + Math.random() * 3,
+            DUST[i % 3]
+         );
+      }
+   };
    return {
       offsetY,
+      /** Particles in flight (tests: the pools never grow). */
+      live: () => {
+         let n = 0;
+         for (let i = 0; i < bits.length; i++) if (bits[i].on) n++;
+         return n;
+      },
       draw(x, W, H) {
          const S = sim.S;
          const R = sim.core.R;
+         const dt = clamp(R.t - last, 0, 0.1);
+         last = R.t;
+         // make the red flash copies during the countdown, not on the frame a chili lands
+         if (R.t < 0) {
+            const a = img('h-open.webp');
+            const b = img('h-think.webp');
+            if (ready(a)) tinted(a);
+            if (ready(b)) tinted(b);
+         }
          const g = x.createLinearGradient(0, 0, 0, H);
          g.addColorStop(0, '#cfeaf7');
          g.addColorStop(0.8, '#eef7dc');
@@ -221,22 +365,240 @@ export function biteRenderer(sim: BiteSim, rm: boolean, w: Words): Renderer & { 
          x.fillStyle = '#b7dd86';
          x.fillRect(0, GROUND_Y - 5, SIM_W, 9);
          for (const p of S.blocks) food(x, p, p.x, GROUND_Y - 12, R.t, true);
+
+         // what happened since the last frame, read off the sim (the cues stay GameLayer's, for sound)
+         let sw = 0;
+         for (let i = 0; i < S.swallowed.length; i++) sw += S.swallowed[i];
+         const popX = clamp(S.hx, 26, SIM_W - 26);
+         // just above her hat, however full she is
+         const popY = GROUND_Y - BITE.hippoH * 1.12 - 12;
+         if (R.hits.length > seenHits) {
+            const bonus = sw - seenSw > R.hits.length - seenHits;
+            gulpAt = R.lastHit;
+            pop(popX, popY, bonus ? '+2 ★' : '+1', bonus ? '#f2b632' : '#4a35c9', bonus ? '#7a5200' : '#fff');
+            if (!rm) {
+               const cols = CRUMB[nearType] ?? CRUMB.pandesal;
+               for (let i = 0; i < 7; i++)
+                  bit(
+                     false,
+                     S.hx + Math.random() * 24 - 12,
+                     MOUTH_Y + 6,
+                     (Math.random() * 2 - 1) * 120,
+                     -150 - Math.random() * 120,
+                     0.45 + Math.random() * 0.15,
+                     3 + Math.random() * 2.5,
+                     cols[i % 3]
+                  );
+            }
+         }
+         if (S.chili > seenChili) {
+            chiliAt = S.gulp;
+            pop(popX, popY, '−2', '#d8452b', '#fff');
+         }
+         seenHits = R.hits.length;
+         seenChili = S.chili;
+         seenSw = sw;
+         if (R.out && R.over && outAt < -1) outAt = R.endAt - END_HOLD;
          let near = 9999;
-         for (const p of S.pieces) if (!p.missed && Math.abs(p.x - S.hx) < BITE.colW) near = Math.min(near, MOUTH_Y - p.y);
+         for (const p of S.pieces) {
+            if (p.missed || Math.abs(p.x - S.hx) >= BITE.colW) continue;
+            const d = MOUTH_Y - p.y;
+            if (d < near) {
+               near = d;
+               nearType = p.type;
+            }
+         }
+
+         // fuller with every point swallowed (a chili never shrinks her), eased in
+         full += (easeOut(clamp(sw / FULL_AT, 0, 1)) - full) * Math.min(1, dt * 5);
+         for (const b of bits) {
+            if (!b.on) continue;
+            b.t += dt;
+            if (b.t >= b.life) {
+               b.on = false;
+               continue;
+            }
+            b.x += b.vx * dt;
+            b.y += b.vy * dt;
+            if (b.dust) b.vx *= 1 - Math.min(1, dt * 3);
+            else b.vy += 600 * dt;
+         }
+         for (const p of pops) {
+            if (!p.on) continue;
+            p.t += dt;
+            if (p.t > 0.75) p.on = false;
+         }
+
+         const ga = R.t - gulpAt;
+         const ca = R.t - chiliAt;
+         const la = outAt > -1 ? R.t - outAt : -1;
+         // she tips over toward the middle so she never lies off the field
+         const dir = S.hx < SIM_W / 2 ? 1 : -1;
+         const quarter = Math.PI / 2;
          let im: HTMLImageElement | null;
          let sc = 1;
-         if (!S.touched && R.t > 0) im = img('h-think.webp');
-         else if (R.t - S.gulp < 0.25) im = img('munch-b.webp');
-         else if (near < 170) {
+         let sx = 1 + 0.25 * full;
+         let sy = 1 + 0.1 * full;
+         let rot = 0;
+         let lift = 0;
+         let tint = 0;
+         let stars = 0;
+         let impact = -9;
+         if (la >= 0) {
+            // three on the ground: over she goes, dust and stars, then she sits up looking sheepish (inside END_HOLD)
+            if (rm) {
+               im = img('h-think.webp');
+               tint = clamp(1 - la / 0.45, 0, 1) * 0.55;
+            } else if (la < 0.3) {
+               const u = la / 0.3;
+               im = img('h-open.webp');
+               rot = dir * quarter * u * u;
+            } else if (la < 0.75) {
+               im = img('h-open.webp');
+               rot = dir * quarter;
+               impact = outAt;
+               const k = (la - 0.3) / 0.16;
+               if (k < 1) {
+                  const s = Math.sin(k * Math.PI);
+                  sx *= 1 + 0.08 * s;
+                  sy *= 1 - 0.12 * s;
+               }
+               stars = 1;
+            } else {
+               const u = clamp((la - 0.75) / 0.3, 0, 1);
+               im = img('h-think.webp');
+               rot = dir * (quarter - (quarter + 0.07) * easeOut(u));
+               if (la > 1.05 && la < 1.2) lift = Math.sin(((la - 1.05) / 0.15) * Math.PI) * 3;
+               stars = clamp((1.0 - la) / 0.2, 0, 1);
+            }
+         } else if (ca >= 0 && ca < BITE_TUMBLE) {
+            // a chili: a red flash, and (with motion) a tumble with stars, back up after BITE_TUMBLE
+            tint = clamp(1 - ca / 0.35, 0, 1) * 0.7;
+            im = img(ca < 0.36 ? 'h-open.webp' : 'h-think.webp');
+            if (!rm) {
+               if (ca < 0.14) rot = dir * quarter * easeBack(ca / 0.14);
+               else if (ca < 0.36) {
+                  rot = dir * quarter;
+                  impact = chiliAt;
+                  const k = (ca - 0.14) / 0.12;
+                  if (k < 1) {
+                     const s = Math.sin(k * Math.PI);
+                     sx *= 1 + 0.1 * s;
+                     sy *= 1 - 0.12 * s;
+                  }
+               } else {
+                  const u = (ca - 0.36) / (BITE_TUMBLE - 0.36);
+                  rot = dir * quarter * (1 - easeOut(u));
+                  lift = Math.sin(u * Math.PI) * 8;
+               }
+               stars = ca > 0.1 ? clamp((BITE_TUMBLE - ca) / 0.15, 0, 1) : 0;
+            }
+         } else if (!S.touched && R.t > 0) im = img('h-think.webp');
+         else if (ga >= 0 && ga < CHOMP) {
+            // the chomp: cheeks puff (squash), then stretch, with a little hop
+            im = img('munch-b.webp');
+            if (!rm) {
+               const u = ga / CHOMP;
+               const s = Math.sin(u * Math.PI * 2) * (1 - u);
+               sx *= 1 + 0.13 * s;
+               sy *= 1 - 0.09 * s;
+               if (ga < 0.22) lift = Math.sin((ga / 0.22) * Math.PI) * 7;
+            }
+         } else if (near < 170) {
             im = img('h-open.webp');
             sc = rm ? 1.06 : 1.02 + 0.16 * (1 - clamp(near / 170, 0, 1));
          } else im = img('hop-1.webp');
+         // the belly wobbles for a moment after each gulp
+         if (!rm && la < 0 && ga >= 0 && ga < 0.7) {
+            const wb = Math.sin(ga * 30) * Math.exp(-ga * 6) * (0.03 + 0.05 * full);
+            sx *= 1 + wb;
+            sy *= 1 - wb * 0.6;
+         }
+         if (impact > -9 && dusted !== impact) {
+            dusted = impact;
+            puff(S.hx, GROUND_Y, 7);
+         }
+
+         const tip = Math.abs(Math.sin(rot));
          x.fillStyle = 'rgba(40,50,20,.2)';
          x.beginPath();
-         x.ellipse(S.hx, GROUND_Y + 2, 38, 7, 0, 0, 7);
+         x.ellipse(S.hx, GROUND_Y + 2, 38 * sx * (1 + 0.4 * tip), 7, 0, 0, 7);
          x.fill();
-         sprite(x, im, S.hx, GROUND_Y, BITE.hippoH * sc);
+         if (ready(im)) {
+            const hh = BITE.hippoH * sc;
+            const iw = (hh * im.naturalWidth) / im.naturalHeight;
+            const c = Math.cos(rot);
+            const s = Math.sin(rot);
+            // turned about her middle and lifted so her lowest point stays on the ground
+            const half = ((hh * sy) / 2) * Math.abs(c) + ((iw * sx) / 2) * Math.abs(s);
+            const len = ((hh * sy) / 2) * tip;
+            const cx = S.hx + (clamp(S.hx, len + 4, SIM_W - len - 4) - S.hx) * tip;
+            const cy = GROUND_Y - lift - half;
+            x.save();
+            x.translate(cx, cy);
+            if (rot) x.rotate(rot);
+            x.scale(sx, sy);
+            x.drawImage(im, -iw / 2, -hh / 2, iw, hh);
+            if (tint > 0.01) {
+               const tc = tinted(im);
+               if (tc) {
+                  x.globalAlpha = tint;
+                  x.drawImage(tc, -iw / 2, -hh / 2, iw, hh);
+                  x.globalAlpha = 1;
+               }
+            }
+            x.restore();
+            if (stars > 0.01) {
+               // dizzy stars circling just above her head (head ≈ upper middle of the pose, turned with her)
+               const lx = iw * 0.04 * sx;
+               const ly = -hh * 0.3 * sy;
+               const hx = cx + lx * c - ly * s;
+               const hy = cy + lx * s + ly * c - 16;
+               x.globalAlpha = stars;
+               x.fillStyle = '#f2b632';
+               x.strokeStyle = '#7a5200';
+               x.lineWidth = 1.2;
+               for (let k = 0; k < 3; k++) {
+                  const a = R.t * 7 + k * 2.094;
+                  star(x, hx + Math.cos(a) * 20, hy + Math.sin(a) * 6, 5.5 + Math.sin(a));
+                  x.fill();
+                  x.stroke();
+               }
+               x.globalAlpha = 1;
+            }
+         }
+         for (const b of bits) {
+            if (!b.on) continue;
+            const u = b.t / b.life;
+            x.globalAlpha = b.dust ? 0.75 * (1 - u) : 1 - u * u;
+            x.fillStyle = b.c;
+            x.beginPath();
+            if (b.dust) x.arc(b.x, b.y, b.r * (1 + u * 1.6), 0, 7);
+            else x.ellipse(b.x, b.y, b.r, b.r * 0.55, b.t * 9 + b.r, 0, 7);
+            x.fill();
+         }
+         x.globalAlpha = 1;
          for (const p of S.pieces) food(x, p, p.x, p.y - 14, rm ? 0 : R.t, false);
+         x.font = POP_FONT;
+         x.textAlign = 'center';
+         x.textBaseline = 'middle';
+         x.lineJoin = 'round';
+         x.lineWidth = 4;
+         for (const p of pops) {
+            if (!p.on) continue;
+            const u = p.t / 0.75;
+            const k = rm ? 1 : u < 0.15 ? 0.6 + (u / 0.15) * 0.5 : 1.1 - Math.min(0.1, u - 0.15);
+            x.globalAlpha = u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4;
+            x.save();
+            x.translate(p.x, p.y - (rm ? 0 : easeOut(u) * 34));
+            x.scale(k, k);
+            x.strokeStyle = p.k;
+            x.strokeText(p.s, 0, 0);
+            x.fillStyle = p.c;
+            x.fillText(p.s, 0, 0);
+            x.restore();
+         }
+         x.globalAlpha = 1;
          x.restore();
          for (let k = 0; k < BITE.maxLanded; k++) {
             x.fillStyle = k < S.landed ? '#e58a2b' : 'rgba(255,255,255,.85)';
