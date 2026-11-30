@@ -4,11 +4,11 @@
 // Behaviour: Back keeps answers; the phone's Back moves one card back; a reload picks up from the saved
 // answers (draft_intake); one-tap answers go on after a 250 ms highlight; after every card change input is
 // ignored for 350 ms so a double tap can't answer the next card unseen.
-import { type ComponentType, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { type ComponentType, lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
 import { cardSub, cardTitle, langOf, UI } from '@/app/screen/intake/copy';
 import IntakeCard, { type UploadState } from '@/app/screen/intake/IntakeCard';
-import InterviewFlow, { type RecorderProps } from '@/app/screen/intake/InterviewFlow';
+import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
 // HOOK: income interview
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { readIntakeCard, saveIntakeCard, uploadIntakeFiles } from '@/lib/intake/api';
@@ -16,6 +16,9 @@ import { cardById, type CardId, type IntakeAnswers, type IntakeReads, type Uploa
 import { evaluateIntake, type IntakeResult } from '@/lib/intake/evaluate';
 import { AUTO_ADVANCE_MS, createInputLock, navReducer, progressOf } from '@/lib/intake/ui';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
+
+// HOOK income interview: loaded only when the start reply says it is on (its styles and art come with it).
+const InterviewFlow = lazy(() => import('@/app/screen/intake/InterviewFlow'));
 
 const card = 'flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card';
 const DOC_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
@@ -227,14 +230,16 @@ export default function IntakeFlow({
    // HOOK income interview: shown between the last card and the finish.
    if (nav.done && token && !noInterview && !interviewed)
       return (
-         <InterviewFlow
-            Recorder={recorder}
-            answers={answers}
-            locale={locale}
-            onDone={() => setInterviewed(true)}
-            reads={reads}
-            token={token}
-         />
+         <Suspense fallback={null}>
+            <InterviewFlow
+               Recorder={recorder}
+               answers={answers}
+               locale={locale}
+               onDone={() => setInterviewed(true)}
+               reads={reads}
+               token={token}
+            />
+         </Suspense>
       );
    if (!current || nav.done) return null;
    return (

@@ -62,7 +62,9 @@ describe('the switch: off = today’s flow', () => {
    it('the income cards only show the interview after the last card, and finish as before when it calls back', () => {
       const src = readFileSync('src/app/screen/intake/IntakeFlow.tsx', 'utf8');
       // The only changes to the copied file are marked hooks.
-      expect(src.match(/HOOK income interview|HOOK: income interview/g)?.length).toBe(5);
+      expect(src.match(/HOOK income interview|HOOK: income interview/g)?.length).toBe(6);
+      // Loaded only when it is on (its styles and art come with it).
+      expect(src).toContain("const InterviewFlow = lazy(() => import('@/app/screen/intake/InterviewFlow'));");
       // "Not yet" applicants never get the interview.
       expect(src).toContain("const noInterview = !token || !interview || evaluateIntake(answers, reads).outcome === 'not_yet';");
       // Off is instant: the page reads the flag from the start reply it already has and never mounts the interview.
@@ -73,7 +75,7 @@ describe('the switch: off = today’s flow', () => {
       expect(src).toContain('if (nav.done && (interviewed || noInterview)) onFinish(evaluateIntake(answers, reads), { answers, reads });');
       expect(src).toContain('if (nav.done && token && !noInterview && !interviewed)');
       const flow = readFileSync('src/app/screen/intake/InterviewFlow.tsx', 'utf8');
-      expect(flow).toContain("if (afterCards(reply, reply === null) === 'skip') return onDone();");
+      expect(flow).toContain("if (afterCards(r, r === null) === 'skip') {");
       // Nothing team-only is ever rendered.
       expect(flow).not.toMatch(/decide\(|teamCardLines|rank_score|\.tier\b|interviewScore/);
    });

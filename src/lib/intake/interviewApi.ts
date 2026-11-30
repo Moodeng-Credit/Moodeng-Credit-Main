@@ -90,11 +90,14 @@ export type HelpTurn =
         alt: string | null;
         round: number;
         text: string;
-        card: 'proof' | 'gcash' | 'bill';
+        card: 'proof' | 'gcash' | 'bill' | 'extra';
         multiple: boolean;
         options: Array<{ id: string; label: string }>;
+        /** The help step's number (101–106) and whether it is a minor flag to explain (picture, words or a short video). */
+        seq?: number;
+        explain?: boolean;
      }
-   | { ok: true; done: true; outcome: string; text: string | null; link: string | null };
+   | { ok: true; done: true; outcome: string; text: string | null; link: string | null; retry_on?: string | null };
 /**
  * One turn of the help rounds ("Almost there"): what to ask now, or how it ends. With `input`, what they did
  * with the last ask. Null when the call failed or there is nothing to show (the page then just goes on).
@@ -118,3 +121,7 @@ export const uploadInterviewClip = async (token: string, video: string, clip: Bl
    );
    return res && !res.error ? path : null;
 };
+
+/** 3.10 addendum 2: the page could not record; they will send a short video on Messenger for the question on screen. */
+export const waitMessengerVideo = async (token: string): Promise<boolean> =>
+   Boolean((await invoke<{ ok?: boolean }>({ kind: 'prescreen_interview_wait_video', token }, 8000))?.ok);
