@@ -105,10 +105,12 @@ const teamChat = async (svc: Svc) => {
    return String(data?.value ?? '').trim() || DEFAULT_CASHOUT_ALERT_CHAT_ID;
 };
 
-const whoLabel = (u: { username?: string | null; display_name?: string | null; id: string }) => {
+// "(test)" on test accounts, so a test check-in never reads like a real borrower in the team chat.
+const whoLabel = (u: { username?: string | null; display_name?: string | null; id: string; is_test?: boolean | null }) => {
    const name = u.display_name?.trim();
    const handle = u.username?.trim() ? `@${u.username.trim()}` : null;
-   return [name, handle].filter(Boolean).join(' · ') || u.id.slice(0, 8);
+   const who = [name, handle].filter(Boolean).join(' · ') || u.id.slice(0, 8);
+   return u.is_test ? `${who} (test)` : who;
 };
 
 const postTeam = async (svc: Svc, userId: string, text: string) => {
@@ -141,7 +143,7 @@ const recordReply = async (svc: Svc, row: CheckinRow, reply: { atIso: string; ch
       .is('replied_at', null)
       .select('id');
    if (!updated?.length) return null;
-   const { data: u } = await svc.from('users').select('id, username, display_name').eq('id', row.user_id).maybeSingle();
+   const { data: u } = await svc.from('users').select('id, username, display_name, is_test').eq('id', row.user_id).maybeSingle();
    await postTeam(
       svc,
       row.user_id,
@@ -158,11 +160,19 @@ const recordReply = async (svc: Svc, row: CheckinRow, reply: { atIso: string; ch
    return answer as CheckinAnswer;
 };
 
-const openCheckinFor = async (svc: Svc, userId: string): Promise<CheckinRow | null> => {
+// Someone who signed up twice has two accounts on one Messenger line, and sendpulse-events credits their
+// message to the newest one, which may not be the account that cashed out (seen in the live test
+// 2026-11-30). So look at every account on that Messenger contact.
+const openCheckinFor = async (svc: Svc, userId: string, contactId: string | null = null): Promise<CheckinRow | null> => {
+   let userIds = [userId];
+   if (contactId) {
+      const { data: same } = await svc.from('users').select('id').eq('messenger_psid', contactId).limit(10);
+      userIds = [...new Set([userId, ...((same ?? []) as Array<{ id: string }>).map((u) => u.id)])];
+   }
    const { data } = await svc
       .from('cashout_checkins')
       .select('id, user_id, amount, exchange, channel, lang, sent_at')
-      .eq('user_id', userId)
+      .in('user_id', userIds)
       .eq('status', 'sent')
       .is('replied_at', null)
       .gte('sent_at', new Date(Date.now() - REPLY_WINDOW_MS).toISOString())
@@ -186,7 +196,7 @@ export const handleCashoutCheckinMessenger = async (
    atIso: string | null
 ): Promise<boolean> => {
    try {
-      const row = await openCheckinFor(svc, userId);
+      const row = await openCheckinFor(svc, userId, contactId);
       if (!row) return false;
       const at =
          atIso && !Number.isNaN(Date.parse(atIso)) && Date.parse(atIso) >= Date.parse(row.sent_at) ? atIso : new Date().toISOString();
@@ -431,7 +441,7 @@ export const runCashoutCheckins = async (
          .select('id');
       if (!marked?.length) continue;
       closed++;
-      const { data: u } = await svc.from('users').select('id, username, display_name').eq('id', row.user_id).maybeSingle();
+      const { data: u } = await svc.from('users').select('id, username, display_name, is_test').eq('id', row.user_id).maybeSingle();
       await postTeam(
          svc,
          row.user_id,

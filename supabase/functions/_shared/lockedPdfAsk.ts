@@ -8,7 +8,7 @@
 // (messengerPhotoIntake.ts: users.messenger_photo_intake_until), and whatever they type in the 2 days after the
 // ask is copied under the pre-screening card so the team sees a password next to the case.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { readPdfInfo } from './incomeDocs.ts';
+import { openLockedPdf, readIncomeProof, readPdfInfo } from './incomeDocs.ts';
 import { type Lang, langOf } from './messengerIncomeDocReply.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
@@ -66,7 +66,13 @@ export const lockedPdfText = (name: string, lang: Lang) => {
 };
 
 type Card = { chat?: number | string; msg?: number } | null;
-type PsRow = { id: string; name: string; user_id: string | null; team_decision?: string | null; team_card?: Card; grade?: { pdf_locked?: boolean; pdf_unlock_asked_at?: string | null } | null };
+type PsGrade = {
+   pdf_locked?: boolean;
+   pdf_unlock_asked_at?: string | null;
+   pdf_unlocked_at?: string | null;
+   income?: { files: number; read: unknown; score: number | null; note: string } | null;
+};
+type PsRow = { id: string; name: string; user_id: string | null; team_decision?: string | null; team_card?: Card; grade?: PsGrade | null };
 
 /**
  * Once per pre-screening whose proof is a locked PDF: the Messenger ask (+ push), their chat opened for the
@@ -126,10 +132,45 @@ export const awaitingUnlock = (row: Pick<PsRow, 'team_decision' | 'grade'> | nul
 };
 
 /**
- * sendpulse-events: what they type after the 🔒 ask (likely the password) is copied under the pre-screening
- * card. Doesn't swallow the message — the usual handling (support ticket…) still runs. Never throws.
+ * What they typed, as password guesses: the whole reply, the part after "password:" / "pw", and each word
+ * (trimmed of quotes and end punctuation). At most 8, longest message first. Pure.
  */
-export async function copyUnlockReply(svc: SupabaseClient, userId: string, text: string): Promise<void> {
+export const passwordGuesses = (text: string): string[] => {
+   const t = text.trim();
+   const strip = (w: string) => w.replace(/^["'“”‘’`(]+|["'“”‘’`).,!?]+$/g, '');
+   const after = t.match(/(?:password|pass|pw|pwd)\s*(?:is|ay|nya|:|-)?\s*(\S+)/i)?.[1];
+   const out = [t, after ? strip(after) : '', ...t.split(/\s+/).map(strip), ...t.split(/\s+/)].filter((w) => w.length >= 3 && w.length <= 64);
+   return [...new Set(out)].slice(0, 8);
+};
+
+/** One word that looks like a password (letters + digits, or an 8-digit birthdate): worth telling them if it didn't work. An amount ("15000") or a mobile number isn't. Pure. */
+export const looksLikePassword = (text: string) => {
+   const t = text.trim();
+   // A PH mobile number is their answer to "want a text reminder?", not a password.
+   if (/^(\+?63|0)9\d{9}$/.test(t.replace(/[\s-]/g, ''))) return false;
+   if (/\s/.test(t) || t.length < 4 || t.length > 40) return false;
+   return (/\p{L}/u.test(t) && /\d/.test(t)) || /^\d{8}$/.test(t);
+};
+
+const WORKED: Record<Lang, (first: string) => string> = {
+   en: (f) => `Thank you ${f}! 🔓 That password worked, we can read your PDF now.`,
+   fil: (f) => `Salamat ${f}! 🔓 Gumana ang password, nabasa na namin ang PDF mo.`,
+   id: (f) => `Terima kasih ${f}! 🔓 Passwordnya berhasil, PDF-mu sudah bisa kami baca.`
+};
+const DIDNT_WORK: Record<Lang, string> = {
+   en: `Sorry, that password didn’t open the PDF 🙏 Please check it and send it again, or unlock it at ${UNLOCK_PDF_URL} and send the file here. Screenshots work too.`,
+   fil: `Pasensya, hindi nabuksan ng password na iyan ang PDF 🙏 Pakicheck at i-send ulit, o i-unlock sa ${UNLOCK_PDF_URL} at i-send dito ang file. Pwede rin ang screenshots.`,
+   id: `Maaf, password itu tidak bisa membuka PDF-nya 🙏 Coba cek dan kirim lagi, atau buka kuncinya di ${UNLOCK_PDF_URL} lalu kirim filenya di sini. Screenshot juga bisa.`
+};
+
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
+
+/**
+ * sendpulse-events: what they type after the 🔒 ask (likely the password) is copied under the pre-screening
+ * card, then kyc-cross-check tries it on the PDF (tryPdfPassword; its own run, so reading the file has time).
+ * Doesn't swallow the message — the usual handling (support ticket…) still runs. Never throws.
+ */
+export async function copyUnlockReply(svc: SupabaseClient, userId: string, text: string, opts: { quiet?: boolean } = {}): Promise<void> {
    try {
       const { data } = await svc
          .from('pre_screenings')
@@ -140,13 +181,112 @@ export async function copyUnlockReply(svc: SupabaseClient, userId: string, text:
          .limit(1)
          .maybeSingle();
       const row = data as PsRow | null;
-      if (!awaitingUnlock(row, Date.now())) return;
+      if (!awaitingUnlock(row, Date.now()) || row!.grade?.pdf_unlocked_at) return;
       const card = row!.team_card;
-      if (!card?.chat || !card.msg) return;
-      await sendTelegramMessage(card.chat, `🔒 ${row!.name} replied after the locked-PDF ask (maybe the password):\n“${text.slice(0, 500)}”`, {
-         replyToMessageId: card.msg
-      });
+      // quiet: the follow-up questions already posted this reply under the card.
+      if (card?.chat && card.msg && !opts.quiet) {
+         await sendTelegramMessage(card.chat, `🔒 ${row!.name} replied after the locked-PDF ask (maybe the password):\n“${text.slice(0, 500)}”`, {
+            replyToMessageId: card.msg
+         }).catch(() => undefined);
+      }
+      const run = fetch(`${Deno.env.get('SUPABASE_URL') ?? ''}/functions/v1/kyc-cross-check`, {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json', 'X-Admin-Token': Deno.env.get('ADMIN_API_TOKEN') ?? '' },
+         body: JSON.stringify({ pdf_password_try: row!.id, text: text.slice(0, 500) }),
+         signal: AbortSignal.timeout(120_000)
+      }).catch((err) => console.error('locked pdf: password try call failed', err instanceof Error ? err.message : err));
+      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(run);
+      else await run;
    } catch (err) {
       console.error('locked pdf reply copy failed', err instanceof Error ? err.message : err);
    }
+}
+
+/**
+ * kyc-cross-check {"pdf_password_try": id, "text": …}: tries what they typed on each locked PDF of that
+ * pre-screening. If one opens: reads the income proof with the password, saves it on the grade (pdf_locked
+ * off, pdf_unlocked_at), posts the read under the card and tells them it worked. A one-word reply that
+ * looks like a password and opens nothing: tells them it didn't work. The password itself is never saved.
+ */
+export async function tryPdfPassword(svc: SupabaseClient, id: string, text: string) {
+   const { data } = await svc.from('pre_screenings').select('id, name, user_id, team_decision, team_card, grade, income_files').eq('id', id).maybeSingle();
+   const row = data as (PsRow & { income_files: Array<{ path: string; name: string; mime: string }> | null }) | null;
+   if (!row?.user_id || !awaitingUnlock(row, Date.now()) || row.grade?.pdf_unlocked_at) return { done: 'skip' };
+   const files = await Promise.all(
+      (row.income_files ?? []).map(async (f) => {
+         const d = await svc.storage.from('pre-screenings').download(f.path);
+         if (d.error || !d.data) return null;
+         return { name: f.name || f.path.split('/').pop() || 'file', mime: f.mime || d.data.type || 'application/pdf', bytes: new Uint8Array(await d.data.arrayBuffer()) };
+      })
+   );
+   const got = files.filter((f): f is NonNullable<typeof f> => !!f);
+   const locked = got.filter((f) => isLockedPdf(f));
+   if (!locked.length) return { done: 'no_locked_file' };
+   const guesses = passwordGuesses(text);
+   const opened: Array<{ name: string; password: string }> = [];
+   for (const f of locked) {
+      const pw = await openLockedPdf(f.bytes, guesses);
+      if (pw) opened.push({ name: f.name, password: pw });
+   }
+   const { data: user } = await svc.from('users').select('messenger_psid, preferred_locale, market').eq('id', row.user_id).maybeSingle();
+   const u = user as { messenger_psid: string | null; preferred_locale: string | null; market: string | null } | null;
+   const lang = langOf(u?.preferred_locale, u?.market);
+   const card = row.team_card;
+   const note = (t: string) =>
+      card?.chat && card.msg ? sendTelegramMessage(card.chat, t, { replyToMessageId: card.msg }).catch(() => undefined) : Promise.resolve(undefined);
+
+   if (!opened.length) {
+      if (looksLikePassword(text)) {
+         await sendMessengerMessage(u?.messenger_psid, { text: DIDNT_WORK[lang] }).catch(() => undefined);
+         await note('🔒 What they sent didn’t open the PDF — told them on Messenger to check it.');
+      }
+      return { done: 'wrong_password' };
+   }
+
+   // Claim it first: two replies close together mustn't both read and message.
+   const at = new Date().toISOString();
+   const { data: claimed } = await svc
+      .from('pre_screenings')
+      .update({ grade: { ...row.grade, pdf_unlocked_at: at } })
+      .eq('id', row.id)
+      .is('grade->>pdf_unlocked_at', null)
+      .select('id');
+   if (!claimed?.length) return { done: 'skip' };
+
+   const pwOf = new Map(opened.map((o) => [o.name, o.password]));
+   const read = await readIncomeProof(
+      Deno.env.get('DEEPSEEK_API_KEY') ?? '',
+      got.map((f) => (pwOf.has(f.name) ? { ...f, password: pwOf.get(f.name) } : f))
+   ).catch((err) => {
+      console.error('locked pdf: read after unlock failed', err instanceof Error ? err.message : err);
+      return null;
+   });
+   const stillLocked = locked.length > opened.length;
+   const income = row.grade?.income ?? { files: got.length, read: null, score: null, note: '' };
+   await svc
+      .from('pre_screenings')
+      .update({
+         grade: {
+            ...row.grade,
+            pdf_unlocked_at: at,
+            pdf_locked: stillLocked,
+            ...(read ? { income: { ...income, read, note: 'Opened with the password they sent on Messenger.' } } : {})
+         }
+      })
+      .eq('id', row.id);
+   await sendMessengerMessage(u?.messenger_psid, { text: WORKED[lang](firstName(row.name)) }).catch(() => undefined);
+   const what = read?.readable
+      ? [
+           read.doc_type?.replace(/_/g, ' '),
+           read.holder_name,
+           read.institution,
+           read.monthly_income_usd != null ? `~$${Math.round(read.monthly_income_usd)}/month` : null,
+           read.months_covered != null ? `${read.months_covered} mo` : null
+        ]
+           .filter(Boolean)
+           .join(' · ')
+      : `couldn’t read it${read?.problem ? ` (${read.problem})` : ''}`;
+   const warn = read?.warnings?.length ? `\n⚠️ ${read.warnings.join('; ')}` : '';
+   await note(`🔓 Their password opened the PDF${stillLocked ? ' (another file is still locked)' : ''}. 📄 ${what}${warn}`);
+   return { done: 'unlocked', readable: !!read?.readable };
 }
