@@ -13,7 +13,7 @@
 --   psql -d feetest -f supabase/migrations/20261201140000_fee_discount_private_columns.sql
 --   psql -d feetest -v run_tests=1 -f supabase/tests/fee_discount.test.sql
 --
--- Since 20261130200000 a loan's discount is in public.loan_fee_discounts (team only), not on public.loans: the
+-- Since 20261201140000 a loan's discount is in public.loan_fee_discounts (team only), not on public.loans: the
 -- checks read it with pg_temp.fd_state(loan) / pg_temp.fd_amount(loan). Who can read it: fee_discount_private.test.sql.
 --
 -- Expected final line: "N/N passed". Everyone here is made up (u1..u30). Time is moved by shifting stored

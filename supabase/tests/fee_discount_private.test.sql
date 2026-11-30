@@ -111,7 +111,7 @@ insert into results select 'Z12 a discount row left by a deleted loan is not giv
 select name, ok, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;
 \else
--- Loans that already carry a discount in the old columns, before 20261130200000 moves them (made-up people).
+-- Loans that already carry a discount in the old columns, before 20261201140000 moves them (made-up people).
 alter table public.loans add column if not exists fee_discount_amount numeric;
 alter table public.loans add column if not exists fee_discount_state text;
 insert into public.users (id, cs, is_didit) values

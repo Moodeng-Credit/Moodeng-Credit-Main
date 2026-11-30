@@ -2,7 +2,7 @@ import { assertEquals, assertStrictEquals } from 'https://deno.land/std@0.208.0/
 import { borrowerOwes, feeDiscountSides } from './feeDiscountAmount.ts';
 import { withFeeDiscount, withFeeDiscounts } from './feeDiscountRows.ts';
 
-// Migration 20261130200000: the discount is in loan_fee_discounts, merged back onto loan rows. Made-up ids.
+// Migration 20261201140000: the discount is in loan_fee_discounts, merged back onto loan rows. Made-up ids.
 const svc = (rows: unknown[] | null, error: unknown = null, onIn?: (ids: string[]) => void) => ({
    from: (table: string) => ({
       select: () => ({

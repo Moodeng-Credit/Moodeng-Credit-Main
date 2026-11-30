@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { borrowerRemaining } from '@/lib/feeDiscount';
 import { mergeFeeDiscounts, withMyFeeDiscounts } from '@/lib/myLoanFeeDiscounts';
 
-// Migration 20261130200000: a loan's fee discount is team-only; the viewer's own loans get it from
+// Migration 20261201140000: a loan's fee discount is team-only; the viewer's own loans get it from
 // public.my_loan_fee_discounts(). Made-up ids.
 const loans = [
    { id: 'loan-a', total_repayment_amount: 22, repaid_amount: 0, repayment_status: 'Unpaid' },

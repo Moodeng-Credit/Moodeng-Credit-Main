@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest';
 // the current record_loan_payment differ.
 
 const DIR = join(process.cwd(), 'supabase', 'migrations');
-// The trigger's live body is the newest migration that defines it (20261130200000 recreated it when the discount
+// The trigger's live body is the newest migration that defines it (20261201140000 recreated it when the discount
 // moved to public.loan_fee_discounts; 20261130090000 first wrote it).
 
 const squash = (sql: string) => sql.replace(/\s+/g, ' ').trim();
@@ -56,7 +56,7 @@ describe('fee discount: the limit recorded at repayment is the same formula as r
    });
 
    it('both copies in fee_discount_on_repayment (the normal close and the error fallback) are identical to it', () => {
-      expect(feeDef.file >= '20261130200000').toBe(true);
+      expect(feeDef.file >= '20261201140000').toBe(true);
       expect(fee).not.toBeNull();
       const copies = limitFormulas(fee ?? '');
       expect(copies).toHaveLength(2);
