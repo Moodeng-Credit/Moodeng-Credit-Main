@@ -266,7 +266,7 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
             ...row.grade,
             pdf_unlocked_at: at,
             pdf_locked: stillLocked,
-            ...(read ? { income: { ...income, read, note: [income.note, 'Opened with the password they sent on Messenger.'].filter(Boolean).join(' ') } } : {})
+            ...(read ? { income: { ...income, read, note: 'Opened with the password they sent on Messenger.' } } : {})
          }
       })
       .eq('id', row.id);
