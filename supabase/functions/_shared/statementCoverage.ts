@@ -1,0 +1,118 @@
+// Statement step (spec 3.11 update): which of the last 30 days the borrower's statement files cover.
+// Coverage counts the days a document SPANS (its printed period, else its first and last row), not days with
+// a transaction: a quiet account never reaches 28 "active" days (HANDOFF section 7). Known weakness, stated
+// on the team card: a range proves the document spans those days, not that every row is shown (a cropped
+// screenshot). Calendar-month statements are fine: this month + last month together cover the window.
+// Dates are Manila days (Asia/Manila, UTC+8, no DST). Pure: no Deno, no npm, so vitest imports it too.
+
+export type Range = { from: string; to: string };
+export type Coverage = {
+   /** Covered days inside the last `lookbackDays`, capped at `windowDays`. */
+   days: number;
+   /** days ≥ minDays */
+   complete: boolean;
+   /** Every day of the last `windowDays` is covered. */
+   all: boolean;
+   /** Covered runs inside the window, oldest first. */
+   seen: Range[];
+   /** Missing runs inside the window, oldest first. */
+   need: Range[];
+   window: Range;
+};
+export const WINDOW_DAYS = 30;
+export const LOOKBACK_DAYS = 35;
+export const MIN_DAYS_DEFAULT = 28;
+export const REFRESH_DAYS_DEFAULT = 30;
+
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+const DAY_MS = 86_400_000;
+const dayNo = (iso: string) => Math.round(Date.parse(`${iso}T00:00:00Z`) / DAY_MS);
+const isoOf = (n: number) => new Date(n * DAY_MS).toISOString().slice(0, 10);
+export const isIsoDay = (v: unknown): v is string => typeof v === 'string' && ISO.test(v) && Number.isFinite(Date.parse(`${v}T00:00:00Z`));
+export const addDays = (iso: string, n: number) => isoOf(dayNo(iso) + n);
+export const daysBetween = (a: string, b: string) => dayNo(b) - dayNo(a);
+
+/** Today in Manila (UTC+8), as YYYY-MM-DD. */
+export const manilaToday = (now: Date | number = Date.now()) => new Date((typeof now === 'number' ? now : now.getTime()) + 8 * 3_600_000).toISOString().slice(0, 10);
+
+/**
+ * One file's range: the statement's printed period when it has one, else its first and last row date.
+ * Dates after today are cut to today (a misread year); a range with no usable date is null. Pure.
+ */
+export const fileRange = (
+   period: { start?: string | null; end?: string | null },
+   rowDates: readonly string[],
+   today: string
+): Range | null => {
+   const rows = rowDates.map((d) => String(d).slice(0, 10)).filter(isIsoDay).sort();
+   let from = isIsoDay(period.start) ? period.start : (rows[0] ?? null);
+   let to = isIsoDay(period.end) ? period.end : (rows[rows.length - 1] ?? null);
+   if (!from && to) from = to;
+   if (!to && from) to = from;
+   if (!from || !to) return null;
+   if (from > to) [from, to] = [to, from];
+   if (from > today) return null;
+   if (to > today) to = today;
+   return { from, to };
+};
+
+const runs = (days: number[], on: Set<number>, want: boolean): Range[] => {
+   const out: Range[] = [];
+   let start: number | null = null;
+   for (let i = 0; i <= days.length; i++) {
+      const hit = i < days.length && on.has(days[i]) === want;
+      if (hit && start === null) start = days[i];
+      if (!hit && start !== null) {
+         out.push({ from: isoOf(start), to: isoOf(days[i - 1]) });
+         start = null;
+      }
+   }
+   return out;
+};
+
+/** Which of the last `windowDays` days (ending today, Manila) the files cover. Pure. */
+export const coverageOf = (
+   files: ReadonlyArray<Range | null>,
+   today: string,
+   opts: { minDays?: number; windowDays?: number; lookbackDays?: number } = {}
+): Coverage => {
+   const windowDays = opts.windowDays ?? WINDOW_DAYS;
+   const lookback = Math.max(windowDays, opts.lookbackDays ?? LOOKBACK_DAYS);
+   const minDays = Math.min(windowDays, Math.max(1, opts.minDays ?? MIN_DAYS_DEFAULT));
+   const t = dayNo(today);
+   const covered = new Set<number>();
+   for (const f of files) {
+      if (!f || !isIsoDay(f.from) || !isIsoDay(f.to)) continue;
+      const a = Math.max(dayNo(f.from), t - lookback + 1);
+      const b = Math.min(dayNo(f.to), t);
+      for (let d = a; d <= b; d++) covered.add(d);
+   }
+   const windowList = Array.from({ length: windowDays }, (_, i) => t - windowDays + 1 + i);
+   const days = Math.min(windowDays, covered.size);
+   return {
+      days,
+      complete: days >= minDays,
+      all: windowList.every((d) => covered.has(d)),
+      seen: runs(windowList, covered, true),
+      need: runs(windowList, covered, false),
+      window: { from: isoOf(windowList[0]), to: today }
+   };
+};
+
+/** A file that lies wholly before the window (last month's statement only). Pure. */
+export const isOld = (r: Range | null, today: string, windowDays = WINDOW_DAYS) => Boolean(r && r.to < addDays(today, -(windowDays - 1)));
+
+/** The two longest runs, back in date order (the sentence names at most two). Pure. */
+export const twoLongest = (list: Range[]): Range[] =>
+   list.length <= 2
+      ? list
+      : [...list]
+           .sort((a, b) => daysBetween(b.from, b.to) - daysBetween(a.from, a.to) || a.from.localeCompare(b.from))
+           .slice(0, 2)
+           .sort((a, b) => a.from.localeCompare(b.from));
+
+/** Is a statement submitted at `submittedAt` still fresh `now` (fewer than `refreshDays` days old)? Pure. */
+export const isFresh = (submittedAt: string | null | undefined, now: number, refreshDays = REFRESH_DAYS_DEFAULT) => {
+   const at = submittedAt ? Date.parse(submittedAt) : Number.NaN;
+   return Number.isFinite(at) && now - at < Math.max(1, refreshDays) * DAY_MS;
+};

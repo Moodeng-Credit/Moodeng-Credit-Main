@@ -1,0 +1,346 @@
+// Statement step (spec 3.11 update): the read of each file a borrower adds to their open statement, for
+// check-loan-input kind statement_read (no new edge function: the project is at its function cap).
+//   - Only the caller's own OPEN statement; files only from their own folders: income-docs
+//     {user id}/statement-… (loan requests) or their open pre-screening's {token}/intake-gcash-… (registration).
+//   - Locked PDFs: up to 10 candidates from the provider's published rule and the borrower's own account data
+//     (statementPasswords.ts), or the password they typed for this one read. In memory only: never stored,
+//     logged, sent to the AI or put in an event. Opened with unpdf (pdf.js), the reader incomeDocs already uses.
+//   - Each file is read on its own (incomeDocs.readIncomeDoc, DeepSeek Flash) so its dates are its own; long
+//     PDFs read their first 12 pages. The rows go to the statement's draft (service role only), merged with the
+//     rows read before, so overlapping screenshots count once; the numbers are worked out in code from the
+//     merged rows (intakeHistory.historyFacts: money in, betting, other lenders, gaps).
+//   - The reply says what she can see and what is still missing (statementCoverage.ts) so the card can say
+//     "I can see 12 Nov to 28 Nov. I still need 1 Nov to 11 Nov."
+//   - At registration the same read is saved as the income questions' GCash history read (intake_save_read
+//     'gcash'), so the interviewer asks its own follow-up once and the server's grading sees it.
+// Dependencies are injected (StatementDeps) so the deno tests run without DeepSeek or a database.
+import { getDocumentProxy } from 'npm:unpdf@1.8.1';
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+import { type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
+import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
+import { loadLists, toIntakeRead } from './intakeRead.ts';
+import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range } from './statementCoverage.ts';
+import { candidatePasswords, type PasswordRule, typedMatchesSurname } from './statementPasswords.ts';
+
+export const STATEMENT_KINDS = new Set(['statement_read']);
+export const STATEMENT_MAX_FILES = 20;
+export const STATEMENT_FILES_PER_CALL = 6;
+export const STATEMENT_MAX_PAGES = 12;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const HISTORY_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement', 'other']);
+// The reader's own prompt is shared with /documents; this note is added for statements only.
+export const STATEMENT_NOTE = `
+
+THIS UPLOAD IS ONE FILE OF A BANK OR PAY-APP HISTORY covering about the last 30 days (screenshots of the app's history, a statement PDF, or a PHOTO OF A PHONE SCREEN taken with another phone: glare, an angle or moiré lines are normal, read what you can). Read every row with its date. A payslip, a bill, an ID or anything that is not a list of money in and out keeps its own doc_type.`;
+
+export type Problem = 'wrong_doc' | 'unreadable' | 'other_name' | 'locked' | 'old' | 'upload_failed';
+const PRIORITY: Problem[] = ['locked', 'upload_failed', 'wrong_doc', 'unreadable', 'other_name', 'old'];
+export type StatementRowLite = { id: string; user_id: string; status: string; context: string; pre_screening_id: string | null; source_app: string | null; files: Array<{ path: string; mime?: string; from?: string | null; to?: string | null; problem?: string | null }> };
+export type FileOut = { path: string; mime: string; pages: number | null; from: string | null; to: string | null; problem: Problem | null };
+export type StatementReadReply =
+   | { ok: false; error: string }
+   | {
+        ok: true;
+        files: Array<FileOut & { doc_word?: string | null }>;
+        problem: Problem | null;
+        doc_word: string | null;
+        locked_path: string | null;
+        coverage: Coverage;
+        intake_read?: unknown;
+     };
+
+export type OpenResult = { ok: true; pages: number } | { ok: false; needsPassword: boolean };
+export type StatementDeps = {
+   today: () => string;
+   loadStatement: (id: string) => Promise<StatementRowLite | null>;
+   openPreScreening: (userId: string) => Promise<{ id: string; token: string } | null>;
+   download: (bucket: 'income-docs' | 'pre-screenings', path: string) => Promise<{ mime: string; bytes: Uint8Array<ArrayBuffer> } | null>;
+   /** Opens a PDF with (or without) a password. Never throws, never logs the password. */
+   openPdf: (bytes: Uint8Array<ArrayBuffer>, password?: string) => Promise<OpenResult>;
+   read: (file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }, password: string | null) => Promise<{ read: IncomeProofRead; doc: Extracted | null }>;
+   account: (userId: string) => Promise<{ names: string[]; phones: string[] }>;
+   lists: () => Promise<Lists>;
+   minDays: () => Promise<number>;
+   loadDraft: (id: string) => Promise<Extracted['transactions']>;
+   saveDraft: (id: string, rows: Extracted['transactions']) => Promise<void>;
+   saveRead: (id: string, files: FileOut[], summary: Record<string, unknown>) => Promise<boolean>;
+   saveIntakeRead: (preScreeningId: string, read: unknown) => Promise<void>;
+};
+
+/** What a non-statement document is, in the borrower's words ("This looks like a payslip"). Pure. */
+export const docWordOf = (docType: string | null | undefined, reason: string | null | undefined): string => {
+   if (docType === 'payslip') return 'payslip';
+   if (docType === 'remittance') return 'receipt';
+   if (docType === 'sss_contributions' || docType === 'business_permit') return 'paper';
+   const r = String(reason ?? '').toLowerCase();
+   if (/\bbill\b|electric|meralco|water|internet|postpaid/.test(r)) return 'bill';
+   if (/\bid\b|identity|license|passport|umid|philsys/.test(r)) return 'ID';
+   if (/payslip|pay slip|salary slip/.test(r)) return 'payslip';
+   if (/receipt/.test(r)) return 'receipt';
+   return 'photo';
+};
+const BLUR = /blur|unclear|can(no|')?t (be )?read|too dark|too small|cut off|illegible|unreadable|scanned|no text|could not read/i;
+
+/** One file's read → its problem (if any) and the rows that count. Pure. */
+export const classifyRead = (
+   r: { read: IncomeProofRead; doc: Extracted | null },
+   ctx: { accountNames: string[] }
+): { problem: Problem | null; docWord: string | null; rows: Extracted['transactions'] } => {
+   const docType = r.doc?.doc_type ?? r.read.doc_type ?? null;
+   if (docType && !HISTORY_TYPES.has(docType)) return { problem: 'wrong_doc', docWord: docWordOf(docType, r.read.problem), rows: [] };
+   if (!r.read.readable || !r.doc) {
+      const reason = r.read.problem ?? r.doc?.unreadable_reason ?? '';
+      if (!reason || BLUR.test(reason) || /no file the AI can open/.test(reason)) return { problem: 'unreadable', docWord: null, rows: [] };
+      return { problem: 'wrong_doc', docWord: docWordOf(docType, reason), rows: [] };
+   }
+   const rows = r.doc.transactions.filter((t) => /^\d{4}-\d{2}-\d{2}/.test(t.date) && Number.isFinite(t.amount) && t.amount !== 0);
+   if (!rows.length && !(r.read.period_start || r.read.period_end)) return { problem: 'unreadable', docWord: null, rows: [] };
+   const holder = r.read.holder_name;
+   const other = Boolean(holder) && ctx.accountNames.length > 0 && !ctx.accountNames.some((n) => namesMatch(holder, n));
+   return { problem: other ? 'other_name' : null, docWord: null, rows };
+};
+
+/** The provider id the howto table uses, from what the reader saw (GCash, Maya, BPI…). Pure. */
+export const providerOfInstitution = (inst: string | null | undefined): string | null => {
+   const s = String(inst ?? '').toLowerCase();
+   const map: Array<[RegExp, string]> = [
+      [/gcash|g-xchange|mynt/, 'gcash'],
+      [/\bmaya\b|paymaya/, 'maya'],
+      [/\bbpi\b|bank of the philippine islands/, 'bpi'],
+      [/\bbdo\b|banco de oro/, 'bdo'],
+      [/unionbank/, 'unionbank'],
+      [/landbank|land bank/, 'landbank'],
+      [/gotyme/, 'gotyme'],
+      [/\bcimb\b/, 'cimb'],
+      [/shopeepay|maribank|seabank/, s.includes('seabank') ? 'seabank' : 'shopeepay'],
+      [/tonik/, 'tonik'],
+      [/coins\.ph|\bcoins\b/, 'coins'],
+      [/metrobank/, 'metrobank'],
+      [/security bank/, 'securitybank'],
+      [/grabpay|grab/, 'grabpay'],
+      [/palawan/, 'palawanpay']
+   ];
+   return map.find(([re]) => re.test(s))?.[1] ?? null;
+};
+
+const pathOk = (path: string, userId: string, token: string | null) => {
+   if (path.includes('..') || path.length > 200) return null;
+   if (new RegExp(`^${userId}/statement-[A-Za-z0-9._-]+$`).test(path)) return 'income-docs' as const;
+   if (token && new RegExp(`^${token}/intake-gcash-[A-Za-z0-9._-]+$`).test(path)) return 'pre-screenings' as const;
+   return null;
+};
+const mimeOf = (path: string, given: string) =>
+   given && given !== 'application/octet-stream' ? given : path.endsWith('.pdf') ? 'application/pdf' : path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+
+/**
+ * Read the files just added to the caller's open statement. Never throws; a password is never part of any
+ * error, log line, saved field or reply.
+ */
+export async function readStatementFiles(deps: StatementDeps, userId: string, body: Record<string, unknown>): Promise<StatementReadReply> {
+   const id = typeof body.statement_id === 'string' ? body.statement_id : '';
+   const paths = (Array.isArray(body.paths) ? body.paths : []).filter((p): p is string => typeof p === 'string');
+   const typed = typeof body.password === 'string' && body.password.length > 0 && body.password.length <= 64 ? body.password : null;
+   const attach = body.mode === 'attach';
+   if (!UUID.test(id) || !paths.length || paths.length > STATEMENT_FILES_PER_CALL) return { ok: false, error: 'bad_request' };
+   const row = await deps.loadStatement(id);
+   if (!row || row.user_id !== userId || row.status !== 'open') return { ok: false, error: 'not_found' };
+   if (row.files.length + paths.length > STATEMENT_MAX_FILES) return { ok: false, error: 'too_many_files' };
+   const ps = paths.some((p) => p.includes('/intake-gcash-')) ? await deps.openPreScreening(userId) : null;
+   const buckets = paths.map((p) => pathOk(p, userId, ps?.token ?? null));
+   if (buckets.some((b) => !b)) return { ok: false, error: 'bad_path' };
+   const today = deps.today();
+   const minDays = await deps.minDays();
+
+   // Other proof (passbook photo, receipts…): kept for a person, not read.
+   if (attach) {
+      const files: FileOut[] = paths.map((p) => ({ path: p, mime: mimeOf(p, ''), pages: null, from: null, to: null, problem: null }));
+      await deps.saveRead(id, files, {});
+      return { ok: true, files, problem: null, doc_word: null, locked_path: null, coverage: coverageOf(prevRanges(row), today, { minDays }) };
+   }
+
+   const account = await deps.account(userId);
+   const rule: PasswordRule | null = !row.source_app || row.source_app === 'gcash' ? 'gcash_surname_last4' : null;
+   let unlock: 'standard' | 'typed' | 'failed' | null = null;
+   let surnameMatch: boolean | null = null;
+   let pageCapped = false;
+   const results = await Promise.all(
+      paths.map(async (path, i) => {
+         const got = await deps.download(buckets[i] as 'income-docs' | 'pre-screenings', path).catch(() => null);
+         const base: FileOut = { path, mime: mimeOf(path, got?.mime ?? ''), pages: null, from: null, to: null, problem: null };
+         if (!got) return { out: { ...base, problem: 'upload_failed' as Problem }, rows: [], docWord: null, read: null };
+         let password: string | null = null;
+         if (base.mime === 'application/pdf') {
+            if (readPdfInfo(got.bytes).encrypted) {
+               // The typed one first (they were asked for it), then the provider's rule from their own data.
+               const tries = [...(typed ? [typed] : []), ...candidatePasswords(rule, account)];
+               for (const pw of tries) {
+                  const o = await deps.openPdf(got.bytes, pw);
+                  if (o.ok) {
+                     password = pw;
+                     base.pages = o.pages;
+                     break;
+                  }
+               }
+               if (password === null) {
+                  unlock = unlock ?? 'failed';
+                  return { out: { ...base, problem: 'locked' as Problem }, rows: [], docWord: null, read: null };
+               }
+               if (password === typed) {
+                  unlock = 'typed';
+                  surnameMatch = (surnameMatch ?? true) && typedMatchesSurname(typed, account.names);
+               } else if (unlock !== 'typed') {
+                  unlock = 'standard';
+                  surnameMatch = surnameMatch ?? true;
+               }
+            } else {
+               const o = await deps.openPdf(got.bytes);
+               if (o.ok) base.pages = o.pages;
+            }
+            if ((base.pages ?? 0) > STATEMENT_MAX_PAGES) pageCapped = true;
+         }
+         const r = await deps.read({ name: `file-${i + 1}${base.mime === 'application/pdf' ? '.pdf' : ''}`, mime: base.mime, bytes: got.bytes }, password).catch(() => null);
+         password = null;
+         if (!r) return { out: { ...base, problem: 'unreadable' as Problem }, rows: [], docWord: null, read: null };
+         const c = classifyRead(r, { accountNames: account.names });
+         const range = c.problem === 'wrong_doc' || c.problem === 'unreadable' ? null : fileRange({ start: r.read.period_start, end: r.read.period_end }, c.rows.map((t) => t.date), today);
+         const problem: Problem | null = c.problem ?? (isOld(range, today) ? 'old' : null);
+         return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows: c.rows, docWord: c.docWord, read: r };
+      })
+   );
+
+   // All rows read so far (this call + the draft), counted once; the numbers from the last 35 days only.
+   const before = await deps.loadDraft(id);
+   const merged = mergeTransactions([{ transactions: before }, ...results.map((x) => ({ transactions: x.rows }))]);
+   await deps.saveDraft(id, merged);
+   const counted = [...prevRanges(row), ...results.map((x) => (x.out.from && x.out.to ? { from: x.out.from, to: x.out.to } : null))];
+   const coverage = coverageOf(counted, today, { minDays });
+   const recent = merged.filter((t) => t.date.slice(0, 10) >= addDays(today, -(LOOKBACK_DAYS - 1)) && t.date.slice(0, 10) <= today);
+   const lists = await deps.lists().catch(() => DEFAULT_LISTS);
+   const facts = historyFacts({ transactions: recent }, lists, null, today);
+   const ranges = counted.filter((r): r is Range => Boolean(r));
+   const holders = results.map((x) => x.out.problem === 'other_name' ? false : x.read?.read.holder_name ? true : null);
+   const anyPdf = results.some((x) => x.out.mime === 'application/pdf');
+   const firstRead = results.find((x) => x.read?.read.readable)?.read ?? null;
+   const summary: Record<string, unknown> = {
+      days_covered: coverage.days,
+      income_in_php: facts.money_in,
+      date_from: ranges.length ? ranges.map((r) => r.from).sort()[0] : null,
+      date_to: ranges.length ? ranges.map((r) => r.to).sort().slice(-1)[0] : null,
+      gaps: { need: coverage.need, longest_gap_days: facts.longest_gap_days, stops_early: facts.stops_early },
+      bet_total_php: Math.round(facts.bet.total),
+      bet_days: facts.bet.days,
+      bet_names: facts.bet.names.slice(0, 8),
+      bet_hold: facts.bet.hold,
+      lender_out_php: Math.round(facts.bet.lenderOut),
+      lender_names: facts.bet.lenders.slice(0, 8),
+      holder_match: holders.includes(false) ? false : holders.includes(true) ? true : null,
+      unlock,
+      unlock_surname_match: surnameMatch,
+      page_capped: pageCapped,
+      source_app: providerOfInstitution(firstRead?.read.institution),
+      route: anyPdf ? 'file' : 'screenshots',
+      problems: [...new Set(results.map((x) => x.out.problem).filter(Boolean))]
+   };
+   const files = results.map((x) => x.out);
+   await deps.saveRead(id, files, summary);
+
+   // Registration: the same read is the income questions' GCash history (the interviewer follows up on it).
+   let intakeRead: unknown;
+   if (row.context === 'registration' && row.pre_screening_id && firstRead && merged.length) {
+      const synth: IncomeProofRead = {
+         ...firstRead.read,
+         period_start: summary.date_from as string | null,
+         period_end: summary.date_to as string | null,
+         months_covered: Math.max(1, Math.round(coverage.days / 30)),
+         transactions: recent.length,
+         monthly_in: facts.money_in
+      };
+      const doc = firstRead.doc ? { ...firstRead.doc, transactions: recent } : null;
+      const firstPath = files.find((f) => f.path.includes('/intake-gcash-'))?.path ?? files[0].path;
+      intakeRead = toIntakeRead('gcash', firstPath, synth, doc, { lists, today });
+      await deps.saveIntakeRead(row.pre_screening_id, intakeRead).catch(() => undefined);
+   }
+   const worst = PRIORITY.find((p) => results.some((x) => x.out.problem === p)) ?? null;
+   const worstFile = worst ? results.find((x) => x.out.problem === worst) : null;
+   return {
+      ok: true,
+      files: results.map((x) => ({ ...x.out, doc_word: x.docWord })),
+      problem: worst,
+      doc_word: worstFile?.docWord ?? null,
+      locked_path: results.find((x) => x.out.problem === 'locked')?.out.path ?? null,
+      coverage,
+      ...(intakeRead ? { intake_read: intakeRead } : {})
+   };
+}
+
+const prevRanges = (row: StatementRowLite): Array<Range | null> =>
+   row.files.map((f) => (f.from && f.to && f.problem !== 'wrong_doc' && f.problem !== 'unreadable' ? { from: f.from, to: f.to } : null));
+
+/** Opens a PDF with unpdf (pdf.js). A wrong or missing password is a plain "no"; nothing is logged. */
+export const openPdfWithUnpdf = async (bytes: Uint8Array<ArrayBuffer>, password?: string): Promise<OpenResult> => {
+   try {
+      const pdf = await getDocumentProxy(new Uint8Array(bytes), password ? { password } : undefined);
+      const pages = pdf.numPages;
+      await (pdf as unknown as { destroy?: () => Promise<void> }).destroy?.();
+      return { ok: true, pages };
+   } catch (err) {
+      return { ok: false, needsPassword: (err as { name?: string } | null)?.name === 'PasswordException' };
+   }
+};
+
+/** The real dependencies (service role client). */
+export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): StatementDeps => ({
+   today: () => manilaToday(),
+   loadStatement: async (id) => {
+      const { data } = await svc.from('borrower_statements').select('id, user_id, status, context, pre_screening_id, source_app, files').eq('id', id).maybeSingle();
+      return (data as StatementRowLite | null) ?? null;
+   },
+   openPreScreening: async (userId) => {
+      const { data } = await svc.from('pre_screenings').select('id, token').eq('user_id', userId).eq('status', 'open').order('created_at', { ascending: false }).limit(1).maybeSingle();
+      return (data as { id: string; token: string } | null) ?? null;
+   },
+   download: async (bucket, path) => {
+      const file = await svc.storage.from(bucket).download(path);
+      if (file.error || !file.data) return null;
+      return { mime: file.data.type, bytes: new Uint8Array(await file.data.arrayBuffer()) };
+   },
+   openPdf: openPdfWithUnpdf,
+   read: async (file, password) => {
+      if (!apiKey) throw new Error('no reader key');
+      return await readIncomeDoc(apiKey, [file], { note: STATEMENT_NOTE, maxPages: STATEMENT_MAX_PAGES, ...(password ? { passwords: { [file.name]: password } } : {}) });
+   },
+   account: async (userId) => {
+      const [{ data: kyc }, { data: user }] = await Promise.all([
+         svc.from('kyc_identities').select('full_name').eq('user_id', userId).not('full_name', 'is', null).order('session_created_at', { ascending: false }).limit(1).maybeSingle(),
+         svc.from('users').select('display_name, phone, whatsapp_number').eq('id', userId).maybeSingle()
+      ]);
+      const u = (user ?? {}) as { display_name?: string | null; phone?: string | null; whatsapp_number?: string | null };
+      const names = [(kyc as { full_name?: string | null } | null)?.full_name, u.display_name].filter((n): n is string => typeof n === 'string' && n.trim().length > 1);
+      return { names, phones: [u.phone, u.whatsapp_number].filter((p): p is string => typeof p === 'string' && p.length > 0) };
+   },
+   lists: () => loadLists(svc),
+   minDays: async () => {
+      const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'statement_min_days_covered').maybeSingle();
+      const n = Number((data as { value?: string } | null)?.value);
+      return Number.isInteger(n) && n >= 1 && n <= 30 ? n : MIN_DAYS_DEFAULT;
+   },
+   loadDraft: async (id) => {
+      const { data } = await svc.from('borrower_statement_drafts').select('rows').eq('statement_id', id).maybeSingle();
+      const rows = (data as { rows?: unknown } | null)?.rows;
+      return Array.isArray(rows) ? (rows as Extracted['transactions']) : [];
+   },
+   saveDraft: async (id, rows) => {
+      const { error } = await svc.from('borrower_statement_drafts').upsert({ statement_id: id, rows: rows.slice(0, 600), updated_at: new Date().toISOString() });
+      if (error) console.warn('statement: draft not saved', error.message);
+   },
+   saveRead: async (id, files, summary) => {
+      const { data, error } = await svc.rpc('statement_save_read', { p_id: id, p_files: files, p_summary: summary });
+      if (error) console.warn('statement: read not saved', error.message);
+      return data === true;
+   },
+   saveIntakeRead: async (preScreeningId, read) => {
+      const { error } = await svc.rpc('intake_save_read', { p_id: preScreeningId, p_card: 'gcash', p_read: read });
+      if (error) console.warn('statement: intake read not saved', error.message);
+   }
+});
