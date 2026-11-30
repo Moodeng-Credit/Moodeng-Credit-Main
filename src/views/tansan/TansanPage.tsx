@@ -3,22 +3,22 @@
 // server switch is on (my_pandesal().on); with both off the route goes back to the dashboard.
 // The server decides everything that is won: the cap's value (peel_cap), the entry and plays left
 // (game_start), place, rivals' scores and payout (game_finish). This page only animates and shows answers.
-
-import './tansan.css';
-
 import { useCallback, useEffect, useRef, useState } from 'react';
+
 import { useNavigate } from 'react-router-dom';
 
 import { Album, CapStage, type Opened } from '@/views/tansan/CapScreen';
 import { ASSET, GAME_IDS, type GameId, RIVAL_IDS, RIVALS } from '@/views/tansan/config';
 import { useReducedMotion, useTansanApi, useTansanCopy } from '@/views/tansan/context';
 import GameLayer, { type RaceOutcome } from '@/views/tansan/GameLayer';
-import { FINAL_EASE_MS } from '@/views/tansan/sims/race';
 import { playsLine, resultView } from '@/views/tansan/result';
+import { FINAL_EASE_MS } from '@/views/tansan/sims/race';
 import { tone } from '@/views/tansan/sound';
 import { SoundButton } from '@/views/tansan/SoundButton';
 import { GAME_TITLE, type TansanT } from '@/views/tansan/strings';
-import type { CapRow, GameResult, GameStart, GamesInfo, MyCaps, PeelResult } from '@/views/tansan/types';
+import type { CapRow, GameResult, GamesInfo, GameStart, MyCaps, PeelResult } from '@/views/tansan/types';
+
+import './tansan.css';
 
 export const BAKERY_PATH = '/bakery';
 export const CHOMP_PATH = '/chomp';
@@ -38,7 +38,12 @@ type View =
 
 /** The entry each game asked last time (the contract gives it only on game_start). Memory only. */
 const ENTRY_SEEN = new Map<GameId, number>();
-const STALL_ART: Record<GameId, [string, number]> = { munch: ['munch-a.webp', 0], bite: ['h-open.webp', 40], tug: ['shark.webp', 200], bangka: ['h-bangka.webp', 265] };
+const STALL_ART: Record<GameId, [string, number]> = {
+   munch: ['munch-a.webp', 0],
+   bite: ['h-open.webp', 40],
+   tug: ['shark.webp', 200],
+   bangka: ['h-bangka.webp', 265]
+};
 const RP = [
    [8, 20],
    [36, 24],
@@ -123,7 +128,8 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
             navigate(DASHBOARD_PATH, { replace: true });
             return;
          }
-         if (startAt === 'cap' && next.caps && c.unpeeled.length) setView({ v: 'cap', cap: c.unpeeled[0], opened: null, claimed: null, claimFailed: false });
+         if (startAt === 'cap' && next.caps && c.unpeeled.length)
+            setView({ v: 'cap', cap: c.unpeeled[0], opened: null, claimed: null, claimFailed: false });
          else if (next.games) setView({ v: 'fiesta' });
          else setView({ v: 'nocap' });
       });
@@ -198,7 +204,16 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
       const p = playing.current;
       if (!p) return;
       const { start } = p;
-      const r = await api.gameFinish({ playId: start.playId, game: start.game, score: o.score, perSecond: o.perSecond, bite: o.bite, pay: start.pay, trace: o.trace, tapMode: o.tapMode });
+      const r = await api.gameFinish({
+         playId: start.playId,
+         game: start.game,
+         score: o.score,
+         perSecond: o.perSecond,
+         bite: o.bite,
+         pay: start.pay,
+         trace: o.trace,
+         tapMode: o.tapMode
+      });
       playing.current = null;
       if (!r.ok) {
          tone('low');
@@ -224,11 +239,15 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
 
    const opened = (o: Opened) => {
       if (view.v !== 'cap') return;
-      api.event('peel', { cap: o.result.capId, how: o.how, kind: o.result.kind });
+      api.event('peel', { cap: o.result.capId, how: o.how, result: o.result.kind }); // (`kind` is the event's own name)
       if (o.result.toSpend != null) setToSpend(o.result.toSpend);
       setCaps((c) =>
          c
-            ? { ...c, unpeeled: c.unpeeled.filter((u) => u.id !== o.result.capId), designs: c.designs.includes(o.result.design) ? c.designs : [...c.designs, o.result.design] }
+            ? {
+                 ...c,
+                 unpeeled: c.unpeeled.filter((u) => u.id !== o.result.capId),
+                 designs: c.designs.includes(o.result.design) ? c.designs : [...c.designs, o.result.design]
+              }
             : c
       );
       setView({ ...view, opened: o.result, claimed: o.result.golden?.newLimit ?? null });
@@ -290,7 +309,12 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                            {t('claim')}
                         </button>
                      ) : nextCap ? (
-                        <button type="button" className="go" data-act="nextcap" onClick={() => setView({ v: 'cap', cap: nextCap, opened: null, claimed: null, claimFailed: false })}>
+                        <button
+                           type="button"
+                           className="go"
+                           data-act="nextcap"
+                           onClick={() => setView({ v: 'cap', cap: nextCap, opened: null, claimed: null, claimFailed: false })}
+                        >
                            {t('seeCap')}
                         </button>
                      ) : (
@@ -397,7 +421,12 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
                   ))}
                </div>
                {on.caps && nextCap ? (
-                  <button type="button" className="chip" data-act="tocap" onClick={() => setView({ v: 'cap', cap: nextCap, opened: null, claimed: null, claimFailed: false })}>
+                  <button
+                     type="button"
+                     className="chip"
+                     data-act="tocap"
+                     onClick={() => setView({ v: 'cap', cap: nextCap, opened: null, claimed: null, claimFailed: false })}
+                  >
                      <img src={ASSET('cap-gold.webp')} alt="" />
                      {t('seeCap')}
                   </button>
@@ -479,7 +508,13 @@ export default function TansanPage({ startAt = 'fiesta' }: { startAt?: 'fiesta' 
    } else if (view.v === 'result') {
       const rv = resultView(view.r, t);
       body = (
-         <div className="ph t-res" data-won={view.r.pay} data-place={view.r.place + 1} data-score={view.r.score} data-testid="tansan-result">
+         <div
+            className="ph t-res"
+            data-won={view.r.pay}
+            data-place={view.r.place + 1}
+            data-score={view.r.score}
+            data-testid="tansan-result"
+         >
             <div className="scene" style={{ height: 176, backgroundImage: `url(${ASSET('bg-fiesta.webp')})` }}>
                <div className="podium" style={{ position: 'absolute', left: 0, right: 0, bottom: 14 }}>
                   {rv.podium.map((p) => (

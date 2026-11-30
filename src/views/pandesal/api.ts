@@ -15,11 +15,11 @@
 //   repay_jar_set(p_day) / repay_jar_tick()
 //   lesson_week() / lesson_answer(p_attempt, p_answers)
 //   screen_event(p)               -> measurement, fire and forget
-
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { withTimeout } from '@/lib/withTimeout';
 import { parseLimitClaims } from '@/views/dashboard-v2/limitSpinDisplay';
 import {
+   type Awards,
    type BakeryItem,
    type BakeryState,
    type ClaimKind,
@@ -29,7 +29,6 @@ import {
    type HubState,
    ITEM_IDS,
    type ItemId,
-   type Awards,
    type ItemReason,
    type JarSetResult,
    type JarTickResult,
@@ -40,6 +39,7 @@ import {
    type MonthRoom,
    type OnSwitches,
    type PandesalApi,
+   type PandesalClaim,
    type PandesalSummary,
    type SureSource,
    type SureState,
@@ -87,7 +87,18 @@ export const readMonth = (v: unknown): MonthRoom | null => {
 
 const CLAIM_KINDS: readonly ClaimKind[] = ['first_on_time', 'streak_3', 'streak_5', 'tier_prime', 'tier_apex', 'spin_prize', 'feed_7'];
 const ITEM_REASONS: readonly ItemReason[] = ['month_full', 'at_top', 'needs_repay', 'tried_today', 'not_now'];
-const TRADE_REFUSALS: readonly TradeRefusal[] = ['off', 'unknown_item', 'short', 'month_full', 'at_top', 'needs_repay', 'tried_today', 'not_now', 'overdue', 'too_fast'];
+const TRADE_REFUSALS: readonly TradeRefusal[] = [
+   'off',
+   'unknown_item',
+   'short',
+   'month_full',
+   'at_top',
+   'needs_repay',
+   'tried_today',
+   'not_now',
+   'overdue',
+   'too_fast'
+];
 
 const isOk = (o: Obj | null): o is Obj => Boolean(o) && (o as Obj).ok === true;
 const refusal = <T extends string>(o: Obj | null, allowed: readonly T[]): T | 'error' => {
@@ -108,9 +119,15 @@ export const readSummary = (raw: unknown): PandesalSummary | null => {
          const amount = r && whole(r.amount);
          if (!r || !id || !amount) return null;
          const kind = typeof r.kind === 'string' && (CLAIM_KINDS as readonly string[]).includes(r.kind) ? (r.kind as ClaimKind) : 'other';
-         return { id, kind, amount, ...(str(r.created_at) ? { createdAt: str(r.created_at) } : {}) };
+         return {
+            id,
+            kind,
+            amount,
+            ...(str(r.created_at) ? { createdAt: str(r.created_at) } : {}),
+            ...(kind === 'spin_prize' && str(r.spin_id) ? { spinId: str(r.spin_id) } : {})
+         };
       })
-      .filter((c): c is { id: string; kind: ClaimKind; amount: number; createdAt?: string | null } => c !== null);
+      .filter((c): c is PandesalClaim => c !== null);
    return {
       earned,
       spend: whole(o.to_spend),
@@ -128,10 +145,24 @@ export const readItem = (raw: unknown): BakeryItem | null => {
    const price = o ? whole(o.price) : null;
    if (!o || !id || price === null || price <= 0) return null;
    const available = bool(o.available);
-   const reason = !available && typeof o.reason === 'string' && (ITEM_REASONS as readonly string[]).includes(o.reason) ? (o.reason as ItemReason) : available ? null : 'not_now';
+   const reason =
+      !available && typeof o.reason === 'string' && (ITEM_REASONS as readonly string[]).includes(o.reason)
+         ? (o.reason as ItemReason)
+         : available
+           ? null
+           : 'not_now';
    const g = obj(o.gives) ?? {};
-   const gives = id === 'limit' ? num(g.limit_amount) : id === 'fee' ? num(g.fee_amount) : id === 'spin' ? whole(g.spins) : whole(g.lucky_tries);
-   return { id, price, canAfford: bool(o.can_afford), need: whole(o.need) ?? 0, available, reason, gives: gives && gives > 0 ? gives : null };
+   const gives =
+      id === 'limit' ? num(g.limit_amount) : id === 'fee' ? num(g.fee_amount) : id === 'spin' ? whole(g.spins) : whole(g.lucky_tries);
+   return {
+      id,
+      price,
+      canAfford: bool(o.can_afford),
+      need: whole(o.need) ?? 0,
+      available,
+      reason,
+      gives: gives && gives > 0 ? gives : null
+   };
 };
 
 export const readAwards = (raw: unknown): Awards => {
@@ -152,15 +183,22 @@ export const readBakery = (raw: unknown): BakeryState | null => {
    const now = limit ? num(limit.now) : null;
    if (earned === null || spend === null || now === null) return null;
    const seen = new Set<ItemId>();
-   const items = (Array.isArray(o.items) ? o.items : [])
-      .map(readItem)
-      .filter((it): it is BakeryItem => {
-         if (!it || seen.has(it.id)) return false;
-         seen.add(it.id);
-         return true;
-      });
+   const items = (Array.isArray(o.items) ? o.items : []).map(readItem).filter((it): it is BakeryItem => {
+      if (!it || seen.has(it.id)) return false;
+      seen.add(it.id);
+      return true;
+   });
    const hint = obj(o.hint);
-   return { earned, spend, items, month: readMonth(o.month), limit: now, top: limit ? num(limit.top) : null, hint: hint ? whole(hint.on_time_payments) : null, awards: readAwards(o.awards) };
+   return {
+      earned,
+      spend,
+      items,
+      month: readMonth(o.month),
+      limit: now,
+      top: limit ? num(limit.top) : null,
+      hint: hint ? whole(hint.on_time_payments) : null,
+      awards: readAwards(o.awards)
+   };
 };
 
 export const readLucky = (raw: unknown): LuckyResult | null => {
@@ -172,7 +210,8 @@ export const readLucky = (raw: unknown): LuckyResult | null => {
       const outcome = bool(o.claim) ? 'claim' : num(o.limit) !== null ? 'limit' : 'banked';
       return { won: true, luck, outcome, amount: whole(o.amount), limit: num(o.limit), sureNeedsRepay };
    }
-   if (o.won === false) return { won: false, luck, notches: whole(o.notches), notchesFor: whole(o.notches_for), sure: bool(o.sure), sureNeedsRepay };
+   if (o.won === false)
+      return { won: false, luck, notches: whole(o.notches), notchesFor: whole(o.notches_for), sure: bool(o.sure), sureNeedsRepay };
    return null;
 };
 
@@ -209,7 +248,7 @@ export const readTrade = (raw: unknown, asked: ItemId): TradeResult => {
 
 export const readClaimPandesal = (raw: unknown): ClaimPandesalResult => {
    const o = obj(raw);
-   if (!isOk(o)) return { ok: false, reason: refusal(o, ['off', 'not_found', 'overdue'] as const) };
+   if (!isOk(o)) return { ok: false, reason: refusal(o, ['off', 'not_found', 'overdue', 'not_now'] as const) };
    const claimed = whole(o.claimed);
    const earned = whole(o.earned);
    const spend = whole(o.to_spend);
@@ -271,18 +310,26 @@ export const readHub = (raw: unknown): HubState | null => {
    const s = obj(o.sure);
    const need = s ? whole(s.notches_for) : null;
    const SURE_STATES: readonly SureState[] = ['filling', 'waiting', 'needs_repay', 'month_full', 'at_top'];
-   const sure = s && need
-      ? {
-           notches: Math.min(need, whole(s.notches) ?? 0),
-           need,
-           needsRepay: bool(s.needs_repay),
-           month: readMonth(s.month),
-           amount: whole(s.amount) || 1,
-           saved: whole(s.saved) ?? 0,
-           sources: (Array.isArray(s.sources) ? s.sources : []).filter((x): x is SureSource => x === 'spin' || x === 'try').slice(0, need),
-           state: typeof s.state === 'string' && (SURE_STATES as readonly string[]).includes(s.state) ? (s.state as SureState) : bool(s.needs_repay) ? 'needs_repay' : 'filling'
-        }
-      : null;
+   const sure =
+      s && need
+         ? {
+              notches: Math.min(need, whole(s.notches) ?? 0),
+              need,
+              needsRepay: bool(s.needs_repay),
+              month: readMonth(s.month),
+              amount: whole(s.amount) || 1,
+              saved: whole(s.saved) ?? 0,
+              sources: (Array.isArray(s.sources) ? s.sources : [])
+                 .filter((x): x is SureSource => x === 'spin' || x === 'try')
+                 .slice(0, need),
+              state:
+                 typeof s.state === 'string' && (SURE_STATES as readonly string[]).includes(s.state)
+                    ? (s.state as SureState)
+                    : bool(s.needs_repay)
+                      ? 'needs_repay'
+                      : 'filling'
+           }
+         : null;
    const lc = obj(o.limit_claims) ?? {};
    const p = obj(o.pandesal) ?? {};
    const l = obj(o.lesson);
@@ -295,10 +342,23 @@ export const readHub = (raw: unknown): HubState | null => {
       feed,
       sure,
       limitClaims: { count: whole(lc.count) ?? 0, total: num(lc.total) ?? 0 },
-      pandesal: { earned: whole(p.earned) ?? 0, spend: whole(p.to_spend), claims: whole(p.claims) ?? 0, claimsTotal: whole(p.claims_total) ?? 0 },
+      pandesal: {
+         earned: whole(p.earned) ?? 0,
+         spend: whole(p.to_spend),
+         claims: whole(p.claims) ?? 0,
+         claimsTotal: whole(p.claims_total) ?? 0
+      },
       jar: readJar(o.jar),
-      lesson: l ? { doneThisWeek: bool(l.done_this_week), passedThisWeek: bool(l.passed_this_week), triesLeft: whole(l.tries_left) ?? 0 } : null,
-      play: pl ? { daysThisWeek: whole(pl.days_this_week) ?? 0, playsLeftToday: whole(pl.plays_left_today) ?? 0, target: whole(pl.target) || null } : null,
+      lesson: l
+         ? { doneThisWeek: bool(l.done_this_week), passedThisWeek: bool(l.passed_this_week), triesLeft: whole(l.tries_left) ?? 0 }
+         : null,
+      play: pl
+         ? {
+              daysThisWeek: whole(pl.days_this_week) ?? 0,
+              playsLeftToday: whole(pl.plays_left_today) ?? 0,
+              target: whole(pl.target) || null
+           }
+         : null,
       luck: luck === 1 || luck === 2 || luck === 3 ? luck : null,
       board: rank ? { rank, of: b ? whole(b.of) : null } : null,
       limit: lim && num(lim.now) !== null ? { now: num(lim.now) as number, top: num(lim.top) } : null,
@@ -312,7 +372,13 @@ export const readFeed = (raw: unknown): FeedResult => {
    const m = obj(o.milestone);
    const claimId = m && str(m.claim_id);
    const amount = m && whole(m.amount);
-   return { ok: true, already: bool(o.already), streak: whole(o.streak) ?? 0, best: whole(o.best) ?? 0, milestone: claimId && amount ? { claimId, amount } : null };
+   return {
+      ok: true,
+      already: bool(o.already),
+      streak: whole(o.streak) ?? 0,
+      best: whole(o.best) ?? 0,
+      milestone: claimId && amount ? { claimId, amount } : null
+   };
 };
 
 export const readJarSet = (raw: unknown): JarSetResult => {
@@ -352,8 +418,8 @@ export const readLessonAnswer = (raw: unknown): LessonAnswerResult => {
       ok: true,
       passed: bool(o.passed),
       luck: whole(o.luck),
-      triesLeft: whole(o.tries_left),
-      results: Array.isArray(o.results) && o.results.every((r) => typeof r === 'boolean') ? (o.results as boolean[]) : null
+      // Only whether the set passed (pandesal-fixes: no per-question marks, so the lesson is not an answer oracle).
+      triesLeft: whole(o.tries_left)
    };
 };
 
@@ -380,6 +446,9 @@ const act = async <T>(rpc: Rpc, fn: string, args: Record<string, unknown> | unde
    }
 };
 
+/** screen_event: the most the server keeps (pandesal-fixes, contract delta 7). */
+export const EVENT_MAX_BYTES = 500;
+
 export const createPandesalApi = (rpc: Rpc = supabaseRpc): PandesalApi => ({
    summary: () => read(rpc, 'my_pandesal', readSummary),
    bakery: () => read(rpc, 'bakery_shelf', readBakery),
@@ -403,7 +472,8 @@ export const createPandesalApi = (rpc: Rpc = supabaseRpc): PandesalApi => ({
       // screen_event: at most 2 kB and 60 a minute on the server; dropped quietly on any failure.
       if (!/^[a-z0-9_]{1,40}$/.test(kind)) return;
       const p = { ...(fields ?? {}), kind };
-      if (JSON.stringify(p).length > 2000) return;
+      // The server keeps at most 500 bytes as sent and a fixed list of keys; past its caps it answers ok and drops it.
+      if (JSON.stringify(p).length > EVENT_MAX_BYTES) return;
       void Promise.resolve()
          .then(() => withTimeout(Promise.resolve(rpc('screen_event', { p })), PANDESAL_TIMEOUT_MS))
          .catch(() => undefined);
@@ -414,6 +484,9 @@ export const createPandesalApi = (rpc: Rpc = supabaseRpc): PandesalApi => ({
 export const newTradeKey = (): string => {
    const c = typeof globalThis !== 'undefined' ? (globalThis.crypto as Crypto | undefined) : undefined;
    if (c && typeof c.randomUUID === 'function') return c.randomUUID();
-   const h = () => Math.floor(Math.random() * 0x10000).toString(16).padStart(4, '0');
-   return `${h()}${h()}-${h()}-4${h().slice(1)}-${((8 + Math.floor(Math.random() * 4)).toString(16))}${h().slice(1)}-${h()}${h()}${h()}`;
+   const h = () =>
+      Math.floor(Math.random() * 0x10000)
+         .toString(16)
+         .padStart(4, '0');
+   return `${h()}${h()}-${h()}-4${h().slice(1)}-${(8 + Math.floor(Math.random() * 4)).toString(16)}${h().slice(1)}-${h()}${h()}${h()}`;
 };

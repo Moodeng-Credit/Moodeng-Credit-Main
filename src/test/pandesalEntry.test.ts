@@ -286,6 +286,22 @@ describe('round 3: on', () => {
       await mount(createElement(Probe), 'spin_prize', 'vouchers');
       expect(seen).toBeNull();
    });
+   it('Moo-Spin page after a rollback to vouchers (pandesal-fixes): a prize given as Pandesal is still claimed as Pandesal, matched by its spin; other prizes keep the voucher form and labels', async () => {
+      let seen: ReturnType<typeof useSpinPandesal> = null;
+      function Probe() {
+         seen = useSpinPandesal();
+         return null;
+      }
+      await mount(createElement(Probe), 'spin_prize_ref', 'vouchers');
+      expect(seen).not.toBeNull();
+      expect(seen!.claimFor(0, 'spin-2')).toMatchObject({ id: 'c-spin2', amount: 50 });
+      // another (voucher) prize is never mapped onto it by its position
+      expect(seen!.claimFor(0, 'spin-other')).toBeNull();
+      expect(seen!.voucherStillOk).toBe(true);
+      expect(seen!.wheelLabel('grab100')).toBeNull();
+      expect(await seen!.claimNewest('spin-2')).toBe(50);
+      expect(log.filter((f) => f === 'claim_pandesal')).toHaveLength(1);
+   });
    it('early-payer medal: a bakery coupon (not one of their loans) is not "You paid early"', () => {
       const mine = { enabled: true, available: true, earned_loan_id: 'bakery-1', earned_at: new Date().toISOString(), earned_amount: 1 };
       expect(earnedByLoan(mine, ['loan-1', 'loan-2'])).toBe(false);

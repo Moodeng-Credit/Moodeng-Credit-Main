@@ -2,8 +2,9 @@
 // spin). Light on purpose: no page code, no CSS, no art beyond one roll, so the dashboard chunk does not pull the
 // bakery in. Each one reads my_pandesal once (useEntryState) and renders NOTHING while it loads, when the read
 // fails, or when its server switch is off: the host screen's markup is then exactly what it was.
-import { useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useState } from 'react';
+
+import { useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
@@ -11,8 +12,8 @@ import { PHP_REWARD, type StreakRewardUnit } from '@/views/dashboard-v2/dashboar
 import { PANDESAL_KEYS, useEntryState, useOnce, usePandesalApi } from '@/views/pandesal/apiContext';
 import { PDL_ART } from '@/views/pandesal/art';
 import { chipView } from '@/views/pandesal/bakeryModel';
-import type { PandesalClaim } from '@/views/pandesal/types';
 import { bt, ht, money, pdlLang } from '@/views/pandesal/strings';
+import type { PandesalClaim } from '@/views/pandesal/types';
 
 export const BAKERY_PATH = '/bakery';
 export const WAIT_HUB_PATH = '/while-you-wait';
@@ -89,6 +90,7 @@ export function StreakPandesalClaim({ enabled = true, className }: { enabled?: b
    const once = useOnce();
    const [claimed, setClaimed] = useState<number | null>(null);
    const [failed, setFailed] = useState(false);
+   const [waits, setWaits] = useState(false);
    const claim = entry?.rewardsMode === 'pandesal' ? (entry.claims.find((c) => STREAK_KINDS.includes(c.kind)) ?? null) : null;
    if (claimed !== null) {
       return (
@@ -110,10 +112,12 @@ export function StreakPandesalClaim({ enabled = true, className }: { enabled?: b
                   setFailed(false);
                   const r = await api.claimPandesal(claim.id);
                   if (!r.ok) {
-                     setFailed(true);
+                     // not_now: the reward waits (the account cannot take it right now)
+                     setWaits(r.reason === 'not_now');
+                     setFailed(r.reason !== 'not_now');
                      return;
                   }
-                  api.event('streak_claim', { kind: claim.kind, amount: r.claimed });
+                  api.event('streak_claim', { item: claim.kind, amount: r.claimed });
                   setClaimed(r.claimed || claim.amount);
                   void queryClient.invalidateQueries({ queryKey: PANDESAL_KEYS.entry });
                })
@@ -121,7 +125,7 @@ export function StreakPandesalClaim({ enabled = true, className }: { enabled?: b
          >
             {once.busy ? bt(lang, 'busy') : bt(lang, 'claim', { n: claim.amount })}
          </button>
-         {failed ? <p className="text-[13px] font-semibold text-[#6f7d1d]">{bt(lang, 'failed')}</p> : null}
+         {failed || waits ? <p className="text-[13px] font-semibold text-[#6f7d1d]">{bt(lang, waits ? 'notNow' : 'failed')}</p> : null}
       </>
    );
 }
@@ -133,12 +137,15 @@ export function StreakPandesalClaim({ enabled = true, className }: { enabled?: b
  * page is exactly as before.
  */
 export type SpinPandesal = {
-   /** The Pandesal claim for the i-th claimable prize (newest first), or null (then: voucher form or nothing). */
-   claimFor: (claimableIndex: number) => PandesalClaim | null;
+   /**
+    * The Pandesal claim for a claimable prize: the row whose spin is `spinId`; in Pandesal mode a row without a
+    * spin id falls back to the i-th claimable prize (newest first). Null = the voucher form, or nothing.
+    */
+   claimFor: (claimableIndex: number, spinId?: string | null) => PandesalClaim | null;
    voucherStillOk: boolean;
    claim: (c: PandesalClaim) => Promise<number | null>;
-   /** Right after a spin: read my_pandesal again and claim the newest spin_prize row (null = none / failed). */
-   claimNewest: () => Promise<number | null>;
+   /** Right after a spin: read my_pandesal again and claim that spin's row (Pandesal mode: else the newest; null = none / failed). */
+   claimNewest: (spinId?: string | null) => Promise<number | null>;
    /** The wheel's labels in Pandesal (contract: food prize 25, GrabMart prize 50). */
    wheelLabel: (prize: string) => string | null;
 };
@@ -147,10 +154,24 @@ export const useSpinPandesal = (enabled = true): SpinPandesal | null => {
    const api = usePandesalApi();
    const queryClient = useQueryClient();
    const entry = useEntryState(enabled);
-   if (!entry || entry.rewardsMode !== 'pandesal') return null;
+   if (!entry) return null;
+   const pandesalMode = entry.rewardsMode === 'pandesal';
    const newestFirst = (list: PandesalClaim[]) =>
-      list.filter((c) => c.kind === 'spin_prize').sort((a, b) => (Date.parse(b.createdAt ?? '') || 0) - (Date.parse(a.createdAt ?? '') || 0));
+      list
+         .filter((c) => c.kind === 'spin_prize')
+         .sort((a, b) => (Date.parse(b.createdAt ?? '') || 0) - (Date.parse(a.createdAt ?? '') || 0));
    const spinClaims = newestFirst(entry.claims);
+   // Vouchers mode (pandesal-fixes, contract delta 2): a prize already given as Pandesal (a rollback) or won with a
+   // spin bought with Pandesal stays Pandesal and is claimed here, matched by its spin; everything else keeps the
+   // voucher form and the wheel keeps its voucher labels. Nothing such waiting: nothing changes on the page.
+   if (!pandesalMode && !spinClaims.some((c) => c.spinId)) return null;
+   const bySpin = (list: PandesalClaim[], spinId: string | null | undefined, i: number): PandesalClaim | null => {
+      const exact = spinId ? list.find((c) => c.spinId === spinId) : undefined;
+      if (exact) return exact;
+      // Without a spin id on the rows (an older server), Pandesal mode keeps the order rule; vouchers mode never guesses.
+      if (!pandesalMode || list.some((c) => c.spinId)) return null;
+      return i >= 0 ? (list[i] ?? null) : (list[0] ?? null);
+   };
    const claim = async (c: PandesalClaim) => {
       const r = await api.claimPandesal(c.id);
       void queryClient.invalidateQueries({ queryKey: PANDESAL_KEYS.entry });
@@ -159,15 +180,15 @@ export const useSpinPandesal = (enabled = true): SpinPandesal | null => {
       return r.claimed || c.amount;
    };
    return {
-      claimNewest: async () => {
+      claimNewest: async (spinId) => {
          const fresh = await api.summary();
-         const c = fresh ? (newestFirst(fresh.claims)[0] ?? null) : null;
+         const c = fresh ? bySpin(newestFirst(fresh.claims), spinId, -1) : null;
          return c ? claim(c) : null;
       },
-      claimFor: (i) => spinClaims[i] ?? null,
-      voucherStillOk: entry.vouchersLeft.includes('spin_win'),
+      claimFor: (i, spinId) => bySpin(spinClaims, spinId, i),
+      voucherStillOk: pandesalMode ? entry.vouchersLeft.includes('spin_win') : true,
       claim,
-      wheelLabel: (prize) => (SPIN_PRIZE_PANDESAL[prize] ? String(SPIN_PRIZE_PANDESAL[prize]) : null)
+      wheelLabel: (prize) => (pandesalMode && SPIN_PRIZE_PANDESAL[prize] ? String(SPIN_PRIZE_PANDESAL[prize]) : null)
    };
 };
 
@@ -227,14 +248,6 @@ export function WhileYouWaitGate({ children, render }: { children: ReactNode; re
 }
 
 /** The wheel's hook: inactive (any spin that was not missed) = `children` untouched, with no read at all. */
-export function LostSpinHandoff({
-   active,
-   children,
-   render
-}: {
-   active: boolean;
-   children: ReactNode;
-   render: HandoffRender;
-}) {
+export function LostSpinHandoff({ active, children, render }: { active: boolean; children: ReactNode; render: HandoffRender }) {
    return active ? <WhileYouWaitGate render={render}>{children}</WhileYouWaitGate> : <>{children}</>;
 }

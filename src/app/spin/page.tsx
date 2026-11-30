@@ -25,10 +25,10 @@ import {
 } from '@/lib/spinWheel';
 import { playSuccess } from '@/lib/uiSounds';
 import { VoucherClaimPopup } from '@/views/dashboard-v2/DashboardV2Rewards';
-// Pandesal hook (contract "#3"): prizes won after the switch are claimed as Pandesal when the server says so.
-import { type SpinPandesal, useSpinPandesal } from '@/views/pandesal/entry';
 import { ConfettiRain, CONNECT_HIPPOS } from '@/views/dashboard/components/connectKit';
 import { GoldButton, GoldLink } from '@/views/indonesia/ui';
+// Pandesal hook (contract "#3"): prizes won after the switch are claimed as Pandesal when the server says so.
+import { type SpinPandesal, useSpinPandesal } from '@/views/pandesal/entry';
 
 // moodeng.app/spin and moodeng.app/spin/CODE — Moo-Spin, the prize wheel.
 //   /spin/CODE  a Facebook post / video the team made in Admin → Spin wheel: read or watch it, answer
@@ -60,7 +60,17 @@ const soldOut = (prize: SpinPrize, state: SpinState | undefined) => {
    return false;
 };
 
-function Wheel({ rotation, spinning, state, pdl = null }: { rotation: number; spinning: boolean; state: SpinState | undefined; pdl?: SpinPandesal | null }) {
+function Wheel({
+   rotation,
+   spinning,
+   state,
+   pdl = null
+}: {
+   rotation: number;
+   spinning: boolean;
+   state: SpinState | undefined;
+   pdl?: SpinPandesal | null;
+}) {
    const r = 150;
    const point = (deg: number, radius: number) => {
       const rad = ((deg - 90) * Math.PI) / 180;
@@ -228,7 +238,9 @@ function ResultSheet({
                alt=""
                className="mx-auto h-28 w-28 object-contain"
             />
-            <p className="text-[26px] font-black leading-8 text-[#3b2f4a] dark:text-[#f5f0ff]">{pdlAmount && result.prize !== 'locked50' ? `You won ${pdlAmount} Pandesal!` : PRIZE_HEADLINE[result.prize]}</p>
+            <p className="text-[26px] font-black leading-8 text-[#3b2f4a] dark:text-[#f5f0ff]">
+               {pdlAmount && result.prize !== 'locked50' ? `You won ${pdlAmount} Pandesal!` : PRIZE_HEADLINE[result.prize]}
+            </p>
             <p className="mt-1 text-[16px] leading-[22px] text-[#45556c] dark:text-[#cbbfdc]">{text}</p>
             <div className="mt-4">
                {win && !result.test ? (
@@ -333,7 +345,7 @@ export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
    const [pdlClaimed, setPdlClaimed] = useState<Record<string, number>>({});
    // A prize claimed as Pandesal (Pandesal mode): claim_pandesal, never the voucher form.
    const claimPrize = (spinId: string, amountPhp: number, claimableIndex: number) => {
-      const c = pdl?.claimFor(claimableIndex) ?? null;
+      const c = pdl?.claimFor(claimableIndex, spinId) ?? null;
       if (pdl && c) {
          void pdl.claim(c).then((n) => {
             if (n !== null) setPdlClaimed((old) => ({ ...old, [spinId]: n }));
@@ -438,7 +450,9 @@ export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
             ) : (
                <>
                   {gameNote ? (
-                     <p className="rounded-[16px] bg-white px-4 py-3 text-center text-[16px] font-bold text-[#2f7a3a] dark:bg-[#1b1428]">{gameNote}</p>
+                     <p className="rounded-[16px] bg-white px-4 py-3 text-center text-[16px] font-bold text-[#2f7a3a] dark:bg-[#1b1428]">
+                        {gameNote}
+                     </p>
                   ) : null}
                   {data.campaign ? <CampaignCard campaign={data.campaign} /> : null}
                   {data.campaignMissing ? (
@@ -481,7 +495,7 @@ export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
                         <ul className="flex flex-col gap-2">
                            {prizes.map((win) => {
                               const ci = prizes.filter((w) => w.status === 'claimable').indexOf(win);
-                              const c = pdl && ci >= 0 ? pdl.claimFor(ci) : null;
+                              const c = pdl && ci >= 0 ? pdl.claimFor(ci, win.id) : null;
                               const done = pdlClaimed[win.id];
                               return (
                                  <PrizeRow
@@ -513,7 +527,7 @@ export default function SpinPage({ sample }: { sample?: SpinState } = {}) {
                   // Pandesal mode: the newest spin_prize claim is this prize (read again after the spin).
                   if (pdl) {
                      const id = result.spinId;
-                     void pdl.claimNewest().then((n) => {
+                     void pdl.claimNewest(id).then((n) => {
                         if (n !== null) setPdlClaimed((old) => ({ ...old, [id]: n }));
                         else if (pdl.voucherStillOk) setClaiming({ spinId: id, amountPhp: result.amountPhp ?? 0 });
                         refresh();

@@ -785,7 +785,10 @@ begin
     'ok', true,
     'earned', floor(app_private.pandesal_earned_units(p_user) / 1000000.0),
     'to_spend', case when v_spend then floor(app_private.pandesal_balance(p_user) / 1000000.0) end,
+    -- (a Moo-Spin prize also says which spin it is, so the Moo-Spin page claims the right row in either mode:
+    --  after a rollback to vouchers a prize already given as Pandesal, or won with a bought spin, stays Pandesal)
     'claims', (select coalesce(jsonb_agg(jsonb_build_object('id', w.id, 'kind', w.kind, 'amount', floor(w.amount / 1000000.0), 'created_at', w.created_at)
+                   || case when w.kind = 'spin_prize' then jsonb_build_object('spin_id', w.ref) else '{}'::jsonb end
                  order by w.created_at, w.id), '[]'::jsonb)
                from public.pandesal_rewards w where w.user_id = p_user and w.claimed_at is null),
     'claims_total', (select coalesce(floor(sum(w.amount) / 1000000.0), 0) from public.pandesal_rewards w where w.user_id = p_user and w.claimed_at is null),

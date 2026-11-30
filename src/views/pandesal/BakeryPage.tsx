@@ -3,18 +3,14 @@
 // moments (shelf, counter, done), the hold-to-trade button with a tap-twice fallback, rolls that hop into the
 // tray, and the "Claim N Pandesal" card whose rolls fly into the basket. Every price and amount is the server's
 // (bakery_shelf / bakery_trade / my_pandesal); one purple button per card; gold only for rewards; nothing red.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
-import {
-   PANDESAL_KEYS,
-   useAfterLimitChange,
-   useOnce,
-   usePandesalApi,
-   useStill
-} from '@/views/pandesal/apiContext';
+import { newTradeKey } from '@/views/pandesal/api';
+import { PANDESAL_KEYS, useAfterLimitChange, useOnce, usePandesalApi, useStill } from '@/views/pandesal/apiContext';
 import { ItemArt, LimitSign, PDL_ART, RollIcon } from '@/views/pandesal/art';
 import {
    canPick,
@@ -22,8 +18,8 @@ import {
    type DoneView,
    doneView,
    earnRows,
-   HOLD_MS,
    heroView,
+   HOLD_MS,
    itemArtLabel,
    refusalSay,
    rewardSay,
@@ -31,10 +27,9 @@ import {
    smallViews,
    stallSay
 } from '@/views/pandesal/bakeryModel';
-import { newTradeKey } from '@/views/pandesal/api';
+import '@/views/pandesal/pandesal.css';
 import { bt, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import type { BakeryState, ItemId, PandesalClaim } from '@/views/pandesal/types';
-import '@/views/pandesal/pandesal.css';
 
 type View = 'stall' | 'counter' | 'done';
 
@@ -237,16 +232,19 @@ function ClaimCard({
    const [flying, setFlying] = useState<Record<number, string>>({});
    const [claimed, setClaimed] = useState<number | null>(null);
    const [failed, setFailed] = useState(false);
+   // claim_pandesal may answer not_now (the account cannot take it right now): the reward waits; say so plainly.
+   const [waits, setWaits] = useState(false);
    const [shown, setShown] = useState(s);
    const tap = () =>
       void once.run(async () => {
          setFailed(false);
          const res = await api.claimPandesal(claim.id);
          if (!res.ok) {
-            setFailed(true);
+            if (res.reason === 'not_now') setWaits(true);
+            else setFailed(true);
             return;
          }
-         api.event('bakery_claim', { kind: claim.kind, amount: res.claimed });
+         api.event('bakery_claim', { item: claim.kind, amount: res.claimed });
          const fin = () => {
             setClaimed(res.claimed || claim.amount);
             setShown({ ...shown, spend: res.spend, earned: res.earned });
@@ -278,7 +276,9 @@ function ClaimCard({
             <div className="tray on" data-ctray>
                {done
                   ? null
-                  : TR.map((p, i) => <i key={i} className={`roll${flying[i] ? ' hop' : ''}`} style={{ left: p[0], top: p[1], transform: flying[i] }} />)}
+                  : TR.map((p, i) => (
+                       <i key={i} className={`roll${flying[i] ? ' hop' : ''}`} style={{ left: p[0], top: p[1], transform: flying[i] }} />
+                    ))}
             </div>
          </div>
          <div className="body">
@@ -296,9 +296,9 @@ function ClaimCard({
                   <button type="button" className="go" disabled={once.busy} onClick={tap} data-testid="bakery-claim">
                      <span>{once.busy ? bt(lang, 'busy') : bt(lang, 'claim', { n: claim.amount })}</span>
                   </button>
-                  {failed ? (
+                  {failed || waits ? (
                      <p className="fail" role="status">
-                        {bt(lang, 'failed')}
+                        {bt(lang, waits ? 'notNow' : 'failed')}
                      </p>
                   ) : null}
                </>
@@ -316,8 +316,20 @@ export function BakeryView() {
    const afterLimit = useAfterLimitChange();
    const still = useStill();
    const once = useOnce();
-   const shelfQ = useQuery({ queryKey: PANDESAL_KEYS.shelf, queryFn: () => api.bakery(), retry: false, staleTime: 0, refetchOnWindowFocus: false });
-   const summaryQ = useQuery({ queryKey: PANDESAL_KEYS.summary, queryFn: () => api.summary(), retry: false, staleTime: 0, refetchOnWindowFocus: false });
+   const shelfQ = useQuery({
+      queryKey: PANDESAL_KEYS.shelf,
+      queryFn: () => api.bakery(),
+      retry: false,
+      staleTime: 0,
+      refetchOnWindowFocus: false
+   });
+   const summaryQ = useQuery({
+      queryKey: PANDESAL_KEYS.summary,
+      queryFn: () => api.summary(),
+      retry: false,
+      staleTime: 0,
+      refetchOnWindowFocus: false
+   });
    const [view, setView] = useState<View>('stall');
    const [sel, setSel] = useState<ItemId | null>(null);
    const [tip, setTip] = useState<string | null>(null);
@@ -341,7 +353,8 @@ export function BakeryView() {
    const claim = heldClaim ?? summaryQ.data?.claims.find((c) => !dismissed.includes(c.id)) ?? null;
 
    const setShelf = useCallback(
-      (patch: Partial<BakeryState>) => queryClient.setQueryData<BakeryState | null>(PANDESAL_KEYS.shelf, (old) => (old ? { ...old, ...patch } : old)),
+      (patch: Partial<BakeryState>) =>
+         queryClient.setQueryData<BakeryState | null>(PANDESAL_KEYS.shelf, (old) => (old ? { ...old, ...patch } : old)),
       [queryClient]
    );
    const refresh = useCallback(() => {
@@ -371,12 +384,15 @@ export function BakeryView() {
       nHop.current = Math.max(1, rollSprites(s.spend) - rollSprites(s.spend - price));
       const root = scene.current;
       const tray = root?.querySelector('[data-tray]')?.getBoundingClientRect();
-      const rolls = Array.from(root?.querySelectorAll<HTMLElement>('[data-rolls] .roll') ?? []).reverse().slice(0, nHop.current);
+      const rolls = Array.from(root?.querySelectorAll<HTMLElement>('[data-rolls] .roll') ?? [])
+         .reverse()
+         .slice(0, nHop.current);
       const deltas: Record<number, string> = {};
       rolls.forEach((r, i) => {
          if (!tray) return;
          const a = r.getBoundingClientRect();
-         deltas[Number(r.dataset.roll)] = `translate(${tray.left + 12 + (i % 3) * 22 - a.left}px,${tray.top - 14 - Math.floor(i / 3) * 8 - a.top}px)`;
+         deltas[Number(r.dataset.roll)] =
+            `translate(${tray.left + 12 + (i % 3) * 22 - a.left}px,${tray.top - 14 - Math.floor(i / 3) * 8 - a.top}px)`;
       });
       hopDeltas.current = deltas;
    }, [view, sel, s]);
@@ -444,7 +460,11 @@ export function BakeryView() {
             refresh();
             return;
          }
-         setShelf({ spend: res.spend, earned: res.earned, ...(res.result?.item === 'limit' ? { limit: res.result.newLimit, month: res.result.month ?? before.month } : {}) });
+         setShelf({
+            spend: res.spend,
+            earned: res.earned,
+            ...(res.result?.item === 'limit' ? { limit: res.result.newLimit, month: res.result.month ?? before.month } : {})
+         });
          setDone(doneView(res, before, lang));
          setLimitClaimed(null);
          go('done');
@@ -510,7 +530,16 @@ export function BakeryView() {
    const pose = view === 'counter' ? 'baker-slide' : view === 'done' ? 'baker-clap' : 'baker';
    const say = view === 'counter' ? bt(lang, 'here') : view === 'done' && done ? done.say : stallSay(s, lang, tip);
    const res = done?.kind === 'limit' ? 'limit' : (done?.kind ?? '');
-   const shownSel = view === 'done' && done ? (done.kind === 'fee' ? 'fee' : done.kind === 'spin' ? 'spin' : done.kind.startsWith('lucky') ? 'lucky' : null) : sel;
+   const shownSel =
+      view === 'done' && done
+         ? done.kind === 'fee'
+            ? 'fee'
+            : done.kind === 'spin'
+              ? 'spin'
+              : done.kind.startsWith('lucky')
+                ? 'lucky'
+                : null
+         : sel;
    const signTo = done?.kind === 'limit' ? done.to : limitClaimed;
    const signFrom = done?.kind === 'limit' ? done.from : limitClaimed !== null ? limitClaimed - 1 : null;
 
@@ -698,7 +727,13 @@ export function BakeryView() {
                      <div style={{ marginTop: 12 }}>
                         {done.kind === 'lucky_claim' && limitClaimed === null ? (
                            <>
-                              <button type="button" className="go" disabled={once.busy} onClick={claimLimit} data-testid="bakery-claim-limit">
+                              <button
+                                 type="button"
+                                 className="go"
+                                 disabled={once.busy}
+                                 onClick={claimLimit}
+                                 data-testid="bakery-claim-limit"
+                              >
                                  <span>{once.busy ? bt(lang, 'busy') : done.button}</span>
                               </button>
                               <button

@@ -3,7 +3,6 @@
 // never throws to a screen: anything missing, refused, failing or unreadable reads as "switch off" /
 // "nothing" / "not saved", so the dashboard and repay flows never wait on this. The client never awards
 // anything: balances, plays left, cap values, places and payouts are always the server's answer.
-
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { withTimeout } from '@/lib/withTimeout';
 import { parseClaimResult } from '@/views/dashboard-v2/limitSpinDisplay';
@@ -11,16 +10,16 @@ import { type GameId, RIVAL_IDS, type RivalId } from '@/views/tansan/config';
 import { paceFromSeed } from '@/views/tansan/sims/race';
 import { finishTrace, inputLog } from '@/views/tansan/trace';
 import {
+   type Abandon,
    type Board,
    type BoardRow,
-   CAPS_OFF,
    type CapKind,
    type CapRow,
-   type Abandon,
+   CAPS_OFF,
    type FinishRefusal,
    type GameFinish,
-   type GameStart,
    type GamesInfo,
+   type GameStart,
    type Golden,
    type MyCaps,
    type Pandesal,
@@ -35,6 +34,8 @@ export const TANSAN_TIMEOUT_MS = 6000;
 export const SERVER_GAME: Record<GameId, string> = { munch: 'bamboo', bite: 'bite', tug: 'tug', bangka: 'bangka' };
 
 export type Rpc = (fn: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: unknown }>;
+/** tansan_event / screen_event: the most the server keeps (pandesal-fixes, contract delta 7). */
+export const EVENT_MAX_BYTES = 500;
 const supabaseRpc: Rpc = (fn, args) => getSupabaseBrowserClient().rpc(fn as never, args as never) as never;
 
 type Obj = Record<string, unknown>;
@@ -71,7 +72,12 @@ export function parsePandesal(raw: unknown): Pandesal | null {
         }
       : null;
    const gamesOn = spend && on.games === true;
-   return { capsOn: spend && on.caps === true, gamesOn, toSpend: numOrNull(o.to_spend) == null ? null : whole(o.to_spend), games: gamesOn ? games : null };
+   return {
+      capsOn: spend && on.caps === true,
+      gamesOn,
+      toSpend: numOrNull(o.to_spend) == null ? null : whole(o.to_spend),
+      games: gamesOn ? games : null
+   };
 }
 
 export function parseMyCaps(raw: unknown): MyCaps {
@@ -90,7 +96,13 @@ export function parseMyCaps(raw: unknown): MyCaps {
       const d = r ? Math.floor(num(r.design, 0)) : 0;
       if (r && d >= 1 && d <= albumSize && num(r.count, 1) > 0) designs.add(d);
    }
-   return { enabled: true, unpeeled, designs: [...designs].sort((a, b) => a - b), albumSize, toSpend: numOrNull(o.to_spend) == null ? null : whole(o.to_spend) };
+   return {
+      enabled: true,
+      unpeeled,
+      designs: [...designs].sort((a, b) => a - b),
+      albumSize,
+      toSpend: numOrNull(o.to_spend) == null ? null : whole(o.to_spend)
+   };
 }
 
 export function parsePeel(raw: unknown, capId: string): PeelResult | null {
@@ -107,10 +119,24 @@ export function parsePeel(raw: unknown, capId: string): PeelResult | null {
       if (!g) return null;
       golden = { amount: Math.max(1, whole(g.amount, 1)), claimId: str(g.claim_id) || null, newLimit: numOrNull(g.new_limit) };
    }
-   return { capId, kind, pts: kind === 'gold' ? 0 : pts, design: Math.max(1, Math.floor(num(o.design, 1))), toSpend: numOrNull(o.to_spend), golden, already: o.already === true };
+   return {
+      capId,
+      kind,
+      pts: kind === 'gold' ? 0 : pts,
+      design: Math.max(1, Math.floor(num(o.design, 1))),
+      toSpend: numOrNull(o.to_spend),
+      golden,
+      already: o.already === true
+   };
 }
 
-const START_REASON: Record<string, StartRefusal> = { daily_cap: 'no_plays', short: 'short', off: 'off', not_now: 'not_now', too_fast: 'too_fast' };
+const START_REASON: Record<string, StartRefusal> = {
+   daily_cap: 'no_plays',
+   short: 'short',
+   off: 'off',
+   not_now: 'not_now',
+   too_fast: 'too_fast'
+};
 
 export function parseStart(raw: unknown, game: GameId): GameStart {
    const o = obj(raw);
@@ -228,7 +254,15 @@ export const parseClaim = (raw: unknown): number | null => parseClaimResult(raw)
 
 /** A short device hint for game_start (measurement): os-browser, e.g. "android-messenger". */
 export function deviceHint(ua: string = typeof navigator !== 'undefined' ? navigator.userAgent : ''): string {
-   const os = /android/i.test(ua) ? 'android' : /iphone|ipad|ipod/i.test(ua) ? 'ios' : /mac os/i.test(ua) ? 'mac' : /windows/i.test(ua) ? 'windows' : 'other';
+   const os = /android/i.test(ua)
+      ? 'android'
+      : /iphone|ipad|ipod/i.test(ua)
+        ? 'ios'
+        : /mac os/i.test(ua)
+          ? 'mac'
+          : /windows/i.test(ua)
+            ? 'windows'
+            : 'other';
    const br = /FBAN\/MessengerForiOS|FB_IAB\/MESSENGER|FBOP\/80|Messenger/i.test(ua)
       ? 'messenger'
       : /FBAN|FBAV|FB_IAB/i.test(ua)
@@ -282,12 +316,15 @@ export function createTansanApi(call: Rpc = supabaseRpc): TansanApi {
          ),
       gameBoard: (game) => safe(async () => parseBoard(await ask('game_board', { p_game: SERVER_GAME[game] }), game), null),
       claimLimit: (claimId) => safe(async () => parseClaim(await ask('claim_limit_increase', { p_id: claimId })), null),
-      gameAbandon: (playId) => safe(async () => parseAbandon(await ask('game_abandon', { p_session: playId })), { ok: false, reason: 'error' } as Abandon),
+      gameAbandon: (playId) =>
+         safe(async () => parseAbandon(await ask('game_abandon', { p_session: playId })), { ok: false, reason: 'error' } as Abandon),
       event: (name, props) => {
          // tansan_event (#22): fire and forget, never awaited by a screen; a bad kind is simply not sent
          if (!/^[a-z0-9_]{1,40}$/.test(name)) return;
          const p = { ...props, kind: name };
-         if (JSON.stringify(p).length > 2000) return;
+         // The server keeps at most 500 bytes as sent, a fixed list of keys, 20 a minute / 300 a day (past that it
+         // answers ok and drops it): a bigger one is not even sent.
+         if (JSON.stringify(p).length > EVENT_MAX_BYTES) return;
          void safe(async () => ask('tansan_event', { p }), null);
       }
    };

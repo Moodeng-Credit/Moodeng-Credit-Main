@@ -117,7 +117,8 @@ export const heroView = (s: BakeryState, lang: PdlLang): HeroView | null => {
          return {
             ...base,
             dim: true,
-            reachLine: pays !== null && pays > 0 && pays <= REACH_PAYMENTS ? (pays === 1 ? bt(lang, 'pay1') : bt(lang, 'payN', { n: pays })) : null,
+            reachLine:
+               pays !== null && pays > 0 && pays <= REACH_PAYMENTS ? (pays === 1 ? bt(lang, 'pay1') : bt(lang, 'payN', { n: pays })) : null,
             note: bt(lang, 'more', { n: item.need }),
             button: { kind: 'how', label: bt(lang, 'how') }
          };
@@ -127,7 +128,15 @@ export const heroView = (s: BakeryState, lang: PdlLang): HeroView | null => {
    }
 };
 
-export type SmallView = { id: ItemId; name: string; art: string | null; price: number; line: string | null; dim: boolean; pickable: boolean };
+export type SmallView = {
+   id: ItemId;
+   name: string;
+   art: string | null;
+   price: number;
+   line: string | null;
+   dim: boolean;
+   pickable: boolean;
+};
 export const smallViews = (s: BakeryState, lang: PdlLang): SmallView[] =>
    s.items
       // The Moo-Spin ticket is shown only while the server offers it (it answers not_now while the wheel is not
@@ -191,14 +200,25 @@ export const doneView = (res: Extract<TradeResult, { ok: true }>, before: Bakery
    if (r?.item === 'lucky') {
       const l = r.lucky;
       if (!l.won)
-         return { kind: 'lucky_miss', say: bt(lang, 'luckyMiss'), bar: l.notches !== null && l.notchesFor ? { have: Math.min(l.notches, l.notchesFor), need: l.notchesFor } : null };
+         return {
+            kind: 'lucky_miss',
+            say: bt(lang, 'luckyMiss'),
+            bar: l.notches !== null && l.notchesFor ? { have: Math.min(l.notches, l.notchesFor), need: l.notchesFor } : null
+         };
       const amount = l.amount ?? SHELF_DOLLARS;
-      if (l.outcome === 'claim') return { kind: 'lucky_claim', say: bt(lang, 'luckyWon', { a: money(amount) }), button: bt(lang, 'claimLimit', { a: money(amount) }), amount };
+      if (l.outcome === 'claim')
+         return {
+            kind: 'lucky_claim',
+            say: bt(lang, 'luckyWon', { a: money(amount) }),
+            button: bt(lang, 'claimLimit', { a: money(amount) }),
+            amount
+         };
       if (l.outcome === 'banked') return { kind: 'lucky_won', say: bt(lang, 'luckyKept', { a: money(amount) }), limit: null };
       return { kind: 'lucky_won', say: bt(lang, 'luckyWon', { a: money(amount) }), limit: l.limit };
    }
    if (res.item === 'spin' || r?.item === 'spin') return { kind: 'spin', say: bt(lang, 'd_spin') };
-   if (res.item === 'limit') return { kind: 'limit', say: bt(lang, 'd_limit'), from: before.limit, to: before.limit, of: null, top: before.top };
+   if (res.item === 'limit')
+      return { kind: 'limit', say: bt(lang, 'd_limit'), from: before.limit, to: before.limit, of: null, top: before.top };
    if (res.item === 'fee') return { kind: 'fee', say: bt(lang, 'd_fee', { a: money(SHELF_DOLLARS) }), art: itemArtLabel('fee') ?? '' };
    return { kind: 'lucky_miss', say: bt(lang, 'luckyMiss'), bar: null };
 };

@@ -1,7 +1,8 @@
 // Which PandesalApi the screens talk to (the real adapter unless a provider gives another: the tests and the
 // harness give the mock), the shared reads, and the guards that keep a tap from firing twice.
-import { QueryClient, QueryClientContext, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createContext, type ReactNode, useCallback, useContext, useRef, useState } from 'react';
+
+import { QueryClient, QueryClientContext, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ReactReduxContext } from 'react-redux';
 
 import { LIMIT_CEILING_QUERY_KEY } from '@/hooks/useLimitCeiling';
@@ -100,6 +101,8 @@ export const useOnce = () => {
 
 /** prefers-reduced-motion, read once per mount (the prototypes' `still`). */
 export const useStill = (): boolean => {
-   const [still] = useState(() => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
+   const [still] = useState(
+      () => typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+   );
    return still;
 };

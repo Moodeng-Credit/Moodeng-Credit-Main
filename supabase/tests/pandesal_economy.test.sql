@@ -1011,6 +1011,15 @@ select pg_temp.check('E2 limit_claims missing = off: the +$1 is applied directly
   not app_private.limit_claims_on() and (select r->>'ok' = 'true' from k6) and pg_temp.cs(704) = 16
   and not exists (select 1 from public.limit_claims where user_id = pg_temp.u(704)), (select r::text from k6));
 select pg_temp.sw('limit_claims', 'off');
+insert into public.pandesal_rewards (user_id, kind, ref, amount, created_at)
+values (pg_temp.u(704), 'spin_prize', '22222222-0000-0000-0000-000000000001', 25000000, timestamptz '2026-12-28 17:30+08'),
+       (pg_temp.u(704), 'streak_3', 'x-704', 15000000, timestamptz '2026-12-28 17:31+08');
+create temp table k7 as select app_private.my_pandesal_at(pg_temp.u(704), timestamptz '2026-12-28 18:00+08') as r;
+select pg_temp.check('E2 my_pandesal: a waiting Moo-Spin prize says which spin it is (spin_id), other claims do not (the Moo-Spin page claims the right row in either mode)',
+  (select bool_or(c->>'kind' = 'spin_prize' and c->>'spin_id' = '22222222-0000-0000-0000-000000000001')
+          and bool_and(c->>'kind' = 'spin_prize' or not c ? 'spin_id') from k7, jsonb_array_elements(r->'claims') c),
+  (select r->'claims' from k7)::text);
+delete from public.pandesal_rewards where user_id = pg_temp.u(704) and claimed_at is null;
 select pg_temp.check('E2: ledgers add up', pg_temp.ledgers_ok());
 
 -- ════ F. the games ═════════════════════════════════════════════════════════════════════════════════════

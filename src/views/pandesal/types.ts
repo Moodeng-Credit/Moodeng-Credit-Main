@@ -10,7 +10,15 @@ export const ITEM_IDS: readonly ItemId[] = ['limit', 'spin', 'lucky', 'fee'];
 export type ItemReason = 'month_full' | 'at_top' | 'needs_repay' | 'tried_today' | 'not_now';
 
 /** `gives`: what one trade gives (bakery_shelf items[].gives): dollars for limit / fee, a count for spin / lucky. */
-export type BakeryItem = { id: ItemId; price: number; canAfford: boolean; need: number; available: boolean; reason: ItemReason | null; gives: number | null };
+export type BakeryItem = {
+   id: ItemId;
+   price: number;
+   canAfford: boolean;
+   need: number;
+   available: boolean;
+   reason: ItemReason | null;
+   gives: number | null;
+};
 
 /** What the existing points rules really give (bakery_shelf().awards), for "How to bake more". */
 export type Awards = { onTime: number | null; streak3: number | null; streak5: number | null; streak10: number | null };
@@ -33,11 +41,29 @@ export type BakeryState = {
 };
 
 /** The full refusal list a bakery trade can answer. */
-export type TradeRefusal = 'off' | 'unknown_item' | 'short' | 'month_full' | 'at_top' | 'needs_repay' | 'tried_today' | 'not_now' | 'overdue' | 'too_fast' | 'error';
+export type TradeRefusal =
+   | 'off'
+   | 'unknown_item'
+   | 'short'
+   | 'month_full'
+   | 'at_top'
+   | 'needs_repay'
+   | 'tried_today'
+   | 'not_now'
+   | 'overdue'
+   | 'too_fast'
+   | 'error';
 
 export type LuckyResult =
    | { won: false; luck: number | null; notches: number | null; notchesFor: number | null; sure: boolean; sureNeedsRepay: boolean }
-   | { won: true; luck: number | null; outcome: 'claim' | 'limit' | 'banked'; amount: number | null; limit: number | null; sureNeedsRepay: boolean };
+   | {
+        won: true;
+        luck: number | null;
+        outcome: 'claim' | 'limit' | 'banked';
+        amount: number | null;
+        limit: number | null;
+        sureNeedsRepay: boolean;
+     };
 
 export type TradeResultBody =
    | { item: 'limit'; amount: number; newLimit: number; month: MonthRoom | null }
@@ -51,7 +77,8 @@ export type TradeResult =
 
 /** A reward that arrives as Pandesal and waits for a "Claim" tap (my_pandesal().claims). */
 export type ClaimKind = 'first_on_time' | 'streak_3' | 'streak_5' | 'tier_prime' | 'tier_apex' | 'spin_prize' | 'feed_7' | 'other';
-export type PandesalClaim = { id: string; kind: ClaimKind; amount: number; createdAt?: string | null };
+/** spinId: for a Moo-Spin prize, the spin it belongs to (my_pandesal().claims[].spin_id). */
+export type PandesalClaim = { id: string; kind: ClaimKind; amount: number; createdAt?: string | null; spinId?: string | null };
 
 export type OnSwitches = { spend: boolean; bakery: boolean; caps: boolean; games: boolean; hub: boolean };
 
@@ -70,10 +97,18 @@ export type PandesalSummary = {
 
 export type ClaimPandesalResult =
    | { ok: true; claimed: number; already: boolean; earned: number; spend: number }
-   | { ok: false; reason: 'off' | 'not_found' | 'overdue' | 'error' };
+   | { ok: false; reason: 'off' | 'not_found' | 'overdue' | 'not_now' | 'error' };
 
 export type FeedDay = { day: string; fed: boolean };
-export type HubFeed = { streak: number; best: number; fedToday: boolean; week: FeedDay[]; every: number | null; toMilestone: number | null; milestoneAmount: number | null };
+export type HubFeed = {
+   streak: number;
+   best: number;
+   fedToday: boolean;
+   week: FeedDay[];
+   every: number | null;
+   toMilestone: number | null;
+   milestoneAmount: number | null;
+};
 export type SureState = 'filling' | 'waiting' | 'needs_repay' | 'month_full' | 'at_top';
 export type SureSource = 'spin' | 'try';
 export type HubSure = {
@@ -126,7 +161,9 @@ export type FeedResult =
    | { ok: false; reason: 'off' | 'not_now' | 'error' };
 
 export type JarSetResult = { ok: true; jar: HubJar | null } | { ok: false; reason: 'off' | 'no_loan' | 'bad_day' | 'error' };
-export type JarTickResult = { ok: true; already: boolean; ticks: number; weeks: number; full: boolean } | { ok: false; reason: 'off' | 'no_loan' | 'no_plan' | 'error' };
+export type JarTickResult =
+   | { ok: true; already: boolean; ticks: number; weeks: number; full: boolean }
+   | { ok: false; reason: 'off' | 'no_loan' | 'no_plan' | 'error' };
 
 export type LessonQuestion = { id: number; question: string; options: string[] };
 export type LessonWeek =
@@ -134,7 +171,7 @@ export type LessonWeek =
    | { ok: true; done: true; passed: boolean }
    | { ok: false; reason: 'off' | 'not_available' | 'tries_used' | 'too_fast' | 'error' };
 export type LessonAnswerResult =
-   | { ok: true; passed: boolean; luck: number | null; triesLeft: number | null; results: boolean[] | null }
+   | { ok: true; passed: boolean; luck: number | null; triesLeft: number | null }
    | { ok: false; reason: 'off' | 'not_found' | 'error' };
 
 /** Raises waiting for "Claim" (existing my_limit_claims): `sureWaiting` = one of them is the sure-path +$1. */

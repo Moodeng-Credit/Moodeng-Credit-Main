@@ -199,7 +199,8 @@ describe('real adapter: actions', () => {
       expect(await api.jarSet('2026-12-23')).toMatchObject({ ok: true, jar: { plannedDay: '2026-12-23' } });
       expect(await api.jarTick()).toEqual({ ok: true, already: false, ticks: 2, weeks: 3, full: false });
       expect(await api.lessonWeek()).toEqual({ ok: true, done: false, attempt: 'a1', questions: [{ id: 12, question: 'Q?', options: ['A', 'B', 'C'] }] });
-      expect(await api.lessonAnswer('a1', [0, 1, 2])).toEqual({ ok: true, passed: true, luck: 3, triesLeft: 2, results: [true, true, true] });
+      // pandesal-fixes: only `passed` (a server still sending marks is ignored: the lesson is not an answer oracle)
+      expect(await api.lessonAnswer('a1', [0, 1, 2])).toEqual({ ok: true, passed: true, luck: 3, triesLeft: 2 });
       expect(await api.claimLimit()).toEqual({ ok: true, claimed: 1, newLimit: 16 });
       expect(await api.limitClaims()).toEqual({ total: 1, sureWaiting: true });
       expect(await createPandesalApi(fake({ lesson_week: { ok: true, done: true, passed: true } })).lessonWeek()).toEqual({ ok: true, done: true, passed: true });

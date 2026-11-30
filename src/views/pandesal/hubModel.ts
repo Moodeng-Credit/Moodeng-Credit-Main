@@ -4,7 +4,6 @@
 import { ht, money, type PdlLang } from '@/views/pandesal/strings';
 import type { HubFeed, HubJar, HubState, HubSure } from '@/views/pandesal/types';
 
-
 export type HubPose = 'eat' | 'sleep' | 'hungry';
 
 export type FeedView = {
@@ -23,7 +22,10 @@ export type FeedView = {
 export const feedView = (f: HubFeed, lang: PdlLang): FeedView => {
    // "She missed you": a streak they had is broken (the server reset it to 0) and they haven't fed today.
    const missed = !f.fedToday && f.streak === 0 && f.best > 0;
-   const week = f.week.length === 7 ? f.week : [...Array.from({ length: 7 - Math.min(7, f.week.length) }, () => ({ day: '', fed: false })), ...f.week].slice(-7);
+   const week =
+      f.week.length === 7
+         ? f.week
+         : [...Array.from({ length: 7 - Math.min(7, f.week.length) }, () => ({ day: '', fed: false })), ...f.week].slice(-7);
    const feet = week.map((d, i) => {
       const today = i === 6;
       return { label: today && !f.fedToday ? ht(lang, 'today') : String(i + 1), on: d.fed, now: today && !f.fedToday };
@@ -85,7 +87,15 @@ export type SureView = {
 export const sureView = (s: HubSure, waiting: number, lang: PdlLang, justFilled = false): SureView => {
    const a = money(s.state === 'waiting' && waiting > 0 ? waiting : s.amount);
    const mode: SureMode =
-      s.state === 'waiting' ? 'ready' : s.state === 'needs_repay' ? 'locked' : s.state === 'month_full' ? 'saved' : s.state === 'at_top' ? 'kept' : 'filling';
+      s.state === 'waiting'
+         ? 'ready'
+         : s.state === 'needs_repay'
+           ? 'locked'
+           : s.state === 'month_full'
+             ? 'saved'
+             : s.state === 'at_top'
+               ? 'kept'
+               : 'filling';
    // A full bar resets on the server when its raise is earned: show it full while that raise waits.
    const have = mode === 'ready' && s.notches === 0 ? s.need : s.notches;
    const countLine = ht(lang, 'barN', { h: have, n: s.need });
@@ -127,7 +137,10 @@ const isoDay = (t: number) => new Date(t).toISOString().slice(0, 10);
 export const dayLabel = (d: string, lang: PdlLang) => {
    const t = parseDay(d);
    if (!Number.isFinite(t)) return d;
-   const months = lang === 'fil' ? ['Ene', 'Peb', 'Mar', 'Abr', 'May', 'Hun', 'Hul', 'Ago', 'Set', 'Okt', 'Nob', 'Dis'] : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+   const months =
+      lang === 'fil'
+         ? ['Ene', 'Peb', 'Mar', 'Abr', 'May', 'Hun', 'Hul', 'Ago', 'Set', 'Okt', 'Nob', 'Dis']
+         : ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
    const dt = new Date(t);
    return `${months[dt.getUTCMonth()]} ${dt.getUTCDate()}`;
 };
@@ -202,7 +215,11 @@ export const playLine = (lang: PdlLang, target: number | null) => (target ? ht(l
 export const boardView = (h: HubState, lang: PdlLang) => {
    const days = h.feed?.streak ?? 0;
    if (!h.board || days <= 0) return { rank: null, title: ht(lang, 'boardNone'), daysLine: null };
-   return { rank: h.board.rank, title: ht(lang, 'boardYou', { n: h.board.rank }), daysLine: days === 1 ? ht(lang, 'day1') : ht(lang, 'days', { n: days }) };
+   return {
+      rank: h.board.rank,
+      title: ht(lang, 'boardYou', { n: h.board.rank }),
+      daysLine: days === 1 ? ht(lang, 'day1') : ht(lang, 'days', { n: days })
+   };
 };
 
 /** Which hub parts are drawn. The hub itself needs `on.hub`; the bakery tile needs spending + the bakery. */

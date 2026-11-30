@@ -5,8 +5,9 @@
 // rewards. Everything comes from hub_state() and the contract's actions; each part shows only when the server
 // sends it. After a missed spin the wheel hands off here (route state `{ from: 'spin' }`) and the bar opens with
 // the notch that spin just filled.
-import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
+
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
@@ -14,9 +15,9 @@ import { useUsdcRate } from '@/lib/useUsdcRate';
 import { PANDESAL_KEYS, useAfterLimitChange, useOnce, usePandesalApi, useStill } from '@/views/pandesal/apiContext';
 import { LimitSign, PDL_ART } from '@/views/pandesal/art';
 import { boardView, feedView, hubParts, jarView, luckLabel, playDaysLine, playLine, sureView } from '@/views/pandesal/hubModel';
+import '@/views/pandesal/pandesal.css';
 import { ht, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import type { HubState, LessonQuestion, PandesalClaim } from '@/views/pandesal/types';
-import '@/views/pandesal/pandesal.css';
 
 type HubView = 'home' | 'bar' | 'pan' | 'jar' | 'quiz' | 'play' | 'board';
 
@@ -48,17 +49,27 @@ const HEART = (
 // Every game that counts toward play days (CHANGES 30): Shark Chomp, the four points games (/play, from the games
 // port) and the three Base games played again for fun (/base-games).
 const ROLL_ICON = <img src={PDL_ART('roll')} alt="" draggable={false} style={{ width: 26, height: 20, objectFit: 'contain' }} />;
-const GAMES: { id: string; key: 'gChomp' | 'gMunch' | 'gBite' | 'gTug' | 'gBangka' | 'gPin' | 'gBas' | 'gCoin'; to: string; icon: ReactNode }[] = [
+const GAMES: {
+   id: string;
+   key: 'gChomp' | 'gMunch' | 'gBite' | 'gTug' | 'gBangka' | 'gPin' | 'gBas' | 'gCoin';
+   to: string;
+   icon: ReactNode;
+}[] = [
    { id: 'munch', key: 'gMunch', to: '/play', icon: ROLL_ICON },
    { id: 'bite', key: 'gBite', to: '/play', icon: ROLL_ICON },
    { id: 'tug', key: 'gTug', to: '/play', icon: ROLL_ICON },
    { id: 'bangka', key: 'gBangka', to: '/play', icon: ROLL_ICON },
-   { id: 'chomp', key: 'gChomp', to: '/chomp', icon: (
-      <svg viewBox="0 0 26 26" aria-hidden="true">
-         <path d="M3 20c2-9 8-15 14-16-1 3-1 5 0 7 3 1 5 4 6 9z" fill="#7fb6d9" />
-         <circle cx="16" cy="14" r="1.3" fill="#2b2340" />
-      </svg>
-   ) },
+   {
+      id: 'chomp',
+      key: 'gChomp',
+      to: '/chomp',
+      icon: (
+         <svg viewBox="0 0 26 26" aria-hidden="true">
+            <path d="M3 20c2-9 8-15 14-16-1 3-1 5 0 7 3 1 5 4 6 9z" fill="#7fb6d9" />
+            <circle cx="16" cy="14" r="1.3" fill="#2b2340" />
+         </svg>
+      )
+   },
    {
       id: 'pin',
       key: 'gPin',
@@ -129,7 +140,21 @@ function Go({ label, onClick, disabled, testId }: { label: string; onClick: () =
       </div>
    );
 }
-function Notches({ have, need, big, fresh, label, amount }: { have: number; need: number; big?: boolean; fresh?: number | null; label: string; amount: number }) {
+function Notches({
+   have,
+   need,
+   big,
+   fresh,
+   label,
+   amount
+}: {
+   have: number;
+   need: number;
+   big?: boolean;
+   fresh?: number | null;
+   label: string;
+   amount: number;
+}) {
    return (
       <div className={`notches${big ? ' big5' : ''}`} role="img" aria-label={label}>
          {Array.from({ length: need }, (_, i) => (
@@ -164,7 +189,9 @@ function Lesson({ lang, onBack, onPassed }: { lang: PdlLang; onBack: () => void;
    const weekQ = useQuery({ queryKey: ['pandesal', 'lesson'], queryFn: () => api.lessonWeek(), retry: false, staleTime: 0 });
    const [i, setI] = useState(0);
    const [picks, setPicks] = useState<number[]>([]);
-   const [result, setResult] = useState<{ passed: boolean; luck: number | null; triesLeft: number | null; results: boolean[] | null; asked: LessonQuestion[] } | null>(null);
+   const [result, setResult] = useState<{ passed: boolean; luck: number | null; triesLeft: number | null; asked: LessonQuestion[] } | null>(
+      null
+   );
    const [failed, setFailed] = useState(false);
    const w = weekQ.data;
    const wrap = (children: ReactNode, pose: string, title?: string) => (
@@ -177,21 +204,7 @@ function Lesson({ lang, onBack, onPassed }: { lang: PdlLang; onBack: () => void;
       </div>
    );
    if (weekQ.isLoading) return wrap(<p className="line sm">{ht(lang, 'busy')}</p>, 'think', ht(lang, 'quizT'));
-   // After submitting: right / not quite per question (CHANGES 29). The right option itself is never shown.
-   const marks =
-      result?.results && result.results.length === result.asked.length ? (
-         <ul className="board" data-results>
-            {result.asked.map((q, k) => (
-               <li key={q.id} className={result.results?.[k] ? 'ok' : ''}>
-                  <span className="rk">{result.results?.[k] ? '✓' : '·'}</span>
-                  <span className="nm" style={{ whiteSpace: 'normal' }}>
-                     {q.question}
-                  </span>
-                  <span className="dy">{ht(lang, result.results?.[k] ? 'resRight' : 'resWrong')}</span>
-               </li>
-            ))}
-         </ul>
-      ) : null;
+   // After submitting: only whether the set passed (the server no longer says which answer was right).
    const passed = result?.passed || (w?.ok && w.done && w.passed);
    if (passed) {
       const luck = result?.luck === 1 || result?.luck === 2 || result?.luck === 3 ? result.luck : null;
@@ -199,7 +212,6 @@ function Lesson({ lang, onBack, onPassed }: { lang: PdlLang; onBack: () => void;
          <div data-quizdone="1">
             <h2 className="h1">{ht(lang, 'quizWin')}</h2>
             {luck ? <LuckRow luck={luck} lang={lang} center /> : null}
-            {marks}
             <p className="line sm">{ht(lang, 'quizWin2')}</p>
             <Go label={ht(lang, 'ok')} onClick={onBack} />
          </div>,
@@ -211,7 +223,6 @@ function Lesson({ lang, onBack, onPassed }: { lang: PdlLang; onBack: () => void;
       return wrap(
          <div data-quizfail="1">
             <h2 className="h1">{ht(lang, 'lessonFail')}</h2>
-            {marks}
             <p className="line sm">{tries > 0 ? ht(lang, 'lessonTries', { n: tries }) : ht(lang, 'lessonNoTries')}</p>
             {tries > 0 ? (
                <Go
@@ -300,7 +311,12 @@ function Lesson({ lang, onBack, onPassed }: { lang: PdlLang; onBack: () => void;
                   {ht(lang, 'failed')}
                </p>
             ) : null}
-            <Go label={once.busy ? ht(lang, 'busy') : ht(lang, last ? 'finish' : 'next')} onClick={next} disabled={pick === undefined || once.busy} testId="lesson-next" />
+            <Go
+               label={once.busy ? ht(lang, 'busy') : ht(lang, last ? 'finish' : 'next')}
+               onClick={next}
+               disabled={pick === undefined || once.busy}
+               testId="lesson-next"
+            />
             <button type="button" className="lnk" onClick={onBack}>
                {ht(lang, 'back')}
             </button>
@@ -320,8 +336,20 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
    const still = useStill();
    const once = useOnce();
    const fromSpin = (location.state as { from?: string } | null)?.from === 'spin';
-   const hubQ = useQuery({ queryKey: PANDESAL_KEYS.hub, queryFn: () => api.hub(), retry: false, staleTime: 0, refetchOnWindowFocus: false });
-   const summaryQ = useQuery({ queryKey: PANDESAL_KEYS.summary, queryFn: () => api.summary(), retry: false, staleTime: 0, refetchOnWindowFocus: false });
+   const hubQ = useQuery({
+      queryKey: PANDESAL_KEYS.hub,
+      queryFn: () => api.hub(),
+      retry: false,
+      staleTime: 0,
+      refetchOnWindowFocus: false
+   });
+   const summaryQ = useQuery({
+      queryKey: PANDESAL_KEYS.summary,
+      queryFn: () => api.summary(),
+      retry: false,
+      staleTime: 0,
+      refetchOnWindowFocus: false
+   });
    const [view, setView] = useState<HubView>(initialView ?? (fromSpin ? 'bar' : 'home'));
    const [fx, setFx] = useState<'fed' | 'pan' | 'claim' | null>(null);
    const [failed, setFailed] = useState(false);
@@ -368,7 +396,11 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                <div className="body">
                   <p className="line">{ht(lang, 'closed')}</p>
                   <div className="ft">
-                     <Link to="/dashboard" className="go" style={{ display: 'block', textAlign: 'center', lineHeight: '40px', textDecoration: 'none' }}>
+                     <Link
+                        to="/dashboard"
+                        className="go"
+                        style={{ display: 'block', textAlign: 'center', lineHeight: '40px', textDecoration: 'none' }}
+                     >
                         {ht(lang, 'ok')}
                      </Link>
                   </div>
@@ -439,7 +471,7 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
             setFailed(true);
             return;
          }
-         api.event('hub_claim_pandesal', { kind: 'feed_7', amount: r.claimed });
+         api.event('hub_claim_pandesal', { item: 'feed_7', amount: r.claimed });
          setPanDone({ amount: r.claimed || feedClaim.amount, spend: r.spend });
          setMilestone(null);
          setFx('pan');
@@ -481,7 +513,13 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                         <span className="gold">{ht(lang, 'winUp', { a })}</span>
                      </h2>
                      <p className="line">{claimed ? ht(lang, 'winUp2', { n: money(claimed.to) }) : ht(lang, 'winPre')}</p>
-                     <Notches have={sure.need} need={sure.need} big amount={h.sure!.amount} label={ht(lang, 'barN', { h: sure.need, n: sure.need })} />
+                     <Notches
+                        have={sure.need}
+                        need={sure.need}
+                        big
+                        amount={h.sure!.amount}
+                        label={ht(lang, 'barN', { h: sure.need, n: sure.need })}
+                     />
                      {sure.monthLine ? (
                         <p className="month" data-month>
                            {sure.monthLine}
@@ -490,7 +528,12 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                      {claimed ? (
                         <Go label={ht(lang, 'nice')} onClick={() => open('home')} testId="hub-nice" />
                      ) : (
-                        <Go label={once.busy ? ht(lang, 'busy') : sure.button.label} onClick={claimSure} disabled={once.busy} testId="hub-claim" />
+                        <Go
+                           label={once.busy ? ht(lang, 'busy') : sure.button.label}
+                           onClick={claimSure}
+                           disabled={once.busy}
+                           testId="hub-claim"
+                        />
                      )}
                      {fail}
                   </div>
@@ -509,7 +552,14 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                </Scene>
                <div className="body">
                   <h2 className="h1">{award ? sure.tileLine : sure.title}</h2>
-                  <Notches have={sure.have} need={sure.need} big amount={h.sure!.amount} fresh={sure.justFilled ? sure.have - 1 : null} label={sure.countLine} />
+                  <Notches
+                     have={sure.have}
+                     need={sure.need}
+                     big
+                     amount={h.sure!.amount}
+                     fresh={sure.justFilled ? sure.have - 1 : null}
+                     label={sure.countLine}
+                  />
                   {sure.justFilled ? (
                      <p className="just" data-justfilled>
                         {sure.justFilled}
@@ -568,7 +618,11 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                <div className="body">
                   <h2 className="h1">
                      {rdy ? (
-                        h.feed?.every ? ht(lang, 'panT', { n: h.feed.every }) : ht(lang, 'panLine')
+                        h.feed?.every ? (
+                           ht(lang, 'panT', { n: h.feed.every })
+                        ) : (
+                           ht(lang, 'panLine')
+                        )
                      ) : (
                         <span className="gold">{ht(lang, 'panDone', { n: panDone?.amount ?? 0 })}</span>
                      )}
@@ -580,7 +634,12 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                      </p>
                   ) : null}
                   {rdy && feedClaim ? (
-                     <Go label={once.busy ? ht(lang, 'busy') : ht(lang, 'panClaim', { n: feedClaim.amount })} onClick={claimPan} disabled={once.busy} testId="hub-panclaim" />
+                     <Go
+                        label={once.busy ? ht(lang, 'busy') : ht(lang, 'panClaim', { n: feedClaim.amount })}
+                        onClick={claimPan}
+                        disabled={once.busy}
+                        testId="hub-panclaim"
+                     />
                   ) : (
                      <Go label={ht(lang, 'ok')} onClick={() => open('home')} />
                   )}
@@ -612,7 +671,9 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                setFailed(true);
                return;
             }
-            setHub((old) => (old.jar ? { ...old, jar: { ...old.jar, ticks: r.ticks, weeks: r.weeks, full: r.full, tickedThisWeek: true } } : old));
+            setHub((old) =>
+               old.jar ? { ...old, jar: { ...old.jar, ticks: r.ticks, weeks: r.weeks, full: r.full, tickedThisWeek: true } } : old
+            );
             refresh();
          });
       const pc = jar.fill * 100;
@@ -628,7 +689,13 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                      <div className="jarcol">
                         <div className="jar" role="img" aria-label={jar.amountLine}>
                            <img className="jb" src={PDL_ART('jar')} alt="" draggable={false} />
-                           <img className="jf" src={PDL_ART('jar')} alt="" draggable={false} style={{ clipPath: `inset(${(pc ? Math.max(0, 96 - pc * 0.9) : 100).toFixed(1)}% 0 0 0)` }} />
+                           <img
+                              className="jf"
+                              src={PDL_ART('jar')}
+                              alt=""
+                              draggable={false}
+                              style={{ clipPath: `inset(${(pc ? Math.max(0, 96 - pc * 0.9) : 100).toFixed(1)}% 0 0 0)` }}
+                           />
                         </div>
                         <span className="pc" data-jaramt>
                            {jar.amountLine}
@@ -654,7 +721,13 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                   <p className="q">{ht(lang, 'jarPick')}</p>
                   <div className="chips" role="group" aria-label={ht(lang, 'jarPick')}>
                      {jar.days.map((d) => (
-                        <button key={d.day} type="button" aria-pressed={d.on} disabled={once.busy || jar.full} onClick={() => pickDay(d.day)}>
+                        <button
+                           key={d.day}
+                           type="button"
+                           aria-pressed={d.on}
+                           disabled={once.busy || jar.full}
+                           onClick={() => pickDay(d.day)}
+                        >
                            {d.label}
                            {d.due ? <small>{ht(lang, 'due')}</small> : null}
                         </button>
@@ -682,7 +755,9 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                   refresh();
                   open('home');
                }}
-               onPassed={() => setHub((old) => (old.lesson ? { ...old, lesson: { ...old.lesson, doneThisWeek: true, passedThisWeek: true } } : old))}
+               onPassed={() =>
+                  setHub((old) => (old.lesson ? { ...old, lesson: { ...old.lesson, doneThisWeek: true, passedThisWeek: true } } : old))
+               }
             />
          </div>
       );
@@ -800,7 +875,11 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
             <div className="body">
                <div className="today" aria-label={ht(lang, 'today')}>
                   {feed ? (
-                     <button type="button" className={feed.fed ? 'dn' : ''} onClick={() => document.querySelector('[data-feedline]')?.scrollIntoView({ block: 'center' })}>
+                     <button
+                        type="button"
+                        className={feed.fed ? 'dn' : ''}
+                        onClick={() => document.querySelector('[data-feedline]')?.scrollIntoView({ block: 'center' })}
+                     >
                         <span className="tk">{CK}</span>
                         {ht(lang, 'tFeed')}
                      </button>
@@ -855,7 +934,12 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                         ))}
                      </div>
                      {feed.milestoneLine ? <p className="feet7">{feed.milestoneLine}</p> : null}
-                     <Go label={once.busy ? ht(lang, 'busy') : feed.button.label} onClick={doFeed} disabled={feed.button.disabled || once.busy} testId="hub-feed" />
+                     <Go
+                        label={once.busy ? ht(lang, 'busy') : feed.button.label}
+                        onClick={doFeed}
+                        disabled={feed.button.disabled || once.busy}
+                        testId="hub-feed"
+                     />
                      {fail}
                   </>
                ) : null}
