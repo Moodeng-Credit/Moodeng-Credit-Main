@@ -1123,7 +1123,7 @@ const spinAlreadySaved = () => {
    }
 };
 
-function MooSpinCard() {
+export function MooSpinCard() {
    const [note, setNote] = useState<string | null>(spinAlreadySaved() ? GAME_SPIN_TEXT.had : null);
    const [busy, setBusy] = useState(false);
    const save = async () => {

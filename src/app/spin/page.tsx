@@ -201,7 +201,7 @@ function CampaignCard({ campaign }: { campaign: SpinCampaign }) {
    );
 }
 
-function ResultSheet({
+export function ResultSheet({
    result,
    onClaim,
    onClose,
@@ -259,7 +259,7 @@ function ResultSheet({
    );
 }
 
-function PrizeRow({ win, onClaim, pandesal = null }: { win: SpinWin; onClaim: () => void; pandesal?: number | null }) {
+export function PrizeRow({ win, onClaim, pandesal = null }: { win: SpinWin; onClaim: () => void; pandesal?: number | null }) {
    const name =
       pandesal !== null
          ? `${pandesal} Pandesal`

@@ -1,0 +1,42 @@
+{
+  "en": {
+    "earlyNote": "Paying earlier is fine, but earns no reward",
+    "halfwayRule": "Counts when you pay in the 2nd half of your loan",
+    "earlyPaidTitle": "Paid early, thank you! 🎉",
+    "earlyPaidBody": "Early payments don't get the food reward. Want it anyway? Message us.",
+    "earlyPaidButton": "Message us",
+    "countsFrom": "🍗 Food reward counts from Dec 1."
+  },
+  "fil": {
+    "earlyNote": "Puwedeng magbayad nang mas maaga, pero walang reward",
+    "halfwayRule": "Bilang kapag nagbayad ka sa 2nd half ng loan mo",
+    "earlyPaidTitle": "Maagang bayad, salamat! 🎉",
+    "earlyPaidBody": "Walang food reward ang maagang bayad. Gusto mo pa rin? Mag-message sa amin.",
+    "earlyPaidButton": "Mag-message sa amin",
+    "countsFrom": "🍗 Bilang ang food reward simula Dec 1."
+  },
+  "id": {
+    "earlyNote": "Paying earlier is fine, but earns no reward",
+    "halfwayRule": "Counts when you pay in the 2nd half of your loan",
+    "earlyPaidTitle": "Paid early, thank you! 🎉",
+    "earlyPaidBody": "Early payments don't get the food reward. Want it anyway? Message us.",
+    "earlyPaidButton": "Message us",
+    "countsFrom": "🍗 Food reward counts from Dec 1."
+  },
+  "th": {
+    "earlyNote": "Paying earlier is fine, but earns no reward",
+    "halfwayRule": "Counts when you pay in the 2nd half of your loan",
+    "earlyPaidTitle": "Paid early, thank you! 🎉",
+    "earlyPaidBody": "Early payments don't get the food reward. Want it anyway? Message us.",
+    "earlyPaidButton": "Message us",
+    "countsFrom": "🍗 Food reward counts from Dec 1."
+  },
+  "vi": {
+    "earlyNote": "Paying earlier is fine, but earns no reward",
+    "halfwayRule": "Counts when you pay in the 2nd half of your loan",
+    "earlyPaidTitle": "Paid early, thank you! 🎉",
+    "earlyPaidBody": "Early payments don't get the food reward. Want it anyway? Message us.",
+    "earlyPaidButton": "Message us",
+    "countsFrom": "🍗 Food reward counts from Dec 1."
+  }
+}
