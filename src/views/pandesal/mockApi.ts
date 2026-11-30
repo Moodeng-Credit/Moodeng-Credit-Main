@@ -50,6 +50,20 @@ export type MockWorld = {
    luckyWins: boolean;
    /** Every call fails (to test hidden entry points). */
    broken: boolean;
+   /** Limit raises not live yet (the ladder gate closed): +$1 and lucky try answer not_now / why 'soon'. */
+   gate: boolean;
+   /** The fee discount is switched off for them: the fee coupon answers not_now / why 'soon'. */
+   feeOff: boolean;
+   /** The +$1 and lucky try can never be bought by them (why 'never'). */
+   never: boolean;
+   /** The lucky try's two wins in 30 days are used (why 'wins'). */
+   winsUsed: boolean;
+   /** The Manila day the month's budget frees (month_full's back_on). */
+   monthBackOn: string;
+   /** The games' daily cap in Pandesal (bakery_shelf().earn.games). */
+   gamesCap: number;
+   /** false = answer the shelf the way the server did before 20261201163000 (no why / back_on / earn). */
+   clarity: boolean;
 };
 
 const ITEMS: Item[] = [
@@ -87,7 +101,14 @@ export const baseWorld = (): MockWorld => ({
    luck: 2,
    rank: 12,
    luckyWins: false,
-   broken: false
+   broken: false,
+   gate: false,
+   feeOff: false,
+   never: false,
+   winsUsed: false,
+   monthBackOn: '2026-12-24',
+   gamesCap: 10,
+   clarity: true
 });
 
 /** Named starting points (the prototypes' reviewer presets, minus "save for next month"). */
@@ -134,7 +155,28 @@ export const MOCK_PRESETS: Record<string, (w: MockWorld) => void> = {
    spin_prize: (w) => Object.assign(w, { claims: [{ id: 'c-spin', kind: 'spin_prize', amount: 25 }] }),
    // (pandesal-fixes) a prize already given as Pandesal, with the spin it belongs to
    spin_prize_ref: (w) => Object.assign(w, { claims: [{ id: 'c-spin2', kind: 'spin_prize', amount: 50, spin_id: 'spin-2' }] }),
-   broken: (w) => Object.assign(w, { broken: true })
+   broken: (w) => Object.assign(w, { broken: true }),
+   // bakery clarity (2026-12-01)
+   /** The owner's own account on 2026-12-01: 14 earned, 13 to spend, limit raises not live, fee discount off, games on. */
+   owner: (w) =>
+      Object.assign(w, {
+         earned: 14,
+         spend: 13,
+         gate: true,
+         feeOff: true,
+         month: null,
+         top: null,
+         on: { spend: true, bakery: true, caps: false, games: true, hub: false },
+         claims: []
+      }),
+   /** Enough to trade all three. */
+   enough: (w) => Object.assign(w, { earned: 96, spend: 80, month: { used: 1, cap: 3 } }),
+   gate: (w) => Object.assign(w, { gate: true }),
+   fee_off: (w) => Object.assign(w, { feeOff: true }),
+   never: (w) => Object.assign(w, { never: true }),
+   wins_used: (w) => Object.assign(w, { winsUsed: true }),
+   tried: (w) => Object.assign(w, { triedToday: true }),
+   old_server: (w) => Object.assign(w, { clarity: false })
 };
 
 export const makeWorld = (...presets: string[]): MockWorld => {
@@ -155,15 +197,25 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
    };
    const off = { ok: false, reason: 'off' };
    const spendOn = () => w.on.spend;
+   // Why a +$1 would not land (the server's pandesal_dollar_block_at, which the lucky try shares).
+   const dollarBlock = (): string | null => {
+      if (w.gate || w.never) return 'not_now';
+      if (w.needsRepay) return 'needs_repay';
+      if (w.top !== null && w.limit >= w.top) return 'at_top';
+      if (w.month && w.month.used >= w.month.cap) return 'month_full';
+      return null;
+   };
    const shelfItem = (it: Item) => {
       const canAfford = w.spend >= it.price;
       let reason: string | null = null;
-      if (it.id === 'limit') {
-         if (w.needsRepay) reason = 'needs_repay';
-         else if (w.top !== null && w.limit >= w.top) reason = 'at_top';
-         else if (w.month && w.month.used >= w.month.cap) reason = 'month_full';
+      let why: string | null = null;
+      if (it.id === 'limit') reason = dollarBlock();
+      if (it.id === 'lucky') {
+         reason = w.triedToday ? 'tried_today' : dollarBlock();
+         if (!reason && w.winsUsed) [reason, why] = ['not_now', 'wins'];
       }
-      if (it.id === 'lucky' && w.triedToday) reason = 'tried_today';
+      if ((it.id === 'limit' || it.id === 'lucky') && reason) why = w.gate ? 'soon' : w.never ? 'never' : why;
+      if (it.id === 'fee' && w.feeOff) [reason, why] = ['not_now', 'soon'];
       if (it.id === 'spin' && !w.spinOpen) reason = 'not_now';
       const gives =
          it.id === 'limit'
@@ -173,6 +225,7 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
               : it.id === 'spin'
                 ? { spins: 1 }
                 : { lucky_tries: 1 };
+      const backOn = reason === 'month_full' ? w.monthBackOn : why === 'wins' ? '2026-12-30' : null;
       return {
          id: it.id,
          price: it.price,
@@ -180,7 +233,8 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
          need: canAfford ? 0 : it.price - w.spend,
          available: reason === null,
          reason,
-         gives
+         gives,
+         ...(w.clarity ? { why: reason ? why : null, back_on: backOn, ...(it.id === 'lucky' ? { wins_cap: 2 } : {}) } : {})
       };
    };
    const jarJson = () =>
@@ -227,7 +281,15 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
             month: w.month,
             limit: { now: w.limit, top: w.top },
             hint: { on_time_payments: Math.ceil(need / w.ontime) },
-            awards: { on_time: w.ontime, streak_3: 15, streak_5: 25, streak_10: 50 }
+            awards: { on_time: w.ontime, streak_3: 15, streak_5: 25, streak_10: 50 },
+            ...(w.clarity
+               ? {
+                    earn: {
+                       games: w.on.games && w.gamesCap > 0 ? { daily_cap: w.gamesCap } : null,
+                       feed: w.on.hub ? { every: w.feed.every, amount: w.feed.reward } : null
+                    }
+                 }
+               : {})
          });
       },
       trade: async (item) => {

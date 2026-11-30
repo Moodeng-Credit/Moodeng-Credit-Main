@@ -7,7 +7,15 @@ export type ItemId = 'limit' | 'spin' | 'lucky' | 'fee';
 export const ITEM_IDS: readonly ItemId[] = ['limit', 'spin', 'lucky', 'fee'];
 
 /** Why an item can't be traded now (bakery_shelf items[].reason). The price is separate (canAfford / need). */
-export type ItemReason = 'month_full' | 'at_top' | 'needs_repay' | 'tried_today' | 'not_now';
+export type ItemReason = 'month_full' | 'at_top' | 'needs_repay' | 'tried_today' | 'overdue' | 'not_now';
+
+/**
+ * A finer word for a refusal (bakery_shelf items[].why, migration 20261201163000; display only). 'soon' = not
+ * live yet (limit raises before the ladder opens, fee discount switched off); 'never' = this person can never
+ * buy it (the screen hides it); 'wins' = the lucky try's monthly wins are used; 'have_one' / 'monthly' = the
+ * fee coupon. Missing on an older server.
+ */
+export type ItemWhy = 'soon' | 'never' | 'wins' | 'have_one' | 'monthly';
 
 /** `gives`: what one trade gives (bakery_shelf items[].gives): dollars for limit / fee, a count for spin / lucky. */
 export type BakeryItem = {
@@ -18,7 +26,16 @@ export type BakeryItem = {
    available: boolean;
    reason: ItemReason | null;
    gives: number | null;
+   /** 20261201163000 (absent on an older server). */
+   why?: ItemWhy | null;
+   /** The Manila day (YYYY-MM-DD) it comes back, when known. */
+   backOn?: string | null;
+   /** The lucky try: how many lucky +$1s 30 days allow. */
+   winsCap?: number | null;
 };
+
+/** The real rates for "How to bake more" (bakery_shelf().earn; null = that part is off for them). */
+export type EarnRates = { games: { dailyCap: number } | null; feed: { every: number; amount: number } | null };
 
 /** What the existing points rules really give (bakery_shelf().awards), for "How to bake more". */
 export type Awards = { onTime: number | null; streak3: number | null; streak5: number | null; streak10: number | null };
@@ -38,6 +55,8 @@ export type BakeryState = {
    /** On-time payments still needed to afford the +$1 (0 = affordable, null = unknown). */
    hint: number | null;
    awards: Awards;
+   /** bakery_shelf().earn (absent on an older server: only the awards rows are shown). */
+   earn?: EarnRates;
 };
 
 /** The full refusal list a bakery trade can answer. */

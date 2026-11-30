@@ -39,7 +39,10 @@ export const BAKERY_STRINGS = {
    how: { en: 'How to bake more', fil: 'Paano dumami ang Pandesal' },
    e1: { en: 'Pay on time', fil: 'Magbayad on time' },
    e2: { en: '{n} in a row', fil: '{n} sunod-sunod' },
-   e3: { en: 'Games give luck, not Pandesal', fil: 'Sa games, swerte ang kuha, hindi Pandesal' },
+   /** NEW (bakery clarity, 2026-12-01; Filipino: native check): the games pay Pandesal now (daily cap from the server) */
+   e_games: { en: 'Fiesta games: up to {n} a day', fil: 'Fiesta games: hanggang {n} kada araw' },
+   /** NEW (bakery clarity): the hub's feeding reward, every {n} days in a row */
+   e_feed: { en: 'Feed Moodeng {n} days in a row', fil: 'Pakainin si Moodeng nang {n} araw na sunod-sunod' },
    here: { en: 'Here you go!', fil: 'Heto na!' },
    trade: { en: 'Trade {n} Pandesal', fil: 'I-trade ang {n} Pandesal' },
    hold: { en: 'Hold the button to trade', fil: 'Pindutin nang matagal para i-trade' },
@@ -109,6 +112,35 @@ export const BAKERY_STRINGS = {
    closed: { en: 'The bakery is closed for now.', fil: 'Sarado muna ang panaderya.' },
    /** NEW */
    home: { en: 'Home', fil: 'Home' },
+   // ── bakery clarity (2026-12-01). Every Filipino line here is NEW: NATIVE CHECK NEEDED. ──
+   /** the line under the header */
+   intro: { en: 'Earn Pandesal, then trade it here.', fil: 'Mag-ipon ng Pandesal, tapos i-trade dito.' },
+   /** "earned" as a small line (the big number is "to spend") */
+   earnedLine: { en: '{n} earned in total · Moodeng grows with every one', fil: '{n} naipon lahat · Lumalaki si Moodeng sa bawat isa' },
+   /** the purple button on a card that can be traded now */
+   tradeBtn: { en: 'Trade', fil: 'I-trade' },
+   /** the confirm step: {item} is the item's name */
+   ask: { en: 'Trade {n} Pandesal for {item}?', fil: 'I-trade ang {n} Pandesal para sa {item}?' },
+   /** short: the gap in plain words next to the price */
+   gap: { en: 'You have {h} · need {n} more', fil: 'May {h} ka · kailangan pa ng {n}' },
+   soon: { en: 'Coming soon', fil: 'Malapit na' },
+   x_fee: { en: "Pay ${a} less on your next loan's fee.", fil: 'Bawas ${a} sa fee ng susunod mong loan.' },
+   /** (one lucky try a day in all: the free Shark Chomp try and this one are the same try) */
+   x_lucky: {
+      en: "Today's lucky try at +${a}, without playing a game.",
+      fil: 'Ang lucky try mo ngayong araw para sa +${a}, kahit hindi maglaro.'
+   },
+   r_repay: { en: 'Opens after an on-time payment', fil: 'Bubukas pagkatapos ng on-time na bayad' },
+   r_month: { en: "You've grown enough this month. Back on {d}", fil: 'Sapat na ang paglaki mo ngayong buwan. Balik sa {d}' },
+   r_monthNext: {
+      en: "You've grown enough this month. Back next month",
+      fil: 'Sapat na ang paglaki mo ngayong buwan. Balik sa susunod na buwan'
+   },
+   r_top: { en: "You're at your highest limit", fil: 'Nasa pinakamataas na limit ka na' },
+   r_tried: { en: "You've had today's lucky try. Back tomorrow", fil: 'Nagamit mo na ang lucky try ngayong araw. Balik bukas' },
+   r_wins: { en: "You've had {n} lucky +${a} this month. Back on {d}", fil: 'Naka-{n} lucky +${a} ka na ngayong buwan. Balik sa {d}' },
+   r_haveOne: { en: 'You have one waiting for your next loan', fil: 'May isa ka nang naghihintay para sa susunod mong loan' },
+   r_monthly: { en: 'One a month. Back on {d}', fil: 'Isa kada buwan. Balik sa {d}' },
    altMoodeng: { en: 'Moodeng', fil: 'Si Moodeng' }
 } satisfies Record<string, Pair>;
 

@@ -12,7 +12,7 @@ import SpinPage from '@/app/spin/page';
 import { CampaignLuckyCard } from '@/app/spin/SpinMoved';
 import { type LuckyCampaign, readCampaignLucky, readSpinPageState } from '@/lib/campaignLucky';
 import { readSummary } from '@/views/pandesal/api';
-import { smallViews } from '@/views/pandesal/bakeryModel';
+import { shelfCards } from '@/views/pandesal/bakeryModel';
 import { BAKERY_STRINGS } from '@/views/pandesal/strings';
 import type { BakeryState } from '@/views/pandesal/types';
 
@@ -184,7 +184,7 @@ describe('no borrower link to /spin', () => {
             gives: 1
          }))
       } as unknown as BakeryState;
-      expect(smallViews(shelf, 'en').map((v) => v.id)).toEqual(['lucky', 'fee']);
+      expect(shelfCards(shelf, 'en').map((v) => v.id)).toEqual(['limit', 'fee', 'lucky']);
       expect(readFileSync('src/views/pandesal/BakeryPage.tsx', 'utf8')).not.toContain('to="/spin"');
    });
    it('the bakery says kindly that a bought spin came back (my_pandesal().notice)', () => {

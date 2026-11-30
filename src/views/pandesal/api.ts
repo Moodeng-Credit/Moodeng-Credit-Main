@@ -24,12 +24,14 @@ import {
    type BakeryState,
    type ClaimKind,
    type ClaimPandesalResult,
+   type EarnRates,
    type FeedResult,
    type HubJar,
    type HubState,
    ITEM_IDS,
    type ItemId,
    type ItemReason,
+   type ItemWhy,
    type JarSetResult,
    type JarTickResult,
    type LessonAnswerResult,
@@ -97,7 +99,8 @@ const CLAIM_KINDS: readonly ClaimKind[] = [
    'invite_friend',
    'invite_card'
 ];
-const ITEM_REASONS: readonly ItemReason[] = ['month_full', 'at_top', 'needs_repay', 'tried_today', 'not_now'];
+const ITEM_REASONS: readonly ItemReason[] = ['month_full', 'at_top', 'needs_repay', 'tried_today', 'overdue', 'not_now'];
+const ITEM_WHYS: readonly ItemWhy[] = ['soon', 'never', 'wins', 'have_one', 'monthly'];
 const TRADE_REFUSALS: readonly TradeRefusal[] = [
    'off',
    'unknown_item',
@@ -201,6 +204,9 @@ export const readItem = (raw: unknown): BakeryItem | null => {
    const g = obj(o.gives) ?? {};
    const gives =
       id === 'limit' ? num(g.limit_amount) : id === 'fee' ? num(g.fee_amount) : id === 'spin' ? whole(g.spins) : whole(g.lucky_tries);
+   // The refusal's finer word and return day (20261201163000): only read when the server sends them.
+   const why = !available && typeof o.why === 'string' && (ITEM_WHYS as readonly string[]).includes(o.why) ? (o.why as ItemWhy) : null;
+   const cap = whole(o.wins_cap);
    return {
       id,
       price,
@@ -208,7 +214,24 @@ export const readItem = (raw: unknown): BakeryItem | null => {
       need: whole(o.need) ?? 0,
       available,
       reason,
-      gives: gives && gives > 0 ? gives : null
+      gives: gives && gives > 0 ? gives : null,
+      ...('why' in o ? { why } : {}),
+      ...('back_on' in o ? { backOn: available ? null : day(o.back_on) } : {}),
+      ...('wins_cap' in o ? { winsCap: cap && cap > 0 ? cap : null } : {})
+   };
+};
+
+/** bakery_shelf().earn: the games' daily cap and the feeding reward; a part that is off or odd is null. */
+export const readEarn = (raw: unknown): EarnRates => {
+   const o = obj(raw) ?? {};
+   const g = obj(o.games);
+   const f = obj(o.feed);
+   const cap = g ? whole(g.daily_cap) : null;
+   const every = f ? whole(f.every) : null;
+   const amount = f ? whole(f.amount) : null;
+   return {
+      games: cap && cap > 0 ? { dailyCap: cap } : null,
+      feed: every && every > 0 && amount && amount > 0 ? { every, amount } : null
    };
 };
 
@@ -244,7 +267,8 @@ export const readBakery = (raw: unknown): BakeryState | null => {
       limit: now,
       top: limit ? num(limit.top) : null,
       hint: hint ? whole(hint.on_time_payments) : null,
-      awards: readAwards(o.awards)
+      awards: readAwards(o.awards),
+      ...('earn' in o ? { earn: readEarn(o.earn) } : {})
    };
 };
 

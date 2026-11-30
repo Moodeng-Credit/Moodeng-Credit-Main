@@ -39,118 +39,126 @@ export const itemName = (lang: PdlLang, id: ItemId, amount = SHELF_DOLLARS): str
 export const itemArtLabel = (id: ItemId, amount = SHELF_DOLLARS): string | null =>
    id === 'limit' ? `+$${money(amount)}` : id === 'fee' ? `−$${money(amount)}` : id === 'lucky' ? '★' : null;
 
-/** The line an unavailable item shows instead of its button. */
-export const reasonLine = (lang: PdlLang, reason: ItemReason | null): string => {
-   switch (reason) {
-      case 'month_full':
-         return bt(lang, 'backNext');
-      case 'at_top':
-         return bt(lang, 'top');
+/** "Jan 20" / "Ene 20" from the server's Manila day (YYYY-MM-DD); null when it is not a day. */
+const MONTHS: Record<PdlLang, string[]> = {
+   en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+   fil: ['Ene', 'Peb', 'Mar', 'Abr', 'May', 'Hun', 'Hul', 'Ago', 'Set', 'Okt', 'Nob', 'Dis']
+};
+export const dayLabel = (lang: PdlLang, day: string | null | undefined): string | null => {
+   const m = day ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(day) : null;
+   if (!m) return null;
+   const mi = Number(m[2]) - 1;
+   return mi >= 0 && mi < 12 ? `${MONTHS[lang][mi]} ${Number(m[3])}` : null;
+};
+
+/**
+ * Why an item can't be traded, in one plain line with what to do (the server's reason, plus its finer `why` and
+ * return day when it sends them). Account states and private rules stay "Not right now".
+ */
+export const reasonText = (
+   lang: PdlLang,
+   it: Pick<BakeryItem, 'reason'> & Partial<Pick<BakeryItem, 'why' | 'backOn' | 'winsCap'>>,
+   prize = SHELF_DOLLARS
+): string => {
+   if (it.why === 'soon') return bt(lang, 'soon');
+   const d = dayLabel(lang, it.backOn);
+   switch (it.reason) {
       case 'needs_repay':
-         return bt(lang, 'locked');
+         return bt(lang, 'r_repay');
+      case 'month_full':
+         return d ? bt(lang, 'r_month', { d }) : bt(lang, 'r_monthNext');
+      case 'at_top':
+         return bt(lang, 'r_top');
+      case 'overdue':
+         return bt(lang, 'overdue');
       case 'tried_today':
-         return bt(lang, 'triedToday');
+         return bt(lang, 'r_tried');
       default:
+         if (it.why === 'wins' && d && it.winsCap) return bt(lang, 'r_wins', { n: it.winsCap, a: money(prize), d });
+         if (it.why === 'have_one') return bt(lang, 'r_haveOne');
+         if (it.why === 'monthly' && d) return bt(lang, 'r_monthly', { d });
          return bt(lang, 'notNow');
    }
 };
 
-export type HeroState = 'ok' | 'short' | 'month_full' | 'at_top' | 'locked' | 'not_now';
+/** The line for a bare reason (no return day known). */
+export const reasonLine = (lang: PdlLang, reason: ItemReason | null): string => reasonText(lang, { reason });
 
-export type HeroView = {
-   state: HeroState;
+/** The order on the shelf: the two that touch borrowing first, then the lucky try (owner, 2026-12-01). */
+export const SHELF_ORDER: readonly ItemId[] = ['limit', 'fee', 'lucky'];
+
+export type CardState = 'ok' | 'short' | 'blocked' | 'soon';
+
+/** One featured card on the shelf: art, name, price, one line of why / gap, and ONE purple Trade button when it can be traded. */
+export type CardView = {
+   id: ItemId;
+   state: CardState;
    name: string;
    art: string | null;
+   /** null = no price tag (at the top of their limit). */
+   price: number | null;
+   /** What the item does, for the ones whose name does not say it all. */
+   explain: string | null;
    monthLine: string | null;
    pips: { filled: number; total: number } | null;
+   /** "N more on-time payments" under a short +$1, only when close. */
    reachLine: string | null;
-   price: number | null;
-   note: string | null;
-   sub: string | null;
-   /** The one purple button on the card (null = no button). */
-   button: { kind: 'pick' | 'how'; label: string } | null;
+   /** Why it can't be traded now ("Coming soon" while it is not live). Null when it can, or when only short. */
+   status: string | null;
+   /** Short: "You have 13 · need 17 more" and a bar of have / price. */
+   gap: { line: string; have: number; price: number } | null;
+   tradable: boolean;
+   /** Faded art: can't be traded right now (refused or not live yet). */
    dim: boolean;
 };
 
-export const heroState = (item: BakeryItem): HeroState => {
-   if (!item.available) {
-      if (item.reason === 'needs_repay') return 'locked';
-      if (item.reason === 'at_top') return 'at_top';
-      if (item.reason === 'month_full') return 'month_full';
-      return 'not_now';
-   }
-   return item.canAfford ? 'ok' : 'short';
-};
-
-export const heroView = (s: BakeryState, lang: PdlLang): HeroView | null => {
-   const item = itemById(s, 'limit');
-   if (!item) return null;
-   const state = heroState(item);
-   const month = s.month;
-   const pips = month && month.cap <= 12 ? { filled: month.used, total: month.cap } : null;
-   const step = item.gives ?? SHELF_DOLLARS;
-   const base: HeroView = {
+export const cardView = (s: BakeryState, item: BakeryItem, lang: PdlLang): CardView => {
+   const prize = givesOf(s, 'limit');
+   const amount = item.gives ?? SHELF_DOLLARS;
+   const soon = !item.available && item.why === 'soon';
+   const state: CardState = soon ? 'soon' : !item.available ? 'blocked' : item.canAfford ? 'ok' : 'short';
+   const month = item.id === 'limit' && !soon ? s.month : null;
+   const pays = s.hint;
+   return {
+      id: item.id,
       state,
-      name: itemName(lang, 'limit', step),
-      art: itemArtLabel('limit', step),
+      name: itemName(lang, item.id, amount),
+      art: itemArtLabel(item.id, amount),
+      price: item.reason === 'at_top' ? null : item.price,
+      explain:
+         item.id === 'fee'
+            ? bt(lang, 'x_fee', { a: money(amount) })
+            : item.id === 'lucky'
+              ? bt(lang, 'x_lucky', { a: money(prize) })
+              : null,
       monthLine: month ? bt(lang, 'month', { u: money(month.used), c: money(month.cap) }) : null,
-      pips,
-      reachLine: null,
-      price: item.price,
-      note: null,
-      sub: null,
-      button: null,
-      dim: false
+      pips: month && month.cap <= 12 ? { filled: month.used, total: month.cap } : null,
+      reachLine:
+         state === 'short' && item.id === 'limit' && pays !== null && pays > 0 && pays <= REACH_PAYMENTS
+            ? pays === 1
+               ? bt(lang, 'pay1')
+               : bt(lang, 'payN', { n: pays })
+            : null,
+      status: state === 'blocked' || state === 'soon' ? reasonText(lang, item, prize) : null,
+      gap:
+         // The gap shows whenever they don't have enough, also next to a "Coming soon" / why line (the owner's 13 of 30).
+         !item.canAfford && item.need > 0 && item.reason !== 'at_top'
+            ? { line: bt(lang, 'gap', { h: s.spend, n: item.need }), have: Math.max(0, Math.min(s.spend, item.price)), price: item.price }
+            : null,
+      tradable: state === 'ok',
+      // Only a card that can't be traded right now is faded (its art); a short one shows its progress instead.
+      dim: state === 'blocked' || state === 'soon'
    };
-   switch (state) {
-      case 'locked':
-         return { ...base, price: null, dim: true, note: reasonLine(lang, 'needs_repay') };
-      case 'at_top':
-         return { ...base, price: null, note: bt(lang, 'top'), sub: bt(lang, 'topSub') };
-      case 'month_full':
-         // Decision (a): no saving for next month. Nothing is taken; the item says when it comes back.
-         return { ...base, dim: true, sub: bt(lang, 'monthFull'), note: bt(lang, 'backNext') };
-      case 'not_now':
-         return { ...base, dim: true, note: bt(lang, 'notNow') };
-      case 'short': {
-         const pays = s.hint;
-         return {
-            ...base,
-            dim: true,
-            reachLine:
-               pays !== null && pays > 0 && pays <= REACH_PAYMENTS ? (pays === 1 ? bt(lang, 'pay1') : bt(lang, 'payN', { n: pays })) : null,
-            note: bt(lang, 'more', { n: item.need }),
-            button: { kind: 'how', label: bt(lang, 'how') }
-         };
-      }
-      default:
-         return { ...base, button: { kind: 'pick', label: bt(lang, 'get', { a: money(step) }) } };
-   }
 };
 
-export type SmallView = {
-   id: ItemId;
-   name: string;
-   art: string | null;
-   price: number;
-   line: string | null;
-   dim: boolean;
-   pickable: boolean;
-};
-export const smallViews = (s: BakeryState, lang: PdlLang): SmallView[] =>
-   s.items
-      // The Moo-Spin is retired for borrowers (spec 6s): never on the shelf, whatever an older server sends.
-      .filter((it) => it.id !== 'limit' && it.id !== 'spin')
-      .map((it) => ({
-         id: it.id,
-         name: itemName(lang, it.id, it.gives ?? SHELF_DOLLARS),
-         art: itemArtLabel(it.id, it.gives ?? SHELF_DOLLARS),
-         price: it.price,
-         line: !it.available ? reasonLine(lang, it.reason) : !it.canAfford ? bt(lang, 'more', { n: it.need }) : null,
-         dim: !it.available || !it.canAfford,
-         // A short item still answers a tap (the kind "N more to go" bubble); an unavailable one does not.
-         pickable: it.available
-      }));
+/**
+ * The shelf's cards in shelf order. The Moo-Spin is retired for borrowers (spec 6s): never shown, whatever an
+ * older server sends. An item the server says this person can NEVER buy (why 'never') is hidden.
+ */
+export const shelfCards = (s: BakeryState, lang: PdlLang): CardView[] =>
+   SHELF_ORDER.map((id) => itemById(s, id))
+      .filter((it): it is BakeryItem => it !== null && !(!it.available && it.why === 'never'))
+      .map((it) => cardView(s, it, lang));
 
 /** Can this item be picked? The server's own shelf answer; the trade call checks again. */
 export const canPick = (s: BakeryState, id: ItemId): { ok: true } | { ok: false; reason: TradeRefusal; need: number | null } => {
@@ -166,7 +174,7 @@ export const counterView = (s: BakeryState, id: ItemId, armed: boolean, lang: Pd
    const item = itemById(s, id);
    if (!item) return null;
    return {
-      title: itemName(lang, id, item.gives ?? SHELF_DOLLARS),
+      title: bt(lang, 'ask', { n: item.price, item: itemName(lang, id, item.gives ?? SHELF_DOLLARS) }),
       price: item.price,
       art: itemArtLabel(id, item.gives ?? SHELF_DOLLARS),
       button: bt(lang, 'trade', { n: item.price }),
@@ -232,9 +240,8 @@ export const refusalSay = (lang: PdlLang, reason: TradeRefusal, need: number | n
       case 'needs_repay':
       case 'tried_today':
       case 'not_now':
-         return reasonLine(lang, reason);
       case 'overdue':
-         return bt(lang, 'overdue');
+         return reasonText(lang, { reason });
       case 'off':
          return bt(lang, 'closed');
       default:
@@ -249,18 +256,25 @@ export const stallSay = (s: BakeryState, lang: PdlLang, tip: string | null): str
    return bt(lang, Number.isFinite(cheapest) && s.spend < cheapest ? 'helloPoor' : 'hello');
 };
 
+/** One row of "How to bake more": `to` = the row opens that page (the games, the hub). */
+export type EarnRow = { key: string; label: string; amount: number | null; to: string | null };
+
 /**
- * "How to bake more": what the existing points rules really give (bakery_shelf().awards); games give luck,
- * never Pandesal (spec 6d). A row whose amount the server did not send is left out.
+ * "How to bake more": the real numbers from the server: what the points rules give (bakery_shelf().awards),
+ * the fiesta games' daily cap and the feeding reward (bakery_shelf().earn, only while that part is on for
+ * them). A row whose number the server did not send is left out: nothing here is a hard-coded amount.
  */
-export const earnRows = (s: BakeryState, lang: PdlLang): { label: string; amount: number; zero: boolean }[] => {
+export const earnRows = (s: BakeryState, lang: PdlLang): EarnRow[] => {
    const a = s.awards;
-   const rows: { label: string; amount: number; zero: boolean }[] = [];
-   if (a.onTime) rows.push({ label: bt(lang, 'e1'), amount: a.onTime, zero: false });
-   if (a.streak3) rows.push({ label: bt(lang, 'e2', { n: 3 }), amount: a.streak3, zero: false });
-   if (a.streak5) rows.push({ label: bt(lang, 'e2', { n: 5 }), amount: a.streak5, zero: false });
-   if (a.streak10) rows.push({ label: bt(lang, 'e2', { n: 10 }), amount: a.streak10, zero: false });
-   rows.push({ label: bt(lang, 'e3'), amount: 0, zero: true });
+   const rows: EarnRow[] = [];
+   if (a.onTime) rows.push({ key: 'on_time', label: bt(lang, 'e1'), amount: a.onTime, to: null });
+   if (a.streak3) rows.push({ key: 'streak_3', label: bt(lang, 'e2', { n: 3 }), amount: a.streak3, to: null });
+   if (a.streak5) rows.push({ key: 'streak_5', label: bt(lang, 'e2', { n: 5 }), amount: a.streak5, to: null });
+   if (a.streak10) rows.push({ key: 'streak_10', label: bt(lang, 'e2', { n: 10 }), amount: a.streak10, to: null });
+   const g = s.earn?.games;
+   if (g) rows.push({ key: 'games', label: bt(lang, 'e_games', { n: g.dailyCap }), amount: null, to: '/play' });
+   const f = s.earn?.feed;
+   if (f) rows.push({ key: 'feed', label: bt(lang, 'e_feed', { n: f.every }), amount: f.amount, to: '/while-you-wait' });
    return rows;
 };
 
