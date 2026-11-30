@@ -1,7 +1,7 @@
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { BASE_ALCHEMY_ID } from '@/lib/web3/baseAlchemy';
 
-// "Money in and out" (switch telegram_bot_settings.money_history, migration 20261201150000): every USDC transfer of
+// "Money in and out" (switch telegram_bot_settings.money_history, migration 20261201170000): every USDC transfer of
 // a borrower's Moodeng account on Base, newest first, with a plain label for the other side when we know it.
 //
 // Data: read in the browser from Alchemy's transfers API (alchemy_getAssetTransfers) with the app's public Base key
