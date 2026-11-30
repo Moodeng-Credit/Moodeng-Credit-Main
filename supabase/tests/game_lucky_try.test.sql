@@ -198,9 +198,27 @@ create temp table d8 as select d, pg_temp.try(1404, d, 0) as r from (values (tim
 select pg_temp.check('tier 2 with nothing used: two wins apply (10 -> 12)', pg_temp.cs(1404) = 12);
 select pg_temp.mk(1405, 'under_10k', 15);
 create temp table d9 as select pg_temp.try(1405, '2026-12-10 12:00+08', 0) as r, pg_temp.try(1405, '2026-12-11 12:00+08', 0.9999) as r2;
-select pg_temp.check('tier 1 (no loan tier): a win is banked (their limit never grows), a loss collects no notch',
-  (select (r->>'banked')::boolean and r->>'note' = 'at_ceiling' and r2->'notch' = 'null'::jsonb from d9) and pg_temp.cs(1405) = 15
-  and not exists (select 1 from public.limit_sure_state where user_id = pg_temp.u(1405)), (select r::text || r2::text from d9));
+select pg_temp.check('M2: tier 1 (no loan tier): the try plays with NO chance (a roll of 0 does not win), nothing is banked (a win was banked before and could land later), a loss collects no notch',
+  (select not (r->>'won')::boolean and not (r->>'banked')::boolean and (r->>'chance')::numeric = 0 and r->>'note' = 'tier1' and (r->>'applied')::numeric = 0
+          and r2->'notch' = 'null'::jsonb and r2->>'note' = 'tier1' from d9) and pg_temp.cs(1405) = 15
+  and not exists (select 1 from public.limit_sure_state where user_id = pg_temp.u(1405))
+  and not exists (select 1 from public.limit_spin_bonus_bank where user_id = pg_temp.u(1405)), (select r::text || r2::text from d9));
+-- M2 (the reviewer's g1 / g2): tier 1 with a TEAM NUMBER above the limit. 1406: said under 10k, team number
+-- 40. 1407: the team named tier 1, number 40. Rolls of 0 on two days, then on day 45.
+select pg_temp.mk(1406, 'under_10k', 20); insert into public.borrower_limit_ceilings (user_id, ceiling_usd, note) values (pg_temp.u(1406), 40, 'team');
+select pg_temp.mk(1407, '20_25k', 20); insert into public.borrower_limit_ceilings (user_id, ceiling_usd, group_id, note) values (pg_temp.u(1407), 40, 'g1', 'team');
+create temp table d9b as select n, d, pg_temp.try(n, d, 0) as r from unnest(array[1406, 1407]) n,
+  (values (timestamptz '2026-12-10 12:00+08'), ('2026-12-11 12:00+08'), ('2027-01-25 12:00+08')) v(d);
+select pg_temp.check('M2: tier 1 with a team number of 40 (named by the team or not): three tries with the best roll win nothing (20 stays 20; it went 21, 22, 23 before): chance 0, nothing applied, banked, claimed or charged to the month, no notch',
+  (select count(*) = 6 and bool_and(not (r->>'won')::boolean and (r->>'chance')::numeric = 0 and (r->>'applied')::numeric = 0 and not (r->>'banked')::boolean
+     and r->>'note' = 'tier1' and r->'notch' = 'null'::jsonb and (r->>'to_limit')::numeric = 20) from d9b)
+  and pg_temp.cs(1406) = 20 and pg_temp.cs(1407) = 20
+  and (app_private.limit_ceiling(pg_temp.u(1406))->>'ceiling')::numeric = 40 and app_private.limit_ceiling(pg_temp.u(1407))->>'group' = 'g1'
+  and not exists (select 1 from public.limit_spin_bonus_bank where user_id in (pg_temp.u(1406), pg_temp.u(1407)))
+  and not exists (select 1 from public.limit_claims where user_id in (pg_temp.u(1406), pg_temp.u(1407)))
+  and not exists (select 1 from public.limit_budget_extras where user_id in (pg_temp.u(1406), pg_temp.u(1407)))
+  and not exists (select 1 from public.limit_sure_state where user_id in (pg_temp.u(1406), pg_temp.u(1407))),
+  (select jsonb_agg(r)::text from d9b));
 
 -- ════ E. never past the ceiling: banked as a boost ═══════════════════════════════════════════════════════
 select pg_temp.mk(1501, '15_20k', 45);                                   -- far above the tier 2 cap

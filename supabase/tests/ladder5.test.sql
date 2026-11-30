@@ -2184,8 +2184,11 @@ update public.ladder_deploy_state set functions_deployed_at = timestamptz '2026-
 select pg_temp.check('the hooks exist (do-nothing unless a later migration replaced them) and the growth numbers answer by tier and by override',
   to_regprocedure('app_private.growth_rule_override(uuid)') is not null and to_regprocedure('app_private.pace_growth_hook(uuid, uuid, timestamptz)') is not null
   and to_regprocedure('app_private.limit_intake_evidence(uuid)') is not null
-  and not exists (select 1 from app_private.growth_budget('{"group": "g1"}'::jsonb))
-  and not exists (select 1 from app_private.growth_budget('{"group": "g1", "rule_override": "budget"}'::jsonb))
+  -- M2: tier 1 answers with an explicit row of zeros (never "no row"); nobody without a tier has a row
+  and (select count(*) = 1 and bool_and(budget_usd = 0 and step_usd = 0 and early_max = 0 and odds_group = 'g1') from app_private.growth_budget('{"group": "g1"}'::jsonb))
+  and (select count(*) = 1 and bool_and(budget_usd = 0 and step_usd = 0 and early_max = 0 and odds_group = 'g1') from app_private.growth_budget('{"group": "g1", "rule_override": "budget"}'::jsonb))
+  and not app_private.grows_on_tier('{"group": "g1"}'::jsonb) and not app_private.grows_on_tier('{"group": null}'::jsonb)
+  and app_private.grows_on_tier('{"group": "g2"}'::jsonb) and app_private.grows_on_tier('{"group": "g5", "rule_override": "budget"}'::jsonb)
   and not exists (select 1 from app_private.growth_budget('{"group": null}'::jsonb))
   and (select budget_usd = 3 and step_usd = 1 and early_max = 1 and odds_group = 'g2' from app_private.growth_budget('{"group": "g2"}'::jsonb))
   and (select budget_usd = 5 and step_usd = 5 and early_max = 2 and odds_group = 'g3' from app_private.growth_budget('{"group": "g3"}'::jsonb))
@@ -2503,6 +2506,75 @@ select app_private.save_loan_request_tier(pg_temp.l(270599), null);
 select app_private.save_loan_request_tier(pg_temp.l(270501), pg_temp.u(27051));        -- a second call for a loan that has its row
 select pg_temp.check('M1: saving the tier never raises and saves nothing without a loan or a borrower; a loan''s row is written once and kept',
   not exists (select 1 from public.loan_request_tiers where loan_id = pg_temp.l(270599) or loan_id is null) and pg_temp.rt(270501) = 3);
+
+-- V8 / M2. TIER 1 NEVER GROWS BY ANY PATH, with or without a team-set number (the reviewer's g1 / g2).
+-- 29061: tier 1 by what they said, the team set the number 40 (no tier named). 29062: the TEAM named tier 1,
+-- number 40. 29063: tier 1, no team number.
+select pg_temp.tier(29061, 1, 20); insert into public.borrower_limit_ceilings (user_id, ceiling_usd, note) values (pg_temp.u(29061), 40, 'team');
+select pg_temp.tier(29062, 4, 20); insert into public.borrower_limit_ceilings (user_id, ceiling_usd, group_id, note) values (pg_temp.u(29062), 40, 'g1', 'team');
+select pg_temp.tier(29063, 1, 20);
+select pg_temp.check('M2: tier 1 has an explicit zero cap (one row: $0 a month, $0 a step, $0 a prize), with a team number, with the tier named by the team, and without; the ceiling still reads 40 / 40 / 20',
+  (select bool_and((select count(*) = 1 and bool_and(b.budget_usd = 0 and b.step_usd = 0 and b.early_max = 0) from app_private.growth_budget(pg_temp.c(n)) b)
+                   and not app_private.grows_on_tier(pg_temp.c(n)) and pg_temp.c(n)->>'group' = 'g1') from unnest(array[29061, 29062, 29063]) n)
+  and (pg_temp.c(29061)->>'ceiling')::numeric = 40 and (pg_temp.c(29062)->>'ceiling')::numeric = 40 and (pg_temp.c(29063)->>'ceiling')::numeric = 20,
+  pg_temp.c(29061)::text);
+select pg_temp.check('M2: the tiers still do not apply to legacy joiners and Indonesia (no row at all), and tiers 2 to 5 grow',
+  not exists (select 1 from app_private.growth_budget(pg_temp.c(27052))) and not exists (select 1 from app_private.growth_budget(pg_temp.c(27040)))
+  and app_private.grows_on_tier(pg_temp.c(27030)));
+select pg_temp.check('M2: what a tier 1 borrower''s app sees is the plain rule (mode step, no monthly numbers, no bar), never a "budget: 0"',
+  (select bool_and(v->>'mode' = 'step' and not (v ? 'budget') and not (v ? 'budget_left') and not (v ? 'step') and not (v ? 'prizes') and not (v ? 'notches'))
+   from (select app_private.borrower_ceiling_view(pg_temp.u(n)) v from unnest(array[29061, 29062, 29063]) n) x),
+  app_private.borrower_ceiling_view(pg_temp.u(29061))::text);
+-- a held full-limit loan, paid on time
+select pg_temp.loan(290610 + k, 29060 + k, timestamptz '2026-12-10 10:00+08', 20) from generate_series(1, 3) k;
+create temp table m2a as select k, pg_temp.tr(290610 + k, interval '20 days', 0) as r from generate_series(1, 3) k;
+select pg_temp.check('M2: a tier 1 borrower''s held, on-time, full-limit loan earns nothing (none / tier1), team number or not; nothing counted on the sure path',
+  (select bool_and(r->>'status' = 'none' and r->>'reason' = 'tier1' and not (r ? 'sure')) from m2a)
+  and pg_temp.cs(29061) = 20 and pg_temp.cs(29062) = 20 and pg_temp.cs(29063) = 20
+  and not exists (select 1 from public.limit_sure_state where user_id in (pg_temp.u(29061), pg_temp.u(29062), pg_temp.u(29063))),
+  (select jsonb_agg(r)::text from m2a));
+select pg_temp.check('M2: the sure path gives tier 1 nothing: no notch, no guaranteed +$1, no counted repayment, and a saved +$1 does not land',
+  (select bool_and(app_private.sure_notch_at(pg_temp.u(n), 'spin', gen_random_uuid(), timestamptz '2026-12-30 12:00+08') is null
+     and app_private.sure_notch_at(pg_temp.u(n), 'game', gen_random_uuid(), timestamptz '2026-12-30 12:00+08') is null
+     and app_private.sure_bump_at(pg_temp.u(n), 'notches', null, timestamptz '2026-12-30 12:00+08') is null
+     and app_private.sure_bump_at(pg_temp.u(n), 'repaid', null, timestamptz '2026-12-30 12:00+08', true) is null
+     and not app_private.sure_room_at(pg_temp.u(n), timestamptz '2026-12-30 12:00+08')) from unnest(array[29061, 29062, 29063]) n)
+  and app_private.sure_repaid_at(pg_temp.l(290611), timestamptz '2026-12-30 12:00+08') is null
+  and not exists (select 1 from public.limit_sure_events where user_id in (pg_temp.u(29061), pg_temp.u(29062), pg_temp.u(29063)))
+  and not exists (select 1 from public.limit_spin_bonus_bank where user_id in (pg_temp.u(29061), pg_temp.u(29062), pg_temp.u(29063))));
+insert into public.limit_spin_bonus_bank (user_id) values (pg_temp.u(29061)), (pg_temp.u(29063));
+select pg_temp.check('M2: a +$1 saved for a tier 1 borrower before (the old Shark bonus) does not land, with a team number of 40 or without; it stays saved',
+  not app_private.land_banked_at(pg_temp.u(29061), timestamptz '2026-12-30 12:00+08') and not app_private.land_banked_at(pg_temp.u(29063), timestamptz '2026-12-30 12:00+08')
+  and pg_temp.banked(29061) and pg_temp.banked(29063) and pg_temp.cs(29061) = 20 and pg_temp.cs(29063) = 20);
+-- waiting spins (the reviewer's U1 / U2): a first-rules spin (+5 and a saved +1) from a loan funded before the
+-- switch, opened by the hourly job AFTER the switch; and a won tier spin whose borrower is tier 1 now
+select pg_temp.loan(290621, 29061, timestamptz '2026-12-01 10:00+08', 20); select pg_temp.wait_row(290621, 29061, 5, 1, 20, timestamptz '2026-12-29 10:00+08', 'spin');
+select pg_temp.loan(290622, 29062, timestamptz '2026-12-10 10:00+08', 20); select pg_temp.wait_row(290622, 29062, 2, 0, 20, timestamptz '2026-12-29 10:00+08', 'early');
+select pg_temp.loan(290623, 29063, timestamptz '2026-12-01 10:00+08', 20); select pg_temp.wait_row(290623, 29063, 5, 1, 20, timestamptz '2026-12-29 10:00+08', null);
+select pg_temp.as_user(pg_temp.u(29061));
+create temp table m2n as select app_private.next_limit_spin_at(pg_temp.u(29061), timestamptz '2026-12-28 12:00+08') as card;
+select pg_temp.as_user(null);
+delete from public.test_http;
+create temp table m2u as select app_private.unlock_limit_spins_at(timestamptz '2026-12-30 12:00+08') as done;
+select pg_temp.check('M2: a tier 1 borrower''s waiting spin is closed with no raise and no wheel when the hourly job reaches it: a first-rules +5 and saved +1 with a team number of 40 (20 stays 20, it gave 26 before), a won tier spin of someone the team named tier 1, and the same without a team number; no countdown card; the saved +$1s did not land in that run either',
+  pg_temp.cs(29061) = 20 and pg_temp.cs(29062) = 20 and pg_temp.cs(29063) = 20
+  and (select count(*) = 3 and bool_and(s.applied_at = timestamptz '2026-12-30 12:00+08' and s.to_limit = s.from_limit and s.seen_at is not null and s.held_since is null)
+       from public.limit_boost_spins s where s.loan_id in (pg_temp.l(290621), pg_temp.l(290622), pg_temp.l(290623)))
+  and (select card is null from m2n) and pg_temp.banked(29061) and pg_temp.banked(29063)
+  and not exists (select 1 from public.limit_claims where user_id in (pg_temp.u(29061), pg_temp.u(29062), pg_temp.u(29063)))
+  and not exists (select 1 from public.limit_budget_extras where user_id in (pg_temp.u(29061), pg_temp.u(29062), pg_temp.u(29063))),
+  (select jsonb_agg(to_jsonb(s))::text from public.limit_boost_spins s where s.loan_id in (pg_temp.l(290621), pg_temp.l(290622), pg_temp.l(290623))));
+-- the last line of defence, and the one thing that does move a tier 1 limit
+create temp table m2g as select app_private.grant_raise_at(pg_temp.u(29061), 1, 'game', null, timestamptz '2026-12-30 12:00+08', true) as claim_on,
+  app_private.grant_raise_at(pg_temp.u(29062), 3, 'spin', null, timestamptz '2026-12-30 12:00+08', false) as claim_off;
+select pg_temp.check('M2: the one writer of earned raises itself gives tier 1 nothing (no claim row, no limit change), whoever calls it',
+  (select claim_on is null and claim_off is null from m2g) and pg_temp.cs(29061) = 20 and pg_temp.cs(29062) = 20
+  and not exists (select 1 from public.limit_claims where user_id in (pg_temp.u(29061), pg_temp.u(29062))));
+create temp table m2s as select public.admin_shift_limit(pg_temp.u(29061), 20, 21, pg_temp.u(99), 'trusted') as with_number,
+  public.admin_shift_limit(pg_temp.u(29063), 20, 21, pg_temp.u(99), 'trusted') as without_number;
+select pg_temp.check('M2: only the team''s +1 level button moves a tier 1 limit, and only under the team''s number: 20 -> 21 with the number 40; refused at the ceiling without one',
+  (select with_number->>'status' = 'applied' and without_number->>'status' = 'ceiling' from m2s) and pg_temp.cs(29061) = 21 and pg_temp.cs(29063) = 20,
+  (select with_number::text || ' ' || without_number::text from m2s));
 
 -- ════ W. limit increases are CLAIMED (spec 6p): the switch ON ════════════════════════════════════════════
 update public.telegram_bot_settings set value = 'on' where key = 'limit_claims';

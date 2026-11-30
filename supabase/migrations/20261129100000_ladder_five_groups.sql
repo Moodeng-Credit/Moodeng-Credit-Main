@@ -58,7 +58,8 @@
 -- WHAT THIS CHANGES
 --   1. The tiers. app_private.ladder_groups(): the ONE table in SQL (same numbers as LADDER_GROUPS in
 --      TypeScript; src/test/creditLeveling.test.ts checks they match). Ids g1..g5 = tiers 1..5:
---        1 NO LOAN  under P10,000         no growth, keeps the limit they have
+--        1 NO LOAN  under P10,000         no growth BY ANY PATH, keeps the limit they have (only the team's
+--                                         +1 level button moves it; a team number above it raises nothing)
 --        2 STARTER  P10,000 to P14,000    cap $25, starts $10, at most $3 in any 30 days, step +$1, spin +$1
 --        3 CORE     over 14,000 to 20,000 cap $35, starts $15, $5 a month, step up to +$5, spin +$1 / +$2
 --        4 GROWTH   over 20,000 to 25,000 cap $60, starts $15, $10 a month, step up to +$10, spin +$3 / +$5
@@ -809,8 +810,15 @@ $hooks$;
 -- The growth numbers that apply to a borrower, from limit_ceiling's answer: their tier's monthly cap, full
 -- step and largest spin prize, and the tier whose spin chances they draw from. While the answer carries
 -- "rule_override": "budget" (spec 6j) every number is the LOWER of their own and tier 2's, and the spin is
--- tier 2's: the override can make growth slower, never faster. No row = no tier growth at all: tier 1
--- (frozen), legacy joiners and Indonesia (their old rules). The ONE place every rule asks.
+-- tier 2's: the override can make growth slower, never faster. The ONE place every rule asks.
+--   tiers 2 to 5 -> one row with their numbers
+--   TIER 1       -> one row of ZEROS: an explicit "the month's cap is $0, a step is $0, a prize is $0".
+--                   Tier 1 never grows by any path (a spin, a lucky try, the sure path, a saved +$1, a
+--                   claim), with or without a team-set number. Only the team's +1 level button
+--                   (public.admin_shift_limit) moves a tier 1 limit.
+--   no row       -> the tiers do not apply at all: legacy joiners and Indonesia (their old rules).
+-- "Does this borrower grow on the tier rules?" is app_private.grows_on_tier (a cap above zero), NOT "is
+-- there a row".
 drop function if exists app_private.growth_budget(jsonb);
 create function app_private.growth_budget(p_info jsonb)
 returns table (budget_usd numeric, early_max numeric, step_usd numeric, odds_group text)
@@ -824,10 +832,25 @@ as $function$
          case when o.id is null then g.id else o.id end
   from app_private.ladder_groups() g
   left join app_private.ladder_groups() o on o.id = 'g2' and p_info->>'rule_override' = 'budget'
-  where g.id = p_info->>'group' and g.mode = 'budget';
+  where g.id = p_info->>'group' and g.mode = 'budget'
+  union all
+  select 0::numeric, 0::numeric, 0::numeric, 'g1'::text
+  where p_info->>'group' = 'g1';
+$function$;
+
+-- Does this borrower grow on the tier rules (tiers 2 to 5)? False for tier 1 (cap zero) and for everyone
+-- the tiers do not apply to (legacy joiners, Indonesia).
+create or replace function app_private.grows_on_tier(p_info jsonb)
+returns boolean
+language sql
+immutable
+set search_path to ''
+as $function$
+  select exists (select 1 from app_private.growth_budget(p_info) b where b.budget_usd > 0);
 $function$;
 
 revoke all on function app_private.growth_budget(jsonb) from public, anon, authenticated;
+revoke all on function app_private.grows_on_tier(jsonb) from public, anon, authenticated;
 
 -- ── 2. the ceiling ──────────────────────────────────────────────────────────────────────────────────────
 -- The function as it was before this migration (20261128030000_ladder_input_guard.sql), word for word.
@@ -1285,7 +1308,7 @@ begin
   select b.budget_usd, b.step_usd, b.odds_group into g from app_private.growth_budget(v) b;
   v_out := jsonb_build_object(
     'ceiling', floor(app_private.safe_num(v->>'ceiling')),
-    'mode', case when g.budget_usd is not null then 'budget' else 'step' end,
+    'mode', case when g.budget_usd > 0 then 'budget' else 'step' end,
     'prior', coalesce(v->>'old_rule', 'step'),
     'source', case when v_source in ('team', 'income_proof') then v_source else 'sign_up' end,
     'answered', case when v_source = 'sign_up' then coalesce((v->>'answered')::boolean, false) else true end,
@@ -1295,7 +1318,8 @@ begin
      or (v_source = 'ai_evidence' and app_private.safe_num(v->>'base_ceiling') < app_private.safe_num(v->>'ceiling')) then
     v_out := v_out || jsonb_build_object('proof_until', v->'proof_until');
   end if;
-  if g.budget_usd is not null then
+  -- (tier 1 has a cap of zero: it reads like everyone without the tier rule, mode 'step', no budget keys)
+  if g.budget_usd > 0 then
     v_out := v_out || jsonb_build_object(
       'budget', g.budget_usd,
       'budget_left', greatest(g.budget_usd - app_private.spin_budget_used(p_user, now(), null, true), 0),
@@ -1326,7 +1350,8 @@ grant execute on function public.my_limit_ceiling() to authenticated;
 
 -- ── 5. admin: see and set a borrower's ladder ───────────────────────────────────────────────────────────
 -- Everything limit_ceiling says (tier number and admin name included), the team's row, and where the month
--- and the sure path stand: month_cap / month_used / month_left (rolling 30 days, waiting spins counted),
+-- and the sure path stand: month_cap / month_used / month_left (rolling 30 days, waiting spins counted;
+-- tier 1 shows month_cap 0, month_left 0: it never grows; null = the tiers do not apply),
 -- notches / notches_for, repaid_count / repay_every, banked (saved +$1 raises waiting for room), has_proof,
 -- tier1_pass_row (who confirmed a tier 1 borrower, when, and the note).
 create or replace function public.admin_limit_ceiling(p_user uuid)
@@ -1714,6 +1739,12 @@ begin
   if p_user is null or p_amount is null or p_amount <= 0 then
     return null;
   end if;
+  -- The last line of defence: tier 1 never grows by any path. Every caller checks this itself before it
+  -- records anything; if one ever does not, nothing is granted here and the warning says so.
+  if (app_private.limit_ceiling(p_user)->>'group') = 'g1' then
+    raise warning 'grant_raise_at: nothing granted to % (tier 1 never grows); source %', p_user, p_source;
+    return null;
+  end if;
   if coalesce(p_claimable, false) and app_private.limit_claims_on() then
     insert into public.limit_claims (user_id, amount, source, ref, earned_at) values (p_user, p_amount, p_source, p_ref, p_now)
     returning id into v_id;
@@ -1883,7 +1914,8 @@ begin
   end if;
   v_info := app_private.limit_ceiling(p_user);
   select b.budget_usd into v_budget from app_private.growth_budget(v_info) b;
-  if v_budget is null then
+  -- (no tier rules, or tier 1: a cap of zero)
+  if v_budget is null or v_budget <= 0 then
     return false;
   end if;
   return v_cs + 1 <= least(coalesce(floor(app_private.safe_num(v_info->>'ceiling')), 0), 135)
@@ -1904,7 +1936,7 @@ declare
   v_cs numeric;
 begin
   select app_private.effective_limit(u.cs) + app_private.pending_claims(u.id) into v_cs from public.users u where u.id = p_user for update;
-  if not found or not exists (select 1 from app_private.growth_budget(app_private.limit_ceiling(p_user))) then
+  if not found or not app_private.grows_on_tier(app_private.limit_ceiling(p_user)) then
     return null;
   end if;
   if not coalesce(p_bank, false) and p_now >= app_private.ladder5_from() and app_private.sure_room_at(p_user, p_now) then
@@ -1940,7 +1972,7 @@ begin
     return null;
   end if;
   perform 1 from public.users u where u.id = p_user for update;
-  if not found or not exists (select 1 from app_private.growth_budget(app_private.limit_ceiling(p_user))) then
+  if not found or not app_private.grows_on_tier(app_private.limit_ceiling(p_user)) then
     return null;
   end if;
   insert into public.limit_sure_events (user_id, kind, ref, amount, created_at)
@@ -1988,7 +2020,7 @@ begin
     return null;
   end if;
   perform 1 from public.users u where u.id = l.borrower_user_id for update;
-  if not found or not exists (select 1 from app_private.growth_budget(app_private.limit_ceiling(l.borrower_user_id))) then
+  if not found or not app_private.grows_on_tier(app_private.limit_ceiling(l.borrower_user_id)) then
     return null;
   end if;
   insert into public.limit_sure_events (user_id, kind, ref, amount, created_at)
@@ -2027,6 +2059,7 @@ begin
     return false;
   end if;
   perform 1 from public.users u where u.id = p_user for update;
+  -- (sure_room_at is false for tier 1 and for everyone the tiers do not apply to: nothing lands for them)
   if not found or not exists (select 1 from public.limit_spin_bonus_bank b where b.user_id = p_user)
      or not app_private.sure_room_at(p_user, p_now) then
     return false;
@@ -2935,6 +2968,9 @@ grant execute on function public.mark_spins_alerted(uuid[]) to service_role;
 --     time (held_since, held_reason). The team is told in ONE message per run about every stuck spin whose
 --     alert is not confirmed yet (held_alerted_at is null), trying again at most once an hour per spin. The
 --     first run after this migration therefore sends one summary of everything already stuck.
+--   * TIER 1 never grows: a waiting spin of a tier 1 borrower (whatever rule it was saved under, whatever
+--     number the team set) is closed with no raise and no wheel, exactly as it already was for a tier 1
+--     borrower without a team number.
 create or replace function app_private.unlock_limit_spins_at(p_now timestamptz)
 returns integer
 language plpgsql
@@ -3021,6 +3057,16 @@ begin
       v_info := app_private.limit_ceiling(r.user_id);
       v_ceiling := floor(app_private.safe_num(v_info->>'ceiling'));
       if v_ceiling is null or v_ceiling <= 0 then
+         continue;
+      end if;
+      -- Tier 1 never grows, with or without a team number: the spin is closed with no raise and no wheel.
+      if v_info->>'group' = 'g1' then
+         update public.limit_boost_spins
+         set applied_at = p_now, from_limit = v_cs, to_limit = v_cs, seen_at = p_now,
+             held_since = null, held_reason = null, held_alert_tried_at = null, held_alerted_at = null
+         where id = r.id;
+         v_opened := v_opened || r.user_id;
+         v_done := v_done + 1;
          continue;
       end if;
       v_add := r.drawn + coalesce(r.bonus, 0);
@@ -3116,6 +3162,8 @@ as $function$
     where u.id = p_user
       and not coalesce(u.credit_progression_paused, false)
       and u.loan_access_status::text = 'approved'
+      -- tier 1 never grows: a waiting spin of theirs closes with no raise, so no countdown is shown for it
+      and (app_private.limit_ceiling(u.id)->>'group') is distinct from 'g1'
   ),
   pending as (
     select s.unlocks_at as at, s.id, s.kind
@@ -3185,7 +3233,7 @@ as $function$
   rule as (
     select me.id, me.cs,
       coalesce(floor(app_private.safe_num(me.info->>'ceiling')), 1000) as ceiling,
-      exists (select 1 from app_private.growth_budget(me.info)) as budget,
+      app_private.grows_on_tier(me.info) as budget,
       coalesce(me.info->>'old_rule', 'step') = 'spin' as old_spin
     from me
   ),

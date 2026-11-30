@@ -647,9 +647,11 @@ select pg_temp.check('6j: someone who only ever reached level 1 (never 2) keeps 
   pg_temp.lvl(816, now()) = 1 and not (app_private.limit_ceiling(pg_temp.u(816)) ? 'rule_override'), app_private.limit_ceiling(pg_temp.u(816))::text);
 select pg_temp.mk(817, 'under_10k', 25);
 select pg_temp.paid(8171, 817, 25, now() - interval '5 days', 1); select pg_temp.paid(8172, 817, 25, now() - interval '3 days', 1);
-select pg_temp.check('6j never makes anyone grow who could not: a tier 1 borrower at level 2 stays tier 1, frozen, no override, no growth numbers',
+select pg_temp.check('6j never makes anyone grow who could not: a tier 1 borrower at level 2 stays tier 1, frozen, no override, and the growth numbers are tier 1''s explicit zeros (M2)',
   pg_temp.lvl(817, now()) = 2 and app_private.limit_ceiling(pg_temp.u(817))->>'group' = 'g1' and not (app_private.limit_ceiling(pg_temp.u(817)) ? 'rule_override')
-  and not exists (select 1 from app_private.growth_budget(app_private.limit_ceiling(pg_temp.u(817)))), app_private.limit_ceiling(pg_temp.u(817))::text);
+  and not app_private.grows_on_tier(app_private.limit_ceiling(pg_temp.u(817)))
+  and (select count(*) = 1 and bool_and(b.budget_usd = 0 and b.step_usd = 0 and b.early_max = 0) from app_private.growth_budget(app_private.limit_ceiling(pg_temp.u(817))) b),
+  app_private.limit_ceiling(pg_temp.u(817))::text);
 
 -- ════ M. claimed raises (spec 6p) and the pace engine: what they may ask for is the STORED limit only ════
 update public.telegram_bot_settings set value = 'on' where key = 'limit_claims';

@@ -31,6 +31,8 @@
 --   * A win is EARNED and then claimed like every other raise (spec 6p, app_private.grant_raise_at): with
 --     claims on, the limit moves when the borrower taps Claim; the caps are charged at the win.
 --   * The sure path: every LOST try adds one notch (app_private.sure_notch_at; 5 notches = a guaranteed +$1).
+--   * TIER 1 never grows by any path: a tier 1 borrower's try plays with NO chance (recorded with chance 0
+--     and note 'tier1'), is never banked and adds no notch, with or without a team-set number.
 --   * Not for: borrowers who are not approved, growth paused, an overdue loan, joined before 2026-09-01.
 --     They simply get no try (no row). Overdue is the shared definition (app_private.loan_past_due_at, the
 --     same test as app_private.has_overdue_loan): a late first part of a two-payment loan counts.
@@ -216,15 +218,22 @@ begin
     v_chance := 0;
     v_note := 'win_cap';
   end if;
+  -- Their tier's numbers (app_private.growth_budget): a cap of zero is tier 1, which never grows by any
+  -- path, with or without a team number: the try plays with no chance (nothing applied, nothing banked,
+  -- and no notch either: app_private.sure_notch_at gives tier 1 none).
+  v_info := app_private.limit_ceiling(p_user);
+  select g.budget_usd into v_budget from app_private.growth_budget(v_info) g;
+  if v_info->>'group' = 'g1' or v_budget <= 0 then
+    v_chance := 0;
+    v_note := 'tier1';
+  end if;
   v_won := p_roll < v_chance / 100.0;
   -- The limit they have earned: stored plus what waits to be claimed (spec 6p).
   v_cs := app_private.effective_limit(v_raw) + app_private.pending_claims(p_user);
   v_to := v_cs;
 
   if v_won then
-    v_info := app_private.limit_ceiling(p_user);
     v_ceiling := floor(app_private.safe_num(v_info->>'ceiling'));
-    select g.budget_usd into v_budget from app_private.growth_budget(v_info) g;
     if v_ceiling is null or v_ceiling <= 0 or v_cs + 1 > least(v_ceiling, 135) then
       v_banked := true;
       v_note := 'at_ceiling';
