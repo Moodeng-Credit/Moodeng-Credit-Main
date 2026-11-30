@@ -40,6 +40,7 @@ import { sendFacebookSteps } from './facebookStepsSend.ts';
 import { loadNeedsIdCheck } from './preKycGate.ts';
 import { testAccountRow } from './testAccount.ts';
 import { idApprovalBlock, type IdEvent, isIdTrackUser, sendIdTelegram } from './idTrack.ts';
+import { ladderGateOf } from './adminCreditLevel.ts';
 import { autoRejectForStrikes, loadCallStrikes, REJECT_LABEL, type StrikeReason, strikeVerdict } from './callStrikes.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -535,6 +536,17 @@ export const knownFirstLoanUsd = async (svc: SupabaseClient, userId: string): Pr
       return null;
    }
 };
+/** Staging's approved message named this amount for everyone; it still does while the ladder gate is closed. */
+export const STAGING_FIRST_LOAN_USD = 15;
+/** Is the ladder gate positively closed (ladder_deploy_state.functions_deployed_at unset, or no such table yet)? */
+export const approvalGateClosed = async (svc: SupabaseClient): Promise<boolean> => {
+   try {
+      const { data, error } = await svc.from('ladder_deploy_state').select('functions_deployed_at').limit(1).maybeSingle();
+      return ladderGateOf(data as { functions_deployed_at?: string | null } | null, error) === 'closed';
+   } catch {
+      return false;
+   }
+};
 /** "your first loan" → "your first $10 loan" (their own amount), for the approved message. */
 export const withFirstLoanAmount = (body: string, usd: number) => body.replace('your first loan', () => `your first $${usd} loan`);
 
@@ -549,7 +561,9 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
    const preKycMsg = PRE_KYC_MESSAGES[kind] && (await loadNeedsIdCheck(svc, borrower.id, borrower)) ? PRE_KYC_MESSAGES[kind] : undefined;
    const baseMsg: BorrowerMessage = preKycMsg ?? BORROWER_MESSAGES[kind];
    // "Your first loan" carries their own amount only when their group is known; otherwise no number.
-   const firstLoanUsd = kind === 'approved' && !idTrack ? await knownFirstLoanUsd(svc, borrower.id) : null;
+   // Ladder gate CLOSED: staging's exact text, "your first $15 loan", for everyone (final review 2026-11-30).
+   const gateClosed = kind === 'approved' ? await approvalGateClosed(svc) : false;
+   const firstLoanUsd = gateClosed ? STAGING_FIRST_LOAN_USD : kind === 'approved' && !idTrack ? await knownFirstLoanUsd(svc, borrower.id) : null;
    const msg: BorrowerMessage = firstLoanUsd ? { ...baseMsg, body: withFirstLoanAmount(baseMsg.body, firstLoanUsd) } : baseMsg;
    if (preKycMsg && PRE_KYC_EMAIL.has(kind) && borrower.email) {
       try {

@@ -5,8 +5,10 @@
 -- 20261128190100_limit_spin_hardening.sql: apply that one first (it is not live yet either), then this one,
 -- then the edge functions.
 --
--- DEPLOY_NOTES (fix rounds 2026-11-29 / 2026-11-30). One sitting, at a quiet hour, well before 2026-12-08
--- 00:00 Bangkok (app_private.ladder5_from). THE GATE (app_private.ladder_live: "functions deployed at" set,
+-- DEPLOY_NOTES (fix rounds 2026-11-29 / 2026-11-30). Steps 0-4 in one sitting, at a quiet hour. Step 5 (the
+-- gate) is a SEPARATE owner decision (final review 2026-11-30): the gate may stay closed for days. Ideally open
+-- it well before 2026-12-08 00:00 Bangkok (app_private.ladder5_from); if it slips past that, the date rules
+-- apply from the moment it opens. THE GATE (app_private.ladder_live: "functions deployed at" set,
 -- step 5) decides everything: while it is closed the database answers staging's ceilings (no tier caps, no
 -- "no proof = tier 2", no $10 start at approval) and the growth step answers not_deployed WITHOUT writing
 -- anything; the new edge code then runs staging's own growth code (_shared/creditProgressionStaging.ts) and
@@ -38,7 +40,8 @@
 --   4. Deploy EVERY edge function that grows a limit or imports _shared/creditProgression.ts /
 --      _shared/repaymentFollowUps.ts: confirm-loan-payment, telegram-webhook, video-call-reminders,
 --      admin-call-approvals (and any other the import search finds on the day). Check each one is live.
---   5. Only then, by hand, once, in the SAME sitting as steps 3 and 4 (minutes, not days):
+--   5. When the owner decides (not necessarily the same sitting; while closed: staging's ceilings, growth code,
+--      unlock job, limit notice, approval amount, and no lucky try), by hand, once:
 --        select app_private.ladder_mark_functions_deployed();
 --      It stores "functions deployed at" and OPENS THE GATE: from then on the tiers apply and the growth step
 --      works; every loan repaid BEFORE that moment was staging's code's and is refused ('before_deploy').
@@ -3398,6 +3401,59 @@ $function$;
 revoke all on function public.mark_spins_alerted(uuid[]) from public, anon, authenticated;
 grant execute on function public.mark_spins_alerted(uuid[]) to service_role;
 
+-- Gate CLOSED = staging's unlock job exactly (final review 2026-11-30, SHOULD-FIX a): staging's body from
+-- 20261128050000_chomp_level_rewards.sql (app_private.unlock_limit_spins), with now() taken as p_now so it
+-- can be tested. No holds, no team post; a not-approved borrower's spin raises as on staging.
+create or replace function app_private.unlock_limit_spins_staging_at(p_now timestamptz)
+returns integer
+language plpgsql
+security definer
+set search_path to ''
+as $function$
+declare
+   r record;
+   v_cs numeric;
+   v_paused boolean;
+   v_ceiling numeric;
+   v_to numeric;
+   v_done integer := 0;
+begin
+   if (p_now at time zone 'Asia/Manila')::time not between time '08:00' and time '21:00' then
+      return 0;
+   end if;
+   for r in
+      select s.id, s.user_id, s.drawn, s.bonus
+      from public.limit_boost_spins s
+      where s.applied_at is null and s.unlocks_at <= p_now
+      order by s.unlocks_at
+      for update skip locked
+   loop
+      select coalesce(u.cs, 15), coalesce(u.credit_progression_paused, false) into v_cs, v_paused
+      from public.users u where u.id = r.user_id
+      for update;
+      if not found or v_paused then
+         continue;
+      end if;
+      v_ceiling := (app_private.limit_ceiling(r.user_id)->>'ceiling')::numeric;
+      if v_ceiling is null or v_ceiling <= 0 then
+         continue;
+      end if;
+      v_to := greatest(v_cs, least(v_cs + r.drawn + coalesce(r.bonus, 0), v_ceiling, 135));
+      if v_to > v_cs then
+         -- The spin row first: the limit-up message (pg_net, sent after commit) looks for it.
+         update public.limit_boost_spins set applied_at = p_now, from_limit = v_cs, to_limit = v_to where id = r.id;
+         update public.users set cs = v_to where id = r.user_id;
+      else
+         update public.limit_boost_spins set applied_at = p_now, from_limit = v_cs, to_limit = v_cs, seen_at = p_now where id = r.id;
+      end if;
+      v_done := v_done + 1;
+   end loop;
+   return v_done;
+end;
+$function$;
+
+revoke all on function app_private.unlock_limit_spins_staging_at(timestamptz) from public, anon, authenticated;
+
 -- The work of unlock_limit_spins, with the clock passed in so it can be tested. As in the hardening file
 -- (window, refunded loans, one spin per borrower per run, 72 hours since the last raise), plus:
 --   * the monthly budget, as it stands at this moment (raises of the last 30 days; this row left out), caps
@@ -3441,6 +3497,10 @@ declare
    v_done integer := 0;
    v_opened uuid[] := '{}';
 begin
+   -- Gate closed: staging's job, nothing new (see unlock_limit_spins_staging_at).
+   if not app_private.ladder_live() then
+      return app_private.unlock_limit_spins_staging_at(p_now);
+   end if;
    if not app_private.limit_spin_window_open(p_now) then
       return 0;
    end if;
@@ -3673,7 +3733,7 @@ grant execute on function public.my_next_limit_spin() to authenticated;
 --   joined): lateness does not block their step, so there is nothing to tell. And never for tier 1
 --   (nothing grows for them anyway; the notice would hint at a rule they do not have). An older app ignores
 --   the two new keys; "show" is NOT set by a late repayment, so the existing card never shows the wrong text.
-create or replace function public.my_limit_notice()
+create or replace function app_private.my_limit_notice_ladder()
 returns jsonb
 language sql
 stable
@@ -3739,6 +3799,64 @@ as $function$
       'late_since', (select at from late))
   end
   from (select 1) one left join rule on true;
+$function$;
+
+-- Gate CLOSED = staging's answer exactly (final review 2026-11-30, MUST-FIX 3: staging's "not low_income"
+-- exclusion lives only in its own body; the ladder body's old_rule test needs the gate-open ceiling answer).
+-- app_private.my_limit_notice_staging() is staging's body verbatim (20261128020000_limit_spin.sql); the
+-- ladder body above is the gate-open answer. Both run as the caller (auth.uid()).
+create or replace function app_private.my_limit_notice_staging()
+returns jsonb
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  with me as (
+    select u.id, coalesce(u.cs, 15) as cs,
+      (coalesce((app_private.limit_ceiling(u.id)->>'ceiling')::numeric, 1000) <= 35
+        and u.created_at >= timestamptz '2026-10-01 00:00:00+07') as low_income
+    from public.users u where u.id = auth.uid()
+  ),
+  reset as (
+    select max(a.created_at) as at from public.admin_audit_logs a, me
+    where a.target_user_id = me.id and a.action = 'credit_limit_reset_fast_repay' and a.created_at > now() - interval '30 days'
+      and me.cs <= 15
+  ),
+  fast as (
+    select max(l.repaid_at) as at from public.loans l, me
+    where l.borrower_user_id = me.id and l.repayment_status = 'Paid' and l.refunded_at is null
+      and not me.low_income
+      and l.credit_limit_at_repayment is not null and l.loan_amount >= l.credit_limit_at_repayment
+      and l.credit_limit_at_repayment >= me.cs
+      and me.cs < coalesce((app_private.limit_ceiling(me.id)->>'ceiling')::numeric, 1000)
+      and l.funded_at is not null
+      and l.repaid_at < case
+        when l.funded_at >= timestamptz '2026-11-27 00:00:00+07' then app_private.loan_reward_from_at(l)
+        else l.funded_at + interval '48 hours'
+      end
+      and l.repaid_at > now() - interval '30 days'
+  )
+  select case when me.id is null then jsonb_build_object('show', false)
+    else jsonb_build_object(
+      'show', (select at from reset) is not null or (select at from fast) is not null,
+      'limit', me.cs,
+      'since', greatest((select at from reset), (select at from fast)))
+  end
+  from (select 1) one left join me on true;
+$function$;
+
+revoke all on function app_private.my_limit_notice_ladder() from public, anon, authenticated;
+revoke all on function app_private.my_limit_notice_staging() from public, anon, authenticated;
+
+create or replace function public.my_limit_notice()
+returns jsonb
+language sql
+stable
+security definer
+set search_path to ''
+as $function$
+  select case when app_private.ladder_live() then app_private.my_limit_notice_ladder() else app_private.my_limit_notice_staging() end;
 $function$;
 
 revoke all on function public.my_limit_notice() from public, anon;

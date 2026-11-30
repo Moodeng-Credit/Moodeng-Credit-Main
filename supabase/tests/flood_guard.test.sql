@@ -253,11 +253,27 @@ insert into public.guided_tour_events (user_id, tour_id, event_type, created_at)
 insert into public.messenger_handoff_attempts (ok, attempted_at) values (false, now() - interval '31 days');
 insert into public.credit_facility_access_attempts (ok, attempted_at) values (false, now() - interval '31 days'), (false, now());
 insert into app_private.flood_guard_counters (subject, bucket, updated_at) values (pg_temp.u(11), 'x', now() - interval '4 days');
+-- Final review 2026-11-30: by default the pre-release tables are NOT swept; db_size_alarm {"sweep": false} stops it all.
+select pg_temp.check('G: flood_guard_sweep_existing is inserted off',
+  (select value = 'off' from public.telegram_bot_settings where key = 'flood_guard_sweep_existing'));
+create temp table sw0 as select app_private.flood_guard_sweep() as r;
+select pg_temp.check('G: existing tables off: guided tour / handoff / facility rows untouched, new tables swept',
+  (select r ->> 'existing_tables' = 'off' and not (r ? 'guided_tour_events') and not (r ? 'messenger_handoff_attempts')
+          and not (r ? 'credit_facility_access_attempts') and (r ->> 'base_lesson_replays')::int = 1 and (r ->> 'base_lesson_outside_loans')::int = 1 and (r ->> 'flood_guard_counters')::int >= 1 from sw0)
+  and (select count(*) = 2 from public.guided_tour_events where user_id = pg_temp.u(10))
+  and (select count(*) = 2 from public.credit_facility_access_attempts),
+  (select r::text from sw0));
+update public.telegram_bot_settings set value = '{"enabled":false,"sweep":false,"warn_mb":350,"urgent_mb":425}' where key = 'db_size_alarm';
+select pg_temp.check('G: sweep off: nothing is deleted at all',
+  app_private.flood_guard_sweep() = '{"skipped":"sweep off"}'::jsonb
+  and (select count(*) = 2 from public.guided_tour_events where user_id = pg_temp.u(10)));
+update public.telegram_bot_settings set value = '{"enabled":true,"warn_mb":350,"urgent_mb":425}' where key = 'db_size_alarm';
+update public.telegram_bot_settings set value = 'on' where key = 'flood_guard_sweep_existing';
 create temp table sw as select app_private.flood_guard_sweep() as r;
 select pg_temp.check('G: sweep reports counts per table',
-  (select (r ->> 'base_lesson_replays')::int = 1 and (r ->> 'base_lesson_outside_loans')::int = 1 and (r ->> 'guided_tour_events')::int = 1
+  (select (r ->> 'base_lesson_replays')::int = 0 and (r ->> 'base_lesson_outside_loans')::int = 0 and (r ->> 'guided_tour_events')::int = 1
           and (r ->> 'messenger_handoff_attempts')::int = 1 and (r ->> 'credit_facility_access_attempts')::int = 1
-          and (r ->> 'flood_guard_counters')::int >= 1 and not exists (select 1 from jsonb_object_keys(r) k where k like '%error') from sw),
+          and (r ->> 'flood_guard_counters')::int >= 0 and not exists (select 1 from jsonb_object_keys(r) k where k like '%error') from sw),
   (select r::text from sw));
 select pg_temp.check('G: base lessons kept = the first one, the recent replay, the one inside a loan, the recent one',
   (select array_agg(kind || ':' || replay order by started_at) = array['lesson:false', 'pinball:false', 'basket:false', 'toss:true']

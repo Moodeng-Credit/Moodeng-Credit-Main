@@ -69,6 +69,16 @@ begin
 end $$;
 create or replace function pg_temp.try(n int, p_now timestamptz, p_roll numeric) returns jsonb language sql as $$
   select app_private.game_lucky_try_at(pg_temp.u(n), null, p_now, p_roll) $$;
+-- ════ 0. gate CLOSED (final review 2026-11-30, MUST-FIX 2): no try, no raise, no row, no message ══════════
+update public.ladder_deploy_state set functions_deployed_at = null, backfill_done_at = null;
+select pg_temp.mk(1990, 'under_10k', 15, 'approved', timestamptz '2026-11-20 00:00:00+07');
+create temp table g0 as select (select count(*) from public.test_http) as http0;
+select pg_temp.check('0: gate closed: a forced winning roll is no try at all (null)',
+  pg_temp.try(1990, timestamptz '2026-12-20 12:00:00+08', 0) is null and not app_private.ladder_live());
+select pg_temp.check('0: gate closed: limit unchanged, no game_lucky_tries row, no limit_up call',
+  pg_temp.cs(1990) = 15
+  and not exists (select 1 from public.game_lucky_tries where user_id = pg_temp.u(1990))
+  and (select count(*) from public.test_http) = (select http0 from g0));
 update public.ladder_deploy_state set functions_deployed_at = timestamptz '2026-10-01 00:00:00+07', backfill_done_at = timestamptz '2026-10-01 00:05:00+07';
 create temp table t as select timestamptz '2026-12-20 12:00:00+08' as n;   -- "now" for most checks: noon Manila
 -- Raises are claimed (spec 6p) only when the switch says 'on'; the ladder migration writes it OFF (S3).

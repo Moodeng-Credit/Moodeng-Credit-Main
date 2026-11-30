@@ -2020,7 +2020,27 @@ select pg_temp.check('M2 (fix round 2026-11-30): while "functions deployed at" i
   (select r::text from s19g) || (select r::text from s19h));
 select pg_temp.check('M2: a call of the new apply_loan_progression never sets "functions deployed at" (only a person does); the gate says not allowed yet',
   (select at is null from s19i) and not (public.loan_growth_gate(pg_temp.l(593191))->>'allowed')::boolean);
+-- Final review 2026-11-30: while the gate is CLOSED the unlock job and the limit notice are staging's exactly.
+select pg_temp.mk(59330, 'under_10k', 15, 'pending', timestamptz '2026-11-20 00:00:00+07');
+select pg_temp.loan(593301, 59330, '2026-11-20 10:00+07');
+insert into public.limit_boost_spins (user_id, loan_id, drawn, bonus, from_limit, to_limit, unlocks_at, applied_at, waited)
+values (pg_temp.u(59330), pg_temp.l(593301), 2, 0, 15, 17, timestamptz '2026-12-20 09:00:00+08', null, true);
+create temp table s19u0 as select coalesce(max(id), 0) as n from public.test_http;
+create temp table s19u as select app_private.unlock_limit_spins_at(timestamptz '2026-12-20 12:00:00+08') as done;
+select pg_temp.check('closed gate: the unlock job is staging''s: a NOT-approved borrower''s due spin raises (15 -> 17), no hold, no spin_held team post',
+  pg_temp.cs(59330) = 17
+  and (select held_since is null and applied_at is not null from public.limit_boost_spins where user_id = pg_temp.u(59330))
+  and not exists (select 1 from public.test_http h where h.id > (select n from s19u0) and h.body->>'action' = 'spin_held'),
+  (select done::text || ' cs=' || pg_temp.cs(59330)::text || ' spin=' || (select row_to_json(x)::text from public.limit_boost_spins x where x.user_id = pg_temp.u(59330)) || ' ceiling=' || coalesce(app_private.limit_ceiling(pg_temp.u(59330))::text, 'null') from s19u));
+select pg_temp.mk(59331, 'under_10k', 20, 'approved', timestamptz '2026-10-15 00:00:00+07');
+select pg_temp.as_user(pg_temp.u(59331));
+select pg_temp.check('closed gate: my_limit_notice answers exactly as staging''s body (the low-income exclusion included)',
+  public.my_limit_notice() = app_private.my_limit_notice_staging());
+select pg_temp.as_user(null);
 create temp table s19m as select app_private.ladder_mark_functions_deployed() as at;
+select pg_temp.as_user(pg_temp.u(59331));
+select pg_temp.check('open gate: my_limit_notice is the ladder answer (unchanged)', public.my_limit_notice() = app_private.my_limit_notice_ladder());
+select pg_temp.as_user(null);
 select pg_temp.check('M2: ladder_mark_functions_deployed sets it once and does not move a time that is already set',
   (select at is not null from s19m) and app_private.ladder_mark_functions_deployed(timestamptz '2020-01-01') = (select at from s19m));
 create temp table s19n as select public.apply_loan_progression(pg_temp.l(593191), 'step', 15, 25, null) as r;

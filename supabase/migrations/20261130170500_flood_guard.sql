@@ -325,7 +325,33 @@ declare
   v_out jsonb := '{}'::jsonb;
   v_n bigint;
   v_batch constant integer := 20000;
+  v_cfg jsonb := '{}'::jsonb;
+  v_existing boolean := false;
 begin
+  -- Switches (final review 2026-11-30): db_size_alarm {"sweep": false} stops the whole sweep (default on);
+  -- the three tables that existed before this release (guided_tour_events, messenger_handoff_attempts,
+  -- credit_facility_access_attempts) are swept only once the owner sets flood_guard_sweep_existing = on.
+  if to_regclass('public.telegram_bot_settings') is not null then
+    begin
+      select coalesce(nullif(btrim(s.value), '')::jsonb, '{}'::jsonb) into v_cfg
+      from public.telegram_bot_settings s where s.key = 'db_size_alarm';
+    exception when others then
+      v_cfg := '{}'::jsonb;
+    end;
+    begin
+      select lower(btrim(s.value)) = 'on' into v_existing
+      from public.telegram_bot_settings s where s.key = 'flood_guard_sweep_existing';
+    exception when others then
+      v_existing := false;
+    end;
+  end if;
+  if jsonb_typeof(v_cfg) = 'object' and v_cfg ? 'sweep' and lower(v_cfg ->> 'sweep') = 'false' then
+    return jsonb_build_object('skipped', 'sweep off');
+  end if;
+  v_existing := coalesce(v_existing, false);
+  if not v_existing then
+    v_out := v_out || jsonb_build_object('existing_tables', 'off');
+  end if;
   if to_regclass('public.base_lesson_attempts') is not null then
     begin
       execute $q$
@@ -355,7 +381,7 @@ begin
     end;
   end if;
 
-  if to_regclass('public.guided_tour_events') is not null then
+  if v_existing and to_regclass('public.guided_tour_events') is not null then
     begin
       execute $q$
         delete from public.guided_tour_events where id in (
@@ -367,7 +393,7 @@ begin
     end;
   end if;
 
-  if to_regclass('public.messenger_handoff_attempts') is not null then
+  if v_existing and to_regclass('public.messenger_handoff_attempts') is not null then
     begin
       execute $q$
         delete from public.messenger_handoff_attempts where id in (
@@ -379,7 +405,7 @@ begin
     end;
   end if;
 
-  if to_regclass('public.credit_facility_access_attempts') is not null then
+  if v_existing and to_regclass('public.credit_facility_access_attempts') is not null then
     begin
       execute $q$
         delete from public.credit_facility_access_attempts where ctid = any (array(
@@ -529,6 +555,10 @@ do $$ begin
         values ('db_size_alarm', '{"enabled":true,"warn_mb":350,"urgent_mb":425}')
         on conflict (key) do nothing$q$;
     end if;
+    -- The sweep of the three tables that existed before this release waits for the owner (final review).
+    execute $q$insert into public.telegram_bot_settings (key, value)
+      values ('flood_guard_sweep_existing', 'off')
+      on conflict (key) do nothing$q$;
   end if;
 end $$;
 

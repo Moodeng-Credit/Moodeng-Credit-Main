@@ -217,6 +217,12 @@ begin
   if p_user is null or p_now is null or p_roll is null or p_roll < 0 or p_roll >= 1 then
     raise exception 'user, clock and a roll in [0, 1) are required' using errcode = '22023';
   end if;
+  -- Ladder gate CLOSED (app_private.ladder_mark_functions_deployed not run): no lucky try at all, so nothing
+  -- here can raise a limit or queue a limit_up message (final review 2026-11-30, MUST-FIX 2). chomp_level_reward
+  -- then answers the plain no-bonus shape. Staging gave no such raise.
+  if not app_private.ladder_live() then
+    return null;
+  end if;
   select u.cs, coalesce(u.credit_progression_paused, false), u.loan_access_status::text, u.created_at, u.market
   into v_raw, v_paused, v_status, v_joined, v_market
   from public.users u where u.id = p_user for update;
