@@ -1271,7 +1271,7 @@ describe('the five-group ladder: the app, the edge functions and the database ho
          `case when p_cs is null or p_cs <= 0 then ${STARTING_CREDIT_LIMIT}::numeric else least(greatest(p_cs, ${MIN_CREDIT_LIMIT}), ${MAX_CREDIT_LIMIT}) end`
       );
       // The first spin ladder's start, in the two functions that need it (the growth step and "your limit stays").
-      for (const fn of ['app_private.apply_loan_progression_core_at', 'public.my_limit_notice']) {
+      for (const fn of ['app_private.apply_loan_progression_core_at', 'app_private.my_limit_notice_ladder']) {
          expect(sqlBody(sql, fn), fn).toContain("timestamptz '2026-11-28 00:00:00+07'");
       }
       expect(Date.parse('2026-11-28T00:00:00+07:00')).toBe(INCOME_LADDER_FROM);
@@ -1378,13 +1378,21 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       }
       const sql = await read(MIGRATION);
       // In the final functions the only "<= 35" left is the old rule's own definition (limit_ceiling: old_rule).
-      const code = sql
+      // (The two kept copies of STAGING's bodies, used only while the gate is closed — final review 2026-11-30 —
+      // carry staging's own low-income rule on purpose; they are checked against staging below.)
+      const staging = ['app_private.my_limit_notice_staging', 'app_private.unlock_limit_spins_staging_at'].map((fn) => sqlBody(sql, fn));
+      const code = staging
+         .reduce((acc, body) => acc.replace(body, ''), sql)
          .split('\n')
          .filter((line) => !line.trimStart().startsWith('--'))
          .join('\n');
       expect([...code.matchAll(/<=\s*35\b/g)]).toHaveLength(1);
+      expect(staging[0]).toContain("<= 35\n        and u.created_at >= timestamptz '2026-10-01 00:00:00+07') as low_income");
+      expect(sqlBody(sql, 'public.my_limit_notice')).toMatch(
+         /case when app_private\.ladder_live\(\) then app_private\.my_limit_notice_ladder\(\) else app_private\.my_limit_notice_staging\(\) end/
+      );
       expect(code).toContain("case when v_prior <= 35 and v_joined >= timestamptz '2026-10-01 00:00:00+07' then 'spin' else 'step' end");
-      for (const fn of ['public.my_limit_notice', 'app_private.unlock_limit_spins_at', 'app_private.apply_loan_progression_core_at']) {
+      for (const fn of ['app_private.my_limit_notice_ladder', 'app_private.unlock_limit_spins_at', 'app_private.apply_loan_progression_core_at']) {
          expect(sqlBody(sql, fn), fn).not.toMatch(/<=\s*35\b/);
       }
    });
@@ -1516,7 +1524,7 @@ describe('the five-group ladder: the app, the edge functions and the database ho
       expect(core).toMatch(/v_late_grows := v_legacy or coalesce\(v_late_grows, false\);/);
       // the bigger old step is still the join date alone
       expect(core).toMatch(/if p_step_to > v_cs \+ \(case when v_legacy then 20 else 10 end\) then/);
-      const notice = sqlBody(sql, 'public.my_limit_notice');
+      const notice = sqlBody(sql, 'app_private.my_limit_notice_ladder');
       expect(notice).toMatch(/'late', \(select at from late\) is not null,\s+'late_since', \(select at from late\)/);
       expect(notice).toMatch(/and not rule\.legacy and not rule\.tier1/);
       // "legacy" in the notice = late still grows: the join date, or Indonesia
