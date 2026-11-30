@@ -42,8 +42,8 @@ export const indonesianCoverageB: Record<string, string> = {
       'Cerita dari peminjam kedua membuat bagian ini terasa lebih manusiawi, bukan sekadar satu contoh.',
 
    // src/views/borrowerBenefits/sections/WhyUsSection.tsx
-   'NO MORE LOAN SHARKS': 'TAK ADA LAGI RENTENIR',
-   "This is Moodeng's friend Mecha, taking down a loan shark!": 'Ini Mecha, teman Moodeng, sedang mengalahkan rentenir!',
+   'NO MORE ILLEGAL OLAS': 'TAK ADA LAGI PINJOL ILEGAL',
+   "This is Moodeng's friend Mecha, taking down an illegal OLA shark!": 'Ini Mecha, teman Moodeng, sedang mengalahkan hiu pinjol ilegal!',
    '01 / No collateral': '01 / Tanpa jaminan',
    '0% collateral': '0% jaminan',
    'Start without a deposit, asset pledge, or bank-file gatekeeping. Verification and repayment behavior are what move you forward.':
@@ -1279,8 +1279,8 @@ export const indonesianCoverageB: Record<string, string> = {
 
    // src/views/support/FAQ.tsx
    'Frequently Asked Questions | Moodeng Credit': 'Pertanyaan yang Sering Diajukan | Moodeng Credit',
-   'Answers about how Moodeng Credit works — borrowing in USDC, Pandesal points, Credit Levels, the Instant Wallet (and Base Accounts), fees, and staying safe from loan sharks.':
-      'Jawaban tentang cara kerja Moodeng Credit — meminjam dalam USDC, poin Pandesal, Level Kredit, Instant Wallet (dan Base Account), biaya, dan cara tetap aman dari rentenir.',
+   'Answers about how Moodeng Credit works — borrowing in USDC, Pandesal points, Credit Levels, the Instant Wallet (and Base Accounts), fees, and staying safe from illegal OLAs and 5-6.':
+      'Jawaban tentang cara kerja Moodeng Credit — meminjam dalam USDC, poin Pandesal, Level Kredit, Instant Wallet (dan Base Account), biaya, dan cara tetap aman dari pinjol ilegal dan rentenir.',
    // src/views/dashboard/RequestBoard.tsx tour (apply, then ID check last)
    'Meet the team, then apply': 'Kenalan dengan tim, lalu ajukan',
    'Borrowers set up a wallet, connect Messenger and have a short call with the team. Their ID is checked when they send their first request, so moo-lenders know they are funding a real person.':

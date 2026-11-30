@@ -84,7 +84,7 @@ const en = {
    copyLinkAbove: 'Copy your link above and send it.',
    back: 'Back',
    stepAria: (step: number, of: number) => `Step ${step} of ${of}`,
-   shareLine: 'Small loans. No 5-6.',
+   shareLine: 'Small loans. No illegal OLAs, no 5-6.',
    hugAlt: 'Moodeng opens her arms',
    myCode: 'My code',
    // E
@@ -165,7 +165,7 @@ const fil: Cards2Copy = {
    copyLinkAbove: 'Kopyahin ang link mo sa itaas at ipadala.',
    back: 'Bumalik',
    stepAria: (step, of) => `Hakbang ${step} sa ${of}`,
-   shareLine: 'Maliit na loan. Walang 5-6.',
+   shareLine: 'Maliit na loan. Hindi illegal OLA, walang 5-6.',
    hugAlt: 'Si Moodeng, bukas ang mga braso',
    myCode: 'Code ko',
    thinkAlt: 'Nag-iisip si Moodeng',

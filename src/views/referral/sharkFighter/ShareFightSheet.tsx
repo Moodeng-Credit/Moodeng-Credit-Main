@@ -38,7 +38,7 @@ export default function ShareFightSheet({
             line1: 'RIDE THE HIPPO 🦛',
             line2: 'FIGHT THE SHARKS 🦈',
             streak: `🔥 ${count} PROMISE${count === 1 ? '' : 'S'} KEPT${count > 1 ? ' IN A ROW' : ''}`,
-            tagline: 'Fighting loan sharks with Moodeng Credit 💪',
+            tagline: 'Fighting illegal OLAs with Moodeng Credit 💪',
             site: 'moodeng.app'
          });
          setImage((old) => {

@@ -378,8 +378,8 @@ export const LEVELS: Lesson[] = [
       tip: 'Turon gives you an extra heart.'
    },
    {
-      title: 'Bring friends, not 5-6',
-      text: 'Invite friends to Moodeng instead of 5-6. When they repay on time, you get rewarded.',
+      title: 'Bring friends, not illegal OLAs',
+      text: 'Invite friends to Moodeng instead of illegal OLAs and 5-6. When they repay on time, you get rewarded.',
       tip: 'The sharks get faster now. Good luck!'
    }
 ];

@@ -60,15 +60,15 @@ Network fees (gas) are also zero when you use your Instant Wallet or a Base Acco
 
 How do we keep things free? We don't take a cut. Our future business model is the IOU token, which we'll launch via airdrop to active moo-lenders. Until then, Moodeng is fully fee-free.
 
-### How does Moodeng help fight loan sharks?
+### How does Moodeng help fight illegal OLAs and 5-6?
 
-Loan sharks — informal lenders who charge 20–100% weekly interest, threaten borrowers, and trap people in debt cycles — are a global problem. Hundreds of millions of unbanked and underbanked people have nowhere else to turn for emergency cash, and end up paying multiples of what they borrowed, over and over.
+Illegal OLAs (online lending apps) and 5-6 lenders charge 20–100% interest a week, threaten borrowers, and trap people in debt cycles. Lenders like these are a global problem. Hundreds of millions of unbanked and underbanked people have nowhere else to turn for emergency cash, and end up paying multiples of what they borrowed, over and over.
 
 Moodeng Credit is built as a fairer alternative. Every loan has the same simple price, a flat 10% for 30 days, shown before you ask — no hidden charges, no compounding tricks, and a late payment doesn't grow what you owe. Small starter loans match what borrowers actually need for short-term emergencies, paired with a credit-building system that grows your limit as you prove reliability.
 
 There's no collateral and no bank account required — just a quick identity check (an ID photo and a selfie, or World ID) and a wallet (Moodeng's Instant Wallet, set up from your login, or a Base Account if you prefer). Anyone with a phone can access loans. And your reputation travels with you (linked to your wallet and verified identity), so you build genuine credit history that moo-lenders trust — instead of staying stuck in a cycle.
 
-We don't claim to replace banks for everyone. But for the people currently using loan sharks because they have no other option, Moodeng aims to be a safer, fairer, more dignified path.
+We don't claim to replace banks for everyone. But for the people currently using illegal OLAs or 5-6 because they have no other option, Moodeng aims to be a safer, fairer, more dignified path.
 
 ### What is a credit-building loan?
 

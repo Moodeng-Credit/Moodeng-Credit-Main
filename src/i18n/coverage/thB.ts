@@ -65,8 +65,8 @@ export const thaiCoverageB: Record<string, string> = {
       'มุมมองจากผู้ยืมอีกคนช่วยให้เห็นว่านี่คือประสบการณ์ของคนจริง ไม่ใช่แค่ตัวอย่างเดียว',
 
    // src/views/borrowerBenefits/sections/WhyUsSection.tsx
-   'NO MORE LOAN SHARKS': 'ไม่ต้องพึ่งเจ้าหนี้นอกระบบอีกต่อไป',
-   "This is Moodeng's friend Mecha, taking down a loan shark!": 'นี่คือ Mecha เพื่อนของ Moodeng กำลังปราบเจ้าหนี้นอกระบบ!',
+   'NO MORE ILLEGAL OLAS': 'ไม่ต้องพึ่งแอปเงินกู้เถื่อนอีกต่อไป',
+   "This is Moodeng's friend Mecha, taking down an illegal OLA shark!": 'นี่คือ Mecha เพื่อนของ Moodeng กำลังปราบฉลามแอปเงินกู้เถื่อน!',
    '01 / No collateral': '01 / ไม่ต้องมีหลักประกัน',
    '0% collateral': 'หลักประกัน 0%',
    'Start without a deposit, asset pledge, or bank-file gatekeeping. Verification and repayment behavior are what move you forward.':

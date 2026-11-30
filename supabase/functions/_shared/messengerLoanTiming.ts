@@ -120,8 +120,8 @@ export const timingReply = (intent: Exclude<TimingIntent, 'other' | 'how'>, loan
    // Terms differ per loan (mostly ~30 days, some shorter): quote theirs, never one fixed number.
    const termDays = loan?.funded_at && loan.due_date ? Math.round((Date.parse(loan.due_date) - Date.parse(loan.funded_at)) / DAY) : null;
    const notShark = fil
-      ? `Hindi kami loan shark 🙂 May takdang haba ang bawat Moodeng loan${termDays ? ` (ang sa iyo ay ${termDays} araw)` : ` (kadalasan mga isang buwan, hanggang ${LOAN_TERM_DAYS} araw)`}, at sumusunod kami sa patakaran para sa mga nagpapautang.`
-      : `We're not a loan shark 🙂 Every Moodeng loan has a set term${termDays ? ` (yours is ${termDays} days)` : ` (usually about a month, up to ${LOAN_TERM_DAYS} days)`}, and we follow the rules for lenders.`;
+      ? `Hindi kami illegal OLA 🙂 May takdang haba ang bawat Moodeng loan${termDays ? ` (ang sa iyo ay ${termDays} araw)` : ` (kadalasan mga isang buwan, hanggang ${LOAN_TERM_DAYS} araw)`}, at sumusunod kami sa patakaran para sa mga nagpapautang.`
+      : `We're not an illegal OLA 🙂 Every Moodeng loan has a set term${termDays ? ` (yours is ${termDays} days)` : ` (usually about a month, up to ${LOAN_TERM_DAYS} days)`}, and we follow the rules for lenders.`;
    // Their own rule for this loan. Monthly budget: pay any time; from the 2nd half the repayment earns the
    // full raise for the month. First spin ladder: pay any time, paying back earns a spin. No amounts: the
    // app shows theirs, and when a spin opens.

@@ -733,8 +733,8 @@ export const vietnameseCoverageE: Record<string, string> = {
    'Password too weak': 'Mật khẩu quá yếu',
 
    // src/views/support/FAQ.tsx
-   'Answers about how Moodeng Credit works — borrowing in USDC, Pandesal points, Credit Levels, the Instant Wallet (and Base Accounts), fees, and staying safe from loan sharks.':
-      'Giải đáp về cách Moodeng Credit hoạt động — vay bằng USDC, điểm Pandesal, Hạng tín dụng, Instant Wallet (và Base Account), phí, và cách tránh xa cho vay nặng lãi.',
+   'Answers about how Moodeng Credit works — borrowing in USDC, Pandesal points, Credit Levels, the Instant Wallet (and Base Accounts), fees, and staying safe from illegal OLAs and 5-6.':
+      'Giải đáp về cách Moodeng Credit hoạt động — vay bằng USDC, điểm Pandesal, Hạng tín dụng, Instant Wallet (và Base Account), phí, và cách tránh xa app cho vay bất hợp pháp và cho vay nặng lãi.',
    'Search FAQs': 'Tìm trong câu hỏi thường gặp',
    'No questions match your search.': 'Không có câu hỏi nào khớp với tìm kiếm của bạn.',
    All: 'Tất cả',

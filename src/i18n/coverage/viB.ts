@@ -65,8 +65,8 @@ export const vietnameseCoverageB: Record<string, string> = {
       'Góc nhìn của người vay thứ hai giúp câu chuyện gần gũi hơn, không chỉ là một ví dụ đơn lẻ.',
 
    // src/views/borrowerBenefits/sections/WhyUsSection.tsx
-   'NO MORE LOAN SHARKS': 'NÓI KHÔNG VỚI TÍN DỤNG ĐEN',
-   "This is Moodeng's friend Mecha, taking down a loan shark!": 'Đây là Mecha, bạn của Moodeng, đang hạ gục một kẻ cho vay nặng lãi!',
+   'NO MORE ILLEGAL OLAS': 'NÓI KHÔNG VỚI APP CHO VAY BẤT HỢP PHÁP',
+   "This is Moodeng's friend Mecha, taking down an illegal OLA shark!": 'Đây là Mecha, bạn của Moodeng, đang hạ gục con cá mập app cho vay bất hợp pháp!',
    '01 / No collateral': '01 / Không thế chấp',
    '02 / Reputation': '02 / Uy tín',
    '03 / Control': '03 / Chủ động',

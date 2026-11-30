@@ -1014,13 +1014,13 @@ export default function SharkChompPage() {
                      // One tap to play (George 2026-11-25: "one click and you can play, not 3 pages").
                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#f8f1ffe6] px-5 text-center">
                         <img
-                           alt="Moodeng the hippo chasing off a 5-6 shark"
+                           alt="Moodeng the hippo chasing off an illegal OLA shark"
                            className="max-h-[38%] w-auto object-contain"
                            src={SPRITES.hero}
                         />
-                        <span className="text-[26px] font-bold leading-tight">Chomp the 5-6 sharks!</span>
+                        <span className="text-[26px] font-bold leading-tight">Chomp the illegal OLA sharks!</span>
                         <span className="text-[15px] leading-snug">
-                           5-6 lenders trap people with huge interest. Help Moodeng chase them away.
+                           Illegal OLAs and 5-6 lenders trap people with huge interest. Help Moodeng chase them away.
                         </span>
                         <button className={goldBtn} onClick={start} type="button">
                            ▶ Play
@@ -1037,7 +1037,7 @@ export default function SharkChompPage() {
                         {hud.score >= best && hud.score > 0 ? (
                            <span className="text-[15px] font-semibold text-[#2f7a3a]">🎉 New best!</span>
                         ) : null}
-                        <span className="text-[14px] text-[#7b6b8c]">In real life, say no to 5-6. Moodeng has your back.</span>
+                        <span className="text-[14px] text-[#7b6b8c]">In real life, say no to illegal OLAs and 5-6. Moodeng has your back.</span>
                         <button className={goldBtn} onClick={start} type="button">
                            Play again
                         </button>
