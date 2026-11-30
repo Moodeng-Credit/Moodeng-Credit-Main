@@ -50,7 +50,12 @@ export default function SpinWheelSvg({
    const fills = fillsFor(values);
    const narrow = u < 59;
    return (
-      <svg viewBox="-104 -104 208 208" aria-hidden="true" data-slices={values.length} style={dim ? { filter: 'saturate(.35) brightness(.8)' } : undefined}>
+      <svg
+         viewBox="-104 -104 208 208"
+         aria-hidden="true"
+         data-slices={values.length}
+         style={dim ? { filter: 'saturate(.35) brightness(.8)' } : undefined}
+      >
          <circle r={102} fill={INK} />
          {values.map((raw, index) => {
             const value = relabel && relabel.index === index ? relabel.value : raw;
@@ -69,23 +74,25 @@ export default function SpinWheelSvg({
                      strokeWidth={2.2}
                      strokeLinejoin="round"
                   />
-                  {blank ? null : <g transform={`rotate(${(index * u).toFixed(2)})`}>
-                     {narrow ? (
-                        <text
-                           transform="translate(0,-56) rotate(-90)"
-                           textAnchor="middle"
-                           dominantBaseline="central"
-                           fontSize={value === 'again' ? 17 : top ? 27 : 25}
-                           fill={ink}
-                        >
-                           {label}
-                        </text>
-                     ) : (
-                        <text y={-52} textAnchor="middle" fontSize={value === 'again' ? 20 : top ? 34 : 31} fill={ink}>
-                           {label}
-                        </text>
-                     )}
-                  </g>}
+                  {blank ? null : (
+                     <g transform={`rotate(${(index * u).toFixed(2)})`}>
+                        {narrow ? (
+                           <text
+                              transform="translate(0,-56) rotate(-90)"
+                              textAnchor="middle"
+                              dominantBaseline="central"
+                              fontSize={value === 'again' ? 17 : top ? 27 : 25}
+                              fill={ink}
+                           >
+                              {label}
+                           </text>
+                        ) : (
+                           <text y={-52} textAnchor="middle" fontSize={value === 'again' ? 20 : top ? 34 : 31} fill={ink}>
+                              {label}
+                           </text>
+                        )}
+                     </g>
+                  )}
                </g>
             );
          })}

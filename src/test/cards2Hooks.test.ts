@@ -4,6 +4,12 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { EarlyPayerMedal } from '@/components/feeDiscount/EarlyPayerMedal';
+
+import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
+import NextLoanCard from '@/views/dashboard-v2/components/NextLoanCard';
+import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
+
 // The cards v2 hooks inside today's components, with VITE_CARDS_V2=true: the countdown becomes B3, the
 // "Spread the word" card becomes D1 (only for borrowers whose friends can earn them money), the medal C1, and
 // "Your next loan" drops its at-ceiling note (the dashboard shows A2/B4 instead). Made-up numbers.
@@ -42,11 +48,6 @@ vi.mock('@/lib/supabase/client', () => ({
    isSupabaseBrowserConfigured: () => true
 }));
 
-import { EarlyPayerMedal } from '@/components/feeDiscount/EarlyPayerMedal';
-import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
-import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
-import NextLoanCard from '@/views/dashboard-v2/components/NextLoanCard';
-
 const FIXED_NOW = Date.parse('2026-12-01T02:00:00Z');
 
 beforeEach(() => {
@@ -72,7 +73,14 @@ describe('cards v2 hooks, flag on', () => {
    });
 
    it('the earn card for a borrower who can be paid; nothing for one who can’t yet', () => {
-      queries['friend-referrals/interest-refunds'] = { isAffiliate: true, stamps: 13, bonusEvery: 10, bonusUsd: 20, rewardUsd: 2, friends: [] };
+      queries['friend-referrals/interest-refunds'] = {
+         isAffiliate: true,
+         stamps: 13,
+         bonusEvery: 10,
+         bonusUsd: 20,
+         rewardUsd: 2,
+         friends: []
+      };
       const html = renderToStaticMarkup(createElement(AffiliateUnlockedCard));
       expect(html).toContain('data-testid="cards2-earn"');
       expect(html).toContain('/invite/SAMPLE123');

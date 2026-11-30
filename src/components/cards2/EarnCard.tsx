@@ -150,14 +150,27 @@ export default function EarnCard({ copy, rewardUsd, bonusEvery, bonusUsd, stamps
                      <small>{copy.you}</small>
                   </span>
                   <svg className="arc" viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true">
-                     <path d="M8 50C60 0 140 0 192 50" fill="none" stroke="currentColor" strokeWidth="3" strokeDasharray="2 9" strokeLinecap="round" />
+                     <path
+                        d="M8 50C60 0 140 0 192 50"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="3"
+                        strokeDasharray="2 9"
+                        strokeLinecap="round"
+                     />
                   </svg>
                   <button
                      type="button"
-                     className={`plane${plane.offset ? '' : ' fly'}`}
+                     className={`plane${sent && !plane.offset ? ' fly' : ''}`}
                      aria-label={copy.sendLink}
                      data-testid="cards2-plane"
-                     style={plane.offset ? { transform: `translate(${plane.offset.dx}px,${plane.offset.dy}px)` } : sent ? { transform: 'translate(170px,-6px)' } : undefined}
+                     style={
+                        plane.offset
+                           ? { transform: `translate(${plane.offset.dx}px,${plane.offset.dy}px)` }
+                           : sent
+                             ? { transform: 'translate(170px,-6px)' }
+                             : undefined
+                     }
                      {...plane.handlers}
                   >
                      <img src="/cards2/plane.webp" alt="" draggable={false} />
@@ -175,7 +188,13 @@ export default function EarnCard({ copy, rewardUsd, bonusEvery, bonusUsd, stamps
 
             <div className={`st s2${paid ? ' paid' : ''}`}>
                <div className="stg">
-                  <button type="button" className="who fr tapme" aria-label={copy.friendPays} onClick={() => setPaid(true)} data-testid="cards2-friend-pays">
+                  <button
+                     type="button"
+                     className="who fr tapme"
+                     aria-label={copy.friendPays}
+                     onClick={() => setPaid(true)}
+                     data-testid="cards2-friend-pays"
+                  >
                      <img src="/cards2/phone.webp" alt="" draggable={false} />
                      <small>{copy.friend}</small>
                   </button>
@@ -200,7 +219,11 @@ export default function EarnCard({ copy, rewardUsd, bonusEvery, bonusUsd, stamps
                      className="stamper"
                      aria-label={copy.youGet(rewardUsd)}
                      data-testid="cards2-stamper"
-                     style={stamper.offset ? { transform: `translate(${stamper.offset.dx}px,${stamper.offset.dy}px) rotate(-12deg)` } : undefined}
+                     style={
+                        stamper.offset
+                           ? { transform: `translate(${stamper.offset.dx}px,${stamper.offset.dy}px) rotate(-12deg)` }
+                           : undefined
+                     }
                      {...stamper.handlers}
                   >
                      <img src="/cards2/stamp.webp" alt="" draggable={false} />

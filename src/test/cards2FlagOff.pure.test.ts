@@ -5,13 +5,14 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { FeeDiscountLine } from '@/components/feeDiscount/FeeDiscountLine';
+
 import { whichLoanView } from '@/lib/whichLoan';
-import WhichLoanCard from '@/views/dashboard/components/WhichLoanCard';
 import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
 import LimitSpinWheel from '@/views/dashboard-v2/components/LimitSpinWheel';
 import NextLoanCard from '@/views/dashboard-v2/components/NextLoanCard';
 import { ShowIncomeCardView } from '@/views/dashboard-v2/components/ShowIncomeCard';
 import { getLostSpinView, tierWheelSlices } from '@/views/dashboard-v2/limitSpinDisplay';
+import WhichLoanCard from '@/views/dashboard/components/WhichLoanCard';
 
 // Cards v2 ships dark behind VITE_CARDS_V2. These snapshots were taken on the base branch
 // (release/tiers-data-games 557c63aac) BEFORE any cards v2 code existed: with the flag unset or 'false', every
@@ -61,7 +62,14 @@ describe.each(FLAG_OFF)('cards v2 flag %s: today’s markup', (flag) => {
       setFlag();
       expect(html(LimitSpinWheel, { amount: 3, toLimit: 18, ceiling: 35 })).toMatchSnapshot('first ladder');
       expect(
-         html(LimitSpinWheel, { amount: 2, toLimit: 17, ceiling: 25, sliceValues: tierWheelSlices([1, 2], 2), teaser: false, sharkOffer: false })
+         html(LimitSpinWheel, {
+            amount: 2,
+            toLimit: 17,
+            ceiling: 25,
+            sliceValues: tierWheelSlices([1, 2], 2),
+            teaser: false,
+            sharkOffer: false
+         })
       ).toMatchSnapshot('own slices');
       const lost = getLostSpinView({ notches: 2, notchesFor: 5, sureWaiting: false, locale: 'en' });
       expect(html(LimitSpinWheel, { amount: 0, toLimit: 15, lost })).toMatchSnapshot('lost no wheel');
@@ -85,7 +93,9 @@ describe.each(FLAG_OFF)('cards v2 flag %s: today’s markup', (flag) => {
       setFlag();
       expect(html(NextLoanCard, { dues: [], limit: 35, nextLimit: 45, atCeiling: true, ceiling: 35 })).toMatchSnapshot('at ceiling');
       expect(
-         renderToStaticMarkup(createElement(MemoryRouter, null, createElement(ShowIncomeCardView, { language: 'en', onLater: () => undefined })))
+         renderToStaticMarkup(
+            createElement(MemoryRouter, null, createElement(ShowIncomeCardView, { language: 'en', onLater: () => undefined }))
+         )
       ).toMatchSnapshot('income card');
    });
 });

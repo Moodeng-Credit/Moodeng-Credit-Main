@@ -1,0 +1,6 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+body { margin: 0; background: #e9e6f0; }
+.h-wrap { max-width: 370px; margin: 0 auto; padding: 12px 16px 80px; display: flex; flex-direction: column; gap: 22px; }
+.h-lab { font: 600 11px system-ui, sans-serif; color: #77738a; margin: 0 0 4px; }

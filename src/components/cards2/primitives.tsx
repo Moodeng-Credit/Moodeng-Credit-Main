@@ -1,8 +1,15 @@
-import { type ButtonHTMLAttributes, type CSSProperties, type HTMLAttributes, type ReactNode, type RefObject, useEffect, useState } from 'react';
-
-import Button from '@/components/ui/Button';
+import {
+   type ButtonHTMLAttributes,
+   type CSSProperties,
+   type HTMLAttributes,
+   type ReactNode,
+   type RefObject,
+   useEffect,
+   useState
+} from 'react';
 
 import '@/components/cards2/cards2.css';
+import Button from '@/components/ui/Button';
 
 // Cards v2 building blocks (design rule sheet, cards3): one painted scene per kind of card with nothing
 // painted in, Moodeng as a cut-out pose, result numbers on painted objects (wooden sign = your limit, fair
@@ -16,7 +23,9 @@ export const art = (name: string) => `${CARDS2_ART}/${name}.webp`;
 export type Cards2Theme = 'steps' | 'top' | 'spin' | 'night' | 'badge' | 'earn' | 'loan';
 
 export const prefersReducedMotion = (): boolean =>
-   typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+   typeof window !== 'undefined' &&
+   typeof window.matchMedia === 'function' &&
+   window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /**
  * True once the card has been seen (55% in view, or half the screen on a short phone), after a short beat;
@@ -34,7 +43,10 @@ export function usePlayOnce(ref: RefObject<HTMLElement | null>, enabled = true):
       let timer = 0;
       const io = new IntersectionObserver(
          (entries) => {
-            const hit = entries.some((entry) => entry.isIntersecting && (entry.intersectionRatio >= 0.55 || entry.intersectionRect.height >= window.innerHeight * 0.5));
+            const hit = entries.some(
+               (entry) =>
+                  entry.isIntersecting && (entry.intersectionRatio >= 0.55 || entry.intersectionRect.height >= window.innerHeight * 0.5)
+            );
             if (!hit) return;
             io.disconnect();
             timer = window.setTimeout(() => setOn(true), 420);
@@ -67,7 +79,11 @@ export function Cards2Card({
 } & Omit<HTMLAttributes<HTMLElement>, 'children' | 'className'>) {
    return (
       <div className="c2">
-         <section ref={cardRef as RefObject<HTMLElement>} className={`ph t-${theme}${on ? ' on' : ''}${className ? ` ${className}` : ''}`} {...rest}>
+         <section
+            ref={cardRef as RefObject<HTMLElement>}
+            className={`ph t-${theme}${on ? ' on' : ''}${className ? ` ${className}` : ''}`}
+            {...rest}
+         >
             {children}
          </section>
       </div>
@@ -126,7 +142,17 @@ export type MoodengPoseName =
    | 'angel-bow';
 
 /** Moodeng as a cut-out pose (no teeth). `alt` empty = decorative. */
-export function MoodengPose({ pose, alt = '', className = 'hip', style }: { pose: MoodengPoseName; alt?: string; className?: string; style?: CSSProperties }) {
+export function MoodengPose({
+   pose,
+   alt = '',
+   className = 'hip',
+   style
+}: {
+   pose: MoodengPoseName;
+   alt?: string;
+   className?: string;
+   style?: CSSProperties;
+}) {
    return <img src={art(pose)} alt={alt} aria-hidden={alt ? undefined : true} className={className} style={style} draggable={false} />;
 }
 
@@ -227,7 +253,19 @@ export function PathProgress({
 }
 
 /** Banked boosts while at the top: gold segments (reward). Renders nothing for 0. */
-export function BoostsBar({ count, of = 5, label, savedText, ariaLabel }: { count: number; of?: number; label: string; savedText: string; ariaLabel: string }) {
+export function BoostsBar({
+   count,
+   of = 5,
+   label,
+   savedText,
+   ariaLabel
+}: {
+   count: number;
+   of?: number;
+   label: string;
+   savedText: string;
+   ariaLabel: string;
+}) {
    if (!(count > 0)) return null;
    const filled = Math.min(Math.floor(count), of);
    return (

@@ -4,12 +4,12 @@ import { useQuery } from '@tanstack/react-query';
 import { useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 
-import { useFriendReferrals } from '@/hooks/useFriendReferrals';
-
 import Cards2Localized from '@/components/cards2/Cards2Localized';
 import EarnCard from '@/components/cards2/EarnCard';
 import { isCardsV2Enabled } from '@/components/cards2/flag';
 import ShareSheetV2 from '@/components/cards2/ShareSheetV2';
+
+import { useFriendReferrals } from '@/hooks/useFriendReferrals';
 
 import { EMPTY_INTEREST_REFUNDS, getMyInterestRefunds } from '@/lib/friendReferrals';
 import { isSupabaseBrowserConfigured } from '@/lib/supabase/client';
@@ -63,7 +63,9 @@ export function AffiliateUnlockedCard({ isPreview = false }: { isPreview?: boole
                      link={link}
                      onShare={() => setSharing(true)}
                   />
-                  {sharing && code ? <ShareSheetV2 copy={copy} code={code} caption={inviteMessage(code, link)} onClose={() => setSharing(false)} /> : null}
+                  {sharing && code ? (
+                     <ShareSheetV2 copy={copy} code={code} caption={inviteMessage(code, link)} onClose={() => setSharing(false)} />
+                  ) : null}
                </div>
             )}
          />

@@ -2,8 +2,9 @@ import { useMemo } from 'react';
 
 import clsx from 'clsx';
 
-import { INCOME_LADDER_FROM, LADDER5_FROM, LIMIT_SPIN_UNLOCK_DAYS } from '@/config/creditTiers';
 import { isCardsV2Enabled } from '@/components/cards2/flag';
+
+import { INCOME_LADDER_FROM, LADDER5_FROM, LIMIT_SPIN_UNLOCK_DAYS } from '@/config/creditTiers';
 import { useLocalization } from '@/i18n';
 import { SECOND_HALF_RULE_FROM } from '@/lib/creditLeveling';
 import type { RepayStreak } from '@/lib/friendReferrals';

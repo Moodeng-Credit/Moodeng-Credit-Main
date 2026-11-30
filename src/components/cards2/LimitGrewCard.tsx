@@ -1,7 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 
 import type { Cards2Copy } from '@/components/cards2/copy';
-import { Cards2Card, MoodengPose, PaintedHeader, PathProgress, prefersReducedMotion, PriceTag, PurpleButton, WoodenSign } from '@/components/cards2/primitives';
+import {
+   Cards2Card,
+   MoodengPose,
+   PaintedHeader,
+   PathProgress,
+   prefersReducedMotion,
+   PriceTag,
+   PurpleButton,
+   WoodenSign
+} from '@/components/cards2/primitives';
 
 // A1 "Your limit grew" (cards v2). Two states, both from the claim card's own data (LimitClaimCard view):
 //   claim    the server's total waiting: "You earned +$X", ONE purple "Claim +$X". Moodeng waits on the

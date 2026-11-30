@@ -1,10 +1,11 @@
 import { useState } from 'react';
 
+import { cards2Copy } from '@/components/cards2/copy';
+import LimitGrewCard from '@/components/cards2/LimitGrewCard';
+
 import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { useClaimLimitIncrease, useLimitClaims } from '@/hooks/useLimitClaims';
 
-import { cards2Copy } from '@/components/cards2/copy';
-import LimitGrewCard from '@/components/cards2/LimitGrewCard';
 import { useLocalization } from '@/i18n';
 import { getLimitClaimCardView } from '@/views/dashboard-v2/components/LimitClaimCard';
 

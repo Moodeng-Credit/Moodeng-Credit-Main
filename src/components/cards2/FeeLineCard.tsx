@@ -25,7 +25,12 @@ export default function FeeLineCard({
    const on = usePlayOnce(ref);
    return (
       <div className="c2 mt-1">
-         <div ref={ref} className={`sum disc t-loan${on ? ' on' : ''}`} data-testid="fee-discount-line" data-state={on ? 'after' : 'before'}>
+         <div
+            ref={ref}
+            className={`sum disc t-loan${on ? ' on' : ''}`}
+            data-testid="fee-discount-line"
+            data-state={on ? 'after' : 'before'}
+         >
             <div className="rcpt">
                <div className="row fee">
                   <span>{copy.fee}</span>

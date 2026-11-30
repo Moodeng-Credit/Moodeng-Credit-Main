@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { type Cards2Copy, cards2Copy } from '@/components/cards2/copy';
+
 import { useLocalization } from '@/i18n';
 
 /**

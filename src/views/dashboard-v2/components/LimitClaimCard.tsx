@@ -1,8 +1,8 @@
 import { useState } from 'react';
 
-import { useClaimLimitIncrease, useLimitClaims } from '@/hooks/useLimitClaims';
-
 import { isCardsV2Enabled } from '@/components/cards2/flag';
+
+import { useClaimLimitIncrease, useLimitClaims } from '@/hooks/useLimitClaims';
 
 import { useLocalization } from '@/i18n';
 import LimitClaimCardV2 from '@/views/dashboard-v2/components/LimitClaimCardV2';

@@ -3,12 +3,13 @@ import { type ReactNode, useCallback, useEffect, useReducer, useRef, useState } 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useDispatch } from 'react-redux';
 
-import { LIMIT_CEILING_QUERY_KEY, useLimitCeilingState } from '@/hooks/useLimitCeiling';
-import { LIMIT_CLAIMS_QUERY_KEY, useLimitClaims } from '@/hooks/useLimitClaims';
-
 import { cards2Copy } from '@/components/cards2/copy';
 import { isCardsV2Enabled } from '@/components/cards2/flag';
 import SpinRestingCard from '@/components/cards2/SpinRestingCard';
+
+import { LIMIT_CEILING_QUERY_KEY, useLimitCeilingState } from '@/hooks/useLimitCeiling';
+import { LIMIT_CLAIMS_QUERY_KEY, useLimitClaims } from '@/hooks/useLimitClaims';
+
 import { useLocalization } from '@/i18n';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { fetchUser } from '@/store/slices/authSlice';

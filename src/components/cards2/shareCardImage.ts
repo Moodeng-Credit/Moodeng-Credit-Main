@@ -86,5 +86,7 @@ export async function drawShareCardImage(copy: Cards2Copy, code: string): Promis
    ctx.shadowBlur = 9;
    ctx.font = `800 42px ${font}`;
    ctx.fillText(SHARE_SITE, W * 0.95, H * 0.96);
-   return new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('no picture'))), 'image/png'));
+   return new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('no picture'))), 'image/png')
+   );
 }

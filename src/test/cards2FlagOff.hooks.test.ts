@@ -4,6 +4,11 @@ import { createRoot, type Root } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { EarlyPayerMedal } from '@/components/feeDiscount/EarlyPayerMedal';
+
+import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
+import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
+
 // Cards v2 ships dark behind VITE_CARDS_V2. These snapshots were taken on the base branch
 // (release/tiers-data-games 557c63aac) BEFORE any cards v2 code existed: with the flag unset or 'false', the
 // spin countdown, the "Spread the word" card and the Early Payer medal must render exactly this markup.
@@ -42,10 +47,6 @@ vi.mock('@/lib/supabase/client', () => ({
    isSupabaseBrowserConfigured: () => true
 }));
 
-import { EarlyPayerMedal } from '@/components/feeDiscount/EarlyPayerMedal';
-import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
-import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
-
 const FIXED_NOW = Date.parse('2026-12-01T02:00:00Z');
 
 beforeEach(() => {
@@ -72,7 +73,14 @@ describe.each(['unset', 'false'] as const)('cards v2 flag %s: today’s markup',
 
    it('spread the word card', () => {
       setFlag();
-      queries['friend-referrals/interest-refunds'] = { isAffiliate: true, stamps: 3, bonusEvery: 10, bonusUsd: 20, rewardUsd: 2, friends: [] };
+      queries['friend-referrals/interest-refunds'] = {
+         isAffiliate: true,
+         stamps: 3,
+         bonusEvery: 10,
+         bonusUsd: 20,
+         rewardUsd: 2,
+         friends: []
+      };
       expect(renderToStaticMarkup(createElement(AffiliateUnlockedCard))).toMatchSnapshot('affiliate');
    });
 

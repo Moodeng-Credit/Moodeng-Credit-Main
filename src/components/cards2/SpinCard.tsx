@@ -13,6 +13,7 @@ import {
    WoodenSign
 } from '@/components/cards2/primitives';
 import SpinWheelSvg, { type WheelValue } from '@/components/cards2/SpinWheelSvg';
+
 import { afterSpinSave, getSpinResultView, pickLandingSlices } from '@/views/dashboard-v2/limitSpinDisplay';
 
 // B1–B3 spin (cards v2): a drop-in for LimitSpinWheel with the SAME props and the same rules. The server
@@ -70,7 +71,10 @@ export default function SpinCard({
    copy,
    random = Math.random
 }: SpinCardProps) {
-   const values = useMemo<readonly WheelValue[]>(() => (sliceValues && sliceValues.length >= 4 ? sliceValues : fallbackSlices), [sliceValues, fallbackSlices]);
+   const values = useMemo<readonly WheelValue[]>(
+      () => (sliceValues && sliceValues.length >= 4 ? sliceValues : fallbackSlices),
+      [sliceValues, fallbackSlices]
+   );
    const u = 360 / Math.max(values.length, 1);
    const bonusOnly = amount <= 0 && bonus > 0;
    const isLost = Boolean(lost);
@@ -85,6 +89,7 @@ export default function SpinCard({
    const failures = useRef(0);
    const inFlight = useRef(false);
    const raf = useRef(0);
+   const safety = useRef(0);
    const angleRef = useRef(0);
    const wheelRef = useRef<HTMLDivElement | null>(null);
    const drag = useRef<{ id: number; last: number; total: number; dir: number } | null>(null);
@@ -98,7 +103,13 @@ export default function SpinCard({
    const limitMoved = won && !claimWaits;
    const bg = BACKGROUNDS[Math.abs(Math.round(toLimit)) % BACKGROUNDS.length];
 
-   useEffect(() => () => window.cancelAnimationFrame(raf.current), []);
+   useEffect(
+      () => () => {
+         window.cancelAnimationFrame(raf.current);
+         window.clearTimeout(safety.current);
+      },
+      []
+   );
    // The result plays once: the sign pushes and the pin walks a beat after it lands.
    useEffect(() => {
       if (!done) return;
@@ -129,7 +140,12 @@ export default function SpinCard({
       const target = -centre;
       const delta = ((((target - from) * dir) % 360) + 360) % 360;
       const to = from + dir * (360 * TURNS + delta);
+      let landedOnce = false;
       const land = () => {
+         if (landedOnce) return;
+         landedOnce = true;
+         window.cancelAnimationFrame(raf.current);
+         window.clearTimeout(safety.current);
          put(to);
          if (extraTurn) {
             setRetried(true);
@@ -147,10 +163,13 @@ export default function SpinCard({
       const step = (now: number) => {
          const p = Math.min(1, (now - t0) / SPIN_MS);
          put(from + (to - from) * (1 - (1 - p) ** 3.2));
+         if (landedOnce) return;
          if (p < 1) raf.current = window.requestAnimationFrame(step);
          else land();
       };
       raf.current = window.requestAnimationFrame(step);
+      // Frames can stall (a busy or hidden page): it still lands, on time.
+      safety.current = window.setTimeout(land, SPIN_MS + 250);
    };
 
    // A finger flick: the wheel follows the finger, and a flick of 15° or more starts the spin that way.
@@ -256,11 +275,24 @@ export default function SpinCard({
                   </div>
                )}
                <MoodengPose pose="h-ready" alt={done ? '' : copy.readyAlt} className="hip hr" />
-               {won ? <MoodengPose pose={big ? 'h-star' : 'h-dance'} alt={big ? copy.jumpAlt : copy.danceAlt} className={big ? 'hip hs' : 'hip hd'} /> : null}
                {won ? (
-                  <Ticket text={winText}>{bonus > 0 && amount > 0 ? <span className="sharktag">{copy.sharkBonus(bonus)}</span> : null}</Ticket>
+                  <MoodengPose
+                     pose={big ? 'h-star' : 'h-dance'}
+                     alt={big ? copy.jumpAlt : copy.danceAlt}
+                     className={big ? 'hip hs' : 'hip hd'}
+                  />
                ) : null}
-               <WoodenSign label={copy.yourLimit} from={limitMoved ? fromLimit : null} to={limitMoved ? toLimit : fromLimit} style={{ width: 128, right: 6, bottom: 4 }} />
+               {won ? (
+                  <Ticket text={winText}>
+                     {bonus > 0 && amount > 0 ? <span className="sharktag">{copy.sharkBonus(bonus)}</span> : null}
+                  </Ticket>
+               ) : null}
+               <WoodenSign
+                  label={copy.yourLimit}
+                  from={limitMoved ? fromLimit : null}
+                  to={limitMoved ? toLimit : fromLimit}
+                  style={{ width: 128, right: 6, bottom: 4 }}
+               />
                {big ? (
                   <div className="confetti" aria-hidden="true">
                      {Array.from({ length: 18 }, (_, index) => (

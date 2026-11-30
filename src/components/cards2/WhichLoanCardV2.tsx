@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import type { Cards2Copy } from '@/components/cards2/copy';
 import { Cards2Card, MoodengPose, PaintedHeader } from '@/components/cards2/primitives';
+
 import type { WhichLoanOptionView, WhichLoanView } from '@/lib/whichLoan';
 
 // E1–E3 "Which loan do you want?" (cards v2): the same view (src/lib/whichLoan whichLoanView: grow / spin /
@@ -30,7 +31,14 @@ export default function WhichLoanCardV2({
                      <i />
                      <svg viewBox="0 0 24 24">
                         {option.choice === 'full' ? (
-                           <path d="M12 20V5m0 0l-6 6m6-6l6 6" fill="none" stroke="#6b55f7" strokeWidth="3.6" strokeLinecap="round" strokeLinejoin="round" />
+                           <path
+                              d="M12 20V5m0 0l-6 6m6-6l6 6"
+                              fill="none"
+                              stroke="#6b55f7"
+                              strokeWidth="3.6"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                           />
                         ) : (
                            <path d="M5 12h14" fill="none" stroke="#8a7fb0" strokeWidth="3.6" strokeLinecap="round" />
                         )}

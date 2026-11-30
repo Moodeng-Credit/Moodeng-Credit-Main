@@ -1,7 +1,17 @@
 import { useRef } from 'react';
 
 import type { Cards2Copy } from '@/components/cards2/copy';
-import { BoostsBar, Cards2Card, MoodengPose, PaintedHeader, PathProgress, PurpleButton, QuietButton, usePlayOnce, WoodenSign } from '@/components/cards2/primitives';
+import {
+   BoostsBar,
+   Cards2Card,
+   MoodengPose,
+   PaintedHeader,
+   PathProgress,
+   PurpleButton,
+   QuietButton,
+   usePlayOnce,
+   WoodenSign
+} from '@/components/cards2/primitives';
 
 // A2 / B4 "There's more to unlock" (cards v2): at their OWN top (DashboardV2 `atCeiling`). Clouds drift in,
 // the sun breaks through, the clouds part on painted taller steps far away (no amounts on them) and the
@@ -80,8 +90,21 @@ export default function AtTopCard({
                <WoodenSign label={copy.yourLimit} to={limit} style={{ width: 138, right: 8, bottom: 4 }} />
             </PaintedHeader>
             <div className="body">
-               <PathProgress start={Math.min(10, limit)} from={limit} to={limit} top={limit} moved topWord={copy.top} ariaLabel={copy.pathAria(limit, limit)} />
-               <BoostsBar count={boosts} label={copy.boosts} savedText={copy.saved(boosts)} ariaLabel={copy.boostsAria(Math.min(boosts, 5), 5)} />
+               <PathProgress
+                  start={Math.min(10, limit)}
+                  from={limit}
+                  to={limit}
+                  top={limit}
+                  moved
+                  topWord={copy.top}
+                  ariaLabel={copy.pathAria(limit, limit)}
+               />
+               <BoostsBar
+                  count={boosts}
+                  label={copy.boosts}
+                  savedText={copy.saved(boosts)}
+                  ariaLabel={copy.boostsAria(Math.min(boosts, 5), 5)}
+               />
                {boosts > 0 ? <p className="line sm bline">{copy.boostsLine}</p> : null}
                {showIncome ? <p className="line sm">{copy.showIncomeLine}</p> : null}
                <div className="ft">
