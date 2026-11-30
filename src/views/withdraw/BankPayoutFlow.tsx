@@ -648,7 +648,10 @@ export default function BankPayoutFlow({
       const res = await call(isPreview, { qr: 'setup' });
       setSetup(res);
       if (!res.ok) {
-         setError(res.code === 'no_wallet' ? 'Set up your Moodeng wallet first.' : (res.error ?? 'Could not start. Try again.'));
+         // No account was made, so the email/ID steps can't work yet: the verify step shows a "nothing to
+         // cash out yet" card (no wallet) or Try again, never the email form (2026-11-30: a new borrower
+         // with no loan typed her email and got "No Stableyard account yet").
+         setError(res.code === 'no_wallet' ? '' : (res.error ?? 'Could not start. Try again.'));
          setStep('verify');
          return;
       }
@@ -763,7 +766,10 @@ export default function BankPayoutFlow({
       setError('');
       const res = await call(isPreview, { onboarding: action, ...extra });
       setBusy(false);
-      if (!res.ok) return setError(res.error ?? 'Something went wrong. Try again.');
+      if (!res.ok) {
+         if (res.code === 'no_wallet') return setSetup({ ok: false, code: 'no_wallet' });
+         return setError(res.error ?? 'Something went wrong. Try again.');
+      }
       if (res.result?.challenge?.id) setChallengeId(res.result.challenge.id);
       if (action === 'kyc_start' && res.result?.verificationUrl) window.open(res.result.verificationUrl, '_blank', 'noopener');
       if (action === 'email_confirm' || action === 'kyc_import') void loadSetup();
@@ -914,6 +920,29 @@ export default function BankPayoutFlow({
    };
 
    if (step === 'loading') return <ConnectingCard qrMode={qrMode} />;
+
+   if (step === 'verify' && setup && !setup.ok) {
+      const noWallet = setup.code === 'no_wallet';
+      return (
+         <div className="space-y-[12px]">
+            <SetupBanner art="email" line={noWallet ? 'Nothing to cash out yet' : 'Could not start'} />
+            <Panel>
+               {noWallet ? (
+                  <p className="text-center text-[15px] leading-[21px] text-[var(--ink)]">
+                     Cash-out opens once your first loan is in your Moodeng wallet.
+                  </p>
+               ) : (
+                  <>
+                     {error ? <ErrorLine text={error} /> : null}
+                     <button className={primaryClass} onClick={() => void loadSetup()}>
+                        Try again
+                     </button>
+                  </>
+               )}
+            </Panel>
+         </div>
+      );
+   }
 
    if (step === 'verify') {
       const emailDone = Boolean(setup?.emailVerified);
