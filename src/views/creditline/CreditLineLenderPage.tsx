@@ -4,9 +4,9 @@ import { Eye, EyeOff } from 'lucide-react';
 
 import { downloadCreditLineExcel } from '@/lib/creditLineExcel';
 import { txExplorerUrl } from '@/lib/txExplorer';
-import { buildPeriodReport, type LenderLoan, type LenderReportData, loadLenderReport, manilaToday, periodsFor } from '@/lib/creditLineReport';
+import { applyVaultState, buildPeriodReport, type LenderLoan, type LenderReportData, loadLenderReport, manilaToday, periodsFor } from '@/lib/creditLineReport';
 import { buildRollover, type ChainTransfer, listUsdcTransfersTo } from '@/lib/creditLineRollover';
-import { BITREPO_VAULT_URL, readVaultStatus } from '@/lib/web3/bitrepoVault';
+import { BITREPO_VAULT_URL, readVaultLoansLeft, readVaultStatus, type VaultLoanLeft } from '@/lib/web3/bitrepoVault';
 
 // moodeng.app/creditline — the facility lender (BitRepo) sees the live monthly report and downloads it as
 // Excel. Password-checked on the server (credit_line_lender_report); the password is kept for this tab only.
@@ -66,6 +66,9 @@ export default function CreditLineLenderPage() {
    // What the vault itself says is left to draw (USDC, 6 decimals), read on Base.
    const [vaultAvailable, setVaultAvailable] = useState<number | null>(null);
    const [vaultFailed, setVaultFailed] = useState(false);
+   // What the vault still shows owed on each vault loan: the vault, not our records, says whether it's repaid.
+   const [vaultLeft, setVaultLeft] = useState<Map<string, VaultLoanLeft> | null>(null);
+   const [vaultLoansFailed, setVaultLoansFailed] = useState(false);
 
    const unlock = async (pw: string) => {
       setLoading(true);
@@ -98,11 +101,18 @@ export default function CreditLineLenderPage() {
       readVaultStatus()
          .then((v) => setVaultAvailable(Number(v.availableToDraw) / 1e6))
          .catch(() => setVaultFailed(true));
+      readVaultLoansLeft(data.loans.filter((l) => l.vaultAddress).map((l) => l.id))
+         .then(setVaultLeft)
+         .catch(() => setVaultLoansFailed(true));
    }, [data]);
+   // Until the vault answers, vault figures show as loading rather than our records' version.
+   const vaultReady = vaultLeft != null || vaultLoansFailed;
+   const shown = useMemo(() => (data && vaultLeft ? applyVaultState(data, vaultLeft) : data), [data, vaultLeft]);
    const roll = useMemo(() => (data && transfers ? buildRollover(data, transfers, manilaToday()) : null), [data, transfers]);
 
    const periods = useMemo(() => (data ? periodsFor(data.facility) : []), [data]);
-   const report = useMemo(() => (data && periods[periodIndex] ? buildPeriodReport(data, periods[periodIndex]) : null), [data, periods, periodIndex]);
+   const report = useMemo(() => (shown && periods[periodIndex] ? buildPeriodReport(shown, periods[periodIndex]) : null), [shown, periods, periodIndex]);
+   const notYetInVault = useMemo(() => (report ? report.loans.filter((l) => l.notYetInVault) : []), [report]);
    const shownLoans = useMemo(() => {
       if (!report) return [];
       const q = search.trim().toLowerCase();
@@ -195,7 +205,7 @@ export default function CreditLineLenderPage() {
                      onClick={async () => {
                         setDownloading(true);
                         try {
-                           await downloadCreditLineExcel(data, report);
+                           await downloadCreditLineExcel(shown ?? data, report);
                         } finally {
                            setDownloading(false);
                         }
@@ -216,19 +226,23 @@ export default function CreditLineLenderPage() {
                />
                <Stat
                   label="Vault loans out"
-                  sub={`${report.vaultOpen} open loans · ${
+                  sub={`${vaultReady ? report.vaultOpen : '…'} open loans · ${
                      vaultAvailable != null
                         ? `${usd(vaultAvailable)} left to draw in the vault`
                         : vaultFailed
                           ? 'couldn’t read the vault just now'
                           : 'reading the vault on Base…'
                   }`}
-                  value={usd(report.vaultDeployed)}
+                  value={vaultReady ? usd(report.vaultDeployed) : '…'}
                />
                <Stat label="Interest owed to you" sub={`Advance loans, this period so far (15%/yr) — vault interest is paid in the vault · projected ${usd(report.interestProjected)}`} value={usd(report.interestAccrued)} />
                <Stat
                   label="Loans"
-                  sub={`${report.counts.active} active · ${report.counts.repaid} repaid · ${report.counts.overdue} overdue`}
+                  sub={
+                     vaultReady
+                        ? `${report.counts.active} active · ${report.counts.repaid} repaid · ${report.counts.overdue} overdue`
+                        : 'Checking vault loans on Base…'
+                  }
                   value={String(report.counts.funded)}
                />
                <Stat label="Median loan" sub={`All loans: ${usd(m.loan)}`} value={usd(m.loanStandard)} />
@@ -256,8 +270,28 @@ export default function CreditLineLenderPage() {
                <a className="font-semibold text-[#6b55f7] underline" href={BITREPO_VAULT_URL} rel="noreferrer" target="_blank">
                   your vault on Base
                </a>{' '}
-               (its interest is paid there); they don’t use the original advance.
+               (its interest is paid there); they don’t use the original advance. Vault loans count as repaid only once the vault shows them
+               repaid.
+               {vaultLoansFailed ? ' We couldn’t read the vault just now, so vault loans below follow our own records. Reload to try again.' : null}
             </p>
+            {notYetInVault.length ? (
+               <div className="-mt-2 rounded-2xl border border-[#f3d9a4] bg-[#fff8e8] p-4 text-[13px] text-[#5c4410]">
+                  <p className="font-bold">
+                     {notYetInVault.length} vault {notYetInVault.length === 1 ? 'loan was' : 'loans were'} repaid to Moodeng but not yet paid into the vault (
+                     {usd(notYetInVault.reduce((t, l) => t + l.outstanding, 0))})
+                  </p>
+                  <p className="mt-1">
+                     These borrowers paid Moodeng’s wallet instead of the vault. They stay open here until the money reaches the vault:{' '}
+                     {notYetInVault.map((l) => l.id.slice(0, 8)).join(', ')}.
+                  </p>
+               </div>
+            ) : null}
+            {roll?.notCounted.length ? (
+               <p className="-mt-2 text-[12px] text-[#8a7c9c]">
+                  Not counted as advance paid back:{' '}
+                  {roll.notCounted.map((t) => `${usd(t.amount)} on ${t.at.slice(0, 10)}, the repayment of vault loan ${t.vaultLoan}`).join('; ')}.
+               </p>
+            ) : null}
 
             <section className="overflow-hidden rounded-2xl border border-[#e7e0ec] bg-white">
                <div className="flex flex-wrap items-center gap-2 border-b border-[#f0ecf5] px-4 py-3">
@@ -348,6 +382,9 @@ export default function CreditLineLenderPage() {
                                  <td className="px-3 py-2">{usd(Number(loan.total_repayment_amount))}</td>
                                  <td className="px-3 py-2 font-semibold">
                                     {repaid ? <span className="text-green-700">Repaid {loan.repaidDate}</span> : overdue ? <span className="text-red-600">Overdue</span> : 'Active'}
+                                    {loan.notYetInVault ? (
+                                       <span className="block text-[11px] font-normal text-[#8a5a00]">Paid to Moodeng, not yet in the vault</span>
+                                    ) : null}
                                     {loan.restructured ? <span className="block text-[11px] font-normal text-[#8a7c9c]">Restructure</span> : null}
                                  </td>
                                  <td className="px-3 py-2">{loan.borrower.kyc_passed ? `✓ ${loan.kycProvider ?? ''}` : '—'}</td>

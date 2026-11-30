@@ -180,6 +180,11 @@ export default function RepaidCreditLinePage() {
                as the monthly report. {usd(roll.interest)} so far; open loans are counted to their due date ({usd(roll.interestProjected)} in total).
                Still left to arrive: {usd(roll.left)}. Received = USDC that reached your address on Base from our lending wallet or from these loans’
                repayments.
+               {roll.notCounted.length
+                  ? ` Not counted: ${roll.notCounted
+                       .map((t) => `${usd(t.amount)} on ${manilaDay(t.at)}, the repayment of vault loan ${t.vaultLoan}`)
+                       .join('; ')}.`
+                  : null}
             </p>
 
             <section className="overflow-hidden rounded-2xl border border-[#e7e0ec] bg-white">

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import type { LenderLoan, LenderReportData } from '@/lib/creditLineReport';
-import { BITREPO_ROLLOVER_ADDRESS, buildRollover } from '@/lib/creditLineRollover';
+import { applyVaultState, buildPeriodReport, type LenderLoan, type LenderReportData } from '@/lib/creditLineReport';
+import { BITREPO_ROLLOVER_ADDRESS, buildRollover, VAULT_MONEY_SENT_TO_ROLLOVER } from '@/lib/creditLineRollover';
 
 const LENDING = '0xc1022456dfd3bf36af1da553cd5631f9e76ca8d6';
 
@@ -59,5 +59,48 @@ describe('buildRollover', () => {
       expect(r.comingFromBorrowers).toBe(110);
       expect(r.moodengToSend).toBeCloseTo(500 + 5.47 - 160 - 110, 2);
       expect(r.overBy).toBe(0);
+   });
+
+   it('does not count a vault loan repayment we forwarded to BitRepo as advance money', () => {
+      const [hash, vaultLoan] = Object.entries(VAULT_MONEY_SENT_TO_ROLLOVER)[0];
+      const r = buildRollover(
+         data([loan({ id: 'a' })]),
+         [
+            { hash: '0xbbb', from: LENDING, amount: 30, at: '2026-11-13T08:00:00Z' },
+            { hash: hash.toUpperCase().replace('0X', '0x'), from: LENDING, amount: 16.5, at: '2026-11-13T13:59:00Z' }
+         ],
+         '2026-11-30'
+      );
+      expect(r.received).toBe(30);
+      expect(r.notCounted).toEqual([{ hash: hash.toUpperCase().replace('0X', '0x'), at: '2026-11-13T13:59:00Z', amount: 16.5, vaultLoan }]);
+   });
+});
+
+describe('applyVaultState', () => {
+   it('keeps a vault loan open while the vault still shows money owed, whatever our records say', () => {
+      const shown = applyVaultState(
+         data([
+            // Borrower paid Moodeng, never paid into the vault, now past due.
+            loan({ id: 'v1', vaultAddress: '0xvault', status: 'Closed', repaidDate: '2026-11-12', dueDate: '2026-11-21', principalRepaid: 15 }),
+            // Repaid in the vault.
+            loan({ id: 'v2', vaultAddress: '0xvault', status: 'Closed', repaidDate: '2026-11-25', dueDate: '2026-12-18' }),
+            // Advance loan: the vault has nothing to say about it.
+            loan({ id: 'a1', status: 'Closed', repaidDate: '2026-11-10' })
+         ]),
+         new Map([
+            ['v1', { left: 17 }],
+            ['v2', { left: 0 }]
+         ]),
+         '2026-11-30'
+      );
+      const [v1, v2, a1] = shown.loans;
+      expect(v1).toMatchObject({ repaidDate: null, status: 'Late', outstanding: 17, principalRepaid: 0, notYetInVault: true });
+      expect(v2.repaidDate).toBe('2026-11-25');
+      expect(a1.repaidDate).toBe('2026-11-10');
+      const ledger = [{ kind: 'advance', amount_usd: 500, occurred_at: '2026-09-17T00:00:00Z' }] as LenderReportData['ledger'];
+      const report = buildPeriodReport({ ...shown, ledger }, { start: '2026-11-17', end: '2026-12-16', due: '2026-12-17' }, '2026-11-30');
+      expect(report.vaultOpen).toBe(1);
+      expect(report.vaultDeployed).toBe(100);
+      expect(report.counts.overdue).toBe(1);
    });
 });

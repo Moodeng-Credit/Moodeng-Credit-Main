@@ -1,4 +1,4 @@
-import { readContract, sendCalls, waitForCallsStatus, waitForTransactionReceipt, writeContract } from '@wagmi/core';
+import { readContract, readContracts, sendCalls, waitForCallsStatus, waitForTransactionReceipt, writeContract } from '@wagmi/core';
 import { encodeFunctionData, type Hex, keccak256, parseAbi, stringToHex } from 'viem';
 
 import { USDC_ADDRESS } from '@/config/loanFundingConfig';
@@ -83,6 +83,40 @@ export async function readVaultLoan(loanId: string): Promise<VaultLoan> {
       totalDueLeft,
       payoff: totalDueLeft > owedToVault ? totalDueLeft : owedToVault
    };
+}
+
+export interface VaultLoanLeft {
+   /** USDC the vault still shows owed on the loan (0 = settled in the vault). */
+   left: number;
+   pastDue: boolean;
+}
+
+/** What the vault itself still shows owed on each loan id, in one multicall. Ids the vault doesn't know are left out. */
+export async function readVaultLoansLeft(loanIds: string[]): Promise<Map<string, VaultLoanLeft>> {
+   const out = new Map<string, VaultLoanLeft>();
+   if (!loanIds.length) return out;
+   const results = await readContracts(config, {
+      allowFailure: true,
+      contracts: loanIds.map((loanId) => ({
+         address: BITREPO_VAULT_ADDRESS,
+         abi: BITREPO_VAULT_ABI,
+         functionName: 'getLoan' as const,
+         args: [loanId] as const,
+         chainId: ALLOWED_CHAIN_ID
+      }))
+   });
+   let failed = 0;
+   results.forEach((r, i) => {
+      if (r.status !== 'success') {
+         failed += 1;
+         return;
+      }
+      const [, , , pastDue, totalDueLeft] = r.result as readonly [bigint, bigint, bigint, boolean, bigint];
+      out.set(loanIds[i], { left: Number(totalDueLeft) / 1e6, pastDue });
+   });
+   // Every read failing means Base didn't answer, not that the vault forgot the loans.
+   if (failed === loanIds.length) throw new Error('Could not read the vault on Base.');
+   return out;
 }
 
 /** A borrower id the vault only logs: hashed, so BitRepo can count repeat borrowers without seeing who they are. */
