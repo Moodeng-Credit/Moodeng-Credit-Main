@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { guessIntent, isEarly, mentionsLoanTiming, timingReply } from './messengerLoanTiming.ts';
+import { guessIntent, howToRepayReply, isEarly, mentionsLoanTiming, timingReply } from './messengerLoanTiming.ts';
 
 const NOW = Date.parse('2026-11-20T05:00:00Z');
 const loan = (dueInDays: number) => ({ funded_at: '2026-11-18T05:00:00Z', due_date: new Date(NOW + dueInDays * 86_400_000).toISOString(), due_timezone: 'Asia/Manila', owed: 17.5 });
@@ -106,4 +106,26 @@ Deno.test('loanRuleFor: the rule comes from the group and the funding date; unre
    assertEquals(await loanRuleFor(svc(null), 'u', after), null);
    assertEquals(await loanRuleFor(svc({ ceiling: 0, group: 'g2' }), 'u', after), null);
    assertEquals(await loanRuleFor(svc({ ceiling: 35, source: 'sign_up' }), 'u', after), null);
+});
+
+Deno.test('how to repay: "repayment" passes the word check, "how long" stays a term question', () => {
+   assert(mentionsLoanTiming('What are the steps to do to make repayment'));
+   assert(mentionsLoanTiming('paano magbayad'));
+   assertEquals(guessIntent('What are the steps to do to make repayment'), 'how');
+   assertEquals(guessIntent('paano magbayad?'), 'how');
+   assertEquals(guessIntent('how can I pay now'), 'how');
+   assertEquals(guessIntent('how long before I pay'), 'term');
+   assertEquals(guessIntent('how do I pay, I cannot pay this week'), 'other');
+});
+
+Deno.test('how to repay reply: amount + due, steps, best-time window only when early, no address', () => {
+   const early = howToRepayReply(newLoan(), 'en', NEW_NOW);
+   assert(early.includes('You owe $16.50, due Dec 31.'), early);
+   assert(early.includes('2nd half of your loan'), early);
+   assert(early.includes('Tap Repay below') && early.includes('PDAX'), early);
+   assert(!/address/i.test(early), early);
+   const inWindow = howToRepayReply(newLoan(), 'en', Date.parse('2026-12-20T05:00:00Z'));
+   assert(inWindow.includes('You owe $16.50') && !inWindow.includes('2nd half'), inWindow);
+   const noFacts = howToRepayReply(newLoan(), 'fil', NEW_NOW, true);
+   assert(!noFacts.includes('$') && !noFacts.includes('Dec') && noFacts.includes('I-tap ang Repay'), noFacts);
 });

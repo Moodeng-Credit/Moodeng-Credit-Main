@@ -373,7 +373,7 @@ serve(async (req) => {
          if (typed && (await handleBookingMessage(svc, known!.userId, contactId, typed))) continue;
          // "ok here in messenger only" to the text-reminder ask: the AI reads it, we confirm Messenger reminders.
          if (typed && (await handleReminderChannelReply(svc, known!.userId, contactId, typed))) continue;
-         // "When do I pay back?" / "I want to repay now" / "can I borrow again?": 31-day term, pay in the
+         // "When do I pay back?" / "how do I repay?" / "I want to repay now" / "can I borrow again?": term, pay in the
          // last week before the due date, no fast borrow-repay loops (flags possible limit-gaming to the team).
          // Answers, then still falls through to the ticket below.
          if (typed) await handleLoanTimingMessage(svc, known!.userId, contactId, typed);

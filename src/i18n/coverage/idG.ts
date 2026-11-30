@@ -684,5 +684,13 @@ export const indonesianCoverageG: Record<string, string> = {
    "Paste": "Tempel",
    "You got your pesos! 🎉": "Peso kamu sudah masuk! 🎉",
    // src/views/repay (GCrypto repay: one buy number, USDC (Base), waiting help)
-   "Not here after 10 minutes?": "Belum masuk setelah 10 menit?"
+   "Not here after 10 minutes?": "Belum masuk setelah 10 menit?",
+   // NotificationsUnblockGuide still-blocked steps (2026-11-30)
+   "Phone Settings → Apps → Chrome → Notifications → On": "Setelan HP → Aplikasi → Chrome → Notifikasi → Aktif",
+   "Phone Settings → Apps → Samsung Internet → Notifications → On": "Setelan HP → Aplikasi → Samsung Internet → Notifikasi → Aktif",
+   "Turn on notifications for your browser in phone Settings": "Aktifkan notifikasi browser kamu di Setelan HP",
+   "Reload this page": "Muat ulang halaman ini",
+   "Still blocked. It’s OK to skip — we’ll still message you before your due date.": "Masih diblokir. Boleh dilewati — kami tetap kirim pesan sebelum jatuh tempo.",
+   "Continue without reminders": "Lanjut tanpa pengingat",
+   "Reload page": "Muat ulang halaman"
 };
