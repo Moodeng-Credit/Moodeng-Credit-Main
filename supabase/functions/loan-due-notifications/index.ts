@@ -1,9 +1,15 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
-import { type ScheduleView, reminderRowCounts, reminderView } from '../_shared/repaymentSchedule.ts';
-import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { getBorrowerTelegramNotificationsEnabled, isPlaceholderEmail, sendBorrowerLoanNotification } from '../_shared/borrowerNotificationDelivery.ts';
+import {
+   getBorrowerTelegramNotificationsEnabled,
+   isPlaceholderEmail,
+   sendBorrowerLoanNotification
+} from '../_shared/borrowerNotificationDelivery.ts';
+import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
+import { sumRemainingIdr } from '../_shared/fxRates.ts';
+import { dueDayBounds, loanTimezone, localHour, QUIET_HOURS_END, resolveTimezone } from '../_shared/loanDeadline.ts';
+import { loadBorrowerTimezones, postDueTeamFeed } from '../_shared/loanDueTeamFeed.ts';
 import {
    getLoanOutstandingAmount,
    getReminderWindows,
@@ -11,14 +17,13 @@ import {
    LoanNotificationRecipient,
    LoanNotificationType
 } from '../_shared/loanNotifications.ts';
-import { sumRemainingIdr } from '../_shared/fxRates.ts';
-import { dueDayBounds, loanTimezone, localHour, QUIET_HOURS_END, resolveTimezone } from '../_shared/loanDeadline.ts';
-import { loadBorrowerTimezones, postDueTeamFeed } from '../_shared/loanDueTeamFeed.ts';
-import { postUpcomingDueDigest } from '../_shared/teamLoanFeed.ts';
 import { loadPushSubscriptions } from '../_shared/pushDelivery.ts';
+import { reminderRowCounts, reminderView, type ScheduleView } from '../_shared/repaymentSchedule.ts';
 import { parseRepayRewardPreview, type RepayRewardPreview } from '../_shared/repayReward.ts';
+import { postUpcomingDueDigest } from '../_shared/teamLoanFeed.ts';
 import { calculateTrustPointRewardDelta, markLoansRepaid } from '../_shared/trustPointRewards.ts';
 import type { TrustPointMilestoneDefinition, TrustPointRewardLoan, TrustPointRewardUser } from '../_shared/trustPointRewards.ts';
+import { loadRewardUnits } from '../_shared/voucherRewardsMode.ts';
 
 const corsHeaders = {
    'Access-Control-Allow-Origin': '*',
@@ -77,7 +82,9 @@ const loadBorrowers = async (supabase: SupabaseClient, userIds: string[]): Promi
 
    const { data, error } = await supabase
       .from('users')
-      .select('id, username, telegram_username, email, cs, is_world_id, is_didit, chat_id, notif_transaction_activity, notif_push, messenger_psid, whatsapp_contact_id, notif_whatsapp, viber_number, notif_viber, market, preferred_locale')
+      .select(
+         'id, username, telegram_username, email, cs, is_world_id, is_didit, chat_id, notif_transaction_activity, notif_push, messenger_psid, whatsapp_contact_id, notif_whatsapp, viber_number, notif_viber, market, preferred_locale'
+      )
       .in('id', userIds);
 
    if (error || !data) {
@@ -171,9 +178,12 @@ const loadTrustPointRewardContext = async (supabase: SupabaseClient, userIds: st
    if (previewsError) {
       console.error('[loan-due-notifications] repay_reward_previews failed', previewsError.message);
    }
+   // Food voucher or Pandesal: the same switch as the screens (voucher_rewards); any failure = food voucher text.
+   const rewardUnits = await loadRewardUnits(supabase, userIds);
    for (const row of (previews ?? []) as Array<{ user_id: string; preview: unknown }>) {
       const preview = parseRepayRewardPreview(row.preview);
-      if (preview) repayRewardByBorrowerId.set(row.user_id, preview);
+      const unit = rewardUnits.get(row.user_id);
+      if (preview) repayRewardByBorrowerId.set(row.user_id, unit ? { ...preview, unit } : preview);
    }
 
    return {
@@ -322,7 +332,14 @@ const notifyBorrower = async (
    // A push that landed counts as delivered on its own, so a borrower who has the
    // app on their phone but no email on file still gets the reminder recorded —
    // otherwise the hourly cron would re-send it every hour.
-   if (!delivery.emailSent && !delivery.telegramSent && !delivery.pushSent && !delivery.messengerSent && !delivery.whatsappSent && !delivery.viberQueued) {
+   if (
+      !delivery.emailSent &&
+      !delivery.telegramSent &&
+      !delivery.pushSent &&
+      !delivery.messengerSent &&
+      !delivery.whatsappSent &&
+      !delivery.viberQueued
+   ) {
       return false;
    }
 
@@ -361,9 +378,7 @@ serve(async (req) => {
 
    const { data: loanRows, error } = await supabase
       .from('loans')
-      .select(
-         '*' /* incl. the fee-discount columns when they exist */
-      )
+      .select('*' /* incl. the fee-discount columns when they exist */)
       .eq('loan_status', 'Lent')
       .in('repayment_status', ['Unpaid', 'Partial'])
       // Test loans don't get borrower reminders or team posts.
@@ -455,7 +470,14 @@ serve(async (req) => {
       // Reachable on at least one channel. Push counts, so a borrower with the
       // app on their phone but no email or Telegram on file still gets reminded.
       // Messenger counts as a channel too (same as the overdue job), so Messenger-only borrowers get reminders.
-      if ((!borrower.email || isPlaceholderEmail(borrower.email)) && !borrower.chat_id && !borrower.messenger_psid && !borrower.whatsapp_contact_id && !borrower.viber_number && !pushableBorrowerIds.has(borrowerId)) {
+      if (
+         (!borrower.email || isPlaceholderEmail(borrower.email)) &&
+         !borrower.chat_id &&
+         !borrower.messenger_psid &&
+         !borrower.whatsapp_contact_id &&
+         !borrower.viber_number &&
+         !pushableBorrowerIds.has(borrowerId)
+      ) {
          continue;
       }
 
@@ -548,8 +570,11 @@ serve(async (req) => {
    // #loans: once a day, everything coming due in the next 3 days.
    const digestLoans = await postUpcomingDueDigest(supabase, referenceDate);
 
-   return new Response(JSON.stringify({ message: 'Notifications processed', sent: sentCount, failed: failedCount, teamAnnounced: announced, digestLoans }), {
-      status: 200,
-      headers: corsHeaders
-   });
+   return new Response(
+      JSON.stringify({ message: 'Notifications processed', sent: sentCount, failed: failedCount, teamAnnounced: announced, digestLoans }),
+      {
+         status: 200,
+         headers: corsHeaders
+      }
+   );
 });

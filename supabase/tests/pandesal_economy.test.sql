@@ -1020,6 +1020,21 @@ select pg_temp.check('E2 my_pandesal: a waiting Moo-Spin prize says which spin i
           and bool_and(c->>'kind' = 'spin_prize' or not c ? 'spin_id') from k7, jsonb_array_elements(r->'claims') c),
   (select r->'claims' from k7)::text);
 delete from public.pandesal_rewards where user_id = pg_temp.u(704) and claimed_at is null;
+-- the server texts' switch (voucher_rewards_view): the same rule as my_pandesal().rewards_mode, service role only
+create temp table k8 as select (select value from public.telegram_bot_settings where key = 'voucher_rewards') as was;
+select pg_temp.sw('voucher_rewards', 'vouchers');
+create temp table k9 as select public.voucher_rewards_view(array[pg_temp.u(701), pg_temp.u(702)]) as v;
+select pg_temp.sw('voucher_rewards', 'pandesal');
+create temp table k10 as select public.voucher_rewards_view(array[pg_temp.u(701), pg_temp.u(702)]) as v;
+select pg_temp.check('E2 voucher_rewards_view: vouchers = nobody listed; pandesal = exactly the people whose rewards_mode is pandesal; the awards the shelf shows; not for borrowers',
+  (select v->'pandesal' = '[]'::jsonb from k9)
+  and (select jsonb_array_length(v->'pandesal') = (select count(*) from unnest(array[pg_temp.u(701), pg_temp.u(702)]) u where app_private.voucher_mode_for(u) = 'pandesal') from k10)
+  and (select jsonb_array_length(v->'pandesal') = 2 from k10)
+  and (select v->'awards' = app_private.pe_cfg()->'awards' from k10)
+  and not has_function_privilege('authenticated', 'public.voucher_rewards_view(uuid[])', 'execute')
+  and not has_function_privilege('anon', 'public.voucher_rewards_view(uuid[])', 'execute'),
+  (select v::text from k9) || ' / ' || (select v::text from k10));
+select pg_temp.sw('voucher_rewards', coalesce((select was from k8), 'vouchers'));
 select pg_temp.check('E2: ledgers add up', pg_temp.ledgers_ok());
 
 -- ════ F. the games ═════════════════════════════════════════════════════════════════════════════════════

@@ -6,7 +6,7 @@ with fns as (
          coalesce(p.proacl::text, '(default)') as acl
   from (select * from pg_proc where prokind = 'f' and pronamespace in ('app_private'::regnamespace, 'public'::regnamespace, 'private'::regnamespace, 'auth'::regnamespace) offset 0) p
   join pg_namespace n on n.oid = p.pronamespace
-  where p.proname !~ '^(pe_|pandesal_(?!total|for_luck|luck_bonus)|bakery_|game_(start|finish|board|cfg|my_median|rivals_at|rival_paces|net_today|plays_left|faster_than|abandon|return|sweep)|games_(cfg|view_at)|tansan_event|screen_event|voucher_(mode_for|cutover|spins_before|claims_pandesal_gate|reward_is_pandesal|eligible|milestone_reached)|vouchers_left|my_pandesal|claim_pandesal|admin_voucher_rewards_cutover|my_caps|peel_cap|caps_|hub_|feed_|jar_|repay_jar_|lesson_|play_days_week|engagement_signals|admin_pandesal)'
+  where p.proname !~ '^(pe_|pandesal_(?!total|for_luck|luck_bonus)|bakery_|game_(start|finish|board|cfg|my_median|rivals_at|rival_paces|net_today|plays_left|faster_than|abandon|return|sweep)|games_(cfg|view_at)|tansan_event|screen_event|voucher_(rewards_view|mode_for|cutover|spins_before|claims_pandesal_gate|reward_is_pandesal|eligible|milestone_reached)|vouchers_left|my_pandesal|claim_pandesal|admin_voucher_rewards_cutover|my_caps|peel_cap|caps_|hub_|feed_|jar_|repay_jar_|lesson_|play_days_week|engagement_signals|admin_pandesal)'
 ),
 trg as (
   select c.relname || ':' || t.tgname || ':' || md5(pg_get_triggerdef(t.oid)) as name from pg_trigger t join pg_class c on c.oid = t.tgrelid

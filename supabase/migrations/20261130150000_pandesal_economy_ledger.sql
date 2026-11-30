@@ -881,6 +881,19 @@ revoke all on function app_private.pe_on_view(uuid) from public, anon, authentic
 revoke all on function app_private.vouchers_left(uuid) from public, anon, authenticated;
 revoke all on function app_private.my_pandesal_at(uuid, timestamptz) from public, anon, authenticated;
 revoke all on function app_private.claim_pandesal_at(uuid, uuid, timestamptz) from public, anon, authenticated;
+-- For the edge functions' reminder and Messenger texts (service role): who of these people gets Pandesal
+-- instead of a food voucher right now (app_private.voucher_mode_for, the same rule as my_pandesal().rewards_mode
+-- that the screens read) and the award amounts the screens show (pe_cfg awards, as bakery_shelf().awards).
+-- {"pandesal": [user ids], "awards": {"on_time": 10, "streak_3": 15, ...}}. Nobody in it = food vouchers, as today.
+create or replace function public.voucher_rewards_view(p_users uuid[])
+returns jsonb language sql stable security definer set search_path to '' as $function$
+  select jsonb_build_object(
+    'pandesal', coalesce((select jsonb_agg(u) from unnest(coalesce(p_users, '{}'::uuid[])) u
+                          where app_private.voucher_mode_for(u) = 'pandesal'), '[]'::jsonb),
+    'awards', coalesce(app_private.pe_cfg()->'awards', '{}'::jsonb));
+$function$;
+revoke all on function public.voucher_rewards_view(uuid[]) from public, anon, authenticated;
+grant execute on function public.voucher_rewards_view(uuid[]) to service_role;
 revoke all on function public.admin_voucher_rewards_cutover(timestamptz) from public, anon, authenticated;
 revoke all on function public.my_pandesal() from public, anon;
 revoke all on function public.claim_pandesal(uuid) from public, anon;
