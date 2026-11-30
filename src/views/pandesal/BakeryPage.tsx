@@ -325,13 +325,15 @@ export function BakeryView() {
    const [failed, setFailed] = useState(false);
    const [hops, setHops] = useState<Record<number, string>>({});
    const [claimDismissed, setClaimDismissed] = useState(false);
+   // The reward being claimed stays on screen (its 'claimed' moment) after the fresh read no longer lists it.
+   const [heldClaim, setHeldClaim] = useState<PandesalClaim | null>(null);
    const [limitClaimed, setLimitClaimed] = useState<number | null>(null);
    const hopDeltas = useRef<Record<number, string>>({});
    const nHop = useRef(1);
    const scene = useRef<HTMLDivElement>(null);
    const earnRef = useRef<HTMLDivElement>(null);
    const s = shelfQ.data ?? null;
-   const claim = summaryQ.data?.claims[0] ?? null;
+   const claim = heldClaim ?? summaryQ.data?.claims[0] ?? null;
 
    const setShelf = useCallback(
       (patch: Partial<BakeryState>) => queryClient.setQueryData<BakeryState | null>(PANDESAL_KEYS.shelf, (old) => (old ? { ...old, ...patch } : old)),
@@ -469,10 +471,14 @@ export function BakeryView() {
                lang={lang}
                still={still}
                onClaimed={(spend, earned) => {
+                  setHeldClaim(claim);
                   setShelf({ spend, earned });
                   refresh();
                }}
-               onVisit={() => setClaimDismissed(true)}
+               onVisit={() => {
+                  setClaimDismissed(true);
+                  setHeldClaim(null);
+               }}
             />
          </div>
       );
