@@ -574,6 +574,20 @@ select pg_temp.check('D fee: a second coupon inside 30 days is refused (their on
   app_private.bakery_trade_at(pg_temp.u(310), 'fee', (select n from t) + interval '1 hour') = '{"ok": false, "reason": "not_now"}'::jsonb
   and (select count(*) = 1 from public.fee_discount_credits where user_id = pg_temp.u(310)));
 select pg_temp.sw('fee_discount', 'off');
+-- a borrower the pace engine has put on the lower bracket's rule (a team pin here; pace level 2+ sets the same override)
+select pg_temp.mk(320); select pg_temp.prove(320, 4); select pg_temp.points(320, 300);
+select pg_temp.repay(3200, 320, '2026-12-09 12:00+08', '2026-12-27 12:00+08', null);
+create temp table d10 as select app_private.pandesal_month_at(pg_temp.u(320), (select n from t)) as own;
+insert into public.pace_rule_pins (user_id, rule) values (pg_temp.u(320), 'budget');
+create temp table d11 as select i, app_private.bakery_trade_at(pg_temp.u(320), 'limit', (select n from t) + i * interval '1 minute') as r from generate_series(1, 4) i;
+select pg_temp.check('D +$1 under the pace engine''s override (a higher-tier borrower held to the lower bracket''s rule): their own month would be $10; under the override it is $3: three trades land, the fourth is month_full',
+  (select own = '{"used": 0, "cap": 10}'::jsonb from d10)
+  and (select count(*) filter (where r->>'ok' = 'true') = 3 from d11 where i <= 3)
+  and (select r->'result'->'month' = '{"used": 3, "cap": 3}'::jsonb from d11 where i = 3)
+  and (select r = '{"ok": false, "reason": "month_full"}'::jsonb from d11 where i = 4)
+  and pg_temp.cs(320) = 18 and pg_temp.bal(320) = 220,
+  (select string_agg(r::text, ' | ' order by i) from d11) || ' own ' || (select own::text from d10));
+delete from public.pace_rule_pins where user_id = pg_temp.u(320);
 select pg_temp.check('D: earned never changed by any trade; every ledger adds up; every trade and refusal is a row',
   pg_temp.earned(301) = 200 and pg_temp.earned(302) = 100 and pg_temp.ledgers_ok()
   and (select count(*) filter (where ok) = 4 and count(*) filter (where not ok) >= 6 from public.bakery_trades where user_id = pg_temp.u(301)),
