@@ -47,4 +47,9 @@ Deno.test('looksLikePassword: one word with a digit', () => {
    assertEquals(looksLikePassword('abc12345'), true);
    assertEquals(looksLikePassword('About the 15,000. Thru cash.'), false);
    assertEquals(looksLikePassword('okay'), false);
+   assertEquals(looksLikePassword('09171234567'), false);
+   assertEquals(looksLikePassword('+639171234567'), false);
+   assertEquals(looksLikePassword('01151990'), true);
+   assertEquals(looksLikePassword('15000'), false);
+   assertEquals(looksLikePassword('15,000'), false);
 });
