@@ -328,7 +328,7 @@ export function VideoCard({
    const [chrome, setChrome] = useState(false);
    const camApp = useRef<HTMLInputElement>(null);
    // Recordings made before this card, as they were when it opened (the parent's count moves on as this card reports).
-   const [before] = useState(used);
+   const before = useRef(used).current;
    const attempts = before + made;
    const left = Math.max(0, MAX_ATTEMPTS - attempts);
    const failedHere = rec.phase === 'fail';
