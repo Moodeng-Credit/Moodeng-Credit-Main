@@ -363,12 +363,13 @@ select pg_temp.check('start amount: placed in tier 3 (said 14_20k, proof 17,000)
   and not exists (select 1 from public.tier1_passes where user_id = pg_temp.u(3)));
 update public.users set monthly_income = 'under_10k' where id = pg_temp.u(7);
 update public.users set loan_access_status = 'approved' where id = pg_temp.u(7);
-select pg_temp.check('start amount: someone NOT placed by the income questions is untouched (switch-off path): no $10, no pass row',
-  (select cs = 15 from public.users where id = pg_temp.u(7)) and not exists (select 1 from public.tier1_passes where user_id = pg_temp.u(7)));
+select pg_temp.check('start amount: someone NOT placed by the income questions who SAID under 10k (tier 1, nobody proved or confirmed anything) is untouched: no $10, no pass row',
+  (select cs = 15 from public.users where id = pg_temp.u(7)) and not exists (select 1 from public.tier1_passes where user_id = pg_temp.u(7))
+  and app_private.limit_ceiling(pg_temp.u(7))->>'group' = 'g1');
 select public.intake_place((pg_temp.row_of(6)).id, '{"outcome":"not_yet"}'::jsonb, '{}'::jsonb);
 update public.users set monthly_income = 'under_10k' where id = pg_temp.u(6);
 update public.users set loan_access_status = 'approved' where id = pg_temp.u(6);
-select pg_temp.check('start amount: a "Not yet" row does not count (no $10, no pass row)',
+select pg_temp.check('start amount: a "Not yet" row gives no pass (tier 1 by what they said stays tier 1: no $10, no pass row)',
   (select cs = 15 from public.users where id = pg_temp.u(6)) and not exists (select 1 from public.tier1_passes where user_id = pg_temp.u(6)));
 -- tier 1 where the harsh check said NOT NOW, and a person approved anyway: recorded as such
 update public.users set loan_access_status = 'pending', monthly_income = 'under_10k' where id = pg_temp.u(6);
@@ -385,6 +386,63 @@ update public.users set loan_access_status = 'pending' where id = pg_temp.u(4);
 update public.users set cs = 15 where id = pg_temp.u(4);
 update public.users set loan_access_status = 'approved' where id = pg_temp.u(4);
 select pg_temp.check('start amount: never after a funded loan', (select cs = 15 from public.users where id = pg_temp.u(4)));
+
+-- S7 (the reviewer's x1). The start amount at approval is for EVERYONE never funded, placed by the income
+-- questions or not: a tier 2 borrower starts at $10, the others at the default $15.
+insert into public.users (id, cs, monthly_income, income_type, created_at, loan_access_status) values
+  (pg_temp.u(9301), 15, '10_14k', 'full-time', '2026-11-10+07', 'none'),      -- said 10-14k, no intake at all: tier 2
+  (pg_temp.u(9302), 15, null, 'full-time', '2026-11-10+07', 'none'),          -- never answered, no intake: tier 2 (no proof)
+  (pg_temp.u(9303), null, null, 'full-time', '2026-11-10+07', 'none'),        -- the same with no limit saved
+  (pg_temp.u(9304), 15, '20_25k', 'full-time', '2026-11-10+07', 'none'),      -- "Not yet" by the income questions, says 20-25k: tier 2 (no proof)
+  (pg_temp.u(9305), 15, '10_14k', 'full-time', '2026-08-01+07', 'none'),      -- a legacy joiner
+  (pg_temp.u(9306), 15, '10_14k', 'full-time', '2026-11-10+07', 'none'),      -- tier 2, but already had a funded loan
+  (pg_temp.u(9307), 20, '10_14k', 'full-time', '2026-11-10+07', 'none'),      -- tier 2, a limit that is not the default
+  (pg_temp.u(9308), 15, '20_25k', 'full-time', '2026-11-10+07', 'none'),      -- tier 4 by an approved payslip, no intake
+  (pg_temp.u(9309), 15, 'under_10k', 'full-time', '2026-11-10+07', 'none'),   -- tier 1 result with a pass that is not true / false
+  (pg_temp.u(9310), 15, '10_14k', 'full-time', '2026-10-15+07', 'none');      -- Indonesia
+update public.users set market = 'ID' where id = pg_temp.u(9310);
+insert into public.pre_screenings (user_id, intake_flow, intake_result) values
+  (pg_temp.u(9304), true, '{"outcome":"not_yet"}'),
+  (pg_temp.u(9309), true, '{"outcome":"held","shownPhp":8000,"tier1":{"pass":"maybe","reasons":["the bill was unclear"]}}');
+insert into public.loans (borrower_user_id, loan_amount, loan_status, funded_at) values (pg_temp.u(9306), 15, 'Lent', now() - interval '40 days');
+insert into public.income_documents (user_id, doc_type, decision, status, risk, verdict, score, flags, metrics, extracted, created_at)
+values (pg_temp.u(9308), 'payslip', 'approved', 'done', 'green', 'looks_good', 90, '[]'::jsonb,
+  jsonb_build_object('net_pay', 22000, 'months_covered', 1, 'monthly_in', 22000), jsonb_build_object('currency', 'PHP'), now() - interval '3 days');
+create temp table s7 (n int, err text);
+do $$
+declare n int;
+begin
+  for n in 9301..9310 loop
+    begin
+      update public.users set loan_access_status = 'approved' where id = pg_temp.u(n);
+      insert into s7 values (n, 'ok');
+    exception when others then
+      insert into s7 values (n, sqlstate || ' ' || sqlerrm);
+    end;
+  end loop;
+end $$;
+select pg_temp.check('S7: every approval went through (also the one whose tier 1 result carries "pass": "maybe", which raised "invalid input syntax for type boolean" and blocked the approval before)',
+  (select count(*) = 10 and bool_and(err = 'ok') from s7) and (select bool_and(loan_access_status = 'approved') from public.users where id in (select pg_temp.u(n) from generate_series(9301, 9310) n)),
+  (select string_agg(n || ': ' || err, ' | ') from s7 where err <> 'ok'));
+select pg_temp.check('S7: a tier 2 borrower approved WITHOUT the income questions (switched off) starts at $10: said 10-14k, never answered, no limit saved, and "Not yet" (15 / none -> 10; they started at 15 before)',
+  (select array_agg(cs order by id) from public.users where id in (pg_temp.u(9301), pg_temp.u(9302), pg_temp.u(9303), pg_temp.u(9304))) = array[10, 10, 10, 10]
+  and (select bool_and(app_private.limit_ceiling(id)->>'group' = 'g2' and (app_private.limit_ceiling(id)->>'start')::numeric = 10) from public.users where id in (pg_temp.u(9301), pg_temp.u(9302), pg_temp.u(9303), pg_temp.u(9304)))
+  and not exists (select 1 from public.tier1_passes where user_id in (pg_temp.u(9301), pg_temp.u(9302), pg_temp.u(9303), pg_temp.u(9304))),
+  (select string_agg(coalesce(cs::text, 'null'), ',' order by id) from public.users where id in (pg_temp.u(9301), pg_temp.u(9302), pg_temp.u(9303), pg_temp.u(9304))));
+select pg_temp.check('S7: the others keep $15 (or what they have): a legacy joiner, someone already funded, a limit that is not the default (20), tier 4 by an approved payslip, Indonesia',
+  (select cs = 15 from public.users where id = pg_temp.u(9305)) and (select cs = 15 from public.users where id = pg_temp.u(9306))
+  and (select cs = 20 from public.users where id = pg_temp.u(9307)) and (select cs = 15 from public.users where id = pg_temp.u(9308))
+  and app_private.limit_ceiling(pg_temp.u(9308))->>'group' = 'g4' and (select cs = 15 from public.users where id = pg_temp.u(9310)),
+  (select string_agg(coalesce(cs::text, 'null'), ',' order by id) from public.users where id in (pg_temp.u(9305), pg_temp.u(9306), pg_temp.u(9307), pg_temp.u(9308), pg_temp.u(9310))));
+select pg_temp.check('S7: a tier 1 result whose "pass" is not a plain true reads as "the harsh check said not now": the pass row is recorded as such, tier 2, $10',
+  (select note like 'approved by a person although the harsh check said not now:%the bill was unclear%' from public.tier1_passes where user_id = pg_temp.u(9309))
+  and (select cs = 10 from public.users where id = pg_temp.u(9309)) and app_private.limit_ceiling(pg_temp.u(9309))->>'group' = 'g2');
+-- approved again later (rejected, then approved): still never funded, still the default -> nothing odd happens
+update public.users set loan_access_status = 'rejected' where id = pg_temp.u(9301);
+update public.users set loan_access_status = 'approved' where id = pg_temp.u(9301);
+select pg_temp.check('S7: approving the same never-funded borrower again leaves the $10 as it is', (select cs = 10 from public.users where id = pg_temp.u(9301)));
+-- (the two pre-screening rows made for S7 are removed: the admin list below counts the rows of sections A to C)
+delete from public.pre_screenings where user_id in (pg_temp.u(9304), pg_temp.u(9309));
 
 -- (row 6 back to "Not yet", as the admin list below expects one of each outcome)
 select public.intake_place((pg_temp.row_of(6)).id, '{"outcome":"not_yet"}'::jsonb, '{}'::jsonb);

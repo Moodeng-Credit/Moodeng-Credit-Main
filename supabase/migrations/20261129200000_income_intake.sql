@@ -22,11 +22,15 @@
 --   5. Service-role only: intake_save_read (the AI read of one upload), intake_place (the server's result +
 --      the profile answers it writes through: monthly_income, income_type, payday_*, other_income,
 --      monthly_expenses).
---   6. At approval (users.loan_access_status -> 'approved', from any path) for someone the income questions
---      placed: (a) tier 1 (proven income under P10,000, the harsh check; spec 1d addendum): a person just
---      approved them, so the "tier 1 pass" is recorded (public.tier1_passes, source 'intake') and they are
---      treated as tier 2; (b) the start amount: app_private.apply_group_start sets $10 for tier 2 (a tier 1
---      pass included); tiers 3 to 5 keep the default $15.
+--   6. At approval (users.loan_access_status -> 'approved', from any path):
+--      (a) for someone the income questions placed in tier 1 (proven income under P10,000, the harsh check;
+--      spec 1d addendum): a person just approved them, so the "tier 1 pass" is recorded
+--      (public.tier1_passes, source 'intake') and they are treated as tier 2;
+--      (b) the start amount, for EVERYONE who has never had a funded loan, whether or not the income
+--      questions placed them (owner, 2026-11-30): app_private.apply_group_start sets $10 for tier 2 (a tier
+--      1 pass included); tiers 3 to 5 keep the default $15. Before, a tier 2 borrower approved while the
+--      income questions were switched off started at $15.
+--      The trigger never breaks an approval: whatever goes wrong inside it is only a warning.
 --   6b. app_private.limit_intake_evidence(user): what the income questions PROVED (the server's own read of
 --      the proof, intake_result.shownPhp), for the ladder (app_private.limit_ceiling reads it as AI-read
 --      evidence: the lower of said and shown, at most tier 4, 90 days). Replaces the do-nothing version the
@@ -698,13 +702,17 @@ revoke all on function app_private.limit_intake_evidence(uuid) from public, anon
 
 -- ── 6. approval: the tier 1 pass and the start amount ──────────────────────────────────────────────────
 -- Any path that approves (the call's ✅ Showed up, approve after all, admin approve, SQL) changes
--- users.loan_access_status, so the trigger catches them all. Only people placed by the income questions
--- (their latest pre-screening has an intake result that is not "Not yet") — everyone else is left exactly
--- as today.
---   * Tier 1 (the result carries "tier1": proven income under P10,000). Nothing approves such a person
---     automatically (the result is always "a person decides"), so an approval IS a person's confirmation:
---     the pass is recorded with what the harsh check had said, and they are treated as tier 2 from now on.
---   * apply_group_start then sets $10 for a never-funded tier 2 borrower still on the default limit.
+-- users.loan_access_status, so the trigger catches them all.
+--   * The tier 1 pass: only for people placed by the income questions (their latest pre-screening has an
+--     intake result that is not "Not yet") in tier 1 (the result carries "tier1": proven income under
+--     P10,000). Nothing approves such a person automatically (the result is always "a person decides"), so
+--     an approval IS a person's confirmation: the pass is recorded with what the harsh check had said, and
+--     they are treated as tier 2 from now on. Nobody else gets a pass here.
+--   * The start amount: for EVERYONE approved who has never had a funded loan, placed by the income
+--     questions or not (owner, 2026-11-30). app_private.apply_group_start sets $10 for a tier 2 borrower
+--     still on the default limit (none, or $15); tiers 3 to 5 keep the default $15; tier 1 without a pass,
+--     legacy joiners and Indonesia are left exactly as they are.
+--   * It never breaks an approval: whatever goes wrong in here is a warning, and the approval stands.
 create or replace function app_private.intake_group_start_on_approve()
 returns trigger
 language plpgsql
@@ -719,17 +727,18 @@ begin
   where p.user_id = new.id and p.intake_result is not null
   order by p.created_at desc
   limit 1;
-  if v_result is null or v_result->>'outcome' = 'not_yet' then
-    return null;
-  end if;
-  if jsonb_typeof(v_result->'tier1') = 'object' then
+  if v_result is not null and v_result->>'outcome' is distinct from 'not_yet' and jsonb_typeof(v_result->'tier1') = 'object' then
+    -- ("pass" is read as text: anything but a plain true counts as "the harsh check said not now")
     insert into public.tier1_passes (user_id, source, note)
-    values (new.id, 'intake', left(case when (v_result->'tier1'->>'pass')::boolean
+    values (new.id, 'intake', left(case when v_result->'tier1'->>'pass' = 'true'
       then 'approved by a person; the harsh check had passed'
       else 'approved by a person although the harsh check said not now: ' || coalesce(v_result->'tier1'->>'reasons', '') end, 500))
     on conflict (user_id) do nothing;
   end if;
   perform app_private.apply_group_start(new.id);
+  return null;
+exception when others then
+  raise warning 'intake_group_start_on_approve failed for %: %', new.id, sqlerrm;
   return null;
 end;
 $function$;

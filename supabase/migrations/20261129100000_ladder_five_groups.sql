@@ -137,7 +137,8 @@
 --      (loans under $10, not $15, are skipped as tests). Those last five are the live bodies with only that
 --      number changed.
 --  11. app_private.apply_group_start: sets a never-funded tier 2 borrower's limit to $10 (called at approval
---      by 20261129200000 and by admin_set_tier1_pass).
+--      by 20261129200000, for everyone approved, placed by the income questions or not, and by
+--      admin_set_tier1_pass).
 --  12. Kept from the fix rounds of 2026-11-29: the month counts every raise in a closed 30-day window; the
 --      deploy window (ladder_deploy_state, loan_growth_holds, backfill_window_progressions); one confirmed
 --      alert for stuck spins; every limit reads as at most $135.
@@ -1641,8 +1642,9 @@ $function$;
 -- ── 11. the $10 start ───────────────────────────────────────────────────────────────────────────────────
 -- Sets the limit to $10 for a borrower in tier 2 (a recorded tier 1 pass included) who has never had a
 -- funded loan and still has the default limit (none, or $15). Tiers 3 to 5 start at the default $15, so
--- nothing is written for them; anyone else is left alone. True when it changed something. Called when the
--- income questions' people are approved (20261129200000) and by public.admin_set_tier1_pass.
+-- nothing is written for them; anyone else is left alone. True when it changed something. Called whenever
+-- someone is approved (20261129200000: everyone, placed by the income questions or not) and by
+-- public.admin_set_tier1_pass.
 create or replace function app_private.apply_group_start(p_user uuid)
 returns boolean
 language plpgsql
