@@ -1,0 +1,447 @@
+/* Statement step: additions to the interviewer's approved look (statement-cards/work/st-extra.css, prefixed). */
+.ivx .grid2 {
+   display: grid;
+   grid-template-columns: 1fr 1fr;
+   gap: 6px;
+}
+.ivx .chip {
+   display: flex;
+   align-items: center;
+   gap: 8px;
+   min-height: 44px;
+   padding: 5px 10px;
+   border: 2px solid var(--line);
+   border-radius: 14px;
+   background: #fff;
+   color: var(--ink);
+   font-size: 15px;
+   font-weight: 750;
+   text-align: left;
+   cursor: pointer;
+}
+.ivx .chip i,
+.ivx .same i {
+   width: 28px;
+   height: 28px;
+   flex-shrink: 0;
+   border-radius: 9px;
+   background: var(--lilac);
+   color: var(--purple);
+   display: grid;
+   place-items: center;
+   font-style: normal;
+   font-weight: 850;
+   font-size: 14px;
+}
+.ivx .chip[aria-pressed='true'] {
+   border-color: var(--purple);
+   background: var(--lilac);
+}
+.ivx .chip[aria-pressed='true'] i {
+   background: var(--purple);
+   color: #fff;
+}
+.ivx .chip:last-child {
+   grid-column: 1/-1;
+}
+.ivx .howx {
+   display: flex;
+   flex-direction: column;
+   gap: 4px;
+}
+.ivx .strip {
+   display: flex;
+   gap: 8px;
+   overflow-x: auto;
+   scroll-snap-type: x mandatory;
+   -webkit-overflow-scrolling: touch;
+   scrollbar-width: none;
+   padding: 2px 0;
+   margin: 0 -14px;
+   padding-left: 14px;
+   padding-right: 14px;
+   scroll-padding-left: 14px;
+}
+.ivx .strip::-webkit-scrollbar {
+   display: none;
+}
+.ivx .stepc {
+   flex: 0 0 124px;
+   scroll-snap-align: start;
+   border-radius: 14px;
+   background: var(--lilac);
+   padding: 6px 8px 8px;
+   display: flex;
+   flex-direction: column;
+   gap: 4px;
+}
+.ivx .stepc .pic {
+   position: relative;
+   display: grid;
+   place-items: center;
+}
+.ivx .stepc .pic svg {
+   width: 62px;
+   height: 71px;
+   display: block;
+}
+.ivx .stepc .pic em {
+   position: absolute;
+   top: 0;
+   right: 0;
+   font-style: normal;
+   font-size: 9px;
+   font-weight: 800;
+   letter-spacing: 0.05em;
+   text-transform: uppercase;
+   color: var(--muted);
+   background: #fff;
+   border-radius: 999px;
+   padding: 1px 6px;
+}
+.ivx .stepc p {
+   margin: 0;
+   display: flex;
+   gap: 6px;
+   align-items: flex-start;
+   font-size: 13px;
+   line-height: 16px;
+   font-weight: 700;
+}
+.ivx .stepc p b {
+   flex-shrink: 0;
+   width: 18px;
+   height: 18px;
+   border-radius: 999px;
+   background: var(--purple);
+   color: #fff;
+   font-size: 11px;
+   display: grid;
+   place-items: center;
+}
+.ivx .ph0 {
+   fill: #fff;
+   stroke: #bcb0d0;
+   stroke-width: 2;
+}
+.ivx .stepc .d {
+   fill: #e5ddf0;
+}
+.ivx .stepc .hi {
+   fill: #6b55f7;
+}
+.ivx .stepc .w {
+   fill: #fff;
+}
+.ivx .stepc .tx {
+   fill: #fff;
+   font-size: 8px;
+   font-weight: 800;
+}
+.ivx .stepc .tap {
+   fill: rgba(240, 180, 41, 0.35);
+   stroke: #e0a21a;
+   stroke-width: 1.5;
+}
+.ivx .stepc .br {
+   fill: none;
+   stroke: #e0a21a;
+   stroke-width: 2.5;
+   stroke-linecap: round;
+   stroke-linejoin: round;
+}
+.ivx .stepc .brw {
+   fill: none;
+   stroke: #fff;
+   stroke-width: 2.5;
+   stroke-linecap: round;
+}
+.ivx .dots {
+   display: flex;
+   justify-content: center;
+   gap: 5px;
+}
+.ivx .dots i {
+   width: 6px;
+   height: 6px;
+   border-radius: 999px;
+   background: #d9d0ea;
+}
+.ivx .dots i.on {
+   background: var(--purple);
+}
+.ivx .phold {
+   font-size: 11px;
+   line-height: 14px;
+   font-weight: 800;
+   color: #7a5a00;
+   background: #fff3cf;
+   border: 1px dashed #e0a21a;
+   border-radius: 10px;
+   padding: 4px 8px;
+   text-align: center;
+}
+.ivx .hrow {
+   display: flex;
+   gap: 6px;
+}
+.ivx .mini {
+   flex: 1;
+   min-width: 0;
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   gap: 8px;
+   min-height: 44px;
+   padding: 4px 10px;
+   border: 2px solid var(--line);
+   border-radius: 14px;
+   background: #fff;
+   color: var(--ink);
+   font-size: 14px;
+   line-height: 17px;
+   font-weight: 750;
+   text-decoration: none;
+   cursor: pointer;
+}
+.ivx .mini .pl {
+   flex-shrink: 0;
+   width: 22px;
+   height: 22px;
+   border-radius: 999px;
+   background: var(--lilac);
+   position: relative;
+}
+.ivx .mini .pl::after {
+   content: '';
+   position: absolute;
+   left: 8px;
+   top: 6px;
+   border-left: 8px solid var(--purple);
+   border-top: 5px solid transparent;
+   border-bottom: 5px solid transparent;
+}
+.ivx .steps {
+   margin: 0;
+   padding: 0;
+   list-style: none;
+   counter-reset: s;
+   display: flex;
+   flex-direction: column;
+   gap: 5px;
+}
+.ivx .steps li {
+   counter-increment: s;
+   display: flex;
+   gap: 10px;
+   align-items: center;
+   font-size: 15px;
+   line-height: 19px;
+   font-weight: 600;
+}
+.ivx .steps li::before {
+   content: counter(s);
+   width: 22px;
+   height: 22px;
+   border-radius: 999px;
+   background: var(--lilac);
+   color: var(--purple);
+   display: grid;
+   place-items: center;
+   font-size: 12px;
+   font-weight: 800;
+   flex-shrink: 0;
+}
+.ivx .cov {
+   position: relative;
+   height: 8px;
+   border-radius: 999px;
+   background: #e5ddf0;
+   overflow: hidden;
+   margin-top: 6px;
+}
+.ivx .cov u {
+   position: absolute;
+   top: 0;
+   bottom: 0;
+   background: #4aa256;
+   border-radius: 999px;
+   transition:
+      width 0.4s ease,
+      left 0.4s ease;
+}
+.ivx .cov + small {
+   display: flex;
+   justify-content: space-between;
+   font-size: 11px;
+   font-weight: 700;
+   color: var(--muted);
+   margin-top: 2px;
+}
+.ivx .stack .th .cnt {
+   position: absolute;
+   right: -6px;
+   top: -6px;
+   min-width: 20px;
+   height: 20px;
+   padding: 0 5px;
+   border-radius: 999px;
+   background: var(--ink);
+   color: #fff;
+   font-size: 11px;
+   font-weight: 800;
+   display: grid;
+   place-items: center;
+}
+.ivx .stack .th.busy b {
+   animation: st-pulse 1s ease-in-out infinite !important;
+}
+@keyframes st-pulse {
+   50% {
+      opacity: 0.45;
+   }
+}
+.ivx .same {
+   display: flex;
+   align-items: center;
+   gap: 10px;
+   min-height: 48px;
+   padding: 6px 8px 6px 12px;
+   border: 2px solid var(--purple);
+   border-radius: 16px;
+   background: var(--lilac);
+   font-size: 15px;
+   font-weight: 750;
+}
+.ivx .same span {
+   flex: 1;
+   min-width: 0;
+}
+.ivx .chg {
+   min-height: 44px;
+   padding: 0 10px;
+   border: 0;
+   background: none;
+   color: #4a35c9;
+   font-size: 14px;
+   font-weight: 750;
+   text-decoration: underline;
+   text-underline-offset: 3px;
+   cursor: pointer;
+}
+.ivx .formmock {
+   border: 2px solid var(--line);
+   border-radius: 16px;
+   padding: 10px 12px;
+   display: flex;
+   flex-direction: column;
+   gap: 6px;
+   opacity: 0.8;
+}
+.ivx .formmock b {
+   font-size: 16px;
+}
+.ivx .formmock label {
+   font-size: 13px;
+   font-weight: 700;
+   color: var(--muted);
+}
+.ivx .formmock .fld {
+   border: 2px solid var(--line);
+   border-radius: 12px;
+   padding: 8px 12px;
+   font-size: 17px;
+   font-weight: 700;
+}
+.ivx .formmock .ln {
+   height: 8px;
+   border-radius: 999px;
+   background: #eee8f5;
+}
+.ivx .formmock .ln.s {
+   width: 60%;
+}
+@media (prefers-reduced-motion: reduce) {
+   .ivx .stack .th.busy b {
+      animation: none !important;
+   }
+}
+.ivx[data-card='st-howto'] .stage {
+   min-height: 92px;
+   height: 13vh;
+}
+.ivx .stack .tx b {
+   font-size: 15px;
+}
+.ivx[data-card='st-howto'] .cap {
+   font-size: 12px;
+   line-height: 15px;
+}
+@media (max-height: 620px) {
+   .ivx[data-card='st-howto'] .cap {
+      display: none;
+   }
+   .ivx[data-card='st-howto'] .stage {
+      min-height: 70px;
+      height: 10vh;
+   }
+   .ivx[data-card='st-howto'] .stepc .pic svg {
+      width: 52px;
+      height: 60px;
+   }
+}
+.ivx .grid2.more .chip {
+   min-height: 40px;
+   font-size: 14px;
+   padding: 3px 8px;
+}
+.ivx .grid2.more .chip i {
+   width: 24px;
+   height: 24px;
+   font-size: 12px;
+}
+.ivx .grid2.more {
+   gap: 5px;
+}
+.ivx .tabs {
+   display: flex;
+   gap: 4px;
+   padding: 3px;
+   border-radius: 14px;
+   background: #efe9f8;
+}
+.ivx .tabs button {
+   flex: 1;
+   min-height: 40px;
+   border: 0;
+   border-radius: 11px;
+   background: none;
+   color: var(--muted);
+   font-size: 14px;
+   font-weight: 800;
+   cursor: pointer;
+}
+.ivx .tabs button[aria-selected='true'] {
+   background: #fff;
+   color: var(--ink);
+   box-shadow: 0 1px 3px rgba(59, 47, 74, 0.15);
+}
+.ivx[data-card='st-which'] .stage {
+   min-height: 92px;
+   height: 13vh;
+}
+.ivx .howvid {
+   width: 100%;
+   max-height: 220px;
+   border-radius: 14px;
+   background: #000;
+}
+.ivx .stl {
+   padding: 0 14px 6px;
+}
+.ivx a.go {
+   display: flex;
+   align-items: center;
+   justify-content: center;
+   text-decoration: none;
+}

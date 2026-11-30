@@ -15,10 +15,15 @@ import { readIntakeCard, saveIntakeCard, uploadIntakeFiles } from '@/lib/intake/
 import { cardById, type CardId, type IntakeAnswers, type IntakeReads, type UploadValue } from '@/lib/intake/cards';
 import { evaluateIntake, type IntakeResult } from '@/lib/intake/evaluate';
 import { AUTO_ADVANCE_MS, createInputLock, navReducer, progressOf } from '@/lib/intake/ui';
+import { asUploadFile, useStatementGate } from '@/lib/statement/useStatementGate';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // HOOK income interview: loaded only when the start reply says it is on (its styles and art come with it).
 const InterviewFlow = lazy(() => import('@/app/screen/intake/InterviewFlow'));
+// HOOK statement step (spec 3.11 update): the 30-day history, for every tier, when my_statement_state() says
+// required (switch statement_required). It replaces the GCash card's ask and, for anyone the questions did not
+// ask, comes after the last card. Off / failing → nothing of it mounts.
+const StatementStep = lazy(() => import('@/components/statement/StatementStep'));
 
 const card = 'flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card';
 const DOC_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
@@ -103,10 +108,28 @@ export default function IntakeFlow({
    const [interviewed, setInterviewed] = useState(false);
    // "Not yet" (student, nothing coming in, an allowance) is closed kindly as before: no interview.
    const noInterview = !token || !interview || evaluateIntake(answers, reads).outcome === 'not_yet';
+   // HOOK statement step: asked again at the end (it may have been given inside the interview already).
+   const statement = useStatementGate('registration', Boolean(token));
+   const [statementAt, setStatementAt] = useState<'idle' | 'checking' | 'ask' | 'done'>('idle');
+   /** True while the statement step still has to be checked for or shown at the end. */
+   const statementWaits = () => {
+      if (statementAt === 'ask' || statementAt === 'checking') return true;
+      if (
+         statementAt !== 'idle' ||
+         !token ||
+         evaluateIntake(answers, reads).outcome === 'not_yet' ||
+         !(statement.loading || statement.gate === 'ask')
+      )
+         return false;
+      setStatementAt('checking');
+      void statement.refresh().then((s) => setStatementAt(s?.required && s.stale ? 'ask' : 'done'));
+      return true;
+   };
    useEffect(() => {
+      if (nav.done && (interviewed || noInterview) && statementWaits()) return;
       if (nav.done && (interviewed || noInterview)) onFinish(evaluateIntake(answers, reads), { answers, reads });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finish
-   }, [nav.done, interviewed]);
+   }, [nav.done, interviewed, statementAt]);
 
    // Every card change: lock input for a moment, one analytics event, back to the top.
    useEffect(() => {
@@ -241,7 +264,36 @@ export default function IntakeFlow({
             />
          </Suspense>
       );
+   // HOOK statement step: after the last card, for anyone not yet asked (switch on, required, stale).
+   if (nav.done && statementAt === 'ask' && statement.state && token)
+      return (
+         <Suspense fallback={null}>
+            <StatementStep context="registration" lang={lang} onDone={() => setStatementAt('done')} state={statement.state} token={token} />
+         </Suspense>
+      );
    if (!current || nav.done) return null;
+   // HOOK statement step: the GCash 30-day card becomes the statement step (its files and read are that card's answer).
+   if (current === 'gcash' && statement.gate === 'ask' && statement.state && token)
+      return (
+         <Suspense fallback={null}>
+            <StatementStep
+               context="registration"
+               key="statement-gcash"
+               lang={lang}
+               onDone={(r) => {
+                  if (r.intakeRead) setReads((prev) => ({ ...prev, gcash: r.intakeRead as IntakeReads['gcash'] }));
+                  if (r.intakeRead)
+                     latest.current = {
+                        ...latest.current,
+                        reads: { ...latest.current.reads, gcash: r.intakeRead as IntakeReads['gcash'] }
+                     };
+                  commit('gcash', r.paths.length ? { files: r.paths.slice(0, 6).map(asUploadFile) } : { files: [], skipped: true }, false);
+               }}
+               state={statement.state}
+               token={token}
+            />
+         </Suspense>
+      );
    return (
       <div className={card} key={current} {...guards}>
          <Progress answers={answers} current={current} reads={reads} />

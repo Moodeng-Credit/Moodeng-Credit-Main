@@ -4,6 +4,8 @@ import {
    type FormEvent,
    type PointerEvent,
    type RefObject,
+   lazy,
+   Suspense,
    useCallback,
    useEffect,
    useMemo,
@@ -103,6 +105,10 @@ import { type QuickQuestion } from '@/lib/quickQuestions';
 import { shouldShowWhyNow } from '@/lib/whyNowCopy';
 
 import { termsTooltipIconSrc } from './termsTooltipIcon';
+// HOOK statement step (spec 3.11 update): a fresh 30-day history at the front of the form, only when
+// my_statement_state() says required and stale (switch statement_required). Off / failing → nothing changes.
+import { useStatementGate } from '@/lib/statement/useStatementGate';
+const StatementStep = lazy(() => import('@/components/statement/StatementStep'));
 
 interface LoanRequestModalProps {
    clickOutsideRef: RefObject<HTMLDivElement>;
@@ -1778,6 +1784,11 @@ export default function LoanRequestModal({
    // `suggestion` is a ready-to-post English rewrite built from their text (the translation when
    // it wasn't in English); `category` says why it was flagged, or 'tip' for a pass with advice.
    const reasonLocale = (useOptionalLocalization()?.locale ?? 'en') as ReasonCheckLocale;
+   // HOOK statement step: required and stale → the step first; the form can't be sent until it is done (or
+   // they took the "a person decides" way). Indonesia is never asked (the server says so too).
+   const statementGate = useStatementGate('loan_request', isOpen && !isIdLoan);
+   const [statementDone, setStatementDone] = useState(false);
+   const showStatement = statementGate.gate === 'loan' && !statementDone;
    const idLang: 'id' | 'en' = (reasonLocale as string) === 'id' ? 'id' : 'en';
    // Rupiah peg: without the server's rate an ID request can't be priced, so it can't be sent.
    const idNoRate = isIdLoan && !usdIdrRate;
@@ -2746,6 +2757,11 @@ export default function LoanRequestModal({
          event.preventDefault();
          return;
       }
+      // HOOK statement step: never sent past a required statement (auto-submit / return from KYC included).
+      if (showStatement) {
+         event.preventDefault();
+         return;
+      }
 
       // The submit button stays tappable while unverified on purpose: a dead grey button
       // teaches nothing. Answer the tap — shake the button, pulse the note right above it
@@ -3241,7 +3257,9 @@ export default function LoanRequestModal({
                onPointerCancel={endDismissGesture}
             >
                <div className="flex min-w-0 items-center gap-md-1 pr-3">
-                  {shouldShowReferralStep ? (
+                  {showStatement ? (
+                     <h2 className="sr-only">Your last 30 days</h2>
+                  ) : shouldShowReferralStep ? (
                      <h2 className="text-md-h6 text-md-heading">Invited by someone?</h2>
                   ) : isLoanAccessGated || showContactsStep || showJobStep || showSocialStep || showIncomeGate ? (
                      // These screens carry their own hippo hero + title (Figma style) — no duplicate header.
@@ -3290,7 +3308,19 @@ export default function LoanRequestModal({
                </button>
             </header>
 
-            {shouldShowReferralStep ? (
+            {/* statement-step mount */}
+            {showStatement && statementGate.state ? (
+               <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" data-testid="statement-step">
+                  <Suspense fallback={null}>
+                     <StatementStep
+                        context="loan_request"
+                        lang={(reasonLocale as string) === 'fil' ? 'fil' : 'en'}
+                        onDone={() => setStatementDone(true)}
+                        state={statementGate.state}
+                     />
+                  </Suspense>
+               </div>
+            ) : shouldShowReferralStep ? (
                <div
                   className="flex min-h-0 touch-pan-y flex-col gap-md-2 overflow-y-auto overscroll-contain p-md-2 text-md-b2 text-md-heading"
                   onPointerDown={(event) => startDismissGesture(event, 'referral')}

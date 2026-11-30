@@ -71,6 +71,12 @@ import {
 } from '@/lib/intake/interviewApi';
 import { afterCards, PHOTO_CARD, resumeState } from '@/lib/intake/interviewUi';
 import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
+// HOOK statement step (spec 3.11 update): the history question becomes the statement step when it is on.
+import { type StatementResult, useStatementStep } from '@/components/statement/StatementStep';
+import type { StatementState } from '@/lib/statement/machine';
+import { asUploadFile, useStatementGate } from '@/lib/statement/useStatementGate';
+
+const STATEMENT_OFF: StatementState = { required: false, stale: false, last_at: null, reason: null, source_hint: null, min_days: 28, refresh_days: 30, open_id: null, test: false };
 
 /** The pre-screening page's own recorder (AnswerRecorder). Kept in the props for the callers; the cards now record themselves. */
 export type RecorderProps = {
@@ -167,6 +173,30 @@ export default function InterviewFlow({
    }, [boot]);
 
    const q = useMemo(() => (state ? nextQuestion(state, ev, lang) : null), [state, ev, lang]);
+   // HOOK statement step: the GCash history question, when statement_required asks this borrower (else unchanged).
+   const statementGate = useStatementGate('registration', true);
+   const statementHere = Boolean(q && !q.done && q.kind === 'photo' && q.photo === 'history' && statementGate.gate === 'ask' && !help && !resume);
+   const onStatementDone = (r: StatementResult) => {
+      if (!q || q.done || q.kind !== 'photo') return;
+      if (!r.paths.length || r.status === 'no_statement' || r.status === 'alternative') return void answer(q, { kind: 'option', id: 'none' }, { picked: 'none' });
+      const value = { files: r.paths.slice(0, MAX_FILES.gcash).map(asUploadFile) };
+      const read = (r.intakeRead ?? null) as IntakeReads['gcash'] | null;
+      const nextReads: IntakeReads = read ? { ...liveReads, gcash: read } : liveReads;
+      const nextAnswers: IntakeAnswers = { ...liveAnswers, gcash: value };
+      saveIntakeCard(token, 'gcash', value);
+      setLiveReads(nextReads);
+      setLiveAnswers(nextAnswers);
+      live.current = { answers: nextAnswers, reads: nextReads };
+      void answer(q, { kind: 'photo', ok: Boolean(read?.readable) }, { evidence: evidenceOf(nextAnswers, nextReads) });
+   };
+   const statementStep = useStatementStep({
+      context: 'registration',
+      lang,
+      state: statementGate.state ?? STATEMENT_OFF,
+      token,
+      onDone: onStatementDone,
+      active: statementHere
+   });
 
    // The end: the server works out its (team-only) summary; then the help rounds if it has one thing to ask.
    useEffect(() => {
@@ -539,6 +569,10 @@ export default function InterviewFlow({
             ) : (
                <ReadingCard lang={lang} step={Math.min(photo.step, 3)} />
             );
+      } else if (q.kind === 'photo' && statementHere) {
+         // HOOK statement step: its scene and card, in this one Scene.
+         scene = statementStep.scene;
+         content = statementStep.content;
       } else if (q.kind === 'photo') {
          scene = { ...look, view: 'talk', kick: L('kMore'), lines: [{ text: L('hPre') }, { text: L('hQ') }] };
          content =
@@ -647,7 +681,7 @@ export default function InterviewFlow({
       <Scene
          {...scene}
          big={stage.big ?? scene.big}
-         card={help ? (help.done ? 'end' : `help-${helpView}`) : resume ? 'resume' : q && !q.done ? q.kind : 'end'}
+         card={statementHere ? statementStep.card : help ? (help.done ? 'end' : `help-${helpView}`) : resume ? 'resume' : q && !q.done ? q.kind : 'end'}
          hip={stage.hip ?? scene.hip}
          hop={hop}
          lines={lines}
