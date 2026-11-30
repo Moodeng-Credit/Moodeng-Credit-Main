@@ -1,4 +1,4 @@
-// "Share my win" (share_wins switch, migration 20261201110000; spec 6u): EVERY word a win share can carry, in one
+// "Share my win" (share_wins switch, migration 20261201120000; spec 6u): EVERY word a win share can carry, in one
 // table: the drawn picture's lines, the caption that goes with it, the sheet, the button, alt text, file name.
 // Read with useLocalization().locale; anything other than 'fil' is English (the canvas and the tansan page are
 // not translated by the DOM bridge, so the words are passed in already translated).

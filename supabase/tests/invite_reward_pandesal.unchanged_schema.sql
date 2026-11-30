@@ -1,4 +1,4 @@
--- Everything that existed before 20261201110000_invite_reward_pandesal_share_wins, except what it changes on
+-- Everything that existed before 20261201120000_invite_reward_pandesal_share_wins, except what it changes on
 -- purpose: every function body and its ACL, every trigger, every column, every table / column grant, every
 -- setting row. Run on the chain WITHOUT and WITH the migration (once and twice): the printed lines must be the
 -- same. Left out by name: the two patched functions (queue_interest_refunds, affiliate_dashboard_for), the

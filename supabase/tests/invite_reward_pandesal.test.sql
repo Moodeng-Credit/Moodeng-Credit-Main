@@ -1,4 +1,4 @@
--- Behaviour tests for 20261201110000_invite_reward_pandesal_share_wins, on ONE throwaway database (PGlite) with
+-- Behaviour tests for 20261201120000_invite_reward_pandesal_share_wins, on ONE throwaway database (PGlite) with
 -- every migration applied in order (once, then the file again for "twice"). Never against production.
 -- Runner: scratchpad share-wins/sql/run.mjs, with share-wins/sql/fixture.sql in front of this file (made-up
 -- people: I = ...01 inviter, L = ...02 lender, P = ...03 partner with code PART5, G = ...04 joined with PART5,

@@ -1,4 +1,4 @@
-// Borrower invites in Pandesal (invite_reward = pandesal, migration 20261201110000; spec 6t/6u): every line the
+// Borrower invites in Pandesal (invite_reward = pandesal, migration 20261201120000; spec 6t/6u): every line the
 // invite screens show INSTEAD of "$2" / "+$20" when the server says the reward is Pandesal. In cash mode none of
 // these is used: the screens render exactly as before (src/test/inviteShareOff.test.ts).
 // Read with useLocalization().locale; anything other than 'fil' is English.
