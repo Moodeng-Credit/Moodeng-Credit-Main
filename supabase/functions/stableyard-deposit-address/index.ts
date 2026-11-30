@@ -269,8 +269,19 @@ const handleOnboarding = async (
    body: { challengeId?: unknown; code?: unknown; email?: unknown; consent?: unknown }
 ) => {
    const { data: row } = await admin.from('stableyard_accounts').select('account_id').eq('user_id', userId).maybeSingle();
-   const accountId = row?.account_id as string | undefined;
-   if (!accountId) return json({ error: 'No Stableyard account yet. Open the deposit test first to create one.' }, 409);
+   let accountId = row?.account_id as string | undefined;
+   if (!accountId) {
+      // The cash-out setup normally makes the account first; if that call failed or timed out, make it
+      // here instead of stopping the person at the email step with a test-page message (2026-11-30).
+      const { data: profile } = await admin.from('users').select('wallet_address, wallet_chain_id').eq('id', userId).maybeSingle();
+      const wallet = String(profile?.wallet_address ?? '').trim();
+      if (!EVM_ADDRESS.test(wallet) || (profile?.wallet_chain_id && Number(profile.wallet_chain_id) !== BASE_CHAIN_ID)) {
+         return json({ ok: false, code: 'no_wallet', error: 'Cash-out opens once your first loan is in your Moodeng wallet.' }, 409);
+      }
+      const account = await ensureAccount(admin, userId, wallet);
+      if (!account.ok) return json({ ok: false, error: account.error }, account.status);
+      accountId = account.accountId;
+   }
 
    const fail = (result: { status: number; error: string; code?: string; requestId?: string; data?: unknown }) =>
       json(
