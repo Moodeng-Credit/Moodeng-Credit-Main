@@ -24,6 +24,7 @@ export type RaceOutcome = { score: number; perSecond: number[]; trace: TraceEntr
 type Started = Extract<GameStart, { ok: true }>;
 
 type Live = {
+   sim: unknown;
    core: RaceCore;
    step: (dt?: number) => void;
    renderer: Renderer;
@@ -42,6 +43,7 @@ function makeLive(start: Started, tapMode: boolean, rm: boolean, w: Words): Live
       const s = createMunch(rivals);
       const r = munchRenderer(s, rm, w);
       return {
+         sim: s,
          core: s.core,
          step: s.step,
          renderer: r,
@@ -60,12 +62,13 @@ function makeLive(start: Started, tapMode: boolean, rm: boolean, w: Words): Live
       const s = createBite(rivals, { seed: start.seed });
       const r = biteRenderer(s, rm, w);
       // screen y does not matter: she only slides left and right
-      return { core: s.core, step: s.step, renderer: r, down: (id, x) => s.down(id, x), move: (id, x) => s.move(id, x), up: (id) => s.up(id), cues: s.drainCues };
+      return { sim: s, core: s.core, step: s.step, renderer: r, down: (id, x) => s.down(id, x), move: (id, x) => s.move(id, x), up: (id) => s.up(id), cues: s.drainCues };
    }
    if (g === 'tug') {
       const s = createTug(rivals, { tapMode });
       const r = tugRenderer(s, rm, w);
       return {
+         sim: s,
          core: s.core,
          step: s.step,
          renderer: r,
@@ -83,6 +86,7 @@ function makeLive(start: Started, tapMode: boolean, rm: boolean, w: Words): Live
    const s = createBangka(rivals);
    const r = bangkaRenderer(s, rm, w);
    return {
+      sim: s,
       core: s.core,
       step: s.step,
       renderer: r,
@@ -138,7 +142,7 @@ export default function GameLayer({ start, t, rm, onDone, onTapVersion }: { star
       const words: Words = { go: t('gogo'), time: t('time'), oops: t('oops'), you: t('you') };
       const live = makeLive(start, tapMode, rm, words);
       liveRef.current = live;
-      debugHook({ game, core: live.core, live });
+      debugHook({ game, core: live.core, sim: live.sim });
       let W = 320;
       let H = 480;
       let sc = 1;

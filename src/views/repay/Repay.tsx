@@ -102,6 +102,8 @@ import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/g
 import GcryptoPictureSteps from '@/views/repay/GcryptoPictureSteps';
 import RepaySourceCard from '@/views/repay/RepaySourceCard';
 import RepaySpinNote from '@/views/repay/RepaySpinNote';
+// Tansan hook (spec 6r): a cap waiting after a repayment (renders nothing unless caps are on and one waits).
+import CapHandoff from '@/views/tansan/CapHandoff';
 
 // The step-by-step repay (like onboarding): one small card per step, each ending in a green "done".
 // Already holding enough USDC: one screen with the Pay button (no steps).
@@ -2235,6 +2237,7 @@ export default function Repay() {
                      ) : null}
                      {completion.trustPoints > 0 ? <DoneRow>+{completion.trustPoints} Pandesal points</DoneRow> : null}
                   </div>
+                  {usePreviewLoans || completion.limitSpin ? null : <CapHandoff where="repay" />}
                   {completion.limitSpin || completion.ownRuleLoan ? (
                      // Nothing to show (read failed, or already watched): the new limit row instead, never neither.
                      // (It also holds the claim card: a raise that waits for the "Claim" tap.)
@@ -2326,6 +2329,7 @@ export default function Repay() {
                      </>
                   )}
 
+                  {usePreviewLoans || completion.limitSpin ? null : <CapHandoff where="repay" className="mt-5" />}
                   <div className="mt-5 w-full empty:hidden">
                      <RepayStreakCelebration isPreview={usePreviewLoans} />
                   </div>

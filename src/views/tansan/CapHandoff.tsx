@@ -86,7 +86,7 @@ export default function CapHandoff({ where, lost = false, className = '' }: { wh
                <img className="c" src={ASSET('cap-front.webp')} alt="" style={{ filter: `hue-rotate(${hue}deg)` }} />
                <img className="e" src={ASSET(`${emb}.webp`)} alt="" />
             </span>
-            <span>
+            <span className="tx">
                <b>{lost ? t('missH') : t('gotCap')}</b>
                <small>{t('missL')}</small>
             </span>
