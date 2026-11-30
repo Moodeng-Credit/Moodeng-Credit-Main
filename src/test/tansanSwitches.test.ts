@@ -65,7 +65,9 @@ describe('every tansan surface is hidden unless its switch is on', () => {
       const { el: e } = await mount({ capsOn: false, unpeeled: cap }, '/play', h(TansanPage));
       expect(e.querySelector('[data-plays]')).not.toBeNull();
       expect(e.querySelector('[data-act=tocap]')).toBeNull();
-      expect(e.querySelectorAll('[data-stall]').length).toBe(4);
+      // four games: three race stalls (Bangka Race out since 2026-12-01) + the Shark Chomp tile
+      expect(e.querySelectorAll('[data-stall]').length).toBe(3);
+      expect(e.querySelectorAll('[data-chomp]').length).toBe(1);
    });
    it('caps on, games off: /play/cap shows the cap; no stall, no race', async () => {
       const { el: e } = await mount({ gamesOn: false, unpeeled: cap }, '/play/cap', h(TansanPage, { startAt: 'cap' }));
