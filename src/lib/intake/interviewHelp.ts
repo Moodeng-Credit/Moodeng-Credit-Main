@@ -129,7 +129,20 @@ export type HelpLog = {
    scoreBefore: number;
    scoreAfter: number | null;
    lifted: boolean;
+   /** An explainable minor flag: how they explained it (only a picture or a video clears it; typed is kept for the team). */
+   via?: ExplainVia;
 };
+/**
+ * RULE (George, 2026-11-30): an explained minor flag (late bill, one lending app) stops counting against the bar
+ * only with a picture (receipt / payment plan / last payment) or a short video. A typed explanation is saved and
+ * shown to the team, but the flag still counts (so it can still be the band's "one minor flag allowed").
+ */
+export type ExplainVia = 'picture' | 'video' | 'typed';
+export const EXPLAIN_CLEARS: Record<ExplainVia, boolean> = { picture: true, video: true, typed: false };
+/** The explainable flags cleared for scoring (a picture or a video given for them). Pure. */
+export const clearedFlags = (h: HelpState): HelpItem[] => [
+   ...new Set(h.log.filter((l) => l.result === 'given' && l.via && EXPLAIN_CLEARS[l.via]).map((l) => l.item))
+];
 export type HelpState = {
    /** Asks made so far (2 per round, 6 in all). */
    asks: number;
@@ -160,7 +173,9 @@ export const whatWouldHelp = (
 ): Array<{ item: HelpItem; gain: number; required: boolean }> => {
    if (d.majorFlags.length || d.bar.passes) return [];
    const out: Array<{ item: HelpItem; gain: number; required: boolean }> = [];
-   const open = (i: HelpItem) => !h.cantAlt.includes(i);
+   // Not asked again: what they could not give (nor its alternative), and a flag they already explained.
+   const explained = new Set(h.log.filter((l) => l.result === 'given' && l.via).map((l) => l.item));
+   const open = (i: HelpItem) => !h.cantAlt.includes(i) && !explained.has(i);
    if (d.provenPhp == null && open('proof')) out.push({ item: 'proof', gain: 25, required: true });
    if (!ev.hasHistory && d.bar.allProofs && open('history')) out.push({ item: 'history', gain: 5, required: true });
    if (!ev.hasBill && d.bar.allProofs && open('bill')) out.push({ item: 'bill', gain: 5, required: true });
@@ -273,7 +288,8 @@ export const helpApply = (
    ask: Extract<HelpAsk, { done: false }>,
    result: 'given' | 'cant' | 'later' | 'answered',
    before: Decision,
-   after: Decision | null
+   after: Decision | null,
+   via?: ExplainVia
 ): HelpState => {
    const n: HelpState = JSON.parse(JSON.stringify(h)) as HelpState;
    if (result === 'later') return n;
@@ -291,7 +307,8 @@ export const helpApply = (
       result,
       scoreBefore: before.interviewScore,
       scoreAfter: after?.interviewScore ?? null,
-      lifted
+      lifted,
+      ...(result === 'given' && via ? { via } : {})
    });
    if (after?.bar.passes) n.closed = 'passed';
    else if (after?.majorFlags.length) n.closed = 'major';
@@ -307,7 +324,7 @@ export const helpTeamLines = (h: HelpState, end: Extract<HelpAsk, { done: true }
    if (!h.log.length && !end) return [];
    const asks = h.log.map(
       (l) =>
-         `${l.item.startsWith('fact:') ? `asked ${l.item.slice(5)}` : (HELP_ITEMS[l.item as keyof typeof HELP_ITEMS]?.label ?? l.item)}${l.alt ? ` (alternative: ${HELP_ITEMS[l.item as keyof typeof HELP_ITEMS]?.alt.label})` : ''} → ${l.result}${l.lifted ? ' ✔ lifted over the bar' : ''}`
+         `${l.item.startsWith('fact:') ? `asked ${l.item.slice(5)}` : (HELP_ITEMS[l.item as keyof typeof HELP_ITEMS]?.label ?? l.item)}${l.alt ? ` (alternative: ${HELP_ITEMS[l.item as keyof typeof HELP_ITEMS]?.alt.label})` : ''} → ${l.result}${l.via ? (EXPLAIN_CLEARS[l.via] ? ` (${l.via})` : ' (typed explanation: read it; the flag still counts)') : ''}${l.lifted ? ' ✔ lifted over the bar' : ''}`
    );
    return [
       ...(asks.length

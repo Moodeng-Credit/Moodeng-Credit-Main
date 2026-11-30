@@ -824,7 +824,7 @@ const flagWorld = () => {
 const helpStep = (w: World, seq: number, item: string, x: Partial<StepRow>) =>
    appStep(w, seq, `help:${item}`, { kind: 'help', ...x });
 
-Deno.test('help rounds: "bill late under 2 months" is asked, explained in words, saved and re-scored over the bar', async () => {
+Deno.test('help rounds: "bill late under 2 months" explained in words is saved for the team but still counts; a picture then clears the other flag', async () => {
    const w = flagWorld();
    assertEquals((await placeInterview(store(w), 'ps1'))!.decision.minorFlags, ['a bill late under 2 months', 'one lending app, not late']);
    const first = await turn(store(w), deps(w), 'u1', TOKEN, 'en', null);
@@ -840,16 +840,34 @@ Deno.test('help rounds: "bill late under 2 months" is asked, explained in words,
    helpStep(w, 101, 'late_bill', { raw: 'ok' });
    assert((await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'late_bill', result: 'given' })).ok);
    assertEquals(w.l.iv?.help?.asks ?? 0, 0);
+   // A typed explanation: saved, counted as given (not asked again), shown to the team — but the flag still counts.
    w.l.steps.find((s) => s.seq === 101)!.raw = 'Paid it last Friday, they gave me until the 15th for the rest';
-   const end = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'late_bill', result: 'given' });
-   assertEquals(end, { ok: true, done: true, outcome: 'passed', text: 'Thank you. That’s all we need for now.', link: null });
+   const next = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'late_bill', result: 'given' });
+   assert(next.ok && !next.done && next.item === 'lending_app' && next.seq === 102);
+   assertEquals(w.placed.at(-1)!.result.minorFlags, ['a bill late under 2 months', 'one lending app, not late']);
    assertEquals(
-      w.l.iv?.help?.log.map((x) => [x.item, x.result, x.lifted]),
-      [['late_bill', 'given', true]]
+      w.l.iv?.help?.log.map((x) => [x.item, x.result, x.via, x.lifted]),
+      [['late_bill', 'given', 'typed', false]]
    );
-   assertEquals(w.placed.at(-1)!.result.minorFlags, ['one lending app, not late']);
+   // A picture for the lending app clears that one: one minor flag left, which this band allows → over the bar.
+   helpStep(w, 102, 'lending_app', { option_id: 'receipt', raw: `${TOKEN}/intake-extra-1.jpg` });
+   const end = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'lending_app', result: 'given' });
+   assertEquals(end, { ok: true, done: true, outcome: 'passed', text: 'Thank you. That’s all we need for now.', link: null });
+   assertEquals(w.placed.at(-1)!.result.minorFlags, ['a bill late under 2 months']);
+   assertEquals(w.l.iv?.help?.log.at(-1)?.via, 'picture');
+   assert(w.team.at(-1)!.text.includes('typed explanation: read it; the flag still counts'));
    // The help step is not an interview answer: the replay is the same with or without it.
    assertEquals(replay(w.l).skipped, replay({ ...w.l, steps: w.l.steps.filter((x) => x.kind !== 'help') }).skipped);
+});
+
+Deno.test('help rounds: a short video explaining the late bill clears it like a picture', async () => {
+   const w = flagWorld();
+   await turn(store(w), deps(w), 'u1', TOKEN, 'en', null);
+   helpStep(w, 101, 'late_bill', { video_path: `${TOKEN}/interview-help_late_bill-1.mp4` });
+   const r = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'late_bill', result: 'given' });
+   assert(r.ok && r.done && r.outcome === 'passed');
+   assertEquals(w.placed.at(-1)!.result.minorFlags, ['one lending app, not late']);
+   assertEquals(w.l.iv?.help?.log.map((x) => [x.item, x.via, x.lifted]), [['late_bill', 'video', true]]);
 });
 
 Deno.test('help rounds: "one lending app, not late" — the alternative from the table, then a receipt picture or a recording', async () => {
@@ -882,8 +900,12 @@ Deno.test('help rounds: "one lending app, not late" — the alternative from the
    assertEquals(w.placed.at(-1)!.result.minorFlags, ['a bill late under 2 months']);
    // The income cards' answers were never touched by these asks.
    assertEquals(w.l.ps.answers.bill, file('bill'));
-   // A recorded explanation counts too.
-   assertEquals(explained([{ ...w.l.steps[0], kind: 'help', qid: 'help:late_bill', raw: null, option_id: null, video_path: `${TOKEN}/interview-help_late_bill-1.mp4` }], 'late_bill'), true);
+   // How each kind of explanation is read (a picture or a video wins over words).
+   const st = { ...w.l.steps[0], kind: 'help', qid: 'help:late_bill', raw: null, option_id: null, video_path: null };
+   assertEquals(explained([{ ...st, video_path: `${TOKEN}/interview-help_late_bill-1.mp4` }], 'late_bill'), 'video');
+   assertEquals(explained([{ ...st, raw: 'Binayaran ko na po' }, { ...st, option_id: 'plan' }], 'late_bill'), 'picture');
+   assertEquals(explained([{ ...st, raw: 'Binayaran ko na po' }], 'late_bill'), 'typed');
+   assertEquals(explained([{ ...st, raw: 'ok' }], 'late_bill'), null);
 });
 
 // ── 3.10 addendum 2: a video sent on Messenger when the app could not record ─────────────────────────

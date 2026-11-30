@@ -36,7 +36,9 @@ import {
 } from './intakeInterview.ts';
 import type { FollowUp } from './intakeInterviewAi.ts';
 import {
+   clearedFlags,
    emptyHelp,
+   type ExplainVia,
    HELP_COPY,
    helpApply,
    helpNext,
@@ -724,24 +726,25 @@ export const interviewGate = async (
 export const HELP_CARD: Record<string, 'proof' | 'gcash' | 'bill'> = { proof: 'proof', history: 'gcash', bill: 'bill' };
 /**
  * The two minor flags that can be explained (3.12: "a minor flag that can be explained"): a bill late under
- * 2 months, one lending app not late. Taken: a receipt / payment-plan screenshot (the help table's ask and its
- * alternative), or a short typed or recorded explanation. Saved as a help step (seq 101–106, qid help:<item>);
+ * 2 months, one lending app not late. Taken: a receipt / payment-plan picture (the help table's ask and its
+ * alternative), a short video, or a typed explanation. Saved as a help step (seq 101–106, qid help:<item>);
  * the files go to the link's "extra" folder and never replace an income card's answer.
- * OWNER TO CONFIRM: once explained, that flag no longer counts against the bar (the team still sees it).
+ * Only a picture or a video clears the flag for scoring (EXPLAIN_CLEARS, intakeInterviewHelp.ts); a typed
+ * explanation is kept for the team and the flag still counts.
  */
 export const HELP_EXPLAIN = new Set(['late_bill', 'lending_app']);
 const EXPLAIN_OPTIONS = new Set(['receipt', 'plan']);
-/** Did they leave something for this explain item? (a typed explanation of 8+ characters, a recording, or a picture). Pure. */
-export const explained = (steps: StepRow[], item: string): boolean =>
-   steps.some(
-      (s) =>
-         s.kind === 'help' &&
-         s.qid === `help:${item}` &&
-         ((s.raw ?? '').trim().length >= 8 || Boolean(s.video_path) || EXPLAIN_OPTIONS.has(s.option_id ?? ''))
-   );
-/** The evidence with the explained minor flags taken out (through Loaded.extra, which evidenceOf already honours). Pure. */
+/** How they explained this item, from their saved help steps (a picture or a video wins over words); null = nothing usable. Pure. */
+export const explained = (steps: StepRow[], item: string): ExplainVia | null => {
+   const mine = steps.filter((s) => s.kind === 'help' && s.qid === `help:${item}`);
+   if (mine.some((s) => EXPLAIN_OPTIONS.has(s.option_id ?? ''))) return 'picture';
+   if (mine.some((s) => Boolean(s.video_path))) return 'video';
+   if (mine.some((s) => (s.raw ?? '').trim().length >= 8)) return 'typed';
+   return null;
+};
+/** The evidence with the cleared minor flags taken out (through Loaded.extra, which evidenceOf already honours). Pure. */
 const withExplained = (l: Loaded, h: HelpState): Loaded => {
-   const done = new Set(h.log.filter((x) => x.result === 'given' && HELP_EXPLAIN.has(x.item)).map((x) => x.item));
+   const done = new Set(clearedFlags(h));
    if (!done.size) return l;
    return {
       ...l,
@@ -821,7 +824,8 @@ export const helpTurn = async (
    let help: HelpState = saved;
    const pending = saved.pending ?? null;
    // "Given" for an explain item counts only when their explanation or picture is saved.
-   const given = input?.result === 'given' && pending && HELP_EXPLAIN.has(pending.item) ? explained(l.steps, pending.item) : true;
+   const via = pending && HELP_EXPLAIN.has(pending.item) ? explained(l.steps, pending.item) : null;
+   const given = input?.result === 'given' && pending && HELP_EXPLAIN.has(pending.item) ? via !== null : true;
    if (input && pending && pending.item === input.item && given) {
       if (input.result === 'later') {
          return { ok: true, done: true, outcome: 'nothing_fixable', text: null, link: deps.resumeUrl(token) };
@@ -840,8 +844,9 @@ export const helpTurn = async (
          allowType: false
       };
       // Re-scored with what was just added (for an explain item, the explanation itself).
-      const after = input.result === 'given' ? work(helpApply(saved, asked, 'given', before, null)).d : null;
-      help = helpApply(saved, asked, input.result, before, after);
+      const how = input.result === 'given' ? (via ?? undefined) : undefined;
+      const after = input.result === 'given' ? work(helpApply(saved, asked, 'given', before, null, how)).d : null;
+      help = helpApply(saved, asked, input.result, before, after, how);
    }
    const cur = work(help);
    const end = cur.ask.done ? cur.ask : null;

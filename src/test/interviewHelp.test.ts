@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { decide, emptyState, type Evidence, type InterviewState } from '@/lib/intake/interview';
 import {
+   clearedFlags,
    emptyHelp,
+   EXPLAIN_CLEARS,
    HELP_COPY,
    HELP_ITEMS,
    helpApply,
@@ -189,6 +191,21 @@ describe('help rounds: the three evaluation cases', () => {
       // A new round: one more nudge.
       const two = { ...n, asks: 2 };
       expect(helpNudgeDue(two, true)).toBe(true);
+   });
+   it('an explained minor flag clears only with a picture or a video; typed is kept and still counts, and is not asked again', () => {
+      expect(EXPLAIN_CLEARS).toEqual({ picture: true, video: true, typed: false });
+      const log = (item: 'late_bill' | 'lending_app', via: 'picture' | 'video' | 'typed') =>
+         ({ round: 1, item, alt: null, result: 'given' as const, scoreBefore: 80, scoreAfter: 80, lifted: false, via });
+      const h: HelpState = { ...emptyHelp(), asks: 2, log: [log('late_bill', 'typed'), log('lending_app', 'picture')] };
+      expect(clearedFlags(h)).toEqual(['lending_app']);
+      expect(clearedFlags({ ...emptyHelp(), log: [log('late_bill', 'video')] })).toEqual(['late_bill']);
+      // Two minor flags where the band allows one: the typed one is not asked again (the other one is).
+      const e0 = proven(11_000, { lateBill: 'under2', desperation: { ...ev().desperation, lendingApps: 1, lateWithLender: false } });
+      const d = decide(stateWith([], 11_000), e0);
+      expect(d.minorFlags).toHaveLength(2);
+      const items = whatWouldHelp(d, e0, { ...emptyHelp(), log: [log('late_bill', 'typed')] }).map((x) => x.item);
+      expect(items).not.toContain('late_bill');
+      expect(items).toContain('lending_app');
    });
    it('the Messenger nudge is always true: "One more thing would help." (never "and we’re done")', () => {
       expect(HELP_COPY.nudge).toEqual({ en: 'One more thing would help.', fil: 'Isa pa sanang tulong.' });
