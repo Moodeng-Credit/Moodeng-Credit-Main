@@ -105,10 +105,12 @@ const teamChat = async (svc: Svc) => {
    return String(data?.value ?? '').trim() || DEFAULT_CASHOUT_ALERT_CHAT_ID;
 };
 
-const whoLabel = (u: { username?: string | null; display_name?: string | null; id: string }) => {
+// "(test)" on test accounts, so a test check-in never reads like a real borrower in the team chat.
+const whoLabel = (u: { username?: string | null; display_name?: string | null; id: string; is_test?: boolean | null }) => {
    const name = u.display_name?.trim();
    const handle = u.username?.trim() ? `@${u.username.trim()}` : null;
-   return [name, handle].filter(Boolean).join(' · ') || u.id.slice(0, 8);
+   const who = [name, handle].filter(Boolean).join(' · ') || u.id.slice(0, 8);
+   return u.is_test ? `${who} (test)` : who;
 };
 
 const postTeam = async (svc: Svc, userId: string, text: string) => {
@@ -141,7 +143,7 @@ const recordReply = async (svc: Svc, row: CheckinRow, reply: { atIso: string; ch
       .is('replied_at', null)
       .select('id');
    if (!updated?.length) return null;
-   const { data: u } = await svc.from('users').select('id, username, display_name').eq('id', row.user_id).maybeSingle();
+   const { data: u } = await svc.from('users').select('id, username, display_name, is_test').eq('id', row.user_id).maybeSingle();
    await postTeam(
       svc,
       row.user_id,
@@ -431,7 +433,7 @@ export const runCashoutCheckins = async (
          .select('id');
       if (!marked?.length) continue;
       closed++;
-      const { data: u } = await svc.from('users').select('id, username, display_name').eq('id', row.user_id).maybeSingle();
+      const { data: u } = await svc.from('users').select('id, username, display_name, is_test').eq('id', row.user_id).maybeSingle();
       await postTeam(
          svc,
          row.user_id,
