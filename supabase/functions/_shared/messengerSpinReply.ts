@@ -6,6 +6,7 @@
 // one), and the reminders we send in the next day get through. Rules live in the database
 // (migration 20261122120000_spin_wheel); mode 'team' answers only the team, 'off' answers nobody.
 import { sendMessengerMessage } from './sendpulse.ts';
+import { loadRewardUnits } from './voucherRewardsMode.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -21,10 +22,20 @@ export const parseSpinMessage = (text: string): string | null | undefined => {
 
 export const spinLink = (code: string | null): string => (code ? `https://moodeng.app/spin/${code}` : 'https://moodeng.app/spin');
 
-export const spinReplyText = (hasCampaign: boolean): string =>
+// `pandesal`: this person's prizes are Pandesal now (voucher_rewards, the same rule as the app's
+// my_pandesal().rewards_mode). Left out, or any lookup failure: today's food words, exactly.
+export const spinReplyText = (hasCampaign: boolean, pandesal = false): string =>
    hasCampaign
-      ? '🎡 Your Moo-Spin is waiting! Read the post, answer 1 question, then spin for free food.'
+      ? pandesal
+         ? '🎡 Your Moo-Spin is waiting! Read the post, answer 1 question, then spin for Pandesal.'
+         : '🎡 Your Moo-Spin is waiting! Read the post, answer 1 question, then spin for free food.'
       : '🎡 Moo-Spin! Tap below to see your spins and prizes.';
+
+/** The button card under the reply. */
+export const spinReplyCard = (code: string | null, pandesal = false) => ({
+   title: pandesal ? 'Moo-Spin 🎡 Free Pandesal prizes' : 'Moo-Spin 🎡 Free food prizes',
+   button: { title: 'Spin now', url: spinLink(code) }
+});
 
 const modeOf = (raw: unknown): string => {
    try {
@@ -61,9 +72,11 @@ export const handleSpinMessage = async (svc: Svc, userId: string, contactId: str
       const { data: campaigns } = await query;
       const code: string | null = campaigns?.[0]?.code ?? null;
 
+      // Food or Pandesal for this person (one read; never throws: any failure = the food words).
+      const pandesal = (await loadRewardUnits(svc, [userId])).get(userId)?.kind === 'pandesal';
       const res = await sendMessengerMessage(contactId, {
-         text: spinReplyText(Boolean(code)),
-         card: { title: 'Moo-Spin 🎡 Free food prizes', button: { title: 'Spin now', url: spinLink(code) } }
+         text: spinReplyText(Boolean(code), pandesal),
+         card: spinReplyCard(code, pandesal)
       });
       if (!res.ok) console.error('messenger-spin-reply: send failed', res.reason);
       return true;
