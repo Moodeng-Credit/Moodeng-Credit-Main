@@ -100,6 +100,12 @@
 --      every rule: the tier rule, the +$10 step and the first spin ladder, also for a loan funded before the
 --      switch date. A loan paid after its due day earns no step and no spin ('none', reason 'late').
 --      Only legacy joiners (before 2026-09-01) keep the rule they had: lateness does not block their step.
+--      "Legacy" here is the JOIN DATE alone. Indonesia (users.market = 'ID') has no tiers, but an Indonesian
+--      borrower who joined from 2026-09-01 needs an on-time repayment for the +$10 step like everyone else;
+--      one who joined before it keeps the old rule. (To leave every Indonesian borrower on the old rule
+--      instead: add "or the borrower's market is 'ID'" to the two "not v_legacy" tests in
+--      app_private.apply_loan_progression_core_at and to my_limit_notice's "legacy", and give
+--      evaluateCreditProgression in both TypeScript copies the market.)
 --      public.my_limit_notice tells the borrower so (new keys, see section 10b):
 --        "late": true | false, "late_since": the repayment time or null public.apply_loan_progression keeps its 5
 --      arguments (the 7-argument one from the hardening file is dropped).
@@ -869,7 +875,8 @@ $hooks$;
 --                   Tier 1 never grows by any path (a spin, a lucky try, the sure path, a saved +$1, a
 --                   claim), with or without a team-set number. Only the team's +1 level button
 --                   (public.admin_shift_limit) moves a tier 1 limit.
---   no row       -> the tiers do not apply at all: legacy joiners and Indonesia (their old rules).
+--   no row       -> the tiers do not apply at all: legacy joiners and Indonesia (their old rules: the +$10
+--                   step; since 2026-11-30 on time is required for those who joined from 2026-09-01).
 -- "Does this borrower grow on the tier rules?" is app_private.grows_on_tier (a cap above zero), NOT "is
 -- there a row".
 drop function if exists app_private.growth_budget(jsonb);
@@ -1335,7 +1342,8 @@ revoke all on function app_private.spin_budget_used(uuid, timestamptz, uuid, boo
 --   mode: 'budget' = the tier rule (a loan held into its second half and paid on time adds up to `step`; a
 --           loan paid earlier but at least `early_days` after funding gets one spin for one of `prizes`;
 --           sooner than that, nothing; never more than `budget` in any 30 days, `budget_left` of it now)
---         'step'   = everything else (legacy joiners, Indonesia: 2nd half, +$10; tier 1: nothing grows)
+--         'step'   = everything else (legacy joiners, Indonesia: 2nd half, +$10, and paid on time unless
+--                    they joined before 2026-09-01; tier 1: nothing grows)
 --   prior: 'spin' | 'step', for a loan funded before ladder5_from only
 --   source: 'team' | 'income_proof' | 'sign_up' (an AI-read payslip shows as 'sign_up', answered)
 --   has_proof: true when they have shown their income (an approved document or AI-read evidence, not
