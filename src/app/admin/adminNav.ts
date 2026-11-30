@@ -35,6 +35,7 @@ export type AdminTab =
    | 'proof-requests'
    | 'referrals'
    | 'affiliates'
+   | 'bills'
    | 'grab-vouchers'
    | 'spin-wheel'
    | 'borrower-contacts'
@@ -90,6 +91,7 @@ export const navGroups: NavGroup[] = [
       id: 'finance',
       label: 'Finance',
       items: [
+         { id: 'bills', label: 'Bills' },
          { id: 'credit-line', label: 'Credit line' },
          { id: 'real-cost', label: 'Borrower real cost' },
          { id: 'credit-line-cost', label: 'Credit line real cost' }
@@ -188,6 +190,7 @@ export const ALL_ADMIN_TABS: readonly AdminTab[] = [
    'proof-requests',
    'referrals',
    'affiliates',
+   'bills',
    'grab-vouchers',
    'spin-wheel',
    'borrower-contacts',
