@@ -28,7 +28,7 @@ const supa = vi.hoisted(() => {
          if (state.mode === 'missing') return Promise.resolve({ data: null, error: { code: 'PGRST202', message: 'Could not find the function' } });
          if (state.mode === 'off') return Promise.resolve({ data: { on: false }, error: null });
          return Promise.resolve({
-            data: { on: true, done: state.mode === 'done', skipped: state.mode === 'skipped', shown: state.mode !== 'due', low: state.mode === 'low' },
+            data: { on: true, done: state.mode === 'done', skipped: state.mode === 'skipped', shown: state.mode === 'shown' },
             error: null
          });
       }
@@ -170,7 +170,7 @@ describe('call_lesson off: /onboarding/connect is exactly origin/staging', () =>
 });
 
 describe('call_lesson on: the lesson step', () => {
-   it('shows right before the booking, full screen, Standard version, then Skip for now lands on the calendar', async () => {
+   it('shows right before the booking, full screen, then Skip for now lands on the calendar', async () => {
       supa.state.mode = 'due';
       await render();
       const frame = container.querySelector('iframe');
@@ -215,11 +215,26 @@ describe('call_lesson on: the lesson step', () => {
       expect(supa.rpcCalls).not.toContainEqual(['call_lesson_mark', { p_result: 'done' }]);
    });
 
-   it('low income plays the other "When to pay" version', async () => {
-      supa.state.mode = 'low';
-      // 'low' rows come back as already shown, not done or skipped: still due
+   it('opened before but left without a finish or a skip: shown again', async () => {
+      supa.state.mode = 'shown';
       await render();
-      expect(container.querySelector('iframe')?.getAttribute('src')).toBe('/lessons/before-your-call.html?v=s');
+      expect(container.querySelector('iframe')?.getAttribute('src')).toBe('/lessons/before-your-call.html?v=h');
+   });
+
+   it('a slow answer never holds the calendar back (1.5s, then the booking as today)', async () => {
+      const fast = supa.client.rpc;
+      supa.client.rpc = ((fn: string, args?: unknown) =>
+         fn === 'call_lesson_context' ? new Promise(() => undefined) : fast(fn, args)) as typeof fast;
+      try {
+         await render();
+         expect(container.innerHTML).toBe('');
+         await act(async () => {
+            await new Promise((r) => setTimeout(r, 1600));
+         });
+         compare('call-straight');
+      } finally {
+         supa.client.rpc = fast;
+      }
    });
 
    it('shown once: done or skipped on the server = straight to the booking, same as off', async () => {
@@ -262,12 +277,12 @@ describe('callLesson helpers', () => {
       expect(parseCallLesson(null)).toEqual({ on: false });
       expect(parseCallLesson({ on: 'yes' })).toEqual({ on: false });
       expect(parseCallLesson([1])).toEqual({ on: false });
-      expect(parseCallLesson({ on: true, done: true })).toEqual({ on: true, done: true, skipped: false, shown: false, low: false });
+      expect(parseCallLesson({ on: true, done: true })).toEqual({ on: true, done: true, skipped: false, shown: false });
    });
    it('due only with the switch on, signed in, not done / skipped', () => {
       expect(callLessonDue(undefined, USER_ID)).toBe(false);
       expect(callLessonDue({ on: false }, USER_ID)).toBe(false);
-      const on = { on: true as const, done: false, skipped: false, shown: true, low: false };
+      const on = { on: true as const, done: false, skipped: false, shown: true };
       expect(callLessonDue(on, null)).toBe(false);
       expect(callLessonDue(on, USER_ID)).toBe(true);
       expect(callLessonDue({ ...on, done: true }, USER_ID)).toBe(false);
@@ -279,6 +294,6 @@ describe('callLesson helpers', () => {
    });
    it('the lesson URL carries the version and the language', () => {
       expect(callLessonSrc()).toBe('/lessons/before-your-call.html?v=h');
-      expect(callLessonSrc({ low: true, lang: 'tl' })).toBe('/lessons/before-your-call.html?v=s&l=tl');
+      expect(callLessonSrc({ lang: 'tl' })).toBe('/lessons/before-your-call.html?v=h&l=tl');
    });
 });

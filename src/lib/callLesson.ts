@@ -12,7 +12,7 @@ export const CALL_LESSON_PATH = '/before-your-call';
 export const LESSONS_SOURCE = 'moodeng-lessons';
 export const LESSONS_HOST = 'moodeng-lessons-host';
 
-export type CallLessonState = { on: false } | { on: true; done: boolean; skipped: boolean; shown: boolean; low: boolean };
+export type CallLessonState = { on: false } | { on: true; done: boolean; skipped: boolean; shown: boolean };
 export type CallLessonResult = 'shown' | 'done' | 'skipped';
 
 const OFF: CallLessonState = { on: false };
@@ -21,7 +21,7 @@ export const parseCallLesson = (data: unknown): CallLessonState => {
    if (!data || typeof data !== 'object' || Array.isArray(data)) return OFF;
    const v = data as Record<string, unknown>;
    if (v.on !== true) return OFF;
-   return { on: true, done: v.done === true, skipped: v.skipped === true, shown: v.shown === true, low: v.low === true };
+   return { on: true, done: v.done === true, skipped: v.skipped === true, shown: v.shown === true };
 };
 
 export const fetchCallLesson = async (): Promise<CallLessonState> => {
@@ -78,10 +78,13 @@ export const callLessonDue = (state: CallLessonState | undefined, userId: string
    return here !== 'done' && here !== 'skipped';
 };
 
-/** The lesson page's own URL: the "When to pay" version (low income or not) and the app's language. */
-export const callLessonSrc = (opts: { low?: boolean; lang?: 'en' | 'tl' } = {}) => {
+/**
+ * The lesson page's own URL with the app's language. v=h hides the page's preview-only version switch ("When to
+ * pay" teaches the one growth rule now, so there is no other version to pick).
+ */
+export const callLessonSrc = (opts: { lang?: 'en' | 'tl' } = {}) => {
    const q = new URLSearchParams();
-   q.set('v', opts.low ? 's' : 'h');
+   q.set('v', 'h');
    if (opts.lang === 'tl') q.set('l', 'tl');
    return `${CALL_LESSON_SRC}?${q.toString()}`;
 };

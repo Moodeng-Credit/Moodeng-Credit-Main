@@ -16,9 +16,8 @@
 --   skipped_at  they tapped "Skip for now" in registration (the step does not open again; the reminder line and
 --               the hub tile still offer it until done_at is set)
 --
--- public.call_lesson_context() → jsonb (signed in): {on:false} | {on:true, done, skipped, shown, low}
---   low = the low-income version of "When to pay" (same rule as public.my_limit_notice's low_income: their
---   ceiling is $35 or less and they joined from 2026-10-01). Only picks which version plays; never shown as a number.
+-- public.call_lesson_context() → jsonb (signed in): {on:false} | {on:true, done, skipped, shown}
+--   ("When to pay" now teaches the one growth rule, so there is no low-income version to pick.)
 -- public.call_lesson_mark(p_result text) → jsonb: 'shown' | 'done' | 'skipped' (first time kept; 'done' always
 --   wins over a skip). {ok:false} when the switch is off for them.
 -- public.call_lesson_due_for(p_user uuid) → boolean (service role only, for the call messages): switch on for that
@@ -77,26 +76,16 @@ returns jsonb language plpgsql stable security definer set search_path to '' as 
 declare
   v_me uuid := auth.uid();
   v_row public.call_lesson_progress;
-  v_low boolean := false;
 begin
   if v_me is null or not app_private.call_lesson_on(v_me) then
     return jsonb_build_object('on', false);
   end if;
   select * into v_row from public.call_lesson_progress p where p.user_id = v_me;
-  begin
-    select (coalesce((app_private.limit_ceiling(u.id)->>'ceiling')::numeric, 1000) <= 35
-            and u.created_at >= timestamptz '2026-10-01 00:00:00+07')
-      into v_low
-      from public.users u where u.id = v_me;
-  exception when others then
-    v_low := false;
-  end;
   return jsonb_build_object(
     'on', true,
     'done', v_row.done_at is not null,
     'skipped', v_row.skipped_at is not null,
-    'shown', v_row.shown_at is not null,
-    'low', coalesce(v_low, false)
+    'shown', v_row.shown_at is not null
   );
 end;
 $function$;

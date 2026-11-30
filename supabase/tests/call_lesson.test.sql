@@ -31,12 +31,7 @@ begin
   return r;
 end $$;
 
-insert into public.users (id, market, created_at) values
-  (pg_temp.u(1), 'PH', now() - interval '2 days'),
-  (pg_temp.u(2), 'PH', now() - interval '2 days'),
-  (pg_temp.u(3), 'ID', now() - interval '2 days'),
-  (pg_temp.u(4), null, timestamptz '2026-09-15 00:00:00+07');
-insert into public.limit_ceilings_stub (user_id, ceiling) values (pg_temp.u(2), 35), (pg_temp.u(4), 30);
+insert into public.users (id, market) values (pg_temp.u(1), 'PH'), (pg_temp.u(2), 'PH'), (pg_temp.u(3), 'ID'), (pg_temp.u(4), null);
 
 select pg_temp.check('switch defaults to off', (select value from public.telegram_bot_settings where key = 'call_lesson') = 'off');
 select pg_temp.check('off: exactly {on:false}', pg_temp.ctx(pg_temp.u(1)) = '{"on": false}'::jsonb);
@@ -53,10 +48,9 @@ select pg_temp.check('test: Indonesia never, even when listed', pg_temp.ctx(pg_t
 
 select pg_temp.sw('call_lesson', 'on');
 select pg_temp.check('on: fresh person = not done, not skipped, not shown',
-  pg_temp.ctx(pg_temp.u(1)) = '{"on": true, "done": false, "skipped": false, "shown": false, "low": false}'::jsonb);
+  pg_temp.ctx(pg_temp.u(1)) = '{"on": true, "done": false, "skipped": false, "shown": false}'::jsonb);
 select pg_temp.check('on: due for the call messages', public.call_lesson_due_for(pg_temp.u(1)));
-select pg_temp.check('low income ($35, joined from October) plays the other version', (pg_temp.ctx(pg_temp.u(2)) ->> 'low')::boolean);
-select pg_temp.check('joined before October is never the low version', not (pg_temp.ctx(pg_temp.u(4)) ->> 'low')::boolean);
+select pg_temp.check('on: a market-less account is on too', (pg_temp.ctx(pg_temp.u(4)) ->> 'on')::boolean);
 select pg_temp.check('a bad result word is refused', pg_temp.mark(pg_temp.u(1), 'nope') = '{"ok": false}'::jsonb);
 select pg_temp.mark(pg_temp.u(1), 'shown');
 select pg_temp.mark(pg_temp.u(1), 'skipped');
@@ -73,7 +67,7 @@ select case when count(*) filter (where not ok) = 0 then '' else string_agg(case
 select count(*) filter (where ok) || '/' || count(*) || ' passed' from results;
 \else
 -- Stand-ins for Supabase: roles with Supabase's DEFAULT grants, auth.uid() from the JWT claim, and the tables /
--- functions the migration reads (only the columns it uses). app_private.limit_ceiling reads a stub table.
+-- the tables the migration reads (only the columns it uses).
 do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon nologin; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated nologin; end if;
@@ -90,10 +84,7 @@ grant execute on function auth.uid() to anon, authenticated;
 create schema if not exists app_private;
 grant usage on schema app_private to anon, authenticated;
 alter default privileges in schema app_private grant all on functions to anon, authenticated;
-create table public.users (id uuid primary key, market text, created_at timestamptz default now());
+create table public.users (id uuid primary key, market text);
 create table public.telegram_bot_settings (key text primary key, value text not null);
-create table public.limit_ceilings_stub (user_id uuid primary key, ceiling numeric);
-revoke all on public.users, public.telegram_bot_settings, public.limit_ceilings_stub from anon, authenticated;
-create or replace function app_private.limit_ceiling(p_user uuid) returns jsonb language sql stable security definer set search_path = '' as $$
-  select coalesce((select jsonb_build_object('ceiling', s.ceiling) from public.limit_ceilings_stub s where s.user_id = p_user), '{}'::jsonb) $$;
+revoke all on public.users, public.telegram_bot_settings from anon, authenticated;
 \endif

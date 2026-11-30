@@ -122,6 +122,12 @@ export default function ConnectBeforeKyc() {
    // Off (or the switch RPC failing) = this screen exactly as before.
    const lesson = useCallLesson(isPreview ? null : user?.id);
    const [lessonClosed, setLessonClosed] = useState(false);
+   // A slow answer never holds the calendar back: after 1.5s it opens as today, and the lesson waits for another visit.
+   useEffect(() => {
+      if (!lesson.isLoading) return;
+      const timer = window.setTimeout(() => setLessonClosed(true), 1500);
+      return () => window.clearTimeout(timer);
+   }, [lesson.isLoading]);
 
    if (!user) return null;
    if (!isPreview && idTrack.isLoading) return null;
@@ -144,14 +150,13 @@ export default function ConnectBeforeKyc() {
    if (isTikTok && phoneState === 'checking') return null;
 
    const atBooking = page === 'call' && !isPending && !isRejected && !isPreview;
-   if (atBooking && lesson.isLoading) return null;
+   if (atBooking && lesson.isLoading && !lessonClosed) return null;
    if (atBooking && !lessonClosed && callLessonDue(lesson.state, user.id)) {
       // Before the calendar (not after): booking is the screen's natural end, and the lesson ends on "your call
       // booking opens here". Skip is one tap and lands on the calendar (2026-11-23: steps before it cost a booking).
       return (
          <div className="connect-ui mx-auto flex w-full max-w-[440px] flex-col bg-white dark:bg-[#100d17]">
             <CallLessonStep
-               low={lesson.state?.on === true ? lesson.state.low : false}
                onDone={() => setLessonClosed(true)}
                onSkip={() => setLessonClosed(true)}
                userId={user.id}
