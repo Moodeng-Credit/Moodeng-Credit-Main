@@ -20,6 +20,7 @@ import { postDiscord } from './discord.ts';
 import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, settingCut } from './geminiPreScreen.ts';
 import { type IncomeProofRead, parseRepayChance, readIncomeProof } from './incomeDocs.ts';
 import { intakeCardLines, placeIntake } from './intakePlacement.ts';
+import { statementForPreScreening } from './statementTeam.ts'; // HOOK: statement step
 import { incomeCheckRow } from './incomeCheckLink.ts';
 import {
    MEDICAL_PROMPT,
@@ -1002,6 +1003,8 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
             ...perAnswer,
             incomeLine(grade.income ?? null),
             ...intakeCardLines(intakeResult),
+            // HOOK statement step: the 30-day history line (switch off or none given → nothing).
+            await statementForPreScreening(svc, id),
             // 🩺 / 📸 flags are already on their own lines above.
             ...(grade.flags ?? []).filter((f) => !/^(🩺|📸 job photo)/u.test(f)).map((f) => `⚠️ ${f}`),
             row.user_id ? null : 'No account yet — we will say so here when they sign up.'

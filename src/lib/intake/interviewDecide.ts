@@ -250,7 +250,8 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
 
    const missingEvidence = [
       ...(!ev.hasProof || !ev.readable ? ['income proof'] : []),
-      ...(lim.history && !ev.hasHistory ? ['30-day e-wallet / bank history'] : []),
+      // (STATEMENT STEP: no statement could be given and it is with a person: not listed as missing)
+      ...(lim.history && !ev.hasHistory && !ev.historyToPerson ? ['30-day e-wallet / bank history'] : []),
       ...(lim.bill && !ev.hasBill ? ['one bill'] : [])
    ];
    const why: string[] = [];
@@ -326,7 +327,7 @@ export const decide = (s: InterviewState, ev: Evidence, bars: readonly Bar[] = D
    const rank_score = Math.round(0.7 * interviewScore + 0.3 * completeness);
    const allProofs = ev.hasProof && ev.readable && ev.hasHistory && ev.hasBill;
    // Spec "3.11 update": with the statement rule every bar also needs the 30-day history (the proof may be it).
-   const historyMissing = ev.history30 && !ev.hasHistory;
+   const historyMissing = ev.history30 && !ev.hasHistory && !ev.historyToPerson;
    const passes =
       proven != null &&
       interviewScore >= bar.pass &&

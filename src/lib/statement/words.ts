@@ -1,0 +1,83 @@
+// Statement step: the sentences about dates ("I can see 12 Nov to 28 Nov." / "I still need 1 Nov to 11 Nov.")
+// from the coverage the server sends back, and the "your last one is from 14 October" date. Manila days.
+// Pure (src/test/statementStep.test.ts).
+import { fill } from '@/app/screen/intake/interviewCards/strings';
+import type { ILang } from '@/lib/intake/interview';
+import type { TurnLine } from '@/lib/intake/typewriter';
+import { STATEMENT_STRINGS, type StatementKey } from '@/lib/statement/strings';
+
+export type Range = { from: string; to: string };
+export type CoverageView = { days: number; complete: boolean; all: boolean; seen: Range[]; need: Range[] };
+
+const SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const ISO = /^(\d{4})-(\d{2})-(\d{2})/;
+
+export const S = (k: StatementKey, lang: ILang, vars?: Record<string, string | number>) => fill(STATEMENT_STRINGS[k][lang], vars);
+
+/** "2026-11-12" → "12 Nov". */
+export const dayWord = (iso: string) => {
+   const m = ISO.exec(iso);
+   return m ? `${Number(m[3])} ${SHORT[Number(m[2]) - 1]}` : iso;
+};
+/** A moment (timestamptz) → its Manila day as "14 October". */
+export const longDayWord = (at: string | null | undefined) => {
+   const t = at ? Date.parse(at) : Number.NaN;
+   if (!Number.isFinite(t)) return '';
+   const d = new Date(t + 8 * 3_600_000);
+   return `${d.getUTCDate()} ${LONG[d.getUTCMonth()]}`;
+};
+const span = (r: Range) => Math.round((Date.parse(`${r.to}T00:00:00Z`) - Date.parse(`${r.from}T00:00:00Z`)) / 86_400_000);
+/** The two longest runs, in date order (a sentence names at most two). */
+export const twoLongest = (list: Range[]) =>
+   list.length <= 2
+      ? list
+      : [...list]
+           .sort((a, b) => span(b) - span(a) || a.from.localeCompare(b.from))
+           .slice(0, 2)
+           .sort((a, b) => a.from.localeCompare(b.from));
+
+/** What she says after a file is read. `old`: the file lies wholly before the window. */
+export const coverageLines = (c: CoverageView, lang: ILang, opts: { old?: boolean } = {}): TurnLine[] => {
+   if (c.all) return [{ text: S('u_full', lang) }];
+   const need = twoLongest(c.need);
+   const needLine =
+      need.length === 0
+         ? null
+         : need.length === 1
+           ? need[0].from === need[0].to
+              ? S('u_need1', lang, { a: dayWord(need[0].from) })
+              : S('u_need', lang, { a: dayWord(need[0].from), b: dayWord(need[0].to) })
+           : S('u_need2', lang, { a: dayWord(need[0].from), b: dayWord(need[0].to), c: dayWord(need[1].from), d: dayWord(need[1].to) });
+   if (!c.seen.length) {
+      if (opts.old && need.length === 1) return [{ text: S('u_old', lang, { a: dayWord(need[0].from), b: dayWord(need[0].to) }) }];
+      return needLine ? [{ text: needLine }] : [];
+   }
+   const seen = twoLongest(c.seen);
+   const seeLine =
+      seen.length === 1
+         ? S('u_see', lang, { a: dayWord(seen[0].from), b: dayWord(seen[0].to) })
+         : S('u_see2', lang, { a: dayWord(seen[0].from), b: dayWord(seen[0].to), c: dayWord(seen[1].from), d: dayWord(seen[1].to) });
+   return [{ text: seeLine }, ...(needLine ? [{ text: needLine }] : [])];
+};
+
+/** The small label under the page count ("Seen: 12 Nov to 28 Nov"), so both stay visible. */
+export const seenLabel = (c: CoverageView | null, lang: ILang) => {
+   if (!c || !c.seen.length) return S('u_none', lang);
+   if (c.all) return S('u_seen_all', lang);
+   const s = twoLongest(c.seen);
+   return s.length === 1
+      ? S('u_seen_lab', lang, { a: dayWord(s[0].from), b: dayWord(s[0].to) })
+      : S('u_seen_lab2', lang, { a: dayWord(s[0].from), b: dayWord(s[0].to), c: dayWord(s[1].from), d: dayWord(s[1].to) });
+};
+
+/** The coverage bar: each covered run as its own segment (left %, width %) over the 30-day window. */
+export const barSegments = (c: CoverageView | null, windowFrom: string, windowDays = 30) =>
+   (c?.seen ?? []).map((r) => {
+      const a = Math.max(0, Math.round((Date.parse(`${r.from}T00:00:00Z`) - Date.parse(`${windowFrom}T00:00:00Z`)) / 86_400_000));
+      const n = span(r) + 1;
+      return { left: (a / windowDays) * 100, width: (Math.min(n, windowDays - a) / windowDays) * 100 };
+   });
+
+/** Pesos as she says them: "11,800". */
+export const pesoWords = (n: number | null | undefined) => Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US');

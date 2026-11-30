@@ -7,6 +7,8 @@
 // ignored for 350 ms so a double tap can't answer the next card unseen.
 import { type ComponentType, lazy, Suspense, useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 
+import type { StatementResult } from '@/components/statement/StatementStep';
+
 import { cardSub, cardTitle, langOf, UI } from '@/app/screen/intake/copy';
 import IntakeCard, { type UploadState } from '@/app/screen/intake/IntakeCard';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
@@ -17,16 +19,22 @@ import {
    cardById,
    type CardId,
    type IntakeAnswers,
+   type IntakeRead,
    type IntakeReads,
    notYetReason,
    type UploadValue,
    visibleAnswers
 } from '@/lib/intake/cards';
 import { AUTO_ADVANCE_MS, createInputLock, navReducer, progressOf } from '@/lib/intake/ui';
+import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 // HOOK income interview: loaded only when the start reply says it is on (its styles and art come with it).
 const InterviewFlow = lazy(() => import('@/app/screen/intake/InterviewFlow'));
+// HOOK statement step (spec 3.11 update): the 30-day history, for every tier, when my_statement_state() says
+// required (switch statement_required). It replaces the GCash card's ask and, for anyone the questions did not
+// ask, comes after the last card. Off / failing → nothing of it mounts.
+const StatementStep = lazy(() => import('@/components/statement/StatementStep'));
 
 const card = 'flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card';
 const DOC_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
@@ -112,10 +120,49 @@ export default function IntakeFlow({
    // "Not yet" (student, nothing coming in, an allowance) is closed kindly as before: no interview.
    const notYet = notYetReason(visibleAnswers(answers, reads));
    const noInterview = !token || !interview || notYet !== null;
+   // HOOK statement step: at the proof card (it can stand in for the proof, and the interviewer reads its betting,
+   // other lenders and income before its closing decision), else at the GCash card, else after the last card and
+   // BEFORE the interview. Given once (statementGiven); switch off / not required → nothing of this happens.
+   const statement = useStatementGate('registration', Boolean(token));
+   const [statementGiven, setStatementGiven] = useState(false);
+   const [statementAt, setStatementAt] = useState<'idle' | 'checking' | 'ask' | 'done'>('idle');
+   /** True while the statement step still has to be checked for or shown after the last card. */
+   const statementWaits = () => {
+      if (statementAt === 'ask' || statementAt === 'checking') return true;
+      if (
+         statementAt !== 'idle' ||
+         statementGiven ||
+         !token ||
+         notYet !== null ||
+         !(statement.loading || statement.gate === 'ask')
+      )
+         return false;
+      setStatementAt('checking');
+      void statement.refresh().then((s) => setStatementAt(s?.required && s.stale ? 'ask' : 'done'));
+      return true;
+   };
    useEffect(() => {
+      if (nav.done && statementWaits()) return;
       if (nav.done && (interviewed || noInterview)) onFinish({ notYet: notYet !== null, notYetReason: notYet }, { answers, reads });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finish
-   }, [nav.done, interviewed]);
+   }, [nav.done, interviewed, statementAt]);
+   /** The step's result as the GCash card's answer and read; then the cards go on from the first open one. */
+   const onStatement = (r: StatementResult) => {
+      if (!token) return;
+      const value: UploadValue = r.paths.length ? { files: r.paths.slice(0, 6).map(asUploadFile) } : { files: [], skipped: true };
+      const read = (r.intakeRead as IntakeRead | null) ?? (r.paths.length ? null : STATEMENT_NONE_READ);
+      const nextAnswers: IntakeAnswers = { ...latest.current.answers, gcash: value };
+      const nextReads: IntakeReads = read ? { ...latest.current.reads, gcash: read } : latest.current.reads;
+      setAnswers(nextAnswers);
+      setReads(nextReads);
+      latest.current = { ...latest.current, answers: nextAnswers, reads: nextReads };
+      saveIntakeCard(token, 'gcash', value);
+      setStatementGiven(true);
+      setStatementAt('done');
+      dispatch({ type: 'resume', answers: nextAnswers, reads: nextReads });
+   };
+   const statementHere = (c: CardId | null) =>
+      (c === 'proof' || c === 'gcash') && !statementGiven && statement.gate === 'ask' && Boolean(statement.state) && Boolean(token);
 
    // Every card change: lock input for a moment, one analytics event, back to the top.
    useEffect(() => {
@@ -236,6 +283,21 @@ export default function IntakeFlow({
          </div>
       );
    }
+   // HOOK statement step: after the last card and before the interview, for anyone not yet asked.
+   if (nav.done && statementAt === 'ask' && statement.state && token)
+      return (
+         <Suspense fallback={null}>
+            <StatementStep
+               context="registration"
+               key="statement-end"
+               lang={lang}
+               onDone={onStatement}
+               state={statement.state}
+               token={token}
+            />
+         </Suspense>
+      );
+   if (nav.done && (statementAt === 'checking' || statementAt === 'ask')) return null;
    // HOOK income interview: shown between the last card and the finish.
    if (nav.done && token && !noInterview && !interviewed)
       return (
@@ -251,6 +313,20 @@ export default function IntakeFlow({
          </Suspense>
       );
    if (!current || nav.done) return null;
+   // HOOK statement step: the proof card (or the GCash card) becomes the statement step.
+   if (statementHere(current) && statement.state && token)
+      return (
+         <Suspense fallback={null}>
+            <StatementStep
+               context="registration"
+               key="statement-card"
+               lang={lang}
+               onDone={onStatement}
+               state={statement.state}
+               token={token}
+            />
+         </Suspense>
+      );
    return (
       <div className={card} key={current} {...guards}>
          <Progress answers={answers} current={current} reads={reads} />

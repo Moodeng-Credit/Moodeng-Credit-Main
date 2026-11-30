@@ -71,6 +71,12 @@ export type IntakeRead = {
    months_late?: number | null;
    // INTERVIEW (spec 3.10 / 3.11): worked out in code from the extracted lines (supabase/functions/_shared/intakeHistory.ts).
    holder_name?: string | null;
+   /**
+    * STATEMENT STEP (spec 3.11 update): true = this GCash-card read came from the statement step (it can stand in
+    * for the income proof when it shows money coming in); 'none' = they could not give one, a person decides
+    * (never asked for the history again).
+    */
+   statement?: true | 'none';
    /** Whole months between the document's last date and the day it was read (0 = this month). */
    age_months?: number | null;
    history?: {
@@ -289,6 +295,19 @@ export const readFor = (a: IntakeAnswers, reads: IntakeReads, card: 'proof' | 'b
    return r && files.some((f) => f.path === r.path) ? r : undefined;
 };
 const withAmount = (r: IntakeRead | undefined) => (usable(r) && typeof r?.monthly_php === 'number' && r.monthly_php > 0 ? r : undefined);
+/**
+ * STATEMENT STEP (spec 3.11 update, "one upload can serve as both"): the 30-day statement's own read, when it
+ * shows money coming in (a figure, and incoming lines over the period). It then counts as the income proof:
+ * the proof card is not asked and its figure is the shown income (the lower of said and shown still applies).
+ * Only reads made by the statement step (statement: true); anything else is unchanged.
+ */
+export const statementIncomeRead = (a: IntakeAnswers, reads: IntakeReads): IntakeRead | undefined => {
+   const r = readFor(a, reads, 'gcash');
+   if (r?.statement !== true || (r.history?.money_in ?? 0) <= 0 || !(r.history?.largest_in?.length ?? 0)) return undefined;
+   return withAmount(r);
+};
+/** STATEMENT STEP: they could not give a statement ("I can't do any of these"): a person decides; never asked again. */
+export const statementToPerson = (reads: IntakeReads) => reads.gcash?.statement === 'none';
 /** The other account sent on the "help us understand" card, read and tied to the file still on the answer. */
 export const extraRead = (a: IntakeAnswers, reads: IntakeReads): IntakeRead | undefined => {
    const r = reads.extra;
@@ -303,7 +322,7 @@ export const proofOnlyPhp = (a: IntakeAnswers, reads: IntakeReads): number | nul
  * plus the other account when they sent one (spec 3.8: only proven money counts).
  */
 export const proofRead = (a: IntakeAnswers, reads: IntakeReads): IntakeRead | undefined => {
-   const base = withAmount(readFor(a, reads, 'proof'));
+   const base = withAmount(readFor(a, reads, 'proof')) ?? statementIncomeRead(a, reads);
    const extra = withAmount(extraRead(a, reads));
    if (!base && !extra) return undefined;
    return { ...((base ?? extra) as IntakeRead), monthly_php: (base?.monthly_php ?? 0) + (extra?.monthly_php ?? 0) };
@@ -486,7 +505,8 @@ export const CARDS: readonly CardDef[] = [
          );
       }
    },
-   { id: 'proof', kind: 'upload', showWhen: (a) => working(a) && !notYetReason(a) && Boolean(a.band), valid: uploadOk('proof') },
+   // STATEMENT STEP: a statement that shows money coming in is the proof; the card is then not asked.
+   { id: 'proof', kind: 'upload', showWhen: (a, r) => working(a) && !notYetReason(a) && Boolean(a.band) && !statementIncomeRead(a, r), valid: uploadOk('proof') },
    {
       id: 'mismatch',
       kind: 'compound',

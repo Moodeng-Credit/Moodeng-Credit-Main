@@ -758,6 +758,11 @@ const toBase64 = (bytes: Uint8Array) => {
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
 type LoadedFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> };
+/**
+ * Statement step hook (_shared/statementRead.ts): a locked PDF's password for this one read (in memory only,
+ * never stored, logged or sent to the AI) and a page cap for long statements. Absent = exactly as before.
+ */
+export type PdfOpen = { passwords?: Record<string, string>; maxPages?: number };
 
 type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'high' } };
 
@@ -875,11 +880,11 @@ export const layoutLines = (items: PdfTextItem[], ptPerChar = 4): string => {
 };
 
 /** PDF → its text layer, page by page, laid out like the page. Scanned PDFs have none; those come back empty. */
-const pdfText = async (bytes: Uint8Array<ArrayBuffer>) => {
-   const pdf = await getDocumentProxy(new Uint8Array(bytes));
+const pdfText = async (bytes: Uint8Array<ArrayBuffer>, password?: string, maxPages?: number) => {
+   const pdf = await getDocumentProxy(new Uint8Array(bytes), password ? { password } : undefined);
    try {
       const pages: string[] = [];
-      for (let i = 1; i <= pdf.numPages; i++) {
+      for (let i = 1; i <= Math.min(pdf.numPages, maxPages ?? pdf.numPages); i++) {
          const content = await (await pdf.getPage(i)).getTextContent();
          const items = (content.items as Array<{ str?: string; transform?: number[]; width?: number }>)
             .filter((it) => typeof it.str === 'string' && Array.isArray(it.transform))
@@ -976,14 +981,14 @@ export const BILL_NOTE = `
 
 THIS UPLOAD IS A BILL (electricity, water, internet or phone), sent to show the person's monthly costs, not proof of income. For this upload only the "not proof of income" rule does not apply: read it (readable true when you can read it), doc_type other, transactions empty, and put these in fields (value as plain text, numbers without commas): {"key": "amount_due", "value": the total amount due}, {"key": "due_date", "value": the due date as YYYY-MM-DD}, {"key": "months_late", "value": how many months are unpaid or overdue as printed (a previous unpaid balance, arrears, a disconnection notice), 0 when none is shown}, {"key": "account_name", "value": the name on the bill}.`;
 
-const extract = async (apiKey: string, files: LoadedFile[], extraSystem = ''): Promise<Extracted> => {
+const extract = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
    // One entry per page (a screenshot, a PDF page's text, a scanned page's photo), each already
    // labelled with its page number across the whole send.
    const pages: ChatPart[][] = [];
    const unreadable: string[] = [];
    for (const f of files) {
       if (f.mime === 'application/pdf') {
-         const texts = await pdfText(f.bytes).catch(() => [] as string[]);
+         const texts = await pdfText(f.bytes, open.passwords?.[f.name], open.maxPages).catch(() => [] as string[]);
          if (texts.some((t) => t.length > 40)) {
             for (const t of texts) pages.push([{ type: 'text', text: `--- page ${pages.length + 1} (from ${f.name}, PDF text) ---\n${t}` }]);
             continue;
@@ -1077,7 +1082,7 @@ export const readIncomeProof = async (apiKey: string, files: Array<{ name: strin
 export const readIncomeDoc = async (
    apiKey: string,
    files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }>,
-   opts: { bill?: boolean } = {}
+   opts: { bill?: boolean; note?: string } & PdfOpen = {}
 ): Promise<{ read: IncomeProofRead; doc: Extracted | null }> => {
    const warnings: string[] = [];
    const loaded: LoadedFile[] = [];
@@ -1086,7 +1091,7 @@ export const readIncomeDoc = async (
       if (markers.aiLabel) warnings.push(`${f.name} is ${markers.aiLabel}`);
       if (markers.generator) warnings.push(`${f.name} carries a ${markers.generator} tag`);
       if (f.mime === 'application/pdf') {
-         if (readPdfInfo(f.bytes).encrypted) {
+         if (readPdfInfo(f.bytes).encrypted && !opts.passwords?.[f.name]) {
             warnings.push(`${f.name} is a password-protected PDF`);
             continue;
          }
@@ -1115,7 +1120,7 @@ export const readIncomeDoc = async (
    if (!loaded.length) return { read: empty('no file the AI can open'), doc: null };
    let doc: Extracted;
    try {
-      doc = await extract(apiKey, loaded, opts.bill ? BILL_NOTE : '');
+      doc = await extract(apiKey, loaded, (opts.bill ? BILL_NOTE : '') + (opts.note ?? ''), { passwords: opts.passwords, maxPages: opts.maxPages });
    } catch (err) {
       return { read: empty(err instanceof Error ? err.message.slice(0, 200) : String(err)), doc: null };
    }

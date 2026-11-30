@@ -2,8 +2,10 @@ import {
    type ChangeEvent,
    type FocusEvent,
    type FormEvent,
+   lazy,
    type PointerEvent,
    type RefObject,
+   Suspense,
    useCallback,
    useEffect,
    useMemo,
@@ -86,6 +88,9 @@ import { type QuickQuestion } from '@/lib/quickQuestions';
 import { checkReasonQuality, looksNotEnglish } from '@/lib/reasonQuality';
 import { buildTwoPartSchedule, canSplitRepayment, formatMilestoneDay } from '@/lib/repaymentSchedule';
 import { fetchMySocialHandles, needsSocialHandles, SOCIAL_HANDLES_MIN_USD, type SocialHandles } from '@/lib/socialHandles';
+// HOOK statement step (spec 3.11 update): a fresh 30-day history at the front of the form, only when
+// my_statement_state() says required and stale (switch statement_required). Off / failing → nothing changes.
+import { useStatementGate } from '@/lib/statement/useStatementGate';
 import { uploadAvatarForCurrentUser } from '@/lib/supabase/avatarStorage';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { playDing, playSuccess, setSoundsEnabled, useSoundsEnabled } from '@/lib/uiSounds';
@@ -123,6 +128,8 @@ import WhichLoanCard from '@/views/dashboard/components/WhichLoanCard';
 import WhyNowStep from '@/views/dashboard/components/WhyNowStep';
 
 import { termsTooltipIconSrc } from './termsTooltipIcon';
+
+const StatementStep = lazy(() => import('@/components/statement/StatementStep'));
 
 interface LoanRequestModalProps {
    clickOutsideRef: RefObject<HTMLDivElement>;
@@ -1854,6 +1861,11 @@ export default function LoanRequestModal({
    // `suggestion` is a ready-to-post English rewrite built from their text (the translation when
    // it wasn't in English); `category` says why it was flagged, or 'tip' for a pass with advice.
    const reasonLocale = (useOptionalLocalization()?.locale ?? 'en') as ReasonCheckLocale;
+   // HOOK statement step: required and stale → the step first; the form can't be sent until it is done (or
+   // they took the "a person decides" way). Indonesia is never asked (the server says so too).
+   const statementGate = useStatementGate('loan_request', isOpen && !isIdLoan);
+   const [statementDone, setStatementDone] = useState(false);
+   const showStatement = statementGate.gate === 'loan' && !statementDone;
    const idLang: 'id' | 'en' = (reasonLocale as string) === 'id' ? 'id' : 'en';
    // Rupiah peg: without the server's rate an ID request can't be priced, so it can't be sent.
    const idNoRate = isIdLoan && !usdIdrRate;
@@ -1892,10 +1904,15 @@ export default function LoanRequestModal({
       locale: reasonLocale,
       docStatus: incomeDocFacts.fresh ? (incomeDocFacts.doc ? 'waiting' : 'none') : null
    });
-   // The front step: only while the income ask has something to ask (switch income_ask; a stale proof makes it
-   // required), after Why now? and before Which loan?. Switches off: false, and the form is exactly as before.
+   // The front step, after Why now? and before Which loan?: the 30-day statement when my_statement_state() says
+   // it is required and stale (switch statement_required), else the income ask while it has something to ask
+   // (switch income_ask; a stale proof makes it required). Switches off: false, the form exactly as before.
+   const frontStatement = showStatement && Boolean(statementGate.state);
    const showFrontStep =
-      !isIdLoan && !formLocked && !showWhyNowStep && !showBorrowerContextStep && !frontStepDone && incomeAsk.loanRequest === true;
+      !isIdLoan &&
+      !showWhyNowStep &&
+      !showBorrowerContextStep &&
+      (frontStatement || (!formLocked && !frontStepDone && incomeAsk.loanRequest === true));
    const verifyUiState = getVerificationUiState(user);
    const verifyPendingTitle =
       verifyUiState === 'review'
@@ -2837,6 +2854,19 @@ export default function LoanRequestModal({
          event.preventDefault();
          return;
       }
+      // HOOK statement step: never sent past a required statement (auto-submit / return from KYC included). While
+      // the answer is still coming, wait for it, then try once more (the step shows instead if it is required).
+      if (showStatement) {
+         event.preventDefault();
+         return;
+      }
+      if (statementGate.loading) {
+         event.preventDefault();
+         void statementGate
+            .refresh()
+            .then(() => window.setTimeout(() => submitHandlerRef.current?.({ preventDefault: () => {} } as FormEvent<HTMLFormElement>), 0));
+         return;
+      }
 
       // The submit button stays tappable while unverified on purpose: a dead grey button
       // teaches nothing. Answer the tap — shake the button, pulse the note right above it
@@ -3332,7 +3362,18 @@ export default function LoanRequestModal({
                onPointerCancel={endDismissGesture}
             >
                <div className="flex min-w-0 items-center gap-md-1 pr-3">
-                  {shouldShowReferralStep ? (
+                  {frontStatement &&
+                  showFrontStep &&
+                  !shouldShowReferralStep &&
+                  !isLoanAccessGated &&
+                  !showJobStep &&
+                  !showContactsStep &&
+                  !showIncomeAsk &&
+                  !showIncomeGate &&
+                  !showSocialStep &&
+                  !showVideoCallStep ? (
+                     <h2 className="sr-only">Your last 30 days</h2>
+                  ) : shouldShowReferralStep ? (
                      <h2 className="text-md-h6 text-md-heading">Invited by someone?</h2>
                   ) : isLoanAccessGated || showContactsStep || showJobStep || showSocialStep || showIncomeGate ? (
                      // These screens carry their own hippo hero + title (Figma style) — no duplicate header.
@@ -3605,22 +3646,35 @@ export default function LoanRequestModal({
                // ONE front step, required when the proof is stale (no "Not now" then).
                <div className="flex min-h-0 flex-1 flex-col" data-testid="loan-front-step">
                   {/* statement-step mount */}
-                  <IncomeAskStep
-                     language={reasonLocale === 'fil' ? 'fil' : 'en'}
-                     required={INCOME_ASK_REQUIRED || incomeAsk.required === true}
-                     fresh={incomeAsk.reason === 'refresh'}
-                     onAdd={() => {
-                        onLeaveForDocuments?.();
-                        navigate(
-                           `/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`
-                        );
-                     }}
-                     onSkip={() => {
-                        // Said "Not now" here: not asked again at the send.
-                        incomeAskSkippedRef.current = true;
-                        setFrontStepDone(true);
-                     }}
-                  />
+                  {frontStatement && statementGate.state ? (
+                     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain" data-testid="statement-step">
+                        <Suspense fallback={null}>
+                           <StatementStep
+                              context="loan_request"
+                              lang={(reasonLocale as string) === 'fil' ? 'fil' : 'en'}
+                              onDone={() => setStatementDone(true)}
+                              state={statementGate.state}
+                           />
+                        </Suspense>
+                     </div>
+                  ) : (
+                     <IncomeAskStep
+                        language={reasonLocale === 'fil' ? 'fil' : 'en'}
+                        required={INCOME_ASK_REQUIRED || incomeAsk.required === true}
+                        fresh={incomeAsk.reason === 'refresh'}
+                        onAdd={() => {
+                           onLeaveForDocuments?.();
+                           navigate(
+                              `/documents?back=loan&amount=${encodeURIComponent(loanAmount)}&repay=${encodeURIComponent(totalRepaymentAmount)}`
+                           );
+                        }}
+                        onSkip={() => {
+                           // Said "Not now" here: not asked again at the send.
+                           incomeAskSkippedRef.current = true;
+                           setFrontStepDone(true);
+                        }}
+                     />
+                  )}
                </div>
             ) : (
                <form

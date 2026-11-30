@@ -23,7 +23,9 @@ import {
    lowerBand,
    proofIsHistory,
    proofRead,
-   readFor
+   readFor,
+   statementIncomeRead,
+   statementToPerson
 } from '@/lib/intake/cards';
 import {
    type GapId,
@@ -151,6 +153,8 @@ export type Evidence = {
    proofAgeMonths: number | null;
    lumpPhp: number | null;
    hasHistory: boolean;
+   /** STATEMENT STEP: no statement could be given; it is with a person (the history is never asked again). */
+   historyToPerson: boolean;
    hasBill: boolean;
    /** The 30-day statement rule is on for this pre-screening (spec "3.11 update"): the history is needed in every band. */
    history30: boolean;
@@ -175,6 +179,7 @@ export const NO_EVIDENCE: Evidence = {
    proofAgeMonths: null,
    lumpPhp: null,
    hasHistory: false,
+   historyToPerson: false,
    hasBill: false,
    history30: false,
    bet: null,
@@ -336,6 +341,8 @@ export const evidenceOf = (
 ): Evidence => {
    const proof = readFor(a, reads, 'proof');
    const shown = proofRead(a, reads);
+   // STATEMENT STEP: the statement that shows money coming in stands in for the income proof.
+   const stmt = statementIncomeRead(a, reads);
    const gcash = readFor(a, reads, a.work === 'family' ? 'proof' : 'gcash');
    const bill = readFor(a, reads, 'bill');
    const warnings = proof?.warnings ?? [];
@@ -356,8 +363,8 @@ export const evidenceOf = (
    delete rest.desperation;
    return {
       ...NO_EVIDENCE,
-      hasProof: (a.proof?.files?.length ?? 0) > 0,
-      readable: Boolean(proof?.readable),
+      hasProof: (a.proof?.files?.length ?? 0) > 0 || Boolean(stmt),
+      readable: Boolean(proof?.readable) || Boolean(stmt),
       provenPhp: (shown?.monthly_php as number | undefined) ?? null,
       docType: proof?.doc_type ?? null,
       own: named === false || warnings.some((w) => NAME_WARN.test(w)) ? false : named === true ? true : null,
@@ -367,6 +374,7 @@ export const evidenceOf = (
       // A proof that is itself a month of bank / e-wallet history showing the income counts as the history too.
       hasHistory: Boolean(gcash?.readable) || (a.gcash?.files?.length ?? 0) > 0 || proofIsHistory(a, reads),
       history30: history30(reads),
+      historyToPerson: statementToPerson(reads),
       hasBill: Boolean(bill?.readable) || (a.bill?.files?.length ?? 0) > 0,
       bet: hist
          ? hist.bet
@@ -790,7 +798,7 @@ const photoDue = (s: InterviewState, ev: Evidence): string | null => {
    const lim = limitsOf(s, ev);
    if (s.contras.said_vs_shown?.answer === 'other_account' && s.facts.gap.via !== 'card' && !s.photoAsked.includes('other_account'))
       return 'other_account';
-   if (lim.history && !ev.hasHistory && !s.photoAsked.includes('history')) return 'history';
+   if (lim.history && !ev.hasHistory && !ev.historyToPerson && !s.photoAsked.includes('history')) return 'history';
    if (lim.bill && !ev.hasBill && !s.photoAsked.includes('bill')) return 'bill';
    return null;
 };
