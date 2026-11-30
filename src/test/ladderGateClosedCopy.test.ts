@@ -113,11 +113,10 @@ describe("in-app copy: staging's wording while the gate is closed (the default),
       // The gate is only read for a signed-in user (signed out = closed, no call): a minimal store with a user.
       const store = { getState: () => ({ auth: { user: { id: live ? 'u1' : '' } } }), subscribe: () => () => undefined, dispatch: (a: unknown) => a };
       return renderToStaticMarkup(
-         createElement(
-            Provider,
-            { store: store as never },
-            createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null, element))
-         )
+         createElement(Provider, {
+            store: store as never,
+            children: createElement(QueryClientProvider, { client }, createElement(MemoryRouter, null, element))
+         })
       );
    };
 

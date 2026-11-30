@@ -51,10 +51,10 @@ describe('useLadderLive: signed out never calls my_limit_notice', () => {
          return null;
       };
       const store = { getState: () => ({ auth: { user: { id: '' } } }), subscribe: () => () => undefined, dispatch: (a: unknown) => a };
-      renderToStaticMarkup(createElement(Provider, { store: store as never }, createElement(QueryClientProvider, { client }, createElement(Probe))));
+      renderToStaticMarkup(createElement(Provider, { store: store as never, children: createElement(QueryClientProvider, { client }, createElement(Probe)) }));
       expect(seen).toBe(false);
       const signedIn = { ...store, getState: () => ({ auth: { user: { id: 'u1' } } }) };
-      renderToStaticMarkup(createElement(Provider, { store: signedIn as never }, createElement(QueryClientProvider, { client }, createElement(Probe))));
+      renderToStaticMarkup(createElement(Provider, { store: signedIn as never, children: createElement(QueryClientProvider, { client }, createElement(Probe)) }));
       expect(seen).toBe(true);
    });
 });
