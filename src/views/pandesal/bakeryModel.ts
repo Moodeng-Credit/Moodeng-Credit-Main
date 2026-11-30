@@ -139,9 +139,8 @@ export type SmallView = {
 };
 export const smallViews = (s: BakeryState, lang: PdlLang): SmallView[] =>
    s.items
-      // The Moo-Spin ticket is shown only while the server offers it (it answers not_now while the wheel is not
-      // open to them, or still gives vouchers).
-      .filter((it) => it.id !== 'limit' && !(it.id === 'spin' && !it.available))
+      // The Moo-Spin is retired for borrowers (spec 6s): never on the shelf, whatever an older server sends.
+      .filter((it) => it.id !== 'limit' && it.id !== 'spin')
       .map((it) => ({
          id: it.id,
          name: itemName(lang, it.id, it.gives ?? SHELF_DOLLARS),
@@ -285,6 +284,8 @@ export const entryFrom = (summary: PandesalSummary | null, shelf: BakeryState | 
       vouchersLeft: summary.vouchersLeft,
       claims: summary.claims,
       awards: shelf?.awards ?? null,
+      ...(summary.rewardAmounts !== undefined ? { rewardAmounts: summary.rewardAmounts } : {}),
+      ...(summary.cutoverAt ? { cutoverAt: summary.cutoverAt } : {}),
       bakery,
       hub: summary.on.hub,
       spend: shelf?.spend ?? summary.spend ?? 0,

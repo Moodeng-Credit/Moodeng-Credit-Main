@@ -65,8 +65,8 @@ export const thaiCoverageB: Record<string, string> = {
       'มุมมองจากผู้ยืมอีกคนช่วยให้เห็นว่านี่คือประสบการณ์ของคนจริง ไม่ใช่แค่ตัวอย่างเดียว',
 
    // src/views/borrowerBenefits/sections/WhyUsSection.tsx
-   'NO MORE LOAN SHARKS': 'ไม่ต้องพึ่งเจ้าหนี้นอกระบบอีกต่อไป',
-   "This is Moodeng's friend Mecha, taking down a loan shark!": 'นี่คือ Mecha เพื่อนของ Moodeng กำลังปราบเจ้าหนี้นอกระบบ!',
+   'NO MORE ILLEGAL OLAS': 'ไม่ต้องพึ่งแอปเงินกู้เถื่อนอีกต่อไป',
+   "This is Moodeng's friend Mecha, taking down an illegal OLA shark!": 'นี่คือ Mecha เพื่อนของ Moodeng กำลังปราบฉลามแอปเงินกู้เถื่อน!',
    '01 / No collateral': '01 / ไม่ต้องมีหลักประกัน',
    '0% collateral': 'หลักประกัน 0%',
    'Start without a deposit, asset pledge, or bank-file gatekeeping. Verification and repayment behavior are what move you forward.':
@@ -217,15 +217,12 @@ export const thaiCoverageB: Record<string, string> = {
 
    // src/views/dashboard-v2/DashboardV2Rewards.tsx
    'You repaid on time. Treat yourself!': 'คุณชำระคืนตรงเวลา ให้รางวัลตัวเองหน่อย!',
-   'Your friend repaid on time. Free meal!': 'เพื่อนของคุณชำระคืนตรงเวลา รับมื้อฟรีไปเลย!',
-   'You repaid on time. Free meal!': 'คุณชำระคืนตรงเวลา รับมื้อฟรีไปเลย!',
    'Moodeng grew to Rising. Treat yourself!': 'Moodeng โตถึงระดับ Rising แล้ว ให้รางวัลตัวเองหน่อย!',
    'Moodeng grew to Prime. Treat yourself!': 'Moodeng โตถึงระดับ Prime แล้ว ให้รางวัลตัวเองหน่อย!',
    'Moodeng reached Apex. Feast time!': 'Moodeng ถึงระดับ Apex แล้ว ได้เวลาฉลอง!',
    'This voucher was already claimed.': 'บัตรกำนัลนี้ถูกรับไปแล้ว',
    "This voucher isn't unlocked yet.": 'บัตรกำนัลนี้ยังไม่ปลดล็อก',
    'Please check your name and mobile number.': 'โปรดตรวจสอบชื่อและเบอร์มือถือของคุณ',
-   'Voucher Unlocked!': 'ปลดล็อกบัตรกำนัลแล้ว!',
    'Salamat! We got it.': 'ขอบคุณ! เราได้รับข้อมูลแล้ว',
    "We'll send your ₱": 'เราจะส่งโค้ดบัตรกำนัลอาหาร มูลค่า ₱',
    'อาหาร voucher code to your mobile within 2 business days.': 'ไปยังเบอร์มือถือของคุณภายใน 2 วันทำการ',
@@ -240,27 +237,18 @@ export const thaiCoverageB: Record<string, string> = {
    Invite: 'ชวนเพื่อน',
    'Unavailable right now': 'ไม่พร้อมใช้งานในขณะนี้',
    Rejected: 'ถูกปฏิเสธ',
-   'You both get a ₱100 voucher once your friend repays their first loan on time. Claim yours here or on your dashboard.':
-      'คุณและเพื่อนจะได้รับบัตรกำนัล ₱100 คนละใบ เมื่อเพื่อนชำระคืนเงินกู้ครั้งแรกตรงเวลา รับสิทธิ์ของคุณได้ที่นี่หรือที่แดชบอร์ด',
    'Friends joined:': 'เพื่อนที่เข้าร่วม:',
    '· Repaid on time:': '· ชำระคืนตรงเวลา:',
    "You're invited by": 'คุณได้รับคำเชิญจาก',
    'Borrow small, build your credit': 'ยืมทีละน้อย สร้างเครดิตของคุณ',
    'Small person-to-person loans with one amount, one date, and no Moodeng fees.':
       'เงินกู้ขนาดเล็กระหว่างบุคคล จำนวนเงินเดียว วันชำระเดียว และไม่มีค่าธรรมเนียมจาก Moodeng',
-   '₱100 food voucher each': 'รับบัตรกำนัลอาหาร ₱100 คนละใบ',
    'When you repay your first loan on time, you and': 'เมื่อคุณชำระคืนเงินกู้ครั้งแรกตรงเวลา คุณและ',
-   'both get one.': 'จะได้รับคนละใบ',
    'Join Moodeng': 'เข้าร่วม Moodeng',
    'Tell us where to send your food voucher.': 'บอกเราว่าจะให้ส่งโค้ดบัตรกำนัลอาหาร ไปที่ใด',
-   'Thanks for inviting them. Where should we send your voucher code?': 'ขอบคุณที่ชวนเพื่อนมา จะให้เราส่งโค้ดบัตรกำนัลของคุณไปที่ใด?',
-   'Thanks for joining with a friend. Where should we send your voucher code?':
-      'ขอบคุณที่เข้าร่วมพร้อมเพื่อน จะให้เราส่งโค้ดบัตรกำนัลของคุณไปที่ใด?',
    Embed: 'ฝัง',
    'Close share': 'ปิดการแชร์',
    'More share options': 'ตัวเลือกการแชร์เพิ่มเติม',
-   'Free meal for both of you: a ₱100 voucher for you and a ₱100 voucher for your friend.':
-      'มื้อฟรีสำหรับคุณทั้งสองคน: บัตรกำนัล ₱100 สำหรับคุณ และบัตรกำนัล ₱100 สำหรับเพื่อนของคุณ',
 
    // src/views/dashboard-v2/components/DashboardV2Banners.tsx
    FREE: 'ฟรี',

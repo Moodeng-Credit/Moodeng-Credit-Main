@@ -454,7 +454,7 @@ export const filipinoScreenTranslations: Record<string, string> = {
       'Sumali sa Facebook Community namin. Makipag-connect sa ibang Moodeng Credit user',
    'Join Our Community': 'Sumali sa komunidad namin',
    'Microloans with USDC to BUILD YOUR CREDIT': 'Microloan sa USDC para BUMUO NG CREDIT MO',
-   'NO MORE LOAN SHARKS': 'WALA NANG LOAN SHARKS',
+   'NO MORE ILLEGAL OLAS': 'WALA NANG ILLEGAL OLA',
    'Start without a deposit, asset pledge, or bank-file gatekeeping. Verification and repayment behavior are what move you forward.':
       'Magsimula nang walang deposit, collateral, o hinihinging bank records. Ang verification at ang paraan mo ng pagbabayad ang magpapaangat sa iyo.',
    'Your standing comes from loans you repay in Moodeng, not contact-list pressure, hidden phone data, or who you already know.':
@@ -469,7 +469,7 @@ export const filipinoScreenTranslations: Record<string, string> = {
    'Which wallet does Moodeng use?': 'Anong wallet ang ginagamit ng Moodeng?',
    'What is USDC, and why does Moodeng use it?': 'Ano ang USDC, at bakit ito ginagamit ng Moodeng?',
    'Does Moodeng charge fees?': 'May fees ba ang Moodeng?',
-   'How does Moodeng help fight loan sharks?': 'Paano tumutulong ang Moodeng laban sa mga loan shark?',
+   'How does Moodeng help fight illegal OLAs and 5-6?': 'Paano tumutulong ang Moodeng laban sa illegal OLA at 5-6?',
    'What is a credit-building loan?': 'Ano ang credit-building loan?',
    'Can I get a small loan with Moodeng?': 'Puwede ba akong makakuha ng maliit na loan sa Moodeng?',
    'Moodeng Credit is a borrowing platform that lets you request short-term loans in USDC while earning Pandesal points linked to your wallet.':
@@ -534,7 +534,7 @@ export const filipinoScreenTranslations: Record<string, string> = {
    'Signing Out...': 'Nagsa-sign out...',
    'Sort By': 'I-sort ayon sa',
    Status: 'Status',
-   'Stories on fair credit, loan sharks, and trust': 'Mga kuwento tungkol sa patas na credit, mga loan shark, at tiwala',
+   'Stories on fair credit, illegal OLAs, and trust': 'Mga kuwento tungkol sa patas na credit, illegal OLA, at tiwala',
    'Transaction History': 'Transaction history',
    today: 'ngayong araw',
    Unknown: 'Hindi alam',
@@ -632,7 +632,7 @@ export const filipinoScreenTranslations: Record<string, string> = {
    '02 / Reputation': '02 / Reputasyon',
    '03 / Control': '03 / Kontrol',
    '04 / Portability': '04 / Portability',
-   "This is Moodeng's friend Mecha, taking down a loan shark!": 'Ito si Mecha, kaibigan ng Moodeng, habang pinapabagsak ang loan shark!',
+   "This is Moodeng's friend Mecha, taking down an illegal OLA shark!": 'Ito si Mecha, kaibigan ng Moodeng, habang pinapabagsak ang pating na illegal OLA!',
    'Why borrowing feels different': 'Bakit iba ang pakiramdam ng paghiram',
    'Direct moo-lender-to-borrower': 'Direkta mula moo-lender papunta sa borrower',
    'A moo-lender funds your request directly. Moodeng helps show the terms and record the repayment history without hiding the process behind a middle-man.':

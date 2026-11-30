@@ -351,6 +351,8 @@ export function BakeryView() {
    const earnRef = useRef<HTMLDivElement>(null);
    const s = shelfQ.data ?? null;
    const claim = heldClaim ?? summaryQ.data?.claims.find((c) => !dismissed.includes(c.id)) ?? null;
+   // A Moo-Spin bought here and never spun was refunded when the wheel was retired (spec 6s): say so kindly.
+   const spinBack = summaryQ.data?.notice?.kind === 'moo_spin_refund' ? summaryQ.data.notice.amount : null;
 
    const setShelf = useCallback(
       (patch: Partial<BakeryState>) =>
@@ -564,6 +566,11 @@ export function BakeryView() {
             <div className="body">
                {view === 'stall' ? (
                   <>
+                     {spinBack ? (
+                        <div className="note" role="status" data-testid="bakery-spin-refund">
+                           {bt(lang, 'spinBack', { n: spinBack })}
+                        </div>
+                     ) : null}
                      <div className="sh-t">{bt(lang, 'shelf')}</div>
                      {hero ? (
                         <div className={`plank hero${hero.dim ? ' dim' : ''}`} data-item="limit" data-state={hero.state}>
@@ -762,11 +769,6 @@ export function BakeryView() {
                               <span>{bt(lang, 'back')}</span>
                            </button>
                         )}
-                        {done.kind === 'spin' ? (
-                           <Link className="lnk" to="/spin" style={{ textAlign: 'center' }}>
-                              {bt(lang, 'spinGo')}
-                           </Link>
-                        ) : null}
                         {failed ? (
                            <p className="fail" role="status">
                               {bt(lang, 'failed')}

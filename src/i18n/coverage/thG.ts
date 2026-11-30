@@ -101,9 +101,6 @@ export const thaiCoverageG: Record<string, string> = {
    'Apex Moodeng (not reached yet)': 'Apex Moodeng (ยังไปไม่ถึง)',
 
    // src/views/dashboard-v2/components/DashboardV2Sections.tsx
-   'Rising tier voucher': 'บัตรกำนัลระดับ Rising',
-   'Prime tier voucher': 'บัตรกำนัลระดับ Prime',
-   'Apex tier voucher': 'บัตรกำนัลระดับ Apex',
 
    // src/views/dashboard-v2/dashboardV2Model.ts
    'left to LV.1': 'ก่อนถึง LV.1',
@@ -723,5 +720,26 @@ export const thaiCoverageG: Record<string, string> = {
    "Paste": "วาง",
    "You got your pesos! 🎉": "ได้รับเงินเปโซแล้ว! 🎉",
    // src/views/repay (GCrypto repay: one buy number, USDC (Base), waiting help)
-   "Not here after 10 minutes?": "ยังไม่เข้าหลัง 10 นาที?"
+   "Not here after 10 minutes?": "ยังไม่เข้าหลัง 10 นาที?",
+   // Voucher-mode follow-up (Pandesal mode words, 2026-12-01): DRAFT, needs the native check.
+   "Early payments still get your usual Pandesal, but not the streak reward. Want it anyway? Message us.": "การชำระก่อนกำหนดยังได้รับ Pandesal ตามปกติ แต่ไม่ได้รางวัลสตรีค ยังอยากได้อยู่ไหม? ส่งข้อความหาเรา",
+   "Streak Pandesal counts from": "Pandesal สตรีคนับตั้งแต่",
+   "We remind you before your due date, so you keep your streak and your Pandesal.": "เราจะเตือนคุณก่อนวันครบกำหนด เพื่อให้คุณรักษาสตรีคและ Pandesal ของคุณไว้ได้",
+   "Repay your first loan on time to earn it": "ชำระเงินกู้ครั้งแรกตรงเวลาเพื่อรับรางวัลนี้",
+   "Claimed: it’s in your Pandesal": "รับแล้ว: เข้าไปอยู่ใน Pandesal ของคุณแล้ว",
+   "Repay your loan first to claim it": "ชำระเงินกู้ก่อนจึงจะรับได้",
+   "You can claim it a little later": "คุณรับได้อีกสักครู่",
+   "Free Pandesal prizes. No catch.": "รางวัล Pandesal ฟรี ไม่มีเงื่อนไขแอบแฝง",
+   "Tap Claim to add it to your Pandesal.": "แตะ รับ เพื่อเพิ่มเข้า Pandesal ของคุณ",
+   "Spin the real Moo-Spin wheel for a chance at Pandesal. One spin per person.": "หมุนวงล้อ Moo-Spin ของจริงเพื่อลุ้นรับ Pandesal คนละหนึ่งครั้ง",
+   // Moo-Spin retired (spec 6s): the moved page and the campaign lucky try. DRAFT, needs the native check.
+   "This has moved": "ย้ายไปแล้ว",
+   "At Moodeng, a spin now always means your credit limit. You’ll find it on Home.": "ที่ Moodeng การหมุนหมายถึงวงเงินเครดิตของคุณเสมอ คุณจะเจอได้ที่หน้าแรก",
+   "Go to Home": "ไปที่หน้าแรก",
+   "Read, then try your luck": "อ่านแล้วลองเสี่ยงโชค",
+   "Watch the video": "ดูวิดีโอ",
+   "I read it": "อ่านแล้ว",
+   "Not quite. Read it once more and try again.": "ยังไม่ใช่ ลองอ่านอีกครั้งแล้วลองใหม่",
+   "No lucky try right now. Come back another day.": "ตอนนี้ยังไม่มีลัคกี้ทราย กลับมาวันอื่นนะ",
+   "This post’s lucky try has ended.": "ลัคกี้ทรายของโพสต์นี้จบแล้ว"
 };

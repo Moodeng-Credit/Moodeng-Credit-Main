@@ -13,6 +13,7 @@ import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import ProofHistory from '@/app/admin/ProofHistory';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
 import BaseLessonsRow from '@/app/admin/user/BaseLessonsRow';
+import PrivacyConsentRow from '@/app/admin/user/PrivacyConsentRow';
 import {
    ANSWER_TEXT,
    type CashoutCheckin,
@@ -917,6 +918,7 @@ function Approval({ d }: { d: Dossier }) {
          <PaceRow userId={u.id} />
          <IncomeCheckUserRow userId={u.id} />
          <BaseLessonsRow userId={u.id} />
+         <PrivacyConsentRow userId={u.id} />
          <StatementsRow userId={u.id} />
          <Row label="Loan cap">{d.loan_cap ? `${usd(d.loan_cap.cap_usd)}${d.loan_cap.note ? ` — ${d.loan_cap.note}` : ''}` : null}</Row>
          <Row label="Requests blocked">{u.loan_requests_blocked ? 'Yes' : null}</Row>

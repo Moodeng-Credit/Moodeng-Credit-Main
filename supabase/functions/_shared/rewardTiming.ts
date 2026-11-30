@@ -55,12 +55,37 @@ const shortDate = (iso: string, zone: string) => {
    }
 };
 
-/** For the "Loan repaid" card: held time, and when it was early, that no voucher goes out + how to unlock. */
-export const repaidTimingLines = (timing: RewardTiming | null, handle: string | null): string[] => {
+/**
+ * For the "Loan repaid" card: held time, and when it was early, that no voucher goes out + how to unlock.
+ * `pandesal`: this borrower's streak rewards are Pandesal now (voucher_rewards). An early repayment still got the
+ * usual on-time Pandesal, only the streak reward is withheld. Left out / unknown: today's text, exactly.
+ */
+export const repaidTimingLines = (timing: RewardTiming | null, handle: string | null, pandesal = false): string[] => {
    if (!timing) return [];
    if (!timing.early) return [heldLine(timing)];
    return [
       `${heldLine(timing)} · ⏩ paid early${timing.rewardFrom ? ` (rewards count from their ${shortDate(timing.rewardFrom, timing.zone)})` : ''}`,
-      `No food voucher for this one. If they ask for it: /unlockreward ${handle ?? '@username'}`
+      pandesal
+         ? `No streak Pandesal for this one (the usual on-time Pandesal still came). If they ask for it: /unlockreward ${handle ?? '@username'}`
+         : `No food voucher for this one. If they ask for it: /unlockreward ${handle ?? '@username'}`
    ];
+};
+
+/**
+ * The /unlockreward answers (team only). `pandesal`: the borrower's streak rewards are Pandesal now; then
+ * unlock_early_reward's `claimable` lists only vouchers still honoured (grandfathered), and the Pandesal the
+ * repayment earns shows up for them to claim in the app by itself. Left out / unknown: today's text, exactly.
+ */
+export const unlockRewardLines = {
+   /** `pandesalForAll`: telegram_bot_settings voucher_rewards = 'pandesal' (no person named yet, so the switch itself). */
+   usage: (pandesalForAll = false): string =>
+      pandesalForAll
+         ? 'Usage: /unlockreward @username — counts their latest early repayment for their streak rewards (Pandesal)'
+         : 'Usage: /unlockreward @username — counts their latest early repayment for food vouchers',
+   result: (claimable: string[], pandesal = false): string =>
+      claimable.length
+         ? `They can claim it in the app now (${claimable.join(', ')}): Rewards → Claim. Tell them on Messenger.`
+         : pandesal
+           ? 'It counts toward their streak now. Any streak Pandesal it earns shows up in their app to claim. Tell them on Messenger.'
+           : 'It counts toward their streak, but no voucher is claimable yet.'
 };

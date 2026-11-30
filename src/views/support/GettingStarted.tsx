@@ -59,7 +59,7 @@ const BASICS: BasicsItem[] = [
    },
    {
       title: 'Read Moodeng Blogs',
-      description: 'Stories on fair credit, loan sharks, and trust',
+      description: 'Stories on fair credit, illegal OLAs, and trust',
       icon: 'book-open.svg',
       bg: 'bg-[#d75a00]',
       path: '/blogs'
@@ -80,7 +80,7 @@ const GETTING_STARTED_COPY = {
          { title: 'Why Moodeng uses USDC', description: 'Learn how USDC works' },
          { title: 'Learn Credit Leveling System', description: 'Grow Limits, Build Trust' },
          { title: 'Learn more at the Academy', description: 'Borrowing, wallets, Pandesal points, and Credit Level' },
-         { title: 'Read Moodeng Blogs', description: 'Stories on fair credit, loan sharks, and trust' }
+         { title: 'Read Moodeng Blogs', description: 'Stories on fair credit, illegal OLAs, and trust' }
       ]
    },
    fil: {
@@ -96,7 +96,7 @@ const GETTING_STARTED_COPY = {
          { title: 'Bakit USDC ang gamit ng Moodeng', description: 'Alamin kung paano gumagana ang USDC' },
          { title: 'Alamin ang Credit Leveling System', description: 'Palakihin ang limit, bumuo ng tiwala' },
          { title: 'Matuto pa sa Academy', description: 'Paghiram, wallet, Pandesal points, at Credit Level' },
-         { title: 'Basahin ang mga blog ng Moodeng', description: 'Mga kuwento tungkol sa patas na credit, mga loan shark, at tiwala' }
+         { title: 'Basahin ang mga blog ng Moodeng', description: 'Mga kuwento tungkol sa patas na credit, illegal OLA, at tiwala' }
       ]
    },
    id: {

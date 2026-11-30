@@ -37,6 +37,7 @@ import { completeChompQuest, freeAfterQuest, type PaceCompleteResult, paceCopy }
 import { earnGameSpin, GAME_SPIN_TEXT } from '@/lib/spinWheel';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { PaceResultCard } from '@/views/pace/PaceCards';
+import { useRewardsArePandesal } from '@/views/pandesal/entry';
 
 // moodeng.app/chomp — Shark Chomp, a little game for while they wait for their call. Public (the
 // 30 / 15-minute reminders open it from Messenger, often signed out). Optional query:
@@ -1013,13 +1014,13 @@ export default function SharkChompPage() {
                      // One tap to play (George 2026-11-25: "one click and you can play, not 3 pages").
                      <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#f8f1ffe6] px-5 text-center">
                         <img
-                           alt="Moodeng the hippo chasing off a 5-6 shark"
+                           alt="Moodeng the hippo chasing off an illegal OLA shark"
                            className="max-h-[38%] w-auto object-contain"
                            src={SPRITES.hero}
                         />
-                        <span className="text-[26px] font-bold leading-tight">Chomp the 5-6 sharks!</span>
+                        <span className="text-[26px] font-bold leading-tight">Chomp the illegal OLA sharks!</span>
                         <span className="text-[15px] leading-snug">
-                           5-6 lenders trap people with huge interest. Help Moodeng chase them away.
+                           Illegal OLAs and 5-6 lenders trap people with huge interest. Help Moodeng chase them away.
                         </span>
                         <button className={goldBtn} onClick={start} type="button">
                            ▶ Play
@@ -1036,7 +1037,7 @@ export default function SharkChompPage() {
                         {hud.score >= best && hud.score > 0 ? (
                            <span className="text-[15px] font-semibold text-[#2f7a3a]">🎉 New best!</span>
                         ) : null}
-                        <span className="text-[14px] text-[#7b6b8c]">In real life, say no to 5-6. Moodeng has your back.</span>
+                        <span className="text-[14px] text-[#7b6b8c]">In real life, say no to illegal OLAs and 5-6. Moodeng has your back.</span>
                         <button className={goldBtn} onClick={start} type="button">
                            Play again
                         </button>
@@ -1110,9 +1111,9 @@ export default function SharkChompPage() {
 // Moodeng's House, after each level: Moo-Guard (our own chibi robot guardian, Gemini art) walks in
 // and explains that level's Moodeng rule in a speech bubble; then a small snack shop, the bonus
 // wheel every other level, and one button back out to the next level.
-// Shark Chomp → Moo-Spin: clearing this level earns one real Moo-Spin (server-drawn prizes, incl. food
-// vouchers), once per person (earn_game_spin). Signed in → saved right here; else /spin?game=1 after sign-in.
-const SPIN_LEVEL = 3;
+// Shark Chomp → Moo-Spin (RETIRED for borrowers, spec 6s, 2026-11-30: the card is no longer shown; the code stays
+// like the vouchers, and the server gives a borrower no spin anyway). Level 3 gives the lucky try instead.
+export const SPIN_LEVEL = 3; // (the level the retired Moo-Spin card came at; kept with the card)
 const GUARD_FALLBACK = '/hippos/body/hippo-body.webp';
 const SPIN_SAVED_KEY = 'md_chomp_spin';
 const spinAlreadySaved = () => {
@@ -1123,8 +1124,10 @@ const spinAlreadySaved = () => {
    }
 };
 
-function MooSpinCard() {
+export function MooSpinCard() {
    const [note, setNote] = useState<string | null>(spinAlreadySaved() ? GAME_SPIN_TEXT.had : null);
+   // The prize words follow voucher_rewards (signed out, unknown or vouchers mode: "a food voucher", as before).
+   const pandesal = useRewardsArePandesal();
    const [busy, setBusy] = useState(false);
    const save = async () => {
       setBusy(true);
@@ -1153,7 +1156,11 @@ function MooSpinCard() {
    return (
       <div className="flex flex-col items-center gap-2 rounded-[18px] border-2 border-[#ffb703] bg-[#fff8e6] p-4 text-center text-[#594d65] shadow-sm">
          <span className="text-[17px] font-bold">🎟️ You earned a Moo-Spin!</span>
-         <span className="text-[14px] leading-snug">Spin the real Moo-Spin wheel for a chance at a food voucher. One spin per person.</span>
+         <span className="text-[14px] leading-snug">
+            {pandesal
+               ? 'Spin the real Moo-Spin wheel for a chance at Pandesal. One spin per person.'
+               : 'Spin the real Moo-Spin wheel for a chance at a food voucher. One spin per person.'}
+         </span>
          {note ? (
             <>
                <span className="text-[15px] font-bold text-[#2f7a3a]">{note}</span>
@@ -1302,7 +1309,7 @@ function HouseRoom(props: {
                      </div>
                   ) : null}
                   {luck ? <LuckMeter luck={luck} /> : null}
-                  {wave >= SPIN_LEVEL ? <MooSpinCard /> : null}
+                  {/* (Level 3's Moo-Spin card is gone: Moo-Spin is retired for borrowers, spec 6s; level 3 gives the lucky try.) */}
                   {wheel.due ? <PrizeWheel angle={wheel.angle} onSpin={onSpin} spun={wheel.spun} /> : null}
 
                   <div className="rounded-[18px] bg-white/95 p-3 text-[#594d65] shadow-sm">

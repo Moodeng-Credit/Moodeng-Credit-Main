@@ -194,9 +194,9 @@ const earlyRewardHref = () =>
       ? EXTERNAL_LINKS.support.messengerLoginCodeAndroid
       : EXTERNAL_LINKS.support.messengerEarlyReward;
 
-/** Repaid before the loan's halfway day: say plainly there's no food reward, and how to ask for it. */
-function EarlyPaidCard({ locale }: { locale: string }) {
-   const copy = getRewardRuleCopy(locale);
+/** Repaid before the loan's halfway day: say plainly there's no food reward (Pandesal mode: no streak reward), and how to ask for it. */
+function EarlyPaidCard({ locale, unit = PHP_REWARD }: { locale: string; unit?: StreakRewardUnit }) {
+   const copy = getRewardRuleCopy(locale, unit);
    return (
       <section
          className="flex w-full flex-col gap-3 rounded-[16px] px-4 py-4 text-left"
@@ -285,7 +285,7 @@ export function RepayStreakCelebration({ isPreview = false }: { isPreview?: bool
 
    if (!isReady) return null;
    // Paid before halfway and nothing to claim: no streak dots, just why there's no reward.
-   if (rewards.streak.earlyPaid && !voucher) return <EarlyPaidCard locale={locale} />;
+   if (rewards.streak.earlyPaid && !voucher) return <EarlyPaidCard locale={locale} unit={unit} />;
    if (!hasStreakToShow(rewards.streak) && !voucher) return null;
    const copy = getStreakCardCopy(rewards.streak, locale, unit);
 

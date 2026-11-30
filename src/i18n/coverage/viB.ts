@@ -65,8 +65,8 @@ export const vietnameseCoverageB: Record<string, string> = {
       'Góc nhìn của người vay thứ hai giúp câu chuyện gần gũi hơn, không chỉ là một ví dụ đơn lẻ.',
 
    // src/views/borrowerBenefits/sections/WhyUsSection.tsx
-   'NO MORE LOAN SHARKS': 'NÓI KHÔNG VỚI TÍN DỤNG ĐEN',
-   "This is Moodeng's friend Mecha, taking down a loan shark!": 'Đây là Mecha, bạn của Moodeng, đang hạ gục một kẻ cho vay nặng lãi!',
+   'NO MORE ILLEGAL OLAS': 'NÓI KHÔNG VỚI APP CHO VAY BẤT HỢP PHÁP',
+   "This is Moodeng's friend Mecha, taking down an illegal OLA shark!": 'Đây là Mecha, bạn của Moodeng, đang hạ gục con cá mập app cho vay bất hợp pháp!',
    '01 / No collateral': '01 / Không thế chấp',
    '02 / Reputation': '02 / Uy tín',
    '03 / Control': '03 / Chủ động',
@@ -230,18 +230,11 @@ export const vietnameseCoverageB: Record<string, string> = {
    'Switch language': 'Đổi ngôn ngữ',
 
    // src/views/dashboard-v2/DashboardV2Rewards.tsx
-   'Voucher Unlocked!': 'Đã mở khóa phiếu quà tặng!',
    'You repaid on time. Treat yourself!': 'Bạn đã trả nợ đúng hạn. Tự thưởng cho mình nhé!',
-   'Your friend repaid on time. Free meal!': 'Bạn của bạn đã trả nợ đúng hạn. Được ăn miễn phí!',
-   'You repaid on time. Free meal!': 'Bạn đã trả nợ đúng hạn. Được ăn miễn phí!',
    'Moodeng grew to Rising. Treat yourself!': 'Moodeng đã lên Rising. Tự thưởng cho mình nhé!',
    'Moodeng grew to Prime. Treat yourself!': 'Moodeng đã lên Prime. Tự thưởng cho mình nhé!',
    'Moodeng reached Apex. Feast time!': 'Moodeng đã đạt Apex. Ăn mừng thôi!',
    'Tell us where to send your food voucher.': 'Cho chúng tôi biết nơi gửi mã phiếu ăn uống của bạn.',
-   'Thanks for inviting them. Where should we send your voucher code?':
-      'Cảm ơn bạn đã mời bạn bè. Chúng tôi nên gửi mã phiếu quà tặng đến đâu?',
-   'Thanks for joining with a friend. Where should we send your voucher code?':
-      'Cảm ơn bạn đã tham gia cùng bạn bè. Chúng tôi nên gửi mã phiếu quà tặng đến đâu?',
    'This voucher was already claimed.': 'Phiếu quà tặng này đã được nhận.',
    "This voucher isn't unlocked yet.": 'Phiếu quà tặng này chưa được mở khóa.',
    'Please check your name and mobile number.': 'Vui lòng kiểm tra lại họ tên và số điện thoại.',
@@ -261,8 +254,6 @@ export const vietnameseCoverageB: Record<string, string> = {
    Embed: 'Nhúng',
    'Close share': 'Đóng chia sẻ',
    'More share options': 'Thêm tùy chọn chia sẻ',
-   'Free meal for both of you: a ₱100 voucher for you and a ₱100 voucher for your friend.':
-      'Bữa ăn miễn phí cho cả hai: một phiếu quà tặng ₱100 cho bạn và một phiếu quà tặng ₱100 cho bạn bè của bạn.',
    'Unavailable right now': 'Hiện không khả dụng',
    'Loading…': 'Đang tải…',
    Copied: 'Đã sao chép',
@@ -271,8 +262,6 @@ export const vietnameseCoverageB: Record<string, string> = {
    Sent: 'Đã gửi',
    Rejected: 'Bị từ chối',
    Invite: 'Mời',
-   'You both get a ₱100 voucher once your friend repays their first loan on time. Claim yours here or on your dashboard.':
-      'Cả hai bạn đều nhận phiếu quà tặng ₱100 khi bạn bè của bạn trả khoản vay đầu tiên đúng hạn. Nhận phiếu của bạn tại đây hoặc trên trang Tổng quan.',
    'Friends joined:': 'Bạn bè đã tham gia:',
    '· Repaid on time:': '· Đã trả đúng hạn:',
    "You're invited by": 'Lời mời từ',
@@ -280,10 +269,8 @@ export const vietnameseCoverageB: Record<string, string> = {
    'Borrow small, build your credit': 'Vay nhỏ, xây dựng tín dụng',
    'Small person-to-person loans with one amount, one date, and no Moodeng fees.':
       'Khoản vay nhỏ giữa người với người, với một số tiền, một ngày trả và không mất phí Moodeng.',
-   '₱100 food voucher each': 'Mỗi người một phiếu ăn uống ₱100',
    'When you repay your first loan on time, you and': 'Khi bạn trả khoản vay đầu tiên đúng hạn, bạn và',
    'your friend': 'bạn bè của bạn',
-   'both get one.': 'đều nhận được một phiếu.',
    'Join Moodeng': 'Tham gia Moodeng',
    'Already have an account?': 'Đã có tài khoản?',
 
@@ -365,9 +352,6 @@ export const vietnameseCoverageB: Record<string, string> = {
    'My insights': 'Phân tích của tôi',
    'Moodeng grew to': 'Moodeng đã lên',
    'Claim your ₱': 'Nhận phiếu quà tặng trị giá ₱',
-   'Rising tier voucher': 'Phiếu quà tặng cấp Rising',
-   'Prime tier voucher': 'Phiếu quà tặng cấp Prime',
-   'Apex tier voucher': 'Phiếu quà tặng cấp Apex',
 
    // src/views/dashboard/Dashboard.tsx
    'Pandesal points track your reputation on Moodeng. Verification, clean repayment, and healthy activity make moo-lenders more confident in you.':

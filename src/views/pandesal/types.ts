@@ -93,6 +93,23 @@ export type PandesalSummary = {
    rewardsMode: 'vouchers' | 'pandesal';
    /** Reward names still honoured as vouchers for this person (e.g. 'spin_win'). */
    vouchersLeft: string[];
+   /**
+    * my_pandesal().reward_amounts (migration 20261201090000): what each reward that replaced a voucher gives. Null =
+    * an older server (screens then show "Pandesal" with no number). `grow`: the growth rewards by the Pandesal earned
+    * they need ({200: 50, 400: 75}).
+    */
+   rewardAmounts?: RewardAmounts | null;
+   /** my_pandesal().voucher_cutover_at: their own cutover (a Moo-Spin prize won before it is still a voucher). */
+   cutoverAt?: string | null;
+   /** my_pandesal().notice: a bought Moo-Spin refunded after the retirement (shown for 30 days). */
+   notice?: { kind: 'moo_spin_refund'; amount: number } | null;
+};
+
+/** `spin`: the Moo-Spin prizes in Pandesal by prize ({grab100: 50, food50: 25, locked50: 25}). */
+export type RewardAmounts = {
+   byStep: Partial<Record<number, number>>;
+   grow: Partial<Record<number, number>>;
+   spin?: Partial<Record<string, number>>;
 };
 
 export type ClaimPandesalResult =
@@ -171,8 +188,7 @@ export type LessonWeek =
    | { ok: true; done: true; passed: boolean }
    | { ok: false; reason: 'off' | 'not_available' | 'tries_used' | 'too_fast' | 'error' };
 export type LessonAnswerResult =
-   | { ok: true; passed: boolean; luck: number | null; triesLeft: number | null }
-   | { ok: false; reason: 'off' | 'not_found' | 'error' };
+   { ok: true; passed: boolean; luck: number | null; triesLeft: number | null } | { ok: false; reason: 'off' | 'not_found' | 'error' };
 
 /** Raises waiting for "Claim" (existing my_limit_claims): `sureWaiting` = one of them is the sure-path +$1. */
 export type LimitClaimsInfo = { total: number; sureWaiting: boolean };
@@ -200,6 +216,9 @@ export type EntryState = {
    claims: PandesalClaim[];
    /** The real award amounts (from the shelf; null while the bakery is off). */
    awards: Awards | null;
+   /** my_pandesal().reward_amounts (null = not sent by this server). */
+   rewardAmounts?: RewardAmounts | null;
+   cutoverAt?: string | null;
 };
 
 /**

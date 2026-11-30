@@ -80,15 +80,11 @@ export const indonesianCoverageG: Record<string, string> = {
    'Previously used': 'Pernah dipakai',
    'will keep sending repayments to': 'akan tetap mengirim pembayaran kembali ke',
    // src/views/dashboard-v2/components/DashboardV2Banners.tsx
-   '₱100 makanan Voucher: kumain kayong dalawa. Mag-refer.': 'Voucher makanan ₱100: makan berdua. Ajak temanmu.',
    // src/views/dashboard-v2/components/DashboardV2Hero.tsx
    'Rising Moodeng (not reached yet)': 'Moodeng Rising (belum tercapai)',
    'Prime Moodeng (not reached yet)': 'Moodeng Prime (belum tercapai)',
    'Apex Moodeng (not reached yet)': 'Moodeng Apex (belum tercapai)',
    // src/views/dashboard-v2/components/DashboardV2Sections.tsx
-   'Rising tier voucher': 'Voucher tingkat Rising',
-   'Prime tier voucher': 'Voucher tingkat Prime',
-   'Apex tier voucher': 'Voucher tingkat Apex',
    // src/views/dashboard-v2/dashboardV2Model.ts
    'left to LV.1': 'lagi menuju LV.1',
    'Repay a full-limit loan': 'Lunasi pinjaman senilai limit penuh',
@@ -692,5 +688,26 @@ export const indonesianCoverageG: Record<string, string> = {
    "Reload this page": "Muat ulang halaman ini",
    "Still blocked. It’s OK to skip — we’ll still message you before your due date.": "Masih diblokir. Boleh dilewati — kami tetap kirim pesan sebelum jatuh tempo.",
    "Continue without reminders": "Lanjut tanpa pengingat",
-   "Reload page": "Muat ulang halaman"
+   "Reload page": "Muat ulang halaman",
+   // Voucher-mode follow-up (Pandesal mode words, 2026-12-01): DRAFT, needs the native check.
+   "Early payments still get your usual Pandesal, but not the streak reward. Want it anyway? Message us.": "Pembayaran lebih awal tetap dapat Pandesal seperti biasa, tapi tidak dapat hadiah streak. Tetap mau? Kirim pesan ke kami.",
+   "Streak Pandesal counts from": "Pandesal streak dihitung mulai",
+   "We remind you before your due date, so you keep your streak and your Pandesal.": "Kami ingatkan kamu sebelum tanggal jatuh tempo, supaya streak dan Pandesal kamu tetap aman.",
+   "Repay your first loan on time to earn it": "Bayar pinjaman pertamamu tepat waktu untuk mendapatkannya",
+   "Claimed: it’s in your Pandesal": "Sudah diklaim: sudah masuk ke Pandesal kamu",
+   "Repay your loan first to claim it": "Bayar pinjamanmu dulu untuk mengklaimnya",
+   "You can claim it a little later": "Kamu bisa mengklaimnya sebentar lagi",
+   "Free Pandesal prizes. No catch.": "Hadiah Pandesal gratis. Tanpa syarat tersembunyi.",
+   "Tap Claim to add it to your Pandesal.": "Ketuk Klaim untuk menambahkannya ke Pandesal kamu.",
+   "Spin the real Moo-Spin wheel for a chance at Pandesal. One spin per person.": "Putar roda Moo-Spin yang asli untuk kesempatan dapat Pandesal. Satu putaran per orang.",
+   // Moo-Spin retired (spec 6s): the moved page and the campaign lucky try. DRAFT, needs the native check.
+   "This has moved": "Ini sudah pindah",
+   "At Moodeng, a spin now always means your credit limit. You’ll find it on Home.": "Di Moodeng, putaran sekarang selalu berarti limit kreditmu. Kamu bisa menemukannya di Beranda.",
+   "Go to Home": "Ke Beranda",
+   "Read, then try your luck": "Baca, lalu coba keberuntunganmu",
+   "Watch the video": "Tonton videonya",
+   "I read it": "Sudah saya baca",
+   "Not quite. Read it once more and try again.": "Belum tepat. Baca sekali lagi dan coba lagi.",
+   "No lucky try right now. Come back another day.": "Belum ada lucky try sekarang. Kembali lain hari.",
+   "This post’s lucky try has ended.": "Lucky try untuk postingan ini sudah berakhir."
 };

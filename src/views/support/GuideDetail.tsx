@@ -2,9 +2,10 @@ import { Navigate, useParams } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
 import { useLadderLive } from '@/lib/ladderGate';
+import { useBakeryOn } from '@/views/pandesal/entry';
 import NeedMoreHelp from '@/views/support/components/NeedMoreHelp';
 import SupportHeader from '@/views/support/components/SupportHeader';
-import { getGuideForLocale } from '@/views/support/data/guides';
+import { getGuideForLocale, guideBodyWithBakery, PANDESAL_SPEND_GUIDE } from '@/views/support/data/guides';
 import HowCreditLevelsWork from '@/views/support/HowCreditLevelsWork';
 import QrCashoutGuide, { QR_CASHOUT_GUIDE_SLUG } from '@/views/support/QrCashoutGuide';
 
@@ -48,6 +49,8 @@ export default function GuideDetail() {
    const ladderLive = useLadderLive();
    const copy = GUIDE_DETAIL_COPY[locale] ?? GUIDE_DETAIL_COPY.en;
    const guide = getGuideForLocale(slug, locale, ladderLive);
+   // The Pandesal guide's "never spent" line is untrue while the bakery is on for them: read only on that guide.
+   const bakeryOn = useBakeryOn(slug === PANDESAL_SPEND_GUIDE.slug);
 
    if (!guide) {
       return <Navigate to="/support/guides" replace />;
@@ -92,7 +95,9 @@ export default function GuideDetail() {
                   </div>
                </div>
 
-               <article className="flex flex-col gap-md-3 text-md-b1 text-md-neutral-1200 whitespace-pre-line">{guide.body}</article>
+               <article className="flex flex-col gap-md-3 text-md-b1 text-md-neutral-1200 whitespace-pre-line">
+                  {bakeryOn ? guideBodyWithBakery(guide, locale) : guide.body}
+               </article>
 
                <NeedMoreHelp />
             </div>

@@ -181,30 +181,19 @@ export const filipinoCoverageB: Record<string, string> = {
    'Sign in to see your real data': 'Mag-sign in para makita ang totoong data mo',
 
    // src/views/dashboard-v2/DashboardV2Rewards.tsx
-   'Voucher Unlocked!': 'Na-unlock ang voucher!',
    Claim: 'I-claim',
    Invite: 'Mag-invite',
-   'You both get a ₱100 voucher once your friend repays their first loan on time. Claim yours here or on your dashboard.':
-      'Pareho kayong makakakuha ng ₱100 voucher kapag nabayaran ng kaibigan mo on time ang una niyang loan. I-claim ang sa iyo rito o sa Dashboard mo.',
    'Borrow small, build your credit': 'Humiram nang maliit, buuin ang credit mo',
    'Small person-to-person loans with one amount, one date, and no Moodeng fees.':
       'Maliliit na loan mula tao sa tao: isang halaga, isang petsa, at walang fee mula sa Moodeng.',
    'Join Moodeng': 'Sumali sa Moodeng',
    'Tell us where to send your food voucher.': 'Sabihin sa amin kung saan ipapadala ang food voucher code mo.',
-   'Thanks for inviting them. Where should we send your voucher code?':
-      'Salamat sa pag-invite sa kanila. Saan namin ipapadala ang voucher code mo?',
-   'Thanks for joining with a friend. Where should we send your voucher code?':
-      'Salamat sa pagsali kasama ang kaibigan mo. Saan namin ipapadala ang voucher code mo?',
    'Full name': 'Buong pangalan',
    'Mobile number': 'Mobile number',
    Embed: 'I-embed',
    'Close share': 'Isara ang share',
    'More share options': 'Iba pang paraan ng pag-share',
-   'Free meal for both of you: a ₱100 voucher for you and a ₱100 voucher for your friend.':
-      'Libreng kain para sa inyong dalawa: ₱100 voucher para sa iyo at ₱100 voucher para sa kaibigan mo.',
    'You repaid on time. Treat yourself!': 'Nakapagbayad ka on time. I-treat mo ang sarili mo!',
-   'Your friend repaid on time. Free meal!': 'Nakapagbayad on time ang kaibigan mo. Libreng kain!',
-   'You repaid on time. Free meal!': 'Nakapagbayad ka on time. Libreng kain!',
    'Moodeng grew to Rising. Treat yourself!': 'Lumaki si Moodeng hanggang Rising. I-treat mo ang sarili mo!',
    'Moodeng grew to Prime. Treat yourself!': 'Lumaki si Moodeng hanggang Prime. I-treat mo ang sarili mo!',
    'Moodeng reached Apex. Feast time!': 'Naabot ni Moodeng ang Apex. Handaan na!',
@@ -218,17 +207,14 @@ export const filipinoCoverageB: Record<string, string> = {
    'Mobile number (GCash)': 'Mobile number (GCash)',
    'Email (optional)': 'Email (optional)',
    'Send My Voucher': 'Ipadala ang voucher ko',
-   'Free meal for both of us — Moodeng Credit': 'Libreng kain para sa ating dalawa — Moodeng Credit',
    Rejected: 'Tinanggihan',
    'Unavailable right now': 'Hindi available ngayon',
    'Friends joined:': 'Mga kaibigang sumali:',
    '· Repaid on time:': '· Nagbayad on time:',
    "You're invited by": 'Nag-imbita sa iyo:',
    'a friend': 'isang kaibigan',
-   '₱100 food voucher each': 'Tig-₱100 food voucher',
    'When you repay your first loan on time, you and': 'Kapag nabayaran mo on time ang una mong loan, ikaw at',
    'your friend': 'ang kaibigan mo',
-   'both get one.': 'ay parehong makakakuha nito.',
    'Already have an account?': 'May account ka na?',
 
    // src/views/dashboard-v2/components/DashboardV2Banners.tsx

@@ -25,14 +25,12 @@ export const vietnameseCoverageG: Record<string, string> = {
    'passkey removed': 'Đã gỡ passkey',
 
    // src/views/dashboard-v2/components/DashboardV2Banners.tsx
-   '₱100 đồ ăn Voucher: kumain kayong dalawa. Mag-refer.': 'Phiếu quà tặng đồ ăn ₱100: cả hai cùng được ăn. Hãy giới thiệu bạn bè.',
 
    // src/views/dashboard-v2/components/DashboardV2Popups.tsx
    '& Feed Moodeng': '& cho Moodeng ăn',
    'Keep going & Feed Moodeng': 'Tiếp tục & cho Moodeng ăn',
 
    // src/views/dashboard-v2/components/DashboardV2Sections.tsx
-   'Rookie tier voucher': 'Phiếu quà tặng cấp Rookie',
 
    // src/views/dashboard-v2/dashboardV2Model.ts
    'left to LV.1': 'nữa để lên LV.1',
@@ -593,5 +591,26 @@ export const vietnameseCoverageG: Record<string, string> = {
    "Paste": "Dán",
    "You got your pesos! 🎉": "Bạn đã nhận được peso! 🎉",
    // src/views/repay (GCrypto repay: one buy number, USDC (Base), waiting help)
-   "Not here after 10 minutes?": "Sau 10 phút vẫn chưa thấy?"
+   "Not here after 10 minutes?": "Sau 10 phút vẫn chưa thấy?",
+   // Voucher-mode follow-up (Pandesal mode words, 2026-12-01): DRAFT, needs the native check.
+   "Early payments still get your usual Pandesal, but not the streak reward. Want it anyway? Message us.": "Trả sớm vẫn nhận Pandesal như thường lệ, nhưng không có phần thưởng chuỗi. Vẫn muốn nhận? Nhắn tin cho chúng tôi.",
+   "Streak Pandesal counts from": "Pandesal chuỗi được tính từ",
+   "We remind you before your due date, so you keep your streak and your Pandesal.": "Chúng tôi nhắc bạn trước ngày đến hạn, để bạn giữ được chuỗi và Pandesal của mình.",
+   "Repay your first loan on time to earn it": "Trả khoản vay đầu tiên đúng hạn để nhận phần thưởng này",
+   "Claimed: it’s in your Pandesal": "Đã nhận: đã vào Pandesal của bạn",
+   "Repay your loan first to claim it": "Hãy trả khoản vay trước để nhận",
+   "You can claim it a little later": "Bạn có thể nhận sau một chút",
+   "Free Pandesal prizes. No catch.": "Giải thưởng Pandesal miễn phí. Không có điều kiện ẩn.",
+   "Tap Claim to add it to your Pandesal.": "Nhấn Nhận để thêm vào Pandesal của bạn.",
+   "Spin the real Moo-Spin wheel for a chance at Pandesal. One spin per person.": "Quay vòng Moo-Spin thật để có cơ hội nhận Pandesal. Mỗi người một lượt.",
+   // Moo-Spin retired (spec 6s): the moved page and the campaign lucky try. DRAFT, needs the native check.
+   "This has moved": "Mục này đã chuyển",
+   "At Moodeng, a spin now always means your credit limit. You’ll find it on Home.": "Ở Moodeng, lượt quay giờ luôn là hạn mức tín dụng của bạn. Bạn sẽ thấy nó ở Trang chủ.",
+   "Go to Home": "Về Trang chủ",
+   "Read, then try your luck": "Đọc rồi thử vận may",
+   "Watch the video": "Xem video",
+   "I read it": "Tôi đã đọc",
+   "Not quite. Read it once more and try again.": "Chưa đúng. Đọc lại một lần nữa và thử lại.",
+   "No lucky try right now. Come back another day.": "Hiện chưa có lượt thử may mắn. Hãy quay lại vào hôm khác.",
+   "This post’s lucky try has ended.": "Lượt thử may mắn của bài này đã kết thúc."
 };

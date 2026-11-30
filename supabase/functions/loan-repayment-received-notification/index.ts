@@ -19,6 +19,7 @@ import { postLoanRepaidToTeam } from '../_shared/teamLoanFeed.ts';
 import { postRepayNextLoanRead } from '../_shared/repayNextLoanRead.ts';
 import { sendRepayCheckIn } from '../_shared/repayCheckIn.ts';
 import { loadRewardTiming, repaidTimingLines } from '../_shared/rewardTiming.ts';
+import { loadRewardUnits } from '../_shared/voucherRewardsMode.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import {
    calculateTrustPointRewardDelta,
@@ -240,7 +241,9 @@ serve(async (req) => {
          const { text: feedText, actionUrl } = buildRepaymentTeamFeedMessage(loan, borrower, lender);
          // How long they held it; before the halfway day it earns no voucher, and the team can unlock it.
          const unlockHandle = borrower.username && !/\s/.test(borrower.username) ? `@${borrower.username}` : borrower.id;
-         const timingLines = repaidTimingLines(await loadRewardTiming(supabase, loan.id), unlockHandle);
+         // Food voucher or Pandesal for this borrower (never throws: any failure = the voucher wording).
+         const pandesal = (await loadRewardUnits(supabase, [borrower.id])).get(borrower.id)?.kind === 'pandesal';
+         const timingLines = repaidTimingLines(await loadRewardTiming(supabase, loan.id), unlockHandle, pandesal);
          const text = [feedText, ...timingLines].join('\n');
          const card = await sendTelegramMessage(teamChatId, text, {
             inlineKeyboard: [[{ text: 'View loan', url: actionUrl }]]

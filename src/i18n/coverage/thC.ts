@@ -563,8 +563,8 @@ export const thaiCoverageC: Record<string, string> = {
    // src/views/support/FAQ.tsx
    'Frequently Asked Questions | Moodeng Credit': 'คำถามที่พบบ่อย | Moodeng Credit',
    'Frequently Asked Questions': 'คำถามที่พบบ่อย',
-   'Answers about how Moodeng Credit works — borrowing in USDC, Pandesal points, Credit Levels, the Instant Wallet (and Base Accounts), fees, and staying safe from loan sharks.':
-      'คำตอบเกี่ยวกับวิธีการทำงานของ Moodeng Credit ทั้งการยืมเป็น USDC แต้ม Pandesal ระดับเครดิต Instant Wallet (และ Base Account) ค่าธรรมเนียม และการป้องกันตัวจากเงินกู้นอกระบบ',
+   'Answers about how Moodeng Credit works — borrowing in USDC, Pandesal points, Credit Levels, the Instant Wallet (and Base Accounts), fees, and staying safe from illegal OLAs and 5-6.':
+      'คำตอบเกี่ยวกับวิธีการทำงานของ Moodeng Credit ทั้งการยืมเป็น USDC แต้ม Pandesal ระดับเครดิต Instant Wallet (และ Base Account) ค่าธรรมเนียม และการป้องกันตัวจากแอปเงินกู้เถื่อนและเงินกู้นอกระบบ',
    General: 'ทั่วไป',
    Borrowing: 'การยืม',
    All: 'ทั้งหมด',

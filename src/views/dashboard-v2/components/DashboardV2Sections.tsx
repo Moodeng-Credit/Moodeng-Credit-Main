@@ -389,7 +389,7 @@ function DueRow({ due, streak }: { due: DashboardV2Due; streak: RepayStreak | nu
             ) : null}
             {rewardLine && rewardWindow ? (
                <span className="text-[13px] leading-[16px] text-[#8a8494] dark:text-[#a99cb8]" data-testid="due-reward-early-note">
-                  {getRewardRuleCopy(locale).earlyNote}
+                  {getRewardRuleCopy(locale, rewardUnit).earlyNote}
                </span>
             ) : null}
          </div>

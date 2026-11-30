@@ -134,7 +134,7 @@ import CreditLineLenderPage from '@/views/creditline/CreditLineLenderPage';
 import RepaidCreditLinePage from '@/views/creditline/RepaidCreditLinePage';
 import DashboardV2 from '@/views/dashboard-v2/DashboardV2';
 import DashboardV2Milestones from '@/views/dashboard-v2/DashboardV2Milestones';
-import { DashboardV2InviteLanding, DashboardV2Referral } from '@/views/dashboard-v2/DashboardV2Rewards';
+import { DashboardV2InviteLanding } from '@/views/dashboard-v2/DashboardV2Rewards';
 import IncomeAskPreview from '@/views/dashboard-v2/IncomeAskPreview';
 import NextLoanPreview from '@/views/dashboard-v2/NextLoanPreview';
 import { PreviewParamsRoute } from '@/views/dashboard-v2/previewParams';
@@ -755,14 +755,8 @@ export default function App() {
                   </PreviewParamsRoute>
                }
             />
-            <Route
-               path="/dashboard-v2-preview/refer"
-               element={
-                  <PreviewParamsRoute>
-                     <DashboardV2Referral />
-                  </PreviewParamsRoute>
-               }
-            />
+            {/* The old "₱100 voucher each" invite page is gone (no referral voucher since 2026-11-01): the one affiliate page. */}
+            <Route path="/dashboard-v2-preview/refer" element={<Navigate to="/affiliate" replace />} />
             <Route path="/dashboard-v2-preview/invite/:code" element={<DashboardV2InviteLanding />} />
             {/* Public: the friend-invite link people share (moodeng.app/invite/CODE). */}
             <Route path="/invite/:code" element={<DashboardV2InviteLanding />} />

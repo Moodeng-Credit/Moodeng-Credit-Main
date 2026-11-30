@@ -8,6 +8,7 @@ import { useParams } from 'react-router-dom';
 import AboutYouStep from '@/components/aboutYou/AboutYouStep';
 import BrandedVideo from '@/components/BrandedVideo';
 import InviteCodeStep from '@/components/invite/InviteCodeStep';
+import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
 
 import { fetchPrescreenPath, PRE_KYC_CONNECT_PATH } from '@/hooks/usePreKycGate';
 
@@ -19,6 +20,7 @@ import MedicalBodyMap from '@/app/screen/MedicalBodyMap';
 import { expectMessengerPhotos, PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import RecordReadyCard from '@/app/screen/RecordReadyCard';
 import { useLocalization } from '@/i18n/LocalizationProvider';
+import { usePrivacyConsent } from '@/lib/privacyConsent';
 import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
@@ -652,6 +654,8 @@ const startRpc = async (args: { p_name: string | null; p_ref: string | null; p_b
 export default function PreScreeningPage({ preview }: { preview?: ScreenPreview }) {
    const { code } = useParams<{ code?: string }>();
    const ref = code ?? new URLSearchParams(window.location.search).get('ref') ?? '';
+   // Data privacy consent (switch privacy_consent): once, before the first question. Off / unknown = today's page.
+   const privacy = usePrivacyConsent(!preview);
    const [stage, setStage] = useState<ScreenStage>(preview?.stage ?? 'loading');
    const [name, setName] = useState('');
    const [token, setToken] = useState<string | null>(null);
@@ -1490,6 +1494,15 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       else setStage(afterVideos);
    };
 
+   if (privacy.needed) {
+      return (
+         <PrivacyConsentCard
+            version={privacy.version}
+            where={signedIn ? 'prescreen' : code ? 'screen_code' : 'screen'}
+            onDone={privacy.done}
+         />
+      );
+   }
    if (askCode) return <InviteCodeStep onDone={() => setCodeAnswered(true)} signedIn={signedIn} source="screen" />;
    if (askAbout) return <AboutYouStep onDone={() => setAboutAnswered(true)} signedIn={signedIn} source="screen" />;
 

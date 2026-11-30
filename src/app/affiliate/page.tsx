@@ -1391,7 +1391,7 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
             <ShareSheet
                link={shareLink}
                text={
-                  isShark ? `Uy! Try mo Moodeng Credit 🦛 maliit na loan, mababa interest, walang 5-6 😤 Code ko: ${main.code}` : shareText
+                  isShark ? `Uy! Try mo Moodeng Credit 🦛 maliit na loan, mababa interest, hindi illegal OLA, walang 5-6 😤 Code ko: ${main.code}` : shareText
                }
                title="Small loans on Moodeng Credit"
                copyText={isShark ? inviteMessage(main.code, shareLink) : `${shareText} ${shareLink}`}

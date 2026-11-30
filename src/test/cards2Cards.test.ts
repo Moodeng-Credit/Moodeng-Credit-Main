@@ -489,7 +489,7 @@ describe('D1 / D2 Earn with Moodeng (auto-playing explainer, one real action: sh
 
    it.each(LANGS)('the share picture: no face, the code, the line (%s)', (lang) => {
       const html = ssr(ShareCard, { copy: CARDS2_COPY[lang], code: 'SAMPLE0' });
-      expect(text(html)).toContain(lang === 'en' ? 'Small loans. No 5-6.' : 'Maliit na loan. Walang 5-6.');
+      expect(text(html)).toContain(lang === 'en' ? 'Small loans. No illegal OLAs, no 5-6.' : 'Maliit na loan. Hindi illegal OLA, walang 5-6.');
       expect(text(html)).toContain('SAMPLE0');
       expect(html).not.toMatch(/selfie|shark-fighter|stamp-\d/);
    });
