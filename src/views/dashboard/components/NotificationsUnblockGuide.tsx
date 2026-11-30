@@ -47,7 +47,8 @@ export default function NotificationsUnblockGuide({
    isChecking,
    stillBlocked,
    onCheckAgain,
-   onClose
+   onClose,
+   onSkip
 }: {
    open: boolean;
    isChecking: boolean;
@@ -55,6 +56,8 @@ export default function NotificationsUnblockGuide({
    stillBlocked: boolean;
    onCheckAgain: () => void;
    onClose: () => void;
+   /** "Continue without reminders": close and move on. */
+   onSkip?: () => void;
 }) {
    if (!open) return null;
    const SiteIcon = isSamsungInternet() ? Lock : SlidersHorizontal;
@@ -162,7 +165,7 @@ export default function NotificationsUnblockGuide({
                      <p role="status" className="mb-1 text-center text-[14px] font-medium text-[#a06a00]">
                         Still blocked. It’s OK to skip — we’ll still message you before your due date.
                      </p>
-                     <PrimaryButton onClick={onClose}>Continue without reminders</PrimaryButton>
+                     <PrimaryButton onClick={onSkip ?? onClose}>Continue without reminders</PrimaryButton>
                      {/* Chrome applies a changed site setting only after a reload, so "Check again" can't see it. */}
                      <GhostButton onClick={() => window.location.reload()}>Reload page</GhostButton>
                   </>

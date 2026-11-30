@@ -99,6 +99,8 @@ const RETURN_GRACE_MS = 4_000;
 // and shut — every failed Android attempt looked like this, 0.2–0.5s), or never hidden at all within
 // NOT_OPENED_AFTER_MS of the tap. Either way, go straight to the backups instead of "keep waiting".
 const BOUNCE_MS = 1_500;
+// The phone refused notifications in this tab (see pushRefused).
+const PUSH_REFUSED_KEY = 'moodeng_push_refused';
 // Reminders that fail to turn on this many times (not blocked — broken) stop blocking Continue.
 const PUSH_FAILURES_BEFORE_OPTIONAL = 2;
 const NOT_OPENED_AFTER_MS = 3_000;
@@ -333,7 +335,18 @@ export default function ContactsStep({
    // own after sign-in): the site can't ask again, so a tap only ever said "blocked" and Continue stayed
    // locked. A borrower on 2026-10-13 tapped ~30 times over 17 minutes. Reminders become optional
    // here, the card says how to unblock, and Messenger and email still reach them.
-   const pushBlocked = push.isSupported && push.permission === 'denied';
+   // Some Android phones (Oppo, 2026-11-30) answer "denied" when asked while the site setting still reads
+   // "ask" (notifications off for Chrome itself), so pushBlocked never turned true: reminders stayed
+   // Required and "Continue without reminders" just reopened the same step. A refused ask counts as
+   // blocked, for the rest of this tab (a reload from the guide keeps it).
+   const [pushRefused, setPushRefused] = useState(() => {
+      try {
+         return window.sessionStorage.getItem(PUSH_REFUSED_KEY) === '1';
+      } catch {
+         return false;
+      }
+   });
+   const pushBlocked = push.isSupported && push.permission !== 'granted' && (push.permission === 'denied' || pushRefused);
    // Allowed, but this phone can't actually subscribe (Chrome's push service unreachable — e.g. no
    // working Google Play services). Every tap returns 'failed' before reaching our server, so
    // Continue stayed locked: a borrower on 2026-10-15 tapped 22 times, gave up before booking her
@@ -507,6 +520,12 @@ export default function ContactsStep({
          ...(failure ? { failure_stage: failure.stage, error_name: failure.errorName, error_message: failure.errorMessage } : {})
       });
       if (outcome === 'permission-denied') {
+         setPushRefused(true);
+         try {
+            window.sessionStorage.setItem(PUSH_REFUSED_KEY, '1');
+         } catch {
+            // Storage blocked: the refusal still counts until they leave the page.
+         }
          // Blocked in the browser: show how to unblock (the card now opens the guide), Continue stays open.
          setGuideStillBlocked(showUnblockGuide);
          setShowUnblockGuide(true);
@@ -1679,6 +1698,14 @@ export default function ContactsStep({
             stillBlocked={guideStillBlocked}
             onCheckAgain={() => void handleEnablePush()}
             onClose={() => setShowUnblockGuide(false)}
+            onSkip={() => {
+               track('contact_push_skipped', { source });
+               setShowUnblockGuide(false);
+               if (canContinue) {
+                  track('contact_verify_continue', { source, channel: messengerVerified ? 'messenger' : 'whatsapp', push_on: false });
+                  onContinue();
+               }
+            }}
          />
 
          <div
