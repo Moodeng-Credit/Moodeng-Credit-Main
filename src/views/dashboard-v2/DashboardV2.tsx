@@ -9,6 +9,7 @@ import { ConnectFacebookLoginCard } from '@/components/account/ConnectFacebookLo
 import { isCardsV2Enabled } from '@/components/cards2/flag';
 import ContactLinesCard from '@/components/ContactLinesCard';
 import GuidedTourPreview from '@/components/GuidedTourPreview';
+import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
 import VerifyYourselfModal from '@/components/verification/VerifyYourselfModal';
 
 import { useConfirmVoucherReceived } from '@/hooks/useFriendReferrals';
@@ -171,6 +172,12 @@ export default function DashboardV2() {
       (state.loans.loans.gloans || []).some((loan) => loan.borrowerUser === userId)
    );
    const allLoans = useSelector((state: RootState) => state.loans.loans.gloans);
+   // Nothing to cash out here, but the same person's other account has money waiting (switch duplicate_account_help).
+   const otherCashout = useOtherAccountCashout(
+      isReal &&
+         Boolean(userId) &&
+         !(allLoans || []).some((loan) => loan.borrowerUser === userId && loan.loanStatus === 'Lent' && loan.repaymentStatus !== 'Paid')
+   );
    const myLoans = useMemo(() => (allLoans || []).filter((loan) => loan.borrowerUser === userId), [allLoans, userId]);
    // In manual review — or declined — without a confirmed Facebook/WhatsApp line: point them to the
    // Facebook step, so the team can tell them the result (review) or talk them through it (declined).
@@ -386,6 +393,8 @@ export default function DashboardV2() {
                <DashboardV2Skeleton />
             ) : (
                <div className="dv2-stack mt-[30px] flex flex-col gap-[30px]">
+                  {/* Nothing to cash out here, but money waits on the same person's other account (null when off). */}
+                  {otherCashout ? <OtherAccountCashout info={otherCashout} lang={language} where="dashboard" className="mx-5" /> : null}
                   {/* A Limit Spin they haven't watched yet, one still waiting to open, or a raise waiting to be claimed. */}
                   {isReal ? <PandesalBasketChip className="mx-5 -mb-[18px]" /> : null}
                   {isReal ? <LimitSpinPrompt className="mx-5" /> : null}
