@@ -329,3 +329,66 @@ export const logoutEmbeddedWallet = async (): Promise<void> => {
    const openfort = getOpenfortClient();
    await openfort.auth.logout();
 };
+
+/**
+ * Auto-pay setup for one vault loan (migration 20261202010000_auto_repay.sql). Runs silently, only when the
+ * wallet is already unlocked on this device (never provisions or prompts):
+ *   1. approve the vault for what's still owed (skipped when the allowance already covers it);
+ *   2. grant Moodeng's session key an Openfort session that may call the VAULT CONTRACT ONLY, a few times,
+ *      until `validUntil`. It can't touch USDC directly, so the most it can ever do with their money is
+ *      vault.repay, up to the allowance from step 1.
+ * Returns the session id. Throws on any failure (the caller records it and tries again another day).
+ */
+export const grantAutoRepaySession = async (args: {
+   vault: string;
+   owedUsd: number;
+   sessionAddress: string;
+   validUntil: Date;
+   callLimit: number;
+}): Promise<{ sessionId: string; allowance: number }> => {
+   const openfort = getOpenfortClient();
+   if ((await openfort.embeddedWallet.getEmbeddedState()) !== EmbeddedState.READY) throw new Error('wallet not unlocked on this device');
+   const account = await openfort.embeddedWallet.get();
+   if (account.accountType !== AccountTypeEnum.SMART_ACCOUNT) throw new Error(`unsupported account type ${account.accountType}`);
+   const usdc = getOpenfortUsdcAddress();
+   if (!usdc) throw new Error('USDC is not configured for the active chain.');
+   const owner = account.address as `0x${string}`;
+   const spender = args.vault as `0x${string}`;
+   const amount = parseUnits(args.owedUsd.toFixed(6), 6);
+
+   const reader = vaultReader();
+   const allowance = await reader.readContract({ address: usdc, abi: erc20Abi, functionName: 'allowance', args: [owner, spender] });
+   if (allowance < amount) {
+      const approver = await sendingWalletClient(owner);
+      const approveHash = await approver.writeContract({ address: usdc, abi: erc20Abi, functionName: 'approve', args: [spender, amount] });
+      const approved = await reader.waitForTransactionReceipt({ hash: approveHash });
+      if (approved.status !== 'success') throw new Error('The approval failed on-chain.');
+   }
+
+   // Same gas setup as a send: the session registration is a userOp from their account.
+   const gasMode = await prepareInstantWalletGas();
+   const provider = await getEmbeddedProvider();
+   (provider as unknown as { updateFeeSponsorship?: (id: string | undefined) => void }).updateFeeSponsorship?.(
+      gasMode === 'self' ? undefined : OPENFORT_POLICY_ID || undefined
+   );
+   const expiry = Math.max(3600, Math.floor((args.validUntil.getTime() - Date.now()) / 1000));
+   const granted = (await provider.request({
+      method: 'wallet_grantPermissions',
+      params: [
+         {
+            signer: { type: 'account', data: { id: args.sessionAddress } },
+            expiry,
+            permissions: [
+               {
+                  type: 'contract-call',
+                  data: { address: spender, calls: [] },
+                  policies: [{ type: { custom: 'call-limit' }, data: { limit: args.callLimit } }]
+               }
+            ]
+         }
+      ]
+   })) as { permissionsContext?: string } | null;
+   const sessionId = granted?.permissionsContext ?? '';
+   if (!sessionId) throw new Error('Openfort returned no session id');
+   return { sessionId, allowance: Number(amount > allowance ? amount : allowance) / 1e6 };
+};

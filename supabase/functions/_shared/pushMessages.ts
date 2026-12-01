@@ -33,7 +33,9 @@ export type PushNotificationType =
    // Admin asked a new applicant for proof after their call (proofRequests.ts).
    | 'proof_request'
    // Admin → Campaigns re-engagement message.
-   | 'campaign';
+   | 'campaign'
+   // Auto-pay: money arrived in their wallet / we paid their loan (autoRepayRun.ts).
+   | 'auto_repay';
 
 export type PushLocale = 'en' | 'fil' | 'id';
 
