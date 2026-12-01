@@ -66,7 +66,8 @@ export type CheckInLoan = {
    is_test?: boolean | null;
 };
 
-/** Repaid before the loan's 2nd half (loans funded before 2026-11-27: within 48h). Pure. */
+/** Repaid too early to grow the limit (isTooEarlyRepay: before the 2nd half; paid from EARLY_RULE_ALL_FROM also
+ * before day 7, whatever the funding date; paid before it, loans funded before 2026-11-27: within 48h). Pure. */
 export const repaidBeforeSecondHalf = (l: CheckInLoan) =>
    l.repayment_status === 'Paid' &&
    !l.refunded_at &&

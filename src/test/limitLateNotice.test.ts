@@ -9,13 +9,18 @@ import LimitStaysCard, { LIMIT_GRACE_COPY, LIMIT_LATE_COPY, limitNoticeKind } fr
 // last full-limit loan was paid after its due day, so the limit did not grow this time. It is its own short
 // notice; "show" (repaid too early / reset) keeps its card. Made-up values.
 
-vi.mock('@tanstack/react-query', () => ({ useQuery: () => ({ data: undefined }) }));
+vi.mock('@tanstack/react-query', async (importOriginal) => ({
+   ...(await importOriginal<typeof import('@tanstack/react-query')>()),
+   useQuery: () => ({ data: undefined }),
+   useQueryClient: () => ({})
+}));
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => ({ rpc: async () => ({ data: null, error: null }) }) }));
 vi.mock('@/lib/inAppBrowser', () => ({ detectInAppBrowser: () => ({ os: 'ios' }) }));
 
 const words = (markup: string) =>
    markup
       .replace(/<[^>]+>/g, ' ')
+      .replace(/&#x27;/g, "'")
       .replace(/\s+/g, ' ')
       .trim();
 
@@ -64,10 +69,18 @@ describe('the "paid late" notice', () => {
          'Late ang bayad, kaya hindi lumaki ang limit mo ngayon. Magbayad on time sa susunod at puwede itong lumaki.'
       );
    });
-   it('the older "your limit stays" card is unchanged', () => {
+   it('repaid too early ("stays"): the "Repaid early, play to grow" card with ONE gold Play now (2026-12-02)', () => {
       const markup = renderToStaticMarkup(createElement(LimitStaysCard, { language: 'en', preview: true }));
-      expect(words(markup)).toContain('Your limit stays at $15');
+      expect(words(markup)).toBe(
+         "Repaid early 🎉 Your limit doesn't jump yet, but you can grow it: play today's games and spins to earn Pandesal and small raises. Play now"
+      );
+      expect(markup).toContain('data-testid="early-repay-play-card"');
+      expect(markup).toContain('href="/game"');
       expect(markup).not.toContain('limit-late-notice');
+      expect(markup).not.toMatch(/Messenger|\$\d/);
+      expect(words(renderToStaticMarkup(createElement(LimitStaysCard, { language: 'fil', preview: true })))).toMatch(
+         /^Maagang nabayaran 🎉 .* Maglaro na$/
+      );
    });
    it('says nothing about a tier, an amount per step, or other borrowers', () => {
       expect(JSON.stringify(LIMIT_LATE_COPY)).not.toMatch(/\btier\b|STARTER|CORE|GROWTH|PRIME|NO LOAN|\$\d|₱|level \d|others/i);

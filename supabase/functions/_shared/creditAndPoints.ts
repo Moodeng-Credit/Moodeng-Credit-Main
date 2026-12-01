@@ -374,6 +374,12 @@ type CreditProgressionInput = {
     * `currentLimit` (a Limit Spin opened or another raise after they asked). "Full-limit loan" is judged against it; the new limit still builds on `currentLimit`.
     */
    fullLimitAgainst?: number | null;
+   /**
+    * False = judge the timing by the rule from BEFORE EARLY_RULE_ALL_FROM and leave the early rule for all to the
+    * database (its own switch, telegram_bot_settings early_rule_all_from: clearing it rolls growth back without a
+    * deploy). The growth step (_shared/creditProgression.ts) passes false; every screen uses the default (true).
+    */
+   earlyRuleForAll?: boolean;
 };
 
 type CreditProgressionResult = {
@@ -398,28 +404,57 @@ export const isFastRepay = (fundedAt: string | null | undefined, paidAt: string 
 // before the switch keep the 48-hour rule they were shown. Kept in sync with src/lib/creditLeveling.ts.
 export const SECOND_HALF_RULE_FROM = Date.parse('2026-11-27T00:00:00+07:00');
 
+// Early repay = play to grow, for EVERY loan repaid from here on (owner, 2026-12-01; migration
+// 20261202080000_early_rule_all.sql): the REPAYMENT time decides, not the funding date. A loan repaid from
+// this moment never counts before 7 days after funding (the first spin ladder: its spin from day 7; everyone
+// else: the later of the 2nd half and day 7). The database's own cutover is telegram_bot_settings
+// 'early_rule_all_from' (it decides; this mirror only keeps the app and the bot honest). Rollback: clear that
+// setting AND set this to Infinity. Kept in sync with src/lib/creditLeveling.ts.
+export const EARLY_RULE_ALL_FROM = Date.parse('2026-12-01T12:00:00+07:00');
+
+/**
+ * The cutover in force (EARLY_RULE_ALL_FROM). Tests that pin the rules from BEFORE the cutover set `at` to Infinity
+ * (the same as clearing the server's setting); nothing in the app changes it.
+ */
+export const earlyRuleCutover: { at: number } = { at: EARLY_RULE_ALL_FROM };
+
+/** A payment at `at` (default now) is under the early rule for every loan (whatever its funding date). */
+export const isEarlyRuleForAll = (at: number = Date.now()) => Number.isFinite(at) && at >= earlyRuleCutover.at;
+
+/** The 2nd-half wording applies: funded since SECOND_HALF_RULE_FROM, or paid (default: now) from EARLY_RULE_ALL_FROM. */
+export const onSecondHalfRule = (fundedAt: string | null | undefined, at: number = Date.now()) => {
+   const funded = fundedAt ? Date.parse(fundedAt) : NaN;
+   return Number.isFinite(funded) && (funded >= SECOND_HALF_RULE_FROM || isEarlyRuleForAll(at));
+};
+
 /**
  * When paying this loan starts to grow the limit. Null when the loan has no funding time.
- * Loans funded before SECOND_HALF_RULE_FROM: 48h. `lowIncome` (growthRuleFor says 'budget' or 'old_spin'):
- * on the tier rule (funded from LADDER5_FROM) EARLY_MIN_DAYS after funding, the first moment anything is
- * earned (a spin; the step needs the 2nd half); on the first spin ladder right away. Everyone else: the 2nd half.
+ * `at` = when they pay (or paid); default now. Paid from EARLY_RULE_ALL_FROM: never before EARLY_MIN_DAYS after
+ * funding, whatever the funding date (the first spin ladder: day 7; everyone else: the later of the 2nd half and
+ * day 7). Paid before it: loans funded before SECOND_HALF_RULE_FROM 48h; `lowIncome` (growthRuleFor says 'budget'
+ * or 'old_spin'): on the tier rule (funded from LADDER5_FROM) EARLY_MIN_DAYS after funding, the first moment
+ * anything is earned (a spin; the step needs the 2nd half); on the first spin ladder right away. Everyone else:
+ * the 2nd half.
  */
 export const countsFromAt = (
    fundedAt: string | null | undefined,
    dueDate?: string | Date | null,
    dueTimezone?: string | null,
-   opts: { lowIncome?: boolean } = {}
+   opts: { lowIncome?: boolean; at?: number } = {}
 ): Date | null => {
    const funded = fundedAt ? Date.parse(fundedAt) : NaN;
    if (!Number.isFinite(funded)) return null;
    const fast = funded + FAST_REPAY_HOURS * 3_600_000;
-   if (funded < SECOND_HALF_RULE_FROM) return new Date(fast);
+   const day7 = funded + EARLY_MIN_DAYS * 86_400_000;
+   const forAll = isEarlyRuleForAll(opts.at ?? Date.now());
+   if (funded < SECOND_HALF_RULE_FROM && !forAll) return new Date(fast);
    // The tier rule (a loan funded from the switch): the earliest a repayment earns anything is 7 days after
    // funding (a spin; the step still needs the 2nd half, which the database decides).
-   if (opts.lowIncome && funded >= LADDER5_FROM) return new Date(funded + EARLY_MIN_DAYS * 86_400_000);
-   // The first spin ladder paid any time: counts whenever they pay.
-   if (opts.lowIncome && funded >= INCOME_LADDER_FROM) return new Date(funded);
-   return secondHalfStartAt(fundedAt, dueDate, dueTimezone) ?? new Date(fast);
+   if (opts.lowIncome && funded >= LADDER5_FROM) return new Date(day7);
+   // The first spin ladder paid any time: counts whenever they pay (from the early rule for all: from day 7).
+   if (opts.lowIncome && funded >= INCOME_LADDER_FROM) return new Date(forAll ? day7 : funded);
+   const half = (secondHalfStartAt(fundedAt, dueDate, dueTimezone) ?? new Date(fast)).getTime();
+   return new Date(forAll ? Math.max(half, day7) : half);
 };
 
 /**
@@ -449,10 +484,12 @@ export const isTooEarlyRepay = (
    paidAt: string | null | undefined,
    dueDate?: string | Date | null,
    dueTimezone?: string | null,
-   opts: { lowIncome?: boolean } = {}
+   opts: { lowIncome?: boolean; earlyRuleForAll?: boolean } = {}
 ) => {
-   const from = countsFromAt(fundedAt, dueDate, dueTimezone, opts);
    const paid = paidAt ? Date.parse(paidAt) : NaN;
+   // earlyRuleForAll false: the rule from before the cutover (a time before it stands in for the payment time).
+   const at = opts.earlyRuleForAll === false ? 0 : Number.isFinite(paid) ? paid : undefined;
+   const from = countsFromAt(fundedAt, dueDate, dueTimezone, { lowIncome: opts.lowIncome, at });
    return from !== null && Number.isFinite(paid) && paid < from.getTime();
 };
 
@@ -469,7 +506,8 @@ export const evaluateCreditProgression = ({
    joinedAt,
    market = null,
    lowIncome = false,
-   fullLimitAgainst = null
+   fullLimitAgainst = null,
+   earlyRuleForAll = true
 }: CreditProgressionInput): CreditProgressionResult => {
    const normalizedLimit = getEffectiveCreditLimit(currentLimit, isVerified);
    const repaid = toNumber(repaidAmount ?? 0);
@@ -489,7 +527,7 @@ export const evaluateCreditProgression = ({
    const isFullLimitLoan =
       principal >=
       (fullLimitAgainst == null ? normalizedLimit : Math.min(normalizedLimit, getEffectiveCreditLimit(fullLimitAgainst, isVerified)));
-   const tooFast = isTooEarlyRepay(fundedAt, paidAt, dueDate, dueTimezone, { lowIncome });
+   const tooFast = isTooEarlyRepay(fundedAt, paidAt, dueDate, dueTimezone, { lowIncome, earlyRuleForAll });
    const lateStillGrows = isLegacyJoiner(joinedAt) || market === 'ID';
    const canLevelUp =
       isVerified && isFullyRepaid && isFullLimitLoan && normalizedLimit < MAX_CREDIT_LIMIT && (lateStillGrows || !isLate) && !tooFast;

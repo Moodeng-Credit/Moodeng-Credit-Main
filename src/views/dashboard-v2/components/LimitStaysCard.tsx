@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
 import { limitNoticeQuery } from '@/lib/ladderGate';
+import EarlyRepayPlayCard from '@/views/dashboard-v2/components/EarlyRepayPlayCard';
 import type { DashboardV2Language } from '@/views/dashboard-v2/types';
 
 // "Your limit stays at $X" (George, 2026-11-18): for borrowers whose limit didn't go up because they
@@ -14,6 +15,10 @@ import type { DashboardV2Language } from '@/views/dashboard-v2/types';
 // after its due day, so the limit did not grow this time. That is its own short notice (no Messenger button:
 // there is nothing to discuss, only "pay on time next time"). Like the first one it is not closed by a tap:
 // the server stops sending it (30 days after that repayment, or as soon as the limit grows).
+
+// Since 2026-12-02 (owner: "repaid super early = no raise, play games to grow"): the "stays" notice is the
+// "Repaid early 🎉 ... Play now" card (EarlyRepayPlayCard), no longer "talk to us on Messenger". The old copy stays
+// below (COPY) for the team-reset case wording, unused by the borrower card.
 
 // Since 2026-12-01 (spec 6w, gate open only) also "grace" / "grace_since": their latest repayment was late but
 // within 48 hours after the end of the due day, so the limit grew by HALF the usual step (or saved a half).
@@ -139,6 +144,16 @@ export default function LimitStaysCard({
          </section>
       );
    }
+   // Repaid too early to grow (or the team reset it for that): the play-to-grow card (2026-12-02).
+   if (kind === 'stays')
+      return (
+         <EarlyRepayPlayCard
+            className="mx-5"
+            language={language}
+            enabled={!preview}
+            preview={preview ? { quest: null, bump: null } : undefined}
+         />
+      );
    const copy = COPY[language] ?? COPY.en;
 
    return (

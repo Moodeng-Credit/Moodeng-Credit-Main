@@ -405,6 +405,11 @@ export default function DashboardV2() {
                   {/* A Limit Spin they haven't watched yet, one still waiting to open, or a raise waiting to be claimed. */}
                   {isReal ? <PandesalBasketChip className="mx-5 -mb-[18px]" /> : null}
                   {isReal ? <LimitSpinPrompt className="mx-5" /> : null}
+                  {/* Why their limit didn't go up: paid late / a little late, or repaid too early = "Repaid early 🎉, play
+                      to grow" with ONE gold Play now (2026-12-02: moved up here, it is the news right after a repayment). */}
+                  {isReal || (previewParams && searchParams.has('limit')) ? (
+                     <LimitStaysCard language={language} preview={!isReal} previewLate={!isReal && searchParams.get('limit') === 'late'} />
+                  ) : null}
                   {/* The daily Pandesal loop: renders nothing unless spending is on for them. */}
                   {isReal ? <TodayCard className="mx-5" /> : null}
                   {isReal ? <PaceQuestCard className="mx-5" quest={pace?.quest ?? null} language={language} /> : null}
@@ -444,10 +449,6 @@ export default function DashboardV2() {
                   {/* Team added days to a loan as a one-time warning (loan_extensions.borrower_warning). Preview: ?extwarn=1 */}
                   {isReal || (previewParams && searchParams.has('extwarn')) ? (
                      <ExtensionWarningCard language={language} preview={!isReal} />
-                  ) : null}
-                  {/* The 48-hour rule: why their limit didn't go up, and how to talk to us about it. */}
-                  {isReal || (previewParams && searchParams.has('limit')) ? (
-                     <LimitStaysCard language={language} preview={!isReal} previewLate={!isReal && searchParams.get('limit') === 'late'} />
                   ) : null}
                   {/* Never answered the income question: one tap sets a limit that fits them (2026-11-27). The
                       Track A/B card is gone: borrowers only see their own next number. */}

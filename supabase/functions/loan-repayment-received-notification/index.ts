@@ -19,6 +19,7 @@ import { buildRepaymentReceivedPushPayload } from '../_shared/pushMessages.ts';
 import { postLoanRepaidToTeam } from '../_shared/teamLoanFeed.ts';
 import { postRepayNextLoanRead } from '../_shared/repayNextLoanRead.ts';
 import { sendRepayCheckIn } from '../_shared/repayCheckIn.ts';
+import { sendEarlyRepayPlay } from '../_shared/earlyRepayPlayMessage.ts';
 import { loadGraceTeamLines, loadRewardTiming, repaidTimingLines } from '../_shared/rewardTiming.ts';
 import { loadRewardUnits } from '../_shared/voucherRewardsMode.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
@@ -274,7 +275,13 @@ serve(async (req) => {
    // "Is everything okay?" on Messenger after a 2nd early repay in 30 days (switch repay_check_in, default
    // off: one settings read, nothing sent). Own try/catch inside; never blocks the messages below.
    // Not on the fee discount's lender-only second look: the first run asks, and it may still be in flight.
-   if (!loan.is_test && !lenderOnly) console.log('repay-check-in:', await sendRepayCheckIn(supabase, loan.id));
+   // "Repaid early 🎉 ... play to grow" on Messenger when this repayment was too early to grow the limit and earned
+   // no raise (switch early_repay_play_msg; once per loan). Not right after the check-in above (one message is enough).
+   if (!loan.is_test && !lenderOnly) {
+      const checkIn = await sendRepayCheckIn(supabase, loan.id);
+      console.log('repay-check-in:', checkIn);
+      if (checkIn !== 'sent') console.log('early-repay-play:', await sendEarlyRepayPlay(supabase, loan.id));
+   }
 
    if (borrowerAlreadySent && lenderAlreadySent) {
       return new Response(

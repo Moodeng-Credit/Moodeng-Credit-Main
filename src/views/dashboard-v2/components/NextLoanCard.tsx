@@ -4,10 +4,11 @@ import clsx from 'clsx';
 
 import { useCardsV2Enabled } from '@/components/cards2/flag';
 
-import { INCOME_LADDER_FROM, LADDER5_FROM, LIMIT_SPIN_UNLOCK_DAYS } from '@/config/creditTiers';
+import { EARLY_MIN_DAYS, INCOME_LADDER_FROM, LADDER5_FROM, LIMIT_SPIN_UNLOCK_DAYS } from '@/config/creditTiers';
 import { useLocalization } from '@/i18n';
-import { SECOND_HALF_RULE_FROM } from '@/lib/creditLeveling';
+import { isEarlyRuleForAll, SECOND_HALF_RULE_FROM } from '@/lib/creditLeveling';
 import type { RepayStreak } from '@/lib/friendReferrals';
+import { getNextDayStartAt } from '@/lib/loanDeadline';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import { getStreakCardCopy, hasStreakToShow } from '@/views/dashboard-v2/dashboardV2Model';
@@ -45,7 +46,7 @@ export type PayWindowStatus = 'early' | 'best' | 'late';
  * 15th or 30th payday; a last-7-days window missed both for almost half of due dates.
  */
 export const getPayWindow = (
-   due: Pick<DashboardV2Due, 'deadline' | 'fundedAt' | 'rewardFrom' | 'finalDeadline'> & { isOverdue?: boolean },
+   due: Pick<DashboardV2Due, 'deadline' | 'fundedAt' | 'rewardFrom' | 'finalDeadline' | 'zone'> & { isOverdue?: boolean },
    now: number = Date.now(),
    opts: {
       lowIncome?: boolean;
@@ -66,10 +67,16 @@ export const getPayWindow = (
    // the limit grows; `notBefore` keeps a very short loan's window from opening before anything can be earned.)
    const lowIncomeStart =
       opts.lowIncome && Number.isFinite(fundedRaw) && fundedRaw >= INCOME_LADDER_FROM ? fundedRaw + LIMIT_SPIN_UNLOCK_DAYS * DAY : null;
-   const notBefore = opts.notBefore != null && Number.isFinite(opts.notBefore) ? opts.notBefore : 0;
+   // Early repay = play to grow (20261202080000): paid from EARLY_RULE_ALL_FROM, nothing counts before 7 days after
+   // funding, whatever the funding date. Shown as a date, so from the start of the day after that moment.
+   const day7 =
+      isEarlyRuleForAll(now) && Number.isFinite(fundedRaw) ? getNextDayStartAt(fundedRaw + EARLY_MIN_DAYS * DAY, due.zone) : 0;
+   const notBefore = Math.max(opts.notBefore != null && Number.isFinite(opts.notBefore) ? opts.notBefore : 0, day7);
    const start = Math.min(
       deadline - HOUR,
-      lowIncomeStart ?? Math.max(funded + 48 * HOUR, Number.isFinite(rewardFrom) ? rewardFrom : 0, notBefore)
+      lowIncomeStart != null
+         ? Math.max(lowIncomeStart, day7)
+         : Math.max(funded + 48 * HOUR, Number.isFinite(rewardFrom) ? rewardFrom : 0, notBefore)
    );
    const status: PayWindowStatus = due.isOverdue || now >= deadline ? 'late' : now >= start ? 'best' : 'early';
    return { start, deadline, funded, status };
@@ -468,7 +475,7 @@ export default function NextLoanCard({
                                  t.nowEarlySpin(dayLabel(spinOpensAt(payWindow.start), SPIN_ZONE))
                             : payWindow.status === 'best'
                               ? t.nowBest
-                              : isFullLimit && canGrow && payWindow.funded >= SECOND_HALF_RULE_FROM
+                              : isFullLimit && canGrow && (payWindow.funded >= SECOND_HALF_RULE_FROM || isEarlyRuleForAll())
                                 ? t.nowEarly(dayLabel(payWindow.start, due.zone), limit)
                                 : t.nowEarlyPlain(dayLabel(payWindow.start, due.zone))}
                   </p>

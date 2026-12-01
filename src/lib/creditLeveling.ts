@@ -124,30 +124,56 @@ export const isFastRepay = (fundedAt: string | null | undefined, paidAt: string 
 // keep the 48-hour rule they were shown. Kept in sync with supabase/functions/_shared/creditAndPoints.ts.
 export const SECOND_HALF_RULE_FROM = Date.parse('2026-11-27T00:00:00+07:00');
 
+// Early repay = play to grow, for EVERY loan repaid from here on (owner, 2026-12-01; migration
+// 20261202080000_early_rule_all.sql): the REPAYMENT time decides, not the funding date. A loan repaid from
+// this moment never counts before 7 days after funding (the first spin ladder: its spin from day 7; everyone
+// else: the later of the 2nd half and day 7). The server's cutover is telegram_bot_settings
+// 'early_rule_all_from'; this is its mirror for the screens. Same as supabase/functions/_shared/creditAndPoints.ts.
+export const EARLY_RULE_ALL_FROM = Date.parse('2026-12-01T12:00:00+07:00');
+
+/**
+ * The cutover in force (EARLY_RULE_ALL_FROM). Tests that pin the rules from BEFORE the cutover set `at` to Infinity
+ * (the same as clearing the server's setting); nothing in the app changes it.
+ */
+export const earlyRuleCutover: { at: number } = { at: EARLY_RULE_ALL_FROM };
+
+/** A payment at `at` (default now) is under the early rule for every loan (whatever its funding date). */
+export const isEarlyRuleForAll = (at: number = Date.now()) => Number.isFinite(at) && at >= earlyRuleCutover.at;
+
+/** The 2nd-half wording applies: funded since SECOND_HALF_RULE_FROM, or paid (default: now) from EARLY_RULE_ALL_FROM. */
+export const onSecondHalfRule = (fundedAt: string | null | undefined, at: number = Date.now()) => {
+   const funded = fundedAt ? Date.parse(fundedAt) : NaN;
+   return Number.isFinite(funded) && (funded >= SECOND_HALF_RULE_FROM || isEarlyRuleForAll(at));
+};
+
 /**
  * When paying this loan starts to earn anything. Null when the loan has no funding time.
- * Loans funded before SECOND_HALF_RULE_FROM: 48h. `lowIncome` (growthRuleFor says 'budget' or 'old_spin'):
- * on the tier rule (funded from LADDER5_FROM) EARLY_MIN_DAYS after funding, the first moment anything is
- * earned (a spin; the step needs the 2nd half); on the first spin ladder right away. Everyone else: the
- * 2nd half. Same as countsFromAt in supabase/functions/_shared/creditAndPoints.ts.
+ * `at` = when they pay (or paid); default now. Paid from EARLY_RULE_ALL_FROM: never before EARLY_MIN_DAYS after
+ * funding, whatever the funding date (the first spin ladder: day 7; everyone else: the later of the 2nd half
+ * and day 7). Paid before it: loans funded before SECOND_HALF_RULE_FROM 48h; `lowIncome` (growthRuleFor says
+ * 'budget' or 'old_spin'): on the tier rule (funded from LADDER5_FROM) EARLY_MIN_DAYS after funding, the first
+ * moment anything is earned (a spin; the step needs the 2nd half); on the first spin ladder right away.
+ * Everyone else: the 2nd half. Same as countsFromAt in supabase/functions/_shared/creditAndPoints.ts.
  */
 export const countsFromAt = (
    fundedAt: string | null | undefined,
    dueDate?: string | Date | null,
    dueTimezone?: string | null,
-   opts: { lowIncome?: boolean } = {}
+   opts: { lowIncome?: boolean; at?: number } = {}
 ): Date | null => {
    const funded = fundedAt ? Date.parse(fundedAt) : NaN;
    if (!Number.isFinite(funded)) return null;
    const fast = new Date(funded + FAST_REPAY_HOURS * 3_600_000);
-   if (funded < SECOND_HALF_RULE_FROM) return fast;
+   const day7 = funded + EARLY_MIN_DAYS * 86_400_000;
+   const forAll = isEarlyRuleForAll(opts.at ?? Date.now());
+   if (funded < SECOND_HALF_RULE_FROM && !forAll) return fast;
    // The tier rule (a loan funded from the switch): the earliest a repayment earns anything is 7 days after
    // funding (a spin; the step still needs the 2nd half, which the database decides).
-   if (opts.lowIncome && funded >= LADDER5_FROM) return new Date(funded + EARLY_MIN_DAYS * 86_400_000);
-   // The first spin ladder paid any time: counts whenever they pay.
-   if (opts.lowIncome && funded >= INCOME_LADDER_FROM) return new Date(funded);
-   if (!dueDate) return fast;
-   return getRewardFromAt(new Date(funded), dueDate, dueTimezone || 'Asia/Manila') ?? fast;
+   if (opts.lowIncome && funded >= LADDER5_FROM) return new Date(day7);
+   // The first spin ladder paid any time: counts whenever they pay (from the early rule for all: from day 7).
+   if (opts.lowIncome && funded >= INCOME_LADDER_FROM) return new Date(forAll ? day7 : funded);
+   const half = ((dueDate ? getRewardFromAt(new Date(funded), dueDate, dueTimezone || 'Asia/Manila') : null) ?? fast).getTime();
+   return new Date(forAll ? Math.max(half, day7) : half);
 };
 
 /** True when paying at `paidAt` is too early to grow the limit (before `countsFromAt`). */
@@ -158,8 +184,8 @@ export const isTooEarlyRepay = (
    dueTimezone?: string | null,
    opts: { lowIncome?: boolean } = {}
 ) => {
-   const from = countsFromAt(fundedAt, dueDate, dueTimezone, opts);
    const paid = paidAt ? Date.parse(paidAt) : NaN;
+   const from = countsFromAt(fundedAt, dueDate, dueTimezone, { ...opts, at: Number.isFinite(paid) ? paid : undefined });
    return from !== null && Number.isFinite(paid) && paid < from.getTime();
 };
 

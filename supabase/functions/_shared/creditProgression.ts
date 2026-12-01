@@ -307,7 +307,11 @@ export const applyCreditProgression = async (
          joinedAt,
          // Indonesia (users.market = 'ID') is exempt from the on-time requirement: a late repayment in the
          // loan's second half still reaches the database, which gives the +$10 step as before.
-         market: (borrower.market as string | null | undefined) ?? null
+         market: (borrower.market as string | null | undefined) ?? null,
+         // Early repay = play to grow (20261202080000): the database decides it from its own switch
+         // (early_rule_all_from), so clearing that setting rolls growth back with no deploy. A repayment it
+         // finds too early comes back 'none' / too_early: nothing raised, no claim, no claim message.
+         earlyRuleForAll: false
       });
 
       // The tier rule needs only "verified and fully repaid" from this file; everything else is the database's.

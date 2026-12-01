@@ -33,10 +33,12 @@ Deno.test('early follows the server rule: old loans 48h, new loans 2nd half, low
    // Funded Nov 18 (before the switch): 48 hours have passed, so paying now is NOT early.
    assert(!isEarly(loan(20), NOW));
    assert(!isEarly(null, NOW));
-   // Funded Dec 1: day 3 is early on the 2nd-half rule; low income can pay anytime (2026-11-28).
+   // Funded Dec 1: day 3 is early on the 2nd-half rule. The first spin ladder paid any time until the early rule
+   // for all (paid from 2026-12-01 12:00 Bangkok, migration 20261202080000): its spin now counts from day 7.
    assert(isEarly(newLoan(), NEW_NOW));
-   assert(!isEarly(newLoan(true), NEW_NOW));
-   assert(!isEarly(newLoan(true), Date.parse('2026-12-01T06:00:00Z')));
+   assert(isEarly(newLoan(true), NEW_NOW));
+   assert(isEarly(newLoan(true), Date.parse('2026-12-01T06:00:00Z')));
+   assert(!isEarly(newLoan(true), Date.parse('2026-12-08T05:00:00Z')));
    const day8 = Date.parse('2026-12-09T05:00:00Z');
    assert(isEarly(newLoan(), day8));
    assert(!isEarly(newLoan(true), day8));
@@ -49,12 +51,14 @@ Deno.test('replies: set term, 2nd-half window, repay button only when in the win
    // Funded Nov 18, due Dec 10 (Manila): the 2nd half starts Nov 29.
    assert(term.includes('Nov 29 to Dec 10'), term);
    assert(timingReply('early', newLoan(), 'en', NEW_NOW).includes("doesn't help your limit"));
-   // First spin ladder: pay any time, paying back earns a spin. No date worked out here (spins are spaced 3
-   // days apart; the app shows the real one) and no amounts.
+   // First spin ladder, paid from the early rule for all: paying back from day 7 earns a spin. No unlock
+   // date worked out here (spins are spaced 3 days apart; the app shows the real one) and no amounts.
    const low = timingReply('term', newLoan(true), 'en', Date.parse('2026-12-02T05:00:00Z'));
-   assert(low.includes('pay any time') && low.includes('earns a spin') && !low.includes('2nd half'), low);
+   // (day 7 is 13:00 Manila on Dec 8: a date alone says the day after)
+   assert(low.includes('Paying back from Dec 9 earns a spin') && !low.includes('pay any time') && !low.includes('2nd half'), low);
    assert(!/unlocks|Dec 4|\+\$|\$\d/.test(low), low);
-   assert(timingReply('early', newLoan(true), 'en', Date.parse('2026-12-02T05:00:00Z')).includes('good time to pay'));
+   assert(!timingReply('early', newLoan(true), 'en', Date.parse('2026-12-02T05:00:00Z')).includes('good time to pay'));
+   assert(timingReply('early', newLoan(true), 'en', Date.parse('2026-12-08T05:00:00Z')).includes('good time to pay'));
    assert(timingReply('early', loan(1), 'en', NOW).includes('good time to pay'));
    assert(timingReply('again', null, 'fil', NOW).includes('2 loan sa isang buwan'));
 });

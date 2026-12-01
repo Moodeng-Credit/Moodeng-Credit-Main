@@ -43,7 +43,14 @@ import useWallet, { type PaymentMethod, toSettlementMethod, useActivePaymentMeth
 import { parseDateSafely } from '@/utils/dateFormatters';
 import { formatCurrency, toNumber } from '@/utils/decimalHelpers';
 
-import { getCreditLevelNumber, getIncomeNextLimit, getNextCreditTier, type GrowthRule, STARTING_CREDIT_LIMIT } from '@/config/creditTiers';
+import {
+   EARLY_MIN_DAYS,
+   getCreditLevelNumber,
+   getIncomeNextLimit,
+   getNextCreditTier,
+   type GrowthRule,
+   STARTING_CREDIT_LIMIT
+} from '@/config/creditTiers';
 import * as stagingTiers from '@/config/creditTiersStaging';
 import { COINS_PH_SUSPENDED, COINS_PH_SUSPENDED_MESSAGE, COINS_PH_SUSPENDED_TITLE } from '@/config/paymentRails';
 import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
@@ -55,7 +62,7 @@ import {
    countsFromAt as countsFromAtLive,
    evaluateCreditProgression as evaluateCreditProgressionLive,
    isTooEarlyRepay as isTooEarlyRepayLive,
-   SECOND_HALF_RULE_FROM
+   onSecondHalfRule
 } from '@/lib/creditLeveling';
 import * as stagingLeveling from '@/lib/creditLevelingStaging';
 import { ensureAllowedChain } from '@/lib/ensureAllowedChain';
@@ -99,6 +106,7 @@ import {
    tierNextLoanLine,
    tierPhaseAt
 } from '@/views/dashboard-v2/limitSpinDisplay';
+import EarlyRepayPlayCard from '@/views/dashboard-v2/components/EarlyRepayPlayCard';
 import { FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
 import { RepayStreakCelebration } from '@/views/dashboard-v2/components/RepayStreak';
 import { EarlyPayerMedal } from '@/components/feeDiscount/EarlyPayerMedal';
@@ -1502,7 +1510,7 @@ export default function Repay() {
                   })
                      ? user.cs || STARTING_CREDIT_LIMIT
                      : null,
-               fastRepaySecondHalf: Boolean(selectedLoan.fundedAt) && Date.parse(selectedLoan.fundedAt as string) >= SECOND_HALF_RULE_FROM,
+               fastRepaySecondHalf: onSecondHalfRule(selectedLoan.fundedAt ?? null),
                // Their NEXT loan pays any time (the first spin ladder, before the switch): no "next time, pay in
                // the 2nd half" advice. On their rule since the switch that advice is exactly right.
                fastRepayFactOnly: ruleOf(null) === 'old_spin',
@@ -2267,19 +2275,10 @@ export default function Repay() {
                            {LIMIT_GRACE_COPY.en.title}
                         </p>
                      ) : null}
+                     {/* Repaid too early to grow (2026-12-02): no raise, play to grow. The card's gold "Play now" is this
+                         screen's one gold button (Borrow again / Pay next loan turn quiet below). */}
                      {completion.fastRepayLimit ? (
-                        <p
-                           className="rounded-[14px] bg-[#fff6dc] px-4 py-3 text-[14px] leading-[20px] text-[#6b4a00] dark:bg-[#3a2e10] dark:text-[#ffe27a]"
-                           data-testid="repay-fast-note"
-                        >
-                           <b>Your limit stays ${shownLimit(completion.fastRepayLimit)}.</b>
-                           {/* Their next loan pays any time (first spin ladder): no "next time" advice or general rule. */}
-                           {completion.fastRepayFactOnly
-                              ? null
-                              : completion.fastRepaySecondHalf
-                                ? ' Only payments in the 2nd half of a loan grow it. Next time, borrow your full limit and pay in the 2nd half.'
-                                : ' Loans paid back in under 2 days don’t count. Next time, keep it at least 2 days to level up.'}
-                        </p>
+                        <EarlyRepayPlayCard language={locale} enabled={!usePreviewLoans} preview={usePreviewLoans ? { quest: null, bump: null } : undefined} />
                      ) : null}
                      {completion.trustPoints > 0 ? <DoneRow>+{completion.trustPoints} Pandesal points</DoneRow> : null}
                   </div>
@@ -2318,7 +2317,13 @@ export default function Repay() {
                   <AffiliateUnlockedCard isPreview={usePreviewLoans} />
                   <div className="flex w-full flex-col gap-3">
                      {hasMoreLoans ? (
-                        <GoldButton onClick={() => setCompletion(null)}>Pay next loan</GoldButton>
+                        completion.fastRepayLimit ? (
+                           <SoftButton onClick={() => setCompletion(null)}>Pay next loan</SoftButton>
+                        ) : (
+                           <GoldButton onClick={() => setCompletion(null)}>Pay next loan</GoldButton>
+                        )
+                     ) : completion.fastRepayLimit ? (
+                        <SoftButton onClick={() => navigate('/request-board', { state: { openLoanRequest: true } })}>Borrow again</SoftButton>
                      ) : (
                         <GoldButton onClick={() => navigate('/request-board', { state: { openLoanRequest: true } })}>
                            Borrow again
@@ -2632,7 +2637,9 @@ export default function Repay() {
                  lowIncome: loanRule !== 'step'
               })
             : null;
-      const fastSecondHalf = Boolean(selectedLoan.fundedAt) && Date.parse(selectedLoan.fundedAt as string) >= SECOND_HALF_RULE_FROM;
+      const fastSecondHalf =
+         onSecondHalfRule(selectedLoan.fundedAt ?? null) &&
+         !(fastCountsFrom && fastCountsFrom.getTime() === Date.parse(String(selectedLoan.fundedAt)) + EARLY_MIN_DAYS * 86_400_000);
       const fastNote = fastCountsFrom ? (
          <span className="text-[13px] font-medium leading-[17px] text-[#7a6a4f] dark:text-[#bfb29a]" data-testid="repay-fast-before-note">
             ⏳ Pay from{' '}

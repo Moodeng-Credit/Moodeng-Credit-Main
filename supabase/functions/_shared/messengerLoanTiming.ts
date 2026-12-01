@@ -18,9 +18,10 @@
 // A cheap word check first, then Gemini says which one it is (no AI answer → a person handles it). Early repays
 // and quick re-borrows are flagged to the team (⚠️ may be gaming the limit). Every message still becomes
 // a support ticket; extension / can't-pay / problems aren't answered here at all.
-import { countsFromAt, growthRuleFor, ladderGroup, secondHalfStartAt } from './creditAndPoints.ts';
+import { countsFromAt, growthRuleFor, isEarlyRuleForAll, ladderGroup, secondHalfStartAt } from './creditAndPoints.ts';
 import type { GrowthRule } from './creditAndPoints.ts';
 import { borrowerOwes, type FeeDiscountLoan } from './feeDiscountAmount.ts';
+import { nextDayStartAt } from './loanDeadline.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
 import { isIdTrackUser } from './idTrack.ts';
@@ -78,13 +79,18 @@ export const fmtDate = (iso: string, tz: string | null, locale: Locale) =>
  * monthly budget that is the day from which paying earns the full raise for the month (they may pay sooner).
  * On the first spin ladder: right away. Pure.
  */
-export const payFromAt = (loan: Pick<OpenLoan, 'funded_at' | 'due_date' | 'due_timezone' | 'rule'> | null): Date | null => {
+export const payFromAt = (loan: Pick<OpenLoan, 'funded_at' | 'due_date' | 'due_timezone' | 'rule'> | null, now: number = Date.now()): Date | null => {
    if (!loan?.due_date) return null;
+   // Early repay = play to grow (20261202080000): paid from the cutover, nothing counts before 7 days after
+   // funding. That moment has a time of day, and the replies print a date alone: the day after it, then.
+   const day7 = (at: Date) => (isEarlyRuleForAll(now) ? new Date(nextDayStartAt(at.getTime(), loan.due_timezone)) : at);
    if (loan.rule === 'old_spin') {
-      const from = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { lowIncome: true });
-      if (from) return from;
+      const from = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { lowIncome: true, at: now });
+      if (from) return day7(from);
    }
-   return secondHalfStartAt(loan.funded_at, loan.due_date, loan.due_timezone) ?? new Date(Date.parse(loan.due_date) - REPAY_WINDOW_DAYS * DAY);
+   const half = secondHalfStartAt(loan.funded_at, loan.due_date, loan.due_timezone) ?? new Date(Date.parse(loan.due_date) - REPAY_WINDOW_DAYS * DAY);
+   const counts = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { at: now });
+   return isEarlyRuleForAll(now) && counts && counts.getTime() > half.getTime() ? day7(counts) : half;
 };
 
 /**
@@ -96,7 +102,7 @@ export const isEarly = (loan: OpenLoan | null, now: number) => {
    if (!loan?.due_date) return false;
    // The tier rule ('budget', the five tiers of 2026-11-30) grows the limit for sure only in the 2nd half,
    // like the step rule: the bot gives the same advice for both. Only the first spin ladder paid any time.
-   const from = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { lowIncome: loan.rule === 'old_spin' });
+   const from = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { lowIncome: loan.rule === 'old_spin', at: now });
    return from !== null && now < from.getTime();
 };
 
@@ -116,8 +122,10 @@ export const loanRuleFor = async (svc: Svc, userId: string, fundedAt: string | n
 export const timingReply = (intent: Exclude<TimingIntent, 'other' | 'how'>, loan: OpenLoan | null, locale: Locale, now: number): string => {
    const fil = locale === 'fil';
    const due = loan?.due_date ? fmtDate(loan.due_date, loan.due_timezone, locale) : null;
-   const fromAt = payFromAt(loan);
+   const fromAt = payFromAt(loan, now);
    const from = fromAt ? fmtDate(fromAt.toISOString(), loan?.due_timezone ?? null, locale) : null;
+   // First spin ladder, paid from the early-rule cutover (20261202080000): the spin counts from day 7, not any time.
+   const spinFromDay7 = isEarlyRuleForAll(now);
    // Terms differ per loan (mostly ~30 days, some shorter): quote theirs, never one fixed number.
    const termDays = loan?.funded_at && loan.due_date ? Math.round((Date.parse(loan.due_date) - Date.parse(loan.funded_at)) / DAY) : null;
    const notShark = fil
@@ -130,9 +138,14 @@ export const timingReply = (intent: Exclude<TimingIntent, 'other' | 'how'>, loan
    const rule: 'old_spin' | 'step' = loan?.rule === 'old_spin' ? 'old_spin' : 'step';
    const window = due
       ? rule === 'old_spin'
-           ? fil
-              ? `Ang due date mo ay ${due}. Puwede kang magbayad anumang oras bago noon, at may spin ka 🎡 pagkabayad mo. Makikita sa Moodeng app kung kailan ito magbubukas.`
-              : `Your due date is ${due}. You can pay any time before then, and paying back earns a spin 🎡. Your Moodeng app shows when it opens.`
+           ? spinFromDay7
+              ? fil
+                 ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-01)
+                   `Ang due date mo ay ${due}. Kapag nagbayad ka mula ${from}, may spin ka 🎡. Makikita sa Moodeng app kung kailan ito magbubukas.`
+                 : `Your due date is ${due}. Paying back from ${from} earns a spin 🎡. Your Moodeng app shows when it opens.`
+              : fil
+                ? `Ang due date mo ay ${due}. Puwede kang magbayad anumang oras bago noon, at may spin ka 🎡 pagkabayad mo. Makikita sa Moodeng app kung kailan ito magbubukas.`
+                : `Your due date is ${due}. You can pay any time before then, and paying back earns a spin 🎡. Your Moodeng app shows when it opens.`
            : fil
              ? `Ang due date mo ay ${due}. Pinakamainam magbayad sa 2nd half ng loan mo: ${from} hanggang ${due}.`
              : `Your due date is ${due}. The best time to pay is the 2nd half of your loan: ${from} to ${due}.`
@@ -188,7 +201,7 @@ export const howToRepayReply = (loan: OpenLoan, locale: Locale, now: number, noF
    const fil = locale === 'fil';
    const due = !noFacts && loan.due_date ? fmtDate(loan.due_date, loan.due_timezone, locale) : null;
    const owed = !noFacts && loan.owed > 0 ? `$${loan.owed.toFixed(2)}` : null;
-   const fromAt = due && isEarly(loan, now) ? payFromAt(loan) : null;
+   const fromAt = due && isEarly(loan, now) ? payFromAt(loan, now) : null;
    const from = fromAt ? fmtDate(fromAt.toISOString(), loan.due_timezone, locale) : null;
    const facts = fil
       ? [owed && due ? `Ang babayaran mo ay ${owed}, due sa ${due}.` : due ? `Due date: ${due}.` : '', from ? `Pinakamainam magbayad sa 2nd half ng loan mo: ${from} hanggang ${due}.` : '']
