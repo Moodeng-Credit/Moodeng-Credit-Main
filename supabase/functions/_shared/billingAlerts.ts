@@ -65,7 +65,14 @@ export const alertSendPulseTariff = async (source: string, body: unknown, getBal
          console.error('billingAlerts: kyc_alert_chat_id not set — cannot alert');
          return;
       }
-      await sendTelegramMessage(chatId, buildTariffAlert(source, await getBalance()));
+      try {
+         await sendTelegramMessage(chatId, buildTariffAlert(source, await getBalance()));
+      } catch (err) {
+         // Not sent: un-claim the hour so the next failure tries again.
+         lastAlertAt = 0;
+         await svc.from('telegram_bot_settings').upsert({ key: ALERT_KEY, value: '' }, { onConflict: 'key' });
+         throw err;
+      }
       console.log(JSON.stringify({ evt: 'sendpulse_tariff_alert_sent', source }));
    } catch (err) {
       console.error('billingAlerts: tariff alert failed', err instanceof Error ? err.message : err);
