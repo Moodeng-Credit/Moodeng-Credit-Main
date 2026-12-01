@@ -22,6 +22,7 @@ import {
    type IntakeAnswers,
    type IntakeRead,
    type IntakeReads,
+   MAX_FILES,
    notYetReason,
    type UploadValue,
    visibleAnswers
@@ -290,13 +291,17 @@ export default function IntakeFlow({
       [token]
    );
 
-   const onUpload = async (id: 'proof' | 'bill' | 'gcash', files: File[]) => {
+   /** add: the other cut-off's payslip goes with the files already on the card (read again together, 3 at most). */
+   const onUpload = async (id: 'proof' | 'bill' | 'gcash', files: File[], add = false) => {
       if (!token) return;
       if (files.some((f) => !DOC_TYPES.has(f.type))) return setUpload({ state: 'error', error: UI.badFile[lang] });
       if (files.some((f) => f.size > MAX_DOC_BYTES)) return setUpload({ state: 'error', error: UI.bigFile[lang] });
+      const before = add ? ((latest.current.answers[id] as UploadValue | undefined)?.files ?? []) : [];
       setUpload({ state: 'uploading', error: null });
-      const sent = await uploadIntakeFiles(token, id, files);
-      if (!sent) return setUpload({ state: 'error', error: UI.uploadFailed[lang] });
+      const uploaded = await uploadIntakeFiles(token, id, files.slice(0, Math.max(1, MAX_FILES[id] - before.length)));
+      if (!uploaded) return setUpload({ state: 'error', error: UI.uploadFailed[lang] });
+      const sent = [...before, ...uploaded].slice(0, MAX_FILES[id]);
+      if (add) trackPrescreenStep('intake:proof:other_cutoff', { result: 'sent' });
       const value: UploadValue = { files: sent };
       setAnswers((prev) => ({ ...prev, [id]: value }));
       saveIntakeCard(token, id, value);
@@ -509,6 +514,9 @@ export default function IntakeFlow({
             uploadNote={strict && current === 'proof' ? PROOF_NOTE[lang] : undefined}
             onUploadExtra={(files) => void onUploadExtra(files)}
             onUpload={(files) => void onUpload(current as 'proof' | 'bill' | 'gcash', files)}
+            // A payslip for one cut-off: the other one, asked on the card (server proofGaps.ts words the dates).
+            gapNote={current === 'proof' ? (reads.proof?.gaps?.find((g) => g.code === 'payslip_other_half')?.[lang] ?? null) : null}
+            onAddMore={(files) => void onUpload('proof', files, true)}
             uploadError={upload.error}
             uploadState={upload.state}
          />

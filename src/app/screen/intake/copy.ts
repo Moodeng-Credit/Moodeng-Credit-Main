@@ -110,6 +110,9 @@ export const UI = {
    uploading: t('Sending…', 'Ipinapadala…'),
    gotIt: t('Got it', 'Natanggap'),
    addAnother: t('Send a different one', 'Magpadala ng iba'),
+   // A payslip for one cut-off: the other one is asked right on the card (server proofGaps.ts words the dates).
+   addOtherPayslip: t('Add that payslip', 'Ilagay ang payslip na iyon'),
+   noOtherPayslip: t('I don’t have it', 'Wala ako nito'),
    numbersOnly: t('Numbers only', 'Numero lang'),
    tooBig: t('Too big', 'Masyadong malaki'),
    uploadFailed: t('Couldn’t send. Check your connection and try again.', 'Hindi naipadala. Tingnan ang internet mo at subukan ulit.'),

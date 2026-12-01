@@ -68,6 +68,11 @@ export type IntakeRead = {
    bank_in?: Array<{ source: string; ending: string | null; php: number; count: number }>;
    /** A history: the longest stretch of 7+ days with no line, inside the dates it covers. */
    history_hole?: { from: string; to: string; days: number } | null;
+   /**
+    * What this one upload is missing, said by the hippo right after the read (proofGaps.ts, server only): a
+    * payslip for one cut-off → the other cut-off by its dates. English + Taglish; absent when nothing is.
+    */
+   gaps?: Array<{ code: string; en: string; fil: string }>;
    // money-in history (family proof, GCash)
    monthly_in?: number | null;
    betting?: { total_php: number; count: number } | null;

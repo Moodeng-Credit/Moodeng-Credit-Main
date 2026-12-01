@@ -9,7 +9,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { computeMetrics, type Extracted, type IncomeProofRead, readIncomeDoc } from './incomeDocs.ts';
 import { docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
-import { bankInOf, longestGapOf } from './proofGaps.ts';
+import { bankInOf, gapDocOf, longestGapOf, manilaToday, proofGaps } from './proofGaps.ts';
 import { ageMonths, DEFAULT_LISTS, HISTORY_CHUNK_FILES, HISTORY_MAX_FILES, historyFacts, type Lists, mergeTransactions, toList } from './intakeHistory.ts'; // INTERVIEW hook
 import { GAMBLING_SEED, LENDER_SEED } from './intakeInterviewSignals.ts'; // INTERVIEW hook
 
@@ -168,6 +168,19 @@ const failed = (path: string, status: IntakeRead['status']): IntakeRead => ({
  * the caller's own open pre-screening (token + user) and save the read, tied to the first file. Never
  * throws: anything wrong comes back as a read with status 'failed' / 'unreadable'.
  */
+/**
+ * What one just-read proof card is missing that the borrower can add right now, on the same card: the other
+ * cut-off of a one-cut-off payslip. (Old proof and another name have their own screens; a bank source is asked
+ * on Messenger.) Pure.
+ */
+export const cardGaps = (read: IntakeRead, name: string | null, today = manilaToday()): Array<{ code: string; en: string; fil: string }> => {
+   const doc = gapDocOf(read);
+   if (!doc || doc.kind !== 'payslip') return [];
+   return proofGaps({ today, name, docs: [doc] })
+      .filter((g) => g.code === 'payslip_other_half')
+      .map((g) => ({ code: g.code, en: g.en, fil: g.fil }));
+};
+
 export async function readIntakeUpload(
    svc: SupabaseClient,
    userId: string,
@@ -184,12 +197,12 @@ export async function readIntakeUpload(
    const path = list[0];
    const { data } = await svc
       .from('pre_screenings')
-      .select('id, intake_flow')
+      .select('id, intake_flow, name')
       .eq('token', token)
       .eq('user_id', userId)
       .eq('status', 'open')
       .maybeSingle();
-   const row = data as { id: string; intake_flow: boolean } | null;
+   const row = data as { id: string; intake_flow: boolean; name: string | null } | null;
    if (!row?.intake_flow) return { ok: false, error: 'not_found' };
    let read: IntakeRead;
    if (!apiKey) read = failed(path, 'failed');
@@ -213,6 +226,11 @@ export async function readIntakeUpload(
          const doc = out?.doc && outs.length > 1 ? { ...out.doc, transactions: mergeTransactions(outs.flatMap((o) => (o.doc ? [o.doc] : []))) } : (out?.doc ?? null);
          read = out ? toIntakeRead(card as 'proof' | 'bill' | 'gcash' | 'extra', path, out.read, doc, { lists: await loadLists(svc) }) : failed(path, 'failed');
       }
+   }
+   // A payslip for one cut-off: the hippo asks for the other one right away (proofGaps.ts), by its dates.
+   if (card === 'proof') {
+      const gaps = cardGaps(read, row.name);
+      if (gaps.length) read = { ...read, gaps };
    }
    const { error } = await svc.rpc('intake_save_read', { p_id: row.id, p_card: card, p_read: read });
    if (error) console.warn('intake read: save failed', error.message);

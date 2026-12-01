@@ -40,6 +40,13 @@ type Props = {
    skipLabel?: string;
    /** Proof required: one short line under the button (e.g. "Your GCash history also counts as proof."). */
    uploadNote?: string;
+   /**
+    * What the payslip just read is missing that they can add now (server proofGaps.ts: "Your payslip is for
+    * Nov 1–15. Please also send … Nov 16–30."). With it the main button adds that payslip to this one.
+    */
+   gapNote?: string | null;
+   /** Add files to this card's files (read again together), for gapNote. */
+   onAddMore?: (files: File[]) => void;
 };
 
 const DOC_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
@@ -61,13 +68,17 @@ export default function IntakeCard({
    uploadState,
    uploadError,
    skipLabel,
-   uploadNote
+   uploadNote,
+   gapNote,
+   onAddMore
 }: Props) {
    const def = cardById(card)!;
    // The working value of this card (saved on Next or on a one-tap pick).
    const [draft, setDraft] = useState<unknown>(answers[card]);
    const [folded, setFolded] = useState(true);
    const fileRef = useRef<HTMLInputElement>(null);
+   // The picker adds to this card's files (the other cut-off) instead of replacing them.
+   const adding = useRef(false);
    const ok = def.valid(draft, answers);
    const set = (v: unknown) => setDraft(v);
    // An answer that opens more fields: keep it and fold the options away.
@@ -108,7 +119,9 @@ export default function IntakeCard({
                onChange={(e) => {
                   const files = e.target.files ? Array.from(e.target.files).slice(0, MAX_FILES[card as 'proof' | 'bill' | 'gcash']) : [];
                   if (fileRef.current) fileRef.current.value = '';
-                  if (files.length) onUpload(files);
+                  const add = adding.current && onAddMore;
+                  adding.current = false;
+                  if (files.length) (add ? onAddMore : onUpload)(files);
                }}
                ref={fileRef}
                type="file"
@@ -131,7 +144,19 @@ export default function IntakeCard({
                   {UI.gotIt[lang]} ✓
                </div>
             ) : null}
-            {have && !busy ? (
+            {have && !busy && gapNote && onAddMore ? (
+               <>
+                  <p
+                     className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] font-semibold text-[#7a4b00] dark:bg-[#2e2412] dark:text-[#f3cd85]"
+                     data-testid="proof-gap"
+                     role="status"
+                  >
+                     {gapNote}
+                  </p>
+                  <PrimaryButton onClick={() => ((adding.current = true), fileRef.current?.click())}>{UI.addOtherPayslip[lang]}</PrimaryButton>
+                  <GhostButton onClick={() => onCommit(value, false)}>{UI.noOtherPayslip[lang]}</GhostButton>
+               </>
+            ) : have && !busy ? (
                <>
                   <PrimaryButton onClick={() => onCommit(value, false)}>{UI.next[lang]}</PrimaryButton>
                   <GhostButton onClick={() => fileRef.current?.click()}>{UI.addAnother[lang]}</GhostButton>
