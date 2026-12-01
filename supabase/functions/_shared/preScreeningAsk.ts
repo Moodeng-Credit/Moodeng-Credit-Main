@@ -21,6 +21,7 @@ import { blockRows, hasLinkedFlag } from './blockForGood.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
 import { HOLD_LABEL, type HoldCode, onlyProofHolds } from './intakeEvaluate.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
+import { gapsForPreScreening } from './proofGaps.ts';
 import { intakeBlocksAutoGood, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion, tier1Line } from './intakePlacement.ts';
 import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
 import { autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
@@ -214,6 +215,7 @@ You get the person's answers, the AI grade (summary, flags, proof-of-income read
 - If not: write 2 or 3 questions about what matters most for whether they can and will repay: what doesn't add up, what is vague, or what worries the team (other loans, take-home pay, what the money is really for, how they repay). Specific to them, not generic.
 - Income comes first when it is unclear or doesn't match: how much they really get each month, from whom, how they are paid, and screenshots of their app history for the whole last month (see PROOF below).
 - If "earlier_rounds" is there, this is the 2nd round: ask only what their earlier replies left unclear, vague or unproven. Never repeat a question they already answered well.
+- If "already_asking" is there, those questions go out with yours: never ask the same thing again, and write at most 3 questions minus how many are already asked (none is fine).
 - If "still_missing" is there, ask exactly for those things first, plainly (what to send, e.g. "screenshots of your GCash history for the whole last month — scroll down and send every screen"), so they know what is needed to continue.
 - Pay twice a month (15th and 30th, "every 15 days") is normal: if a document shows about HALF of what they said, don't call it a mismatch — ask where the other half-month pay lands and for the whole month's screenshots.
 - When the income they said is more than the proof shows, ask for ONE specific thing (screenshots of the other account or app where the rest arrives, for the whole last month), with both numbers ("you said ₱40,000 but your statement shows ₱11,773"), not an open question. Never accuse.
@@ -345,29 +347,59 @@ async function intakeProofAsk(svc: SupabaseClient, row: Row): Promise<FollowupQu
    return gate.flow ? proofAskQuestion(gate.result) : null;
 }
 
+/**
+ * What exactly is missing from their proof (proofGaps.ts: the other cut-off, the dates not sent, the bank
+ * account the money came from, another person's name, too old), as questions, minus any asked before
+ * (Messenger photos don't update the stored reads, so a later round's own read decides what's still missing).
+ */
+async function proofGapQuestions(svc: SupabaseClient, row: Row, market: string | null): Promise<Array<FollowupQuestion & { code: string }>> {
+   const { data } = await svc.from('pre_screenings').select('intake_reads').eq('id', row.id).maybeSingle();
+   const gaps = gapsForPreScreening(
+      { name: row.name, intake_reads: (data as { intake_reads?: Record<string, never> | null } | null)?.intake_reads ?? null, grade: row.grade as never },
+      { market }
+   );
+   const asked = new Set([...(row.followup_questions ?? []).map((q) => q.en), ...earlierRounds(row.asks).flatMap((r) => r.questions)]);
+   return gaps.filter((g) => !asked.has(g.en)).map((g) => ({ code: g.code, team: `📋 ${g.team}`, en: g.en, local: g.fil }));
+}
+
 async function draftQuestions(svc: SupabaseClient, row: Row, typed: string[] | null, missing: string[] = []): Promise<FollowupQuestion[]> {
-   if (!typed) {
-      const proofAsk = await intakeProofAsk(svc, row);
-      if (proofAsk) return [proofAsk];
-   }
    const market = row.user_id
       ? (((await svc.from('users').select('market').eq('id', row.user_id).maybeSingle()).data as { market?: string } | null)?.market ??
         null)
       : null;
+   // The team typed their own questions: those, nothing added. Otherwise the exact proof gaps go first.
+   const fixed: FollowupQuestion[] = [];
+   if (!typed) {
+      const gaps = await proofGapQuestions(svc, row, market).catch((err) => {
+         console.error('pre-screening ask: proof gaps failed', err instanceof Error ? err.message : err);
+         return [] as Array<FollowupQuestion & { code: string }>;
+      });
+      fixed.push(...gaps.map(({ code: _code, ...q }) => q));
+      // Spec 3.8 "said more than the proof shows": ONE specific request (alone when nothing else is missing),
+      // unless a bank-source ask already covers where the rest comes from.
+      const proofAsk = await intakeProofAsk(svc, row);
+      if (proofAsk && !gaps.some((g) => g.code === 'bank_source')) fixed.push(proofAsk);
+      if (fixed.length >= 2 || (proofAsk && !gaps.length)) return fixed.slice(0, MAX_QUESTIONS);
+   }
    try {
       const raw = await geminiJson(
          svc,
          DRAFT_SYSTEM,
-         { ...context(row, market), ...(typed ? { team_wrote: typed } : {}), ...(missing.length ? { still_missing: missing } : {}) },
+         {
+            ...context(row, market),
+            ...(typed ? { team_wrote: typed } : {}),
+            ...(missing.length ? { still_missing: missing } : {}),
+            ...(fixed.length ? { already_asking: fixed.map((q) => q.en) } : {})
+         },
          40_000
       );
-      const qs = cleanQuestions(raw);
+      const qs = fixed.length ? [...fixed, ...cleanQuestions(raw)].slice(0, MAX_QUESTIONS) : cleanQuestions(raw);
       // Typed: never lose one of the team's questions to a model that dropped it.
       if (typed && qs.length !== typed.length) return typed.map((t) => ({ team: t, en: t, local: null }));
       return qs;
    } catch (err) {
       console.error('pre-screening ask: draft failed', err instanceof Error ? err.message : err);
-      return typed ? typed.map((t) => ({ team: t, en: t, local: null })) : [];
+      return typed ? typed.map((t) => ({ team: t, en: t, local: null })) : fixed;
    }
 }
 

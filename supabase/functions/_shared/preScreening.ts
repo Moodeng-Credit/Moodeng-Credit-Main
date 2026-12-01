@@ -14,6 +14,7 @@
 // same way /documents reads it (incomeDocs.readIncomeProof), and one last AI pass looks at the answers
 // and the document together (does the job/income they said match what the document shows, does the
 // name match). The grade is advice only — nothing in onboarding checks it.
+import { gapsForPreScreening } from './proofGaps.ts';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { postDiscord } from './discord.ts';
@@ -790,6 +791,20 @@ async function jobFiles(svc: SupabaseClient, row: Row): Promise<TelegramUpload[]
  * `passwords`: file name → the password they typed on Messenger that opens it (lockedPdfAsk.tryPdfPassword, memory
  * only: never stored, logged or sent to an AI).
  */
+/** "📋 Missing: …" card lines (proofGaps.ts). Never throws. */
+async function missingLines(svc: SupabaseClient, row: Row, grade: PreScreenGrade): Promise<string[]> {
+   try {
+      const market = row.user_id
+         ? (((await svc.from('users').select('market').eq('id', row.user_id).maybeSingle()).data as { market?: string | null } | null)?.market ?? null)
+         : null;
+      const reads = (row as unknown as { intake_reads?: Record<string, never> | null }).intake_reads ?? null;
+      return gapsForPreScreening({ name: row.name, intake_reads: reads, grade: grade as never }, { market }).map((g) => `📋 Missing: ${g.team}`);
+   } catch (err) {
+      console.error('pre-screening: missing lines failed', err instanceof Error ? err.message : err);
+      return [];
+   }
+}
+
 export async function gradePreScreening(
    svc: SupabaseClient,
    id: string,
@@ -1137,6 +1152,8 @@ export async function gradePreScreening(
             // How a locked proof-of-income PDF was opened (never the password); nothing when none was locked.
             grade.pdf_unlock_line ?? null,
             ...intakeCardLines(intakeResult),
+            // What exactly is missing from their proof (proofGaps.ts) — what the AI will ask for, if it asks.
+            ...(await missingLines(svc, row, grade)),
             // HOOK statement step: the 30-day history line (switch off or none given → nothing).
             await statementForPreScreening(svc, id),
             // 🩺 / 📸 flags are already on their own lines above.
