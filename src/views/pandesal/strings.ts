@@ -227,6 +227,10 @@ export const HUB_STRINGS = {
    quizT: { en: 'Money lesson of the week', fil: 'Aral sa pera ngayong linggo' },
    quizTile0: { en: '3 quick questions', fil: '3 mabilis na tanong' },
    quizTile1: { en: 'Done this week', fil: 'Tapos na ngayong linggo' },
+   /** "3 things to know before your call" tile (switch call_lesson). Filipino: NEEDS A NATIVE CHECK. */
+   callLessonT: { en: 'Before your call', fil: 'Bago ang call mo' },
+   callLessonS: { en: '3 things to know. Play them in 2 minutes.', fil: '3 bagay na dapat alam mo. Laruin sa loob ng 2 minuto.' },
+   callLessonDone: { en: 'Done. Play it again anytime.', fil: 'Tapos na. Pwede mong ulitin kahit kailan.' },
    next: { en: 'Next', fil: 'Susunod' },
    finish: { en: 'Finish', fil: 'Tapusin' },
    quizWin: { en: 'Nice! Your luck went up.', fil: 'Ayos! Tumaas ang swerte mo.' },

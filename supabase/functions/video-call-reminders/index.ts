@@ -20,6 +20,7 @@ import { autoMarkNoShow, closeReleasedCall, promptAdminsForAttendance } from '..
 import { buildCallConfirmTemplate, CALL_CONFIRM_WHATSAPP_SETTING_KEY, CONFIRM_CLOSES_MIN, COUNTDOWN_SORRY, countdownTitle, gameInvite, minutesLeft, RUNG, type Rung, shouldReleaseSlot, skipsConfirmAsk, skipsDayBeforeReminder, callRung } from './lib.ts';
 import { cancelCalBooking } from '../_shared/calcomCancel.ts';
 import { cancelCallButton } from '../_shared/callCancel.ts';
+import { callLessonLine } from '../_shared/callLesson.ts';
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { getTelegramBotSettingEnabled } from '../_shared/borrowerNotificationDelivery.ts';
@@ -248,7 +249,8 @@ const runRung = async (svc: Svc, u: ReminderUser, rung: Rung, zoomActive: boolea
             event: 'call_reminder_day',
             data: { callAt: u.video_call_starts_at, joinUrl: u.video_call_join_url }
          });
-         logMessenger(u, await sendReminderMessenger(u, 1));
+         // "3 things to know before your call" (switch call_lesson): a line while it's on for them and not played yet.
+         logMessenger(u, await sendReminderMessenger(u, 1, await callLessonLine(svc, u.id)));
          return 'day';
       }
       case RUNG.CONFIRM: {

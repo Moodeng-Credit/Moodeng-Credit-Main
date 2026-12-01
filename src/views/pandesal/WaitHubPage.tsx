@@ -8,9 +8,12 @@
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSelector } from 'react-redux';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 
+import { useCallLesson } from '@/hooks/useCallLesson';
 import { useLocalization } from '@/i18n';
+import { CALL_LESSON_PATH } from '@/lib/callLesson';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import { PANDESAL_KEYS, useAfterLimitChange, useOnce, usePandesalApi, useStill } from '@/views/pandesal/apiContext';
 import { LimitSign, PDL_ART } from '@/views/pandesal/art';
@@ -20,6 +23,7 @@ import '@/views/pandesal/pandesal.css';
 import { ht, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import TodayCard from '@/views/pandesal/TodayCard';
 import type { HubState, LessonQuestion, PandesalClaim } from '@/views/pandesal/types';
+import type { RootState } from '@/store/store';
 
 type HubView = 'home' | 'bar' | 'pan' | 'jar' | 'quiz' | 'play' | 'board';
 
@@ -332,7 +336,7 @@ function Lesson({ lang, onBack, onPassed }: { lang: PdlLang; onBack: () => void;
    );
 }
 
-export function WaitHubView({ phpRate, initialView }: { phpRate: number; initialView?: HubView }) {
+export function WaitHubView({ phpRate, initialView, extraTile }: { phpRate: number; initialView?: HubView; extraTile?: ReactNode }) {
    const { locale } = useLocalization();
    const lang = pdlLang(locale);
    const api = usePandesalApi();
@@ -1020,6 +1024,7 @@ export function WaitHubView({ phpRate, initialView }: { phpRate: number; initial
                         <img className="art" src={PDL_ART('roll')} alt="" draggable={false} />
                      </button>
                   ) : null}
+                  {extraTile}
                </div>
             </div>
          </div>
@@ -1033,6 +1038,18 @@ export default function WaitHubPage() {
    const lang = pdlLang(locale);
    const { value: phpRate } = useUsdcRate('php');
    const still = useStill();
+   const navigate = useNavigate();
+   // "3 things to know before your call" (switch call_lesson): a tile while the switch is on for them.
+   const userId = useSelector((state: RootState) => state.auth.user?.id ?? null);
+   const { state: callLesson } = useCallLesson(userId);
+   const lessonTile =
+      callLesson?.on === true ? (
+         <button type="button" className="tile wide" data-tile="call-lesson" onClick={() => navigate(`${CALL_LESSON_PATH}?from=hub`)}>
+            {CHEV}
+            <h3>{ht(lang, 'callLessonT')}</h3>
+            <p>{ht(lang, callLesson.done ? 'callLessonDone' : 'callLessonS')}</p>
+         </button>
+      ) : null;
    return (
       <main className={`pdl-hub${still ? ' still' : ''}`} lang={lang === 'fil' ? 'fil' : 'en'}>
          <div className="top-bar">
@@ -1040,7 +1057,7 @@ export default function WaitHubPage() {
          </div>
          {/* The daily loop (spend on only; nothing otherwise). */}
          <TodayCard className="mx-auto mb-3 w-full max-w-[440px]" />
-         <WaitHubView phpRate={phpRate} />
+         <WaitHubView extraTile={lessonTile} phpRate={phpRate} />
       </main>
    );
 }

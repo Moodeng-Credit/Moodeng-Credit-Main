@@ -34,6 +34,7 @@ import {
    zoomPaused
 } from '../calcom-round-robin/lib.ts';
 import { cancelCalBooking } from './calcomCancel.ts';
+import { callLessonLine } from './callLesson.ts';
 import { autoRejectForStrikes, loadCallStrikes, logCallEvent, strikeVerdict } from './callStrikes.ts';
 import { photoCheckLine } from './fbPhotoCheck.ts';
 import { PAGE_INBOX_URL } from './loanAccess.ts';
@@ -524,7 +525,8 @@ export const bookCall = async (svc: Svc, user: CallUser, startRaw: string | null
          // Messenger confirmation with the "✅ I'll be there" button — best-effort, never blocks.
          let messengerSent = false;
          if (booked) {
-            const sent = await sendBookedMessenger(booked, await offerBotQuestions(svc, user.id));
+            // "3 things to know before your call" (switch call_lesson): a line while it's on for them and not played yet.
+            const sent = await sendBookedMessenger(booked, await offerBotQuestions(svc, user.id), await callLessonLine(svc, user.id));
             messengerSent = sent.ok;
             if (!sent.ok) console.log('calcom-round-robin: messenger confirmation skipped:', sent.reason);
             // No mobile number on file (they didn't sign up by phone): ask for one, for the text reminder.

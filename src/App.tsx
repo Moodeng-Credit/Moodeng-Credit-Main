@@ -234,6 +234,8 @@ const canShowPreviewRoutes = () => {
 
 // Income interview's own page: loaded only when its link is opened (with the interview's styles and art).
 const InterviewResumePage = lazy(() => import('@/app/screen/InterviewResumePage'));
+// "3 things to know before your call" on its own page (the call messages' link): its own chunk.
+const BeforeYourCallPage = lazy(() => import('@/app/before-your-call/page'));
 
 export default function App() {
    const location = useLocation();
@@ -628,6 +630,15 @@ export default function App() {
             <Route path="/game" element={<SharkChompRoute />} />
             <Route path="/game/:code" element={<SharkChompRoute />} />
             <Route path="/chomp" element={<SharkChompRoute />} />
+            {/* Public: "3 things to know before your call" (switch call_lesson links to it; the page itself always plays). */}
+            <Route
+               path="/before-your-call"
+               element={
+                  <Suspense fallback={null}>
+                     <BeforeYourCallPage />
+                  </Suspense>
+               }
+            />
             {/* Tansan hook: the fiesta ground and peel-your-cap (signed-in borrowers; off = back to the dashboard). */}
             <Route
                path="/play"

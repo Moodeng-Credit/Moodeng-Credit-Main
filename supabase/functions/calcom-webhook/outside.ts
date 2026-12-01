@@ -10,6 +10,7 @@ import { openInAdminButton } from '../_shared/adminCards.ts';
 import { ATTENDANCE_RESET, meetingIdFromJoinUrl } from '../_shared/attendance.ts';
 import { fetchAccountEmail, hostApiKey } from '../_shared/calcomSlots.ts';
 import { cancelCallButton } from '../_shared/callCancel.ts';
+import { callLessonLine } from '../_shared/callLesson.ts';
 import { changeTimeLinkButton } from '../_shared/callReschedule.ts';
 import { autoRejectForStrikes, logCallEvent } from '../_shared/callStrikes.ts';
 import { postDiscord } from '../_shared/discord.ts';
@@ -141,7 +142,8 @@ export const adoptOutsideBooking = async (svc: Svc, booking: CalcomBooking, deta
    // (rejectUser cancels the call we just stamped).
    if (await autoRejectForStrikes(svc, userId)) return 'rejected_strikes';
 
-   const sent = await sendBookedMessenger(stamped);
+   // "3 things to know before your call" (switch call_lesson): a line while it's on for them and not played yet.
+   const sent = await sendBookedMessenger(stamped, false, await callLessonLine(svc, userId));
    if (!sent.ok) console.log('calcom-webhook: outside booking messenger skipped:', sent.reason);
    await tellTeam(
       svc,
