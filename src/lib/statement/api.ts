@@ -125,7 +125,7 @@ export const hasOwnVideo = async (url: string): Promise<boolean> => {
 
 /**
  * Proof required: has readable proof reached us for this pre-screening (the app, Messenger, a statement)?
- * pre_screening_proof_status (migration 20261202030000), the same rule as the submit gate. null = no clear answer.
+ * pre_screening_proof_status (migration 20261202070000), the same rule as the submit gate. null = no clear answer.
  */
 export const fetchProofStatus = async (token: string | null | undefined): Promise<ProofStatus | null> => {
    if (!token) return null;

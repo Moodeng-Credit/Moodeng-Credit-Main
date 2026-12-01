@@ -1,4 +1,4 @@
--- Behaviour tests for migration 20261202030000_proof_required.sql (income proof mandatory at registration).
+-- Behaviour tests for migration 20261202070000_proof_required.sql (income proof mandatory at registration).
 --
 -- Run against a THROWAWAY Postgres database only (never production):
 --
@@ -6,8 +6,8 @@
 --   psql -d prooftest -f supabase/tests/proof_required.test.sql                            -- part 1: stand-ins
 --   psql -d prooftest -f supabase/migrations/20261130160500_statement_step.sql
 --   psql -d prooftest -f supabase/migrations/20261130180500_statement_read_failed.sql
---   psql -d prooftest -f supabase/migrations/20261202030000_proof_required.sql
---   psql -d prooftest -f supabase/migrations/20261202030000_proof_required.sql             -- again: safe twice
+--   psql -d prooftest -f supabase/migrations/20261202070000_proof_required.sql
+--   psql -d prooftest -f supabase/migrations/20261202070000_proof_required.sql             -- again: safe twice
 --   psql -d prooftest -v run_tests=1 -f supabase/tests/proof_required.test.sql
 --
 -- Expected final line: "N/N passed". Everyone here is made up (numbered ids, no names).

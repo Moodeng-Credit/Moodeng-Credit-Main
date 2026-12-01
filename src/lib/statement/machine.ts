@@ -16,7 +16,7 @@ export type StatementState = {
    refresh_days: number;
    open_id: string | null;
    test: boolean;
-   /** Proof required at registration (switch proof_required, migration 20261202030000). Missing = off (today). */
+   /** Proof required at registration (switch proof_required, migration 20261202070000). Missing = off (today). */
    proof_required: boolean;
 };
 export type Context = 'registration' | 'loan_request';

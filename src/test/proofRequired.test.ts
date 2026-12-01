@@ -1,4 +1,4 @@
-// Proof required at registration (2026-12-01, switch proof_required; migration 20261202030000):
+// Proof required at registration (2026-12-01, switch proof_required; migration 20261202070000):
 //   - the chances meter's rules (low until readable proof; skips / wrong documents move it down; answers and
 //     readable proof move it up; never a number),
 //   - her escalation on the same card (friendly → "this is not good" → "I can't send your application…"),

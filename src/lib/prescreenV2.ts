@@ -138,7 +138,7 @@ export const clipHint = async (token: string, q: string, path: string, locale: s
 export type SendProblem = 'missing_answer' | 'file_not_found' | 'bad_docs' | 'network' | 'other';
 
 /**
- * Proof required (migration 20261202030000): the send was refused because no readable income proof is in yet.
+ * Proof required (migration 20261202070000): the send was refused because no readable income proof is in yet.
  * The server says bad_docs / proof (what older apps already route back to the income cards) with hint no_proof.
  */
 export const isNoProof = (err: { message?: string; details?: string | null; hint?: string | null } | null) =>

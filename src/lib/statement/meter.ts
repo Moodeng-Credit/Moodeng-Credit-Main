@@ -2,7 +2,7 @@
 //
 // HONEST BY RULE: it is built only from facts the server's decision really uses, and never shows a number.
 //   ZONE (what decides): readable proof is required to send the application at all (the submit gate,
-//     migration 20261202030000_proof_required.sql), so
+//     migration 20261202070000_proof_required.sql), so
 //       - no readable proof yet (nothing, a wrong document, a skip, a Messenger photo still being read) → LOW,
 //         always: without proof an approval is impossible;
 //       - readable proof (an income document read readable, or a 30-day history with days counted)    → OK;
