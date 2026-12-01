@@ -95,7 +95,31 @@ describe('readers', () => {
          slices: [2, 5],
          left: 0,
          streak: 3,
-         toSpend: 47
+         toSpend: 47,
+         limit: 0,
+         claim: false,
+         limitSlice: null
+      });
+      // The limit slice (20261202110000_daily_spin_limit): a +$1 with no Pandesal is a real answer.
+      expect(
+         readDailySpin({
+            ok: true,
+            prize: 0,
+            limit: 1,
+            claim: true,
+            kind: 'daily',
+            slices: [2, 5],
+            left: 0,
+            streak: 1,
+            to_spend: 0,
+            limit_slice: { open: false, reason: 'week', opens_at: '2026-12-08T08:43:13Z' }
+         })
+      ).toMatchObject({
+         ok: true,
+         prize: 0,
+         limit: 1,
+         claim: true,
+         limitSlice: { open: false, reason: 'week', opensAt: '2026-12-08T08:43:13Z' }
       });
       for (const reason of ['off', 'not_now', 'overdue', 'done', 'full'])
          expect(readDailySpin({ ok: false, reason })).toEqual({ ok: false, reason });
@@ -328,5 +352,27 @@ describe('the Today card', () => {
       await mount(createElement(TodayGoalLine), 'today_waited');
       expect($('today-waited')?.textContent).toBe('You waited it out! +50 🥖');
       expect($('today-goal-line')?.textContent).toContain('Your next loan: repay in the second half for +$1');
+   });
+});
+
+describe('the daily spin limit slice (20261202110000_daily_spin_limit)', () => {
+   it('puts one limit slice in the middle of the wheel, none while the switch is off', async () => {
+      const { wheelWithLimit } = await import('@/views/pandesal/TodayCard');
+      expect(wheelWithLimit([2, 3, 5, 8, 10], null)).not.toContain('limit');
+      const w = wheelWithLimit([2, 3, 5, 8, 10], { open: true, amount: 1, reason: null, opensAt: null });
+      expect(w.filter((v) => v === 'limit')).toHaveLength(1);
+      expect(w.indexOf('limit')).toBe(4);
+   });
+   it('says when a locked slice opens, never the odds', async () => {
+      const { limitLockedLine } = await import('@/views/pandesal/TodayCard');
+      expect(limitLockedLine({ open: false, amount: 1, reason: 'month', opensAt: '2026-12-31T03:19:41Z' }, 'en')).toBe(
+         'Limit spins return on Dec 31'
+      );
+      expect(limitLockedLine({ open: false, amount: 1, reason: 'week', opensAt: '2026-12-08T08:43:13Z' }, 'en')).toBe(
+         'More limit spins on Dec 8'
+      );
+      expect(limitLockedLine({ open: false, amount: 1, reason: 'needs_repay', opensAt: null }, 'en')).toMatch(/Repay a loan on time/);
+      expect(limitLockedLine({ open: true, amount: 1, reason: null, opensAt: null }, 'en')).toBeNull();
+      expect(limitLockedLine({ open: false, amount: 1, reason: 'tier1', opensAt: null }, 'en')).toBeNull();
    });
 });

@@ -60,11 +60,23 @@ export const TODAY_STRINGS = {
    wTitle: { en: 'Your daily spin!', fil: 'Ang daily spin mo!' },
    wTitleExtra: { en: 'Extra spin for paying early!', fil: 'Extra spin dahil maaga kang nagbayad!' },
    wBody: { en: 'Spin for Pandesal.', fil: 'I-spin para sa Pandesal.' },
+   wBodyLimit: { en: 'Spin for Pandesal or +$1 limit.', fil: 'I-spin para sa Pandesal o +$1 limit.' },
    wResult: { en: 'Nice spin!', fil: 'Ang galing!' },
    wPandesal: { en: 'Pandesal', fil: 'Pandesal' },
    wPlay: { en: 'Play a game', fil: 'Maglaro' },
    wBakery: { en: 'Visit the bakery', fil: 'Pumunta sa bakery' },
    wDone: { en: 'Done', fil: 'Tapos' },
+   // The "+$1 limit" slice (20261202110000_daily_spin_limit). Never the odds.
+   wLimitSlice: { en: 'limit', fil: 'limit' },
+   wLimitWon: { en: 'limit! 🎉', fil: 'limit! 🎉' },
+   wLimitPaced: { en: 'You can borrow ${a} more now.', fil: 'Puwede ka nang humiram ng ${a} pa.' },
+   wLimitClaim: { en: 'Claim +${a}', fil: 'I-claim ang +${a}' },
+   wLimitClaimed: { en: 'Your limit is now ${a}', fil: 'Ang limit mo ay ${a} na' },
+   wLimitMonth: { en: 'Limit spins return on {d}', fil: 'Babalik ang limit spins sa {d}' },
+   wLimitWeek: { en: 'More limit spins on {d}', fil: 'May limit spins ulit sa {d}' },
+   wLimitRepay: { en: 'Repay a loan on time to unlock limit spins', fil: 'Magbayad nang on time para ma-unlock ang limit spins' },
+   wLimitTop: { en: 'You are at your top limit', fil: 'Nasa pinakamataas na limit ka na' },
+   spinGotLimit: { en: '+${a} limit', fil: '+${a} limit' },
    failed: { en: 'That did not work. Tap again.', fil: 'Hindi gumana. I-tap ulit.' },
    busy: { en: 'One moment…', fil: 'Sandali lang…' }
 } satisfies Record<string, Pair>;

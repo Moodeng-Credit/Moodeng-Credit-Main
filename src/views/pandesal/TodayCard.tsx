@@ -19,7 +19,7 @@ import { PANDESAL_KEYS, useEntryState, useOnce, usePandesalApi } from '@/views/p
 import { BAKERY_PATH } from '@/views/pandesal/entry';
 import { pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import { tt } from '@/views/pandesal/todayStrings';
-import type { TodayGoal, TodayState } from '@/views/pandesal/types';
+import type { TodayGoal, TodayLimitSlice, TodayState } from '@/views/pandesal/types';
 
 export const PLAY_PATH = '/play';
 export const REPAY_PATH = '/repay';
@@ -31,6 +31,31 @@ export const pandesalWheelSlices = (prizes: number[]): number[] => {
    const out: number[] = [];
    while (out.length < 8) out.push(...list);
    return out.slice(0, Math.max(8, list.length));
+};
+
+/** The wheel with the "+$1 limit" slice (20261202110000_daily_spin_limit) in its middle; as before without one. */
+export const wheelWithLimit = (prizes: number[], limit: TodayLimitSlice | null): Array<number | 'limit'> => {
+   const base = pandesalWheelSlices(prizes);
+   if (!limit || base.length === 0) return base;
+   const at = Math.floor(base.length / 2);
+   return [...base.slice(0, at), 'limit', ...base.slice(at)];
+};
+
+/** The line under the wheel for a locked limit slice (null = open, or nothing to say). */
+export const limitLockedLine = (limit: TodayLimitSlice | null, lang: PdlLang): string | null => {
+   if (!limit || limit.open) return null;
+   const d = limit.opensAt
+      ? new Date(limit.opensAt).toLocaleDateString(lang === 'fil' ? 'fil-PH' : 'en-US', {
+           month: 'short',
+           day: 'numeric',
+           timeZone: 'Asia/Manila'
+        })
+      : null;
+   if (limit.reason === 'month' && d) return tt(lang, 'wLimitMonth', { d });
+   if (limit.reason === 'week' && d) return tt(lang, 'wLimitWeek', { d });
+   if (limit.reason === 'needs_repay') return tt(lang, 'wLimitRepay');
+   if (limit.reason === 'at_ceiling') return tt(lang, 'wLimitTop');
+   return null;
 };
 
 type ItemId = 'spin' | 'feed' | 'play';
@@ -50,9 +75,11 @@ export const todayView = (s: TodayState, lang: PdlLang) => {
            ? tt(lang, 'spinTwo', { n: s.spin.left })
            : s.spin.left === 1 && !s.spin.daily
              ? tt(lang, 'spinExtra')
-             : s.spin.last && s.spin.left === 0
-               ? tt(lang, 'spinGot', { n: s.spin.last.prize })
-               : tt(lang, 'spinSub')
+             : s.spin.lastLimit && s.spin.left === 0
+               ? tt(lang, 'spinGotLimit', { a: 1 })
+               : s.spin.last && s.spin.left === 0
+                 ? tt(lang, 'spinGot', { n: s.spin.last.prize })
+                 : tt(lang, 'spinSub')
    });
    if (s.feed.on) items.push({ id: 'feed', done: s.feed.done, muted: false, sub: tt(lang, 'feedSub') });
    if (s.play.on) {
@@ -164,7 +191,15 @@ export function TodayGoalLine({ enabled = true, className = '' }: { enabled?: bo
    );
 }
 
-type SpinUp = { prize: number; kind: 'daily' | 'early'; slices: number[] };
+type SpinUp = {
+   prize: number;
+   kind: 'daily' | 'early';
+   slices: number[];
+   /** The limit slice: +$ won (0 = Pandesal), whether it waits for Claim, and the slice as drawn (null = off). */
+   limit: number;
+   claim: boolean;
+   slice: TodayLimitSlice | null;
+};
 
 export default function TodayCard({ className = '', enabled = true }: { className?: string; enabled?: boolean }) {
    const { locale } = useLocalization();
@@ -178,6 +213,8 @@ export default function TodayCard({ className = '', enabled = true }: { classNam
    const [failed, setFailed] = useState(false);
    const [spinUp, setSpinUp] = useState<SpinUp | null>(null);
    const [mission, setMission] = useState<string | null>(null);
+   const [claimed, setClaimed] = useState<number | null>(null);
+   const [claiming, setClaiming] = useState(false);
    // Not in good standing right now (pending, ghosted, blocked): nothing to do here, so nothing is drawn.
    if (!s || s.notNow) return null;
 
@@ -194,7 +231,16 @@ export default function TodayCard({ className = '', enabled = true }: { classNam
          const r = api.dailySpin ? await api.dailySpin() : ({ ok: false, reason: 'error' } as const);
          if (r.ok) {
             api.event('daily_spin', { amount: r.prize, item: r.kind });
-            setSpinUp({ prize: r.prize, kind: r.kind, slices: r.slices.length ? r.slices : s.spin.slices });
+            setClaimed(null);
+            setSpinUp({
+               prize: r.prize,
+               kind: r.kind,
+               slices: r.slices.length ? r.slices : s.spin.slices,
+               limit: r.limit,
+               claim: r.claim,
+               // The slice as it was when they spun (a win shows it gold, even if this win just used the week up).
+               slice: r.limit > 0 ? { open: true, amount: r.limit, reason: null, opensAt: null } : s.spin.limit
+            });
             return;
          }
          if (r.reason === 'error') setFailed(true);
@@ -383,16 +429,53 @@ export default function TodayCard({ className = '', enabled = true }: { classNam
                  >
                     <div className="max-h-[100dvh] w-full max-w-[440px] overflow-y-auto rounded-t-[28px] bg-white px-4 pb-6 pt-5 dark:bg-[#1E1729] sm:rounded-[28px]">
                        <LimitSpinWheel
-                          amount={spinUp.prize}
+                          amount={spinUp.limit > 0 ? spinUp.limit : spinUp.prize}
                           toLimit={0}
-                          sliceValues={pandesalWheelSlices(spinUp.slices)}
+                          sliceValues={wheelWithLimit(spinUp.slices, spinUp.slice)}
                           teaser={false}
                           sharkOffer={false}
                           pandesal={{
                              kind: spinUp.kind,
                              onPlay: s.play.on && (s.play.left ?? 0) > 0 ? () => navigate(PLAY_PATH) : null,
                              onBakery: entry?.bakery ? () => navigate(BAKERY_PATH) : null,
-                             onClose: closeSpin
+                             onClose: closeSpin,
+                             limit: spinUp.slice
+                                ? {
+                                     won: spinUp.limit > 0,
+                                     locked: !spinUp.slice.open,
+                                     line:
+                                        spinUp.limit > 0
+                                           ? claimed !== null
+                                              ? tt(lang, 'wLimitClaimed', { a: claimed })
+                                              : spinUp.claim
+                                                ? null
+                                                : tt(lang, 'wLimitPaced', { a: spinUp.limit })
+                                           : limitLockedLine(spinUp.slice, lang),
+                                     claim:
+                                        spinUp.limit > 0 && spinUp.claim && claimed === null
+                                           ? {
+                                                label: tt(lang, 'wLimitClaim', { a: spinUp.limit }),
+                                                busy: claiming,
+                                                onClaim: () => {
+                                                   if (claiming) return;
+                                                   setClaiming(true);
+                                                   void api
+                                                      .claimLimit()
+                                                      .then((res) => {
+                                                         if (res.ok) setClaimed(res.newLimit);
+                                                         else setFailed(true);
+                                                      })
+                                                      .catch(() => setFailed(true))
+                                                      .finally(() => {
+                                                         setClaiming(false);
+                                                         // The dashboard's limit, claims card and paced limit read again.
+                                                         void queryClient?.invalidateQueries();
+                                                      });
+                                                }
+                                             }
+                                           : null
+                                  }
+                                : null
                           }}
                        />
                     </div>

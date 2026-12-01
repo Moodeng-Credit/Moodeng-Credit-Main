@@ -28,8 +28,8 @@ import {
    type BakeryState,
    type ClaimKind,
    type ClaimPandesalResult,
-   type EarnRates,
    type DailySpinResult,
+   type EarnRates,
    type FeedResult,
    type HubJar,
    type HubState,
@@ -53,6 +53,7 @@ import {
    type SureSource,
    type SureState,
    type TodayGoal,
+   type TodayLimitSlice,
    type TodayState,
    type TradeRefusal,
    type TradeResult,
@@ -558,7 +559,9 @@ export const readToday = (raw: unknown): TodayState | null => {
          full: bool(sp.full),
          doneToday: bool(sp.done_today),
          slices: wholes(sp.slices),
-         last: lastPrize ? { prize: lastPrize, kind: str(last?.kind) ?? 'daily' } : null
+         last: lastPrize ? { prize: lastPrize, kind: str(last?.kind) ?? 'daily' } : null,
+         limit: readLimitSlice(sp.limit),
+         lastLimit: bool(sp.last_limit)
       },
       feed: { on: bool(fd.on), done: bool(fd.done) },
       play: { on: bool(pl.on), done: bool(pl.done), left: whole(pl.left) },
@@ -579,13 +582,27 @@ export const readToday = (raw: unknown): TodayState | null => {
    };
 };
 
+const LIMIT_REASONS = ['month', 'week', 'tier1', 'needs_repay', 'at_ceiling', 'not_now'] as const;
+/** today_state spin.limit / daily_spin limit_slice; null (the switch off) for anything that isn't the shape. */
+export const readLimitSlice = (raw: unknown): TodayLimitSlice | null => {
+   const o = obj(raw);
+   if (!o || typeof o.open !== 'boolean') return null;
+   const reason = LIMIT_REASONS.find((r) => r === o.reason) ?? null;
+   const at = typeof o.opens_at === 'string' && !Number.isNaN(Date.parse(o.opens_at)) ? o.opens_at : null;
+   return { open: o.open, amount: whole(o.amount) ?? 1, reason: o.open ? null : (reason ?? 'not_now'), opensAt: o.open ? null : at };
+};
+
 export const readDailySpin = (raw: unknown): DailySpinResult => {
    const o = obj(raw);
    const prize = o ? whole(o.prize) : null;
-   if (!isOk(o) || !prize) return { ok: false, reason: refusal(o, ['off', 'not_now', 'overdue', 'done', 'full'] as const) };
+   const limit = o ? whole(o.limit) : null;
+   if (!isOk(o) || !(prize || limit)) return { ok: false, reason: refusal(o, ['off', 'not_now', 'overdue', 'done', 'full'] as const) };
    return {
       ok: true,
-      prize,
+      prize: prize ?? 0,
+      limit: limit ?? 0,
+      claim: bool(o.claim),
+      limitSlice: readLimitSlice(o.limit_slice),
       kind: o.kind === 'early' ? 'early' : 'daily',
       slices: wholes(o.slices),
       left: whole(o.left) ?? 0,

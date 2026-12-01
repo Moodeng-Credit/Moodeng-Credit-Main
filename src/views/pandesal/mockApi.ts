@@ -108,6 +108,12 @@ export type MockDaily = {
    earned: number;
    /** Not approved / ghosted / blocked right now (today_state not_now). */
    notNow: boolean;
+   /** The "+$1 limit" slice as today_state sends it (null = that switch off). */
+   limit: { open: boolean; amount?: number; reason?: string | null; opens_at?: string | null } | null;
+   /** The next spin lands on the limit slice; limitClaim: that +$1 waits for Claim (else paced: on at once). */
+   limitWin: boolean;
+   limitClaim: boolean;
+   lastLimit: boolean;
 };
 
 export const baseDaily = (): MockDaily => ({
@@ -126,7 +132,11 @@ export const baseDaily = (): MockDaily => ({
    goal: { kind: 'loan', amount: 1, from: '2026-12-18', due: '2026-12-31', now: false, days_left: 5 },
    waitedOut: null,
    earned: 0,
-   notNow: false
+   notNow: false,
+   limit: null,
+   limitWin: false,
+   limitClaim: true,
+   lastLimit: false
 });
 
 const ITEMS: Item[] = [
@@ -276,6 +286,13 @@ export const MOCK_PRESETS: Record<string, (w: MockWorld) => void> = {
    today_overdue: (w) => Object.assign(w, { daily: { ...w.daily, overdue: true, goal: null, streak: 0, next: { at: 3, amount: 3 } } }),
    today_extra: (w) => Object.assign(w, { daily: { ...w.daily, extra: true, goal: { kind: 'next', amount: 1 } } }),
    today_not_now: (w) => Object.assign(w, { daily: { ...w.daily, notNow: true } }),
+   // The "+$1 limit" slice (20261202110000_daily_spin_limit)
+   limit_open: (w) => Object.assign(w, { daily: { ...w.daily, limit: { open: true, amount: 1 } } }),
+   limit_month: (w) =>
+      Object.assign(w, { daily: { ...w.daily, limit: { open: false, reason: 'month', opens_at: '2026-12-31T03:19:41Z' } } }),
+   limit_week: (w) => Object.assign(w, { daily: { ...w.daily, limit: { open: false, reason: 'week', opens_at: '2026-12-08T08:43:13Z' } } }),
+   limit_win: (w) => Object.assign(w, { daily: { ...w.daily, limit: { open: true, amount: 1 }, limitWin: true } }),
+   limit_paced: (w) => Object.assign(w, { daily: { ...w.daily, limit: { open: true, amount: 1 }, limitWin: true, limitClaim: false } }),
    today_waited: (w) => Object.assign(w, { daily: { ...w.daily, waitedOut: 50, goal: { kind: 'next', amount: 1 } } }),
    // Moodeng's wardrobe (switch 'wardrobe'; off in every other preset)
    wardrobe: (w) => Object.assign(w, { wardrobe: { ...w.wardrobe, on: true } }),
@@ -637,6 +654,7 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
             left: (d.daily ? 1 : 0) + (d.extra ? 1 : 0),
             full: d.full,
             done_today: !d.daily,
+            ...(d.limit ? { limit: d.limit, last_limit: d.lastLimit } : {}),
             slices: d.slices,
             last: d.last
          },
@@ -664,6 +682,21 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
          if (!d.daily && !d.extra) return readDailySpin({ ok: false, reason: 'done' });
          if (d.full) return readDailySpin({ ok: false, reason: 'full' });
          const kind = d.daily ? 'daily' : 'early';
+         if (d.limitWin && d.limit?.open) {
+            w.daily = { ...d, daily: false, extra: kind === 'daily' ? d.extra : false, limitWin: false, lastLimit: true };
+            return readDailySpin({
+               ok: true,
+               prize: 0,
+               limit: 1,
+               claim: d.limitClaim,
+               kind,
+               slices: d.slices,
+               left: w.daily.extra ? 1 : 0,
+               streak: d.streak,
+               to_spend: w.spend,
+               limit_slice: d.limit
+            });
+         }
          w.daily = {
             ...d,
             daily: false,
@@ -681,7 +714,8 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
             slices: d.slices,
             left: w.daily.extra ? 1 : 0,
             streak: w.daily.streak,
-            to_spend: w.spend
+            to_spend: w.spend,
+            ...(d.limit ? { limit_slice: d.limit } : {})
          });
       },
       missionUse: async () => {
