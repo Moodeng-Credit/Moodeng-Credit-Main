@@ -225,18 +225,36 @@ export function useFastRepayNotice({ loans, isPreview = false }: { loans: Loan[]
                       ceiling
                    })
                 )
-              : withoutPacedLevelUp(paceCapped, getFastRepayNotice({
-                 loans,
-                 currentLimit: isPreview ? 15 : user?.cs,
-                 isVerified,
-                 joinedAt: isPreview ? null : user?.createdAt,
-                 streak,
-                 locale,
-                 ceiling,
-                 ladder: ceilingRow,
-                 rewardUnit
-              })),
-      [loans, isPreview, user?.cs, user?.createdAt, isVerified, streak, locale, ceiling, ceilingRow, ceilingKnown, paceKnown, paceCapped, rewardUnit, gateClosed]
+              : withoutPacedLevelUp(
+                   paceCapped,
+                   getFastRepayNotice({
+                      loans,
+                      currentLimit: isPreview ? 15 : user?.cs,
+                      isVerified,
+                      joinedAt: isPreview ? null : user?.createdAt,
+                      streak,
+                      locale,
+                      ceiling,
+                      ladder: ceilingRow,
+                      rewardUnit
+                   })
+                ),
+      [
+         loans,
+         isPreview,
+         user?.cs,
+         user?.createdAt,
+         isVerified,
+         streak,
+         locale,
+         ceiling,
+         ceilingRow,
+         ceilingKnown,
+         paceKnown,
+         paceCapped,
+         rewardUnit,
+         gateClosed
+      ]
    );
 
    const [closedLoanId, setClosedLoanId] = useState<string | null>(null);
@@ -375,7 +393,12 @@ export function FastRepayCarousel({
                   </span>
                </div>
                <div key={`${slide}-${showWhy ? 'why' : 'main'}`} className="connect-stat-in flex flex-col items-center">
-                  <img src={SLIDE_ART[slide]} alt="" className="mt-1 h-[180px] w-[180px] object-contain" draggable={false} />
+                  <img
+                     src={slide === 'food' && rewardUnit.kind === 'pandesal' ? '/pandesal/baker.webp' : SLIDE_ART[slide]}
+                     alt=""
+                     className="mt-1 h-[180px] w-[180px] object-contain"
+                     draggable={false}
+                  />
                   <div className="flex w-full flex-col items-center gap-3 px-5 pb-2 pt-1 text-center">
                      <p className="text-[22px] font-extrabold leading-7 text-[#2b2140] dark:text-[#f5f0ff]">
                         {slide === 'limit' ? (showWhy ? whyTitle : limitTitle) : copy.foodTitle}
