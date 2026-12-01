@@ -46,6 +46,19 @@ const BACK_TO_APP: Record<Lang, string> = {
    fil: `Bumalik sa Moodeng at i-tap ang “Na-send ko na” para tumuloy 👉 ${CONTINUE_LINK}`,
    id: `Lalu kembali ke Moodeng dan tekan “Sudah saya kirim” untuk lanjut 👉 ${CONTINUE_LINK}`
 };
+/**
+ * Proof required at registration (migration 20261202070000): statement_required on AND proof_required not off.
+ * The 7-day wait and the way-back line apply only then (switch off = the 24-hour rule and today's reply).
+ */
+export const proofRequiredFrom = (rows: Array<{ key: string; value: string | null }> | null | undefined) => {
+   const v = (k: string) => String(rows?.find((r) => r.key === k)?.value ?? '').trim().toLowerCase();
+   return v('statement_required') === 'on' && v('proof_required') !== 'off';
+};
+const proofRequiredOn = async (svc: Svc): Promise<boolean> => {
+   const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['statement_required', 'proof_required']);
+   return proofRequiredFrom(data as Array<{ key: string; value: string | null }> | null);
+};
+
 /** The reply to their photos; `waiting`: their pre-screening is open and waits for proof (adds the way back). Pure. */
 export const photoReply = (lang: Lang, n: number, kind: 'photo' | 'file', waiting: boolean) =>
    waiting ? `${REPLY[lang](n, kind)}\n\n${BACK_TO_APP[lang]}` : REPLY[lang](n, kind);
@@ -98,13 +111,14 @@ export const screenshotOpen = (doc: DocQs) =>
 export const prescreenReason = (
    ps: { created_at: string; sent_at?: string | null; income_files: unknown; status: string; intake_flow?: boolean | null },
    docsSince: number,
-   now: number
+   now: number,
+   waitsForProof = false
 ): IntakeReason | null => {
    const hadProof = Array.isArray(ps.income_files) && ps.income_files.length > 0;
    if (ps.status === 'open') {
       const age = now - Date.parse(ps.created_at);
       // Income questions: the pre-screening stays open until a readable proof arrives (submit gate).
-      if (ps.intake_flow && age < 7 * DAY) return 'prescreen_open';
+      if (ps.intake_flow && waitsForProof && age < 7 * DAY) return 'prescreen_open';
       return age < DAY && !docsSince ? 'prescreen_open' : null;
    }
    if (!hadProof) return docsSince ? null : 'prescreen_skipped';
@@ -135,7 +149,7 @@ export async function photoIntakeReason(svc: Svc, userId: string, now = Date.now
          .select('id', { count: 'exact', head: true })
          .eq('user_id', userId)
          .gte('created_at', ps.created_at);
-      const reason = prescreenReason(ps, count ?? 0, now);
+      const reason = prescreenReason(ps, count ?? 0, now, ps.status === 'open' && ps.intake_flow ? await proofRequiredOn(svc).catch(() => false) : false);
       if (reason) return reason;
    }
 
@@ -286,7 +300,7 @@ export async function intakeMessengerPhotos(
    const { data: user } = await svc.from('users').select('preferred_locale, market').eq('id', userId).maybeSingle();
    const lang = langOf(user?.preferred_locale, user?.market) as Lang;
    const kind = saved.some((f) => f.mime === 'application/pdf') ? 'file' : 'photo';
-   const { data: open } = await svc
+   const { data: open } = !(await proofRequiredOn(svc).catch(() => false)) ? { data: null } : await svc
       .from('pre_screenings')
       .select('id')
       .eq('user_id', userId)

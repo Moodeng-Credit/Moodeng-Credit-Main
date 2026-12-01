@@ -29,6 +29,7 @@ import {
 import { INTAKE_PICTURES, useIntakePictures } from '@/lib/intake/pictures';
 import { AUTO_ADVANCE_MS, createInputLock, navReducer, progressOf } from '@/lib/intake/ui';
 import type { StatementState } from '@/lib/statement/machine';
+import { fetchProofStatus } from '@/lib/statement/api';
 import { type MeterEvent, type MeterFacts, readsHaveProof } from '@/lib/statement/meter';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -184,15 +185,14 @@ export default function IntakeFlow({
       // Proof required: readable proof came another way (Messenger). The proof card is answered as sent there.
       if (r.status === 'proof_in') {
          const sent: UploadValue = { files: [], skipped: true };
-         const nextAnswers: IntakeAnswers = {
-            ...latest.current.answers,
-            ...(latest.current.answers.gcash ? {} : { gcash: sent }),
-            ...(latest.current.answers.proof ? {} : { proof: sent })
-         };
+         const had = latest.current.answers;
+         const nextAnswers: IntakeAnswers = { ...had, ...(had.gcash ? {} : { gcash: sent }), ...(had.proof ? {} : { proof: sent }) };
          setAnswers(nextAnswers);
          latest.current = { ...latest.current, answers: nextAnswers };
-         if (!latest.current.answers.gcash) saveIntakeCard(token, 'gcash', sent);
-         saveIntakeCard(token, 'proof', nextAnswers.proof ?? sent);
+         if (!had.gcash) saveIntakeCard(token, 'gcash', sent);
+         if (!had.proof) saveIntakeCard(token, 'proof', sent);
+         setProofIn(true);
+         setMeterEvent('proof');
          setProofMsgr(false);
          setStatementGiven(true);
          setStatementAt('done');
@@ -200,8 +200,6 @@ export default function IntakeFlow({
          dispatch({ type: 'resume', answers: nextAnswers, reads: latest.current.reads });
          return;
       }
-      if (needProof && (r.status === 'complete' || r.status === 'partial'))
-         return onFinish({ notYet: false, notYetReason: null }, { answers: latest.current.answers, reads: latest.current.reads });
       const value: UploadValue = r.paths.length ? { files: r.paths.slice(0, 6).map(asUploadFile) } : { files: [], skipped: true };
       const read = (r.intakeRead as IntakeRead | null) ?? (r.paths.length ? null : STATEMENT_NONE_READ);
       const nextAnswers: IntakeAnswers = { ...latest.current.answers, gcash: value };
@@ -212,11 +210,28 @@ export default function IntakeFlow({
       saveIntakeCard(token, 'gcash', value);
       setStatementGiven(true);
       setStatementAt('done');
+      // HOOK proof required: after a refused send, a statement read readable is the proof → send again.
+      if (needProof && (r.status === 'complete' || r.status === 'partial'))
+         return onFinish({ notYet: false, notYetReason: null }, { answers: nextAnswers, reads: nextReads });
       dispatch({ type: 'resume', answers: nextAnswers, reads: nextReads });
    };
    // HOOK proof required: the proof card's "Send it on Messenger" opens the statement step's Messenger card.
-   const strict = statement.state?.proof_required === true && statement.gate === 'ask' && Boolean(token);
+   // Keyed on proof_required alone: after "I'll send a payslip instead" the statement is no longer due, but the
+   // proof still is (a reload must not bring back today's skip).
+   const strict = statement.state?.proof_required === true && Boolean(token);
    const [proofMsgr, setProofMsgr] = useState(false);
+   // Readable proof reached the server another way (Messenger): from "I sent it", or asked once on a reload.
+   const [proofIn, setProofIn] = useState(false);
+   useEffect(() => {
+      if (!strict || proofIn) return undefined;
+      let alive = true;
+      void fetchProofStatus(token).then((st) => alive && st === 'readable' && setProofIn(true));
+      return () => {
+         alive = false;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once when it applies
+   }, [strict]);
+   const hasProof = readsHaveProof(reads) || proofIn;
    const [proofMisses, setProofMisses] = useState(0);
    const [meterEvent, setMeterEvent] = useState<MeterEvent>(null);
    const statementHere = (c: CardId | null) =>
@@ -290,7 +305,8 @@ export default function IntakeFlow({
       setReads((prev) => ({ ...prev, [id]: read }));
       trackPrescreenStep(`intake:${id}:read`, { status: read.status });
       // HOOK proof required: a proof that can't be read is not proof — the card stays, says so, the meter drops.
-      if (strict && id === 'proof' && !(read.readable === true && read.doc_type !== 'other')) {
+      // A read that failed (a timeout, an error) is not their fault: the file stays; the server reads it again.
+      if (strict && id === 'proof' && read.status !== 'failed' && !(read.readable === true && read.doc_type !== 'other')) {
          setAnswers((prev) => {
             const next = { ...prev };
             delete next.proof;
@@ -344,10 +360,10 @@ export default function IntakeFlow({
    // HOOK proof required: the chances meter's facts on the income cards (rules: src/lib/statement/meter.ts).
    const meterFacts: MeterFacts = {
       answered: Object.keys(answers).length,
-      proof: readsHaveProof(reads),
+      proof: hasProof,
       days: reads.gcash?.statement === true ? Math.max(0, Number(reads.gcash?.period_days) || 0) : 0,
       minDays: statement.state?.min_days ?? 28,
-      skips: proofMisses + (answers.gcash && (answers.gcash as UploadValue).skipped && !readsHaveProof(reads) ? 1 : 0),
+      skips: proofMisses + (answers.gcash && (answers.gcash as UploadValue).skipped && !hasProof ? 1 : 0),
       wrong: 0
    };
    const meter = strict ? (
@@ -429,6 +445,7 @@ export default function IntakeFlow({
          <Suspense fallback={null}>
             <InterviewFlow
                Recorder={recorder}
+               proofIn={proofIn}
                answers={answers}
                locale={locale}
                onDone={() => setInterviewed(true)}
@@ -483,11 +500,11 @@ export default function IntakeFlow({
             onCommit={(value, auto) => commit(current, value, auto)}
             onSkipUpload={() =>
                // HOOK proof required: the proof card has no skip; its link opens the Messenger way (checked there).
-               strict && current === 'proof' && !readsHaveProof(reads)
+               strict && current === 'proof' && !hasProof
                   ? (setProofMisses((n) => n + 1), setMeterEvent('skip'), setProofMsgr(true))
                   : commit(current, { files: [], skipped: true }, false)
             }
-            skipLabel={strict && current === 'proof' && !readsHaveProof(reads) ? PROOF_MSGR[lang] : undefined}
+            skipLabel={strict && current === 'proof' && !hasProof ? PROOF_MSGR[lang] : undefined}
             uploadNote={strict && current === 'proof' ? PROOF_NOTE[lang] : undefined}
             onUploadExtra={(files) => void onUploadExtra(files)}
             onUpload={(files) => void onUpload(current as 'proof' | 'bill' | 'gcash', files)}

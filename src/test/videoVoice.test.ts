@@ -151,6 +151,7 @@ const card = (over: Record<string, unknown> = {}) => {
       used: 0,
       typeAllowed: false,
       messenger: true,
+      voiceGate: true,
       stage: (s) => stages.push(s as never),
       onOut: (o) => out.push(o),
       ...over
@@ -227,6 +228,23 @@ describe('VideoCard: a silent recording is not taken', () => {
    it('no Web Audio on this phone: not measured, never "silent" (the clip is taken as before)', async () => {
       delete (window as unknown as { AudioContext?: unknown }).AudioContext;
       const c = card();
+      await mount(c.el);
+      await recordFor(300);
+      expect(byText('Record again')).toBeNull();
+      expect(byText('Send')).not.toBeNull();
+   });
+});
+
+describe('VideoCard: the gate only where it applies', () => {
+   it('switch off (no voiceGate): a silent clip is taken as today', async () => {
+      const c = card({ voiceGate: false });
+      await mount(c.el);
+      await recordFor(300);
+      expect(byText('Record again')).toBeNull();
+      expect(byText('Send')).not.toBeNull();
+   });
+   it('the show-me video (one short sentence) is never gated', async () => {
+      const c = card({ show: true, maxSeconds: 30 });
       await mount(c.el);
       await recordFor(300);
       expect(byText('Record again')).toBeNull();

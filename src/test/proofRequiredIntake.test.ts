@@ -37,8 +37,11 @@ const STRICT = {
    test: false,
    proof_required: true
 };
-const gate = vi.hoisted(() => ({ state: null as unknown }));
-vi.mock('@/lib/statement/api', () => ({ fetchStatementState: vi.fn(async () => gate.state) }));
+const gate = vi.hoisted(() => ({ state: null as unknown, proof: 'none' as string | null }));
+vi.mock('@/lib/statement/api', () => ({
+   fetchStatementState: vi.fn(async () => gate.state),
+   fetchProofStatus: vi.fn(async () => gate.proof)
+}));
 
 let container: HTMLDivElement;
 let root: Root;
@@ -59,6 +62,7 @@ beforeEach(() => {
    step.props = [];
    step.result = null;
    gate.state = STRICT;
+   gate.proof = 'none';
    files.uploadIntakeFiles.mockImplementation(async (_t: string, card: string, f: File[]) =>
       f.map((x, i) => ({ path: `${T}/intake-${card}-${i}.png`, name: x.name, mime: x.type, size: 1 }))
    );
@@ -114,6 +118,51 @@ describe('proof required at the income cards', () => {
       await click(container.querySelector('[data-testid=stub-statement]') as HTMLElement);
       expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'proof', { files: [], skipped: true });
       expect(container.textContent).not.toContain('Show one payslip');
+   });
+
+   it("Messenger proof already in (a reload): the proof card is not forced — its skip is today's again", async () => {
+      gate.proof = 'readable';
+      step.result = { status: 'no_statement', statementId: 's', paths: [], intakeRead: null };
+      await mount(flow());
+      await settle();
+      await click(container.querySelector('[data-testid=stub-statement]') as HTMLElement);
+      await settle(450);
+      expect(byText('Can’t add a file right now?')).toBeTruthy();
+      expect(container.querySelector('[data-testid=chances-meter]')?.getAttribute('data-zone')).toBe('ok');
+   });
+
+   it('a statement not due any more (after "payslip instead"): still no skip on the proof card', async () => {
+      gate.state = { ...STRICT, stale: false, last_at: '2026-12-01T01:00:00Z' };
+      await mount(flow());
+      await settle(450);
+      expect(step.props.length).toBe(0);
+      expect(container.textContent).toContain('Show one payslip');
+      expect(byText('Can’t add a file? Send it on Messenger')).toBeTruthy();
+      expect(byText('Can’t add a file right now?')).toBeUndefined();
+   });
+
+   it('a proof read that failed (a timeout) is not their fault: the file is kept', async () => {
+      gate.state = { ...STRICT, stale: false, last_at: '2026-12-01T01:00:00Z' };
+      files.readIntakeCard.mockResolvedValueOnce({
+         path: '',
+         status: 'failed',
+         readable: false,
+         doc_type: null,
+         monthly_php: null,
+         period_days: null,
+         currency: null,
+         warnings: []
+      });
+      await mount(flow());
+      await settle(450);
+      const input = container.querySelector('input[type=file]') as HTMLInputElement;
+      await act(async () => {
+         Object.defineProperty(input, 'files', { value: [new File(['x'], 'slip.png', { type: 'image/png' })], configurable: true });
+         input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await settle(150);
+      expect(files.saveIntakeCard).not.toHaveBeenCalledWith(T, 'proof', null);
+      expect(container.textContent).not.toContain('I can’t use this as proof');
    });
 
    it("a proof the reader can't use is not taken: the card stays and says so", async () => {

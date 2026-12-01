@@ -309,8 +309,11 @@ export function VideoCard({
    typeAllowed,
    messenger,
    stage,
-   onOut
+   onOut,
+   voiceGate = false
 }: Base & {
+   /** Don't take a silent answer (proof required switch; never on the short show-me video). */
+   voiceGate?: boolean;
    question: string;
    show: boolean;
    maxSeconds: number;
@@ -337,7 +340,8 @@ export function VideoCard({
    // 2026-12-01: a recording with (almost) no voice is not taken. The SAME card reacts: her pose, firmer words each
    // time ("I couldn't hear you…"), "Record again". No skip; the typed answer is there on the 3rd (a broken mic).
    const [silentTries, setSilentTries] = useState(0);
-   const silentNow = rec.phase === 'preview' && isSilent(rec.clip?.voiced);
+   // Only a talking answer: the show-me video ("This is where I work") is one short sentence.
+   const silentNow = voiceGate && !show && rec.phase === 'preview' && isSilent(rec.clip?.voiced);
    useEffect(() => {
       if (!silentNow || !rec.clip) return;
       const tries = silentTries + 1;

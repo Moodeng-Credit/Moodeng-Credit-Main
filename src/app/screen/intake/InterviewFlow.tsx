@@ -102,7 +102,8 @@ export default function InterviewFlow({
    answers,
    reads,
    locale,
-   onDone
+   onDone,
+   proofIn = false
 }: {
    token: string;
    /** Missing on the resume page (after the pre-screening was sent): they come with the start reply. */
@@ -110,6 +111,8 @@ export default function InterviewFlow({
    reads?: IntakeReads;
    locale: string;
    Recorder?: ComponentType<RecorderProps>;
+   /** HOOK proof required: readable proof already came on Messenger (the meter). */
+   proofIn?: boolean;
    /** The interview is over, or is off for this pre-screening: go on exactly as before. */
    onDone: () => void;
 }) {
@@ -644,6 +647,8 @@ export default function InterviewFlow({
                stage={setStage}
                typeAllowed={q.kind === 'video' ? q.allowType : true}
                used={attempts.current[q.id] ?? 0}
+               // A silent answer is not taken (proof required switch, the same rollback).
+               voiceGate={statementGate.state?.proof_required === true}
             />
          );
       } else if (mvWait) {
@@ -722,7 +727,7 @@ export default function InterviewFlow({
                      event={silentMisses ? 'silent' : null}
                      facts={{
                         answered: Object.keys(liveAnswers).length,
-                        proof: readsHaveProof(liveReads),
+                        proof: readsHaveProof(liveReads) || proofIn,
                         days: 0,
                         minDays: statementGate.state.min_days,
                         skips: silentMisses,
