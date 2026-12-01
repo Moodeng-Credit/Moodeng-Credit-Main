@@ -153,7 +153,7 @@ describe('strict, the switch and the server', () => {
    });
    it('every new string: both languages, same blanks, no banned word', () => {
       const keys = Object.keys(STATEMENT_STRINGS).filter((k) => /^(mt_|x_|dk_|ck_|lt_)/.test(k)) as Array<keyof typeof STATEMENT_STRINGS>;
-      expect(keys.length).toBe(30);
+      expect(keys.length).toBe(31);
       for (const k of keys) {
          const { en, fil } = STATEMENT_STRINGS[k];
          const blanks = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();

@@ -5,7 +5,7 @@
 // The questions and every rule are the engine's (src/lib/intake/interview.ts); the server replays the saved
 // raw answers through its own copy and never trusts what this screen worked out. Nothing about a tier, a score
 // or a bar is ever shown. Off (or the start call fails): nothing of this mounts, today's flow goes on.
-import { cloneElement, type ComponentType, isValidElement, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { cloneElement, type ComponentType, isValidElement, lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { langOf } from '@/app/screen/intake/copy';
 import {
@@ -76,6 +76,9 @@ import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
 import { type StatementResult, useStatementStep } from '@/components/statement/StatementStep';
 import type { StatementState } from '@/lib/statement/machine';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
+import { readsHaveProof } from '@/lib/statement/meter';
+// HOOK proof required: the chances meter (a silent video answer moves it down).
+const ChancesMeter = lazy(() => import('@/components/statement/ChancesMeter'));
 
 const STATEMENT_OFF: StatementState = { required: false, stale: false, last_at: null, reason: null, source_hint: null, min_days: 28, refresh_days: 30, open_id: null, test: false, proof_required: false };
 
@@ -176,6 +179,7 @@ export default function InterviewFlow({
    const q = useMemo(() => (state ? nextQuestion(state, ev, lang) : null), [state, ev, lang]);
    // HOOK statement step: the GCash history question, when statement_required asks this borrower (else unchanged).
    const statementGate = useStatementGate('registration', true);
+   const [silentMisses, setSilentMisses] = useState(0);
    const statementHere = Boolean(q && !q.done && q.kind === 'photo' && q.photo === 'history' && statementGate.gate === 'ask' && !help && !resume);
    const onStatementDone = (r: StatementResult) => {
       if (!q || q.done || q.kind !== 'photo') return;
@@ -344,6 +348,7 @@ export default function InterviewFlow({
 
    const onVideo = async (ask: Ask, o: VideoOut) => {
       if (o.kind === 'event') {
+         if (o.name === 'interview:video_silent') setSilentMisses((n) => n + 1);
          if (o.name === 'interview:video_fail') attempts.current[ask.id] = Number(o.data.attempts ?? 0);
          return trackPrescreenStep(o.name, { ...o.data, q: ask.id });
       }
@@ -709,6 +714,25 @@ export default function InterviewFlow({
          onBack={scene.onBack ?? null}
          backLabel={L('back')}
          onSaid={onSaid}
+         meter={
+            scene.meter ??
+            (statementGate.state?.proof_required ? (
+               <Suspense fallback={null}>
+                  <ChancesMeter
+                     event={silentMisses ? 'silent' : null}
+                     facts={{
+                        answered: Object.keys(liveAnswers).length,
+                        proof: readsHaveProof(liveReads),
+                        days: 0,
+                        minDays: statementGate.state.min_days,
+                        skips: silentMisses,
+                        wrong: 0
+                     }}
+                     lang={lang}
+                  />
+               </Suspense>
+            ) : undefined)
+         }
          prop={stage.prop ?? scene.prop}
          vf={stage.vf ?? null}
          vfLabel={stage.vfLabel ?? null}

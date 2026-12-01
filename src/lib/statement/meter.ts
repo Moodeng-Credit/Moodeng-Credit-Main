@@ -26,7 +26,7 @@ export type MeterFacts = {
    /** Wrong documents sent (read as not a list of money in and out / not proof). */
    wrong: number;
 };
-export type MeterEvent = 'skip' | 'wrong' | 'proof' | 'answer' | null;
+export type MeterEvent = 'skip' | 'wrong' | 'silent' | 'proof' | 'answer' | null;
 
 const ZONES: Record<MeterZone, [number, number]> = { low: [0.04, 0.32], ok: [0.36, 0.64], good: [0.68, 0.98] };
 const ANSWER_STEP = 0.06;
