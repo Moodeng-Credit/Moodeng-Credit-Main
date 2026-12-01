@@ -137,7 +137,7 @@ Deno.test('pre-screening: no proof of income sent = no income part', () => {
    assertEquals(grade.flags, []);
 });
 
-import { confirmText, parsePreScreeningCallback, parseReasonPrompt, reasonFromConfirm } from './preScreeningDecision.ts';
+import { borrowerLine, confirmText, parsePreScreeningCallback, parseReasonPrompt, reasonFromConfirm } from './preScreeningDecision.ts';
 
 Deno.test('pre-screening: decision buttons parse, and nothing else does', () => {
    const id = '0df3967b-1633-48ed-a5a6-17df9940e020';
@@ -303,4 +303,12 @@ Deno.test('lockedPdfFacts: what Gemini is told is the read only', () => {
    const facts = lockedPdfFacts(OPENED_READ as never);
    assertEquals(Object.keys(facts).includes('problem'), false);
    assertEquals([facts.doc_type, facts.monthly_in], ['gcash_history', 30000]);
+});
+
+Deno.test('pre-screening: borrower line on a decided card', () => {
+   assertEquals(borrowerLine(true, 1, 1), '👤 Already a borrower — 1 loan, repaid · can borrow');
+   assertEquals(borrowerLine(true, 3, 2), '👤 Already a borrower — 3 loans, 2 repaid · can borrow');
+   assertEquals(borrowerLine(false, 2, 2), '👤 Already a borrower — 2 loans, all repaid');
+   assertEquals(borrowerLine(true, 0, 0), '🔓 Already approved to borrow (no loan yet)');
+   assertEquals(borrowerLine(false, 0, 0), null);
 });
