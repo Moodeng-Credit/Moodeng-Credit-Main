@@ -32,6 +32,7 @@ import {
 import HippoStory from '@/app/screen/HippoStory';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
+import { isStaleIncomeReview } from '@/lib/incomeAsk';
 import { type IncomeDocStep, stepFor } from '@/lib/incomeDocSteps';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 import { GoldButton } from '@/views/indonesia/ui';
@@ -198,7 +199,13 @@ export default function DocumentsPage({
       setDocId(status.id);
       setQuestions(status.questions);
       setQuestionTotal(status.questions.length);
-      setPhase(status.stage);
+      // Left checking / in review 3+ days with nothing for them to answer: the team never decided it, so
+      // they are asked again (incomeAsk) and land on "send a document", not on "the team is reviewing".
+      const stale =
+         (status.stage === 'checking' || status.stage === 'in_review') &&
+         status.questions.length === 0 &&
+         isStaleIncomeReview(status.sent_at);
+      setPhase(stale ? 'pick' : status.stage);
    }, []);
 
    // Where is their latest send? (Skipped in design previews.)

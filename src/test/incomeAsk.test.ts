@@ -9,6 +9,7 @@ import {
    incomeAskCeiling,
    incomeAskDocStatus,
    type IncomeAskInput,
+   isStaleIncomeReview,
    shouldAskForIncomeProof
 } from '@/lib/incomeAsk';
 
@@ -225,6 +226,30 @@ describe('reading the server answers', () => {
       ['something_new', 'none']
    ] as const)('document stage %s → %s', (stage, expected) => {
       expect(incomeAskDocStatus(stage)).toBe(expected);
+   });
+
+   // Owner 2026-12-01: a bank statement sat in review for 20 days and the borrower was never asked again.
+   it.each([
+      ['in_review', 2 * DAY, 'waiting'],
+      ['in_review', 3 * DAY + 60_000, 'redo'],
+      ['in_review', 20 * DAY, 'redo'],
+      ['checking', 4 * DAY, 'redo'],
+      ['approved', 20 * DAY, 'approved'],
+      ['resend', 1 * DAY, 'redo']
+   ] as const)('document stage %s sent %d ms ago → %s', (stage, ago, expected) => {
+      expect(incomeAskDocStatus(stage, new Date(NOW - ago).toISOString(), NOW)).toBe(expected);
+   });
+
+   it('a review stuck 3+ days asks again at the loan request', () => {
+      const docStatus = incomeAskDocStatus('in_review', NOW - 20 * DAY, NOW);
+      expect(shouldAskForIncomeProof({ ...base, docStatus })).toEqual({ dashboard: true, loanRequest: true, reason: 'ask' });
+   });
+
+   it('an unknown or unreadable sent date is never stale', () => {
+      expect(isStaleIncomeReview(null, NOW)).toBe(false);
+      expect(isStaleIncomeReview(undefined, NOW)).toBe(false);
+      expect(isStaleIncomeReview('not a date', NOW)).toBe(false);
+      expect(incomeAskDocStatus('in_review', null, NOW)).toBe('waiting');
    });
 
    it.each([
