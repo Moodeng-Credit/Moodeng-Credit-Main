@@ -704,6 +704,17 @@ export const runAutoRepay = async (
       // Not ours to pay (no grant / allowance / vault loan): the wallet-arrival job says "tap Repay".
       if (action === 'nudge') continue;
 
+      // One payment per loan at a time: the cron and the Alchemy push can run side by side, and a second
+      // deposit must not start a payment while the first one is still going out (fresh read, not the start-of-run list).
+      if (action === 'pay') {
+         const { count: inFlight } = await svc
+            .from('auto_repays')
+            .select('id', { count: 'exact', head: true })
+            .eq('loan_id', loan.id)
+            .eq('status', 'paying');
+         if ((inFlight ?? 0) > 0) continue;
+      }
+
       // Claim the deposit (unique per loan + deposit: two runs never both act).
       if (!rowId) {
          const { data: claimed } = await svc
