@@ -7,6 +7,7 @@ import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
 import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: statement step
 import { readSwitches, rememberRequestCard, repeatRequestLines, whyNowFollowUp } from '../_shared/repeatAutoEligibleLoad.ts';
 import { postDiscord } from '../_shared/discord.ts';
+import { loadPaydayGap } from '../_shared/paydayGap.ts';
 import { tier1RequestNote } from '../_shared/incomeLadder.ts';
 import { buildTelegramLoanRequestMessage } from '../_shared/telegramLoanNotifications.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
@@ -236,7 +237,10 @@ serve(async (req) => {
             : '';
       // Observe-only lines (switches repeat_autofund / why_now_card; both off → none, card unchanged).
       const switches = loan.borrower_user_id ? await readSwitches(supabase).catch(() => null) : null;
-      const autoLines = await repeatRequestLines(supabase, loan, cap, { dry: Boolean(dryRun), ...(switches ? { switches } : {}) });
+      const repeatLines = await repeatRequestLines(supabase, loan, cap, { dry: Boolean(dryRun), ...(switches ? { switches } : {}) });
+      // Payday gap (2026-12-01): same "waiting for salary" reason, asked again right after repaying, a payment
+      // that eats a big part of one payday. Team-only, never blocks.
+      const autoLines = [...(await loadPaydayGap(supabase, loan)), ...repeatLines];
       // Tier 1 (proven income under ₱10,000): flagged for the team's harsh check; never blocked, never shown to
       // the borrower or to lenders. Indonesia has no tiers. A failed read says nothing rather than guess.
       let tierInfo: { group?: string | null; tier1_pass?: boolean | null } | null = null;
