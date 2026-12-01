@@ -1,7 +1,7 @@
 import { createElement, createRef, type ReactNode } from 'react';
 
 import { renderToStaticMarkup } from 'react-dom/server';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { formatDate } from '@/utils/dateFormatters';
 
@@ -11,6 +11,23 @@ import type { Loan } from '@/types/loanTypes';
 import LoanRequestModal from '@/views/dashboard/components/LoanRequestModal';
 import { buildCreditLevels } from '@/views/profile/components/tabs/useDashboardData';
 import { buildBorrowerTimelineEvents } from '@/views/user-profile/ProgressHistory';
+import { EARLY_RULE_ALL_FROM as EARLY_RULE_ALL_FROM_APP, earlyRuleCutover as earlyRuleCutoverApp } from '@/lib/creditLeveling';
+import {
+   EARLY_RULE_ALL_FROM as EARLY_RULE_ALL_FROM_SERVER,
+   earlyRuleCutover as earlyRuleCutoverServer
+} from '../../supabase/functions/_shared/creditAndPoints.ts';
+
+// These tests pin the growth rules from BEFORE the early-rule-for-all cutover (migration 20261202070000,
+// EARLY_RULE_ALL_FROM): their repayments are dated after it, so it is switched off for this file, as clearing
+// the server's setting would. src/test/earlyRepayPlay.test.ts tests the cutover itself.
+beforeAll(() => {
+   earlyRuleCutoverApp.at = Infinity;
+   earlyRuleCutoverServer.at = Infinity;
+});
+afterAll(() => {
+   earlyRuleCutoverApp.at = EARLY_RULE_ALL_FROM_APP;
+   earlyRuleCutoverServer.at = EARLY_RULE_ALL_FROM_SERVER;
+});
 
 // Push reminders need a real browser; in tests the device "can't do push", so the step doesn't require it.
 // The pre-KYC gate reads its RPC through react-query; these tests cover borrowers it doesn't hold.

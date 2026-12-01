@@ -1,0 +1,75 @@
+// "Repaid early: play to grow" (owner, 2026-12-01). Someone who repays super early gets NO direct limit raise
+// (migration 20261202070000_early_rule_all.sql, for every loan repaid from EARLY_RULE_ALL_FROM). Instead the app
+// shows ONE honest card: the limit doesn't jump yet, but games and spins earn Pandesal and small raises. It names
+// the pace quest and its bump only when the server offers one (public.my_pace / public.my_pace_bump) and the bump
+// is more than $0. Pure (no React, no Supabase): copy + the view, for the paid screen and the dashboard.
+// Words: few; never "wallet", "tier", "score", "voucher", "bet" or "gamble".
+import type { PaceQuest } from '@/lib/pace';
+
+export type EarlyPlayLanguage = 'en' | 'fil';
+
+export const EARLY_PLAY_COPY = {
+   en: {
+      title: 'Repaid early 🎉',
+      body: "Your limit doesn't jump yet, but you can grow it: play today's games and spins to earn Pandesal and small raises.",
+      questChomp: (bump: number) => `Today's quest: win 3 rounds of Shark Chomp → +$${bump} to what you can borrow.`,
+      questQuiz: (bump: number) => `Today's quest: answer 3 quick money questions → +$${bump} to what you can borrow.`,
+      startQuest: 'Start the quest',
+      play: 'Play now'
+   },
+   fil: {
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-01)
+      title: 'Maagang nabayaran 🎉',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-01)
+      body: 'Hindi pa tataas agad ang limit mo, pero kaya mo itong palakihin: maglaro ng games at spins ngayon para kumita ng Pandesal at maliliit na dagdag.',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-01)
+      questChomp: (bump: number) => `Quest ngayon: manalo ng 3 round sa Shark Chomp → +$${bump} sa puwede mong hiramin.`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-01)
+      questQuiz: (bump: number) => `Quest ngayon: sagutin ang 3 mabilis na tanong tungkol sa pera → +$${bump} sa puwede mong hiramin.`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-01)
+      startQuest: 'Simulan ang quest',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-01)
+      play: 'Maglaro na'
+   }
+} as const;
+
+export const earlyPlayLanguage = (language: string | null | undefined): EarlyPlayLanguage => (language === 'fil' ? 'fil' : 'en');
+
+/** Where "Play now" goes when the server names no games page: Shark Chomp (always there). */
+export const EARLY_PLAY_FALLBACK_PATH = '/game';
+
+export type EarlyPlayView = {
+   title: string;
+   body: string;
+   /** The quest line with its bump, or null (no quest on offer, not open yet, or it would add $0). */
+   quest: { line: string; href: string; cta: string } | null;
+   play: { label: string; to: string };
+};
+
+/**
+ * What the card says. `quest` = public.my_pace()'s quest (a plain read), `bump` = public.my_pace_bump()'s number
+ * (null = not known). The quest is named only when it is open now AND it adds at least $1: the card never
+ * promises a raise the server would not give.
+ */
+export function earlyPlayView(args: {
+   language: string | null | undefined;
+   quest: PaceQuest | null | undefined;
+   bump: number | null | undefined;
+   playTo?: string | null;
+}): EarlyPlayView {
+   const t = EARLY_PLAY_COPY[earlyPlayLanguage(args.language)];
+   const bump = typeof args.bump === 'number' && Number.isFinite(args.bump) ? Math.floor(args.bump) : 0;
+   const q = args.quest;
+   const quest =
+      q && q.available && bump >= 1
+         ? {
+              line: q.kind === 'chomp' ? t.questChomp(bump) : t.questQuiz(bump),
+              href: q.kind === 'chomp' ? '/game?quest=1' : '/money-quiz',
+              cta: t.startQuest
+           }
+         : null;
+   return { title: t.title, body: t.body, quest, play: { label: t.play, to: args.playTo || EARLY_PLAY_FALLBACK_PATH } };
+}
+
+/** Words the card must never use (owner's list). Exported for the copy test. */
+export const EARLY_PLAY_BANNED_WORDS = ['wallet', 'tier', 'score', 'voucher', 'bet', 'gamble'];

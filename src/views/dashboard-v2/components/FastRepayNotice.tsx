@@ -8,8 +8,9 @@ import { useFriendReferrals } from '@/hooks/useFriendReferrals';
 import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { usePace } from '@/hooks/usePace';
 
+import { EARLY_MIN_DAYS } from '@/config/creditTiers';
 import { useLocalization } from '@/i18n';
-import { getEffectiveCreditLimit, SECOND_HALF_RULE_FROM } from '@/lib/creditLeveling';
+import { getEffectiveCreditLimit, onSecondHalfRule } from '@/lib/creditLeveling';
 import type { RepayStreak } from '@/lib/friendReferrals';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { useLadderLive } from '@/lib/ladderGate';
@@ -295,13 +296,16 @@ export function FastRepayCarousel({
    const slide = slides[Math.min(index, slides.length - 1)];
    const isLast = index >= slides.length - 1;
 
-   // Second-half rule (loans funded since SECOND_HALF_RULE_FROM): it starts at 00:00 on the halfway day,
-   // so the date alone; the 48-hour rule needs the time.
-   const secondHalf = Boolean(notice.fundedAt) && Date.parse(notice.fundedAt as string) >= SECOND_HALF_RULE_FROM;
+   // Second-half rule (loans funded since SECOND_HALF_RULE_FROM, and every loan paid from EARLY_RULE_ALL_FROM):
+   // it starts at 00:00 on the halfway day, so the date alone; the 48-hour rule and the 7-day floor (a moment
+   // 7 days after funding) need the time.
+   const secondHalf = onSecondHalfRule(notice.fundedAt);
+   const atDay7 =
+      Boolean(notice.fundedAt) && notice.countsFrom.getTime() === Date.parse(notice.fundedAt as string) + EARLY_MIN_DAYS * 86_400_000;
    const when = notice.countsFrom.toLocaleString('en-US', {
       month: 'short',
       day: 'numeric',
-      ...(secondHalf ? {} : { hour: 'numeric', minute: '2-digit' }),
+      ...(secondHalf && !atDay7 ? {} : { hour: 'numeric', minute: '2-digit' }),
       timeZone: notice.zone
    });
    const limitTitle = secondHalf ? copy.limitTitleHalf : copy.limitTitle;

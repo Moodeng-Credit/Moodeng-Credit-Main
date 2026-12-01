@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { evaluateCreditProgression } from '@/lib/creditLeveling';
 
@@ -13,6 +13,23 @@ import {
    rerunLoanGrowth
 } from '../../supabase/functions/_shared/creditProgression.ts';
 import { applyStagingCreditProgression } from '../../supabase/functions/_shared/creditProgressionStaging.ts';
+import { EARLY_RULE_ALL_FROM as EARLY_RULE_ALL_FROM_APP, earlyRuleCutover as earlyRuleCutoverApp } from '@/lib/creditLeveling';
+import {
+   EARLY_RULE_ALL_FROM as EARLY_RULE_ALL_FROM_SERVER,
+   earlyRuleCutover as earlyRuleCutoverServer
+} from '../../supabase/functions/_shared/creditAndPoints.ts';
+
+// These tests pin the growth rules from BEFORE the early-rule-for-all cutover (migration 20261202070000,
+// EARLY_RULE_ALL_FROM): their repayments are dated after it, so it is switched off for this file, as clearing
+// the server's setting would. src/test/earlyRepayPlay.test.ts tests the cutover itself.
+beforeAll(() => {
+   earlyRuleCutoverApp.at = Infinity;
+   earlyRuleCutoverServer.at = Infinity;
+});
+afterAll(() => {
+   earlyRuleCutoverApp.at = EARLY_RULE_ALL_FROM_APP;
+   earlyRuleCutoverServer.at = EARLY_RULE_ALL_FROM_SERVER;
+});
 
 // The whole credit-progression decision after a repayment (the tier rule, a +$10 step, or the first spin
 // ladder), run against a tiny in-memory stand-in for the database: one named case per kind of borrower. No

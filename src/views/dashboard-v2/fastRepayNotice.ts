@@ -81,7 +81,7 @@ export const getFastRepayNotice = ({
    const paysAnytime = (loan: Loan) => ruleOf(loan) === 'old_spin';
    /** When paying this loan starts to GROW the limit (not merely to earn a spin). */
    const growsFrom = (loan: Loan): Date | null => {
-      const secondHalf = countsFromAt(loan.fundedAt, loan.dueDate, loan.dueTimezone, { lowIncome: paysAnytime(loan) });
+      const secondHalf = countsFromAt(loan.fundedAt, loan.dueDate, loan.dueTimezone, { lowIncome: paysAnytime(loan), at: now });
       if (!secondHalf || ruleOf(loan) !== 'budget') return secondHalf;
       const earns = tierEarnsFrom(loan.fundedAt, ladder?.earlyDays);
       return Number.isFinite(earns) ? new Date(Math.max(secondHalf.getTime(), earns)) : null;

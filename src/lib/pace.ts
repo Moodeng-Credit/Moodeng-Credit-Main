@@ -120,6 +120,28 @@ export async function availableAfterFreshPace(
    return { available: Math.max(capUsableLimit(base, pace?.limit) - used, 0), pace };
 }
 
+/** public.my_pace_bump()'s answer → what the quest on offer adds now (whole dollars), or null (no quest / unreadable). */
+export const parsePaceBump = (res: unknown): number | null => {
+   if (!res || typeof res !== 'object') return null;
+   const bump = Number((res as { bump?: unknown }).bump);
+   return Number.isFinite(bump) && bump >= 0 ? Math.floor(bump) : null;
+};
+
+/**
+ * What the quest on offer would add right now (public.my_pace_bump, migration 20261202070000): the same caps as
+ * finishing it. A plain read: writes nothing, establishes nothing. Errors (old database, network) → null.
+ */
+export async function fetchMyPaceBump(): Promise<number | null> {
+   if (!isSupabaseBrowserConfigured()) return null;
+   try {
+      const { data, error } = await getSupabaseBrowserClient().rpc('my_pace_bump' as never);
+      if (error) return null;
+      return parsePaceBump(data);
+   } catch {
+      return null;
+   }
+}
+
 // ── quest results ────────────────────────────────────────────────────────────────────────────────────────
 export type PaceCompleteResult =
    | { ok: true; earned: number; limit: number; nextOpensAt: string | null }

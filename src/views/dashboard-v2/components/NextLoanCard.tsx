@@ -6,7 +6,7 @@ import { useCardsV2Enabled } from '@/components/cards2/flag';
 
 import { INCOME_LADDER_FROM, LADDER5_FROM, LIMIT_SPIN_UNLOCK_DAYS } from '@/config/creditTiers';
 import { useLocalization } from '@/i18n';
-import { SECOND_HALF_RULE_FROM } from '@/lib/creditLeveling';
+import { isEarlyRuleForAll, SECOND_HALF_RULE_FROM } from '@/lib/creditLeveling';
 import type { RepayStreak } from '@/lib/friendReferrals';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { useUsdcRate } from '@/lib/useUsdcRate';
@@ -468,7 +468,7 @@ export default function NextLoanCard({
                                  t.nowEarlySpin(dayLabel(spinOpensAt(payWindow.start), SPIN_ZONE))
                             : payWindow.status === 'best'
                               ? t.nowBest
-                              : isFullLimit && canGrow && payWindow.funded >= SECOND_HALF_RULE_FROM
+                              : isFullLimit && canGrow && (payWindow.funded >= SECOND_HALF_RULE_FROM || isEarlyRuleForAll())
                                 ? t.nowEarly(dayLabel(payWindow.start, due.zone), limit)
                                 : t.nowEarlyPlain(dayLabel(payWindow.start, due.zone))}
                   </p>
