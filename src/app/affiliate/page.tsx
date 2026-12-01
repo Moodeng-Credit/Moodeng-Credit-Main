@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { Check, ChevronDown, ChevronLeft, Copy, Download, Facebook, Lock, Share2, UserPlus } from 'lucide-react';
+import { BellRing, Check, ChevronDown, ChevronLeft, Copy, Download, Facebook, Lock, Share2, UserPlus } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -10,6 +10,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AffiliatePayoutPanel } from '@/app/admin/AffiliatePayCard';
 import { useLocalization } from '@/i18n';
 import {
+   AFFILIATE_OVERDUE_SAMPLE,
    AFFILIATE_PERSONAL_SAMPLE,
    AFFILIATE_SAMPLE,
    type AffiliateCheck,
@@ -18,16 +19,19 @@ import {
    type AffiliateCode,
    type AffiliateDashboardData,
    affiliateMilestones,
+   type AffiliateOverdueFriend,
    type AffiliateReferral,
    type AffiliateStage,
    affiliateTotals,
    claimErrorText,
    fetchAdminAffiliateDashboard,
    fetchAffiliateDashboard,
+   fetchAffiliateOverdue,
    fetchAffiliatePayments,
    friendChecks,
    newPayouts,
    nextAffiliatePayday,
+   overdueBadgeText,
    referralStage,
    referralStep,
    splitCodes,
@@ -577,7 +581,7 @@ function StepTrack({ step, tone, flag }: { step: 1 | 2 | 3 | 4; tone: 'purple' |
 }
 
 /** Their Facebook (a link to the profile, or a Facebook search for their name) and @username, so you know who it is. */
-function FriendWho({ r }: { r: AffiliateReferral }) {
+function FriendWho({ r }: { r: Pick<AffiliateReferral, 'facebook_url' | 'facebook_name' | 'username'> }) {
    const fbHref = r.facebook_url
       ? r.facebook_url
       : r.facebook_name
@@ -1188,6 +1192,62 @@ function PaidPopup({ amount, count, onClose }: { amount: number; count: number; 
 
 /* ---------- Admin view ---------- */
 
+const OVERDUE_ID = 'overdue-friends';
+const dueDay = (ymd: string) =>
+   ymd ? new Date(`${ymd}T00:00:00Z`).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }) : '';
+
+/** Top of the page: "2 friends need a reminder" — taps down to the list. */
+function OverdueBadge({ count }: { count: number }) {
+   return (
+      <a
+         href={`#${OVERDUE_ID}`}
+         onClick={(e) => {
+            e.preventDefault();
+            document.getElementById(OVERDUE_ID)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+         }}
+         className="mt-3 flex items-center justify-center gap-2 rounded-full bg-[#fff1e6] px-4 py-2 text-[15px] font-semibold text-[#c2410c] dark:bg-[#3a2516] dark:text-[#fdba74]"
+      >
+         <BellRing className="h-4 w-4 shrink-0" aria-hidden />
+         {overdueBadgeText(count)}
+      </a>
+   );
+}
+
+/** Friends on your code whose loan is past due, worst first. Only ever your own people (affiliate_overdue_for). */
+function OverdueFriends({ friends }: { friends: AffiliateOverdueFriend[] }) {
+   return (
+      <section id={OVERDUE_ID} className="mt-6 scroll-mt-4">
+         <h2 className="text-[20px] font-bold italic leading-6 text-[#594d65] dark:text-[#d9cfe6]">Overdue Friends</h2>
+         <div className="mt-3 overflow-hidden rounded-[14px] bg-dv2-card">
+            {friends.map((f, i) => (
+               <div
+                  key={`${f.username ?? f.full_name ?? f.first_name}-${f.due_date}-${f.owed}`}
+                  className={clsx(
+                     'flex items-start justify-between gap-3 px-4 py-3',
+                     i > 0 && 'border-t border-[#efeaf4] dark:border-[#3a3046]'
+                  )}
+               >
+                  <div className="min-w-0">
+                     <p className="truncate text-[16px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">{f.full_name || f.first_name}</p>
+                     <FriendWho r={f} />
+                     <p className="mt-1 text-[13px] leading-4 text-[#7b6b8c] dark:text-[#a99cba]">Was due {dueDay(f.due_date)}</p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                     <p className="text-[16px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">{money(f.owed)}</p>
+                     <p className="mt-0.5 text-[13px] font-semibold text-[#c2410c] dark:text-[#fdba74]">
+                        {f.days_late === 1 ? '1 day late' : `${f.days_late} days late`}
+                     </p>
+                  </div>
+               </div>
+            ))}
+         </div>
+         <p className="mt-2 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#a99cba]">
+            Remind them kindly to repay in the app. Never share or post their debt publicly.
+         </p>
+      </section>
+   );
+}
+
 function AdminViewBanner({ viewing, who }: { viewing: AffiliateDashboardData['viewing']; who: string }) {
    const name = viewing?.display_name?.trim() || (viewing?.username ? `@${viewing.username}` : who);
    return (
@@ -1314,6 +1374,20 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
               invoices: []
            }
          : invoiceQuery.data;
+   // Friends on your team-made codes who are past due (your own people only; personal invite codes not included).
+   const overdueQuery = useQuery({
+      queryKey: ['affiliate-overdue', viewAs],
+      queryFn: () => fetchAffiliateOverdue(viewAs || undefined),
+      staleTime: 60_000,
+      retry: false,
+      enabled: !sample
+   });
+   // /affiliate-preview?overdue=1 shows two made-up late friends.
+   const overdue: AffiliateOverdueFriend[] = sample
+      ? searchParams.get('overdue') === '1'
+         ? AFFILIATE_OVERDUE_SAMPLE
+         : []
+      : (overdueQuery.data ?? []);
    const queryClient = useQueryClient();
    const [voucherFor, setVoucherFor] = useState<AffiliateReferral | null>(null);
    const voucherPhp = !adminView && data?.voucher.available ? data.voucher.amountPhp : null;
@@ -1404,6 +1478,7 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
          <div className="mx-auto max-w-[440px] px-5 pb-28">
             <h1 className="sr-only">Moo affiliate</h1>
             {adminView ? <AdminViewBanner viewing={data?.viewing ?? null} who={viewAs} /> : null}
+            {overdue.length ? <OverdueBadge count={overdue.length} /> : null}
             <Hero
                payout={main.payout_amount}
                onFunding={main.pay_on_funding === true}
@@ -1449,6 +1524,7 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
             <MoneyRow owed={shownOwed} pending={totals.pending} paid={shownPaid} paused={paused} />
             {invoiceState && !isShark ? <MonthlyInvoice state={invoiceState} sample={sample} /> : null}
             {sent?.payments.length ? <PaymentsSent payments={sent.payments} aheadLeft={aheadLeft} payout={main.payout_amount} /> : null}
+            {overdue.length ? <OverdueFriends friends={overdue} /> : null}
             <Friends
                referrals={referrals}
                showCode={codes.length > 1}
@@ -1496,7 +1572,9 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
             <ShareSheet
                link={shareLink}
                text={
-                  isShark ? `Uy! Try mo Moodeng Credit 🦛 maliit na loan, mababa interest, hindi illegal OLA, walang 5-6 😤 Code ko: ${main.code}` : shareText
+                  isShark
+                     ? `Uy! Try mo Moodeng Credit 🦛 maliit na loan, mababa interest, hindi illegal OLA, walang 5-6 😤 Code ko: ${main.code}`
+                     : shareText
                }
                title="Small loans on Moodeng Credit"
                copyText={isShark ? inviteMessage(main.code, shareLink) : `${shareText} ${shareLink}`}

@@ -153,7 +153,17 @@ export interface AffiliateDashboardData {
 
 /** locked = their friend repaid, but the $5 waits until they repay a loan themself. */
 export type AffiliateStage =
-   'paid' | 'owed' | 'voucher' | 'locked' | 'repaid' | 'too_early' | 'borrowed' | 'approved' | 'rejected' | 'checking' | 'signed_up';
+   | 'paid'
+   | 'owed'
+   | 'voucher'
+   | 'locked'
+   | 'repaid'
+   | 'too_early'
+   | 'borrowed'
+   | 'approved'
+   | 'rejected'
+   | 'checking'
+   | 'signed_up';
 
 export function referralStage(r: AffiliateReferral, unlocked = true): AffiliateStage {
    if (r.funded_reward && r.payout_status) return r.payout_status === 'paid' ? 'paid' : 'owed';
@@ -333,6 +343,82 @@ export async function fetchAdminAffiliateDashboard(who: string): Promise<Affilia
    if (error) throw error;
    return parseAffiliateDashboard(data);
 }
+
+/** A friend on one of your team-made codes whose loan is past its deadline (app_private.affiliate_overdue_for). */
+export interface AffiliateOverdueFriend {
+   first_name: string;
+   full_name?: string | null;
+   username?: string | null;
+   facebook_name?: string | null;
+   facebook_url?: string | null;
+   code: string;
+   /** Last day they could pay on time (YYYY-MM-DD, the loan's own timezone). */
+   due_date: string;
+   days_late: number;
+   /** Still owed on their past-due loans, USD. */
+   owed: number;
+   loans: number;
+}
+
+export function parseAffiliateOverdue(data: unknown): AffiliateOverdueFriend[] {
+   if (!Array.isArray(data)) return [];
+   return data
+      .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object')
+      .map((r) => ({
+         first_name: typeof r.first_name === 'string' && r.first_name ? r.first_name : 'Friend',
+         full_name: typeof r.full_name === 'string' ? r.full_name : null,
+         username: typeof r.username === 'string' ? r.username : null,
+         facebook_name: typeof r.facebook_name === 'string' ? r.facebook_name : null,
+         facebook_url: typeof r.facebook_url === 'string' ? r.facebook_url : null,
+         code: typeof r.code === 'string' ? r.code : '',
+         due_date: typeof r.due_date === 'string' ? r.due_date : '',
+         days_late: Math.max(1, Number(r.days_late) || 1),
+         owed: Math.max(0, Number(r.owed) || 0),
+         loans: Math.max(1, Number(r.loans) || 1)
+      }));
+}
+
+/** Yours, or (admin, read-only) the person at /affiliate?user=… */
+export async function fetchAffiliateOverdue(who?: string): Promise<AffiliateOverdueFriend[]> {
+   const supabase = getSupabaseBrowserClient();
+   const { data, error } = who
+      ? await supabase.rpc('admin_affiliate_overdue_friends', { p_who: who })
+      : await supabase.rpc('my_affiliate_overdue_friends');
+   if (error) throw error;
+   return parseAffiliateOverdue(data);
+}
+
+/** "2 friends need a reminder" */
+export function overdueBadgeText(n: number): string {
+   return n === 1 ? '1 friend needs a reminder' : `${n} friends need a reminder`;
+}
+
+export const AFFILIATE_OVERDUE_SAMPLE: AffiliateOverdueFriend[] = [
+   {
+      first_name: 'Jun',
+      full_name: 'Jun Reyes',
+      username: 'junreyes',
+      facebook_name: 'Jun Reyes',
+      facebook_url: null,
+      code: 'BELLE',
+      due_date: '2026-11-24',
+      days_late: 7,
+      owed: 27.5,
+      loans: 1
+   },
+   {
+      first_name: 'Ana',
+      full_name: 'Ana Cruz',
+      username: null,
+      facebook_name: 'Ana Cruz',
+      facebook_url: 'https://www.facebook.com/example.ana',
+      code: 'BELLE',
+      due_date: '2026-11-29',
+      days_late: 2,
+      owed: 16.5,
+      loans: 1
+   }
+];
 
 export async function submitReferralClaim(friendName: string, friendContact: string, facebookUrl = ''): Promise<void> {
    const { error } = await getSupabaseBrowserClient().rpc('submit_referral_claim', {
