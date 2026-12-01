@@ -17,6 +17,14 @@ describe('proof of income → monthly amount for the credit ladder', () => {
       expect(docMonthlyPhp({ currency: 'PHP', regular_deposits: [{ amount: 18848 }], monthly_in: 43149 })).toBe(18848);
       expect(docMonthlyPhp({ currency: 'PHP', regular_deposits: [], monthly_in: 8229.02 })).toBe(8229);
    });
+   it('a regular deposit counts only when it looks like pay (metrics.pay, 2026-12-01)', () => {
+      // No deposit looks like pay: money in, not the small repeated transfer.
+      expect(docMonthlyPhp({ currency: 'PHP', regular_deposits: [{ amount: 1000 }], pay: null, monthly_in: 40552 })).toBe(40552);
+      // A twice-monthly salary: per month.
+      expect(docMonthlyPhp({ currency: 'PHP', regular_deposits: [{ amount: 9000 }], pay: { monthly: 18000 }, monthly_in: 20800 })).toBe(18000);
+      // Read before `pay` existed: the old rule.
+      expect(docMonthlyPhp({ currency: 'PHP', regular_deposits: [{ amount: 1000 }], monthly_in: 40552 })).toBe(1000);
+   });
    it('not pesos or nothing readable: no amount', () => {
       expect(docMonthlyPhp({ currency: 'IDR', doc_type: 'payslip', net_pay: 2_500_000 })).toBeNull();
       expect(docMonthlyPhp({ currency: 'PHP' })).toBeNull();

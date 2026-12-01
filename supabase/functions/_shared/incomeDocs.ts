@@ -105,6 +105,11 @@ export type Metrics = {
    average_balance: Nullable<number>;
    lowest_balance: Nullable<number>;
    regular_deposits: Array<{ amount: number; months: number; description: string; refs: string[]; payday: Nullable<number> }>;
+   /**
+    * The regular deposit that looks like their pay (monthly = per month, so a 15th/30th salary counts twice),
+    * or null when none does. Absent on rows saved before 2026-12-01 (see monthlyIncome).
+    */
+   pay?: Nullable<{ monthly: number; amount: number; description: string; refs: string[]; payday: Nullable<number> }>;
    largest_in: Nullable<{ amount: number; share: number; ref: string }>;
    net_pay: Nullable<number>;
 };
@@ -166,6 +171,16 @@ const median = (xs: number[]) => {
 /** The shortest part of a month a document's money is spread over when made monthly (half a month). */
 export const MIN_MONTH_SHARE = 0.5;
 
+// When a regular deposit stands in for income (2026-12-01). A 29-day GCash history (Oct 31 → Nov 28)
+// touches two calendar months, so a ₱1,000 transfer seen twice was "regular" and became a store owner's
+// income: ~$17/month against ₱40.5k/month coming in. Pay has to show up ~a month apart (25+ days: Jan 31 →
+// Feb 28, or a Friday payday moving a few days) AND be a real part of the money in, unless it says salary/payroll.
+const PAY_MIN_SPAN_DAYS = 25;
+const PAY_MIN_SHARE_OF_IN = 0.25;
+// Pay lands at most about weekly; dozens of similar store sales in a month are sales, not a salary.
+const PAY_MAX_PER_MONTH = 5;
+const PAYROLL_DEPOSIT = /\b(payroll|salary|sahod|gaji)\b/i;
+
 /** Money in/out, balances and regular deposits (with their usual day of the month), from the rows. Pure. */
 export const computeMetrics = (doc: Extracted): Metrics => {
    const tx = doc.transactions;
@@ -185,23 +200,42 @@ export const computeMetrics = (doc: Extracted): Metrics => {
    const balances = tx.map((t) => t.balance).filter((b): b is number => typeof b === 'number');
 
    // Regular deposits: credits within 10% of each other landing in 2+ different months.
-   const groups: Array<{ amount: number; months: Set<string>; description: string; refs: string[]; days: number[] }> = [];
+   const groups: Array<{ amount: number; months: Set<string>; description: string; refs: string[]; days: number[]; times: number[] }> = [];
    for (const c of credits) {
       const m = monthKey(c.date);
       if (!m || c.amount < 100) continue;
       const day = dayOf(c.date);
+      const time = Date.parse(c.date.slice(0, 10));
       const g = groups.find((x) => Math.abs(x.amount - c.amount) <= x.amount * 0.1);
       if (g) {
          g.months.add(m);
          g.refs.push(c.ref);
          if (day) g.days.push(day);
-      } else groups.push({ amount: c.amount, months: new Set([m]), description: c.description, refs: [c.ref], days: day ? [day] : [] });
+         if (Number.isFinite(time)) g.times.push(time);
+      } else groups.push({ amount: c.amount, months: new Set([m]), description: c.description, refs: [c.ref], days: day ? [day] : [], times: Number.isFinite(time) ? [time] : [] });
    }
    const regular = groups
       .filter((g) => g.months.size >= 2)
       .map((g) => ({ amount: round2(g.amount), months: g.months.size, description: g.description, refs: g.refs, payday: median(g.days) }))
       .sort((a, b) => b.amount * b.months - a.amount * a.months)
       .slice(0, 5);
+
+   // Pay: from the rows' own dates (period dates can be missing, and then a 29-day history counts as 2 months).
+   const monthlyIn = round2(totalIn / Math.max(MIN_MONTH_SHARE, spanMonths));
+   const pay =
+      groups
+         .filter((g) => g.months.size >= 2 && g.refs.length / g.months.size <= PAY_MAX_PER_MONTH)
+         .map((g) => ({
+            monthly: round2((g.amount * g.refs.length) / g.months.size),
+            amount: round2(g.amount),
+            description: g.description,
+            refs: g.refs,
+            payday: median(g.days),
+            spanDays: g.times.length ? (Math.max(...g.times) - Math.min(...g.times)) / 86_400_000 : 0
+         }))
+         .filter((g) => g.spanDays >= PAY_MIN_SPAN_DAYS && (PAYROLL_DEPOSIT.test(g.description) || g.monthly >= monthlyIn * PAY_MIN_SHARE_OF_IN))
+         .sort((a, b) => b.monthly - a.monthly)
+         .map(({ spanDays: _span, ...g }) => g)[0] ?? null;
 
    const largest = credits.reduce<(typeof credits)[number] | null>((best, t) => (!best || t.amount > best.amount ? t : best), null);
 
@@ -213,11 +247,12 @@ export const computeMetrics = (doc: Extracted): Metrics => {
       // Per month: a shorter document is scaled up to a month, but never more than 2x (two weeks):
       // a 2-week remittance of ₱15k was read as ₱15k/month against a ₱20k salary and declined
       // (2026-11-30); a few days of deposits must not be blown up into a big monthly income either.
-      monthly_in: round2(totalIn / Math.max(MIN_MONTH_SHARE, spanMonths)),
+      monthly_in: monthlyIn,
       monthly_out: round2(totalOut / Math.max(MIN_MONTH_SHARE, spanMonths)),
       average_balance: balances.length ? round2(balances.reduce((s, b) => s + b, 0) / balances.length) : null,
       lowest_balance: balances.length ? Math.min(...balances) : null,
       regular_deposits: regular,
+      pay,
       largest_in: largest && totalIn > 0 ? { amount: largest.amount, share: round2(largest.amount / totalIn), ref: largest.ref } : null,
       net_pay: doc.payslip?.net_pay ?? null
    };
@@ -341,11 +376,22 @@ export type CheckContext = {
    now?: number;
 };
 
-/** What the document shows coming in per month, in USD (net pay, else the main regular deposit, else all money in). */
+/**
+ * What the document shows coming in per month, in its own currency: net pay, else the regular deposit that
+ * looks like pay (metrics.pay), else all money in. Rows saved before `pay` existed keep the old rule (the
+ * first regular deposit). Pure.
+ */
+export const monthlyIncome = (metrics: Metrics) => {
+   if (metrics.net_pay != null) return metrics.net_pay;
+   if (metrics.pay === undefined) return metrics.regular_deposits[0]?.amount || metrics.monthly_in;
+   return metrics.pay?.monthly || metrics.monthly_in;
+};
+
+/** monthlyIncome in USD. */
 export const monthlyIncomeUsd = (doc: Extracted, metrics: Metrics) => {
    const rate = PER_USD[(doc.currency ?? 'PHP').toUpperCase()];
    if (!rate) return null;
-   const monthly = metrics.net_pay ?? (metrics.regular_deposits[0]?.amount || metrics.monthly_in);
+   const monthly = monthlyIncome(metrics);
    return monthly > 0 ? round2(monthly / rate) : null;
 };
 
@@ -362,8 +408,6 @@ const GOV_EMPLOYER =
    /\b(department of|dept\.? of|dep\.? ?ed|city government|city of|municipal(ity)?|provincial government|province of|barangay|bureau of|armed forces|philippine (national police|army|navy|air force|coast guard)|lgu|state (university|college)|national high school|elementary school|integrated school|pemerintah|kementerian|dinas)\b/i;
 // Pay items only government payslips carry (private payslips show SSS, not GSIS; PERA is a government allowance).
 const GOV_PAY_ITEM = /\b(p\.?\s?e\.?\s?r\.?\s?a\.?|gsis|salary grade|plantilla)(?![a-z])|\bgrade\W{0,3}\d{1,2}\W{1,3}step\b/i;
-const PAYROLL_DEPOSIT = /\b(payroll|salary|sahod|gaji)\b/i;
-
 /** How stable their pay looks, from the document alone. Never a minus: informal work is normal here. Pure. */
 export const jobStability = (doc: Extracted, metrics: Metrics): JobStability => {
    const employer = doc.payslip?.employer ?? (doc.doc_type === 'payslip' ? doc.institution : null);
@@ -608,7 +652,7 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    }
 
    // --- Ability to repay --------------------------------------------------------------------------
-   const detectedMonthly = metrics.net_pay ?? (metrics.regular_deposits[0]?.amount || metrics.monthly_in);
+   const detectedMonthly = monthlyIncome(metrics);
    const incomeUsd = monthlyIncomeUsd(doc, metrics);
    // People often say their gross salary: a stated figure near the payslip's gross pay fits.
    const grossFits = p?.gross_pay != null && p.gross_pay > 0 && ctx.statedMonthlyIncome != null && ctx.statedMonthlyIncome <= p.gross_pay * 1.15;
@@ -663,7 +707,7 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    if (ctx.step?.liveCall) {
       flags.push({ code: 'live_call', severity: 'info', detail: `$${ctx.step.min}+ step: ask them to open GCash and scroll their history live on the call.` });
    }
-   const payday = metrics.regular_deposits[0]?.payday ?? null;
+   const payday = (metrics.pay === undefined ? metrics.regular_deposits[0]?.payday : metrics.pay?.payday) ?? null;
    if (payday && ctx.loan?.due_date) {
       const dueDay = dayOf(ctx.loan.due_date);
       // Days from payday to the due date, wrapping the month. Due 0–5 days after payday is ideal.
@@ -2412,6 +2456,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
                net_pay: metrics.net_pay,
                months_covered: metrics.months_covered,
                regular_deposits: metrics.regular_deposits,
+               pay: metrics.pay,
                monthly_in: metrics.monthly_in
             })
          ),
@@ -2491,7 +2536,8 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    ]);
    const who = personOf(user, claimed.user_id);
    const doc = claimed.extracted as Extracted | null;
-   const metrics = claimed.metrics as Metrics | null;
+   // Read again from the rows: metrics saved before 2026-12-01 have no `pay` (pure, same rows → same result).
+   const metrics = claimed.metrics && doc && Array.isArray(doc.transactions) ? computeMetrics(doc) : (claimed.metrics as Metrics | null);
 
    // The chat screenshot for a payslip (question p2): read its date and hold it against the pay period.
    const photoPath = photoAnswerPath(((claimed.answers ?? []) as BorrowerAnswer[]).find((a) => a.id === 'p2')?.a, claimed.user_id);

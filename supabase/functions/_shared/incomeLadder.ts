@@ -3,7 +3,8 @@
 //
 // The monthly amount a document shows: a payslip's net pay scaled to a full month by the period it covers
 // (a ₱9k half-month payslip ≈ ₱18k a month); anything else (bank statement, GCash) the biggest regular
-// deposit, else money in per month. Mirrors app_private.income_doc_monthly_php
+// deposit that looks like pay (metrics.pay, 2026-12-01; rows read before then: the biggest regular
+// deposit), else money in per month. Mirrors app_private.income_doc_monthly_php
 // (migration 20261127030000), which the income ceiling uses for team-approved documents from the last
 // 3 months.
 import { ladderGroupForMonthlyPhp } from './creditAndPoints.ts';
@@ -14,6 +15,8 @@ export type DocMonthlyInput = {
    net_pay?: number | null;
    months_covered?: number | null;
    regular_deposits?: Array<{ amount: number }> | null;
+   /** incomeDocs Metrics.pay: null = no deposit looks like pay; absent (undefined) = read before 2026-12-01. */
+   pay?: { monthly?: number | null } | null;
    monthly_in?: number | null;
 };
 
@@ -24,7 +27,8 @@ export const docMonthlyPhp = (input: DocMonthlyInput): number | null => {
       const months = Number(input.months_covered ?? 0);
       return Math.round(months >= 0.2 && months <= 3 ? net / months : net);
    }
-   const regular = Number(input.regular_deposits?.[0]?.amount ?? 0);
+   // A small transfer seen in two months is not income (a store owner read as ₱1,000/month, 2026-12-01).
+   const regular = Number(input.pay !== undefined ? (input.pay?.monthly ?? 0) : (input.regular_deposits?.[0]?.amount ?? 0));
    if (regular > 0) return Math.round(regular);
    const monthlyIn = Number(input.monthly_in ?? 0);
    if (monthlyIn > 0) return Math.round(monthlyIn);

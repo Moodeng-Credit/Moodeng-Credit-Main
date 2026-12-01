@@ -69,7 +69,7 @@ export const paydayGapLines = (i: PaydayGapInput): string[] => {
 
 type DocRow = {
    extracted: { doc_type?: string | null; currency?: string | null; payslip?: { net_pay?: number | null } | null } | null;
-   metrics: { net_pay?: number | null; months_covered?: number | null; regular_deposits?: Array<{ amount: number }> | null; monthly_in?: number | null } | null;
+   metrics: { net_pay?: number | null; months_covered?: number | null; regular_deposits?: Array<{ amount: number }> | null; pay?: { monthly?: number | null } | null; monthly_in?: number | null } | null;
 };
 
 /**
@@ -84,7 +84,7 @@ export const perCutoffPhp = (row: DocRow | null): number | null => {
    const months = Number(m.months_covered ?? 0);
    if ((e.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
    if (e.doc_type === 'payslip' && net > 0 && months > 0 && months <= 0.6) return Math.round(net);
-   const monthly = docMonthlyPhp({ currency: e.currency, doc_type: e.doc_type, net_pay: net || null, months_covered: months || null, regular_deposits: m.regular_deposits, monthly_in: m.monthly_in });
+   const monthly = docMonthlyPhp({ currency: e.currency, doc_type: e.doc_type, net_pay: net || null, months_covered: months || null, regular_deposits: m.regular_deposits, pay: m.pay, monthly_in: m.monthly_in });
    return monthly && monthly > 0 ? Math.round(monthly / 2) : null;
 };
 
