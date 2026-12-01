@@ -16,8 +16,6 @@ const row = (o: Partial<CatchUpRow>): CatchUpRow => ({
    graded_at: ago(40 * MIN),
    team_decision: null,
    team_card: { chat: '-1', msg: 7 },
-   auto_check: null,
-   asks: null,
    ai_retries: 0,
    ai_retried_at: null,
    ...o
@@ -34,11 +32,8 @@ Deno.test('catch-up: graded with no team card (no buttons, no auto-decide) is gr
    assertEquals(catchUpKind(row({ team_card: null, graded_at: ago(2 * MIN) }), NOW), null);
 });
 
-Deno.test('catch-up: approved by the AI check but never saved → apply it, unless follow-up rounds failed since', () => {
-   assertEquals(catchUpKind(row({ auto_check: { result: 'approved', at: ago(30 * MIN) } }), NOW), 'apply_good');
-   assertEquals(catchUpKind(row({ auto_check: { result: 'held', at: ago(30 * MIN) } }), NOW), null);
-   assertEquals(catchUpKind(row({ auto_check: { result: 'approved', at: ago(1 * MIN) } }), NOW), null);
-   assertEquals(catchUpKind(row({ auto_check: { result: 'approved', at: ago(30 * MIN) }, asks: { _loop: { failed: 2 } } }), NOW), null);
+Deno.test('catch-up: an approved auto check with no decision is left alone (the AI may be asking about ⚠️ warnings)', () => {
+   assertEquals(catchUpKind(row({}), NOW), null);
 });
 
 Deno.test('catch-up: never touches decided, old, worn-out or just-retried rows; card + no auto check = fine', () => {
@@ -83,4 +78,22 @@ Deno.test('nightly list: earlier days, gave-up and caught-up sections', () => {
    assertEquals(twice.includes('earlier days'), false);
    // No extras: the old message.
    assertEquals(dailyText([], NOW).includes('earlier days'), false);
+});
+
+Deno.test('nightly list: Messenger senders, not-picked-up first, unlinked counted', () => {
+   const text = dailyText([], NOW, {
+      older: [],
+      gaveUp: [],
+      caughtUp: [],
+      messenger: [
+         { userId: 'u1', name: 'Filed One', sent: 2, filed: true, standing: 'undecided', last: ago(60 * MIN) },
+         { userId: 'u2', name: 'Missed One', sent: 1, filed: false, standing: 'open', last: ago(30 * MIN) }
+      ],
+      unlinkedSenders: 2
+   });
+   assertEquals(text.includes('(2, 1 not picked up by the AI)'), true);
+   assertEquals(text.indexOf('Missed One') < text.indexOf('Filed One'), true);
+   assertEquals(text.includes('NOT picked up'), true);
+   assertEquals(text.includes('+ 2 senders with no Moodeng account linked'), true);
+   assertEquals(dailyText([], NOW, { older: [], gaveUp: [], caughtUp: [], messenger: [], unlinkedSenders: 0 }).includes('📎'), false);
 });

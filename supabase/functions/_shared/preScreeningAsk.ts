@@ -612,25 +612,6 @@ async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | st
 }
 
 /**
- * The automatic check said approved (auto_check) but the ✅ never saved — the call died in between
- * (preScreenCatchUp.ts). Same path as the first time: the intake gate, the saved decision, the borrower's
- * message, the card's buttons. Never throws.
- */
-export async function reapplyAutoGood(svc: SupabaseClient, id: string) {
-   try {
-      const row = await loadRow(svc, id);
-      if (!row || row.team_decision || row.score == null) return false;
-      const { data } = await svc.from('pre_screenings').select('team_card, auto_check').eq('id', id).maybeSingle();
-      const meta = data as { team_card: { chat: number | string; msg: number } | null; auto_check: { result?: string } | null } | null;
-      if (!meta?.team_card || meta.auto_check?.result !== 'approved') return false;
-      return await autoGood(svc, row, meta.team_card, `AI (${row.score}/100, no red flags)`, `${row.score}/100, no red flags (caught up by the sweep)`);
-   } catch (err) {
-      console.error('pre-screening reapply auto good failed', id, err instanceof Error ? err.message : err);
-      return false;
-   }
-}
-
-/**
  * Saves the outcome of the automatic check on the row (pre_screenings.auto_check), so we can count later
  * which red flags hold good people back. Before this, the reason lived only in the Telegram reply.
  * Never throws.
@@ -1455,7 +1436,7 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    const dry = opts.dry === true;
    // HOOK income interview: one kind nudge per help round, only inside their Messenger window.
    if (!dry) await interviewHelpNudges(svc).catch(() => []);
-   // What the AI left unfinished (grade killed half-way, card never posted, ✅ never saved): run it again.
+   // What the AI left unfinished (grade killed half-way, card never posted): grade it again.
    const { preScreenCatchUp } = await import('./preScreenCatchUp.ts');
    const caughtUp = await preScreenCatchUp(svc, { dry, now });
    const out = {

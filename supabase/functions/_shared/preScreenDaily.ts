@@ -50,7 +50,32 @@ export type DailyExtras = {
    gaveUp: Array<Pick<DailyRow, 'id' | 'name' | 'status' | 'score' | 'created_at' | 'sent_at'>>;
    /** Rows the catch-up re-ran in the last 24 hours, and how they stand now. */
    caughtUp: Array<Pick<DailyRow, 'id' | 'name' | 'status' | 'score' | 'created_at' | 'sent_at' | 'team_decision'>>;
+   /** New people who sent photos / files / videos on Messenger in the last 24 hours and have no decision. */
+   messenger?: MessengerSender[];
+   /** Messenger senders of attachments we couldn't match to an account (the team sees them in the inbox). */
+   unlinkedSenders?: number;
 };
+
+export type MessengerSender = {
+   userId: string;
+   name: string;
+   sent: number;
+   /** Became a proof-of-income document or a follow-up answer the AI reads. */
+   filed: boolean;
+   standing: 'none' | 'open' | 'undecided';
+   last: string;
+};
+
+const USER_ADMIN = 'https://moodeng.app/admin/user/';
+const STANDING: Record<MessengerSender['standing'], string> = {
+   none: 'no pre-screening',
+   open: 'pre-screening not finished',
+   undecided: 'pre-screening waiting for ✅/❌'
+};
+
+/** One line per Messenger sender. Pure. */
+export const messengerLine = (m: MessengerSender) =>
+   `• ${m.name} — ${m.sent} photo/file${m.sent === 1 ? '' : 's'} at ${bkk(m.last)} · ${m.filed ? 'the AI has it' : '⚠️ NOT picked up — open their Messenger chat'} · ${STANDING[m.standing]}\n  ${USER_ADMIN}${m.userId}`;
 
 const standing = (r: { status: string; team_decision?: string | null }) =>
    r.team_decision === 'good' ? '✅ good fit' : r.team_decision === 'not_fit' ? '❌ not a fit' : r.status === 'graded' ? 'graded, waiting for ✅/❌' : r.status;
@@ -84,6 +109,16 @@ export const dailyText = (rows: DailyRow[], now: number, extras: DailyExtras = {
       out.push('', `⏳ Still undecided from earlier days (${older.length}):\n${older.map((r) => line(r, loopOf(r.asks, r.score).stopped ? ` · ${loopOf(r.asks, r.score).stopped}` : '')).join('\n')}`);
    if (extras.caughtUp.length)
       out.push('', `🔁 The AI picked these up again (${extras.caughtUp.length}):\n${extras.caughtUp.map((r) => line(r as DailyRow, ` · now ${standing(r)}`)).join('\n')}`);
+   const msgr = extras.messenger ?? [];
+   if (msgr.length || extras.unlinkedSenders) {
+      const notFiled = msgr.filter((m) => !m.filed);
+      out.push(
+         '',
+         `📎 Sent photos/files on Messenger today, no decision yet (${msgr.length}${notFiled.length ? `, ${notFiled.length} not picked up by the AI` : ''}):` +
+            (msgr.length ? `\n${[...notFiled, ...msgr.filter((m) => m.filed)].map(messengerLine).join('\n')}` : '') +
+            (extras.unlinkedSenders ? `\n+ ${extras.unlinkedSenders} sender${extras.unlinkedSenders === 1 ? '' : 's'} with no Moodeng account linked (see the Messenger inbox)` : '')
+      );
+   }
    if (asking.length) out.push('', `💬 The AI is still asking on Messenger (${asking.length}):\n${asking.map((r) => line(r)).join('\n')}`);
    if (noCall.length) out.push('', `📅 Good fit but no call booked yet (${noCall.length}):\n${noCall.map((r) => line(r)).join('\n')}`);
    return out.join('\n');
@@ -129,7 +164,13 @@ export async function preScreeningDaily(svc: SupabaseClient, opts: { dry?: boole
          .order('ai_retried_at', { ascending: true })
          .limit(30)
    ]);
+   const senders = await messengerSenders(svc, now).catch((err) => {
+      console.error('prescreen daily: messenger senders failed', err instanceof Error ? err.message : err);
+      return { list: [] as MessengerSender[], unlinked: 0 };
+   });
    const extras: DailyExtras = {
+      messenger: senders.list,
+      unlinkedSenders: senders.unlinked,
       older: ((olderData ?? []) as Array<Omit<DailyRow, 'booked'>>).map((r) => ({ ...r, booked: false })),
       gaveUp,
       caughtUp: (caughtData ?? []) as DailyExtras['caughtUp']
@@ -150,4 +191,70 @@ export async function preScreeningDaily(svc: SupabaseClient, opts: { dry?: boole
    if (cur) parts.push(cur);
    for (const p of parts) await sendTelegramMessage(chat, p).catch(() => undefined);
    return { ok: true, sent: parts.length, total: rows.length };
+}
+
+type Att = Array<{ type?: string }> | null;
+
+/**
+ * New people (account < 14 days, borrower) who sent photos / files / videos in our Messenger chat in the last
+ * 24 hours and whose pre-screening has no decision (or who have none): did the AI get it? (George 2026-12-02:
+ * "people in messenger who sent docs and other info and never got picked up by AI".)
+ */
+export async function messengerSenders(svc: SupabaseClient, now = Date.now()) {
+   const since = new Date(now - DAY).toISOString();
+   const { data: events, error } = await svc
+      .from('messenger_contact_events')
+      .select('user_id, contact_id, occurred_at, att:payload->info->message->channel_data->message->attachments')
+      .gte('occurred_at', since)
+      .order('occurred_at', { ascending: true })
+      .limit(3000);
+   if (error) throw new Error(error.message);
+   const groups = new Map<string, { userId: string | null; n: number; first: string; last: string }>();
+   for (const e of (events ?? []) as Array<{ user_id: string | null; contact_id: string; occurred_at: string; att: Att }>) {
+      const n = (Array.isArray(e.att) ? e.att : []).filter((a) => ['image', 'file', 'video'].includes(String(a?.type))).length;
+      if (!n) continue;
+      const key = e.user_id ?? `c:${e.contact_id}`;
+      const g = groups.get(key) ?? { userId: e.user_id, n: 0, first: e.occurred_at, last: e.occurred_at };
+      g.n += n;
+      g.last = e.occurred_at;
+      groups.set(key, g);
+   }
+   const unlinked = [...groups.values()].filter((g) => !g.userId).length;
+   const linked = [...groups.values()].filter((g): g is { userId: string; n: number; first: string; last: string } => !!g.userId);
+   if (!linked.length) return { list: [] as MessengerSender[], unlinked };
+   const ids = linked.map((g) => g.userId);
+   const [{ data: users }, { data: screens }, { data: docs }] = await Promise.all([
+      svc.from('users').select('id, facebook_name, display_name, username, created_at, user_role').in('id', ids),
+      svc
+         .from('pre_screenings')
+         .select('user_id, status, team_decision, created_at, followup_answers')
+         .in('user_id', ids)
+         .gte('created_at', new Date(now - 14 * DAY).toISOString())
+         .order('created_at', { ascending: false }),
+      svc.from('income_documents').select('user_id, created_at').in('user_id', ids).gte('created_at', new Date(now - DAY - 60_000).toISOString())
+   ]);
+   type U = { id: string; facebook_name: string | null; display_name: string | null; username: string | null; created_at: string; user_role: string | null };
+   type P = { user_id: string; status: string; team_decision: string | null; created_at: string; followup_answers: Array<{ photo?: string; at?: string }> | null };
+   const userOf = new Map(((users ?? []) as U[]).map((u) => [u.id, u]));
+   const latest = new Map<string, P>();
+   for (const p of (screens ?? []) as P[]) if (!latest.has(p.user_id)) latest.set(p.user_id, p);
+   const list: MessengerSender[] = [];
+   for (const g of linked) {
+      const u = userOf.get(g.userId);
+      if (!u || u.user_role === 'lender' || now - Date.parse(u.created_at) > 14 * DAY) continue;
+      const p = latest.get(g.userId);
+      if (p?.team_decision) continue;
+      const from = Date.parse(g.first) - 60_000;
+      const asDoc = ((docs ?? []) as Array<{ user_id: string; created_at: string }>).some((d) => d.user_id === g.userId && Date.parse(d.created_at) >= from);
+      const asAnswer = (p?.followup_answers ?? []).some((a) => a.photo && a.at && Date.parse(a.at) >= from);
+      list.push({
+         userId: g.userId,
+         name: u.facebook_name ?? u.display_name ?? (u.username ? `@${u.username}` : 'someone'),
+         sent: g.n,
+         filed: asDoc || asAnswer,
+         standing: !p ? 'none' : p.status === 'open' ? 'open' : 'undecided',
+         last: g.last
+      });
+   }
+   return { list: list.slice(0, 30), unlinked };
 }
