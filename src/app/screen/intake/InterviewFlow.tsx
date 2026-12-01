@@ -5,15 +5,30 @@
 // The questions and every rule are the engine's (src/lib/intake/interview.ts); the server replays the saved
 // raw answers through its own copy and never trusts what this screen worked out. Nothing about a tier, a score
 // or a bar is ever shown. Off (or the start call fails): nothing of this mounts, today's flow goes on.
-import { cloneElement, type ComponentType, isValidElement, lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+   cloneElement,
+   type ComponentType,
+   isValidElement,
+   lazy,
+   type ReactNode,
+   Suspense,
+   useCallback,
+   useEffect,
+   useMemo,
+   useRef,
+   useState
+} from 'react';
+
+// HOOK statement step (spec 3.11 update): the history question becomes the statement step when it is on.
+import { type StatementResult, useStatementStep } from '@/components/statement/StatementStep';
 
 import { langOf } from '@/app/screen/intake/copy';
 import {
    AlmostCard,
    AlmostRing,
    AltChooser,
-   Body,
    AskCard,
+   Body,
    DropCard,
    Ending,
    HistoryCard,
@@ -29,8 +44,8 @@ import {
    type VideoOut
 } from '@/app/screen/intake/interviewCards/cards';
 import {
-   ALT_WAYS,
    almostLine,
+   ALT_WAYS,
    dateWords,
    dropOf,
    kickOf,
@@ -70,17 +85,27 @@ import {
    uploadInterviewClip,
    waitMessengerVideo
 } from '@/lib/intake/interviewApi';
-import { afterCards, PHOTO_CARD, phoneSteps, resumeState } from '@/lib/intake/interviewUi';
+import { afterCards, phoneSteps, PHOTO_CARD, resumeState } from '@/lib/intake/interviewUi';
 import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
-// HOOK statement step (spec 3.11 update): the history question becomes the statement step when it is on.
-import { type StatementResult, useStatementStep } from '@/components/statement/StatementStep';
 import type { StatementState } from '@/lib/statement/machine';
-import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
 import { readsHaveProof } from '@/lib/statement/meter';
+import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
+
 // HOOK proof required: the chances meter (a silent video answer moves it down).
 const ChancesMeter = lazy(() => import('@/components/statement/ChancesMeter'));
 
-const STATEMENT_OFF: StatementState = { required: false, stale: false, last_at: null, reason: null, source_hint: null, min_days: 28, refresh_days: 30, open_id: null, test: false, proof_required: false };
+const STATEMENT_OFF: StatementState = {
+   required: false,
+   stale: false,
+   last_at: null,
+   reason: null,
+   source_hint: null,
+   min_days: 28,
+   refresh_days: 30,
+   open_id: null,
+   test: false,
+   proof_required: false
+};
 
 /** The pre-screening page's own recorder (AnswerRecorder). Kept in the props for the callers; the cards now record themselves. */
 export type RecorderProps = {
@@ -185,7 +210,9 @@ export default function InterviewFlow({
    const [silentMisses, setSilentMisses] = useState(0);
    // A silent answer still not re-recorded with her voice: the meter sits one zone lower until it is.
    const [silentOpen, setSilentOpen] = useState(false);
-   const statementHere = Boolean(q && !q.done && q.kind === 'photo' && q.photo === 'history' && statementGate.gate === 'ask' && !help && !resume);
+   const statementHere = Boolean(
+      q && !q.done && q.kind === 'photo' && q.photo === 'history' && statementGate.gate === 'ask' && !help && !resume
+   );
    const onStatementDone = (r: StatementResult) => {
       if (!q || q.done || q.kind !== 'photo') return;
       if (!r.paths.length || r.status === 'no_statement') {
@@ -258,7 +285,11 @@ export default function InterviewFlow({
       });
 
    /** One answer: saved raw, read by the AI only when the engine says the parser could not, then applied. */
-   const answer = async (ask: Ask, raw: RawAnswer, extra: { videoPath?: string | null; evidence?: Evidence; picked?: string | null } = {}) => {
+   const answer = async (
+      ask: Ask,
+      raw: RawAnswer,
+      extra: { videoPath?: string | null; evidence?: Evidence; picked?: string | null } = {}
+   ) => {
       if (!state || busy) return;
       setBusy(true);
       const ms = Math.round(performance.now() - shownAt.current);
@@ -288,7 +319,8 @@ export default function InterviewFlow({
             });
             if (r.kind === 'video' && extra.videoPath && saved)
                cur = applyAnswer(cur, evidence, { ...r, read: await readSavedVideo(token, seq), retakes: r.retakes ?? 0 }, undefined, ev);
-            else if (r.kind === 'text' && saved && needsAi(cur, ev, r)) cur = applyAnswer(cur, evidence, r, await classifySaved(token, seq), ev);
+            else if (r.kind === 'text' && saved && needsAi(cur, ev, r))
+               cur = applyAnswer(cur, evidence, r, await classifySaved(token, seq), ev);
             else cur = applyAnswer(cur, evidence, r, undefined, ev);
          }
          return cur;
@@ -373,6 +405,9 @@ export default function InterviewFlow({
       setBusy(true);
       const path = await uploadInterviewClip(token, ask.video ?? ask.contra ?? 'answer', o.clip.blob);
       setBusy(false);
+      // The choppy-audio test (src/lib/micFilterTest.ts): the group and the file, to listen to both groups later.
+      if (o.clip.mic && path)
+         trackPrescreenStep('mic_test', { group: o.clip.mic, video: path, seconds: o.clip.seconds, voiced: o.clip.voiced ?? null });
       // An upload that failed counts as a recording that did not work: the card then offers the other ways.
       return answer(ask, { kind: 'video', read: null, retakes: o.retakes }, { videoPath: path });
    };
@@ -501,7 +536,13 @@ export default function InterviewFlow({
             />
          );
       } else if (helpView === 'type') {
-         scene = { bg: 'hill', hip: 'h-note', view: 'talk', kick: L('kAlmost'), lines: [{ text: almostLine(h.item, h.alt, h.text, lang) }] };
+         scene = {
+            bg: 'hill',
+            hip: 'h-note',
+            view: 'talk',
+            kick: L('kAlmost'),
+            lines: [{ text: almostLine(h.item, h.alt, h.text, lang) }]
+         };
          content = (
             <TypeBox
                busy={busy}
@@ -517,7 +558,13 @@ export default function InterviewFlow({
             />
          );
       } else if (helpView === 'video') {
-         scene = { bg: 'bay', hip: 'h-listen', view: 'talk', kick: L('kAlmost'), lines: [{ text: almostLine(h.item, h.alt, h.text, lang) }] };
+         scene = {
+            bg: 'bay',
+            hip: 'h-listen',
+            view: 'talk',
+            kick: L('kAlmost'),
+            lines: [{ text: almostLine(h.item, h.alt, h.text, lang) }]
+         };
          content = (
             <VideoCard
                {...base}
@@ -532,6 +579,7 @@ export default function InterviewFlow({
                      } else if (o.kind === 'clip') {
                         setBusy(true);
                         const path = await uploadInterviewClip(token, `help_${h.item}`, o.clip.blob);
+                        if (o.clip.mic && path) trackPrescreenStep('mic_test', { group: o.clip.mic, video: path, seconds: o.clip.seconds });
                         if (path && (await helpSave(null, null, path))) await turn({ item: h.item, result: 'given' });
                         else (setBusy(false), setNote(L('uploadFailed')));
                      } else if (o.kind === 'event') trackPrescreenStep(o.name, { ...o.data, q: `help:${h.item}` });
@@ -570,7 +618,8 @@ export default function InterviewFlow({
       const look = lookOf(q);
       const text = wording && wording.id === q.id ? `${q.last ? UI_COPY.last[lang] : ''}${wording.question}` : q.text;
       const options = optionsOf(q, wording && wording.id === q.id ? wording.options : q.options, lang);
-      const onBack = undo && !busy ? () => (trackPrescreenStep('interview:back', { n: undo.asked + 1 }), setState(undo), setUndo(null)) : null;
+      const onBack =
+         undo && !busy ? () => (trackPrescreenStep('interview:back', { n: undo.asked + 1 }), setState(undo), setUndo(null)) : null;
       if (q.kind === 'photo' && q.photo !== 'history') {
          const drop = dropOf(q.photo, lang);
          const lines: TurnLine[] =
@@ -592,7 +641,13 @@ export default function InterviewFlow({
          };
          content =
             photo.phase === 'ask' ? (
-               <DropCard {...base} btn={drop.btn} notes={drop.notes} onFiles={(f) => onPhoto(q, f)} onNone={() => void answer(q, { kind: 'option', id: 'none' }, { picked: 'none' })} />
+               <DropCard
+                  {...base}
+                  btn={drop.btn}
+                  notes={drop.notes}
+                  onFiles={(f) => onPhoto(q, f)}
+                  onNone={() => void answer(q, { kind: 'option', id: 'none' }, { picked: 'none' })}
+               />
             ) : (
                <ReadingCard lang={lang} step={Math.min(photo.step, 3)} />
             );
@@ -672,7 +727,11 @@ export default function InterviewFlow({
                allowType={q.allowType}
                key={qid}
                note={q.sub}
-               onNext={(a) => void answer(q, 'id' in a ? { kind: 'option', id: a.id } : { kind: 'text', text: a.text }, { picked: 'id' in a ? a.id : null })}
+               onNext={(a) =>
+                  void answer(q, 'id' in a ? { kind: 'option', id: a.id } : { kind: 'text', text: a.text }, {
+                     picked: 'id' in a ? a.id : null
+                  })
+               }
                onVideo={q.allowVideo ? () => (setStage({}), setByVideo(true)) : null}
                options={options}
                tiles={
@@ -697,12 +756,16 @@ export default function InterviewFlow({
          window.setTimeout(() => replyDone.current?.(), REACT_MS);
          return;
       }
-      if (photo.phase === 'landed') window.setTimeout(() => setPhoto((p) => (p.phase === 'landed' ? { phase: 'reading', step: 0 } : p)), REACT_MS);
+      if (photo.phase === 'landed')
+         window.setTimeout(() => setPhoto((p) => (p.phase === 'landed' ? { phase: 'reading', step: 0 } : p)), REACT_MS);
       else if (photo.phase === 'read' && q && !q.done)
          window.setTimeout(
             () =>
                void reading.current?.then(
-                  (r) => r && photoRef.current === 'read' && (setPhoto({ phase: 'ask' }), void answer(q, { kind: 'photo', ok: r.ok }, { evidence: r.evidence }))
+                  (r) =>
+                     r &&
+                     photoRef.current === 'read' &&
+                     (setPhoto({ phase: 'ask' }), void answer(q, { kind: 'photo', ok: r.ok }, { evidence: r.evidence }))
                ),
             REACT_MS
          );
@@ -714,7 +777,19 @@ export default function InterviewFlow({
       <Scene
          {...scene}
          big={stage.big ?? scene.big}
-         card={statementHere ? statementStep.card : help ? (help.done ? 'end' : `help-${helpView}`) : resume ? 'resume' : q && !q.done ? q.kind : 'end'}
+         card={
+            statementHere
+               ? statementStep.card
+               : help
+                 ? help.done
+                    ? 'end'
+                    : `help-${helpView}`
+                 : resume
+                   ? 'resume'
+                   : q && !q.done
+                     ? q.kind
+                     : 'end'
+         }
          hip={stage.hip ?? scene.hip}
          hop={hop}
          lines={lines}
