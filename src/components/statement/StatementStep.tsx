@@ -1241,6 +1241,7 @@ export function useStatementStep({
       scene = { ...scene, hip: esc.pose, kick: L('k_oops'), lines: [{ text: L(esc.line, { app: appName }) }] };
       const where = view !== 'howto' ? <LinkBtn onClick={() => openHowTo('asked')}>{L('x_where', { app: appName })}</LinkBtn> : null;
       const msgr = <LinkBtn onClick={() => go('msgr')}>{L('x_msgr')}</LinkBtn>;
+      const cant = <LinkBtn onClick={() => go('cant')}>{L('cant_link')}</LinkBtn>;
       card = cloneElement(card, {
          actions: (
             <>
@@ -1250,8 +1251,9 @@ export function useStatementStep({
          ),
          links: (
             <>
-               {esc.level === 3 ? msgr : where}
-               {esc.level === 3 ? where : esc.level === 2 ? msgr : null}
+               {/* 1: where + "I can't do this"; 2: "I can't do this" + Messenger; 3: Messenger + where. */}
+               {esc.level === 1 ? where : esc.level === 2 ? cant : msgr}
+               {esc.level === 1 ? cant : esc.level === 2 ? msgr : where}
                {payslipExit && missKind === 'skip' ? <LinkBtn onClick={payslipInstead}>{L('x_payslip')}</LinkBtn> : null}
             </>
          ),
