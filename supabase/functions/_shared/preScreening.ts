@@ -813,8 +813,7 @@ export async function gradePreScreening(
       ...allFiles.filter((f) => !kindOf(f) || kindOf(f) === 'history'),
       ...allFiles.filter((f) => kindOf(f) === 'gcash')
    ];
-   // The income questions' own proof card still gets only a read of the proof itself (unchanged placement).
-   const gradedHistory = allFiles.some((f) => kindOf(f) === 'gcash');
+
    let incomeRead: IncomeProofRead | null = null;
    let pdfLocked = false;
    // How a locked proof-of-income PDF was opened, for the team card (never the password).
@@ -1094,7 +1093,8 @@ export async function gradePreScreening(
       })
       .eq('id', id);
    // Income questions (only rows that asked them): the server's own end, from the saved answers and reads.
-   const intakeResult = await placeIntake(svc, row as unknown as Parameters<typeof placeIntake>[1], gradedHistory ? null : (grade.income?.read ?? null));
+   // Fallback for a proof card whose own read failed (readFromGrade needs that card, so history-only rows get none).
+   const intakeResult = await placeIntake(svc, row as unknown as Parameters<typeof placeIntake>[1], grade.income?.read ?? null);
 
    if (!opts.quiet) {
       let n = 0;

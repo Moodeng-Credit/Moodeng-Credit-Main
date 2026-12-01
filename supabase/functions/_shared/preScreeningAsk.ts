@@ -239,7 +239,7 @@ const ROUND_SYSTEM = `A small lender (first loans of about $15 to people in the 
 Look at every photo: what it shows, whether it answers a question (a screenshot of payments, a live photo of a workspace, a payslip…), and whether it fits what they said. A photo can answer a question without any text.
 Pay twice a month (15th and 30th, "every 15 days", "kinsenas") is normal: one deposit or payslip is often HALF the monthly pay. If half is shown, that fits; what's left is only where the other half lands.
 ${WHOLE_MONTH_RULE}
-In "missing", ask for the rest of the month's screenshots when only part of the month was sent.
+In "missing", ask for the rest of the month's screenshots when only part of the month was sent. Sending part of the month still counts as answering that question (it can be "answered_all" and "weak", never "bad" for that alone): only the rest goes under "missing".
 "read": at most 2 short plain English sentences for the team: what they answered or sent (mention the photos), what is still missing, and does anything make repaying more or less likely.
 "answered_all": true only if every question now has a real answer, by text or photo (not a dodge, not "ok", not a question back, not "I'll send later").
 "quality": "good" (clear, specific, believable, explains the worries), "weak" (answers but thin or vague), "bad" (dodges, contradicts itself, copied-looking, or proof that doesn't fit), "none" (no real reply).
@@ -676,10 +676,12 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       // At or above the auto ✅ bar (80), holds that are only about the proof no longer wait for a person (George
       // 2026-12-02: "always auto approve over 80"). Risk holds, the interview's major flags, an interview still
       // asking, red flags, ⚠️ warnings and "Not yet" still apply.
-      const strong = bar != null && row.score >= (await goodBarOf(svc, bar));
+      const atBar = bar != null && row.score >= (await goodBarOf(svc, bar));
       // HOOK income interview (prescreen_config.interview): its summary goes under the card; when it says a person
       // decides, or is still asking on Messenger, nothing below runs, unless 80+ with no major flag and done asking.
+      // Its check failing carries on as before, but then nothing is waved through at 80+.
       const interview = await interviewGateInfoFor(svc, row.id, card);
+      const strong = atBar && !interview?.failed;
       if (interview?.stop && !(strong && !interview.asking && !interview.major.length)) return;
       // Income questions: "Not yet" closes it kindly; any hold (or no saved result) leaves it to a person, except
       // proof-only holds at 80+.
