@@ -610,6 +610,38 @@ export const runAutoRepay = async (
       }
    }
 
+   // Self-test before the first real payment (nobody ran the probe by hand): the first borrower whose app set
+   // auto-pay up gets the no-money call (vault.approve(0xdead, 0)) signed by our key, after the usual gas top-up.
+   // Pass → auto_repay_proven = true and payments start. Fail → auto_repay off + 🚨 to the team. No money moves.
+   if (!dry && (await readSetting(svc, 'auto_repay_proven')) !== 'true') {
+      const { data: first } = await svc
+         .from('auto_repay_grants')
+         .select('user_id')
+         .eq('status', 'active')
+         .gt('valid_until', new Date().toISOString())
+         .order('created_at', { ascending: true })
+         .limit(1)
+         .maybeSingle();
+      if (!first?.user_id) return { ok: true, mode, proven: false, reason: 'waiting for the first borrower to set auto-pay up' };
+      await prepareGas(svc, first.user_id).catch(() => null);
+      const probe = await runAutoRepayProbe(svc, first.user_id);
+      if (!probe.ok) {
+         await svc.from('telegram_bot_settings').upsert({ key: 'auto_repay', value: 'off' }, { onConflict: 'key' });
+         await postTeam(
+            svc,
+            first.user_id,
+            `🚨 Auto-pay self-test FAILED, so auto-pay switched itself off. No money moved.\n${JSON.stringify(probe).slice(0, 600)}`
+         );
+         return { ok: false, mode, proven: false, probe };
+      }
+      await svc.from('telegram_bot_settings').upsert({ key: 'auto_repay_proven', value: 'true' }, { onConflict: 'key' });
+      await postTeam(
+         svc,
+         first.user_id,
+         `✅ Auto-pay self-test passed: our key sent a no-money call from a borrower's Instant Wallet (tx ${probe.txHash ?? '?'}). Auto-pay now pays when money arrives.`
+      );
+   }
+
    let secret: string | null = null;
    let signer: Awaited<ReturnType<typeof getSessionAccount>> = null;
    const lines: Line[] = [];
