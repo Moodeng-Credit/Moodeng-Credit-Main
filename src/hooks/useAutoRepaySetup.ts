@@ -26,17 +26,28 @@ type PendingGrant = {
  *
  * Silent and best-effort: the server only lists loans when the auto_repay switch is on for this user, the
  * wallet unlocks the way a send does (no prompt), and any failure is recorded (at most 3 tries a day).
- * Runs once per page load, a few seconds after sign-in so it doesn't compete with the first screen.
+ * Runs a few seconds after sign-in (so it doesn't compete with the first screen) and again whenever their open
+ * loans change — right after "Send request" — so it's set up before the loan is even funded.
  */
 export function useAutoRepaySetup() {
    const userId = useSelector((s: RootState) => s.auth.user?.id);
    const walletProvider = useSelector((s: RootState) => s.auth.user?.walletProvider);
    const walletAddress = useSelector((s: RootState) => s.auth.user?.walletAddress);
+   // Their own open loans (requests included): a new "Send request" changes this, so setup runs again right
+   // then, while the wallet is unlocked — not only on the next visit after funding.
+   const myOpenLoans = useSelector((s: RootState) =>
+      s.loans.loans.floans
+         .filter((l) => l.borrowerUser === userId && !l.repaidAt && l.repaymentStatus !== 'Paid')
+         .map((l) => l.id)
+         .sort()
+         .join(',')
+   );
    const ran = useRef<string | null>(null);
 
    useEffect(() => {
-      if (!userId || !walletAddress || !isOpenfortWalletProvider(walletProvider) || ran.current === userId) return;
-      ran.current = userId;
+      const runKey = `${userId}|${myOpenLoans}`;
+      if (!userId || !walletAddress || !isOpenfortWalletProvider(walletProvider) || ran.current === runKey) return;
+      ran.current = runKey;
       const timer = window.setTimeout(() => {
          void (async () => {
             const supabase = getSupabaseBrowserClient();
@@ -87,7 +98,7 @@ export function useAutoRepaySetup() {
          })().catch((err) => console.warn('[auto-repay] setup skipped', err));
       }, 8000);
       return () => window.clearTimeout(timer);
-   }, [userId, walletProvider, walletAddress]);
+   }, [userId, walletProvider, walletAddress, myOpenLoans]);
 }
 
 /** Loans with auto-pay set up (for the repay screen's "Auto-pay is on" line). Empty when the switch is off. */
