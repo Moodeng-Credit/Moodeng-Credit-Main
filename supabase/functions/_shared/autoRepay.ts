@@ -78,15 +78,28 @@ const fmtDay = (iso: string, tz: string | null, lang: AutoRepayLang) =>
 
 export const REPAY_LINK = 'moodeng.app/repay';
 
-/** We paid. */
-export const paidText = (name: string, paid: number, left: number, lang: AutoRepayLang) => {
-   if (lang === 'fil')
-      return left > 0.005
-         ? `✅ Hi ${name}! Natanggap namin ang pera mo at nabayaran na ang ${usd(paid)} ng Moodeng loan mo mula sa Moodeng wallet mo. Natitira: ${usd(left)}.`
-         : `✅ Hi ${name}! Natanggap namin ang pera mo at bayad na ang buong Moodeng loan mo (${usd(paid)}) mula sa Moodeng wallet mo. Salamat! 🎉`;
-   return left > 0.005
-      ? `✅ Hi ${name}! Your money arrived and we paid ${usd(paid)} of your Moodeng loan from your Moodeng wallet. Left to pay: ${usd(left)}.`
-      : `✅ Hi ${name}! Your money arrived and your Moodeng loan (${usd(paid)}) is fully paid from your Moodeng wallet. Thank you! 🎉`;
+/**
+ * We paid. `walletLeft` = what's still in their Moodeng wallet afterwards (their extra money): when it's 10
+ * cents or more we tell them it's theirs to cash out or keep for the next payment.
+ */
+export const paidText = (name: string, paid: number, left: number, lang: AutoRepayLang, walletLeft = 0) => {
+   const extra = walletLeft >= 0.1;
+   if (lang === 'fil') {
+      const main =
+         left > 0.005
+            ? `✅ Hi ${name}! Natanggap namin ang pera mo at nabayaran na ang ${usd(paid)} ng Moodeng loan mo mula sa Moodeng wallet mo. Natitira: ${usd(left)}.`
+            : `✅ Hi ${name}! Natanggap namin ang pera mo at bayad na ang buong Moodeng loan mo (${usd(paid)}) mula sa Moodeng wallet mo. Salamat! 🎉`;
+      return extra
+         ? `${main} May ${usd(walletLeft)} ka pang natira sa Moodeng wallet mo. Sa iyo iyon: i-cash out mo sa moodeng.app/withdraw o itabi para sa susunod mong bayad.`
+         : main;
+   }
+   const main =
+      left > 0.005
+         ? `✅ Hi ${name}! Your money arrived and we paid ${usd(paid)} of your Moodeng loan from your Moodeng wallet. Left to pay: ${usd(left)}.`
+         : `✅ Hi ${name}! Your money arrived and your Moodeng loan (${usd(paid)}) is fully paid from your Moodeng wallet. Thank you! 🎉`;
+   return extra
+      ? `${main} You still have ${usd(walletLeft)} left in your Moodeng wallet. It's yours: cash it out at moodeng.app/withdraw or keep it for your next payment.`
+      : main;
 };
 
 /** Too early for their limit: we'll pay on the day. */
