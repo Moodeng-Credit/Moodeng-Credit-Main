@@ -12,7 +12,9 @@
 //
 // What looks like a password: pdfPasswordShape.ts (also in SQL for the one-time scrub of what was stored before).
 
+import { askForScreenshots } from './lockedPdfAsk.ts';
 import { logMessengerContact, rememberMessengerContact } from './messengerContactLog.ts';
+import { langOf } from './messengerIncomeDocReply.ts';
 import { HIDDEN_PAYLOAD, looksLikePasswordReply, PASSWORD_HIDDEN } from './pdfPasswordShape.ts';
 import { openMessengerTicket } from './messengerSupport.ts';
 import { getMessengerContact, messengerDisplayName } from './sendpulse.ts';
@@ -40,7 +42,7 @@ type Card = { chat?: number | string; msg?: number } | null;
 export type PasswordAsk = {
    userIds: string[];
    /** The pre-screening whose locked PDF the password is tried on (null = nothing to try it on). */
-   prescreen: { id: string; name: string; card: Card; tryIt: boolean } | null;
+   prescreen: { id: string; name: string; card: Card; tryIt: boolean; rejected?: boolean; unlocked?: boolean } | null;
    /** An income document was sent back as password-protected (nothing tries the password for those). */
    incomeDoc: boolean;
    /** The lookup failed: a password-shaped message is hidden anyway (never tried), rather than stored in clear. */
@@ -85,12 +87,15 @@ export async function findPasswordAsk(svc: Svc, contactId: string, now = Date.no
       const incomeDoc = Boolean((docs as unknown[] | null)?.length);
       if (psError || docError) console.error('pdf password gate: ask lookup failed', (psError ?? docError)?.message ?? 'error');
       if (!asked && !incomeDoc) return psError || docError ? { ...UNSURE, userIds } : null;
-      const tryIt =
-         !!asked &&
-         asked.team_decision !== 'not_fit' &&
-         !asked.grade?.pdf_unlocked_at &&
-         now - Date.parse(asked.grade?.pdf_unlock_asked_at ?? '') < 2 * DAY;
-      return { userIds, prescreen: asked ? { id: asked.id, name: asked.name, card: asked.team_card, tryIt } : null, incomeDoc };
+      // Tried even after a ❌ (the read still goes under the card; tryPdfPassword never messages a rejected person).
+      const tryIt = !!asked && !asked.grade?.pdf_unlocked_at && now - Date.parse(asked.grade?.pdf_unlock_asked_at ?? '') < 2 * DAY;
+      return {
+         userIds,
+         prescreen: asked
+            ? { id: asked.id, name: asked.name, card: asked.team_card, tryIt, rejected: asked.team_decision === 'not_fit', unlocked: !!asked.grade?.pdf_unlocked_at }
+            : null,
+         incomeDoc
+      };
    } catch (err) {
       console.error('pdf password gate: ask lookup failed', err instanceof Error ? err.message : err);
       return UNSURE;
@@ -129,10 +134,19 @@ export async function handleHiddenPasswordReply(svc: Svc, gate: PasswordGate & {
          messengerDisplayName(await getMessengerContact(contactId))
       );
       const ps = ask.prescreen;
+      // A password we can't try (income document sent back, or the 2 days are over): ask them for screenshots of
+      // the PDF instead. Not after a ❌, not once it's open, not when the lookup failed.
+      const wantScreens = !ask.unsure && (ps ? !ps.tryIt && !ps.rejected && !ps.unlocked : ask.incomeDoc);
+      let askedScreens = false;
+      if (wantScreens) {
+         const { data: u } = await svc.from('users').select('preferred_locale, market').eq('id', ask.userIds[0]).maybeSingle();
+         const who = u as { preferred_locale: string | null; market: string | null } | null;
+         askedScreens = await askForScreenshots(svc, ask.userIds, contactId, langOf(who?.preferred_locale, who?.market));
+      }
       if (ps?.card?.chat && ps.card.msg) {
          const line = ps.tryIt
             ? `${PASSWORD_HIDDEN} — ${ps.name} replied to the locked-PDF ask. Trying it on the PDF; we don't keep it.`
-            : `${PASSWORD_HIDDEN} — ${ps.name} sent something that looks like the PDF password. We don't keep it.`;
+            : `${PASSWORD_HIDDEN} — ${ps.name} sent something that looks like the PDF password. We don't keep it.${askedScreens ? ' Asked them on Messenger to open the PDF and send screenshots.' : ''}`;
          await sendTelegramMessage(ps.card.chat, line, { replyToMessageId: ps.card.msg }).catch(() => undefined);
       }
       if (ps?.tryIt) {
@@ -149,7 +163,9 @@ export async function handleHiddenPasswordReply(svc: Svc, gate: PasswordGate & {
       }
       const hint = ps?.tryIt
          ? ''
-         : ' It was for their locked PDF; we don’t keep it. Ask them to unlock it at https://www.ilovepdf.com/unlock_pdf and send the file here.';
+         : askedScreens
+           ? ' It was for their locked PDF; we don’t keep it. We asked them to open the PDF on their phone and send screenshots here.'
+           : ' It was for their locked PDF; we don’t keep it. Ask them to open the PDF on their phone and send screenshots here.';
       await openMessengerTicket(svc, {
          contactId,
          facebookName: remembered.facebookName,

@@ -3,11 +3,15 @@
 // and then tell them to resend it in the Messenger chat").
 //
 // Right after the pre-screening card is posted (or when the person signs up, if they did it before), they get one
-// Messenger message: reply with the password, or unlock it on iLovePDF and send the unlocked file here. For the
+// Messenger message: reply with the password (George, 2026-12-01: "ask for a password, use it, if it doesn't work,
+// ask them to open it up and send screenshots"), or if they don't know it, open it and send screenshots. For the
 // next few days a PDF or photo they send in the chat becomes a proof-of-income document with the usual checks
 // (messengerPhotoIntake.ts: users.messenger_photo_intake_until). A reply that looks like the password is hidden
 // before anything stores it (pdfPasswordReply.ts: only "🔒 password sent (hidden)" is saved or forwarded) and tried
-// on the PDF once, in memory; their other replies in the 2 days after the ask are copied under the card.
+// on the PDF once, in memory — even if the team already said ❌ (the read still lands under the card; a rejected
+// person is never messaged). A password that opens nothing → they're asked to open the PDF themselves and send
+// screenshots of every page in the chat (askForScreenshots). Their other replies in the 2 days after the ask are
+// copied under the card.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { openLockedPdf, readIncomeProof, readPdfInfo } from './incomeDocs.ts';
 import { type Lang, langOf } from './messengerIncomeDocReply.ts';
@@ -17,7 +21,6 @@ import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { MESSENGER_CHAT_URL } from './whatsappFirst.ts';
 
-export const UNLOCK_PDF_URL = 'https://www.ilovepdf.com/unlock_pdf';
 const DAY = 86_400_000;
 /** How long a PDF / photo they send in the chat is taken as their proof. */
 const INTAKE_DAYS = 3;
@@ -40,32 +43,58 @@ export const lockedPdfText = (name: string, lang: Lang) => {
       return [
          `Hi ${first}! 🔒 Naka-lock ng password ang PDF na pinadala mo bilang proof of income, kaya hindi namin ito mabuksan.`,
          '',
-         'Dalawang paraan para maayos:',
-         `1️⃣ I-reply dito ang password ng PDF, o`,
-         `2️⃣ I-unlock ito nang libre dito: ${UNLOCK_PDF_URL} (buksan sa Chrome), tapos ipadala ang na-unlock na PDF dito sa chat na ito 📎`,
+         `1️⃣ I-reply dito ang password ng PDF 🔑`,
+         `2️⃣ Hindi mo alam ang password? Buksan ang PDF sa phone mo at i-send dito sa chat na ito ang screenshots ng bawat page 📸`,
          '',
-         'Puwede rin ang screenshots ng history mo. Salamat! 🦛'
+         'Salamat! 🦛'
       ].join('\n');
    if (lang === 'id')
       return [
          `Hai ${first}! 🔒 PDF bukti penghasilan yang kamu kirim dikunci dengan kata sandi, jadi tidak bisa kami buka.`,
          '',
-         'Dua cara mudah:',
-         `1️⃣ Balas di sini dengan kata sandi PDF-nya, atau`,
-         `2️⃣ Buka kuncinya gratis di ${UNLOCK_PDF_URL} (buka di Chrome), lalu kirim PDF yang sudah dibuka ke chat ini 📎`,
+         `1️⃣ Balas di sini dengan kata sandi PDF-nya 🔑`,
+         `2️⃣ Tidak tahu kata sandinya? Buka PDF-nya di HP-mu lalu kirim screenshot setiap halaman ke chat ini 📸`,
          '',
-         'Screenshot riwayat transaksimu juga boleh. Terima kasih! 🦛'
+         'Terima kasih! 🦛'
       ].join('\n');
    return [
       `Hi ${first}! 🔒 The PDF you sent as proof of income is locked with a password, so we can’t open it.`,
       '',
-      'Two easy ways to fix it:',
-      `1️⃣ Reply here with the PDF’s password, or`,
-      `2️⃣ Unlock it for free at ${UNLOCK_PDF_URL} (open it in Chrome), then send the unlocked PDF here in this chat 📎`,
+      `1️⃣ Reply here with the PDF’s password 🔑`,
+      `2️⃣ Don’t know the password? Open the PDF on your phone and send us screenshots of every page here in this chat 📸`,
       '',
-      'Screenshots of your history work too. Thank you! 🦛'
+      'Thank you! 🦛'
    ].join('\n');
 };
+
+/** A password that didn't open the PDF (or one we couldn't use): open it yourself and send screenshots. Pure. */
+export const SCREENSHOTS_TEXT: Record<Lang, string> = {
+   en: 'Sorry, we couldn’t open your PDF with that password 🙏 Please open the PDF on your phone and send us screenshots of every page here in this chat 📸',
+   fil: 'Pasensya, hindi namin nabuksan ang PDF mo gamit ang password na iyan 🙏 Pakibuksan ang PDF sa phone mo at i-send dito sa chat na ito ang screenshots ng bawat page 📸',
+   id: 'Maaf, PDF-mu tidak bisa kami buka dengan kata sandi itu 🙏 Tolong buka PDF-nya di HP-mu lalu kirim screenshot setiap halaman ke chat ini 📸'
+};
+
+/**
+ * Asks them on Messenger to open the locked PDF themselves and send screenshots, and keeps their chat open so the
+ * screenshots they send are read as proof of income (messengerPhotoIntake.ts). True if the message went out.
+ * Never throws.
+ */
+export async function askForScreenshots(svc: SupabaseClient, userIds: string[], psid: string | null | undefined, lang: Lang): Promise<boolean> {
+   try {
+      const sent = await sendMessengerMessage(psid, { text: SCREENSHOTS_TEXT[lang] }).catch(() => ({ ok: false }));
+      if (!sent.ok) return false;
+      if (userIds.length) {
+         await svc
+            .from('users')
+            .update({ messenger_photo_intake_until: new Date(Date.now() + INTAKE_DAYS * DAY).toISOString() })
+            .in('id', userIds);
+      }
+      return true;
+   } catch (err) {
+      console.error('locked pdf: screenshots ask failed', err instanceof Error ? err.message : err);
+      return false;
+   }
+}
 
 type Card = { chat?: number | string; msg?: number } | null;
 type PsGrade = {
@@ -114,20 +143,26 @@ export async function askToUnlockPdf(svc: SupabaseClient, id: string): Promise<v
       const push = await sendPushToUser(svc, row.user_id, () => ({
          type: 'loan_access_decision',
          title: 'Your PDF is locked 🔒',
-         body: 'Open Messenger: send us the password or the unlocked file.',
+         body: 'Open Messenger: send us the password, or screenshots of the PDF.',
          url: MESSENGER_CHAT_URL,
          tag: 'prescreen-pdf-locked'
       })).catch(() => null);
       const pushed = Boolean(push && (push as { sent?: number }).sent);
       await note(
-         `🔒 Proof of income is a password-locked PDF — asked them on Messenger${pushed ? ' (+ push)' : ''} to reply with the password or unlock it (iLovePDF) and send it again in the chat. A file they send there is checked automatically. A password they type is tried on the PDF and never shown or kept; their other replies in the next 2 days show up here.`
+         `🔒 Proof of income is a password-locked PDF — asked them on Messenger${pushed ? ' (+ push)' : ''} to reply with the password, or open it and send screenshots. A password they type is tried on the PDF and never shown or kept; if it doesn't open it, they're asked for screenshots. Screenshots or files they send there are checked automatically; their other replies in the next 2 days show up here.`
       );
    } catch (err) {
       console.error('locked pdf ask failed', err instanceof Error ? err.message : err);
    }
 }
 
-/** They were asked for the password / unlocked file in the last 2 days and nobody said no yet. Pure. */
+/** A password they send in the 2 days after the ask is tried on the PDF, even after a ❌. Pure. */
+export const passwordTriable = (row: Pick<PsRow, 'grade'> | null, now: number) => {
+   const at = row?.grade?.pdf_unlock_asked_at ? Date.parse(row.grade.pdf_unlock_asked_at) : NaN;
+   return !!row && Number.isFinite(at) && now - at < REPLY_WINDOW_MS;
+};
+
+/** They were asked for the password / screenshots in the last 2 days and nobody said no yet. Pure. */
 export const awaitingUnlock = (row: Pick<PsRow, 'team_decision' | 'grade'> | null, now: number) => {
    const at = row?.grade?.pdf_unlock_asked_at ? Date.parse(row.grade.pdf_unlock_asked_at) : NaN;
    return !!row && row.team_decision !== 'not_fit' && Number.isFinite(at) && now - at < REPLY_WINDOW_MS;
@@ -159,12 +194,6 @@ const WORKED: Record<Lang, (first: string) => string> = {
    fil: (f) => `Salamat ${f}! 🔓 Gumana ang password, nabasa na namin ang PDF mo.`,
    id: (f) => `Terima kasih ${f}! 🔓 Passwordnya berhasil, PDF-mu sudah bisa kami baca.`
 };
-const DIDNT_WORK: Record<Lang, string> = {
-   en: `Sorry, that password didn’t open the PDF 🙏 Please check it and send it again, or unlock it at ${UNLOCK_PDF_URL} and send the file here. Screenshots work too.`,
-   fil: `Pasensya, hindi nabuksan ng password na iyan ang PDF 🙏 Pakicheck at i-send ulit, o i-unlock sa ${UNLOCK_PDF_URL} at i-send dito ang file. Puwede rin ang screenshots.`,
-   id: `Maaf, password itu tidak bisa membuka PDF-nya 🙏 Coba cek dan kirim lagi, atau buka kuncinya di ${UNLOCK_PDF_URL} lalu kirim filenya di sini. Screenshot juga bisa.`
-};
-
 /**
  * sendpulse-events: a reply after the 🔒 ask that does NOT look like the password ("I don't know it", "where do I
  * find it?") is copied under the pre-screening card. A password-looking reply never gets here: pdfPasswordReply.ts
@@ -208,7 +237,9 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
    if (!looksLikePasswordReply(text)) return { done: 'not_a_password' };
    const { data } = await svc.from('pre_screenings').select('id, name, user_id, team_decision, team_card, grade, income_files').eq('id', id).maybeSingle();
    const row = data as (PsRow & { income_files: Array<{ path: string; name: string; mime: string }> | null }) | null;
-   if (!row?.user_id || !awaitingUnlock(row, Date.now()) || row.grade?.pdf_unlocked_at) return { done: 'skip' };
+   if (!row?.user_id || !passwordTriable(row, Date.now()) || row.grade?.pdf_unlocked_at) return { done: 'skip' };
+   // ❌ already: still read the PDF for the team, but never message them (rejected is final).
+   const rejected = row.team_decision === 'not_fit';
    const files = await Promise.all(
       (row.income_files ?? []).map(async (f) => {
          const d = await svc.storage.from('pre-screenings').download(f.path);
@@ -233,9 +264,14 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
       card?.chat && card.msg ? sendTelegramMessage(card.chat, t, { replyToMessageId: card.msg }).catch(() => undefined) : Promise.resolve(undefined);
 
    if (!opened.length) {
-      if (looksLikePassword(text)) {
-         await sendMessengerMessage(u?.messenger_psid, { text: DIDNT_WORK[lang] }).catch(() => undefined);
-         await note('🔒 What they sent didn’t open the PDF — told them on Messenger to check it.');
+      if (rejected) await note('🔒 What they sent didn’t open the PDF (they’re ❌, not messaged).');
+      else {
+         const asked = await askForScreenshots(svc, [row.user_id], u?.messenger_psid, lang);
+         await note(
+            asked
+               ? '🔒 What they sent didn’t open the PDF — asked them on Messenger to open it and send screenshots of every page.'
+               : `🔒 What they sent didn’t open the PDF, and Messenger didn’t go through — ask them yourself:\n\n${SCREENSHOTS_TEXT[lang]}`
+         );
       }
       return { done: 'wrong_password' };
    }
@@ -271,7 +307,7 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
          }
       })
       .eq('id', row.id);
-   await sendMessengerMessage(u?.messenger_psid, { text: WORKED[lang](firstName(row.name)) }).catch(() => undefined);
+   if (!rejected) await sendMessengerMessage(u?.messenger_psid, { text: WORKED[lang](firstName(row.name)) }).catch(() => undefined);
    const what = read?.readable
       ? [
            read.doc_type?.replace(/_/g, ' '),
@@ -284,6 +320,6 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
            .join(' · ')
       : `couldn’t read it${read?.problem ? ` (${read.problem})` : ''}`;
    const warn = read?.warnings?.length ? `\n⚠️ ${read.warnings.join('; ')}` : '';
-   await note(`🔓 Their password opened the PDF${stillLocked ? ' (another file is still locked)' : ''}. 📄 ${what}${warn}`);
+   await note(`🔓 Their password opened the PDF${stillLocked ? ' (another file is still locked)' : ''}${rejected ? ' (they’re ❌, not messaged)' : ''}. 📄 ${what}${warn}`);
    return { done: 'unlocked', readable: !!read?.readable };
 }
