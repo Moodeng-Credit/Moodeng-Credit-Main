@@ -58,6 +58,7 @@ import {
    sendProblemOf
 } from '@/lib/prescreenV2';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { browserRecorder, MIC_CONSTRAINTS, RECORDER_TIMESLICE_MS } from '@/lib/videoRecorder';
 import { audioContextCtor, joinChunks, wavBlob, wavFromMediaFile } from '@/lib/wavAudio';
 import type { RootState } from '@/store/store';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton, StepTrail } from '@/views/dashboard/components/connectKit';
@@ -297,11 +298,6 @@ const fieldClass =
    'w-full rounded-[12px] border-2 border-[#e2dcee] bg-white px-3 py-2.5 text-[16px] text-[#3b2f4a] placeholder:text-[#b3a9c2] focus:border-[#7661f9] focus:outline-none dark:border-[#3a2d4f] dark:bg-[#1b1526] dark:text-[#f5f0ff]';
 const errorClass = 'text-center text-[14px] font-semibold text-[#c2410c]';
 
-const pickRecorderType = () => {
-   if (typeof MediaRecorder === 'undefined') return null;
-   return ['video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported(t)) ?? null;
-};
-
 const baseType = (type: string) => type.split(';')[0].trim().toLowerCase();
 const extensionFor = (type: string) => (type === 'video/webm' ? 'webm' : type === 'video/quicktime' ? 'mov' : 'mp4');
 
@@ -381,9 +377,9 @@ export function AnswerRecorder({
    const start = async () => {
       setError(null);
       dropClip();
-      const type = pickRecorderType();
+      const pick = browserRecorder();
       const Ctor = audioContextCtor();
-      if (useCameraApp || !type || !Ctor || !navigator.mediaDevices?.getUserMedia) {
+      if (useCameraApp || !pick || !Ctor || !navigator.mediaDevices?.getUserMedia) {
          setUseCameraApp(true);
          cameraApp.open(fileRef.current);
          return;
@@ -407,7 +403,7 @@ export function AnswerRecorder({
       try {
          stream = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 640 } },
-            audio: { echoCancellation: true, noiseSuppression: true }
+            audio: MIC_CONSTRAINTS
          });
       } catch (err) {
          window.clearTimeout(stallTimer);
@@ -444,7 +440,8 @@ export function AnswerRecorder({
       silent.connect(ctx.destination);
 
       const parts: Blob[] = [];
-      const recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 500_000, audioBitsPerSecond: 32_000 });
+      const type = pick.mimeType;
+      const recorder = new MediaRecorder(stream, pick.options);
       recorder.ondataavailable = (e) => {
          if (e.data.size) parts.push(e.data);
       };
@@ -499,7 +496,7 @@ export function AnswerRecorder({
          }
       };
       setLeft(maxSeconds);
-      recorder.start(1000);
+      recorder.start(RECORDER_TIMESLICE_MS);
       setState('recording');
    };
 

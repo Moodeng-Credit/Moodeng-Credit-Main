@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { rmsOf, VOICE_FRAME_MS, voicedSeconds } from '@/lib/intake/voice';
+import { browserRecorder, MIC_CONSTRAINTS, RECORDER_TIMESLICE_MS } from '@/lib/videoRecorder';
 
 export const MIN_SECONDS = 15;
 export type ClipPhase = 'ready' | 'starting' | 'rec' | 'preview' | 'fail';
@@ -69,11 +70,7 @@ const voiceMeter = (stream: MediaStream) => {
    };
 };
 
-const TYPES = ['video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'];
-export const clipType = (): string | null => {
-   if (typeof MediaRecorder === 'undefined' || typeof MediaRecorder.isTypeSupported !== 'function') return null;
-   return TYPES.find((t) => MediaRecorder.isTypeSupported(t)) ?? null;
-};
+export const clipType = (): string | null => browserRecorder()?.mimeType ?? null;
 /** Why getUserMedia failed, in a few words for the measurements. Pure. */
 export const failReason = (err: unknown): FailReason => {
    const name = (err as { name?: string } | null)?.name ?? '';
@@ -145,8 +142,9 @@ export function useClip(maxSeconds: number, facing: 'user' | 'environment' = 'us
    }, []);
 
    const start = useCallback(async () => {
-      const type = clipType();
-      if (!type || !navigator.mediaDevices?.getUserMedia) return fail('no_recorder');
+      const pick = browserRecorder();
+      if (!pick || !navigator.mediaDevices?.getUserMedia) return fail('no_recorder');
+      const type = pick.mimeType;
       aborted.current = false;
       setPhase('starting');
       setClip(null);
@@ -160,7 +158,7 @@ export function useClip(maxSeconds: number, facing: 'user' | 'environment' = 'us
          // The front camera for a talking answer (as the pre-screening's recorder); the back one to show the workplace.
          const got = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: facing, width: { ideal: 480 }, height: { ideal: 640 } },
-            audio: { echoCancellation: true, noiseSuppression: true }
+            audio: MIC_CONSTRAINTS
          });
          window.clearTimeout(stall);
          if (late) {
@@ -176,7 +174,7 @@ export function useClip(maxSeconds: number, facing: 'user' | 'environment' = 'us
       const chunks: Blob[] = [];
       let r: MediaRecorder;
       try {
-         r = new MediaRecorder(stream.current, { mimeType: type, videoBitsPerSecond: 500_000, audioBitsPerSecond: 32_000 });
+         r = new MediaRecorder(stream.current, pick.options);
       } catch {
          return fail('no_recorder');
       }
@@ -198,7 +196,7 @@ export function useClip(maxSeconds: number, facing: 'user' | 'environment' = 'us
       r.onerror = () => fail('error');
       began.current = performance.now();
       voice.current = voiceMeter(stream.current);
-      r.start(1000);
+      r.start(RECORDER_TIMESLICE_MS);
       setLive(stream.current);
       setPhase('rec');
       timer.current = window.setInterval(() => {
