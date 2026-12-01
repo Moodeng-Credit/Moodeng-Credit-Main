@@ -104,7 +104,7 @@ const GATE_CLOSED_COPY = [
    'i18n/coverage/ladderGateClosed.ts',
    'views/user-profile/progressHistoryStaging.ts'
 ].map((path) => join(ROOT, path));
-const GATE_CLOSED_PAGES = ['public/landing/credit-levels.html'];
+const GATE_CLOSED_PAGES: string[] = [];
 
 const sourceFiles = SCANNED.flatMap(filesUnder).filter(
    (file) => /\.(ts|tsx)$/.test(file) && !/\.test\.tsx?$/.test(file) && !GATE_CLOSED_COPY.includes(file)
