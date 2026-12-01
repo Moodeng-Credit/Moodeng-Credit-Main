@@ -151,6 +151,7 @@ import MoneyHub from '@/views/money/MoneyHub';
 import ContinuePage from '@/views/onboarding/ContinuePage';
 import MessengerHandoff from '@/views/onboarding/MessengerHandoff';
 import VerifyFirst from '@/views/onboarding/VerifyFirst';
+import TodayPreview from '@/views/pandesal/TodayPreview';
 import DirectRepay, { WalletPaused, WalletSuspendedGate } from '@/views/repay/DirectRepay';
 import Repay from '@/views/repay/Repay';
 import TransactionDetail from '@/views/transactions/TransactionDetail';
@@ -622,6 +623,7 @@ export default function App() {
                }
             />
             {import.meta.env.DEV ? <Route path="/affiliate-preview" element={<AffiliateDashboardPage sample />} /> : null}
+            {import.meta.env.DEV ? <Route path="/today-preview" element={<TodayPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/documents-preview" element={<DocumentsPreview />} /> : null}
             <Route
                path="/documents"

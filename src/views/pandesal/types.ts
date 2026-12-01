@@ -296,8 +296,7 @@ export interface PandesalApi {
 
 /** today_state(): the daily loop for one person. `on` false = draw nothing (switch off, Indonesia, unknown). */
 export type TodayGoal =
-   | { kind: 'loan'; amount: number; from: string; due: string; now: boolean; daysLeft: number }
-   | { kind: 'next'; amount: number };
+   { kind: 'loan'; amount: number; from: string; due: string; now: boolean; daysLeft: number } | { kind: 'next'; amount: number };
 export type TodayMission = { days: number; need: number; done: boolean; ready: boolean; used: boolean };
 export type TodayState = {
    on: boolean;
@@ -312,6 +311,10 @@ export type TodayState = {
       doneToday: boolean;
       slices: number[];
       last: { prize: number; kind: string } | null;
+      /** The "+$1 limit" slice (20261202110000_daily_spin_limit): null while that switch is off for them. */
+      limit: TodayLimitSlice | null;
+      /** Today's spin landed on the limit slice. */
+      lastLimit: boolean;
    };
    feed: { on: boolean; done: boolean };
    play: { on: boolean; done: boolean; left: number | null };
@@ -323,8 +326,29 @@ export type TodayState = {
    ceiling: number;
    toSpend: number;
 };
+/** The limit slice: open (can land there today) or locked, why, and (month / week) the day it opens again. Never the odds. */
+export type TodayLimitSlice = {
+   open: boolean;
+   amount: number;
+   reason: 'month' | 'week' | 'tier1' | 'needs_repay' | 'at_ceiling' | 'not_now' | null;
+   opensAt: string | null;
+};
 export type DailySpinResult =
-   | { ok: true; prize: number; kind: 'daily' | 'early'; slices: number[]; left: number; streak: number; toSpend: number }
+   | {
+        ok: true;
+        prize: number;
+        kind: 'daily' | 'early';
+        slices: number[];
+        left: number;
+        streak: number;
+        toSpend: number;
+        /** +$ on the limit (the limit slice; then prize is 0). */
+        limit: number;
+        /** That raise waits for their Claim tap (else it is already on what they can borrow). */
+        claim: boolean;
+        /** The slice after this spin (null while the switch is off). */
+        limitSlice: TodayLimitSlice | null;
+     }
    | { ok: false; reason: 'off' | 'not_now' | 'overdue' | 'done' | 'full' | 'error' };
 /**
  * The lucky try's own answer (app_private.lucky_try_view): a win lands on the limit now (`limit`), waits for its
