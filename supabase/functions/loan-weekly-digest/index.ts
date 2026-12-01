@@ -34,6 +34,38 @@ import { BILLS_ADMIN_URL, buildBillsText, type BillsDueRow } from '../_shared/bi
 import { readVaultLoansDue } from '../_shared/billsDigestRead.ts';
 import { ALCHEMY_BASE_URL } from '../_shared/usdcTransfer.ts';
 import { VAULT_ADDRESS } from '../_shared/vaultWatch.ts';
+import { liveLessons, reviewBorrower } from '../_shared/borrowerAiReview.ts';
+
+// One batch of AI borrower reads: at most `limit` (default 8, max 40) and at most ~110 seconds, 3 at a
+// time. Skips (returns at once) when the switch is off, unless force.
+// deno-lint-ignore no-explicit-any
+const runReviewBatch = async (svc: any, body: Record<string, unknown>) => {
+   if (body.force !== true) {
+      const { data: sw } = await svc.from('telegram_bot_settings').select('value').eq('key', 'ai_review_batch').maybeSingle();
+      if (sw?.value !== 'on') return { ok: true, skipped: 'switched_off' };
+   }
+   const limit = Math.max(1, Math.min(40, Number(body.limit) || 8));
+   const days = Math.max(1, Math.min(60, Number(body.days) || 7));
+   const { data: due, error } = await svc.rpc('borrower_reviews_due', { p_limit: limit, p_days: days });
+   if (error) throw new Error(error.message);
+   const ids = ((due ?? []) as Array<{ user_id: string }>).map((r) => r.user_id);
+   if (body.dry === true || !ids.length) return { ok: true, due: ids.length, dry: body.dry === true };
+   const lessons = await liveLessons(svc);
+   const started = Date.now();
+   let done = 0;
+   const failed: string[] = [];
+   const queue = [...ids];
+   const worker = async () => {
+      while (queue.length && Date.now() - started < 110_000) {
+         const id = queue.shift() as string;
+         const res = await reviewBorrower(svc, id, { madeBy: 'batch', lessons });
+         if (res.ok) done += 1;
+         else failed.push(`${id.slice(0, 8)}: ${res.error}`);
+      }
+   };
+   await Promise.all([worker(), worker(), worker()]);
+   return { ok: true, due: ids.length, done, failed, left: queue.length };
+};
 
 const corsHeaders = {
    'Access-Control-Allow-Origin': '*',
@@ -426,6 +458,18 @@ serve(async (req) => {
          });
       } catch (err) {
          console.error('signal_report failed', err instanceof Error ? err.message : err);
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+      }
+   }
+   // AI borrower reads (_shared/borrowerAiReview.ts): a few borrowers per call, never-read first, then
+   // anyone whose last read is older than a week. pg_cron 'ai-review-batch' (switch ai_review_batch);
+   // {force:true} runs with the switch off (a one-off run), {dry:true} only counts who is due.
+   if (body.event === 'ai_review_batch') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      try {
+         return new Response(JSON.stringify(await runReviewBatch(svc, body)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      } catch (err) {
+         console.error('ai_review_batch failed', err instanceof Error ? err.message : err);
          return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
       }
    }

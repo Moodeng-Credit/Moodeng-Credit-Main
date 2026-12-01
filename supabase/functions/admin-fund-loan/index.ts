@@ -7,6 +7,7 @@ import { checkNow, markSent, payNow, payoutStatus, recordByTxid, releasePayout }
 import { createPayoutWallet, payoutWalletStatus } from '../_shared/idPayoutWallet.ts'
 import { recordVaultDraw, vaultBridgeStatus, vaultDrawQuote } from '../_shared/idVaultBridge.ts'
 import { decodeUsdcTransfers, RPC_URL, rpcCall } from '../_shared/usdcTransfer.ts'
+import { reviewBorrower } from '../_shared/borrowerAiReview.ts'
 
 // BitRepo originator vault on Base (OriginatorVault). Moodeng's lending wallet draws loans from it straight to
 // the borrower; this route checks the draw on-chain before recording it.
@@ -111,6 +112,15 @@ serve(async (req) => {
         const blocked = capBlock(await capStatus(supabase, loanId))
         if (blocked) return json({ error: blocked }, 409)
       }
+    }
+
+    // Fund popup "Why this tier" panel → "Ask AI again": a fresh AI read of this borrower
+    // (_shared/borrowerAiReview.ts). Advisory only: it saves a read, never a tier or a limit.
+    if (body?.action === 'tier_review') {
+      const userId = typeof body.userId === 'string' ? body.userId : ''
+      if (!/^[0-9a-f-]{36}$/i.test(userId)) return json({ error: 'Missing userId' }, 400)
+      const res = await reviewBorrower(supabase, userId, { madeBy: 'admin', createdBy: callerId })
+      return json(res, res.ok ? 200 : 502)
     }
 
     // Indonesia track: Moodeng's Openfort payout wallet on BNB Chain (_shared/idPayoutWallet.ts).
