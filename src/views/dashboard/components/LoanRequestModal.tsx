@@ -42,6 +42,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { FeeDiscountLine, useFeeDiscountForRequest } from '@/components/feeDiscount/FeeDiscountLine';
 import { FlipFace, useTapFlip } from '@/components/motion/TapDelight';
+import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
 import AskSupportButton from '@/components/support/AskSupportButton';
 import { TOAST_TYPES } from '@/components/ToastSystem/config/toastConfig';
 import { useToast } from '@/components/ToastSystem/hooks/useToast';
@@ -51,6 +52,7 @@ import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal
 import { useIncomeAsk } from '@/hooks/useIncomeAsk';
 import { useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
 import type { LoanFlow } from '@/hooks/useLoanFlow';
+import { usePaydayDue } from '@/hooks/usePaydayDue';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 
 import { onlyEmailReaches, type ReminderReach, requestContactSteps } from '@/config/contactVerification';
@@ -83,6 +85,7 @@ import {
 } from '@/lib/loanReasonCheck';
 import type { LoanRequestFlowState } from '@/lib/loanRequestDraft';
 import { loanRequestStopStep, type LoanRequestStopStep } from '@/lib/loanRequestDraftSync';
+import { usePrivacyConsent } from '@/lib/privacyConsent';
 import { getPushPermission, hasActivePushSubscription, isPushConfigured, isPushSupported } from '@/lib/push/webPushClient';
 import { type QuickQuestion } from '@/lib/quickQuestions';
 import { checkReasonQuality, looksNotEnglish } from '@/lib/reasonQuality';
@@ -128,8 +131,6 @@ import WhichLoanCard from '@/views/dashboard/components/WhichLoanCard';
 import WhyNowStep from '@/views/dashboard/components/WhyNowStep';
 
 import { termsTooltipIconSrc } from './termsTooltipIcon';
-import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
-import { usePrivacyConsent } from '@/lib/privacyConsent';
 
 const StatementStep = lazy(() => import('@/components/statement/StatementStep'));
 
@@ -2380,7 +2381,9 @@ export default function LoanRequestModal({
    // runs on RequestBoard's amount/repayment/date state (drafts, auto-submit and the /documents return
    // all read it), so the terms are written into that state instead of being typed. The amount starts
    // at their full limit; borrowing less is the only choice. Indonesia keeps its own fields.
-   const fixedTermDate = formatDateInputValue(addDays(todayDate, FIXED_TERM_DAYS));
+   // Payday due (20261202120000_payday_due): their payday + 2 days when the server has one (day 28..40), else 30 days.
+   const paydayDue = usePaydayDue(isOpen && !isIdLoan);
+   const fixedTermDate = paydayDue ? paydayDue.due : formatDateInputValue(addDays(todayDate, FIXED_TERM_DAYS));
    const fixedTermTotal = isIdLoan ? null : fixedRepayment(Number(loanAmount), { split: splitOn });
    // Fee discount (spec 6k): dollars off what THEY pay back on this request (0 = none). The request itself is unchanged.
    const feeDiscount = useFeeDiscountForRequest(Number(loanAmount), fixedTermTotal ?? 0, splitOn, isOpen && !isIdLoan);
@@ -3448,7 +3451,13 @@ export default function LoanRequestModal({
             </header>
 
             {privacyConsent.needed ? (
-               <PrivacyConsentCard embedded version={privacyConsent.version} where="loan_request" onDone={privacyConsent.done} onNotNow={onClose} />
+               <PrivacyConsentCard
+                  embedded
+                  version={privacyConsent.version}
+                  where="loan_request"
+                  onDone={privacyConsent.done}
+                  onNotNow={onClose}
+               />
             ) : shouldShowReferralStep ? (
                <div
                   className="flex min-h-0 touch-pan-y flex-col gap-md-2 overflow-y-auto overscroll-contain p-md-2 text-md-b2 text-md-heading"
@@ -3929,7 +3938,9 @@ export default function LoanRequestModal({
                                        </div>
                                        {termErrors.date ? <FieldError message={termErrors.date} /> : null}
                                        <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
-                                          {`${FIXED_TERM_DAYS} days to pay. On time = a bigger limit next time.`}
+                                          {paydayDue
+                                             ? `${paydayDue.days} days to pay: 2 days after your payday, so your salary is in. On time = a bigger limit next time.`
+                                             : `${FIXED_TERM_DAYS} days to pay. On time = a bigger limit next time.`}
                                        </p>
                                     </div>
 
