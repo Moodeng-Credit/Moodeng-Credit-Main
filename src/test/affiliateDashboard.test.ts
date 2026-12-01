@@ -150,3 +150,34 @@ describe('funded-friend rewards (pay on funding, paid on the 15th and 30th)', ()
       expect(day('2026-12-15T23:30:00Z')).toBe('2026-12-30');
    });
 });
+
+describe('overdue friends', () => {
+   it('parses rows and fills safe defaults', async () => {
+      const { parseAffiliateOverdue } = await import('@/lib/affiliateDashboard');
+      expect(parseAffiliateOverdue(null)).toEqual([]);
+      const rows = parseAffiliateOverdue([
+         {
+            first_name: 'Maria',
+            code: 'ZZ',
+            due_date: '2026-11-28',
+            days_late: 3,
+            owed: '22.00',
+            loans: 1,
+            facebook_url: 'https://www.facebook.com/x'
+         },
+         { first_name: '', days_late: 0, owed: -1 },
+         'junk'
+      ]);
+      expect(rows).toHaveLength(2);
+      expect(rows[0]).toMatchObject({ first_name: 'Maria', owed: 22, days_late: 3, facebook_url: 'https://www.facebook.com/x' });
+      expect(rows[1]).toMatchObject({ first_name: 'Friend', owed: 0, days_late: 1, loans: 1, full_name: null });
+      // Never a phone number, whatever the server sends.
+      expect(Object.keys(parseAffiliateOverdue([{ phone: '+639', whatsapp: '+639' }])[0])).not.toContain('phone');
+   });
+
+   it('says how many need a reminder', async () => {
+      const { overdueBadgeText } = await import('@/lib/affiliateDashboard');
+      expect(overdueBadgeText(1)).toBe('1 friend needs a reminder');
+      expect(overdueBadgeText(2)).toBe('2 friends need a reminder');
+   });
+});
