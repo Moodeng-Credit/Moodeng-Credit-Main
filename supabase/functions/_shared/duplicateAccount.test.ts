@@ -36,3 +36,12 @@ Deno.test('test accounts are marked, and missing people fall back to the id', ()
       `👥 ${NEW.slice(0, 8)} already has an account: ${OLD.slice(0, 8)}. The app`
    );
 });
+
+Deno.test('merged: one line naming where Facebook now opens, linking the kept account', () => {
+   const line = dupAccountLine(ev({ kind: 'merged', via: ['same home internet'] }), person(NEW, 'fb_shell'), person(OLD, 'phone_one'));
+   assertEquals(line.includes('\n'), false);
+   assertEquals(
+      line,
+      `🔀 @fb_shell signed in to both accounts and moved Facebook to @phone_one (same home internet). Facebook now opens @phone_one · https://moodeng.app/admin/user/${OLD}`
+   );
+});

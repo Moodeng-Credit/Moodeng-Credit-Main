@@ -1,13 +1,13 @@
 // Two accounts, one person (switch telegram_bot_settings.duplicate_account_help, migration 20261201110000).
-// The database records a duplicate_account_events row when the sign-up card first shows ("shown") or the person
-// taps "This isn't me" ("not_me"), then calls kyc-cross-check {"dup_account": <event id>}; this posts ONE line
+// The database records a duplicate_account_events row when the sign-up card first shows ("shown"), the person
+// taps "This isn't me" ("not_me"), or they move their Facebook to the other account ("merged", 20261202010000), then calls kyc-cross-check {"dup_account": <event id>}; this posts ONE line
 // to the admin chat. Only the team hears: nothing is ever sent to either borrower.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { getAdminChatId } from './loanAccess.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
-export type DupEvent = { id: number; user_id: string; other_user_id: string; kind: 'shown' | 'not_me'; via: string[] | null };
+export type DupEvent = { id: number; user_id: string; other_user_id: string; kind: 'shown' | 'not_me' | 'merged'; via: string[] | null };
 export type DupPerson = { id: string; username: string | null; display_name: string | null; is_test: boolean | null };
 
 const who = (u: DupPerson | null | undefined, id: string) =>
@@ -18,6 +18,11 @@ export const dupAccountLine = (ev: DupEvent, me: DupPerson | null, other: DupPer
    const why = ev.via?.length ? ` (${ev.via.join(', ')})` : '';
    const test = me?.is_test ? '🧪 ' : '';
    const admin = `https://moodeng.app/admin/user/${ev.user_id}`;
+   if (ev.kind === 'merged') {
+      // account_merge_finish: user_id = the empty Facebook account, other_user_id = the account it moved to.
+      const into = `https://moodeng.app/admin/user/${ev.other_user_id}`;
+      return `${test}🔀 ${who(me, ev.user_id)} signed in to both accounts and moved Facebook to ${who(other, ev.other_user_id)}${why}. Facebook now opens ${who(other, ev.other_user_id)} · ${into}`;
+   }
    return ev.kind === 'not_me'
       ? `${test}🙋 ${who(me, ev.user_id)} tapped "This isn't me" about other account ${who(other, ev.other_user_id)}${why}, so they carry on here · ${admin}`
       : `${test}👥 ${who(me, ev.user_id)} already has an account: ${who(other, ev.other_user_id)}${why}. The app asked them to sign in there · ${admin}`;

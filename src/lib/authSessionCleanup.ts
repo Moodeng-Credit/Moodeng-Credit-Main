@@ -2,7 +2,16 @@ import { THEME_MODE_STORAGE_KEY } from '@/lib/themeMode';
 
 // Device preferences, not account data: survive sign-out so the next visitor on this device
 // keeps the language they picked and a "Turn off" on push stays off.
-const PRESERVED_LOCAL_KEYS = [THEME_MODE_STORAGE_KEY, 'md_locale', 'md_locale_chosen', 'moodeng-push-opted-out', 'moodeng-push-prompted'];
+// 'moodeng:account-merge' (lib/accountMerge): the one-time ticket must survive signing out of the empty Facebook
+// account so the account they sign in to next can take its Facebook.
+const PRESERVED_LOCAL_KEYS = [
+   THEME_MODE_STORAGE_KEY,
+   'md_locale',
+   'md_locale_chosen',
+   'moodeng-push-opted-out',
+   'moodeng-push-prompted',
+   'moodeng:account-merge'
+];
 
 /**
  * Wipes browser-persisted auth + app state back to a clean slate, preserving only
