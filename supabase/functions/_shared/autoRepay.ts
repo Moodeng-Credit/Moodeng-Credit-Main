@@ -34,21 +34,19 @@ export const freshDeposit = (
    return fresh[0] ?? null;
 };
 
-export type ScheduleItem = { due: string; amount: number };
-
 /**
- * What's left on the part they're on now (two-payment loans), from the schedule and what's been repaid.
- * Null when there's no schedule or they're on the last part (then "the part" is everything left).
+ * USDC they put in themselves since the loan was funded (not the loan money or anything else of ours), minus
+ * what's been repaid on it so far. Auto-pay only ever spends this, capped by the balance: if they never
+ * cashed the loan out, that money stays theirs. Micros, never below 0.
  */
-export const currentPartLeft = (schedule: unknown, repaid: number): number | null => {
-   if (!Array.isArray(schedule) || schedule.length < 2) return null;
-   const parts = (schedule as ScheduleItem[]).map((p) => Number(p?.amount ?? 0)).filter((a) => a > 0);
-   let cum = 0;
-   for (let i = 0; i < parts.length; i++) {
-      cum += parts[i];
-      if (cum - repaid > 0.000001) return i === parts.length - 1 ? null : Math.round((cum - repaid) * 1e6) / 1e6;
-   }
-   return null;
+export const ownMoney = (inbound: Inbound[], opts: { fundedAt: string | null; ours: string[]; repaid: number }): bigint => {
+   const ours = new Set(opts.ours.filter(Boolean).map((a) => a.toLowerCase()));
+   const after = opts.fundedAt ? Date.parse(opts.fundedAt) : 0;
+   const sent = inbound
+      .filter((t) => t.amount > 0 && t.at && Date.parse(t.at) > after && !ours.has(t.from.toLowerCase()))
+      .reduce((sum, t) => sum + toMicros(t.amount), 0n);
+   const left = sent - toMicros(opts.repaid);
+   return left > 0n ? left : 0n;
 };
 
 export type PayDecision =

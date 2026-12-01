@@ -17,12 +17,12 @@
 // 08:00–21:59 Manila (no paying at night either, so the message goes out with the payment). Dry run reads only.
 import {
    autoRepayLang,
-   currentPartLeft,
    decidePay,
    freshDeposit,
    fromMicros,
    type Inbound,
    nudgeText,
+   ownMoney,
    paidText,
    toMicros,
    usd,
@@ -32,7 +32,9 @@ import {
 import { DEFAULT_CASHOUT_ALERT_CHAT_ID } from './cashoutAlert.ts';
 import { checkinFirstName, isCheckinSendHour } from './cashoutCheckin.ts';
 import type { MetaPsidForContact, ResolveMessengerContact } from './cashoutCheckinRun.ts';
-import { isEarly, loanRuleFor, payFromAt } from './messengerLoanTiming.ts';
+import { pickNextRepay } from './cashoutRepayReminder.ts';
+import { withFeeDiscounts } from './feeDiscountRows.ts';
+import { isEarly, loanRuleFor, openLoanOwed, payFromAt } from './messengerLoanTiming.ts';
 import { cleanTemplateParam, sendUtilityTemplate } from './metaMessenger.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { prepareGas } from './selfGas.ts';
@@ -179,6 +181,17 @@ const sendVaultRepay = async (
 
 /** Record it exactly like the app would (verifies the vault Repaid event on-chain, runs all follow-ups). */
 const recordRepay = async (loanId: string, userId: string, hash: string) => {
+   // The chain may lag the bundler by a few seconds: confirm-loan-payment then answers retry.
+   let last = { ok: false, detail: '' };
+   for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, 6000 * attempt));
+      last = await recordRepayOnce(loanId, userId, hash);
+      if (last.ok) return last;
+   }
+   return last;
+};
+
+const recordRepayOnce = async (loanId: string, userId: string, hash: string) => {
    const url = `${Deno.env.get('SUPABASE_URL')}/functions/v1/confirm-loan-payment`;
    const key = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
    const res = await fetch(url, {
@@ -259,7 +272,7 @@ const inboundUsdc = async (wallet: string): Promise<Inbound[]> => {
                category: ['erc20'],
                withMetadata: true,
                order: 'desc',
-               maxCount: '0xa'
+               maxCount: '0x32'
             }
          ]
       }
@@ -425,15 +438,13 @@ export const runAutoRepay = async (
 
    const { data: loanRows, error } = await svc
       .from('loans')
-      .select(
-         'id, borrower_user_id, borrower_wallet, lender_wallet, vault_address, total_repayment_amount, repaid_amount, repayment_schedule, funded_at, due_date, due_timezone, on_hold_since, market'
-      )
+      .select('*' /* the fee discount is merged on below (loan_fee_discounts), like the Repay screen */)
       .not('funded_at', 'is', null)
       .is('repaid_at', null)
       .is('refunded_at', null)
       .is('offplatform_settled_at', null);
    if (error) return { ok: false, reason: error.message };
-   const loans = ((loanRows ?? []) as LoanRow[]).filter(
+   const loans = ((await withFeeDiscounts(svc, (loanRows ?? []) as LoanRow[])) as LoanRow[]).filter(
       (l) => l.borrower_user_id && l.borrower_wallet && l.market !== 'ID' && !l.on_hold_since
    );
    const userIds = [...new Set(loans.map((l) => l.borrower_user_id))];
@@ -475,6 +486,23 @@ export const runAutoRepay = async (
       if (!grants.has(g.loan_id)) grants.set(g.loan_id, g);
    }
 
+   // A run that died mid-send leaves 'paying' behind: tell the team once, never resend on its own.
+   if (!dry) {
+      const { data: stuck } = await svc
+         .from('auto_repays')
+         .update({ status: 'failed', detail: '[stuck in paying] check the wallet / vault by hand', updated_at: new Date().toISOString() })
+         .eq('status', 'paying')
+         .lt('updated_at', new Date(Date.now() - 30 * 60_000).toISOString())
+         .select('id, user_id, loan_id, amount, intent_id');
+      for (const r of (stuck ?? []) as Array<{ user_id: string; loan_id: string; amount: number | null; intent_id: string | null }>) {
+         await postTeam(
+            svc,
+            r.user_id,
+            `🚨 Auto-pay stuck (loan ${r.loan_id.slice(0, 8)}, ${usd(Number(r.amount ?? 0))}${r.intent_id ? `, intent ${r.intent_id}` : ''}): it may or may not have gone out. Check the wallet / vault before anyone pays again.`
+         );
+      }
+   }
+
    let secret: string | null = null;
    let signer: Awaited<ReturnType<typeof getSessionAccount>> = null;
    const lines: Line[] = [];
@@ -488,11 +516,12 @@ export const runAutoRepay = async (
       const waiting = done.find((d) => d.loan_id === loan.id && d.status === 'waiting');
       if (balance <= 0n && !waiting) continue;
 
-      const owedDb = toMicros(Number(loan.total_repayment_amount) - Number(loan.repaid_amount ?? 0));
+      // What the Repay screen asks (fee discount included), never more.
+      const owedDb = toMicros(openLoanOwed(loan as never));
       const isVault = Boolean(loan.vault_address);
       const vaultLeft = isVault ? await vaultDueLeft(loan.id).catch(() => null) : null;
       const owed = vaultLeft !== null && vaultLeft < owedDb ? vaultLeft : owedDb;
-      const partLeftUsd = currentPartLeft(loan.repayment_schedule, Number(loan.repaid_amount ?? 0));
+      const next = pickNextRepay([loan as never]);
       const rule = await loanRuleFor(svc, u.id, loan.funded_at).catch(() => null);
       const timing = {
          funded_at: loan.funded_at,
@@ -502,7 +531,13 @@ export const runAutoRepay = async (
          rule: rule ?? undefined
       };
       const early = isEarly(timing, Date.now());
-      const decision = decidePay({ balance, owed, partLeft: partLeftUsd === null ? null : toMicros(partLeftUsd), early });
+      // Only money THEY sent in since funding (minus what's been repaid) can pay: never the loan money
+      // still sitting in the wallet. One inbound read per wallet that holds anything.
+      const inbound = await inboundUsdc(wallet).catch(() => [] as Inbound[]);
+      const ours = [VAULT_ADDRESS, VAULT_OPERATOR, loan.lender_wallet ?? '', loan.vault_address ?? ''];
+      const own = ownMoney(inbound, { fundedAt: loan.funded_at, ours, repaid: Number(loan.repaid_amount ?? 0) });
+      const usable = own < balance ? own : balance;
+      const decision = decidePay({ balance: usable, owed, partLeft: next ? toMicros(next.amount) : null, early });
 
       // A deposit we already said we'd pay on its day.
       let deposit: Inbound | null = null;
@@ -523,12 +558,7 @@ export const runAutoRepay = async (
          rowId = waiting.id;
       } else {
          const handled = new Set(done.filter((d) => d.loan_id === loan.id).map((d) => d.deposit_hash.toLowerCase()));
-         const inbound = await inboundUsdc(wallet).catch(() => [] as Inbound[]);
-         deposit = freshDeposit(inbound, {
-            fundedAt: loan.funded_at,
-            ours: [VAULT_ADDRESS, VAULT_OPERATOR, loan.lender_wallet ?? '', loan.vault_address ?? ''],
-            handled
-         });
+         deposit = freshDeposit(inbound, { fundedAt: loan.funded_at, ours, handled });
          if (!deposit || decision.kind === 'short' || decision.kind === 'settled') continue;
       }
 
@@ -555,7 +585,7 @@ export const runAutoRepay = async (
          lines.push({
             loan: loan.id,
             who,
-            note: `would ${action} ${usd(fromMicros(amount))} (deposit ${usd(deposit.amount)}, balance ${usd(fromMicros(balance))}, owed ${usd(fromMicros(owed))}${early ? ', early' : ''}${why ? `; ${why}` : ''})`
+            note: `would ${action} ${usd(fromMicros(amount))} (deposit ${usd(deposit.amount)}, balance ${usd(fromMicros(balance))}, their own ${usd(fromMicros(usable))}, owed ${usd(fromMicros(owed))}${early ? ', early' : ''}${why ? `; ${why}` : ''})`
          });
          continue;
       }

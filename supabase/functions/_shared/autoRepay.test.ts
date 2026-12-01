@@ -1,6 +1,6 @@
 import { assertEquals, assertStringIncludes } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { currentPartLeft, decidePay, freshDeposit, nudgeText, paidText, toMicros, waitText, whatsAppLine } from './autoRepay.ts';
+import { decidePay, freshDeposit, nudgeText, ownMoney, paidText, toMicros, waitText, whatsAppLine } from './autoRepay.ts';
 
 const VAULT = '0x1a59968e6b5e1c458b2df429d2c111ed21e01443';
 const FUNDED = '2026-11-25T09:05:52Z';
@@ -26,16 +26,20 @@ Deno.test('freshDeposit: skips the loan money, ours, old and handled; picks the 
    );
 });
 
-Deno.test('currentPartLeft: two-payment loans', () => {
-   const two = [
-      { due: '2026-12-15', amount: 57.5 },
-      { due: '2027-01-15', amount: 57.5 }
+Deno.test('ownMoney: only what they sent in, minus repaid; never the loan money', () => {
+   const inbound = [
+      { hash: '0xa', from: VAULT, amount: 115, at: '2026-11-25T09:06:00Z' }, // the loan itself
+      { hash: '0xb', from: '0xexchange', amount: 0.01, at: '2026-11-30T00:00:00Z' },
+      { hash: '0xc', from: '0xexchange', amount: 5, at: '2026-11-20T00:00:00Z' } // before funding
    ];
-   assertEquals(currentPartLeft(two, 0), 57.5);
-   assertEquals(currentPartLeft(two, 20), 37.5);
-   assertEquals(currentPartLeft(two, 57.5), null); // on the last part
-   assertEquals(currentPartLeft(null, 0), null);
-   assertEquals(currentPartLeft([{ due: 'x', amount: 16.5 }], 0), null);
+   assertEquals(ownMoney(inbound, { fundedAt: FUNDED, ours: [VAULT], repaid: 0 }), toMicros(0.01));
+   // A cent arriving next to $115 of un-cashed loan money pays nothing.
+   const own = ownMoney(inbound, { fundedAt: FUNDED, ours: [VAULT], repaid: 0 });
+   assertEquals(decidePay({ balance: own, owed: toMicros(115), partLeft: toMicros(57.5), early: false }), { kind: 'short' });
+   // Sent 60, part 1 (57.5) already repaid → 2.5 of their own left.
+   const two = [{ hash: '0xd', from: '0xexchange', amount: 60, at: '2026-12-01T00:00:00Z' }];
+   assertEquals(ownMoney(two, { fundedAt: FUNDED, ours: [VAULT], repaid: 57.5 }), toMicros(2.5));
+   assertEquals(ownMoney(two, { fundedAt: FUNDED, ours: [VAULT], repaid: 80 }), 0n);
 });
 
 Deno.test('decidePay', () => {
