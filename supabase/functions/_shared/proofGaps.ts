@@ -149,10 +149,12 @@ export const proofGaps = (input: GapInput): GapItem[] => {
       );
    }
 
-   // 2. One payslip of a twice-a-month pay: ask for the other cut-off, with its dates.
+   // 2. One payslip of a twice-a-month pay: ask for the other cut-off, with its dates. Not when the proof is
+   //    too old: the latest month is the ask, and an old payslip's other cut-off is old too (2026-12-02).
+   const old = out.some((i) => i.code === 'too_old');
    const halves = payslips.filter((p) => p.period_start && p.period_end && ISO.test(p.period_start) && ISO.test(p.period_end));
    const short = halves.filter((p) => (t(p.period_end!) - t(p.period_start!)) / DAY + 1 <= 17);
-   if (short.length === 1 && halves.length === 1) {
+   if (!old && short.length === 1 && halves.length === 1) {
       const p = short[0];
       const s = p.period_start!;
       const e = p.period_end!;
@@ -180,7 +182,7 @@ export const proofGaps = (input: GapInput): GapItem[] => {
             `Ang payslip mo ay para sa ${span(s, e)}. Paki-send din ang payslip mo sa kabilang cut-off, ${label}.`
          )
       );
-   } else if (payslips.length === 1 && !halves.length && payslips[0].period_days != null && payslips[0].period_days <= 17) {
+   } else if (!old && payslips.length === 1 && !halves.length && payslips[0].period_days != null && payslips[0].period_days <= 17) {
       // One payslip for about half a month, dates not kept: ask for the other cut-off without inventing dates.
       out.push(
          item(

@@ -203,3 +203,10 @@ Deno.test('real: a 15-day payslip card without dates borrows the grader\'s dates
    assertEquals(g[0].en, 'Your payslip is for Nov 1–15. Please also send your payslip for the other cut-off, Nov 16–30.');
    assertEquals(gapsForPreScreening({ name: 'X', intake_reads: { proof: card({ doc_type: 'payslip', period_days: 15 }) as never } }, { today: TODAY, market: 'ID' }), []);
 });
+
+Deno.test('real: an old one-cut-off payslip (Sep 26–Oct 10) → only "send the latest month", not the old other cut-off', () => {
+   const g = proofGaps({ today: TODAY, name: 'Carl Abad', docs: [{ kind: 'payslip', holder: 'Carl Abad', period_start: '2026-09-26', period_end: '2026-10-10' }] });
+   assertEquals(codes(g), ['too_old']);
+   const undated = proofGaps({ today: TODAY, name: 'Carl', docs: [{ kind: 'payslip', holder: 'Carl', period_start: '2026-09-01', period_end: '2026-09-15', period_days: 15 }] });
+   assertEquals(codes(undated), ['too_old']);
+});
