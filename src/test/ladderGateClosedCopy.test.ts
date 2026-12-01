@@ -2,7 +2,7 @@ import { createElement } from 'react';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Provider } from 'react-redux';
@@ -30,48 +30,21 @@ const sha256 = (path: string) =>
       .update(readFileSync(join(REPO, path)))
       .digest('hex');
 
-describe('static pages: staging bytes tonight, the release versions kept for the open gate', () => {
-   it('/credit-levels keeps the $15 → $25 → $35 → $45 table and no "7 days" rule', () => {
-      const html = read('public/landing/credit-levels.html');
-      expect(html).toContain('<h2 id="loan-lab-title">Your current limit is $15.</h2>');
-      expect(html).toContain('<li class="is-current"><span>Level 1</span><strong>$15</strong><small>Start here</small></li>');
-      expect(html).toContain('<li><span>Level 2</span><strong>$25</strong>');
-      expect(html).toContain('<li><span>Level 3</span><strong>$35</strong>');
-      expect(html).toContain('<li><span>Level 4</span><strong>$45</strong>');
-      expect(html).not.toMatch(/7 days|Two ways to borrow/);
-      const js = read('public/landing/credit-levels.js');
-      expect(js).toContain("limit: 'Still $15'");
-      expect(js).toContain("title: 'A full-limit loan can unlock $25.'");
-      expect(js).not.toContain('7 days');
+describe('static pages: the release versions are published (ladder gate opened 2026-12-01)', () => {
+   const open = 'docs/ladder-gate-open/public';
+   it('/credit-levels and the Messenger "how to borrow" cards are the release versions', () => {
+      for (const file of ['landing/credit-levels.html', 'landing/credit-levels.js'])
+         expect(read(`public/${file}`), file).toBe(read(`${open}/${file}`));
+      for (const file of ['cards/how-to-borrow-en.png', 'cards/how-to-borrow-fil.png'])
+         expect(sha256(`public/${file}`), file).toBe(sha256(`${open}/${file}`));
+      expect(read('public/landing/credit-levels.html')).toContain('at least 7 days after you get the loan');
    });
 
-   it('the phone home page FAQ answer is staging\'s ("step by step")', () => {
+   it("the phone home page FAQ answer is the release's (little by little); the rest of the page stays staging's", () => {
       const html = read('public/landing/old-mobile.html');
-      expect(html).toContain(
-         '<p class="a">Starting small is how trust gets built on both sides. Each loan you repay on time can raise your limit, <b>step by step</b>.</p>'
-      );
-      expect(html).not.toContain('little by little');
-   });
-
-   it('the Messenger "how to borrow" cards are staging\'s exact images ("Ask for your first $15")', () => {
-      // sha256 of `git show origin/staging:public/cards/how-to-borrow-{en,fil}.png` (staging 147c78503).
-      expect(sha256('public/cards/how-to-borrow-en.png')).toBe('d3c4d1a8918cd6d543f3554791a6a18d8bcb9ecb1ad40d288f0ed4f2de01184f');
-      expect(sha256('public/cards/how-to-borrow-fil.png')).toBe('2cff83d560fafcdb6554f793af3372d4607af8ecaadfd6e3eb2ef753c45b94c5');
-   });
-
-   it('the release versions wait in docs/ladder-gate-open/ (published when the gate opens)', () => {
-      const open = 'docs/ladder-gate-open/public';
-      for (const file of [
-         'landing/credit-levels.html',
-         'landing/credit-levels.js',
-         'landing/old-mobile.html',
-         'cards/how-to-borrow-en.png',
-         'cards/how-to-borrow-fil.png'
-      ])
-         expect(existsSync(join(REPO, open, file)), file).toBe(true);
-      expect(read(`${open}/landing/credit-levels.html`)).toContain('at least 7 days after you get the loan');
-      expect(read(`${open}/landing/old-mobile.html`)).toContain('<b>little by little</b>');
-      expect(sha256(`${open}/cards/how-to-borrow-en.png`)).not.toBe(sha256('public/cards/how-to-borrow-en.png'));
+      expect(html).toContain('<b>little by little</b>');
+      expect(html).not.toContain('<b>step by step</b>');
+      expect(html).toContain('Not an illegal OLA.');
    });
 });
 
@@ -111,7 +84,11 @@ describe("in-app copy: staging's wording while the gate is closed (the default),
       // The gate as src/lib/ladderGate.ts reads it: the ladder body of my_limit_notice always sends "late".
       if (live) client.setQueryData(LIMIT_NOTICE_QUERY_KEY, { show: false, late: false });
       // The gate is only read for a signed-in user (signed out = closed, no call): a minimal store with a user.
-      const store = { getState: () => ({ auth: { user: { id: live ? 'u1' : '' } } }), subscribe: () => () => undefined, dispatch: (a: unknown) => a };
+      const store = {
+         getState: () => ({ auth: { user: { id: live ? 'u1' : '' } } }),
+         subscribe: () => () => undefined,
+         dispatch: (a: unknown) => a
+      };
       return renderToStaticMarkup(
          createElement(Provider, {
             store: store as never,
