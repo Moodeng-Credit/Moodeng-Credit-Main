@@ -60,6 +60,14 @@ export type IntakeRead = {
    period_days: number | null;
    currency: string | null;
    warnings: string[];
+   // WHAT'S MISSING (supabase/functions/_shared/proofGaps.ts): the facts it asks from. Absent on older reads.
+   /** The document's own period, YYYY-MM-DD (a payslip's cut-off dates). */
+   period_start?: string | null;
+   period_end?: string | null;
+   /** A history: money in by bank / wallet account (bank + last digits), largest first, at most 3. */
+   bank_in?: Array<{ source: string; ending: string | null; php: number; count: number }>;
+   /** A history: the longest stretch of 7+ days with no line, inside the dates it covers. */
+   history_hole?: { from: string; to: string; days: number } | null;
    // money-in history (family proof, GCash)
    monthly_in?: number | null;
    betting?: { total_php: number; count: number } | null;

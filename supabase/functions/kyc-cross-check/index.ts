@@ -4,6 +4,7 @@ import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import { analyseIncomeDocument, backfillBorrowerQuestions, notifyIncomeDecision, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
 import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
+import { gapsForPreScreening } from '../_shared/proofGaps.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
 import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
 import { linkedSweep } from '../_shared/linkedAccounts.ts';
@@ -324,6 +325,7 @@ serve(async (req) => {
       prescreen_decided?: string;
       prescreen_weekly?: boolean;
       prescreen_sweep?: boolean;
+      proof_gaps?: string;
       prescreen_daily?: boolean;
       prescreen_followup_read?: string;
       pdf_password_try?: string;
@@ -374,6 +376,16 @@ serve(async (req) => {
       if (!UUID_RE.test(body.pdf_password_try)) return jsonResponse({ error: 'bad id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await tryPdfPassword(svc, body.pdf_password_try, String(body.text ?? '')));
+   }
+   // What exactly is missing from one pre-screening's proof (proofGaps.ts), read-only: {"proof_gaps": "<id>"}.
+   if (typeof body.proof_gaps === 'string') {
+      if (!UUID_RE.test(body.proof_gaps)) return jsonResponse({ error: 'bad id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const { data } = await svc.from('pre_screenings').select('name, user_id, intake_reads, grade').eq('id', body.proof_gaps).maybeSingle();
+      if (!data) return jsonResponse({ error: 'not found' }, 404);
+      const row = data as { name: string; user_id: string | null; intake_reads: Record<string, never> | null; grade: never };
+      const market = row.user_id ? ((await svc.from('users').select('market').eq('id', row.user_id).maybeSingle()).data as { market?: string } | null)?.market ?? null : null;
+      return jsonResponse({ gaps: gapsForPreScreening(row, { market }) });
    }
    if (body.prescreen_sweep === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');

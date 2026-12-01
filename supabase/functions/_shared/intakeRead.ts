@@ -9,6 +9,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { computeMetrics, type Extracted, type IncomeProofRead, readIncomeDoc } from './incomeDocs.ts';
 import { docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
+import { bankInOf, longestGapOf } from './proofGaps.ts';
 import { ageMonths, DEFAULT_LISTS, HISTORY_CHUNK_FILES, HISTORY_MAX_FILES, historyFacts, type Lists, mergeTransactions, toList } from './intakeHistory.ts'; // INTERVIEW hook
 import { GAMBLING_SEED, LENDER_SEED } from './intakeInterviewSignals.ts'; // INTERVIEW hook
 
@@ -115,7 +116,10 @@ export const toIntakeRead = (
       warnings: read.warnings.slice(0, 6),
       // INTERVIEW hook: whose name is on it, and how old it is.
       holder_name: read.holder_name ? read.holder_name.slice(0, 80) : null,
-      age_months: ageMonths(read.period_end, today)
+      age_months: ageMonths(read.period_end, today),
+      // WHAT'S MISSING (proofGaps.ts): the document's own dates (a payslip's cut-off).
+      period_start: read.period_start,
+      period_end: read.period_end
    };
    if (!read.readable || !doc) return base;
    if (card === 'bill') {
@@ -135,6 +139,13 @@ export const toIntakeRead = (
       monthly_php: monthly,
       // INTERVIEW hook: largest transfers in, dates covered, betting and lender repayments, all worked out in code.
       ...(history && doc.transactions.length ? { history: historyFacts(doc, ctx.lists ?? DEFAULT_LISTS, card === 'gcash' ? null : monthly, today) } : {}),
+      // WHAT'S MISSING (proofGaps.ts): which bank accounts the money came from, and the longest silent stretch.
+      ...(history && doc.transactions.length
+         ? {
+              bank_in: bankInOf(doc.transactions.map((x) => ({ amount: x.amount, description: `${x.description ?? ''} ${x.source_text ?? ''}` }))).slice(0, 3),
+              history_hole: longestGapOf(doc.transactions.map((x) => String(x.date ?? '').slice(0, 10)))
+           }
+         : {}),
       ...(history
          ? { monthly_in: read.monthly_in, betting: bettingOf(doc, Math.max(1, Math.round(metrics.months_covered || 1))), senders, regular }
          : {})
