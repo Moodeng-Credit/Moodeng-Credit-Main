@@ -22,6 +22,8 @@ import type {
 
 import { isInternalRequest } from '../_shared/internalAuth.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { billingLines, fetchDeepSeekBalance } from '../_shared/billingAlerts.ts';
+import { getSendPulseBalance } from '../_shared/sendpulse.ts';
 import { type AiCostSummary, aiCostLines, buildSignalReport, type SignalRow } from '../_shared/signalReport.ts';
 import { bangkokDay, bangkokWeek, buildTeamLoansDue, type TeamDueLoan, UPCOMING_DAYS } from '../_shared/teamLoansDue.ts';
 import { nextMilestone, parseRepaymentSchedule } from '../_shared/repaymentSchedule.ts';
@@ -180,7 +182,12 @@ const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = 
       };
    });
 
-   const { text, keyboard } = buildTeamLoansDue(rows, now);
+   const built = buildTeamLoansDue(rows, now);
+   const keyboard = built.keyboard;
+   // Balances of the paid services that stop us when they run dry (SendPulse lapsed 2026-12-01).
+   const [sendpulseUsd, deepseek] = await Promise.all([getSendPulseBalance(), fetchDeepSeekBalance()]);
+   const withBilling = `${built.text}\n\n${billingLines(sendpulseUsd, deepseek).join('\n')}`;
+   const text = withBilling.length <= 4096 ? withBilling : built.text;
    if (dry) return { ok: true, dry: true, day: today.key, loans: rows.length, text };
    await sendTelegramMessage(chatId, text, keyboard.length ? { inlineKeyboard: keyboard } : {});
    await supabase.from('telegram_bot_settings').upsert({ key: 'loans_due_last_day', value: today.key }, { onConflict: 'key' });
