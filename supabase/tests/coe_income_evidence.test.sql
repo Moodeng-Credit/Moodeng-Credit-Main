@@ -9,6 +9,7 @@
 --   psql -d coetest -f supabase/tests/coe_income_evidence.test.sql
 --   psql -d coetest -f supabase/migrations/20261202040000_coe_income_evidence.sql
 --   psql -d coetest -f supabase/migrations/20261202040000_coe_income_evidence.sql
+--   psql -d coetest -f supabase/migrations/20261202060000_coe_effective_date.sql
 --   psql -d coetest -v run_tests=1 -f supabase/tests/coe_income_evidence.test.sql
 --
 -- Expected final line: "N/N passed". All people here are made up (numbered). Dates are relative to today.
@@ -73,6 +74,14 @@ select pg_temp.expect_ok('A19 junk amount / zero / absurd: does not count',
 select pg_temp.expect_ok('A20 not an object / null: null, never an error',
   app_private.prescreen_coe_monthly_php('"x"'::jsonb, current_date) is null and app_private.prescreen_coe_monthly_php(null, current_date) is null
   and app_private.prescreen_coe_monthly_php(pg_temp.rd(), null) is null);
+
+select pg_temp.expect_ok('A21 no issue date but an effective date in the last year: counts (a salary notice)',
+  pg_temp.m(jsonb_build_object('issued_on', null, 'effective_on', (current_date - 200)::text)) = 15725);
+select pg_temp.expect_ok('A22 effective date in the future or over a year old: does not count',
+  pg_temp.m(jsonb_build_object('issued_on', null, 'effective_on', (current_date + 30)::text)) is null
+  and pg_temp.m(jsonb_build_object('issued_on', null, 'effective_on', (current_date - 400)::text)) is null);
+select pg_temp.expect_ok('A23 an issue date wins over the effective date',
+  pg_temp.m(jsonb_build_object('issued_on', (current_date - 400)::text, 'effective_on', (current_date - 10)::text)) is null);
 
 -- ── B. limit_ai_evidence ────────────────────────────────────────────────────────────────────────────────
 -- 1 a strong COE (10/10), nothing else          2 COE scored 8

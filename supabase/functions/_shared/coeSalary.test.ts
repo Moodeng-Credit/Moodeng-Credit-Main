@@ -94,3 +94,17 @@ Deno.test('strongCoe: only a sent COE scored 9 or 10', () => {
    assertEquals(strongCoe({ answers: [{ q: 'coe' }], grade: { answers: [{ q: 'coe', score: 10 }] } }), null);
    assertEquals(strongCoe({ answers: null, grade: null }), null);
 });
+
+Deno.test('effective date: read, earliest kept; no period printed is said plainly', () => {
+   const c = combineCoeReads([
+      read({ issued_on: null, effective_on: '2026-01-01' }),
+      read({ issued_on: null, effective_on: '2026-02-01' }),
+      read({ issued_on: null })
+   ]);
+   assertEquals(c.agreed, true);
+   assertEquals(c.issued_on, null);
+   assertEquals(c.effective_on, '2026-01-01');
+   assertEquals(read({ effective_on: 'January 2026' })?.effective_on, null);
+   const noPer = combineCoeReads([read({}, { per: null }), read({}, { per: null }), read({}, { per: null })]);
+   assertEquals(noPer.problem, 'a salary is printed but not what period it is for (never guessed)');
+});
