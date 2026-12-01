@@ -1436,7 +1436,11 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
    const dry = opts.dry === true;
    // HOOK income interview: one kind nudge per help round, only inside their Messenger window.
    if (!dry) await interviewHelpNudges(svc).catch(() => []);
+   // What the AI left unfinished (grade killed half-way, card never posted): grade it again.
+   const { preScreenCatchUp } = await import('./preScreenCatchUp.ts');
+   const caughtUp = await preScreenCatchUp(svc, { dry, now });
    const out = {
+      caught_up: caughtUp,
       nudged: [] as string[],
       nudge_failed: [] as string[],
       reminded: [] as string[],
