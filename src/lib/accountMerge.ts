@@ -1,4 +1,4 @@
-// Move Facebook to the account that matters (migration 20261202013000, switch telegram_bot_settings.account_merge).
+// Move Facebook to the account that matters (migration 20261202010000, switch telegram_bot_settings.account_merge).
 // Support cases 2026-11-30 / 2026-12-01: approved on the phone-number account, then "Continue with Facebook" made
 // a second, empty account, so "Request my loan" bounced them to the home page.
 //

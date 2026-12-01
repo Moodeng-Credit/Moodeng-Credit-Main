@@ -1,4 +1,4 @@
-// Move Facebook to the account that matters (lib/accountMerge, migration 20261202013000): reading the server
+// Move Facebook to the account that matters (lib/accountMerge, migration 20261202010000): reading the server
 // defensively, the ticket rules, and the words in both languages.
 import { describe, expect, it } from 'vitest';
 

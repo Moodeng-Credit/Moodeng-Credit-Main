@@ -1,6 +1,6 @@
 // Two accounts, one person (switch telegram_bot_settings.duplicate_account_help, migration 20261201110000).
 // The database records a duplicate_account_events row when the sign-up card first shows ("shown"), the person
-// taps "This isn't me" ("not_me"), or they move their Facebook to the other account ("merged", 20261202013000), then calls kyc-cross-check {"dup_account": <event id>}; this posts ONE line
+// taps "This isn't me" ("not_me"), or they move their Facebook to the other account ("merged", 20261202010000), then calls kyc-cross-check {"dup_account": <event id>}; this posts ONE line
 // to the admin chat. Only the team hears: nothing is ever sent to either borrower.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
