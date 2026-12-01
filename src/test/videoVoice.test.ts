@@ -213,6 +213,8 @@ describe('VideoCard: a silent recording is not taken', () => {
       await settle();
       await recordFor(3600);
       expect(last(c.stages)?.lines?.[0].text).toBe('Nice! Want to send this one?');
+      // The parent is told she was heard (the meter goes back up).
+      expect(c.out.some((o) => o.kind === 'event' && o.name === 'interview:video_heard')).toBe(true);
       await click(byText('Send'));
       expect(c.out.at(-1)).toMatchObject({ kind: 'clip' });
    });

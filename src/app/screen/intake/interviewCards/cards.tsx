@@ -343,6 +343,7 @@ export function VideoCard({
    // Only a talking answer: the show-me video ("This is where I work") is one short sentence.
    const silentNow = voiceGate && !show && rec.phase === 'preview' && isSilent(rec.clip?.voiced);
    useEffect(() => {
+      if (rec.clip && !silentNow && silentTries > 0) onOut({ kind: 'event', name: 'interview:video_heard', data: { voiced: rec.clip.voiced ?? null } });
       if (!silentNow || !rec.clip) return;
       const tries = silentTries + 1;
       setSilentTries(tries);

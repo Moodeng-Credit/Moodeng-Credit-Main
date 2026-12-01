@@ -7,6 +7,8 @@
 //         always: without proof an approval is impossible;
 //       - readable proof (an income document read readable, or a 30-day history with days counted)    → OK;
 //       - a history that covers the whole window (≥ min days, the statement's "complete")              → GOOD.
+//   A MISS STILL OPEN (the last thing was a skip, a wrong document or a silent video, not yet made good): one
+//     zone lower (good → okay, okay → low) until it is put right, so "went down" always shows on the bar.
 //   PLACE INSIDE THE ZONE (how far along): each answered income card moves it up a little; each skip,
 //     wrong document or "I don't have one" moves it down a step. It never leaves its zone that way.
 import type { IntakeReads } from '@/lib/intake/cards';
@@ -25,6 +27,8 @@ export type MeterFacts = {
    skips: number;
    /** Wrong documents sent (read as not a list of money in and out / not proof). */
    wrong: number;
+   /** The last thing was a miss not yet put right (a required answer still missing): one zone lower. */
+   pending?: boolean;
 };
 export type MeterEvent = 'skip' | 'wrong' | 'silent' | 'proof' | 'answer' | null;
 
@@ -34,9 +38,12 @@ const MISS_STEP = 0.22;
 
 export const meterZone = (f: MeterFacts): MeterZone => {
    const proof = f.proof || f.days > 0;
-   if (!proof) return 'low';
-   return f.days >= f.minDays ? 'good' : 'ok';
+   const zone: MeterZone = !proof ? 'low' : f.days >= f.minDays ? 'good' : 'ok';
+   if (!f.pending) return zone;
+   return zone === 'good' ? 'ok' : 'low';
 };
+/** The last meter event was a miss (not yet put right by readable proof or a heard answer). Pure. */
+export const isMiss = (e: MeterEvent | undefined) => e === 'skip' || e === 'wrong' || e === 'silent';
 
 /** 0..1, for the bar's width only (never shown as a number). Pure. */
 export const meterFill = (f: MeterFacts): number => {

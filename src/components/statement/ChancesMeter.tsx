@@ -34,7 +34,7 @@ export default function ChancesMeter({
       return () => window.clearTimeout(t);
       // eslint-disable-next-line react-hooks/exhaustive-deps -- by value
    }, [key]);
-   const why = move ? (move.dir === 'up' ? S('mt_up', lang) : S(event === 'wrong' ? 'mt_down_wrong' : event === 'silent' ? 'mt_down_silent' : 'mt_down_skip', lang)) : null;
+   const why = move ? (move.dir === 'up' ? S(event === 'answer' ? 'mt_up_voice' : 'mt_up', lang) : S(event === 'wrong' ? 'mt_down_wrong' : event === 'silent' ? 'mt_down_silent' : 'mt_down_skip', lang)) : null;
    return (
       <div className={`cm cm-${tone}${move ? ` cm-${move.dir}` : ''}`} data-testid="chances-meter" data-zone={m.zone} key={move?.n ?? 0}>
          <div className="cm-top">

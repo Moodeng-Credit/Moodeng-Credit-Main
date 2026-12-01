@@ -183,6 +183,8 @@ export default function InterviewFlow({
    // HOOK statement step: the GCash history question, when statement_required asks this borrower (else unchanged).
    const statementGate = useStatementGate('registration', true);
    const [silentMisses, setSilentMisses] = useState(0);
+   // A silent answer still not re-recorded with her voice: the meter sits one zone lower until it is.
+   const [silentOpen, setSilentOpen] = useState(false);
    const statementHere = Boolean(q && !q.done && q.kind === 'photo' && q.photo === 'history' && statementGate.gate === 'ask' && !help && !resume);
    const onStatementDone = (r: StatementResult) => {
       if (!q || q.done || q.kind !== 'photo') return;
@@ -351,7 +353,8 @@ export default function InterviewFlow({
 
    const onVideo = async (ask: Ask, o: VideoOut) => {
       if (o.kind === 'event') {
-         if (o.name === 'interview:video_silent') setSilentMisses((n) => n + 1);
+         if (o.name === 'interview:video_silent') (setSilentMisses((n) => n + 1), setSilentOpen(true));
+         if (o.name === 'interview:video_heard') setSilentOpen(false);
          if (o.name === 'interview:video_fail') attempts.current[ask.id] = Number(o.data.attempts ?? 0);
          return trackPrescreenStep(o.name, { ...o.data, q: ask.id });
       }
@@ -724,14 +727,15 @@ export default function InterviewFlow({
             (statementGate.state?.proof_required ? (
                <Suspense fallback={null}>
                   <ChancesMeter
-                     event={silentMisses ? 'silent' : null}
+                     event={silentOpen ? 'silent' : silentMisses ? 'answer' : null}
                      facts={{
                         answered: Object.keys(liveAnswers).length,
                         proof: readsHaveProof(liveReads) || proofIn,
                         days: 0,
                         minDays: statementGate.state.min_days,
                         skips: silentMisses,
-                        wrong: 0
+                        wrong: 0,
+                        pending: silentOpen
                      }}
                      lang={lang}
                   />

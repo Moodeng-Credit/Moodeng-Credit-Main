@@ -90,7 +90,18 @@ describe('the chances meter (rules in src/lib/statement/meter.ts)', () => {
       expect(meterZone(f({ days: 29 }))).toBe('good');
       expect(meterOf(f({ answered: 6, days: 30, wrong: 2 }), f({ answered: 6, wrong: 2 })).move).toBe('up');
    });
-   it('misses never push it out of its zone', () => {
+   it('a miss still open drops it one zone, so "went down" always shows on the bar; put right, it goes back', () => {
+      expect(meterZone(f({ days: 30, pending: true }))).toBe('ok');
+      expect(meterZone(f({ proof: true, pending: true }))).toBe('low');
+      expect(meterZone(f({ pending: true }))).toBe('low');
+      const heard = f({ answered: 9, days: 30, skips: 1 });
+      const silent = { ...heard, pending: true };
+      expect(meterOf(silent, f({ answered: 9, days: 30 })).move).toBe('down');
+      expect(meterZone(silent)).toBe('ok');
+      expect(meterOf(heard, silent).move).toBe('up');
+      expect(meterZone(heard)).toBe('good');
+   });
+   it('misses alone (put right) never push it out of its zone', () => {
       expect(meterZone(f({ proof: true, skips: 9, wrong: 9 }))).toBe('ok');
       expect(meterFill(f({ proof: true, skips: 9, wrong: 9 }))).toBeGreaterThanOrEqual(0.36);
    });
@@ -153,7 +164,7 @@ describe('strict, the switch and the server', () => {
    });
    it('every new string: both languages, same blanks, no banned word', () => {
       const keys = Object.keys(STATEMENT_STRINGS).filter((k) => /^(mt_|x_|dk_|ck_|lt_)/.test(k)) as Array<keyof typeof STATEMENT_STRINGS>;
-      expect(keys.length).toBe(31);
+      expect(keys.length).toBe(32);
       for (const k of keys) {
          const { en, fil } = STATEMENT_STRINGS[k];
          const blanks = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();

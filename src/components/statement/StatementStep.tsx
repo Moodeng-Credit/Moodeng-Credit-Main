@@ -68,7 +68,7 @@ import {
    viewAfterRead,
    viewAfterWrongPassword
 } from '@/lib/statement/machine';
-import type { MeterEvent, MeterFacts } from '@/lib/statement/meter';
+import { isMiss, type MeterEvent, type MeterFacts } from '@/lib/statement/meter';
 import { type StatementKey } from '@/lib/statement/strings';
 import { barSegments, coverageLines, type CoverageView, longDayWord, pesoWords, S, seenLabel } from '@/lib/statement/words';
 
@@ -1279,7 +1279,8 @@ export function useStatementStep({
          days: cov?.days ?? 0,
          minDays: state.min_days,
          skips,
-         wrong: wrongs
+         wrong: wrongs,
+         pending: isMiss(meterEvent)
       };
       scene = { ...scene, meter: <ChancesMeter event={meterEvent} facts={facts} lang={lang} /> };
    }

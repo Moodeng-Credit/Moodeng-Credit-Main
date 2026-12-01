@@ -30,7 +30,7 @@ import { INTAKE_PICTURES, useIntakePictures } from '@/lib/intake/pictures';
 import { AUTO_ADVANCE_MS, createInputLock, navReducer, progressOf } from '@/lib/intake/ui';
 import type { StatementState } from '@/lib/statement/machine';
 import { fetchProofStatus } from '@/lib/statement/api';
-import { type MeterEvent, type MeterFacts, readsHaveProof } from '@/lib/statement/meter';
+import { isMiss, type MeterEvent, type MeterFacts, readsHaveProof } from '@/lib/statement/meter';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -364,7 +364,8 @@ export default function IntakeFlow({
       days: reads.gcash?.statement === true ? Math.max(0, Number(reads.gcash?.period_days) || 0) : 0,
       minDays: statement.state?.min_days ?? 28,
       skips: proofMisses + (answers.gcash && (answers.gcash as UploadValue).skipped && !hasProof ? 1 : 0),
-      wrong: 0
+      wrong: 0,
+      pending: isMiss(meterEvent)
    };
    const meter = strict ? (
       <Suspense fallback={null}>
