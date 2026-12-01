@@ -76,7 +76,7 @@ const fieldDate = (doc: Extracted, key: string) => {
  * clearly show a half month (13–16 days); an unknown period is counted as it is (spec 2). Anything else:
  * the same rule as the income ceiling (docMonthlyPhp). Non-peso documents give no figure. Pure.
  */
-export const intakeMonthlyPhp = (read: IncomeProofRead, regular: Array<{ amount: number }> | null): number | null => {
+export const intakeMonthlyPhp = (read: IncomeProofRead, regular: Array<{ amount: number }> | null, pay?: { monthly?: number | null } | null): number | null => {
    if ((read.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
    const period = days(read.period_start, read.period_end);
    if (read.doc_type === 'payslip' && (read.net_pay ?? 0) > 0) {
@@ -89,6 +89,7 @@ export const intakeMonthlyPhp = (read: IncomeProofRead, regular: Array<{ amount:
       net_pay: read.net_pay,
       months_covered: read.months_covered,
       regular_deposits: regular,
+      pay,
       monthly_in: read.monthly_in
    });
 };
@@ -128,7 +129,7 @@ export const toIntakeRead = (
    const metrics = computeMetrics(doc);
    const history = read.doc_type !== 'payslip';
    const { senders, regular } = sendersOf(doc);
-   const monthly = intakeMonthlyPhp(read, metrics.regular_deposits);
+   const monthly = intakeMonthlyPhp(read, metrics.regular_deposits, metrics.pay);
    return {
       ...base,
       monthly_php: monthly,

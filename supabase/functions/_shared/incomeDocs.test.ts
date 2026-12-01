@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf } from './incomeDocs.ts';
+import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
 
 const tx = (date: string, amount: number, balance: number | null, description = 'x') => ({ date, description, amount, balance, page: 1, source_text: `${date} ${amount}` });
 
@@ -463,4 +463,96 @@ Deno.test('payslip: every deductions block counts, recheck only keeps the same n
    // normalizeExtracted reads the sections and reconciles.
    const n = normalizeExtracted({ doc_type: 'payslip', payslip: { ...base, deduction_sections: [{ label: 'Gov', amount: '1800' }, { label: 'Other', amount: 1000 }] } });
    assertEquals(n.payslip?.total_deductions, 2800);
+});
+
+// ---- Monthly income: when a regular deposit stands in for pay (2026-12-01) ------------------------
+// A ~29-day GCash history (Oct 31 → Nov 28) touches two calendar months, so a ₱1,000 transfer seen twice
+// was "regular" and became a store owner's income (~$17/month against ~₱40k/month in). Synthetic rows only.
+const storeRows = () => {
+   const rows = [tx('2026-10-31', 1000, 1500, 'Transfer from J. Reyes'), tx('2026-11-28', 1000, 2500, 'Transfer from J. Reyes')];
+   // ~150 store sales over the 29 days (₱120–₱600, many alike) and some stock buys out.
+   for (let i = 0; i < 150; i++) {
+      const day = 1 + (i % 28);
+      rows.push(tx(`2026-11-${String(day).padStart(2, '0')}`, 120 + ((i * 37) % 480), null, 'Received GCash'));
+   }
+   for (let i = 0; i < 9; i++) rows.push(tx(`2026-11-${String(3 + i * 3).padStart(2, '0')}`, -3500, null, 'Supplier'));
+   // Sales on Oct 31 too, so sales of the same size land in two months (bulk orders of ₱2–5k included).
+   for (const amount of [300, 450, 2500, 4800]) rows.push(tx('2026-10-31', amount, null, 'Received GCash'));
+   for (const [day, amount] of [[7, 2600], [14, 4700], [21, 2450], [27, 4900]] as const) rows.push(tx(`2026-11-${String(day).padStart(2, '0')}`, amount, null, 'Received GCash'));
+   return rows;
+};
+const store = (overrides: Partial<Extracted> = {}) =>
+   base({ period_start: '2026-10-31', period_end: '2026-11-28', opening_balance: 500, closing_balance: 2000, transactions: storeRows(), ...overrides });
+
+Deno.test('monthly income: a small repeated transfer on a one-month history is not pay', () => {
+   for (const doc of [store(), store({ period_start: null, period_end: null })]) {
+      const m = computeMetrics(doc);
+      assertEquals(m.transaction_count, 169);
+      // The ₱1,000 transfer is still a regular deposit (memo), but not their pay.
+      assert(m.regular_deposits.some((r) => r.amount === 1000));
+      assertEquals(m.pay, null);
+      assertEquals(monthlyIncome(m), m.monthly_in);
+      assert(m.monthly_in > 20000);
+      assert((monthlyIncomeUsd(doc, m) ?? 0) > 300);
+      // The bio figure fits what the history shows: no "income below stated".
+      // No payday is guessed from the transfer either (it lands on the 28th–31st; due the 16th would be "far").
+      const flags = runChecks(doc, m, { ...ctx, statedMonthlyIncome: 30000, kycName: null });
+      assert(!flags.some((f) => f.code === 'income_below_stated'));
+      assert(!flags.some((f) => f.code === 'due_far_from_payday'));
+   }
+});
+
+Deno.test('monthly income: a twice-monthly salary counts both paydays', () => {
+   const doc = base({
+      period_start: '2026-09-01',
+      period_end: '2026-10-31',
+      transactions: [
+         tx('2026-09-15', 9000, 9500, 'PAYROLL ACME CORP'),
+         tx('2026-09-20', 2000, 11500, 'From family'),
+         tx('2026-09-30', 9000, 14000, 'PAYROLL ACME CORP'),
+         tx('2026-10-05', -6000, 8000),
+         tx('2026-10-15', 9100, 17100, 'PAYROLL ACME CORP'),
+         tx('2026-10-22', 3500, 20600, 'From family'),
+         tx('2026-10-30', 9000, 29600, 'PAYROLL ACME CORP')
+      ]
+   });
+   const m = computeMetrics(doc);
+   assertEquals(m.pay?.monthly, 18000);
+   assertEquals(m.pay?.refs, ['T1', 'T3', 'T5', 'T7']);
+   assertEquals(monthlyIncome(m), 18000);
+   assertEquals(monthlyIncomeUsd(doc, m), Math.round((18000 / 57) * 100) / 100);
+   // Family transfers are money in, not pay.
+   assert(m.monthly_in > 20000);
+});
+
+Deno.test('monthly income: a salary without a payroll label still counts when it is most of the money in', () => {
+   // Last working day of the month, 28 days apart: Oct 31 → Nov 28.
+   const doc = base({
+      period_start: '2026-10-31',
+      period_end: '2026-11-28',
+      transactions: [tx('2026-10-31', 20000, 20500, 'Transfer from ACME'), tx('2026-11-10', 1500, 2000, 'From family'), tx('2026-11-28', 20000, 21000, 'Transfer from ACME')]
+   });
+   const m = computeMetrics(doc);
+   assertEquals(m.pay?.monthly, 20000);
+   assertEquals(monthlyIncome(m), 20000);
+});
+
+Deno.test('monthly income: payslip net pay comes first; rows saved before `pay` keep the old rule', () => {
+   const slip = base({
+      doc_type: 'payslip',
+      period_start: '2026-11-01',
+      period_end: '2026-11-15',
+      payslip: { employer: 'ACME Corp', gross_pay: 15000, total_deductions: 2500, net_pay: 12500 },
+      transactions: []
+   });
+   const m = computeMetrics(slip);
+   assertEquals(m.pay, null);
+   assertEquals(monthlyIncome(m), 12500);
+   assertEquals(monthlyIncomeUsd(slip, m), Math.round((12500 / 57) * 100) / 100);
+   // A payslip whose rows also show a salary: net pay still wins.
+   assertEquals(monthlyIncome({ ...computeMetrics(base()), net_pay: 11000 }), 11000);
+   // Saved before 2026-12-01: no `pay` key → first regular deposit.
+   const { pay: _pay, ...legacy } = computeMetrics(store());
+   assertEquals(monthlyIncome(legacy as Metrics), legacy.regular_deposits[0].amount);
+   assert(monthlyIncome(legacy as Metrics) < legacy.monthly_in / 4);
 });
