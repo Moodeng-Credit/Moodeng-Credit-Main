@@ -87,6 +87,16 @@ describe('the cutover: the repayment time decides, not the funding date (app and
       const due = { deadline: '2026-12-09T16:00:00Z', fundedAt: FUNDED, rewardFrom: '2026-12-01T16:00:00Z', zone: ZONE };
       expect(new Date(getPayWindow(due, Date.parse(DAY6_AFTER))!.start).toISOString()).toBe('2026-12-02T16:00:00.000Z');
       expect(getPayWindow(due, Date.parse(DAY6_AFTER))!.status).toBe('early');
+      // the first spin ladder (pay any time, spin from day 3 before): from the cutover its green days start after day 7
+      const spinDue = {
+         deadline: '2026-12-29T16:00:00Z',
+         fundedAt: '2026-11-29T02:00:00Z',
+         rewardFrom: '2026-12-13T16:00:00Z',
+         zone: ZONE
+      };
+      expect(new Date(getPayWindow(spinDue, Date.parse('2026-12-02T02:00:00Z'), { lowIncome: true })!.start).toISOString()).toBe(
+         '2026-12-06T16:00:00.000Z'
+      );
       // before the cutover: the 2nd half (Dec 2 00:00 Manila), as it was
       expect(new Date(getPayWindow(due, Date.parse(DAY6_BEFORE))!.start).toISOString()).toBe('2026-12-01T16:00:00.000Z');
    });

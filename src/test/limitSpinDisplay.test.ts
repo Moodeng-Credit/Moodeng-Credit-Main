@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { EARLY_MIN_DAYS, getCreditTrack, INCOME_LADDER_FROM, LADDER5_FROM } from '@/config/creditTiers';
 import { getNextLoanCopyMode, getPayWindow, isPayAnytimeLoan } from '@/views/dashboard-v2/components/NextLoanCard';
@@ -44,6 +44,17 @@ import {
    tierWheelSlices
 } from '@/views/dashboard-v2/limitSpinDisplay';
 import { getTimingRule, TIMING_COPY } from '@/views/support/creditLevelsTiming';
+import { EARLY_RULE_ALL_FROM, earlyRuleCutover } from '@/lib/creditLeveling';
+
+// These tests pin the pay window from BEFORE the early-rule-for-all cutover (migration 20261202080000,
+// EARLY_RULE_ALL_FROM): their clocks run after it, so it is switched off for this file, as clearing the server's
+// setting would. src/test/earlyRepayPlay.test.ts tests the window with the cutover on.
+beforeAll(() => {
+   earlyRuleCutover.at = Infinity;
+});
+afterAll(() => {
+   earlyRuleCutover.at = EARLY_RULE_ALL_FROM;
+});
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
