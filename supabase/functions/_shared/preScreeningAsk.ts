@@ -19,10 +19,10 @@ import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { blockRows, hasLinkedFlag } from './blockForGood.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
-import { HOLD_LABEL, type HoldCode } from './intakeEvaluate.ts';
+import { HOLD_LABEL, type HoldCode, onlyProofHolds } from './intakeEvaluate.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 import { intakeBlocksAutoGood, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion, tier1Line } from './intakePlacement.ts';
-import { interviewFollowupFor, interviewGateFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
+import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
 import { autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
@@ -590,10 +590,12 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
 
 /** Saves ✅ Good fit by the AI (only if nobody decided first), tells them, notes it under the card. */
 async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | string; msg: number }, by: string, line: string) {
-   // Only reached at or above the auto ✅ bar. Income questions said "Not yet" (no income): never ✅. Their other
-   // holds no longer stop it at 80+ (George 2026-12-02: "always auto approve over 80").
+   // Only reached at or above the auto ✅ bar. Income questions said "Not yet" (no income): never ✅. Holds that
+   // are only about the proof no longer stop it at 80+ (George 2026-12-02: "always auto approve over 80"); risk
+   // holds (health, late bills or lenders, betting, nothing left, unsure, family money) still go to a person.
    const gate = await loadIntakeGate(svc, row.id);
    if (gate.flow && gate.result?.outcome === 'not_yet') return false;
+   if (intakeBlocksAutoGood(gate) && !(gate.result && onlyProofHolds(gate.result.holds))) return false;
    const { data: saved } = await svc
       .from('pre_screenings')
       .update({ team_decision: 'good', team_decided_by: by, team_decided_at: new Date().toISOString(), team_reason: null })
@@ -671,16 +673,19 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       if (fake && rejectMode !== 'off' && (await autoRejectPreScreening(svc, row, card, fake, rejectMode))) return;
       const { data: askSetting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'prescreen_auto_ask_below').maybeSingle();
       const bar = autoAskThreshold((askSetting as { value?: string | null } | null)?.value);
-      // At or above the auto ✅ bar (80): the income interview / income questions no longer hold it for a person
-      // (George 2026-12-02: "always auto approve over 80"). Red flags, ⚠️ warnings and "Not yet" still apply below.
+      // At or above the auto ✅ bar (80), holds that are only about the proof no longer wait for a person (George
+      // 2026-12-02: "always auto approve over 80"). Risk holds, the interview's major flags, an interview still
+      // asking, red flags, ⚠️ warnings and "Not yet" still apply.
       const strong = bar != null && row.score >= (await goodBarOf(svc, bar));
       // HOOK income interview (prescreen_config.interview): its summary goes under the card; when it says a person
-      // decides, or is still asking on Messenger, nothing below runs (under 80). No interview on this row → false.
-      if ((await interviewGateFor(svc, row.id, card)) && !strong) return;
-      // Income questions: "Not yet" closes it kindly; any hold (or no saved result) leaves it to a person under 80.
+      // decides, or is still asking on Messenger, nothing below runs, unless 80+ with no major flag and done asking.
+      const interview = await interviewGateInfoFor(svc, row.id, card);
+      if (interview?.stop && !(strong && !interview.asking && !interview.major.length)) return;
+      // Income questions: "Not yet" closes it kindly; any hold (or no saved result) leaves it to a person, except
+      // proof-only holds at 80+.
       const intake = await loadIntakeGate(svc, row.id);
       if (intake.flow && intake.result?.outcome === 'not_yet') return await intakeNotYet(svc, row, card, intake.result.notYetReason);
-      if (intakeBlocksAutoGood(intake) && !strong) {
+      if (intakeBlocksAutoGood(intake) && !(strong && intake.result && onlyProofHolds(intake.result.holds))) {
          const holds = (intake.result?.holds ?? ['incomplete']).map((h) => HOLD_LABEL[h as HoldCode] ?? h);
          await saveAutoCheck(svc, row.id, {
             stage: 'grade',
@@ -1025,7 +1030,8 @@ const PHOTO_THANKS: Record<Lang, string> = {
    fil: 'Natanggap na namin ang photo mo ✅ Titingnan namin ito kasama ng mga sagot mo at magme-message kami dito. 🦛',
    id: 'Fotonya sudah kami terima ✅ Kami lihat bersama jawabanmu dan kabari di sini ya. 🦛'
 };
-const MAX_ROUND_PHOTOS = 6;
+// A whole month of app history is often more than 6 screenshots (wholeMonthProof.ts).
+const MAX_ROUND_PHOTOS = 10;
 
 /**
  * sendpulse-events: photos from someone we're waiting on for follow-up answers (a payslip screenshot, a

@@ -803,11 +803,18 @@ export async function gradePreScreening(
 
    const transcripts: Record<string, string | null> = {};
    const problems: string[] = [];
-   // Income questions also upload a bill and a GCash screenshot (kind bill / gcash): only proof of income
-   // (no kind, or a family money history) is graded as proof.
-   const incomeFiles = (Array.isArray(row.income_files) ? row.income_files : []).filter(
-      (f) => !(f as { kind?: string }).kind || (f as { kind?: string }).kind === 'history'
-   );
+   // Income questions also upload a bill (kind bill: costs, never income) and their GCash / bank history (kind
+   // gcash). The history IS proof of income for the grader (2026-12-02: 9 of 11 income-question applicants were
+   // graded "no proof of income uploaded" because only unlabelled files were read). Proof first, history after,
+   // so a size trim (gradeWithGemini) drops history screens before the payslip.
+   const kindOf = (f: unknown) => (f as { kind?: string }).kind;
+   const allFiles = Array.isArray(row.income_files) ? row.income_files : [];
+   const incomeFiles = [
+      ...allFiles.filter((f) => !kindOf(f) || kindOf(f) === 'history'),
+      ...allFiles.filter((f) => kindOf(f) === 'gcash')
+   ];
+   // The income questions' own proof card still gets only a read of the proof itself (unchanged placement).
+   const gradedHistory = allFiles.some((f) => kindOf(f) === 'gcash');
    let incomeRead: IncomeProofRead | null = null;
    let pdfLocked = false;
    // How a locked proof-of-income PDF was opened, for the team card (never the password).
@@ -1087,7 +1094,7 @@ export async function gradePreScreening(
       })
       .eq('id', id);
    // Income questions (only rows that asked them): the server's own end, from the saved answers and reads.
-   const intakeResult = await placeIntake(svc, row as unknown as Parameters<typeof placeIntake>[1], grade.income?.read ?? null);
+   const intakeResult = await placeIntake(svc, row as unknown as Parameters<typeof placeIntake>[1], gradedHistory ? null : (grade.income?.read ?? null));
 
    if (!opts.quiet) {
       let n = 0;

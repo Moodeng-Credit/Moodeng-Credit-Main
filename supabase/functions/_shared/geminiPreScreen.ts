@@ -267,6 +267,18 @@ async function readOnce(key: string, parts: unknown[]): Promise<RawRead> {
    return JSON.parse(text || '{}') as RawRead;
 }
 
+/** How many proof files (in order) fit in the bytes left after the answers; at least 1 when any fit. Pure. */
+export const fitIncomeFiles = (sizes: number[], room: number) => {
+   let used = 0;
+   let n = 0;
+   for (const size of sizes) {
+      if (used + size > room) break;
+      used += size;
+      n += 1;
+   }
+   return n;
+};
+
 /**
  * Watches, reads and grades in one go (GEMINI_READS reads at once). Throws when no read comes back
  * or the files are too big to send inline — the caller then uses DeepSeek.
@@ -285,10 +297,17 @@ export async function gradeWithGemini(
       lockedPdfRead?: Record<string, unknown> | null;
    }
 ): Promise<GeminiResult> {
-   const total =
-      input.answers.reduce((n, a) => n + (a.video?.bytes.length ?? 0) + (a.photo?.bytes.length ?? 0) + (a.doc?.bytes.length ?? 0), 0) +
-      input.incomeFiles.reduce((n, f) => n + f.bytes.length, 0);
-   if (total > MAX_INLINE_BYTES) throw new Error(`gemini: files too big to send (${Math.round(total / 1048576)} MB)`);
+   const answerBytes = input.answers.reduce((n, a) => n + (a.video?.bytes.length ?? 0) + (a.photo?.bytes.length ?? 0) + (a.doc?.bytes.length ?? 0), 0);
+   // Too big to send in one go: drop proof files from the end (history screens come last) rather than lose the
+   // whole read (2026-11-29: "files too big to send (19 MB)" left a pre-screening with no card).
+   const sent = input.incomeFiles.length;
+   const kept = fitIncomeFiles(input.incomeFiles.map((f) => f.bytes.length), MAX_INLINE_BYTES - answerBytes);
+   if (kept < sent) {
+      if (kept === 0) throw new Error(`gemini: files too big to send (${Math.round((answerBytes + input.incomeFiles.reduce((n, f) => n + f.bytes.length, 0)) / 1048576)} MB)`);
+      console.warn(`gemini pre-screen: sent ${kept} of ${sent} proof files to fit the size limit`);
+      input = { ...input, incomeFiles: input.incomeFiles.slice(0, kept) };
+   }
+   if (answerBytes > MAX_INLINE_BYTES) throw new Error(`gemini: files too big to send (${Math.round(answerBytes / 1048576)} MB)`);
 
    const parts: unknown[] = [
       {
