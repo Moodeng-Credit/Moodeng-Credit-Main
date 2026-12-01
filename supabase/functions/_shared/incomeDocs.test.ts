@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { aiAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf } from './incomeDocs.ts';
+import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf } from './incomeDocs.ts';
 
 const tx = (date: string, amount: number, balance: number | null, description = 'x') => ({ date, description, amount, balance, page: 1, source_text: `${date} ${amount}` });
 
@@ -435,4 +435,32 @@ Deno.test('quietNotProof: only a Messenger photo that is not a financial documen
    assertEquals(quietNotProof({ ...base, fileWarnings: true }), false); // AI-made tags still go to the team
    assertEquals(quietNotProof({ ...base, docType: 'payslip' }), false); // a blurry payslip is still proof
    assertEquals(quietNotProof({ ...base, readable: true }), false);
+});
+
+// A payslip with two deductions blocks (government + other) read with only the first subtotal used to be
+// flagged "pay doesn't add up".
+Deno.test('payslip: every deductions block counts, recheck only keeps the same net pay', () => {
+   const base = { employer: 'ACME Corp', gross_pay: 12000, total_deductions: 1800, net_pay: 9200 };
+   assertEquals(payslipAddsUp(base), false);
+   // Sections listed → total becomes their sum.
+   const fixed = reconcilePayslip({ ...base, deduction_sections: [{ label: 'Government Deductions', amount: 1800 }, { label: 'Other Deductions', amount: 1000 }] });
+   assertEquals(fixed.total_deductions, 2800);
+   assertEquals(payslipAddsUp(fixed), true);
+   // Sections that still don't add up change nothing.
+   assertEquals(reconcilePayslip({ ...base, deduction_sections: [{ label: 'Government', amount: 1800 }] }).total_deductions, 1800);
+   // Recheck that adds up with the same net pay wins.
+   const again = pickRecheckedPayslip(base, { ...base, total_deductions: 2800 });
+   assertEquals(again.total_deductions, 2800);
+   assertEquals(again.rechecked, true);
+   // Recheck with a different net pay (a changed payslip) never clears the flag.
+   const moved = pickRecheckedPayslip(base, { ...base, total_deductions: 1800, net_pay: 10200 });
+   assertEquals(moved.net_pay, 9200);
+   assertEquals(payslipAddsUp(moved), false);
+   // Failed recheck → first read stays, flag says it was read twice.
+   const doc = { readable: true, unreadable_reason: null, doc_type: 'payslip' as const, holder_name: null, institution: null, currency: 'PHP', period_start: null, period_end: null, opening_balance: null, closing_balance: null, payslip: pickRecheckedPayslip(base, null), fields: [], transactions: [], visual_anomalies: [] };
+   const flag = runChecks(doc, computeMetrics(doc), { pdfs: [], step: null, files: [], rowMatches: [], duplicateOf: [], idMatches: 0, otherDocs: [], kycName: null, statedMonthlyIncome: null, loan: null } as unknown as Parameters<typeof runChecks>[2]).find((f) => f.code === 'payslip_math');
+   assert(flag?.detail.includes('read twice'));
+   // normalizeExtracted reads the sections and reconciles.
+   const n = normalizeExtracted({ doc_type: 'payslip', payslip: { ...base, deduction_sections: [{ label: 'Gov', amount: '1800' }, { label: 'Other', amount: 1000 }] } });
+   assertEquals(n.payslip?.total_deductions, 2800);
 });

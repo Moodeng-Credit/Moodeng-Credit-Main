@@ -58,6 +58,19 @@ export type ExtractedTransaction = {
    page: number;
    source_text: string;
 };
+/**
+ * A payslip's money. deduction_sections = each deductions block's subtotal as printed (Government, Other
+ * Deductions, Loans…); total_deductions should be all of them. rechecked = a second read was needed
+ * because the first one didn't add up (an "Other Deductions" block was missed, 2026-12-01).
+ */
+export type Payslip = {
+   employer: Nullable<string>;
+   gross_pay: Nullable<number>;
+   total_deductions: Nullable<number>;
+   net_pay: Nullable<number>;
+   deduction_sections?: Array<{ label: string; amount: number }>;
+   rechecked?: boolean;
+};
 export type Extracted = {
    readable: boolean;
    unreadable_reason: Nullable<string>;
@@ -69,7 +82,7 @@ export type Extracted = {
    period_end: Nullable<string>;
    opening_balance: Nullable<number>;
    closing_balance: Nullable<number>;
-   payslip: Nullable<{ employer: Nullable<string>; gross_pay: Nullable<number>; total_deductions: Nullable<number>; net_pay: Nullable<number> }>;
+   payslip: Nullable<Payslip>;
    fields: ExtractedField[];
    transactions: ExtractedTransaction[];
    visual_anomalies: string[];
@@ -135,7 +148,7 @@ Copy what the document says. Never guess or fill in a number that is not printed
 - doc_type is one of: gcash_history, maya_history, bank_statement, payslip, remittance, business_permit, gig_earnings (rider/driver app earnings), seller_payout (online shop income), freelance_earnings (freelance platform or PayPal/Wise/Payoneer payouts), sss_contributions, other. Use other only when it is none of these.
 - gig_earnings, seller_payout, freelance_earnings: each day, week or payout shown is one transaction with a positive amount (what they earned or were paid), dated at the end of that day or week; balance is null. institution is the app.
 - sss_contributions: put the employer and each month's contribution in fields, leave transactions empty (a contribution is not money in), and set period_start / period_end to the first and last month shown.
-- payslip is null unless it is a payslip, else {"employer", "gross_pay", "total_deductions", "net_pay"} (numbers or null).
+- payslip is null unless it is a payslip, else {"employer", "gross_pay", "total_deductions", "net_pay", "deduction_sections"}. deduction_sections lists EVERY block of money taken out, each with its printed subtotal: [{"label": "Government Deductions", "amount": 1800}, {"label": "Other Deductions", "amount": 1000}, {"label": "Loan Deductions", "amount": 0}]. Many payslips have two or three such blocks side by side or one under another (government contributions, other deductions, loans or amortization, tax): read them all. total_deductions is ALL money taken out (the sum of every block), not the first subtotal you see. Then check: gross_pay − total_deductions = net_pay; if not, look again for a block you missed.
 - id_numbers: only on a payslip or SSS record, the worker's government ID numbers exactly as printed, as [{"type": "sss" | "philhealth" | "pagibig" | "tin", "value": "05-1234567-8"}]. (They are only used to check one person isn't on several accounts and are never shown or stored; the "never copy a full ID number" rule is for fields.) Empty for other documents.
 
 Reply with ONLY a json object in exactly this shape (values here are just an example):
@@ -517,7 +530,7 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
       flags.push({
          code: 'payslip_math',
          severity: 'red',
-         detail: `Gross ${p.gross_pay} − deductions ${p.total_deductions} = ${round2(p.gross_pay - p.total_deductions)}, but net pay says ${p.net_pay}.`
+         detail: `Gross ${p.gross_pay} − deductions ${p.total_deductions} = ${round2(p.gross_pay - p.total_deductions)}, but net pay says ${p.net_pay}${p.rechecked ? ' (read twice, same result)' : ''}.`
       });
    }
    for (const pdf of ctx.pdfs) {
@@ -892,6 +905,42 @@ const deepseekJson = async <T>(
 const arr = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 const numOrNull = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && v.trim() && Number.isFinite(Number(v.replace(/,/g, ''))) ? Number(v.replace(/,/g, '')) : null);
 const strOrNull = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const sectionsOf = (raw: unknown): Array<{ label: string; amount: number }> =>
+   arr<Record<string, unknown>>(raw)
+      .map((x) => ({ label: String(x?.label ?? '').slice(0, 60), amount: numOrNull(x?.amount) ?? NaN }))
+      .filter((x) => Number.isFinite(x.amount) && x.amount >= 0);
+
+/** Gross − deductions = net within ₱1 (the payroll rounding we already allow). Null when a number is missing. Pure. */
+export const payslipAddsUp = (p: Nullable<Payslip>): boolean | null =>
+   p?.gross_pay == null || p.total_deductions == null || p.net_pay == null ? null : Math.abs(p.gross_pay - p.total_deductions - p.net_pay) <= 1;
+
+/**
+ * The AI often copies only the first deductions subtotal. When the sections it listed add up and the
+ * total it gave doesn't, the sections win (total = their sum). Pure.
+ */
+export const reconcilePayslip = (p: Payslip): Payslip => {
+   if (payslipAddsUp(p) !== false || !p.deduction_sections?.length) return p;
+   const sum = round2(p.deduction_sections.reduce((s, x) => s + x.amount, 0));
+   return payslipAddsUp({ ...p, total_deductions: sum }) ? { ...p, total_deductions: sum } : p;
+};
+
+// A payslip whose numbers didn't add up gets one more, payslip-only read before anyone calls it edited.
+export const PAYSLIP_RECHECK_NOTE = `
+
+SECOND LOOK AT THIS PAYSLIP: on the first read gross pay − deductions did not equal net pay. Usually a deductions block was missed (an "Other Deductions" or "Loan Deductions" column beside or under the government one), or an Earnings row like Tardy/Late/Absent is a minus. Read the payslip's money again, slowly: gross pay, EVERY deductions block with its subtotal in deduction_sections, total_deductions = all of them, and net pay. Copy only what is printed. transactions can be empty.`;
+
+/**
+ * The recheck's payslip replaces the first one only if it adds up and reads the same net pay (so a
+ * changed net pay can't sneak past the check); otherwise the first read stays and the flag says it was
+ * read twice. Pure.
+ */
+export const pickRecheckedPayslip = (first: Payslip, again: Nullable<Payslip>): Payslip => {
+   if (again && payslipAddsUp(again) && first.net_pay != null && again.net_pay != null && Math.abs(again.net_pay - first.net_pay) <= 1) {
+      return { ...again, employer: again.employer ?? first.employer, rechecked: true };
+   }
+   return { ...first, rechecked: true };
+};
+
 const DOC_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement', 'payslip', 'remittance', 'business_permit', 'gig_earnings', 'seller_payout', 'freelance_earnings', 'sss_contributions', 'other']);
 
 /** Make whatever came back match Extracted exactly (JSON mode has no schema). Pure. */
@@ -908,7 +957,7 @@ export const normalizeExtracted = (raw: Record<string, unknown>): Extracted => {
       period_end: strOrNull(raw.period_end),
       opening_balance: numOrNull(raw.opening_balance),
       closing_balance: numOrNull(raw.closing_balance),
-      payslip: p && typeof p === 'object' ? { employer: strOrNull(p.employer), gross_pay: numOrNull(p.gross_pay), total_deductions: numOrNull(p.total_deductions), net_pay: numOrNull(p.net_pay) } : null,
+      payslip: p && typeof p === 'object' ? reconcilePayslip({ employer: strOrNull(p.employer), gross_pay: numOrNull(p.gross_pay), total_deductions: numOrNull(p.total_deductions), net_pay: numOrNull(p.net_pay), deduction_sections: sectionsOf(p.deduction_sections) }) : null,
       fields: arr<Record<string, unknown>>(raw.fields).map((f) => ({
          key: String(f.key ?? ''),
          label: String(f.label ?? f.key ?? ''),
@@ -1080,6 +1129,17 @@ export const BILL_NOTE = `
 THIS UPLOAD IS A BILL (electricity, water, internet or phone), sent to show the person's monthly costs, not proof of income. For this upload only the "not proof of income" rule does not apply: read it (readable true when you can read it), doc_type other, transactions empty, and put these in fields (value as plain text, numbers without commas): {"key": "amount_due", "value": the total amount due}, {"key": "due_date", "value": the due date as YYYY-MM-DD}, {"key": "months_late", "value": how many months are unpaid or overdue as printed (a previous unpaid balance, arrears, a disconnection notice), 0 when none is shown}, {"key": "account_name", "value": the name on the bill}.`;
 
 const extract = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
+   const doc = await extractOnce(apiKey, files, extraSystem, open);
+   if (doc.doc_type !== 'payslip' || !doc.payslip || payslipAddsUp(doc.payslip) !== false) return doc;
+   // Doesn't add up: one more read of the payslip alone before the team sees "edited?" (~1¢, rare).
+   const again = await extractOnce(apiKey, files, extraSystem + PAYSLIP_RECHECK_NOTE, open).catch((err) => {
+      console.error('payslip recheck failed', err instanceof Error ? err.message : err);
+      return null;
+   });
+   return { ...doc, payslip: pickRecheckedPayslip(doc.payslip, again?.payslip ?? null) };
+};
+
+const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
    // One entry per page (a screenshot, a PDF page's text, a scanned page's photo), each already
    // labelled with its page number across the whole send.
    const pages: ChatPart[][] = [];
