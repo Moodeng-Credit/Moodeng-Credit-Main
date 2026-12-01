@@ -7,6 +7,9 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { isOpenfortWalletProvider } from '@/lib/walletProvider';
 import type { RootState } from '@/store/store';
 
+// The team's no-money test (migration 20261202030000_auto_repay_probe.sql): no loan, nothing owed.
+const PROBE_LOAN_ID = '00000000-0000-0000-0000-000000000000';
+
 type PendingGrant = {
    loan_id: string;
    vault_address: string;
@@ -22,16 +25,17 @@ type PendingGrant = {
  * Then a later deposit into their wallet pays the loan without them tapping Repay.
  *
  * Silent and best-effort: the server only lists loans when the auto_repay switch is on for this user, the
- * wallet code never prompts, and any failure is recorded (at most 3 tries a day) and otherwise ignored.
+ * wallet unlocks the way a send does (no prompt), and any failure is recorded (at most 3 tries a day).
  * Runs once per page load, a few seconds after sign-in so it doesn't compete with the first screen.
  */
 export function useAutoRepaySetup() {
    const userId = useSelector((s: RootState) => s.auth.user?.id);
    const walletProvider = useSelector((s: RootState) => s.auth.user?.walletProvider);
+   const walletAddress = useSelector((s: RootState) => s.auth.user?.walletAddress);
    const ran = useRef<string | null>(null);
 
    useEffect(() => {
-      if (!userId || !isOpenfortWalletProvider(walletProvider) || ran.current === userId) return;
+      if (!userId || !walletAddress || !isOpenfortWalletProvider(walletProvider) || ran.current === userId) return;
       ran.current = userId;
       const timer = window.setTimeout(() => {
          void (async () => {
@@ -48,8 +52,13 @@ export function useAutoRepaySetup() {
                      owedUsd: owed,
                      sessionAddress: g.session_address,
                      validUntil,
-                     callLimit: Number(g.call_limit) || 4
+                     callLimit: Number(g.call_limit) || 4,
+                     expectedAddress: walletAddress
                   });
+                  if (g.loan_id === PROBE_LOAN_ID) {
+                     await supabase.rpc('auto_repay_save_probe', { p_session_id: sessionId, p_detail: null });
+                     continue;
+                  }
                   await supabase.rpc('auto_repay_save_grant', {
                      p_loan: g.loan_id,
                      p_status: 'active',
@@ -60,8 +69,10 @@ export function useAutoRepaySetup() {
                   });
                } catch (err) {
                   const reason = err instanceof Error ? err.message : String(err);
-                  // Not unlocked on this device: not a failure, just try on a later visit.
-                  if (/not unlocked/.test(reason)) return;
+                  if (g.loan_id === PROBE_LOAN_ID) {
+                     await supabase.rpc('auto_repay_save_probe', { p_session_id: null, p_detail: reason.slice(0, 500) });
+                     continue;
+                  }
                   console.warn('[auto-repay] setup failed', reason);
                   await supabase.rpc('auto_repay_save_grant', {
                      p_loan: g.loan_id,
@@ -76,7 +87,7 @@ export function useAutoRepaySetup() {
          })().catch((err) => console.warn('[auto-repay] setup skipped', err));
       }, 8000);
       return () => window.clearTimeout(timer);
-   }, [userId, walletProvider]);
+   }, [userId, walletProvider, walletAddress]);
 }
 
 /** Loans with auto-pay set up (for the repay screen's "Auto-pay is on" line). Empty when the switch is off. */
