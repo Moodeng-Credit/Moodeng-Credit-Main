@@ -5,7 +5,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { rmsOf, VOICE_FRAME_MS, voicedSeconds } from '@/lib/intake/voice';
-import { browserRecorder, MIC_CONSTRAINTS, RECORDER_TIMESLICE_MS } from '@/lib/videoRecorder';
+import { currentMicGroup, loadMicFilterTest, micConstraintsFor, type MicGroup } from '@/lib/micFilterTest';
+import { browserRecorder, RECORDER_TIMESLICE_MS } from '@/lib/videoRecorder';
 
 export const MIN_SECONDS = 15;
 export type ClipPhase = 'ready' | 'starting' | 'rec' | 'preview' | 'fail';
@@ -15,7 +16,7 @@ export const START_TIMEOUT_MS = 10_000;
 /** Can this page record by itself? (No: the phone's own camera app is opened instead.) */
 export const canRecordHere = () => Boolean(clipType()) && typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
 /** voiced: seconds of voice heard while recording (src/lib/intake/voice.ts); null/missing = not measured. */
-export type Clip = { blob: Blob; seconds: number; voiced?: number | null };
+export type Clip = { blob: Blob; seconds: number; voiced?: number | null; mic?: MicGroup | null };
 
 type AnyAudioContext = {
    state?: string;
@@ -99,6 +100,8 @@ export const browserHint = (ua: string) =>
    ].join('/');
 
 export function useClip(maxSeconds: number, facing: 'user' | 'environment' = 'user') {
+   // The choppy-audio test's switch, asked once per page (it only changes anything while it is on).
+   useEffect(() => loadMicFilterTest(), []);
    const [phase, setPhase] = useState<ClipPhase>('ready');
    const [seconds, setSeconds] = useState(0);
    const [reason, setReason] = useState<FailReason | null>(null);
@@ -150,6 +153,8 @@ export function useClip(maxSeconds: number, facing: 'user' | 'environment' = 'us
       setClip(null);
       setSeconds(0);
       let late = false;
+      // The choppy-audio test (src/lib/micFilterTest.ts): null = test off, record as before.
+      const mic = currentMicGroup();
       const stall = window.setTimeout(() => {
          late = true;
          fail('timeout');
@@ -158,7 +163,7 @@ export function useClip(maxSeconds: number, facing: 'user' | 'environment' = 'us
          // The front camera for a talking answer (as the pre-screening's recorder); the back one to show the workplace.
          const got = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: facing, width: { ideal: 480 }, height: { ideal: 640 } },
-            audio: MIC_CONSTRAINTS
+            audio: micConstraintsFor(mic)
          });
          window.clearTimeout(stall);
          if (late) {
@@ -190,7 +195,7 @@ export function useClip(maxSeconds: number, facing: 'user' | 'environment' = 'us
          release();
          const blob = new Blob(chunks, { type: type.split(';')[0] });
          if (!blob.size) return fail('empty');
-         setClip({ blob, seconds: secs, voiced });
+         setClip({ blob, seconds: secs, voiced, mic });
          setPhase('preview');
       };
       r.onerror = () => fail('error');

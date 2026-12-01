@@ -20,7 +20,6 @@ import MedicalBodyMap from '@/app/screen/MedicalBodyMap';
 import { expectMessengerPhotos, PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import RecordReadyCard from '@/app/screen/RecordReadyCard';
 import { useLocalization } from '@/i18n/LocalizationProvider';
-import { usePrivacyConsent } from '@/lib/privacyConsent';
 import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
@@ -29,6 +28,7 @@ import { firstOpenCard, notYetReason, visibleAnswers } from '@/lib/intake/cards'
 import { loadIntakePictures } from '@/lib/intake/pictures';
 import { markCodeStepDone, shouldAskInviteCodeSignedIn, shouldAskInviteCodeSignedOut } from '@/lib/inviteCodeStep';
 import { EMPTY_MEDICAL, medicalAnswerText, type MedicalPick } from '@/lib/medicalPick';
+import { currentMicGroup, loadMicFilterTest, micConstraintsFor, type MicGroup } from '@/lib/micFilterTest';
 import {
    isPersonalInviteCode,
    joinPrescreenPath,
@@ -43,6 +43,7 @@ import {
    docHint,
    INTRO_SELFIE_FILE,
    introSelfieDue,
+   isNoProof,
    MEDICAL_CHOICES,
    type MedicalChoice,
    minutesLeft,
@@ -54,11 +55,11 @@ import {
    saveDraft,
    sendHelp,
    type SendProblem,
-   isNoProof,
    sendProblemOf
 } from '@/lib/prescreenV2';
+import { usePrivacyConsent } from '@/lib/privacyConsent';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
-import { browserRecorder, MIC_CONSTRAINTS, RECORDER_TIMESLICE_MS } from '@/lib/videoRecorder';
+import { browserRecorder, RECORDER_TIMESLICE_MS } from '@/lib/videoRecorder';
 import { audioContextCtor, joinChunks, wavBlob, wavFromMediaFile } from '@/lib/wavAudio';
 import type { RootState } from '@/store/store';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton, StepTrail } from '@/views/dashboard/components/connectKit';
@@ -303,7 +304,8 @@ const extensionFor = (type: string) => (type === 'video/webm' ? 'webm' : type ==
 
 // ── Recording one answer ────────────────────────────────────────────────────────────────────────────
 
-type Clip = { video: Blob | null; audio: Blob | null; seconds: number; url: string | null };
+/** mic: the choppy-audio test group it was recorded in (src/lib/micFilterTest.ts); missing = not in the test. */
+type Clip = { video: Blob | null; audio: Blob | null; seconds: number; url: string | null; mic?: MicGroup | null };
 type RecorderState = 'idle' | 'starting' | 'recording' | 'review';
 
 /**
@@ -388,6 +390,8 @@ export function AnswerRecorder({
       setState('starting');
       // Made inside the tap, before anything is awaited: phones only let sound start from a tap.
       const ctx = new Ctor();
+      // The choppy-audio test: this phone's group (null = test off, record as before).
+      const mic = currentMicGroup();
       void ctx.resume().catch(() => undefined);
       let stream: MediaStream;
       let timedOut = false;
@@ -403,7 +407,7 @@ export function AnswerRecorder({
       try {
          stream = await navigator.mediaDevices.getUserMedia({
             video: { facingMode: 'user', width: { ideal: 480 }, height: { ideal: 640 } },
-            audio: MIC_CONSTRAINTS
+            audio: micConstraintsFor(mic)
          });
       } catch (err) {
          window.clearTimeout(stallTimer);
@@ -474,14 +478,14 @@ export function AnswerRecorder({
          // No sound, or only silence, came through the microphone tap: read it out of the clip instead.
          const heard = samples.some((v) => Math.abs(v) > 0.002);
          if (heard) {
-            setClip({ video, audio: wavBlob(samples, rate), seconds, url });
+            setClip({ video, audio: wavBlob(samples, rate), seconds, url, mic });
             setState('review');
             return;
          }
          setReadingClip(true);
          setState('starting');
          void wavFromMediaFile(video).then((sound) => {
-            setClip({ video, audio: sound?.wav ?? null, seconds, url });
+            setClip({ video, audio: sound?.wav ?? null, seconds, url, mic });
             setState('review');
          });
       };
@@ -651,6 +655,10 @@ const startRpc = async (args: { p_name: string | null; p_ref: string | null; p_b
 // ── The page ────────────────────────────────────────────────────────────────────────────────────────
 
 export default function PreScreeningPage({ preview }: { preview?: ScreenPreview }) {
+   // The choppy-audio test's switch (src/lib/micFilterTest.ts): asked once; off until the server says on.
+   useEffect(() => {
+      if (!preview) loadMicFilterTest();
+   }, [preview]);
    const { code } = useParams<{ code?: string }>();
    const ref = code ?? new URLSearchParams(window.location.search).get('ref') ?? '';
    // Data privacy consent (switch privacy_consent): once, before the first question. Off / unknown = today's page.
@@ -1451,6 +1459,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          setError('Could not send. Check your connection and tap Next again.');
          return;
       }
+      // The choppy-audio test: which group this clip was recorded in, and where it is, to listen to both later.
+      if (clip.mic) trackPrescreenStep('mic_test', { group: clip.mic, video: answer.video, audio: answer.audio, seconds: answer.seconds });
       // First take of this answer: the AI looks and listens once and, if it can't be used (face not
       // visible, hard to hear, didn't answer), says kindly what would help. Never blocks, never twice.
       if (v2 && token && !clipTip[question.id]) {
