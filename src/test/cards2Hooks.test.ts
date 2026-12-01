@@ -70,7 +70,7 @@ describe('cards v2 hooks, flag on', () => {
       const html = renderToStaticMarkup(createElement(LimitSpinPrompt));
       expect(html).toContain('data-testid="limit-spin-countdown"');
       expect(html).toContain('data-testid="cards2-chalk"');
-      expect(html).toContain('Win a bonus for it while you wait');
+      expect(html).toContain('Earn a bonus for it while you wait');
       expect(html).not.toContain('🎡');
    });
 

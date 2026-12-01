@@ -1,7 +1,7 @@
 import { type PointerEvent as ReactPointerEvent, useEffect, useRef, useState } from 'react';
 
 import Cards2Localized from '@/components/cards2/Cards2Localized';
-import { isCardsV2Enabled } from '@/components/cards2/flag';
+import { useCardsV2Enabled } from '@/components/cards2/flag';
 import WhichLoanCardV2 from '@/components/cards2/WhichLoanCardV2';
 import type { WhichLoanChoice, WhichLoanOptionView, WhichLoanView } from '@/lib/whichLoan';
 
@@ -138,6 +138,7 @@ function SlideToChoose({
 }
 
 export default function WhichLoanCard({ view, onChoose }: { view: WhichLoanView; onChoose: (choice: WhichLoanChoice) => void }) {
+   const cardsV2 = useCardsV2Enabled();
    const [armed, setArmed] = useState<WhichLoanChoice | null>(null);
    const [done, setDone] = useState<WhichLoanChoice | null>(null);
    const timer = useRef<number | null>(null);
@@ -158,8 +159,8 @@ export default function WhichLoanCard({ view, onChoose }: { view: WhichLoanView;
       timer.current = window.setTimeout(() => onChoose(choice), still ? 0 : 450);
    };
 
-   // cards v2 hook (VITE_CARDS_V2): the same view and the same handles, drawn as cards E1–E3. Off = below.
-   if (isCardsV2Enabled()) {
+   // cards v2 hook (switch cards_v2): the same view and the same handles, drawn as cards E1–E3. Off = below.
+   if (cardsV2) {
       const slide = (option: WhichLoanOptionView) => (
          <SlideToChoose
             option={option}

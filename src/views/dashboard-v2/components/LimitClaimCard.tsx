@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { isCardsV2Enabled } from '@/components/cards2/flag';
+import { useCardsV2Enabled } from '@/components/cards2/flag';
 
 import { useClaimLimitIncrease, useLimitClaims } from '@/hooks/useLimitClaims';
 
@@ -160,7 +160,8 @@ function LimitClaimCardV1({ enabled = true, className = '' }: { enabled?: boolea
    );
 }
 
-// cards v2 hook (VITE_CARDS_V2): the same data, drawn as card A1. Off = the card above, unchanged.
+// cards v2 hook (switch cards_v2): the same data, drawn as card A1. Off = the card above, unchanged.
 export default function LimitClaimCard(props: { enabled?: boolean; className?: string }) {
-   return isCardsV2Enabled() ? <LimitClaimCardV2 {...props} /> : <LimitClaimCardV1 {...props} />;
+   const cardsV2 = useCardsV2Enabled();
+   return cardsV2 ? <LimitClaimCardV2 {...props} /> : <LimitClaimCardV1 {...props} />;
 }

@@ -23,7 +23,7 @@ export default function SpinRestingCard({
    wait: SpinRestingWait;
    /** The open date (spinUnlockLabel); null when it couldn't be read. */
    label: string | null;
-   /** True = "Win a bonus for it while you wait" (today's +$1 promise); false = the plain game line. */
+   /** True = "Earn a bonus for it while you wait" (today's +$1 promise); false = the plain game line. */
    bonus: boolean;
    className?: string;
    onPlay: () => void;

@@ -6,7 +6,7 @@ import { useNavigate } from 'react-router-dom';
 
 import Cards2Localized from '@/components/cards2/Cards2Localized';
 import EarnCard from '@/components/cards2/EarnCard';
-import { isCardsV2Enabled } from '@/components/cards2/flag';
+import { useCardsV2Enabled } from '@/components/cards2/flag';
 import { prepareShareImage, shareInvite } from '@/components/cards2/shareInvite';
 
 import { useFriendReferrals } from '@/hooks/useFriendReferrals';
@@ -32,6 +32,7 @@ const SAMPLE_CODE = 'MARIAC12345';
 
 export function AffiliateUnlockedCard({ isPreview = false }: { isPreview?: boolean }) {
    const navigate = useNavigate();
+   const cardsV2 = useCardsV2Enabled();
    const userId = useSelector((state: RootState) => state.auth.user?.id) ?? '';
    const live = !isPreview && Boolean(userId) && isSupabaseBrowserConfigured();
    const refunds = useQuery({
@@ -52,9 +53,9 @@ export function AffiliateUnlockedCard({ isPreview = false }: { isPreview?: boole
    // invite_reward = pandesal: the same card in Pandesal; null = cash, unchanged.
    const pandesal = pandesalInviteOf(data);
 
-   // cards v2 hook (VITE_CARDS_V2): the same numbers, drawn as card D1 (the share sheet carries the D2 picture). Only for
+   // cards v2 hook (switch cards_v2): the same numbers, drawn as card D1 (the share sheet carries the D2 picture). Only for
    // borrowers whose friends can earn them money (get_my_interest_refunds isAffiliate). Off = the card below.
-   if (isCardsV2Enabled()) {
+   if (cardsV2) {
       if (!isPreview && !data.isAffiliate) return null;
       return (
          <Cards2Localized

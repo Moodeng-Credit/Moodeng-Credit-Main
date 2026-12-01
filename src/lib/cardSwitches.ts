@@ -1,0 +1,71 @@
+/**
+ * Runtime card switches (supabase/migrations/20261201233000_card_switches.sql): telegram_bot_settings
+ * `cards_v2` and `which_loan_card`, each off | test | on with a `<key>_test_user_ids` list. The server answers
+ * public.card_switches() for the signed-in person; App.tsx asks once per user (useCardSwitchesLoader) and puts the
+ * answer here. Everything else reads it synchronously (isCardsV2Enabled / isWhichLoanCardEnabled) and re-renders
+ * through useSyncExternalStore when it lands.
+ *
+ * Default (and on any error, signed out, or another person signing in): both off = today's cards, unchanged.
+ * No Supabase import here, so the flag readers stay cheap to import (and to test).
+ */
+
+export interface CardSwitches {
+   cardsV2: boolean;
+   whichLoanCard: boolean;
+}
+
+export const CARD_SWITCHES_OFF: CardSwitches = Object.freeze({ cardsV2: false, whichLoanCard: false });
+
+/** The server's {cards_v2, which_loan_card}; anything but a literal true is off. */
+export function parseCardSwitches(raw: unknown): CardSwitches {
+   if (!raw || typeof raw !== 'object') return CARD_SWITCHES_OFF;
+   const value = raw as { cards_v2?: unknown; which_loan_card?: unknown };
+   const next = { cardsV2: value.cards_v2 === true, whichLoanCard: value.which_loan_card === true };
+   return next.cardsV2 || next.whichLoanCard ? next : CARD_SWITCHES_OFF;
+}
+
+let current: CardSwitches = CARD_SWITCHES_OFF;
+const listeners = new Set<() => void>();
+
+export const getCardSwitches = (): CardSwitches => current;
+
+export function setCardSwitches(next: CardSwitches): void {
+   if (next.cardsV2 === current.cardsV2 && next.whichLoanCard === current.whichLoanCard) return;
+   current = next.cardsV2 || next.whichLoanCard ? { ...next } : CARD_SWITCHES_OFF;
+   for (const listener of [...listeners]) listener();
+}
+
+export function subscribeCardSwitches(listener: () => void): () => void {
+   listeners.add(listener);
+   return () => {
+      listeners.delete(listener);
+   };
+}
+
+// The last answer per person, so the next visit starts on the right cards (no swap mid-load). Per-device
+// convenience only: the server's answer always wins once it lands. Storage can be missing or throw.
+const CACHE_PREFIX = 'moodeng.cardSwitches.';
+
+export function readCachedCardSwitches(userId: string): CardSwitches {
+   try {
+      const raw = window.localStorage.getItem(CACHE_PREFIX + userId);
+      return raw ? parseCardSwitches(JSON.parse(raw)) : CARD_SWITCHES_OFF;
+   } catch {
+      return CARD_SWITCHES_OFF;
+   }
+}
+
+export function writeCachedCardSwitches(userId: string, value: CardSwitches): void {
+   try {
+      if (value.cardsV2 || value.whichLoanCard) {
+         window.localStorage.setItem(
+            CACHE_PREFIX + userId,
+            JSON.stringify({ cards_v2: value.cardsV2, which_loan_card: value.whichLoanCard })
+         );
+      } else {
+         window.localStorage.removeItem(CACHE_PREFIX + userId);
+      }
+   } catch {
+      // ignore: the server's answer is still used for this visit
+   }
+}

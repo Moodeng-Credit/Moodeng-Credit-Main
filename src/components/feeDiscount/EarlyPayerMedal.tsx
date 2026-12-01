@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import Cards2Localized from '@/components/cards2/Cards2Localized';
 import EarlyPayerCard from '@/components/cards2/EarlyPayerCard';
-import { isCardsV2Enabled } from '@/components/cards2/flag';
+import { useCardsV2Enabled } from '@/components/cards2/flag';
 
 import { shortDollars } from '@/lib/feeDiscount';
 import { fetchMyFeeDiscount, type MyFeeDiscount } from '@/lib/feeDiscountApi';
@@ -45,6 +45,7 @@ export function EarlyPayerMedal({
    /** The borrower's loan ids: a coupon whose earned_loan_id is not one of them came from the bakery. */
    loanIds?: readonly string[] | null;
 }) {
+   const cardsV2 = useCardsV2Enabled();
    const [mine, setMine] = useState<MyFeeDiscount | null>(null);
    useEffect(() => {
       if (isPreview) return;
@@ -75,9 +76,9 @@ export function EarlyPayerMedal({
          </div>
       );
    }
-   // cards v2 hook (VITE_CARDS_V2): the same earned amount, drawn as card C1. Off = the medal below. (After the
+   // cards v2 hook (switch cards_v2): the same earned amount, drawn as card C1. Off = the medal below. (After the
    // bakery coupon above: a coupon is never shown as an Early Payer medal, in either look.)
-   if (isCardsV2Enabled())
+   if (cardsV2)
       return <Cards2Localized render={(copy) => <EarlyPayerCard amount={amount} copy={copy} className={className} />} />;
    return (
       <div

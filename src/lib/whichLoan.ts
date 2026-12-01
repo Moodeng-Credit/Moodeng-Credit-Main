@@ -1,5 +1,9 @@
-import { growthRuleFor, MAX_CREDIT_LIMIT } from '@/config/creditTiers';
+import { useSyncExternalStore } from 'react';
+
 import type { LimitCeiling } from '@/hooks/useLimitCeiling';
+
+import { growthRuleFor, MAX_CREDIT_LIMIT } from '@/config/creditTiers';
+import { getCardSwitches, subscribeCardSwitches } from '@/lib/cardSwitches';
 import { capUsableLimit, isPaceCapping } from '@/lib/pace';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 
@@ -18,11 +22,18 @@ import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/sup
 // is the growth of a loan held and paid on time. Borrowers only ever see their own rule; nothing here says
 // that anyone else's differs.
 //
-// Behind a client flag, default OFF: VITE_WHICH_LOAN_CARD_ENABLED=true (needs a rebuild). Off = no card,
-// no extra request, the form exactly as before.
+// Behind a runtime switch, default OFF: telegram_bot_settings `which_loan_card` off | test | on
+// (+ which_loan_card_test_user_ids), read once per signed-in person (src/lib/cardSwitches.ts).
+// VITE_WHICH_LOAN_CARD_ENABLED=true at build time still forces it on for everyone. Off = no card, no extra
+// request, the form exactly as before.
 
 /** Read at call time (not at import), so tests can stub it. */
-export const isWhichLoanCardEnabled = (): boolean => import.meta.env.VITE_WHICH_LOAN_CARD_ENABLED === 'true';
+export const isWhichLoanCardEnabled = (): boolean =>
+   import.meta.env.VITE_WHICH_LOAN_CARD_ENABLED === 'true' || getCardSwitches().whichLoanCard;
+
+/** isWhichLoanCardEnabled for a component: re-renders when the switch's answer arrives. */
+export const useWhichLoanCardEnabled = (): boolean =>
+   useSyncExternalStore(subscribeCardSwitches, isWhichLoanCardEnabled, isWhichLoanCardEnabled);
 
 export type WhichLoanFull = 'grow' | 'spin' | 'top';
 export type WhichLoanModel = { amount: number; full: WhichLoanFull };
@@ -82,7 +93,8 @@ export function whichLoanModel(input: WhichLoanInput): WhichLoanModel | null {
 /** While a card is waiting for a choice, the form fields are not shown. */
 type HasAmount = { amount: number };
 
-export const isWhichLoanPending = (card: HasAmount | null | undefined, choice: WhichLoanChoice | null): boolean => card != null && choice === null;
+export const isWhichLoanPending = (card: HasAmount | null | undefined, choice: WhichLoanChoice | null): boolean =>
+   card != null && choice === null;
 
 /** "A smaller loan": the amount must stay strictly below $X. Null = no extra cap (the form as before). */
 export const smallLoanCap = (card: HasAmount | null | undefined, choice: WhichLoanChoice | null): number | null =>

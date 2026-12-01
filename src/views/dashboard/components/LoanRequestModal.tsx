@@ -159,7 +159,7 @@ interface LoanRequestModalProps {
    topNotice?: React.ReactNode;
    /**
     * "Which loan do you want?" (spec 6b, src/lib/whichLoan.ts): shown before the amount for a borrower with a
-    * repaid loan. Null (the default, and always with VITE_WHICH_LOAN_CARD_ENABLED off) = the form as before.
+    * repaid loan. Null (the default, and always with the which_loan_card switch off) = the form as before.
     */
    whichLoan?: WhichLoanView | null;
    canUseReferralBoost?: boolean;

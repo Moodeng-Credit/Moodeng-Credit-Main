@@ -1,7 +1,9 @@
 // Cards v2 words, EN + Filipino, from the approved design (scratchpad cards3/strings.json and cards.js).
 // Every dollar figure is a template filled from the server's numbers: the design's sample amounts ($2, $20,
 // $60, "Fri, Dec 4") are never shown. Few plain words. Never "wallet", "loan shark", "level", "limited", and
-// nothing about tiers or other borrowers' rules. Filipino NEEDS A NATIVE SPEAKER CHECK (spec section 7).
+// nothing about tiers or other borrowers' rules. No money-game words either (bet, gamble, jackpot, win money,
+// cash prize, cashback), no "score" / "rejected", no "voucher" (being retired), and "OLA" only as "illegal OLA".
+// Filipino NEEDS A NATIVE SPEAKER CHECK (spec section 7).
 
 export type Cards2Lang = 'en' | 'fil';
 export const cards2Lang = (locale?: string | null): Cards2Lang => (locale === 'fil' ? 'fil' : 'en');
@@ -10,7 +12,25 @@ export const cards2Lang = (locale?: string | null): Cards2Lang => (locale === 'f
 export const usd = (value: number): string => `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
 
 /** Words borrowers must never read on these cards (checked by the tests, on word boundaries). */
-export const CARDS2_BANNED = [/\bwallet\b/i, /\bloan shark\b/i, /\blevels?\b/i, /\blimited\b/i, /\btiers?\b/i, /\bgroups?\b/i];
+export const CARDS2_BANNED = [
+   /\bwallet\b/i,
+   /\bloan shark\b/i,
+   /\blevels?\b/i,
+   /\blimited\b/i,
+   /\btiers?\b/i,
+   /\bgroups?\b/i,
+   /\bscores?\b/i,
+   /\brejected\b/i,
+   /\bbet(s|ting)?\b/i,
+   /\bgambl/i,
+   /\bjackpots?\b/i,
+   /\bcash ?back\b/i,
+   /\bwin(ning)? money\b/i,
+   /\bcash prizes?\b/i,
+   /\bvouchers?\b/i,
+   // a bare "OLA" (Moodeng is itself an online lender): only ever "illegal OLA"
+   /(?<![Ii]llegal )\bOLAs?\b/
+];
 
 const en = {
    yourLimit: 'Your limit',
@@ -56,7 +76,7 @@ const en = {
    itOpens: 'It opens',
    eightAm: '8 AM',
    sleepAlt: 'Moodeng sleeps with her pillow',
-   waitBonus: 'Win a bonus for it while you wait 🦈',
+   waitBonus: 'Earn a bonus for it while you wait 🦈',
    waitPlain: 'Something fun while you wait 🦈',
    playChomp: 'Play Shark Chomp',
    // C1
@@ -143,7 +163,8 @@ const fil: Cards2Copy = {
    itOpens: 'Bubukas sa',
    eightAm: '8 AM',
    sleepAlt: 'Tulog si Moodeng, yakap ang unan',
-   waitBonus: 'Manalo ng bonus habang naghihintay 🦈',
+   // NATIVE CHECK NEEDED (was 'Manalo ng bonus…': no 'win' wording on money cards)
+   waitBonus: 'Kumita ng bonus habang naghihintay 🦈',
    waitPlain: 'May laro habang naghihintay 🦈',
    playChomp: 'Laruin ang Shark Chomp',
    paidEarly: 'Maaga kang nagbayad!',
