@@ -193,25 +193,28 @@ export default function DocumentsPage({
       if (kinds.length <= 1) setEarnId(null);
    };
 
-   const showStatus = useCallback((status: Status) => {
-      if (!status) return setPhase('pick');
-      setReason(status.reason);
-      setSentAt(Date.parse(status.sent_at));
-      setFileCount(status.file_count);
-      setDocId(status.id);
-      setQuestions(status.questions);
-      setQuestionTotal(status.questions.length);
-      // Left checking / in review 3+ days with nothing for them to answer: the team never decided it, so
-      // the income ask (incomeAsk) asks again. Coming from that ask (the loan form, or the dashboard card's
-      // ?again=1), land on "send a document", not on "the team is reviewing". Anywhere else (registration
-      // included) the status screen stays as it was.
-      const stale =
-         askAgain &&
-         (status.stage === 'checking' || status.stage === 'in_review') &&
-         status.questions.length === 0 &&
-         isStaleIncomeReview(status.sent_at);
-      setPhase(stale ? 'pick' : status.stage);
-   }, [askAgain]);
+   const showStatus = useCallback(
+      (status: Status) => {
+         if (!status) return setPhase('pick');
+         setReason(status.reason);
+         setSentAt(Date.parse(status.sent_at));
+         setFileCount(status.file_count);
+         setDocId(status.id);
+         setQuestions(status.questions);
+         setQuestionTotal(status.questions.length);
+         // Left checking / in review 3+ days with nothing for them to answer: the team never decided it, so
+         // the income ask (incomeAsk) asks again. Coming from that ask (the loan form, or the dashboard card's
+         // ?again=1), land on "send a document", not on "the team is reviewing". Anywhere else (registration
+         // included) the status screen stays as it was.
+         const stale =
+            askAgain &&
+            (status.stage === 'checking' || status.stage === 'in_review') &&
+            status.questions.length === 0 &&
+            isStaleIncomeReview(status.sent_at);
+         setPhase(stale ? 'pick' : status.stage);
+      },
+      [askAgain]
+   );
 
    // Where is their latest send? (Skipped in design previews.)
    useEffect(() => {
