@@ -1263,6 +1263,8 @@ const authSlice = createSlice({
       clearAuth: (state) => {
          state.user = defaultUser;
          state.username = null;
+         // Signed out means nothing of ours is loading; a leftover true keeps ProtectedRoute on <Loading />.
+         state.isLoading = false;
          state.error = null;
          state.userProfiles = {};
       },
