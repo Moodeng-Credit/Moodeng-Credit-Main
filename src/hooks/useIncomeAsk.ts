@@ -117,7 +117,10 @@ export function useIncomeAsk(options: {
 
    const { data: doc, isFetchedAfterMount } = useQuery({
       queryKey: ['income-ask-doc', userId],
-      queryFn: async () => incomeAskDocStatus((await fetchIncomeDocStatus())?.stage),
+      queryFn: async () => {
+         const status = await fetchIncomeDocStatus();
+         return incomeAskDocStatus(status?.stage, status?.sent_at);
+      },
       enabled: needsDoc,
       staleTime: 0,
       refetchOnMount: 'always'

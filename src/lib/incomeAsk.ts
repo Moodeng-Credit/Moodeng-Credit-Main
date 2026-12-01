@@ -16,6 +16,19 @@ export const INCOME_ASK_REQUIRED = false;
  */
 export const INCOME_ASK_JOINED_FROM = Date.parse('2026-09-01T00:00:00+07:00');
 
+/**
+ * A send still "checking" or "in review" after this long no longer counts as waiting (owner 2026-12-01): the
+ * team never decided it, so the borrower is asked again and /documents opens on "send a document".
+ */
+export const INCOME_ASK_REVIEW_STALE_MS = 3 * 86_400_000;
+
+/** Sent (ms, or an ISO date) more than INCOME_ASK_REVIEW_STALE_MS ago. Unknown or unreadable = not stale. Pure. */
+export const isStaleIncomeReview = (sentAt: string | number | null | undefined, now: number = Date.now()): boolean => {
+   if (sentAt == null || sentAt === '') return false;
+   const at = typeof sentAt === 'number' ? sentAt : Date.parse(sentAt);
+   return Number.isFinite(at) && now - at > INCOME_ASK_REVIEW_STALE_MS;
+};
+
 /** "Later" on the dashboard card hides it for this long. The loan-request step has no snooze. */
 export const INCOME_ASK_SNOOZE_MS = 7 * 86_400_000;
 
@@ -122,10 +135,15 @@ export const shouldAskForIncomeProof = (input: IncomeAskInput): IncomeAskDecisio
    return { dashboard: !snoozed, loanRequest: true, reason: 'ask' };
 };
 
-/** get_my_income_document's stage → what the prompts need. Pure. */
-export const incomeAskDocStatus = (stage: string | null | undefined): IncomeAskDocStatus =>
+/**
+ * get_my_income_document's stage → what the prompts need. A send left checking / in review past
+ * INCOME_ASK_REVIEW_STALE_MS (`sentAt` = its sent_at) is 'redo': asked again. Pure.
+ */
+export const incomeAskDocStatus = (stage: string | null | undefined, sentAt?: string | number | null, now?: number): IncomeAskDocStatus =>
    stage === 'checking' || stage === 'in_review'
-      ? 'waiting'
+      ? isStaleIncomeReview(sentAt, now)
+         ? 'redo'
+         : 'waiting'
       : stage === 'approved'
         ? 'approved'
         : stage === 'resend' || stage === 'declined'

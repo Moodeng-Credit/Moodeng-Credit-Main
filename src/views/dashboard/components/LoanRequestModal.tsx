@@ -59,7 +59,7 @@ import { MoreCharactersLabel } from '@/i18n/SentenceLabels';
 import type { BorrowerContextState } from '@/lib/borrowerContextFit';
 import { isValidInviteCode, redeemFriendInvite, type RedeemInviteResult } from '@/lib/friendReferrals';
 import { type IdLoanRules, idTermOptions } from '@/lib/idTrack';
-import { INCOME_ASK_REQUIRED } from '@/lib/incomeAsk';
+import { INCOME_ASK_REQUIRED, isStaleIncomeReview } from '@/lib/incomeAsk';
 import { gateMessage, type IncomeDocGate, incomeDocGate } from '@/lib/incomeDocSteps';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import {
@@ -1906,7 +1906,14 @@ export default function LoanRequestModal({
       verified: isVerified,
       joinedAt: user.createdAt,
       locale: reasonLocale,
-      docStatus: incomeDocFacts.fresh ? (incomeDocFacts.doc ? 'waiting' : 'none') : null
+      // An unapproved send left in review 3+ days (isStaleIncomeReview) no longer counts: asked again.
+      docStatus: incomeDocFacts.fresh
+         ? incomeDocFacts.doc
+            ? incomeDocFacts.doc.approved !== true && isStaleIncomeReview(incomeDocFacts.doc.createdAt)
+               ? 'redo'
+               : 'waiting'
+            : 'none'
+         : null
    });
    // The front step, after Why now? and before Which loan?: the 30-day statement when my_statement_state() says
    // it is required and stale (switch statement_required), else the income ask while it has something to ask
