@@ -15,6 +15,8 @@
 //   prescreen_recent   their pre-screening went in WITH proof in the last 48 hours: a photo now is more proof
 //                      (George, 2026-11-21: "during and after … it is clear that would be for that purpose")
 //   docs               they typed DOCS in the last 24 hours
+//   loan_requested     a loan request of theirs is waiting for approval (last 14 days): a returning borrower's
+//                      payslip / bank screenshots at reloan time (George, 2026-12-01: these went to a ticket only)
 //   payslip_screenshot their latest proof of income has the payslip question "screenshot of the chat where you
 //                      got it" (p2) still open: the photo becomes that ANSWER, not a new document, and the
 //                      chat-date check runs (incomeDocs.reviewWithAnswers)
@@ -27,7 +29,14 @@ import { sendMessengerMessage } from './sendpulse.ts';
 type Svc = any;
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
-export type IntakeReason = 'opted_in' | 'prescreen_open' | 'prescreen_skipped' | 'prescreen_recent' | 'docs' | 'payslip_screenshot';
+export type IntakeReason =
+   | 'opted_in'
+   | 'prescreen_open'
+   | 'prescreen_skipped'
+   | 'prescreen_recent'
+   | 'docs'
+   | 'payslip_screenshot'
+   | 'loan_requested';
 
 const DAY = 86_400_000;
 const NOTE = 'Sent on Messenger';
@@ -152,6 +161,15 @@ export async function photoIntakeReason(svc: Svc, userId: string, now = Date.now
       const reason = prescreenReason(ps, count ?? 0, now, ps.status === 'open' && ps.intake_flow ? await proofRequiredOn(svc).catch(() => false) : false);
       if (reason) return reason;
    }
+
+   // A loan request waiting for approval: photos now are proof for it (not repay screenshots: nothing is lent yet).
+   const { count: requested } = await svc
+      .from('loans')
+      .select('id', { count: 'exact', head: true })
+      .eq('borrower_user_id', userId)
+      .eq('loan_status', 'Requested')
+      .gte('created_at', new Date(now - 14 * DAY).toISOString());
+   if (requested) return 'loan_requested';
 
    const { data: events } = await svc
       .from('messenger_contact_events')
