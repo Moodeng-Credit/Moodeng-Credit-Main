@@ -3100,6 +3100,8 @@ export async function sendAdminEmail(input: {
    subject: string;
    message: string;
    dedupeKey?: string;
+   // Default true on the server: each copy cc's Emma + George.
+   ccTeam?: boolean;
 }): Promise<{ sent: number; skipped: number; failed: number; results: AdminEmailResult[] }> {
    const { data, error } = await getSupabaseBrowserClient().functions.invoke('admin-send-email', {
       body: { action: 'send', ...input }

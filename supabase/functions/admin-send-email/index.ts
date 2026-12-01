@@ -11,6 +11,8 @@ import { sendEmail } from '../_shared/email.ts';
 //     their KYC first name, else display name, else "there". Sent one by one (Resend rate limit)
 //     and each send is logged to admin_audit_logs (action 'admin_email_sent'). With a dedupeKey,
 //     anyone already sent that key is skipped, so a retried batch never double-sends.
+//     Every copy is cc'd to the team (TEAM_CC) unless the caller sends `ccTeam: false` (2026-12-01 rule:
+//     important messages to borrowers/partners must reach Emma and George too).
 //
 // Callers: an active owner/admin/support session (the admin panel), or server-side with
 // X-Admin-Token = ADMIN_API_TOKEN (fail-closed: no token configured → header path refused).
@@ -28,6 +30,9 @@ const MAX_SUBJECT = 200;
 const MAX_MESSAGE = 10000;
 // Resend's default limit is 2 requests/second.
 const SEND_GAP_MS = 600;
+
+// Team rule since 2026-12-01: important communications are cc'd to Emma and George.
+const TEAM_CC = ['emma@moodeng.app', 'george@moodeng.app'];
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -89,6 +94,8 @@ serve(async (req) => {
       dedupeKey?: string;
       // Account/loan notices that must reach the person even if they unsubscribed from marketing.
       transactional?: boolean;
+      // Default true. Pass false for a big marketing blast so the team doesn't get one copy per person.
+      ccTeam?: boolean;
    } | null;
    if (!body || body.action !== 'send') return json({ error: 'Unknown action' }, 400);
 
@@ -96,6 +103,7 @@ serve(async (req) => {
    const message = (body.message ?? '').trim();
    const dedupeKey = (body.dedupeKey ?? '').trim() || null;
    const transactional = body.transactional === true;
+   const cc = body.ccTeam === false ? [] : TEAM_CC;
    const recipients = (Array.isArray(body.recipients) ? body.recipients : []).filter(
       (r): r is Recipient => typeof r?.userId === 'string' && r.userId.length > 0
    );
@@ -167,7 +175,7 @@ serve(async (req) => {
       const personalSubject = fill(subject, name);
       const personalText = fill(message, name);
       try {
-         await sendEmail(email, personalSubject, personalText, toHtml(personalText));
+         await sendEmail(email, personalSubject, personalText, toHtml(personalText), cc);
       } catch (err) {
          results.push({
             userId: recipient.userId,
@@ -186,7 +194,7 @@ serve(async (req) => {
          target_table: 'users',
          target_id: recipient.userId,
          target_user_id: recipient.userId,
-         metadata: { subject: personalSubject, dedupe_key: dedupeKey, email }
+         metadata: { subject: personalSubject, dedupe_key: dedupeKey, email, cc }
       });
       results.push({ userId: recipient.userId, email, name, status: 'sent' });
    }
