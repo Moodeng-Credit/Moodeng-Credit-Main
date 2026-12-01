@@ -17,6 +17,7 @@ import PrivacyConsentRow from '@/app/admin/user/PrivacyConsentRow';
 import {
    ANSWER_TEXT,
    type CashoutCheckin,
+   followupText,
    formatMinutes,
    loadCashoutCheckins,
    summarizeCheckins
@@ -1049,6 +1050,7 @@ function CashoutCheckinRows({ userId }: { userId: string }) {
             </span>
          </Row>
          <Row label="Last check-in">{`${bkkDateTime(last.cashout_at)} · ${last.exchange ?? ''} · ${lastText}`}</Row>
+         {followupText(last) ? <Row label="Follow-ups">{followupText(last)}</Row> : null}
       </>
    );
 }

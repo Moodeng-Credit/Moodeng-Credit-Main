@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type CashoutCheckin, summarizeCheckins } from '@/app/admin/user/cashoutCheckins';
+import { type CashoutCheckin, followupText, summarizeCheckins } from '@/app/admin/user/cashoutCheckins';
 
 const NOW = Date.parse('2026-11-30T12:00:00Z');
 const row = (p: Partial<CashoutCheckin>): CashoutCheckin => ({
@@ -37,5 +37,36 @@ describe('summarizeCheckins', () => {
 
    it('is neutral with nothing asked yet', () => {
       expect(summarizeCheckins([row({ sent_at: '2026-11-30T11:30:00Z' })], NOW).tone).toBe('default');
+   });
+});
+
+describe('followupText', () => {
+   const now = Date.parse('2026-12-02T12:00:00Z');
+   it('shows the pesos answer and the next-day answer', () => {
+      expect(
+         followupText(
+            row({
+               pesos_asked_at: '2026-12-01T05:00:00Z',
+               pesos_replied_at: '2026-12-01T05:05:00Z',
+               pesos_minutes: 5,
+               pesos_answer: 'yes',
+               extras_status: 'sent',
+               extras_sent_at: '2026-12-02T01:00:00Z',
+               extras_replied_at: '2026-12-02T03:00:00Z',
+               extras_minutes: 120,
+               extras_answer: 'try'
+            }),
+            now
+         )
+      ).toBe('pesos: ✅ in pesos in 5 min · next day: 🎮 will try in 2h 0m');
+   });
+   it('says when nothing came back, or why it was not sent', () => {
+      expect(
+         followupText(
+            row({ pesos_asked_at: '2026-11-30T05:00:00Z', extras_status: 'skipped', extras_detail: 'Messenger outside 24h' }),
+            now
+         )
+      ).toBe('pesos: 🔕 no reply · next day: not sent (Messenger outside 24h)');
+      expect(followupText(row({}), now)).toBeNull();
    });
 });
