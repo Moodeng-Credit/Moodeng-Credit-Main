@@ -171,7 +171,7 @@ export function RepayStreakCard({ streak, limit = 0, nextLimit = 0 }: { streak: 
          <ul className="flex flex-col gap-1.5 text-[14px] leading-[18px] tracking-[-0.01em] text-[#40344F] dark:text-[#D9CFEA]">
             {showStreak ? (
                <li className="flex items-start gap-2">
-                  <span aria-hidden="true">🍗</span>
+                  <span aria-hidden="true">{unit.kind === 'pandesal' ? '🥖' : '🍗'}</span>
                   <span>{copy.caption}</span>
                </li>
             ) : null}

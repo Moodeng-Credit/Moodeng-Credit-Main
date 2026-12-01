@@ -345,7 +345,7 @@ export default function NextLoanCard({
 
          {streakCopy ? (
             <p className="flex items-center gap-2 border-t border-[#F1ECF7] pt-3 text-[13px] font-medium text-[#40344F] dark:border-[#2E2540] dark:text-[#D9CFEA]">
-               <span aria-hidden="true">🍗</span>
+               <span aria-hidden="true">🔥</span>
                {streakCopy.caption}
             </p>
          ) : null}
