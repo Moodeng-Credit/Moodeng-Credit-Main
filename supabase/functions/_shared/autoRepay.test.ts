@@ -69,6 +69,9 @@ Deno.test('decidePay', () => {
 Deno.test('words', () => {
    assertStringIncludes(paidText('Ana', 16.5, 0, 'en'), 'fully paid');
    assertStringIncludes(paidText('Ana', 8, 8.5, 'en'), 'Left to pay: $8.50');
+   // Extra money left in the wallet: tell them it's theirs.
+   assertStringIncludes(paidText('Ana', 16.5, 0, 'en', 0.47), 'You still have $0.47 left in your Moodeng wallet');
+   assertEquals(paidText('Ana', 16.5, 0, 'en', 0.05).includes('still have'), false);
    assertStringIncludes(nudgeText('Ana', 17, 'en'), 'tap Repay to pay your loan');
    assertStringIncludes(nudgeText('Ana', 17, 'en', '2026-12-10T00:00:00Z', 'Asia/Manila'), 'from Thu, Dec 10');
    assertStringIncludes(waitText('Ana', 17, '2026-12-10T00:00:00Z', 'Asia/Manila', 'en'), 'Dec 10');

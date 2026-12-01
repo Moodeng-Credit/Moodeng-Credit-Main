@@ -711,7 +711,9 @@ export const runAutoRepay = async (
          const rec = await recordRepay(loan.id, u.id, sent.txHash);
          const paidUsd = fromMicros(sendMicros);
          const left = Math.max(0, fromMicros(owed) - paidUsd);
-         const told = await tellBorrower(svc, u, resolveContact, metaPsid, { text: paidText(name, paidUsd, left, lang) });
+         // Their extra money still in the wallet after paying (read fresh; the payment just left it).
+         const walletLeft = fromMicros((await usdcBalances([wallet]).catch(() => new Map<string, bigint>())).get(wallet) ?? 0n);
+         const told = await tellBorrower(svc, u, resolveContact, metaPsid, { text: paidText(name, paidUsd, left, lang, walletLeft) });
          await svc
             .from('auto_repays')
             .update({
@@ -725,7 +727,7 @@ export const runAutoRepay = async (
          await postTeam(
             svc,
             u.id,
-            `🤖 Auto-paid ${usd(paidUsd)} for ${who} from their Instant Wallet (deposit ${usd(deposit.amount)}).${left > 0.005 ? ` Left: ${usd(left)}.` : ' Loan fully paid.'}${rec.ok ? '' : `\n⚠️ Not recorded: ${rec.detail} — replay confirm-loan-payment with tx ${sent.txHash}`}`
+            `🤖 Auto-paid ${usd(paidUsd)} for ${who} from their Instant Wallet (deposit ${usd(deposit.amount)}).${left > 0.005 ? ` Left: ${usd(left)}.` : ' Loan fully paid.'}${walletLeft >= 0.1 ? ` ${usd(walletLeft)} still in their wallet (told them).` : ''}${rec.ok ? '' : `\n⚠️ Not recorded: ${rec.detail} — replay confirm-loan-payment with tx ${sent.txHash}`}`
          );
          paid++;
          lines.push({
