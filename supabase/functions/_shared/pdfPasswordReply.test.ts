@@ -250,12 +250,16 @@ for (const [label, opts] of [
 Deno.test('tryPdfPassword: the right password opens the PDF, and nothing stores, posts or logs it', async () => {
    const files = { 'ps/statement.pdf': makeStatementPdf(['GCASH TRANSACTION HISTORY', 'Received 5,000.00'], CANARY) };
    let out: unknown;
+   const regrades: Array<{ id: string; quiet: boolean; passwords: Record<string, string> }> = [];
    await run(async () => {
-      out = await tryPdfPassword(fakeSvc(world(), files) as never, PS, `ito po ${CANARY}`);
+      out = await tryPdfPassword(fakeSvc(world(), files) as never, PS, `ito po ${CANARY}`, async (_svc, id, opts) => void regrades.push({ id, ...opts }));
    });
    assertEquals((out as { done: string }).done, 'unlocked');
    assertEquals(leaks(), []);
    assert(seen.some((r) => r.kind === 'db.update:pre_screenings' && r.detail.includes('pdf_unlocked_at')));
+   // The old card was graded without the PDF: graded again with the password (memory only), and a fresh card is promised.
+   assertEquals(regrades, [{ id: PS, quiet: false, passwords: { 'statement.pdf': CANARY } }]);
+   assert(seen.some((r) => r.kind.startsWith('fetch:api.telegram.org') && r.detail.includes('fresh card follows')));
 });
 
 Deno.test('tryPdfPassword: a wrong password, and a text that is not password-shaped, leave no trace either', async () => {
@@ -279,11 +283,15 @@ Deno.test('tryPdfPassword after a ❌: still opens and reads the PDF, but never 
    const wrong = { 'ps/statement.pdf': makeStatementPdf(['GCASH TRANSACTION HISTORY'], 'theRealOne77') };
    let a: unknown;
    let b: unknown;
+   const regrades: Array<{ quiet: boolean }> = [];
+   const spy: Parameters<typeof tryPdfPassword>[3] = async (_svc, _id, opts) => void regrades.push({ quiet: opts.quiet });
    await run(async () => {
-      a = await tryPdfPassword(fakeSvc(world({ rejected: true }), right) as never, PS, CANARY);
-      b = await tryPdfPassword(fakeSvc(world({ rejected: true }), wrong) as never, PS, CANARY);
+      a = await tryPdfPassword(fakeSvc(world({ rejected: true }), right) as never, PS, CANARY, spy);
+      b = await tryPdfPassword(fakeSvc(world({ rejected: true }), wrong) as never, PS, CANARY, spy);
    });
    assertEquals([(a as { done: string }).done, (b as { done: string }).done], ['unlocked', 'wrong_password']);
+   // Decided already: re-graded quietly (no new card), and only when it opened.
+   assertEquals(regrades, [{ quiet: true }]);
    assertEquals(leaks(), []);
    const toThem = seen.filter((r) => r.kind.startsWith('fetch:') && !r.kind.startsWith('fetch:api.telegram.org') && !r.kind.startsWith('fetch:api.deepseek'));
    assertEquals(toThem.map((r) => r.kind), [], 'no Messenger message to a rejected person');

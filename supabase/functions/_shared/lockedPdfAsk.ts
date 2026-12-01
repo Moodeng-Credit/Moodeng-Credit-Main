@@ -232,7 +232,11 @@ export async function copyUnlockReply(svc: SupabaseClient, userId: string, text:
  * it worked. A one-word reply that looks like a password and opens nothing: tells them it didn't work. The
  * password is never saved, logged, returned, posted or put in an AI prompt: it only opens the file in memory.
  */
-export async function tryPdfPassword(svc: SupabaseClient, id: string, text: string) {
+export type Regrade = (svc: SupabaseClient, id: string, opts: { quiet: boolean; passwords: Record<string, string> }) => Promise<unknown>;
+const gradeAgain: Regrade = (svc, id, opts) =>
+   import('./preScreening.ts').then(({ gradePreScreening }) => gradePreScreening(svc, id, Deno.env.get('DEEPSEEK_API_KEY'), opts));
+
+export async function tryPdfPassword(svc: SupabaseClient, id: string, text: string, regradeWith: Regrade = gradeAgain) {
    // Only a text the gate hid may be tried (so a text that opens the file was never stored anywhere).
    if (!looksLikePasswordReply(text)) return { done: 'not_a_password' };
    const { data } = await svc.from('pre_screenings').select('id, name, user_id, team_decision, team_card, grade, income_files').eq('id', id).maybeSingle();
@@ -320,6 +324,19 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
            .join(' · ')
       : `couldn’t read it${read?.problem ? ` (${read.problem})` : ''}`;
    const warn = read?.warnings?.length ? `\n⚠️ ${read.warnings.join('; ')}` : '';
-   await note(`🔓 Their password opened the PDF${stillLocked ? ' (another file is still locked)' : ''}${rejected ? ' (they’re ❌, not messaged)' : ''}. 📄 ${what}${warn}`);
+   // Nobody decided yet: a fresh card follows (score, summary and ⚠️ lines all redone with the opened PDF).
+   const recard = !row.team_decision;
+   await note(
+      `🔓 Their password opened the PDF${stillLocked ? ' (another file is still locked)' : ''}${rejected ? ' (they’re ❌, not messaged)' : ''}. 📄 ${what}${warn}${recard ? '\n🔄 Re-grading with it — a fresh card follows.' : ''}`
+   );
+   // The old card was graded without the PDF ("unreadable", "no proof of income"): grade again with the password,
+   // in memory only (the grade keeps pdf_unlocked_at, so no second ask). Decided already → quietly, no new card.
+   const regrade = regradeWith(svc, row.id, { quiet: !recard, passwords: Object.fromEntries(pwOf) }).catch((err) =>
+      console.error('locked pdf: re-grade failed', err instanceof Error ? err.message : err)
+   );
+   if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(regrade);
+   else await regrade;
    return { done: 'unlocked', readable: !!read?.readable };
 }
+
+declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
