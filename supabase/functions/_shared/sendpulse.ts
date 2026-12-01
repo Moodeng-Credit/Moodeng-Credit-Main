@@ -13,6 +13,8 @@
 //   SENDPULSE_API_ID + SENDPULSE_API_SECRET  — OAuth client credentials, exchanged for an hour-long token.
 // Unset → every call is a no-op returning { ok: false, reason: 'not_configured' }. Never throws.
 
+import { alertSendPulseTariff } from './billingAlerts.ts';
+
 const API = 'https://api.sendpulse.com';
 // Stay clear of the 24h edge so a slow send never lands just outside it.
 const WINDOW_MS = 23 * 60 * 60 * 1000;
@@ -48,6 +50,32 @@ const getToken = async (): Promise<string | null> => {
    cachedToken = { value: body.access_token, expiresAt: Date.now() + Number(body.expires_in ?? 3600) * 1000 };
    return cachedToken.value;
 };
+
+/** SendPulse account balance in USD (the money plan renewals are paid from), or null. Never throws. */
+export const getSendPulseBalance = async (): Promise<number | null> => {
+   if (!isSendPulseConfigured()) return null;
+   try {
+      const token = await getToken();
+      if (!token) return null;
+      const res = await fetch(`${API}/user/balance/detail`, {
+         signal: AbortSignal.timeout(5000),
+         headers: { Authorization: `Bearer ${token}` }
+      });
+      const body = await res.json().catch(() => null);
+      const main = Number(body?.balance?.main ?? body?.balance);
+      if (!res.ok || Number.isNaN(main)) {
+         console.error('[sendpulse] balance failed', res.status, JSON.stringify(body)?.slice(0, 200));
+         return null;
+      }
+      return main;
+   } catch (err) {
+      console.error('[sendpulse] balance threw', err instanceof Error ? err.message : err);
+      return null;
+   }
+};
+
+/** Every failed SendPulse call goes through here: a lapsed plan (error 3005) alerts the team. */
+const noteFailure = (source: string, body: unknown) => alertSendPulseTariff(source, body, getSendPulseBalance);
 
 export type SendPulseContact = {
    id: string;
@@ -274,6 +302,7 @@ const postSend = async (token: string, payload: unknown) => {
    const body = await res.json().catch(() => null);
    if (!res.ok || body?.success === false) {
       console.error('[sendpulse] contacts/send failed', res.status, JSON.stringify(body)?.slice(0, 300));
+      await noteFailure('messenger send', body);
       return false;
    }
    return true;
@@ -554,6 +583,7 @@ export const sendWhatsAppTemplate = async (contactId: string | null | undefined,
       const body = await res.json().catch(() => null);
       if (!res.ok || body?.success === false) {
          console.error('[sendpulse] whatsapp sendTemplate failed', res.status, JSON.stringify(body)?.slice(0, 300));
+         await noteFailure('whatsapp template', body);
          return { ok: false, reason: 'send_failed' };
       }
       return { ok: true };
@@ -581,6 +611,7 @@ export const sendWhatsAppText = async (contactId: string | null | undefined, tex
       const body = await res.json().catch(() => null);
       if (!res.ok || body?.success === false) {
          console.error('[sendpulse] whatsapp send failed', res.status, JSON.stringify(body)?.slice(0, 300));
+         await noteFailure('whatsapp send', body);
          return { ok: false, reason: 'send_failed' };
       }
       return { ok: true };
@@ -613,6 +644,7 @@ const waCall = async <T = unknown>(method: 'GET' | 'POST' | 'PUT', path: string,
       if (!res.ok || json?.success === false) {
          const detail = JSON.stringify(json?.errors ?? json?.message ?? json?.error ?? json)?.slice(0, 400);
          console.error('[sendpulse] whatsapp', method, path.split('?')[0], res.status, detail);
+         await noteFailure(`whatsapp ${path.split('?')[0]}`, json);
          return { ok: false, reason: 'sendpulse_error', detail };
       }
       return { ok: true, data: (json?.data ?? json) as T };
