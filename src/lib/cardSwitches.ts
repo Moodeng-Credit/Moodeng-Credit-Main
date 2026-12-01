@@ -1,5 +1,5 @@
 /**
- * Runtime card switches (supabase/migrations/20261202010000_card_switches.sql): telegram_bot_settings
+ * Runtime card switches (supabase/migrations/20261201233000_card_switches.sql): telegram_bot_settings
  * `cards_v2` and `which_loan_card`, each off | test | on with a `<key>_test_user_ids` list. The server answers
  * public.card_switches() for the signed-in person; App.tsx asks once per user (useCardSwitchesLoader) and puts the
  * answer here. Everything else reads it synchronously (isCardsV2Enabled / isWhichLoanCardEnabled) and re-renders
