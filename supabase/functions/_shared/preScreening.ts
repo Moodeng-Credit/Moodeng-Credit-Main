@@ -187,10 +187,52 @@ export type PreScreenGrade = {
    /** Their proof of income is a password-locked PDF: they're asked once on Messenger to unlock it (lockedPdfAsk.ts). */
    pdf_locked?: boolean;
    pdf_unlock_asked_at?: string | null;
-   /** How a locked proof-of-income PDF was opened (pdfUnlock.ts): 'standard' = a published rule; never the password. */
-   pdf_unlock?: 'standard' | 'failed' | null;
+   /** How a locked proof-of-income PDF was opened (pdfUnlock.ts): 'standard' = a published rule, 'typed' = the password
+    *  they sent on Messenger (lockedPdfAsk.tryPdfPassword); never the password itself. */
+   pdf_unlock?: 'standard' | 'typed' | 'failed' | null;
    pdf_unlock_line?: string | null;
+   /** When the password they sent on Messenger opened it (lockedPdfAsk.tryPdfPassword); kept across re-grades. */
+   pdf_unlocked_at?: string | null;
 };
+
+/**
+ * Which locked proof-of-income PDFs are open for this grade, and how (for the card; never a password). The
+ * published-rule passwords first (`rule`, pdfUnlock.unlockLockedPdfs), then the ones they typed on Messenger
+ * (`typed`, memory only, from lockedPdfAsk.tryPdfPassword). `carried`: an earlier typed password already opened
+ * it and its read is on the row, so a file still locked here is not "locked" (no new ask, no "unreadable"). Pure.
+ */
+export const lockedPdfState = (
+   rule: { passwords: Record<string, string>; stillLocked: string[]; unlock: 'standard' | null },
+   typed: Record<string, string> | undefined,
+   carried: boolean
+): { passwords: Record<string, string>; stillLocked: string[]; locked: boolean; how: 'standard' | 'typed' | 'failed' | null } => {
+   const passwords = { ...rule.passwords };
+   for (const name of rule.stillLocked) if (typed?.[name]) passwords[name] = typed[name];
+   const byTyped = rule.stillLocked.some((n) => passwords[n]);
+   const stillLocked = rule.stillLocked.filter((n) => !passwords[n]);
+   const how = byTyped || (carried && stillLocked.length) ? 'typed' : (rule.unlock ?? (Object.keys(passwords).length ? null : 'failed'));
+   return { passwords, stillLocked, locked: stillLocked.length > 0 && !carried, how };
+};
+
+/** The read an earlier typed password got from their locked PDF (lockedPdfAsk.tryPdfPassword), for a re-grade. Pure. */
+export const carriedPdfRead = (grade: PreScreenGrade | null | undefined): IncomeProofRead | null =>
+   grade?.pdf_unlocked_at && grade.income?.read?.readable ? grade.income.read : null;
+
+/** What Gemini is told about a locked PDF that was opened and read elsewhere: the read's facts only. Pure. */
+export const lockedPdfFacts = (r: IncomeProofRead) => ({
+   doc_type: r.doc_type,
+   holder_name: r.holder_name,
+   institution: r.institution,
+   currency: r.currency,
+   period_start: r.period_start,
+   period_end: r.period_end,
+   months_covered: r.months_covered,
+   transactions: r.transactions,
+   monthly_in: r.monthly_in,
+   monthly_income_usd: r.monthly_income_usd,
+   net_pay: r.net_pay,
+   warnings: r.warnings
+});
 
 type Row = {
    id: string;
@@ -744,7 +786,16 @@ async function jobFiles(svc: SupabaseClient, row: Row): Promise<TelegramUpload[]
    return out;
 }
 
-export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey: string | undefined, opts: { quiet?: boolean } = {}) {
+/**
+ * `passwords`: file name → the password they typed on Messenger that opens it (lockedPdfAsk.tryPdfPassword, memory
+ * only: never stored, logged or sent to an AI).
+ */
+export async function gradePreScreening(
+   svc: SupabaseClient,
+   id: string,
+   apiKey: string | undefined,
+   opts: { quiet?: boolean; passwords?: Record<string, string> } = {}
+) {
    const { data, error } = await svc.from('pre_screenings').select('*').eq('id', id).maybeSingle();
    const row = data as Row | null;
    if (error || !row) return { ok: false, error: 'not found' };
@@ -760,7 +811,9 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
    let incomeRead: IncomeProofRead | null = null;
    let pdfLocked = false;
    // How a locked proof-of-income PDF was opened, for the team card (never the password).
-   let pdfUnlock: 'standard' | 'failed' | null = null;
+   let pdfUnlock: 'standard' | 'typed' | 'failed' | null = null;
+   // Opened before with the password they sent on Messenger (not stored): a re-grade keeps that read.
+   const carried = carriedPdfRead(row.grade);
    let modelOut: { summary?: unknown; answers?: unknown; income?: unknown; flags?: unknown; repay_chance?: unknown; reasons?: unknown } | null = null;
    const { otherNames, aboutYou } = await accountFacts(svc, row.user_id, row.name).catch(() => ({ otherNames: [] as string[], aboutYou: null }));
    let gemini: GeminiResult | null = null;
@@ -813,19 +866,39 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
          // pre-screening to the backup grader that can't look at job photos). First the published-rule passwords
          // (pdfUnlock.ts, memory only): an opened file is read from its text by the DeepSeek reader; only a file
          // nothing opens sets pdfLocked (#1913's ask) and, when it is all they sent, #1918's fallback read.
-         const unlocked = files.some(isLockedPdf) ? await unlockLockedPdfs(files, isLockedPdf, await loadPasswordAccount(svc, row.user_id), 'unknown') : null;
-         if (unlocked?.stillLocked.length) pdfLocked = true;
-         if (unlocked) pdfUnlock = unlocked.unlock ?? (Object.keys(unlocked.passwords).length ? null : 'failed');
+         // Then the password they typed on Messenger (opts.passwords), or the read it got earlier (carried).
+         const rule = files.some(isLockedPdf) ? await unlockLockedPdfs(files, isLockedPdf, await loadPasswordAccount(svc, row.user_id), 'unknown') : null;
+         const unlocked = rule ? lockedPdfState(rule, opts.passwords, !!carried) : null;
+         if (unlocked?.locked) pdfLocked = true;
+         if (unlocked) pdfUnlock = unlocked.how;
          const openFiles = files.filter((f) => !isLockedPdf(f));
          const openedFiles = unlocked ? files.filter((f) => unlocked.passwords[f.name]) : [];
-         gemini = await gradeWithGemini(geminiKey, { name: row.name, otherNames, aboutYou, questions: row.questions, answers, incomeFiles: openFiles, examples });
+         // An opened PDF is read first, so Gemini grades the answers knowing what it shows (it never gets the file).
+         const pdfRead =
+            openedFiles.length && apiKey
+               ? await readIncomeDoc(apiKey, openedFiles, { passwords: unlocked!.passwords }).then(
+                    (r) => r.read,
+                    (err) => {
+                       problems.push(`income proof: ${err instanceof Error ? err.message : String(err)}`);
+                       return null;
+                    }
+                 )
+               : null;
+         const lockedRead = pdfRead?.readable ? pdfRead : unlocked && carried ? carried : (pdfRead ?? null);
+         gemini = await gradeWithGemini(geminiKey, {
+            name: row.name,
+            otherNames,
+            aboutYou,
+            questions: row.questions,
+            answers,
+            incomeFiles: openFiles,
+            examples,
+            lockedPdfRead: lockedRead?.readable ? lockedPdfFacts(lockedRead) : null
+         });
          Object.assign(transcripts, gemini.transcripts);
-         incomeRead = gemini.income;
-         if (openedFiles.length && apiKey && !(incomeRead && incomeRead.readable)) {
-            incomeRead = (await readIncomeDoc(apiKey, openedFiles, { passwords: unlocked!.passwords })).read;
-         }
+         incomeRead = gemini.income?.readable ? gemini.income : (lockedRead ?? gemini.income);
          // Only locked files and none opened: no AI read, just "password-protected PDF" (#1918; no AI call).
-         if (!incomeRead && files.length && !openFiles.length && !openedFiles.length) {
+         if (!incomeRead && files.length && !openFiles.length && !openedFiles.length && !carried) {
             incomeRead = { ...(await readIncomeProof('', files)), problem: 'password-protected PDF' };
          }
          if (incomeRead && !incomeRead.readable && incomeRead.problem) problems.push(`income proof: ${incomeRead.problem}`);
@@ -857,12 +930,15 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
                     })
                  );
                  // Locked PDFs: the published-rule passwords first; only what nothing opens sends #1913's ask.
-                 const unlocked = loaded.some(isLockedPdf)
+                 // Then the password they typed on Messenger, or the read it got earlier (carried).
+                 const rule = loaded.some(isLockedPdf)
                     ? await unlockLockedPdfs(loaded, isLockedPdf, await loadPasswordAccount(svc, row.user_id), 'unknown')
                     : null;
-                 if (unlocked?.stillLocked.length) pdfLocked = true;
-                 if (unlocked) pdfUnlock = unlocked.unlock ?? (Object.keys(unlocked.passwords).length ? null : 'failed');
+                 const unlocked = rule ? lockedPdfState(rule, opts.passwords, !!carried) : null;
+                 if (unlocked?.locked) pdfLocked = true;
+                 if (unlocked) pdfUnlock = unlocked.how;
                  incomeRead = unlocked ? (await readIncomeDoc(apiKey, loaded, { passwords: unlocked.passwords })).read : await readIncomeProof(apiKey, loaded);
+                 if (unlocked && carried && !incomeRead.readable) incomeRead = carried;
                  if (!incomeRead.readable && incomeRead.problem) problems.push(`income proof: ${incomeRead.problem}`);
               } catch (err) {
                  problems.push(`income proof: ${err instanceof Error ? err.message : String(err)}`);
@@ -991,7 +1067,11 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
       urgency: urgency ? { urgent: urgency.urgent, caps: urgency.caps } : null,
       ...(medQ ? { medical } : {}),
       ...(pdfLocked ? { pdf_locked: true, pdf_unlock_asked_at: row.grade?.pdf_unlock_asked_at ?? null } : {}),
-      ...(pdfUnlock ? { pdf_unlock: pdfUnlock, pdf_unlock_line: unlockTeamLine(pdfUnlock) } : {})
+      ...(pdfUnlock ? { pdf_unlock: pdfUnlock, pdf_unlock_line: unlockTeamLine(pdfUnlock) } : {}),
+      // Opened with the password they sent on Messenger: keep that (it stops a second ask and a second try).
+      ...(row.grade?.pdf_unlocked_at
+         ? { pdf_unlocked_at: row.grade.pdf_unlocked_at, pdf_unlock_asked_at: row.grade.pdf_unlock_asked_at ?? null, pdf_locked: pdfLocked }
+         : {})
    };
    const failed = grade.overall == null;
    await svc

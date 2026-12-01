@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { aboutYouFrom, buildGrade, otherNamesFrom, verdictFor } from './preScreening.ts';
+import { aboutYouFrom, buildGrade, carriedPdfRead, lockedPdfFacts, lockedPdfState, otherNamesFrom, verdictFor } from './preScreening.ts';
 
 const QUESTIONS = [
    { id: 'work', text: 'Job?' },
@@ -243,4 +243,64 @@ Deno.test('payslipBit shows gross, deductions and their share', async () => {
    assertEquals(payslipBit({ gross_pay: 37242, total_deductions: 31634 }), ' · gross 37,242 − deductions 31,634 (85%)');
    assertEquals(payslipBit({ gross_pay: null, total_deductions: 100 }), '');
    assertEquals(payslipBit({}), '');
+});
+
+// ── locked proof-of-income PDF opened with the password they sent on Messenger ─────────────────────────────
+const LOCKED = { passwords: {}, stillLocked: ['statement.pdf'], unlock: null };
+
+Deno.test('lockedPdfState: nothing opens it → locked, "could not open" (the ask goes out)', () => {
+   const s = lockedPdfState(LOCKED, undefined, false);
+   assertEquals([s.locked, s.how, s.stillLocked], [true, 'failed', ['statement.pdf']]);
+});
+
+Deno.test('lockedPdfState: the password they typed opens it → not locked, "typed", password for the reader only', () => {
+   const s = lockedPdfState(LOCKED, { 'statement.pdf': 'pw-1' }, false);
+   assertEquals([s.locked, s.how, s.stillLocked, s.passwords], [false, 'typed', [], { 'statement.pdf': 'pw-1' }]);
+});
+
+Deno.test('lockedPdfState: a re-grade after it was opened (read on the row) → not locked again, no second ask', () => {
+   const s = lockedPdfState(LOCKED, undefined, true);
+   assertEquals([s.locked, s.how], [false, 'typed']);
+});
+
+Deno.test('lockedPdfState: the published-rule password still wins and says "standard"', () => {
+   const s = lockedPdfState({ passwords: { 'statement.pdf': 'rule' }, stillLocked: [], unlock: 'standard' }, { 'statement.pdf': 'typed' }, false);
+   assertEquals([s.locked, s.how, s.passwords], [false, 'standard', { 'statement.pdf': 'rule' }]);
+});
+
+Deno.test('lockedPdfState: two locked files, the typed password opens one → the other still counts as locked', () => {
+   const s = lockedPdfState({ passwords: {}, stillLocked: ['a.pdf', 'b.pdf'], unlock: null }, { 'a.pdf': 'pw' }, false);
+   assertEquals([s.locked, s.how, s.stillLocked], [true, 'typed', ['b.pdf']]);
+});
+
+const OPENED_READ = {
+   readable: true,
+   problem: null,
+   doc_type: 'gcash_history' as const,
+   holder_name: null,
+   institution: 'GCash',
+   currency: 'PHP',
+   period_start: '2026-10-31',
+   period_end: '2026-11-28',
+   months_covered: 0.95,
+   transactions: 120,
+   monthly_in: 30000,
+   monthly_income_usd: 500,
+   net_pay: null,
+   warnings: []
+};
+
+Deno.test('carriedPdfRead: only a readable read that the typed password got', () => {
+   const income = { files: 1, read: OPENED_READ, score: null, note: '' };
+   const base = { overall: 80, verdict: 'good' as const, summary: '', unheard: 0, answers: [] };
+   assertEquals(carriedPdfRead({ ...base, income, pdf_unlocked_at: '2026-11-30T13:15:15Z' } as never)?.monthly_in, 30000);
+   assertEquals(carriedPdfRead({ ...base, income } as never), null);
+   assertEquals(carriedPdfRead({ ...base, income: { ...income, read: { ...OPENED_READ, readable: false } }, pdf_unlocked_at: 'x' } as never), null);
+   assertEquals(carriedPdfRead(null), null);
+});
+
+Deno.test('lockedPdfFacts: what Gemini is told is the read only', () => {
+   const facts = lockedPdfFacts(OPENED_READ as never);
+   assertEquals(Object.keys(facts).includes('problem'), false);
+   assertEquals([facts.doc_type, facts.monthly_in], ['gcash_history', 30000]);
 });
