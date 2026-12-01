@@ -15,6 +15,7 @@ import { type PaymentStage, holdAtFull, useStagedProgress } from '@/hooks/useSta
 import { ensureUsdcAllowance, getLoanManagerService } from '@/lib/web3/loanManager';
 import { type LoanCapStatus, getLoanCapStatus, overrideLoanCap, recordAdminFunding, usdcToBaseUnits } from '@/lib/loanNotes/api';
 import IdBoardFund from '@/views/dashboard/components/IdBoardFund';
+import BorrowerTierPanel from '@/components/funding/BorrowerTierPanel';
 import { type RepaymentMilestone, formatMilestoneDay } from '@/lib/repaymentSchedule';
 import { BITREPO_VAULT_URL, type VaultStatus, drawFromVault, readVaultStatus, vaultBorrowerId } from '@/lib/web3/bitrepoVault';
 
@@ -575,6 +576,9 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
                   </div>
                ) : null}
             </div>
+
+            {/* Why this tier + the AI's read; "Change tier" pins a tier with a reason. Never blocks funding. */}
+            {target.borrowerUserId ? <BorrowerTierPanel userId={target.borrowerUserId} /> : null}
 
             {capGate ?? (
             <>
