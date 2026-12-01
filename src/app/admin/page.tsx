@@ -65,6 +65,7 @@ import BorrowerCostSection from './BorrowerCostSection';
 import CreditLineSection from './CreditLineSection';
 import MarketingSection from './MarketingSection';
 import CampaignsSection from './CampaignsSection';
+import AiBrainSection from './AiBrainSection';
 import ComingDueSection from './ComingDueSection';
 import DemoB2BSection from './DemoB2BSection';
 import DemoB2CSection from './DemoB2CSection';
@@ -1838,6 +1839,7 @@ function AdminPanel() {
 
          {activeTab === 'income-docs' ? <IncomeDocsSection /> : null}
          {activeTab === 'pre-screening' ? <PreScreeningSection /> : null}
+         {activeTab === 'ai-brain' ? <AiBrainSection /> : null}
          {activeTab === 'income-checks' ? <IncomeCheckList /> : null}
 
          {activeTab === 'proof-requests' ? <ProofRequestsSection /> : null}

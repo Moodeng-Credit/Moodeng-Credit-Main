@@ -36,3 +36,8 @@ Deno.test('reviewSystem adds only live lessons, capped', () => {
    assertStringIncludes(out, `lesson ${MAX_LESSONS - 1}`);
    assertEquals(out.includes(`lesson ${MAX_LESSONS}\n`) || out.endsWith(`lesson ${MAX_LESSONS}`), false);
 });
+
+Deno.test('reviewSystem adds our track record only with enough finished loans', () => {
+   assertEquals(reviewSystem([], { finished: 10, onTimePct: 90 }), REVIEW_SYSTEM);
+   assertStringIncludes(reviewSystem([], { finished: 56, onTimePct: 80 }), '80% of 56 finished loans');
+});
