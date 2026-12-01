@@ -10,6 +10,7 @@ import { linkedSweep } from '../_shared/linkedAccounts.ts';
 import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.ts';
 import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
 import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
+import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
 import { pingProofRequest, sendProofRequest } from '../_shared/proofRequests.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 
@@ -330,6 +331,9 @@ serve(async (req) => {
       linked_sweep?: boolean;
       dup_account?: number | string;
       quiet?: boolean;
+      coe_read?: string;
+      force?: boolean;
+      limit?: number;
    };
 
    // Pre-screening rides here too: {"prescreen": id} = the clips are in, grade them;
@@ -374,6 +378,24 @@ serve(async (req) => {
    if (body.prescreen_sweep === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await preScreeningSweep(svc, { dry: body.dry === true }));
+   }
+   // The salary on a COE the grader scored 9+, for the credit ladder (_shared/coeSalary.ts):
+   // {"coe_read": "<pre-screening id>"} or {"coe_read": "all", "limit": 20}. DRY unless "dry": false
+   // (dry = read and show, save nothing). "force": true reads a file again.
+   if (typeof body.coe_read === 'string') {
+      if (body.coe_read !== 'all' && !UUID_RE.test(body.coe_read)) return jsonResponse({ error: 'bad coe_read id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const key = await svc.rpc('gemini_api_key').then(
+         (r) => (typeof r.data === 'string' && r.data.trim() ? r.data.trim() : null),
+         () => null
+      );
+      if (!key) return jsonResponse({ error: 'no Gemini key' }, 500);
+      const dry = body.dry !== false;
+      return jsonResponse(
+         body.coe_read === 'all'
+            ? await readCoeBackfill(svc, key, { dry, limit: typeof body.limit === 'number' ? body.limit : undefined })
+            : await readCoeFor(svc, body.coe_read, key, { dry, force: body.force === true })
+      );
    }
    if (body.prescreen || body.prescreen_claimed || body.prescreen_decided) {
       const id = body.prescreen ?? body.prescreen_claimed ?? body.prescreen_decided ?? '';
