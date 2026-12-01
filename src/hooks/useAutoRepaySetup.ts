@@ -1,0 +1,93 @@
+import { useEffect, useRef } from 'react';
+
+import { useQuery } from '@tanstack/react-query';
+import { useSelector } from 'react-redux';
+
+import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { isOpenfortWalletProvider } from '@/lib/walletProvider';
+import type { RootState } from '@/store/store';
+
+type PendingGrant = {
+   loan_id: string;
+   vault_address: string;
+   owed: number | string;
+   valid_until: string;
+   call_limit: number;
+   session_address: string;
+};
+
+/**
+ * Auto-pay setup (migration 20261202013000_auto_repay.sql): once per open vault loan, while the borrower's
+ * Instant Wallet is unlocked, approve the vault for what they owe and grant Moodeng's vault-only session key.
+ * Then a later deposit into their wallet pays the loan without them tapping Repay.
+ *
+ * Silent and best-effort: the server only lists loans when the auto_repay switch is on for this user, the
+ * wallet code never prompts, and any failure is recorded (at most 3 tries a day) and otherwise ignored.
+ * Runs once per page load, a few seconds after sign-in so it doesn't compete with the first screen.
+ */
+export function useAutoRepaySetup() {
+   const userId = useSelector((s: RootState) => s.auth.user?.id);
+   const walletProvider = useSelector((s: RootState) => s.auth.user?.walletProvider);
+   const ran = useRef<string | null>(null);
+
+   useEffect(() => {
+      if (!userId || !isOpenfortWalletProvider(walletProvider) || ran.current === userId) return;
+      ran.current = userId;
+      const timer = window.setTimeout(() => {
+         void (async () => {
+            const supabase = getSupabaseBrowserClient();
+            const { data, error } = await supabase.rpc('auto_repay_pending_grants');
+            if (error || !Array.isArray(data) || !data.length) return;
+            const { grantAutoRepaySession } = await import('@/lib/web3/openfort/embeddedWallet');
+            for (const g of data as PendingGrant[]) {
+               try {
+                  const owed = Number(g.owed);
+                  const validUntil = new Date(g.valid_until);
+                  const { sessionId, allowance } = await grantAutoRepaySession({
+                     vault: g.vault_address,
+                     owedUsd: owed,
+                     sessionAddress: g.session_address,
+                     validUntil,
+                     callLimit: Number(g.call_limit) || 4
+                  });
+                  await supabase.rpc('auto_repay_save_grant', {
+                     p_loan: g.loan_id,
+                     p_status: 'active',
+                     p_session_id: sessionId,
+                     p_allowance: allowance,
+                     p_valid_until: validUntil.toISOString(),
+                     p_detail: null
+                  });
+               } catch (err) {
+                  const reason = err instanceof Error ? err.message : String(err);
+                  // Not unlocked on this device: not a failure, just try on a later visit.
+                  if (/not unlocked/.test(reason)) return;
+                  console.warn('[auto-repay] setup failed', reason);
+                  await supabase.rpc('auto_repay_save_grant', {
+                     p_loan: g.loan_id,
+                     p_status: 'failed',
+                     p_session_id: null,
+                     p_allowance: null,
+                     p_valid_until: null,
+                     p_detail: reason.slice(0, 500)
+                  });
+               }
+            }
+         })().catch((err) => console.warn('[auto-repay] setup skipped', err));
+      }, 8000);
+      return () => window.clearTimeout(timer);
+   }, [userId, walletProvider]);
+}
+
+/** Loans with auto-pay set up (for the repay screen's "Auto-pay is on" line). Empty when the switch is off. */
+export function useAutoRepayActiveLoans(): string[] {
+   const { data } = useQuery({
+      queryKey: ['auto-repay-active-loans'],
+      queryFn: async () => {
+         const { data: ids, error } = await getSupabaseBrowserClient().rpc('auto_repay_active_loans');
+         return !error && Array.isArray(ids) ? (ids as string[]) : [];
+      },
+      staleTime: 60_000
+   });
+   return data ?? [];
+}

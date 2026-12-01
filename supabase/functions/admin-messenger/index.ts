@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { runAutoRepay, setupAutoRepayKey } from '../_shared/autoRepayRun.ts';
 import { runCashoutCheckins } from '../_shared/cashoutCheckinRun.ts';
 import { loadDiditMedia } from '../_shared/diditMedia.ts';
 import { postDiscord } from '../_shared/discord.ts';
@@ -59,6 +60,8 @@ import { runWalletArrivals } from '../_shared/walletArrivalRun.ts';
 //                                      to the borrower.
 //   { action: 'sync_history', userIds? } → saves Facebook names + backfills messenger_contact_events
 //                                      from SendPulse's chat log (_shared/messengerContactLog.ts).
+//   { action: 'auto_repay_run', dry? } → pay open vault loans from a fresh Instant Wallet deposit (_shared/autoRepayRun.ts).
+//   { action: 'auto_repay_setup' } → make the auto-pay session key once; returns its address.
 //   { action: 'cashout_checkin_run', dry?, sinceHours? } → "Did your money arrive?" ~1h after each cash-out,
 //                                      WhatsApp replies, 24h no-reply notes (_shared/cashoutCheckinRun.ts;
 //                                      pg_cron 'cashout-checkin'). dry = who would get it, nothing sent/saved.
@@ -374,6 +377,15 @@ serve(async (req) => {
    // 5 min; switch wallet_arrival_nudge off|test|on).
    if (body.action === 'wallet_arrival_run') {
       return json(await runWalletArrivals(svc, resolveContact, metaPsidForContact, { dry: body.dry === true }));
+   }
+
+   // Auto-pay (pg_cron 'auto-repay' every 10 min; switch auto_repay off|test|on; migration 20261202013000).
+   if (body.action === 'auto_repay_run') {
+      return json(await runAutoRepay(svc, resolveContact, metaPsidForContact, { dry: body.dry === true }));
+   }
+   // Makes the auto-pay session key once (DB vault); returns its public address only.
+   if (body.action === 'auto_repay_setup') {
+      return json(await setupAutoRepayKey(svc));
    }
 
    if (body.action === 'limit_up') {

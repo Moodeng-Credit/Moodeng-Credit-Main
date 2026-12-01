@@ -14,6 +14,7 @@
 // Every arrival is logged in public.wallet_arrivals and posted to the team (cash-out alert chat).
 // Switch telegram_bot_settings.wallet_arrival_nudge: off | test (is_test accounts only) | on. Dry run sends
 // nothing and writes nothing, whatever the switch says.
+import { autoPayUserIds } from './autoRepayRun.ts';
 import { DEFAULT_CASHOUT_ALERT_CHAT_ID } from './cashoutAlert.ts';
 import { pickNextRepay } from './cashoutRepayReminder.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
@@ -176,6 +177,12 @@ export const runWalletArrivals = async (
    const wallets = [...new Set(users.map((u) => u.wallet_address!.toLowerCase()))];
    const { balances, failed } = await readUsdcBalances(RPC_URL, wallets);
 
+   // Borrowers auto-pay looks after (migration 20261202013000_auto_repay.sql): when their money covers what's
+   // due, the auto-pay job pays it and tells them, so "tap Repay" here would be wrong.
+   const autoPay = await autoPayUserIds(
+      svc,
+      users.map((u) => u.id)
+   );
    const plans: Plan[] = [];
    const baselines: Array<{ user_id: string; wallet: string; balance: number; seen_at: string }> = [];
    let arrivals = 0;
@@ -214,6 +221,10 @@ export const runWalletArrivals = async (
       }
       const facts: ArrivalFacts = { name: arrivalFirstName(u), amount: decision.amount, balance, payNow, bestDay };
       const base = { userId: u.id, who: whoLabel(u), amount: decision.amount, balance, payNow, bestDay };
+      if (autoPay.has(u.id) && balance + 0.005 >= payNow) {
+         plans.push({ ...base, note: 'skipped: auto-pay covers it' });
+         continue;
+      }
 
       if (mode === 'test' && !u.is_test) {
          plans.push({ ...base, note: 'skipped: test mode (not a test account)' });
