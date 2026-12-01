@@ -179,6 +179,52 @@ const sendVaultRepay = async (
    return { intentId, txHash: r.transactionHash ?? null, detail: gas.topped_up ? 'gas topped up' : '' };
 };
 
+/**
+ * admin-messenger auto_repay_probe { userId }: the no-money proof (migration 20261202030000). After that user's
+ * app granted the session, send vault.approve(0xdead, 0) — a vault-share approval of nothing — from their
+ * account, signed by our session key. No gas drip here: the session grant just topped their wallet up.
+ */
+export const runAutoRepayProbe = async (svc: Svc, userId: string) => {
+   const { data: u } = await svc.from('users').select('wallet_address, wallet_provider').eq('id', userId).maybeSingle();
+   const wallet = String(u?.wallet_address ?? '');
+   if (u?.wallet_provider !== 'openfort' || !/^0x[0-9a-fA-F]{40}$/.test(wallet)) return { ok: false, reason: 'not an Instant Wallet user' };
+   const secret = await openfortSecret(svc);
+   if (!secret) return { ok: false, reason: 'no Openfort secret' };
+   const signer = await getSessionAccount(svc, false);
+   if (!signer) return { ok: false, reason: 'no session key' };
+   const accountId = await openfortAccountId(secret, wallet);
+   if (!accountId) return { ok: false, reason: 'Openfort account not found' };
+   const { viem } = await loadViem();
+   const data = viem.encodeFunctionData({
+      abi: viem.parseAbi(['function approve(address spender, uint256 value) returns (bool)']),
+      functionName: 'approve',
+      args: ['0x000000000000000000000000000000000000dEaD', 0n]
+   });
+   try {
+      const intent = await openfortFetch(secret, '/v1/transaction_intents', {
+         method: 'POST',
+         body: { chainId: BASE_CHAIN_ID, account: accountId, optimistic: false, interactions: [{ to: VAULT_ADDRESS, data }] }
+      });
+      const hash = (intent.nextAction as { payload?: { signableHash?: string } } | undefined)?.payload?.signableHash;
+      if (!intent.id || !hash) return { ok: false, stage: 'intent', intent: JSON.stringify(intent).slice(0, 800) };
+      const signature = await signer.signMessage({ message: { raw: hash as `0x${string}` } });
+      const signed = await openfortFetch(secret, `/v1/transaction_intents/${intent.id}/signature`, {
+         method: 'POST',
+         body: { signature, optimistic: false }
+      });
+      const r = (signed.response ?? {}) as { status?: number; transactionHash?: string; error?: unknown };
+      return {
+         ok: r.status === 1,
+         accountId,
+         intentId: intent.id,
+         txHash: r.transactionHash ?? null,
+         response: JSON.stringify(signed.response ?? signed).slice(0, 800)
+      };
+   } catch (err) {
+      return { ok: false, accountId, reason: err instanceof Error ? err.message : String(err) };
+   }
+};
+
 /** Record it exactly like the app would (verifies the vault Repaid event on-chain, runs all follow-ups). */
 const recordRepay = async (loanId: string, userId: string, hash: string) => {
    // The chain may lag the bundler by a few seconds: confirm-loan-payment then answers retry.

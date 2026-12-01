@@ -1,7 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { runAutoRepay, setupAutoRepayKey } from '../_shared/autoRepayRun.ts';
+import { runAutoRepay, runAutoRepayProbe, setupAutoRepayKey } from '../_shared/autoRepayRun.ts';
 import { runCashoutCheckins } from '../_shared/cashoutCheckinRun.ts';
 import { loadDiditMedia } from '../_shared/diditMedia.ts';
 import { postDiscord } from '../_shared/discord.ts';
@@ -386,6 +386,12 @@ serve(async (req) => {
    // Makes the auto-pay session key once (DB vault); returns its public address only.
    if (body.action === 'auto_repay_setup') {
       return json(await setupAutoRepayKey(svc));
+   }
+   // No-money proof that our session key can send from a borrower's account (migration 20261202030000).
+   if (body.action === 'auto_repay_probe') {
+      const userId = typeof body.userId === 'string' ? body.userId : '';
+      if (!/^[0-9a-f-]{36}$/i.test(userId)) return json({ ok: false, reason: 'bad_input' }, 400);
+      return json(await runAutoRepayProbe(svc, userId));
    }
 
    if (body.action === 'limit_up') {

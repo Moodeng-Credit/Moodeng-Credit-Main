@@ -331,8 +331,8 @@ export const logoutEmbeddedWallet = async (): Promise<void> => {
 };
 
 /**
- * Auto-pay setup for one vault loan (migration 20261202013000_auto_repay.sql). Runs silently, only when the
- * wallet is already unlocked on this device (never provisions or prompts):
+ * Auto-pay setup for one vault loan (migration 20261202013000_auto_repay.sql). Runs silently: the wallet is
+ * unlocked the same way a send does it (automatic recovery, no prompt), and only if it is the borrower's own:
  *   1. approve the vault for what's still owed (skipped when the allowance already covers it);
  *   2. grant Moodeng's session key an Openfort session that may call the VAULT CONTRACT ONLY, a few times,
  *      until `validUntil`. It can't touch USDC directly, so the most it can ever do with their money is
@@ -345,10 +345,11 @@ export const grantAutoRepaySession = async (args: {
    sessionAddress: string;
    validUntil: Date;
    callLimit: number;
+   /** Their saved wallet: never set anything up on a different account. */
+   expectedAddress: string;
 }): Promise<{ sessionId: string; allowance: number }> => {
-   const openfort = getOpenfortClient();
-   if ((await openfort.embeddedWallet.getEmbeddedState()) !== EmbeddedState.READY) throw new Error('wallet not unlocked on this device');
-   const account = await openfort.embeddedWallet.get();
+   const account = await ensureEmbeddedWalletReady();
+   if (account.address.toLowerCase() !== args.expectedAddress.toLowerCase()) throw new Error('wallet on this device is not their saved wallet');
    if (account.accountType !== AccountTypeEnum.SMART_ACCOUNT) throw new Error(`unsupported account type ${account.accountType}`);
    const usdc = getOpenfortUsdcAddress();
    if (!usdc) throw new Error('USDC is not configured for the active chain.');
