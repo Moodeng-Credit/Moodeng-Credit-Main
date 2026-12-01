@@ -227,11 +227,11 @@ Deno.test('spec 3.8: the worked case gets ONE specific Messenger request, and th
    const ask = proofAskQuestion(result)!;
    assertEquals(
       ask.en,
-      'You told us ₱25,000 but your proof shows ₱11,773. Please send a screenshot of the other account or app where the rest arrives.'
+      'You told us ₱25,000 but your proof shows ₱11,773. Please send screenshots of the other account or app where the rest arrives, for the whole last month (scroll down and send every screen, not just 1 or 2).'
    );
    assertEquals(
       ask.local,
-      'Sinabi mo na ₱25,000, pero ₱11,773 ang nasa proof mo. Paki-send ang screenshot ng ibang account o app kung saan pumapasok ang iba.'
+      'Sinabi mo na ₱25,000, pero ₱11,773 ang nasa proof mo. Paki-send ang screenshots ng ibang account o app kung saan pumapasok ang iba, para sa buong nakaraang buwan (i-scroll pababa at i-send lahat ng screen, hindi lang 1 o 2).'
    );
    assertEquals(ask.en.startsWith(PROOF_ASK_START), true);
    assertEquals(mismatchLine(result.mismatch!), '💬 Said ₱25,000+ · proof ₱11,773 · answer "I get the rest in cash"');

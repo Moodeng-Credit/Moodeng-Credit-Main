@@ -724,14 +724,22 @@ export const handleMessage = async (store: Store, deps: Deps, userId: string, co
  * its summary goes under the card, anything still to ask goes out on Messenger, and the caller is told
  * whether the interview stops an automatic ✅ (true). False for rows with no interview: nothing changes.
  */
-export const interviewGate = async (
+export const interviewGate = async (store: Store, deps: Deps, id: string, card: { chat: number | string; msg: number }): Promise<boolean> =>
+   (await interviewGateInfo(store, deps, id, card))?.stop ?? false;
+
+/**
+ * interviewGate with the why: stop = a person decides or it's still asking; asking = still asking on Messenger;
+ * major = the major flags (late bill, late with a lender, …). Null = no interview on this pre-screening.
+ * Posts the summary under the card (and may start the Messenger follow-up), like interviewGate.
+ */
+export const interviewGateInfo = async (
    store: Store,
    deps: Deps,
    id: string,
    card: { chat: number | string; msg: number }
-): Promise<boolean> => {
+): Promise<{ stop: boolean; asking: boolean; major: string[] } | null> => {
    const placed = await placeInterview(store, id, false);
-   if (!placed) return false;
+   if (!placed) return null;
    const { decision, replay: r, loaded } = placed;
    const asking = !nextQuestion(r.state, r.ev).done && (await startFollowup(store, deps, id, card));
    const lines = teamCardLines(decision, await videoLines(deps, r, loaded));
@@ -742,7 +750,7 @@ export const interviewGate = async (
          card.msg
       )
       .catch(() => undefined);
-   return asking || blocksAuto(decision);
+   return { stop: asking || blocksAuto(decision), asking, major: decision?.majorFlags ?? [] };
 };
 
 // ── help rounds (spec 3.12 addendum) ────────────────────────────────────────────────────────────────

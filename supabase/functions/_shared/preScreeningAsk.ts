@@ -19,9 +19,10 @@ import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { blockRows, hasLinkedFlag } from './blockForGood.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
-import { HOLD_LABEL, type HoldCode } from './intakeEvaluate.ts';
+import { HOLD_LABEL, type HoldCode, onlyProofHolds } from './intakeEvaluate.ts';
+import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 import { intakeBlocksAutoGood, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion, tier1Line } from './intakePlacement.ts';
-import { interviewFollowupFor, interviewGateFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
+import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
 import { autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
@@ -211,12 +212,13 @@ const DRAFT_SYSTEM = `You help a small lender (Moodeng Credit: small first loans
 You get the person's answers, the AI grade (summary, flags, proof-of-income read) and maybe "team_wrote": questions the team typed.
 - If team_wrote is there: keep exactly the team's questions (same number, same meaning, same order). Only make each one short and simple and add the local version. Do not add questions of your own.
 - If not: write 2 or 3 questions about what matters most for whether they can and will repay: what doesn't add up, what is vague, or what worries the team (other loans, take-home pay, what the money is really for, how they repay). Specific to them, not generic.
-- Income comes first when it is unclear or doesn't match: how much they really get each month, from whom, how they are paid, and a screenshot of their last pay.
+- Income comes first when it is unclear or doesn't match: how much they really get each month, from whom, how they are paid, and screenshots of their app history for the whole last month (see PROOF below).
 - If "earlier_rounds" is there, this is the 2nd round: ask only what their earlier replies left unclear, vague or unproven. Never repeat a question they already answered well.
-- If "still_missing" is there, ask exactly for those things first, plainly (what to send, e.g. "a screenshot of your GCash showing your last salary"), so they know what is needed to continue.
-- Pay twice a month (15th and 30th, "every 15 days") is normal: if a document shows about HALF of what they said, don't call it a mismatch — ask where the other half-month pay lands and for a screenshot of it.
-- When the income they said is more than the proof shows, ask for ONE specific document (a screenshot of the other account or app where the rest arrives), with both numbers ("you said ₱40,000 but your statement shows ₱11,773"), not an open question. Never accuse.
-- If "flags" is not empty, those warnings come first: every warning must be covered by a question (say the numbers that don't match, e.g. "you said ₱70,000 a month but your statement shows about ₱28,000"). For a photo that didn't show what was asked, ask them to send that photo here on Messenger. For income that doesn't match, ask how they get paid and for a screenshot of their last pay.
+- If "still_missing" is there, ask exactly for those things first, plainly (what to send, e.g. "screenshots of your GCash history for the whole last month — scroll down and send every screen"), so they know what is needed to continue.
+- Pay twice a month (15th and 30th, "every 15 days") is normal: if a document shows about HALF of what they said, don't call it a mismatch — ask where the other half-month pay lands and for the whole month's screenshots.
+- When the income they said is more than the proof shows, ask for ONE specific thing (screenshots of the other account or app where the rest arrives, for the whole last month), with both numbers ("you said ₱40,000 but your statement shows ₱11,773"), not an open question. Never accuse.
+- If "flags" is not empty, those warnings come first: every warning must be covered by a question (say the numbers that don't match, e.g. "you said ₱70,000 a month but your statement shows about ₱28,000"). For a photo that didn't show what was asked, ask them to send that photo here on Messenger. For income that doesn't match, ask how they get paid and for screenshots of the whole last month.
+${WHOLE_MONTH_RULE}
 
 Each question: one short sentence, 8th-grade English, friendly and not accusing, open (not yes/no), answerable by typing a few lines on a phone. Never ask for passwords, codes, ID numbers or bank details. Don't ask what we already know from the document unless it doesn't add up.
 "local" = the same question in natural Taglish (Philippines) or simple Bahasa Indonesia (market "ID").
@@ -236,6 +238,8 @@ Reply with only json: {"read": "...", "answered_all": true | false, "score": 0-1
 const ROUND_SYSTEM = `A small lender (first loans of about $15 to people in the Philippines and Indonesia) asked someone a few more questions on Messenger after their pre-screening. You get: the questions of this round; what the AI thought before (summary, flags, score); earlier rounds of questions and replies (judge everything together); their replies this round (Tagalog, Taglish, Indonesian or English, maybe over several messages); the PHOTOS they sent this round (after this text, in order); and other messages they sent us since applying ("other_messages", with times).
 Look at every photo: what it shows, whether it answers a question (a screenshot of payments, a live photo of a workspace, a payslip…), and whether it fits what they said. A photo can answer a question without any text.
 Pay twice a month (15th and 30th, "every 15 days", "kinsenas") is normal: one deposit or payslip is often HALF the monthly pay. If half is shown, that fits; what's left is only where the other half lands.
+${WHOLE_MONTH_RULE}
+In "missing", ask for the rest of the month's screenshots when only part of the month was sent. Sending part of the month still counts as answering that question (it can be "answered_all" and "weak", never "bad" for that alone): only the rest goes under "missing".
 "read": at most 2 short plain English sentences for the team: what they answered or sent (mention the photos), what is still missing, and does anything make repaying more or less likely.
 "answered_all": true only if every question now has a real answer, by text or photo (not a dodge, not "ok", not a question back, not "I'll send later").
 "quality": "good" (clear, specific, believable, explains the worries), "weak" (answers but thin or vague), "bad" (dodges, contradicts itself, copied-looking, or proof that doesn't fit), "none" (no real reply).
@@ -586,9 +590,12 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
 
 /** Saves ✅ Good fit by the AI (only if nobody decided first), tells them, notes it under the card. */
 async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | string; msg: number }, by: string, line: string) {
-   // Income questions held it (or said "Not yet", or no result was saved): a person decides, never the AI.
+   // Only reached at or above the auto ✅ bar. Income questions said "Not yet" (no income): never ✅. Holds that
+   // are only about the proof no longer stop it at 80+ (George 2026-12-02: "always auto approve over 80"); risk
+   // holds (health, late bills or lenders, betting, nothing left, unsure, family money) still go to a person.
    const gate = await loadIntakeGate(svc, row.id);
-   if (intakeBlocksAutoGood(gate)) return false;
+   if (gate.flow && gate.result?.outcome === 'not_yet') return false;
+   if (intakeBlocksAutoGood(gate) && !(gate.result && onlyProofHolds(gate.result.holds))) return false;
    const { data: saved } = await svc
       .from('pre_screenings')
       .update({ team_decision: 'good', team_decided_by: by, team_decided_at: new Date().toISOString(), team_reason: null })
@@ -664,15 +671,23 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
       const fake = aiMadeEvidence(row.grade);
       const rejectMode = autoRejectMode(await setting(svc, 'prescreen_auto_reject'));
       if (fake && rejectMode !== 'off' && (await autoRejectPreScreening(svc, row, card, fake, rejectMode))) return;
-      // HOOK income interview (prescreen_config.interview): its summary goes under the card; when it says a person
-      // decides, or is still asking on Messenger, nothing below runs. No interview on this row → false, no change.
-      if (await interviewGateFor(svc, row.id, card)) return;
       const { data: askSetting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'prescreen_auto_ask_below').maybeSingle();
       const bar = autoAskThreshold((askSetting as { value?: string | null } | null)?.value);
-      // Income questions: "Not yet" closes it kindly; any hold (or no saved result) leaves it to a person.
+      // At or above the auto ✅ bar (80), holds that are only about the proof no longer wait for a person (George
+      // 2026-12-02: "always auto approve over 80"). Risk holds, the interview's major flags, an interview still
+      // asking, red flags, ⚠️ warnings and "Not yet" still apply.
+      const atBar = bar != null && row.score >= (await goodBarOf(svc, bar));
+      // HOOK income interview (prescreen_config.interview): its summary goes under the card; when it says a person
+      // decides, or is still asking on Messenger, nothing below runs, unless 80+ with no major flag and done asking.
+      // Its check failing carries on as before, but then nothing is waved through at 80+.
+      const interview = await interviewGateInfoFor(svc, row.id, card);
+      const strong = atBar && !interview?.failed;
+      if (interview?.stop && !(strong && !interview.asking && !interview.major.length)) return;
+      // Income questions: "Not yet" closes it kindly; any hold (or no saved result) leaves it to a person, except
+      // proof-only holds at 80+.
       const intake = await loadIntakeGate(svc, row.id);
       if (intake.flow && intake.result?.outcome === 'not_yet') return await intakeNotYet(svc, row, card, intake.result.notYetReason);
-      if (intakeBlocksAutoGood(intake)) {
+      if (intakeBlocksAutoGood(intake) && !(strong && intake.result && onlyProofHolds(intake.result.holds))) {
          const holds = (intake.result?.holds ?? ['incomplete']).map((h) => HOLD_LABEL[h as HoldCode] ?? h);
          await saveAutoCheck(svc, row.id, {
             stage: 'grade',
@@ -1017,7 +1032,8 @@ const PHOTO_THANKS: Record<Lang, string> = {
    fil: 'Natanggap na namin ang photo mo ✅ Titingnan namin ito kasama ng mga sagot mo at magme-message kami dito. 🦛',
    id: 'Fotonya sudah kami terima ✅ Kami lihat bersama jawabanmu dan kabari di sini ya. 🦛'
 };
-const MAX_ROUND_PHOTOS = 6;
+// A whole month of app history is often more than 6 screenshots (wholeMonthProof.ts).
+const MAX_ROUND_PHOTOS = 10;
 
 /**
  * sendpulse-events: photos from someone we're waiting on for follow-up answers (a payslip screenshot, a

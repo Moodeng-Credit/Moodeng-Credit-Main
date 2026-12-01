@@ -721,7 +721,7 @@ Deno.test('help rounds: one ask, an alternative when they cannot, re-scored from
    assert(first.ok && !first.done);
    if (!first.ok || first.done) return;
    assertEquals([first.item, first.alt, first.card, first.multiple, first.round], ['history', null, 'gcash', true, 1]);
-   assertEquals(first.text, 'One more thing would help: a screenshot of your GCash history for this month.');
+   assertEquals(first.text, 'One more thing would help: screenshots of your GCash history for the whole last month (scroll down and send every screen, not just 1 or 2).');
    assert(!/score|bar|\d+\s*\/\s*\d+/i.test(JSON.stringify(first)));
    const alt = await turn(store(w), deps(w), 'u1', TOKEN, 'en', { item: 'history', result: 'cant' });
    assert(alt.ok && !alt.done && alt.alt === 'passbook' && alt.text.startsWith('No e-wallet history? That’s okay.'));

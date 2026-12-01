@@ -76,6 +76,15 @@ export const HOLD_LABEL: Record<HoldCode, string> = {
    tier1_not_now: 'Tier 1 (under ₱10,000 proven): the harsh check says not now'
 };
 
+/**
+ * Holds that are only about the proof (unreadable, missing, less than they said, no 30-day history, the strict
+ * under-₱10,000 check). At 80+ these no longer wait for a person (George 2026-12-02: "always auto approve over
+ * 80"); risk holds (health, late bills or lenders, betting, no money left, unsure, family money) still do.
+ */
+export const PROOF_ONLY_HOLDS: ReadonlySet<HoldCode> = new Set<HoldCode>(['no_read', 'incomplete', 'unproven', 'no_history', 'tier1_pass', 'tier1_not_now']);
+/** Every hold is a proof-only one (no holds = true). Pure. */
+export const onlyProofHolds = (holds: readonly string[] | null | undefined) => (holds ?? []).every((h) => PROOF_ONLY_HOLDS.has(h as HoldCode));
+
 /** Spec 3.8: what they said, what is proven, and their answer on the "help us understand" card(s). */
 export type IntakeMismatch = {
    saidPhp: number;

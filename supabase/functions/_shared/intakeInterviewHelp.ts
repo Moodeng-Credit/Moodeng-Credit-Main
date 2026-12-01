@@ -41,8 +41,8 @@ export const HELP_ITEMS: Record<
    history: {
       label: '30-day e-wallet / bank history',
       ask: {
-         en: 'One more thing would help: a screenshot of your GCash history for this month.',
-         fil: 'Isa pang makakatulong: screenshot ng GCash history mo ngayong buwan.'
+         en: 'One more thing would help: screenshots of your GCash history for the whole last month (scroll down and send every screen, not just 1 or 2).',
+         fil: 'Isa pang makakatulong: screenshots ng GCash history mo para sa buong nakaraang buwan (i-scroll pababa at i-send lahat ng screen, hindi lang 1 o 2).'
       },
       alt: {
          id: 'passbook',

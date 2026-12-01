@@ -113,7 +113,7 @@ describe('help rounds: the three evaluation cases', () => {
          ['bill', null, 2],
          ['bill', 'landlord_or_barangay', 2]
       ]);
-      expect(asked[0].text).toBe('One more thing would help: a screenshot of your GCash history for this month.');
+      expect(asked[0].text).toBe('One more thing would help: screenshots of your GCash history for the whole last month (scroll down and send every screen, not just 1 or 2).');
       expect(asked[1].text).toBe('No e-wallet history? That’s okay. Send a photo of your bank passbook pages for this month.');
       expect(end).toMatchObject({ done: true, outcome: 'passed' });
       expect(h.closed).toBe('passed');

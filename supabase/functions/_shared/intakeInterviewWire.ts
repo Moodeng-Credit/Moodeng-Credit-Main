@@ -17,7 +17,7 @@ import {
    handleMessage,
    helpNudge,
    helpTurn,
-   interviewGate,
+   interviewGate, interviewGateInfo,
    type Loaded,
    type MessengerState,
    messengerVideo,
@@ -327,6 +327,16 @@ export const handleInterviewKind = async (svc: SupabaseClient, userId: string, b
 /** preScreeningAsk.autoDecideOrAsk: true = the interview stops an automatic ✅ (its summary is already under the card). */
 export const interviewGateFor = (svc: SupabaseClient, id: string, card: { chat: number | string; msg: number }) =>
    interviewGate(supabaseStore(svc), realDeps(svc), id, card).catch(() => false);
+/**
+ * The same gate with the why (asking / major flags), for the 80+ rule. A failed read carries on like
+ * interviewGateFor (no stop) but marks failed, so it can never wave anything through at 80+.
+ */
+export const interviewGateInfoFor = (
+   svc: SupabaseClient,
+   id: string,
+   card: { chat: number | string; msg: number }
+): Promise<{ stop: boolean; asking: boolean; major: string[]; failed?: boolean } | null> =>
+   interviewGateInfo(supabaseStore(svc), realDeps(svc), id, card).catch(() => ({ stop: false, asking: false, major: [], failed: true }));
 /** preScreeningAsk.autoAskIfWeak: true = the interview went out on Messenger instead of open questions. */
 export const interviewFollowupFor = (svc: SupabaseClient, id: string, card: { chat: number | string; msg: number }) =>
    startFollowup(supabaseStore(svc), realDeps(svc), id, card).catch(() => false);

@@ -60,13 +60,19 @@ export type MessengerSender = {
    userId: string;
    name: string;
    sent: number;
-   /** Became a proof-of-income document or a follow-up answer the AI reads. */
-   filed: boolean;
+   /** What happened to them: proof document, follow-up answer, looked at but not proof (support ticket), or nothing. */
+   got: 'proof' | 'answer' | 'not_proof' | 'missed';
    standing: 'none' | 'open' | 'undecided';
    last: string;
 };
 
 const USER_ADMIN = 'https://moodeng.app/admin/user/';
+const GOT: Record<MessengerSender['got'], string> = {
+   proof: 'the AI read it as proof',
+   answer: 'the AI read it with their answers',
+   not_proof: 'the AI looked: not proof → support ticket',
+   missed: '⚠️ NOT picked up — open their Messenger chat'
+};
 const STANDING: Record<MessengerSender['standing'], string> = {
    none: 'no pre-screening',
    open: 'pre-screening not finished',
@@ -75,7 +81,7 @@ const STANDING: Record<MessengerSender['standing'], string> = {
 
 /** One line per Messenger sender. Pure. */
 export const messengerLine = (m: MessengerSender) =>
-   `• ${m.name} — ${m.sent} photo/file${m.sent === 1 ? '' : 's'} at ${bkk(m.last)} · ${m.filed ? 'the AI has it' : '⚠️ NOT picked up — open their Messenger chat'} · ${STANDING[m.standing]}\n  ${USER_ADMIN}${m.userId}`;
+   `• ${m.name} — ${m.sent} photo/file${m.sent === 1 ? '' : 's'} at ${bkk(m.last)} · ${GOT[m.got]} · ${STANDING[m.standing]}\n  ${USER_ADMIN}${m.userId}`;
 
 const standing = (r: { status: string; team_decision?: string | null }) =>
    r.team_decision === 'good' ? '✅ good fit' : r.team_decision === 'not_fit' ? '❌ not a fit' : r.status === 'graded' ? 'graded, waiting for ✅/❌' : r.status;
@@ -111,11 +117,11 @@ export const dailyText = (rows: DailyRow[], now: number, extras: DailyExtras = {
       out.push('', `🔁 The AI picked these up again (${extras.caughtUp.length}):\n${extras.caughtUp.map((r) => line(r as DailyRow, ` · now ${standing(r)}`)).join('\n')}`);
    const msgr = extras.messenger ?? [];
    if (msgr.length || extras.unlinkedSenders) {
-      const notFiled = msgr.filter((m) => !m.filed);
+      const notFiled = msgr.filter((m) => m.got === 'missed');
       out.push(
          '',
          `📎 Sent photos/files on Messenger today, no decision yet (${msgr.length}${notFiled.length ? `, ${notFiled.length} not picked up by the AI` : ''}):` +
-            (msgr.length ? `\n${[...notFiled, ...msgr.filter((m) => m.filed)].map(messengerLine).join('\n')}` : '') +
+            (msgr.length ? `\n${[...notFiled, ...msgr.filter((m) => m.got !== 'missed')].map(messengerLine).join('\n')}` : '') +
             (extras.unlinkedSenders ? `\n+ ${extras.unlinkedSenders} sender${extras.unlinkedSenders === 1 ? '' : 's'} with no Moodeng account linked (see the Messenger inbox)` : '')
       );
    }
@@ -227,14 +233,14 @@ export async function messengerSenders(svc: SupabaseClient, now = Date.now()) {
       svc.from('users').select('id, facebook_name, display_name, username, created_at, user_role').in('id', ids),
       svc
          .from('pre_screenings')
-         .select('user_id, status, team_decision, created_at, followup_answers')
+         .select('user_id, status, team_decision, created_at')
          .in('user_id', ids)
          .gte('created_at', new Date(now - 14 * DAY).toISOString())
          .order('created_at', { ascending: false }),
       svc.from('income_documents').select('user_id, created_at').in('user_id', ids).gte('created_at', new Date(now - DAY - 60_000).toISOString())
    ]);
    type U = { id: string; facebook_name: string | null; display_name: string | null; username: string | null; created_at: string; user_role: string | null };
-   type P = { user_id: string; status: string; team_decision: string | null; created_at: string; followup_answers: Array<{ photo?: string; at?: string }> | null };
+   type P = { user_id: string; status: string; team_decision: string | null; created_at: string };
    const userOf = new Map(((users ?? []) as U[]).map((u) => [u.id, u]));
    const latest = new Map<string, P>();
    for (const p of (screens ?? []) as P[]) if (!latest.has(p.user_id)) latest.set(p.user_id, p);
@@ -246,15 +252,29 @@ export async function messengerSenders(svc: SupabaseClient, now = Date.now()) {
       if (p?.team_decision) continue;
       const from = Date.parse(g.first) - 60_000;
       const asDoc = ((docs ?? []) as Array<{ user_id: string; created_at: string }>).some((d) => d.user_id === g.userId && Date.parse(d.created_at) >= from);
-      const asAnswer = (p?.followup_answers ?? []).some((a) => a.photo && a.at && Date.parse(a.at) >= from);
+      // What we stored from Messenger: followup-* = a follow-up answer (even of a round that has closed since),
+      // messenger-* with no document left = read and dropped as not proof (a support ticket).
+      const stored = await storedSince(svc, g.userId, from);
       list.push({
          userId: g.userId,
          name: u.facebook_name ?? u.display_name ?? (u.username ? `@${u.username}` : 'someone'),
          sent: g.n,
-         filed: asDoc || asAnswer,
+         got: gotFrom(asDoc, stored),
          standing: !p ? 'none' : p.status === 'open' ? 'open' : 'undecided',
          last: g.last
       });
    }
    return { list: list.slice(0, 30), unlinked };
+}
+
+/** Where their Messenger attachments ended up. Pure. */
+export const gotFrom = (asDoc: boolean, stored: string[]): MessengerSender['got'] =>
+   asDoc ? 'proof' : stored.some((n) => n.startsWith('followup-')) ? 'answer' : stored.some((n) => n.startsWith('messenger-')) ? 'not_proof' : 'missed';
+
+/** File names (and folders) under income-docs/<user>/ created since `from`. */
+async function storedSince(svc: SupabaseClient, userId: string, from: number): Promise<string[]> {
+   const { data } = await svc.storage.from('income-docs').list(userId, { limit: 100, sortBy: { column: 'created_at', order: 'desc' } });
+   return ((data ?? []) as Array<{ name: string; created_at?: string | null; id?: string | null }>)
+      .filter((o) => !!o.id && !!o.created_at && Date.parse(o.created_at) >= from)
+      .map((o) => o.name);
 }

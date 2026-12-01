@@ -42,7 +42,8 @@ const DAY = 86_400_000;
 const NOTE = 'Sent on Messenger';
 const JOIN_WINDOW_MS = 3 * 60_000;
 const START_CHECK_AFTER_MS = 40_000;
-const MAX_FILES = 6;
+// A whole month of app history (George 2026-12-02: "not just 1 or 2") is often more than 6 screens.
+const MAX_FILES = 10;
 const MAX_BYTES = 10 * 1024 * 1024;
 const DOCS_RE = /^\s*docs?\s*[.!]*\s*$/i;
 

@@ -1,7 +1,7 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { catchUpKind, type CatchUpRow, MAX_TRIES } from './preScreenCatchUp.ts';
-import { dailyText, type DailyRow } from './preScreenDaily.ts';
+import { dailyText, type DailyRow, gotFrom } from './preScreenDaily.ts';
 
 const MIN = 60_000;
 const NOW = Date.parse('2026-12-02T03:00:00Z');
@@ -86,8 +86,8 @@ Deno.test('nightly list: Messenger senders, not-picked-up first, unlinked counte
       gaveUp: [],
       caughtUp: [],
       messenger: [
-         { userId: 'u1', name: 'Filed One', sent: 2, filed: true, standing: 'undecided', last: ago(60 * MIN) },
-         { userId: 'u2', name: 'Missed One', sent: 1, filed: false, standing: 'open', last: ago(30 * MIN) }
+         { userId: 'u1', name: 'Filed One', sent: 2, got: 'answer', standing: 'undecided', last: ago(60 * MIN) },
+         { userId: 'u2', name: 'Missed One', sent: 1, got: 'missed', standing: 'open', last: ago(30 * MIN) }
       ],
       unlinkedSenders: 2
    });
@@ -96,4 +96,11 @@ Deno.test('nightly list: Messenger senders, not-picked-up first, unlinked counte
    assertEquals(text.includes('NOT picked up'), true);
    assertEquals(text.includes('+ 2 senders with no Moodeng account linked'), true);
    assertEquals(dailyText([], NOW, { older: [], gaveUp: [], caughtUp: [], messenger: [], unlinkedSenders: 0 }).includes('📎'), false);
+});
+
+Deno.test('nightly list: where Messenger photos ended up', () => {
+   assertEquals(gotFrom(true, []), 'proof');
+   assertEquals(gotFrom(false, ['followup-a.jpg']), 'answer');
+   assertEquals(gotFrom(false, ['messenger-a.jpg']), 'not_proof');
+   assertEquals(gotFrom(false, []), 'missed');
 });
