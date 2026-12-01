@@ -19,9 +19,11 @@
 // nothing and writes nothing, whatever the switch says.
 import { DEFAULT_CASHOUT_ALERT_CHAT_ID, formatBangkok } from './cashoutAlert.ts';
 import {
+   asksPesos,
    CHECKIN_QUICK_REPLIES,
    type CheckinAnswer,
    checkinFirstName,
+   type CheckinLang,
    checkinLang,
    checkinMessengerText,
    checkinNoReplyTeamLine,
@@ -29,9 +31,18 @@ import {
    checkinReplyTeamLine,
    checkinThanksText,
    checkinWhatsAppLine,
+   EXTRAS_QUICK_REPLIES,
+   extrasReplyTeamLine,
+   extrasReplyText,
+   extrasText,
    isCheckinSendHour,
    minutesBetween,
-   parseCheckinReply
+   parseCheckinReply,
+   parseExtrasReply,
+   PESOS_QUICK_REPLIES,
+   pesosQuestionText,
+   pesosReplyTeamLine,
+   pesosReplyText
 } from './cashoutCheckin.ts';
 import { cleanTemplateParam, findPsidByName, sendUtilityTemplate } from './metaMessenger.ts';
 import {
@@ -100,6 +111,18 @@ const readMode = async (svc: Svc): Promise<Mode> => {
    return v === 'on' || v === 'test' ? v : 'off';
 };
 
+/** Follow-ups (pesos question, next-day message) for this person? Switch cashout_followups off | test | on. */
+const followupsFor = async (svc: Svc, isTest: boolean | null | undefined) => {
+   const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'cashout_followups').maybeSingle();
+   const v = String(data?.value ?? 'off')
+      .trim()
+      .toLowerCase();
+   return v === 'on' || (v === 'test' && Boolean(isTest));
+};
+// The pesos question waits 24h for an answer; the next-day message 48h.
+const PESOS_WINDOW_MS = 24 * 60 * 60 * 1000;
+const EXTRAS_WINDOW_MS = 48 * 60 * 60 * 1000;
+
 const teamChat = async (svc: Svc) => {
    const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'cashout_alert_chat_id').maybeSingle();
    return String(data?.value ?? '').trim() || DEFAULT_CASHOUT_ALERT_CHAT_ID;
@@ -163,12 +186,14 @@ const recordReply = async (svc: Svc, row: CheckinRow, reply: { atIso: string; ch
 // Someone who signed up twice has two accounts on one Messenger line, and sendpulse-events credits their
 // message to the newest one, which may not be the account that cashed out (seen in the live test
 // 2026-11-30). So look at every account on that Messenger contact.
+const contactUserIds = async (svc: Svc, userId: string, contactId: string | null) => {
+   if (!contactId) return [userId];
+   const { data: same } = await svc.from('users').select('id').eq('messenger_psid', contactId).limit(10);
+   return [...new Set([userId, ...((same ?? []) as Array<{ id: string }>).map((u) => u.id)])];
+};
+
 const openCheckinFor = async (svc: Svc, userId: string, contactId: string | null = null): Promise<CheckinRow | null> => {
-   let userIds = [userId];
-   if (contactId) {
-      const { data: same } = await svc.from('users').select('id').eq('messenger_psid', contactId).limit(10);
-      userIds = [...new Set([userId, ...((same ?? []) as Array<{ id: string }>).map((u) => u.id)])];
-   }
+   const userIds = await contactUserIds(svc, userId, contactId);
    const { data } = await svc
       .from('cashout_checkins')
       .select('id, user_id, amount, exchange, channel, lang, sent_at')
@@ -181,6 +206,92 @@ const openCheckinFor = async (svc: Svc, userId: string, contactId: string | null
       .maybeSingle();
    return (data as CheckinRow | null) ?? null;
 };
+
+type FollowupRow = CheckinRow & { pesos_asked_at: string | null; extras_sent_at: string | null };
+const FOLLOWUP_COLUMNS = 'id, user_id, amount, exchange, channel, lang, sent_at, pesos_asked_at, extras_sent_at';
+
+/** An open pesos question (asked, no answer, < 24h) or next-day message (sent, no answer, < 48h). */
+const openFollowupFor = async (svc: Svc, userIds: string[], stage: 'pesos' | 'extras'): Promise<FollowupRow | null> => {
+   const at = stage === 'pesos' ? 'pesos_asked_at' : 'extras_sent_at';
+   const { data } = await svc
+      .from('cashout_checkins')
+      .select(FOLLOWUP_COLUMNS)
+      .in('user_id', userIds)
+      .is(stage === 'pesos' ? 'pesos_replied_at' : 'extras_replied_at', null)
+      .gte(at, new Date(Date.now() - (stage === 'pesos' ? PESOS_WINDOW_MS : EXTRAS_WINDOW_MS)).toISOString())
+      .order(at, { ascending: false })
+      .limit(1)
+      .maybeSingle();
+   return (data as FollowupRow | null) ?? null;
+};
+
+const langOf = (row: { lang: string | null }): CheckinLang => (row.lang === 'fil' ? 'fil' : 'en');
+
+/** Their first message after the pesos question (once). Returns the answer, or null when already recorded. */
+const recordPesosReply = async (
+   svc: Svc,
+   row: FollowupRow,
+   reply: { atIso: string; channel: 'messenger' | 'whatsapp'; text: string | null }
+) => {
+   const answer = parseCheckinReply(reply.text);
+   const minutes = minutesBetween(row.pesos_asked_at!, reply.atIso);
+   const { data: updated } = await svc
+      .from('cashout_checkins')
+      .update({
+         pesos_replied_at: reply.atIso,
+         pesos_minutes: minutes,
+         pesos_answer: answer,
+         pesos_text: reply.text?.slice(0, 1000) ?? null
+      })
+      .eq('id', row.id)
+      .is('pesos_replied_at', null)
+      .select('id');
+   if (!updated?.length) return null;
+   const { data: u } = await svc.from('users').select('id, username, display_name, is_test').eq('id', row.user_id).maybeSingle();
+   await postTeam(
+      svc,
+      row.user_id,
+      pesosReplyTeamLine({
+         who: whoLabel(u ?? { id: row.user_id }),
+         answer,
+         minutes,
+         channel: channelName(reply.channel),
+         text: reply.text
+      })
+   );
+   return answer as CheckinAnswer;
+};
+
+/** Their first message after the next-day message (once). */
+const recordExtrasReply = async (svc: Svc, row: FollowupRow, reply: { atIso: string; text: string | null }) => {
+   const answer = parseExtrasReply(reply.text);
+   const minutes = minutesBetween(row.extras_sent_at!, reply.atIso);
+   const { data: updated } = await svc
+      .from('cashout_checkins')
+      .update({
+         extras_replied_at: reply.atIso,
+         extras_minutes: minutes,
+         extras_answer: answer,
+         extras_text: reply.text?.slice(0, 1000) ?? null
+      })
+      .eq('id', row.id)
+      .is('extras_replied_at', null)
+      .select('id');
+   if (!updated?.length) return null;
+   const { data: u } = await svc.from('users').select('id, username, display_name, is_test').eq('id', row.user_id).maybeSingle();
+   await postTeam(svc, row.user_id, extrasReplyTeamLine({ who: whoLabel(u ?? { id: row.user_id }), answer, minutes, text: reply.text }));
+   return answer;
+};
+
+/** After "yes, it arrived" on a GCrypto cash-out (follow-ups on): the pesos question replaces the plain thanks. */
+const wantsPesosQuestion = async (svc: Svc, row: CheckinRow, answer: CheckinAnswer) => {
+   if (answer !== 'yes' || !asksPesos(row.exchange)) return false;
+   const { data: u } = await svc.from('users').select('is_test').eq('id', row.user_id).maybeSingle();
+   return followupsFor(svc, u?.is_test);
+};
+
+const markPesosAsked = (svc: Svc, rowId: number) =>
+   svc.from('cashout_checkins').update({ pesos_asked_at: new Date().toISOString() }).eq('id', rowId).is('pesos_asked_at', null);
 
 /**
  * sendpulse-events: a Messenger message from a known borrower. If a check-in is waiting for them, this is
@@ -196,18 +307,48 @@ export const handleCashoutCheckinMessenger = async (
    atIso: string | null
 ): Promise<boolean> => {
    try {
+      const when = (from: string) =>
+         atIso && !Number.isNaN(Date.parse(atIso)) && Date.parse(atIso) >= Date.parse(from) ? atIso : new Date().toISOString();
       const row = await openCheckinFor(svc, userId, contactId);
-      if (!row) return false;
-      const at =
-         atIso && !Number.isNaN(Date.parse(atIso)) && Date.parse(atIso) >= Date.parse(row.sent_at) ? atIso : new Date().toISOString();
-      const answer = await recordReply(svc, row, { atIso: at, channel: 'messenger', text });
-      if (!answer || answer === 'other') return false;
-      const thanks = checkinThanksText(answer, row.lang === 'fil' ? 'fil' : 'en');
-      if (thanks) {
-         const sent = await sendMessengerMessage(contactId, { text: thanks });
-         if (!sent.ok) console.error('[cashout-checkin] messenger thanks failed', sent.reason);
+      if (row) {
+         const answer = await recordReply(svc, row, { atIso: when(row.sent_at), channel: 'messenger', text });
+         if (!answer || answer === 'other') return false;
+         const lang = langOf(row);
+         if (await wantsPesosQuestion(svc, row, answer)) {
+            const sent = await sendMessengerMessage(contactId, { text: pesosQuestionText(lang), quickReplies: PESOS_QUICK_REPLIES[lang] });
+            if (sent.ok) await markPesosAsked(svc, row.id);
+            else console.error('[cashout-checkin] messenger pesos question failed', sent.reason);
+            return true;
+         }
+         const thanks = checkinThanksText(answer, lang);
+         if (thanks) {
+            const sent = await sendMessengerMessage(contactId, { text: thanks });
+            if (!sent.ok) console.error('[cashout-checkin] messenger thanks failed', sent.reason);
+         }
+         return true;
       }
-      return true;
+      // Follow-ups: the pesos question, then the next-day message. A clear answer is ours; anything else is
+      // recorded (it's still a reply) and goes on to the normal handlers / support.
+      const userIds = await contactUserIds(svc, userId, contactId);
+      const pesos = await openFollowupFor(svc, userIds, 'pesos');
+      if (pesos) {
+         const answer = await recordPesosReply(svc, pesos, { atIso: when(pesos.pesos_asked_at!), channel: 'messenger', text });
+         const reply = answer ? pesosReplyText(answer, langOf(pesos)) : null;
+         if (!reply) return false;
+         const sent = await sendMessengerMessage(contactId, { text: reply });
+         if (!sent.ok) console.error('[cashout-checkin] messenger pesos reply failed', sent.reason);
+         return true;
+      }
+      const extras = await openFollowupFor(svc, userIds, 'extras');
+      if (extras) {
+         const answer = await recordExtrasReply(svc, extras, { atIso: when(extras.extras_sent_at!), text });
+         const reply = answer ? extrasReplyText(answer, langOf(extras)) : null;
+         if (!reply) return false;
+         const sent = await sendMessengerMessage(contactId, { text: reply });
+         if (!sent.ok) console.error('[cashout-checkin] messenger extras reply failed', sent.reason);
+         return true;
+      }
+      return false;
    } catch (err) {
       console.error('[cashout-checkin] messenger reply failed', err instanceof Error ? err.message : err);
       return false;
@@ -421,8 +562,13 @@ export const runCashoutCheckins = async (
       }
       const answer = await recordReply(svc, row, { atIso: new Date(first.createdAt).toISOString(), channel: 'whatsapp', text: first.text });
       if (answer && answer !== 'other') {
-         const thanks = checkinThanksText(answer, row.lang === 'fil' ? 'fil' : 'en');
-         if (thanks) await replyWhatsAppText(contactId, thanks);
+         if (await wantsPesosQuestion(svc, row, answer)) {
+            const r = await replyWhatsAppText(contactId, pesosQuestionText(langOf(row)));
+            if (r.ok) await markPesosAsked(svc, row.id);
+         } else {
+            const thanks = checkinThanksText(answer, langOf(row));
+            if (thanks) await replyWhatsAppText(contactId, thanks);
+         }
       }
       if (answer) replies.push(`${row.user_id.slice(0, 8)}: ${answer}`);
    }
@@ -454,5 +600,99 @@ export const runCashoutCheckins = async (
       );
    }
 
-   return { ok: true, dry, mode, quietNow, due: plans.length, sent, plans, replies, noReply: dry ? silent.length : closed };
+   // 4. Follow-ups: WhatsApp answers to the pesos question, then the next-day message.
+   const followups = await runFollowups(svc, resolveContact, { dry, quietNow, replies });
+
+   return { ok: true, dry, mode, quietNow, due: plans.length, sent, plans, replies, noReply: dry ? silent.length : closed, followups };
+};
+
+/** WhatsApp answers to an open pesos question (read from the chat), then send due next-day messages. */
+const runFollowups = async (
+   svc: Svc,
+   resolveContact: ResolveMessengerContact,
+   ctx: { dry: boolean; quietNow: boolean; replies: string[] }
+) => {
+   const { data: pesosRows } = await svc
+      .from('cashout_checkins')
+      .select(FOLLOWUP_COLUMNS)
+      .is('pesos_replied_at', null)
+      .gte('pesos_asked_at', new Date(Date.now() - PESOS_WINDOW_MS).toISOString());
+   for (const row of (pesosRows ?? []) as FollowupRow[]) {
+      const { data: u } = await svc.from('users').select('whatsapp_contact_id').eq('id', row.user_id).maybeSingle();
+      const contactId = u?.whatsapp_contact_id as string | null;
+      if (!contactId) continue;
+      const msgs = await listWhatsAppMessages(contactId, 20);
+      if (!msgs.ok) continue;
+      const first = msgs.data.find((m) => m.direction === 1 && m.createdAt && Date.parse(m.createdAt) > Date.parse(row.pesos_asked_at!));
+      if (!first?.createdAt) continue;
+      if (ctx.dry) {
+         ctx.replies.push(`${row.user_id.slice(0, 8)}: would record WhatsApp pesos reply`);
+         continue;
+      }
+      const answer = await recordPesosReply(svc, row, {
+         atIso: new Date(first.createdAt).toISOString(),
+         channel: 'whatsapp',
+         text: first.text
+      });
+      const reply = answer ? pesosReplyText(answer, langOf(row)) : null;
+      if (reply) await replyWhatsAppText(contactId, reply);
+      if (answer) ctx.replies.push(`${row.user_id.slice(0, 8)}: pesos ${answer}`);
+   }
+
+   // Next-day message: Messenger free text, only inside Meta's 24h window (no template for this).
+   const { data: dueRows, error } = await svc.rpc('cashout_checkin_extras_due');
+   if (error) return { extras: [`error: ${error.message}`] };
+   const notes: string[] = [];
+   for (const d of (dueRows ?? []) as Array<{ id: number; user_id: string; lang: string | null; is_test: boolean; games_on: boolean }>) {
+      const tag = d.user_id.slice(0, 8);
+      if (!(await followupsFor(svc, d.is_test))) {
+         notes.push(`${tag}: skipped (follow-ups ${d.is_test ? 'off' : 'off/test'})`);
+         continue;
+      }
+      if (ctx.quietNow && !ctx.dry) {
+         notes.push(`${tag}: waiting (quiet hours)`);
+         continue;
+      }
+      const { data: u } = await svc.from('users').select(USER_COLUMNS).eq('id', d.user_id).maybeSingle();
+      const user = u as CheckinUser | null;
+      let contact: { id: string; contact: SendPulseContact } | null = null;
+      if (user?.messenger_verified_at) {
+         if (ctx.dry) {
+            const c = user.messenger_psid ? await getMessengerContact(user.messenger_psid) : null;
+            contact = c && user.messenger_psid ? { id: user.messenger_psid, contact: c } : null;
+         } else contact = await resolveContact(svc, user.id, user.messenger_psid);
+      }
+      const open = Boolean(contact && isInsideMessagingWindow(contact.contact));
+      const skip = !d.games_on ? 'games off for them' : !open ? 'Messenger outside 24h' : null;
+      if (ctx.dry) {
+         notes.push(`${tag}: ${skip ? `would skip (${skip})` : 'would send next-day message'}`);
+         continue;
+      }
+      // Claim (two runs never both send).
+      const { data: claimed } = await svc
+         .from('cashout_checkins')
+         .update({ extras_status: skip ? 'skipped' : 'sending', extras_detail: skip })
+         .eq('id', d.id)
+         .is('extras_status', null)
+         .select('id');
+      if (!claimed?.length || skip || !contact || !user) {
+         if (skip) notes.push(`${tag}: skipped (${skip})`);
+         continue;
+      }
+      const lang: CheckinLang = d.lang === 'fil' ? 'fil' : 'en';
+      const r = await sendMessengerMessage(contact.id, {
+         text: extrasText(checkinFirstName(user), lang),
+         quickReplies: EXTRAS_QUICK_REPLIES[lang]
+      });
+      await svc
+         .from('cashout_checkins')
+         .update(
+            r.ok
+               ? { extras_status: 'sent', extras_sent_at: new Date().toISOString(), extras_detail: null }
+               : { extras_status: 'failed', extras_detail: String(r.reason ?? 'failed').slice(0, 300) }
+         )
+         .eq('id', d.id);
+      notes.push(`${tag}: ${r.ok ? 'sent next-day message' : `failed: ${r.reason}`}`);
+   }
+   return { extras: notes };
 };

@@ -18,6 +18,18 @@ export type CashoutCheckin = {
    answer: 'yes' | 'not_yet' | 'trouble' | 'other' | null;
    reply_text: string | null;
    no_reply_at: string | null;
+   // Follow-ups (2026-12-01): "turned it into pesos in GCash?" and the next-day games message.
+   pesos_asked_at?: string | null;
+   pesos_replied_at?: string | null;
+   pesos_minutes?: number | null;
+   pesos_answer?: 'yes' | 'not_yet' | 'trouble' | 'other' | null;
+   extras_status?: 'sending' | 'sent' | 'skipped' | 'failed' | null;
+   extras_sent_at?: string | null;
+   extras_detail?: string | null;
+   extras_replied_at?: string | null;
+   extras_minutes?: number | null;
+   extras_answer?: 'try' | 'nice' | 'not_now' | 'other' | null;
+   extras_text?: string | null;
 };
 
 export type CheckinSummary = {
@@ -64,11 +76,49 @@ export const ANSWER_TEXT: Record<NonNullable<CashoutCheckin['answer']>, string> 
    other: '💬 wrote back'
 };
 
+const PESOS_TEXT: Record<NonNullable<CashoutCheckin['pesos_answer']>, string> = {
+   yes: '✅ in pesos',
+   not_yet: '⏳ not in pesos yet',
+   trouble: '🙋 needed help',
+   other: '💬 wrote back'
+};
+const EXTRAS_TEXT: Record<NonNullable<CashoutCheckin['extras_answer']>, string> = {
+   try: '🎮 will try',
+   nice: '👍 nice',
+   not_now: '🙅 not now',
+   other: '💬 wrote back'
+};
+
+/** "pesos ✅ in 5 min · next day 🎮 will try in 2h" — the follow-up steps of one check-in, or null. */
+export function followupText(r: CashoutCheckin, now = Date.now()): string | null {
+   const parts: string[] = [];
+   if (r.pesos_asked_at)
+      parts.push(
+         r.pesos_replied_at
+            ? `pesos: ${PESOS_TEXT[r.pesos_answer ?? 'other']} in ${formatMinutes(r.pesos_minutes ?? 0)}`
+            : now - Date.parse(r.pesos_asked_at) < OPEN_MS
+              ? 'pesos: ⏳ waiting'
+              : 'pesos: 🔕 no reply'
+      );
+   if (r.extras_status === 'sent' && r.extras_sent_at)
+      parts.push(
+         r.extras_replied_at
+            ? `next day: ${EXTRAS_TEXT[r.extras_answer ?? 'other']} in ${formatMinutes(r.extras_minutes ?? 0)}${
+                 r.extras_answer === 'other' && r.extras_text ? ` · “${r.extras_text.slice(0, 60)}”` : ''
+              }`
+            : now - Date.parse(r.extras_sent_at) < 2 * OPEN_MS
+              ? 'next day: ⏳ waiting'
+              : 'next day: 🔕 no reply'
+      );
+   else if (r.extras_status === 'skipped') parts.push(`next day: not sent (${r.extras_detail ?? 'skipped'})`);
+   return parts.length ? parts.join(' · ') : null;
+}
+
 export async function loadCashoutCheckins(userId: string): Promise<CashoutCheckin[]> {
    const { data, error } = await getSupabaseBrowserClient()
       .from('cashout_checkins' as never)
       .select(
-         'id, cashout_at, amount, exchange, status, channel, sent_at, replied_at, reply_channel, response_minutes, answer, reply_text, no_reply_at'
+         'id, cashout_at, amount, exchange, status, channel, sent_at, replied_at, reply_channel, response_minutes, answer, reply_text, no_reply_at, pesos_asked_at, pesos_replied_at, pesos_minutes, pesos_answer, extras_status, extras_sent_at, extras_detail, extras_replied_at, extras_minutes, extras_answer, extras_text'
       )
       .eq('user_id', userId)
       .order('cashout_at', { ascending: false })

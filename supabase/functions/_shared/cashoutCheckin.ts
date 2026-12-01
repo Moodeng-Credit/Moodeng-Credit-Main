@@ -50,7 +50,7 @@ export const checkinWhatsAppLine = (amount: number, exchange: string | null, lan
 // "after 3 days", mean nothing), then words. "not yet" / "wala pa"
 // must win over "yes"/"oo" inside the same message ("oo pero wala pa"), and trouble over both.
 const TROUBLE =
-   /\b(trouble|problem|problema|issue|error|failed|fail|stuck|nawala|lost|scam|help|tulong)\b|may problema|hindi gumana|di gumana|😟|⚠️/iu;
+   /\b(trouble|problem|problema|issue|error|failed|fail|stuck|nawala|lost|scam|help|tulong|patulong)\b|may problema|hindi gumana|di gumana|😟|⚠️|🙋/iu;
 const NOT_YET = /\b(not yet|wala pa|hindi pa|di pa|indi pa|pending|processing|waiting|hinihintay|naghihintay)\b|⏳/iu;
 const YES =
    /\b(yes|yup|yep|yeah|oo|opo|arrived|received|got it|dumating|natanggap|nareceive|na-receive|nakuha|pumasok|ok(?:ay)?|okie|oki|thanks?|thank you|ty|salamat)\b|✅|👍|🙏/iu;
@@ -122,4 +122,106 @@ export const checkinNoReplyTeamLine = (a: { who: string; channel: string; amount
 export const isCheckinSendHour = (now = new Date()) => {
    const h = Number(now.toLocaleString('en-US', { timeZone: 'Asia/Manila', hour: '2-digit', hour12: false })) % 24;
    return h >= 8 && h <= 21;
+};
+
+// ── Follow-ups (George, 2026-12-01): are they engaged, or do they take the loan and say bye? ─────────────────
+// Switch telegram_bot_settings.cashout_followups: off | test (is_test only) | on.
+//   2. "Pesos" question: when they answer "yes, it arrived" to a GCrypto cash-out, our thanks also asks whether
+//      they turned it into pesos in GCash (same 1/2/3). "Not yet" / "need help" get the two GCrypto steps.
+//   3. Next day (14h+ after their last answer, inside Meta's 24h window only): what else they can do in
+//      Moodeng (fiesta games, the bakery). Whether and how fast they answer is the engagement signal.
+
+/** Only GCrypto (GCash) cash-outs get the pesos question: a bank payout is already pesos. */
+export const asksPesos = (exchange: string | null | undefined) => /gcrypto|gcash/i.test(exchange ?? '');
+
+export const PESOS_QUICK_REPLIES: Record<CheckinLang, string[]> = {
+   en: ['1 ✅ Yes, pesos', '2 ⏳ Not yet', '3 🙋 Need help'],
+   fil: ['1 ✅ Oo, piso na', '2 ⏳ Hindi pa', '3 🙋 Patulong']
+};
+
+/** Our answer to "yes, it arrived" on a GCrypto cash-out: thanks + the pesos question. */
+export const pesosQuestionText = (lang: CheckinLang) =>
+   lang === 'fil'
+      ? '🎉 Ayos, salamat! Isa pa: na-convert mo na ba ito sa piso sa GCash?\n\n1 = Oo ✅\n2 = Hindi pa ⏳\n3 = Patulong 🙋'
+      : '🎉 Great, thanks! One more: were you able to turn it into pesos in GCash?\n\n1 = Yes ✅\n2 = Not yet ⏳\n3 = Need help 🙋';
+
+// The same two steps as the GCrypto cash-out guide on the Withdraw page (cashOutSteps).
+const GCRYPTO_STEPS: Record<CheckinLang, string> = {
+   en: 'In GCash: GCrypto → Trade → Sell USDC (Base). Then Peso Balance → Withdraw, and the pesos land in your GCash.',
+   fil: 'Sa GCash: GCrypto → Trade → Sell USDC (Base). Tapos Peso Balance → Withdraw, at papasok ang piso sa GCash mo.'
+};
+
+/** Our answer to the pesos question. null for 'other' (goes on to the normal handlers / support). */
+export const pesosReplyText = (answer: CheckinAnswer, lang: CheckinLang): string | null => {
+   if (answer === 'yes')
+      return lang === 'fil' ? '💪 Ayos! Bayaran on time para tumaas ang limit mo.' : '💪 Nice! Pay on time and your limit grows.';
+   if (answer === 'not_yet')
+      return lang === 'fil'
+         ? `Walang problema! ${GCRYPTO_STEPS.fil} Na-stuck? Mag-send ng screenshot 🙏`
+         : `No rush! ${GCRYPTO_STEPS.en} Stuck? Send us a screenshot 🙏`;
+   if (answer === 'trouble')
+      return lang === 'fil'
+         ? `🙏 Tutulungan ka namin dito. ${GCRYPTO_STEPS.fil} Kung hindi pa rin, mag-send ng screenshot.`
+         : `🙏 We'll help you here. ${GCRYPTO_STEPS.en} If it still doesn't work, send us a screenshot.`;
+   return null;
+};
+
+export const PESOS_LABEL: Record<CheckinAnswer, string> = {
+   yes: '✅ in pesos',
+   not_yet: '⏳ not in pesos yet',
+   trouble: '🙋 needs help with pesos',
+   other: '💬 wrote back'
+};
+
+/** Team line when they answer the pesos question. */
+export const pesosReplyTeamLine = (a: { who: string; answer: CheckinAnswer; minutes: number; channel: string; text: string | null }) => {
+   const head = a.answer === 'trouble' ? '🚨 Cash-out check-in: needs help with pesos' : '💬 Cash-out check-in: pesos';
+   const said = a.text?.trim() ? `\n“${a.text.trim().slice(0, 300)}”` : '';
+   return `${head}\n${a.who}: ${PESOS_LABEL[a.answer]} · replied in ${formatMinutes(a.minutes)} on ${a.channel}${said}`;
+};
+
+export type ExtrasAnswer = 'try' | 'nice' | 'not_now' | 'other';
+
+export const PLAY_URL = 'https://moodeng.app/play?via=checkin';
+
+export const EXTRAS_QUICK_REPLIES: Record<CheckinLang, string[]> = {
+   en: ['🎮 I’ll try it!', '👍 Nice', '🙅 Not now'],
+   fil: ['🎮 Susubukan ko!', '👍 Ayos', '🙅 Hindi muna']
+};
+
+/** The next-day message. Words checked against the Pandesal screens' rules (no "level", "treat", food emoji). */
+export const extrasText = (name: string, lang: CheckinLang) =>
+   lang === 'fil'
+      ? `Hi ${name}! 🦛 May masaya pa sa Moodeng habang may loan ka:\n\n🎮 Fiesta games: maglaro at mag-ipon ng Pandesal\n🏪 Bakery: i-trade ang Pandesal, halimbawa para sa mas mababang fee\n💪 Magbayad on time = mas maraming Pandesal\n\n${PLAY_URL}\n\nSusubukan mo ba?`
+      : `Hi ${name}! 🦛 There's more to Moodeng while your loan runs:\n\n🎮 Fiesta games: play and earn Pandesal\n🏪 Bakery: trade your Pandesal, like for a lower fee\n💪 Pay on time = more Pandesal\n\n${PLAY_URL}\n\nWill you give it a try?`;
+
+/** Their answer to the next-day message. Only a clear tap / word is ours; anything else goes on. */
+export const parseExtrasReply = (text: string | null | undefined): ExtrasAnswer => {
+   const t = (text ?? '').trim();
+   // Only a short answer (a tap, "sige", "not now") is ours: "sige po, bayad ako bukas" is about something else.
+   if (!t || t.length > 30) return 'other';
+   if (/🙅|\b(not now|later|no thanks|hindi muna|mamaya na|wag muna|ayoko)\b/iu.test(t)) return 'not_now';
+   if (/🎮|\b(i'?ll try|i’ll try|will try|try it|sure|let'?s go|game|susubukan|sige|g)\b/iu.test(t)) return 'try';
+   if (/^(?:(?:👍|nice|ayos|cool|wow|ok(?:ay)?|salamat|thanks?|ty|po)[\s!.🙂😊]*)+$/iu.test(t)) return 'nice';
+   return 'other';
+};
+
+export const extrasReplyText = (answer: ExtrasAnswer, lang: CheckinLang): string | null => {
+   if (answer === 'try') return lang === 'fil' ? `🎉 Enjoy! ${PLAY_URL}` : `🎉 Have fun! ${PLAY_URL}`;
+   if (answer === 'nice') return lang === 'fil' ? '😊 Nandiyan lang yan anytime!' : '😊 It’s there anytime!';
+   if (answer === 'not_now') return lang === 'fil' ? '👌 Sige, nandiyan lang yan anytime.' : '👌 No problem, it’s there anytime.';
+   return null;
+};
+
+export const EXTRAS_LABEL: Record<ExtrasAnswer, string> = {
+   try: '🎮 will try',
+   nice: '👍 nice',
+   not_now: '🙅 not now',
+   other: '💬 wrote back'
+};
+
+/** Team line when they answer the next-day message. */
+export const extrasReplyTeamLine = (a: { who: string; answer: ExtrasAnswer; minutes: number; text: string | null }) => {
+   const said = a.answer === 'other' && a.text?.trim() ? `\n“${a.text.trim().slice(0, 300)}”` : '';
+   return `🎮 Cash-out check-in, next day: ${a.who}: ${EXTRAS_LABEL[a.answer]} · replied in ${formatMinutes(a.minutes)}${said}`;
 };
