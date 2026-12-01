@@ -1,4 +1,4 @@
--- Early repay = play to grow for every loan repaid from the cutover (migration 20261202070000_early_rule_all.sql),
+-- Early repay = play to grow for every loan repaid from the cutover (migration 20261202080000_early_rule_all.sql),
 -- on the FULL chain: every staging migration in order, then that migration (once, or twice).
 --
 -- Run against a THROWAWAY database only (never production), one with the whole migration chain applied:

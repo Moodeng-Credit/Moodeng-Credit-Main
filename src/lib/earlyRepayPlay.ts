@@ -1,5 +1,5 @@
 // "Repaid early: play to grow" (owner, 2026-12-01). Someone who repays super early gets NO direct limit raise
-// (migration 20261202070000_early_rule_all.sql, for every loan repaid from EARLY_RULE_ALL_FROM). Instead the app
+// (migration 20261202080000_early_rule_all.sql, for every loan repaid from EARLY_RULE_ALL_FROM). Instead the app
 // shows ONE honest card: the limit doesn't jump yet, but games and spins earn Pandesal and small raises. It names
 // the pace quest and its bump only when the server offers one (public.my_pace / public.my_pace_bump) and the bump
 // is more than $0. Pure (no React, no Supabase): copy + the view, for the paid screen and the dashboard.

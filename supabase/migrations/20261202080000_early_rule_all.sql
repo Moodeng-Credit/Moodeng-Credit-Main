@@ -22,8 +22,10 @@
 --
 -- THE SWITCH: telegram_bot_settings 'early_rule_all_from' = an ISO time (set here once, to now(), only when the row
 -- is missing: running this file twice does not move it). ROLLBACK: update it to '' (empty) = 'infinity' = the old
--- rule for every loan repaid after that. The website / edge mirror (EARLY_RULE_ALL_FROM in src/lib/creditLeveling.ts
--- and supabase/functions/_shared/creditAndPoints.ts) is a constant: set it to Infinity too for a full rollback.
+-- rule for every loan repaid after that. Growth follows at once: the edge growth step leaves this rule to the
+-- database (_shared/creditProgression.ts passes earlyRuleForAll: false). The screens and the Messenger loan-timing
+-- bot mirror it with a constant (EARLY_RULE_ALL_FROM = 2026-12-01 12:00 Bangkok in src/lib/creditLeveling.ts and
+-- supabase/functions/_shared/creditAndPoints.ts): set that to Infinity too and redeploy for their wording.
 --
 -- RE-CREATED (the newest definitions, everything else byte-identical; the build script counts every swap):
 --   app_private.apply_loan_progression_core_at   from 20261201180000_grace_half_step.sql, with the one swap that
@@ -47,9 +49,13 @@
 --   loan_notification_type 'early_repay_play'    once-per-loan marker for the "Repaid early, play to grow" Messenger
 --     text (loan-repayment-received-notification), switch telegram_bot_settings 'early_repay_play_msg' (on | off).
 --
--- APPLY: after every migration on staging up to 20261202060000 (filename order). Safe to run twice.
--- REDEPLOY (edge): confirm-loan-payment, loan-repayment-received-notification, admin-call-approvals,
---   sendpulse-events (the Messenger loan-timing answers read countsFromAt), admin-messenger (shares creditAndPoints).
+-- APPLY: after every migration on staging up to 20261202070000_proof_required.sql (filename order). Safe to run twice.
+-- REDEPLOY (edge; every function that bundles _shared/creditAndPoints.ts, loanDeadline.ts or messengerLoanTiming.ts):
+--   confirm-loan-payment, admin-call-approvals (growth), loan-repayment-received-notification (Messenger text +
+--   check-in), sendpulse-events + admin-messenger (loan-timing bot, auto-pay timing), and, unchanged in behaviour
+--   but bundling the edited shared files: admin-fund-loan, check-loan-input, kyc-cross-check, loan-access,
+--   loan-request-telegram-notification, sendpulse-messenger-verify, stableyard-deposit-address, telegram-webhook,
+--   video-call-reminders.
 -- Tests: supabase/tests/early_rule_all.chain.test.sql (full chain, once and twice).
 
 set lock_timeout = '5s';
@@ -372,7 +378,7 @@ begin
       return jsonb_build_object('status', 'none', 'reason', 'too_early', 'counts_from', v_counts_from);
     end if;
   end if;
-  -- early rule for all (20261202070000): a first-spin-ladder loan repaid from the cutover earns its spin only
+  -- early rule for all (20261202080000): a first-spin-ladder loan repaid from the cutover earns its spin only
   -- from 7 days after funding (sooner: nothing, nothing written, like the step's too_early above).
   if v_rule = 'spin' and l.repaid_at >= app_private.early_rule_all_from()
      and l.repaid_at < app_private.early_rule_counts_from(l, true) then

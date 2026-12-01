@@ -128,7 +128,7 @@ export const parsePaceBump = (res: unknown): number | null => {
 };
 
 /**
- * What the quest on offer would add right now (public.my_pace_bump, migration 20261202070000): the same caps as
+ * What the quest on offer would add right now (public.my_pace_bump, migration 20261202080000): the same caps as
  * finishing it. A plain read: writes nothing, establishes nothing. Errors (old database, network) → null.
  */
 export async function fetchMyPaceBump(): Promise<number | null> {

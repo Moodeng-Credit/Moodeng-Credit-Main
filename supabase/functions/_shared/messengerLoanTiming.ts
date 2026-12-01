@@ -21,6 +21,7 @@
 import { countsFromAt, growthRuleFor, isEarlyRuleForAll, ladderGroup, secondHalfStartAt } from './creditAndPoints.ts';
 import type { GrowthRule } from './creditAndPoints.ts';
 import { borrowerOwes, type FeeDiscountLoan } from './feeDiscountAmount.ts';
+import { nextDayStartAt } from './loanDeadline.ts';
 import { withFeeDiscounts } from './feeDiscountRows.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
 import { isIdTrackUser } from './idTrack.ts';
@@ -80,14 +81,16 @@ export const fmtDate = (iso: string, tz: string | null, locale: Locale) =>
  */
 export const payFromAt = (loan: Pick<OpenLoan, 'funded_at' | 'due_date' | 'due_timezone' | 'rule'> | null, now: number = Date.now()): Date | null => {
    if (!loan?.due_date) return null;
+   // Early repay = play to grow (20261202080000): paid from the cutover, nothing counts before 7 days after
+   // funding. That moment has a time of day, and the replies print a date alone: the day after it, then.
+   const day7 = (at: Date) => (isEarlyRuleForAll(now) ? new Date(nextDayStartAt(at.getTime(), loan.due_timezone)) : at);
    if (loan.rule === 'old_spin') {
       const from = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { lowIncome: true, at: now });
-      if (from) return from;
+      if (from) return day7(from);
    }
    const half = secondHalfStartAt(loan.funded_at, loan.due_date, loan.due_timezone) ?? new Date(Date.parse(loan.due_date) - REPAY_WINDOW_DAYS * DAY);
-   // Early repay = play to grow (20261202070000): paid from the cutover, never before 7 days after funding either.
    const counts = countsFromAt(loan.funded_at, loan.due_date, loan.due_timezone, { at: now });
-   return isEarlyRuleForAll(now) && counts && counts.getTime() > half.getTime() ? counts : half;
+   return isEarlyRuleForAll(now) && counts && counts.getTime() > half.getTime() ? day7(counts) : half;
 };
 
 /**
@@ -121,7 +124,7 @@ export const timingReply = (intent: Exclude<TimingIntent, 'other' | 'how'>, loan
    const due = loan?.due_date ? fmtDate(loan.due_date, loan.due_timezone, locale) : null;
    const fromAt = payFromAt(loan, now);
    const from = fromAt ? fmtDate(fromAt.toISOString(), loan?.due_timezone ?? null, locale) : null;
-   // First spin ladder, paid from the early-rule cutover (20261202070000): the spin counts from day 7, not any time.
+   // First spin ladder, paid from the early-rule cutover (20261202080000): the spin counts from day 7, not any time.
    const spinFromDay7 = isEarlyRuleForAll(now);
    // Terms differ per loan (mostly ~30 days, some shorter): quote theirs, never one fixed number.
    const termDays = loan?.funded_at && loan.due_date ? Math.round((Date.parse(loan.due_date) - Date.parse(loan.funded_at)) / DAY) : null;

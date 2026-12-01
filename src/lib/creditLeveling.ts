@@ -125,7 +125,7 @@ export const isFastRepay = (fundedAt: string | null | undefined, paidAt: string 
 export const SECOND_HALF_RULE_FROM = Date.parse('2026-11-27T00:00:00+07:00');
 
 // Early repay = play to grow, for EVERY loan repaid from here on (owner, 2026-12-01; migration
-// 20261202070000_early_rule_all.sql): the REPAYMENT time decides, not the funding date. A loan repaid from
+// 20261202080000_early_rule_all.sql): the REPAYMENT time decides, not the funding date. A loan repaid from
 // this moment never counts before 7 days after funding (the first spin ladder: its spin from day 7; everyone
 // else: the later of the 2nd half and day 7). The server's cutover is telegram_bot_settings
 // 'early_rule_all_from'; this is its mirror for the screens. Same as supabase/functions/_shared/creditAndPoints.ts.

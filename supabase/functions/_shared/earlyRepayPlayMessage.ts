@@ -1,5 +1,5 @@
 // "Repaid early 🎉 ... play to grow" on Messenger (owner, 2026-12-01). A repayment too early to grow the limit
-// (migration 20261202070000_early_rule_all.sql: for every loan repaid from the cutover, nothing before 7 days and,
+// (migration 20261202080000_early_rule_all.sql: for every loan repaid from the cutover, nothing before 7 days and,
 // on the step rule, the 2nd half) earns NO raise, so the borrower must never read "your +$X is waiting" for it
 // (that text only ever follows a limit_claims row, which the database no longer writes for such a repayment).
 // Instead: ONE honest line inviting them to play, sent by loan-repayment-received-notification.

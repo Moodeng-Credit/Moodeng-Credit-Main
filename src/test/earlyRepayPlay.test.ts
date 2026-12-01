@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 
 import { countsFromAt, EARLY_RULE_ALL_FROM, evaluateCreditProgression, isTooEarlyRepay, onSecondHalfRule } from '@/lib/creditLeveling';
 import { EARLY_PLAY_BANNED_WORDS, EARLY_PLAY_COPY, earlyPlayView } from '@/lib/earlyRepayPlay';
+import { getNextDayStartAt } from '@/lib/loanDeadline';
 import { parsePaceBump } from '@/lib/pace';
+import { getPayWindow } from '@/views/dashboard-v2/components/NextLoanCard';
 
 import * as server from '../../supabase/functions/_shared/creditAndPoints.ts';
 import { applyCreditProgression } from '../../supabase/functions/_shared/creditProgression.ts';
@@ -10,7 +12,7 @@ import { earlyPlayLang, earlyRepayPlayText, shouldSendEarlyPlay } from '../../su
 import { limitEarnedMessengerText } from '../../supabase/functions/_shared/limitUpMessage.ts';
 
 // Early repay = play to grow, for every loan repaid from the cutover (owner, 2026-12-01; migration
-// 20261202070000_early_rule_all.sql). The incident: a 14-day loan funded 2026-11-25 (before the 2nd-half rule of
+// 20261202080000_early_rule_all.sql). The incident: a 14-day loan funded 2026-11-25 (before the 2nd-half rule of
 // 2026-11-27), repaid on day 6, got +$X "waiting, tap to claim". From the cutover the repayment time decides.
 
 const FUNDED = '2026-11-25T09:05:00Z'; // 17:05 Manila
@@ -78,6 +80,17 @@ describe('the cutover: the repayment time decides, not the funding date (app and
       expect(server.evaluateCreditProgression({ ...input, paidAt: DAY6_BEFORE }).shouldLevelUp).toBe(true);
    });
 
+   it('screens that print a date alone start the best days on the day AFTER the day-7 moment', () => {
+      // day 7 = 17:05 Manila on Dec 2 -> "from Dec 3"; a midnight stays itself
+      expect(new Date(getNextDayStartAt(Date.parse('2026-12-02T09:05:00Z'), ZONE)).toISOString()).toBe('2026-12-02T16:00:00.000Z');
+      expect(getNextDayStartAt(Date.parse('2026-12-02T16:00:00Z'), ZONE)).toBe(Date.parse('2026-12-02T16:00:00Z'));
+      const due = { deadline: '2026-12-09T16:00:00Z', fundedAt: FUNDED, rewardFrom: '2026-12-01T16:00:00Z', zone: ZONE };
+      expect(new Date(getPayWindow(due, Date.parse(DAY6_AFTER))!.start).toISOString()).toBe('2026-12-02T16:00:00.000Z');
+      expect(getPayWindow(due, Date.parse(DAY6_AFTER))!.status).toBe('early');
+      // before the cutover: the 2nd half (Dec 2 00:00 Manila), as it was
+      expect(new Date(getPayWindow(due, Date.parse(DAY6_BEFORE))!.start).toISOString()).toBe('2026-12-01T16:00:00.000Z');
+   });
+
    it('the 2nd-half wording applies to every loan paid from the cutover', () => {
       expect(onSecondHalfRule(FUNDED, Date.parse(DAY6_BEFORE))).toBe(false);
       expect(onSecondHalfRule(FUNDED, Date.parse(DAY6_AFTER))).toBe(true);
@@ -130,17 +143,31 @@ const repaidLoan = (repaidAt: string) => ({
 });
 
 describe('no "your +$X is waiting" for an early repayment: no raise is ever asked for', () => {
-   it('day 6 after the cutover: the growth step is never called, no level-up, no claim', async () => {
-      const { admin, calls } = fakeAdmin({ status: 'applied', from_limit: 15, to_limit: 25, claim: true });
+   it('day 6 after the cutover: the database decides (its own switch) and its too_early is no raise, no claim', async () => {
+      // The growth step leaves the early rule for all to the database (early_rule_all_from: clearing it rolls
+      // growth back with no deploy), so the step is asked for and the database answers too_early.
+      const { admin, calls } = fakeAdmin({ status: 'none', reason: 'too_early', counts_from: '2026-12-02T09:05:00Z' });
       const r = await applyCreditProgression(admin, repaidLoan(DAY6_AFTER), { now: () => Date.parse(DAY6_AFTER) + 60_000 });
+      expect(calls.filter((c) => c.name === 'apply_loan_progression')).toHaveLength(1);
       expect(r.outcome).toBe('not_eligible');
       expect(r.levelUp).toBeNull();
-      expect(calls.some((c) => c.name === 'apply_loan_progression')).toBe(false);
+   });
+
+   it('the setting cleared (rollback): the database steps again, and the growth step passes that on', async () => {
+      const { admin } = fakeAdmin({ status: 'applied', spin: false, from_limit: 15, to_limit: 20, claim: true });
+      const r = await applyCreditProgression(admin, repaidLoan(DAY6_AFTER), { now: () => Date.parse(DAY6_AFTER) + 60_000 });
+      expect(r.outcome).toBe('applied');
+      expect(r.levelUp).toEqual({ fromLimit: 15, toLimit: 20, spin: false, claim: true });
+   });
+
+   it('the screens still judge day 6 too early (the app mirror applies the cutover)', () => {
+      expect(server.isTooEarlyRepay(FUNDED, DAY6_AFTER, DUE, ZONE)).toBe(true);
+      expect(server.isTooEarlyRepay(FUNDED, DAY6_AFTER, DUE, ZONE, { earlyRuleForAll: false })).toBe(false);
    });
 
    it('the database refusing (too_early) is never turned into a raise either', async () => {
       const { admin, calls } = fakeAdmin({ status: 'none', reason: 'too_early', counts_from: '2026-12-02T09:05:00Z' });
-      // Paid on day 8 (the app's mirror says it counts); the database's own clock still says no.
+      // Paid on day 8; the database's own clock still says no: never turned into a raise.
       const r = await applyCreditProgression(admin, repaidLoan(DAY8), { now: () => Date.parse(DAY8) + 60_000 });
       expect(calls.filter((c) => c.name === 'apply_loan_progression')).toHaveLength(1);
       expect(r.outcome).toBe('not_eligible');

@@ -26,7 +26,7 @@
 \set ON_ERROR_STOP 1
 create temp table results (name text, ok boolean, detail text);
 grant all on results to authenticated, anon;
--- This suite's loans are dated after the day it runs, so with 20261202070000_early_rule_all.sql applied every
+-- This suite's loans are dated after the day it runs, so with 20261202080000_early_rule_all.sql applied every
 -- repayment here would fall after its cutover. The rules tested here are the ones BEFORE that cutover: it is
 -- switched off for this run (early_rule_all.chain.test.sql tests the cutover). No row = nothing to do.
 update public.telegram_bot_settings set value = '' where key = 'early_rule_all_from';
