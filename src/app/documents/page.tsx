@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, FileText, Loader2, Lock, MessageCircle, Plus, X } from 'lucide-react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 
-import { useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
+import { fetchIncomeDocFacts, useIncomeDocFacts } from '@/hooks/useIncomeDocRequirement';
 
 import { DocExample } from '@/app/documents/DocExample';
 import {
@@ -33,7 +33,7 @@ import HippoStory from '@/app/screen/HippoStory';
 import { PickerHelp, usePickerWatch } from '@/app/screen/PickerHelp';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { isStaleIncomeReview } from '@/lib/incomeAsk';
-import { type IncomeDocStep, stepFor } from '@/lib/incomeDocSteps';
+import { type IncomeDocStep, stepAsk, stepFor } from '@/lib/incomeDocSteps';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 import { GoldButton } from '@/views/indonesia/ui';
 
@@ -117,6 +117,8 @@ export default function DocumentsPage({
       kind?: string;
       step?: IncomeDocStep;
       questions?: IncomeDocQuestion[];
+      /** With back=loan and phase in_review: the "doesn't show enough" card. */
+      weak?: boolean;
    };
 } = {}) {
    const [phase, setPhase] = useState<DocumentsPhase>(preview?.phase ?? 'loading');
@@ -172,14 +174,35 @@ export default function DocumentsPage({
       if (!fromVerify || !sentThisVisit || preview || questionTotal > 0) return;
       if (phase === 'checking' || phase === 'in_review' || phase === 'approved') navigate('/onboarding/verify', { replace: true });
    }, [fromVerify, navigate, phase, preview, questionTotal, sentThisVisit]);
+   // From the loan form a send only opens the request when it's USEFUL (team-approved, or read by the AI with
+   // a score at the threshold and no fake signs: get_income_doc_requirement). Once it's read, ask the server;
+   // a weak one gets "send a clearer one" here (weakSend) instead of a loop through the form.
+   const [usefulCheck, setUsefulCheck] = useState<{ id: string; weak: boolean } | null>(null);
+   useEffect(() => {
+      if (!fromLoan || preview || phase !== 'in_review' || !docId || questions.length > 0) return;
+      if (usefulCheck?.id === docId) return;
+      let live = true;
+      void fetchIncomeDocFacts().then((facts) => {
+         if (!live) return;
+         const latest = facts.latest;
+         setUsefulCheck({ id: docId, weak: Boolean(latest && latest.id === docId && latest.read && !latest.useful) });
+      });
+      return () => {
+         live = false;
+      };
+   }, [docId, fromLoan, phase, preview, questions.length, usefulCheck?.id]);
+   const weakSend =
+      fromLoan && phase === 'in_review' && questions.length === 0 && (preview?.weak ?? (usefulCheck?.id === docId && usefulCheck.weak));
    useEffect(() => {
       if (!fromLoan || !sentThisVisit || preview) return;
       if (phase !== 'in_review' && phase !== 'approved') return;
       // The AI has questions: they answer first (and then go back with the button, so they also see the
       // Messenger step).
       if (questionTotal > 0) return;
+      // In review: only once the server says it counts (a weak one stays here, see weakSend).
+      if (phase === 'in_review' && !(usefulCheck?.id === docId && !usefulCheck.weak)) return;
       navigate(loanPath, { replace: true });
-   }, [fromLoan, navigate, phase, preview, questionTotal, sentThisVisit]);
+   }, [docId, fromLoan, navigate, phase, preview, questionTotal, sentThisVisit, usefulCheck]);
    const { steps } = useIncomeDocFacts(requestedAmount != null);
    const step = preview?.step ?? (requestedAmount != null ? stepFor(requestedAmount, steps) : null);
    const monthsNeeded = step?.months ?? 0;
@@ -747,7 +770,25 @@ export default function DocumentsPage({
                </div>
             ) : null}
 
-            {phase === 'in_review' && !currentQuestion ? (
+            {weakSend ? (
+               <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
+                  <ConnectHero
+                     image={CONNECT_HIPPOS.missed}
+                     title="Let’s try a clearer one"
+                     subtitle="We couldn’t confirm your income from this document for this loan."
+                  />
+                  <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
+                     <b>What to send:</b>{' '}
+                     {step
+                        ? `${stepAsk(step).charAt(0).toUpperCase()}${stepAsk(step).slice(1)}, showing your name and the money you receive.`
+                        : 'Your latest payslip, or your GCash, Maya or bank history showing your name and the money you receive.'}
+                  </div>
+                  <PrimaryButton onClick={startOver}>Send another document</PrimaryButton>
+                  {facebookButton}
+               </div>
+            ) : null}
+
+            {phase === 'in_review' && !currentQuestion && !weakSend ? (
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                   <ConnectHero
                      image={CONNECT_HIPPOS.waiting}
@@ -845,7 +886,7 @@ export default function DocumentsPage({
                </div>
             ) : null}
 
-            {(phase === 'in_review' || phase === 'approved') && !currentQuestion ? (
+            {(phase === 'in_review' || phase === 'approved') && !currentQuestion && !weakSend ? (
                <button className="text-center text-[14px] font-semibold text-[#7b6b8c] underline" onClick={startOver} type="button">
                   Send another document
                </button>
@@ -864,11 +905,15 @@ export function DocumentsPreview() {
       : undefined;
    // &phase=checking|in_review|approved (with &back=loan for the loan form's last step) shows the later screens.
    const phaseParam = params.get('phase');
-   const phase: DocumentsPhase = phaseParam === 'checking' || phaseParam === 'in_review' || phaseParam === 'approved' ? phaseParam : 'pick';
+   // &phase=weak&back=loan: the "doesn't show enough" card a weak send gets from the loan form.
+   const weak = phaseParam === 'weak';
+   const phase: DocumentsPhase =
+      phaseParam === 'checking' || phaseParam === 'in_review' || phaseParam === 'approved' ? phaseParam : weak ? 'in_review' : 'pick';
    return (
       <DocumentsPage
          preview={{
             phase,
+            ...(weak ? { weak: true } : {}),
             earn: (params.get('earn') as EarnId | null) ?? undefined,
             kind: params.get('kind') ?? undefined,
             step,

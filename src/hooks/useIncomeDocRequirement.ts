@@ -16,8 +16,14 @@ const OFF: IncomeDocFacts = { steps: [], doc: null, lastFundedAt: null };
 export const fetchIncomeDocFacts = async (): Promise<IncomeDocFacts> => {
    const { data, error } = await getSupabaseBrowserClient().rpc('get_income_doc_requirement');
    if (error || !data) return OFF;
-   const value = data as { tiers?: unknown; doc?: Record<string, unknown> | null; last_funded_at?: string | null };
+   const value = data as {
+      tiers?: unknown;
+      doc?: Record<string, unknown> | null;
+      latest?: Record<string, unknown> | null;
+      last_funded_at?: string | null;
+   };
    const doc = value.doc;
+   const latest = value.latest;
    return {
       steps: parseSteps(value.tiers),
       doc: doc
@@ -28,7 +34,11 @@ export const fetchIncomeDocFacts = async (): Promise<IncomeDocFacts> => {
               approved: doc.approved === true
            }
          : null,
-      lastFundedAt: value.last_funded_at ? Date.parse(value.last_funded_at) : null
+      lastFundedAt: value.last_funded_at ? Date.parse(value.last_funded_at) : null,
+      latest:
+         latest && typeof latest.id === 'string'
+            ? { id: latest.id, createdAt: Date.parse(String(latest.created_at)), read: latest.read === true, useful: latest.useful === true }
+            : null
    };
 };
 

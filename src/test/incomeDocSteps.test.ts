@@ -57,6 +57,42 @@ describe('proof-of-income steps', () => {
       expect(stale.ok).toBe(false);
    });
 
+   describe('useful threshold (latest send)', () => {
+      const latest = (o: Partial<NonNullable<IncomeDocFacts['latest']>>) => ({ id: 'x', createdAt: NOW - 60_000, read: true, useful: false, ...o });
+
+      it('a weak send they just made says "doesn’t show enough", not "send proof"', () => {
+         const gate = incomeDocGate(40, { ...facts(null), latest: latest({}) }, NOW);
+         expect(gate.ok).toBe(false);
+         if (!gate.ok) {
+            expect(gate.missing).toBe('weak');
+            expect(gateMessage(gate)).toContain('doesn’t show your income clearly enough');
+         }
+      });
+
+      it('a send not read yet is "still reading" for 10 minutes, then just missing', () => {
+         const reading = incomeDocGate(40, { ...facts(null), latest: latest({ read: false }) }, NOW);
+         expect(!reading.ok && reading.missing).toBe('reading');
+         const stuck = incomeDocGate(40, { ...facts(null), latest: latest({ read: false, createdAt: NOW - 11 * 60_000 }) }, NOW);
+         expect(!stuck.ok && stuck.missing).toBe('doc');
+      });
+
+      it('an older useful doc still counts when the newest send is weak', () => {
+         const good = { createdAt: NOW - 5 * day, months: 0.5, read: true, approved: false };
+         expect(incomeDocGate(40, { ...facts(good), latest: latest({}) }, NOW).ok).toBe(true);
+      });
+
+      it('a weak send newer than the doc that is too short explains the weak one', () => {
+         const short = { createdAt: NOW - 5 * day, months: 0.3, read: true, approved: false };
+         const gate = incomeDocGate(60, { ...facts(short), latest: latest({}) }, NOW);
+         expect(!gate.ok && gate.missing).toBe('weak');
+      });
+
+      it('older servers (no latest) behave as before', () => {
+         const gate = incomeDocGate(40, facts(null), NOW);
+         expect(!gate.ok && gate.missing).toBe('doc');
+      });
+   });
+
    it('drops malformed steps', () => {
       expect(parseSteps([{ min: 'x' }, null, { min: 50 }])).toHaveLength(1);
       expect(parseSteps('nope')).toEqual([]);

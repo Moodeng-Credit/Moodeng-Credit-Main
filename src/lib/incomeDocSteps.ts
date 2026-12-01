@@ -22,16 +22,39 @@ export type IncomeDocStep = {
 
 export type IncomeDocFacts = {
    steps: IncomeDocStep[];
-   /** Their latest usable send (last 90 days, not declined, not sent back to fix). */
+   /**
+    * Their latest USEFUL send (last 90 days): team-approved, or read by the AI with a score at the threshold
+    * and no fake signs (get_income_doc_requirement, switch income_doc_min_score). Older servers: any send
+    * not declined and not sent back to fix.
+    */
    doc: { createdAt: number; months: number | null; read: boolean; approved: boolean } | null;
    lastFundedAt: number | null;
+   /**
+    * Their newest send of any kind (2026-12-01), so the form can say "the one you sent doesn't show enough"
+    * instead of "send proof". Missing on older servers.
+    */
+   latest?: { id: string; createdAt: number; read: boolean; useful: boolean } | null;
 };
 
 export type IncomeDocGate =
    | { ok: true; step: IncomeDocStep | null }
-   | { ok: false; step: IncomeDocStep; missing: 'doc' | 'months' | 'fresh'; haveMonths?: number };
+   | { ok: false; step: IncomeDocStep; missing: 'doc' | 'months' | 'fresh' | 'weak' | 'reading'; haveMonths?: number };
 
 export const FRESH_DAYS = 14;
+
+/** A send younger than this that the AI hasn't read yet is "still reading", not "missing". */
+export const READING_MS = 10 * 60_000;
+
+/**
+ * The gate said no and their newest send is newer than the doc it judged: say why that one didn't count —
+ * read but not useful = 'weak'; just sent and not read yet = 'reading'. Pure.
+ */
+const explainLatest = (gate: Extract<IncomeDocGate, { ok: false }>, facts: IncomeDocFacts, now: number): IncomeDocGate => {
+   const latest = facts.latest;
+   if (!latest || latest.useful || (facts.doc && latest.createdAt <= facts.doc.createdAt)) return gate;
+   if (!latest.read) return now - latest.createdAt < READING_MS ? { ok: false, step: gate.step, missing: 'reading' } : gate;
+   return { ok: false, step: gate.step, missing: 'weak' };
+};
 
 const num = (v: unknown, fallback: number) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
 
@@ -59,16 +82,16 @@ export const incomeDocGate = (amount: number, facts: IncomeDocFacts, now = Date.
    const step = stepFor(amount, facts.steps);
    if (!step) return { ok: true, step: null };
    const doc = facts.doc;
-   if (!doc) return { ok: false, step, missing: 'doc' };
+   if (!doc) return explainLatest({ ok: false, step, missing: 'doc' }, facts, now);
    if (
       step.fresh &&
       ((facts.lastFundedAt != null && doc.createdAt <= facts.lastFundedAt) || now - doc.createdAt > FRESH_DAYS * 86_400_000)
    ) {
-      return { ok: false, step, missing: 'fresh' };
+      return explainLatest({ ok: false, step, missing: 'fresh' }, facts, now);
    }
-   // Not read yet: let the request through; the team still reviews it.
+   // Not read yet (older servers only; newer ones count a send once it's read): let the request through.
    if (step.months > 0 && doc.read && doc.months != null && doc.months < step.months - 0.25) {
-      return { ok: false, step, missing: 'months', haveMonths: doc.months };
+      return explainLatest({ ok: false, step, missing: 'months', haveMonths: doc.months }, facts, now);
    }
    return { ok: true, step };
 };
@@ -82,6 +105,9 @@ export const stepAsk = (step: IncomeDocStep) =>
 /** The card's headline reason. Pure. */
 export const gateMessage = (gate: Extract<IncomeDocGate, { ok: false }>) => {
    const amount = `$${gate.step.min}`;
+   if (gate.missing === 'reading') return 'We’re still reading the document you sent. Please try again in a minute.';
+   if (gate.missing === 'weak')
+      return `The document you sent doesn’t show your income clearly enough for loans of ${amount} or more. Please send ${stepAsk(gate.step)}.`;
    if (gate.missing === 'fresh')
       return `Loans of ${amount} or more need a new proof of income for each loan. Please send ${stepAsk(gate.step)}.`;
    if (gate.missing === 'months') {
