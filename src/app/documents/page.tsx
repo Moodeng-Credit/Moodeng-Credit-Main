@@ -156,6 +156,8 @@ export default function DocumentsPage({
    const fromLoan = searchParams.get('back') === 'loan';
    // Journey v2 (/onboarding/verify): back to their steps once it's sent.
    const fromVerify = searchParams.get('back') === 'verify';
+   // Sent here by the income ask (fromLoan, or the dashboard card's ?again=1).
+   const askAgain = fromLoan || searchParams.get('again') === '1';
    // The amount they're asking for (from the loan form): sent along so the checks use that step,
    // and used to say exactly what to send.
    const requestedAmount = Number(searchParams.get('amount')) || null;
@@ -200,13 +202,16 @@ export default function DocumentsPage({
       setQuestions(status.questions);
       setQuestionTotal(status.questions.length);
       // Left checking / in review 3+ days with nothing for them to answer: the team never decided it, so
-      // they are asked again (incomeAsk) and land on "send a document", not on "the team is reviewing".
+      // the income ask (incomeAsk) asks again. Coming from that ask (the loan form, or the dashboard card's
+      // ?again=1), land on "send a document", not on "the team is reviewing". Anywhere else (registration
+      // included) the status screen stays as it was.
       const stale =
+         askAgain &&
          (status.stage === 'checking' || status.stage === 'in_review') &&
          status.questions.length === 0 &&
          isStaleIncomeReview(status.sent_at);
       setPhase(stale ? 'pick' : status.stage);
-   }, []);
+   }, [askAgain]);
 
    // Where is their latest send? (Skipped in design previews.)
    useEffect(() => {

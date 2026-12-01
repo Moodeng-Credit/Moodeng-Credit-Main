@@ -43,7 +43,7 @@ export function ShowIncomeCardView({ language, onGo, onLater }: { language: Inco
             </div>
             <div className="flex items-center gap-2">
                <Link
-                  to="/documents"
+                  to="/documents?again=1"
                   onClick={onGo}
                   className="flex h-11 flex-1 items-center justify-center rounded-2xl bg-[#6b55f7] px-4 text-[15px] font-semibold text-white transition-transform duration-150 active:scale-[0.96]"
                >
