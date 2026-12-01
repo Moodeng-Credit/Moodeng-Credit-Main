@@ -1,0 +1,60 @@
+// "Your approval chances" meter (proof required at registration, 2026-12-01). Pure (src/test/proofMeter.test.ts).
+//
+// HONEST BY RULE: it is built only from facts the server's decision really uses, and never shows a number.
+//   ZONE (what decides): readable proof is required to send the application at all (the submit gate,
+//     migration 20261202030000_proof_required.sql), so
+//       - no readable proof yet (nothing, a wrong document, a skip, a Messenger photo still being read) → LOW,
+//         always: without proof an approval is impossible;
+//       - readable proof (an income document read readable, or a 30-day history with days counted)    → OK;
+//       - a history that covers the whole window (≥ min days, the statement's "complete")              → GOOD.
+//   PLACE INSIDE THE ZONE (how far along): each answered income card moves it up a little; each skip,
+//     wrong document or "I don't have one" moves it down a step. It never leaves its zone that way.
+import type { IntakeReads } from '@/lib/intake/cards';
+
+export type MeterZone = 'low' | 'ok' | 'good';
+export type MeterFacts = {
+   /** Income cards answered so far. */
+   answered: number;
+   /** Readable proof seen (an income document, or a history with days counted). */
+   proof: boolean;
+   /** Days of the last 30 the history covers (0 = none read). */
+   days: number;
+   /** The statement's "complete" threshold (my_statement_state min_days). */
+   minDays: number;
+   /** Skips of the proof ("Can't add a file", "I don't have one", "I can't do this"). */
+   skips: number;
+   /** Wrong documents sent (read as not a list of money in and out / not proof). */
+   wrong: number;
+};
+export type MeterEvent = 'skip' | 'wrong' | 'proof' | 'answer' | null;
+
+const ZONES: Record<MeterZone, [number, number]> = { low: [0.04, 0.32], ok: [0.36, 0.64], good: [0.68, 0.98] };
+const ANSWER_STEP = 0.06;
+const MISS_STEP = 0.22;
+
+export const meterZone = (f: MeterFacts): MeterZone => {
+   const proof = f.proof || f.days > 0;
+   if (!proof) return 'low';
+   return f.days >= f.minDays ? 'good' : 'ok';
+};
+
+/** 0..1, for the bar's width only (never shown as a number). Pure. */
+export const meterFill = (f: MeterFacts): number => {
+   const [lo, hi] = ZONES[meterZone(f)];
+   const along = Math.min(1, 0.35 + Math.min(f.answered, 10) * ANSWER_STEP) - (f.skips + f.wrong) * MISS_STEP;
+   return Math.round((lo + Math.max(0, Math.min(1, along)) * (hi - lo)) * 1000) / 1000;
+};
+
+/** Facts → zone, fill, and whether the last change was down or up. Pure. */
+export const meterOf = (f: MeterFacts, before?: MeterFacts | null) => {
+   const fill = meterFill(f);
+   const prev = before ? meterFill(before) : null;
+   return { zone: meterZone(f), fill, move: prev === null || prev === fill ? null : fill < prev ? ('down' as const) : ('up' as const) };
+};
+
+export const NO_FACTS: MeterFacts = { answered: 0, proof: false, days: 0, minDays: 28, skips: 0, wrong: 0 };
+
+/** Readable proof among the income cards' reads (the server's prescreen_proof rule, app side). Pure. */
+export const readsHaveProof = (reads: IntakeReads) =>
+   (['proof', 'extra'] as const).some((k) => reads[k]?.readable === true && reads[k]?.doc_type !== 'other') ||
+   (reads.gcash?.readable === true && (reads.gcash?.statement === true || /history|statement/.test(String(reads.gcash?.doc_type ?? ''))));

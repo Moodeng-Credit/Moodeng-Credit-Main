@@ -257,7 +257,48 @@ export const STATEMENT_STRINGS = {
    d_all: { en: 'All set. Thank you!', fil: 'Ayos na. Salamat!' },
    d_part: { en: 'Thank you. A teammate may ask for the rest.', fil: 'Salamat. Baka hingin ng teammate ang kulang.' },
    d_person: { en: 'Thank you. A teammate will look at it.', fil: 'Salamat. Titingnan ito ng teammate.' },
-   d_note: { en: 'We’ll message you on Messenger.', fil: 'Ime-message ka namin sa Messenger.' }
+   d_note: { en: 'We’ll message you on Messenger.', fil: 'Ime-message ka namin sa Messenger.' },
+   // ── NEW 2026-12-01: proof required at registration (switch proof_required). The cards change in place:
+   // pose, her words (firmer each time), the chances meter. Taglish NEEDS NATIVE CHECK (not in STRINGS.md).
+   mt_label: { en: 'Your approval chances', fil: 'Tsansa mong ma-approve' },
+   mt_low: { en: 'Low', fil: 'Mababa' },
+   mt_ok: { en: 'Okay', fil: 'Okay' },
+   mt_good: { en: 'Good', fil: 'Maganda' },
+   mt_down_skip: { en: 'No proof added: your chances went down.', fil: 'Walang proof: bumaba ang tsansa mo.' },
+   mt_down_wrong: { en: 'Not the right page: your chances went down.', fil: 'Hindi tamang page: bumaba ang tsansa mo.' },
+   mt_up: { en: 'I can read it: your chances went up!', fil: 'Nabasa ko: tumaas ang tsansa mo!' },
+   x_wrong1: { en: 'Almost! Open **Transactions** in {app} and send that list.', fil: 'Malapit na! Buksan ang **Transactions** sa {app} at i-send ang listahang iyon.' },
+   x_skip1: { en: 'Everyone with {app} has this. It’s in **Transactions**.', fil: 'Meron nito ang lahat ng may {app}. Nasa **Transactions** ito.' },
+   x_2: { en: 'This is not good. Without proof, your chances drop a lot.', fil: 'Hindi ito maganda. Kapag walang proof, bababa nang malaki ang tsansa mo.' },
+   x_3: {
+      en: 'I can’t send your application without income proof (or your GCash history). Add it here, or send it to us on Messenger.',
+      fil: 'Hindi ko ma-send ang application mo nang walang income proof (o GCash history mo). Ilagay dito, o i-send sa amin sa Messenger.'
+   },
+   x_add: { en: 'Add proof', fil: 'Ilagay ang proof' },
+   x_where: { en: 'Show me where in {app}', fil: 'Ituro kung saan sa {app}' },
+   x_msgr: { en: 'Send it on Messenger', fil: 'I-send sa Messenger' },
+   x_payslip: { en: 'I’ll send a payslip instead', fil: 'Payslip na lang ang ise-send ko' },
+   dk_home: { en: 'This is your {app} home screen. I need Transactions.', fil: 'Home screen ito ng {app} mo. Transactions ang kailangan ko.' },
+   dk_receipt: { en: 'This is one receipt. I need the Transactions list.', fil: 'Isang resibo lang ito. Ang listahan sa Transactions ang kailangan ko.' },
+   dk_qr: { en: 'This is a QR code. I need the Transactions list.', fil: 'QR code ito. Ang listahan sa Transactions ang kailangan ko.' },
+   dk_id: { en: 'This is an ID. I need the Transactions list.', fil: 'ID ito. Ang listahan sa Transactions ang kailangan ko.' },
+   dk_payslip: { en: 'This is a payslip. I need the Transactions list.', fil: 'Payslip ito. Ang listahan sa Transactions ang kailangan ko.' },
+   dk_bill: { en: 'This is a bill. I need the Transactions list.', fil: 'Bill ito. Ang listahan sa Transactions ang kailangan ko.' },
+   dk_other: { en: 'This isn’t your transaction list.', fil: 'Hindi ito ang listahan ng transactions mo.' },
+   ck_wait: { en: 'Checking…', fil: 'Tinitingnan…' },
+   ck_none: { en: 'I don’t see it yet. It can take a minute.', fil: 'Hindi ko pa ito nakikita. Baka matagalan nang isang minuto.' },
+   ck_bad: {
+      en: 'I got it, but I can’t use it as proof. Send your Transactions list or a payslip.',
+      fil: 'Natanggap ko, pero hindi ito pwedeng proof. I-send ang listahan sa Transactions o payslip.'
+   },
+   ck_got: { en: 'Got it! Thank you.', fil: 'Natanggap ko! Salamat.' },
+   ck_again: { en: 'Check again', fil: 'Tingnan ulit' },
+   ck_later: { en: 'I’ll come back later', fil: 'Babalik ako mamaya' },
+   lt_line: {
+      en: 'Okay! Your answers are saved. Send it when you can, then come back. I’ll remind you.',
+      fil: 'Sige! Naka-save ang mga sagot mo. I-send kapag kaya mo na, tapos bumalik. Ipapaalala ko.'
+   },
+   lt_note: { en: 'Your application is sent once your proof is in.', fil: 'Mase-send ang application mo kapag nandito na ang proof mo.' }
 } as const satisfies Record<string, Record<ILang, string>>;
 
 export type StatementKey = keyof typeof STATEMENT_STRINGS;

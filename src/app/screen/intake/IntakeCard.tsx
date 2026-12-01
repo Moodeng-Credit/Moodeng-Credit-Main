@@ -36,6 +36,10 @@ type Props = {
    onUploadExtra?: (files: File[]) => void;
    uploadState: UploadState;
    uploadError: string | null;
+   /** Proof required (switch proof_required): the skip link becomes "send it on Messenger" (never a skip). */
+   skipLabel?: string;
+   /** Proof required: one short line under the button (e.g. "Your GCash history also counts as proof."). */
+   uploadNote?: string;
 };
 
 const DOC_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
@@ -55,7 +59,9 @@ export default function IntakeCard({
    onSkipUpload,
    onUploadExtra,
    uploadState,
-   uploadError
+   uploadError,
+   skipLabel,
+   uploadNote
 }: Props) {
    const def = cardById(card)!;
    // The working value of this card (saved on Next or on a one-tap pick).
@@ -143,8 +149,9 @@ export default function IntakeCard({
                             ? 'Ilagay ang screenshot mo'
                             : 'Add your screenshot'}
                   </PrimaryButton>
+                  {uploadNote ? <p className="-mt-1 text-center text-[13px] text-[#8a7f99] dark:text-[#a89bb8]">{uploadNote}</p> : null}
                   <button className="text-center text-[14px] font-semibold text-[#7661f9] underline" onClick={onSkipUpload} type="button">
-                     {lang === 'fil' ? 'Hindi makapagdagdag ng file ngayon?' : 'Can’t add a file right now?'}
+                     {skipLabel ?? (lang === 'fil' ? 'Hindi makapagdagdag ng file ngayon?' : 'Can’t add a file right now?')}
                   </button>
                </>
             ) : null}

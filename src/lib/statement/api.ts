@@ -3,7 +3,7 @@
 // a missing function, an error or a timeout on my_statement_state means "not required", so an old database
 // or a broken call never stops anyone (the team card says when a request came without a statement).
 import { uploadIntakeFiles } from '@/lib/intake/api';
-import { parseStatementState, type ReadReply, type StatementState } from '@/lib/statement/machine';
+import { parseStatementState, type ProofStatus, type ReadReply, type StatementState } from '@/lib/statement/machine';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export const STATE_TIMEOUT_MS = 6000;
@@ -120,5 +120,23 @@ export const hasOwnVideo = async (url: string): Promise<boolean> => {
       return res.ok && (res.headers.get('content-type') ?? '').startsWith('video/');
    } catch {
       return false;
+   }
+};
+
+/**
+ * Proof required: has readable proof reached us for this pre-screening (the app, Messenger, a statement)?
+ * pre_screening_proof_status (migration 20261202030000), the same rule as the submit gate. null = no clear answer.
+ */
+export const fetchProofStatus = async (token: string | null | undefined): Promise<ProofStatus | null> => {
+   if (!token) return null;
+   try {
+      const { data, error } = await within(rpc('pre_screening_proof_status', { p_token: token }), STATE_TIMEOUT_MS, {
+         data: null,
+         error: 'timeout'
+      });
+      const st = (data as { status?: unknown } | null)?.status;
+      return !error && (st === 'readable' || st === 'checking' || st === 'unreadable' || st === 'none') ? st : null;
+   } catch {
+      return null;
    }
 };

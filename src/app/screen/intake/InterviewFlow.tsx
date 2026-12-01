@@ -77,7 +77,7 @@ import { type StatementResult, useStatementStep } from '@/components/statement/S
 import type { StatementState } from '@/lib/statement/machine';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
 
-const STATEMENT_OFF: StatementState = { required: false, stale: false, last_at: null, reason: null, source_hint: null, min_days: 28, refresh_days: 30, open_id: null, test: false };
+const STATEMENT_OFF: StatementState = { required: false, stale: false, last_at: null, reason: null, source_hint: null, min_days: 28, refresh_days: 30, open_id: null, test: false, proof_required: false };
 
 /** The pre-screening page's own recorder (AnswerRecorder). Kept in the props for the callers; the cards now record themselves. */
 export type RecorderProps = {

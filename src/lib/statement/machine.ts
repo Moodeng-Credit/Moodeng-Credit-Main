@@ -16,14 +16,19 @@ export type StatementState = {
    refresh_days: number;
    open_id: string | null;
    test: boolean;
+   /** Proof required at registration (switch proof_required, migration 20261202030000). Missing = off (today). */
+   proof_required: boolean;
 };
 export type Context = 'registration' | 'loan_request';
+export type DocKind = 'home' | 'receipt' | 'qr' | 'id' | 'payslip' | 'bill' | 'other';
 export type Problem = 'wrong_doc' | 'unreadable' | 'other_name' | 'locked' | 'old' | 'upload_failed';
 export type ReadReply = {
    ok: true;
    files: Array<{ path: string; from: string | null; to: string | null; problem: Problem | null; doc_word?: string | null }>;
    problem: Problem | null;
    doc_word: string | null;
+   /** What a wrong document was (statementRead.docKindOf); missing on an older reader. */
+   doc_kind?: DocKind | null;
    locked_path: string | null;
    coverage: CoverageView & { window: Range };
    intake_read?: unknown;
@@ -45,7 +50,8 @@ export const parseStatementState = (raw: unknown): StatementState | null => {
       min_days: n(r.min_days, 28),
       refresh_days: n(r.refresh_days, 30),
       open_id: typeof r.open_id === 'string' ? r.open_id : null,
-      test: r.test === true
+      test: r.test === true,
+      proof_required: r.proof_required === true
    };
 };
 
@@ -83,7 +89,8 @@ export type View =
    | 'block'
    | 'msgr'
    | 'chrome'
-   | 'nocheck';
+   | 'nocheck'
+   | 'later';
 
 /**
  * After a file is read: its problem card, else back to the upload card (the coverage sentence). Pure.
@@ -142,3 +149,49 @@ export const IDLE_NUDGE_MS = 60_000;
 
 /** The interviewer's betting follow-up after Send (at most one, only when the read saw betting). Pure. */
 export const needsFollowUp = (betTotal: number | null | undefined) => (Number(betTotal) || 0) > 0;
+
+// ── Proof required at registration (2026-12-01, switch proof_required) ──────────────────────────────────
+/** Strict = proof is required: no exit without proof, the cards react in place. Registration only. Pure. */
+export const isStrict = (s: Pick<StatementState, 'proof_required'> | null | undefined, context: Context) =>
+   context === 'registration' && s?.proof_required === true;
+
+export type MissKind = 'wrong' | 'skip';
+export type Escalation = { level: 1 | 2 | 3; pose: string; line: 'x_wrong1' | 'x_skip1' | 'x_2' | 'x_3' };
+/**
+ * Each miss (a wrong document, "I can't do this" / "I don't have one", a skipped proof) makes her firmer, on the
+ * same card: 1 friendly help, 2 "this is not good", 3+ "I can't send your application without proof". Pure.
+ */
+export const escalationOf = (misses: number, kind: MissKind): Escalation => {
+   const level = Math.min(3, Math.max(1, misses)) as 1 | 2 | 3;
+   if (level === 3) return { level, pose: 'h-serious', line: 'x_3' };
+   if (level === 2) return { level, pose: 'h-disappointed', line: 'x_2' };
+   return kind === 'wrong' ? { level, pose: 'h-think', line: 'x_wrong1' } : { level, pose: 'h-sad', line: 'x_skip1' };
+};
+
+/** The one line under their thumbnail: what we think they sent. Pure. */
+export const docKindKey = (kind: DocKind | null | undefined) =>
+   `dk_${kind && ['home', 'receipt', 'qr', 'id', 'payslip', 'bill'].includes(kind) ? kind : 'other'}` as
+      | 'dk_home'
+      | 'dk_receipt'
+      | 'dk_qr'
+      | 'dk_id'
+      | 'dk_payslip'
+      | 'dk_bill'
+      | 'dk_other';
+
+export type ProofStatus = 'readable' | 'checking' | 'unreadable' | 'none';
+/** "I sent it" / "Check again": go on only when readable proof is in; else what she says. Pure. */
+export const afterProofCheck = (status: ProofStatus | null): { go: boolean; line: 'ck_got' | 'ck_none' | 'ck_bad' } =>
+   status === 'readable'
+      ? { go: true, line: 'ck_got' }
+      : status === 'unreadable'
+        ? { go: false, line: 'ck_bad' }
+        : { go: false, line: 'ck_none' };
+
+/** The other-ways card's options: strict drops "other proof" (never read, so never proof) for Messenger. Pure. */
+export const noShotOptionIds = (strict: boolean, hasFileRoute: boolean): string[] => [
+   ...(hasFileRoute ? ['file'] : []),
+   'photo',
+   'web',
+   strict ? 'msgr' : 'other'
+];

@@ -1,0 +1,182 @@
+// Proof required × the income questions (IntakeFlow, the statement step stubbed): no path finishes without
+// proof. The proof card's skip becomes "Send it on Messenger" (the step's Messenger card, checked by the
+// server); a proof that can't be read is not taken; a refused send (needProof) asks only for the proof, firm;
+// proof that came on Messenger answers the proof card. Switch off: the proof card's skip as today.
+import { act, createElement as h, type ReactElement } from 'react';
+
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import IntakeFlow from '@/app/screen/intake/IntakeFlow';
+import type { IntakeAnswers } from '@/lib/intake/cards';
+
+(globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+vi.setConfig({ testTimeout: 20_000 });
+
+const T = 'a'.repeat(32);
+const step = vi.hoisted(() => ({ result: null as unknown, props: [] as Array<Record<string, unknown>> }));
+vi.mock('@/components/statement/StatementStep', () => ({
+   default: (p: Record<string, unknown> & { onDone: (r: unknown) => void }) => {
+      step.props.push(p);
+      return h('button', { 'data-testid': 'stub-statement', onClick: () => p.onDone(step.result) }, 'statement');
+   }
+}));
+vi.mock('@/app/screen/intake/InterviewFlow', () => ({ default: () => h('div', { 'data-testid': 'stub-interview' }, 'interview') }));
+const files = vi.hoisted(() => ({ saveIntakeCard: vi.fn(), uploadIntakeFiles: vi.fn(), readIntakeCard: vi.fn() }));
+vi.mock('@/lib/intake/api', () => ({ ...files, READ_TIMEOUT_MS: 20_000 }));
+vi.mock('@/lib/analytics/prescreenSteps', () => ({ trackPrescreenStep: vi.fn() }));
+const STRICT = {
+   required: true,
+   stale: true,
+   last_at: null,
+   reason: 'never',
+   source_hint: null,
+   min_days: 28,
+   refresh_days: 30,
+   open_id: null,
+   test: false,
+   proof_required: true
+};
+const gate = vi.hoisted(() => ({ state: null as unknown }));
+vi.mock('@/lib/statement/api', () => ({ fetchStatementState: vi.fn(async () => gate.state) }));
+
+let container: HTMLDivElement;
+let root: Root;
+const mount = async (el: ReactElement) => act(async () => root.render(el));
+const settle = async (ms = 80) => act(async () => void (await new Promise((r) => setTimeout(r, ms))));
+const byText = (t: string) =>
+   Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.trim() === t) as HTMLElement | undefined;
+const click = async (el: HTMLElement | null | undefined) => {
+   if (!el) throw new Error(`nothing to click in: ${container.textContent}`);
+   await act(async () => el.click());
+   await settle();
+};
+beforeEach(() => {
+   container = document.createElement('div');
+   document.body.appendChild(container);
+   root = createRoot(container);
+   window.scrollTo = (() => undefined) as typeof window.scrollTo;
+   step.props = [];
+   step.result = null;
+   gate.state = STRICT;
+   files.uploadIntakeFiles.mockImplementation(async (_t: string, card: string, f: File[]) =>
+      f.map((x, i) => ({ path: `${T}/intake-${card}-${i}.png`, name: x.name, mime: x.type, size: 1 }))
+   );
+});
+afterEach(async () => {
+   await act(async () => root.unmount());
+   container.remove();
+   vi.clearAllMocks();
+});
+const UP_TO_PROOF = {
+   work: 'job',
+   payday: 'd1530',
+   wait: 'days',
+   worktime: { type: 'full', days: 6 },
+   band: 'u10',
+   side: { has: 'no' }
+} as unknown as IntakeAnswers;
+const flow = (more: Record<string, unknown> = {}, answers: IntakeAnswers = UP_TO_PROOF) =>
+   h(IntakeFlow, {
+      token: T,
+      boot: { answers, reads: {} },
+      locale: 'en',
+      interview: true,
+      onFinish: vi.fn(),
+      onExitBack: vi.fn(),
+      ...more
+   });
+
+describe('proof required at the income cards', () => {
+   it('the statement step at the proof card may hand over to the payslip card ("I\'ll send a payslip instead")', async () => {
+      await mount(flow());
+      await settle();
+      expect(step.props.at(-1)?.payslipExit).toBe(true);
+   });
+
+   it('then the proof card: no skip — "Send it on Messenger" opens the step\'s Messenger card; the meter is shown', async () => {
+      step.result = { status: 'no_statement', statementId: 's', paths: [], intakeRead: null };
+      await mount(flow());
+      await settle();
+      await click(container.querySelector('[data-testid=stub-statement]') as HTMLElement);
+      await settle(450); // the card's input lock (350 ms) and the meter's own chunk
+      expect(container.textContent).toContain('Show one payslip');
+      expect(container.textContent).toContain('Your GCash history also counts as proof.');
+      expect(container.querySelector('[data-testid=chances-meter]')?.getAttribute('data-zone')).toBe('low');
+      expect(byText('Can’t add a file right now?')).toBeUndefined();
+      const before = step.props.length;
+      await click(byText('Can’t add a file? Send it on Messenger'));
+      expect(files.saveIntakeCard).not.toHaveBeenCalledWith(T, 'proof', { files: [], skipped: true });
+      expect(step.props.length).toBeGreaterThan(before);
+      expect(step.props.at(-1)?.startView).toBe('msgr');
+      // Readable proof came on Messenger: the proof card is answered as sent there, the cards go on.
+      step.result = { status: 'proof_in', statementId: 's', paths: [], intakeRead: null };
+      await click(container.querySelector('[data-testid=stub-statement]') as HTMLElement);
+      expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'proof', { files: [], skipped: true });
+      expect(container.textContent).not.toContain('Show one payslip');
+   });
+
+   it("a proof the reader can't use is not taken: the card stays and says so", async () => {
+      step.result = { status: 'no_statement', statementId: 's', paths: [], intakeRead: null };
+      files.readIntakeCard.mockResolvedValueOnce({
+         path: `${T}/intake-proof-0.png`,
+         status: 'unreadable',
+         readable: false,
+         doc_type: 'other',
+         monthly_php: null,
+         period_days: null,
+         currency: null,
+         warnings: []
+      });
+      await mount(flow());
+      await settle();
+      await click(container.querySelector('[data-testid=stub-statement]') as HTMLElement);
+      const input = container.querySelector('input[type=file]') as HTMLInputElement;
+      await act(async () => {
+         Object.defineProperty(input, 'files', { value: [new File(['x'], 'selfie.png', { type: 'image/png' })], configurable: true });
+         input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await settle(120);
+      expect(container.textContent).toContain('I can’t use this as proof. Add a clearer one, or send it on Messenger.');
+      expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'proof', null);
+      expect(byText('Next')).toBeUndefined();
+      expect(container.textContent).toContain('Show one payslip');
+   });
+
+   it('a refused send (needProof): only the proof ask, firm (3 misses); proof in → finish again', async () => {
+      const onFinish = vi.fn();
+      const all = { ...UP_TO_PROOF, proof: { files: [], skipped: true } } as unknown as IntakeAnswers;
+      await mount(flow({ needProof: true, onFinish }, all));
+      await settle();
+      expect(step.props.at(-1)?.startMisses).toBe(3);
+      expect(onFinish).not.toHaveBeenCalled();
+      step.result = { status: 'proof_in', statementId: 's', paths: [], intakeRead: null };
+      await click(container.querySelector('[data-testid=stub-statement]') as HTMLElement);
+      expect(onFinish).toHaveBeenCalledTimes(1);
+   });
+});
+
+describe('switch off (proof_required false): the proof card as today', () => {
+   it('"Can’t add a file right now?" skips; no meter', async () => {
+      gate.state = { ...STRICT, required: false, stale: false, proof_required: false };
+      await mount(flow());
+      await settle();
+      expect(step.props.length).toBe(0);
+      expect(container.querySelector('[data-testid=chances-meter]')).toBeNull();
+      expect(container.textContent).not.toContain('Your GCash history also counts as proof.');
+      await settle(450);
+      await click(byText('Can’t add a file right now?'));
+      expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'proof', { files: [], skipped: true });
+   });
+   it("statement on, proof_required off: the step, then the proof card's skip as today", async () => {
+      gate.state = { ...STRICT, proof_required: false };
+      step.result = { status: 'no_statement', statementId: 's', paths: [], intakeRead: null };
+      await mount(flow());
+      await settle();
+      await click(container.querySelector('[data-testid=stub-statement]') as HTMLElement);
+      await settle(450);
+      expect(container.querySelector('[data-testid=chances-meter]')).toBeNull();
+      await click(byText('Can’t add a file right now?'));
+      expect(files.saveIntakeCard).toHaveBeenCalledWith(T, 'proof', { files: [], skipped: true });
+   });
+});
