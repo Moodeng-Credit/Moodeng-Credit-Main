@@ -3,7 +3,8 @@
 // { action: 'auto_repay_setup' } (makes the session key, returns its address only).
 //
 // Per open loan of an Instant Wallet borrower:
-//   1. One batch read of every wallet's USDC; only wallets holding something go further.
+//   1. One Multicall3 read of every wallet's USDC; only wallets whose balance moved since the last run
+//      (auto_repay_watch) go further. A real run only looks at loans with an active grant.
 //   2. Their newest USDC deposit after funding that isn't the loan money or ours, and not handled yet.
 //   3. decidePay: pay all / pay the current part / wait for their window / short.
 //   4. pay: active grant + vault allowance → Openfort transaction intent signed by OUR session key
@@ -13,8 +14,8 @@
 //      (autoPayUserIds), so nobody hears "tap Repay" for money we're about to pay.
 //   'waiting' rows are paid on a later run once their window opens.
 // Messages: Messenger text inside 24h → WhatsApp moodeng_follow_up (+ a web push). A failed payment that
-// never went out falls back to "tap Repay" (moodeng_repay_reminder template outside 24h). Only
-// 08:00–21:59 Manila (no paying at night either, so the message goes out with the payment). Dry run reads only.
+// never went out falls back to "tap Repay" (moodeng_repay_reminder template outside 24h). Pays any
+// time (every 2 min); at night (22:00–07:59 Manila) the borrower gets a web push only. Dry run reads only.
 import {
    autoRepayLang,
    decidePay,
@@ -275,11 +276,43 @@ const rpcBatch = async (calls: Array<{ method: string; params: unknown[] }>) => 
 const pad = (addr: string) => addr.toLowerCase().replace(/^0x/, '').padStart(64, '0');
 const hexMicros = (v: unknown) => (typeof v === 'string' && v.startsWith('0x') && v.length > 2 ? BigInt(v) : 0n);
 
+// Multicall3 (same address on every chain): every wallet's USDC in ONE eth_call, so a run costs one Alchemy call.
+const MULTICALL3 = '0xcA11bde05977b3631167028862bE2a173976CA11';
+
+/** USDC balances in micros. A wallet whose read failed is left out (the run then skips it this time). */
 const usdcBalances = async (wallets: string[]) => {
-   const res = await rpcBatch(
-      wallets.map((w) => ({ method: 'eth_call', params: [{ to: USDC_ADDRESS, data: `0x70a08231${pad(w)}` }, 'latest'] }))
-   );
-   return new Map(wallets.map((w, i) => [w.toLowerCase(), hexMicros(res[i])]));
+   const out = new Map<string, bigint>();
+   if (!wallets.length) return out;
+   const { viem } = await loadViem();
+   const abi = viem.parseAbi([
+      'struct Call3 { address target; bool allowFailure; bytes callData; }',
+      'struct Result { bool success; bytes returnData; }',
+      'function aggregate3(Call3[] calls) payable returns (Result[] returnData)'
+   ]);
+   for (let i = 0; i < wallets.length; i += 200) {
+      const chunk = wallets.slice(i, i + 200);
+      const data = viem.encodeFunctionData({
+         abi,
+         functionName: 'aggregate3',
+         args: [
+            chunk.map((w) => ({
+               target: USDC_ADDRESS as `0x${string}`,
+               allowFailure: true,
+               callData: `0x70a08231${pad(w)}` as `0x${string}`
+            }))
+         ]
+      });
+      const [r] = await rpcBatch([{ method: 'eth_call', params: [{ to: MULTICALL3, data }, 'latest'] }]);
+      if (typeof r !== 'string' || r === '0x') continue;
+      const results = viem.decodeFunctionResult({ abi, functionName: 'aggregate3', data: r as `0x${string}` }) as ReadonlyArray<{
+         success: boolean;
+         returnData: `0x${string}`;
+      }>;
+      results.forEach((res, j) => {
+         if (res.success) out.set(chunk[j].toLowerCase(), hexMicros(res.returnData));
+      });
+   }
+   return out;
 };
 
 const vaultAllowance = async (wallet: string) => {
@@ -388,13 +421,15 @@ const tellBorrower = async (
    const details: string[] = [];
    let channel: string | null = null;
    const name = checkinFirstName(u);
-   const contact = u.messenger_verified_at ? await resolveContact(svc, u.id, u.messenger_psid).catch(() => null) : null;
+   // At night (22:00–07:59 Manila) we still pay, but only a web push: no Messenger / WhatsApp pings.
+   const night = !isCheckinSendHour();
+   const contact = !night && u.messenger_verified_at ? await resolveContact(svc, u.id, u.messenger_psid).catch(() => null) : null;
    if (contact && isInsideMessagingWindow(contact.contact)) {
       const r = await sendMessengerMessage(contact.id, { text: msg.text });
       if (r.ok) channel = 'messenger';
       else details.push(`messenger: ${r.reason}`);
    }
-   if (!channel && u.whatsapp_contact_id && u.notif_whatsapp !== false) {
+   if (!channel && !night && u.whatsapp_contact_id && u.notif_whatsapp !== false) {
       const r = await sendWhatsAppTemplateTo(
          { contactId: u.whatsapp_contact_id },
          {
@@ -479,8 +514,7 @@ export const runAutoRepay = async (
    const dry = Boolean(opts.dry);
    const mode = await readMode(svc);
    if (!dry && mode === 'off') return { ok: false, reason: 'switched_off' };
-   const quiet = !isCheckinSendHour();
-   if (!dry && quiet) return { ok: true, mode, quiet, lines: [] };
+   const quiet = !isCheckinSendHour(); // paying goes on at night; messages are push-only then (tellBorrower)
 
    const { data: loanRows, error } = await svc
       .from('loans')
@@ -498,13 +532,40 @@ export const runAutoRepay = async (
    const users = new Map(((userRows ?? []) as Who[]).map((u) => [u.id, u]));
 
    // Instant Wallet borrowers only (their own loan wallet), test accounts only in test mode.
-   const mine = loans.filter((l) => {
+   let mine = loans.filter((l) => {
       const u = users.get(l.borrower_user_id);
       if (!u || u.wallet_provider !== 'openfort' || u.wallet_address?.toLowerCase() !== l.borrower_wallet?.toLowerCase()) return false;
       return mode === 'on' || (mode === 'test' && Boolean(u.is_test)) || dry;
    });
    const payAllowed = (u: Who) => mode === 'on' || (mode === 'test' && Boolean(u.is_test));
-   const balances = await usdcBalances([...new Set(mine.map((l) => l.borrower_wallet!.toLowerCase()))]);
+   // A real run only looks at loans auto-pay set up (or one waiting for its day); dry run shows everyone.
+   const allIds = mine.map((l) => l.id);
+   const { data: liveGrantRows } = allIds.length
+      ? await svc
+           .from('auto_repay_grants')
+           .select('loan_id, created_at')
+           .in('loan_id', allIds)
+           .eq('status', 'active')
+           .gt('valid_until', new Date().toISOString())
+      : { data: [] };
+   const { data: waitingRows } = allIds.length
+      ? await svc.from('auto_repays').select('loan_id').in('loan_id', allIds).eq('status', 'waiting')
+      : { data: [] };
+   const grantedAt = new Map<string, string>();
+   for (const g of (liveGrantRows ?? []) as Array<{ loan_id: string; created_at: string }>) {
+      if (!grantedAt.has(g.loan_id) || g.created_at > grantedAt.get(g.loan_id)!) grantedAt.set(g.loan_id, g.created_at);
+   }
+   const waitingLoans = new Set(((waitingRows ?? []) as Array<{ loan_id: string }>).map((r) => r.loan_id));
+   if (!dry) mine = mine.filter((l) => grantedAt.has(l.id) || waitingLoans.has(l.id));
+   const walletsToRead = [...new Set(mine.map((l) => l.borrower_wallet!.toLowerCase()))];
+   const balances = await usdcBalances(walletsToRead);
+   // Last balance seen per wallet: a wallet that didn't move (and has no new grant / waiting row) is skipped.
+   const { data: watchRows } = walletsToRead.length
+      ? await svc.from('auto_repay_watch').select('wallet, balance, seen_at').in('wallet', walletsToRead)
+      : { data: [] };
+   const watch = new Map(
+      ((watchRows ?? []) as Array<{ wallet: string; balance: number | string; seen_at: string }>).map((w) => [w.wallet, w])
+   );
 
    const loanIds = mine.map((l) => l.id);
    const { data: doneRows } = loanIds.length
@@ -560,7 +621,12 @@ export const runAutoRepay = async (
       const balance = balances.get(wallet) ?? 0n;
       const who = whoLabel(u);
       const waiting = done.find((d) => d.loan_id === loan.id && d.status === 'waiting');
+      if (!balances.has(wallet)) continue; // read failed this run
       if (balance <= 0n && !waiting) continue;
+      const seen = watch.get(wallet);
+      const grantTime = grantedAt.get(loan.id);
+      const unchanged = seen && toMicros(Number(seen.balance)) === balance && !(grantTime && grantTime > seen.seen_at);
+      if (!dry && unchanged && !waiting) continue;
 
       // What the Repay screen asks (fee discount included), never more.
       const owedDb = toMicros(openLoanOwed(loan as never));
@@ -637,6 +703,17 @@ export const runAutoRepay = async (
       }
       // Not ours to pay (no grant / allowance / vault loan): the wallet-arrival job says "tap Repay".
       if (action === 'nudge') continue;
+
+      // One payment per loan at a time: the cron and the Alchemy push can run side by side, and a second
+      // deposit must not start a payment while the first one is still going out (fresh read, not the start-of-run list).
+      if (action === 'pay') {
+         const { count: inFlight } = await svc
+            .from('auto_repays')
+            .select('id', { count: 'exact', head: true })
+            .eq('loan_id', loan.id)
+            .eq('status', 'paying');
+         if ((inFlight ?? 0) > 0) continue;
+      }
 
       // Claim the deposit (unique per loan + deposit: two runs never both act).
       if (!rowId) {
@@ -765,6 +842,14 @@ export const runAutoRepay = async (
          );
          lines.push({ loan: loan.id, who, note: `failed: ${reason}` });
       }
+   }
+
+   if (!dry && balances.size) {
+      const now = new Date().toISOString();
+      await svc.from('auto_repay_watch').upsert(
+         [...balances.entries()].map(([wallet, b]) => ({ wallet, balance: fromMicros(b), seen_at: now })),
+         { onConflict: 'wallet' }
+      );
    }
 
    return { ok: true, dry, mode, quiet, checked: mine.length, withMoney: [...balances.values()].filter((b) => b > 0n).length, paid, lines };
