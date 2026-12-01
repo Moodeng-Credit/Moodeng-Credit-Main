@@ -35,6 +35,7 @@ import { readVaultLoansDue } from '../_shared/billsDigestRead.ts';
 import { ALCHEMY_BASE_URL } from '../_shared/usdcTransfer.ts';
 import { VAULT_ADDRESS } from '../_shared/vaultWatch.ts';
 import { liveLessons, reviewBorrower } from '../_shared/borrowerAiReview.ts';
+import { runBrainLearn } from '../_shared/aiBrainLearn.ts';
 
 // One batch of AI borrower reads: at most `limit` (default 8, max 40) and at most ~110 seconds, 3 at a
 // time. Skips (returns at once) when the switch is off, unless force.
@@ -470,6 +471,17 @@ serve(async (req) => {
          return new Response(JSON.stringify(await runReviewBatch(svc, body)), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
       } catch (err) {
          console.error('ai_review_batch failed', err instanceof Error ? err.message : err);
+         return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
+      }
+   }
+   // The AI brain's weekly learning (_shared/aiBrainLearn.ts): proposes lessons from finished loans and posts
+   // them to the team chat; nothing goes live until approved in Admin → AI brain. {dry:true} = no save, no post.
+   if (body.event === 'ai_brain_learn') {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      try {
+         return new Response(JSON.stringify(await runBrainLearn(svc, { dry: body.dry === true })), { headers: { ...corsHeaders, 'Content-Type': 'application/json' } });
+      } catch (err) {
+         console.error('ai_brain_learn failed', err instanceof Error ? err.message : err);
          return new Response(JSON.stringify({ error: err instanceof Error ? err.message : 'failed' }), { status: 500, headers: corsHeaders });
       }
    }
