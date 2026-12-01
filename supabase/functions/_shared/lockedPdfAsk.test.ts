@@ -1,5 +1,5 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.208.0/assert/mod.ts';
-import { awaitingUnlock, isLockedPdf, lockedPdfText, looksLikePassword, passwordGuesses, UNLOCK_PDF_URL } from './lockedPdfAsk.ts';
+import { awaitingUnlock, isLockedPdf, lockedPdfText, looksLikePassword, passwordGuesses, passwordTriable, SCREENSHOTS_TEXT } from './lockedPdfAsk.ts';
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 const LOCKED = bytes('%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\ntrailer\n<< /Root 1 0 R /Encrypt 5 0 R >>\n%%EOF');
@@ -12,16 +12,26 @@ Deno.test('locked PDF: by its bytes, whatever the type or name says', () => {
    assert(!isLockedPdf({ name: 'photo.jpg', mime: 'image/jpeg', bytes: bytes('\xff\xd8\xff /Encrypt ') }));
 });
 
-Deno.test('the ask: password or unlock link, then resend in this chat — in their language', () => {
+Deno.test('the ask: the password, or open it and send screenshots in this chat — in their language', () => {
    for (const lang of ['en', 'fil', 'id'] as const) {
       const text = lockedPdfText('Maria Santos', lang);
       assert(text.startsWith('H'), lang);
       assert(text.includes('Maria') && !text.includes('Santos'), lang);
-      assert(text.includes(UNLOCK_PDF_URL), lang);
-      assert(text.includes('1️⃣') && text.includes('2️⃣'), lang);
+      assert(!text.includes('ilovepdf'), lang);
+      assert(text.includes('1️⃣') && text.includes('2️⃣') && text.includes('📸'), lang);
+      assert(/screenshot/i.test(SCREENSHOTS_TEXT[lang]), lang);
    }
    assert(lockedPdfText('Maria', 'en').includes('password'));
-   assert(lockedPdfText('Maria', 'en').includes('here in this chat'));
+   assert(lockedPdfText('Maria', 'en').includes('screenshots of every page here in this chat'));
+});
+
+Deno.test('a password is tried for 2 days after the ask, even after a ❌', () => {
+   const now = Date.parse('2026-11-30T12:00:00Z');
+   const asked = (h: number) => ({ grade: { pdf_unlock_asked_at: new Date(now - h * 3_600_000).toISOString() } });
+   assertEquals(passwordTriable(asked(1), now), true);
+   assertEquals(passwordTriable({ ...asked(1), team_decision: 'not_fit' } as never, now), true);
+   assertEquals(passwordTriable(asked(49), now), false);
+   assertEquals(passwordTriable(null, now), false);
 });
 
 Deno.test('replies are copied for 2 days after the ask, not after a ❌', () => {

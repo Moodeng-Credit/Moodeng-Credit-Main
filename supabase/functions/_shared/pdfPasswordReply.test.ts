@@ -98,7 +98,7 @@ const leaks = () => seen.filter((r) => r.detail.includes(CANARY));
 
 // ── fixtures ───────────────────────────────────────────────────────────────────────────────────────────────
 const askedAgo = (h: number) => new Date(Date.now() - h * 3_600_000).toISOString();
-const world = (opts: { askedHoursAgo?: number | null; incomeDocAsk?: boolean; unlocked?: boolean } = {}): Fixture => (table, ops) => {
+const world = (opts: { askedHoursAgo?: number | null; incomeDocAsk?: boolean; unlocked?: boolean; rejected?: boolean } = {}): Fixture => (table, ops) => {
    const asked = opts.askedHoursAgo === undefined ? 1 : opts.askedHoursAgo;
    if (table === 'users') {
       const byPsid = ops.some(([m, a]) => m === 'eq' && a[0] === 'messenger_psid');
@@ -111,7 +111,7 @@ const world = (opts: { askedHoursAgo?: number | null; incomeDocAsk?: boolean; un
             id: PS,
             name: 'Test Borrower',
             user_id: USER,
-            team_decision: null,
+            team_decision: opts.rejected ? 'not_fit' : null,
             team_card: { chat: -100, msg: 5 },
             grade: { pdf_locked: true, pdf_unlock_asked_at: askedAgo(asked), ...(opts.unlocked ? { pdf_unlocked_at: askedAgo(0.5) } : {}) },
             income_files: [{ path: 'ps/statement.pdf', name: 'statement.pdf', mime: 'application/pdf' }]
@@ -214,7 +214,9 @@ Deno.test('gate: an attachment carrying the earlier password as its text (contac
 for (const [label, opts] of [
    ['pre-screening ask (tried on the PDF)', {}],
    ['pre-screening ask already unlocked (not tried)', { unlocked: true }],
-   ['income document ask (nothing to try)', { askedHoursAgo: null, incomeDocAsk: true }]
+   ['income document ask (nothing to try)', { askedHoursAgo: null, incomeDocAsk: true }],
+   ['pre-screening ask after a ❌ (still tried)', { rejected: true }],
+   ['pre-screening ask past 2 days (not tried, screenshots asked)', { askedHoursAgo: 60 }]
 ] as const) {
    Deno.test(`hidden reply, ${label}: the canary reaches only the try call`, async () => {
       await run(async () => {
@@ -224,7 +226,12 @@ for (const [label, opts] of [
          await handleHiddenPasswordReply(svc, { ...gate, secret: gate.secret!, ask: gate.ask! });
       });
       const tries = seen.filter((r) => r.kind.endsWith('/functions/v1/kyc-cross-check'));
-      const expectTry = !('unlocked' in opts) && !('incomeDocAsk' in opts);
+      const expectTry = !('unlocked' in opts) && !('incomeDocAsk' in opts) && !('askedHoursAgo' in opts);
+      // A password we can't try → they're asked on Messenger to open the PDF and send screenshots (never after a ❌).
+      const expectScreens = 'incomeDocAsk' in opts || ('askedHoursAgo' in opts && opts.askedHoursAgo === 60);
+      const screens = seen.filter((r) => r.kind.startsWith('fetch:api.sendpulse.com') && r.detail.includes('screenshots of every page'));
+      assertEquals(screens.length, expectScreens ? 1 : 0, 'screenshots ask');
+      if (expectScreens) assert(seen.some((r) => r.kind === 'db.update:users' && r.detail.includes('messenger_photo_intake_until')), 'chat opened for screenshots');
       assertEquals(tries.length, expectTry ? 1 : 0);
       assertEquals(
          leaks().map((r) => r.kind),
@@ -262,6 +269,25 @@ Deno.test('tryPdfPassword: a wrong password, and a text that is not password-sha
    assertEquals((wrong as { done: string }).done, 'wrong_password');
    assertEquals((prose as { done: string }).done, 'not_a_password');
    assertEquals(leaks(), []);
+   // the wrong password → asked on Messenger to open it and send screenshots, chat opened for them
+   assertEquals(seen.filter((r) => r.kind.startsWith('fetch:api.sendpulse.com') && r.detail.includes('screenshots of every page')).length, 1);
+   assert(seen.some((r) => r.kind === 'db.update:users' && r.detail.includes('messenger_photo_intake_until')));
+});
+
+Deno.test('tryPdfPassword after a ❌: still opens and reads the PDF, but never messages them', async () => {
+   const right = { 'ps/statement.pdf': makeStatementPdf(['GCASH TRANSACTION HISTORY', 'Received 5,000.00'], CANARY) };
+   const wrong = { 'ps/statement.pdf': makeStatementPdf(['GCASH TRANSACTION HISTORY'], 'theRealOne77') };
+   let a: unknown;
+   let b: unknown;
+   await run(async () => {
+      a = await tryPdfPassword(fakeSvc(world({ rejected: true }), right) as never, PS, CANARY);
+      b = await tryPdfPassword(fakeSvc(world({ rejected: true }), wrong) as never, PS, CANARY);
+   });
+   assertEquals([(a as { done: string }).done, (b as { done: string }).done], ['unlocked', 'wrong_password']);
+   assertEquals(leaks(), []);
+   const toThem = seen.filter((r) => r.kind.startsWith('fetch:') && !r.kind.startsWith('fetch:api.telegram.org') && !r.kind.startsWith('fetch:api.deepseek'));
+   assertEquals(toThem.map((r) => r.kind), [], 'no Messenger message to a rejected person');
+   assert(seen.some((r) => r.kind.startsWith('fetch:api.telegram.org') && r.detail.includes('not messaged')));
 });
 
 Deno.test('copyUnlockReply quotes a plain reply under the card but never a password-shaped one', async () => {
