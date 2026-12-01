@@ -172,7 +172,7 @@ const gate = vi.hoisted(() => ({
       test: false
    } as unknown
 }));
-vi.mock('@/lib/statement/api', () => ({ fetchStatementState: vi.fn(async () => gate.state) }));
+vi.mock('@/lib/statement/api', () => ({ fetchStatementState: vi.fn(async () => gate.state), fetchProofStatus: vi.fn(async () => null) }));
 
 let container: HTMLDivElement;
 let root: Root;

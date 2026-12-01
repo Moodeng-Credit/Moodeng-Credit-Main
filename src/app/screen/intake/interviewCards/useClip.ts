@@ -4,6 +4,8 @@
 // or → fail with a reason (6m: what failed, on which phone / browser). A live view that cannot start is a failure.
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { rmsOf, VOICE_FRAME_MS, voicedSeconds } from '@/lib/intake/voice';
+
 export const MIN_SECONDS = 15;
 export type ClipPhase = 'ready' | 'starting' | 'rec' | 'preview' | 'fail';
 export type FailReason = 'no_recorder' | 'denied' | 'no_camera' | 'busy' | 'empty' | 'timeout' | 'preview' | 'error';
@@ -11,7 +13,61 @@ export type FailReason = 'no_recorder' | 'denied' | 'no_camera' | 'busy' | 'empt
 export const START_TIMEOUT_MS = 10_000;
 /** Can this page record by itself? (No: the phone's own camera app is opened instead.) */
 export const canRecordHere = () => Boolean(clipType()) && typeof navigator !== 'undefined' && Boolean(navigator.mediaDevices?.getUserMedia);
-export type Clip = { blob: Blob; seconds: number };
+/** voiced: seconds of voice heard while recording (src/lib/intake/voice.ts); null/missing = not measured. */
+export type Clip = { blob: Blob; seconds: number; voiced?: number | null };
+
+type AnyAudioContext = {
+   state?: string;
+   resume?: () => Promise<void>;
+   close?: () => Promise<void>;
+   createMediaStreamSource?: (s: MediaStream) => { connect: (n: unknown) => void };
+   createAnalyser?: () => { fftSize: number; getFloatTimeDomainData: (b: Float32Array) => void };
+};
+/**
+ * The microphone's level while recording (every VOICE_FRAME_MS), from the same stream the recorder uses. Never
+ * throws; anything missing (no Web Audio, no audio track) = no measurement. stop() → seconds of voice or null.
+ */
+const voiceMeter = (stream: MediaStream) => {
+   const levels: number[] = [];
+   let ctx: AnyAudioContext | null = null;
+   let timer: number | null = null;
+   try {
+      const AC =
+         (window as unknown as { AudioContext?: new () => AnyAudioContext; webkitAudioContext?: new () => AnyAudioContext }).AudioContext ??
+         (window as unknown as { webkitAudioContext?: new () => AnyAudioContext }).webkitAudioContext;
+      if (AC && stream.getAudioTracks().length) {
+         ctx = new AC();
+         if (typeof ctx.createAnalyser === 'function' && typeof ctx.createMediaStreamSource === 'function') {
+            const an = ctx.createAnalyser();
+            an.fftSize = 1024;
+            ctx.createMediaStreamSource(stream).connect(an);
+            void ctx.resume?.()?.catch?.(() => undefined);
+            const buf = new Float32Array(an.fftSize);
+            timer = window.setInterval(() => {
+               an.getFloatTimeDomainData(buf);
+               levels.push(rmsOf(buf));
+            }, VOICE_FRAME_MS);
+         }
+      }
+   } catch {
+      // no measurement
+   }
+   return {
+      stop: (): number | null => {
+         if (timer) window.clearInterval(timer);
+         timer = null;
+         const running = !ctx || ctx.state === undefined || ctx.state === 'running';
+         try {
+            void ctx?.close?.()?.catch?.(() => undefined);
+         } catch {
+            // closed already
+         }
+         ctx = null;
+         // An audio graph that never ran (suspended) is "not measured", never "silent".
+         return running ? voicedSeconds(levels) : null;
+      }
+   };
+};
 
 const TYPES = ['video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'];
 export const clipType = (): string | null => {
@@ -57,8 +113,11 @@ export function useClip(maxSeconds: number, facing: 'user' | 'environment' = 'us
    // The live camera while recording (shown on the stage); dropped when recording ends.
    const [live, setLive] = useState<MediaStream | null>(null);
    const aborted = useRef(false);
+   const voice = useRef<ReturnType<typeof voiceMeter> | null>(null);
 
    const release = useCallback(() => {
+      voice.current?.stop();
+      voice.current = null;
       if (timer.current) window.clearInterval(timer.current);
       timer.current = null;
       stream.current?.getTracks().forEach((t) => t.stop());
@@ -128,14 +187,17 @@ export function useClip(maxSeconds: number, facing: 'user' | 'environment' = 'us
       r.onstop = () => {
          if (aborted.current) return;
          const secs = Math.round((performance.now() - began.current) / 1000);
+         const voiced = voice.current?.stop() ?? null;
+         voice.current = null;
          release();
          const blob = new Blob(chunks, { type: type.split(';')[0] });
          if (!blob.size) return fail('empty');
-         setClip({ blob, seconds: secs });
+         setClip({ blob, seconds: secs, voiced });
          setPhase('preview');
       };
       r.onerror = () => fail('error');
       began.current = performance.now();
+      voice.current = voiceMeter(stream.current);
       r.start(1000);
       setLive(stream.current);
       setPhase('rec');

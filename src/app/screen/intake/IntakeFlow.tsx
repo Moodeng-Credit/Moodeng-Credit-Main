@@ -28,6 +28,9 @@ import {
 } from '@/lib/intake/cards';
 import { INTAKE_PICTURES, useIntakePictures } from '@/lib/intake/pictures';
 import { AUTO_ADVANCE_MS, createInputLock, navReducer, progressOf } from '@/lib/intake/ui';
+import type { StatementState } from '@/lib/statement/machine';
+import { fetchProofStatus } from '@/lib/statement/api';
+import { isMiss, type MeterEvent, type MeterFacts, readsHaveProof } from '@/lib/statement/meter';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -37,10 +40,33 @@ const InterviewFlow = lazy(() => import('@/app/screen/intake/InterviewFlow'));
 // required (switch statement_required). It replaces the GCash card's ask and, for anyone the questions did not
 // ask, comes after the last card. Off / failing → nothing of it mounts.
 const StatementStep = lazy(() => import('@/components/statement/StatementStep'));
+// HOOK proof required (switch proof_required): the small "Your approval chances" meter on the income cards.
+const ChancesMeter = lazy(() => import('@/components/statement/ChancesMeter'));
+
 
 const card = 'flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card';
 const DOC_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
 const MAX_DOC_BYTES = 10 * 1024 * 1024;
+// HOOK proof required (2026-12-01). Taglish NEEDS NATIVE CHECK.
+/** The server refused the send without proof, but my_statement_state gave no answer: ask for the proof anyway. */
+const NEED_PROOF_STATE: StatementState = {
+   required: true,
+   stale: true,
+   last_at: null,
+   reason: 'never',
+   source_hint: null,
+   min_days: 28,
+   refresh_days: 30,
+   open_id: null,
+   test: false,
+   proof_required: true
+};
+const PROOF_MSGR = { en: 'Can’t add a file? Send it on Messenger', fil: 'Hindi makapag-add ng file? I-send sa Messenger' } as const;
+const PROOF_NOTE = { en: 'Your GCash history also counts as proof.', fil: 'Pwede ring proof ang GCash history mo.' } as const;
+const PROOF_UNREAD = {
+   en: 'I can’t use this as proof. Add a clearer one, or send it on Messenger.',
+   fil: 'Hindi ito pwedeng proof. Maglagay ng mas malinaw, o i-send sa Messenger.'
+} as const;
 
 /** Before the proof is read: one plain filling line. After: one segment per card. */
 function Progress({ current, answers, reads }: { current: CardId | null; answers: IntakeAnswers; reads: IntakeReads }) {
@@ -83,7 +109,8 @@ export default function IntakeFlow({
    onFinish,
    onExitBack,
    recorder,
-   interview = false
+   interview = false,
+   needProof = false
 }: {
    token: string | null;
    boot: IntakeBoot;
@@ -96,6 +123,8 @@ export default function IntakeFlow({
    recorder?: ComponentType<RecorderProps>;
    /** HOOK income interview: what the start reply said (prescreen_config.interview). False = the interview is never mounted. */
    interview?: boolean;
+   /** HOOK proof required: the send was refused without readable proof: only the proof ask, then finish again. */
+   needProof?: boolean;
 }) {
    const lang = langOf(locale);
    const [answers, setAnswers] = useState<IntakeAnswers>(boot.answers ?? {});
@@ -144,6 +173,8 @@ export default function IntakeFlow({
       return true;
    };
    useEffect(() => {
+      // HOOK proof required: after a refused send only the proof ask shows; it finishes by itself.
+      if (needProof) return;
       if (nav.done && statementWaits()) return;
       if (nav.done && (interviewed || noInterview)) onFinish({ notYet: notYet !== null, notYetReason: notYet }, { answers, reads });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once per finish
@@ -151,6 +182,24 @@ export default function IntakeFlow({
    /** The step's result as the GCash card's answer and read; then the cards go on from the first open one. */
    const onStatement = (r: StatementResult) => {
       if (!token) return;
+      // Proof required: readable proof came another way (Messenger). The proof card is answered as sent there.
+      if (r.status === 'proof_in') {
+         const sent: UploadValue = { files: [], skipped: true };
+         const had = latest.current.answers;
+         const nextAnswers: IntakeAnswers = { ...had, ...(had.gcash ? {} : { gcash: sent }), ...(had.proof ? {} : { proof: sent }) };
+         setAnswers(nextAnswers);
+         latest.current = { ...latest.current, answers: nextAnswers };
+         if (!had.gcash) saveIntakeCard(token, 'gcash', sent);
+         if (!had.proof) saveIntakeCard(token, 'proof', sent);
+         setProofIn(true);
+         setMeterEvent('proof');
+         setProofMsgr(false);
+         setStatementGiven(true);
+         setStatementAt('done');
+         if (needProof) return onFinish({ notYet: false, notYetReason: null }, { answers: nextAnswers, reads: latest.current.reads });
+         dispatch({ type: 'resume', answers: nextAnswers, reads: latest.current.reads });
+         return;
+      }
       const value: UploadValue = r.paths.length ? { files: r.paths.slice(0, 6).map(asUploadFile) } : { files: [], skipped: true };
       const read = (r.intakeRead as IntakeRead | null) ?? (r.paths.length ? null : STATEMENT_NONE_READ);
       const nextAnswers: IntakeAnswers = { ...latest.current.answers, gcash: value };
@@ -161,8 +210,30 @@ export default function IntakeFlow({
       saveIntakeCard(token, 'gcash', value);
       setStatementGiven(true);
       setStatementAt('done');
+      // HOOK proof required: after a refused send, a statement read readable is the proof → send again.
+      if (needProof && (r.status === 'complete' || r.status === 'partial'))
+         return onFinish({ notYet: false, notYetReason: null }, { answers: nextAnswers, reads: nextReads });
       dispatch({ type: 'resume', answers: nextAnswers, reads: nextReads });
    };
+   // HOOK proof required: the proof card's "Send it on Messenger" opens the statement step's Messenger card.
+   // Keyed on proof_required alone: after "I'll send a payslip instead" the statement is no longer due, but the
+   // proof still is (a reload must not bring back today's skip).
+   const strict = statement.state?.proof_required === true && Boolean(token);
+   const [proofMsgr, setProofMsgr] = useState(false);
+   // Readable proof reached the server another way (Messenger): from "I sent it", or asked once on a reload.
+   const [proofIn, setProofIn] = useState(false);
+   useEffect(() => {
+      if (!strict || proofIn) return undefined;
+      let alive = true;
+      void fetchProofStatus(token).then((st) => alive && st === 'readable' && setProofIn(true));
+      return () => {
+         alive = false;
+      };
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once when it applies
+   }, [strict]);
+   const hasProof = readsHaveProof(reads) || proofIn;
+   const [proofMisses, setProofMisses] = useState(0);
+   const [meterEvent, setMeterEvent] = useState<MeterEvent>(null);
    const statementHere = (c: CardId | null) =>
       (c === 'proof' || c === 'gcash') && !statementGiven && statement.gate === 'ask' && Boolean(statement.state) && Boolean(token);
 
@@ -233,6 +304,20 @@ export default function IntakeFlow({
       const read = await readIntakeCard(token, id, sent);
       setReads((prev) => ({ ...prev, [id]: read }));
       trackPrescreenStep(`intake:${id}:read`, { status: read.status });
+      // HOOK proof required: a proof that can't be read is not proof — the card stays, says so, the meter drops.
+      // A read that failed (a timeout, an error) is not their fault: the file stays; the server reads it again.
+      if (strict && id === 'proof' && read.status !== 'failed' && !(read.readable === true && read.doc_type !== 'other')) {
+         setAnswers((prev) => {
+            const next = { ...prev };
+            delete next.proof;
+            return next;
+         });
+         saveIntakeCard(token, 'proof', null);
+         setProofMisses((n) => n + 1);
+         setMeterEvent('wrong');
+         return setUpload({ state: 'error', error: PROOF_UNREAD[lang] });
+      }
+      if (strict && id === 'proof') setMeterEvent('proof');
       setUpload({ state: 'done', error: null });
    };
 
@@ -272,6 +357,21 @@ export default function IntakeFlow({
    // header. Off / failing → today's header exactly. Decided when a card appears, never while it is open.
    const pictures = useIntakePictures(Boolean(token), started ? (current ?? '') : 'start');
 
+   // HOOK proof required: the chances meter's facts on the income cards (rules: src/lib/statement/meter.ts).
+   const meterFacts: MeterFacts = {
+      answered: Object.keys(answers).length,
+      proof: hasProof,
+      days: reads.gcash?.statement === true ? Math.max(0, Number(reads.gcash?.period_days) || 0) : 0,
+      minDays: statement.state?.min_days ?? 28,
+      skips: proofMisses + (answers.gcash && (answers.gcash as UploadValue).skipped && !hasProof ? 1 : 0),
+      wrong: 0,
+      pending: isMiss(meterEvent)
+   };
+   const meter = strict ? (
+      <Suspense fallback={null}>
+         <ChancesMeter event={meterEvent} facts={meterFacts} lang={lang} tone="card" />
+      </Suspense>
+   ) : null;
    if (!started) {
       return (
          <div className={card} {...guards}>
@@ -292,11 +392,44 @@ export default function IntakeFlow({
          </div>
       );
    }
+   // HOOK proof required: the send was refused without proof — only the proof ask, firm from the start.
+   if (needProof && token)
+      return statement.loading ? null : (
+         <Suspense fallback={null}>
+            <StatementStep
+               answered={Object.keys(answers).length}
+               context="registration"
+               key="statement-need-proof"
+               lang={lang}
+               onDone={onStatement}
+               startMisses={3}
+               state={statement.state ?? NEED_PROOF_STATE}
+               token={token}
+            />
+         </Suspense>
+      );
+   // HOOK proof required: the proof card's "Send it on Messenger".
+   if (proofMsgr && strict && statement.state && token)
+      return (
+         <Suspense fallback={null}>
+            <StatementStep
+               answered={Object.keys(answers).length}
+               context="registration"
+               key="statement-msgr"
+               lang={lang}
+               onDone={onStatement}
+               startView="msgr"
+               state={statement.state}
+               token={token}
+            />
+         </Suspense>
+      );
    // HOOK statement step: after the last card and before the interview, for anyone not yet asked.
    if (nav.done && statementAt === 'ask' && statement.state && token)
       return (
          <Suspense fallback={null}>
             <StatementStep
+               answered={Object.keys(answers).length}
                context="registration"
                key="statement-end"
                lang={lang}
@@ -313,6 +446,7 @@ export default function IntakeFlow({
          <Suspense fallback={null}>
             <InterviewFlow
                Recorder={recorder}
+               proofIn={proofIn}
                answers={answers}
                locale={locale}
                onDone={() => setInterviewed(true)}
@@ -327,9 +461,12 @@ export default function IntakeFlow({
       return (
          <Suspense fallback={null}>
             <StatementStep
+               answered={Object.keys(answers).length}
                context="registration"
                key="statement-card"
                lang={lang}
+               // Proof required: at the proof card, "I'll send a payslip instead" (the proof card comes next).
+               payslipExit={current === 'proof'}
                onDone={onStatement}
                state={statement.state}
                token={token}
@@ -343,11 +480,17 @@ export default function IntakeFlow({
                picture={INTAKE_PICTURES[current]}
                subtitle={cardSub(current, lang, answers)}
                title={title}
-               trail={<Progress answers={answers} current={current} reads={reads} />}
+               trail={
+                  <>
+                     <Progress answers={answers} current={current} reads={reads} />
+                     {meter}
+                  </>
+               }
             />
          ) : (
             <>
                <Progress answers={answers} current={current} reads={reads} />
+               {meter}
                <ConnectHero image={CONNECT_HIPPOS.hello} subtitle={cardSub(current, lang, answers)} title={title} />
             </>
          )}
@@ -356,7 +499,14 @@ export default function IntakeFlow({
             card={current}
             lang={lang}
             onCommit={(value, auto) => commit(current, value, auto)}
-            onSkipUpload={() => commit(current, { files: [], skipped: true }, false)}
+            onSkipUpload={() =>
+               // HOOK proof required: the proof card has no skip; its link opens the Messenger way (checked there).
+               strict && current === 'proof' && !hasProof
+                  ? (setProofMisses((n) => n + 1), setMeterEvent('skip'), setProofMsgr(true))
+                  : commit(current, { files: [], skipped: true }, false)
+            }
+            skipLabel={strict && current === 'proof' && !hasProof ? PROOF_MSGR[lang] : undefined}
+            uploadNote={strict && current === 'proof' ? PROOF_NOTE[lang] : undefined}
             onUploadExtra={(files) => void onUploadExtra(files)}
             onUpload={(files) => void onUpload(current as 'proof' | 'bill' | 'gcash', files)}
             uploadError={upload.error}

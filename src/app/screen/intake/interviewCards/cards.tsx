@@ -11,6 +11,7 @@ import { messengerSupportLinkProps } from '@/components/support/MessengerChatBut
 import { PickerHelp } from '@/app/screen/PickerHelp';
 import { detectInAppBrowser } from '@/lib/inAppBrowser';
 import type { ILang } from '@/lib/intake/interview';
+import { isSilent, shortQuestion, silentStepOf } from '@/lib/intake/voice';
 import { STAGGER_MS, type TurnLine } from '@/lib/intake/typewriter';
 
 export type Stage = {
@@ -308,8 +309,11 @@ export function VideoCard({
    typeAllowed,
    messenger,
    stage,
-   onOut
+   onOut,
+   voiceGate = false
 }: Base & {
+   /** Don't take a silent answer (proof required switch; never on the short show-me video). */
+   voiceGate?: boolean;
    question: string;
    show: boolean;
    maxSeconds: number;
@@ -333,7 +337,23 @@ export function VideoCard({
    const attempts = before + made;
    const left = Math.max(0, MAX_ATTEMPTS - attempts);
    const failedHere = rec.phase === 'fail';
-   const sending = busy && rec.phase === 'preview';
+   // 2026-12-01: a recording with (almost) no voice is not taken. The SAME card reacts: her pose, firmer words each
+   // time ("I couldn't hear you…"), "Record again". No skip; the typed answer is there on the 3rd (a broken mic).
+   const [silentTries, setSilentTries] = useState(0);
+   // Only a talking answer: the show-me video ("This is where I work") is one short sentence.
+   const silentNow = voiceGate && !show && rec.phase === 'preview' && isSilent(rec.clip?.voiced);
+   useEffect(() => {
+      if (rec.clip && !silentNow && silentTries > 0) onOut({ kind: 'event', name: 'interview:video_heard', data: { voiced: rec.clip.voiced ?? null } });
+      if (!silentNow || !rec.clip) return;
+      const tries = silentTries + 1;
+      setSilentTries(tries);
+      onOut({ kind: 'event', name: 'interview:video_silent', data: { tries, voiced: rec.clip.voiced ?? null, seconds: rec.clip.seconds } });
+      // A silent try does not use up one of the limited recordings.
+      setMade((n) => Math.max(0, n - 1));
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once per silent clip
+   }, [rec.clip]);
+   const silent = silentStepOf(silentTries);
+   const sending = busy && rec.phase === 'preview' && !silentNow;
 
    // The clip to play back in the preview (its object URL is freed when it changes or the card goes).
    const clipUrl = useMemo(() => (rec.clip && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(rec.clip.blob) : null), [rec.clip]);
@@ -346,6 +366,8 @@ export function VideoCard({
       const cam = rec.live ? <LiveCam mirror={!show} onFail={liveFailed} stream={rec.live} /> : null;
       if (rec.phase === 'rec' || rec.phase === 'starting')
          stage({ lines: [{ text: early ? L('recMore') : question, now: !early }], vf: 'live', vfLabel: L('recPill'), vfNode: cam, big: !early, hip: 'h-listen' });
+      else if (silentNow && silentTries > 0)
+         stage({ lines: [{ text: L(silent.line, { q: shortQuestion(question) }) }], vf: null, vfLabel: null, vfNode: null, big: false, hip: silent.pose });
       else if (sending) stage({ lines: [{ text: L('vSending') }], vf: 'still', vfLabel: null, vfNode: null, big: false, hip: 'h-listen' });
       else if (rec.phase === 'preview')
          stage({
@@ -359,7 +381,7 @@ export function VideoCard({
       else if (rec.phase === 'fail') stage({ lines: [{ text: L('vFail') }], vf: null, vfNode: null, big: false, hip: 'h-think' });
       else stage({ vf: null, vfNode: null });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- by state
-   }, [rec.phase, early, sending, rec.live, clipUrl]);
+   }, [rec.phase, early, sending, rec.live, clipUrl, silentNow, silentTries]);
    useEffect(() => {
       if (rec.phase === 'fail') onOut({ kind: 'event', name: 'interview:video_fail', data: { reason: rec.reason, browser: browserHint(navigator.userAgent), attempts } });
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once per failure
@@ -474,7 +496,13 @@ export function VideoCard({
                   <p className="reccap">{caption}</p>
                </div>
             ) : null}
-            {rec.phase === 'preview' && !sending ? (
+            {silentNow ? (
+               <>
+                  <Main onClick={() => (rec.reset(), record())}>{L('vRecAgain')}</Main>
+                  {silent.level === 3 ? <LinkBtn onClick={() => setTyping(true)}>{L('vType')}</LinkBtn> : null}
+               </>
+            ) : null}
+            {rec.phase === 'preview' && !sending && !silentNow ? (
                <>
                   <Main onClick={() => rec.clip && onOut({ kind: 'clip', clip: rec.clip, retakes: Math.max(0, made - 1), attempts })}>{L('send')}</Main>
                   {left > 0 ? (

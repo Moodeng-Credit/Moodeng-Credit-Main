@@ -35,6 +35,8 @@ export type SceneProps = {
    children?: ReactNode;
    footer?: ReactNode;
    card?: string;
+   /** The "Your approval chances" meter (statement step, proof required): it takes the empty top bar's place. */
+   meter?: ReactNode;
 };
 
 export default function Scene({
@@ -56,7 +58,8 @@ export default function Scene({
    prop,
    children,
    footer,
-   card
+   card,
+   meter
 }: SceneProps) {
    const dlg = useRef<DialogueHandle>(null);
    // Two background layers, so a new place cross-fades over the old one.
@@ -97,7 +100,7 @@ export default function Scene({
                      <path d="M15 5l-7 7 7 7" />
                   </svg>
                </button>
-               <div className="bar" />
+               {meter ?? <div className="bar" />}
             </div>
             <div className="stage">
                <img alt="" className={`hip ${hopping ? 'hop' : 'pop'}`} decoding="async" key={pose.n} src={hipUrl(pose.hip)} />

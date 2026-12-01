@@ -5,7 +5,7 @@
 // The questions and every rule are the engine's (src/lib/intake/interview.ts); the server replays the saved
 // raw answers through its own copy and never trusts what this screen worked out. Nothing about a tier, a score
 // or a bar is ever shown. Off (or the start call fails): nothing of this mounts, today's flow goes on.
-import { cloneElement, type ComponentType, isValidElement, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { cloneElement, type ComponentType, isValidElement, lazy, type ReactNode, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { langOf } from '@/app/screen/intake/copy';
 import {
@@ -76,8 +76,11 @@ import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
 import { type StatementResult, useStatementStep } from '@/components/statement/StatementStep';
 import type { StatementState } from '@/lib/statement/machine';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
+import { readsHaveProof } from '@/lib/statement/meter';
+// HOOK proof required: the chances meter (a silent video answer moves it down).
+const ChancesMeter = lazy(() => import('@/components/statement/ChancesMeter'));
 
-const STATEMENT_OFF: StatementState = { required: false, stale: false, last_at: null, reason: null, source_hint: null, min_days: 28, refresh_days: 30, open_id: null, test: false };
+const STATEMENT_OFF: StatementState = { required: false, stale: false, last_at: null, reason: null, source_hint: null, min_days: 28, refresh_days: 30, open_id: null, test: false, proof_required: false };
 
 /** The pre-screening page's own recorder (AnswerRecorder). Kept in the props for the callers; the cards now record themselves. */
 export type RecorderProps = {
@@ -99,7 +102,8 @@ export default function InterviewFlow({
    answers,
    reads,
    locale,
-   onDone
+   onDone,
+   proofIn = false
 }: {
    token: string;
    /** Missing on the resume page (after the pre-screening was sent): they come with the start reply. */
@@ -107,6 +111,8 @@ export default function InterviewFlow({
    reads?: IntakeReads;
    locale: string;
    Recorder?: ComponentType<RecorderProps>;
+   /** HOOK proof required: readable proof already came on Messenger (the meter). */
+   proofIn?: boolean;
    /** The interview is over, or is off for this pre-screening: go on exactly as before. */
    onDone: () => void;
 }) {
@@ -176,6 +182,9 @@ export default function InterviewFlow({
    const q = useMemo(() => (state ? nextQuestion(state, ev, lang) : null), [state, ev, lang]);
    // HOOK statement step: the GCash history question, when statement_required asks this borrower (else unchanged).
    const statementGate = useStatementGate('registration', true);
+   const [silentMisses, setSilentMisses] = useState(0);
+   // A silent answer still not re-recorded with her voice: the meter sits one zone lower until it is.
+   const [silentOpen, setSilentOpen] = useState(false);
    const statementHere = Boolean(q && !q.done && q.kind === 'photo' && q.photo === 'history' && statementGate.gate === 'ask' && !help && !resume);
    const onStatementDone = (r: StatementResult) => {
       if (!q || q.done || q.kind !== 'photo') return;
@@ -344,6 +353,8 @@ export default function InterviewFlow({
 
    const onVideo = async (ask: Ask, o: VideoOut) => {
       if (o.kind === 'event') {
+         if (o.name === 'interview:video_silent') (setSilentMisses((n) => n + 1), setSilentOpen(true));
+         if (o.name === 'interview:video_heard') setSilentOpen(false);
          if (o.name === 'interview:video_fail') attempts.current[ask.id] = Number(o.data.attempts ?? 0);
          return trackPrescreenStep(o.name, { ...o.data, q: ask.id });
       }
@@ -639,6 +650,8 @@ export default function InterviewFlow({
                stage={setStage}
                typeAllowed={q.kind === 'video' ? q.allowType : true}
                used={attempts.current[q.id] ?? 0}
+               // A silent answer is not taken (proof required switch, the same rollback).
+               voiceGate={statementGate.state?.proof_required === true}
             />
          );
       } else if (mvWait) {
@@ -709,6 +722,26 @@ export default function InterviewFlow({
          onBack={scene.onBack ?? null}
          backLabel={L('back')}
          onSaid={onSaid}
+         meter={
+            scene.meter ??
+            (statementGate.state?.proof_required ? (
+               <Suspense fallback={null}>
+                  <ChancesMeter
+                     event={silentOpen ? 'silent' : silentMisses ? 'answer' : null}
+                     facts={{
+                        answered: Object.keys(liveAnswers).length,
+                        proof: readsHaveProof(liveReads) || proofIn,
+                        days: 0,
+                        minDays: statementGate.state.min_days,
+                        skips: silentMisses,
+                        wrong: 0,
+                        pending: silentOpen
+                     }}
+                     lang={lang}
+                  />
+               </Suspense>
+            ) : undefined)
+         }
          prop={stage.prop ?? scene.prop}
          vf={stage.vf ?? null}
          vfLabel={stage.vfLabel ?? null}

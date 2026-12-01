@@ -80,6 +80,17 @@ export const CARD_STRINGS = {
    vFail: { en: 'Oh no, that did not record. Not your fault!', fil: 'Naku, hindi na-record. Hindi mo kasalanan!' },
    vAgain: { en: 'Try again', fil: 'Subukan ulit' },
    vType: { en: 'Type instead', fil: 'I-type na lang' },
+   // NEW 2026-12-01: a silent recording is not taken (src/lib/intake/voice.ts). Taglish NEEDS NATIVE CHECK.
+   vSilent1: { en: 'I couldn’t hear you. Please answer out loud: {q}', fil: 'Hindi kita narinig. Sagutin nang malakas: {q}' },
+   vSilent2: {
+      en: 'Still no voice. This is not good: I need to hear your answer. {q}',
+      fil: 'Wala pa ring boses. Hindi ito maganda: kailangan kong marinig ang sagot mo. {q}'
+   },
+   vSilent3: {
+      en: 'I can’t send your application without your answer. Hold the phone close and talk for 10 seconds.',
+      fil: 'Hindi ko ma-send ang application mo nang walang sagot mo. Ilapit ang phone at magsalita nang 10 segundo.'
+   },
+   vRecAgain: { en: 'Record again', fil: 'Mag-record ulit' },
    vTypePh: { en: 'Type your answer here', fil: 'I-type ang sagot mo dito' },
    // 3.10 addendum 2: when it cannot record here
    vMessenger: {

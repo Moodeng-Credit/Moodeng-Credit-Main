@@ -6,7 +6,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
 import { readIncomeDoc } from './incomeDocs.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
-import { classifyRead, docWordOf, openPdfWithUnpdf, readStatementFiles, type StatementDeps, type StatementRowLite } from './statementRead.ts';
+import { classifyRead, docKindOf, docWordOf, openPdfWithUnpdf, readStatementFiles, type StatementDeps, type StatementRowLite } from './statementRead.ts';
 
 const UID = '00000000-0000-4000-8000-000000000001';
 const OTHER = '00000000-0000-4000-8000-000000000002';
@@ -157,6 +157,8 @@ Deno.test('a payslip uploaded by mistake: wrong document, the word for it, no da
    assert(r.ok);
    assertEquals(r.problem, 'wrong_doc');
    assertEquals(r.doc_word, 'payslip');
+   assertEquals(r.doc_kind, 'payslip');
+   assertEquals(r.files[0].doc_kind, 'payslip');
    assertEquals(r.coverage.days, 0);
    assertEquals(state.saved[0].summary.problems, ['wrong_doc']);
 });
@@ -357,4 +359,28 @@ Deno.test('a bank PDF locked with a birthdate we do not have: no birthdate tries
    assert(r.ok);
    assertEquals(r.problem, 'locked');
    assertEquals(state.passwordsSeen, []);
+});
+
+Deno.test('doc_kind: what a wrong document was, from the reader\'s lead word or its words', () => {
+   assertEquals(docKindOf('other', 'HOME: GCash home screen, ₱120 balance, no history'), 'home');
+   assertEquals(docKindOf('other', 'RECEIPT: one Express Send'), 'receipt');
+   assertEquals(docKindOf('other', 'QR: a GCash QR code'), 'qr');
+   assertEquals(docKindOf('other', 'ID: a driver\'s license'), 'id');
+   assertEquals(docKindOf('other', 'GCrypto home screen, ₱0 balance'), 'home');
+   assertEquals(docKindOf('other', 'a single Sent transfer of ₱500'), 'receipt');
+   assertEquals(docKindOf('other', 'a selfie'), 'id');
+   assertEquals(docKindOf('payslip', null), 'payslip');
+   assertEquals(docKindOf('remittance', ''), 'receipt');
+   assertEquals(docKindOf('other', 'a picture of a cat'), 'other');
+   assertEquals(docKindOf(null, null), 'other');
+});
+
+Deno.test('classifyRead: a GCash home screen is wrong_doc with doc_kind home (the reader\'s HOME lead)', () => {
+   const read = { readable: false, problem: 'HOME: GCash home screen with the balance, no list', doc_type: 'other' } as unknown as IncomeProofRead;
+   const c = classifyRead({ read, doc: null }, { accountNames: [] });
+   assertEquals(c.problem, 'wrong_doc');
+   assertEquals(c.docKind, 'home');
+   const blurry = classifyRead({ read: { readable: false, problem: 'too blurry to read', doc_type: null } as unknown as IncomeProofRead, doc: null }, { accountNames: [] });
+   assertEquals(blurry.problem, 'unreadable');
+   assertEquals(blurry.docKind, undefined);
 });

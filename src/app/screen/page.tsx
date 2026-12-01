@@ -54,6 +54,7 @@ import {
    saveDraft,
    sendHelp,
    type SendProblem,
+   isNoProof,
    sendProblemOf
 } from '@/lib/prescreenV2';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
@@ -695,6 +696,8 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    const [intakeOffered, setIntakeOffered] = useState(false);
    // HOOK income interview: on only when the start reply says so (prescreen_config.interview); off = never mounted.
    const [interviewOn, setInterviewOn] = useState(false);
+   // HOOK proof required: the send was refused without readable proof → the income step asks only for it.
+   const [needProof, setNeedProof] = useState(false);
    const [intakeBoot, setIntakeBoot] = useState<IntakeBoot | null>(null);
    const [intakeResult, setIntakeResult] = useState<IntakeFinish | null>(null);
    const intakeEnd = useRef<IntakeFinish | null>(null);
@@ -1049,6 +1052,15 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
          p_videos: videos.filter((v) => watched.has(v.id)).length
       });
       if (rpcError) {
+         // HOOK proof required: no readable proof yet → the proof ask with Messenger (never an error screen).
+         if (intakeBoot && token && isNoProof(rpcError)) {
+            setError(null);
+            setIntakeResult(null);
+            intakeEnd.current = null;
+            setNeedProof(true);
+            setStage('intake');
+            return;
+         }
          const { problem, q } = sendProblemOf(rpcError);
          // Never got there: a real connection problem, so say that.
          if (problem === 'network' || !token) {
@@ -1205,6 +1217,11 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       setIntakeBoot(boot);
       setIntakeResult(result);
       intakeEnd.current = result;
+      // HOOK proof required: the proof is in after a refused send: send again (every other answer is in).
+      if (needProof) {
+         setNeedProof(false);
+         return void finish(uploaded, []);
+      }
       const med = questions.findIndex((q) => q.kind === 'medical');
       if (!result.notYet && med >= 0) {
          setIndex(med);
@@ -2086,6 +2103,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
                   boot={intakeBoot}
                   interview={interviewOn}
                   locale={locale}
+                  needProof={needProof}
                   onExitBack={leaveIntake}
                   onFinish={afterIntake}
                   recorder={AnswerRecorder}

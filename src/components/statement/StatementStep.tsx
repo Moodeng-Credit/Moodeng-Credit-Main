@@ -7,9 +7,16 @@
 // useStatementStep() returns the scene (place, pose, lines) and the card for the caller's own Scene, so the
 // interviewer keeps its single Scene; <StatementStep> wraps it in a Scene for the other places.
 // Every rule is pure in src/lib/statement/machine.ts; the server re-checks everything (statement_submit).
+//
+// PROOF REQUIRED (2026-12-01, switch proof_required, registration only = "strict"): no way out without proof.
+// A wrong document or "I don't have one" does not open another card: the SAME card changes in place (her pose,
+// her words, firmer each time: escalationOf; their thumbnail + one line of what it was; the chances meter
+// drops). The quiet way on is Messenger: "I sent it" asks the server (pre_screening_proof_status) and goes on
+// only when readable proof is in; "I'll come back later" keeps everything saved. Switch off = today's cards.
 import { cloneElement, isValidElement, type ReactElement, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import '@/components/statement/statement.css';
+import ChancesMeter from '@/components/statement/ChancesMeter';
 import { messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 
 import { AskCard, Body, DropCard, Footer, LinkBtn, Main, ReadingCard, ReadingProp } from '@/app/screen/intake/interviewCards/cards';
@@ -20,6 +27,7 @@ import { expectMessengerPhotos, isMetaAndroid, PickerHelp, usePickerWatch } from
 import type { ILang } from '@/lib/intake/interview';
 import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
 import {
+   fetchProofStatus,
    hasOwnVideo,
    markStatement,
    openStatement,
@@ -41,9 +49,16 @@ import {
    providerOf
 } from '@/lib/statement/howto';
 import {
+   afterProofCheck,
    type Context,
+   type DocKind,
+   docKindKey,
    doneKind,
+   escalationOf,
    IDLE_NUDGE_MS,
+   isStrict,
+   type MissKind,
+   noShotOptionIds,
    needsFollowUp,
    noCheckButtons,
    type ReadReply,
@@ -53,11 +68,13 @@ import {
    viewAfterRead,
    viewAfterWrongPassword
 } from '@/lib/statement/machine';
+import { isMiss, type MeterEvent, type MeterFacts } from '@/lib/statement/meter';
 import { type StatementKey } from '@/lib/statement/strings';
 import { barSegments, coverageLines, type CoverageView, longDayWord, pesoWords, S, seenLabel } from '@/lib/statement/words';
 
 export type StatementResult = {
-   status: 'complete' | 'partial' | 'alternative' | 'no_statement';
+   /** proof_in: proof required, and readable proof reached us another way (Messenger) — not a statement. */
+   status: 'complete' | 'partial' | 'alternative' | 'no_statement' | 'proof_in';
    statementId: string | null;
    /** The files that count (registration: the income questions' GCash answer). */
    paths: string[];
@@ -71,8 +88,28 @@ export type StatementStepProps = {
    /** Registration: the pre-screening link (files go to its own folder). */
    token?: string | null;
    onDone: (r: StatementResult) => void;
+   /** Proof required only: the first card ('msgr' = the income proof card's "Send it on Messenger"). */
+   startView?: View;
+   /** Proof required only: start as after this many misses (3 = the server refused the send without proof). */
+   startMisses?: number;
+   /** Proof required only: "I'll send a payslip instead" (the income proof card comes next, and it is required). */
+   payslipExit?: boolean;
+   /** Proof required only: income cards answered so far (the chances meter). */
+   answered?: number;
 };
-export type StepScene = { bg: Bg; hip: string; view: 'desk' | 'talk'; desk?: boolean; kick?: string; lines: TurnLine[]; prop?: ReactNode };
+export type StepScene = {
+   bg: Bg;
+   hip: string;
+   view: 'desk' | 'talk';
+   desk?: boolean;
+   kick?: string;
+   lines: TurnLine[];
+   prop?: ReactNode;
+   meter?: ReactNode;
+};
+/** The cards that change in place after a miss (proof required). */
+const IN_PLACE: ReadonlySet<View> = new Set<View>(['ask', 'loan', 'howto', 'upload']);
+const PICK_FROM: ReadonlySet<View> = new Set<View>(['ask', 'loan', 'howto', 'upload', 'pw', 'photo', 'web']);
 
 const DOC_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
 const DOC_TYPES = new Set(DOC_ACCEPT.split(','));
@@ -196,14 +233,39 @@ function useFilePick(onFiles: (f: File[]) => void, onBlocked: () => void) {
 
 type Busy = null | 'checking' | 'unlocking' | 'sending';
 
-export function useStatementStep({ context, lang, state, token, onDone, active = true }: StatementStepProps & { active?: boolean }): {
+export function useStatementStep({
+   context,
+   lang,
+   state,
+   token,
+   onDone,
+   active = true,
+   startView,
+   startMisses = 0,
+   payslipExit = false,
+   answered = 0
+}: StatementStepProps & { active?: boolean }): {
    scene: StepScene;
    content: ReactElement;
    card: string;
 } {
    const L = useCallback((k: StatementKey, vars?: Record<string, string | number>) => S(k, lang, vars), [lang]);
-   const first: View = context === 'loan_request' ? 'loan' : 'ask';
+   const strict = isStrict(state, context);
+   const first: View = strict && startView ? startView : context === 'loan_request' ? 'loan' : 'ask';
    const [view, setView] = useState<View>(first);
+   // Proof required: misses (wrong documents, "I don't have one") and what the meter counts.
+   const [misses, setMisses] = useState(strict ? startMisses : 0);
+   const [missKind, setMissKind] = useState<MissKind>('skip');
+   const [missOn, setMissOn] = useState(strict && startMisses > 0);
+   const [skips, setSkips] = useState(strict && startMisses > 0 ? 1 : 0);
+   const [wrongs, setWrongs] = useState(0);
+   const [docKind, setDocKind] = useState<DocKind | null>(null);
+   const [thumb, setThumb] = useState<string | null>(null);
+   const [meterEvent, setMeterEvent] = useState<MeterEvent>(null);
+   const [proofIn, setProofIn] = useState(false);
+   const [ck, setCk] = useState<null | 'ck_none' | 'ck_bad'>(null);
+   const pickFrom = useRef<View>(first);
+   const lastImage = useRef<File | null>(null);
    const [app, setApp] = useState<ProviderId | null>(isProviderId(state.source_hint) ? state.source_hint : null);
    const [sid, setSid] = useState<string | null>(state.open_id);
    const [cov, setCov] = useState<(CoverageView & { window: { from: string; to: string } }) | null>(null);
@@ -232,6 +294,16 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
    // Could not check (the read failed, not the file): the same read again, without picking files again.
    const retryRead = useRef<(() => Promise<void>) | null>(null);
    const [failedRetries, setFailedRetries] = useState(0);
+   useEffect(() => () => (thumb && typeof URL.revokeObjectURL === 'function' ? URL.revokeObjectURL(thumb) : undefined), [thumb]);
+   /** One more miss: she gets firmer on the same card and the meter drops. */
+   const miss = (kind: MissKind) => {
+      setMisses((n) => n + 1);
+      setMissKind(kind);
+      setMissOn(true);
+      if (kind === 'wrong') setWrongs((n) => n + 1);
+      else setSkips((n) => n + 1);
+      setMeterEvent(kind);
+   };
 
    // The statement row is opened when the first card shows (its started_at is the "time to complete" clock).
    useEffect(() => {
@@ -286,7 +358,9 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
    // ── adding files ──
    const onFiles = async (picked: File[]) => {
       if (busy) return;
+      if (PICK_FROM.has(viewRef.current)) pickFrom.current = viewRef.current;
       const files = picked.filter((f) => DOC_TYPES.has(f.type) && f.size <= MAX_BYTES).slice(0, 6);
+      lastImage.current = files.find((f) => f.type.startsWith('image/')) ?? null;
       if (!files.length) return (mark('problem', 'unreadable'), go('blur'));
       if (view === 'altdrop') return void addAlternative(files);
       // A blocked screenshot comes out blank: say so before anything is sent.
@@ -341,7 +415,9 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
    const goOnUnchecked = () => {
       void ensureSid().then(async (id) => {
          await markStatement(id, 'problem', 'read_failed');
-         noStatement();
+         // Proof required: never on without proof; the chat is the way (a person reads it there).
+         if (strict) go('msgr');
+         else noStatement();
       });
    };
    const afterRead = (r: ReadReply, sent: string[]) => {
@@ -355,6 +431,20 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
       ).length;
       if (bad) setPages((n) => Math.max(0, n - bad));
       const next = viewAfterRead(r);
+      if (strict && next === 'wrong') {
+         // The same card again: her firmer words, their picture and what it was, the meter down.
+         setDocKind(r.doc_kind ?? null);
+         setThumb((prev) => {
+            if (prev && typeof URL.revokeObjectURL === 'function') URL.revokeObjectURL(prev);
+            return lastImage.current && typeof URL.createObjectURL === 'function' ? URL.createObjectURL(lastImage.current) : null;
+         });
+         miss('wrong');
+         return go(pickFrom.current);
+      }
+      if (strict && next === 'upload' && counted.length) {
+         setMissOn(false);
+         if (r.coverage.days > 0) setMeterEvent('proof');
+      }
       if (next === 'lock') {
          setLockPath(r.locked_path ?? sent[0]);
          setTries(0);
@@ -434,6 +524,29 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
          setResult({ status: 'no_statement', income_in_php: null, days_covered: null, bet_total_php: null, bet_name: null });
          go('person');
       });
+   };
+   /** Proof required: "I'll send a payslip instead": the statement closes and the income proof card comes next. */
+   const payslipInstead = () =>
+      void ensureSid().then(async (id) => {
+         await markStatement(id, 'no_statement');
+         finish(result$('no_statement'));
+      });
+   /** Proof required: "I sent it" / "Check again": on only when readable proof is in (the submit gate's own rule). */
+   const checkProof = async () => {
+      if (busy) return;
+      setBusy('checking');
+      const status = await fetchProofStatus(token);
+      setBusy(null);
+      const a = afterProofCheck(status);
+      if (!a.go) {
+         setCk(a.line === 'ck_bad' ? 'ck_bad' : 'ck_none');
+         if (viewRef.current !== 'msgr') go('msgr');
+         return;
+      }
+      setProofIn(true);
+      setMeterEvent('proof');
+      setCk(null);
+      after(L('ck_got'), () => finish(result$('proof_in')));
    };
    const send = async () => {
       const id = sidRef.current;
@@ -761,7 +874,13 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
             <AskCard
                allowType={false}
                lang={lang}
-               onNext={(a) => ('id' in a && a.id === 'shot' ? (mark('problem', 'no_screenshot'), go('noshot')) : go('alt'))}
+               onNext={(a) =>
+                  'id' in a && a.id === 'shot'
+                     ? (mark('problem', 'no_screenshot'), go('noshot'))
+                     : strict
+                       ? (miss('skip'), go(app ? 'howto' : 'ask'))
+                       : go('alt')
+               }
                options={[
                   { id: 'shot', label: L('ct_1') },
                   { id: 'none', label: L('ct_2') }
@@ -788,7 +907,8 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
          ) : (
             <OptionsCard
                lang={lang}
-               none={{ label: L('ns_none'), onClick: noStatement }}
+               // Proof required: no "I can't do any of these"; Messenger instead of other (never read) proof.
+               none={strict ? undefined : { label: L('ns_none'), onClick: noStatement }}
                onPick={(id) => {
                   if (id === 'file' && fileRoute) {
                      setRouteIx(Math.max(0, prov.routes.indexOf(fileRoute)));
@@ -796,14 +916,20 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
                   }
                   if (id === 'photo') return go('photo');
                   if (id === 'web') return go('web');
+                  if (id === 'msgr') return go('msgr');
                   return go('alt');
                }}
-               options={[
-                  ...(fileRoute && name ? [{ id: 'file', label: L('ns_file', { app: name }), sub: L('ns_file_s') }] : []),
-                  { id: 'photo', label: L('ns_photo'), sub: L('ns_photo_s') },
-                  { id: 'web', label: L('ns_web') },
-                  { id: 'other', label: L('ns_other') }
-               ]}
+               options={noShotOptionIds(strict, Boolean(fileRoute && name)).map((id) =>
+                  id === 'file'
+                     ? { id, label: L('ns_file', { app: name }), sub: L('ns_file_s') }
+                     : id === 'photo'
+                       ? { id, label: L('ns_photo'), sub: L('ns_photo_s') }
+                       : id === 'web'
+                         ? { id, label: L('ns_web') }
+                         : id === 'msgr'
+                           ? { id, label: L('x_msgr') }
+                           : { id, label: L('ns_other') }
+               )}
             />
          );
          break;
@@ -993,9 +1119,71 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
          );
          break;
       }
+      case 'later': {
+         // Proof required: "I'll come back later". Everything is saved; the pre-screening stays open until proof is in.
+         scene = { bg: 'dusk', hip: 'h-thanks', view: 'talk', lines: [{ text: busy ? L('ck_wait') : L('lt_line') }] };
+         card = (
+            <Card actions={busy ? null : <Main onClick={() => void checkProof()}>{L('ck_again')}</Main>} showWhileTalking={Boolean(busy)}>
+               <Notes items={[L('lt_note')]} />
+            </Card>
+         );
+         break;
+      }
       case 'msgr': {
          scene = { bg: 'earn', hip: 'h-calm', view: 'talk', lines: [{ text: L('m_line') }] };
          const link = messengerSupportLinkProps('statement');
+         if (strict) {
+            const open = (cls: string, text: string) => (
+               <a
+                  className={cls}
+                  data-main={cls.includes('go') ? '1' : undefined}
+                  href={link.href}
+                  onClick={(e) => {
+                     void expectMessengerPhotos();
+                     mark('route', 'messenger');
+                     link.onClick(e);
+                  }}
+                  rel={link.rel}
+                  target={link.target}
+               >
+                  {text}
+               </a>
+            );
+            scene = {
+               ...scene,
+               hip: ck === 'ck_bad' ? 'h-sad' : ck ? 'h-think' : 'h-calm',
+               lines: [{ text: busy ? L('ck_wait') : ck ? L(ck) : L('m_line') }]
+            };
+            card = (
+               <Card
+                  actions={busy ? null : ck ? <Main onClick={() => void checkProof()}>{L('ck_again')}</Main> : open('go rise', L('m_btn'))}
+                  links={
+                     busy ? null : ck ? (
+                        <>
+                           {open('link rise', L('m_btn'))}
+                           <LinkBtn onClick={() => (void expectMessengerPhotos(), go('later'))}>{L('ck_later')}</LinkBtn>
+                        </>
+                     ) : (
+                        <LinkBtn onClick={() => void checkProof()}>{L('m_sent')}</LinkBtn>
+                     )
+                  }
+                  showWhileTalking={Boolean(busy)}
+               >
+                  {ck ? null : (
+                     <>
+                        <div className="msg rise">
+                           <small>{L('m_lab')}</small>
+                           <div className="row">
+                              <span className="bb">{L('m_msg')}</span>
+                           </div>
+                        </div>
+                        <p className="cap rise">{L('m_cap')}</p>
+                     </>
+                  )}
+               </Card>
+            );
+            break;
+         }
          card = (
             <Card
                actions={
@@ -1046,10 +1234,67 @@ export function useStatementStep({ context, lang, state, token, onDone, active =
          break;
       }
    }
+   // Proof required: after a miss the same card changes in place (pose, firmer words, their picture, the meter).
+   if (strict && missOn && IN_PLACE.has(view) && !busy && isValidElement<CardProps>(card)) {
+      const esc = escalationOf(misses, missKind);
+      const appName = name || 'GCash';
+      scene = { ...scene, hip: esc.pose, kick: L('k_oops'), lines: [{ text: L(esc.line, { app: appName }) }] };
+      const where = view !== 'howto' ? <LinkBtn onClick={() => openHowTo('asked')}>{L('x_where', { app: appName })}</LinkBtn> : null;
+      const msgr = <LinkBtn onClick={() => go('msgr')}>{L('x_msgr')}</LinkBtn>;
+      const cant = <LinkBtn onClick={() => go('cant')}>{L('cant_link')}</LinkBtn>;
+      card = cloneElement(card, {
+         actions: (
+            <>
+               <Main onClick={pick.open}>{esc.level === 3 ? L('x_add') : L('h_add')}</Main>
+               {pick.el}
+            </>
+         ),
+         links: (
+            <>
+               {/* 1: where + "I can't do this"; 2: "I can't do this" + Messenger; 3: Messenger + where. */}
+               {esc.level === 1 ? where : esc.level === 2 ? cant : msgr}
+               {esc.level === 1 ? cant : esc.level === 2 ? msgr : where}
+               {payslipExit && missKind === 'skip' ? <LinkBtn onClick={payslipInstead}>{L('x_payslip')}</LinkBtn> : null}
+            </>
+         ),
+         children: (
+            <>
+               {missKind === 'wrong' ? (
+                  <div className="sent rise" data-testid="wrong-sent">
+                     {thumb ? <img alt="" src={thumb} /> : <i aria-hidden="true" />}
+                     <span>{L(docKindKey(docKind), { app: appName })}</span>
+                  </div>
+               ) : null}
+               {card.props.children}
+            </>
+         ),
+         note: null
+      });
+   }
    if (reply && view !== 'saw' && view !== 'follow' && view !== 'altdrop') scene = { ...scene, lines: [{ text: reply }] };
+   if (strict) {
+      const facts: MeterFacts = {
+         answered,
+         proof: proofIn,
+         days: cov?.days ?? 0,
+         minDays: state.min_days,
+         skips,
+         wrong: wrongs,
+         pending: isMiss(meterEvent)
+      };
+      scene = { ...scene, meter: <ChancesMeter event={meterEvent} facts={facts} lang={lang} /> };
+   }
    return { scene, content: card, card: `st-${view}` };
 }
 
+type CardProps = {
+   said?: boolean;
+   children?: ReactNode;
+   actions?: ReactNode;
+   links?: ReactNode;
+   note?: string | null;
+   showWhileTalking?: boolean;
+};
 /** One card body: notes/content first, then (sticky) the one purple button and at most two quiet links. */
 function Card({
    said,

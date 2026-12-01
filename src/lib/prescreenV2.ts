@@ -138,6 +138,13 @@ export const clipHint = async (token: string, q: string, path: string, locale: s
 export type SendProblem = 'missing_answer' | 'file_not_found' | 'bad_docs' | 'network' | 'other';
 
 /**
+ * Proof required (migration 20261202070000): the send was refused because no readable income proof is in yet.
+ * The server says bad_docs / proof (what older apps already route back to the income cards) with hint no_proof.
+ */
+export const isNoProof = (err: { message?: string; details?: string | null; hint?: string | null } | null) =>
+   Boolean(err && (err.message ?? '').includes('bad_docs') && err.hint === 'no_proof');
+
+/**
  * Why pre_screening_submit stopped: the server's message is the code and its DETAIL ('q:<id>' or 'proof')
  * says which answer. No code at all = the request never got there (a real connection problem).
  */

@@ -32,7 +32,8 @@ const HISTORY_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement'
 // The reader's own prompt is shared with /documents; this note is added for statements only.
 export const STATEMENT_NOTE = `
 
-THIS UPLOAD IS ONE FILE OF A BANK OR PAY-APP HISTORY covering about the last 30 days (screenshots of the app's history, a statement PDF, or a PHOTO OF A PHONE SCREEN taken with another phone: glare, an angle or moiré lines are normal, read what you can). Read every row with its date. A payslip, a bill, an ID or anything that is not a list of money in and out keeps its own doc_type.`;
+THIS UPLOAD IS ONE FILE OF A BANK OR PAY-APP HISTORY covering about the last 30 days (screenshots of the app's history, a statement PDF, or a PHOTO OF A PHONE SCREEN taken with another phone: glare, an angle or moiré lines are normal, read what you can). Read every row with its date. A payslip, a bill, an ID or anything that is not a list of money in and out keeps its own doc_type.
+When it is NOT such a list, start unreadable_reason with one of these words and a colon: HOME (an app's home, wallet or balance screen), RECEIPT (one transaction, a receipt or a single "Sent" / transfer screen), QR (a QR code), ID (an ID card or a selfie), PAYSLIP, BILL, OTHER. Then say what it is.`;
 
 export type Problem = 'wrong_doc' | 'unreadable' | 'other_name' | 'locked' | 'old' | 'upload_failed';
 const PRIORITY: Problem[] = ['locked', 'upload_failed', 'wrong_doc', 'unreadable', 'other_name', 'old'];
@@ -42,9 +43,11 @@ export type StatementReadReply =
    | { ok: false; error: string }
    | {
         ok: true;
-        files: Array<FileOut & { doc_word?: string | null }>;
+        files: Array<FileOut & { doc_word?: string | null; doc_kind?: DocKind | null }>;
         problem: Problem | null;
         doc_word: string | null;
+        /** What a wrong document was (home screen, receipt, QR, ID…); null when not a wrong document. */
+        doc_kind: DocKind | null;
         locked_path: string | null;
         coverage: Coverage;
         intake_read?: unknown;
@@ -80,19 +83,35 @@ export const docWordOf = (docType: string | null | undefined, reason: string | n
    if (/receipt/.test(r)) return 'receipt';
    return 'photo';
 };
+/** What they sent instead of the list (the card says "This is your GCash home screen"). Pure. */
+export type DocKind = 'home' | 'receipt' | 'qr' | 'id' | 'payslip' | 'bill' | 'other';
+export const docKindOf = (docType: string | null | undefined, reason: string | null | undefined): DocKind => {
+   if (docType === 'payslip') return 'payslip';
+   if (docType === 'remittance') return 'receipt';
+   const r = String(reason ?? '').trim().toLowerCase();
+   const lead = /^(home|receipt|qr|id|payslip|bill|other)\s*:/.exec(r)?.[1];
+   if (lead) return lead as DocKind;
+   if (/home ?screen|dashboard|wallet screen|balance|main screen/.test(r)) return 'home';
+   if (/\bqr\b/.test(r)) return 'qr';
+   if (/receipt|transaction detail|single (sent|transfer|transaction)|\bsent\b|transfer (confirmation|screen)|reference (no|number)/.test(r)) return 'receipt';
+   if (/payslip|pay slip|salary slip/.test(r)) return 'payslip';
+   if (/\bid\b|identity|license|passport|umid|philsys|selfie/.test(r)) return 'id';
+   if (/\bbill\b|electric|meralco|water|internet|postpaid/.test(r)) return 'bill';
+   return 'other';
+};
 const BLUR = /blur|unclear|can(no|')?t (be )?read|too dark|too small|cut off|illegible|unreadable|scanned|no text|could not read/i;
 
 /** One file's read → its problem (if any) and the rows that count. Pure. */
 export const classifyRead = (
    r: { read: IncomeProofRead; doc: Extracted | null },
    ctx: { accountNames: string[] }
-): { problem: Problem | null; docWord: string | null; rows: Extracted['transactions'] } => {
+): { problem: Problem | null; docWord: string | null; docKind?: DocKind; rows: Extracted['transactions'] } => {
    const docType = r.doc?.doc_type ?? r.read.doc_type ?? null;
-   if (docType && !HISTORY_TYPES.has(docType)) return { problem: 'wrong_doc', docWord: docWordOf(docType, r.read.problem), rows: [] };
+   if (docType && !HISTORY_TYPES.has(docType)) return { problem: 'wrong_doc', docWord: docWordOf(docType, r.read.problem), docKind: docKindOf(docType, r.read.problem ?? r.doc?.unreadable_reason), rows: [] };
    if (!r.read.readable || !r.doc) {
       const reason = r.read.problem ?? r.doc?.unreadable_reason ?? '';
       if (!reason || BLUR.test(reason) || /no file the AI can open/.test(reason)) return { problem: 'unreadable', docWord: null, rows: [] };
-      return { problem: 'wrong_doc', docWord: docWordOf(docType, reason), rows: [] };
+      return { problem: 'wrong_doc', docWord: docWordOf(docType, reason), docKind: docKindOf(docType, reason), rows: [] };
    }
    const rows = r.doc.transactions.filter((t) => /^\d{4}-\d{2}-\d{2}/.test(t.date) && Number.isFinite(t.amount) && t.amount !== 0);
    if (!rows.length && !(r.read.period_start || r.read.period_end)) return { problem: 'unreadable', docWord: null, rows: [] };
@@ -156,7 +175,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    if (attach) {
       const files: FileOut[] = paths.map((p) => ({ path: p, mime: mimeOf(p, ''), pages: null, from: null, to: null, problem: null }));
       await deps.saveRead(id, files, {});
-      return { ok: true, files, problem: null, doc_word: null, locked_path: null, coverage: coverageOf(prevRanges(row), today, { minDays }) };
+      return { ok: true, files, problem: null, doc_word: null, doc_kind: null, locked_path: null, coverage: coverageOf(prevRanges(row), today, { minDays }) };
    }
 
    const account = await deps.account(userId);
@@ -170,7 +189,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       paths.map(async (path, i) => {
          const got = await deps.download(buckets[i] as 'income-docs' | 'pre-screenings', path).catch(() => null);
          const base: FileOut = { path, mime: mimeOf(path, got?.mime ?? ''), pages: null, from: null, to: null, problem: null };
-         if (!got) return { out: { ...base, problem: 'upload_failed' as Problem }, rows: [], docWord: null, read: null };
+         if (!got) return { out: { ...base, problem: 'upload_failed' as Problem }, rows: [], docWord: null, docKind: null, read: null };
          let password: string | null = null;
          if (base.mime === 'application/pdf') {
             if (readPdfInfo(got.bytes).encrypted) {
@@ -186,7 +205,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
                }
                if (password === null) {
                   unlock = unlock ?? 'failed';
-                  return { out: { ...base, problem: 'locked' as Problem }, rows: [], docWord: null, read: null };
+                  return { out: { ...base, problem: 'locked' as Problem }, rows: [], docWord: null, docKind: null, read: null };
                }
                if (password === typed) {
                   unlock = 'typed';
@@ -203,11 +222,11 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
          }
          const r = await deps.read({ name: `file-${i + 1}${base.mime === 'application/pdf' ? '.pdf' : ''}`, mime: base.mime, bytes: got.bytes }, password).catch(() => null);
          password = null;
-         if (!r) return { out: { ...base, problem: 'unreadable' as Problem }, rows: [], docWord: null, read: null };
+         if (!r) return { out: { ...base, problem: 'unreadable' as Problem }, rows: [], docWord: null, docKind: null, read: null };
          const c = classifyRead(r, { accountNames: account.names });
          const range = c.problem === 'wrong_doc' || c.problem === 'unreadable' ? null : fileRange({ start: r.read.period_start, end: r.read.period_end }, c.rows.map((t) => t.date), today);
          const problem: Problem | null = c.problem ?? (isOld(range, today) ? 'old' : null);
-         return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows: c.rows, docWord: c.docWord, read: r };
+         return { out: { ...base, from: range?.from ?? null, to: range?.to ?? null, problem }, rows: c.rows, docWord: c.docWord, docKind: c.docKind ?? null, read: r };
       })
    );
 
@@ -268,9 +287,10 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    const worstFile = worst ? results.find((x) => x.out.problem === worst) : null;
    return {
       ok: true,
-      files: results.map((x) => ({ ...x.out, doc_word: x.docWord })),
+      files: results.map((x) => ({ ...x.out, doc_word: x.docWord, doc_kind: x.docKind })),
       problem: worst,
       doc_word: worstFile?.docWord ?? null,
+      doc_kind: worst === 'wrong_doc' ? (worstFile?.docKind ?? 'other') : null,
       locked_path: results.find((x) => x.out.problem === 'locked')?.out.path ?? null,
       coverage,
       ...(intakeRead ? { intake_read: intakeRead } : {})
