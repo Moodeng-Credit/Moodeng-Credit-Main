@@ -9,6 +9,7 @@ import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
 import { MEDICAL_PROMPT, type MedicalRead, MONEY_GRADE_PROMPT, PHOTO_PROMPT, STORY_CHECK_PROMPT, type PhotoCheck, toMedical, toPhotoCheck, worstMedical } from './prescreenV2.ts';
 import { withToday } from './aiToday.ts';
+import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 
 export { GEMINI_MODEL };
 const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
@@ -83,7 +84,8 @@ Score each answer 0-10 against its description only:
 Being clearly scripted, prompted by someone else, or not a live person lowers the video score; say why in the note. Do not reward long answers.
 
 They were also asked for about 1 month of proof of income (e-wallet or bank history, payslip, earnings screen) — the files follow the answers. Read them into "income.read": readable (false if blurry, cut off or not a document; give the reason in problem), doc_type (one of gcash_history, maya_history, bank_statement, payslip, remittance, business_permit, gig_earnings, seller_payout, freelance_earnings, sss_contributions, other), holder_name, institution, currency, period_start / period_end (YYYY-MM-DD), months_covered, transactions (incoming payments counted), monthly_in (average money in per month, in the document's currency), monthly_income_usd (same in US dollars, PHP 58 = $1, IDR 16000 = $1), net_pay, gross_pay, total_deductions and employer (payslip only, else null), warnings (signs of an edited or AI-made file: mismatched fonts, totals that don't add up, impossible dates), ai_made (true ONLY when the file was plainly made by an AI generator or a template app, not just blurry, cropped or with a small math slip). No files = income null. If the input has "locked_pdf_read", that is their proof of income too: a password-locked PDF they sent, opened with their password and already read by another reader (its facts are in it). Grade it like a file you read: give "income.score" and "income.note", set "income.read" to null, and never say the proof is missing or unreadable.
-Pay twice a month is normal here (the 15th and the 30th, "every 15 days", "kinsenas"): one deposit or one payslip is often HALF the monthly pay. Count both halves when both are there. When only one half is in the files and it is about half of what they said, it is not a mismatch: flag "only half-month pay shown — ask for the other half" instead (that makes the AI ask for it). When it was read, score it 0-10:
+Pay twice a month is normal here (the 15th and the 30th, "every 15 days", "kinsenas"): one deposit or one payslip is often HALF the monthly pay. Count both halves when both are there. When only one half is in the files and it is about half of what they said, it is not a mismatch: flag "only part of the month shown — ask for the whole month" instead (that makes the AI ask for it). Never write "no payslip" or "no proof" when part of the month is there.
+${WHOLE_MONTH_RULE} When it was read, score it 0-10:
 - 8-10: about a month of real income in their name that fits the job and income they described
 - 5-7: real income but thin, short, someone else's name, or only partly fits what they said
 - 2-4: barely any income, or it clearly contradicts what they said

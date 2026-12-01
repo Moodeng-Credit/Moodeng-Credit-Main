@@ -3,6 +3,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
 
 import { postDiscord } from './discord.ts';
+import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 import { sendEmail } from './email.ts';
 import { incomeDocKeyboard, incomeDocUrl, postIncomeDocDiscordCard, reachLine } from './incomeDocCards.ts';
 import { sendPushToUser } from './pushDelivery.ts';
@@ -1605,6 +1606,7 @@ const QUESTIONS_SYSTEM = `A small lender's team has questions about a borrower's
 - never mention fraud, suspicion, AI, a score, checks, a "top-up", a loan from someone else, or that anything looks wrong; just ask plainly
 - keep exact amounts with their currency; write dates like "Nov 14", never "2026-11-14" (e.g. "Rp 2,100,000 on Nov 14")
 - if the team wants more documents (a longer statement, payslips, more months), ask if they can add them and set kind "file"; otherwise kind "text"
+- when the document covers only part of a month (one payslip of two, a few days of history), ask for the rest of the month: screenshots of their app history for the whole last month, scrolled to show every screen, not just 1 or 2 (kind "file")
 - "local": the same message in light everyday Taglish for the Philippines, or simple Bahasa Indonesia for Indonesia
 - leave out a question about things we already know from our own records (their loans with us, due dates, what they owe, repayment history) or that only the team can check; it is fine to return no questions
 Reply with only a json object: {"questions": [{"team": "<the team question>", "en": "...", "local": "...", "kind": "text" | "file"}]}`;

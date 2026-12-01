@@ -197,8 +197,8 @@ export const proofAskQuestion = (r: IntakeResult | null): { team: string; en: st
    const shown = peso(m.shownPhp);
    return {
       team: `Said ${said}, proof shows ${shown}: asked for the other account or app.`,
-      en: `You told us ${said} but your proof shows ${shown}. Please send a screenshot of the other account or app where the rest arrives.`,
-      local: `Sinabi mo na ${said}, pero ${shown} ang nasa proof mo. Paki-send ang screenshot ng ibang account o app kung saan pumapasok ang iba.`
+      en: `You told us ${said} but your proof shows ${shown}. Please send screenshots of the other account or app where the rest arrives, for the whole last month (scroll down and send every screen, not just 1 or 2).`,
+      local: `Sinabi mo na ${said}, pero ${shown} ang nasa proof mo. Paki-send ang screenshots ng ibang account o app kung saan pumapasok ang iba, para sa buong nakaraang buwan (i-scroll pababa at i-send lahat ng screen, hindi lang 1 o 2).`
    };
 };
 
