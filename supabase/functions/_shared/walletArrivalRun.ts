@@ -177,7 +177,7 @@ export const runWalletArrivals = async (
    const wallets = [...new Set(users.map((u) => u.wallet_address!.toLowerCase()))];
    const { balances, failed } = await readUsdcBalances(RPC_URL, wallets);
 
-   // Borrowers auto-pay looks after (migration 20261202010000_auto_repay.sql): when their money covers what's
+   // Borrowers auto-pay looks after (migration 20261202013000_auto_repay.sql): when their money covers what's
    // due, the auto-pay job pays it and tells them, so "tap Repay" here would be wrong.
    const autoPay = await autoPayUserIds(
       svc,

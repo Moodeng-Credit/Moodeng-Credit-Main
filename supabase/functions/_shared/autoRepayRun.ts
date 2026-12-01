@@ -1,5 +1,5 @@
 // Auto-pay: the side effects (pure parts + words in autoRepay.ts; the why in migration
-// 20261202010000_auto_repay.sql). admin-messenger { action: 'auto_repay_run', dry? } every 10 min, and
+// 20261202013000_auto_repay.sql). admin-messenger { action: 'auto_repay_run', dry? } every 10 min, and
 // { action: 'auto_repay_setup' } (makes the session key, returns its address only).
 //
 // Per open loan of an Instant Wallet borrower:

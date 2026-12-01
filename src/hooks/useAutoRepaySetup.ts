@@ -17,7 +17,7 @@ type PendingGrant = {
 };
 
 /**
- * Auto-pay setup (migration 20261202010000_auto_repay.sql): once per open vault loan, while the borrower's
+ * Auto-pay setup (migration 20261202013000_auto_repay.sql): once per open vault loan, while the borrower's
  * Instant Wallet is unlocked, approve the vault for what they owe and grant Moodeng's vault-only session key.
  * Then a later deposit into their wallet pays the loan without them tapping Repay.
  *

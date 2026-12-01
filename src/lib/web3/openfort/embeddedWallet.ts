@@ -331,7 +331,7 @@ export const logoutEmbeddedWallet = async (): Promise<void> => {
 };
 
 /**
- * Auto-pay setup for one vault loan (migration 20261202010000_auto_repay.sql). Runs silently, only when the
+ * Auto-pay setup for one vault loan (migration 20261202013000_auto_repay.sql). Runs silently, only when the
  * wallet is already unlocked on this device (never provisions or prompts):
  *   1. approve the vault for what's still owed (skipped when the allowance already covers it);
  *   2. grant Moodeng's session key an Openfort session that may call the VAULT CONTRACT ONLY, a few times,

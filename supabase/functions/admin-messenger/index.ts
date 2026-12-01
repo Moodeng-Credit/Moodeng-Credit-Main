@@ -379,7 +379,7 @@ serve(async (req) => {
       return json(await runWalletArrivals(svc, resolveContact, metaPsidForContact, { dry: body.dry === true }));
    }
 
-   // Auto-pay (pg_cron 'auto-repay' every 10 min; switch auto_repay off|test|on; migration 20261202010000).
+   // Auto-pay (pg_cron 'auto-repay' every 10 min; switch auto_repay off|test|on; migration 20261202013000).
    if (body.action === 'auto_repay_run') {
       return json(await runAutoRepay(svc, resolveContact, metaPsidForContact, { dry: body.dry === true }));
    }

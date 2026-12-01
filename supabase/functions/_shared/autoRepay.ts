@@ -1,5 +1,5 @@
 // Auto-pay: the pure parts (what counts as a deposit, how much to pay, the words). Side effects are in
-// autoRepayRun.ts; the why is in migration 20261202010000_auto_repay.sql.
+// autoRepayRun.ts; the why is in migration 20261202013000_auto_repay.sql.
 
 export type AutoRepayLang = 'en' | 'fil';
 

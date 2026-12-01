@@ -3094,7 +3094,7 @@ export default function Repay() {
                {/* The 1-2-3-4 bar stays up during the app's own steps too, so they always know where they are. */}
                {quickPay ? null : <RepayTrail step={wizardStep} onPick={goTo} />}
 
-               {/* Auto-pay set up on this loan (migration 20261202010000): money they send in pays it for them. */}
+               {/* Auto-pay set up on this loan (migration 20261202013000): money they send in pays it for them. */}
                {selectedLoan && autoRepayLoanIds.includes(selectedLoan.id) ? (
                   <DoneRow>Auto-pay is on: money you send to your Moodeng wallet pays this loan for you.</DoneRow>
                ) : null}
