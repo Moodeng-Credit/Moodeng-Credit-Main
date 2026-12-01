@@ -15,3 +15,8 @@
    .chat-proof-text { justify-items: center; }
    .chat-proof-tag { justify-self: center; }
 }
+/* Second review (2026-12-02): screenshot on the right on wide screens so the two don't read as a repeat. */
+@media (min-width: 700px) {
+   .chat-proof--flip { grid-template-columns: minmax(0, 1fr) minmax(0, 300px); }
+   .chat-proof--flip .chat-proof-shot { order: 2; transform: rotate(2.5deg); }
+}
