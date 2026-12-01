@@ -5,11 +5,11 @@ import { runCashoutCheckins } from '../_shared/cashoutCheckinRun.ts';
 import { loadDiditMedia } from '../_shared/diditMedia.ts';
 import { postDiscord } from '../_shared/discord.ts';
 import {
+   limitEarnedMessengerText,
+   limitEarnedWhatsAppLine,
    limitUpFirstName,
    limitUpLang,
    limitUpMessengerText,
-   limitEarnedMessengerText,
-   limitEarnedWhatsAppLine,
    limitUpWhatsAppLine,
    sendLimitEarnedOnce,
    spinReadyMessengerText,
@@ -40,6 +40,7 @@ import {
    type SendPulseContact,
    sendWhatsAppTemplateTo
 } from '../_shared/sendpulse.ts';
+import { runWalletArrivals } from '../_shared/walletArrivalRun.ts';
 
 // Admin → Borrower contacts, Messenger side (SendPulse API; the key never reaches the browser):
 //   { action: 'profiles', userIds }  → each verified borrower's Facebook name + whether we're inside
@@ -61,6 +62,9 @@ import {
 //   { action: 'cashout_checkin_run', dry?, sinceHours? } → "Did your money arrive?" ~1h after each cash-out,
 //                                      WhatsApp replies, 24h no-reply notes (_shared/cashoutCheckinRun.ts;
 //                                      pg_cron 'cashout-checkin'). dry = who would get it, nothing sent/saved.
+//   { action: 'wallet_arrival_run', dry? } → "Money arrived in your wallet, tap Repay" to borrowers who
+//                                      still owe, when USDC lands in their Moodeng wallet (_shared/walletArrivalRun.ts;
+//                                      pg_cron 'wallet-arrival'). dry = who would get it, nothing sent/saved.
 //   { action: 'didit_media', userId } → their Didit sessions: method, document, scores + fresh photo links
 //                                      (_shared/diditMedia.ts; rides here because of the edge function cap).
 //   { action: 'msg_template_probe', userId, name, language?, params, shapes?, messages? } → TEST: tries to send an
@@ -366,6 +370,12 @@ serve(async (req) => {
       );
    }
 
+   // Money arrived in an owing borrower's wallet → tell them to tap Repay (pg_cron 'wallet-arrival' every
+   // 5 min; switch wallet_arrival_nudge off|test|on).
+   if (body.action === 'wallet_arrival_run') {
+      return json(await runWalletArrivals(svc, resolveContact, metaPsidForContact, { dry: body.dry === true }));
+   }
+
    if (body.action === 'limit_up') {
       const userId = typeof body.userId === 'string' ? body.userId : '';
       const from = Number(body.from);
@@ -409,7 +419,8 @@ serve(async (req) => {
          // claim row is reserved before anything is sent (sendLimitEarnedOnce, _shared/limitUpMessage.ts).
          // Their Messenger contact, looked up once for the window check and the send.
          let contact: Awaited<ReturnType<typeof resolveContact>> | undefined;
-         const contactOf = async () => (contact === undefined ? (contact = await resolveContact(svc, user.id, user.messenger_psid)) : contact);
+         const contactOf = async () =>
+            contact === undefined ? (contact = await resolveContact(svc, user.id, user.messenger_psid)) : contact;
          let outcome: Awaited<ReturnType<typeof sendLimitEarnedOnce>>;
          try {
             outcome = await sendLimitEarnedOnce({
