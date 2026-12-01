@@ -17,6 +17,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { postDiscord } from './discord.ts';
+import { readCoeFor } from './coeSalary.ts';
 import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, settingCut } from './geminiPreScreen.ts';
 import { type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { intakeCardLines, placeIntake } from './intakePlacement.ts';
@@ -1064,6 +1065,9 @@ export async function gradePreScreening(svc: SupabaseClient, id: string, apiKey:
       // Locked PDF: ask them for the password or the unlocked file (once; under the card just posted).
       if (pdfLocked) await askToUnlockPdf(svc, id);
    }
+   // A COE the grader scored 9+: read the salary on it for the credit ladder (coeSalary.ts). After the team
+   // card on purpose: it never delays or breaks the grade; a miss is caught up by {"coe_read": "all"}.
+   if (geminiKey) await readCoeFor(svc, id, geminiKey);
    await removeOldFiles(svc).catch((err) => console.error('pre-screening cleanup failed', err));
    return { ok: !failed, score: grade.overall, verdict: grade.verdict, problems };
 }

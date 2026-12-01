@@ -122,9 +122,10 @@ describe('admin ladder row: the tier in plain words, from the one tier table', (
             base_ceiling: 25
          })
       ).toBe(
-         'Tier 3 · CORE (over ₱14,000 to ₱20,000): starts $15, cap $35, at most +$5 in 30 days, step up to +$5, spin up to +$2 (from an AI-read payslip, not yet confirmed) · shows ₱17,500/month, counts until 2027-02-20 · uploaded payslip'
+         'Tier 3 · CORE (over ₱14,000 to ₱20,000): starts $15, cap $35, at most +$5 in 30 days, step up to +$5, spin up to +$2 (from AI-read income proof, not yet confirmed) · shows ₱17,500/month, counts until 2027-02-20 · uploaded payslip'
       );
       expect(text({ ceiling: 35, source: 'ai_evidence', group: 'g3', monthly_php: 17500, evidence: 'intake' })).toContain('income questions');
+      expect(text({ ceiling: 35, source: 'ai_evidence', group: 'g3', monthly_php: 15725, evidence: 'coe' })).toContain('pre-screening COE / salary notice');
    });
    it('an AI-read payslip that shows enough for the top tier: says a person can confirm it', () => {
       const line = text({

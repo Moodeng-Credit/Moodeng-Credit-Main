@@ -72,13 +72,14 @@ const SOURCE: Record<Ladder['source'], string> = {
    team: 'set by the team',
    income_proof: 'from approved income proof',
    sign_up: 'from their sign-up answer',
-   ai_evidence: 'from an AI-read payslip, not yet confirmed'
+   ai_evidence: 'from AI-read income proof, not yet confirmed'
 };
 
 const EVIDENCE: Record<string, string> = {
    pre_screening: 'pre-screening payslip',
    document: 'uploaded payslip',
-   intake: 'income questions'
+   intake: 'income questions',
+   coe: 'pre-screening COE / salary notice (pay counted at 85% unless net)'
 };
 
 /** PROVEN monthly income, with the edges as the owner wrote them (upper edges inclusive). */
