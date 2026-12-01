@@ -5,15 +5,16 @@ import posthog from 'posthog-js';
 import { useSelector } from 'react-redux';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 
+import { AccountMergeGate } from '@/components/AccountMergeGate';
 import { AdminGuard } from '@/components/AdminGuard';
 import { PendingCodeBanner } from '@/components/auth/PendingCodeBanner';
 import BottomNav from '@/components/BottomNav';
 import { BottomNavActionProvider } from '@/components/BottomNavActionContext';
+import { DuplicateAccountGate } from '@/components/DuplicateAccountGate';
 import { ExpiredLoanRequestNotifier } from '@/components/ExpiredLoanRequestNotifier';
 import Footer from '@/components/Footer';
 import { LenderFundingPrompt } from '@/components/funding/LenderFundingPrompt';
 import LenderHomeScreenPushPrompt from '@/components/funding/LenderHomeScreenPushPrompt';
-import { DuplicateAccountGate } from '@/components/DuplicateAccountGate';
 import { GuestAccountGate } from '@/components/GuestAccountGate';
 import Header from '@/components/Header/Header';
 import InAppBrowserNotice from '@/components/InAppBrowserNotice';
@@ -391,6 +392,8 @@ export default function App() {
          <GuestAccountGate />
          {/* Two accounts, one person: "You already have a Moodeng account" (switch duplicate_account_help). */}
          <DuplicateAccountGate />
+         {/* Approved on another account? Move this Facebook there (switch account_merge). */}
+         <AccountMergeGate />
          {/* Back after Facebook killed the page mid-sign-in: one tap to the code screen. */}
          <PendingCodeBanner />
          {/* Tells the static home page whether to show "Continue where you left off" or "Sign out". */}
