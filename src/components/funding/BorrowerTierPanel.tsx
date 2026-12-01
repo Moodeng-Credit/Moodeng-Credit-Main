@@ -17,9 +17,10 @@ const SOURCE_LABEL: Record<string, string> = {
 };
 
 const VERDICT_STYLE: Record<string, { label: string; className: string }> = {
-   lend: { label: 'Lend', className: 'bg-[#e7f6ec] text-[#1f7a3d]' },
+   // Advisory only (George, 2026-12-01: "just give us a warning"): nothing is held or blocked.
+   lend: { label: 'Looks good', className: 'bg-[#e7f6ec] text-[#1f7a3d]' },
    careful: { label: 'Careful', className: 'bg-[#fff4dc] text-[#8a5a00]' },
-   hold: { label: 'Hold', className: 'bg-[#fde8e8] text-[#a12020]' }
+   hold: { label: '⚠ Warning', className: 'bg-[#fde8e8] text-[#a12020]' }
 };
 
 const tierLabel = (tiers: TierChoice[], id: string | null | undefined) => {
