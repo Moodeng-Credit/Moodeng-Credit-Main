@@ -176,23 +176,31 @@ export default function DocumentsPage({
    }, [fromVerify, navigate, phase, preview, questionTotal, sentThisVisit]);
    // From the loan form a send only opens the request when it's USEFUL (team-approved, or read by the AI with
    // a score at the threshold and no fake signs: get_income_doc_requirement). Once it's read, ask the server;
-   // a weak one gets "send a clearer one" here (weakSend) instead of a loop through the form.
-   const [usefulCheck, setUsefulCheck] = useState<{ id: string; weak: boolean } | null>(null);
+   // a weak one gets "send a clearer one" here (weakSend) instead of a loop through the form. Checked before
+   // the AI's questions (the score is set when it's read and answers don't change it), so nobody answers
+   // questions about a document that won't count. A read that failed on our side gets its own words.
+   const [usefulCheck, setUsefulCheck] = useState<{ id: string; weak: boolean; failed: boolean } | null>(null);
    useEffect(() => {
-      if (!fromLoan || preview || phase !== 'in_review' || !docId || questions.length > 0) return;
+      if (!fromLoan || preview || phase !== 'in_review' || !docId) return;
       if (usefulCheck?.id === docId) return;
       let live = true;
       void fetchIncomeDocFacts().then((facts) => {
          if (!live) return;
-         const latest = facts.latest;
-         setUsefulCheck({ id: docId, weak: Boolean(latest && latest.id === docId && latest.read && !latest.useful) });
+         const latest = facts.latest?.id === docId ? facts.latest : null;
+         setUsefulCheck({
+            id: docId,
+            weak: Boolean(latest && (latest.read || latest.failed) && !latest.useful),
+            failed: Boolean(latest?.failed)
+         });
       });
       return () => {
          live = false;
       };
-   }, [docId, fromLoan, phase, preview, questions.length, usefulCheck?.id]);
-   const weakSend =
-      fromLoan && phase === 'in_review' && questions.length === 0 && (preview?.weak ?? (usefulCheck?.id === docId && usefulCheck.weak));
+   }, [docId, fromLoan, phase, preview, usefulCheck?.id]);
+   // From the loan form, the questions wait until the check is back.
+   const usefulPending = fromLoan && !preview && phase === 'in_review' && usefulCheck?.id !== docId;
+   const weakSend = fromLoan && phase === 'in_review' && (preview?.weak ?? (usefulCheck?.id === docId && usefulCheck.weak));
+   const weakFailed = weakSend && usefulCheck?.failed === true;
    useEffect(() => {
       if (!fromLoan || !sentThisVisit || preview) return;
       if (phase !== 'in_review' && phase !== 'approved') return;
@@ -654,7 +662,7 @@ export default function DocumentsPage({
             ) : null}
 
             {/* Approved by itself (a small step) still asks the payslip questions: approval doesn't wait on them. */}
-            {(phase === 'in_review' || phase === 'approved') && currentQuestion ? (
+            {(phase === 'in_review' || phase === 'approved') && currentQuestion && !weakSend && !usefulPending ? (
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                   <ConnectHero
                      image={phase === 'approved' ? CONNECT_HIPPOS.approved : CONNECT_HIPPOS.waiting}
@@ -774,8 +782,12 @@ export default function DocumentsPage({
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                   <ConnectHero
                      image={CONNECT_HIPPOS.missed}
-                     title="Let’s try a clearer one"
-                     subtitle="We couldn’t confirm your income from this document for this loan."
+                     title={weakFailed ? 'Sorry, please send it again' : 'Let’s try a clearer one'}
+                     subtitle={
+                        weakFailed
+                           ? 'We couldn’t read your document — the problem was on our side.'
+                           : 'We couldn’t confirm your income from this document for this loan.'
+                     }
                   />
                   <div className="rounded-[16px] bg-[#f8f1ff] px-4 py-3 text-[15px] leading-[21px] text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]">
                      <b>What to send:</b>{' '}
@@ -788,7 +800,7 @@ export default function DocumentsPage({
                </div>
             ) : null}
 
-            {phase === 'in_review' && !currentQuestion && !weakSend ? (
+            {phase === 'in_review' && !currentQuestion && !weakSend && !usefulPending ? (
                <div className="flex flex-col gap-4 rounded-[20px] bg-white px-5 py-5 dark:bg-dv2-card">
                   <ConnectHero
                      image={CONNECT_HIPPOS.waiting}

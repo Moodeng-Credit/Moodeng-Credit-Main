@@ -76,6 +76,15 @@ describe('proof-of-income steps', () => {
          expect(!stuck.ok && stuck.missing).toBe('doc');
       });
 
+      it('a read that failed on our side says so', () => {
+         const gate = incomeDocGate(40, { ...facts(null), latest: latest({ read: false, failed: true, createdAt: NOW - day }) }, NOW);
+         expect(gate.ok).toBe(false);
+         if (!gate.ok) {
+            expect(gate.missing).toBe('unread');
+            expect(gateMessage(gate)).toContain('on our side');
+         }
+      });
+
       it('an older useful doc still counts when the newest send is weak', () => {
          const good = { createdAt: NOW - 5 * day, months: 0.5, read: true, approved: false };
          expect(incomeDocGate(40, { ...facts(good), latest: latest({}) }, NOW).ok).toBe(true);

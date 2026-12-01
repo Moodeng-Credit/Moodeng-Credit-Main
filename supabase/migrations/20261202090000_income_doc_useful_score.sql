@@ -17,8 +17,9 @@
 -- get_income_doc_requirement() changes:
 --   doc     the newest USEFUL send (was: the newest send). Same shape, so older apps keep working (they just
 --           see "no document" when the only one is weak, and ask for proof).
---   latest  the newest send of any kind, so the app can say "the one you sent doesn't show enough" instead of
---           "send proof": {id, created_at, read, useful}.
+--   latest  the newest send of any kind, so the app can say "the one you sent doesn't show enough" (or "we
+--           couldn't read it" when the AI read failed on our side) instead of "send proof":
+--           {id, created_at, read, failed, useful}.
 --   min_score the threshold in force (null = off).
 -- Borrowers never see the score; only the team does (Admin → Risk → Income docs). A weak send stays with the
 -- team as before, and their approval makes it count.
@@ -97,7 +98,8 @@ as $function$
       select jsonb_build_object(
         'id', d.id,
         'created_at', d.created_at,
-        'read', d.status in ('done', 'failed', 'skipped'),
+        'read', d.status in ('done', 'skipped'),
+        'failed', d.status = 'failed',
         'useful', app_private.income_doc_useful(d)
       )
       from public.income_documents d

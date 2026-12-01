@@ -33,12 +33,12 @@ export type IncomeDocFacts = {
     * Their newest send of any kind (2026-12-01), so the form can say "the one you sent doesn't show enough"
     * instead of "send proof". Missing on older servers.
     */
-   latest?: { id: string; createdAt: number; read: boolean; useful: boolean } | null;
+   latest?: { id: string; createdAt: number; read: boolean; failed?: boolean; useful: boolean } | null;
 };
 
 export type IncomeDocGate =
    | { ok: true; step: IncomeDocStep | null }
-   | { ok: false; step: IncomeDocStep; missing: 'doc' | 'months' | 'fresh' | 'weak' | 'reading'; haveMonths?: number };
+   | { ok: false; step: IncomeDocStep; missing: 'doc' | 'months' | 'fresh' | 'weak' | 'reading' | 'unread'; haveMonths?: number };
 
 export const FRESH_DAYS = 14;
 
@@ -47,11 +47,13 @@ export const READING_MS = 10 * 60_000;
 
 /**
  * The gate said no and their newest send is newer than the doc it judged: say why that one didn't count —
- * read but not useful = 'weak'; just sent and not read yet = 'reading'. Pure.
+ * the AI read failed on our side = 'unread'; read but not useful = 'weak'; just sent and not read yet =
+ * 'reading'. Pure.
  */
 const explainLatest = (gate: Extract<IncomeDocGate, { ok: false }>, facts: IncomeDocFacts, now: number): IncomeDocGate => {
    const latest = facts.latest;
    if (!latest || latest.useful || (facts.doc && latest.createdAt <= facts.doc.createdAt)) return gate;
+   if (latest.failed) return { ok: false, step: gate.step, missing: 'unread' };
    if (!latest.read) return now - latest.createdAt < READING_MS ? { ok: false, step: gate.step, missing: 'reading' } : gate;
    return { ok: false, step: gate.step, missing: 'weak' };
 };
@@ -106,6 +108,8 @@ export const stepAsk = (step: IncomeDocStep) =>
 export const gateMessage = (gate: Extract<IncomeDocGate, { ok: false }>) => {
    const amount = `$${gate.step.min}`;
    if (gate.missing === 'reading') return 'We’re still reading the document you sent. Please try again in a minute.';
+   if (gate.missing === 'unread')
+      return `Sorry, we couldn’t read the document you sent — the problem was on our side. Please send it again: ${stepAsk(gate.step)}.`;
    if (gate.missing === 'weak')
       return `The document you sent doesn’t show your income clearly enough for loans of ${amount} or more. Please send ${stepAsk(gate.step)}.`;
    if (gate.missing === 'fresh')

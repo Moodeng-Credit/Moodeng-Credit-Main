@@ -37,7 +37,13 @@ export const fetchIncomeDocFacts = async (): Promise<IncomeDocFacts> => {
       lastFundedAt: value.last_funded_at ? Date.parse(value.last_funded_at) : null,
       latest:
          latest && typeof latest.id === 'string'
-            ? { id: latest.id, createdAt: Date.parse(String(latest.created_at)), read: latest.read === true, useful: latest.useful === true }
+            ? {
+                 id: latest.id,
+                 createdAt: Date.parse(String(latest.created_at)),
+                 read: latest.read === true,
+                 failed: latest.failed === true,
+                 useful: latest.useful === true
+              }
             : null
    };
 };
