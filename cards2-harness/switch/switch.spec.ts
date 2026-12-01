@@ -34,6 +34,19 @@ function answers(scenario: string): Record<string, unknown> {
             my_limit_claims: { total: 10, items: [{ what: 'step', amount: 10 }] },
             claim_limit_increase: { claimed: 10, new_limit: 35, remaining: 0 }
          };
+      case 'claim-held':
+         return {
+            ...base,
+            my_limit_ceiling: { ceiling: 60, mode: 'step', source: 'sign_up' },
+            my_limit_claims: { total: 10, items: [{ what: 'step', amount: 10 }] },
+            claim_limit_increase: { claimed: 0, remaining: 10, waiting: true, reason: 'hold' }
+         };
+      case 'spin-bonus':
+         return {
+            ...base,
+            my_unseen_limit_spin: { id: 'spin-3', from_limit: 15, to_limit: 19, drawn: 3, bonus: 1, kind: null },
+            mark_limit_spin_seen: true
+         };
       case 'spin':
          return {
             ...base,
@@ -87,7 +100,7 @@ async function mockSupabase(page: Page, scenario: string, mode: Mode, switchDela
       } else if (rpc === 'claim_limit_increase') {
          claimed = true;
          body = table[rpc] ?? null;
-      } else if (rpc === 'my_limit_claims' && claimed) {
+      } else if (rpc === 'my_limit_claims' && claimed && scenario !== 'claim-held') {
          body = { total: 0 };
       } else if (rpc) {
          body = rpc in table ? table[rpc] : null;
@@ -139,8 +152,10 @@ type Shot = { name: string; scenario: string; tap?: RegExp; cardsV2: boolean };
 const SHOTS: Shot[] = [
    { name: '01-limit-grew-claim', scenario: 'claim', cardsV2: true },
    { name: '02-limit-grew-after-claim', scenario: 'claim', tap: /^(Claim|Kunin)/, cardsV2: true },
+   { name: '02b-limit-grew-claim-held', scenario: 'claim-held', tap: /^(Claim|Kunin)/, cardsV2: true },
    { name: '03-spin-ready', scenario: 'spin', cardsV2: true },
    { name: '04-spin-landed', scenario: 'spin', tap: /^(Spin|I-spin)\b/, cardsV2: true },
+   { name: '04b-spin-shark-bonus-landed', scenario: 'spin-bonus', tap: /^(Spin|I-spin)\b/, cardsV2: true },
    { name: '05-spin-lost-ready', scenario: 'spin-lost', cardsV2: true },
    { name: '06-spin-lost-landed', scenario: 'spin-lost', tap: /^(Spin|I-spin)\b/, cardsV2: true },
    { name: '07-spin-resting', scenario: 'resting', cardsV2: true },

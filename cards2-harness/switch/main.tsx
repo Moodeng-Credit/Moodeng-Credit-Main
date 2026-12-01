@@ -65,7 +65,9 @@ function AtTop({ variant, limit }: { variant: 'steps' | 'flag'; limit: number })
 
 const SCENES: Record<string, () => ReactNode> = {
    claim: () => <LimitClaimCard enabled />,
+   'claim-held': () => <LimitClaimCard enabled />,
    spin: () => <LimitSpinPrompt enabled />,
+   'spin-bonus': () => <LimitSpinPrompt enabled />,
    'spin-lost': () => <LimitSpinPrompt enabled />,
    resting: () => <LimitSpinPrompt enabled />,
    'paid-early': () => <EarlyPayerMedal />,
