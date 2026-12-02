@@ -397,8 +397,15 @@ export const ruleVerdict = (checks: RiskCheck[]): Verdict => {
 };
 
 const RANK: Record<Verdict, number> = { go: 0, careful: 1, stop: 2 };
-/** The AI may raise the verdict, never lower it. Pure. */
-export const finalVerdict = (rule: Verdict, ai: Verdict | null): Verdict => (ai && RANK[ai] > RANK[rule] ? ai : rule);
+/**
+ * The AI may raise the verdict, never lower it, and at most to 'careful': a 🔴 STOP (which needs a tick in the Fund
+ * window) only comes from a check that is red on its own. On 2026-12-02 the AI turned shared exchange deposit
+ * addresses (already 🟡) into STOP for a borrower with 3 on-time loans. Pure.
+ */
+export const finalVerdict = (rule: Verdict, ai: Verdict | null): Verdict => {
+   const raised = ai && RANK[ai] > RANK[rule] ? (RANK[ai] > RANK.careful ? 'careful' : ai) : rule;
+   return RANK[raised] > RANK[rule] ? raised : rule;
+};
 
 // ---------------------------------------------------------------- AI summary
 
@@ -406,7 +413,7 @@ export const RISK_SYSTEM = `You are the last risk check for Moodeng Credit, a sm
 
 Your job: read it all and tell the team, in plain short English, whether this borrower looks like a real person borrowing for themselves who can repay, or a mule / second account / fake documents / someone who will not repay.
 
-Mule signs (serious): the same WhatsApp, Facebook, cash-out address, wallet or ID as another account; cash-out going to the same place as another borrower; a linked account that was rejected or is overdue. Same home internet alone is weak (families, neighbours). Same phone/browser fingerprint alone is weak (same-model iPhones match).
+Mule signs (serious): the same WhatsApp, Facebook, cash-out address, wallet or ID as another account; cash-out going to the same place as another borrower; a linked account that was rejected or is overdue. Same home internet alone is weak (families, neighbours). Same phone/browser fingerprint alone is weak (same-model iPhones match). A cash-out address shared with many borrowers is usually an exchange's deposit address (PDAX, Coins.ph): weak on its own, which is why it is marked watch. A shared IP subnet or an IP shared with a lender is weak too. Checks marked watch are things to ask about, not proof.
 Income signs: fake or edited documents, someone else's document, a name or story that does not fit, salary that never lands, gambling, other loan apps.
 
 verdict: "go" (nothing serious), "careful" (something to check on the call or before funding), "stop" (looks like a mule, a second account, fake proof, or a loan past due).
@@ -436,11 +443,24 @@ export const toRiskAi = (raw: unknown): RiskAi => {
    };
 };
 
-/** What the AI sees: the checklist and the facts, without usernames, names or ids. Pure. */
-export const aiInput = (checks: RiskCheck[], f: Facts) => {
-   const scrub = (s: string) => s.replace(/@[\w.-]+/g, '@other').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, '<id>');
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * What the AI sees: the checklist and the facts, without usernames, names or ids. `names` = the borrower's own name
+ * words (display / Facebook / ID name): older AI write-ups (pre-screening summary, income-doc notes) start with the
+ * first name, so those words become "the borrower". Pure.
+ */
+export const aiInput = (checks: RiskCheck[], f: Facts, names: string[] = []) => {
+   const words = [...new Set(names.flatMap((n) => n.split(/[\s,]+/)).filter((w) => w.length >= 3))].sort((a, b) => b.length - a.length);
+   const nameRe = words.length ? new RegExp(`(?<![\\p{L}])(${words.map(escapeRe).join('|')})(?![\\p{L}])`, 'giu') : null;
+   const scrub = (s: string) => {
+      const t = s.replace(/@[\w.-]+/g, '@other').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, '<id>');
+      return nameRe ? t.replace(nameRe, 'the borrower') : t;
+   };
    const facts = JSON.parse(
-      JSON.stringify(f, (k, v) => (['username', 'user_id', 'name', 'other', 'booked_for'].includes(k) ? undefined : v))
+      JSON.stringify(f, (k, v) =>
+         ['username', 'user_id', 'name', 'other', 'booked_for'].includes(k) ? undefined : typeof v === 'string' ? scrub(v) : v
+      )
    );
    return {
       checklist: checks.map((c) => ({ check: c.title, status: c.status, found: c.lines.map(scrub) })),
@@ -489,6 +509,20 @@ export const riskMode = async (svc: Svc): Promise<RiskMode> => {
  * Runs the whole check for one borrower and saves it. Null = not found, a test account, or the switch is off.
  * Never throws for an AI failure: the rule verdict still comes back (ai: null, ai_error set).
  */
+/** The borrower's own names, to keep them out of the AI input. */
+const nameWords = async (svc: Svc, userId: string): Promise<string[]> => {
+   const [{ data: u }, { data: k }] = await Promise.all([
+      svc.from('users').select('display_name, facebook_name').eq('id', userId).maybeSingle(),
+      svc.from('kyc_identities').select('first_name, last_name, full_name').eq('user_id', userId)
+   ]);
+   const row = (u ?? {}) as Record<string, unknown>;
+   return [
+      row.display_name,
+      row.facebook_name,
+      ...((k ?? []) as Record<string, unknown>[]).flatMap((r) => [r.first_name, r.last_name, r.full_name])
+   ].filter((v): v is string => typeof v === 'string' && v.trim().length > 0);
+};
+
 export const runRiskVerdict = async (
    svc: Svc,
    userId: string,
@@ -505,7 +539,7 @@ export const runRiskVerdict = async (
    let aiError: string | undefined;
    if (mode === 'on') {
       try {
-         ai = await askGemini(svc, aiInput(checks, facts as Facts));
+         ai = await askGemini(svc, aiInput(checks, facts as Facts, await nameWords(svc, userId)));
       } catch (err) {
          aiError = err instanceof Error ? err.message : 'ai_failed';
       }

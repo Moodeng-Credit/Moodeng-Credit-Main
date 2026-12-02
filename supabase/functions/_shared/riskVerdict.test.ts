@@ -150,10 +150,12 @@ Deno.test('payout convergence alone (exchange deposit addresses) is yellow', () 
    assertEquals(byKey({ ...clean, fraud_alerts: [{ type: 'shared_payout_destination', review: 'open' }] }).mule.status, 'watch');
 });
 
-Deno.test('verdicts: two yellows = careful; the AI can raise, never lower', () => {
+Deno.test('verdicts: two yellows = careful; the AI can raise to careful, never to stop, never lower', () => {
    const two = riskChecks({ ...clean, income_documents: [], devices: { hosting_ip_days: 2 } });
    assertEquals(ruleVerdict(two), 'careful');
-   assertEquals(finalVerdict('careful', 'stop'), 'stop');
+   assertEquals(finalVerdict('careful', 'stop'), 'careful');
+   assertEquals(finalVerdict('go', 'stop'), 'careful');
+   assertEquals(finalVerdict('go', 'careful'), 'careful');
    assertEquals(finalVerdict('stop', 'go'), 'stop');
    assertEquals(finalVerdict('go', null), 'go');
 });
@@ -185,6 +187,15 @@ Deno.test('AI output is cleaned; the AI never sees usernames, names or ids', () 
    assert(!text.includes('Juan'));
    assert(!text.includes('2b8f97d0'));
    assertStringIncludes(text, 'same WhatsApp number');
+   // The borrower's own name inside older AI write-ups is replaced too.
+   const named = {
+      ...clean,
+      pre_screening: { score: 80, summary: 'Ana-Marie is a CSR; ANA-MARIE says Santos family helps. Banana farm.' }
+   };
+   const out = JSON.stringify(aiInput(riskChecks(named), named, ['Ana-Marie Santos', 'Ana']));
+   assert(!/ana-marie|santos/i.test(out));
+   assertStringIncludes(out, 'the borrower is a CSR');
+   assertStringIncludes(out, 'Banana farm');
 });
 
 Deno.test('team post: heading per stage, numbered checks, what to do', () => {
