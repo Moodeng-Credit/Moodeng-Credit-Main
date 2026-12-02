@@ -17,7 +17,6 @@ import {
    Briefcase,
    BriefcaseBusiness,
    Bus,
-   CalendarDays,
    Check,
    CheckCircle,
    ChevronLeft,
@@ -25,6 +24,7 @@ import {
    Clock3,
    FileText,
    HelpCircle,
+   Lock,
    ShieldCheck,
    Stethoscope,
    Ticket,
@@ -392,6 +392,9 @@ const formatDateInputValue = (date: Date) => {
 };
 
 const shouldAllowDateYearEditing = (todayDate: Date) => todayDate.getMonth() >= 9;
+
+// The locked due date, written out ("Jan 2, 2027"): 02/01/2027 read as Feb 1 to borrowers used to month-first dates.
+const formatLongDate = (date: Date) => date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 
 const formatDateLabel = (date: Date) => {
    const day = String(date.getDate()).padStart(2, '0');
@@ -1988,6 +1991,7 @@ export default function LoanRequestModal({
    const maxLoanDate = addDays(todayDate, idLoanRules ? idLoanRules.maxTermDays : 120);
    const allowYearEditing = shouldAllowDateYearEditing(todayDate);
    const selectedDateLabel = selectedCalendarDate ? formatDateLabel(selectedCalendarDate) : '';
+   const selectedDateLong = selectedCalendarDate ? formatLongDate(selectedCalendarDate) : '';
    const selectedDateDigits = selectedCalendarDate ? formatDateDigits(selectedCalendarDate, allowYearEditing) : '';
    const [typedDateDigits, setTypedDateDigits] = useState(selectedDateDigits);
    const [calendarMonth, setCalendarMonth] = useState(selectedCalendarDate ?? todayDate);
@@ -3917,6 +3921,7 @@ export default function LoanRequestModal({
                                        <label className="text-md-b2 font-[590] text-md-heading" htmlFor="repaymentDate">
                                           Set Repayment Date
                                        </label>
+                                       {/* Locked (fixed terms): no purple calendar box, which looked tappable but did nothing. */}
                                        <div
                                           className={`relative flex items-center ${inputShellClass} ${termErrors.date ? '!border-md-red-500' : '!border-md-primary-900'}`}
                                        >
@@ -3926,14 +3931,14 @@ export default function LoanRequestModal({
                                              aria-label="Repayment date"
                                              id="repaymentDate"
                                              type="text"
-                                             value={selectedDateLabel}
-                                             className="min-w-0 flex-1 bg-transparent px-md-3 py-md-2 pr-[64px] text-md-b1 font-normal text-md-heading focus:outline-none"
+                                             value={selectedDateLong}
+                                             className="min-w-0 flex-1 bg-transparent px-md-3 py-md-2 pr-[48px] text-md-b1 font-normal text-md-heading focus:outline-none"
                                           />
                                           <span
                                              aria-hidden="true"
-                                             className="absolute inset-y-0 right-0 flex w-[56px] items-center justify-center border-l border-md-primary-1200 bg-md-primary-1200 text-md-neutral-100"
+                                             className="absolute inset-y-0 right-0 flex w-[48px] items-center justify-center text-md-neutral-1200"
                                           >
-                                             <CalendarDays className="h-6 w-6" strokeWidth={1.6} />
+                                             <Lock className="h-[18px] w-[18px]" strokeWidth={1.8} />
                                           </span>
                                        </div>
                                        {termErrors.date ? <FieldError message={termErrors.date} /> : null}
@@ -3956,7 +3961,7 @@ export default function LoanRequestModal({
                                                 {
                                                    on: false,
                                                    title: 'All at once',
-                                                   detail: selectedDateLabel ? `By ${selectedDateLabel}` : ''
+                                                   detail: selectedDateLong ? `By ${selectedDateLong}` : ''
                                                 },
                                                 {
                                                    on: true,
