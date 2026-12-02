@@ -13,6 +13,7 @@ import { fbStepsSentForCall } from '../_shared/facebookSteps.ts';
 import { sendFacebookSteps } from '../_shared/facebookStepsSend.ts';
 import { approveUser, BORROWER_COLUMNS, decideLoanAccess, rejectUser, REQUEST_COLUMNS, who } from '../_shared/loanAccess.ts';
 import { screenFaceMedia } from '../_shared/screenFaces.ts';
+import { riskChecks, ruleVerdict } from '../_shared/riskVerdict.ts';
 import { recordCallOutcome } from '../_shared/videoCallOutcome.ts';
 
 // Call approvals in the admin panel — the same decisions as the Telegram card's buttons and
@@ -295,6 +296,25 @@ serve(async (req) => {
          if (saved) return json(saved);
          if (body.peek === true) return json({ brief: null });
          return json(await makeCallBrief(svc, body.userId));
+      }
+
+      // Truth funnel (call sheet + Admin → Users): the one risk check's rules, live — the same 12 checks the call
+      // post and Fund window use (_shared/riskVerdict.ts) — no AI and nothing saved, plus the last verdict the
+      // team was shown.
+      if (body.action === 'risk_checks' && typeof body.userId === 'string' && UUID_RE.test(body.userId)) {
+         const [{ data: facts, error: factsError }, { data: last }] = await Promise.all([
+            svc.rpc('risk_check_input_for', { p_user: body.userId }),
+            svc
+               .from('risk_verdicts')
+               .select('stage, verdict, rule_verdict, ai, created_at')
+               .eq('user_id', body.userId)
+               .order('created_at', { ascending: false })
+               .limit(1)
+               .maybeSingle()
+         ]);
+         if (factsError) return json({ error: factsError.message }, 500);
+         const checks = facts ? riskChecks(facts) : [];
+         return json({ checks, rule_verdict: checks.length ? ruleVerdict(checks) : null, last: last ?? null });
       }
 
       if (body.action === 'decide') {

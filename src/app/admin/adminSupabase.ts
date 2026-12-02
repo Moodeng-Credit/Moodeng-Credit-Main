@@ -3320,7 +3320,7 @@ export type AdminCallDecision =
 let callApprovalsCache: { at: number; rows: Promise<AdminCallApprovalRow[]> } | null = null;
 
 async function invokeAdminCallApprovals<T>(body: Record<string, unknown>): Promise<T> {
-   if (!['list', 'faces', 'brief', 'followups'].includes(String(body.action))) callApprovalsCache = null;
+   if (!['list', 'faces', 'brief', 'followups', 'risk_checks'].includes(String(body.action))) callApprovalsCache = null;
    const { data, error } = await getSupabaseBrowserClient().functions.invoke('admin-call-approvals', { body });
    if (error) {
       const ctx = (error as { context?: Response }).context;
@@ -3330,6 +3330,31 @@ async function invokeAdminCallApprovals<T>(body: Record<string, unknown>): Promi
    const result = data as T & { error?: string };
    if (result?.error) throw new Error(result.error);
    return result;
+}
+
+/** One of the risk check's 12 checks (supabase/functions/_shared/riskVerdict.ts). */
+export interface AdminRiskCheck {
+   key: string;
+   title: string;
+   status: 'ok' | 'watch' | 'stop' | 'none';
+   lines: string[];
+}
+export interface AdminRiskChecks {
+   checks: AdminRiskCheck[];
+   rule_verdict: 'go' | 'careful' | 'stop' | null;
+   /** The last verdict posted to the team (call post, request card or Fund window). */
+   last: {
+      stage: 'pre_call' | 'pre_fund' | 'manual';
+      verdict: 'go' | 'careful' | 'stop';
+      rule_verdict: string;
+      ai: { summary?: string; worries?: string[]; ask_on_call?: string[]; error?: string } | null;
+      created_at: string;
+   } | null;
+}
+
+/** The risk check's rules run live for one person (no AI, nothing saved): the truth funnel's layers. */
+export async function getRiskChecks(userId: string): Promise<AdminRiskChecks> {
+   return invokeAdminCallApprovals<AdminRiskChecks>({ action: 'risk_checks', userId });
 }
 
 export async function getAdminCallApprovals({ maxAgeMs = 2000 }: { maxAgeMs?: number } = {}): Promise<AdminCallApprovalRow[]> {
