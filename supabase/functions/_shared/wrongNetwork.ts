@@ -363,6 +363,13 @@ export const quoteForUser = async (svc: SupabaseClient, userId: string): Promise
             ]);
             if (amount < chain.minUnits) {
                await svc.from('wrong_network_funds').update({ status: 'gone', updated_at: new Date().toISOString() }).eq('id', r.id);
+               // Money gone right after one of our tries = it probably moved (e.g. a copied op landed first). Ask a human.
+               if (r.burn_tx)
+                  await teamAlert(
+                     svc,
+                     `⚠️ Wrong-network money on ${chain.name} is gone after a failed try (tx <code>${r.burn_tx}</code>). Check the chain before telling the borrower anything.`,
+                     userId
+                  );
                continue;
             }
             const deployed = !!code && code !== '0x';
@@ -390,6 +397,20 @@ export const quoteForUser = async (svc: SupabaseClient, userId: string): Promise
    void viem;
    return { enabled: true, items };
 };
+
+const USER_OP_EVENT = {
+   type: 'event',
+   name: 'UserOperationEvent',
+   inputs: [
+      { name: 'userOpHash', type: 'bytes32', indexed: true },
+      { name: 'sender', type: 'address', indexed: true },
+      { name: 'paymaster', type: 'address', indexed: true },
+      { name: 'nonce', type: 'uint256', indexed: false },
+      { name: 'success', type: 'bool', indexed: false },
+      { name: 'actualGasCost', type: 'uint256', indexed: false },
+      { name: 'actualGasUsed', type: 'uint256', indexed: false }
+   ]
+} as const;
 
 // ── submit ───────────────────────────────────────────────────────────────────────────
 
@@ -613,27 +634,24 @@ export const submitForUser = async (svc: SupabaseClient, userId: string, body: S
       await svc.from('wrong_network_funds').update({ burn_tx: handleTx }).eq('id', row.id);
       const receipt = await client.waitForTransactionReceipt({ hash: handleTx, timeout: 90_000 });
       const opEvent = viem
-         .parseEventLogs({
-            abi: [
-               {
-                  type: 'event',
-                  name: 'UserOperationEvent',
-                  inputs: [
-                     { name: 'userOpHash', type: 'bytes32', indexed: true },
-                     { name: 'sender', type: 'address', indexed: true },
-                     { name: 'paymaster', type: 'address', indexed: true },
-                     { name: 'nonce', type: 'uint256' },
-                     { name: 'success', type: 'bool' },
-                     { name: 'actualGasCost', type: 'uint256' },
-                     { name: 'actualGasUsed', type: 'uint256' }
-                  ]
-               }
-            ],
-            logs: receipt.logs
-         })
+         .parseEventLogs({ abi: [USER_OP_EVENT], logs: receipt.logs })
          .find((l) => sameAddress((l.args as { sender?: string }).sender, wallet));
-      if (receipt.status !== 'success' || !(opEvent?.args as { success?: boolean } | undefined)?.success)
-         return await fail(`handleOps did not burn (${handleTx})`);
+      let burnTx: Hex = handleTx;
+      if (receipt.status !== 'success' || !(opEvent?.args as { success?: boolean } | undefined)?.success) {
+         // A public-mempool bot can copy our signed op into its own handleOps and land first (2026-12-02, the first
+         // recovery: ours reverted, theirs burned the money). Look for this op's UserOperationEvent anywhere.
+         const ranElsewhere = await client.getLogs({
+            address: ENTRY_POINT_V06,
+            event: USER_OP_EVENT,
+            args: { userOpHash: hash },
+            fromBlock: receipt.blockNumber - 20n,
+            toBlock: receipt.blockNumber
+         });
+         const hit = ranElsewhere.find((l: { args: { success?: boolean } }) => l.args.success === true);
+         if (!hit) return await fail(`handleOps did not burn (${handleTx})`);
+         burnTx = hit.transactionHash as Hex;
+         await svc.from('wrong_network_funds').update({ burn_tx: burnTx }).eq('id', row.id);
+      }
 
       await svc
          .from('wrong_network_funds')
@@ -642,10 +660,10 @@ export const submitForUser = async (svc: SupabaseClient, userId: string, body: S
       const who = await userLabel(svc, userId);
       await teamAlert(
          svc,
-         `🧭 ${who.label} tapped <b>Get my money back</b>: $${usdcText(row.quote.amount)} left ${chain.name} (tx <code>${handleTx}</code>). It lands on Base in ~15–20 min.`,
+         `🧭 ${who.label} tapped <b>Get my money back</b>: $${usdcText(row.quote.amount)} left ${chain.name} (tx <code>${burnTx}</code>). It lands on Base in ~15–20 min.`,
          userId
       );
-      return { ok: true, status: 'burned', tx: handleTx };
+      return { ok: true, status: 'burned', tx: burnTx };
    } catch (err) {
       return await fail(err instanceof Error ? err.message : String(err));
    }
