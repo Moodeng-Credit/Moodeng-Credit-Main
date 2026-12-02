@@ -3499,11 +3499,14 @@ export interface AdminIncomeDocument {
    questions: Array<{ id: string; team: string; en: string; local: string | null; kind: 'text' | 'file' }> | null;
    answers: Array<{ id: string; a: string; at: string; via: 'page' | 'messenger' }> | null;
    messenger_confirmed_at: string | null;
+   /** The loan that was open when it was read (null when they had none), and the files' hashes (same picture = same hash). */
+   loan_id?: string | null;
+   file_hashes?: string[] | null;
    user: { id: string; username: string | null; display_name: string | null; monthly_income: string | null } | null;
 }
 
 const INCOME_DOC_SELECT =
-   'id, files, note, status, doc_type, risk, score, memo, ai_note, repay_chance, repay_reasons, flags, extracted, error, created_at, decision, decision_reason, decided_at, decided_by, notified_at, verdict, resend_reason, checks, requested_amount, tier, questions, answers, messenger_confirmed_at, user:users!income_documents_user_id_fkey(id, username, display_name, monthly_income)';
+   'id, files, note, status, doc_type, risk, score, memo, ai_note, repay_chance, repay_reasons, flags, extracted, error, created_at, decision, decision_reason, decided_at, decided_by, notified_at, verdict, resend_reason, checks, requested_amount, tier, questions, answers, messenger_confirmed_at, loan_id, file_hashes, user:users!income_documents_user_id_fkey(id, username, display_name, monthly_income)';
 
 export async function listIncomeDocuments(): Promise<AdminIncomeDocument[]> {
    const supabase = getSupabaseBrowserClient();
