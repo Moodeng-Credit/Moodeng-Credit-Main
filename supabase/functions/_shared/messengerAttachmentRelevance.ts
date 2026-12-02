@@ -1,7 +1,8 @@
 // Is a photo sent on Messenger worth keeping? (George, 2026-12-02: "make sure the actual stuff in it is
 // relevant".) One small Gemini look per photo, before messengerAttachmentArchive.ts stores it.
-// Kept: IDs, proof of income, payment/transfer proof, screenshots of an app, wallet, error or chat, and any
-// other document or bill. Dropped: selfies and photos of people, memes, stickers and reaction GIFs, food,
+// Kept: IDs, proof of income, payment/transfer proof, screenshots of an app, wallet, error or chat, any
+// other document or bill, and photos of their work or business (a borrower's sacks of onions in a storeroom
+// were dropped as 'other_photo' on the first backfill, 2026-12-03). Dropped: selfies and photos of people, memes, stickers and reaction GIFs, food,
 // places, objects, anything else unrelated. Files (PDF…) are documents and skip the look.
 // When the AI can't answer (no key, error, unreadable reply) the photo is KEPT: never lose a real one.
 // Key: DB vault GEMINI_API_KEY via public.gemini_api_key() (service_role only).
@@ -12,7 +13,7 @@ import { gifToPng, isGif } from './gifToPng.ts';
 
 const URL_BASE = 'https://generativelanguage.googleapis.com/v1beta/models';
 
-export const KEEP = ['id', 'proof_of_income', 'payment_proof', 'screenshot', 'document'] as const;
+export const KEEP = ['id', 'proof_of_income', 'payment_proof', 'screenshot', 'document', 'work_or_business'] as const;
 export const DROP = ['person_photo', 'meme_or_sticker', 'other_photo'] as const;
 export type Category = (typeof KEEP)[number] | (typeof DROP)[number];
 
@@ -26,9 +27,12 @@ Categories:
 - payment_proof: a receipt or screenshot of a transfer, payment, cash-in or cash-out, crypto send, a QR payment
 - screenshot: a screenshot of an app, website, wallet, error message, or a chat or text conversation
 - document: any other paper or document: a bill, a letter, a form, a medical or school document, a barangay certificate
-- person_photo: a selfie or photo of people with no document in it
+- work_or_business: anything that shows how they earn: their shop, stall, stock or goods for sale (sacks of produce, sari-sari store shelves), farm, workplace, work tools or vehicle, a uniform or company ID lanyard, them at work, an order or delivery
+- person_photo: a selfie or photo of people with no document in it and not at work
 - meme_or_sticker: a meme, sticker, emoji art, reaction image or GIF, greeting card
-- other_photo: food, places, animals, objects, anything else
+- other_photo: food, places, animals, objects, anything else with nothing to do with their work
+
+When unsure between work_or_business and other_photo, pick work_or_business.
 
 Answer JSON only: {"category": "<one of the above>"}`;
 

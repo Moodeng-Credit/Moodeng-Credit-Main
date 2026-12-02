@@ -28,7 +28,8 @@ const CATEGORY: Record<string, string> = {
    proof_of_income: 'Income proof',
    payment_proof: 'Payment',
    screenshot: 'Screenshot',
-   document: 'Document'
+   document: 'Document',
+   work_or_business: 'Work'
 };
 
 const fileLabel = (f: MessengerFile) =>

@@ -12,8 +12,8 @@ Deno.test('readCategory accepts only our categories', () => {
 
 Deno.test('documents, IDs, receipts and screenshots are kept; selfies, memes and random photos are not', () => {
    assertEquals(
-      ['id', 'proof_of_income', 'payment_proof', 'screenshot', 'document'].map((c) => keepCategory(c as never)),
-      [true, true, true, true, true]
+      ['id', 'proof_of_income', 'payment_proof', 'screenshot', 'document', 'work_or_business'].map((c) => keepCategory(c as never)),
+      [true, true, true, true, true, true]
    );
    assertEquals(
       ['person_photo', 'meme_or_sticker', 'other_photo'].map((c) => keepCategory(c as never)),
