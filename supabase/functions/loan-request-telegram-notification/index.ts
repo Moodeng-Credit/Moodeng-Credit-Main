@@ -4,6 +4,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { adminUserUrl } from '../_shared/adminCards.ts';
 import { capStatus } from '../_shared/loanCap.ts';
 import { fundingLinksNote, loadFundingLinks } from '../_shared/fundingLinks.ts';
+import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
 import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
 import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: statement step
 import { readSwitches, rememberRequestCard, repeatRequestLines, whyNowFollowUp } from '../_shared/repeatAutoEligibleLoad.ts';
@@ -277,6 +278,22 @@ serve(async (req) => {
          }).catch((err) => console.error('loan-request admin Telegram failed:', err instanceof Error ? err.message : err));
          // Why-now on: keep the card's id so the answer can be posted as a reply under it.
          if (switches?.whyNow && sent) await rememberRequestCard(supabase, loan.id, adminChatId, sent);
+         // FINAL warning before funding: the one risk check (_shared/riskVerdict.ts) as a reply under the card.
+         // Saved with this loan, so the Fund window shows the same read. Never blocks the request.
+         if (loan.borrower_user_id) {
+            try {
+               const v = await runRiskVerdict(supabase, loan.borrower_user_id, { stage: 'pre_fund', loanId: loan.id });
+               if (v) {
+                  const who = borrower?.username ? `@${borrower.username}` : null;
+                  await sendTelegramMessage(adminChatId, riskVerdictText(v, who), {
+                     replyToMessageId: (sent as { message_id?: number } | null)?.message_id,
+                     aboutUserIds: [loan.borrower_user_id]
+                  });
+               }
+            } catch (err) {
+               console.error('loan-request: risk check failed', err instanceof Error ? err.message : err);
+            }
+         }
       }
       await postDiscord(
          {

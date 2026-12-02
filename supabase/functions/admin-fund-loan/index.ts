@@ -10,6 +10,7 @@ import { createPayoutWallet, payoutWalletStatus } from '../_shared/idPayoutWalle
 import { recordVaultDraw, vaultBridgeStatus, vaultDrawQuote } from '../_shared/idVaultBridge.ts'
 import { decodeUsdcTransfers, RPC_URL, rpcCall } from '../_shared/usdcTransfer.ts'
 import { reviewBorrower } from '../_shared/borrowerAiReview.ts'
+import { runRiskVerdict } from '../_shared/riskVerdict.ts'
 
 // BitRepo originator vault on Base (OriginatorVault). Moodeng's lending wallet draws loans from it straight to
 // the borrower; this route checks the draw on-chain before recording it.
@@ -93,6 +94,29 @@ const alertFundedWithLinks = async (supabase: any, loanId: string, borrowerId: s
   }
 }
 
+// Funded although the last risk check for this loan said 🔴 STOP: one line to the team, with the red checks.
+// deno-lint-ignore no-explicit-any
+const alertFundedDespiteRisk = async (supabase: any, loanId: string, borrowerId: string | null | undefined) => {
+  try {
+    if (!borrowerId) return
+    const { data: last } = await supabase
+      .from('risk_verdicts').select('verdict, checks').eq('loan_id', loanId)
+      .order('created_at', { ascending: false }).limit(1).maybeSingle()
+    if (last?.verdict !== 'stop') return
+    const [{ data: who }, { data: chatRow }] = await Promise.all([
+      supabase.from('users').select('username').eq('id', borrowerId).maybeSingle(),
+      supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle(),
+    ])
+    const chat = (chatRow as { value?: string } | null)?.value
+    if (!chat) return
+    const red = ((last.checks ?? []) as Array<{ title: string; status: string }>).filter((c) => c.status === 'stop').map((c) => `• ${c.title}`)
+    const text = `🛡️ Funded ${who?.username ? `@${who.username}` : borrowerId.slice(0, 8)} although the risk check said 🔴 STOP:\n${red.join('\n')}\nAdmin: https://moodeng.app/admin/user/${borrowerId}`
+    await sendTelegramMessage(chat, text, { aboutUserIds: [borrowerId] })
+  } catch (err) {
+    console.error(`admin-fund-loan: risk alert failed for ${loanId}: ${(err as Error).message}`)
+  }
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
@@ -141,6 +165,33 @@ serve(async (req) => {
       const links = await loadFundingLinks(supabase, (loanRow as { borrower_user_id?: string | null } | null)?.borrower_user_id)
       if (links === null) return json({ error: 'Could not check other accounts' }, 500)
       return json({ links })
+    }
+    // The one risk check (_shared/riskVerdict.ts): the Fund window shows the read saved under the request card
+    // (stage pre_fund, last 12 hours) or makes a fresh one ({fresh:true} = "Run the check again"). A 🔴 asks for a tick.
+    if (body?.action === 'risk_verdict') {
+      const loanId = typeof body.loanId === 'string' ? body.loanId : ''
+      if (!loanId) return json({ error: 'Missing loanId' }, 400)
+      const { data: loanRow } = await supabase.from('loans').select('borrower_user_id').eq('id', loanId).maybeSingle()
+      const userId = (loanRow as { borrower_user_id?: string | null } | null)?.borrower_user_id
+      if (!userId) return json({ verdict: null })
+      if (!body.fresh) {
+        const { data: saved } = await supabase
+          .from('risk_verdicts')
+          .select('stage, verdict, rule_verdict, checks, ai, created_at')
+          .eq('user_id', userId)
+          .eq('loan_id', loanId)
+          .gt('created_at', new Date(Date.now() - 12 * 3600_000).toISOString())
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+        if (saved && !(saved.ai as { error?: string } | null)?.error) return json({ verdict: { ...saved, at: saved.created_at } })
+      }
+      try {
+        const v = await runRiskVerdict(supabase, userId, { stage: body.fresh ? 'manual' : 'pre_fund', loanId, createdBy: callerId })
+        return json({ verdict: v })
+      } catch (err) {
+        return json({ error: (err as Error).message }, 500)
+      }
     }
     // Steps that move money on their own (Indonesia vault draw quote, automatic Walt payout) stop here.
     if (body?.action === 'id_vault_quote' || body?.action === 'walt_payout_auto') {
@@ -323,6 +374,7 @@ serve(async (req) => {
 
     // Funded although it shares details with another account: tell the team once, with who funded it.
     runAfterReply(alertFundedWithLinks(supabase, loanId, (data as { borrower_user_id?: string | null }).borrower_user_id, callerId))
+    runAfterReply(alertFundedDespiteRisk(supabase, loanId, (data as { borrower_user_id?: string | null }).borrower_user_id))
 
     return json({ data, message: 'Loan funding recorded' }, 200)
   } catch (error) {
