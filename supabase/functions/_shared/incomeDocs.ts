@@ -355,6 +355,21 @@ export const aiAutoApproves = (
    Number.isFinite(o.askedAmount) &&
    o.askedAmount <= rule.maxUsd;
 
+/**
+ * George 2026-12-03: the AI's combined direction LEAN LEND or LEND approves the document by itself, at any
+ * amount, on the first read and again after their answers. Never on fraud signs (risk red) or a resend ask.
+ * Switch: telegram_bot_settings.income_doc_auto_lean_lend ('off' turns it off; missing = on).
+ */
+export const LEAN_LEND_SWITCH = 'income_doc_auto_lean_lend';
+export const leanLendAutoApproves = (
+   switchValue: string | null | undefined,
+   o: { direction: AiDirection['direction'] | null | undefined; risk: 'green' | 'orange' | 'red'; verdict: Verdict | null | undefined }
+): boolean =>
+   String(switchValue ?? '').trim().toLowerCase() !== 'off' &&
+   (o.direction === 'LEND' || o.direction === 'LEAN LEND') &&
+   o.risk !== 'red' &&
+   o.verdict !== 'resend';
+
 export const stepFor = (amount: number | null, steps: IncomeDocStep[]) =>
    amount != null && Number.isFinite(amount) ? ([...steps].reverse().find((x) => amount >= x.min) ?? null) : null;
 
@@ -2012,7 +2027,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    if (row.status !== 'pending') return { ok: true, skipped: row.status };
 
    const files = (row.files ?? []) as Array<{ path: string; name?: string; mime?: string }>;
-   const [{ data: user }, { data: kyc }, { data: loan }, { data: chat }, { data: stepsRow }, { data: aiAutoRow }] = await Promise.all([
+   const [{ data: user }, { data: kyc }, { data: loan }, { data: chat }, { data: stepsRow }, { data: aiAutoRow }, { data: leanSwitchRow }] = await Promise.all([
       supabase.from('users').select('username, display_name, monthly_income, market').eq('id', row.user_id).maybeSingle(),
       supabase
          .from('kyc_identities')
@@ -2032,7 +2047,8 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
          .maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
-      supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle()
+      supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
+      supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle()
    ]);
 
    // The amount they were asking for when they sent it (loan form), else their open request.
@@ -2476,7 +2492,9 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const stepAuto = verdict === 'looks_good' && step?.autoApprove === true;
    // Bigger asks: only when every AI opinion says lend and the score is high (income_doc_ai_auto).
    const aiRule = parseAiAutoRule(aiAutoRow?.value);
-   const aiAuto = !stepAuto && aiAutoApproves(aiRule, { verdict, votes: aiNote?.votes ?? null, score, askedAmount });
+   const strictAuto = !stepAuto && aiAutoApproves(aiRule, { verdict, votes: aiNote?.votes ?? null, score, askedAmount });
+   const leanAuto = !stepAuto && !strictAuto && leanLendAutoApproves(leanSwitchRow?.value, { direction: aiNote?.direction, risk, verdict });
+   const aiAuto = strictAuto || leanAuto;
    const autoApprove = stepAuto || aiAuto;
    // The AI's questions, worded for the borrower: they answer on /documents or on Messenger (DOCS), and
    // the answers go back into the opinion (reviewWithAnswers). Not when it approved itself, and not on
@@ -2497,10 +2515,16 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
            })
          : [];
    const questions = [...proofQuestions, ...aiQuestions];
-   const decidedBy = stepAuto ? `auto ($${step!.min} step)` : `auto (AI lend x${aiNote?.votes.length ?? 0}, score ${score})`;
+   const decidedBy = stepAuto
+      ? `auto ($${step!.min} step)`
+      : leanAuto
+        ? `auto (AI ${aiNote!.direction.toLowerCase()})`
+        : `auto (AI lend x${aiNote?.votes.length ?? 0}, score ${score})`;
    const headline = stepAuto
       ? `✅ Approved automatically ($${step!.min} step)`
-      : aiAuto
+      : leanAuto
+        ? `✅ Approved automatically: AI said ${aiNote!.direction}`
+        : aiAuto
         ? `✅ Approved automatically: every check passed, AI said lend ${aiNote!.votes.length}/${aiNote!.votes.length}, score ${score} ≥ ${aiRule!.minScore}, $${askedAmount} ≤ $${aiRule!.maxUsd}`
         : VERDICT_LINE[verdict];
    const result = await finish(
@@ -2569,7 +2593,8 @@ export const backfillBorrowerQuestions = async (supabase: SupabaseClient, id: st
 /**
  * Every question answered (save_income_doc_answer → kyc-cross-check {"income_answers": id}): the AI
  * opinion again, now with their answers, saved on the row and posted to the team (Telegram reply under
- * the KYC chat + Discord). Runs once per send. Never approves by itself — answers are their word.
+ * the KYC chat + Discord). Runs once per send. Approves by itself only when the re-read says LEAN LEND
+ * or LEND (leanLendAutoApproves: never on fraud signs or a resend ask) and nobody has decided yet.
  */
 export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, apiKey: string | null | undefined) => {
    // Claim it first, so a double call doesn't post twice.
@@ -2580,14 +2605,14 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       .is('answers_reviewed_at', null)
       // Undecided, or approved by itself (a team decision closes the questions).
       .or('decision.is.null,decided_by.like.auto*')
-      .select('id, user_id, questions, answers, extracted, metrics, flags, checks, score, ai_note, requested_amount, requested_repay, created_at')
+      .select('id, user_id, questions, answers, extracted, metrics, flags, checks, score, ai_note, requested_amount, requested_repay, created_at, decision, verdict')
       .maybeSingle();
    if (!claimed) return { ok: true, skipped: 'already reviewed or decided' };
    const questions = (claimed.questions ?? []) as BorrowerQuestion[];
    const pairs = pairAnswers(questions, (claimed.answers ?? []) as BorrowerAnswer[]);
    if (!pairs.length) return { ok: true, skipped: 'no questions' };
 
-   const [{ data: user }, { data: chat }, { data: loan }] = await Promise.all([
+   const [{ data: user }, { data: chat }, { data: loan }, { data: leanSwitchRow }] = await Promise.all([
       supabase.from('users').select('username, display_name').eq('id', claimed.user_id).maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle(),
       supabase
@@ -2597,7 +2622,8 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          .eq('repayment_status', 'Unpaid')
          .order('created_at', { ascending: false })
          .limit(1)
-         .maybeSingle()
+         .maybeSingle(),
+      supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle()
    ]);
    const who = personOf(user, claimed.user_id);
    const doc = claimed.extracted as Extracted | null;
@@ -2655,15 +2681,49 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          .eq('id', id);
    }
 
-   const text = [answersText(who, pairs, ai), source ? sourceLine(source.read, source.flag) : null].filter(Boolean).join('\n\n').slice(0, 3900);
+   // George 2026-12-03: LEAN LEND or LEND with their answers approves it (still undecided only: a team
+   // decision or an earlier auto approval stands). The flags include a red payslip-chat date from above.
+   let approvedNow = false;
+   if (
+      ai &&
+      claimed.decision == null &&
+      leanLendAutoApproves(leanSwitchRow?.value, {
+         direction: ai.direction,
+         risk: riskOf((claimed.flags ?? []) as Flag[]),
+         verdict: claimed.verdict as Verdict | null
+      })
+   ) {
+      const { data: won } = await supabase
+         .from('income_documents')
+         .update({ decision: 'approved', decided_at: new Date().toISOString(), decided_by: `auto (AI ${ai.direction.toLowerCase()}, with their answers)` })
+         .eq('id', id)
+         .is('decision', null)
+         .select('id')
+         .maybeSingle();
+      if (won) {
+         approvedNow = true;
+         await notifyIncomeDecision(supabase, id).catch((err) => console.error('income doc auto approve notify failed', err));
+      }
+   }
+
+   const text = [
+      approvedNow ? `✅ Approved automatically: AI said ${ai!.direction} with their answers` : null,
+      answersText(who, pairs, ai),
+      source ? sourceLine(source.read, source.flag) : null
+   ]
+      .filter(Boolean)
+      .join('\n\n')
+      .slice(0, 3900);
    if (chat?.value) {
-      await sendTelegramMessage(chat.value, text, { inlineKeyboard: incomeDocKeyboard(id, true) }).catch((err) => console.error('income doc answers post failed', err));
+      await sendTelegramMessage(chat.value, text, { inlineKeyboard: incomeDocKeyboard(id, !approvedNow) }).catch((err) =>
+         console.error('income doc answers post failed', err)
+      );
    }
    await postDiscord(
       { embeds: [{ title: `💬 Answers — ${who}`, url: incomeDocUrl(id), description: `${text.slice(0, 3800)}\n${incomeDocUrl(id)}`, color: 0x6b55f7 }] },
       { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
    ).catch(() => undefined);
-   return { ok: true, direction: ai?.direction ?? null };
+   return { ok: true, direction: ai?.direction ?? null, approved: approvedNow };
 };
 
 const DOCUMENTS_URL = 'https://moodeng.app/documents';

@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
+import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
 
 const tx = (date: string, amount: number, balance: number | null, description = 'x') => ({ date, description, amount, balance, page: 1, source_text: `${date} ${amount}` });
 
@@ -285,6 +285,20 @@ Deno.test('mergeExtracted: a misread copy of an overlap row is dropped; balances
    assertEquals(m.transactions.map((t) => t.amount), [-100, -55, 1000]);
    const flags = runChecks(m, computeMetrics(m), ctx);
    assert(!flags.some((f) => f.code === 'balance_math' || f.code === 'running_balance'));
+});
+
+Deno.test('LEAN LEND auto-approve: LEAN LEND or LEND, on unless switched off, never on red or resend', () => {
+   const ok = { direction: 'LEAN LEND' as const, risk: 'orange' as const, verdict: 'needs_review' as const };
+   assert(leanLendAutoApproves(null, ok));
+   assert(leanLendAutoApproves('on', ok));
+   assert(leanLendAutoApproves(null, { ...ok, direction: 'LEND', risk: 'green', verdict: 'looks_good' }));
+   assert(!leanLendAutoApproves('off', ok));
+   assert(!leanLendAutoApproves(' OFF ', ok));
+   assert(!leanLendAutoApproves(null, { ...ok, direction: 'MAYBE' }));
+   assert(!leanLendAutoApproves(null, { ...ok, direction: 'LEAN DECLINE' }));
+   assert(!leanLendAutoApproves(null, { ...ok, direction: null }));
+   assert(!leanLendAutoApproves(null, { ...ok, risk: 'red' }));
+   assert(!leanLendAutoApproves(null, { ...ok, verdict: 'resend' }));
 });
 
 Deno.test('AI auto-approve: off by default, strict when on', () => {
