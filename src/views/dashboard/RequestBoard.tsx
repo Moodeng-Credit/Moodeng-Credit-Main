@@ -1511,7 +1511,7 @@ function RequestBoard$() {
               {
                  target: '[data-tour-target="loan-repayment-amount"]',
                  title: 'Your repayment is set for you',
-                 body: 'Every loan is 30 days with 10% on top, so there is nothing to work out. You only choose how much to borrow.',
+                 body: 'Every loan is 10% on top, so there is nothing to work out. You choose how much, and your pay-back date (7 to 40 days).',
                  durationMs: 6400
               },
               {

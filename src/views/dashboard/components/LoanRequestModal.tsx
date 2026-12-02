@@ -75,7 +75,7 @@ import {
    idRepayIdrChoices,
    idUsdForIdr
 } from '@/lib/loanMarket';
-import { FIXED_TERM_DAYS, fixedRepayment, minimumRepayment } from '@/lib/loanPricing';
+import { FIXED_TERM_DAYS, fixedRepayment, minimumRepayment, PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
 import {
    checkLoanReason,
    getCachedReasonVerdict,
@@ -2394,11 +2394,32 @@ export default function LoanRequestModal({
       if (!loanAmount && limitAmount > 0) setLoanAmount(String(limitAmount));
       // eslint-disable-next-line react-hooks/exhaustive-deps -- on open (or a new limit) only; a cleared field stays cleared
    }, [isOpen, isIdLoan, limitAmount]);
+   // Borrowers pick the date again (George, 2026-12-03): any day 7..40 days out, still 10%. The suggestion above
+   // fills the field until they pick a day themselves; a stale or out-of-range date goes back to the suggestion.
+   const pickMinDate = formatDateInputValue(addDays(todayDate, PICK_MIN_DAYS));
+   const pickMaxDate = formatDateInputValue(addDays(todayDate, PICK_MAX_DAYS));
+   const datePickedRef = useRef(false);
+   useEffect(() => {
+      if (!isOpen) datePickedRef.current = false;
+   }, [isOpen]);
    useEffect(() => {
       if (!isOpen || isIdLoan) return;
+      const inRange = selectedDate >= pickMinDate && selectedDate <= pickMaxDate;
+      if (datePickedRef.current && inRange) return;
       if (selectedDate !== fixedTermDate) selectCalendarDate(parseIsoDate(fixedTermDate) ?? undefined);
       // eslint-disable-next-line react-hooks/exhaustive-deps -- selectCalendarDate is recreated every render
-   }, [isOpen, isIdLoan, selectedDate, fixedTermDate]);
+   }, [isOpen, isIdLoan, selectedDate, fixedTermDate, pickMinDate, pickMaxDate]);
+   const pickDate = (date: Date | undefined) => {
+      if (date) datePickedRef.current = true;
+      selectCalendarDate(date);
+   };
+   const openDateCalendar = () => {
+      setCalendarMonth(selectedCalendarDate ?? todayDate);
+      setIsCalendarOpen(true);
+   };
+   const pickedDays = selectedCalendarDate
+      ? Math.round((selectedCalendarDate.getTime() - todayDate.getTime()) / 86400000)
+      : FIXED_TERM_DAYS;
    useEffect(() => {
       if (!isOpen || isIdLoan) return;
       const next = fixedTermTotal === null ? '' : fixedTermTotal.toFixed(2);
@@ -3920,27 +3941,30 @@ export default function LoanRequestModal({
                                        <div
                                           className={`relative flex items-center ${inputShellClass} ${termErrors.date ? '!border-md-red-500' : '!border-md-primary-900'}`}
                                        >
+                                          {/* Tap the date or the calendar to pick another day (7..40 days out). */}
                                           <input
                                              readOnly
-                                             aria-readonly="true"
                                              aria-label="Repayment date"
                                              id="repaymentDate"
+                                             onClick={openDateCalendar}
                                              type="text"
                                              value={selectedDateLabel}
-                                             className="min-w-0 flex-1 bg-transparent px-md-3 py-md-2 pr-[64px] text-md-b1 font-normal text-md-heading focus:outline-none"
+                                             className="min-w-0 flex-1 cursor-pointer bg-transparent px-md-3 py-md-2 pr-[64px] text-md-b1 font-normal text-md-heading focus:outline-none"
                                           />
-                                          <span
-                                             aria-hidden="true"
-                                             className="absolute inset-y-0 right-0 flex w-[56px] items-center justify-center border-l border-md-primary-1200 bg-md-primary-1200 text-md-neutral-100"
+                                          <button
+                                             aria-label="Choose repayment date"
+                                             className="absolute inset-y-0 right-0 flex w-[56px] items-center justify-center border-l border-md-primary-1200 bg-md-primary-1200 text-md-neutral-100 transition duration-150 ease-out active:scale-95"
+                                             onClick={openDateCalendar}
+                                             type="button"
                                           >
-                                             <CalendarDays className="h-6 w-6" strokeWidth={1.6} />
-                                          </span>
+                                             <CalendarDays aria-hidden="true" className="h-6 w-6" strokeWidth={1.6} />
+                                          </button>
                                        </div>
                                        {termErrors.date ? <FieldError message={termErrors.date} /> : null}
                                        <p className="text-md-b3 font-normal leading-[18px] text-md-neutral-1200">
-                                          {paydayDue
+                                          {paydayDue && selectedDate === paydayDue.due
                                              ? `${paydayDue.days} days to pay: 2 days after your payday, so your salary is in. On time = a bigger limit next time.`
-                                             : `${FIXED_TERM_DAYS} days to pay. On time = a bigger limit next time.`}
+                                             : `${pickedDays} days to pay. On time = a bigger limit next time.`}
                                        </p>
                                     </div>
 
@@ -4325,8 +4349,12 @@ export default function LoanRequestModal({
                      month={calendarMonth}
                      onMonthChange={setCalendarMonth}
                      selected={selectedCalendarDate}
-                     onSelect={selectCalendarDate}
-                     disabled={{ before: todayDate, after: maxLoanDate }}
+                     onSelect={isIdLoan ? selectCalendarDate : pickDate}
+                     disabled={
+                        isIdLoan
+                           ? { before: todayDate, after: maxLoanDate }
+                           : { before: addDays(todayDate, PICK_MIN_DAYS), after: addDays(todayDate, PICK_MAX_DAYS) }
+                     }
                      fixedWeeks
                      showOutsideDays
                      components={{ Nav: EmptyCalendarNav }}
