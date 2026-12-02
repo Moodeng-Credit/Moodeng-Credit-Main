@@ -46,6 +46,18 @@ export const readCategory = (raw: unknown): Category | null => {
    return (KEEP as readonly string[]).includes(s) || (DROP as readonly string[]).includes(s) ? (s as Category) : null;
 };
 
+/** The category from the reply text, even when the JSON was cut off after the value. Pure. */
+export const categoryFromText = (text: string): Category | null => {
+   try {
+      const parsed = readCategory(JSON.parse(text || '{}'));
+      if (parsed) return parsed;
+   } catch {
+      // cut off: look for the value below
+   }
+   const m = /"category"\s*:\s*"([a-z_]+)"/i.exec(text);
+   return m ? readCategory({ category: m[1] }) : null;
+};
+
 export const keepCategory = (c: Category) => (KEEP as readonly string[]).includes(c);
 
 // Gemini reads jpeg, png, webp, heic, heif. A GIF (GCash screens sometimes come as one) is read by its first frame.
@@ -73,7 +85,8 @@ export async function photoRelevance(
          body: JSON.stringify({
             systemInstruction: { parts: [{ text: withToday(SYSTEM) }] },
             contents: [{ role: 'user', parts: [{ inlineData: { mimeType: img.mime, data: toBase64(img.bytes) } }] }],
-            generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 200, thinkingConfig: { thinkingLevel: 'low' } }
+            // Thinking counts against maxOutputTokens: 200 cut 1 in 7 answers off mid-JSON (2026-12-03).
+            generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 1500, thinkingConfig: { thinkingLevel: 'low' } }
          })
       });
       if (!res.ok) {
@@ -86,7 +99,7 @@ export async function photoRelevance(
          .filter((p) => !p.thought && typeof p.text === 'string')
          .map((p) => p.text)
          .join('');
-      const category = readCategory(JSON.parse(text || '{}'));
+      const category = categoryFromText(text);
       return category ? { keep: keepCategory(category), category } : { keep: true, category: 'unchecked' };
    } catch (err) {
       console.error('messenger relevance failed', err instanceof Error ? err.message : err);

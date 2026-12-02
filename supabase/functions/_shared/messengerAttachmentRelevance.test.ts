@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { keepCategory, photoRelevance, readCategory } from './messengerAttachmentRelevance.ts';
+import { categoryFromText, keepCategory, photoRelevance, readCategory } from './messengerAttachmentRelevance.ts';
 
 Deno.test('readCategory accepts only our categories', () => {
    assertEquals(readCategory({ category: 'proof_of_income' }), 'proof_of_income');
@@ -25,4 +25,11 @@ Deno.test('files skip the AI look; no key means keep', async () => {
    const svc = { rpc: () => Promise.resolve({ data: null }) };
    assertEquals(await photoRelevance(svc, { mime: 'application/pdf', bytes: new Uint8Array([1]) }), { keep: true, category: 'file' });
    assertEquals(await photoRelevance(svc, { mime: 'image/jpeg', bytes: new Uint8Array([0xff, 0xd8]) }), { keep: true, category: 'unchecked' });
+});
+
+Deno.test('categoryFromText reads whole and cut-off replies', () => {
+   assertEquals(categoryFromText('{"category": "screenshot"}'), 'screenshot');
+   assertEquals(categoryFromText('{"category": "payment_proof", "why": "a GCash rec'), 'payment_proof');
+   assertEquals(categoryFromText('{"categ'), null);
+   assertEquals(categoryFromText(''), null);
 });
