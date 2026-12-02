@@ -25,6 +25,7 @@ import {
 } from '@/app/admin/user/cashoutCheckins';
 import LadderRow from '@/app/admin/user/LadderRow';
 import { MoneyHistoryRow } from '@/app/admin/user/MoneyHistoryRow';
+import { MessengerFilesRow } from '@/app/admin/user/MessengerFilesRow';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
 import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
 import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
@@ -1229,6 +1230,7 @@ function DossierBody({ userId }: { userId: string }) {
                <FaceStrip face={face} />
             </section>
          ) : null}
+         <MessengerFilesRow userId={userId} />
          <CallBriefCard userId={userId} auto={false} />
          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
             <Kpi label="Credit limit" value={usd(u.cs)} note={d.loan_cap ? `cap ${usd(d.loan_cap.cap_usd)}` : undefined} />
