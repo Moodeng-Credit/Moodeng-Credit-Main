@@ -11,6 +11,7 @@ import { type AdminCallFace, approveAdminUser, incomeDocumentUrl, rejectAdminUse
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import ProofHistory from '@/app/admin/ProofHistory';
+import TruthFunnel from '@/app/admin/TruthFunnel';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
 import BaseLessonsRow from '@/app/admin/user/BaseLessonsRow';
 import PrivacyConsentRow from '@/app/admin/user/PrivacyConsentRow';
@@ -1217,6 +1218,9 @@ function DossierBody({ userId }: { userId: string }) {
    return (
       <div className="space-y-5">
          <Header d={d} selfie={selfie} face={face} onChanged={() => void load()} />
+         <div className="mx-auto w-full max-w-2xl">
+            <TruthFunnel dossier={d} userId={userId} />
+         </div>
          <OtherAccountsRow userId={userId} />
          <MoneyHistoryRow userId={userId} />
          {face && (face.avatar || face.clip || face.photos.length || face.proof?.length) ? (

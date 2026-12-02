@@ -1,0 +1,298 @@
+// Truth funnel: each layer (said → recorded → real person → income papers → call → asked-for proof → paid back)
+// reads the right evidence and gets the right colour.
+import { describe, expect, it } from 'vitest';
+
+import type { AdminRiskCheck } from '@/app/admin/adminSupabase';
+import { claimedIncome, otherChecks, truthFunnel, type TruthStep, truthSummary, worstOf } from '@/app/admin/truthFunnelModel';
+import type { Dossier } from '@/app/admin/user/userDossierModel';
+
+const NOW = Date.parse('2026-12-02T12:00:00.000Z');
+
+const dossier = (over: Partial<Dossier> = {}, user: Partial<Dossier['user']> = {}): Dossier =>
+   ({
+      user: {
+         id: 'u1',
+         username: 'someone',
+         created_at: '2026-11-20T00:00:00.000Z',
+         profession: 'Rider',
+         monthly_income: '200_400',
+         market: 'ph',
+         is_didit: null,
+         is_world_id: false,
+         messenger_verified_at: null,
+         about_gender: null,
+         about_age: null,
+         about_kids: null,
+         video_call_outcome: null,
+         video_call_starts_at: null,
+         loan_access_status: 'none',
+         loan_access_reject_reason: null,
+         ...user
+      },
+      loans: [],
+      access_requests: [],
+      kyc: [],
+      kyc_declines: [],
+      call_screenings: [],
+      call_transcripts: [],
+      prescreens: [],
+      income_docs: [],
+      linked_alert: null,
+      ...over
+   }) as unknown as Dossier;
+
+const step = (steps: TruthStep[], key: TruthStep['key']) => steps.find((s) => s.key === key) as TruthStep;
+
+describe('truthFunnel', () => {
+   it('goes from what they said down to paying back, in that order', () => {
+      expect(truthFunnel(dossier(), [], NOW).map((s) => s.key)).toEqual([
+         'said',
+         'prescreen',
+         'identity',
+         'income',
+         'call',
+         'asked',
+         'repaid'
+      ]);
+   });
+
+   it('a brand-new person: only what they told us, nothing checked yet', () => {
+      const steps = truthFunnel(
+         dossier({ access_requests: [{ reason: 'Tuition', created_at: '2026-11-21T00:00:00Z' } as never] }),
+         [],
+         NOW
+      );
+      expect(step(steps, 'said')).toMatchObject({ status: 'said', evidence: 'Rider · ₱12k–23k/month · for “Tuition”' });
+      expect(steps.filter((s) => s.key !== 'said').every((s) => s.status === 'none')).toBe(true);
+      expect(truthSummary(steps)).toEqual({ proven: 0, check: 0, flag: 0, none: 6 });
+   });
+
+   it('pre-screening: team "good" with no flags is proven, "not a fit" is a red flag', () => {
+      const good = dossier({
+         prescreens: [
+            { created_at: '2026-11-21T00:00:00Z', status: 'graded', score: 86, verdict: 'good', team_decision: 'good', flags: [] } as never
+         ]
+      });
+      expect(step(truthFunnel(good, [], NOW), 'prescreen')).toMatchObject({ status: 'proven', evidence: 'Score 86 · team: good' });
+      const bad = dossier({
+         prescreens: [
+            {
+               created_at: '2026-11-21T00:00:00Z',
+               status: 'graded',
+               score: 40,
+               verdict: 'weak',
+               team_decision: 'not_fit',
+               flags: ['lying_down']
+            } as never
+         ]
+      });
+      expect(step(truthFunnel(bad, [], NOW), 'prescreen')).toMatchObject({
+         status: 'flag',
+         evidence: 'Score 40 · team: not a fit · 1 flag'
+      });
+   });
+
+   it('real person: ID + Facebook proven; linked to a turned-down account is a red flag', () => {
+      const real = dossier({}, { is_didit: 'ACTIVE', messenger_verified_at: '2026-11-20T00:00:00Z' });
+      expect(step(truthFunnel(real, [], NOW), 'identity')).toMatchObject({ status: 'proven', evidence: 'ID ✓ · Facebook ✓' });
+      const linked = dossier(
+         { linked_alert: { detail: {}, alerted_at: '2026-11-21T00:00:00Z', auto_rejected_at: null, team_cleared_at: null } },
+         { is_didit: 'ACTIVE' }
+      );
+      expect(step(truthFunnel(linked, [], NOW), 'identity').status).toBe('flag');
+      const cleared = dossier(
+         {
+            linked_alert: {
+               detail: {},
+               alerted_at: '2026-11-21T00:00:00Z',
+               auto_rejected_at: null,
+               team_cleared_at: '2026-11-22T00:00:00Z'
+            }
+         },
+         { is_didit: 'ACTIVE', messenger_verified_at: '2026-11-20T00:00:00Z' }
+      );
+      expect(step(truthFunnel(cleared, [], NOW), 'identity').status).toBe('proven');
+   });
+
+   it('income papers: compares what they show with what they said', () => {
+      const fits = dossier({
+         income_docs: [
+            {
+               created_at: '2026-11-22T00:00:00Z',
+               verdict: 'looks_good',
+               score: 82,
+               risk: 'green',
+               decision: null,
+               metrics: { net_pay: 15000 }
+            } as never
+         ]
+      });
+      expect(step(truthFunnel(fits, [], NOW), 'income')).toMatchObject({
+         status: 'proven',
+         evidence: '1 send · AI: looks good · 82/100 · shows ~₱15k/mo vs said ₱12k–23k'
+      });
+      // Under half the low end of what they said: no longer "proven".
+      const low = dossier({
+         income_docs: [
+            {
+               created_at: '2026-11-22T00:00:00Z',
+               verdict: 'looks_good',
+               score: 82,
+               risk: 'green',
+               decision: null,
+               metrics: { monthly_in: 4000 }
+            } as never
+         ]
+      });
+      expect(step(truthFunnel(low, [], NOW), 'income').status).toBe('check');
+      const fake = dossier({
+         income_docs: [
+            { created_at: '2026-11-22T00:00:00Z', verdict: 'needs_review', score: 30, risk: 'red', decision: null, metrics: null } as never
+         ]
+      });
+      expect(step(truthFunnel(fake, [], NOW), 'income')).toMatchObject({ status: 'flag' });
+      const redo = dossier({
+         income_docs: [
+            { created_at: '2026-11-22T00:00:00Z', verdict: 'resend', score: null, risk: null, decision: null, metrics: null } as never
+         ]
+      });
+      expect(step(truthFunnel(redo, [], NOW), 'income')).toMatchObject({ status: 'check', evidence: '1 send, all asked to send again' });
+   });
+
+   it('call: showed up is proven, red flags on the sheet make it a check, no-show is a red flag', () => {
+      const ok = dossier({}, { video_call_outcome: 'attended' });
+      expect(step(truthFunnel(ok, [], NOW), 'call')).toMatchObject({ status: 'proven', evidence: 'Showed up' });
+      const flagged = dossier({
+         call_screenings: [{ score: 6, red_flags: 'Story about the job changed', notes: '', created_at: '2026-12-01T00:00:00Z' } as never]
+      });
+      expect(step(truthFunnel(flagged, [], NOW), 'call')).toMatchObject({
+         status: 'check',
+         evidence: 'Showed up · sheet 6 · 🚩 Story about the job changed'
+      });
+      expect(step(truthFunnel(dossier({}, { video_call_outcome: 'no_show' }), [], NOW), 'call').status).toBe('flag');
+      const booked = dossier({}, { video_call_starts_at: '2026-12-03T05:00:00Z' });
+      expect(step(truthFunnel(booked, [], NOW), 'call')).toMatchObject({ status: 'none', evidence: 'Booked Dec 3' });
+   });
+
+   it('asked-for proof: waiting, AI worried, or settled by the team', () => {
+      const asked = { status: 'open', created_at: '2026-12-01T10:00:00Z', submitted_at: null, review: null, ai_read: null } as const;
+      expect(step(truthFunnel(dossier(), [asked], NOW), 'asked')).toMatchObject({
+         status: 'check',
+         evidence: 'Asked Dec 1, nothing back yet'
+      });
+      const worried = {
+         status: 'submitted',
+         created_at: '2026-12-01T10:00:00Z',
+         submitted_at: '2026-12-01T12:00:00Z',
+         review: null,
+         ai_read: { lines: ['x'], worry: 'serious' }
+      } as const;
+      expect(step(truthFunnel(dossier(), [worried], NOW), 'asked')).toMatchObject({
+         status: 'flag',
+         evidence: '1 of 1 sent back · 🔴 AI worried'
+      });
+      expect(step(truthFunnel(dossier(), [{ ...worried, review: 'ok' }], NOW), 'asked')).toMatchObject({
+         status: 'proven',
+         evidence: '1 of 1 sent back · team ✓'
+      });
+      const unread = { ...worried, ai_read: null };
+      expect(step(truthFunnel(dossier(), [unread], NOW), 'asked')).toMatchObject({
+         status: 'check',
+         evidence: '1 of 1 sent back · 1 not read yet'
+      });
+   });
+
+   it('paid back: on time is proven, overdue is a red flag', () => {
+      const loan = {
+         id: 'l1',
+         amount: 20,
+         total: 22,
+         repaid: 22,
+         loan_status: 'Funded',
+         repayment_status: 'Paid',
+         created_at: '2026-11-01T00:00:00Z',
+         funded_at: '2026-11-01T00:00:00Z',
+         due_date: '2026-11-30',
+         due_timezone: 'Asia/Manila',
+         repaid_at: '2026-11-20T00:00:00Z',
+         refunded_at: null,
+         repayment_schedule_late_at: null,
+         offplatform_settled_at: null,
+         is_test: false
+      };
+      expect(step(truthFunnel(dossier({ loans: [loan as never] }), [], NOW), 'repaid')).toMatchObject({
+         status: 'proven',
+         evidence: '1 of 1 on time · $20 lent'
+      });
+      const overdue = { ...loan, id: 'l2', repaid: 0, repayment_status: 'Unpaid', repaid_at: null, due_date: '2026-11-25' };
+      expect(step(truthFunnel(dossier({ loans: [loan as never, overdue as never] }), [], NOW), 'repaid')).toMatchObject({ status: 'flag' });
+   });
+});
+
+describe('claimedIncome', () => {
+   it('reads both the dollar bands and the peso bands', () => {
+      expect(claimedIncome('400_700')).toMatchObject({ lo: 23_000, label: '₱23k–41k' });
+      expect(claimedIncome('10_14k')).toMatchObject({ lo: 10_000, hi: 14_000 });
+      expect(claimedIncome('nonsense')).toBeNull();
+      expect(claimedIncome(null)).toBeNull();
+   });
+});
+
+describe('truthFunnel with the risk check (same 12 checks as the call post and Fund window)', () => {
+   const check = (key: string, status: AdminRiskCheck['status'], lines: string[] = []): AdminRiskCheck => ({
+      key,
+      title: key,
+      status,
+      lines
+   });
+   const real = dossier({}, { is_didit: 'ACTIVE', messenger_verified_at: '2026-11-20T00:00:00Z' });
+
+   it('a stop in any check under a layer turns it red, with the reason on the bar', () => {
+      const risk = [
+         check('account', 'ok'),
+         check('identity', 'ok'),
+         check('shared', 'stop', ['Same WhatsApp as @someone_else (rejected)']),
+         check('mule', 'ok')
+      ];
+      const s = step(truthFunnel(real, [], NOW, risk), 'identity');
+      expect(s.status).toBe('flag');
+      expect(s.reasons).toEqual(['🔴 Same WhatsApp as @someone_else (rejected)']);
+      expect(s.sources?.map((c) => c.key)).toEqual(['account', 'identity', 'shared', 'mule']);
+   });
+
+   it('nothing wrong is not the same as proven: green still needs evidence', () => {
+      const risk = [check('account', 'ok'), check('shared', 'ok'), check('mule', 'ok')];
+      // No ID, no Facebook: the risk checks are clean but there is nothing to prove who they are.
+      expect(step(truthFunnel(dossier(), [], NOW, risk), 'identity').status).toBe('none');
+      expect(step(truthFunnel(real, [], NOW, risk), 'identity').status).toBe('proven');
+   });
+
+   it("our own red without the risk check's shows as yellow, so red always means the risk check said stop", () => {
+      const notFit = dossier({
+         prescreens: [
+            {
+               created_at: '2026-11-21T00:00:00Z',
+               status: 'graded',
+               score: 40,
+               verdict: 'weak',
+               team_decision: 'not_fit',
+               flags: []
+            } as never
+         ]
+      });
+      expect(step(truthFunnel(notFit, [], NOW, [check('prescreen', 'ok')]), 'prescreen').status).toBe('check');
+      expect(step(truthFunnel(notFit, [], NOW, [check('prescreen', 'stop', ['team: not a fit'])]), 'prescreen').status).toBe('flag');
+   });
+
+   it('checks no layer claims show under "Also checked"', () => {
+      expect(otherChecks([check('loans', 'ok'), check('ai_review', 'watch'), check('device', 'ok')]).map((c) => c.key)).toEqual([
+         'ai_review'
+      ]);
+   });
+
+   it('worstOf: stop beats watch beats ok; none only when all are none', () => {
+      expect(worstOf([check('a', 'ok'), check('b', 'watch')])).toBe('check');
+      expect(worstOf([check('a', 'none'), check('b', 'ok')])).toBe('proven');
+      expect(worstOf([check('a', 'none')])).toBe('none');
+   });
+});
