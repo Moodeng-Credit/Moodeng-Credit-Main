@@ -31,6 +31,8 @@ export type TeamDueLoan = {
    username: string | null;
    facebookName: string | null;
    messengerContactId: string | null;
+   /** WhatsApp number as digits (users.whatsapp_number); shown as a wa.me link the team can tap. */
+   whatsappNumber?: string | null;
    onHold: boolean;
    /** Two-payment loans: which part is next, e.g. "part 1/2", and what the whole loan still owes. */
    part?: string | null;
@@ -54,13 +56,16 @@ const line = (loan: TeamDueLoan, now: Date) => {
    const label = when(daysUntil(loan, now));
    const part = loan.part ? ` (${loan.part}${loan.loanLeftUsd != null ? `, ${usd(loan.loanLeftUsd)} on the whole loan` : ''})` : '';
    const fb = loan.facebookName ? ` · FB: ${loan.facebookName}` : loan.messengerContactId ? ' · Messenger ✓' : ' · no FB';
-   return `• ${day(loan.dueDate)}${label ? ` (${label})` : ''} · ${who} · ${usd(loan.owedUsd)} left${loan.note ?? ''}${part}${fb}${loan.onHold ? ' · on hold' : ''}`;
+   const digits = (loan.whatsappNumber ?? '').replace(/\D/g, '');
+   const wa = digits.length >= 8 ? ` · WA: wa.me/${digits}` : '';
+   return `• ${day(loan.dueDate)}${label ? ` (${label})` : ''} · ${who} · ${usd(loan.owedUsd)} left${loan.note ?? ''}${part}${fb}${wa}${loan.onHold ? ' · on hold' : ''}`;
 };
 
 const total = (loans: TeamDueLoan[]) => usd(loans.reduce((sum, loan) => sum + loan.owedUsd, 0));
 
-/** The message and its 💬 buttons (one per borrower with Messenger, soonest first). */
-export const buildTeamLoansDue = (loans: TeamDueLoan[], now: Date) => {
+/** The message and its 💬 buttons (one per borrower with Messenger, soonest first). `intro` goes above
+ *  the list, e.g. "✅ Ana repaid" when it's re-posted after a repayment. */
+export const buildTeamLoansDue = (loans: TeamDueLoan[], now: Date, intro?: string) => {
    const sorted = [...loans].sort((a, b) => Date.parse(a.dueDate) - Date.parse(b.dueDate));
    const upcoming = sorted.filter((loan) => {
       const days = daysUntil(loan, now);
@@ -78,7 +83,7 @@ export const buildTeamLoansDue = (loans: TeamDueLoan[], now: Date) => {
          ? `⏰ Still overdue — ${overdue.length} loan${overdue.length === 1 ? '' : 's'}, ${total(overdue)}\n${overdue.map((loan) => line(loan, now)).join('\n')}`
          : null
    ].filter(Boolean);
-   const text = `💰 Loans due (${range}, Bangkok)\n\n${sections.join('\n\n')}`;
+   const text = `${intro ? `${intro}\n\n` : ''}💰 Loans due (${range}, Bangkok)\n\n${sections.join('\n\n')}`;
 
    const seen = new Set<string>();
    const buttons: Array<{ text: string; url: string }> = [];
