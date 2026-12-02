@@ -88,6 +88,7 @@ describe('privacy consent off: today’s screens', () => {
          setup();
          window.localStorage.setItem('md_code_step', String(Date.now()));
          window.localStorage.setItem('md_about_you_done', String(Date.now()));
+         window.localStorage.setItem('md_household_pledge_done', String(Date.now()));
          await expect(await mount(createElement(SignUpPage))).toMatchFileSnapshot(`${FIX}/signup-form.html`);
       });
       it(`/privacy (${name})`, async () => {

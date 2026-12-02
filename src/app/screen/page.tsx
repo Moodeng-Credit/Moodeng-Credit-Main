@@ -6,6 +6,7 @@ import { useSelector } from 'react-redux';
 import { useParams } from 'react-router-dom';
 
 import AboutYouStep from '@/components/aboutYou/AboutYouStep';
+import HouseholdPledgeStep from '@/components/aboutYou/HouseholdPledgeStep';
 import BrandedVideo from '@/components/BrandedVideo';
 import InviteCodeStep from '@/components/invite/InviteCodeStep';
 import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
@@ -23,6 +24,7 @@ import { useLocalization } from '@/i18n/LocalizationProvider';
 import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
+import { householdPledgeDoneHere, householdPledgeDoneOnAccount } from '@/lib/householdPledge';
 import type { IntakeFinish } from '@/lib/intake/api';
 import { firstOpenCard, notYetReason, visibleAnswers } from '@/lib/intake/cards';
 import { loadIntakePictures } from '@/lib/intake/pictures';
@@ -883,6 +885,29 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       };
    }, [preview, signedIn]);
    const askAbout = !preview && isAuthChecked && !askCode && !aboutAnswered && (signedIn ? aboutOnAccount === false : !aboutYouDoneHere());
+   // Then "Just you" (no mule accounts; people they live with tell us first — src/lib/householdPledge.ts), once.
+   const [pledgeAnswered, setPledgeAnswered] = useState(false);
+   const [pledgeOnAccount, setPledgeOnAccount] = useState<boolean | null>(null);
+   useEffect(() => {
+      if (preview || !signedIn) return;
+      if (householdPledgeDoneHere()) return setPledgeOnAccount(true);
+      let live = true;
+      void householdPledgeDoneOnAccount().then((done) => {
+         if (live) setPledgeOnAccount(done);
+      });
+      return () => {
+         live = false;
+      };
+   }, [preview, signedIn]);
+   const askPledge =
+      !preview &&
+      isAuthChecked &&
+      !askCode &&
+      !askAbout &&
+      // Signed in: wait for "About you" to load so the two cards keep their order.
+      !(signedIn && aboutOnAccount === null) &&
+      !pledgeAnswered &&
+      (signedIn ? pledgeOnAccount === false : !householdPledgeDoneHere());
    // The job they already gave at loan request (users.profession) fills in "What is your job?" once.
    // Only a starting value: empty or wrong, they just type, nothing waits on it.
    const jobPrefilled = useRef(false);
@@ -1531,6 +1556,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    }
    if (askCode) return <InviteCodeStep onDone={() => setCodeAnswered(true)} signedIn={signedIn} source="screen" />;
    if (askAbout) return <AboutYouStep onDone={() => setAboutAnswered(true)} signedIn={signedIn} source="screen" />;
+   if (askPledge) return <HouseholdPledgeStep onDone={() => setPledgeAnswered(true)} signedIn={signedIn} source="screen" />;
 
    return (
       <div className="min-h-screen bg-dv2-page">
