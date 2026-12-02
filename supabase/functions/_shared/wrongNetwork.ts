@@ -275,12 +275,12 @@ const announceFind = async (
    const enabled = userEnabled(cfg, f.userId);
    await teamAlert(
       svc,
-      `🧭 <b>Money on the wrong network</b>\n${who.label} has <b>$${usdcText(f.amount)} USDC on ${f.chain.name}</b> (their Moodeng address, not Base).\n` +
+      `🧭 Money on the wrong network\n${who.label} has $${usdcText(f.amount)} USDC on ${f.chain.name} (their Moodeng address, not Base).\n` +
          (enabled
-            ? `They can tap <b>Get my money back</b> in the app; it comes back to Base by itself.\n`
+            ? `They can tap "Get my money back" in the app; it comes back to Base by itself.\n`
             : `Recovery is OFF for them (wrong_network_recovery switch). Add them to user_ids to let them tap it back.\n`) +
          (relayer
-            ? `Gas wallet on ${f.chain.name}: ${relayer.balances[f.chain.key]} (needs a few dollars) — <code>${relayer.address}</code>`
+            ? `Gas wallet on ${f.chain.name}: ${relayer.balances[f.chain.key]} (needs a few dollars) — ${relayer.address}`
             : ''),
       f.userId
    );
@@ -367,7 +367,7 @@ export const quoteForUser = async (svc: SupabaseClient, userId: string): Promise
                if (r.burn_tx)
                   await teamAlert(
                      svc,
-                     `⚠️ Wrong-network money on ${chain.name} is gone after a failed try (tx <code>${r.burn_tx}</code>). Check the chain before telling the borrower anything.`,
+                     `⚠️ Wrong-network money on ${chain.name} is gone after a failed try (tx ${r.burn_tx}). Check the chain before telling the borrower anything.`,
                      userId
                   );
                continue;
@@ -574,7 +574,7 @@ export const submitForUser = async (svc: SupabaseClient, userId: string, body: S
       const who = await userLabel(svc, userId);
       await teamAlert(
          svc,
-         `⚠️ <b>Wrong-network recovery failed</b> for ${who.label} ($${usdcText(row.quote!.amount)} on ${chain.name}):\n<code>${msg.slice(0, 300)}</code>`,
+         `⚠️ Wrong-network recovery failed for ${who.label} ($${usdcText(row.quote!.amount)} on ${chain.name}):\n${msg.slice(0, 300)}`,
          userId
       );
       return { ok: false, error: 'send_failed', detail: msg.slice(0, 200) };
@@ -660,7 +660,7 @@ export const submitForUser = async (svc: SupabaseClient, userId: string, body: S
       const who = await userLabel(svc, userId);
       await teamAlert(
          svc,
-         `🧭 ${who.label} tapped <b>Get my money back</b>: $${usdcText(row.quote.amount)} left ${chain.name} (tx <code>${burnTx}</code>). It lands on Base in ~15–20 min.`,
+         `🧭 ${who.label} tapped "Get my money back": $${usdcText(row.quote.amount)} left ${chain.name} (tx ${burnTx}). It lands on Base in ~15–20 min.`,
          userId
       );
       return { ok: true, status: 'burned', tx: burnTx };
