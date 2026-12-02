@@ -2,8 +2,8 @@
 //  - nothing to show (switch off, not in the test list, still loading, RPC error / missing / timed out, an
 //    exchange without a lesson): it returns its children untouched. No wrapper element, so the flow renders
 //    byte-for-byte as before (src/test/baseLessonsGate.test.ts);
-//  - first-timer steps (lesson, pinball, basket): shown in front of the flow, one at a time, each with a
-//    "Skip for now" after 60 s that records `abandoned`; then the flow;
+//  - first-timer steps (lesson, pinball, basket): shown in front of the flow, one at a time, no skip
+//    (owner 2026-12-02); then the flow;
 //  - returning borrowers: the flow, plus a context that the address step reads (useCashOutBaseTick /
 //    BaseAddressReveal) for the tick box or the one-tap reminder.
 // The games load as their own chunk. If that chunk fails or takes more than 8 s, the flow shows without them.
