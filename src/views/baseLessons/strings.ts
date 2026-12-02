@@ -73,7 +73,10 @@ export const BASE_STRINGS = {
    whichApp: { en: 'Which app do you use?', fil: 'Aling app ang gamit mo?' },
    tapOne: { en: 'Tap one.', fil: 'Pumili ng isa.' },
    inGcash: { en: 'in GCash', fil: 'sa GCash' },
-   usdcIsMoney: { en: 'USDC is your money. The network is the jeep it rides.', fil: 'Ang USDC ay pera mo. Ang network ang jeep na sinasakyan nito.' },
+   usdcIsMoney: {
+      en: 'USDC is your money. The network is the jeep it rides.',
+      fil: 'Ang USDC ay pera mo. Ang network ang jeep na sinasakyan nito.'
+   },
    gcryptoPick: { en: 'In GCrypto, pick USDC (Base).', fil: 'Sa GCrypto, USDC (Base) ang piliin.' },
    gcryptoAlsoShown: { en: 'It is also shown as USDCBASE. Same coin.', fil: 'USDCBASE din ang tawag dito. Parehong coin.' },
    altGcryptoUsdcBase: { en: 'A GCrypto screen that says USDC (Base)', fil: 'GCrypto screen na may nakasulat na USDC (Base)' },
@@ -83,9 +86,15 @@ export const BASE_STRINGS = {
    altPdaxList: { en: 'The PDAX list with four kinds of USDC', fil: 'Listahan sa PDAX na may apat na klase ng USDC' },
    thisOneWrong: { en: 'This one is wrong.', fil: 'Mali ang isang ito.' },
    saysWorldchain: { en: 'It says Worldchain. Not Base.', fil: 'Worldchain ang nakasulat. Hindi Base.' },
-   readCardsHint: { en: 'Read the cards, then answer 3 quick questions.', fil: 'Basahin ang mga card, tapos sagutin ang 3 mabilis na tanong.' },
+   readCardsHint: {
+      en: 'Read the cards, then answer 3 quick questions.',
+      fil: 'Basahin ang mga card, tapos sagutin ang 3 mabilis na tanong.'
+   },
    swipeToRead: { en: 'Short cards. Swipe to read.', fil: 'Maiikling card. I-swipe para basahin.' },
-   pinballHow: { en: 'Pull the plunger down. Get the coin into BASE 2 times.', fil: 'Hilahin ang plunger. Ipasok ang coin sa BASE, 2 beses.' },
+   pinballHow: {
+      en: 'Pull the plunger down. Get the coin into BASE 2 times.',
+      fil: 'Hilahin ang plunger. Ipasok ang coin sa BASE, 2 beses.'
+   },
    tapVersion: { en: 'Tap version', fil: 'Bersyong tap' },
    tap: { en: 'tap', fil: 'i-tap' },
    holdToLaunch: { en: 'Hold to launch', fil: 'Pindutin para i-launch' },
@@ -105,7 +114,10 @@ export const BASE_STRINGS = {
       en: 'Push game. Push the BASE sign off the shelf into the basket.',
       fil: 'Laro ng pagtulak. Itulak ang BASE na karatula mula sa istante papunta sa basket.'
    },
-   basketTapHow: { en: 'Tap the BASE sign. 3 times. The signs move.', fil: 'I-tap ang BASE na karatula. 3 beses. Lumilipat ang mga karatula.' },
+   basketTapHow: {
+      en: 'Tap the BASE sign. 3 times. The signs move.',
+      fil: 'I-tap ang BASE na karatula. 3 beses. Lumilipat ang mga karatula.'
+   },
    nowConfirm: { en: 'Now confirm. Slide BASE to the right.', fil: 'Ngayon, i-confirm. I-slide ang BASE pakanan.' },
    tossHow: { en: 'Hold the coin. Let go to toss it into the BASE jeep.', fil: 'Pindutin ang coin. Bitawan para ihagis sa BASE na jeep.' },
    tossAria: { en: 'Toss game. Hold the coin, then let go.', fil: 'Laro ng paghagis. Pindutin ang coin, tapos bitawan.' },
@@ -130,8 +142,21 @@ export const BASE_STRINGS = {
    // NEW 2026-12-02 (owner): they type the network to finish the quiz. Native check.
    typeNetworkHere: { en: 'Type the network here', fil: 'I-type dito ang network' },
    typeToFinish: { en: 'Type it to finish.', fil: 'I-type para matapos.' },
-   typedNotBase: { en: 'Not that one. Only Base reaches your Moodeng app. Type Base.', fil: 'Hindi yan. Base lang ang umaabot sa Moodeng app mo. I-type ang Base.' },
-   playRow: { en: 'Base games', fil: 'Mga Base na laro' }
+   typedNotBase: {
+      en: 'Not that one. Only Base reaches your Moodeng app. Type Base.',
+      fil: 'Hindi yan. Base lang ang umaabot sa Moodeng app mo. I-type ang Base.'
+   },
+   playRow: { en: 'Base games', fil: 'Mga Base na laro' },
+   // NEW 2026-12-03 (owner): after typing Base they pick the app they will send from and see where Base is in it.
+   // Native check.
+   howSend: { en: 'How will you send it?', fil: 'Paano mo ipapadala?' },
+   tapYourApp: { en: 'Tap the app you will pay from.', fil: 'I-tap ang app na gagamitin mo sa pagbayad.' },
+   otherApp: { en: 'Other app', fil: 'Ibang app' },
+   binancePick: { en: 'In Binance, pick Network: Base.', fil: 'Sa Binance, Network: Base ang piliin.' },
+   binancePath: { en: 'Withdraw → USDC → Network → Base.', fil: 'Withdraw → USDC → Network → Base ang piliin.' },
+   otherPick: { en: 'In your app, pick the network called Base.', fil: 'Sa app mo, ang network na Base ang piliin.' },
+   noBaseStop: { en: 'No Base? Stop. Message us first.', fil: 'Walang Base? Huwag ituloy. Mag-message muna sa amin.' },
+   changeApp: { en: 'Change app', fil: 'Palitan ang app' }
 } as const satisfies Record<string, Record<BaseLang, string>>;
 
 export type BaseStringKey = keyof typeof BASE_STRINGS;
