@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { gasWalletStatus, prepareGas } from '../_shared/selfGas.ts';
+import { finishBurns, quoteForUser, relayerBalances, scanWrongNetwork, type SubmitBody, submitForUser } from '../_shared/wrongNetwork.ts';
 
 // Mints a one-time Openfort Shield "encryption session" for AUTOMATIC (self-custodial,
 // no-password) embedded-wallet recovery. This MUST run server-side: it holds the Shield
@@ -81,6 +82,18 @@ serve(async (req) => {
          return jsonResponse(await gasWalletStatus(supabase));
       }
 
+      // Team/cron: money sent on the wrong network (_shared/wrongNetwork.ts). 'wrongnet_tick' = look for USDC on
+      // other networks + finish bridges whose Circle attestation is ready; 'wrongnet_gas' = gas wallet per network.
+      if (body.action === 'wrongnet_tick' || body.action === 'wrongnet_gas') {
+         const adminToken = (Deno.env.get('ADMIN_API_TOKEN') ?? '').trim();
+         const presented = (req.headers.get('X-Admin-Token') ?? '').trim();
+         if (!adminToken || presented !== adminToken) return jsonResponse({ error: 'unauthorized' }, 401);
+         if (body.action === 'wrongnet_gas') return jsonResponse(await relayerBalances(supabase));
+         const finished = await finishBurns(supabase).catch((err) => ({ error: err instanceof Error ? err.message : String(err) }));
+         const scanned = await scanWrongNetwork(supabase).catch((err) => ({ error: err instanceof Error ? err.message : String(err) }));
+         return jsonResponse({ finished, scanned });
+      }
+
       const token = (req.headers.get('Authorization') ?? '').replace('Bearer ', '').trim();
       if (!token) return jsonResponse({ error: 'Missing authorization token' }, 401);
 
@@ -92,6 +105,14 @@ serve(async (req) => {
       // ever goes to this caller's own stored Instant Wallet.
       if (body.action === 'gas_prep') {
          return jsonResponse(await prepareGas(supabase, userData.user.id));
+      }
+
+      // Their own money on the wrong network: list + fresh quote, then the signed operation that brings it back.
+      if (body.action === 'wrongnet_status') {
+         return jsonResponse(await quoteForUser(supabase, userData.user.id));
+      }
+      if (body.action === 'wrongnet_submit') {
+         return jsonResponse(await submitForUser(supabase, userData.user.id, body as SubmitBody));
       }
 
       // ── The abuse gate ────────────────────────────────────────────────────────────────
