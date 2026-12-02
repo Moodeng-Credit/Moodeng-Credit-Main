@@ -96,9 +96,9 @@ describe('pinball (fixed step 1/480 s)', () => {
       const c = count3(Array.from({ length: 30 }, (_, k) => createPinball({ rng: seeded(300 + k) }).lanes.findIndex((l) => l.net === 'Base')));
       expect(c.every((n) => n > 0 && n <= 20), String(c)).toBe(true);
    });
-   it('GCrypto users see SOLANA + POLYGON, PDAX users WORLDCHAIN + POLYGON', () => {
+   it('GCrypto users see ETHEREUM + POLYGON (plain USDC + USDCPOL), PDAX users WORLDCHAIN + POLYGON', () => {
       const nets = (app: 'GCrypto' | 'PDAX') => createPinball({ app, rng: seeded(1) }).lanes.map((l) => l.net).sort().join(',');
-      expect(nets('GCrypto')).toBe('Base,Polygon,Solana');
+      expect(nets('GCrypto')).toBe('Base,Ethereum,Polygon');
       expect(nets('PDAX')).toBe('Base,Polygon,Worldchain');
    });
    it('launch-only (never flips) is reported; it rarely scores twice', () => {

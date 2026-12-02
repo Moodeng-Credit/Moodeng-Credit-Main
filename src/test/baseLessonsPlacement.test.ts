@@ -25,11 +25,14 @@ describe('decideBaseLessons: first-timers', () => {
    it('first cash-out: lesson + check, then the pinball', () => {
       expect(ok({}, 'cashout')).toEqual(['lesson', 'pinball']);
    });
-   it('first repayment when they never passed the lesson: lesson, then the basket', () => {
-      expect(ok({}, 'repay')).toEqual(['lesson', 'basket']);
+   it('first repayment when they never passed the lesson: lesson, then two games in a row (pinball, basket)', () => {
+      expect(ok({}, 'repay')).toEqual(['lesson', 'pinball', 'basket']);
    });
-   it('the lesson shows once: after passing it at cash-out, the first repayment is the basket only', () => {
-      expect(ok({ lesson_passed_at: at, pinball_done_at: at }, 'repay')).toEqual(['basket']);
+   it('the lesson shows once: after passing it at cash-out, the first repayment is the two games only', () => {
+      expect(ok({ lesson_passed_at: at, pinball_done_at: at }, 'repay')).toEqual(['pinball', 'basket']);
+   });
+   it('games done but the quiz never passed (and never repaid): the quiz again, then the reminder', () => {
+      expect(ok({ basket_done_at: at }, 'repay')).toEqual(['lesson', 'reminder']);
    });
    it('lesson passed at repay first: the first cash-out is the pinball only', () => {
       expect(ok({ lesson_passed_at: at, basket_done_at: at }, 'cashout')).toEqual(['pinball']);
@@ -51,8 +54,10 @@ describe('decideBaseLessons: returning borrowers', () => {
       expect(ok(pre, 'cashout')).toEqual(['tick']);
       expect(ok(pre, 'repay')).toEqual(['reminder']);
    });
-   it('cashed out before launch but never repaid: the basket at the first repayment, no lesson', () => {
-      expect(ok({ history_cashout: true }, 'repay')).toEqual(['basket']);
+   it('cashed out before launch but never repaid: the quiz AND both games at the first repayment', () => {
+      // 2026-12-02: a borrower who cashed out before launch got only the basket, never the quiz, and repaid on Ethereum.
+      expect(ok({ history_cashout: true }, 'repay')).toEqual(['lesson', 'pinball', 'basket']);
+      expect(ok({ history_cashout: true }, 'cashout')).toEqual(['tick']);
    });
 });
 

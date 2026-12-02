@@ -42,8 +42,8 @@ export const BASE_STRINGS = {
    whichOnePick: { en: 'Which one do you pick?', fil: 'Alin ang pipiliin mo?' },
    yesUsdcbaseIsBase: { en: 'Yes! USDCBASE = USDC on Base.', fil: 'Tama! USDCBASE = USDC sa Base.' },
    notPlainUsdc: {
-      en: 'Not plain USDC. That is another network. Pick USDCBASE.',
-      fil: 'Hindi yung USDC lang. Ibang network yan. USDCBASE ang piliin.'
+      en: 'Not plain USDC. That is Ethereum. The money gets stuck. Pick USDCBASE.',
+      fil: 'Hindi yung USDC lang. Ethereum yan. Maiipit ang pera. USDCBASE ang piliin.'
    },
    gotIt: { en: 'You got it. Base only.', fil: 'Kuha mo na. Base lang.' },
    moodengHappy: { en: 'Moodeng is happy', fil: 'Masaya si Moodeng' },

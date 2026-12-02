@@ -1,6 +1,6 @@
 // The first-timer steps in front of a flow (lazy chunk): lesson + check, pinball, basket, one after the other.
-// Each step is one attempt row on the server. After 60 s a "Skip for now" link appears under the card; it records
-// `abandoned` and moves on, so nobody is ever stuck before their money.
+// Each step is one attempt row on the server. After 60 s a "Skip for now" link appears under a GAME; it records
+// `abandoned` and moves on. The quiz (lesson) has no skip: it has to be passed (wrong answers can be retried).
 
 import { useEffect, useState } from 'react';
 
@@ -20,9 +20,11 @@ function Step({ step, where, app, onEnd }: { step: BaseStep; where: BaseWhere; a
    const rec = useRecorder({ kind, where, app, lang: c.lang });
    const [canSkip, setCanSkip] = useState(false);
    useEffect(() => {
+      // The quiz has no skip (owner 2026-12-02): it is the part that teaches "plain USDC is not Base".
+      if (step === 'lesson') return;
       const t = setTimeout(() => setCanSkip(true), SKIP_AFTER_MS);
       return () => clearTimeout(t);
-   }, []);
+   }, [step]);
    const done = () => {
       rec.finish();
       onEnd();
@@ -32,7 +34,13 @@ function Step({ step, where, app, onEnd }: { step: BaseStep; where: BaseWhere; a
          {step === 'lesson' ? (
             <BaseLesson app={app} rec={rec} onDone={done} />
          ) : step === 'pinball' ? (
-            <PinballGame app={app} rec={rec} onDone={done} />
+            <PinballGame
+               app={app}
+               rec={rec}
+               onDone={done}
+               kick={where === 'repay' ? c.beforePayBack : undefined}
+               doneLabel={where === 'repay' ? c.continue : undefined}
+            />
          ) : (
             <BasketGame app={app} rec={rec} onDone={done} />
          )}
