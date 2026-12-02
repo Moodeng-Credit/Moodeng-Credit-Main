@@ -8,7 +8,11 @@
 // Stored in the private messenger-attachments bucket as <user id | contact-<contact id>>/<date>-<uuid>.<ext>,
 // one row per item in messenger_attachments (unique per contact + media path, so re-runs skip what's saved).
 // Videos are listed but not stored: storage is near the free plan's 1 GB. 👍 and other stickers are skipped.
+// Only what's relevant is stored (George, 2026-12-02): each photo gets one quick AI look first
+// (messengerAttachmentRelevance.ts). Selfies, memes, food and other random photos get a row with
+// skipped = 'not_relevant' and their category, and no file. When the AI can't tell, the photo is kept.
 // Switch: telegram_bot_settings.messenger_archive ('off' = save nothing).
+import { photoRelevance } from './messengerAttachmentRelevance.ts';
 import { parseSendPulseEvents } from './sendpulseEvents.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -72,7 +76,18 @@ export async function archiveOn(svc: Svc): Promise<boolean> {
    return String((data as { value?: unknown } | null)?.value ?? 'on').replace(/"/g, '').trim().toLowerCase() !== 'off';
 }
 
-type Row = { contact_id: string; user_id: string | null; kind: string; source_key: string; path: string | null; mime: string | null; size: number | null; skipped: string | null; sent_at: string };
+type Row = {
+   contact_id: string;
+   user_id: string | null;
+   kind: string;
+   source_key: string;
+   path: string | null;
+   mime: string | null;
+   size: number | null;
+   skipped: string | null;
+   category: string | null;
+   sent_at: string;
+};
 
 async function fetchBytes(url: string): Promise<{ bytes: Uint8Array; mime: string } | { skipped: string }> {
    try {
@@ -110,13 +125,17 @@ export async function archiveAttachments(
       const key = sourceKey(item.url);
       if (have.has(key)) continue;
       have.add(key);
-      const row: Row = { contact_id: input.contactId, user_id: input.userId, kind: item.kind, source_key: key, path: null, mime: null, size: null, skipped: null, sent_at: sentAt };
+      const row: Row = { contact_id: input.contactId, user_id: input.userId, kind: item.kind, source_key: key, path: null, mime: null, size: null, skipped: null, category: null, sent_at: sentAt };
       if (item.kind === 'video') {
          row.skipped = 'video_not_stored';
       } else {
          const got = await fetchBytes(item.url);
+         const relevance = 'skipped' in got ? null : await photoRelevance(svc, got);
+         if (relevance) row.category = relevance.category;
          if ('skipped' in got) {
             row.skipped = got.skipped;
+         } else if (relevance && !relevance.keep) {
+            row.skipped = 'not_relevant';
          } else {
             const path = `${folderOf(input.userId, input.contactId)}/${sentAt.slice(0, 10)}-${crypto.randomUUID()}.${extOf(got.mime)}`;
             const { error } = await svc.storage.from(BUCKET).upload(path, got.bytes, { contentType: got.mime, upsert: false });

@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // Every photo and file they sent the Page on Messenger (messenger_attachments, saved since 2026-12-02 —
-// _shared/messengerAttachmentArchive.ts). Links last an hour. Nothing shows when there are none.
+// _shared/messengerAttachmentArchive.ts). Only relevant ones are stored (IDs, proof, receipts, screenshots,
+// documents); links last an hour. Nothing shows when there are none.
 
 export interface MessengerFile {
    id: string;
@@ -12,6 +13,7 @@ export interface MessengerFile {
    mime: string | null;
    size: number | null;
    skipped: string | null;
+   category: string | null;
    sent_at: string;
    url: string | null;
 }
@@ -20,6 +22,14 @@ const SHOW_FIRST = 12;
 
 const when = (iso: string) =>
    new Date(iso).toLocaleString('en-GB', { timeZone: 'Asia/Bangkok', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+const CATEGORY: Record<string, string> = {
+   id: 'ID',
+   proof_of_income: 'Income proof',
+   payment_proof: 'Payment',
+   screenshot: 'Screenshot',
+   document: 'Document'
+};
 
 const fileLabel = (f: MessengerFile) =>
    f.kind === 'video' ? '🎬 Video (not saved)' : f.mime === 'application/pdf' ? '📄 PDF' : `📎 ${f.mime?.split('/')[1] ?? 'file'}`;
@@ -55,7 +65,10 @@ export function MessengerFilesRow({ userId }: { userId: string }) {
                f.kind === 'image' && f.url && f.mime?.startsWith('image/') ? (
                   <a key={f.id} href={f.url} target="_blank" rel="noreferrer" className="group block">
                      <img src={f.url} alt="" loading="lazy" className="aspect-square w-full rounded-xl object-cover ring-1 ring-[#2a1453] group-hover:ring-[#f5c542]" />
-                     <span className="mt-1 block text-[11px] text-[#a89bb8]">{when(f.sent_at)}</span>
+                     <span className="mt-1 block text-[11px] text-[#a89bb8]">
+                        {f.category && CATEGORY[f.category] ? `${CATEGORY[f.category]} · ` : ''}
+                        {when(f.sent_at)}
+                     </span>
                   </a>
                ) : (
                   <a
