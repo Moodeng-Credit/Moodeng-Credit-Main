@@ -863,6 +863,18 @@ export async function gradePreScreening(
                      if (q.kind === 'doc' && isLockedPdf(file)) return { q: q.id, text: null, video: null };
                      return q.kind === 'photo' ? { q: q.id, photo: file, extra: photoFacts(a) } : { q: q.id, doc: file };
                   }
+                  // No video file but the sound uploaded: Gemini hears the wav. Before 2026-12-02 it was skipped, so the
+                  // answer read "Not heard" even when they talked the whole time. A wav that won't download = as before.
+                  const sound = !a?.text?.trim() && !a?.video && a?.audio ? await download(a.audio).catch(() => null) : null;
+                  if (sound) {
+                     return {
+                        q: q.id,
+                        text: null,
+                        video: null,
+                        audio: { mime: 'audio/wav', bytes: sound.bytes },
+                        ...(q.kind === 'medical' && a?.choice ? { extra: { choice: a.choice } } : {})
+                     };
+                  }
                   if (a?.text?.trim() || !a?.video) {
                      return {
                         q: q.id,
