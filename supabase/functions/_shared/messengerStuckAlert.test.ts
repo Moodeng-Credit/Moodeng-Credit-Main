@@ -155,10 +155,12 @@ Deno.test('suggestion card: Facebook name, borrower, code and the names we compa
 // Minimal stand-in for the supabase-js query builder. users: an update (guarded by
 // messenger_verified_at IS NULL) returns `updated`, a plain select returns `existing`.
 // contact_verification_codes: the borrower's open code (with any suggested Facebook chat).
-const fakeDb = (updated: unknown, existing: unknown, openCode: unknown = null) => {
+const fakeDb = (updated: unknown, existing: unknown, openCode: unknown = null, takenBy: unknown = null) => {
    const writes: unknown[] = [];
    return {
       writes,
+      // messenger_taken_by: the other account already on this Facebook chat (one Messenger per account).
+      rpc: () => Promise.resolve({ data: takenBy, error: null }),
       from: (table: string) => {
          let isUpdate = false;
          const builder = {
@@ -230,4 +232,17 @@ Deno.test('alert: a same-email guest account with Facebook connected = second ac
    assertEquals(unconnected.startsWith('📵 Facebook not confirmed — Aya'), true);
    assertEquals(unconnected.includes("👯 Same email as @aya-old's guest account"), true);
    assertEquals(connectedTwin([]), null);
+});
+
+Deno.test('markMessengerVerified: refuses a Facebook chat already on another account', async () => {
+   const db = fakeDb({ username: 'aya-b5e3f9', display_name: 'Aya' }, null, { suggested_contact_id: 'sp-contact-1', suggested_contact_name: 'Aya' }, {
+      user_id: 'other',
+      username: 'firstacct',
+      display_name: null,
+      status: 'approved'
+   });
+   const result = await markMessengerVerified(db, USER_ID, '@george');
+   assertEquals(result.ok, false);
+   assertEquals(result.summary, 'Not verified: that Facebook chat is already on @firstacct (approved). One Messenger per account.');
+   assertEquals(db.writes.length, 0);
 });
