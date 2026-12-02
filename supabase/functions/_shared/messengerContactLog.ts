@@ -88,6 +88,9 @@ export const logMessengerContact = async (
 export const claimContactRows = async (svc: Svc, userId: string, contactId: string) => {
    const { error } = await svc.from('messenger_contact_events').update({ user_id: userId }).eq('contact_id', contactId).is('user_id', null);
    if (error) console.error('messengerContactLog: claim rows failed', error.message);
+   // Their saved Messenger photos/files from before they connected (messenger_attachments) are theirs too.
+   const { error: filesError } = await svc.from('messenger_attachments').update({ user_id: userId }).eq('contact_id', contactId).is('user_id', null);
+   if (filesError) console.error('messengerContactLog: claim files failed', filesError.message);
    const now = new Date().toISOString();
    const { error: contactError } = await svc
       .from('messenger_contacts')

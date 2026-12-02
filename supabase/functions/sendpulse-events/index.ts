@@ -32,6 +32,7 @@ import {
    sendMessengerMessage,
    TIKTOK_BOT_ID
 } from '../_shared/sendpulse.ts';
+import { archiveEventAttachments } from '../_shared/messengerAttachmentArchive.ts';
 import { metaWebhookChallenge } from '../_shared/metaMessenger.ts';
 import { parseSendPulseEvents, type SendPulseEvent } from '../_shared/sendpulseEvents.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
@@ -348,6 +349,11 @@ serve(async (req) => {
          if (known && !known.facebookName) {
             await saveFacebookName(svc, known.userId, messengerDisplayName(await getMessengerContact(event.contactId)));
          }
+         // Keep a copy of every photo/file they send (George, 2026-12-02), whatever happens to the message next.
+         const archiving = archiveEventAttachments(svc, event, known?.userId ?? null);
+         const rt = (globalThis as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+         if (rt?.waitUntil) rt.waitUntil(archiving);
+         else await archiving;
          const contactId = event.contactId;
          const remembered = await rememberMessengerContact(
             svc,
