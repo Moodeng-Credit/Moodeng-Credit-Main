@@ -176,6 +176,25 @@ export async function getLoanCapStatus(loanId: string): Promise<LoanCapStatus> {
    return data as LoanCapStatus;
 }
 
+/** Another account that shares a WhatsApp / Facebook / phone / wallet / cash-out address / ID with the borrower. */
+export interface FundingLink {
+   user_id: string;
+   username: string | null;
+   name: string | null;
+   status: string | null;
+   via: string[];
+   loans: number;
+   owed: number;
+}
+
+/** Final check before funding (admin-fund-loan linked_status). */
+export async function getLoanFundingLinks(loanId: string): Promise<FundingLink[]> {
+   const supabase = getSupabaseBrowserClient();
+   const { data, error } = await supabase.functions.invoke('admin-fund-loan', { body: { action: 'linked_status', loanId } });
+   if (error || !Array.isArray(data?.links)) throw new Error(data?.error || error?.message || 'Could not check other accounts');
+   return data.links as FundingLink[];
+}
+
 /** Override a borrower's cap for this loan, with a reason (saved and posted to the team). */
 export async function overrideLoanCap(loanId: string, reason: string): Promise<LoanCapStatus> {
    const supabase = getSupabaseBrowserClient();

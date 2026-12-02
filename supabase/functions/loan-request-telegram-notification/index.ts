@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { adminUserUrl } from '../_shared/adminCards.ts';
 import { capStatus } from '../_shared/loanCap.ts';
+import { fundingLinksNote, loadFundingLinks } from '../_shared/fundingLinks.ts';
 import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
 import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: statement step
 import { readSwitches, rememberRequestCard, repeatRequestLines, whyNowFollowUp } from '../_shared/repeatAutoEligibleLoad.ts';
@@ -255,7 +256,9 @@ serve(async (req) => {
       // HOOK statement step (switch statement_required): 🧾 the 30-day history line; links the fresh statement to this
       // request. Not asked (switch off, test list, Indonesia) → no line. No fresh one (an old app) → said, never blocked.
       const statement = await statementForRequest(supabase, loan.borrower_user_id, dryRun ? null : loan.id);
-      const adminMessage = composeAdminMessage(tier1RequestNote(tierInfo) + softCapNote, income?.line, statement.line ? [...autoLines, statement.line] : autoLines, message);
+      // Final check: other accounts on the same WhatsApp / Facebook / phone / cash-out address (mule case 12-01).
+      const linksNote = loan.borrower_user_id ? fundingLinksNote(await loadFundingLinks(supabase, loan.borrower_user_id)) : '';
+      const adminMessage = composeAdminMessage(linksNote + tier1RequestNote(tierInfo) + softCapNote, income?.line, statement.line ? [...autoLines, statement.line] : autoLines, message);
 
       if (dryRun) {
          return new Response(JSON.stringify({ message, adminMessage, loanUrl }), {

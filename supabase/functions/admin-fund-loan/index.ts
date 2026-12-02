@@ -3,6 +3,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 
 import { postLoanFundedToTeam } from '../_shared/teamLoanFeed.ts'
 import { alertFundedOverCapWithoutOverride, capBlock, capStatus, overrideCap } from '../_shared/loanCap.ts'
+import { fundingLinkLine, loadFundingLinks } from '../_shared/fundingLinks.ts'
+import { sendTelegramMessage } from '../_shared/telegram.ts'
 import { checkNow, markSent, payNow, payoutStatus, recordByTxid, releasePayout } from '../_shared/idManualFunding.ts'
 import { createPayoutWallet, payoutWalletStatus } from '../_shared/idPayoutWallet.ts'
 import { recordVaultDraw, vaultBridgeStatus, vaultDrawQuote } from '../_shared/idVaultBridge.ts'
@@ -66,6 +68,31 @@ const announceFunding = async (supabase: any, loanId: string) => {
   }
 }
 
+// deno-lint-ignore no-explicit-any
+const alertFundedWithLinks = async (supabase: any, loanId: string, borrowerId: string | null | undefined, callerId: string) => {
+  try {
+    const links = await loadFundingLinks(supabase, borrowerId)
+    if (!links?.length || !borrowerId) return
+    const [{ data: who }, { data: admin }, { data: chatRow }, { data: loan }] = await Promise.all([
+      supabase.from('users').select('username').eq('id', borrowerId).maybeSingle(),
+      supabase.from('users').select('username, display_name').eq('id', callerId).maybeSingle(),
+      supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle(),
+      supabase.from('loans').select('loan_amount').eq('id', loanId).maybeSingle(),
+    ])
+    const chat = (chatRow as { value?: string } | null)?.value
+    if (!chat) return
+    const borrower = who?.username ? `@${who.username}` : borrowerId.slice(0, 8)
+    const by = admin?.username ? `@${admin.username}` : admin?.display_name || 'an admin'
+    const text =
+      `🚨 Funded ${borrower} ($${Number(loan?.loan_amount ?? 0)}) by ${by}, although they share details with:\n` +
+      links.slice(0, 5).map((l) => `• ${fundingLinkLine(l)}`).join('\n') +
+      `\nIf this is a mule or second account, block both now.\nAdmin: https://moodeng.app/admin/user/${borrowerId}`
+    await sendTelegramMessage(chat, text, { aboutUserIds: [borrowerId, ...links.slice(0, 3).map((l) => l.user_id)] })
+  } catch (err) {
+    console.error(`admin-fund-loan: linked alert failed for ${loanId}: ${(err as Error).message}`)
+  }
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders })
   if (req.method !== 'POST') return json({ error: 'Method not allowed' }, 405)
@@ -104,6 +131,16 @@ serve(async (req) => {
       if (body.action === 'cap_status') return json(await capStatus(supabase, loanId))
       const res = await overrideCap(supabase, loanId, callerId, body.reason)
       return json(res, res.ok ? 200 : 400)
+    }
+    // Final check before funding (_shared/fundingLinks.ts): other accounts on the same WhatsApp / Facebook /
+    // phone / wallet / cash-out address / ID. The Fund modal shows them and asks for a tick.
+    if (body?.action === 'linked_status') {
+      const loanId = typeof body.loanId === 'string' ? body.loanId : ''
+      if (!loanId) return json({ error: 'Missing loanId' }, 400)
+      const { data: loanRow } = await supabase.from('loans').select('borrower_user_id').eq('id', loanId).maybeSingle()
+      const links = await loadFundingLinks(supabase, (loanRow as { borrower_user_id?: string | null } | null)?.borrower_user_id)
+      if (links === null) return json({ error: 'Could not check other accounts' }, 500)
+      return json({ links })
     }
     // Steps that move money on their own (Indonesia vault draw quote, automatic Walt payout) stop here.
     if (body?.action === 'id_vault_quote' || body?.action === 'walt_payout_auto') {
@@ -283,6 +320,9 @@ serve(async (req) => {
         .then((s) => (capBlock(s) ? alertFundedOverCapWithoutOverride(supabase, loanId, s) : null))
         .catch((err) => console.error(`admin-fund-loan: cap check failed for ${loanId}: ${(err as Error).message}`)),
     )
+
+    // Funded although it shares details with another account: tell the team once, with who funded it.
+    runAfterReply(alertFundedWithLinks(supabase, loanId, (data as { borrower_user_id?: string | null }).borrower_user_id, callerId))
 
     return json({ data, message: 'Loan funding recorded' }, 200)
   } catch (error) {
