@@ -85,6 +85,11 @@
 .bl .bl-x.okb { background: var(--bl-green); }
 .bl .bl-x.st { margin: 8px auto 0; width: 36px; height: 36px; font-size: 20px; }
 .bl .bl-same .bl-x.st { margin: 0; }
+.bl .bl-how .bl-opts { margin-top: 14px; }
+.bl .bl-how .bl-again { align-self: center; margin-top: 4px; }
+.bl .bl-how-gap { height: 14px; }
+.bl .bl-how .bl-pic { width: 100%; box-sizing: border-box; }
+.bl .bl-how .bl-opts { width: 100%; }
 .bl .bl-apps { display: grid; gap: 12px; width: 100%; padding: 0 22px; box-sizing: border-box; }
 .bl .bl-dots { display: flex; justify-content: center; gap: 7px; margin: 12px 0 10px; }
 .bl .bl-dots i { width: 9px; height: 9px; border-radius: 999px; background: #d9d0e6; }
