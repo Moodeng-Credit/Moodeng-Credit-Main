@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { fetchMyBaseLessons } from '@/views/baseLessons/api';
+import { typedIsBase } from '@/views/baseLessons/networks';
 import {
    type BaseLessonsServerState,
    cashoutVariant,
@@ -131,5 +132,14 @@ describe('per-app variant follows the method the flow already knows', () => {
       expect(repayVariant('gcrypto')).toBe('GCrypto');
       expect(repayVariant('pdax')).toBe('PDAX');
       for (const p of ['coinsph', 'binance', 'tokocrypto', 'reku', 'pintu', 'indodax', 'moneybees']) expect(repayVariant(p)).toBeNull();
+   });
+});
+
+describe('typed answer at the end of the quiz', () => {
+   it('accepts Base however it is typed', () => {
+      for (const t of ['Base', 'base', ' BASE ', 'Base network', 'USDC (Base)', 'USDCBASE']) expect(typedIsBase(t), t).toBe(true);
+   });
+   it('refuses anything else', () => {
+      for (const t of ['', 'Ethereum', 'USDC', 'Polygon', 'bas', 'basee', 'Base or Ethereum']) expect(typedIsBase(t), t).toBe(false);
    });
 });

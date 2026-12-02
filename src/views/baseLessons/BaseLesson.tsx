@@ -6,7 +6,7 @@
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ASSET, type BaseApp, type Net, shuffle } from '@/views/baseLessons/networks';
+import { ASSET, type BaseApp, type Net, shuffle, typedIsBase } from '@/views/baseLessons/networks';
 import type { BaseRecorder } from '@/views/baseLessons/recorder';
 import { buzz, pop } from '@/views/baseLessons/sound';
 import { BaseCard, Jeep, netItems, type PickItem, Picker, useBaseCopy, useReducedMotion } from '@/views/baseLessons/ui';
@@ -22,6 +22,11 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
    const rm = useReducedMotion();
    const [app, setApp] = useState<BaseApp | null>(knownApp);
    const [view, setView] = useState<'read' | 'quiz' | 'pass'>('read');
+   // Last step (owner 2026-12-02): after passing the check they TYPE the network they will use. Continue stays grey
+   // until it says Base.
+   const [typed, setTyped] = useState('');
+   const [typedWrong, setTypedWrong] = useState(false);
+   const typedOk = typedIsBase(typed);
    const panels: Panel[] = useMemo(
       () => [...(knownApp ? [] : (['chooser'] as Panel[])), 'jeeps', ...(app === 'PDAX' ? (['pdaxMany', 'pdaxWrong'] as Panel[]) : (['gc'] as Panel[]))],
       [knownApp, app]
@@ -87,7 +92,7 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
          footer={
             <>
                {view === 'read' ? <p className="bl-hint">{c.readCardsHint}</p> : null}
-               <button type="button" className="bl-main" disabled={view !== 'pass'} onClick={onDone}>
+               <button type="button" className="bl-main" disabled={view !== 'pass' || !typedOk} onClick={onDone}>
                   {c.continue}
                </button>
             </>
@@ -237,6 +242,33 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
                   <img src={ASSET('app-approved.webp')} alt={c.moodengHappy} />
                   <h1 className="bl-t">{c.gotIt}</h1>
                   <div className="bl-lost">{c.lost}</div>
+                  <label className="bl-type">
+                     <span>{c.whichNetworkSend}</span>
+                     <input
+                        type="text"
+                        value={typed}
+                        placeholder={c.typeNetworkHere}
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="off"
+                        spellCheck={false}
+                        enterKeyHint="done"
+                        aria-invalid={typedWrong}
+                        onChange={(e) => {
+                           setTyped(e.target.value);
+                           setTypedWrong(false);
+                        }}
+                        onBlur={() => setTypedWrong(typed.trim().length > 0 && !typedIsBase(typed))}
+                        onKeyDown={(e) => {
+                           if (e.key !== 'Enter') return;
+                           if (typedIsBase(typed)) onDone();
+                           else setTypedWrong(true);
+                        }}
+                     />
+                  </label>
+                  <p className={`bl-type-fb ${typedOk ? 'good' : typedWrong ? 'bad' : ''}`} aria-live="polite">
+                     {typedOk ? c.yesBaseOnly : typedWrong ? c.typedNotBase : c.typeToFinish}
+                  </p>
                </div>
             )}
          </div>

@@ -23,6 +23,12 @@ export const WRONG: Net[] = ['Worldchain', 'Polygon', 'Solana', 'Avalanche', 'BN
 // address, so it was the least useful wrong pick). GCrypto is the default.
 export const wrongNets = (app: BaseApp | null | undefined): Net[] => (app === 'PDAX' ? ['Worldchain', 'Polygon'] : ['Ethereum', 'Polygon']);
 
+/** The typed answer at the end of the quiz: "Base" in any case/spacing; "USDC (Base)" / "USDCBASE" also count. */
+export function typedIsBase(text: string): boolean {
+   const t = text.toLowerCase().replace(/[^a-z]/g, '');
+   return t === 'base' || t === 'usdcbase' || t === 'basenetwork';
+}
+
 export const randInt = (rng: Rng, n: number) => Math.floor(rng() * n);
 
 export function shuffle<T>(a: T[], rng: Rng = Math.random): T[] {
