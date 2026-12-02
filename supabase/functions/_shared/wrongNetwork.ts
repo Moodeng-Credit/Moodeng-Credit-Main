@@ -115,7 +115,9 @@ const accountSetup = async (svc: SupabaseClient, client: any, account: Hex, depl
    const { data: secretJson } = await svc.rpc('openfort_payout_secret');
    const secretKey = String((typeof secretJson === 'string' ? JSON.parse(secretJson) : secretJson)?.secretKey ?? '');
    if (!secretKey) throw new Error('openfort secret missing');
-   const res = await fetch(`https://api.openfort.io/v2/accounts?address=${account}&limit=5`, {
+   // Openfort's address filter is case-sensitive: our rows store the wallet lowercase, so send the checksummed form.
+   const { getAddress } = await loadViem();
+   const res = await fetch(`https://api.openfort.io/v2/accounts?address=${getAddress(account)}&limit=5`, {
       headers: { Authorization: `Bearer ${secretKey}` }
    });
    if (!res.ok) throw new Error(`openfort accounts ${res.status}`);
