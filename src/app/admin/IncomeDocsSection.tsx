@@ -100,7 +100,17 @@ function DocPreviews({ files, onOpen }: { files: AdminIncomeDocument['files']; o
  * With `userId`: only that borrower's sends, decided ones too (call sheet + their account in Admin → Users),
  * so the team sees every proof and the AI's read while deciding the case. Team-only, never shown to them.
  */
-export default function IncomeDocsSection({ userId }: { userId?: string } = {}) {
+export default function IncomeDocsSection({
+   userId,
+   since,
+   onCount
+}: {
+   userId?: string;
+   /** With `userId`: only sends at/after this time (ISO), and nothing at all when there are none. */
+   since?: string;
+   /** How many sends are shown, once loaded (the call sheet's "Since the call" card). */
+   onCount?: (n: number) => void;
+} = {}) {
    const [docs, setDocs] = useState<AdminIncomeDocument[]>([]);
    const [loading, setLoading] = useState(true);
    const [error, setError] = useState<string | null>(null);
@@ -159,20 +169,30 @@ export default function IncomeDocsSection({ userId }: { userId?: string } = {}) 
    // and approved anyway, but not counted as "to review".
    const resent = docs.filter((d) => !d.decision && d.verdict === 'resend' && d.risk !== 'red');
    const focused = docs.find((d) => d.id === focusId);
+   const sinceMs = since ? Date.parse(since) : NaN;
    const shown = userId
-      ? docs
+      ? Number.isNaN(sinceMs)
+         ? docs
+         : docs.filter((d) => Date.parse(d.created_at) >= sinceMs)
       : [...(focused ? [focused] : []), ...(showReviewed ? docs : docs.filter((d) => !d.decision)).filter((d) => d !== focused)];
+
+   useEffect(() => {
+      if (!loading) onCount?.(shown.length);
+   }, [loading, shown.length, onCount]);
 
    useEffect(() => {
       if (focused) document.getElementById(`income-doc-${focused.id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
    }, [focused]);
+
+   if (since && !shown.length) return null;
 
    return (
       <section className="space-y-4">
          {userId ? (
             <div className="flex items-center justify-between gap-3">
                <p className="text-sm font-black uppercase text-[#a89bb8]">
-                  Proof of income · team only{docs.length ? ` (${docs.length} ${docs.length === 1 ? 'send' : 'sends'})` : ''}
+                  {since ? 'Proof of income (page or Messenger)' : 'Proof of income · team only'}
+                  {shown.length ? ` (${shown.length} ${shown.length === 1 ? 'send' : 'sends'})` : ''}
                </p>
                <button
                   type="button"

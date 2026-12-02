@@ -249,8 +249,20 @@ function RequestCard({ r, onChanged }: { r: AdminProofRequest; onChanged: () => 
    );
 }
 
-/** With `userId`: every proof request to that person, any status (call sheet + account). */
-export default function ProofRequestsSection({ userId }: { userId?: string } = {}) {
+/** Asked or sent back at/after `since` (ISO). */
+const afterSince = (r: AdminProofRequest, since: number) =>
+   Date.parse(r.created_at) >= since || (r.submitted_at ? Date.parse(r.submitted_at) >= since : false);
+
+/**
+ * With `userId`: every proof request to that person, any status (call sheet + account).
+ * With `since` too: only the ones asked or sent back since then, and nothing at all when there are none
+ * (the call sheet's "Since the call" card). `onCount` reports how many that is once loaded.
+ */
+export default function ProofRequestsSection({
+   userId,
+   since,
+   onCount
+}: { userId?: string; since?: string; onCount?: (n: number) => void } = {}) {
    const [rows, setRows] = useState<AdminProofRequest[]>([]);
    const [loading, setLoading] = useState(true);
    const [error, setError] = useState<string | null>(null);
@@ -275,11 +287,24 @@ export default function ProofRequestsSection({ userId }: { userId?: string } = {
    }, [load]);
 
    const counts = Object.fromEntries(FILTERS.map((f) => [f.id, rows.filter((r) => r.status === f.id).length])) as Record<Filter, number>;
-   const shown = userId ? rows : rows.filter((r) => r.status === filter);
+   const sinceMs = since ? Date.parse(since) : NaN;
+   const shown = userId
+      ? Number.isNaN(sinceMs)
+         ? rows
+         : rows.filter((r) => afterSince(r, sinceMs))
+      : rows.filter((r) => r.status === filter);
+
+   useEffect(() => {
+      if (!loading) onCount?.(shown.length);
+   }, [loading, shown.length, onCount]);
+
+   if (since && !shown.length) return null;
 
    return (
       <section className="space-y-4">
-         {userId ? <p className="text-sm font-black uppercase text-[#a89bb8]">Proof requests · team only</p> : null}
+         {userId ? (
+            <p className="text-sm font-black uppercase text-[#a89bb8]">{since ? 'What you asked for' : 'Proof requests · team only'}</p>
+         ) : null}
          {userId ? null : (
             <>
                <div className="flex flex-wrap items-end justify-between gap-3">
