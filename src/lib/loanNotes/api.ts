@@ -195,6 +195,32 @@ export async function getLoanFundingLinks(loanId: string): Promise<FundingLink[]
    return data.links as FundingLink[];
 }
 
+/** One check in the risk verdict (supabase/functions/_shared/riskVerdict.ts). */
+export interface RiskCheck {
+   key: string;
+   title: string;
+   status: 'ok' | 'watch' | 'stop' | 'none';
+   lines: string[];
+}
+
+/** The one risk check for a borrower: every check 1 by 1, a rule verdict, and the AI's read (it may raise it). */
+export interface RiskVerdict {
+   stage: 'pre_call' | 'pre_fund' | 'manual';
+   verdict: 'go' | 'careful' | 'stop';
+   rule_verdict: 'go' | 'careful' | 'stop';
+   checks: RiskCheck[];
+   ai: { verdict?: string | null; summary?: string; worries?: string[]; ask_on_call?: string[]; error?: string } | null;
+   at: string;
+}
+
+/** The risk check saved under the request card (≤12 h), or a fresh one (fresh = "Run the check again"). Null = off / test account. */
+export async function getLoanRiskVerdict(loanId: string, fresh = false): Promise<RiskVerdict | null> {
+   const supabase = getSupabaseBrowserClient();
+   const { data, error } = await supabase.functions.invoke('admin-fund-loan', { body: { action: 'risk_verdict', loanId, fresh } });
+   if (error || !data || data.error) throw new Error(data?.error || error?.message || 'Could not run the risk check');
+   return (data.verdict ?? null) as RiskVerdict | null;
+}
+
 /** Override a borrower's cap for this loan, with a reason (saved and posted to the team). */
 export async function overrideLoanCap(loanId: string, reason: string): Promise<LoanCapStatus> {
    const supabase = getSupabaseBrowserClient();
