@@ -18,8 +18,16 @@ export const NET: Record<Net, { c: string }> = {
 
 export const WRONG: Net[] = ['Worldchain', 'Polygon', 'Solana', 'Avalanche', 'BNB', 'Ethereum'];
 
-// PDAX shows Worldchain (owner's screenshot); GCrypto's wrong coins are USDCSOL / USDCPOL. GCrypto is the default.
-export const wrongNets = (app: BaseApp | null | undefined): Net[] => (app === 'PDAX' ? ['Worldchain', 'Polygon'] : ['Solana', 'Polygon']);
+// PDAX shows Worldchain (owner's screenshot). GCrypto: plain USDC (= Ethereum) and USDCPOL, the two that take a
+// 0x address and lose the money (2026-12-02 a borrower repaid on Ethereum from GCrypto; Solana can't take a 0x
+// address, so it was the least useful wrong pick). GCrypto is the default.
+export const wrongNets = (app: BaseApp | null | undefined): Net[] => (app === 'PDAX' ? ['Worldchain', 'Polygon'] : ['Ethereum', 'Polygon']);
+
+/** The typed answer at the end of the quiz: "Base" in any case/spacing; "USDC (Base)" / "USDCBASE" also count. */
+export function typedIsBase(text: string): boolean {
+   const t = text.toLowerCase().replace(/[^a-z]/g, '');
+   return t === 'base' || t === 'usdcbase' || t === 'basenetwork';
+}
 
 export const randInt = (rng: Rng, n: number) => Math.floor(rng() * n);
 

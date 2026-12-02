@@ -1,10 +1,12 @@
 // Card 1 "Read this once" + the 3-question check (prototype cards mr / mrp / ck). Starts with "Which app do you use?"
 // (GCrypto first, nothing preselected) unless the flow already knows the app. The main button stays grey until
 // every panel is seen and the check is passed. Every wrong answer is explained and can be retried.
+// Each card stays on screen PANEL_HOLD_MS before it counts as read and Next unlocks (owner 2026-12-02: a borrower
+// flicked past the cards and repaid on Ethereum), so the cards can't be swiped through unread.
 
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ASSET, type BaseApp, type Net, shuffle } from '@/views/baseLessons/networks';
+import { ASSET, type BaseApp, type Net, shuffle, typedIsBase } from '@/views/baseLessons/networks';
 import type { BaseRecorder } from '@/views/baseLessons/recorder';
 import { buzz, pop } from '@/views/baseLessons/sound';
 import { BaseCard, Jeep, netItems, type PickItem, Picker, useBaseCopy, useReducedMotion } from '@/views/baseLessons/ui';
@@ -13,18 +15,27 @@ const COINS: Record<string, string> = { USDC: 'plain_USDC', USDCSOL: 'Solana', U
 
 type Panel = 'chooser' | 'jeeps' | 'gc' | 'pdaxMany' | 'pdaxWrong';
 
+const PANEL_HOLD_MS = 2500;
+
 export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseApp | null; rec: BaseRecorder; onDone: () => void }) {
    const c = useBaseCopy();
    const rm = useReducedMotion();
    const [app, setApp] = useState<BaseApp | null>(knownApp);
    const [view, setView] = useState<'read' | 'quiz' | 'pass'>('read');
+   // Last step (owner 2026-12-02): after passing the check they TYPE the network they will use. Continue stays grey
+   // until it says Base.
+   const [typed, setTyped] = useState('');
+   const [typedWrong, setTypedWrong] = useState(false);
+   const typedOk = typedIsBase(typed);
    const panels: Panel[] = useMemo(
       () => [...(knownApp ? [] : (['chooser'] as Panel[])), 'jeeps', ...(app === 'PDAX' ? (['pdaxMany', 'pdaxWrong'] as Panel[]) : (['gc'] as Panel[]))],
       [knownApp, app]
    );
    const n = panels.length;
    const [cur, setCur] = useState(0);
-   const [seen, setSeen] = useState<Set<number>>(() => new Set([0]));
+   // A card counts as seen only after it has been on screen PANEL_HOLD_MS (the effect below).
+   const [seen, setSeen] = useState<Set<number>>(() => new Set());
+   const [held, setHeld] = useState(false);
    const pan = useRef<HTMLDivElement>(null);
    const panelT = useRef({ i: 0, t: Date.now() });
 
@@ -43,7 +54,6 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
          leavePanel(i);
          setCur(i);
       }
-      setSeen((s) => (i <= Math.max(...s) + 1 && !s.has(i) ? new Set([...s, i]) : s));
    };
    const go = (i: number) => {
       const el = pan.current;
@@ -52,9 +62,18 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
       if (!el || !el.clientWidth) {
          leavePanel(i);
          setCur(i);
-         setSeen((s) => new Set([...s, i]));
       }
    };
+   useEffect(() => {
+      if (view !== 'read') return;
+      setHeld(false);
+      const t = setTimeout(() => {
+         setHeld(true);
+         // Only the next card in order counts: swiping ahead past an unread card doesn't mark it read.
+         setSeen((s) => (s.has(cur) || cur > Math.max(-1, ...s) + 1 ? s : new Set([...s, cur])));
+      }, PANEL_HOLD_MS);
+      return () => clearTimeout(t);
+   }, [cur, view, app]);
    const allSeen = seen.size >= n;
    const canStart = app !== null && cur === n - 1 && allSeen;
 
@@ -73,7 +92,7 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
          footer={
             <>
                {view === 'read' ? <p className="bl-hint">{c.readCardsHint}</p> : null}
-               <button type="button" className="bl-main" disabled={view !== 'pass'} onClick={onDone}>
+               <button type="button" className="bl-main" disabled={view !== 'pass' || !typedOk} onClick={onDone}>
                   {c.continue}
                </button>
             </>
@@ -187,12 +206,13 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
                         type="button"
                         className="bl-sec"
                         style={{ visibility: app ? 'visible' : 'hidden' }}
+                        disabled={!held}
                         onClick={() => {
                            if (canStart) {
                               leavePanel(-1);
                               rec.checkTry();
                               setView('quiz');
-                           } else go(Math.min(cur + 1, Math.max(...seen) + 1, n - 1));
+                           } else go(Math.min(cur + 1, Math.max(-1, ...seen) + 1, n - 1));
                         }}
                      >
                         {canStart ? c.startCheck : c.next}
@@ -222,6 +242,33 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
                   <img src={ASSET('app-approved.webp')} alt={c.moodengHappy} />
                   <h1 className="bl-t">{c.gotIt}</h1>
                   <div className="bl-lost">{c.lost}</div>
+                  <label className="bl-type">
+                     <span>{c.whichNetworkSend}</span>
+                     <input
+                        type="text"
+                        value={typed}
+                        placeholder={c.typeNetworkHere}
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="off"
+                        spellCheck={false}
+                        enterKeyHint="done"
+                        aria-invalid={typedWrong}
+                        onChange={(e) => {
+                           setTyped(e.target.value);
+                           setTypedWrong(false);
+                        }}
+                        onBlur={() => setTypedWrong(typed.trim().length > 0 && !typedIsBase(typed))}
+                        onKeyDown={(e) => {
+                           if (e.key !== 'Enter') return;
+                           if (typedIsBase(typed)) onDone();
+                           else setTypedWrong(true);
+                        }}
+                     />
+                  </label>
+                  <p className={`bl-type-fb ${typedOk ? 'good' : typedWrong ? 'bad' : ''}`} aria-live="polite">
+                     {typedOk ? c.yesBaseOnly : typedWrong ? c.typedNotBase : c.typeToFinish}
+                  </p>
                </div>
             )}
          </div>

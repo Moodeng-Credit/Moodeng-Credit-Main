@@ -42,8 +42,8 @@ export const BASE_STRINGS = {
    whichOnePick: { en: 'Which one do you pick?', fil: 'Alin ang pipiliin mo?' },
    yesUsdcbaseIsBase: { en: 'Yes! USDCBASE = USDC on Base.', fil: 'Tama! USDCBASE = USDC sa Base.' },
    notPlainUsdc: {
-      en: 'Not plain USDC. That is another network. Pick USDCBASE.',
-      fil: 'Hindi yung USDC lang. Ibang network yan. USDCBASE ang piliin.'
+      en: 'Not plain USDC. That is Ethereum. The money gets stuck. Pick USDCBASE.',
+      fil: 'Hindi yung USDC lang. Ethereum yan. Maiipit ang pera. USDCBASE ang piliin.'
    },
    gotIt: { en: 'You got it. Base only.', fil: 'Kuha mo na. Base lang.' },
    moodengHappy: { en: 'Moodeng is happy', fil: 'Masaya si Moodeng' },
@@ -127,6 +127,10 @@ export const BASE_STRINGS = {
    coinTossSub: { en: 'Land the coin in the BASE jeep', fil: 'Ihulog ang coin sa BASE na jeep' },
    // NEW in the app port (not in the prototype): native check.
    skipForNow: { en: 'Skip for now', fil: 'Laktawan muna' },
+   // NEW 2026-12-02 (owner): they type the network to finish the quiz. Native check.
+   typeNetworkHere: { en: 'Type the network here', fil: 'I-type dito ang network' },
+   typeToFinish: { en: 'Type it to finish.', fil: 'I-type para matapos.' },
+   typedNotBase: { en: 'Not that one. Only Base reaches your Moodeng app. Type Base.', fil: 'Hindi yan. Base lang ang umaabot sa Moodeng app mo. I-type ang Base.' },
    playRow: { en: 'Base games', fil: 'Mga Base na laro' }
 } as const satisfies Record<string, Record<BaseLang, string>>;
 
