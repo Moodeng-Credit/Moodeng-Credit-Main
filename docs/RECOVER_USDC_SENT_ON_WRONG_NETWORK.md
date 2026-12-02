@@ -2,6 +2,25 @@
 
 When a borrower says "I paid", but the loan still says Unpaid and their Base wallet shows 0, they often picked the wrong network in their exchange. On GCrypto the usual mistake is plain **USDC**, which is Ethereum, instead of **USDCBASE**. The money did reach their Moodeng address, just on another chain.
 
+## 0. It's automatic now (2026-12-03)
+
+The steps below are the manual fallback. The app does this by itself:
+
+- **Every 15 minutes** (cron `wrong-network-scan`, run by the dispatcher) every Instant Wallet is checked for USDC on Ethereum, Polygon, Arbitrum, Optimism and Avalanche. A find gets a row in `wrong_network_funds`, a team Telegram alert, and (when enabled for them) a Messenger nudge.
+- **The borrower taps "Get my money back"** on the dashboard. Their app signs one operation. Our gas wallet `0x6c8A6c910F70a85E244C5727bbb87b2D1ca7dd56` pays the gas, builds their account on that network, and burns the USDC toward Base through Circle CCTP (no fee).
+- **About 15–20 minutes later** the same cron mints it on Base. It shows in their Moodeng app and they get a "✅ back" message.
+
+Switch: `telegram_bot_settings.wrong_network_recovery` = `{"mode":"off"|"test"|"on","user_ids":[…],"scan":true}`. In `test`, only listed ids see the card.
+
+**The gas wallet needs native gas on the network the money is on** (ETH on Ethereum, POL on Polygon, …). On Ethereum about $3 covers one recovery. If it's short, the tap fails and the team alert says how much to send. Check balances:
+
+```bash
+curl -s -X POST "$SUPABASE_URL/functions/v1/openfort-shield-session" -H "Authorization: Bearer $SUPABASE_SECRET_KEY" \
+  -H "X-Admin-Token: $ADMIN_API_TOKEN" -H 'content-type: application/json' -d '{"action":"wrongnet_gas"}'
+```
+
+Code: `supabase/functions/_shared/wrongNetwork.ts` (server), `_shared/wrongNetworkOp.ts` (the operation, shared with the app), `src/lib/web3/openfort/wrongNetwork.ts` + `WrongNetworkCard.tsx` (app).
+
 ## 1. Find it
 
 Check the borrower's Instant Wallet address (`users.wallet_address`) on the other chains. Use publicnode RPCs: `mainnet.base.org` returns 403 to scripts and 429 when you fetch logs.

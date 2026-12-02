@@ -55,6 +55,7 @@ import ExtensionWarningCard from '@/views/dashboard-v2/components/ExtensionWarni
 import LimitStaysCard from '@/views/dashboard-v2/components/LimitStaysCard';
 import RatesAnnouncement from '@/views/dashboard-v2/components/RatesAnnouncement';
 import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
+import WrongNetworkCard from '@/views/dashboard-v2/components/WrongNetworkCard';
 import { findOpenFullLimitLoan } from '@/views/dashboard-v2/dashboardV2Model';
 import { getVoucherFollowUp, getVoucherState, OWN_VOUCHER } from '@/views/dashboard-v2/dashboardV2Model';
 import DashboardV2PreviewBar from '@/views/dashboard-v2/DashboardV2Preview';
@@ -400,6 +401,8 @@ export default function DashboardV2() {
                <DashboardV2Skeleton />
             ) : (
                <div className="dv2-stack mt-[30px] flex flex-col gap-[30px]">
+                  {/* USDC they sent on the wrong network (e.g. Ethereum): one tap brings it home (renders nothing otherwise). */}
+                  {isReal ? <WrongNetworkCard language={language} /> : null}
                   {/* Nothing to cash out here, but money waits on the same person's other account (null when off). */}
                   {otherCashout ? <OtherAccountCashout info={otherCashout} lang={language} where="dashboard" className="mx-5" /> : null}
                   {/* A Limit Spin they haven't watched yet, one still waiting to open, or a raise waiting to be claimed. */}
