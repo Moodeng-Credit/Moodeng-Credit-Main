@@ -9,12 +9,13 @@ import type { AdminCallApprovalRow } from '@/app/admin/adminSupabase';
 type ReactActGlobal = typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean };
 (globalThis as ReactActGlobal).IS_REACT_ACT_ENVIRONMENT = true;
 
-const api = vi.hoisted(() => ({ rows: [] as unknown[], decide: vi.fn() }));
+const api = vi.hoisted(() => ({ rows: [] as unknown[], decide: vi.fn(), sentBack: [] as Array<{ userId: string; at: string }> }));
 
 vi.mock('@/app/admin/adminSupabase', () => ({
    getAdminCallApprovals: async () => api.rows,
    decideAdminCall: api.decide,
    rejectAdminUser: vi.fn(),
+   listSentBackSince: async () => api.sentBack,
    getAdminCallFaces: async (ids: string[]) =>
       Object.fromEntries(ids.map((id) => [id, { avatar: id === 'next' ? 'https://example.com/next.jpg' : null, clip: null, photos: [] }]))
 }));
@@ -25,7 +26,9 @@ vi.mock('@/app/admin/indonesiaAdmin', () => ({
 }));
 vi.mock('@/app/admin/useAdminLive', () => ({ useAdminLiveReload: () => undefined }));
 vi.mock('@/app/admin/CallBrief', () => ({ default: ({ userId }: { userId: string }) => createElement('div', { 'data-brief': userId }) }));
-vi.mock('@/app/admin/CallSheet', () => ({ default: ({ row }: { row: AdminCallApprovalRow }) => createElement('div', { 'data-sheet': row.userId }) }));
+vi.mock('@/app/admin/CallSheet', () => ({
+   default: ({ row }: { row: AdminCallApprovalRow }) => createElement('div', { 'data-sheet': row.userId })
+}));
 
 const { default: CallApprovalsSection } = await import('@/app/admin/CallApprovalsSection');
 
@@ -66,6 +69,8 @@ beforeEach(() => {
    host = document.createElement('div');
    document.body.appendChild(host);
    root = createRoot(host);
+   api.sentBack = [];
+   window.localStorage.clear();
    api.rows = [
       row({ userId: 'later', name: 'Later Lina · @later · later@example.com', callStartsAt: at(120) }),
       row({ userId: 'live', name: 'Live Leo · @live · live@example.com', callStartsAt: at(-5) }),
@@ -81,11 +86,13 @@ afterEach(() => {
 });
 
 describe('CallApprovalsSection (Calls screen)', () => {
-   it('shows one host\'s calls when picked, and remembers it', async () => {
+   it("shows one host's calls when picked, and remembers it", async () => {
       api.rows = (api.rows as AdminCallApprovalRow[]).map((r) => (r.userId === 'next' ? { ...r, host: 'george' } : r));
       await mount();
       expect(order()).toEqual(['live', 'next', 'later']);
-      const george = Array.from(host.querySelectorAll('[role="group"] button')).find((b) => b.textContent === 'george') as HTMLButtonElement;
+      const george = Array.from(host.querySelectorAll('[role="group"] button')).find(
+         (b) => b.textContent === 'george'
+      ) as HTMLButtonElement;
       await act(async () => {
          george.click();
       });
@@ -111,19 +118,26 @@ describe('CallApprovalsSection (Calls screen)', () => {
       // The next call shows its decision buttons and a way to the full profile without opening anything.
       expect(card('next').textContent).toContain('Showed up');
       expect(card('next').textContent).toContain('Reject');
-      expect(Array.from(card('next').querySelectorAll('a[href="/admin/user/next"]')).some((a) => a.textContent?.includes('Full profile'))).toBe(true);
+      expect(
+         Array.from(card('next').querySelectorAll('a[href="/admin/user/next"]')).some((a) => a.textContent?.includes('Full profile'))
+      ).toBe(true);
       // Later calls are one line: short name only, no email.
       expect(card('later').textContent).toContain('Later Lina');
       expect(card('later').textContent).not.toContain('later@example.com');
    });
 
-   it("lists the whole day on the schedule, finished calls included", async () => {
+   it('lists the whole day on the schedule, finished calls included', async () => {
       await mount();
       const schedule = host.querySelector('aside') as HTMLElement;
       expect(schedule.textContent).toContain('Today');
       expect(schedule.textContent).toContain('4 calls · 3 to go');
       const names = Array.from(schedule.querySelectorAll('ol button')).map((b) => b.textContent ?? '');
-      expect(names.map((n) => (n.match(/Done Dan|Live Leo|Next Nina|Later Lina/) ?? [''])[0])).toEqual(['Done Dan', 'Live Leo', 'Next Nina', 'Later Lina']);
+      expect(names.map((n) => (n.match(/Done Dan|Live Leo|Next Nina|Later Lina/) ?? [''])[0])).toEqual([
+         'Done Dan',
+         'Live Leo',
+         'Next Nina',
+         'Later Lina'
+      ]);
       expect(names[0]).toContain('Approved');
       expect(names[1]).toContain('On now');
       expect(names[2]).toContain('Up next');
@@ -142,5 +156,30 @@ describe('CallApprovalsSection (Calls screen)', () => {
       expect(order()).toEqual(['live', 'later', 'next']);
       expect(card('later').textContent).toContain('Up next');
       expect(card('later').textContent).toContain('Time changed');
+   });
+
+   it('marks people who sent proof back since their call, until their call sheet is opened', async () => {
+      // Done Dan's call was at -90 min: one send after it, one long before (not counted). Live Leo's call just began.
+      api.sentBack = [
+         { userId: 'done', at: at(-30) },
+         { userId: 'done', at: at(-3000) },
+         { userId: 'live', at: at(-1) }
+      ];
+      await mount();
+      await act(async () => {
+         await Promise.resolve();
+      });
+      const approved = Array.from(host.querySelectorAll('[role="tab"], button')).find((b) =>
+         b.textContent?.startsWith('✅ Approved')
+      ) as HTMLButtonElement;
+      await act(async () => {
+         approved.click();
+      });
+      const pill = Array.from(card('done').querySelectorAll('button')).find((b) => b.textContent?.startsWith('📥')) as HTMLButtonElement;
+      expect(pill.textContent).toBe('📥 1 new');
+      await act(async () => {
+         pill.click();
+      });
+      expect(host.querySelector('[data-sheet="done"]')).not.toBeNull();
    });
 });

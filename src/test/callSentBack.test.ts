@@ -1,5 +1,5 @@
 // Call sheet "Since the call" card: shows only proof asked for / sent since the call (newest first), stays
-// hidden when nothing came after the call, and isn't drawn at all without a call time.
+// hidden when nothing came after the call, falls back to the last 3 days without a call time, and tags NEW.
 import { act, createElement as h } from 'react';
 
 import { createRoot, type Root } from 'react-dom/client';
@@ -56,6 +56,7 @@ beforeEach(() => {
    document.body.appendChild(host);
    root = createRoot(host);
    vi.clearAllMocks();
+   window.localStorage.clear();
 });
 afterEach(() => {
    act(() => root.unmount());
@@ -142,11 +143,40 @@ describe('CallSentBack', () => {
       expect(host.querySelector('[data-testid="call-sent-back"]')?.className).toContain('hidden');
    });
 
-   it('is not drawn without a call time', async () => {
-      admin.listProofRequests.mockResolvedValue([request('after', '2026-12-02T07:16:00.000Z')]);
+   it('without a call time it shows the last 3 days', async () => {
+      const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const old = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString();
+      admin.listProofRequests.mockResolvedValue([request('recent', recent), request('old', old)]);
       admin.listIncomeDocumentsForUser.mockResolvedValue([]);
       await render(null);
-      expect(host.querySelector('[data-testid="call-sent-back"]')).toBeNull();
-      expect(admin.listProofRequests).not.toHaveBeenCalled();
+      const card = host.querySelector('[data-testid="call-sent-back"]');
+      expect(card?.textContent).toContain('Sent in the last 3 days');
+      expect(card?.textContent).toContain('Bank statement recent');
+      expect(card?.textContent).not.toContain('Bank statement old');
+   });
+
+   it('tags what came after the last visit NEW, and remembers this visit', async () => {
+      window.localStorage.setItem('moodeng.callSheetSeen.u1', String(Date.parse('2026-12-02T07:00:00.000Z')));
+      admin.listProofRequests.mockResolvedValue([
+         request('seen', '2026-12-02T06:00:00.000Z'),
+         request('fresh', '2026-12-02T08:00:00.000Z')
+      ]);
+      admin.listIncomeDocumentsForUser.mockResolvedValue([]);
+      await render(CALL);
+      const cards = [...host.querySelectorAll('[data-testid="call-sent-back"] li.rounded-2xl')];
+      const fresh = cards.find((c) => c.textContent?.includes('Bank statement fresh'));
+      const seen = cards.find((c) => c.textContent?.includes('Bank statement seen'));
+      expect(fresh?.textContent).toContain('NEW');
+      expect(seen?.textContent).not.toContain('NEW');
+      expect(Number(window.localStorage.getItem('moodeng.callSheetSeen.u1'))).toBeGreaterThan(Date.parse('2026-12-02T07:00:00.000Z'));
+   });
+
+   it('an ask still waiting points to Messenger photos', async () => {
+      admin.listProofRequests.mockResolvedValue([
+         request('waiting', '2026-12-02T07:16:00.000Z', { status: 'open', files: [], submitted_at: null })
+      ]);
+      admin.listIncomeDocumentsForUser.mockResolvedValue([]);
+      await render(CALL);
+      expect(host.textContent).toContain('photos they sent on Messenger show under Proof of income');
    });
 });

@@ -3526,6 +3526,23 @@ export async function listIncomeDocumentsForUser(userId: string): Promise<AdminI
    return (data ?? []) as unknown as AdminIncomeDocument[];
 }
 
+/**
+ * What these people sent back since `since` (ISO): asked-for proof links sent back, and proof of income from the
+ * page or Messenger. One small read each, for the calls list "📥 new" badge.
+ */
+export async function listSentBackSince(userIds: string[], since: string): Promise<Array<{ userId: string; at: string }>> {
+   if (!userIds.length) return [];
+   const supabase = getSupabaseBrowserClient();
+   const [links, docs] = await Promise.all([
+      requireOk(supabase.from('proof_requests').select('user_id, submitted_at').in('user_id', userIds).gte('submitted_at', since).limit(500)),
+      requireOk(supabase.from('income_documents').select('user_id, created_at').in('user_id', userIds).gte('created_at', since).limit(500))
+   ]);
+   return [
+      ...((links ?? []) as Array<{ user_id: string; submitted_at: string }>).map((r) => ({ userId: r.user_id, at: r.submitted_at })),
+      ...((docs ?? []) as Array<{ user_id: string; created_at: string }>).map((r) => ({ userId: r.user_id, at: r.created_at }))
+   ];
+}
+
 export async function decideIncomeDocument(id: string, decision: 'approved' | 'declined', reason: string | null): Promise<void> {
    await requireOk(getSupabaseBrowserClient().rpc('decide_income_document', { p_id: id, p_decision: decision, p_reason: reason }));
 }

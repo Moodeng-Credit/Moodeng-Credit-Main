@@ -103,9 +103,12 @@ function DocPreviews({ files, onOpen }: { files: AdminIncomeDocument['files']; o
 export default function IncomeDocsSection({
    userId,
    since,
+   newSince,
    onCount
 }: {
    userId?: string;
+   /** Call sheet: sends after this time (ms) get a NEW tag. */
+   newSince?: number;
    /** With `userId`: only sends at/after this time (ISO), and nothing at all when there are none. */
    since?: string;
    /** How many sends are shown, once loaded (the call sheet's "Since the call" card). */
@@ -253,6 +256,9 @@ export default function IncomeDocsSection({
                      <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
                            <p className="text-lg font-black text-white">
+                              {newSince !== undefined && Date.parse(doc.created_at) > newSince ? (
+                                 <span className="mr-2 rounded-lg bg-[#f5c542] px-2 py-0.5 text-sm font-black text-[#1c0a3a]">NEW</span>
+                              ) : null}
                               {doc.risk === 'red' ? (
                                  <span className="mr-2 rounded-lg bg-red-600 px-2 py-0.5 text-sm text-white">🚨 Fraud signs</span>
                               ) : null}

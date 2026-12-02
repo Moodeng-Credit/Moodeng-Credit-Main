@@ -28,6 +28,7 @@ import {
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import CallSheet from '@/app/admin/CallSheet';
+import { useSentBack } from '@/app/admin/useSentBack';
 import { type AdminIndoProfile, fetchIndonesiaProfiles, telegramUrl, whatsappChatUrl } from '@/app/admin/indonesiaAdmin';
 import IndonesiaBadge from '@/components/IndonesiaBadge';
 
@@ -272,6 +273,8 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
    const hostRows = useMemo(() => (activeHost ? (rows ?? []).filter((r) => !r.host || r.host === activeHost) : (rows ?? [])), [rows, activeHost]);
 
    const groups = useMemo(() => groupCallApprovals(hostRows, now), [hostRows, now]);
+   // Who sent proof back since their call (📥 on their line), full screen only.
+   const sentBack = useSentBack(variant === 'full' ? hostRows : null, now);
 
    const line = useMemo(() => buildCallLine(groups, now), [groups, now]);
    // Faces for everyone still ahead or waiting (not the 30 days of finished calls). Full screen only.
@@ -473,6 +476,22 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
          <p className="mt-0.5 text-sm font-bold text-[color:var(--ct-soft-ink,#c9a7ff)]">Asked for access (no call)</p>
       );
 
+   // 📥 They sent proof back since the call: "2 new" until this browser opens their call sheet, then a quiet "sent back".
+   const sentBackPill = (row: AdminCallApprovalRow) => {
+      const s = sentBack.summary.get(row.userId);
+      if (!s) return null;
+      return (
+         <button
+            type="button"
+            onClick={() => setSheetRow(row)}
+            title={`Last sent ${formatCallDate(s.latestAt)}`}
+            className={`rounded-full px-2.5 py-0.5 text-xs font-black ${s.unseen ? 'bg-[#6b55f7] text-white' : 'bg-[var(--ct-soft,#2a1453)] text-[color:var(--ct-soft-ink,#c9bde0)]'}`}
+         >
+            📥 {s.unseen ? `${s.unseen} new` : 'Sent back'}
+         </button>
+      );
+   };
+
    const movedNote = (row: AdminCallApprovalRow) => {
       const m = moved[row.userId];
       if (!m || now - m.at > MOVED_NOTE_MS) return null;
@@ -646,6 +665,7 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
                         {row.host ? ` · ${row.host}` : ''}
                      </span>
                   ) : null}
+                  {sentBackPill(row)}
                   {movedNote(row)}
                </div>
                <div className="flex flex-wrap items-center gap-2">
@@ -799,7 +819,15 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
       </>
    );
 
-   const sheet = sheetRow ? <CallSheet onClose={() => setSheetRow(null)} row={sheetRow} /> : null;
+   const sheet = sheetRow ? (
+      <CallSheet
+         onClose={() => {
+            setSheetRow(null);
+            sentBack.refreshSeen();
+         }}
+         row={sheetRow}
+      />
+   ) : null;
 
    if (variant === 'waiting') {
       return (
