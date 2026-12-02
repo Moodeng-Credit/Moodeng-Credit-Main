@@ -13,7 +13,7 @@ import { handleBookingMessage, handleKeepSpotReply, handleMoveAsk, handleReminde
 import { handleReminderChannelReply } from '../_shared/callReminderChannel.ts';
 import { logMessengerContact, rememberMessengerContact, saveFacebookName } from '../_shared/messengerContactLog.ts';
 import { handleIncomeDocMessage } from '../_shared/messengerIncomeDocReply.ts';
-import { download as downloadMessengerPhoto, handleProofKeyword, intakeMessengerPhotos, photoIntakeReason } from '../_shared/messengerPhotoIntake.ts';
+import { download as downloadMessengerPhoto, handleProofKeyword, intakeMessengerPhotos, photoIntakeReason, readUnaskedPhotos } from '../_shared/messengerPhotoIntake.ts';
 import { handlePreScreeningAnswer, handlePreScreeningPhotos } from '../_shared/preScreeningAsk.ts';
 import { copyUnlockReply } from '../_shared/lockedPdfAsk.ts';
 import { gatePasswordReply, handleHiddenPasswordReply } from '../_shared/pdfPasswordReply.ts';
@@ -417,6 +417,13 @@ serve(async (req) => {
                   return false;
                }));
             if (taken) continue;
+            // Nobody asked for proof, but it may be (a borrower after a bigger limit, 2026-12-02): the AI reads it
+            // quietly, and it still goes to the support ticket below as before.
+            if (!reason && (await readUnaskedPhotos(svc, known.userId).catch(() => false))) {
+               await intakeMessengerPhotos(svc, known.userId, contactId, event.imageUrls, 'unasked').catch((err) =>
+                  console.error('sendpulse-events: unasked photo read failed', err instanceof Error ? err.message : err)
+               );
+            }
          }
          // A file (PDF statement — e.g. the unlocked one after the 🔒 ask) from someone we expect proof from: same intake.
          if (known?.userId && event.fileUrls.length) {
@@ -429,6 +436,11 @@ serve(async (req) => {
                   return false;
                }));
             if (taken) continue;
+            if (!reason && (await readUnaskedPhotos(svc, known.userId).catch(() => false))) {
+               await intakeMessengerPhotos(svc, known.userId, contactId, event.fileUrls, 'unasked').catch((err) =>
+                  console.error('sendpulse-events: unasked file read failed', err instanceof Error ? err.message : err)
+               );
+            }
          }
          if (isSupportMessage({ ...event, codes: event.typedCodes })) {
             await openMessengerTicket(svc, {

@@ -14,6 +14,10 @@
 //   "what are the steps to repay?" / "paano magbayad?"   → (2026-11-30) what they owe + by when, the Repay
 //                                                       screen's steps, a Repay button. Never "send USDC to an
 //                                                       address": vault / shared-wallet loans must go through the app
+//   "how can I increase my limit?" / "pwede bang taasan?" → (2026-12-02) how their limit grows (their rule), and
+//                                                       "send your proof of income here in this chat"; their
+//                                                       photos for the next 2 days go straight to the AI read
+//                                                       (users.messenger_photo_intake_until, messengerPhotoIntake)
 //
 // A cheap word check first, then Gemini says which one it is (no AI answer → a person handles it). Early repays
 // and quick re-borrows are flagged to the team (⚠️ may be gaming the limit). Every message still becomes
@@ -38,7 +42,7 @@ type Svc = any;
  */
 export const openLoanOwed = (loan: FeeDiscountLoan): number => borrowerOwes(loan);
 
-export type TimingIntent = 'term' | 'early' | 'again' | 'how' | 'other';
+export type TimingIntent = 'term' | 'early' | 'again' | 'how' | 'limit' | 'other';
 export type Locale = 'en' | 'fil';
 
 const DAY = 86_400_000;
@@ -48,7 +52,7 @@ export const LOAN_TERM_DAYS = 31;
 
 /** Worth asking the AI about at all? Pure. */
 export const mentionsLoanTiming = (text: string) =>
-   /\b(pay|repay|repayment|repayments|payment|payments|paying|bayad|bayaran|magbayad|babayaran|balik|ibalik|due|deadline|kailan|when|days?|araw|week|linggo|month|buwan|early|maaga|agad|now|ngayon|borrow|hiram|utang|loan|pautang|again|ulit)\b/i.test(text);
+   /\b(pay|repay|repayment|repayments|payment|payments|paying|bayad|bayaran|magbayad|babayaran|balik|ibalik|due|deadline|kailan|when|days?|araw|week|linggo|month|buwan|early|maaga|agad|now|ngayon|borrow|hiram|utang|loan|pautang|again|ulit|limit|increase|taas|taasan|dagdag|higher|bigger|laki|lakihan)\b/i.test(text);
 
 /** Word-check fallback when the AI isn't available. Pure. */
 export const guessIntent = (text: string): TimingIntent => {
@@ -192,6 +196,27 @@ export const timingReply = (intent: Exclude<TimingIntent, 'other' | 'how'>, loan
 };
 
 /**
+ * "How can I increase my limit?": how their limit grows (their own rule, like timingReply's last line) and where to
+ * send proof of income. Never amounts or tiers (those differ per borrower and are never told). Pure.
+ */
+export const limitReply = (rule: GrowthRule, locale: Locale): string => {
+   const fil = locale === 'fil';
+   const grows =
+      rule === 'old_spin'
+         ? fil
+            ? 'Tumataas ang limit mo kapag hiniram mo ang buong limit mo at binayaran ito sa tamang oras. 🦛'
+            : 'Your limit goes up when you borrow your full limit and pay it back on time. 🦛'
+         : fil
+           ? 'Tumataas ang limit mo kapag hiniram mo ang buong limit mo at binayaran ito sa 2nd half ng loan, sa tamang oras. 🦛'
+           : 'Your limit goes up when you borrow your full limit and pay it back in the 2nd half of the loan, on time. 🦛';
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-02): the Tagalog lines.
+   const proof = fil
+      ? 'Para mas tumaas pa, ipadala dito sa chat ang proof of income mo: payslip, COE, o GCash o bank history mo sa nakaraang buwan. Pindutin ang 📷 o + sa baba at piliin ang mga photo. Kami na ang magche-check.'
+      : 'To go higher, send your proof of income here in this chat: a payslip, COE, or your GCash or bank history for the last month. Tap 📷 or + below and pick the photos. We check them automatically.';
+   return `${grows}\n\n${proof}`;
+};
+
+/**
  * "How do I repay?": what they owe and by when, the Repay screen's steps (the screen picks the top-up app: PDAX
  * while Coins.ph is paused, GCrypto), and a Repay button. Never "send USDC to this address" — vault and shared-wallet
  * loans must be paid through the app. Asked in the first half: the best-time window too, but no team flag.
@@ -238,7 +263,8 @@ async function askGemini(svc: Svc, text: string): Promise<TimingIntent | null> {
                         'Return JSON {"intent": one of "term" (asks how long the loan is / when they must pay back / how many days), ' +
                         '"how" (asks HOW or WHERE to pay back / the steps to repay / what to do to pay — even if they also say now or early), ' +
                         '"early" (wants to pay back now or early, soon after borrowing, without asking how), "again" (ONLY a plain question whether or when they can borrow again / take a second loan this month), ' +
-                        '"other" (anything else, INCLUDING an app error or cooldown, uploading documents, asking for a higher limit, a limit that went down, vouchers or rewards, asking for more time, an extension, saying they cannot pay, a payment problem, a payment that failed or does not show, saying they already paid, or a complaint)}.'
+                        '"limit" (asks how to get a higher or bigger limit / borrow a bigger amount / increase their limit or loan), ' +
+                        '"other" (anything else, INCLUDING an app error or cooldown, trouble uploading documents, a limit that went down, vouchers or rewards, asking for more time, an extension, saying they cannot pay, a payment problem, a payment that failed or does not show, saying they already paid, or a complaint)}.'
                   }
                ]
             },
@@ -250,7 +276,7 @@ async function askGemini(svc: Svc, text: string): Promise<TimingIntent | null> {
       const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
       const out = (json.candidates?.[0]?.content?.parts ?? []).filter((p) => !p.thought).map((p) => p.text ?? '').join('');
       const intent = (JSON.parse(out || '{}') as { intent?: string }).intent;
-      return intent === 'term' || intent === 'early' || intent === 'again' || intent === 'how' || intent === 'other' ? intent : null;
+      return intent === 'term' || intent === 'early' || intent === 'again' || intent === 'how' || intent === 'limit' || intent === 'other' ? intent : null;
    } catch {
       return null;
    }
@@ -284,6 +310,21 @@ export const handleLoanTimingMessage = async (svc: Svc, userId: string, contactI
       const openRows = rows.filter((l) => l.loan_status === 'Lent' && l.repayment_status !== 'Paid');
       const openRow = openRows[0];
       const split = Boolean(openRow?.repayment_schedule);
+      // "How can I increase my limit?": how theirs grows, and send proof of income here (not Indonesia: Telegram).
+      if (intent === 'limit') {
+         if (await isIdTrackUser(svc, userId)) return false;
+         const limitRule = await loanRuleFor(svc, userId, openRow?.funded_at ?? null, now);
+         if (!limitRule) return false;
+         const limitLocale: Locale = ((contact as { locale?: string } | null)?.locale ?? user?.preferred_locale) === 'fil' ? 'fil' : 'en';
+         // Their photos for the next 2 days are proof: straight to the AI read with "got it ✅" (opted_in).
+         await svc
+            .from('users')
+            .update({ messenger_photo_intake_until: new Date(now + 2 * DAY).toISOString() })
+            .eq('id', userId);
+         const sent = await sendMessengerMessage(contactId, { text: limitReply(limitRule, limitLocale) });
+         if (!sent.ok) console.error('messenger-loan-timing: limit reply failed', sent.reason);
+         return false; // still a ticket
+      }
       // "How do I repay?": only with something to pay, and never for Indonesia (other apps; Telegram + Bahasa).
       if (intent === 'how' && (!openRow || (await isIdTrackUser(svc, userId)))) return false;
       // Two-payment loans have their own part dates: a person answers those (the "how" steps leave dates out).

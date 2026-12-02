@@ -20,8 +20,14 @@
 //   payslip_screenshot their latest proof of income has the payslip question "screenshot of the chat where you
 //                      got it" (p2) still open: the photo becomes that ANSWER, not a new document, and the
 //                      chat-date check runs (incomeDocs.reviewWithAnswers)
+//   unasked            none of the above (George, 2026-12-02: an approved borrower asking for a bigger limit sent
+//                      her COE + GCash history here and nothing happened). The photo still goes to their support
+//                      ticket as before, and the AI reads it too, saying nothing yet: proof → the team's usual
+//                      proof post + "got your proof" to them; anything else → the document is removed quietly.
+//                      Switch: telegram_bot_settings.messenger_photo_read_all ('off' = ticket only, as before).
 // Several photos sent together arrive as separate messages seconds apart: they join one document, and the
 // check starts ~40 s after the first one.
+import { gifToPng, isGif } from './gifToPng.ts';
 import { langOf, questionsOpen } from './messengerIncomeDocReply.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 
@@ -36,10 +42,15 @@ export type IntakeReason =
    | 'prescreen_recent'
    | 'docs'
    | 'payslip_screenshot'
-   | 'loan_requested';
+   | 'loan_requested'
+   | 'unasked';
 
 const DAY = 86_400_000;
 const NOTE = 'Sent on Messenger';
+/** Same as incomeDocs.MESSENGER_PHOTO_NOTE_UNASKED: photos nobody asked for, read without a reply. */
+export const NOTE_UNASKED = 'Sent on Messenger · unasked';
+/** Messenger photos/files are images (GIF too: long GCash screenshots come as GIFs) or PDFs. Pure. */
+export const PROOF_IMAGE_RE = /^image\/(jpeg|png|webp|gif)$/;
 const JOIN_WINDOW_MS = 3 * 60_000;
 const START_CHECK_AFTER_MS = 40_000;
 // A whole month of app history (George 2026-12-02: "not just 1 or 2") is often more than 6 screens.
@@ -184,6 +195,19 @@ export async function photoIntakeReason(svc: Svc, userId: string, now = Date.now
    return typedDocs ? 'docs' : null;
 }
 
+/**
+ * Photos that match none of the reasons above: read them anyway (as 'unasked')? Borrowers only (not lenders),
+ * unless the messenger_photo_read_all switch is 'off'.
+ */
+export async function readUnaskedPhotos(svc: Svc, userId: string): Promise<boolean> {
+   const [{ data: sw }, { data: user }] = await Promise.all([
+      svc.from('telegram_bot_settings').select('value').eq('key', 'messenger_photo_read_all').maybeSingle(),
+      svc.from('users').select('user_role').eq('id', userId).maybeSingle()
+   ]);
+   if (String((sw as { value?: string } | null)?.value ?? 'on').trim().toLowerCase() === 'off') return false;
+   return Boolean(user) && (user as { user_role?: string }).user_role !== 'lender';
+}
+
 // "PROOF", sent from the page's "Open our Messenger chat" button (or typed): a real message, so Meta's 24 hours
 // open and the bot can ask for the photo right away. An m.me link tap alone isn't a message.
 export const isProofKeyword = (text: string) => /^\s*(proofs?|photos?|litrato)\s*[.!]*\s*$/i.test(text);
@@ -207,15 +231,22 @@ export async function handleProofKeyword(svc: Svc, userId: string, contactId: st
    return true;
 }
 
-/** Download one Messenger photo. Null when it isn't a usable image. */
+/** A GIF (first frame) as PNG: the AI reads are proven on JPEG/PNG/WebP. Null when it can't be read. */
+const asPng = async (gif: Uint8Array): Promise<{ bytes: Uint8Array; mime: string } | null> => {
+   const png = await gifToPng(gif);
+   return png ? { bytes: png, mime: 'image/png' } : null;
+};
+
+/** Download one Messenger photo. Null when it isn't a usable image. A GIF comes back as a PNG. */
 export async function download(url: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
    try {
       const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
       if (!res.ok) return null;
       const mime = (res.headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase();
-      if (!/^image\/(jpeg|png|webp)$/.test(mime)) return null;
+      if (!PROOF_IMAGE_RE.test(mime)) return null;
       const bytes = new Uint8Array(await res.arrayBuffer());
-      return bytes.length && bytes.length <= MAX_BYTES ? { bytes, mime } : null;
+      if (!bytes.length || bytes.length > MAX_BYTES) return null;
+      return mime === 'image/gif' ? await asPng(bytes) : { bytes, mime };
    } catch {
       return null;
    }
@@ -233,7 +264,8 @@ export async function downloadProof(url: string): Promise<{ bytes: Uint8Array; m
       const bytes = new Uint8Array(await res.arrayBuffer());
       if (!bytes.length || bytes.length > MAX_BYTES) return null;
       if (String.fromCharCode(...bytes.subarray(0, 5)) === '%PDF-') return { bytes, mime: 'application/pdf' };
-      return /^image\/(jpeg|png|webp)$/.test(header) ? { bytes, mime: header } : null;
+      if (header === 'image/gif' || isGif(bytes)) return await asPng(bytes);
+      return PROOF_IMAGE_RE.test(header) ? { bytes, mime: header } : null;
    } catch {
       return null;
    }
@@ -270,6 +302,7 @@ export async function intakeMessengerPhotos(
 ): Promise<boolean> {
    // The payslip screenshot question: the first photo is the answer (no new document).
    if (reason === 'payslip_screenshot') return await answerPayslipScreenshot(svc, userId, contactId, urls);
+   const note = reason === 'unasked' ? NOTE_UNASKED : NOTE;
    const saved: Array<{ path: string; name: string; mime: string; size: number }> = [];
    for (const url of urls.slice(0, MAX_FILES)) {
       const img = await downloadProof(url);
@@ -290,7 +323,7 @@ export async function intakeMessengerPhotos(
       .from('income_documents')
       .select('id, files, status')
       .eq('user_id', userId)
-      .eq('note', NOTE)
+      .eq('note', note)
       .eq('status', 'pending')
       .gte('created_at', new Date(Date.now() - JOIN_WINDOW_MS).toISOString())
       .order('created_at', { ascending: false })
@@ -307,7 +340,7 @@ export async function intakeMessengerPhotos(
    } else {
       const { data: row, error } = await svc
          .from('income_documents')
-         .insert({ user_id: userId, files: saved, note: NOTE })
+         .insert({ user_id: userId, files: saved, note })
          .select('id')
          .single();
       if (error || !row) throw new Error(error?.message ?? 'insert failed');
@@ -315,6 +348,9 @@ export async function intakeMessengerPhotos(
       total = saved.length;
       startCheck(docId);
    }
+   // Nobody asked for it: no "we're checking" yet. The check says "got your proof" only if it is proof
+   // (incomeDocs.ackUnaskedProof); anything else stays in their support ticket.
+   if (reason === 'unasked') return true;
 
    const { data: user } = await svc.from('users').select('preferred_locale, market').eq('id', userId).maybeSingle();
    const lang = langOf(user?.preferred_locale, user?.market) as Lang;
