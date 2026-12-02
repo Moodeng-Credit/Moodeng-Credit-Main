@@ -246,7 +246,7 @@ export default function IncomeDocsSection({ userId }: { userId?: string } = {}) 
                            </p>
                            <p className="text-sm font-medium text-[#a89bb8]">
                               {(doc.doc_type ?? 'document').replace(/_/g, ' ')} · sent {bkk(doc.created_at)}
-                              {doc.note === 'Sent on Messenger' ? ' 💬' : ''}
+                              {doc.note?.startsWith('Sent on Messenger') ? (doc.note.endsWith('unasked') ? ' 💬 (sent unasked)' : ' 💬') : ''}
                               {doc.requested_amount ? ` · asking $${Number(doc.requested_amount)}` : ''}
                               {doc.tier
                                  ? ` · $${doc.tier.min} step (${doc.tier.months ? `${doc.tier.months}+ months` : 'any recent'}${doc.tier.fresh ? ', fresh' : ''}${doc.tier.maxShare != null ? `, repay ≤${Math.round(doc.tier.maxShare * 100)}%` : ''}${doc.tier.liveCall ? ', live GCash on call' : ''}${doc.tier.autoApprove ? ', approves itself if every check passes' : ''})`

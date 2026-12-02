@@ -1903,6 +1903,14 @@ const personOf = (user: { username?: string | null; display_name?: string | null
 
 /** The note messengerPhotoIntake.ts puts on income documents made from photos sent in the Messenger chat. */
 export const MESSENGER_PHOTO_NOTE = 'Sent on Messenger';
+/**
+ * Photos sent on Messenger when nobody asked for proof (messengerPhotoIntake 'unasked', 2026-12-02): they're
+ * already in the borrower's support ticket and got no reply yet, so not-proof stays silent and proof gets
+ * ackUnaskedProof.
+ */
+export const MESSENGER_PHOTO_NOTE_UNASKED = 'Sent on Messenger · unasked';
+/** Any send picked up from the Messenger chat (asked for or not). Pure. */
+export const isMessengerPhotoNote = (note: string | null | undefined) => note === MESSENGER_PHOTO_NOTE || note === MESSENGER_PHOTO_NOTE_UNASKED;
 
 /**
  * A Messenger photo we took as proof of income but isn't one: open (or add to) their Messenger support
@@ -1952,6 +1960,45 @@ const replyPhotoNotProof = async (supabase: SupabaseClient, userId: string) => {
  */
 export const quietNotProof = (o: { fromMessenger: boolean; readable: boolean; docType: Extracted['doc_type']; fileWarnings: boolean }) =>
    o.fromMessenger && !o.readable && o.docType === 'other' && !o.fileWarnings;
+
+const UNASKED_PROOF_ACK: Record<'en' | 'fil' | 'id', string> = {
+   en: 'Got your proof of income ✅ The team will look at it and message you here. Thank you! 🦛',
+   fil: 'Natanggap namin ang proof of income mo ✅ Titingnan ito ng team at magme-message kami dito. Salamat! 🦛',
+   id: 'Bukti penghasilanmu sudah kami terima ✅ Tim kami akan mengeceknya dan mengabari di sini. Terima kasih! 🦛'
+};
+
+/**
+ * After the read of an unasked Messenger send: if it was kept as proof and nothing has told them about it yet
+ * (not a resend ask, not auto-approved — those notify on their own), say we got it. Never throws.
+ */
+export const ackUnaskedProof = async (supabase: SupabaseClient, id: string) => {
+   try {
+      const { data: doc } = await supabase.from('income_documents').select('user_id, note, status, verdict, notified_at').eq('id', id).maybeSingle();
+      if (!doc || doc.note !== MESSENGER_PHOTO_NOTE_UNASKED || doc.status !== 'done' || doc.verdict === 'resend' || doc.notified_at) return false;
+      const { data: u } = await supabase.from('users').select('messenger_psid, preferred_locale, market').eq('id', doc.user_id).maybeSingle();
+      if (!u?.messenger_psid) return false;
+      const sent = await sendMessengerMessage(u.messenger_psid, { text: UNASKED_PROOF_ACK[langOf(u.preferred_locale, u.market)] });
+      if (!sent.ok) {
+         console.error('unasked proof ack failed', sent.reason);
+         return false;
+      }
+      await supabase.from('income_documents').update({ notified_at: new Date().toISOString() }).eq('id', id);
+      return true;
+   } catch (err) {
+      console.error('unasked proof ack failed', err instanceof Error ? err.message : err);
+      return false;
+   }
+};
+
+// Kinds read as a list of transactions: a single payment or repayment receipt reads as one of these with a row or two.
+const HISTORY_DOC_TYPES = new Set<Extracted['doc_type']>(['gcash_history', 'maya_history', 'bank_statement', 'remittance', 'gig_earnings', 'seller_payout', 'freelance_earnings']);
+
+/**
+ * A readable send nobody asked for that still isn't proof of income: not a financial document at all, or a
+ * history with under 3 rows (a payment / repayment receipt). Fake signs always go to the team. Pure.
+ */
+export const unaskedNotProof = (o: { docType: Extracted['doc_type']; rows: number; fileWarnings: boolean }) =>
+   !o.fileWarnings && (o.docType === 'other' || (HISTORY_DOC_TYPES.has(o.docType) && o.rows < 3));
 
 /** One send end to end: ping the team, read it, check it, save the result, reply under the ping. */
 export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string, apiKey: string | null | undefined) => {
@@ -2021,7 +2068,8 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       .join('\n');
    // Photos picked up from their Messenger chat: nothing is posted until the AI has seen them, so a Moodeng
    // screen or an error screenshot is never announced as proof of income (quietNotProof).
-   const fromMessenger = row.note === MESSENGER_PHOTO_NOTE;
+   const fromMessenger = isMessengerPhotoNote(row.note);
+   const unasked = row.note === MESSENGER_PHOTO_NOTE_UNASKED;
    let pingId: number | undefined;
    let announced = false;
    let filesSent = false;
@@ -2122,12 +2170,16 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       // screenshot, a job photo) may really be a question: open a support ticket so the team sees it, and
       // tell them a person will answer — not the robotic "Let's try that again" (2026-11-23: a borrower
       // sent a screenshot of the page they were stuck on and got "doesn't look like proof of income").
-      const messengerPhoto = reason === 'not_financial' && row.note === MESSENGER_PHOTO_NOTE;
-      if (messengerPhoto) await ticketForMessengerPhoto(supabase, row.user_id, `📷 Photo sent on Messenger isn't a financial document (a question? a screenshot?): ${docUrl}`);
-      if (messengerPhoto && (await replyPhotoNotProof(supabase, row.user_id))) {
-         await supabase.from('income_documents').update({ notified_at: new Date().toISOString() }).eq('id', id);
+      const messengerPhoto = reason === 'not_financial' && fromMessenger;
+      if (messengerPhoto && unasked) {
+         // Nobody asked for it and it's already in their support ticket: nothing to tell them.
       } else {
-         await notifyIncomeDecision(supabase, id);
+         if (messengerPhoto) await ticketForMessengerPhoto(supabase, row.user_id, `📷 Photo sent on Messenger isn't a financial document (a question? a screenshot?): ${docUrl}`);
+         if (messengerPhoto && (await replyPhotoNotProof(supabase, row.user_id))) {
+            await supabase.from('income_documents').update({ notified_at: new Date().toISOString() }).eq('id', id);
+         } else {
+            await notifyIncomeDecision(supabase, id);
+         }
       }
       if (fraud.length) {
          const alert = `🚨 Possible fraud: ${who} sent this as proof of income\n${fraud.map((f) => `• ${f.detail}`).join('\n')}\n${loanLine}`;
@@ -2145,6 +2197,12 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    // A Messenger photo that isn't proof at all: a support ticket (with the photos, for 7 days) and a thank-you,
    // then the document is removed — no team post, nothing on the call sheet or in proof history.
    const dropNotProof = async (what: string) => {
+      // Unasked: the photo is already in their support ticket and they got no reply yet. Just remove it.
+      if (unasked) {
+         const { error } = await supabase.from('income_documents').delete().eq('id', id);
+         if (error) console.error('income doc: unasked not-proof delete failed', error.message);
+         return { ok: true, skipped: 'not_proof', reason: what };
+      }
       const links = (
          await Promise.all(
             files.map((f) =>
@@ -2290,7 +2348,8 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    if (!doc.readable) {
       // "not income" (wrong kind of screen) vs "unreadable" (right kind, can't read it) — the team line says which.
       const note = `${doc.doc_type === 'other' ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}`;
-      if (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings })) {
+      // Unasked and unreadable: they didn't send it as proof, so no "let's try again" — it's in their ticket.
+      if (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings)) {
          return await dropNotProof(doc.unreadable_reason ?? 'not a financial document');
       }
       const patch = unreadablePatch(note, { doc_type: doc.doc_type, extracted: doc, model: MODEL });
@@ -2298,6 +2357,10 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       if (doc.doc_type === 'other') return askResend(patch, 'not_financial', fileWarnings ? `${note}\n${fileWarnings}` : note);
       if (fileWarnings) return finish({ ...patch, verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: ${note}\n${fileWarnings}`);
       return askResend(patch, 'unreadable', note);
+   }
+   // Unasked: one payment receipt (a repayment screenshot) reads as a 1-row history; keep only what looks like proof.
+   if (unasked && unaskedNotProof({ docType: doc.doc_type, rows: doc.transactions?.length ?? 0, fileWarnings: !!fileWarnings })) {
+      return await dropNotProof(`${doc.doc_type.replace(/_/g, ' ')} with ${doc.transactions?.length ?? 0} row(s) — looks like a receipt, not proof`);
    }
 
    const keys = rowKeys(doc.transactions);

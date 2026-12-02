@@ -168,7 +168,7 @@ export function buildIncomeDocEvents(docs: Row[]): AdminHistoryEvent[] {
       const userId = str(d.user_id);
       const events: AdminHistoryEvent[] = [];
       const created = str(d.created_at);
-      const viaMessenger = d.note === 'Sent on Messenger';
+      const viaMessenger = typeof d.note === 'string' && d.note.startsWith('Sent on Messenger');
       const parts = [
          viaMessenger ? '💬 via Messenger' : str(d.note),
          str(d.doc_type)?.replace(/_/g, ' ') ?? null,

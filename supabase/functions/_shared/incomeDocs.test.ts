@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
+import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
 
 const tx = (date: string, amount: number, balance: number | null, description = 'x') => ({ date, description, amount, balance, page: 1, source_text: `${date} ${amount}` });
 
@@ -435,6 +435,26 @@ Deno.test('quietNotProof: only a Messenger photo that is not a financial documen
    assertEquals(quietNotProof({ ...base, fileWarnings: true }), false); // AI-made tags still go to the team
    assertEquals(quietNotProof({ ...base, docType: 'payslip' }), false); // a blurry payslip is still proof
    assertEquals(quietNotProof({ ...base, readable: true }), false);
+});
+
+Deno.test('unaskedNotProof: a receipt or a non-financial photo nobody asked for is dropped, real proof kept', () => {
+   const base = { docType: 'gcash_history' as const, rows: 1, fileWarnings: false };
+   assertEquals(unaskedNotProof(base), true); // one GCash payment / repayment receipt
+   assertEquals(unaskedNotProof({ ...base, rows: 2 }), true);
+   assertEquals(unaskedNotProof({ ...base, rows: 3 }), false); // a few rows of history = proof
+   assertEquals(unaskedNotProof({ ...base, docType: 'bank_statement', rows: 0 }), true);
+   assertEquals(unaskedNotProof({ ...base, docType: 'payslip', rows: 0 }), false);
+   assertEquals(unaskedNotProof({ ...base, docType: 'sss_contributions', rows: 0 }), false); // no rows by design
+   assertEquals(unaskedNotProof({ ...base, docType: 'business_permit', rows: 0 }), false);
+   assertEquals(unaskedNotProof({ ...base, docType: 'other', rows: 5 }), true);
+   assertEquals(unaskedNotProof({ ...base, fileWarnings: true }), false); // fake signs always go to the team
+});
+
+Deno.test('isMessengerPhotoNote: asked and unasked Messenger sends, nothing else', () => {
+   assertEquals(isMessengerPhotoNote('Sent on Messenger'), true);
+   assertEquals(isMessengerPhotoNote('Sent on Messenger · unasked'), true);
+   assertEquals(isMessengerPhotoNote(null), false);
+   assertEquals(isMessengerPhotoNote('my payslip'), false);
 });
 
 // A payslip with two deductions blocks (government + other) read with only the first subtotal used to be
