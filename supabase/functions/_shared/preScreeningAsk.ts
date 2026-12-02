@@ -25,6 +25,8 @@ import { gapsForPreScreening } from './proofGaps.ts';
 import { intakeBlocksAutoGood, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion, tier1Line } from './intakePlacement.ts';
 import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
 import { autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
+import { holdIfLinkedToNew } from './linkedHold.ts';
+import { isOnLinkedHold } from './linkedHoldGate.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
 import { applyPreScreeningDecision, autoDeclineForCosts, autoRejectPreScreening } from './preScreeningDecision.ts';
@@ -698,6 +700,18 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
             }
          ).catch(() => undefined);
          return;
+      }
+      // Linked to a borrower who is still new → on hold (one borrower per home): no auto ✅, the team sees why.
+      if (row.user_id) {
+         const hold = await holdIfLinkedToNew(svc, row.user_id);
+         if (hold?.done === 'held' || (await isOnLinkedHold(svc, row.user_id))) {
+            await sendTelegramMessage(
+               card.chat,
+               '⏸️ On hold — one borrower per home: someone they are linked to is still new (details in the admin chat). Not auto-approved. Let them go: /reopen',
+               { replyToMessageId: card.msg }
+            ).catch(() => undefined);
+            return;
+         }
       }
       // Plainly AI-made proof (most AI reads agree, or the file has an AI tag) → ❌ (George 2026-11-29).
       const fake = aiMadeEvidence(row.grade);

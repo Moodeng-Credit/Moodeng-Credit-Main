@@ -38,6 +38,7 @@ import { openInAdminButton } from './adminCards.ts';
 import { lastPageInboxTypedAt, sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
 import { buildChangeTimeUrl, buildWaitGameUrl, formatCallTime } from './videoCall.ts';
+import { HOLD_TEXT } from './linkedHoldGate.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -486,6 +487,10 @@ export const handleBookingMessage = async (svc: Svc, userId: string, contactId: 
       const listed = await listCallSlots(svc, { id: user.id, email: user.email }, zone);
       if (listed.body.error === 'cooldown') {
          await say(contactId, [{ text: "Sorry, you can't book a new call just yet after missed calls. Please try again in a few days 🙏" }], state.lang, cfg.quick);
+         return true;
+      }
+      if (listed.body.error === 'on_hold') {
+         await say(contactId, [{ text: HOLD_TEXT }], state.lang, cfg.quick);
          return true;
       }
       const { data: holds } = await svc

@@ -23,7 +23,7 @@ import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connect
 // the calls themselves), so new borrowers book in one block instead of across the whole day. They
 // lead the list under "⭐ Recommended" and are highlighted in the day grid.
 
-type Phase = 'loading' | 'picking' | 'scheduled' | 'error' | 'cooldown';
+type Phase = 'loading' | 'picking' | 'scheduled' | 'error' | 'cooldown' | 'on_hold';
 
 const RR_FN = 'calcom-round-robin';
 
@@ -99,6 +99,11 @@ export default function VideoCallStep({
          setPhase('cooldown');
          return;
       }
+      // One new borrower per home: someone they live with is still new (calcom-round-robin says so).
+      if ((data as { error?: string }).error === 'on_hold') {
+         setPhase('on_hold');
+         return;
+      }
       setSlots((data as { slots?: string[] }).slots ?? []);
       setRecommended((data as { recommended?: string[] }).recommended ?? []);
       setPhase('picking');
@@ -141,6 +146,8 @@ export default function VideoCallStep({
          if (result?.error === 'cooldown') {
             setCooldownUntil(result.until ?? null);
             setPhase('cooldown');
+         } else if (result?.error === 'on_hold') {
+            setPhase('on_hold');
          } else if (result?.error === 'too_fast') {
             setNotice('You just booked a call — give it a minute before changing the time.');
          } else if (result?.error === 'slot_taken' || result?.error === 'day_full') {
@@ -203,7 +210,7 @@ export default function VideoCallStep({
    // "Before your call" checklist (be inside, bright room, look neat, Zoom, internet): one tap on
    // "I'll be ready" before the times show. Times keep loading underneath.
    const [ready, setReady] = useState(false);
-   const showChecklist = !ready && !isScheduled && phase !== 'cooldown';
+   const showChecklist = !ready && !isScheduled && phase !== 'cooldown' && phase !== 'on_hold';
    const timesTopRef = useRef<HTMLDivElement>(null);
 
    return (
@@ -252,6 +259,10 @@ export default function VideoCallStep({
                      <b>{new Date(cooldownUntil).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' })}</b>.
                   </>
                ) : null}
+            </p>
+         ) : phase === 'on_hold' ? (
+            <p className="rounded-[18px] bg-[#f8f1ff] px-4 py-4 text-center text-[15px] leading-[20px] text-[#594d65]">
+               <b>Not yet 🦛</b> We start with one borrower per home. Once the first one has repaid on time, we&apos;ll message you to book your call.
             </p>
          ) : phase === 'error' ? (
             <div className="flex flex-col items-center gap-2">
@@ -334,7 +345,7 @@ export default function VideoCallStep({
                </PrimaryButton>
             ) : (
                <PrimaryButton disabled={!isScheduled || isSubmitting} onClick={() => isScheduled && !isSubmitting && onContinue()}>
-                  {isSubmitting ? 'Submitting…' : isScheduled ? continueLabel : phase === 'cooldown' ? 'Booking paused' : 'Pick a time above'}
+                  {isSubmitting ? 'Submitting…' : isScheduled ? continueLabel : phase === 'cooldown' ? 'Booking paused' : phase === 'on_hold' ? 'Not yet' : 'Pick a time above'}
                </PrimaryButton>
             )}
             <GhostButton onClick={onBack}>Back</GhostButton>

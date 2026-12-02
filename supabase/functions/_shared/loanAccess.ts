@@ -42,6 +42,7 @@ import { testAccountRow } from './testAccount.ts';
 import { idApprovalBlock, type IdEvent, isIdTrackUser, sendIdTelegram } from './idTrack.ts';
 import { ladderGateOf } from './adminCreditLevel.ts';
 import { autoRejectForStrikes, loadCallStrikes, REJECT_LABEL, type StrikeReason, strikeVerdict } from './callStrikes.ts';
+import { isOnLinkedHold } from './linkedHoldGate.ts';
 
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
@@ -357,6 +358,17 @@ const BORROWER_MESSAGES = {
       body: "We're sorry, we can't offer you a loan, so your application has been closed.",
       url: SITE_URL
    },
+   // One new borrower per home (linkedHold.ts): someone they live with is still new. Never names who.
+   linked_hold: {
+      title: 'Not yet 🦛',
+      body: "We start with one borrower per home. Once the first one has repaid on time, we'll message you to book your call.",
+      url: SITE_URL
+   },
+   linked_hold_released: {
+      title: 'You can continue 🦛',
+      body: 'Good news — you can book your call with our team now.',
+      url: CONNECT_URL
+   },
    rejected_reschedules: {
       title: 'About your Moodeng application',
       body: "We're sorry — your call was rescheduled too many times, so your application has been closed.",
@@ -480,6 +492,8 @@ export const APPROVED_VIDEOS_TEXT =
 const ctaLabel = (msg: BorrowerMessage, kind: BorrowerMessageKind) =>
    msg.url === VERIFY_URL
       ? 'Verify my ID'
+      : kind === 'linked_hold_released'
+        ? 'Book my call'
       : msg.url === CONNECT_URL || kind === 'no_show' || kind === 'call_cancelled' || kind === 'spot_released'
         ? 'Pick a new time'
         : kind === 'approved'
@@ -500,7 +514,7 @@ export const buildApprovedWhatsAppTemplate = (firstName: string | null | undefin
 
 // Indonesia track: every kind in Bahasa on Telegram (their one channel), always — whatever
 // notif_account_activity says. The English Telegram copy below is skipped for them.
-const ID_EVENT: Record<BorrowerMessageKind, IdEvent> = {
+const ID_EVENT: Partial<Record<BorrowerMessageKind, IdEvent>> = {
    approved: 'access_approved',
    rejected: 'access_rejected',
    rejected_pre_call: 'access_rejected',
@@ -556,8 +570,9 @@ export const notifyBorrower = async (svc: SupabaseClient, borrower: BorrowerRow,
    const kind: BorrowerMessageKind = requestedKind === 'rejected_pre_call' && idTrack ? 'rejected' : requestedKind;
    // No button under the pre-call or automatic rejections: there's nothing for them to do on Moodeng.
    const noButton =
-      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_not_yet' || kind === 'rejected_linked';
-   if (idTrack) await sendIdTelegram(svc, borrower.id, ID_EVENT[kind]);
+      kind === 'rejected_pre_call' || kind === 'rejected_missed_calls' || kind === 'rejected_reschedules' || kind === 'rejected_income' || kind === 'rejected_not_yet' || kind === 'rejected_linked' || kind === 'linked_hold';
+   const idEvent = ID_EVENT[kind];
+   if (idTrack && idEvent) await sendIdTelegram(svc, borrower.id, idEvent);
    const preKycMsg = PRE_KYC_MESSAGES[kind] && (await loadNeedsIdCheck(svc, borrower.id, borrower)) ? PRE_KYC_MESSAGES[kind] : undefined;
    const baseMsg: BorrowerMessage = preKycMsg ?? BORROWER_MESSAGES[kind];
    // "Your first loan" carries their own amount only when their group is known; otherwise no number.
@@ -1062,7 +1077,19 @@ export const reopenLoanAccess = async (svc: SupabaseClient, userId: string, by: 
       .select('id, username, email, display_name')
       .maybeSingle();
    if (error) throw new Error(error.message);
-   if (!reopened) return { ok: false, summary: "They aren't rejected — nothing to reopen." };
+   if (!reopened) {
+      // On the one-borrower-per-home hold (linkedHold.ts): /reopen lets them go now, and the hold never comes back.
+      if (await isOnLinkedHold(svc, userId)) {
+         const now = new Date().toISOString();
+         await svc.from('linked_account_alerts').update({ hold_released_at: now, team_cleared_at: now }).eq('user_id', userId);
+         const { data: held } = await svc.from('users').select(BORROWER_COLUMNS).eq('id', userId).maybeSingle();
+         if (held) await notifyBorrower(svc, held as BorrowerRow, 'linked_hold_released');
+         const summary = `▶️ Hold lifted: ${held ? who(held as BorrowerRow) : userId} — they were told they can book their call. — by ${by}`;
+         await postDiscord({ content: `🤝 Loan access ${summary}` }, { prefer: ['DISCORD_KYC_WEBHOOK_URL'] });
+         return { ok: true, summary };
+      }
+      return { ok: false, summary: "They aren't rejected or on hold — nothing to reopen." };
+   }
    // The team let them back in: the linked-accounts auto-reject leaves them alone from now on.
    await svc.from('linked_account_alerts').upsert({ user_id: userId, team_cleared_at: new Date().toISOString() });
    await stampDecisionCards(svc, 'loan_access', userId, { header: `🔓 REOPENED — ${personName(reopened)} can book a call and ask again`, by });
