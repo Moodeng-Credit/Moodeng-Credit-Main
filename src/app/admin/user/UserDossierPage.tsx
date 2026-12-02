@@ -631,6 +631,9 @@ function Income({ d }: { d: Dossier }) {
                ? `${u.about_age ?? '?'} · ${u.about_kids ?? '?'} kids${u.about_gender ? ` · ${u.about_gender}` : ''}`
                : null}
          </Row>
+         <Row label="Lives with someone on Moodeng">
+            {u.household_pledge_at ? (u.household_declared ? u.household_declared_who || 'Yes' : 'No') : null}
+         </Row>
          <Row label="Lives in">{u.location}</Row>
          {d.income_docs.map((doc, i) => (
             <div key={i} className="mt-3 rounded-2xl border border-[#2a1453] bg-[#14062b] p-3">
