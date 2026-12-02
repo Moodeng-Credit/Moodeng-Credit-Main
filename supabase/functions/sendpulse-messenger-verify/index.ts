@@ -28,7 +28,8 @@ import { callTelegramApi, sendTelegramMessage } from '../_shared/telegram.ts';
 import { testAccountRow } from '../_shared/testAccount.ts';
 import { bookFromWindow, startWhatsAppBooking } from '../_shared/whatsappBooking.ts';
 import { whatsappContactCard } from '../_shared/whatsappContactCard.ts';
-import { facebookStepsDue, sendFacebookConnectedOnWhatsApp, sendFacebookStepsOnWhatsApp, setWhatsAppLocale } from '../_shared/whatsappFirst.ts';
+import { facebookStepsDue, sendFacebookConnectedOnWhatsApp, sendFacebookStepsOnWhatsApp, setWhatsAppLocale, whatsappFirstLocale } from '../_shared/whatsappFirst.ts';
+import { alertWhatsAppTaken, WHATSAPP_TAKEN_TEXT, whatsappTakenBy } from '../_shared/whatsappOneAccount.ts';
 import { bridgeRedirectUrl, handleBridgeInbound } from '../_shared/idWaBridge.ts';
 import { ID_WHATSAPP_CONNECTED_TEXT, ID_WHATSAPP_USE_TELEGRAM_TEXT, isIdTrackUser, isIdWhatsAppContact, notifyIdNextStep } from '../_shared/idTrack.ts';
 
@@ -335,6 +336,21 @@ const handleWhatsApp = async (svc: Svc, body: VerifyBody, nowIso: string): Promi
 
       const contact = await getWhatsAppContact(contactId);
       const phone = normalizeWhatsAppPhone(contact?.channel_data?.phone) ?? normalizeWhatsAppPhone(body.phone);
+
+      // One WhatsApp number = one account (12-02, after a mule account verified another borrower's number).
+      // The code stays unused; our own reply explains, and already: 1 keeps the flow's "you're set" quiet.
+      const owner = await whatsappTakenBy(svc, String(pending.user_id), phone);
+      if (owner && phone) {
+         const { data: me } = await svc.from('users').select('preferred_locale').eq('id', pending.user_id).maybeSingle();
+         const refused = Promise.all([
+            sendWhatsAppText(contactId, WHATSAPP_TAKEN_TEXT[whatsappFirstLocale(phone, me?.preferred_locale)]),
+            alertWhatsAppTaken(svc, String(pending.user_id), owner, phone)
+         ]);
+         if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(refused);
+         else await refused;
+         console.log(`sendpulse-messenger-verify: WhatsApp refused for ${String(pending.user_id).slice(0, 8)}, number already on ${owner.user_id.slice(0, 8)}`);
+         return json({ ok: true, wa_first: 1, already: 1, refused: 'number_taken' });
+      }
 
       const { data: claimed, error: codeError } = await svc
          .from('contact_verification_codes')
