@@ -17,6 +17,7 @@ import {
 import { sendPushToUser } from '../_shared/pushDelivery.ts';
 import { buildRepaymentReceivedPushPayload } from '../_shared/pushMessages.ts';
 import { postLoanRepaidToTeam } from '../_shared/teamLoanFeed.ts';
+import { postTeamDueAfterRepay } from '../_shared/teamLoansDueRows.ts';
 import { postRepayNextLoanRead } from '../_shared/repayNextLoanRead.ts';
 import { sendRepayCheckIn } from '../_shared/repayCheckIn.ts';
 import { sendEarlyRepayPlay } from '../_shared/earlyRepayPlayMessage.ts';
@@ -171,7 +172,7 @@ serve(async (req) => {
 
    const { data: borrower, error: borrowerError } = await supabase
       .from('users')
-      .select('id, username, telegram_username, email, cs, is_world_id, is_didit, chat_id, market, preferred_locale, facebook_name, facebook_profile_url')
+      .select('id, username, display_name, telegram_username, email, cs, is_world_id, is_didit, chat_id, market, preferred_locale, facebook_name, facebook_profile_url')
       .eq('id', loan.borrower_user_id)
       .maybeSingle();
 
@@ -265,6 +266,11 @@ serve(async (req) => {
             if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
             else await work;
          }
+         // The loans-due list again, without them, so the team sees who is left (once per loan: only
+         // when this card went out). After the response, like the read above.
+         const refresh = postTeamDueAfterRepay(supabase, loan, borrower).then((result) => console.log('loans-due refresh:', result));
+         if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(refresh);
+         else await refresh;
       }
    } catch (teamFeedError) {
       console.error('repayment team feed failed', teamFeedError instanceof Error ? teamFeedError.message : teamFeedError);
