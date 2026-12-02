@@ -10,6 +10,7 @@ import { ID_WHATSAPP_USE_TELEGRAM_TEXT, isIdTrackUser } from './idTrack.ts';
 import { isKycVerified, needsPreKycGate } from './preKycGate.ts';
 import { sendWhatsAppText } from './sendpulse.ts';
 import { ENGLISH_REQUEST_NOTE, whatsappFirstApplies, whatsappFirstLocale, type WhatsAppFirstLocale } from './whatsappFirst.ts';
+import { HOLD_TEXT } from './linkedHoldGate.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -224,6 +225,10 @@ export const bookFromWindow = async (svc: Svc, contactId: string, rawWindow: str
    if (listed.body.error === 'cooldown') {
       await sendWhatsAppText(contactId, TEXT.cooldown[locale]);
       return { ok: false, error: 'cooldown' };
+   }
+   if (listed.body.error === 'on_hold') {
+      await sendWhatsAppText(contactId, HOLD_TEXT);
+      return { ok: false, error: 'on_hold' };
    }
    const slots = Array.isArray(listed.body.slots) ? (listed.body.slots as string[]) : [];
    const slot = pickSlot(slots, window, now);

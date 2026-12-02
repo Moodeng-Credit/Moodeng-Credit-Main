@@ -9,6 +9,8 @@
 //   autoRejectLinked           strong evidence it's the SAME PERSON as a bad account → rejected on its own
 //                              (George 2026-11-21, after a 4th account from someone rejected 3 times).
 //                              Runs in the sweep and when a pre-screening card is posted.
+//   holdIfLinkedToNew          linked to a borrower who is still NEW (has a loan, no strong record) → on hold,
+//                              no call booking, until that record is strong (linkedHold.ts, 2026-12-02).
 //
 // Strong = a person-level link (same Facebook, same Facebook profile, same wallet, ID check: same person /
 // same document), OR a household link (WhatsApp, home internet, device, payout address, address) AND the
@@ -20,6 +22,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { blockRows } from './blockForGood.ts';
 import { REJECT_LABEL } from './callStrikes.ts';
 import { getAdminChatId, rejectUser } from './loanAccess.ts';
+import { holdIfLinkedToNew, type HoldResult, releaseLinkedHolds } from './linkedHold.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 export type LinkedAccount = { user_id: string; username: string | null; status: string | null; via: string[]; bad: boolean; why: string };
@@ -243,6 +246,7 @@ export async function linkedSweep(svc: SupabaseClient, opts: { dry?: boolean } =
    const chat = opts.dry ? null : await getAdminChatId(svc);
    const found: Array<{ user: string; links: string[] }> = [];
    const rejected: LinkedRejectResult[] = [];
+   const held: HoldResult[] = [];
    for (const u of (fresh ?? []) as Array<{ id: string; username: string | null; display_name: string | null }>) {
       // Same person as a bad account → rejected. Checked every time (a WhatsApp or Facebook added after
       // the ⚠️ can make the evidence strong later); autoRejectLinked itself never acts twice.
@@ -251,6 +255,9 @@ export async function linkedSweep(svc: SupabaseClient, opts: { dry?: boolean } =
          rejected.push(auto);
          if (auto.done !== 'observed') continue;
       }
+      // Linked to a borrower who is still new (not a bad account) → on hold until that record is strong.
+      const hold = await holdIfLinkedToNew(svc, u.id, opts);
+      if (hold) held.push(hold);
       if (already.has(u.id)) continue;
       let links: LinkedAccount[] = [];
       try {
@@ -277,7 +284,8 @@ export async function linkedSweep(svc: SupabaseClient, opts: { dry?: boolean } =
       await svc.from('linked_account_alerts').upsert({ user_id: u.id, detail: bad });
    }
    const autoBlocked = await alertAutoBlocked(svc, since, opts.dry ? null : chat, !!opts.dry);
-   return { ok: true, checked: (fresh ?? []).length, rejected, flagged: found, autoBlocked };
+   const holdsLifted = await releaseLinkedHolds(svc, opts);
+   return { ok: true, checked: (fresh ?? []).length, rejected, held, holdsLifted, flagged: found, autoBlocked };
 }
 
 /**
