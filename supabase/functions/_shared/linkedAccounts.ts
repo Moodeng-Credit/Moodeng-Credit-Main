@@ -17,6 +17,9 @@
 // same first name and surname. A household link alone is often family (an approved borrower shares a
 // WhatsApp with a rejected relative), and a shared surname alone is family too: those stay a ⚠️ / red flag
 // for the team. Setting linked_auto_reject: reject (default) | observe (say what it would do) | off.
+// One exception (George 2026-12-03): the same phone/device AND the same WhatsApp number as ANY other account
+// (bad or not, any name) is one person — a second account borrowed on the first one's phone and WhatsApp under
+// another name while the first was still in good standing (mule, 2026-12-01).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { blockRows } from './blockForGood.ts';
@@ -49,6 +52,9 @@ export const linkedRedFlag = (links: LinkedAccount[]): string | null => {
 
 // The link itself says it's the same person.
 const PERSON_VIA = new Set(['same Facebook', 'same Facebook profile', 'same wallet', 'ID check: same person', 'ID check: same document']);
+
+/** Same handset AND same WhatsApp number: one person, whatever the names say. Pure. */
+export const sameHandset = (via: string[]) => via.includes('same phone/device') && via.includes('same WhatsApp number');
 // Name parts too common to tell two people apart (shared by siblings, cousins, half the country).
 const COMMON_NAME_PARTS = new Set([
    'mae',
@@ -102,17 +108,20 @@ export const sameName = (a: NameParts, b: NameParts) => {
 export type NamedLink = LinkedAccount & { names: NameParts; rejectReason?: string | null };
 
 /**
- * The bad links that show it's the same person (see the top of the file). A bad account that is bad
- * only because THIS rule rejected it is not evidence (no chains of automatic rejects). Pure.
+ * The links that show it's the same person (see the top of the file): bad accounts, plus any account on the
+ * same phone and WhatsApp. An account that is bad only because THIS rule rejected it is not evidence (no
+ * chains of automatic rejects; of two new accounts on one phone, the first one checked is rejected and the
+ * other stays). Pure.
  */
 export const samePersonLinks = (myNames: NameParts, links: NamedLink[]): NamedLink[] =>
    links.filter((a) => {
-      if (!a.bad) return false;
+      const handset = sameHandset(a.via);
+      if (!a.bad && !handset) return false;
       if (a.rejectReason === 'linked_account' && a.why === 'rejected') return false;
       // "Not yet" (income questions: no income of their own yet) is not a bad account: a returning person or
       // someone in the same home is never turned down because of it.
       if (a.rejectReason === 'no_income' && a.why === 'rejected') return false;
-      if (a.via.some((v) => PERSON_VIA.has(v))) return true;
+      if (handset || a.via.some((v) => PERSON_VIA.has(v))) return true;
       return sameName(myNames, a.names);
    });
 
@@ -151,7 +160,7 @@ export async function autoRejectLinked(
       if (me.loan_access_status === 'approved' || me.loan_access_status === 'rejected') return null;
       if (mark?.auto_rejected_at || mark?.team_cleared_at) return null;
 
-      const bad = (await loadLinkedAccounts(svc, userId)).filter((a) => a.bad);
+      const bad = (await loadLinkedAccounts(svc, userId)).filter((a) => a.bad || sameHandset(a.via));
       if (!bad.length) return null;
       const { data: others } = await svc
          .from('users')
@@ -180,7 +189,8 @@ export async function autoRejectLinked(
       if (!strong.length) return null;
 
       const whoText = me.username ? `@${me.username}` : (me.display_name ?? userId.slice(0, 8));
-      const evidence = strong.map((a) => `${linkedLine(a)}${a.via.some((v) => PERSON_VIA.has(v)) ? '' : ', same name'}`);
+      const evidence = strong.map((a) => `${linkedLine(a)}${sameHandset(a.via) || a.via.some((v) => PERSON_VIA.has(v)) ? '' : ', same name'}`);
+      const allBad = strong.every((a) => a.bad);
       if (opts.dry) return { user: whoText, evidence, done: 'would_reject' };
 
       const mode = await loadRejectMode(svc);
@@ -210,7 +220,9 @@ export async function autoRejectLinked(
          .from('linked_account_alerts')
          .upsert({ user_id: userId, auto_rejected_at: new Date().toISOString(), detail: strong.map(({ names: _n, ...a }) => a) });
       const text = [
-         `🤖 Auto-rejected ${whoText} — same person as ${strong.length === 1 ? 'an account' : `${strong.length} accounts`} we already turned down:`,
+         allBad
+            ? `🤖 Auto-rejected ${whoText} — same person as ${strong.length === 1 ? 'an account' : `${strong.length} accounts`} we already turned down:`
+            : `🤖 Auto-rejected ${whoText} — same phone and WhatsApp number as another account (one borrower per phone; mule check):`,
          ...evidence.slice(0, 6).map((e) => `• ${e}`),
          'They were told their application is closed (not why).',
          `Wrong? /reopen @${me.username ?? userId}`

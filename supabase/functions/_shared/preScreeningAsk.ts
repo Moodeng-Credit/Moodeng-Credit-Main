@@ -25,6 +25,7 @@ import { gapsForPreScreening } from './proofGaps.ts';
 import { intakeBlocksAutoGood, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion, tier1Line } from './intakePlacement.ts';
 import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
 import { autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
+import { outsideMarketFlag } from './marketCountry.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
 import { isOnLinkedHold } from './linkedHoldGate.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
@@ -604,6 +605,22 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
          if (linked) plain.push(linked);
       } catch (err) {
          console.warn('pre-screening red flags: linked accounts failed', err instanceof Error ? err.message : err);
+      }
+   }
+   // Lives outside the Philippines and Indonesia (internet and phone both say so): the team asks first.
+   if (row.user_id) {
+      try {
+         const [{ data: ips }, { data: me }] = await Promise.all([
+            svc.from('auth_ip_log').select('country_iso').eq('user_id', row.user_id).limit(200),
+            svc.from('users').select('whatsapp_number').eq('id', row.user_id).maybeSingle()
+         ]);
+         const flag = outsideMarketFlag(
+            ((ips ?? []) as Array<{ country_iso: string | null }>).map((r) => r.country_iso),
+            (me as { whatsapp_number?: string | null } | null)?.whatsapp_number
+         );
+         if (flag) plain.push(flag);
+      } catch (err) {
+         console.warn('pre-screening red flags: country check failed', err instanceof Error ? err.message : err);
       }
    }
    try {
