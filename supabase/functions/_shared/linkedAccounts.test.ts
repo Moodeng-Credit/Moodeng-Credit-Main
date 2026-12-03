@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { type NamedLink, nameParts, sameName, samePersonLinks } from './linkedAccounts.ts';
+import { type NamedLink, nameParts, sameHandset, sameName, samePersonLinks } from './linkedAccounts.ts';
 
 const link = (over: Partial<NamedLink>): NamedLink => ({
    user_id: '00000000-0000-0000-0000-000000000001',
@@ -64,4 +64,17 @@ Deno.test('a "Not yet" from the income questions is not evidence against anyone'
    const me = nameParts('Juan Tester');
    assertEquals(samePersonLinks(me, [link({ via: ['same Facebook'], rejectReason: 'no_income' })]).length, 0);
    assertEquals(samePersonLinks(me, [link({ via: ['same Facebook'], rejectReason: 'no_income', why: 'rejected, loan overdue' })]).length, 1);
+});
+
+Deno.test('same phone AND same WhatsApp = same person, even under another name and even if that account is fine', () => {
+   const me = nameParts('Rosa Tester');
+   const handset = ['same phone/device', 'same WhatsApp number'];
+   assertEquals(sameHandset(handset), true);
+   assertEquals(samePersonLinks(me, [link({ bad: false, why: '', status: 'approved', via: handset, names: nameParts('Someone Else') })]).length, 1);
+   assertEquals(samePersonLinks(me, [link({ via: handset, names: nameParts('Someone Else') })]).length, 1);
+   // one of the two alone is still family: a flag, not a reject
+   assertEquals(samePersonLinks(me, [link({ bad: false, why: '', via: ['same WhatsApp number'], names: nameParts('Someone Else') })]).length, 0);
+   assertEquals(samePersonLinks(me, [link({ bad: false, why: '', via: ['same phone/device'], names: nameParts('Someone Else') })]).length, 0);
+   // no chains: an account this rule rejected is not evidence
+   assertEquals(samePersonLinks(me, [link({ via: handset, rejectReason: 'linked_account', names: nameParts('Someone Else') })]).length, 0);
 });

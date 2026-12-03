@@ -8,6 +8,7 @@ import { gapsForPreScreening } from '../_shared/proofGaps.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
 import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
 import { linkedSweep } from '../_shared/linkedAccounts.ts';
+import { idOutsideMarket } from '../_shared/marketCountry.ts';
 import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.ts';
 import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
 import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
@@ -24,6 +25,7 @@ import { sendTelegramMessage } from '../_shared/telegram.ts';
 //   🔴 same_person          same name + date of birth
 //   🔴 same_address         same street line + RT/RW, or geocodes within 50 m
 //   🔴 multiple_ids         ONE account submitted IDs with different ID numbers (dio tried Christofer's)
+//   🔴 outside_market       the ID isn't from the Philippines or Indonesia (loans blocked by the DB)
 //   🔴 didit_warning        Didit flagged a duplicate face / device / blocklist hit on the session
 //   🟠 similar_address      street line ≥55% alike (OCR-tolerant) in the same NIK district; ≥72% + same RT/RW = 🔴
 //   🟠 nearby_address       precise geocodes within 300 m
@@ -206,6 +208,21 @@ const findMatches = (identities: Identity[]): Finding[] => {
    const findings: Finding[] = [];
    const owner = (i: Identity) => i.user_id ?? i.vendor_data ?? i.session_id;
    const withDocs = identities.filter((i) => i.document_number || i.address || i.full_name);
+
+   // ID from outside the Philippines and Indonesia: loans are blocked by the DB (marketCountry.ts); say so once.
+   for (const i of identities) {
+      if (!idOutsideMarket(i.issuing_state)) continue;
+      findings.push({
+         kind: 'outside_market',
+         severity: 'red',
+         session_a: i.session_id,
+         session_b: null,
+         user_a: i.user_id,
+         user_b: null,
+         detail: `ID from ${i.issuing_state}${i.document_type ? ` (${i.document_type})` : ''}, not the Philippines or Indonesia — they can't request a loan with it`,
+         distance_m: null
+      });
+   }
 
    for (const i of identities) {
       const flagged = i.warnings.filter((w) => /DUPLICATED|BLOCKLIST/i.test(w));
