@@ -29,11 +29,11 @@ describe('decideBaseLessons: first-timers', () => {
    it('first repayment when they never passed the lesson: lesson, then two games in a row (pinball, basket)', () => {
       expect(ok({}, 'repay')).toEqual(['lesson', 'pinball', 'basket']);
    });
-   it('the lesson shows once: after passing it at cash-out, the first repayment is the two games only', () => {
-      expect(ok({ lesson_passed_at: at, pinball_done_at: at }, 'repay')).toEqual(['pinball', 'basket']);
+   it('passed the quiz and played the pinball at cash-out: the repayment still has the quiz, then the basket', () => {
+      expect(ok({ lesson_passed_at: at, pinball_done_at: at }, 'repay')).toEqual(['lesson', 'basket']);
    });
-   it('games done but the quiz never passed (and never repaid): the quiz again, then the reminder', () => {
-      expect(ok({ basket_done_at: at }, 'repay')).toEqual(['lesson', 'reminder']);
+   it('games done but the quiz never passed: quiz, pinball (never played), basket', () => {
+      expect(ok({ basket_done_at: at }, 'repay')).toEqual(['lesson', 'pinball', 'basket']);
    });
    it('lesson passed at repay first: the first cash-out is the pinball only', () => {
       expect(ok({ lesson_passed_at: at, basket_done_at: at }, 'cashout')).toEqual(['pinball']);
@@ -47,13 +47,17 @@ describe('decideBaseLessons: returning borrowers', () => {
    it('after the pinball: the tick box at cash-out, nothing else', () => {
       expect(ok({ lesson_passed_at: at, pinball_done_at: at }, 'cashout')).toEqual(['tick']);
    });
-   it('after the basket: the one-tap reminder at repay, nothing else', () => {
-      expect(ok({ lesson_passed_at: at, basket_done_at: at }, 'repay')).toEqual(['reminder']);
+   it('every repayment (2026-12-03): quiz + basket again, even after doing all three', () => {
+      expect(ok({ lesson_passed_at: at, pinball_done_at: at, basket_done_at: at }, 'repay')).toEqual(['lesson', 'basket']);
    });
-   it('cashed out / repaid before they ever met the lessons: tick and reminder only, no lesson, no games', () => {
+   it('repaid before launch (the PDAX → Ethereum case): quiz and games at repay, tick only at cash-out', () => {
       const pre = { history_cashout: true, history_repay: true };
       expect(ok(pre, 'cashout')).toEqual(['tick']);
-      expect(ok(pre, 'repay')).toEqual(['reminder']);
+      expect(ok(pre, 'repay')).toEqual(['lesson', 'pinball', 'basket']);
+   });
+   it('repay never shows the one-tap reminder any more: the basket ends on the address', () => {
+      for (const st of [{}, { history_repay: true }, { lesson_passed_at: at, pinball_done_at: at, basket_done_at: at }])
+         expect(ok(st, 'repay')).not.toContain('reminder');
    });
    it('cashed out before launch but never repaid: the quiz AND both games at the first repayment', () => {
       // 2026-12-02: a borrower who cashed out before launch got only the basket, never the quiz, and repaid on Ethereum.
@@ -70,8 +74,8 @@ describe('decideBaseLessons: the cash-out check is one tick box, the pinball nev
       expect(old({ lesson_passed_at: at, pinball_done_at: at }, 'cashout')).toEqual(['tick']);
       expect(old({ history_cashout: true }, 'cashout')).toEqual(['tick']);
    });
-   it('repay is the reminder as before', () => {
-      expect(old({ lesson_passed_at: at, pinball_done_at: at, basket_done_at: at }, 'repay')).toEqual(['reminder']);
+   it('repay is quiz + basket every time', () => {
+      expect(old({ lesson_passed_at: at, pinball_done_at: at, basket_done_at: at }, 'repay')).toEqual(['lesson', 'basket']);
    });
 });
 
