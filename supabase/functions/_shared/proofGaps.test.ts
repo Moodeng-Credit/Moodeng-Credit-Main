@@ -1,6 +1,5 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { cardGaps } from './intakeRead.ts';
 import { bankInOf, gapsForPreScreening, longestGapOf, proofGaps } from './proofGaps.ts';
 
 const TODAY = '2026-12-02';
@@ -212,12 +211,3 @@ Deno.test('real: an old one-cut-off payslip (Sep 26–Oct 10) → only "send the
    assertEquals(codes(undated), ['too_old']);
 });
 
-
-Deno.test('the payslip card says only the other cut-off (old proof / other names have their own screens)', () => {
-   const read = { path: 'p', status: 'read', readable: true, doc_type: 'payslip', monthly_php: 9700, period_days: 15, currency: 'PHP', warnings: [], period_start: '2026-11-01', period_end: '2026-11-15', holder_name: 'Someone Else' } as never;
-   const g = cardGaps(read, 'Ana Reyes', TODAY);
-   assertEquals(g.map((x) => x.code), ['payslip_other_half']);
-   assertEquals(g[0].en, 'Your payslip is for Nov 1–15. Please also send your payslip for the other cut-off, Nov 16–30.');
-   assertEquals(cardGaps({ ...(read as object), doc_type: 'gcash_history' } as never, 'Ana', TODAY), []);
-   assertEquals(cardGaps({ ...(read as object), period_start: '2026-09-01', period_end: '2026-09-15' } as never, 'Ana', TODAY), []);
-});

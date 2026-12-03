@@ -6,10 +6,11 @@
 // rows it read; a bill gets one extra note in the prompt (incomeDocs BILL_NOTE).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { computeMetrics, type Extracted, type IncomeProofRead, readIncomeDoc } from './incomeDocs.ts';
+import { computeMetrics, type Extracted, type IncomeProofRead, PAYSLIP_LIST_NOTE, readIncomeDoc, slipsOf } from './incomeDocs.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
-import { bankInOf, gapDocOf, longestGapOf, manilaToday, proofGaps } from './proofGaps.ts';
+import { payMonth } from './payslipMonth.ts';
+import { bankInOf, cutoffLabel, day, longestGapOf, manilaToday, otherCutoff } from './proofGaps.ts';
 import { ageMonths, DEFAULT_LISTS, HISTORY_CHUNK_FILES, HISTORY_MAX_FILES, historyFacts, type Lists, mergeTransactions, toList } from './intakeHistory.ts'; // INTERVIEW hook
 import { GAMBLING_SEED, LENDER_SEED } from './intakeInterviewSignals.ts'; // INTERVIEW hook
 
@@ -73,17 +74,15 @@ const fieldDate = (doc: Extracted, key: string) => {
 };
 
 /**
- * The monthly peso figure for the income questions. A payslip is its counted pay (gross, less heavy deductions), doubled only when the dates
- * clearly show a half month (13–16 days); an unknown period is counted as it is (spec 2). Anything else:
- * the same rule as the income ceiling (docMonthlyPhp). Non-peso documents give no figure. Pure.
+ * The monthly peso figure for the income questions. A payslip is its counted pay (gross, less heavy deductions),
+ * as it shows: one half-month payslip is half a month, never doubled (George 2026-12-03: "the issue is it's only
+ * half"); the card asks for the other half and adds both up (payslipCard). Anything else: the same rule as the
+ * income ceiling (docMonthlyPhp). Non-peso documents give no figure. Pure.
  */
 export const intakeMonthlyPhp = (read: IncomeProofRead, regular: Array<{ amount: number }> | null, pay?: { monthly?: number | null } | null): number | null => {
    if ((read.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
-   const period = days(read.period_start, read.period_end);
-   const net = read.doc_type === 'payslip' ? countedPay(read.gross_pay, read.net_pay) : null;
-   if (net != null) {
-      return Math.round(period != null && period >= 13 && period <= 16 ? net * 2 : net);
-   }
+   const counted = read.doc_type === 'payslip' ? countedPay(read.gross_pay, read.net_pay) : null;
+   if (counted != null) return Math.round(counted);
    return docMonthlyPhp({
       currency: read.currency,
       doc_type: read.doc_type,
@@ -169,17 +168,56 @@ const failed = (path: string, status: IntakeRead['status']): IntakeRead => ({
  * the caller's own open pre-screening (token + user) and save the read, tied to the first file. Never
  * throws: anything wrong comes back as a read with status 'failed' / 'unreadable'.
  */
+const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
+/** Payslip dates as the card shows them: "Nov 1–15", or "Nov 15" when only the pay date is printed. Pure. */
+const slipLabel = (s: { period_start: string | null; period_end: string | null }) =>
+   s.period_start && s.period_end && ISO_DAY.test(s.period_start) && ISO_DAY.test(s.period_end)
+      ? cutoffLabel(s.period_start, s.period_end)
+      : s.period_end && ISO_DAY.test(s.period_end)
+        ? day(s.period_end)
+        : null;
 /**
- * What one just-read proof card is missing that the borrower can add right now, on the same card: the other
- * cut-off of a one-cut-off payslip. (Old proof and another name have their own screens; a bank source is asked
- * on Messenger.) Pure.
+ * A payslip on the proof card (George 2026-12-03: "the card says we got one half, where's the other half"). The AI
+ * lists every payslip on the pages with its own dates (PAYSLIP_LIST_NOTE); from that list:
+ * - pay_halves.got: the payslips received, by their dates, oldest first.
+ * - pay_halves.full: together they cover a month (payslipMonth.ts) → the month's pay counts: gross and net added
+ *   up over the payslips, then countedPay on the totals (deductions over 20% of gross come off once, for the month).
+ * - pay_halves.need: otherwise the other cut-off of the newest payslip, by its dates (proofGaps.otherCutoff); '' when
+ *   it's one cut-off but the dates aren't printed (asked without dates). Absent = nothing to ask (a monthly payslip,
+ *   or older than 45 days: the "latest month" ask is elsewhere).
+ * One half alone counts as it shows (intakeMonthlyPhp), never doubled. Pure.
  */
-export const cardGaps = (read: IntakeRead, name: string | null, today = manilaToday()): Array<{ code: string; en: string; fil: string }> => {
-   const doc = gapDocOf(read);
-   if (!doc || doc.kind !== 'payslip') return [];
-   return proofGaps({ today, name, docs: [doc] })
-      .filter((g) => g.code === 'payslip_other_half')
-      .map((g) => ({ code: g.code, en: g.en, fil: g.fil }));
+export const payslipCard = (read: IntakeRead, doc: Pick<Extracted, 'doc_type' | 'period_start' | 'period_end' | 'payslip' | 'slips'> | null, today = manilaToday()): IntakeRead => {
+   if (!doc || !read.readable || read.doc_type !== 'payslip') return read;
+   const slips = slipsOf(doc).filter((x) => (x.gross_pay ?? 0) > 0 || (x.net_pay ?? 0) > 0);
+   if (!slips.length) return read;
+   const byEnd = [...slips].sort((x, y) => String(x.period_end ?? '').localeCompare(String(y.period_end ?? '')));
+   const got = [...new Set(byEnd.map(slipLabel).filter((l): l is string => !!l))];
+   const month = payMonth(slips);
+   if (month.status === 'full') {
+      const counted = countedPay(month.gross, month.net);
+      const starts = byEnd.map((x) => x.period_start).filter((d): d is string => !!d && ISO_DAY.test(d)).sort();
+      const start = starts[0] ?? null;
+      const end = byEnd[byEnd.length - 1].period_end;
+      return {
+         ...read,
+         monthly_php: counted != null ? Math.round(counted / (month.months || 1)) : read.monthly_php,
+         period_start: start,
+         period_end: end,
+         period_days: days(start, end),
+         pay_halves: { got, full: true }
+      };
+   }
+   const newest = byEnd[byEnd.length - 1];
+   const s = newest.period_start;
+   const e = newest.period_end;
+   const dated = !!s && !!e && ISO_DAY.test(s) && ISO_DAY.test(e);
+   const len = dated ? (days(s, e) ?? 99) : null;
+   const old = !!e && ISO_DAY.test(e) && Date.parse(today) - Date.parse(e) > 45 * 86_400_000;
+   const oneCut = dated ? (len as number) <= 17 : newest.frequency === 'semi_monthly' || newest.frequency === 'biweekly';
+   if (old || !oneCut) return { ...read, pay_halves: { got, full: false } };
+   const other = dated ? otherCutoff(s as string, e as string, today) : null;
+   return { ...read, pay_halves: { got, full: false, need: other ? cutoffLabel(other.from, other.to) : '' } };
 };
 
 export async function readIntakeUpload(
@@ -198,12 +236,12 @@ export async function readIntakeUpload(
    const path = list[0];
    const { data } = await svc
       .from('pre_screenings')
-      .select('id, intake_flow, name')
+      .select('id, intake_flow')
       .eq('token', token)
       .eq('user_id', userId)
       .eq('status', 'open')
       .maybeSingle();
-   const row = data as { id: string; intake_flow: boolean; name: string | null } | null;
+   const row = data as { id: string; intake_flow: boolean } | null;
    if (!row?.intake_flow) return { ok: false, error: 'not_found' };
    let read: IntakeRead;
    if (!apiKey) read = failed(path, 'failed');
@@ -222,16 +260,13 @@ export async function readIntakeUpload(
          const all = files as Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }>;
          const chunks: Array<typeof all> = [];
          for (let i = 0; i < all.length; i += HISTORY_CHUNK_FILES) chunks.push(all.slice(i, i + HISTORY_CHUNK_FILES));
-         const outs = (await Promise.all(chunks.map((c) => readIncomeDoc(apiKey, c, { bill: card === 'bill' }).catch(() => null)))).filter((o): o is NonNullable<typeof o> => Boolean(o));
+         const outs = (await Promise.all(chunks.map((c) => readIncomeDoc(apiKey, c, { bill: card === 'bill', ...(card === 'proof' ? { note: PAYSLIP_LIST_NOTE } : {}) }).catch(() => null)))).filter((o): o is NonNullable<typeof o> => Boolean(o));
          const out = outs.find((o) => o.read.readable) ?? outs[0] ?? null;
          const doc = out?.doc && outs.length > 1 ? { ...out.doc, transactions: mergeTransactions(outs.flatMap((o) => (o.doc ? [o.doc] : []))) } : (out?.doc ?? null);
          read = out ? toIntakeRead(card as 'proof' | 'bill' | 'gcash' | 'extra', path, out.read, doc, { lists: await loadLists(svc) }) : failed(path, 'failed');
+         // A payslip: which cut-offs came, which one is still needed, and the month's pay once both are in.
+         if (card === 'proof' && out) read = payslipCard(read, doc);
       }
-   }
-   // A payslip for one cut-off: the hippo asks for the other one right away (proofGaps.ts), by its dates.
-   if (card === 'proof') {
-      const gaps = cardGaps(read, row.name);
-      if (gaps.length) read = { ...read, gaps };
    }
    const { error } = await svc.rpc('intake_save_read', { p_id: row.id, p_card: card, p_read: read });
    if (error) console.warn('intake read: save failed', error.message);

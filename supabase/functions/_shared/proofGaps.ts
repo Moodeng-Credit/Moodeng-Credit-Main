@@ -127,6 +127,28 @@ export const longestGapOf = (dates: string[]): { from: string; to: string; days:
 
 const item = (code: GapCode, team: string, en: string, fil: string): GapItem => ({ code, team, en, fil });
 
+/** "Nov 1–15", "Oct 26–Nov 10". Pure. */
+export const cutoffLabel = (a: string, b: string) => (a.slice(0, 7) === b.slice(0, 7) ? `${day(a)}–${Number(b.slice(8, 10))}` : `${day(a)}–${day(b)}`);
+
+/**
+ * The other cut-off of a one-cut-off payslip (YYYY-MM-DD dates). Paid on the 15th and 30th (1–15 / 16–end): the
+ * other half of the same month. Any other cut-off (every two weeks, the 11th–24th…): the payslip right after it,
+ * or right before when the next isn't out yet. Pure.
+ */
+export const otherCutoff = (s: string, e: string, today: string): { from: string; to: string } => {
+   const ym = s.slice(0, 7);
+   const sd = Number(s.slice(8, 10));
+   const ed = Number(e.slice(8, 10));
+   const len = Math.round((t(e) - t(s)) / DAY) + 1;
+   return sd === 1 && ed >= 14 && ed <= 16 && e.slice(0, 7) === ym
+      ? { from: `${ym}-16`, to: `${ym}-${lastDayOf(s)}` }
+      : sd >= 15 && sd <= 17 && ed >= 28 && e.slice(0, 7) === ym
+        ? { from: `${ym}-01`, to: `${ym}-15` }
+        : t(e) + len * DAY <= t(today)
+          ? { from: iso(t(e) + DAY), to: iso(t(e) + len * DAY) }
+          : { from: iso(t(s) - len * DAY), to: iso(t(s) - DAY) };
+};
+
 /** What is missing, most useful first, at most 2. Pure. */
 export const proofGaps = (input: GapInput): GapItem[] => {
    const today = input.today;
@@ -158,21 +180,8 @@ export const proofGaps = (input: GapInput): GapItem[] => {
       const p = short[0];
       const s = p.period_start!;
       const e = p.period_end!;
-      const ym = s.slice(0, 7);
-      const sd = Number(s.slice(8, 10));
-      const ed = Number(e.slice(8, 10));
-      // Paid on the 15th and 30th (1–15 / 16–end): the other half of the same month. Any other cut-off (every
-      // two weeks, the 11th–24th…): the payslip right after it, or right before when the next isn't out yet.
-      const len = Math.round((t(e) - t(s)) / DAY) + 1;
-      const other =
-         sd === 1 && ed >= 14 && ed <= 16 && e.slice(0, 7) === ym
-            ? { from: `${ym}-16`, to: `${ym}-${lastDayOf(s)}` }
-            : sd >= 15 && sd <= 17 && ed >= 28 && e.slice(0, 7) === ym
-              ? { from: `${ym}-01`, to: `${ym}-15` }
-              : t(e) + len * DAY <= t(today)
-                ? { from: iso(t(e) + DAY), to: iso(t(e) + len * DAY) }
-                : { from: iso(t(s) - len * DAY), to: iso(t(s) - DAY) };
-      const span = (a: string, b: string) => (a.slice(0, 7) === b.slice(0, 7) ? `${day(a)}–${Number(b.slice(8, 10))}` : `${day(a)}–${day(b)}`);
+      const other = otherCutoff(s, e, today);
+      const span = cutoffLabel;
       const label = span(other.from, other.to);
       out.push(
          item(
