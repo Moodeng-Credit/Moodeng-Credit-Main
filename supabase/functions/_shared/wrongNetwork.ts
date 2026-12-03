@@ -28,6 +28,7 @@ import {
    CREATE2_DEPLOYER,
    ENTRY_POINT_V06,
    type GasQuote,
+   handleOpsGas,
    type Hex,
    isAddress,
    isBytes32,
@@ -63,8 +64,11 @@ const PRIORITY_FEE: Record<RecoveryChainKey, bigint> = {
    avalanche: 1_000_000_000n,
    worldchain: 1_000_000n
 };
-// handleOps is ~30% more than the op itself; the relayer needs prefund + this.
-const HANDLE_OPS_GAS = 800_000n;
+// Our handleOps gas limit comes from the op itself (handleOpsGas in wrongNetworkOp.ts): a fixed 800k made every
+// not-yet-deployed account revert with AA95 out of gas.
+// How far past our failed try to look for the same op landing in someone else's bundle. Public RPCs refuse
+// log ranges far behind the head, and the copy lands within a few blocks anyway.
+const LANDED_LOOKAHEAD = 1_000n;
 
 export type WrongNetConfig = { mode: 'off' | 'test' | 'on'; userIds: string[]; scan: boolean };
 
@@ -241,7 +245,8 @@ export const scanWrongNetwork = async (svc: SupabaseClient) => {
          if (row) {
             if (row.status === 'found' || row.status === 'quoted') {
                if (amount < chain.minUnits) {
-                  await svc.from('wrong_network_funds').update({ status: 'gone', updated_at: new Date().toISOString() }).eq('id', row.id);
+                  if (!(await reconcileMissing(svc, chain, row)))
+                     await svc.from('wrong_network_funds').update({ status: 'gone', updated_at: new Date().toISOString() }).eq('id', row.id);
                } else if (amount.toString() !== String(row.amount_units)) {
                   await svc
                      .from('wrong_network_funds')
@@ -430,8 +435,14 @@ export const quoteForUser = async (svc: SupabaseClient, userId: string): Promise
                client.readContract({ address: ENTRY_POINT_V06, abi: ABI.entryPoint, functionName: 'getNonce', args: [account, 0n] })
             ]);
             if (amount < chain.minUnits) {
+               // Money gone right after one of our tries: if their op landed in another bundle, it's on its way.
+               if (await reconcileMissing(svc, chain, r)) {
+                  item.status = 'burned';
+                  items.push(item);
+                  continue;
+               }
                await svc.from('wrong_network_funds').update({ status: 'gone', updated_at: new Date().toISOString() }).eq('id', r.id);
-               // Money gone right after one of our tries = it probably moved (e.g. a copied op landed first). Ask a human.
+               // Gone and not found on-chain as their op: ask a human.
                if (r.burn_tx)
                   await teamAlert(
                      svc,
@@ -484,6 +495,62 @@ const USER_OP_EVENT = {
       { name: 'actualGasUsed', type: 'uint256', indexed: false }
    ]
 } as const;
+
+/**
+ * Did their op succeed in ANY bundle, ours or another bundler's? Looks from a little before our try up to
+ * LANDED_LOOKAHEAD blocks after it (never past the head). Returns the transaction that burned the money.
+ * 2026-12-03: ours reverted in block N and another bundler landed the same signed op in N+1; the old check only
+ * looked backwards from N, so the row was marked failed and then 'gone' while the money was on its way to Base.
+ */
+// deno-lint-ignore no-explicit-any
+const findLandedOp = async (client: any, sender: Hex, nearBlock: bigint, userOpHash?: Hex): Promise<Hex | null> => {
+   const head = (await client.getBlockNumber()) as bigint;
+   const fromBlock = nearBlock > 20n ? nearBlock - 20n : 0n;
+   const toBlock = nearBlock + LANDED_LOOKAHEAD < head ? nearBlock + LANDED_LOOKAHEAD : head;
+   const logs = (await client.getLogs({
+      address: ENTRY_POINT_V06,
+      event: USER_OP_EVENT,
+      args: userOpHash ? { userOpHash, sender } : { sender },
+      fromBlock,
+      toBlock
+   })) as Array<{ args: { success?: boolean }; transactionHash: Hex }>;
+   const hit = logs.filter((l) => l.args.success === true).pop();
+   return hit ? hit.transactionHash : null;
+};
+
+/**
+ * The money left their wrong-network address after one of our tries (row.burn_tx). If their op landed anywhere, the
+ * USDC is on its way to Base: record the real burn and let finishBurns mint it. Returns true when it did that.
+ */
+const reconcileMissing = async (svc: SupabaseClient, chain: RecoveryChain, row: Row): Promise<boolean> => {
+   if (!row.burn_tx) return false;
+   try {
+      const client = await publicClientFor(chain.rpc);
+      const ours = await client.getTransactionReceipt({ hash: row.burn_tx as Hex });
+      const landed = await findLandedOp(client, row.wallet as Hex, ours.blockNumber);
+      if (!landed) return false;
+      const now = new Date().toISOString();
+      await svc
+         .from('wrong_network_funds')
+         .update({
+            status: 'burned',
+            burn_tx: landed,
+            burned_at: now,
+            updated_at: now,
+            error: `our try ${row.burn_tx} reverted; their op landed in ${landed}`
+         })
+         .eq('id', row.id);
+      await teamAlert(
+         svc,
+         `🧭 Wrong-network money on ${chain.name}: our try failed but their op landed in another bundle (tx ${landed}). It lands on Base in ~15–20 min, nothing to do.`,
+         row.user_id
+      );
+      return true;
+   } catch (err) {
+      console.error('[wrongNetwork] reconcile failed', row.id, err instanceof Error ? err.message : err);
+      return false;
+   }
+};
 
 // ── submit ───────────────────────────────────────────────────────────────────────────
 
@@ -674,7 +741,8 @@ export const submitForUser = async (svc: SupabaseClient, userId: string, body: S
          args: [wallet]
       })) as bigint;
       const gasPrice = await client.getGasPrice();
-      const need = (prefund > deposit ? prefund - deposit : 0n) + HANDLE_OPS_GAS * gasPrice + 100_000n * gasPrice;
+      const bundleGas = handleOpsGas(signed);
+      const need = (prefund > deposit ? prefund - deposit : 0n) + bundleGas * gasPrice + 100_000n * gasPrice;
       const have = await client.getBalance({ address: gasAccount.address });
       if (have < need) {
          return await fail(
@@ -702,7 +770,7 @@ export const submitForUser = async (svc: SupabaseClient, userId: string, body: S
          abi: ABI.entryPoint,
          functionName: 'handleOps',
          args: [[opArgs(signed)], gasAccount.address],
-         gas: HANDLE_OPS_GAS
+         gas: bundleGas
       });
       await svc.from('wrong_network_funds').update({ burn_tx: handleTx }).eq('id', row.id);
       const receipt = await client.waitForTransactionReceipt({ hash: handleTx, timeout: 90_000 });
@@ -711,18 +779,16 @@ export const submitForUser = async (svc: SupabaseClient, userId: string, body: S
          .find((l) => sameAddress((l.args as { sender?: string }).sender, wallet));
       let burnTx: Hex = handleTx;
       if (receipt.status !== 'success' || !(opEvent?.args as { success?: boolean } | undefined)?.success) {
-         // A public-mempool bot can copy our signed op into its own handleOps and land first (2026-12-02, the first
-         // recovery: ours reverted, theirs burned the money). Look for this op's UserOperationEvent anywhere.
-         const ranElsewhere = await client.getLogs({
-            address: ENTRY_POINT_V06,
-            event: USER_OP_EVENT,
-            args: { userOpHash: hash },
-            fromBlock: receipt.blockNumber - 20n,
-            toBlock: receipt.blockNumber
-         });
-         const hit = ranElsewhere.find((l: { args: { success?: boolean } }) => l.args.success === true);
-         if (!hit) return await fail(`handleOps did not burn (${handleTx})`);
-         burnTx = hit.transactionHash as Hex;
+         // Another bundler can land the same signed op, before ours (copied from the mempool) or AFTER ours reverted
+         // (2026-12-03: ours in block N, theirs in N+1). Look both ways, giving a later copy a few blocks to appear;
+         // if it lands even later, reconcileMissing (scan / next quote) still finds it.
+         let landed: Hex | null = null;
+         for (let i = 0; i < 4 && !landed; i++) {
+            if (i > 0) await new Promise((r) => setTimeout(r, 12_000));
+            landed = await findLandedOp(client, wallet as Hex, receipt.blockNumber, hash).catch(() => null);
+         }
+         if (!landed) return await fail(`handleOps did not burn (${handleTx})`);
+         burnTx = landed;
          await svc.from('wrong_network_funds').update({ burn_tx: burnTx }).eq('id', row.id);
       }
 
