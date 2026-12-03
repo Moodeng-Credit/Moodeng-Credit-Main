@@ -5,6 +5,7 @@ import { postDiscord } from '../_shared/discord.ts';
 import { ackUnaskedProof, analyseIncomeDocument, backfillBorrowerQuestions, notifyIncomeDecision, payslipMonthDry, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
 import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
 import { gapsForPreScreening } from '../_shared/proofGaps.ts';
+import { readPrescreenPayslips } from '../_shared/prescreenPayslip.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
 import { gamblingBench } from '../_shared/statementGambling.ts';
 import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
@@ -322,6 +323,9 @@ serve(async (req) => {
       dry?: boolean;
       income_doc?: string;
       payslip_dry?: string;
+      prescreen_payslip?: string;
+      photos?: unknown[];
+      keep?: boolean;
       income_decision?: string;
       income_answers?: string;
       income_questions?: string;
@@ -466,6 +470,19 @@ serve(async (req) => {
       if (!UUID_RE.test(body.income_questions)) return jsonResponse({ error: 'bad income_questions id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await backfillBorrowerQuestions(svc, body.income_questions, Deno.env.get('DEEPSEEK_API_KEY'), body.dry !== false));
+   }
+   // Pre-screening payslips added up to a month (_shared/prescreenPayslip.ts). DRY unless "dry": false. "photos" =
+   // follow-up photos to add; "keep" = an older row's doubled half stays as it is until the other half comes.
+   if (typeof body.prescreen_payslip === 'string') {
+      if (!UUID_RE.test(body.prescreen_payslip)) return jsonResponse({ error: 'bad prescreen_payslip id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(
+         await readPrescreenPayslips(svc, body.prescreen_payslip, Deno.env.get('DEEPSEEK_API_KEY'), {
+            dry: body.dry !== false,
+            keep: body.keep === true,
+            photos: Array.isArray(body.photos) ? body.photos.filter((p): p is string => typeof p === 'string') : []
+         })
+      );
    }
    // Read-only: what the payslip list reads on a saved send (nothing saved, posted or sent).
    if (typeof body.payslip_dry === 'string') {

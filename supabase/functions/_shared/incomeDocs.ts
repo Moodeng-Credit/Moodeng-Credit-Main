@@ -1715,15 +1715,33 @@ export const slipsOf = (doc: Pick<Extracted, 'doc_type' | 'period_start' | 'peri
  * added-up month. Not full: nothing is approved by itself and the other half is asked for. Peso payslips
  * only; null for anything else. Pure.
  */
-export const monthOfPay = (doc: Extracted, earlier: Extracted[]): PayMonth | null => {
+export const monthOfPay = (doc: Extracted, earlier: Extracted[], earlierSlips: Slip[] = []): PayMonth | null => {
    if (doc.doc_type !== 'payslip' || (doc.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
    const own = slipsOf(doc);
    if (!own.length) return null;
    const alone = payMonth(own);
    if (alone.status === 'full') return alone;
    const before = earlier.filter((e) => e.doc_type === 'payslip' && (e.currency ?? 'PHP').toUpperCase() === 'PHP');
-   const together = payMonth([...own, ...before.flatMap(slipsOf)]);
+   const together = payMonth([...own, ...before.flatMap(slipsOf), ...earlierSlips]);
    return together.status === 'full' ? together : alone;
+};
+
+/** The payslips they sent in pre-screening (prescreenPayslip.ts), as the other half of a new send. Never throws. */
+const savedPrescreenSlips = async (supabase: SupabaseClient, userId: string): Promise<Slip[]> => {
+   try {
+      const { data } = await supabase
+         .from('pre_screenings')
+         .select('payslip_month, team_decision, team_rejected_at')
+         .eq('user_id', userId)
+         .not('payslip_month', 'is', null)
+         .order('graded_at', { ascending: false })
+         .limit(1)
+         .maybeSingle();
+      const row = data as { payslip_month: { agreed?: boolean; slips?: Slip[] } | null; team_decision: string | null; team_rejected_at: string | null } | null;
+      return row?.payslip_month?.agreed && row.team_decision !== 'not_fit' && !row.team_rejected_at ? (row.payslip_month.slips ?? []) : [];
+   } catch {
+      return [];
+   }
 };
 
 /** The metrics with the month's pay in them (only when the payslips cover one). Pure. */
@@ -2514,7 +2532,8 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const earlierSlips = ((mine ?? []) as Array<{ extracted: Extracted | null; decision: string | null; risk: string | null; verdict: string | null }>)
       .filter((r) => r.extracted && r.decision !== 'declined' && r.risk !== 'red' && r.verdict !== 'resend')
       .map((r) => r.extracted as Extracted);
-   const month = payslipMonthOn ? monthOfPay(doc, earlierSlips) : null;
+   // So can the payslips they sent in pre-screening (a screenshot of the same payslip counts once).
+   const month = payslipMonthOn ? monthOfPay(doc, earlierSlips, await savedPrescreenSlips(supabase, row.user_id)) : null;
    const metrics = withPayMonth(computeMetrics(doc), month);
    // One half (or a payslip that prints no period): never approved by itself, the other half is asked for.
    const halfHold = month != null && month.status !== 'full';
