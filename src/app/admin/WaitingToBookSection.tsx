@@ -41,7 +41,9 @@ async function fetchWaiting(): Promise<BookingRow[]> {
    for (let i = 0; i < ids.length; i += 200) {
       const { data, error: userError } = await supabase
          .from('users')
-         .select('id,username,loan_access_status,video_call_starts_at,video_call_booking_uid,messenger_psid,whatsapp_number')
+         .select(
+            'id,username,loan_access_status,video_call_starts_at,video_call_booking_uid,video_call_outcome,messenger_psid,whatsapp_number'
+         )
          .in('id', ids.slice(i, i + 200));
       if (userError) throw new Error(userError.message);
       for (const u of (data ?? []) as Row[]) {
@@ -51,6 +53,7 @@ async function fetchWaiting(): Promise<BookingRow[]> {
             loanAccessStatus: str(u.loan_access_status),
             callStartsAt: str(u.video_call_starts_at),
             bookingUid: str(u.video_call_booking_uid),
+            callOutcome: str(u.video_call_outcome),
             messenger: !!str(u.messenger_psid),
             whatsapp: !!str(u.whatsapp_number)
          });
@@ -73,7 +76,7 @@ const when = (iso: string | null) =>
 export default function WaitingToBookSection({ onCountChange }: { onCountChange?: (count: number) => void }) {
    const [rows, setRows] = useState<BookingRow[] | null>(null);
    const [error, setError] = useState<string | null>(null);
-   const [filter, setFilter] = useState<'waiting' | 'booked'>('waiting');
+   const [filter, setFilter] = useState<'waiting' | 'passed' | 'booked'>('waiting');
 
    const load = useCallback(async () => {
       try {
@@ -89,13 +92,14 @@ export default function WaitingToBookSection({ onCountChange }: { onCountChange?
    }, [load]);
    useAdminLiveReload(['users', 'loan_access_requests'], () => load());
 
-   const waiting = useMemo(() => (rows ?? []).filter((r) => r.stage !== 'booked'), [rows]);
+   const waiting = useMemo(() => (rows ?? []).filter((r) => r.stage === 'not_booked' || r.stage === 'no_account'), [rows]);
+   const passed = useMemo(() => (rows ?? []).filter((r) => r.stage === 'call_passed'), [rows]);
    const booked = useMemo(() => (rows ?? []).filter((r) => r.stage === 'booked'), [rows]);
    useEffect(() => {
-      if (rows) onCountChange?.(waiting.length);
-   }, [rows, waiting.length, onCountChange]);
+      if (rows) onCountChange?.(waiting.length + passed.length);
+   }, [rows, waiting.length, passed.length, onCountChange]);
 
-   const shown = filter === 'waiting' ? waiting : booked;
+   const shown = filter === 'waiting' ? waiting : filter === 'passed' ? passed : booked;
    const chip = (id: typeof filter, label: string) => (
       <button
          type="button"
@@ -110,16 +114,18 @@ export default function WaitingToBookSection({ onCountChange }: { onCountChange?
       <section className="space-y-6">
          <div>
             <h2 className="break-words text-2xl font-black sm:text-3xl">
-               Waiting to book {rows ? <span className="text-[#a89bb8]">{waiting.length}</span> : null}
+               Waiting to book {rows ? <span className="text-[#a89bb8]">{waiting.length + passed.length}</span> : null}
             </h2>
             <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-               ✅ Good fit on pre-screening, no call booked yet. Longest wait first. Last {WINDOW_DAYS} days.
+               ✅ Good fit on pre-screening and not approved or rejected yet: no call booked, or the call time passed (missed it, or waiting
+               for your decision). Longest wait first. Last {WINDOW_DAYS} days.
             </p>
          </div>
          {error ? <p className="rounded-2xl border border-red-900 bg-red-950/60 p-4 text-base font-bold text-red-300">{error}</p> : null}
          {!rows && !error ? <p className="text-lg text-[#a89bb8]">Loading…</p> : null}
          <div className="flex flex-wrap items-center gap-3">
             {chip('waiting', `Not booked ${waiting.length}`)}
+            {chip('passed', `Call passed, no decision ${passed.length}`)}
             {chip('booked', `Call booked ${booked.length}`)}
          </div>
          {rows ? (
@@ -138,7 +144,13 @@ export default function WaitingToBookSection({ onCountChange }: { onCountChange?
                                  ✅ {when(row.decidedAt ?? row.createdAt)}
                                  {row.decidedBy ? ` · by ${row.decidedBy}` : ''}
                               </p>
-                              {row.stage === 'booked' ? (
+                              {row.stage === 'call_passed' ? (
+                                 <p className="mt-0.5 text-sm font-black text-amber-300">
+                                    {row.callOutcome === 'no_show'
+                                       ? `🚫 Missed the call ${when(row.callStartsAt)} — needs to rebook`
+                                       : `📞 Call was ${when(row.callStartsAt)} — no approve/reject yet`}
+                                 </p>
+                              ) : row.stage === 'booked' ? (
                                  <p className="mt-0.5 text-sm font-black text-emerald-300">📅 Call {when(row.callStartsAt) || 'booked'}</p>
                               ) : (
                                  <p className={`mt-0.5 text-sm font-black ${row.waitingDays >= 2 ? 'text-amber-300' : 'text-[#c9bde0]'}`}>
@@ -175,7 +187,9 @@ export default function WaitingToBookSection({ onCountChange }: { onCountChange?
                   ))}
                </ul>
             ) : (
-               <p className="text-base text-[#a89bb8]">{filter === 'waiting' ? 'Nobody is waiting to book.' : 'No calls booked.'}</p>
+               <p className="text-base text-[#a89bb8]">
+                  {filter === 'waiting' ? 'Nobody is waiting to book.' : filter === 'passed' ? 'Nobody here.' : 'No calls booked.'}
+               </p>
             )
          ) : null}
       </section>

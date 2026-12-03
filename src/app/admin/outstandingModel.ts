@@ -2,7 +2,7 @@
 // the pre-screening Telegram"):
 //  • Waiting to book — ✅ good fit on pre-screening, not approved or rejected yet, no call on the calendar.
 //  • Repaid → next loan — approved borrowers who paid back and have nothing out right now: asked again,
-//    a limit spin still waiting, or free to borrow and haven't asked.
+//    started a request and didn't send it, a limit spin or limit raise still waiting, or free to borrow.
 
 const DAY = 86_400_000;
 
@@ -23,14 +23,17 @@ export type BookingUser = {
    loanAccessStatus: string | null;
    callStartsAt: string | null;
    bookingUid: string | null;
+   /** users.video_call_outcome, e.g. 'no_show'. */
+   callOutcome: string | null;
    messenger: boolean;
    whatsapp: boolean;
    username: string | null;
 };
 
 export type BookingRow = BookingScreen & {
-   stage: 'not_booked' | 'booked' | 'no_account';
+   stage: 'not_booked' | 'call_passed' | 'booked' | 'no_account';
    callStartsAt: string | null;
+   callOutcome: string | null;
    messenger: boolean;
    whatsapp: boolean;
    username: string | null;
@@ -53,19 +56,20 @@ export function bookingRows(screens: BookingScreen[], users: BookingUser[], now:
       if (u && (u.loanAccessStatus === 'approved' || u.loanAccessStatus === 'rejected')) continue;
       const future = !!u?.callStartsAt && Date.parse(u.callStartsAt) > now;
       const booked = future || (!!u?.bookingUid && !u.callStartsAt);
-      // A call time in the past with no decision = the call happened or was missed; Call approvals has those.
-      if (u?.callStartsAt && !future) continue;
+      // A call time in the past and still no approve/reject: missed it (needs to rebook) or waiting for a decision.
+      const passed = !!u?.callStartsAt && !future;
       rows.push({
          ...s,
-         stage: !u ? 'no_account' : booked ? 'booked' : 'not_booked',
+         stage: !u ? 'no_account' : passed ? 'call_passed' : booked ? 'booked' : 'not_booked',
          callStartsAt: u?.callStartsAt ?? null,
+         callOutcome: u?.callOutcome ?? null,
          messenger: !!u?.messenger,
          whatsapp: !!u?.whatsapp,
          username: u?.username ?? null,
          waitingDays: Math.max(0, Math.floor((now - Date.parse(s.decidedAt ?? s.createdAt)) / DAY))
       });
    }
-   const order = { not_booked: 0, no_account: 1, booked: 2 } as const;
+   const order = { not_booked: 0, call_passed: 1, no_account: 2, booked: 3 } as const;
    return rows.sort(
       (a, b) =>
          order[a.stage] - order[b.stage] ||
@@ -99,7 +103,10 @@ export type NextUser = {
 export type NextSpin = { userId: string; unlocksAt: string | null; heldReason: string | null; appliedAt: string | null };
 export type NextRead = { userId: string; verdict: string; createdAt: string; reasons: string | null };
 
-export type NextStage = 'asked' | 'spin' | 'ready';
+export type NextDraft = { userId: string; amount: number | null; updatedAt: string };
+export type NextClaim = { userId: string; amount: number | null; earnedAt: string };
+
+export type NextStage = 'asked' | 'draft' | 'spin' | 'claim' | 'ready';
 
 export type NextRow = {
    userId: string;
@@ -115,6 +122,10 @@ export type NextRow = {
    lastRepaidAt: string | null;
    asked: { loanId: string; amount: number; at: string } | null;
    spin: { unlocksAt: string | null; heldReason: string | null } | null;
+   /** Started a loan request on the app and didn't send it. */
+   draft: { amount: number | null; at: string } | null;
+   /** A limit raise they earned and haven't claimed yet. */
+   claim: { amount: number | null; at: string } | null;
    read: { verdict: string; reasons: string | null } | null;
    daysSinceRepaid: number | null;
 };
@@ -122,7 +133,15 @@ export type NextRow = {
 const isOut = (l: NextLoan) => l.loanStatus === 'Lent' && l.repaymentStatus !== 'Paid' && !l.refundedAt;
 
 /** Approved borrowers with at least one repaid loan and nothing out right now. Asked first, then spins, then the rest. */
-export function nextLoanRows(users: NextUser[], loans: NextLoan[], spins: NextSpin[], reads: NextRead[], now: number): NextRow[] {
+export function nextLoanRows(
+   users: NextUser[],
+   loans: NextLoan[],
+   spins: NextSpin[],
+   reads: NextRead[],
+   now: number,
+   drafts: NextDraft[] = [],
+   claims: NextClaim[] = []
+): NextRow[] {
    const byUser = new Map<string, NextLoan[]>();
    for (const l of loans) byUser.set(l.userId, [...(byUser.get(l.userId) ?? []), l]);
    const rows: NextRow[] = [];
@@ -137,12 +156,14 @@ export function nextLoanRows(users: NextUser[], loans: NextLoan[], spins: NextSp
       const spin = spins.find((s) => s.userId === u.id && !s.appliedAt) ?? null;
       const read = reads.filter((r) => r.userId === u.id).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
       const lastRepaidAt = last.repaidAt ?? null;
+      const draft = drafts.filter((d) => d.userId === u.id).sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt))[0];
+      const claim = claims.filter((c) => c.userId === u.id).sort((a, b) => Date.parse(b.earnedAt) - Date.parse(a.earnedAt))[0];
       rows.push({
          userId: u.id,
          name: u.name,
          username: u.username,
          market: u.market,
-         stage: ask ? 'asked' : spin ? 'spin' : 'ready',
+         stage: ask ? 'asked' : draft ? 'draft' : spin ? 'spin' : claim ? 'claim' : 'ready',
          limit: u.cs,
          paused: u.paused,
          blocked: !!u.accountStatus && u.accountStatus !== 'active',
@@ -151,11 +172,13 @@ export function nextLoanRows(users: NextUser[], loans: NextLoan[], spins: NextSp
          lastRepaidAt,
          asked: ask ? { loanId: ask.id, amount: ask.amount, at: ask.createdAt } : null,
          spin: spin ? { unlocksAt: spin.unlocksAt, heldReason: spin.heldReason } : null,
+         draft: draft ? { amount: draft.amount, at: draft.updatedAt } : null,
+         claim: claim ? { amount: claim.amount, at: claim.earnedAt } : null,
          read: read ? { verdict: read.verdict, reasons: read.reasons } : null,
          daysSinceRepaid: lastRepaidAt ? Math.max(0, Math.floor((now - Date.parse(lastRepaidAt)) / DAY)) : null
       });
    }
-   const order: Record<NextStage, number> = { asked: 0, spin: 1, ready: 2 };
+   const order: Record<NextStage, number> = { asked: 0, draft: 1, spin: 2, claim: 3, ready: 4 };
    return rows.sort(
       (a, b) =>
          order[a.stage] - order[b.stage] ||

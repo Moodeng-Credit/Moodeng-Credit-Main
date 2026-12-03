@@ -27,6 +27,7 @@ const user = (id: string, extra: Partial<BookingUser> = {}): BookingUser => ({
    loanAccessStatus: 'none',
    callStartsAt: null,
    bookingUid: null,
+   callOutcome: null,
    messenger: true,
    whatsapp: false,
    username: id,
@@ -34,7 +35,7 @@ const user = (id: string, extra: Partial<BookingUser> = {}): BookingUser => ({
 });
 
 describe('waiting to book', () => {
-   it('keeps good fits with no call, drops approved/rejected and past calls, booked last', () => {
+   it('keeps good fits with no call, drops approved/rejected, passed calls next, booked last', () => {
       const rows = bookingRows(
          [
             screen('a', 'ua', '2026-12-02T00:00:00Z'),
@@ -56,6 +57,7 @@ describe('waiting to book', () => {
       expect(rows.map((r) => [r.id, r.stage])).toEqual([
          ['b', 'not_booked'],
          ['a', 'not_booked'],
+         ['e', 'call_passed'],
          ['f', 'no_account'],
          ['d', 'booked']
       ]);
@@ -112,5 +114,23 @@ describe('repaid → next loan', () => {
       expect(rows[0].asked?.amount).toBe(40);
       expect(rows[2].read?.verdict).toBe('ready');
       expect(rows[2].daysSinceRepaid).toBe(2);
+   });
+
+   it('started-but-unsent requests and unclaimed limit raises come between asked and ready', () => {
+      const rows = nextLoanRows(
+         [nu('ready'), nu('draft'), nu('claim')],
+         [loan('1', 'ready'), loan('2', 'draft'), loan('3', 'claim')],
+         [],
+         [],
+         NOW,
+         [{ userId: 'draft', amount: 30, updatedAt: '2026-12-02T00:00:00Z' }],
+         [{ userId: 'claim', amount: 5, earnedAt: '2026-12-02T00:00:00Z' }]
+      );
+      expect(rows.map((r) => [r.userId, r.stage])).toEqual([
+         ['draft', 'draft'],
+         ['claim', 'claim'],
+         ['ready', 'ready']
+      ]);
+      expect(rows[0].draft?.amount).toBe(30);
    });
 });
