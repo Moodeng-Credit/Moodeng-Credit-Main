@@ -19,3 +19,20 @@ Deno.test('the button shows only for the linked-account red flag', () => {
    assert(hasLinkedFlag(['payslip date is old', linked]));
    assertEquals(hasLinkedFlag(['payslip date is old', 'the AI red-flag check didn’t run']), false);
 });
+
+Deno.test('automatic block: evidence leaves out automatic decisions and "Not yet" rejects', async () => {
+   const { blockEvidence } = await import('./linkedAccounts.ts');
+   const link = (id: string, why = 'rejected') => ({ user_id: id, username: id, status: 'rejected', via: ['same home internet'], bad: true, why });
+   const links = [link('team'), link('auto-ghost', 'rejected, ghosted'), link('same-person'), link('not-yet'), link('late', 'loan 5 days late'), { ...link('good'), bad: false }];
+   const others = [
+      { id: 'team', loan_access_reject_reason: null, ghosted_by: null },
+      { id: 'auto-ghost', loan_access_reject_reason: null, ghosted_by: 'auto: linked to a bad account' },
+      { id: 'same-person', loan_access_reject_reason: 'linked_account', ghosted_by: null },
+      { id: 'not-yet', loan_access_reject_reason: 'no_income', ghosted_by: null },
+      { id: 'late', loan_access_reject_reason: null, ghosted_by: null }
+   ];
+   assertEquals(
+      blockEvidence(links, others).map((a) => a.user_id),
+      ['team', 'late']
+   );
+});
