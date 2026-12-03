@@ -1,0 +1,230 @@
+// Keep a copy of every photo and file people send the Page on Messenger (George, 2026-12-02: "save all").
+// Until then only photos we were waiting for (proof of income) were saved, and the rest lived only in the
+// Facebook Page inbox, whose fbcdn links expire after a few weeks.
+//
+// - sendpulse-events calls archiveEventAttachments for each incoming message, in the background.
+// - admin-messenger { action: 'archive_backfill', days? } re-reads messenger_contact_events and saves the
+//   older ones whose links still work (backfillAttachments).
+// Stored in the private messenger-attachments bucket as <user id | contact-<contact id>>/<date>-<uuid>.<ext>,
+// one row per item in messenger_attachments (unique per contact + media path, so re-runs skip what's saved).
+// Videos are listed but not stored: storage is near the free plan's 1 GB. 👍 and other stickers are skipped.
+// Only what's relevant is stored (George, 2026-12-02): each photo gets one quick AI look first
+// (messengerAttachmentRelevance.ts). Selfies, memes, food and other random photos get a row with
+// skipped = 'not_relevant' and their category, and no file. When the AI can't tell, the photo is kept.
+// Switch: telegram_bot_settings.messenger_archive ('off' = save nothing).
+import { photoRelevance } from './messengerAttachmentRelevance.ts';
+import { parseSendPulseEvents } from './sendpulseEvents.ts';
+
+// deno-lint-ignore no-explicit-any
+type Svc = any;
+
+export const BUCKET = 'messenger-attachments';
+export const MAX_BYTES = 10 * 1024 * 1024;
+
+export type ArchiveItem = { kind: 'image' | 'file' | 'video'; url: string };
+
+/** The media's stable identity: the fbcdn URL without its signed query (which changes per delivery). */
+export const sourceKey = (url: string) => {
+   try {
+      const u = new URL(url);
+      return `${u.host}${u.pathname}`;
+   } catch {
+      return url.split('?')[0];
+   }
+};
+
+export const itemsOf = (e: { imageUrls: string[]; fileUrls: string[]; videoUrls: string[] }): ArchiveItem[] => [
+   ...e.imageUrls.map((url) => ({ kind: 'image' as const, url })),
+   ...e.fileUrls.map((url) => ({ kind: 'file' as const, url })),
+   ...e.videoUrls.map((url) => ({ kind: 'video' as const, url }))
+];
+
+/** What the bytes are: the header when it says, else the first bytes (fbcdn often says octet-stream). */
+export const sniffMime = (bytes: Uint8Array, header: string) => {
+   const h = header.split(';')[0].trim().toLowerCase();
+   if (h && h !== 'application/octet-stream' && h !== 'binary/octet-stream') return h;
+   const head = String.fromCharCode(...bytes.subarray(0, 8));
+   if (head.startsWith('%PDF-')) return 'application/pdf';
+   if (bytes[0] === 0xff && bytes[1] === 0xd8) return 'image/jpeg';
+   if (head.startsWith('\x89PNG')) return 'image/png';
+   if (head.startsWith('GIF8')) return 'image/gif';
+   if (head.startsWith('PK')) return 'application/zip';
+   return 'application/octet-stream';
+};
+
+const EXT: Record<string, string> = {
+   'application/pdf': 'pdf',
+   'image/jpeg': 'jpg',
+   'image/png': 'png',
+   'image/gif': 'gif',
+   'image/webp': 'webp',
+   'image/heic': 'heic',
+   'application/zip': 'zip',
+   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+   'application/msword': 'doc',
+   'application/vnd.ms-excel': 'xls',
+   'text/plain': 'txt'
+};
+export const extOf = (mime: string) => EXT[mime] ?? 'bin';
+
+/** Folder for the object: their account when we know it, else the Messenger contact. */
+export const folderOf = (userId: string | null, contactId: string) => userId ?? `contact-${contactId.replace(/[^\w-]/g, '')}`;
+
+export async function archiveOn(svc: Svc): Promise<boolean> {
+   const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'messenger_archive').maybeSingle();
+   return String((data as { value?: unknown } | null)?.value ?? 'on').replace(/"/g, '').trim().toLowerCase() !== 'off';
+}
+
+type Row = {
+   contact_id: string;
+   user_id: string | null;
+   kind: string;
+   source_key: string;
+   path: string | null;
+   mime: string | null;
+   size: number | null;
+   skipped: string | null;
+   category: string | null;
+   sent_at: string;
+};
+
+async function fetchBytes(url: string): Promise<{ bytes: Uint8Array; mime: string } | { skipped: string }> {
+   try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+      if (!res.ok) return { skipped: `http_${res.status}` };
+      const length = Number(res.headers.get('content-length') ?? '0');
+      if (length > MAX_BYTES) {
+         await res.body?.cancel();
+         return { skipped: 'too_big' };
+      }
+      const bytes = new Uint8Array(await res.arrayBuffer());
+      if (!bytes.length) return { skipped: 'empty' };
+      if (bytes.length > MAX_BYTES) return { skipped: 'too_big' };
+      return { bytes, mime: sniffMime(bytes, res.headers.get('content-type') ?? '') };
+   } catch (err) {
+      return { skipped: err instanceof Error && err.name === 'TimeoutError' ? 'timeout' : 'fetch_failed' };
+   }
+}
+
+/**
+ * Save one message's attachments. Items already saved for this contact are skipped. Returns how many new
+ * rows were written (stored or listed as skipped).
+ */
+export async function archiveAttachments(
+   svc: Svc,
+   input: { contactId: string; userId: string | null; at: number; items: ArchiveItem[] }
+): Promise<number> {
+   if (!input.items.length) return 0;
+   const keys = input.items.map((i) => sourceKey(i.url));
+   const { data: existing } = await svc.from('messenger_attachments').select('source_key').eq('contact_id', input.contactId).in('source_key', keys);
+   const have = new Set(((existing as Array<{ source_key: string }> | null) ?? []).map((r) => r.source_key));
+   const sentAt = new Date(input.at).toISOString();
+   let written = 0;
+   for (const item of input.items) {
+      const key = sourceKey(item.url);
+      if (have.has(key)) continue;
+      have.add(key);
+      const row: Row = { contact_id: input.contactId, user_id: input.userId, kind: item.kind, source_key: key, path: null, mime: null, size: null, skipped: null, category: null, sent_at: sentAt };
+      if (item.kind === 'video') {
+         row.skipped = 'video_not_stored';
+      } else {
+         const got = await fetchBytes(item.url);
+         const relevance = 'skipped' in got ? null : await photoRelevance(svc, got);
+         if (relevance) row.category = relevance.category;
+         if ('skipped' in got) {
+            row.skipped = got.skipped;
+         } else if (relevance && !relevance.keep) {
+            row.skipped = 'not_relevant';
+         } else {
+            const path = `${folderOf(input.userId, input.contactId)}/${sentAt.slice(0, 10)}-${crypto.randomUUID()}.${extOf(got.mime)}`;
+            const { error } = await svc.storage.from(BUCKET).upload(path, got.bytes, { contentType: got.mime, upsert: false });
+            if (error) {
+               row.skipped = `upload_failed: ${String(error.message).slice(0, 80)}`;
+            } else {
+               Object.assign(row, { path, mime: got.mime, size: got.bytes.length });
+            }
+         }
+      }
+      const { error } = await svc.from('messenger_attachments').upsert(row, { onConflict: 'contact_id,source_key', ignoreDuplicates: true });
+      if (error) {
+         console.error('messenger archive: row insert failed', error.message);
+         // Don't leave an orphan object behind a row that didn't save.
+         if (row.path) await svc.storage.from(BUCKET).remove([row.path]).catch(() => null);
+         continue;
+      }
+      written++;
+   }
+   return written;
+}
+
+/** sendpulse-events: one incoming message. Never throws. */
+export async function archiveEventAttachments(
+   svc: Svc,
+   event: { contactId: string | null; at: number; imageUrls: string[]; fileUrls: string[]; videoUrls: string[] },
+   userId: string | null
+): Promise<void> {
+   const items = itemsOf(event);
+   if (!items.length || !event.contactId) return;
+   try {
+      if (!(await archiveOn(svc))) return;
+      await archiveAttachments(svc, { contactId: event.contactId, userId, at: event.at, items });
+   } catch (err) {
+      console.error('messenger archive failed', err instanceof Error ? err.message : err);
+   }
+}
+
+/** A logged message (messenger_contact_events.payload) read back the way sendpulse-events read it live. */
+export const itemsFromLoggedPayload = (payload: unknown, contactId: string, occurredAt: string): ArchiveItem[] => {
+   const p = payload && typeof payload === 'object' ? (payload as Record<string, unknown>) : null;
+   if (!p?.info) return [];
+   const [event] = parseSendPulseEvents({ title: 'incoming_message', info: p.info, contact: { id: contactId, last_message: p.last_message ?? null }, date: Date.parse(occurredAt) });
+   return event ? itemsOf(event) : [];
+};
+
+/**
+ * admin-messenger 'archive_backfill': attachments logged in the last `days` days that aren't saved yet.
+ * Stops after `budgetMs` so one call fits the function's time limit; call again until `left` is 0.
+ */
+export async function backfillAttachments(svc: Svc, opts: { days: number; budgetMs?: number; dry?: boolean }) {
+   const started = Date.now();
+   const budget = opts.budgetMs ?? 100_000;
+   const since = new Date(Date.now() - opts.days * 86_400_000).toISOString();
+   const stats = { messages: 0, items: 0, saved: 0, already: 0, left: 0 };
+   let from = 0;
+   for (;;) {
+      const { data, error } = await svc
+         .from('messenger_contact_events')
+         .select('contact_id, user_id, occurred_at, payload')
+         .eq('kind', 'message')
+         .gte('occurred_at', since)
+         .not('payload', 'is', null)
+         .order('occurred_at', { ascending: true })
+         .range(from, from + 499);
+      if (error) throw new Error(error.message);
+      const rows = (data as Array<{ contact_id: string; user_id: string | null; occurred_at: string; payload: unknown }> | null) ?? [];
+      for (const r of rows) {
+         const items = itemsFromLoggedPayload(r.payload, r.contact_id, r.occurred_at);
+         if (!items.length) continue;
+         stats.messages++;
+         stats.items += items.length;
+         const { data: existing } = await svc
+            .from('messenger_attachments')
+            .select('source_key')
+            .eq('contact_id', r.contact_id)
+            .in('source_key', items.map((i) => sourceKey(i.url)));
+         const done = new Set(((existing as Array<{ source_key: string }> | null) ?? []).map((x) => x.source_key));
+         const todo = items.filter((i) => !done.has(sourceKey(i.url)));
+         stats.already += items.length - todo.length;
+         if (!todo.length) continue;
+         if (opts.dry || Date.now() - started > budget) {
+            stats.left += todo.length;
+            continue;
+         }
+         stats.saved += await archiveAttachments(svc, { contactId: r.contact_id, userId: r.user_id, at: Date.parse(r.occurred_at), items: todo });
+      }
+      if (rows.length < 500) break;
+      from += 500;
+   }
+   return stats;
+}

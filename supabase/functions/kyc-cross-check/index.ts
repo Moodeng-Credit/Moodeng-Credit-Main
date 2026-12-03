@@ -2,18 +2,22 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { postDiscord } from '../_shared/discord.ts';
-import { analyseIncomeDocument, backfillBorrowerQuestions, notifyIncomeDecision, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
+import { ackUnaskedProof, analyseIncomeDocument, backfillBorrowerQuestions, notifyIncomeDecision, payslipMonthDry, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
 import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
 import { gapsForPreScreening } from '../_shared/proofGaps.ts';
+import { readPrescreenPayslips } from '../_shared/prescreenPayslip.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
+import { gamblingBench } from '../_shared/statementGambling.ts';
 import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
 import { linkedSweep } from '../_shared/linkedAccounts.ts';
+import { idOutsideMarket } from '../_shared/marketCountry.ts';
 import { evaluateFollowup, preScreeningSweep } from '../_shared/preScreeningAsk.ts';
 import { preScreeningDaily } from '../_shared/preScreenDaily.ts';
 import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
 import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
 import { pingProofRequest, sendProofRequest } from '../_shared/proofRequests.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { streetKey } from './address.ts';
 
 // KYC cross-check. Pulls every Didit KYC session (declined attempts too), stores the identity Didit
 // extracted from the ID (name, DOB, ID number, address + geocode), compares every account against
@@ -24,6 +28,7 @@ import { sendTelegramMessage } from '../_shared/telegram.ts';
 //   🔴 same_person          same name + date of birth
 //   🔴 same_address         same street line + RT/RW, or geocodes within 50 m
 //   🔴 multiple_ids         ONE account submitted IDs with different ID numbers (dio tried Christofer's)
+//   🔴 outside_market       the ID isn't from the Philippines or Indonesia (loans blocked by the DB)
 //   🔴 didit_warning        Didit flagged a duplicate face / device / blocklist hit on the session
 //   🟠 similar_address      street line ≥55% alike (OCR-tolerant) in the same NIK district; ≥72% + same RT/RW = 🔴
 //   🟠 nearby_address       precise geocodes within 300 m
@@ -94,18 +99,6 @@ const norm = (value: string | null | undefined) =>
       .trim();
 
 const docKey = (value: string | null) => (value ?? '').replace(/[^0-9a-z]/gi, '').toUpperCase() || null;
-
-// "CIATER PERMAI BLOK D.3/17, 004/004, CIATER, ..." -> "ciater permai blok d 3 17|004/004". The street
-// line plus RT/RW identifies a house on an Indonesian KTP; the later segments (kelurahan, kecamatan)
-// are OCR-noisy and shared by thousands, so they're left out.
-const streetKey = (address: string | null) => {
-   if (!address) return null;
-   const parts = address.split(',').map((p) => p.trim());
-   const street = norm(parts[0]);
-   if (street.length < 6) return null;
-   const rtRw = parts.slice(1, 3).find((p) => /^\d{1,3}\s*\/\s*\d{1,3}$/.test(p));
-   return rtRw ? `${street}|${rtRw.replace(/\s/g, '')}` : street;
-};
 
 // KTP OCR mangles street names ("Ciater Permai Blok D.3/17" came back as "Ciatlnplrmaiblok D V17"),
 // so exact matching misses real households. Dice similarity over character bigrams of the compacted
@@ -206,6 +199,21 @@ const findMatches = (identities: Identity[]): Finding[] => {
    const findings: Finding[] = [];
    const owner = (i: Identity) => i.user_id ?? i.vendor_data ?? i.session_id;
    const withDocs = identities.filter((i) => i.document_number || i.address || i.full_name);
+
+   // ID from outside the Philippines and Indonesia: loans are blocked by the DB (marketCountry.ts); say so once.
+   for (const i of identities) {
+      if (!idOutsideMarket(i.issuing_state)) continue;
+      findings.push({
+         kind: 'outside_market',
+         severity: 'red',
+         session_a: i.session_id,
+         session_b: null,
+         user_a: i.user_id,
+         user_b: null,
+         detail: `ID from ${i.issuing_state}${i.document_type ? ` (${i.document_type})` : ''}, not the Philippines or Indonesia — they can't request a loan with it`,
+         distance_m: null
+      });
+   }
 
    for (const i of identities) {
       const flagged = i.warnings.filter((w) => /DUPLICATED|BLOCKLIST/i.test(w));
@@ -314,6 +322,10 @@ serve(async (req) => {
       refetch?: boolean;
       dry?: boolean;
       income_doc?: string;
+      payslip_dry?: string;
+      prescreen_payslip?: string;
+      photos?: unknown[];
+      keep?: boolean;
       income_decision?: string;
       income_answers?: string;
       income_questions?: string;
@@ -336,11 +348,19 @@ serve(async (req) => {
       coe_read?: string;
       force?: boolean;
       limit?: number;
+      gambling_bench?: boolean;
+      ids?: string[];
    };
 
    // Pre-screening rides here too: {"prescreen": id} = the clips are in, grade them;
    // {"prescreen_claimed": id} = that person signed up. See _shared/preScreening.ts.
    // Monday cron: how often the AI agreed with the team's ✅ / ❌ last week.
+   // The gambling check run again over past applicants (telegram_bot_settings.gambling_benchmark). Writes nothing.
+   if (body.gambling_bench === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const ids = Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === 'string' && UUID_RE.test(x)) : null;
+      return jsonResponse(await gamblingBench(svc, ids));
+   }
    if (body.prescreen_weekly === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await preScreeningWeekly(svc));
@@ -451,10 +471,32 @@ serve(async (req) => {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await backfillBorrowerQuestions(svc, body.income_questions, Deno.env.get('DEEPSEEK_API_KEY'), body.dry !== false));
    }
+   // Pre-screening payslips added up to a month (_shared/prescreenPayslip.ts). DRY unless "dry": false. "photos" =
+   // follow-up photos to add; "keep" = an older row's doubled half stays as it is until the other half comes.
+   if (typeof body.prescreen_payslip === 'string') {
+      if (!UUID_RE.test(body.prescreen_payslip)) return jsonResponse({ error: 'bad prescreen_payslip id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(
+         await readPrescreenPayslips(svc, body.prescreen_payslip, Deno.env.get('DEEPSEEK_API_KEY'), {
+            dry: body.dry !== false,
+            keep: body.keep === true,
+            photos: Array.isArray(body.photos) ? body.photos.filter((p): p is string => typeof p === 'string') : []
+         })
+      );
+   }
+   // Read-only: what the payslip list reads on a saved send (nothing saved, posted or sent).
+   if (typeof body.payslip_dry === 'string') {
+      if (!UUID_RE.test(body.payslip_dry)) return jsonResponse({ error: 'bad payslip_dry id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await payslipMonthDry(svc, body.payslip_dry, Deno.env.get('DEEPSEEK_API_KEY')));
+   }
    if (body.income_doc) {
       if (!UUID_RE.test(body.income_doc)) return jsonResponse({ error: 'bad income_doc id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
-      return jsonResponse(await analyseIncomeDocument(svc, body.income_doc, Deno.env.get('DEEPSEEK_API_KEY')));
+      const result = await analyseIncomeDocument(svc, body.income_doc, Deno.env.get('DEEPSEEK_API_KEY'));
+      // Photos sent on Messenger without being asked: "got your proof" only once the read kept them as proof.
+      await ackUnaskedProof(svc, body.income_doc);
+      return jsonResponse(result);
    }
 
    const dailyReport = body.report === 'daily';

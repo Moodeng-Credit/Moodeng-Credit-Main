@@ -41,7 +41,9 @@ import {
    type SendPulseContact,
    sendWhatsAppTemplateTo
 } from '../_shared/sendpulse.ts';
+import { backfillAttachments, BUCKET as ARCHIVE_BUCKET } from '../_shared/messengerAttachmentArchive.ts';
 import { runWalletArrivals } from '../_shared/walletArrivalRun.ts';
+import { weekdayProblem } from '../_shared/weekdayCheck.ts';
 
 // Admin → Borrower contacts, Messenger side (SendPulse API; the key never reaches the browser):
 //   { action: 'profiles', userIds }  → each verified borrower's Facebook name + whether we're inside
@@ -68,6 +70,8 @@ import { runWalletArrivals } from '../_shared/walletArrivalRun.ts';
 //   { action: 'wallet_arrival_run', dry? } → "Money arrived in your wallet, tap Repay" to borrowers who
 //                                      still owe, when USDC lands in their Moodeng wallet (_shared/walletArrivalRun.ts;
 //                                      pg_cron 'wallet-arrival'). dry = who would get it, nothing sent/saved.
+//   { action: 'archive_backfill', days?, dry? } → save older Messenger photos/files (messenger_attachments).
+//   { action: 'messenger_files', userId } → one person's saved Messenger photos/files + 1-hour links.
 //   { action: 'didit_media', userId } → their Didit sessions: method, document, scores + fresh photo links
 //                                      (_shared/diditMedia.ts; rides here because of the edge function cap).
 //   { action: 'msg_template_probe', userId, name, language?, params, shapes?, messages? } → TEST: tries to send an
@@ -181,6 +185,29 @@ serve(async (req) => {
       return json(await loadDiditMedia(svc, body.userId));
    }
 
+   // Every photo/file people sent the Page, saved (messenger_attachments, _shared/messengerAttachmentArchive.ts).
+   // archive_backfill: older messages from messenger_contact_events whose links still work; call again until left = 0.
+   if (body.action === 'archive_backfill') {
+      const days = Math.min(Math.max(Number(body.days) || 30, 1), 60);
+      return json(await backfillAttachments(svc, { days, dry: body.dry === true }));
+   }
+   // messenger_files: one person's saved Messenger photos/files with 1-hour links (Admin → their page).
+   if (body.action === 'messenger_files') {
+      if (typeof body.userId !== 'string' || !/^[0-9a-f-]{36}$/i.test(body.userId)) return json({ error: 'bad userId' }, 400);
+      const { data, error } = await svc
+         .from('messenger_attachments')
+         .select('id, kind, path, mime, size, skipped, category, sent_at')
+         .eq('user_id', body.userId)
+         .order('sent_at', { ascending: false })
+         .limit(200);
+      if (error) return json({ error: error.message }, 500);
+      const rows = (data ?? []) as Array<{ id: string; kind: string; path: string | null; mime: string | null; size: number | null; skipped: string | null; category: string | null; sent_at: string }>;
+      const paths = rows.map((r) => r.path).filter((p): p is string => !!p);
+      const { data: signed } = paths.length ? await svc.storage.from(ARCHIVE_BUCKET).createSignedUrls(paths, 3600) : { data: [] };
+      const urlOf = new Map(((signed ?? []) as Array<{ path: string | null; signedUrl: string }>).map((x) => [x.path, x.signedUrl]));
+      return json({ files: rows.map((r) => ({ ...r, url: r.path ? (urlOf.get(r.path) ?? null) : null })) });
+   }
+
    if (!isSendPulseConfigured()) return json({ error: 'sendpulse_not_configured' }, 503);
 
    if (body.action === 'profiles') {
@@ -241,6 +268,8 @@ serve(async (req) => {
       const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : 'moodeng_repay_reminder';
       const params = (Array.isArray(body.params) ? body.params : []).map((p: unknown) => String(p ?? '').slice(0, 200));
       if (!psid || !params.length) return json({ ok: false, reason: 'missing_fields' }, 400);
+      const wrongDay = weekdayProblem(params);
+      if (wrongDay) return json({ ok: false, reason: wrongDay });
       return json(await sendUtilityTemplate(svc, psid, { name, params }));
    }
 
@@ -585,6 +614,8 @@ serve(async (req) => {
       const userId = typeof body.userId === 'string' ? body.userId : '';
       const text = typeof body.text === 'string' ? body.text.trim().slice(0, MAX_TEXT) : '';
       if (!userId || !text) return json({ ok: false, reason: 'missing_fields' }, 400);
+      const wrongDay = weekdayProblem(text);
+      if (wrongDay) return json({ ok: false, reason: wrongDay });
       const { data: user } = await svc
          .from('users')
          .select('id, user_role, messenger_psid, messenger_verified_at')
@@ -666,6 +697,8 @@ const handleWhatsApp = async (svc: Svc, body: any) => {
       const text = typeof body.text === 'string' ? body.text.trim() : '';
       if (!contactId || !text) return { ok: false, reason: 'missing_fields' };
       if (text.length > WA_TEXT_MAX) return { ok: false, reason: 'too_long' };
+      const wrongDay = weekdayProblem(text);
+      if (wrongDay) return { ok: false, reason: wrongDay };
       return await replyWhatsAppText(contactId, text);
    }
 
@@ -711,6 +744,8 @@ const handleWhatsApp = async (svc: Svc, body: any) => {
       );
       if (!name) return { ok: false, reason: 'missing_template' };
       if (params.some((p: string) => !p)) return { ok: false, reason: 'missing_params' };
+      const wrongDay = weekdayProblem(params);
+      if (wrongDay) return { ok: false, reason: wrongDay };
       if (contactId) return await sendWhatsAppTemplateTo({ contactId }, { name, language, params });
       const phone = normalizeWhatsAppPhone(body.phone);
       if (!phone) return { ok: false, reason: 'bad_phone' };

@@ -6,6 +6,11 @@ describe('proof of income → monthly amount for the credit ladder', () => {
    it('scales a half-month payslip to a month', () => {
       expect(docMonthlyPhp({ currency: 'PHP', doc_type: 'payslip', net_pay: 9000, months_covered: 0.5 })).toBe(18000);
    });
+   it('never scales up a payslip shorter than ~12 days', () => {
+      expect(docMonthlyPhp({ currency: 'PHP', doc_type: 'payslip', net_pay: 20510.38, months_covered: 0.3 })).toBe(20510);
+      expect(docMonthlyPhp({ currency: 'PHP', doc_type: 'payslip', net_pay: 5000, months_covered: 0.25 })).toBe(5000);
+      expect(docMonthlyPhp({ currency: 'PHP', doc_type: 'payslip', net_pay: 9000, months_covered: 0.46 })).toBe(19565);
+   });
    it('a payslip with no usable period counts as one month', () => {
       expect(docMonthlyPhp({ currency: 'PHP', doc_type: 'payslip', net_pay: 25125, months_covered: 1 })).toBe(25125);
       expect(docMonthlyPhp({ currency: 'PHP', doc_type: 'payslip', net_pay: 25125, months_covered: 0 })).toBe(25125);

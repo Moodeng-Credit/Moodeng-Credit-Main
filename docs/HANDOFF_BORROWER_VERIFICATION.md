@@ -314,7 +314,7 @@ Business Suite → Settings → conversation routing / automations if the bot go
 | Someone types `MDNG-%` or `MDNG-______` | Rejected — used to be an `ilike` wildcard that could confirm a random pending borrower |
 | Bot confirms while an admin also taps ✅ / flow + webhook race | Code claimed atomically; the loser answers "already"; no duplicate announcements |
 | Admin taps ✅ and the bot later gets through | The open code is left alone, so the bot still saves their SendPulse contact id (reminders need it) |
-| Same Facebook confirms two Moodeng accounts | Allowed, but the "Facebook connected" card warns "⚠️ Same Facebook is already linked to @…" |
+| Same Facebook confirms two Moodeng accounts | Refused since 2026-12-02 (`messenger_taken_by`, trigger `keep_messenger_one_account`): the person is told in Messenger, the team gets a 🚫 line. Exceptions: older shared pairs, and a Facebook whose other account is rejected (auto-reject as before) |
 | Two borrowers with matching names waiting at once | Never auto-confirmed — "Is this them?" card for each |
 | Only a first name matches, or a 1-word Facebook name | Weak → team card, never automatic |
 | A known borrower (already linked) chats with the Page | Ignored by the matcher |

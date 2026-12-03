@@ -39,6 +39,8 @@ const ICON_MASK_BASE: React.CSSProperties = {
 const ACCOUNT_ITEMS = [
    { id: 'settings', path: '/account/settings', icon: '/icons/account-settings-3d.png' },
    { id: 'loanHistory', path: '/history', icon: '/icons/loan-history-3d.png' },
+   // Always reachable (George 2026-12-02): before this, /documents only showed up in limit cards and the loan form.
+   { id: 'income', path: '/documents?again=1', icon: '/icons/balance-coin-3d.png' },
    // Moo affiliate: every borrower has a code ($5 per friend who repays).
    { id: 'affiliate', path: '/affiliate', icon: '/icons/hippo-repaid-coin-3d.png' }
 ] as const;
@@ -93,6 +95,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Account Settings',
          loanHistory: 'View Loan Transaction History',
+         income: 'Send proof of income',
          affiliate: 'Earn $5 per friend'
       },
       contactItems: {
@@ -121,6 +124,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Mga setting ng account',
          loanHistory: 'Tingnan ang history ng mga loan transaction',
+         income: 'Ipadala ang proof of income',
          affiliate: 'Kumita ng $5 bawat kaibigan'
       },
       contactItems: {
@@ -149,6 +153,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Pengaturan akun',
          loanHistory: 'Lihat riwayat transaksi pinjaman',
+         income: 'Kirim bukti penghasilan',
          affiliate: 'Dapat $5 per teman'
       },
       contactItems: {
@@ -177,6 +182,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'การตั้งค่าบัญชี',
          loanHistory: 'ดูประวัติธุรกรรมเงินกู้',
+         income: 'ส่งหลักฐานรายได้',
          affiliate: 'รับ $5 ต่อเพื่อนหนึ่งคน'
       },
       contactItems: {
@@ -205,6 +211,7 @@ const ACCOUNT_COPY: Record<
       accountItems: {
          settings: 'Cài đặt tài khoản',
          loanHistory: 'Xem lịch sử giao dịch khoản vay',
+         income: 'Gửi bằng chứng thu nhập',
          affiliate: 'Nhận $5 cho mỗi người bạn'
       },
       contactItems: {
@@ -438,7 +445,7 @@ export default function Account() {
                {/* Account Information */}
                <div className="flex flex-col gap-3">
                   <p className="text-md-b2 font-medium text-md-neutral-700">{copy.accountInformation}</p>
-                  {ACCOUNT_ITEMS.map((item) => (
+                  {ACCOUNT_ITEMS.filter((item) => item.id !== 'income' || !isLender).map((item) => (
                      <button
                         key={item.id}
                         type="button"

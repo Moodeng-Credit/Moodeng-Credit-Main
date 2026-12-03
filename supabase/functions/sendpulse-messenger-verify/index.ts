@@ -28,7 +28,9 @@ import { callTelegramApi, sendTelegramMessage } from '../_shared/telegram.ts';
 import { testAccountRow } from '../_shared/testAccount.ts';
 import { bookFromWindow, startWhatsAppBooking } from '../_shared/whatsappBooking.ts';
 import { whatsappContactCard } from '../_shared/whatsappContactCard.ts';
-import { facebookStepsDue, sendFacebookConnectedOnWhatsApp, sendFacebookStepsOnWhatsApp, setWhatsAppLocale } from '../_shared/whatsappFirst.ts';
+import { facebookStepsDue, sendFacebookConnectedOnWhatsApp, sendFacebookStepsOnWhatsApp, setWhatsAppLocale, whatsappFirstLocale } from '../_shared/whatsappFirst.ts';
+import { alertWhatsAppTaken, WHATSAPP_TAKEN_TEXT, whatsappTakenBy } from '../_shared/whatsappOneAccount.ts';
+import { alertMessengerTaken, messengerTakenBy, messengerTakenText, takeMessengerNotice } from '../_shared/messengerOneAccount.ts';
 import { bridgeRedirectUrl, handleBridgeInbound } from '../_shared/idWaBridge.ts';
 import { ID_WHATSAPP_CONNECTED_TEXT, ID_WHATSAPP_USE_TELEGRAM_TEXT, isIdTrackUser, isIdWhatsAppContact, notifyIdNextStep } from '../_shared/idTrack.ts';
 
@@ -189,7 +191,7 @@ const NOT_YET_DELAY_MS = 8_000;
 // connect them (the same timing rule sendpulse-events uses for brand-new chatters; this one also covers
 // people who had messaged the Page before, which SendPulse doesn't report when they tap Continue).
 // Confirms through this same endpoint, so every rule and alert of a code confirmation applies.
-const connectByTiming = async (svc: Svc, contactId: string, at: number): Promise<boolean> => {
+const connectByTiming = async (svc: Svc, contactId: string, at: number): Promise<boolean | 'taken'> => {
    const { data: linked } = await svc.from('users').select('id').eq('messenger_psid', contactId).limit(1);
    if (linked?.length) return false;
    const { data: rows } = await svc
@@ -219,7 +221,9 @@ const connectByTiming = async (svc: Svc, contactId: string, at: number): Promise
       headers: { 'Content-Type': 'application/json', 'x-sendpulse-secret': SECRET },
       body: JSON.stringify({ code: decision.attempt.code, contact_id: contactId, quiet: true })
    });
-   const result = ((await res.json().catch(() => null)) as { ok?: boolean; already?: boolean } | null) ?? {};
+   const result = ((await res.json().catch(() => null)) as { ok?: boolean; already?: boolean; error?: string } | null) ?? {};
+   // Refused (Messenger already on another account): that call told them, so no "not yet" reply on top.
+   if (result.error === 'facebook_taken') return 'taken';
    const seconds = Math.max(0, Math.round((at - Date.parse(decision.attempt.chat_opened_at)) / 1000));
    console.log(`sendpulse-messenger-verify: no code → matched by timing (${seconds}s after the tap): ${result.ok ? (result.already ? 'already' : 'connected') : 'refused'}`);
    // "already": the code they pasted connected them first, and the flow already said so (Oct 28: two
@@ -247,7 +251,9 @@ const replyNotYet = (svc: Svc, contactId: string | null, reason: NotYetReason) =
             console.log(`sendpulse-messenger-verify: ${reason} reply skipped, connected meanwhile`);
             return;
          }
-         if (reason === 'no_code' && (await connectByTiming(svc, contactId, at))) {
+         const timing = reason === 'no_code' ? await connectByTiming(svc, contactId, at) : false;
+         if (timing === 'taken') return;
+         if (timing) {
             const sent = await sendMessengerMessage(contactId, { text: CONNECTED_BY_TIMING_TEXT });
             console.log(`sendpulse-messenger-verify: connected-by-timing reply → ${sent.ok ? 'sent' : `not sent (${sent.reason})`}`);
             return;
@@ -335,6 +341,21 @@ const handleWhatsApp = async (svc: Svc, body: VerifyBody, nowIso: string): Promi
 
       const contact = await getWhatsAppContact(contactId);
       const phone = normalizeWhatsAppPhone(contact?.channel_data?.phone) ?? normalizeWhatsAppPhone(body.phone);
+
+      // One WhatsApp number = one account (12-02, after a mule account verified another borrower's number).
+      // The code stays unused; our own reply explains, and already: 1 keeps the flow's "you're set" quiet.
+      const owner = await whatsappTakenBy(svc, String(pending.user_id), phone);
+      if (owner && phone) {
+         const { data: me } = await svc.from('users').select('preferred_locale').eq('id', pending.user_id).maybeSingle();
+         const refused = Promise.all([
+            sendWhatsAppText(contactId, WHATSAPP_TAKEN_TEXT[whatsappFirstLocale(phone, me?.preferred_locale)]),
+            alertWhatsAppTaken(svc, String(pending.user_id), owner, phone)
+         ]);
+         if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(refused);
+         else await refused;
+         console.log(`sendpulse-messenger-verify: WhatsApp refused for ${String(pending.user_id).slice(0, 8)}, number already on ${owner.user_id.slice(0, 8)}`);
+         return json({ ok: true, wa_first: 1, already: 1, refused: 'number_taken' });
+      }
 
       const { data: claimed, error: codeError } = await svc
          .from('contact_verification_codes')
@@ -542,6 +563,27 @@ serve(async (req) => {
       // Store the SendPulse contact id (what the send API needs for reminders), looked up by the code
       // the flow saved on the contact; fall back to whatever id the flow's request carried.
       const contactId = (await findMessengerContactIdByCode(pending.code)) ?? (body.contact_id ? String(body.contact_id) : null) ?? psid;
+
+      // One Messenger = one account (12-02): a Messenger already confirmed on another account isn't confirmed
+      // again. The code stays unused; the person is told here, the team once a day.
+      const takenBy = await messengerTakenBy(svc, String(pending.user_id), contactId);
+      if (takenBy && contactId) {
+         const userId = String(pending.user_id);
+         const refused = (async () => {
+            const [{ data: me }, replyOk] = await Promise.all([
+               svc.from('users').select('preferred_locale').eq('id', userId).maybeSingle(),
+               takeMessengerNotice(svc, userId, 'reply')
+            ]);
+            await Promise.all([
+               replyOk ? sendMessengerMessage(contactId, { text: messengerTakenText(me?.preferred_locale) }) : null,
+               alertMessengerTaken(svc, userId, takenBy, body.name ? String(body.name) : null)
+            ]);
+         })().catch((err) => console.error('sendpulse-messenger-verify: taken reply failed', err instanceof Error ? err.message : err));
+         if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(refused);
+         else await refused;
+         console.log(`sendpulse-messenger-verify: Messenger refused for ${userId.slice(0, 8)}, already on ${takenBy.user_id.slice(0, 8)}`);
+         return json({ ok: false, error: 'facebook_taken' });
+      }
 
       // Claim the code atomically: the SendPulse flow and sendpulse-events can confirm the same code
       // at the same moment, and only one of them should stamp it and announce it.

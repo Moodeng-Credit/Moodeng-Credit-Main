@@ -66,3 +66,14 @@ Deno.test('tomorrow is labelled', () => {
 Deno.test('nothing due says so', () => {
    assertStringIncludes(buildTeamLoansDue([], new Date('2026-10-28T09:00:00Z')).text, 'Due next 7 days: none 🎉');
 });
+
+Deno.test('WhatsApp number shows as a wa.me link; intro goes above the list', () => {
+   const { text } = buildTeamLoansDue(
+      [loan('2026-10-29T00:00:00Z', { whatsappNumber: '+63 900 000 0001' }), loan('2026-10-30T00:00:00Z', { name: 'Bo', whatsappNumber: '12' })],
+      new Date('2026-10-28T09:00:00Z'),
+      '✅ Cy (@cy) repaid $16.50 — updated list'
+   );
+   assertEquals(text.startsWith('✅ Cy (@cy) repaid $16.50 — updated list\n\n💰 Loans due'), true);
+   assertStringIncludes(text, '· FB: Ana Cruz · WA: wa.me/639000000001');
+   assertEquals(text.includes('wa.me/12'), false);
+});

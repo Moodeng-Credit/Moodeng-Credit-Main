@@ -264,6 +264,8 @@ Look for, item by item:
 - Payslips: which dates / cut-offs they cover, net pay, and whether a whole month is covered. Employer name.
 - GScore / GCredit: the score, GCredit limit and how much is used, anything overdue.
 - Bill: amount, due date, whose name is on it, and whether it fits the loan they asked for.
+- Work ID, company ID, business permit, store photo: whose name and photo, the company or business, dates, and whether it fits the job they told us.
+- E-wallet or bank app screenshot, proof of address: whose name, the numbers or address shown, and whether it fits what they told us.
 - Any file: signs of editing (mismatched fonts, numbers that don't add up, cropped totals), a screenshot of a screenshot, or a different person's name.
 - Typed answers: do they answer the question, and do they fit the documents?
 
@@ -288,12 +290,12 @@ type Item = { id: string; kind: 'proof' | 'question'; label: string };
 type Answer = { text?: string; missing?: boolean };
 type FileRow = { item: string; path: string; name?: string; mime?: string; size?: number };
 
-/** Read what they sent for a call follow-up request. Null if it isn't one or the AI couldn't read it. */
+/** Read what they sent on a proof link (call follow-up or hand-written ask). Null if nothing was sent or the AI couldn't read it. */
 export const readCallFollowupAnswers = async (
    svc: SupabaseClient,
    row: { user_id: string; items: Item[]; answers: Record<string, Answer> | null; files: FileRow[] | null }
 ): Promise<FollowupRead | null> => {
-   if (!isCallFollowup(row.items)) return null;
+   if (!row.items?.length) return null;
    const [{ data: sheet }, { data: user }] = await Promise.all([
       svc.from('call_screenings').select('notes, answers').eq('user_id', row.user_id).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
       svc.from('users').select('display_name, profession, monthly_income, income_description').eq('id', row.user_id).maybeSingle()

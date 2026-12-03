@@ -1,30 +1,67 @@
 // Card 1 "Read this once" + the 3-question check (prototype cards mr / mrp / ck). Starts with "Which app do you use?"
 // (GCrypto first, nothing preselected) unless the flow already knows the app. The main button stays grey until
 // every panel is seen and the check is passed. Every wrong answer is explained and can be retried.
-
+// Each card stays on screen PANEL_HOLD_MS before it counts as read and Next unlocks (owner 2026-12-02: a borrower
+// flicked past the cards and repaid on Ethereum), so the cards can't be swiped through unread.
+// After they type "Base" (owner 2026-12-03): "How will you send it?" — they tap the app they will pay from and see
+// where Base is in that app (the same pictures as the cards). Continue unlocks after PANEL_HOLD_MS on that picture.
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 
-import { ASSET, type BaseApp, type Net, shuffle } from '@/views/baseLessons/networks';
+import { ASSET, type BaseApp, type Net, shuffle, typedIsBase } from '@/views/baseLessons/networks';
 import type { BaseRecorder } from '@/views/baseLessons/recorder';
 import { buzz, pop } from '@/views/baseLessons/sound';
-import { BaseCard, Jeep, netItems, type PickItem, Picker, useBaseCopy, useReducedMotion } from '@/views/baseLessons/ui';
+import { BaseCard, Jeep, netItems, Picker, type PickItem, useBaseCopy, useReducedMotion } from '@/views/baseLessons/ui';
 
-const COINS: Record<string, string> = { USDC: 'plain_USDC', USDCSOL: 'Solana', USDCBASE: 'Base', USDCPOL: 'Polygon', USDCAVAX: 'Avalanche' };
+const COINS: Record<string, string> = {
+   USDC: 'plain_USDC',
+   USDCSOL: 'Solana',
+   USDCBASE: 'Base',
+   USDCPOL: 'Polygon',
+   USDCAVAX: 'Avalanche'
+};
 
 type Panel = 'chooser' | 'jeeps' | 'gc' | 'pdaxMany' | 'pdaxWrong';
+type HowApp = 'GCrypto' | 'PDAX' | 'Binance' | 'Other';
+const HOW_APPS: HowApp[] = ['GCrypto', 'PDAX', 'Binance', 'Other'];
+
+const PANEL_HOLD_MS = 2500;
 
 export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseApp | null; rec: BaseRecorder; onDone: () => void }) {
    const c = useBaseCopy();
    const rm = useReducedMotion();
    const [app, setApp] = useState<BaseApp | null>(knownApp);
-   const [view, setView] = useState<'read' | 'quiz' | 'pass'>('read');
+   const [view, setView] = useState<'read' | 'quiz' | 'pass' | 'how'>('read');
+   // Last step (owner 2026-12-02): after passing the check they TYPE the network they will use. Continue stays grey
+   // until it says Base.
+   const [typed, setTyped] = useState('');
+   const [typedWrong, setTypedWrong] = useState(false);
+   const typedOk = typedIsBase(typed);
+   const [how, setHow] = useState<HowApp | null>(null);
+   const [howHeld, setHowHeld] = useState(false);
+   useEffect(() => {
+      if (view !== 'how' || !how) return;
+      setHowHeld(false);
+      const t = setTimeout(() => setHowHeld(true), PANEL_HOLD_MS);
+      return () => clearTimeout(t);
+   }, [view, how]);
+   const pickHow = (a: HowApp) => {
+      setHow(a);
+      rec.answer(4, a, true);
+      if (typeof window !== 'undefined') window.scrollTo?.({ top: 0 });
+   };
    const panels: Panel[] = useMemo(
-      () => [...(knownApp ? [] : (['chooser'] as Panel[])), 'jeeps', ...(app === 'PDAX' ? (['pdaxMany', 'pdaxWrong'] as Panel[]) : (['gc'] as Panel[]))],
+      () => [
+         ...(knownApp ? [] : (['chooser'] as Panel[])),
+         'jeeps',
+         ...(app === 'PDAX' ? (['pdaxMany', 'pdaxWrong'] as Panel[]) : (['gc'] as Panel[]))
+      ],
       [knownApp, app]
    );
    const n = panels.length;
    const [cur, setCur] = useState(0);
-   const [seen, setSeen] = useState<Set<number>>(() => new Set([0]));
+   // A card counts as seen only after it has been on screen PANEL_HOLD_MS (the effect below).
+   const [seen, setSeen] = useState<Set<number>>(() => new Set());
+   const [held, setHeld] = useState(false);
    const pan = useRef<HTMLDivElement>(null);
    const panelT = useRef({ i: 0, t: Date.now() });
 
@@ -43,7 +80,6 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
          leavePanel(i);
          setCur(i);
       }
-      setSeen((s) => (i <= Math.max(...s) + 1 && !s.has(i) ? new Set([...s, i]) : s));
    };
    const go = (i: number) => {
       const el = pan.current;
@@ -52,9 +88,18 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
       if (!el || !el.clientWidth) {
          leavePanel(i);
          setCur(i);
-         setSeen((s) => new Set([...s, i]));
       }
    };
+   useEffect(() => {
+      if (view !== 'read') return;
+      setHeld(false);
+      const t = setTimeout(() => {
+         setHeld(true);
+         // Only the next card in order counts: swiping ahead past an unread card doesn't mark it read.
+         setSeen((s) => (s.has(cur) || cur > Math.max(-1, ...s) + 1 ? s : new Set([...s, cur])));
+      }, PANEL_HOLD_MS);
+      return () => clearTimeout(t);
+   }, [cur, view, app]);
    const allSeen = seen.size >= n;
    const canStart = app !== null && cur === n - 1 && allSeen;
 
@@ -73,7 +118,12 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
          footer={
             <>
                {view === 'read' ? <p className="bl-hint">{c.readCardsHint}</p> : null}
-               <button type="button" className="bl-main" disabled={view !== 'pass'} onClick={onDone}>
+               <button
+                  type="button"
+                  className="bl-main"
+                  disabled={view === 'pass' ? !typedOk : view === 'how' ? !how || !howHeld : true}
+                  onClick={view === 'pass' ? () => setView('how') : onDone}
+               >
                   {c.continue}
                </button>
             </>
@@ -97,7 +147,12 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
                                  <div className="bl-pic">
                                     <div className="bl-apps">
                                        {(['GCrypto', 'PDAX'] as BaseApp[]).map((a) => (
-                                          <button key={a} type="button" className={`bl-opt app ${app === a ? 'on' : ''}`} onClick={() => choose(a)}>
+                                          <button
+                                             key={a}
+                                             type="button"
+                                             className={`bl-opt app ${app === a ? 'on' : ''}`}
+                                             onClick={() => choose(a)}
+                                          >
                                              <b>{a}</b>
                                              {a === 'GCrypto' ? <small>{c.inGcash}</small> : null}
                                           </button>
@@ -133,46 +188,8 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
                                  <p className="bl-s">{c.usdcIsMoney}</p>
                                  <div className="bl-lost">{c.lost}</div>
                               </>
-                           ) : p === 'gc' ? (
-                              <>
-                                 <div className="bl-pic wh col">
-                                    <img className="ex" src={ASSET('gcrypto-send-top.jpg')} alt={c.altGcryptoUsdcBase} />
-                                    <div className="bl-same">
-                                       <img src={ASSET('gcrypto-usdcbase-name.jpg')} alt={c.altGcryptoUsdcbase} />
-                                       <div className="bl-x okb st">✓</div>
-                                    </div>
-                                 </div>
-                                 <h1 className="bl-t">{c.gcryptoPick}</h1>
-                                 <p className="bl-s">{c.gcryptoAlsoShown}</p>
-                              </>
-                           ) : p === 'pdaxMany' ? (
-                              <>
-                                 <div className="bl-pic wh two">
-                                    <img className="ex" src={ASSET('pdax-list.jpg')} alt={c.altPdaxList} />
-                                    <div>
-                                       <div className="bl-zoom ok">
-                                          <img src={ASSET('pdax-usdcbase-row.jpg')} alt="" />
-                                       </div>
-                                       <div className="bl-x okb st">✓</div>
-                                    </div>
-                                 </div>
-                                 <h1 className="bl-t">{c.pdaxMany}</h1>
-                                 <p className="bl-s">{c.pdaxOnlyBase}</p>
-                              </>
                            ) : (
-                              <>
-                                 <div className="bl-pic red two">
-                                    <img className="ex" src={ASSET('pdax-worldchain-wrong.jpg')} alt={c.altPdaxWorldchain} />
-                                    <div>
-                                       <div className="bl-zoom no">
-                                          <img src={ASSET('pdax-worldchain-label.jpg')} alt="" />
-                                       </div>
-                                       <div className="bl-x st">✕</div>
-                                    </div>
-                                 </div>
-                                 <h1 className="bl-t">{c.thisOneWrong}</h1>
-                                 <p className="bl-s">{c.saysWorldchain}</p>
-                              </>
+                              <AppPicture p={p} />
                            )}
                         </div>
                      ))}
@@ -187,12 +204,13 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
                         type="button"
                         className="bl-sec"
                         style={{ visibility: app ? 'visible' : 'hidden' }}
+                        disabled={!held}
                         onClick={() => {
                            if (canStart) {
                               leavePanel(-1);
                               rec.checkTry();
                               setView('quiz');
-                           } else go(Math.min(cur + 1, Math.max(...seen) + 1, n - 1));
+                           } else go(Math.min(cur + 1, Math.max(-1, ...seen) + 1, n - 1));
                         }}
                      >
                         {canStart ? c.startCheck : c.next}
@@ -217,15 +235,150 @@ export default function BaseLesson({ app: knownApp, rec, onDone }: { app: BaseAp
                      setView('read');
                   }}
                />
+            ) : view === 'how' ? (
+               <HowSend how={how} onPick={pickHow} onChange={() => setHow(null)} />
             ) : (
                <div className="bl-pv">
                   <img src={ASSET('app-approved.webp')} alt={c.moodengHappy} />
                   <h1 className="bl-t">{c.gotIt}</h1>
                   <div className="bl-lost">{c.lost}</div>
+                  <label className="bl-type">
+                     <span>{c.whichNetworkSend}</span>
+                     <input
+                        type="text"
+                        value={typed}
+                        placeholder={c.typeNetworkHere}
+                        autoComplete="off"
+                        autoCorrect="off"
+                        autoCapitalize="off"
+                        spellCheck={false}
+                        enterKeyHint="done"
+                        aria-invalid={typedWrong}
+                        onChange={(e) => {
+                           setTyped(e.target.value);
+                           setTypedWrong(false);
+                        }}
+                        onBlur={() => setTypedWrong(typed.trim().length > 0 && !typedIsBase(typed))}
+                        onKeyDown={(e) => {
+                           if (e.key !== 'Enter') return;
+                           if (typedIsBase(typed)) setView('how');
+                           else setTypedWrong(true);
+                        }}
+                     />
+                  </label>
+                  <p className={`bl-type-fb ${typedOk ? 'good' : typedWrong ? 'bad' : ''}`} aria-live="polite">
+                     {typedOk ? c.yesBaseOnly : typedWrong ? c.typedNotBase : c.typeToFinish}
+                  </p>
                </div>
             )}
          </div>
       </BaseCard>
+   );
+}
+
+/** The "where is Base in this app" picture for one card (also shown again after "How will you send it?"). */
+function AppPicture({ p }: { p: Panel }) {
+   const c = useBaseCopy();
+   if (p === 'gc')
+      return (
+         <>
+            <div className="bl-pic wh col">
+               <img className="ex" src={ASSET('gcrypto-send-top.jpg')} alt={c.altGcryptoUsdcBase} />
+               <div className="bl-same">
+                  <img src={ASSET('gcrypto-usdcbase-name.jpg')} alt={c.altGcryptoUsdcbase} />
+                  <div className="bl-x okb st">✓</div>
+               </div>
+            </div>
+            <h1 className="bl-t">{c.gcryptoPick}</h1>
+            <p className="bl-s">{c.gcryptoAlsoShown}</p>
+         </>
+      );
+   if (p === 'pdaxMany')
+      return (
+         <>
+            <div className="bl-pic wh two">
+               <img className="ex" src={ASSET('pdax-list.jpg')} alt={c.altPdaxList} />
+               <div>
+                  <div className="bl-zoom ok">
+                     <img src={ASSET('pdax-usdcbase-row.jpg')} alt="" />
+                  </div>
+                  <div className="bl-x okb st">✓</div>
+               </div>
+            </div>
+            <h1 className="bl-t">{c.pdaxMany}</h1>
+            <p className="bl-s">{c.pdaxOnlyBase}</p>
+         </>
+      );
+   return (
+      <>
+         <div className="bl-pic red two">
+            <img className="ex" src={ASSET('pdax-worldchain-wrong.jpg')} alt={c.altPdaxWorldchain} />
+            <div>
+               <div className="bl-zoom no">
+                  <img src={ASSET('pdax-worldchain-label.jpg')} alt="" />
+               </div>
+               <div className="bl-x st">✕</div>
+            </div>
+         </div>
+         <h1 className="bl-t">{c.thisOneWrong}</h1>
+         <p className="bl-s">{c.saysWorldchain}</p>
+      </>
+   );
+}
+
+/** "How will you send it?": the app they will pay from, then where Base is in that app. */
+function HowSend({ how, onPick, onChange }: { how: HowApp | null; onPick: (a: HowApp) => void; onChange: () => void }) {
+   const c = useBaseCopy();
+   if (!how)
+      return (
+         <div className="bl-pv bl-how">
+            <h1 className="bl-t">{c.howSend}</h1>
+            <p className="bl-s">{c.tapYourApp}</p>
+            <div className="bl-opts c2">
+               {HOW_APPS.map((a) => (
+                  <button key={a} type="button" className="bl-opt app" onClick={() => onPick(a)}>
+                     <b>{a === 'Other' ? c.otherApp : a}</b>
+                     {a === 'GCrypto' ? <small>{c.inGcash}</small> : null}
+                  </button>
+               ))}
+            </div>
+         </div>
+      );
+   return (
+      <div className="bl-pv bl-how" data-how={how}>
+         {how === 'GCrypto' ? (
+            <AppPicture p="gc" />
+         ) : how === 'PDAX' ? (
+            <>
+               <AppPicture p="pdaxMany" />
+               <div className="bl-how-gap" />
+               <AppPicture p="pdaxWrong" />
+            </>
+         ) : (
+            <>
+               <div className="bl-pic">
+                  <div style={{ width: '100%' }}>
+                     <div className="bl-rt ok">
+                        <Jeep net="Base" />
+                        <div className="bl-rd" />
+                        <div className="bl-end">
+                           <div className="bl-fone">
+                              <img src={ASSET('app-hello.webp')} alt="" />
+                           </div>
+                           <span>{c.yourApp}</span>
+                        </div>
+                     </div>
+                  </div>
+               </div>
+               <h1 className="bl-t">{how === 'Binance' ? c.binancePick : c.otherPick}</h1>
+               <p className="bl-s">{how === 'Binance' ? c.binancePath : c.noBaseStop}</p>
+            </>
+         )}
+         <div className="bl-lost">{c.lost}</div>
+         <button type="button" className="bl-again" onClick={onChange}>
+            {c.changeApp}
+         </button>
+      </div>
    );
 }
 
@@ -298,7 +451,11 @@ export function Quiz({
             {pd ? (
                <>
                   <div className="bl-shot">
-                     <img className="full" src={ASSET(q2Done ? 'pdax-worldchain-wrong.jpg' : 'pdax-worldchain.jpg')} alt={c.altPdaxWorldchain} />
+                     <img
+                        className="full"
+                        src={ASSET(q2Done ? 'pdax-worldchain-wrong.jpg' : 'pdax-worldchain.jpg')}
+                        alt={c.altPdaxWorldchain}
+                     />
                      <div>
                         <p className="bl-zl">{c.zoomedIn}</p>
                         <div className="bl-zoom">

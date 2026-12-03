@@ -10,6 +10,7 @@ import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/sup
 import { fetchUser, logoutUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import type { AccountStatus } from '@/types/authTypes';
+import WrongNetworkCard from '@/views/dashboard-v2/components/WrongNetworkCard';
 
 type MockStatus = Extract<AccountStatus, 'blocked' | 'banned'>;
 const isPreviewHost = () =>
@@ -144,6 +145,11 @@ export default function AccountRestrictedPage() {
             </button>
          ) : null}
          <section className="w-full max-w-[440px] rounded-[24px] bg-white px-6 py-8 shadow-[0_18px_50px_rgba(44,19,82,0.12)]">
+            {/* Overdue borrowers land here, not on the dashboard: USDC they sent on the wrong network (e.g. Ethereum)
+                comes home with one tap. Renders nothing otherwise. */}
+            <div className="-mx-5 mb-6 empty:hidden">
+               <WrongNetworkCard language="en" />
+            </div>
             <div className="mx-auto mb-6 flex size-16 items-center justify-center rounded-full bg-[#EFE7FF] text-[#8336F0]">
                <i className="fas fa-lock text-2xl" aria-hidden="true" />
             </div>

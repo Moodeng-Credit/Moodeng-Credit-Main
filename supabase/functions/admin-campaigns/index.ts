@@ -12,6 +12,7 @@ import {
    planFor
 } from '../_shared/campaignDelivery.ts';
 import { AUTOMATION_ID, CAP_DAYS, loadJourney, planComeback, STEP_WINDOW_DAYS } from '../_shared/comebackJourney.ts';
+import { weekdayProblem } from '../_shared/weekdayCheck.ts';
 
 // Admin → Campaigns: one re-engagement message to a ready-made audience, each person reached on the
 // best channel they can actually receive (see _shared/campaignDelivery.ts; migration
@@ -130,6 +131,8 @@ const sendAction = async (svc: Svc, body: Record<string, unknown>, actorId: stri
    if (!AUDIENCES.has(audience)) return json({ error: 'Unknown audience' }, 400);
    if (!subject || subject.length > MAX_SUBJECT) return json({ error: `Subject is required (max ${MAX_SUBJECT} characters)` }, 400);
    if (!message || message.length > MAX_MESSAGE) return json({ error: `Message is required (max ${MAX_MESSAGE} characters — Messenger's limit)` }, 400);
+   const wrongDay = weekdayProblem([subject, message]);
+   if (wrongDay) return json({ error: wrongDay }, 400);
    if (!userIds.length) return json({ error: 'Pick at least one person' }, 400);
    if (userIds.length > MAX_PER_SEND) return json({ error: `At most ${MAX_PER_SEND} people per send` }, 400);
 
@@ -295,6 +298,8 @@ const saveAutomationAction = async (svc: Svc, body: Record<string, unknown>, act
       if (!Number.isInteger(s.step) || s.step < 1) return json({ error: 'Bad step' }, 400);
       if (!Number.isInteger(s.delay_days) || s.delay_days < 1 || s.delay_days > 365) return json({ error: 'Days must be 1–365' }, 400);
       if (!s.subject || s.subject.length > MAX_SUBJECT) return json({ error: `Step ${s.step}: subject is required (max ${MAX_SUBJECT})` }, 400);
+      const wrongDay = weekdayProblem([s.subject, s.message]);
+      if (wrongDay) return json({ error: `Step ${s.step}: ${wrongDay}` }, 400);
       if (!s.message || s.message.length > MAX_MESSAGE) return json({ error: `Step ${s.step}: message is required (max ${MAX_MESSAGE})` }, 400);
    }
    if (new Set(clean.map((s) => s.delay_days)).size !== clean.length) return json({ error: 'Each step needs a different day' }, 400);

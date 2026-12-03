@@ -53,6 +53,8 @@ export const limitLockedLine = (limit: TodayLimitSlice | null, lang: PdlLang): s
       : null;
    if (limit.reason === 'month' && d) return tt(lang, 'wLimitMonth', { d });
    if (limit.reason === 'week' && d) return tt(lang, 'wLimitWeek', { d });
+   // No date (older raises the server can't date yet): still say why, never a silent locked slice.
+   if (limit.reason === 'month' || limit.reason === 'week') return tt(lang, 'wLimitUsed');
    if (limit.reason === 'needs_repay') return tt(lang, 'wLimitRepay');
    if (limit.reason === 'at_ceiling') return tt(lang, 'wLimitTop');
    return null;

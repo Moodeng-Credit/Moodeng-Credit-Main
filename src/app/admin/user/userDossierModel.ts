@@ -81,6 +81,9 @@ export interface DossierUser {
    about_gender: string | null;
    about_age: string | number | null;
    about_kids: string | number | null;
+   household_pledge_at?: string | null;
+   household_declared?: boolean | null;
+   household_declared_who?: string | null;
    is_didit: string | null;
    is_world_id: boolean;
    is_veriff: string | null;

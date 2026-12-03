@@ -1,6 +1,7 @@
 // The first-timer steps in front of a flow (lazy chunk): lesson + check, pinball, basket, one after the other.
-// Each step is one attempt row on the server. After 60 s a "Skip for now" link appears under the card; it records
-// `abandoned` and moves on, so nobody is ever stuck before their money.
+// Each step is one attempt row on the server. No "Skip for now" (owner 2026-12-02): the quiz has to be passed
+// (wrong answers can be retried) and the games won (each has a tap version). A game that fails to LOAD still
+// falls back to the flow (BaseLessonGate), so a broken chunk never locks anyone out of their money.
 
 import { useEffect, useState } from 'react';
 
@@ -12,44 +13,26 @@ import type { BaseStep, BaseWhere } from '@/views/baseLessons/placement';
 import { useRecorder } from '@/views/baseLessons/recorder';
 import { useBaseCopy } from '@/views/baseLessons/ui';
 
-export const SKIP_AFTER_MS = 60_000;
-
 function Step({ step, where, app, onEnd }: { step: BaseStep; where: BaseWhere; app: BaseApp | null; onEnd: () => void }) {
    const c = useBaseCopy();
    const kind = step === 'lesson' ? 'lesson' : step === 'pinball' ? 'pinball' : 'basket';
    const rec = useRecorder({ kind, where, app, lang: c.lang });
-   const [canSkip, setCanSkip] = useState(false);
-   useEffect(() => {
-      const t = setTimeout(() => setCanSkip(true), SKIP_AFTER_MS);
-      return () => clearTimeout(t);
-   }, []);
    const done = () => {
       rec.finish();
       onEnd();
    };
-   return (
-      <>
-         {step === 'lesson' ? (
-            <BaseLesson app={app} rec={rec} onDone={done} />
-         ) : step === 'pinball' ? (
-            <PinballGame app={app} rec={rec} onDone={done} />
-         ) : (
-            <BasketGame app={app} rec={rec} onDone={done} />
-         )}
-         {canSkip ? (
-            <button
-               type="button"
-               className="bl-skip"
-               onClick={() => {
-                  rec.abandon();
-                  onEnd();
-               }}
-            >
-               {c.skipForNow}
-            </button>
-         ) : null}
-      </>
-   );
+   if (step === 'lesson') return <BaseLesson app={app} rec={rec} onDone={done} />;
+   if (step === 'pinball')
+      return (
+         <PinballGame
+            app={app}
+            rec={rec}
+            onDone={done}
+            kick={where === 'repay' ? c.beforePayBack : undefined}
+            doneLabel={where === 'repay' ? c.continue : undefined}
+         />
+      );
+   return <BasketGame app={app} rec={rec} onDone={done} />;
 }
 
 export default function BaseLessonSteps({

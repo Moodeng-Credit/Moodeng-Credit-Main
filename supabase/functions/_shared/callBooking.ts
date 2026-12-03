@@ -38,6 +38,7 @@ import { callLessonLine } from './callLesson.ts';
 import { autoRejectForStrikes, loadCallStrikes, logCallEvent, strikeVerdict } from './callStrikes.ts';
 import { photoCheckLine } from './fbPhotoCheck.ts';
 import { PAGE_INBOX_URL } from './loanAccess.ts';
+import { isOnLinkedHold } from './linkedHoldGate.ts';
 import { callInboxFor, isPlaceholderEmail } from './placeholderEmail.ts';
 import { changeTimeLinkButton } from './callReschedule.ts';
 import { testAccountRow } from './testAccount.ts';
@@ -291,6 +292,8 @@ const prepare = async (svc: Svc, user: CallUser, pin?: string | null): Promise<C
    // 2 missed calls (or 3 reschedules) and never attended: rejected automatically and told why
    // (callStrikes.ts) — also catches people who got there before the rule existed.
    if (await autoRejectForStrikes(svc, user.id)) return reply({ ok: false, error: 'rejected', slots: [] });
+   // One new borrower per home (linkedHold.ts): someone they live with is still new → no times yet.
+   if (await isOnLinkedHold(svc, user.id)) return reply({ ok: false, error: 'on_hold', slots: [] });
 
    // Resolve each host's event type id once per request.
    const resolved: Array<{ id: string; apiKey: string; eventTypeId: number }> = [];

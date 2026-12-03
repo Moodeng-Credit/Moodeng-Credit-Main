@@ -9,17 +9,27 @@
 //   autoRejectLinked           strong evidence it's the SAME PERSON as a bad account → rejected on its own
 //                              (George 2026-11-21, after a 4th account from someone rejected 3 times).
 //                              Runs in the sweep and when a pre-screening card is posted.
+//   autoBlockLinked            any other link to a bad account → 🚫 blocked for good on its own (George 2026-12-03:
+//                              "make the blocks automatic without requiring me to see it"). Quiet: nothing sent to
+//                              them. Skipped (⚠️ to the team instead) when they or an account on the same Facebook has
+//                              a funded loan. Setting linked_auto_block: block (default) | observe | off.
+//   holdIfLinkedToNew          linked to a borrower who is still NEW (has a loan, no strong record) → on hold,
+//                              no call booking, until that record is strong (linkedHold.ts, 2026-12-02).
 //
 // Strong = a person-level link (same Facebook, same Facebook profile, same wallet, ID check: same person /
 // same document), OR a household link (WhatsApp, home internet, device, payout address, address) AND the
 // same first name and surname. A household link alone is often family (an approved borrower shares a
 // WhatsApp with a rejected relative), and a shared surname alone is family too: those stay a ⚠️ / red flag
 // for the team. Setting linked_auto_reject: reject (default) | observe (say what it would do) | off.
+// One exception (George 2026-12-03): the same phone/device AND the same WhatsApp number as ANY other account
+// (bad or not, any name) is one person — a second account borrowed on the first one's phone and WhatsApp under
+// another name while the first was still in good standing (mule, 2026-12-01).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { blockRows } from './blockForGood.ts';
+import { blockForGood, blockRows } from './blockForGood.ts';
 import { REJECT_LABEL } from './callStrikes.ts';
 import { getAdminChatId, rejectUser } from './loanAccess.ts';
+import { holdIfLinkedToNew, type HoldResult, releaseLinkedHolds } from './linkedHold.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
 export type LinkedAccount = { user_id: string; username: string | null; status: string | null; via: string[]; bad: boolean; why: string };
@@ -46,6 +56,9 @@ export const linkedRedFlag = (links: LinkedAccount[]): string | null => {
 
 // The link itself says it's the same person.
 const PERSON_VIA = new Set(['same Facebook', 'same Facebook profile', 'same wallet', 'ID check: same person', 'ID check: same document']);
+
+/** Same handset AND same WhatsApp number: one person, whatever the names say. Pure. */
+export const sameHandset = (via: string[]) => via.includes('same phone/device') && via.includes('same WhatsApp number');
 // Name parts too common to tell two people apart (shared by siblings, cousins, half the country).
 const COMMON_NAME_PARTS = new Set([
    'mae',
@@ -99,17 +112,20 @@ export const sameName = (a: NameParts, b: NameParts) => {
 export type NamedLink = LinkedAccount & { names: NameParts; rejectReason?: string | null };
 
 /**
- * The bad links that show it's the same person (see the top of the file). A bad account that is bad
- * only because THIS rule rejected it is not evidence (no chains of automatic rejects). Pure.
+ * The links that show it's the same person (see the top of the file): bad accounts, plus any account on the
+ * same phone and WhatsApp. An account that is bad only because THIS rule rejected it is not evidence (no
+ * chains of automatic rejects; of two new accounts on one phone, the first one checked is rejected and the
+ * other stays). Pure.
  */
 export const samePersonLinks = (myNames: NameParts, links: NamedLink[]): NamedLink[] =>
    links.filter((a) => {
-      if (!a.bad) return false;
+      const handset = sameHandset(a.via);
+      if (!a.bad && !handset) return false;
       if (a.rejectReason === 'linked_account' && a.why === 'rejected') return false;
       // "Not yet" (income questions: no income of their own yet) is not a bad account: a returning person or
       // someone in the same home is never turned down because of it.
       if (a.rejectReason === 'no_income' && a.why === 'rejected') return false;
-      if (a.via.some((v) => PERSON_VIA.has(v))) return true;
+      if (handset || a.via.some((v) => PERSON_VIA.has(v))) return true;
       return sameName(myNames, a.names);
    });
 
@@ -148,7 +164,7 @@ export async function autoRejectLinked(
       if (me.loan_access_status === 'approved' || me.loan_access_status === 'rejected') return null;
       if (mark?.auto_rejected_at || mark?.team_cleared_at) return null;
 
-      const bad = (await loadLinkedAccounts(svc, userId)).filter((a) => a.bad);
+      const bad = (await loadLinkedAccounts(svc, userId)).filter((a) => a.bad || sameHandset(a.via));
       if (!bad.length) return null;
       const { data: others } = await svc
          .from('users')
@@ -177,7 +193,8 @@ export async function autoRejectLinked(
       if (!strong.length) return null;
 
       const whoText = me.username ? `@${me.username}` : (me.display_name ?? userId.slice(0, 8));
-      const evidence = strong.map((a) => `${linkedLine(a)}${a.via.some((v) => PERSON_VIA.has(v)) ? '' : ', same name'}`);
+      const evidence = strong.map((a) => `${linkedLine(a)}${sameHandset(a.via) || a.via.some((v) => PERSON_VIA.has(v)) ? '' : ', same name'}`);
+      const allBad = strong.every((a) => a.bad);
       if (opts.dry) return { user: whoText, evidence, done: 'would_reject' };
 
       const mode = await loadRejectMode(svc);
@@ -207,7 +224,9 @@ export async function autoRejectLinked(
          .from('linked_account_alerts')
          .upsert({ user_id: userId, auto_rejected_at: new Date().toISOString(), detail: strong.map(({ names: _n, ...a }) => a) });
       const text = [
-         `🤖 Auto-rejected ${whoText} — same person as ${strong.length === 1 ? 'an account' : `${strong.length} accounts`} we already turned down:`,
+         allBad
+            ? `🤖 Auto-rejected ${whoText} — same person as ${strong.length === 1 ? 'an account' : `${strong.length} accounts`} we already turned down:`
+            : `🤖 Auto-rejected ${whoText} — same phone and WhatsApp number as another account (one borrower per phone; mule check):`,
          ...evidence.slice(0, 6).map((e) => `• ${e}`),
          'They were told their application is closed (not why).',
          `Wrong? /reopen @${me.username ?? userId}`
@@ -216,6 +235,97 @@ export async function autoRejectLinked(
       return { user: whoText, evidence, done: 'rejected' };
    } catch (err) {
       console.error('linked accounts: auto reject failed', userId, err instanceof Error ? err.message : err);
+      return null;
+   }
+}
+
+// ---- Linked to a bad account → automatic 🚫 Block for good -------------------------------------
+
+/** ghosted_by for accounts this blocks (the "auto:" prefix keeps them out of the evidence for others). */
+export const AUTO_BLOCK_BY = 'auto: linked to a bad account';
+
+type OtherAccount = { id: string; loan_access_reject_reason: string | null; ghosted_by: string | null };
+
+/**
+ * The bad links that count for an automatic block. Left out, so one automatic decision never chains
+ * into the next (a neighbour on the same Wi-Fi as someone we blocked automatically): accounts blocked or
+ * rejected automatically (ghosted_by "auto: …", or rejected as the same person), and "Not yet" rejects
+ * (no income of their own yet — not a bad account). Pure.
+ */
+export const blockEvidence = (links: LinkedAccount[], others: OtherAccount[]): LinkedAccount[] => {
+   const byId = new Map(others.map((o) => [o.id, o]));
+   return links.filter((a) => {
+      if (!a.bad) return false;
+      const o = byId.get(a.user_id);
+      if (o?.ghosted_by?.startsWith('auto:')) return false;
+      if (a.why === 'rejected' && (o?.loan_access_reject_reason === 'linked_account' || o?.loan_access_reject_reason === 'no_income')) return false;
+      return true;
+   });
+};
+
+const loadBlockMode = async (svc: SupabaseClient): Promise<'block' | 'observe' | 'off'> => {
+   const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'linked_auto_block').maybeSingle();
+   const v = String((data as { value?: string } | null)?.value ?? 'block')
+      .trim()
+      .toLowerCase();
+   return v === 'off' || v === 'false' ? 'off' : v === 'observe' ? 'observe' : 'block';
+};
+
+export type LinkedBlockResult = { user: string; evidence: string[]; done: 'blocked' | 'would_block' | 'observed' | 'skipped'; why?: string };
+
+/**
+ * 🚫 Blocks them for good (blockForGood: ghosted, marked so later accounts on the same WhatsApp are blocked
+ * too, pre-screening closed, unfunded requests hidden — nothing sent to them) when they're linked to a bad
+ * account. The team gets one line with the undo. Skips test accounts, lenders, anyone already rejected,
+ * and anyone the team let back in (/reopen). Returns 'skipped' with the reason when blockForGood refuses
+ * (a funded loan on the same Facebook) — the sweep's ⚠️ then asks the team. Never throws.
+ */
+export async function autoBlockLinked(svc: SupabaseClient, userId: string, opts: { dry?: boolean } = {}): Promise<LinkedBlockResult | null> {
+   try {
+      const [{ data: me }, { data: mark }] = await Promise.all([
+         svc.from('users').select('id, username, display_name, is_test, user_role, loan_access_status, ghosted_at').eq('id', userId).maybeSingle(),
+         svc.from('linked_account_alerts').select('team_cleared_at').eq('user_id', userId).maybeSingle()
+      ]);
+      if (!me || me.is_test || me.user_role === 'lender' || me.ghosted_at || me.loan_access_status === 'rejected') return null;
+      if (mark?.team_cleared_at) return null;
+
+      const bad = (await loadLinkedAccounts(svc, userId)).filter((a) => a.bad);
+      if (!bad.length) return null;
+      const { data: others } = await svc
+         .from('users')
+         .select('id, loan_access_reject_reason, ghosted_by')
+         .in(
+            'id',
+            bad.map((a) => a.user_id)
+         );
+      const evidenceLinks = blockEvidence(bad, (others ?? []) as OtherAccount[]);
+      if (!evidenceLinks.length) return null;
+
+      const whoText = me.username ? `@${me.username}` : (me.display_name ?? userId.slice(0, 8));
+      const evidence = evidenceLinks.map(linkedLine);
+      if (opts.dry) return { user: whoText, evidence, done: 'would_block' };
+
+      const mode = await loadBlockMode(svc);
+      if (mode === 'off') return null;
+      if (mode === 'observe') return { user: whoText, evidence, done: 'observed' };
+
+      const result = await blockForGood(svc, userId, AUTO_BLOCK_BY);
+      if (!result.ok) return { user: whoText, evidence, done: 'skipped', why: result.summary };
+      await svc
+         .from('linked_account_alerts')
+         .upsert({ user_id: userId, auto_rejected_at: new Date().toISOString(), detail: evidenceLinks });
+      const handle = me.username ?? userId;
+      const text = [
+         `🚫 Blocked automatically: ${whoText} is linked to ${evidenceLinks.length === 1 ? 'a bad account' : `${evidenceLinks.length} bad accounts`}:`,
+         ...evidence.slice(0, 6).map((e) => `• ${e}`),
+         'Rejected quietly, nothing sent to them. New accounts on the same WhatsApp are blocked too.',
+         `Wrong? /unghost @${handle} then /reopen @${handle} · Admin: https://moodeng.app/admin?user=${userId}`
+      ].join('\n');
+      const chat = await getAdminChatId(svc);
+      if (chat) await sendTelegramMessage(chat, text).catch((err) => console.error('linked accounts: auto-block telegram failed', err));
+      return { user: whoText, evidence, done: 'blocked' };
+   } catch (err) {
+      console.error('linked accounts: auto block failed', userId, err instanceof Error ? err.message : err);
       return null;
    }
 }
@@ -243,6 +353,8 @@ export async function linkedSweep(svc: SupabaseClient, opts: { dry?: boolean } =
    const chat = opts.dry ? null : await getAdminChatId(svc);
    const found: Array<{ user: string; links: string[] }> = [];
    const rejected: LinkedRejectResult[] = [];
+   const held: HoldResult[] = [];
+   const blocked: LinkedBlockResult[] = [];
    for (const u of (fresh ?? []) as Array<{ id: string; username: string | null; display_name: string | null }>) {
       // Same person as a bad account → rejected. Checked every time (a WhatsApp or Facebook added after
       // the ⚠️ can make the evidence strong later); autoRejectLinked itself never acts twice.
@@ -251,6 +363,15 @@ export async function linkedSweep(svc: SupabaseClient, opts: { dry?: boolean } =
          rejected.push(auto);
          if (auto.done !== 'observed') continue;
       }
+      // Linked to a bad account (any other link) → blocked for good on its own; the team only hears.
+      const block = await autoBlockLinked(svc, u.id, opts);
+      if (block) {
+         blocked.push(block);
+         if (block.done === 'blocked' || block.done === 'would_block') continue;
+      }
+      // Linked to a borrower who is still new (not a bad account) → on hold until that record is strong.
+      const hold = await holdIfLinkedToNew(svc, u.id, opts);
+      if (hold) held.push(hold);
       if (already.has(u.id)) continue;
       let links: LinkedAccount[] = [];
       try {
@@ -268,16 +389,19 @@ export async function linkedSweep(svc: SupabaseClient, opts: { dry?: boolean } =
          `⚠️ New account ${who} is linked to ${bad.length === 1 ? 'a bad account' : `${bad.length} bad accounts`} — maybe the same person coming back, a mule or family:`,
          ...bad.slice(0, 6).map((a) => `• ${linkedLine(a)}`),
          '',
-         `🚫 Block for good = quiet reject, plus later accounts on the same WhatsApp. Or /ghost @${u.username ?? u.id} · Admin: https://moodeng.app/admin?user=${u.id}`
+         block?.done === 'skipped'
+            ? `Not blocked automatically — ${block.why?.replace(/^Not blocked: /, '') ?? 'look first'} · Admin: https://moodeng.app/admin?user=${u.id}`
+            : `🚫 Block for good = quiet reject, plus later accounts on the same WhatsApp. Or /ghost @${u.username ?? u.id} · Admin: https://moodeng.app/admin?user=${u.id}`
       ].join('\n');
       if (chat)
-         await sendTelegramMessage(chat, text, { inlineKeyboard: blockRows(u.id) }).catch((err) =>
+         await sendTelegramMessage(chat, text, block?.done === 'skipped' ? {} : { inlineKeyboard: blockRows(u.id) }).catch((err) =>
             console.error('linked sweep: telegram failed', err)
          );
       await svc.from('linked_account_alerts').upsert({ user_id: u.id, detail: bad });
    }
    const autoBlocked = await alertAutoBlocked(svc, since, opts.dry ? null : chat, !!opts.dry);
-   return { ok: true, checked: (fresh ?? []).length, rejected, flagged: found, autoBlocked };
+   const holdsLifted = await releaseLinkedHolds(svc, opts);
+   return { ok: true, checked: (fresh ?? []).length, rejected, blocked, held, holdsLifted, flagged: found, autoBlocked };
 }
 
 /**

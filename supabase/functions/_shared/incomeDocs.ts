@@ -14,6 +14,7 @@ import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, ty
 import { idLocaleOf, idResendReason, isIdTrackUser, loadIdStatus, notifyIdNextStep, sendIdTelegram } from './idTrack.ts';
 import { withToday } from './aiToday.ts';
 import { docMonthlyPhp, incomeLadderLine } from './incomeLadder.ts';
+import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 
 // Proof of income sent from moodeng.app/documents (see the income_documents migration).
@@ -92,6 +93,8 @@ export type Extracted = {
     * held in memory: hashed into income_documents.id_hashes (idKeys) and emptied before anything is saved.
     */
    id_numbers?: Array<{ type: string; value: string }>;
+   /** Every separate payslip on the pages (payslipMonth.ts adds them up to a month). Absent on older reads. */
+   slips?: Slip[];
 };
 
 export type Flag = { code: string; severity: 'red' | 'orange' | 'info'; detail: string };
@@ -113,6 +116,10 @@ export type Metrics = {
    pay?: Nullable<{ monthly: number; amount: number; description: string; refs: string[]; payday: Nullable<number> }>;
    largest_in: Nullable<{ amount: number; share: number; ref: string }>;
    net_pay: Nullable<number>;
+   /** Payslips: pay before deductions. Absent on rows saved before 2026-12-03 (backfilled by migration). */
+   gross_pay?: Nullable<number>;
+   /** Payslips: how many were added up to the month, and whether they cover one (payslipMonth.ts). */
+   pay_month?: { status: PayMonth['status']; count: number };
 };
 
 /** Their open request or loan, in USD. */
@@ -255,7 +262,8 @@ export const computeMetrics = (doc: Extracted): Metrics => {
       regular_deposits: regular,
       pay,
       largest_in: largest && totalIn > 0 ? { amount: largest.amount, share: round2(largest.amount / totalIn), ref: largest.ref } : null,
-      net_pay: doc.payslip?.net_pay ?? null
+      net_pay: doc.payslip?.net_pay ?? null,
+      gross_pay: doc.payslip?.gross_pay ?? null
    };
 };
 
@@ -354,6 +362,21 @@ export const aiAutoApproves = (
    o.askedAmount != null &&
    Number.isFinite(o.askedAmount) &&
    o.askedAmount <= rule.maxUsd;
+
+/**
+ * George 2026-12-03: the AI's combined direction LEAN LEND or LEND approves the document by itself, at any
+ * amount, on the first read and again after their answers. Never on fraud signs (risk red) or a resend ask.
+ * Switch: telegram_bot_settings.income_doc_auto_lean_lend ('off' turns it off; missing = on).
+ */
+export const LEAN_LEND_SWITCH = 'income_doc_auto_lean_lend';
+export const leanLendAutoApproves = (
+   switchValue: string | null | undefined,
+   o: { direction: AiDirection['direction'] | null | undefined; risk: 'green' | 'orange' | 'red'; verdict: Verdict | null | undefined }
+): boolean =>
+   String(switchValue ?? '').trim().toLowerCase() !== 'off' &&
+   (o.direction === 'LEND' || o.direction === 'LEAN LEND') &&
+   o.risk !== 'red' &&
+   o.verdict !== 'resend';
 
 export const stepFor = (amount: number | null, steps: IncomeDocStep[]) =>
    amount != null && Number.isFinite(amount) ? ([...steps].reverse().find((x) => amount >= x.min) ?? null) : null;
@@ -1021,7 +1044,15 @@ export const normalizeExtracted = (raw: Record<string, unknown>): Extracted => {
          }))
          .filter((t) => Number.isFinite(t.amount)),
       visual_anomalies: arr<unknown>(raw.visual_anomalies).map(String).filter(Boolean),
-      id_numbers: arr<Record<string, unknown>>(raw.id_numbers).map((x) => ({ type: String(x.type ?? '').toLowerCase(), value: String(x.value ?? '') }))
+      id_numbers: arr<Record<string, unknown>>(raw.id_numbers).map((x) => ({ type: String(x.type ?? '').toLowerCase(), value: String(x.value ?? '') })),
+      slips: arr<Record<string, unknown>>(raw.payslips).map((x) => ({
+         period_start: strOrNull(x.period_start),
+         period_end: strOrNull(x.period_end),
+         gross_pay: numOrNull(x.gross_pay),
+         net_pay: numOrNull(x.net_pay),
+         employer: strOrNull(x.employer),
+         frequency: frequencyOf(x.frequency)
+      }))
    };
 };
 
@@ -1056,7 +1087,7 @@ export const layoutLines = (items: PdfTextItem[], ptPerChar = 4): string => {
 };
 
 /** PDF → its text layer, page by page, laid out like the page. Scanned PDFs have none; those come back empty. */
-const pdfText = async (bytes: Uint8Array<ArrayBuffer>, password?: string, maxPages?: number) => {
+export const pdfText = async (bytes: Uint8Array<ArrayBuffer>, password?: string, maxPages?: number) => {
    const pdf = await getDocumentProxy(new Uint8Array(bytes), password ? { password } : undefined);
    try {
       const pages: string[] = [];
@@ -1164,7 +1195,8 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
       fields: read.flatMap((p) => p.fields),
       transactions,
       visual_anomalies: [...new Set(read.flatMap((p) => p.visual_anomalies))],
-      id_numbers: read.flatMap((p) => p.id_numbers ?? [])
+      id_numbers: read.flatMap((p) => p.id_numbers ?? []),
+      slips: read.flatMap((p) => p.slips ?? [])
    };
 };
 
@@ -1627,6 +1659,113 @@ export const parseBorrowerQuestions = (raw: unknown): BorrowerQuestion[] => {
       .map((q, i) => ({ id: `q${i + 1}`, ...q }));
 };
 
+// ---- A whole month of pay -------------------------------------------------------------------------
+export const HALF_MONTH_FLAG = 'payslip_half_month';
+/** telegram_bot_settings key: 'on' = list every payslip, add them up, ask for the other half. Anything else = off. */
+export const PAYSLIP_MONTH_SWITCH = 'payslip_month';
+/** Added to the read when the switch is on (after the JSON shape, as one more key). */
+export const PAYSLIP_LIST_NOTE = `
+
+ONE MORE KEY in the json object, "payslips":
+- payslips: only for payslips, one entry for EVERY separate payslip on the pages (a first-half and a second-half payslip are two entries, never added together): [{"period_start": "2026-11-01", "period_end": "2026-11-15", "gross_pay": 12000, "net_pay": 10500, "employer": "ABC Corp", "frequency": "semi_monthly"}]. period_start and period_end are the days the pay covers as printed; when only a pay date is printed, put it in period_end and leave period_start null. Never guess a period. frequency is monthly, semi_monthly, biweekly or weekly ONLY when the payslip prints it, else null. Empty for other documents. The single "payslip" above stays the newest one.`;
+
+/**
+ * Read-only test of the payslip list on a saved send: kyc-cross-check {"payslip_dry": id}. Nothing is saved,
+ * posted or sent. Answers the payslips the AI lists and the month they make, next to what is saved now.
+ */
+export const payslipMonthDry = async (supabase: SupabaseClient, id: string, apiKey: string | null | undefined) => {
+   if (!apiKey) return { ok: false, error: 'no AI key' };
+   const { data: row } = await supabase.from('income_documents').select('id, files, doc_type, extracted, metrics').eq('id', id).maybeSingle();
+   if (!row) return { ok: false, error: 'not found' };
+   const loaded: LoadedFile[] = [];
+   for (const f of (row.files ?? []) as Array<{ path: string; name?: string; mime?: string }>) {
+      const { data: blob } = await supabase.storage.from('income-docs').download(f.path);
+      if (!blob) continue;
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const mime = f.mime && (f.mime === 'application/pdf' || IMAGE_TYPES.has(f.mime)) ? f.mime : blob.type;
+      if (mime === 'application/pdf' ? readPdfInfo(bytes).encrypted : !IMAGE_TYPES.has(mime)) continue;
+      loaded.push({ name: f.name ?? f.path, mime, bytes });
+   }
+   if (!loaded.length) return { ok: false, error: 'no file the AI can open' };
+   const doc = await extract(apiKey, loaded, PAYSLIP_LIST_NOTE);
+   const saved = row.extracted as Extracted | null;
+   const { employer: _e, ...pay } = doc.payslip ?? { employer: null };
+   return {
+      ok: true,
+      doc_type: doc.doc_type,
+      period: [doc.period_start, doc.period_end],
+      payslip: pay,
+      slips: (doc.slips ?? []).map(({ employer: _x, ...rest }) => rest),
+      month: monthOfPay(doc, []),
+      saved: saved ? { period: [saved.period_start, saved.period_end], gross: saved.payslip?.gross_pay ?? null, net: saved.payslip?.net_pay ?? null, month: monthOfPay(saved, []) } : null
+   };
+};
+
+/** The payslips in one read: the list, or (older reads, or the AI left it out) the single one. Pure. */
+export const slipsOf = (doc: Pick<Extracted, 'doc_type' | 'period_start' | 'period_end' | 'payslip' | 'slips'>): Slip[] => {
+   if (doc.doc_type !== 'payslip') return [];
+   if (doc.slips?.length) return doc.slips;
+   const p = doc.payslip;
+   if (!p) return [];
+   return [{ period_start: doc.period_start, period_end: doc.period_end, gross_pay: p.gross_pay, net_pay: p.net_pay, employer: p.employer, frequency: null }];
+};
+
+/**
+ * A payslip send plus their earlier payslips → the pay of one month. Full: gross, net and months are the
+ * added-up month. Not full: nothing is approved by itself and the other half is asked for. Peso payslips
+ * only; null for anything else. Pure.
+ */
+export const monthOfPay = (doc: Extracted, earlier: Extracted[], earlierSlips: Slip[] = []): PayMonth | null => {
+   if (doc.doc_type !== 'payslip' || (doc.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
+   const own = slipsOf(doc);
+   if (!own.length) return null;
+   const alone = payMonth(own);
+   if (alone.status === 'full') return alone;
+   const before = earlier.filter((e) => e.doc_type === 'payslip' && (e.currency ?? 'PHP').toUpperCase() === 'PHP');
+   const together = payMonth([...own, ...before.flatMap(slipsOf), ...earlierSlips]);
+   return together.status === 'full' ? together : alone;
+};
+
+/** The payslips they sent in pre-screening (prescreenPayslip.ts), as the other half of a new send. Never throws. */
+const savedPrescreenSlips = async (supabase: SupabaseClient, userId: string): Promise<Slip[]> => {
+   try {
+      const { data } = await supabase
+         .from('pre_screenings')
+         .select('payslip_month, team_decision, team_rejected_at')
+         .eq('user_id', userId)
+         .not('payslip_month', 'is', null)
+         .order('graded_at', { ascending: false })
+         .limit(1)
+         .maybeSingle();
+      const row = data as { payslip_month: { agreed?: boolean; slips?: Slip[] } | null; team_decision: string | null; team_rejected_at: string | null } | null;
+      return row?.payslip_month?.agreed && row.team_decision !== 'not_fit' && !row.team_rejected_at ? (row.payslip_month.slips ?? []) : [];
+   } catch {
+      return [];
+   }
+};
+
+/** The metrics with the month's pay in them (only when the payslips cover one). Pure. */
+export const withPayMonth = (metrics: Metrics, month: PayMonth | null): Metrics =>
+   !month
+      ? metrics
+      : {
+           ...metrics,
+           pay_month: { status: month.status, count: month.count },
+           ...(month.status === 'full' && month.net != null ? { net_pay: month.net, gross_pay: month.gross ?? metrics.gross_pay, months_covered: month.months } : {})
+        };
+
+/** "Send the other half": asked first, before the fixed payslip questions. Pure. */
+export const otherHalfQuestion = (country: 'Philippines' | 'Indonesia'): BorrowerQuestion => ({
+   id: 'p0',
+   team: 'One payslip, not a whole month: ask for the other payslip of the same month (or that it covers the whole month).',
+   en: 'Got your first payslip. If you are paid twice a month, please send the other payslip too, so we can count your full month.',
+   local:
+      country === 'Indonesia'
+         ? 'Slip gaji pertama sudah kami terima. Kalau gajimu dibayar dua kali sebulan, tolong kirim slip gaji yang satunya juga supaya kami bisa hitung sebulan penuh.'
+         : 'Nakuha na namin ang unang payslip mo. Kung dalawang beses ang sahod mo sa isang buwan, paki-send din ang isa pang payslip para mabilang namin ang buong buwan.',
+   kind: 'file'
+});
+
 // ---- Payslip proof questions --------------------------------------------------------------------
 // A payslip is just a picture: totals can add up and the name can match while the dates or amounts were
 // changed (Nov 2026: an AI-cleaned payslip passed every check; the chat it came from showed it sent on
@@ -1903,6 +2042,14 @@ const personOf = (user: { username?: string | null; display_name?: string | null
 
 /** The note messengerPhotoIntake.ts puts on income documents made from photos sent in the Messenger chat. */
 export const MESSENGER_PHOTO_NOTE = 'Sent on Messenger';
+/**
+ * Photos sent on Messenger when nobody asked for proof (messengerPhotoIntake 'unasked', 2026-12-02): they're
+ * already in the borrower's support ticket and got no reply yet, so not-proof stays silent and proof gets
+ * ackUnaskedProof.
+ */
+export const MESSENGER_PHOTO_NOTE_UNASKED = 'Sent on Messenger · unasked';
+/** Any send picked up from the Messenger chat (asked for or not). Pure. */
+export const isMessengerPhotoNote = (note: string | null | undefined) => note === MESSENGER_PHOTO_NOTE || note === MESSENGER_PHOTO_NOTE_UNASKED;
 
 /**
  * A Messenger photo we took as proof of income but isn't one: open (or add to) their Messenger support
@@ -1953,6 +2100,45 @@ const replyPhotoNotProof = async (supabase: SupabaseClient, userId: string) => {
 export const quietNotProof = (o: { fromMessenger: boolean; readable: boolean; docType: Extracted['doc_type']; fileWarnings: boolean }) =>
    o.fromMessenger && !o.readable && o.docType === 'other' && !o.fileWarnings;
 
+const UNASKED_PROOF_ACK: Record<'en' | 'fil' | 'id', string> = {
+   en: 'Got your proof of income ✅ The team will look at it and message you here. Thank you! 🦛',
+   fil: 'Natanggap namin ang proof of income mo ✅ Titingnan ito ng team at magme-message kami dito. Salamat! 🦛',
+   id: 'Bukti penghasilanmu sudah kami terima ✅ Tim kami akan mengeceknya dan mengabari di sini. Terima kasih! 🦛'
+};
+
+/**
+ * After the read of an unasked Messenger send: if it was kept as proof and nothing has told them about it yet
+ * (not a resend ask, not auto-approved — those notify on their own), say we got it. Never throws.
+ */
+export const ackUnaskedProof = async (supabase: SupabaseClient, id: string) => {
+   try {
+      const { data: doc } = await supabase.from('income_documents').select('user_id, note, status, verdict, notified_at').eq('id', id).maybeSingle();
+      if (!doc || doc.note !== MESSENGER_PHOTO_NOTE_UNASKED || doc.status !== 'done' || doc.verdict === 'resend' || doc.notified_at) return false;
+      const { data: u } = await supabase.from('users').select('messenger_psid, preferred_locale, market').eq('id', doc.user_id).maybeSingle();
+      if (!u?.messenger_psid) return false;
+      const sent = await sendMessengerMessage(u.messenger_psid, { text: UNASKED_PROOF_ACK[langOf(u.preferred_locale, u.market)] });
+      if (!sent.ok) {
+         console.error('unasked proof ack failed', sent.reason);
+         return false;
+      }
+      await supabase.from('income_documents').update({ notified_at: new Date().toISOString() }).eq('id', id);
+      return true;
+   } catch (err) {
+      console.error('unasked proof ack failed', err instanceof Error ? err.message : err);
+      return false;
+   }
+};
+
+// Kinds read as a list of transactions: a single payment or repayment receipt reads as one of these with a row or two.
+const HISTORY_DOC_TYPES = new Set<Extracted['doc_type']>(['gcash_history', 'maya_history', 'bank_statement', 'remittance', 'gig_earnings', 'seller_payout', 'freelance_earnings']);
+
+/**
+ * A readable send nobody asked for that still isn't proof of income: not a financial document at all, or a
+ * history with under 3 rows (a payment / repayment receipt). Fake signs always go to the team. Pure.
+ */
+export const unaskedNotProof = (o: { docType: Extracted['doc_type']; rows: number; fileWarnings: boolean }) =>
+   !o.fileWarnings && (o.docType === 'other' || (HISTORY_DOC_TYPES.has(o.docType) && o.rows < 3));
+
 /** One send end to end: ping the team, read it, check it, save the result, reply under the ping. */
 export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string, apiKey: string | null | undefined) => {
    const startedAt = Date.now();
@@ -1965,7 +2151,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    if (row.status !== 'pending') return { ok: true, skipped: row.status };
 
    const files = (row.files ?? []) as Array<{ path: string; name?: string; mime?: string }>;
-   const [{ data: user }, { data: kyc }, { data: loan }, { data: chat }, { data: stepsRow }, { data: aiAutoRow }] = await Promise.all([
+   const [{ data: user }, { data: kyc }, { data: loan }, { data: chat }, { data: stepsRow }, { data: aiAutoRow }, { data: leanSwitchRow }, { data: monthSwitchRow }] = await Promise.all([
       supabase.from('users').select('username, display_name, monthly_income, market').eq('id', row.user_id).maybeSingle(),
       supabase
          .from('kyc_identities')
@@ -1985,8 +2171,11 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
          .maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
-      supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle()
+      supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
+      supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
+      supabase.from('telegram_bot_settings').select('value').eq('key', PAYSLIP_MONTH_SWITCH).maybeSingle()
    ]);
+   const payslipMonthOn = String(monthSwitchRow?.value ?? '').trim().toLowerCase() === 'on';
 
    // The amount they were asking for when they sent it (loan form), else their open request.
    const askedAmount = row.requested_amount != null ? Number(row.requested_amount) : loan ? Number(loan.loan_amount) : null;
@@ -2021,7 +2210,8 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       .join('\n');
    // Photos picked up from their Messenger chat: nothing is posted until the AI has seen them, so a Moodeng
    // screen or an error screenshot is never announced as proof of income (quietNotProof).
-   const fromMessenger = row.note === MESSENGER_PHOTO_NOTE;
+   const fromMessenger = isMessengerPhotoNote(row.note);
+   const unasked = row.note === MESSENGER_PHOTO_NOTE_UNASKED;
    let pingId: number | undefined;
    let announced = false;
    let filesSent = false;
@@ -2122,12 +2312,16 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       // screenshot, a job photo) may really be a question: open a support ticket so the team sees it, and
       // tell them a person will answer — not the robotic "Let's try that again" (2026-11-23: a borrower
       // sent a screenshot of the page they were stuck on and got "doesn't look like proof of income").
-      const messengerPhoto = reason === 'not_financial' && row.note === MESSENGER_PHOTO_NOTE;
-      if (messengerPhoto) await ticketForMessengerPhoto(supabase, row.user_id, `📷 Photo sent on Messenger isn't a financial document (a question? a screenshot?): ${docUrl}`);
-      if (messengerPhoto && (await replyPhotoNotProof(supabase, row.user_id))) {
-         await supabase.from('income_documents').update({ notified_at: new Date().toISOString() }).eq('id', id);
+      const messengerPhoto = reason === 'not_financial' && fromMessenger;
+      if (messengerPhoto && unasked) {
+         // Nobody asked for it and it's already in their support ticket: nothing to tell them.
       } else {
-         await notifyIncomeDecision(supabase, id);
+         if (messengerPhoto) await ticketForMessengerPhoto(supabase, row.user_id, `📷 Photo sent on Messenger isn't a financial document (a question? a screenshot?): ${docUrl}`);
+         if (messengerPhoto && (await replyPhotoNotProof(supabase, row.user_id))) {
+            await supabase.from('income_documents').update({ notified_at: new Date().toISOString() }).eq('id', id);
+         } else {
+            await notifyIncomeDecision(supabase, id);
+         }
       }
       if (fraud.length) {
          const alert = `🚨 Possible fraud: ${who} sent this as proof of income\n${fraud.map((f) => `• ${f.detail}`).join('\n')}\n${loanLine}`;
@@ -2145,6 +2339,12 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    // A Messenger photo that isn't proof at all: a support ticket (with the photos, for 7 days) and a thank-you,
    // then the document is removed — no team post, nothing on the call sheet or in proof history.
    const dropNotProof = async (what: string) => {
+      // Unasked: the photo is already in their support ticket and they got no reply yet. Just remove it.
+      if (unasked) {
+         const { error } = await supabase.from('income_documents').delete().eq('id', id);
+         if (error) console.error('income doc: unasked not-proof delete failed', error.message);
+         return { ok: true, skipped: 'not_proof', reason: what };
+      }
       const links = (
          await Promise.all(
             files.map((f) =>
@@ -2277,7 +2477,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    // 2–5. Read, work out, check, score, note.
    let doc: Extracted;
    try {
-      doc = await extract(apiKey, loaded, '', { passwords });
+      doc = await extract(apiKey, loaded, payslipMonthOn ? PAYSLIP_LIST_NOTE : '', { passwords });
    } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       // A scanned PDF has no text to read — the borrower can fix that with screenshots.
@@ -2290,7 +2490,8 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    if (!doc.readable) {
       // "not income" (wrong kind of screen) vs "unreadable" (right kind, can't read it) — the team line says which.
       const note = `${doc.doc_type === 'other' ? 'not income' : 'unreadable'}: ${doc.unreadable_reason ?? 'no reason given'}`;
-      if (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings })) {
+      // Unasked and unreadable: they didn't send it as proof, so no "let's try again" — it's in their ticket.
+      if (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings)) {
          return await dropNotProof(doc.unreadable_reason ?? 'not a financial document');
       }
       const patch = unreadablePatch(note, { doc_type: doc.doc_type, extracted: doc, model: MODEL });
@@ -2298,6 +2499,10 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       if (doc.doc_type === 'other') return askResend(patch, 'not_financial', fileWarnings ? `${note}\n${fileWarnings}` : note);
       if (fileWarnings) return finish({ ...patch, verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: ${note}\n${fileWarnings}`);
       return askResend(patch, 'unreadable', note);
+   }
+   // Unasked: one payment receipt (a repayment screenshot) reads as a 1-row history; keep only what looks like proof.
+   if (unasked && unaskedNotProof({ docType: doc.doc_type, rows: doc.transactions?.length ?? 0, fileWarnings: !!fileWarnings })) {
+      return await dropNotProof(`${doc.doc_type.replace(/_/g, ' ')} with ${doc.transactions?.length ?? 0} row(s) — looks like a receipt, not proof`);
    }
 
    const keys = rowKeys(doc.transactions);
@@ -2312,7 +2517,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       // Their own other recent sends, for the payslip ↔ history salary check.
       supabase
          .from('income_documents')
-         .select('extracted')
+         .select('extracted, decision, risk, verdict')
          .eq('user_id', row.user_id)
          .neq('id', id)
          .eq('status', 'done')
@@ -2323,7 +2528,15 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const otherDocs = ((mine ?? []) as Array<{ extracted: Extracted | null }>).map((r) => r.extracted).filter((e): e is Extracted => !!e && Array.isArray(e.transactions));
    const loanCtx: LoanContext | null =
       askedAmount != null ? { amount: askedAmount, total_repayment: askedRepay ?? askedAmount, due_date: row.requested_amount == null ? (loan?.due_date ?? null) : null } : null;
-   const metrics = computeMetrics(doc);
+   // Their earlier payslips (not declined, no fake signs) can be the other half of this month.
+   const earlierSlips = ((mine ?? []) as Array<{ extracted: Extracted | null; decision: string | null; risk: string | null; verdict: string | null }>)
+      .filter((r) => r.extracted && r.decision !== 'declined' && r.risk !== 'red' && r.verdict !== 'resend')
+      .map((r) => r.extracted as Extracted);
+   // So can the payslips they sent in pre-screening (a screenshot of the same payslip counts once).
+   const month = payslipMonthOn ? monthOfPay(doc, earlierSlips, await savedPrescreenSlips(supabase, row.user_id)) : null;
+   const metrics = withPayMonth(computeMetrics(doc), month);
+   // One half (or a payslip that prints no period): never approved by itself, the other half is asked for.
+   const halfHold = month != null && month.status !== 'full';
    const flags = runChecks(doc, metrics, {
       pdfs,
       step,
@@ -2336,7 +2549,18 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       statedMonthlyIncome: parseStatedIncome(user?.monthly_income),
       loan: loanCtx
    });
-   const memo = buildMemo(doc, metrics, flags);
+   if (halfHold) {
+      flags.push({
+         code: HALF_MONTH_FLAG,
+         severity: 'info',
+         detail:
+            month.status === 'part'
+               ? 'Half a month of pay, not a whole one: waiting for the other payslip before it counts.'
+               : 'The pay period is not printed: waiting for the other payslip (or that it covers the whole month) before it counts.'
+      });
+   }
+   const monthLine = month?.status === 'full' && month.count > 1 ? `\n🗓️ ${month.count} payslips added up: they cover a whole month. Gross ${month.gross ?? 'not read'}, net ${month.net ?? 'not read'}.` : '';
+   const memo = buildMemo(doc, metrics, flags) + monthLine;
    const risk = riskOf(flags);
    const score = scoreOf(doc, metrics, flags);
    const checks = buildSections(flags, {
@@ -2413,8 +2637,10 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const stepAuto = verdict === 'looks_good' && step?.autoApprove === true;
    // Bigger asks: only when every AI opinion says lend and the score is high (income_doc_ai_auto).
    const aiRule = parseAiAutoRule(aiAutoRow?.value);
-   const aiAuto = !stepAuto && aiAutoApproves(aiRule, { verdict, votes: aiNote?.votes ?? null, score, askedAmount });
-   const autoApprove = stepAuto || aiAuto;
+   const strictAuto = !stepAuto && aiAutoApproves(aiRule, { verdict, votes: aiNote?.votes ?? null, score, askedAmount });
+   const leanAuto = !stepAuto && !strictAuto && leanLendAutoApproves(leanSwitchRow?.value, { direction: aiNote?.direction, risk, verdict });
+   const aiAuto = strictAuto || leanAuto;
+   const autoApprove = !halfHold && (stepAuto || aiAuto);
    // The AI's questions, worded for the borrower: they answer on /documents or on Messenger (DOCS), and
    // the answers go back into the opinion (reviewWithAnswers). Not when it approved itself, and not on
    // fraud signs (those are the team's to raise).
@@ -2433,11 +2659,19 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
               rows: doc.transactions.slice(0, 60).map((t, i) => ({ row: `T${i + 1}`, date: t.date, description: t.description, amount: t.amount }))
            })
          : [];
-   const questions = [...proofQuestions, ...aiQuestions];
-   const decidedBy = stepAuto ? `auto ($${step!.min} step)` : `auto (AI lend x${aiNote?.votes.length ?? 0}, score ${score})`;
-   const headline = stepAuto
+   const questions = [...(halfHold && risk !== 'red' ? [otherHalfQuestion(country)] : []), ...proofQuestions, ...aiQuestions];
+   const decidedBy = stepAuto
+      ? `auto ($${step!.min} step)`
+      : leanAuto
+        ? `auto (AI ${aiNote!.direction.toLowerCase()})`
+        : `auto (AI lend x${aiNote?.votes.length ?? 0}, score ${score})`;
+   const headline = halfHold
+      ? `⏳ Waiting for the other payslip (${VERDICT_LINE[verdict]})`
+      : stepAuto
       ? `✅ Approved automatically ($${step!.min} step)`
-      : aiAuto
+      : leanAuto
+        ? `✅ Approved automatically: AI said ${aiNote!.direction}`
+        : aiAuto
         ? `✅ Approved automatically: every check passed, AI said lend ${aiNote!.votes.length}/${aiNote!.votes.length}, score ${score} ≥ ${aiRule!.minScore}, $${askedAmount} ≤ $${aiRule!.maxUsd}`
         : VERDICT_LINE[verdict];
    const result = await finish(
@@ -2456,6 +2690,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
                currency: doc.currency,
                doc_type: doc.doc_type,
                net_pay: metrics.net_pay,
+               gross_pay: metrics.gross_pay,
                months_covered: metrics.months_covered,
                regular_deposits: metrics.regular_deposits,
                pay: metrics.pay,
@@ -2506,7 +2741,8 @@ export const backfillBorrowerQuestions = async (supabase: SupabaseClient, id: st
 /**
  * Every question answered (save_income_doc_answer → kyc-cross-check {"income_answers": id}): the AI
  * opinion again, now with their answers, saved on the row and posted to the team (Telegram reply under
- * the KYC chat + Discord). Runs once per send. Never approves by itself — answers are their word.
+ * the KYC chat + Discord). Runs once per send. Approves by itself only when the re-read says LEAN LEND
+ * or LEND (leanLendAutoApproves: never on fraud signs or a resend ask) and nobody has decided yet.
  */
 export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, apiKey: string | null | undefined) => {
    // Claim it first, so a double call doesn't post twice.
@@ -2517,14 +2753,14 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       .is('answers_reviewed_at', null)
       // Undecided, or approved by itself (a team decision closes the questions).
       .or('decision.is.null,decided_by.like.auto*')
-      .select('id, user_id, questions, answers, extracted, metrics, flags, checks, score, ai_note, requested_amount, requested_repay, created_at')
+      .select('id, user_id, questions, answers, extracted, metrics, flags, checks, score, ai_note, requested_amount, requested_repay, created_at, decision, verdict')
       .maybeSingle();
    if (!claimed) return { ok: true, skipped: 'already reviewed or decided' };
    const questions = (claimed.questions ?? []) as BorrowerQuestion[];
    const pairs = pairAnswers(questions, (claimed.answers ?? []) as BorrowerAnswer[]);
    if (!pairs.length) return { ok: true, skipped: 'no questions' };
 
-   const [{ data: user }, { data: chat }, { data: loan }] = await Promise.all([
+   const [{ data: user }, { data: chat }, { data: loan }, { data: leanSwitchRow }] = await Promise.all([
       supabase.from('users').select('username, display_name').eq('id', claimed.user_id).maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle(),
       supabase
@@ -2534,7 +2770,8 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          .eq('repayment_status', 'Unpaid')
          .order('created_at', { ascending: false })
          .limit(1)
-         .maybeSingle()
+         .maybeSingle(),
+      supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle()
    ]);
    const who = personOf(user, claimed.user_id);
    const doc = claimed.extracted as Extracted | null;
@@ -2592,15 +2829,51 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          .eq('id', id);
    }
 
-   const text = [answersText(who, pairs, ai), source ? sourceLine(source.read, source.flag) : null].filter(Boolean).join('\n\n').slice(0, 3900);
+   // George 2026-12-03: LEAN LEND or LEND with their answers approves it (still undecided only: a team
+   // decision or an earlier auto approval stands). The flags include a red payslip-chat date from above.
+   let approvedNow = false;
+   if (
+      ai &&
+      claimed.decision == null &&
+      // Half a month still waiting: a typed answer never approves it, the other payslip (or the team) does.
+      !((claimed.flags ?? []) as Flag[]).some((f) => f.code === HALF_MONTH_FLAG) &&
+      leanLendAutoApproves(leanSwitchRow?.value, {
+         direction: ai.direction,
+         risk: riskOf((claimed.flags ?? []) as Flag[]),
+         verdict: claimed.verdict as Verdict | null
+      })
+   ) {
+      const { data: won } = await supabase
+         .from('income_documents')
+         .update({ decision: 'approved', decided_at: new Date().toISOString(), decided_by: `auto (AI ${ai.direction.toLowerCase()}, with their answers)` })
+         .eq('id', id)
+         .is('decision', null)
+         .select('id')
+         .maybeSingle();
+      if (won) {
+         approvedNow = true;
+         await notifyIncomeDecision(supabase, id).catch((err) => console.error('income doc auto approve notify failed', err));
+      }
+   }
+
+   const text = [
+      approvedNow ? `✅ Approved automatically: AI said ${ai!.direction} with their answers` : null,
+      answersText(who, pairs, ai),
+      source ? sourceLine(source.read, source.flag) : null
+   ]
+      .filter(Boolean)
+      .join('\n\n')
+      .slice(0, 3900);
    if (chat?.value) {
-      await sendTelegramMessage(chat.value, text, { inlineKeyboard: incomeDocKeyboard(id, true) }).catch((err) => console.error('income doc answers post failed', err));
+      await sendTelegramMessage(chat.value, text, { inlineKeyboard: incomeDocKeyboard(id, !approvedNow) }).catch((err) =>
+         console.error('income doc answers post failed', err)
+      );
    }
    await postDiscord(
       { embeds: [{ title: `💬 Answers — ${who}`, url: incomeDocUrl(id), description: `${text.slice(0, 3800)}\n${incomeDocUrl(id)}`, color: 0x6b55f7 }] },
       { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
    ).catch(() => undefined);
-   return { ok: true, direction: ai?.direction ?? null };
+   return { ok: true, direction: ai?.direction ?? null, approved: approvedNow };
 };
 
 const DOCUMENTS_URL = 'https://moodeng.app/documents';

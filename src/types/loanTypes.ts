@@ -98,6 +98,8 @@ export interface CreateLoanData {
    repayIdr?: number;
    /** Loans over $60: pay back in 2 parts. The last part's day must be dueDate's day. */
    repaymentSchedule?: RepaymentMilestone[];
+   /** The day they said their salary comes in ('YYYY-MM-DD'); the due date is set a few days after it. */
+   salaryDay?: string;
 }
 
 export interface LoanState {

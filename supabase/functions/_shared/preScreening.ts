@@ -24,6 +24,7 @@ import { type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof 
 import { intakeCardLines, placeIntake } from './intakePlacement.ts';
 import { statementForPreScreening } from './statementTeam.ts'; // HOOK: statement step
 import { incomeCheckRow } from './incomeCheckLink.ts';
+import { startPayslipRead } from './prescreenPayslip.ts';
 import {
    MEDICAL_PROMPT,
    medicalFromAnswer,
@@ -46,6 +47,7 @@ import {
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { withToday } from './aiToday.ts';
 import { askToUnlockPdf, isLockedPdf } from './lockedPdfAsk.ts';
+import { gamblingNotCheckedLine, gamblingRedFlag, keepEarlierGambling, loadGamblingMerchants, scanForGambling, type StatementGambling } from './statementGambling.ts';
 import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
 import { applyUrgency, urgencyCheck } from './preScreenUrgency.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
@@ -194,6 +196,8 @@ export type PreScreenGrade = {
    pdf_unlock_line?: string | null;
    /** When the password they sent on Messenger opened it (lockedPdfAsk.tryPdfPassword); kept across re-grades. */
    pdf_unlocked_at?: string | null;
+   /** Gambling lines in their history, checked line by line (statementGambling.ts): a red flag, never auto ✅. */
+   gambling?: StatementGambling | null;
 };
 
 /**
@@ -830,6 +834,9 @@ export async function gradePreScreening(
    ];
 
    let incomeRead: IncomeProofRead | null = null;
+   // Every line of their history checked for gambling (statementGambling.ts); runs next to the grade.
+   let gambling: StatementGambling | null = null;
+   const merchants = loadGamblingMerchants(svc);
    let pdfLocked = false;
    // How a locked proof-of-income PDF was opened, for the team card (never the password).
    let pdfUnlock: 'standard' | 'typed' | 'failed' | null = null;
@@ -862,6 +869,18 @@ export async function gradePreScreening(
                      // A locked PDF makes Gemini refuse the whole request (400 "Unable to process input"): leave it out.
                      if (q.kind === 'doc' && isLockedPdf(file)) return { q: q.id, text: null, video: null };
                      return q.kind === 'photo' ? { q: q.id, photo: file, extra: photoFacts(a) } : { q: q.id, doc: file };
+                  }
+                  // No video file but the sound uploaded: Gemini hears the wav. Before 2026-12-02 it was skipped, so the
+                  // answer read "Not heard" even when they talked the whole time. A wav that won't download = as before.
+                  const sound = !a?.text?.trim() && !a?.video && a?.audio ? await download(a.audio).catch(() => null) : null;
+                  if (sound) {
+                     return {
+                        q: q.id,
+                        text: null,
+                        video: null,
+                        audio: { mime: 'audio/wav', bytes: sound.bytes },
+                        ...(q.kind === 'medical' && a?.choice ? { extra: { choice: a.choice } } : {})
+                     };
                   }
                   if (a?.text?.trim() || !a?.video) {
                      return {
@@ -906,6 +925,13 @@ export async function gradePreScreening(
                  )
                : null;
          const lockedRead = pdfRead?.readable ? pdfRead : unlocked && carried ? carried : (pdfRead ?? null);
+         const scanning = scanForGambling({
+            files,
+            passwords: unlocked?.passwords ?? null,
+            geminiKey,
+            merchants: await merchants,
+            ownNames: [row.name, ...otherNames]
+         }).catch(() => null);
          gemini = await gradeWithGemini(geminiKey, {
             name: row.name,
             otherNames,
@@ -917,6 +943,7 @@ export async function gradePreScreening(
             lockedPdfRead: lockedRead?.readable ? lockedPdfFacts(lockedRead) : null
          });
          Object.assign(transcripts, gemini.transcripts);
+         gambling = await scanning;
          incomeRead = gemini.income?.readable ? gemini.income : (lockedRead ?? gemini.income);
          // Only locked files and none opened: no AI read, just "password-protected PDF" (#1918; no AI call).
          if (!incomeRead && files.length && !openFiles.length && !openedFiles.length && !carried) {
@@ -958,7 +985,15 @@ export async function gradePreScreening(
                  const unlocked = rule ? lockedPdfState(rule, opts.passwords, !!carried) : null;
                  if (unlocked?.locked) pdfLocked = true;
                  if (unlocked) pdfUnlock = unlocked.how;
+                 const scanning = scanForGambling({
+                    files: loaded,
+                    passwords: unlocked?.passwords ?? null,
+                    geminiKey,
+                    merchants: await merchants,
+                    ownNames: [row.name, ...otherNames]
+                 }).catch(() => null);
                  incomeRead = unlocked ? (await readIncomeDoc(apiKey, loaded, { passwords: unlocked.passwords })).read : await readIncomeProof(apiKey, loaded);
+                 gambling = await scanning;
                  if (unlocked && carried && !incomeRead.readable) incomeRead = carried;
                  if (!incomeRead.readable && incomeRead.problem) problems.push(`income proof: ${incomeRead.problem}`);
               } catch (err) {
@@ -1070,12 +1105,15 @@ export async function gradePreScreening(
          })
    );
    const overall = capForPermit(applyUrgency(afterLying, urgency), permit);
+   // A re-grade that can't open the locked PDF again keeps what the earlier check found in it.
+   const gamblingNow = keepEarlierGambling(gambling, row.grade?.gambling);
    const grade: PreScreenGrade = {
       ...built,
       overall,
       verdict: verdictFor(overall),
       answers,
       flags: [
+         ...[gamblingRedFlag(gamblingNow), gamblingNotCheckedLine(gamblingNow)].filter((f): f is string => !!f),
          ...(lying ? ['🛌 Lying down in the video — counts as a reject; your call (not auto-rejected)'] : []),
          ...(urgency ? [`🚨 Urgency: ${urgency.reasons.join(', ')} — score cut hard, not auto-approved; your call`] : []),
          ...(cut.points ? [`🎥 −${cut.points} for how they recorded: ${cut.reasons.join(', ')}`] : []),
@@ -1092,7 +1130,8 @@ export async function gradePreScreening(
       // Opened with the password they sent on Messenger: keep that (it stops a second ask and a second try).
       ...(row.grade?.pdf_unlocked_at
          ? { pdf_unlocked_at: row.grade.pdf_unlocked_at, pdf_unlock_asked_at: row.grade.pdf_unlock_asked_at ?? null, pdf_locked: pdfLocked }
-         : {})
+         : {}),
+      gambling: gamblingNow
    };
    const failed = grade.overall == null;
    await svc
@@ -1171,6 +1210,8 @@ export async function gradePreScreening(
    }
    // A COE the grader scored 9+: read the salary on it for the credit ladder (coeSalary.ts). After the team
    // card on purpose: it never delays or breaks the grade; a miss is caught up by {"coe_read": "all"}.
+   // Their payslips added up to a month, in its own run (prescreenPayslip.ts; switch off = nothing).
+   if (grade.income?.read?.readable && grade.income.read.doc_type === 'payslip') await startPayslipRead(svc, id);
    if (geminiKey) await readCoeFor(svc, id, geminiKey);
    await removeOldFiles(svc).catch((err) => console.error('pre-screening cleanup failed', err));
    return { ok: !failed, score: grade.overall, verdict: grade.verdict, problems };

@@ -24,9 +24,15 @@ import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 import { gapsForPreScreening } from './proofGaps.ts';
 import { intakeBlocksAutoGood, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion, tier1Line } from './intakePlacement.ts';
 import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
-import { autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
+import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
+import { outsideMarketFlag } from './marketCountry.ts';
+import { freetimeGamblingFlag } from './freetimeGambling.ts';
+import { gamblingNotCheckedLine, gamblingRedFlag, type StatementGambling } from './statementGambling.ts';
+import { holdIfLinkedToNew } from './linkedHold.ts';
+import { isOnLinkedHold } from './linkedHoldGate.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
+import { askOtherHalves, startPayslipRead } from './prescreenPayslip.ts';
 import { applyPreScreeningDecision, autoDeclineForCosts, autoRejectPreScreening } from './preScreeningDecision.ts';
 import {
    aiMadeEvidence,
@@ -560,6 +566,11 @@ const FLAG_LABEL: Record<string, string> = {
  */
 export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; asks?: unknown }): string[] => {
    const out: string[] = [];
+   // Gambling lines in their history (statementGambling.ts, George 2026-12-03): never auto ✅.
+   // A check that couldn't run counts too (fail closed, like the AI red-flag check): the team looks.
+   const g = (grade as { gambling?: StatementGambling | null } | null)?.gambling;
+   const gambling = gamblingRedFlag(g) ?? gamblingNotCheckedLine(g);
+   if (gambling) out.push(gambling);
    if (job) out.push(...jobRedFlags(job.questions as Parameters<typeof jobRedFlags>[0], job.asks as Parameters<typeof jobRedFlags>[1]));
    const permit = job
       ? permitProblem(job.questions as Parameters<typeof permitProblem>[0], grade?.answers as Parameters<typeof permitProblem>[1])
@@ -569,6 +580,9 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    // George 2026-11-28: "urgently need it" / typed in CAPS — the team decides (preScreenUrgency.ts).
    if (grade?.urgency?.urgent) out.push('says they urgently need the loan');
    if (grade?.urgency?.caps) out.push('typed answers in CAPS');
+   // Free-time questions (Emma 2026-12-03): betting or game money in what they typed.
+   const freetime = freetimeGamblingFlag(grade?.answers);
+   if (freetime) out.push(freetime);
    const medical = medicalRedFlag(grade?.medical);
    if (medical) out.push(medical);
    out.push(...photoRedFlags(grade?.answers ?? []));
@@ -602,6 +616,22 @@ async function redFlags(svc: SupabaseClient, row: Row, replies: string[] = []): 
          if (linked) plain.push(linked);
       } catch (err) {
          console.warn('pre-screening red flags: linked accounts failed', err instanceof Error ? err.message : err);
+      }
+   }
+   // Lives outside the Philippines and Indonesia (internet and phone both say so): the team asks first.
+   if (row.user_id) {
+      try {
+         const [{ data: ips }, { data: me }] = await Promise.all([
+            svc.from('auth_ip_log').select('country_iso').eq('user_id', row.user_id).limit(200),
+            svc.from('users').select('whatsapp_number').eq('id', row.user_id).maybeSingle()
+         ]);
+         const flag = outsideMarketFlag(
+            ((ips ?? []) as Array<{ country_iso: string | null }>).map((r) => r.country_iso),
+            (me as { whatsapp_number?: string | null } | null)?.whatsapp_number
+         );
+         if (flag) plain.push(flag);
+      } catch (err) {
+         console.warn('pre-screening red flags: country check failed', err instanceof Error ? err.message : err);
       }
    }
    try {
@@ -698,6 +728,25 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
             }
          ).catch(() => undefined);
          return;
+      }
+      // Linked to any other bad account → blocked for good on its own (pre-screening closed by blockForGood).
+      if (row.user_id && (await autoBlockLinked(svc, row.user_id))?.done === 'blocked') {
+         await sendTelegramMessage(card.chat, '🚫 Blocked automatically — linked to a bad account (details in the admin chat). Wrong? /unghost then /reopen', {
+            replyToMessageId: card.msg
+         }).catch(() => undefined);
+         return;
+      }
+      // Linked to a borrower who is still new → on hold (one borrower per home): no auto ✅, the team sees why.
+      if (row.user_id) {
+         const hold = await holdIfLinkedToNew(svc, row.user_id);
+         if (hold?.done === 'held' || (await isOnLinkedHold(svc, row.user_id))) {
+            await sendTelegramMessage(
+               card.chat,
+               '⏸️ On hold — one borrower per home: someone they are linked to is still new (details in the admin chat). Not auto-approved. Let them go: /reopen',
+               { replyToMessageId: card.msg }
+            ).catch(() => undefined);
+            return;
+         }
       }
       // Plainly AI-made proof (most AI reads agree, or the file has an AI tag) → ❌ (George 2026-11-29).
       const fake = aiMadeEvidence(row.grade);
@@ -1248,6 +1297,8 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
          }
          // They did reply: a failed read must never count as "no reply". Try again next run.
          if (!read) return { done: 'read_failed' };
+         // A payslip among the photos is the other half of the one they sent (prescreenPayslip.ts).
+         if (photos.length && row.grade?.income?.read?.doc_type === 'payslip') await startPayslipRead(svc, row.id, photos);
       }
       const through = lastAnswerAt(answers);
       const seenLoop: LoopState = {
@@ -1495,6 +1546,7 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       listed: [] as string[],
       auto_declined: [] as string[],
       loop: [] as string[],
+      other_half: [] as string[],
       skipped_night: false
    };
    const { data } = await svc
@@ -1516,6 +1568,9 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       if (!dry) await autoDeclineForCosts(svc, r, why).catch((err) => console.error('prescreen sweep: auto-decline failed', r.id, err));
    }
    const rows = dry ? all : all.filter((x) => !autoDeclineDue(x, now));
+
+   // 0a) ✅ with half a month of pay: asked once for the other payslip (prescreenPayslip.ts; switch off = none).
+   if (borrowerDaytime(now)) out.other_half = (await askOtherHalves(svc, { dry, now })).map((x) => `${x.id}: ${x.sent ? 'asked' : (x.why ?? 'not sent')}`);
 
    // 1) Nudge them on Messenger.
    if (borrowerDaytime(now)) {

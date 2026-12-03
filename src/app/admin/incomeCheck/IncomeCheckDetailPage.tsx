@@ -23,6 +23,18 @@ function Kv({ label, children }: { label: string; children: ReactNode }) {
    );
 }
 
+function ThumbLines() {
+   return (
+      <>
+         <i />
+         <i />
+         <i />
+         <i />
+         <i />
+      </>
+   );
+}
+
 function DocCard({ doc, removed }: { doc: DocView; removed: boolean }) {
    const [thumb, setThumb] = useState<string | null>(null);
    const [err, setErr] = useState<string | null>(null);
@@ -57,18 +69,20 @@ function DocCard({ doc, removed }: { doc: DocView; removed: boolean }) {
 
    return (
       <div className="ic-doc" data-testid={`doc-${doc.kind}`}>
-         {thumb ? (
-            <div className="ic-thumb has-img">
-               <img src={thumb} alt={`${doc.kindLabel} preview`} />
+         {removed ? (
+            <div className="ic-thumb" aria-label="Document preview placeholder">
+               <ThumbLines />
             </div>
          ) : (
-            <div className="ic-thumb" aria-label="Document preview placeholder">
-               <i />
-               <i />
-               <i />
-               <i />
-               <i />
-            </div>
+            <button
+               type="button"
+               className={`ic-thumb${thumb ? ' has-img' : ''}`}
+               onClick={() => void open()}
+               aria-label={`Open ${doc.kindLabel}`}
+               title="Open"
+            >
+               {thumb ? <img src={thumb} alt={`${doc.kindLabel} preview`} /> : <ThumbLines />}
+            </button>
          )}
          <div>
             <div className="ic-doc-top">

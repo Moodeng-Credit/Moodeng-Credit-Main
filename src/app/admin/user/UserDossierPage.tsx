@@ -11,6 +11,7 @@ import { type AdminCallFace, approveAdminUser, incomeDocumentUrl, rejectAdminUse
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import ProofHistory from '@/app/admin/ProofHistory';
+import TruthFunnel from '@/app/admin/TruthFunnel';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
 import BaseLessonsRow from '@/app/admin/user/BaseLessonsRow';
 import PrivacyConsentRow from '@/app/admin/user/PrivacyConsentRow';
@@ -24,6 +25,7 @@ import {
 } from '@/app/admin/user/cashoutCheckins';
 import LadderRow from '@/app/admin/user/LadderRow';
 import { MoneyHistoryRow } from '@/app/admin/user/MoneyHistoryRow';
+import { MessengerFilesRow } from '@/app/admin/user/MessengerFilesRow';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
 import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
 import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
@@ -631,6 +633,9 @@ function Income({ d }: { d: Dossier }) {
                ? `${u.about_age ?? '?'} · ${u.about_kids ?? '?'} kids${u.about_gender ? ` · ${u.about_gender}` : ''}`
                : null}
          </Row>
+         <Row label="Lives with someone on Moodeng">
+            {u.household_pledge_at ? (u.household_declared ? u.household_declared_who || 'Yes' : 'No') : null}
+         </Row>
          <Row label="Lives in">{u.location}</Row>
          {d.income_docs.map((doc, i) => (
             <div key={i} className="mt-3 rounded-2xl border border-[#2a1453] bg-[#14062b] p-3">
@@ -1214,6 +1219,9 @@ function DossierBody({ userId }: { userId: string }) {
    return (
       <div className="space-y-5">
          <Header d={d} selfie={selfie} face={face} onChanged={() => void load()} />
+         <div className="mx-auto w-full max-w-2xl">
+            <TruthFunnel dossier={d} userId={userId} />
+         </div>
          <OtherAccountsRow userId={userId} />
          <MoneyHistoryRow userId={userId} />
          {face && (face.avatar || face.clip || face.photos.length || face.proof?.length) ? (
@@ -1222,6 +1230,7 @@ function DossierBody({ userId }: { userId: string }) {
                <FaceStrip face={face} />
             </section>
          ) : null}
+         <MessengerFilesRow userId={userId} />
          <CallBriefCard userId={userId} auto={false} />
          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
             <Kpi label="Credit limit" value={usd(u.cs)} note={d.loan_cap ? `cap ${usd(d.loan_cap.cap_usd)}` : undefined} />

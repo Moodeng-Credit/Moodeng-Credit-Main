@@ -76,6 +76,8 @@ export const TODAY_STRINGS = {
    wLimitWeek: { en: 'More limit spins on {d}', fil: 'May limit spins ulit sa {d}' },
    wLimitRepay: { en: 'Repay a loan on time to unlock limit spins', fil: 'Magbayad nang on time para ma-unlock ang limit spins' },
    wLimitTop: { en: 'You are at your top limit', fil: 'Nasa pinakamataas na limit ka na' },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-03): fil.
+   wLimitUsed: { en: 'Limit spins are used up for now', fil: 'Ubos na ang limit spins sa ngayon' },
    spinGotLimit: { en: '+${a} limit', fil: '+${a} limit' },
    failed: { en: 'That did not work. Tap again.', fil: 'Hindi gumana. I-tap ulit.' },
    busy: { en: 'One moment…', fil: 'Sandali lang…' }

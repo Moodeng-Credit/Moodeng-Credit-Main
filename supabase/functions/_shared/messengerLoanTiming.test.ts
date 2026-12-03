@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { guessIntent, howToRepayReply, isEarly, mentionsLoanTiming, timingReply } from './messengerLoanTiming.ts';
+import { guessIntent, howToRepayReply, isEarly, limitReply, mentionsLoanTiming, timingReply } from './messengerLoanTiming.ts';
 
 const NOW = Date.parse('2026-11-20T05:00:00Z');
 const loan = (dueInDays: number) => ({ funded_at: '2026-11-18T05:00:00Z', due_date: new Date(NOW + dueInDays * 86_400_000).toISOString(), due_timezone: 'Asia/Manila', owed: 17.5 });
@@ -132,4 +132,15 @@ Deno.test('how to repay reply: amount + due, steps, best-time window only when e
    assert(inWindow.includes('You owe $16.50') && !inWindow.includes('2nd half'), inWindow);
    const noFacts = howToRepayReply(newLoan(), 'fil', NEW_NOW, true);
    assert(!noFacts.includes('$') && !noFacts.includes('Dec') && noFacts.includes('I-tap ang Repay'), noFacts);
+});
+
+Deno.test('limit questions: worth asking the AI, answered with their rule and where to send proof', () => {
+   assert(mentionsLoanTiming('How can i increase?'));
+   assert(mentionsLoanTiming('pwede bang taasan ang limit ko'));
+   const step = limitReply('step', 'en');
+   assert(step.includes('2nd half'));
+   assert(step.includes('proof of income here in this chat'));
+   assert(!/\$\d/.test(step)); // never amounts
+   assert(!limitReply('old_spin', 'en').includes('2nd half'));
+   assert(limitReply('step', 'fil').includes('proof of income'));
 });

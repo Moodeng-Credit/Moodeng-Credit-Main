@@ -121,6 +121,7 @@ import WhyLend from '@/app/whylend/page';
 import { saveParkedAboutYou } from '@/lib/aboutYou';
 import { clarityEvent, clarityTag, identifyClarity, isClarityEnabled, signupMethodLabel } from '@/lib/analytics/clarity';
 import { describeBrowser, recordSignupContext, recordSignupSource } from '@/lib/attribution';
+import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
 import { trackNewAccount } from '@/lib/metaPixel';
 import { claimPreScreening, joinPrescreenPath, redeemParkedTeamCode } from '@/lib/preScreening';
 import { SPIN_PREVIEW_STATE } from '@/lib/spinWheel';
@@ -304,6 +305,8 @@ export default function App() {
          void redeemParkedTeamCode(user.createdAt);
          // Answered "About you" before the account existed: save it now.
          void saveParkedAboutYou();
+         // Answered "Just you" (no mule accounts / household) before the account existed: save it now.
+         void saveParkedHouseholdPledge();
          // Came from an affiliate's pre-screening link: Facebook → pre-screening → team ✅ → wallet.
          void joinPrescreenPath().then((joined) => {
             if (joined) void queryClient.invalidateQueries({ queryKey: ['prescreen-path'] });

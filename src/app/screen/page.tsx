@@ -6,6 +6,7 @@ import { useSelector } from 'react-redux';
 import { useParams } from 'react-router-dom';
 
 import AboutYouStep from '@/components/aboutYou/AboutYouStep';
+import HouseholdPledgeStep from '@/components/aboutYou/HouseholdPledgeStep';
 import BrandedVideo from '@/components/BrandedVideo';
 import InviteCodeStep from '@/components/invite/InviteCodeStep';
 import PrivacyConsentCard from '@/components/privacy/PrivacyConsentCard';
@@ -23,6 +24,7 @@ import { useLocalization } from '@/i18n/LocalizationProvider';
 import { aboutYouDoneHere, aboutYouDoneOnAccount } from '@/lib/aboutYou';
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
 import { describeBrowser } from '@/lib/attribution';
+import { householdPledgeDoneHere, householdPledgeDoneOnAccount } from '@/lib/householdPledge';
 import type { IntakeFinish } from '@/lib/intake/api';
 import { firstOpenCard, notYetReason, visibleAnswers } from '@/lib/intake/cards';
 import { loadIntakePictures } from '@/lib/intake/pictures';
@@ -203,7 +205,7 @@ const SAMPLE_QUESTIONS: ScreenQuestion[] = [
       min: 1
    }
 ];
-// /screen-preview?stage=question&q=4…10 shows the v2 steps (photo=ready|live|review|expired, coach=1, med=1).
+// /screen-preview?stage=question&q=4…12 shows the v2 steps (photo=ready|live|review|expired, coach=1, med=1).
 // coach=1 also shows the AI's tip on the work permit step. send=1 shows a video answer sending.
 const SAMPLE_V2: ScreenQuestion[] = [
    { id: 'job', kind: 'job', text: 'What is your job?', hint: 'Like farmer, teacher, Grab driver, sari-sari store', min: 3 },
@@ -223,6 +225,15 @@ const SAMPLE_V2: ScreenQuestion[] = [
       text: 'Send a photo of your work permit or visa',
       hint: 'The page with your name and the end date.',
       optional: true
+   },
+   // Live in prescreen_config.v2_questions since 2026-12-03 (Emma): free time, then any money from it.
+   { id: 'freetime', kind: 'text', text: 'What do you do in your free time?', hint: 'Like basketball, church, TikTok, online games', min: 3 },
+   {
+      id: 'freetime_money',
+      kind: 'text',
+      text: 'Do you earn anything from that, or from online games or entertainment?',
+      hint: 'If yes, from what and about how much a month? If no, just type "No".',
+      min: 1
    },
    { id: 'medical', kind: 'medical', text: 'Do you or your family have a medical problem?', hint: 'Type “no”, or what it is', min: 2 }
 ];
@@ -883,6 +894,29 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
       };
    }, [preview, signedIn]);
    const askAbout = !preview && isAuthChecked && !askCode && !aboutAnswered && (signedIn ? aboutOnAccount === false : !aboutYouDoneHere());
+   // Then "Just you" (no mule accounts; people they live with tell us first — src/lib/householdPledge.ts), once.
+   const [pledgeAnswered, setPledgeAnswered] = useState(false);
+   const [pledgeOnAccount, setPledgeOnAccount] = useState<boolean | null>(null);
+   useEffect(() => {
+      if (preview || !signedIn) return;
+      if (householdPledgeDoneHere()) return setPledgeOnAccount(true);
+      let live = true;
+      void householdPledgeDoneOnAccount().then((done) => {
+         if (live) setPledgeOnAccount(done);
+      });
+      return () => {
+         live = false;
+      };
+   }, [preview, signedIn]);
+   const askPledge =
+      !preview &&
+      isAuthChecked &&
+      !askCode &&
+      !askAbout &&
+      // Signed in: wait for "About you" to load so the two cards keep their order.
+      !(signedIn && aboutOnAccount === null) &&
+      !pledgeAnswered &&
+      (signedIn ? pledgeOnAccount === false : !householdPledgeDoneHere());
    // The job they already gave at loan request (users.profession) fills in "What is your job?" once.
    // Only a starting value: empty or wrong, they just type, nothing waits on it.
    const jobPrefilled = useRef(false);
@@ -1531,6 +1565,7 @@ export default function PreScreeningPage({ preview }: { preview?: ScreenPreview 
    }
    if (askCode) return <InviteCodeStep onDone={() => setCodeAnswered(true)} signedIn={signedIn} source="screen" />;
    if (askAbout) return <AboutYouStep onDone={() => setAboutAnswered(true)} signedIn={signedIn} source="screen" />;
+   if (askPledge) return <HouseholdPledgeStep onDone={() => setPledgeAnswered(true)} signedIn={signedIn} source="screen" />;
 
    return (
       <div className="min-h-screen bg-dv2-page">

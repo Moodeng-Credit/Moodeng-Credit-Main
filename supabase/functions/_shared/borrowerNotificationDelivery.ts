@@ -457,15 +457,16 @@ export const sendBorrowerLoanNotification = async (
    }
 
    // WhatsApp, for borrowers who opted in by sending their code to our business number (usually because
-   // notifications can't work on their phone, e.g. Facebook's in-app browser). Push goes first: "due
-   // tomorrow" only goes to WhatsApp when no push landed; "due today" and "overdue" go to both, since
-   // those are the ones that matter. Off until the kill switch is on (templates approved). Additive,
-   // like push and Messenger: never fails the other channels.
+   // notifications can't work on their phone, e.g. Facebook's in-app browser). "Due tomorrow", "due
+   // today" and "overdue" all go to WhatsApp, even when a push landed: a push Google accepted is often
+   // never seen (2026-12-02, a borrower due the next morning got push only and no WhatsApp). Off until
+   // the kill switch is on (templates approved). Additive, like push and Messenger: never fails the
+   // other channels.
    const whatsappTemplate =
       recipient.whatsapp_contact_id && recipient.notif_whatsapp !== false && options.push?.supabase
          ? buildWhatsAppReminderTemplate(type, recipient, aggregate)
          : null;
-   if (whatsappTemplate && !(type === 'final_reminder' && pushSent)) {
+   if (whatsappTemplate) {
       const enabled = await getTelegramBotSettingEnabled(options.push!.supabase, BORROWER_WHATSAPP_SETTING_KEY).catch(() => false);
       if (enabled) {
          const result = await sendWhatsAppTemplate(recipient.whatsapp_contact_id, whatsappTemplate);
@@ -484,7 +485,8 @@ export const sendBorrowerLoanNotification = async (
       }
    }
 
-   // Viber, for borrowers who confirmed a Viber number (no WhatsApp). Same push-first rule as WhatsApp.
+   // Viber, for borrowers who confirmed a Viber number (no WhatsApp). Push goes first: "due tomorrow"
+   // only goes to Viber when no push landed.
    // Queued, not sent: the relay picks it up within a minute while it runs, and the watchdog tells the
    // team if it doesn't. Off until borrower_viber_enabled is on.
    const viberText =

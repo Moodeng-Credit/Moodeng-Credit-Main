@@ -176,6 +176,51 @@ export async function getLoanCapStatus(loanId: string): Promise<LoanCapStatus> {
    return data as LoanCapStatus;
 }
 
+/** Another account that shares a WhatsApp / Facebook / phone / wallet / cash-out address / ID with the borrower. */
+export interface FundingLink {
+   user_id: string;
+   username: string | null;
+   name: string | null;
+   status: string | null;
+   via: string[];
+   loans: number;
+   owed: number;
+}
+
+/** Final check before funding (admin-fund-loan linked_status). */
+export async function getLoanFundingLinks(loanId: string): Promise<FundingLink[]> {
+   const supabase = getSupabaseBrowserClient();
+   const { data, error } = await supabase.functions.invoke('admin-fund-loan', { body: { action: 'linked_status', loanId } });
+   if (error || !Array.isArray(data?.links)) throw new Error(data?.error || error?.message || 'Could not check other accounts');
+   return data.links as FundingLink[];
+}
+
+/** One check in the risk verdict (supabase/functions/_shared/riskVerdict.ts). */
+export interface RiskCheck {
+   key: string;
+   title: string;
+   status: 'ok' | 'watch' | 'stop' | 'none';
+   lines: string[];
+}
+
+/** The one risk check for a borrower: every check 1 by 1, a rule verdict, and the AI's read (it may raise it). */
+export interface RiskVerdict {
+   stage: 'pre_call' | 'pre_fund' | 'manual';
+   verdict: 'go' | 'careful' | 'stop';
+   rule_verdict: 'go' | 'careful' | 'stop';
+   checks: RiskCheck[];
+   ai: { verdict?: string | null; summary?: string; worries?: string[]; ask_on_call?: string[]; error?: string } | null;
+   at: string;
+}
+
+/** The risk check saved under the request card (≤12 h), or a fresh one (fresh = "Run the check again"). Null = off / test account. */
+export async function getLoanRiskVerdict(loanId: string, fresh = false): Promise<RiskVerdict | null> {
+   const supabase = getSupabaseBrowserClient();
+   const { data, error } = await supabase.functions.invoke('admin-fund-loan', { body: { action: 'risk_verdict', loanId, fresh } });
+   if (error || !data || data.error) throw new Error(data?.error || error?.message || 'Could not run the risk check');
+   return (data.verdict ?? null) as RiskVerdict | null;
+}
+
 /** Override a borrower's cap for this loan, with a reason (saved and posted to the team). */
 export async function overrideLoanCap(loanId: string, reason: string): Promise<LoanCapStatus> {
    const supabase = getSupabaseBrowserClient();

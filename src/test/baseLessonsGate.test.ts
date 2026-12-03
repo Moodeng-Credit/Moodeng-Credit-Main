@@ -92,10 +92,9 @@ describe('switch on', () => {
       expect(out).toContain("Wrong network = money lost. We can&#x27;t get it back.");
       expect(out).toMatch(/class="paste"[^>]*inert=""/);
    });
-   it('returning borrower at repay: the address is hidden until they tap BASE', () => {
-      const out = gate('repay', 'success', { ...fresh, lesson_passed_at: at, basket_done_at: at }, 'GCrypto', h(BaseAddressReveal, null, addressCard()));
-      expect(out).toContain('data-testid="base-only-reminder"');
-      expect(out).toContain('Which network will you send on?');
+   it('returning borrower at repay (2026-12-03): the quiz and game come first again, the address is held back', () => {
+      const done = { ...fresh, lesson_passed_at: at, pinball_done_at: at, basket_done_at: at, history_repay: true };
+      const out = gate('repay', 'success', done, 'PDAX', h(BaseAddressReveal, null, addressCard()));
       expect(out).not.toContain('0x12…ab');
    });
    it('a flow resumed in the same browser session never gets the games in front again', () => {

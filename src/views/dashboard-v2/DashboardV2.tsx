@@ -19,15 +19,16 @@ import { usePace } from '@/hooks/usePace';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 
-import { getIncomeNextLimit, getNextCreditTier, LADDER5_FROM } from '@/config/creditTiers';
 import * as stagingTiers from '@/config/creditTiersStaging';
+import { getIncomeNextLimit, getNextCreditTier, LADDER5_FROM } from '@/config/creditTiers';
 import { countsFromAt } from '@/lib/creditLeveling';
 import type { ClaimableVoucher } from '@/lib/friendReferrals';
 import { recordGuidedTourEvent } from '@/lib/guidedTourEvents';
 import { BORROWER_GUIDED_TOUR_ID, markGuidedTourCompleted, shouldShowGuidedTour } from '@/lib/guidedTourStorage';
+import { useLadderLive } from '@/lib/ladderGate';
+import { previewLimitWhy } from '@/lib/limitWhy';
 import { isPreviewHost } from '@/lib/previewHost';
 import { needsHomeScreenForPush } from '@/lib/push/webPushClient';
-import { useLadderLive } from '@/lib/ladderGate';
 import { getVerificationUiState } from '@/lib/verificationUiState';
 import type { RootState } from '@/store/store';
 import WalletBalanceCard from '@/views/account/WalletBalanceCard';
@@ -49,12 +50,14 @@ import {
    UpcomingDuesSection,
    VoucherFollowUpCard
 } from '@/views/dashboard-v2/components/DashboardV2Sections';
+import ExtensionWarningCard from '@/views/dashboard-v2/components/ExtensionWarningCard';
 import { buildFastRepayPreviewLoan, FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
-import ExtensionWarningCard from '@/views/dashboard-v2/components/ExtensionWarningCard';
 import LimitStaysCard from '@/views/dashboard-v2/components/LimitStaysCard';
+import LimitWhyCard from '@/views/dashboard-v2/components/LimitWhyCard';
 import RatesAnnouncement from '@/views/dashboard-v2/components/RatesAnnouncement';
 import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
+import WrongNetworkCard from '@/views/dashboard-v2/components/WrongNetworkCard';
 import { findOpenFullLimitLoan } from '@/views/dashboard-v2/dashboardV2Model';
 import { getVoucherFollowUp, getVoucherState, OWN_VOUCHER } from '@/views/dashboard-v2/dashboardV2Model';
 import DashboardV2PreviewBar from '@/views/dashboard-v2/DashboardV2Preview';
@@ -271,18 +274,18 @@ export default function DashboardV2() {
       : gateClosed
         ? stagingNextLimit
         : model.paceCapped
-        ? // Below the stored limit right now: a loan at this limit does not grow it, so no next number.
-          payOnTimeLimit
-        : tierNow
-          ? // A full-limit loan that is already late adds nothing on this rule: no next number while it is out.
-            model.dues.some((due) => due.isOverdue && (due.principal ?? 0) >= payOnTimeLimit - 0.01)
-             ? payOnTimeLimit
-             : (tierNextLimit(payOnTimeLimit, tierNow) ?? payOnTimeLimit)
-          : capOldRuleNext(
-               payOnTimeLimit,
-               getIncomeNextLimit(payOnTimeLimit, ceiling, authUser?.createdAt, openFullLimitFundedAt, rule),
-               oldRuleCap
-            );
+          ? // Below the stored limit right now: a loan at this limit does not grow it, so no next number.
+            payOnTimeLimit
+          : tierNow
+            ? // A full-limit loan that is already late adds nothing on this rule: no next number while it is out.
+              model.dues.some((due) => due.isOverdue && (due.principal ?? 0) >= payOnTimeLimit - 0.01)
+               ? payOnTimeLimit
+               : (tierNextLimit(payOnTimeLimit, tierNow) ?? payOnTimeLimit)
+            : capOldRuleNext(
+                 payOnTimeLimit,
+                 getIncomeNextLimit(payOnTimeLimit, ceiling, authUser?.createdAt, openFullLimitFundedAt, rule),
+                 oldRuleCap
+              );
    // Header = the card: a loan out that's below their limit can't grow it, so show their limit, not a next one.
    // Same while their ceiling isn't known yet: the next number depends on it.
    const heroNextLimit = gateClosed
@@ -291,8 +294,8 @@ export default function DashboardV2() {
          ? payOnTimeLimit
          : payOnTimeNextLimit
       : !ceilingKnown || (model.dues.length && !model.dues.some((due) => (due.principal ?? 0) >= payOnTimeLimit - 0.01))
-         ? payOnTimeLimit
-         : payOnTimeNextLimit;
+        ? payOnTimeLimit
+        : payOnTimeNextLimit;
    const atCeiling =
       Boolean(ceiling) &&
       liveCeiling?.source !== 'team' &&
@@ -400,6 +403,8 @@ export default function DashboardV2() {
                <DashboardV2Skeleton />
             ) : (
                <div className="dv2-stack mt-[30px] flex flex-col gap-[30px]">
+                  {/* USDC they sent on the wrong network (e.g. Ethereum): one tap brings it home (renders nothing otherwise). */}
+                  {isReal ? <WrongNetworkCard language={language} /> : null}
                   {/* Nothing to cash out here, but money waits on the same person's other account (null when off). */}
                   {otherCashout ? <OtherAccountCashout info={otherCashout} lang={language} where="dashboard" className="mx-5" /> : null}
                   {/* A Limit Spin they haven't watched yet, one still waiting to open, or a raise waiting to be claimed. */}
@@ -409,6 +414,18 @@ export default function DashboardV2() {
                       to grow" with ONE gold Play now (2026-12-02: moved up here, it is the news right after a repayment). */}
                   {isReal || (previewParams && searchParams.has('limit')) ? (
                      <LimitStaysCard language={language} preview={!isReal} previewLate={!isReal && searchParams.get('limit') === 'late'} />
+                  ) : null}
+                  {/* "Why didn't my limit go up?": one card with the reason for their last repayment and the next step (renders
+                      nothing when it grew, or while the card above already explains it). Preview: ?why=top|small|…(&play=1) */}
+                  {isReal ? (
+                     <LimitWhyCard className="mx-5" language={language} />
+                  ) : previewParams && searchParams.has('why') ? (
+                     <LimitWhyCard
+                        className="mx-5"
+                        language={language}
+                        preview={previewLimitWhy(searchParams.get('why'))}
+                        previewCanPlay={searchParams.get('play') === '1'}
+                     />
                   ) : null}
                   {/* The daily Pandesal loop: renders nothing unless spending is on for them. */}
                   {isReal ? <TodayCard className="mx-5" /> : null}

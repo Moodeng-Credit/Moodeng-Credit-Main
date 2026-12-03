@@ -490,6 +490,20 @@
    width: 85%;
    height: 8px;
 }
+button.ic-thumb {
+   appearance: none;
+   cursor: pointer;
+   font: inherit;
+   color: inherit;
+   text-align: left;
+}
+button.ic-thumb:hover {
+   border-color: #a99cf0;
+}
+button.ic-thumb:focus-visible {
+   outline: 2px solid #6d5ce8;
+   outline-offset: 2px;
+}
 .ic-thumb.has-img {
    padding: 0;
    display: block;

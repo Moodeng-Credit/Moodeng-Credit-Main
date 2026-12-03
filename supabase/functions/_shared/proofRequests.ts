@@ -1,6 +1,6 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { isCallFollowup, readCallFollowupAnswers, WORRY_ICON } from './callFollowups.ts';
+import { readCallFollowupAnswers, WORRY_ICON } from './callFollowups.ts';
 import { postDiscord } from './discord.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
@@ -125,13 +125,12 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
       { prefer: ['DISCORD_KYC_WEBHOOK_URL'] }
    ).catch(() => undefined);
 
-   // Sent from a call sheet's Done (Emma's fixed asks): the AI reads the files + answers and posts what
-   // it saw under the ping. Runs after we answer, so pg_net's 30s wait never cuts it off.
-   if (isCallFollowup(row.items as Item[])) {
-      const work = postFollowupRead(supabase, row, who, chat?.value ?? null);
-      if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
-      else await work;
-   }
+   // Any proof link (the call sheet's fixed asks or one written by hand: work ID, permit, wallet, address…):
+   // the AI reads the files + answers and posts what it saw under the ping. Runs after we answer, so
+   // pg_net's 30s wait never cuts it off.
+   const work = postFollowupRead(supabase, row, who, chat?.value ?? null);
+   if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
+   else await work;
    return { ok: true };
 };
 

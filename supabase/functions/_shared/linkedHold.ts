@@ -1,0 +1,166 @@
+// One new borrower per home (George 2026-12-02): "if the system detects the applicant is within the vicinity
+// of someone who has a first loan… only if the current user already has built a strong record… we can proceed".
+//
+// An applicant linked (linked_accounts: same home internet, device, WhatsApp, Facebook, wallet, payout
+// address, ID-check address…) to a borrower who has a loan but no strong record yet goes ON HOLD:
+// no call booking (callBooking → 'on_hold', the app shows "Not yet", the bots say HOLD_TEXT), no auto ✅.
+// Strong = telegram_bot_settings.linked_hold_strong_loans (default 2) loans repaid on time, none late,
+// nothing past due (SQL public.linked_hold_links). When every linked borrower is strong, the sweep lets
+// them go and tells them to book their call. /reopen @user lets them go early (and for good).
+//
+// Runs in the 30-minute linked sweep (new accounts, last 3 days) and when a pre-screening card is posted.
+// Setting linked_new_hold: hold | observe (team hears who it WOULD hold; nobody is held) | off.
+// Skips: test, lenders, approved/rejected, anyone with a funded loan, Indonesia track, anyone the team
+// cleared (/reopen), anyone held once already. Affiliates' accounts never hold anyone (SQL).
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+import { isIdTrackUser } from './idTrack.ts';
+import { BORROWER_COLUMNS, type BorrowerRow, getAdminChatId, notifyBorrower } from './loanAccess.ts';
+import { sendTelegramMessage } from './telegram.ts';
+
+export type HoldLink = { user_id: string; username: string | null; via: string[]; funded: number; on_time: number; late: number; overdue: boolean };
+export type HoldMode = 'hold' | 'observe' | 'off';
+export type HoldResult = { user: string; links: string[]; done: 'held' | 'would_hold' | 'observed' };
+
+const setting = async (svc: SupabaseClient, key: string): Promise<string | null> => {
+   const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', key).maybeSingle();
+   const v = (data as { value?: string | null } | null)?.value;
+   return v == null ? null : String(v).trim().toLowerCase();
+};
+
+/** hold | observe | off — anything unknown is observe (safe). Pure. */
+export const holdModeOf = (v: string | null | undefined): HoldMode => (v === 'hold' || v === 'on' ? 'hold' : v === 'off' || v === 'false' ? 'off' : 'observe');
+
+/** On-time loans that make a record strong, 1–10, default 2. Pure. */
+export const strongLoansOf = (v: string | null | undefined) => {
+   const n = Number.parseInt(String(v ?? ''), 10);
+   return Number.isFinite(n) && n >= 1 && n <= 10 ? n : 2;
+};
+
+export const loadHoldLinks = async (svc: SupabaseClient, userId: string, strong: number): Promise<HoldLink[]> => {
+   const { data, error } = await svc.rpc('linked_hold_links', { p_user: userId, p_strong: strong });
+   if (error) throw new Error(error.message);
+   return (Array.isArray(data) ? data : []) as HoldLink[];
+};
+
+/** "@x — same home internet (1 loan, 0 repaid on time)". Pure. */
+export const holdLine = (a: HoldLink) => {
+   const record = [
+      `${a.funded} loan${a.funded === 1 ? '' : 's'}`,
+      `${a.on_time} repaid on time`,
+      a.late ? `${a.late} late` : null,
+      a.overdue ? 'one past due now' : null
+   ]
+      .filter(Boolean)
+      .join(', ');
+   return `${a.username ? `@${a.username}` : a.user_id.slice(0, 8)} — ${a.via.join(', ')} (${record})`;
+};
+
+const whoOf = (u: { username?: string | null; display_name?: string | null; id: string }) => (u.username ? `@${u.username}` : (u.display_name ?? u.id.slice(0, 8)));
+
+/**
+ * Puts them on hold when a linked borrower is still new (see the top of the file). Returns what it did, or
+ * null (nothing holds them, skipped, or already done). dry = only say what it would do. Never throws.
+ */
+export async function holdIfLinkedToNew(svc: SupabaseClient, userId: string, opts: { dry?: boolean } = {}): Promise<HoldResult | null> {
+   try {
+      const mode = holdModeOf(await setting(svc, 'linked_new_hold'));
+      if (mode === 'off' && !opts.dry) return null;
+      const [{ data: me }, { count: funded }, { data: mark }] = await Promise.all([
+         svc.from('users').select(BORROWER_COLUMNS + ', user_role').eq('id', userId).maybeSingle(),
+         svc.from('loans').select('id', { count: 'exact', head: true }).eq('borrower_user_id', userId).not('funded_at', 'is', null),
+         svc.from('linked_account_alerts').select('user_id, hold_at, hold_observed_at, team_cleared_at, auto_rejected_at').eq('user_id', userId).maybeSingle()
+      ]);
+      const u = me as (BorrowerRow & { user_role?: string | null; is_test?: boolean | null }) | null;
+      if (!u || u.is_test || u.user_role === 'lender' || funded) return null;
+      if (u.loan_access_status === 'approved' || u.loan_access_status === 'rejected') return null;
+      const m = mark as { hold_at?: string | null; hold_observed_at?: string | null; team_cleared_at?: string | null; auto_rejected_at?: string | null } | null;
+      if (m?.hold_at || m?.team_cleared_at || m?.auto_rejected_at) return null;
+      if (mode === 'observe' && m?.hold_observed_at && !opts.dry) return null;
+      if (await isIdTrackUser(svc, userId)) return null;
+
+      const links = await loadHoldLinks(svc, userId, strongLoansOf(await setting(svc, 'linked_hold_strong_loans')));
+      if (!links.length) return null;
+      const who = whoOf(u);
+      const lines = links.map(holdLine);
+      if (opts.dry) return { user: who, links: lines, done: 'would_hold' };
+
+      const chat = await getAdminChatId(svc);
+      const now = new Date().toISOString();
+      const call = u.video_call_starts_at && Date.parse(u.video_call_starts_at) > Date.now() ? u.video_call_starts_at : null;
+      if (mode === 'observe') {
+         await svc.from('linked_account_alerts').upsert({ user_id: userId, hold_observed_at: now, hold_detail: links });
+         if (chat)
+            await sendTelegramMessage(
+               chat,
+               [`👀 One borrower per home (observe only, nobody held) — would hold ${who}, linked to someone still new:`, ...lines.map((l) => `• ${l}`)].join(
+                  '\n'
+               )
+            ).catch(() => undefined);
+         return { user: who, links: lines, done: 'observed' };
+      }
+
+      await svc.from('linked_account_alerts').upsert({ user_id: userId, hold_at: now, hold_detail: links });
+      await notifyBorrower(svc, u, 'linked_hold');
+      if (chat)
+         await sendTelegramMessage(
+            chat,
+            [
+               `⏸️ On hold: ${who} — linked to someone who is still new:`,
+               ...lines.map((l) => `• ${l}`),
+               `They were told "one borrower per home, we'll message you". Lifted on its own once that borrower has a strong record.`,
+               ...(call ? [`⚠️ They already have a call booked (${call}) — it was NOT cancelled, your call.`] : []),
+               `Let them go now: /reopen @${u.username ?? userId}`
+            ].join('\n')
+         ).catch((err) => console.error('linked hold: telegram failed', err));
+      return { user: who, links: lines, done: 'held' };
+   } catch (err) {
+      console.error('linked hold: failed', userId, err instanceof Error ? err.message : err);
+      return null;
+   }
+}
+
+/**
+ * People on hold whose linked borrowers are now all strong → let go and told to book their call. A linked
+ * borrower who went bad (rejected, overdue 3+ days…) keeps the hold: that's for the team. Never throws.
+ */
+export async function releaseLinkedHolds(svc: SupabaseClient, opts: { dry?: boolean } = {}) {
+   const out: Array<{ user: string; released: boolean; still: string[] }> = [];
+   try {
+      const { data: rows } = await svc
+         .from('linked_account_alerts')
+         .select('user_id')
+         .not('hold_at', 'is', null)
+         .is('hold_released_at', null)
+         .limit(200);
+      if (!rows?.length) return out;
+      const strong = strongLoansOf(await setting(svc, 'linked_hold_strong_loans'));
+      const chat = opts.dry ? null : await getAdminChatId(svc);
+      for (const { user_id } of rows as Array<{ user_id: string }>) {
+         const [holding, { data: bad }, { data: me }] = await Promise.all([
+            loadHoldLinks(svc, user_id, strong),
+            svc.rpc('linked_accounts', { p_user: user_id }),
+            svc.from('users').select(BORROWER_COLUMNS).eq('id', user_id).maybeSingle()
+         ]);
+         const badLinks = ((Array.isArray(bad) ? bad : []) as Array<{ bad?: boolean }>).filter((a) => a.bad);
+         const u = me as BorrowerRow | null;
+         if (!u) continue;
+         const who = whoOf(u);
+         // Approved or rejected by the team in the meantime: the hold has nothing left to do.
+         const decided = u.loan_access_status === 'approved' || u.loan_access_status === 'rejected';
+         const free = decided || (!holding.length && !badLinks.length);
+         out.push({ user: who, released: free, still: holding.map(holdLine) });
+         if (!free || opts.dry) continue;
+         await svc.from('linked_account_alerts').update({ hold_released_at: new Date().toISOString() }).eq('user_id', user_id);
+         if (decided) continue;
+         await notifyBorrower(svc, u, 'linked_hold_released');
+         if (chat)
+            await sendTelegramMessage(chat, `▶️ Hold lifted on its own: ${who} — everyone they're linked to now has a strong record. They were told to book their call.`).catch(
+               () => undefined
+            );
+      }
+   } catch (err) {
+      console.error('linked hold: release sweep failed', err instanceof Error ? err.message : err);
+   }
+   return out;
+}

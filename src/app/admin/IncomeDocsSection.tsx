@@ -100,7 +100,20 @@ function DocPreviews({ files, onOpen }: { files: AdminIncomeDocument['files']; o
  * With `userId`: only that borrower's sends, decided ones too (call sheet + their account in Admin → Users),
  * so the team sees every proof and the AI's read while deciding the case. Team-only, never shown to them.
  */
-export default function IncomeDocsSection({ userId }: { userId?: string } = {}) {
+export default function IncomeDocsSection({
+   userId,
+   since,
+   newSince,
+   onCount
+}: {
+   userId?: string;
+   /** Call sheet: sends after this time (ms) get a NEW tag. */
+   newSince?: number;
+   /** With `userId`: only sends at/after this time (ISO), and nothing at all when there are none. */
+   since?: string;
+   /** How many sends are shown, once loaded (the call sheet's "Since the call" card). */
+   onCount?: (n: number) => void;
+} = {}) {
    const [docs, setDocs] = useState<AdminIncomeDocument[]>([]);
    const [loading, setLoading] = useState(true);
    const [error, setError] = useState<string | null>(null);
@@ -159,20 +172,30 @@ export default function IncomeDocsSection({ userId }: { userId?: string } = {}) 
    // and approved anyway, but not counted as "to review".
    const resent = docs.filter((d) => !d.decision && d.verdict === 'resend' && d.risk !== 'red');
    const focused = docs.find((d) => d.id === focusId);
+   const sinceMs = since ? Date.parse(since) : NaN;
    const shown = userId
-      ? docs
+      ? Number.isNaN(sinceMs)
+         ? docs
+         : docs.filter((d) => Date.parse(d.created_at) >= sinceMs)
       : [...(focused ? [focused] : []), ...(showReviewed ? docs : docs.filter((d) => !d.decision)).filter((d) => d !== focused)];
+
+   useEffect(() => {
+      if (!loading) onCount?.(shown.length);
+   }, [loading, shown.length, onCount]);
 
    useEffect(() => {
       if (focused) document.getElementById(`income-doc-${focused.id}`)?.scrollIntoView({ block: 'start', behavior: 'smooth' });
    }, [focused]);
+
+   if (since && !shown.length) return null;
 
    return (
       <section className="space-y-4">
          {userId ? (
             <div className="flex items-center justify-between gap-3">
                <p className="text-sm font-black uppercase text-[#a89bb8]">
-                  Proof of income · team only{docs.length ? ` (${docs.length} ${docs.length === 1 ? 'send' : 'sends'})` : ''}
+                  {since ? 'Proof of income (page or Messenger)' : 'Proof of income · team only'}
+                  {shown.length ? ` (${shown.length} ${shown.length === 1 ? 'send' : 'sends'})` : ''}
                </p>
                <button
                   type="button"
@@ -233,6 +256,9 @@ export default function IncomeDocsSection({ userId }: { userId?: string } = {}) 
                      <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0">
                            <p className="text-lg font-black text-white">
+                              {newSince !== undefined && Date.parse(doc.created_at) > newSince ? (
+                                 <span className="mr-2 rounded-lg bg-[#f5c542] px-2 py-0.5 text-sm font-black text-[#1c0a3a]">NEW</span>
+                              ) : null}
                               {doc.risk === 'red' ? (
                                  <span className="mr-2 rounded-lg bg-red-600 px-2 py-0.5 text-sm text-white">🚨 Fraud signs</span>
                               ) : null}
@@ -246,7 +272,7 @@ export default function IncomeDocsSection({ userId }: { userId?: string } = {}) 
                            </p>
                            <p className="text-sm font-medium text-[#a89bb8]">
                               {(doc.doc_type ?? 'document').replace(/_/g, ' ')} · sent {bkk(doc.created_at)}
-                              {doc.note === 'Sent on Messenger' ? ' 💬' : ''}
+                              {doc.note?.startsWith('Sent on Messenger') ? (doc.note.endsWith('unasked') ? ' 💬 (sent unasked)' : ' 💬') : ''}
                               {doc.requested_amount ? ` · asking $${Number(doc.requested_amount)}` : ''}
                               {doc.tier
                                  ? ` · $${doc.tier.min} step (${doc.tier.months ? `${doc.tier.months}+ months` : 'any recent'}${doc.tier.fresh ? ', fresh' : ''}${doc.tier.maxShare != null ? `, repay ≤${Math.round(doc.tier.maxShare * 100)}%` : ''}${doc.tier.liveCall ? ', live GCash on call' : ''}${doc.tier.autoApprove ? ', approves itself if every check passes' : ''})`

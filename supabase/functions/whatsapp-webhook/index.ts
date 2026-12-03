@@ -1,6 +1,8 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { alertWhatsAppTaken, whatsappTakenBy } from '../_shared/whatsappOneAccount.ts';
+
 // WhatsApp Cloud API webhook — the auto-confirm engine for the loan-application contacts step.
 //
 // Flow: the borrower taps a wa.me link pre-filled with "Verify my Moodeng account: MDNG-XXXXXX"
@@ -165,6 +167,13 @@ serve(async (req) => {
       }
       if (!pending) continue; // Unknown or already-consumed code — ignore, not an error.
       if (new Date(pending.expires_at).getTime() < Date.now()) continue; // Expired — borrower needs a fresh code.
+
+      // One WhatsApp number = one account: a number already verified on another account isn't verified again.
+      const owner = await whatsappTakenBy(supabase, String(pending.user_id), senderWaId);
+      if (owner) {
+         await alertWhatsAppTaken(supabase, String(pending.user_id), owner, senderWaId);
+         continue;
+      }
 
       const now = new Date().toISOString();
 
