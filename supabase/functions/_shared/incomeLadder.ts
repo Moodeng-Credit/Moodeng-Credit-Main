@@ -20,12 +20,17 @@ export type DocMonthlyInput = {
    monthly_in?: number | null;
 };
 
+/** Shortest payslip period that is scaled up to a month (SQL app_private.income_doc_monthly_php keeps the same). */
+export const MIN_SCALE_MONTHS = 0.4;
+
 export const docMonthlyPhp = (input: DocMonthlyInput): number | null => {
    if ((input.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
    const net = Number(input.net_pay ?? 0);
    if (input.doc_type === 'payslip' && net > 0) {
+      // Never multiplied up from under ~12 days (0.4 month): a 9-day "Oct 1–9" payslip showing ₱20.5k net
+      // was read as ₱68k a month and put someone on the top tier (2026-12-03). A half-month cutoff still doubles.
       const months = Number(input.months_covered ?? 0);
-      return Math.round(months >= 0.2 && months <= 3 ? net / months : net);
+      return Math.round(months >= MIN_SCALE_MONTHS && months <= 3 ? net / months : net);
    }
    // A small transfer seen in two months is not income (a store owner read as ₱1,000/month, 2026-12-01).
    const regular = Number(input.pay !== undefined ? (input.pay?.monthly ?? 0) : (input.regular_deposits?.[0]?.amount ?? 0));

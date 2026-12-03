@@ -7,7 +7,8 @@ import { type BorrowerAiReview, type TierChoice, type TierPanel, askAiReview, ge
 // "Why this tier" in the Fund popup (George, 2026-12-01): the borrower's tier and where it came from,
 // the evidence, their repayment record and the AI's read (repay chance, lend / careful / hold, the tier
 // their proof fits). "Ask AI again" makes a fresh read; "Change tier" pins a tier with a reason.
-// Loaded once when the popup opens. If it can't load, it says so in one line and funding still works.
+// Loaded once when the popup opens; a read older than their newest document / loan / repayment / tier
+// change is made again by itself. If it can't load, it says so in one line and funding still works.
 
 const SOURCE_LABEL: Record<string, string> = {
    team: 'set by the team',
@@ -55,7 +56,17 @@ export default function BorrowerTierPanel({ userId }: { userId: string }) {
 
    const load = useCallback(() => {
       getTierPanel(userId)
-         .then(setPanel)
+         .then((loaded) => {
+            setPanel(loaded);
+            // The read is older than what changed since (a document, a loan, a repayment, a tier change):
+            // read again now, so nobody acts on "no proof of income" from before the proof (2026-12-03).
+            if (!loaded.review?.stale) return;
+            setAsking(true);
+            askAiReview(userId)
+               .then((fresh) => setPanel({ ...loaded, review: fresh }))
+               .catch(() => undefined)
+               .finally(() => setAsking(false));
+         })
          .catch(() => setPanel('error'));
    }, [userId]);
    useEffect(load, [load]);
