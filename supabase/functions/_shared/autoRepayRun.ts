@@ -150,7 +150,8 @@ const sendVaultRepay = async (
       micros: bigint;
       signer: Awaited<ReturnType<typeof getSessionAccount>>;
    },
-   stage: { submitted: boolean }
+   stage: { submitted: boolean },
+   saveIntent: (intentId: string) => Promise<void>
 ): Promise<{ intentId: string; txHash: string | null; detail: string }> => {
    const { viem } = await loadViem();
    const gas = await prepareGas(svc, p.userId);
@@ -169,6 +170,8 @@ const sendVaultRepay = async (
    if (!intentId || !hash) throw new Error(`openfort intent: no hash to sign (${JSON.stringify(intent).slice(0, 200)})`);
    // Openfort smart accounts check an EIP-191 signature over the 32-byte hash (same as openfort-js sign()).
    const signature = await p.signer!.signMessage({ message: { raw: hash as `0x${string}` } });
+   // Saved before signing, so a lost answer still leaves the intent to look up.
+   await saveIntent(intentId);
    // From here the payment may go out even if the answer is lost: never tell them to pay again.
    stage.submitted = true;
    const signed = await openfortFetch(p.secret, `/v1/transaction_intents/${intentId}/signature`, {
@@ -226,14 +229,37 @@ export const runAutoRepayProbe = async (svc: Svc, userId: string) => {
    }
 };
 
-/** Record it exactly like the app would (verifies the vault Repaid event on-chain, runs all follow-ups). */
-const recordRepay = async (loanId: string, userId: string, hash: string) => {
+/** Is this payment already recorded on this loan? (record_loan_payment saves the hash and the loan together.) */
+const isRecorded = async (svc: Svc, loanId: string, hash: string): Promise<boolean> => {
+   try {
+      const { data } = await svc.from('used_payment_hashes').select('hash').eq('hash', hash.toLowerCase()).eq('loan_id', loanId).maybeSingle();
+      return Boolean(data);
+   } catch {
+      return false; // unknown: the next look (or reconcilePaid) decides
+   }
+};
+
+/**
+ * Record it exactly like the app would (verifies the vault Repaid event on-chain, runs all follow-ups). Never
+ * throws: the money is already on its way. The recording commits early and the follow-ups can outlast our
+ * timeout (2026-12-03: database stall), so after a failure the database says whether it was recorded; asking
+ * again would only answer "already used".
+ */
+const recordRepay = async (svc: Svc, loanId: string, userId: string, hash: string) => {
    // The chain may lag the bundler by a few seconds: confirm-loan-payment then answers retry.
+   const startedAt = Date.now();
    let last = { ok: false, detail: '' };
    for (let attempt = 0; attempt < 4; attempt++) {
       if (attempt) await new Promise((r) => setTimeout(r, 6000 * attempt));
-      last = await recordRepayOnce(loanId, userId, hash);
+      try {
+         last = await recordRepayOnce(loanId, userId, hash);
+      } catch (err) {
+         last = { ok: false, detail: err instanceof Error ? err.message : String(err) };
+      }
       if (last.ok) return last;
+      if (await isRecorded(svc, loanId, hash)) return { ok: true, detail: '' };
+      // The whole run must end before the function is stopped; reconcilePaid picks up a late recording.
+      if (Date.now() - startedAt > 45_000) break;
    }
    return last;
 };
@@ -487,6 +513,52 @@ export const autoPayUserIds = async (svc: Svc, userIds: string[]): Promise<Set<s
 // ---------------------------------------------------------------------------------------------------------
 // The run.
 
+/**
+ * Rows left 'failed' after signing (or stuck in 'paying') whose payment IS recorded on the loan: mark them paid and
+ * take the 🚨 back. Read-only on money: it never sends anything, only looks the saved tx up. Once per row (the
+ * status guard on the update).
+ */
+const reconcilePaid = async (svc: Svc) => {
+   const now = Date.now();
+   const { data } = await svc
+      .from('auto_repays')
+      .select('id, user_id, loan_id, amount, tx_hash, status, detail, updated_at')
+      .in('status', ['failed', 'paying'])
+      .not('tx_hash', 'is', null)
+      .gt('updated_at', new Date(now - 3 * 86_400_000).toISOString());
+   for (const r of (data ?? []) as Array<{
+      id: number;
+      user_id: string;
+      loan_id: string;
+      amount: number | string | null;
+      tx_hash: string;
+      status: string;
+      detail: string | null;
+      updated_at: string;
+   }>) {
+      // A 'paying' row may still be going out in another run: leave it until that run must be over.
+      if (r.status === 'paying' && now - Date.parse(r.updated_at) < 10 * 60_000) continue;
+      if (!(await isRecorded(svc, r.loan_id, r.tx_hash))) continue;
+      const { data: moved } = await svc
+         .from('auto_repays')
+         .update({
+            status: 'paid',
+            detail: `recorded; was ${r.status}${r.detail ? `: ${r.detail}` : ''}`.slice(0, 500),
+            updated_at: new Date().toISOString()
+         })
+         .eq('id', r.id)
+         .eq('status', r.status)
+         .select('id');
+      if (!moved?.length) continue;
+      const { data: u } = await svc.from('users').select(USER_COLUMNS).eq('id', r.user_id).maybeSingle();
+      await postTeam(
+         svc,
+         r.user_id,
+         `✅ Auto-pay for ${u ? whoLabel(u as Who) : r.user_id} (${usd(Number(r.amount ?? 0))}) did go through and is recorded on the loan. ${r.status === 'failed' ? 'Ignore the 🚨 about it: nobody' : 'Nobody'} needs to pay again.\nhttps://basescan.org/tx/${r.tx_hash}`
+      );
+   }
+};
+
 type LoanRow = {
    id: string;
    borrower_user_id: string;
@@ -514,6 +586,7 @@ export const runAutoRepay = async (
    const dry = Boolean(opts.dry);
    const mode = await readMode(svc);
    if (!dry && mode === 'off') return { ok: false, reason: 'switched_off' };
+   if (!dry) await reconcilePaid(svc);
    const quiet = !isCheckinSendHour(); // paying goes on at night; messages are push-only then (tellBorrower)
 
    const { data: loanRows, error } = await svc
@@ -811,13 +884,20 @@ export const runAutoRepay = async (
          const leftNow = await vaultDueLeft(loan.id);
          const sendMicros = leftNow !== null && leftNow < amount ? leftNow : amount;
          if (sendMicros <= 0n) throw new Error('already paid');
-         const sent = await sendVaultRepay(svc, { secret, accountId, userId: u.id, loanId: loan.id, micros: sendMicros, signer }, stage);
+         const sent = await sendVaultRepay(
+            svc,
+            { secret, accountId, userId: u.id, loanId: loan.id, micros: sendMicros, signer },
+            stage,
+            async (intentId) => {
+               await svc.from('auto_repays').update({ intent_id: intentId }).eq('id', rowId);
+            }
+         );
          await svc
             .from('auto_repays')
             .update({ intent_id: sent.intentId, tx_hash: sent.txHash, updated_at: new Date().toISOString() })
             .eq('id', rowId);
          if (!sent.txHash) throw new Error(`sent but no tx hash yet (intent ${sent.intentId}) — check Openfort before retrying`);
-         const rec = await recordRepay(loan.id, u.id, sent.txHash);
+         const rec = await recordRepay(svc, loan.id, u.id, sent.txHash);
          const paidUsd = fromMicros(sendMicros);
          const left = Math.max(0, fromMicros(owed) - paidUsd);
          // Their extra money still in the wallet after paying (read fresh; the payment just left it).
