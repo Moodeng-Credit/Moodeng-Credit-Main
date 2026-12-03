@@ -7,7 +7,9 @@ export const sendEmail = async (
    html?: string,
    cc?: string | string[],
    // Extra MIME headers, e.g. List-Unsubscribe on campaign emails.
-   headers?: Record<string, string>
+   headers?: Record<string, string>,
+   // Files, base64 (e.g. a calendar invite).
+   attachments?: Array<{ filename: string; content: string; content_type?: string }>
 ) => {
    const resendApiKey = Deno.env.get('RESEND_API_KEY');
    const configuredFrom = Deno.env.get('RESEND_FROM')?.trim() || 'support@moodeng.app';
@@ -41,7 +43,8 @@ export const sendEmail = async (
          text: message,
          ...(html ? { html } : {}),
          ...(ccList.length ? { cc: ccList } : {}),
-         ...(headers && Object.keys(headers).length ? { headers } : {})
+         ...(headers && Object.keys(headers).length ? { headers } : {}),
+         ...(attachments?.length ? { attachments } : {})
       })
    });
 
