@@ -32,6 +32,7 @@ export default function LoanRequestPreview() {
    const [totalRepaymentAmount, setTotalRepaymentAmount] = useState('');
    const [reason, setReason] = useState('');
    const [days, setDays] = useState('');
+   const [salaryDay, setSalaryDay] = useState('');
    // ?sent opens straight on the "Request sent" popup.
    const [submitted, setSubmitted] = useState(() => new URLSearchParams(window.location.search).has('sent'));
    const today = toLocalDateString();
@@ -53,6 +54,8 @@ export default function LoanRequestPreview() {
                clickOutsideRef={clickOutsideRef}
                isOpen
                onClose={() => {}}
+               salaryDay={salaryDay}
+               setSalaryDay={setSalaryDay}
                showVerify={showVerify}
                user={previewUser}
                loanAmount={loanAmount}

@@ -150,6 +150,26 @@ export const FIXED_TERM_DAYS = 30;
 // payday + 2 days (or 30 days). Mirrored by app_private.enforce_new_loan_terms (20261203050000_pick_due_date.sql).
 export const PICK_MIN_DAYS = 7;
 export const PICK_MAX_DAYS = 40;
+// George, 2026-12-03: the form asks when their salary comes in and puts the due date this many days after it
+// (2-4 days of room), so a salary that lands a day or two late is still in before the due date.
+export const SALARY_BUFFER_DAYS = 3;
+
+const isoDayToUtc = (day: string) => Date.parse(`${day.slice(0, 10)}T00:00:00Z`);
+const utcToIsoDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/**
+ * The due day for a salary day: SALARY_BUFFER_DAYS after it, never sooner than PICK_MIN_DAYS from today. null when
+ * the salary day isn't a date from today up to PICK_MAX_DAYS - SALARY_BUFFER_DAYS away (the due day would be past 40).
+ */
+export function dueDayAfterSalary(salaryDay: string, todayDay: string): string | null {
+   if (!/^\d{4}-\d{2}-\d{2}$/.test(salaryDay) || !/^\d{4}-\d{2}-\d{2}/.test(todayDay)) return null;
+   const salary = isoDayToUtc(salaryDay);
+   const today = isoDayToUtc(todayDay);
+   if (Number.isNaN(salary) || Number.isNaN(today)) return null;
+   const offset = Math.round((salary - today) / 86400000);
+   if (offset < 0 || offset > PICK_MAX_DAYS - SALARY_BUFFER_DAYS) return null;
+   return utcToIsoDay(Math.max(salary + SALARY_BUFFER_DAYS * 86400000, today + PICK_MIN_DAYS * 86400000));
+}
 
 export function fixedRepayment(principal: number, options: RepaymentOptions = {}): number | null {
    if (!Number.isFinite(principal) || principal <= 0) return null;
