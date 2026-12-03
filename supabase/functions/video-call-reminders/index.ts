@@ -34,6 +34,7 @@ import { runVaultBridges, runVaultOwedDigest, runVaultPaybackDigest } from '../_
 import { runIdrRepricing } from '../_shared/fxRates.ts';
 import { runIdRepayNudges, runIdRepayments, runWaltArrivedDigest } from '../_shared/idRepayments.ts';
 import { runIdWaBridgeNudges } from '../_shared/idWaBridge.ts';
+import { syncTeamInvites } from '../_shared/teamCallInvites.ts';
 import { runWaltTransferPayoutCards } from '../_shared/idWaltPayouts.ts';
 
 // Cron-driven (every 5 min) no-show defence for booked video calls. The full ladder — day-before,
@@ -357,10 +358,15 @@ serve(async (req) => {
 
    // One-off risk check for a borrower (_shared/riskVerdict.ts), e.g. {"risk_verdict":"<user id>","dry":true}:
    // dry = nothing saved, nothing posted. Used to try the checklist on real borrowers.
-   const body = (await req.clone().json().catch(() => ({}))) as { risk_verdict?: string; dry?: boolean; stage?: 'pre_call' | 'pre_fund' | 'manual' };
+   const body = (await req.clone().json().catch(() => ({}))) as { risk_verdict?: string; team_invite?: string; dry?: boolean; stage?: 'pre_call' | 'pre_fund' | 'manual' };
    if (typeof body.risk_verdict === 'string' && /^[0-9a-f-]{36}$/i.test(body.risk_verdict)) {
       const v = await runRiskVerdict(svc, body.risk_verdict, { stage: body.stage ?? 'manual', dry: body.dry !== false });
       return json({ ok: true, verdict: v, text: v ? riskVerdictText(v) : null });
+   }
+
+   // One borrower's call only, whatever the switch says: {"team_invite":"<user id>"} (teamCallInvites.ts).
+   if (typeof body.team_invite === 'string' && /^[0-9a-f-]{36}$/i.test(body.team_invite)) {
+      return json({ ok: true, ...(await syncTeamInvites(svc, now, SITE_URL, body.team_invite)) });
    }
 
    // Every booking from LOOKBACK_H ago to 8 days ahead that hasn't finished the ladder or been decided.
@@ -411,6 +417,12 @@ serve(async (req) => {
    }
 
    tally.sheet_alerts = await alertCallSheets(svc, now);
+   // Each cofounder's calls on the other's calendar, shown as Free (teamCallInvites.ts).
+   try {
+      for (const [k, n] of Object.entries(await syncTeamInvites(svc, now, SITE_URL))) tally[`team_invite_${k}`] = n;
+   } catch (err) {
+      console.error('video-call-reminders: team invites failed', err instanceof Error ? err.message : err);
+   }
    // Messenger booking chats that stopped partway a few hours ago: one nudge each (no new function: free-plan cap).
    tally.booking_nudges = await nudgeStalledChats(svc);
    // Indonesia track: stalled onboarding → a Telegram nudge (max 3, one per 24h; idTrack.ts). This job
