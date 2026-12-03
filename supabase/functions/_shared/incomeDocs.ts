@@ -14,6 +14,7 @@ import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, ty
 import { idLocaleOf, idResendReason, isIdTrackUser, loadIdStatus, notifyIdNextStep, sendIdTelegram } from './idTrack.ts';
 import { withToday } from './aiToday.ts';
 import { docMonthlyPhp, incomeLadderLine } from './incomeLadder.ts';
+import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
 
 // Proof of income sent from moodeng.app/documents (see the income_documents migration).
@@ -92,6 +93,8 @@ export type Extracted = {
     * held in memory: hashed into income_documents.id_hashes (idKeys) and emptied before anything is saved.
     */
    id_numbers?: Array<{ type: string; value: string }>;
+   /** Every separate payslip on the pages (payslipMonth.ts adds them up to a month). Absent on older reads. */
+   slips?: Slip[];
 };
 
 export type Flag = { code: string; severity: 'red' | 'orange' | 'info'; detail: string };
@@ -113,6 +116,10 @@ export type Metrics = {
    pay?: Nullable<{ monthly: number; amount: number; description: string; refs: string[]; payday: Nullable<number> }>;
    largest_in: Nullable<{ amount: number; share: number; ref: string }>;
    net_pay: Nullable<number>;
+   /** Payslips: pay before deductions. Absent on rows saved before 2026-12-03 (backfilled by migration). */
+   gross_pay?: Nullable<number>;
+   /** Payslips: how many were added up to the month, and whether they cover one (payslipMonth.ts). */
+   pay_month?: { status: PayMonth['status']; count: number };
 };
 
 /** Their open request or loan, in USD. */
@@ -155,6 +162,7 @@ Copy what the document says. Never guess or fill in a number that is not printed
 - gig_earnings, seller_payout, freelance_earnings: each day, week or payout shown is one transaction with a positive amount (what they earned or were paid), dated at the end of that day or week; balance is null. institution is the app.
 - sss_contributions: put the employer and each month's contribution in fields, leave transactions empty (a contribution is not money in), and set period_start / period_end to the first and last month shown.
 - payslip is null unless it is a payslip, else {"employer", "gross_pay", "total_deductions", "net_pay", "deduction_sections"}. deduction_sections lists EVERY block of money taken out, each with its printed subtotal: [{"label": "Government Deductions", "amount": 1800}, {"label": "Other Deductions", "amount": 1000}, {"label": "Loan Deductions", "amount": 0}]. Many payslips have two or three such blocks side by side or one under another (government contributions, other deductions, loans or amortization, tax): read them all. total_deductions is ALL money taken out (the sum of every block), not the first subtotal you see. Then check: gross_pay − total_deductions = net_pay; if not, look again for a block you missed.
+- payslips: only for payslips, one entry for EVERY separate payslip on the pages (a first-half and a second-half payslip are two entries, never added together): [{"period_start": "2026-11-01", "period_end": "2026-11-15", "gross_pay": 12000, "net_pay": 10500, "employer": "ABC Corp", "frequency": "semi_monthly"}]. period_start and period_end are the days the pay covers as printed; when only a pay date is printed, put it in period_end and leave period_start null. Never guess a period. frequency is monthly, semi_monthly, biweekly or weekly ONLY when the payslip prints it, else null. Empty for other documents. The single "payslip" above stays the newest one.
 - id_numbers: only on a payslip or SSS record, the worker's government ID numbers exactly as printed, as [{"type": "sss" | "philhealth" | "pagibig" | "tin", "value": "05-1234567-8"}]. (They are only used to check one person isn't on several accounts and are never shown or stored; the "never copy a full ID number" rule is for fields.) Empty for other documents.
 
 Reply with ONLY a json object in exactly this shape (values here are just an example):
@@ -255,7 +263,8 @@ export const computeMetrics = (doc: Extracted): Metrics => {
       regular_deposits: regular,
       pay,
       largest_in: largest && totalIn > 0 ? { amount: largest.amount, share: round2(largest.amount / totalIn), ref: largest.ref } : null,
-      net_pay: doc.payslip?.net_pay ?? null
+      net_pay: doc.payslip?.net_pay ?? null,
+      gross_pay: doc.payslip?.gross_pay ?? null
    };
 };
 
@@ -1036,7 +1045,15 @@ export const normalizeExtracted = (raw: Record<string, unknown>): Extracted => {
          }))
          .filter((t) => Number.isFinite(t.amount)),
       visual_anomalies: arr<unknown>(raw.visual_anomalies).map(String).filter(Boolean),
-      id_numbers: arr<Record<string, unknown>>(raw.id_numbers).map((x) => ({ type: String(x.type ?? '').toLowerCase(), value: String(x.value ?? '') }))
+      id_numbers: arr<Record<string, unknown>>(raw.id_numbers).map((x) => ({ type: String(x.type ?? '').toLowerCase(), value: String(x.value ?? '') })),
+      slips: arr<Record<string, unknown>>(raw.payslips).map((x) => ({
+         period_start: strOrNull(x.period_start),
+         period_end: strOrNull(x.period_end),
+         gross_pay: numOrNull(x.gross_pay),
+         net_pay: numOrNull(x.net_pay),
+         employer: strOrNull(x.employer),
+         frequency: frequencyOf(x.frequency)
+      }))
    };
 };
 
@@ -1179,7 +1196,8 @@ export const mergeExtracted = (parts: Extracted[]): Extracted => {
       fields: read.flatMap((p) => p.fields),
       transactions,
       visual_anomalies: [...new Set(read.flatMap((p) => p.visual_anomalies))],
-      id_numbers: read.flatMap((p) => p.id_numbers ?? [])
+      id_numbers: read.flatMap((p) => p.id_numbers ?? []),
+      slips: read.flatMap((p) => p.slips ?? [])
    };
 };
 
@@ -1641,6 +1659,56 @@ export const parseBorrowerQuestions = (raw: unknown): BorrowerQuestion[] => {
       .slice(0, 2)
       .map((q, i) => ({ id: `q${i + 1}`, ...q }));
 };
+
+// ---- A whole month of pay -------------------------------------------------------------------------
+export const HALF_MONTH_FLAG = 'payslip_half_month';
+
+/** The payslips in one read: the list, or (older reads, or the AI left it out) the single one. Pure. */
+export const slipsOf = (doc: Pick<Extracted, 'doc_type' | 'period_start' | 'period_end' | 'payslip' | 'slips'>): Slip[] => {
+   if (doc.doc_type !== 'payslip') return [];
+   if (doc.slips?.length) return doc.slips;
+   const p = doc.payslip;
+   if (!p) return [];
+   return [{ period_start: doc.period_start, period_end: doc.period_end, gross_pay: p.gross_pay, net_pay: p.net_pay, employer: p.employer, frequency: null }];
+};
+
+/**
+ * A payslip send plus their earlier payslips → the pay of one month. Full: gross, net and months are the
+ * added-up month. Not full: nothing is approved by itself and the other half is asked for. Peso payslips
+ * only; null for anything else. Pure.
+ */
+export const monthOfPay = (doc: Extracted, earlier: Extracted[]): PayMonth | null => {
+   if (doc.doc_type !== 'payslip' || (doc.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
+   const own = slipsOf(doc);
+   if (!own.length) return null;
+   const alone = payMonth(own);
+   if (alone.status === 'full') return alone;
+   const before = earlier.filter((e) => e.doc_type === 'payslip' && (e.currency ?? 'PHP').toUpperCase() === 'PHP');
+   const together = payMonth([...own, ...before.flatMap(slipsOf)]);
+   return together.status === 'full' ? together : alone;
+};
+
+/** The metrics with the month's pay in them (only when the payslips cover one). Pure. */
+export const withPayMonth = (metrics: Metrics, month: PayMonth | null): Metrics =>
+   !month
+      ? metrics
+      : {
+           ...metrics,
+           pay_month: { status: month.status, count: month.count },
+           ...(month.status === 'full' && month.net != null ? { net_pay: month.net, gross_pay: month.gross ?? metrics.gross_pay, months_covered: month.months } : {})
+        };
+
+/** "Send the other half": asked first, before the fixed payslip questions. Pure. */
+export const otherHalfQuestion = (country: 'Philippines' | 'Indonesia'): BorrowerQuestion => ({
+   id: 'p0',
+   team: 'One payslip, not a whole month: ask for the other payslip of the same month (or that it covers the whole month).',
+   en: 'Got your first payslip. If you are paid twice a month, please send the other payslip too, so we can count your full month.',
+   local:
+      country === 'Indonesia'
+         ? 'Slip gaji pertama sudah kami terima. Kalau gajimu dibayar dua kali sebulan, tolong kirim slip gaji yang satunya juga supaya kami bisa hitung sebulan penuh.'
+         : 'Nakuha na namin ang unang payslip mo. Kung dalawang beses ang sahod mo sa isang buwan, paki-send din ang isa pang payslip para mabilang namin ang buong buwan.',
+   kind: 'file'
+});
 
 // ---- Payslip proof questions --------------------------------------------------------------------
 // A payslip is just a picture: totals can add up and the name can match while the dates or amounts were
@@ -2391,7 +2459,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       // Their own other recent sends, for the payslip ↔ history salary check.
       supabase
          .from('income_documents')
-         .select('extracted')
+         .select('extracted, decision, risk, verdict')
          .eq('user_id', row.user_id)
          .neq('id', id)
          .eq('status', 'done')
@@ -2402,7 +2470,14 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const otherDocs = ((mine ?? []) as Array<{ extracted: Extracted | null }>).map((r) => r.extracted).filter((e): e is Extracted => !!e && Array.isArray(e.transactions));
    const loanCtx: LoanContext | null =
       askedAmount != null ? { amount: askedAmount, total_repayment: askedRepay ?? askedAmount, due_date: row.requested_amount == null ? (loan?.due_date ?? null) : null } : null;
-   const metrics = computeMetrics(doc);
+   // Their earlier payslips (not declined, no fake signs) can be the other half of this month.
+   const earlierSlips = ((mine ?? []) as Array<{ extracted: Extracted | null; decision: string | null; risk: string | null; verdict: string | null }>)
+      .filter((r) => r.extracted && r.decision !== 'declined' && r.risk !== 'red' && r.verdict !== 'resend')
+      .map((r) => r.extracted as Extracted);
+   const month = monthOfPay(doc, earlierSlips);
+   const metrics = withPayMonth(computeMetrics(doc), month);
+   // One half (or a payslip that prints no period): never approved by itself, the other half is asked for.
+   const halfHold = month != null && month.status !== 'full';
    const flags = runChecks(doc, metrics, {
       pdfs,
       step,
@@ -2415,7 +2490,18 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       statedMonthlyIncome: parseStatedIncome(user?.monthly_income),
       loan: loanCtx
    });
-   const memo = buildMemo(doc, metrics, flags);
+   if (halfHold) {
+      flags.push({
+         code: HALF_MONTH_FLAG,
+         severity: 'info',
+         detail:
+            month.status === 'part'
+               ? 'Half a month of pay, not a whole one: waiting for the other payslip before it counts.'
+               : 'The pay period is not printed: waiting for the other payslip (or that it covers the whole month) before it counts.'
+      });
+   }
+   const monthLine = month?.status === 'full' && month.count > 1 ? `\n🗓️ ${month.count} payslips added up: they cover a whole month. Gross ${month.gross ?? 'not read'}, net ${month.net ?? 'not read'}.` : '';
+   const memo = buildMemo(doc, metrics, flags) + monthLine;
    const risk = riskOf(flags);
    const score = scoreOf(doc, metrics, flags);
    const checks = buildSections(flags, {
@@ -2495,7 +2581,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const strictAuto = !stepAuto && aiAutoApproves(aiRule, { verdict, votes: aiNote?.votes ?? null, score, askedAmount });
    const leanAuto = !stepAuto && !strictAuto && leanLendAutoApproves(leanSwitchRow?.value, { direction: aiNote?.direction, risk, verdict });
    const aiAuto = strictAuto || leanAuto;
-   const autoApprove = stepAuto || aiAuto;
+   const autoApprove = !halfHold && (stepAuto || aiAuto);
    // The AI's questions, worded for the borrower: they answer on /documents or on Messenger (DOCS), and
    // the answers go back into the opinion (reviewWithAnswers). Not when it approved itself, and not on
    // fraud signs (those are the team's to raise).
@@ -2514,13 +2600,15 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
               rows: doc.transactions.slice(0, 60).map((t, i) => ({ row: `T${i + 1}`, date: t.date, description: t.description, amount: t.amount }))
            })
          : [];
-   const questions = [...proofQuestions, ...aiQuestions];
+   const questions = [...(halfHold && risk !== 'red' ? [otherHalfQuestion(country)] : []), ...proofQuestions, ...aiQuestions];
    const decidedBy = stepAuto
       ? `auto ($${step!.min} step)`
       : leanAuto
         ? `auto (AI ${aiNote!.direction.toLowerCase()})`
         : `auto (AI lend x${aiNote?.votes.length ?? 0}, score ${score})`;
-   const headline = stepAuto
+   const headline = halfHold
+      ? `⏳ Waiting for the other payslip (${VERDICT_LINE[verdict]})`
+      : stepAuto
       ? `✅ Approved automatically ($${step!.min} step)`
       : leanAuto
         ? `✅ Approved automatically: AI said ${aiNote!.direction}`
@@ -2543,6 +2631,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
                currency: doc.currency,
                doc_type: doc.doc_type,
                net_pay: metrics.net_pay,
+               gross_pay: metrics.gross_pay,
                months_covered: metrics.months_covered,
                regular_deposits: metrics.regular_deposits,
                pay: metrics.pay,
@@ -2687,6 +2776,8 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    if (
       ai &&
       claimed.decision == null &&
+      // Half a month still waiting: a typed answer never approves it, the other payslip (or the team) does.
+      !((claimed.flags ?? []) as Flag[]).some((f) => f.code === HALF_MONTH_FLAG) &&
       leanLendAutoApproves(leanSwitchRow?.value, {
          direction: ai.direction,
          risk: riskOf((claimed.flags ?? []) as Flag[]),

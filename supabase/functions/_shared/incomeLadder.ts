@@ -1,8 +1,8 @@
 // Proof of income → credit ladder (George, 2026-11-27; the five tiers of 2026-11-30). Pure: its only import
 // is the ladder table (creditAndPoints LADDER_GROUPS, also pure), so the app's tests can load it.
 //
-// The monthly amount a document shows: a payslip's net pay scaled to a full month by the period it covers
-// (a ₱9k half-month payslip ≈ ₱18k a month); anything else (bank statement, GCash) the biggest regular
+// The monthly amount a document shows: a payslip's counted pay (countedPay: gross, less heavy deductions) scaled to a
+// full month by the period it covers (a ₱9k half-month payslip ≈ ₱18k a month); anything else (bank statement, GCash) the biggest regular
 // deposit that looks like pay (metrics.pay, 2026-12-01; rows read before then: the biggest regular
 // deposit), else money in per month. Mirrors app_private.income_doc_monthly_php
 // (migration 20261127030000), which the income ceiling uses for team-approved documents from the last
@@ -13,6 +13,7 @@ export type DocMonthlyInput = {
    currency?: string | null;
    doc_type?: string | null;
    net_pay?: number | null;
+   gross_pay?: number | null;
    months_covered?: number | null;
    regular_deposits?: Array<{ amount: number }> | null;
    /** incomeDocs Metrics.pay: null = no deposit looks like pay; absent (undefined) = read before 2026-12-01. */
@@ -23,9 +24,25 @@ export type DocMonthlyInput = {
 /** Shortest payslip period that is scaled up to a month (SQL app_private.income_doc_monthly_php keeps the same). */
 export const MIN_SCALE_MONTHS = 0.4;
 
+/** Deductions up to this share of gross are normal (tax, SSS, PhilHealth, Pag-IBIG) and don't count against them. */
+export const NORMAL_DEDUCTION_SHARE = 0.2;
+
+/**
+ * The pay a tier is set on (George 2026-12-03: gross, not net, calibrated for deductions): gross, minus only
+ * the deductions past the normal share (usually salary loans). Low deductions = full gross; heavy ones bring
+ * it down; never below net. No gross printed, or a gross below net (a misread): net. SQL:
+ * app_private.counted_pay. Pure.
+ */
+export const countedPay = (gross: number | null | undefined, net: number | null | undefined): number | null => {
+   const g = Number(gross ?? 0);
+   const n = Number(net ?? 0);
+   if (g > 0 && n > 0) return g < n ? n : n + Math.min(g - n, g * NORMAL_DEDUCTION_SHARE);
+   return g > 0 ? g : n > 0 ? n : null;
+};
+
 export const docMonthlyPhp = (input: DocMonthlyInput): number | null => {
    if ((input.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
-   const net = Number(input.net_pay ?? 0);
+   const net = countedPay(input.gross_pay, input.net_pay) ?? 0;
    if (input.doc_type === 'payslip' && net > 0) {
       // Never multiplied up from under ~12 days (0.4 month): a 9-day "Oct 1–9" payslip showing ₱20.5k net
       // was read as ₱68k a month and put someone on the top tier (2026-12-03). A half-month cutoff still doubles.
