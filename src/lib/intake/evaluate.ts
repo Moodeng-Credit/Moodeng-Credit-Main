@@ -27,6 +27,7 @@ import {
    saidLowPhp,
    shownBand,
    sideNamed,
+   statementIncomeRead,
    tierOf,
    usable,
    visibleAnswers,
@@ -152,7 +153,10 @@ export const TIER1_AI_BAR = 85;
 
 /** What the income proof is called for this person (team wording). */
 export const proofNoun = (a: IntakeAnswers) => (a.work === 'job' ? 'payslip' : a.work === 'family' ? 'history' : 'proof');
-const showedLabel = (a: IntakeAnswers) => (a.work === 'job' ? 'Payslip showed' : a.work === 'family' ? 'History showed' : 'Proof showed');
+const showedLabel = (a: IntakeAnswers, reads: IntakeReads) =>
+   fromStatement(a, reads) ? 'Statement showed' : a.work === 'job' ? 'Payslip showed' : a.work === 'family' ? 'History showed' : 'Proof showed';
+/** The shown figure came from the 30-day statement, not a payslip (2026-12-03: "payslip showed ₱1,170" was a bank statement). */
+const fromStatement = (a: IntakeAnswers, reads: IntakeReads) => !usable(readFor(a, reads, 'proof')) && Boolean(statementIncomeRead(a, reads));
 
 /** Income used for "left over": the proof's figure, else the middle of the band they said. */
 export const incomeFor = (a: IntakeAnswers, reads: IntakeReads): number | null => {
@@ -220,7 +224,7 @@ const flagsOf = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[]): strin
    if (debtLate(a) && !holds.includes('debtlate') && !holds.includes('loanloan')) out.push('A debt payment is late');
    // "The proof is right" on the card: they agree with the proof, so no said-vs-shown flag (spec 3.8).
    if (a.band && shown && shownBand(a, reads) !== a.band && lastAnswer(a) !== 'proof_right')
-      out.push(`Said ${BANDS[a.band].short}, ${showedLabel(a).toLowerCase()} ${peso(shown.monthly_php as number)}`);
+      out.push(`Said ${BANDS[a.band].short}, ${showedLabel(a, reads).toLowerCase()} ${peso(shown.monthly_php as number)}`);
    if (lastAnswer(a) === 'cash') out.push('Says the rest comes in cash (unproven, not counted)');
    if (a.mismatch?.v === 'other_account') {
       const extra = extraRead(a, reads);
@@ -250,7 +254,7 @@ const flagsOf = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[]): strin
    if (a.purpose?.v === 'loan') out.push('Loan to pay a loan');
    if (a.backup === 'app') out.push('Would borrow from another app');
    if (a.payback === 'side' && !sideNamed(a)) out.push('Says side income will repay but named none');
-   for (const w of shown?.warnings ?? proof?.warnings ?? []) out.push(`${showedLabel(a).replace(' showed', '')}: ${w}`);
+   for (const w of shown?.warnings ?? proof?.warnings ?? []) out.push(`${showedLabel(a, reads).replace(' showed', '')}: ${w}`);
    return [...new Set(out)].slice(0, 12);
 };
 
@@ -267,7 +271,7 @@ const joinWords = (w: string[]) => (w.length > 1 ? `${w.slice(0, -1).join(', ')}
 const callLinesOf = (a: IntakeAnswers, reads: IntakeReads): string[] => {
    const out: string[] = [];
    const shown = proofRead(a, reads);
-   const noun = proofNoun(a);
+   const noun = fromStatement(a, reads) ? 'statement' : proofNoun(a);
    const mismatch = Boolean(a.band && shown && shownBand(a, reads) !== a.band);
    if (mismatch && a.band)
       out.push(`Your ${noun} shows about ${peso(shown!.monthly_php as number)} a month, not ${BANDS[a.band].short} — right?`);
