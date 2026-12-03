@@ -165,6 +165,84 @@ describe('proof required at the income cards', () => {
       expect(container.textContent).not.toContain('I can’t use this as proof');
    });
 
+   it('a payslip for one cut-off: the card says which half came and asks for the other half by its dates; adding it sends both', async () => {
+      const ONE = {
+         path: `${T}/intake-proof-0.png`,
+         status: 'read',
+         readable: true,
+         doc_type: 'payslip',
+         monthly_php: 9_700,
+         period_days: 15,
+         currency: 'PHP',
+         warnings: [],
+         pay_halves: { got: ['Nov 1–15'], full: false, need: 'Nov 16–30' }
+      };
+      const pick = async (name: string) => {
+         const input = container.querySelector('input[type=file]') as HTMLInputElement;
+         await act(async () => {
+            Object.defineProperty(input, 'files', { value: [new File(['x'], name, { type: 'image/png' })], configurable: true });
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+         });
+         await settle(120);
+      };
+      step.result = { status: 'no_statement', statementId: 's', paths: [], intakeRead: null };
+      files.readIntakeCard
+         .mockResolvedValueOnce(ONE)
+         .mockResolvedValueOnce({ ...ONE, monthly_php: 19_400, period_days: 30, pay_halves: { got: ['Nov 1–15', 'Nov 16–30'], full: true } });
+      await mount(flow());
+      await settle();
+      await click(container.querySelector('[data-testid=stub-statement]') as HTMLElement);
+      await settle(450);
+      await pick('nov1-15.png');
+      expect(container.textContent).toContain('Got your payslip: Nov 1–15 ✓');
+      expect(container.querySelector('[data-testid=proof-gap]')?.textContent).toBe('That’s half a month. Now send the other half: Nov 16–30');
+      expect(byText('Next')).toBeUndefined();
+      // "Add Nov 16–30 payslip": the picker adds to the first one; both are read together and saved on the card.
+      await click(byText('Add Nov 16–30 payslip'));
+      await pick('nov16-30.png');
+      expect(files.readIntakeCard).toHaveBeenLastCalledWith(T, 'proof', [
+         expect.objectContaining({ name: 'nov1-15.png' }),
+         expect.objectContaining({ name: 'nov16-30.png' })
+      ]);
+      expect(files.saveIntakeCard).toHaveBeenLastCalledWith(T, 'proof', {
+         files: [expect.objectContaining({ name: 'nov1-15.png' }), expect.objectContaining({ name: 'nov16-30.png' })]
+      });
+      // A whole month: both halves named, nothing asked, Next.
+      expect(container.textContent).toContain('Got a whole month: Nov 1–15 + Nov 16–30 ✓');
+      expect(container.querySelector('[data-testid=proof-gap]')).toBeNull();
+      expect(byText('Next')).toBeDefined();
+   });
+
+   it('a payslip for one cut-off: "I don’t have it" keeps the one payslip and goes on', async () => {
+      step.result = { status: 'no_statement', statementId: 's', paths: [], intakeRead: null };
+      files.readIntakeCard.mockResolvedValueOnce({
+         path: `${T}/intake-proof-0.png`,
+         status: 'read',
+         readable: true,
+         doc_type: 'payslip',
+         monthly_php: 9_700,
+         period_days: 15,
+         currency: 'PHP',
+         warnings: [],
+         pay_halves: { got: ['Nov 1–15'], full: false, need: 'Nov 16–30' }
+      });
+      await mount(flow());
+      await settle();
+      await click(container.querySelector('[data-testid=stub-statement]') as HTMLElement);
+      await settle(450);
+      const input = container.querySelector('input[type=file]') as HTMLInputElement;
+      await act(async () => {
+         Object.defineProperty(input, 'files', { value: [new File(['x'], 'nov1-15.png', { type: 'image/png' })], configurable: true });
+         input.dispatchEvent(new Event('change', { bubbles: true }));
+      });
+      await settle(120);
+      await click(byText('I don’t have it'));
+      await settle(450);
+      expect(files.readIntakeCard).toHaveBeenCalledTimes(1);
+      expect(container.textContent).not.toContain('Show one payslip');
+      expect(container.querySelector('[data-testid=proof-gap]')).toBeNull();
+   });
+
    it("a proof the reader can't use is not taken: the card stays and says so", async () => {
       step.result = { status: 'no_statement', statementId: 's', paths: [], intakeRead: null };
       files.readIntakeCard.mockResolvedValueOnce({

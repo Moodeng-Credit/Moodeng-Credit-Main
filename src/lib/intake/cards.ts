@@ -68,6 +68,13 @@ export type IntakeRead = {
    bank_in?: Array<{ source: string; ending: string | null; php: number; count: number }>;
    /** A history: the longest stretch of 7+ days with no line, inside the dates it covers. */
    history_hole?: { from: string; to: string; days: number } | null;
+   /**
+    * A payslip (intakeRead.ts payslipCard, from the AI's list of every payslip on the pages): got = the payslips
+    * received by their dates ("Nov 1–15"), oldest first; full = together they make a month (monthly_php is then
+    * the month added up); need = the other cut-off still to send ("Nov 16–30"; '' = one cut-off, dates not
+    * printed). Absent: not a payslip, or a read from before 2026-12-03.
+    */
+   pay_halves?: { got: string[]; full: boolean; need?: string };
    // money-in history (family proof, GCash)
    monthly_in?: number | null;
    betting?: { total_php: number; count: number } | null;
