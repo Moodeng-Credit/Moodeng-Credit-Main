@@ -1,6 +1,6 @@
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { AlertCircle, ChevronLeft, Clock3, Gift, Trash2, X } from 'lucide-react';
+import { AlertCircle, ChevronLeft, Clock3, Gift, Pencil, Trash2, X } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAccount } from 'wagmi';
@@ -20,7 +20,9 @@ import type { AppDispatch, RootState } from '@/store/store';
 import { borrowerPaidTotal, borrowerRemaining, borrowerRepaidSoFar, returnableInterest, shortDollars, shownFeeDiscount } from '@/lib/feeDiscount';
 import type { Loan } from '@/types/loanTypes';
 import { isOffPlatformSettledRefund, LoanStatus as LoanStatusValue, RepaymentStatus } from '@/types/loanTypes';
+import { canEditLoanRequest } from '@/lib/editLoanRequest';
 import DeleteLoanRequestModal from '@/views/dashboard/components/DeleteLoanRequestModal';
+import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestModal';
 import { getTransactionLoanStatus, type TransactionLoanStatus } from '@/views/transactions/transactionHistoryFilters';
 import { currentDateLocale } from '@/utils/dateFormatters';
 
@@ -556,6 +558,7 @@ export default function TransactionDetail() {
    const previewPending = isPreview && searchParams.get('status') === 'pending';
    const [modalOpen, setModalOpen] = useState(false);
    const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+   const [showEdit, setShowEdit] = useState(false);
    const [isDeletingRequest, setIsDeletingRequest] = useState(false);
    const [returnedTxHash, setReturnedTxHash] = useState<string | null>(null);
    const returnInFlightRef = useRef(false);
@@ -650,6 +653,7 @@ export default function TransactionDetail() {
       }
    }, [loan, account.isConnected, isPreview, payUsdc, dispatch, showToast]);
 
+   const editRef = useClickOutside<HTMLDivElement>(() => setShowEdit(false), showEdit) as RefObject<HTMLDivElement>;
    const deleteConfirmRef = useClickOutside<HTMLDivElement>(() => {
       if (!isDeletingRequest) setShowDeleteConfirm(false);
    }, showDeleteConfirm) as RefObject<HTMLDivElement>;
@@ -837,6 +841,16 @@ export default function TransactionDetail() {
 
                {canDeleteRequest ? (
                   <div className="flex flex-col gap-md-2">
+                     {!isPreview && canEditLoanRequest(loan) ? (
+                        <button
+                           type="button"
+                           onClick={() => setShowEdit(true)}
+                           className="w-full inline-flex items-center justify-center gap-2 rounded-md-lg border border-md-primary-900/50 bg-white py-md-3 text-md-b1 font-semibold text-md-primary-1200 active:scale-[0.99] active:bg-md-primary-100"
+                        >
+                           <Pencil className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
+                           Edit request
+                        </button>
+                     ) : null}
                      <button
                         type="button"
                         onClick={() => setShowDeleteConfirm(true)}
@@ -845,7 +859,7 @@ export default function TransactionDetail() {
                         <Trash2 className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />
                         Delete request
                      </button>
-                     <p className="text-center text-md-b4 text-md-neutral-1000">You can delete this request any time before a moo-lender funds it.</p>
+                     <p className="text-center text-md-b4 text-md-neutral-1000">You can edit or delete this request any time before a moo-lender funds it.</p>
                   </div>
                ) : null}
 
@@ -934,6 +948,16 @@ export default function TransactionDetail() {
             </div>
          </div>
 
+         <EditLoanRequestModal
+            loan={showEdit ? loan : null}
+            clickOutsideRef={editRef}
+            onClose={() => setShowEdit(false)}
+            onSaved={async () => {
+               setShowEdit(false);
+               showToast(TOAST_TYPES.SUCCESS, 'Request updated', 'Moo-lenders now see your new request.');
+               if (user?.id) await dispatch(getUserLoans({ userId: user.id })).catch(() => undefined);
+            }}
+         />
          <DeleteLoanRequestModal
             loan={showDeleteConfirm ? loan : null}
             clickOutsideRef={deleteConfirmRef}

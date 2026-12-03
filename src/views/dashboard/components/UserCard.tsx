@@ -3,7 +3,7 @@ import { type MouseEvent, useCallback, useEffect, useMemo, useRef, useState } fr
 import { describeSchedule } from '@/lib/repaymentSchedule';
 import { useConnectModal } from '@rainbow-me/rainbowkit';
 import { format, parseISO } from 'date-fns';
-import { BadgeCheck, ChevronRight, Clock, ExternalLink, Send, Share2, Sparkles, Trash2 } from 'lucide-react';
+import { BadgeCheck, ChevronRight, Clock, ExternalLink, Send, Pencil, Share2, Sparkles, Trash2 } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
 import { Link } from 'react-router-dom';
 import { useAccount, useSwitchChain } from 'wagmi';
@@ -51,6 +51,7 @@ import { confirmLoanPayment, fetchLoans, type LoanSideEffectError } from '@/stor
 import type { AppDispatch, RootState } from '@/store/store';
 import { ERROR_CODES } from '@/types/errorCodes';
 import { getToastKeyFromErrorCode } from '@/types/errorToastMapping';
+import { canEditLoanRequest } from '@/lib/editLoanRequest';
 import type { Loan } from '@/types/loanTypes';
 import LendChecklistModal from '@/views/dashboard/components/LendChecklistModal';
 import VideoCallStep from '@/views/dashboard/components/VideoCallStep';
@@ -63,6 +64,8 @@ type UserCardProps = Loan & {
    isPreviewRequest?: boolean;
    isDeletingOwnRequest?: boolean;
    onDeleteOwnRequest?: (loan: Loan) => void;
+   /** Opens the edit sheet for your own pending request (Philippines only; see EditLoanRequestModal). */
+   onEditOwnRequest?: (loan: Loan) => void;
    forceTourBorrowerLink?: boolean;
    tourBorrowerUsername?: string;
    borrowerContextProfile?: BorrowerContextProfileData;
@@ -163,6 +166,7 @@ export default function UserCard(loan: UserCardProps) {
       isPreviewRequest = false,
       isDeletingOwnRequest = false,
       onDeleteOwnRequest,
+      onEditOwnRequest,
       forceTourBorrowerLink = false,
       tourBorrowerUsername,
       borrowerContextProfile,
@@ -665,6 +669,13 @@ export default function UserCard(loan: UserCardProps) {
       .filter(Boolean)
       .join(' ');
 
+   const canEditOwnRequest = Boolean(canDeleteOwnRequest && onEditOwnRequest && canEditLoanRequest(loanData));
+   const handleEditOwnRequest = (e: MouseEvent<HTMLButtonElement>) => {
+      e.preventDefault();
+      e.stopPropagation();
+      onEditOwnRequest?.(loanData);
+   };
+
    const handleDeleteOwnRequest = (e: MouseEvent<HTMLButtonElement>) => {
       e.preventDefault();
       e.stopPropagation();
@@ -763,7 +774,7 @@ export default function UserCard(loan: UserCardProps) {
                </div>
             ) : null}
             {/* Top-right actions: Share (funding admins only — normal users never share, they just
-                open the link) as a corner notch, plus Delete on your own open request. The notch
+                open the link) as a corner notch, plus Edit + Delete on your own open request. The notch
                 follows the card's rounded corner; delete shifts left when the notch is present. */}
             {(() => {
                const showShare = isFundingAdmin && !isPreviewRequest;
@@ -779,6 +790,18 @@ export default function UserCard(loan: UserCardProps) {
                            className="absolute right-0 top-0 z-10 flex h-[34px] w-10 items-center justify-center rounded-bl-[14px] rounded-tr-[24px] bg-[#faf8ff] pb-0.5 pl-1 text-md-primary-1200 transition hover:brightness-95 active:scale-[0.96] dark:bg-[#241b38] dark:text-[#c4a0ff]"
                         >
                            <Share2 className="size-[15px]" strokeWidth={2} />
+                        </button>
+                     ) : null}
+                     {canEditOwnRequest ? (
+                        <button
+                           type="button"
+                           onClick={handleEditOwnRequest}
+                           disabled={isDeletingOwnRequest}
+                           aria-label="Edit your loan request"
+                           title="Edit request"
+                           className={`absolute top-3 z-10 inline-flex size-8 items-center justify-center rounded-full border border-md-primary-900/30 bg-md-primary-100 text-md-primary-1200 shadow-[0_1px_3px_rgba(0,0,0,0.12)] transition active:scale-[0.96] disabled:cursor-not-allowed disabled:opacity-50 ${showShare ? 'right-[88px]' : 'right-12'}`}
+                        >
+                           <Pencil className="size-4" strokeWidth={2} />
                         </button>
                      ) : null}
                      {canDeleteOwnRequest ? (
@@ -798,7 +821,7 @@ export default function UserCard(loan: UserCardProps) {
             })()}
             {/* Top: Loan Info + Amount Card */}
             <div
-               className={`flex gap-4 items-center ${canDeleteOwnRequest ? 'pr-10' : ''} ${isLenderCard && showDetails ? 'cursor-pointer' : ''}`}
+               className={`flex gap-4 items-center ${canEditOwnRequest ? 'pr-20' : canDeleteOwnRequest ? 'pr-10' : ''} ${isLenderCard && showDetails ? 'cursor-pointer' : ''}`}
                onClick={isLenderCard && showDetails ? () => setShowDetails(false) : undefined}
             >
                {/* Left: Loan Details */}

@@ -104,6 +104,7 @@ import LoanRequestModal, {
 } from '@/views/dashboard/components/LoanRequestModal';
 import { ApprovedNextSteps, CONNECT_HIPPOS, markCelebrated, StepCelebration, wasCelebrated } from '@/views/dashboard/components/connectKit';
 import DeleteLoanRequestModal from '@/views/dashboard/components/DeleteLoanRequestModal';
+import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestModal';
 import LocationPrimingModal from '@/views/dashboard/components/LocationPrimingModal';
 import { RequestBoardFilterContextProvider } from '@/views/dashboard/components/RequestBoardFilterContext';
 import WalletLastStep from '@/views/dashboard/components/WalletLastStep';
@@ -509,6 +510,7 @@ function RequestBoard$() {
    const [pendingSubmittedRequestId, setPendingSubmittedRequestId] = useState<string | null>(null);
    const [highlightedRequestId, setHighlightedRequestId] = useState<string | null>(null);
    const [requestToDelete, setRequestToDelete] = useState<Loan | null>(null);
+   const [requestToEdit, setRequestToEdit] = useState<Loan | null>(null);
    const [isDeletingRequest, setIsDeletingRequest] = useState(false);
    const [showIouHistory, setShowIouHistory] = useState(false);
    const [showFundSheet, setShowFundSheet] = useState(false);
@@ -796,6 +798,7 @@ function RequestBoard$() {
    const highlightedRequestRef = useRef<HTMLDivElement | null>(null);
    const lastScrolledHighlightedRequestIdRef = useRef<string | null>(null);
    const submittedRequestPreviewRunRef = useRef<string | null>(null);
+   const editRequestModalRef = useClickOutside<HTMLDivElement>(() => setRequestToEdit(null), Boolean(requestToEdit)) as RefObject<HTMLDivElement>;
    const deleteRequestModalRef = useClickOutside<HTMLDivElement>(() => {
       if (!isDeletingRequest) setRequestToDelete(null);
    }, Boolean(requestToDelete)) as RefObject<HTMLDivElement>;
@@ -2190,6 +2193,24 @@ function RequestBoard$() {
       [effectiveUser?.id]
    );
 
+   const handleEditOwnRequestClick = useCallback(
+      (loan: Loan) => {
+         if (!effectiveUser?.id || loan.borrowerUser !== effectiveUser.id || loan.loanStatus !== 'Requested') return;
+         setRequestToEdit(loan);
+      },
+      [effectiveUser?.id]
+   );
+
+   const handleEditRequestSaved = useCallback(async () => {
+      setRequestToEdit(null);
+      showToast(TOAST_TYPES.SUCCESS, 'Request updated', 'Moo-lenders now see your new request.');
+      await dispatch(fetchLoans())
+         .unwrap()
+         .catch((error: Error) => {
+            console.error('Error refreshing loans after edit:', error.message || error);
+         });
+   }, [dispatch, showToast]);
+
    const handleCloseDeleteRequest = useCallback(() => {
       if (!isDeletingRequest) setRequestToDelete(null);
    }, [isDeletingRequest]);
@@ -2811,6 +2832,7 @@ function RequestBoard$() {
                                     isPreviewRequest={isPreviewRequestBoardLoan(loan)}
                                     isDeletingOwnRequest={Boolean(isDeletingRequest && requestToDelete?.id === loan.id)}
                                     onDeleteOwnRequest={handleDeleteOwnRequestClick}
+                                    onEditOwnRequest={handleEditOwnRequestClick}
                                     forceTourBorrowerLink={isGuestLenderTour}
                                     tourBorrowerUsername={loan.borrowerUser ? DEMO_BORROWER_HANDLES[loan.borrowerUser] : undefined}
                                     borrowerContextProfile={
@@ -2952,6 +2974,13 @@ function RequestBoard$() {
                   open={showLocationPriming}
                   onShare={() => resolveLocationConsent('share')}
                   onSkip={() => resolveLocationConsent('skip')}
+               />
+               <EditLoanRequestModal
+                  loan={requestToEdit}
+                  clickOutsideRef={editRequestModalRef}
+                  locale={locale as 'en' | 'fil' | 'id' | 'th' | 'vi'}
+                  onClose={() => setRequestToEdit(null)}
+                  onSaved={handleEditRequestSaved}
                />
                <DeleteLoanRequestModal
                   loan={requestToDelete}
