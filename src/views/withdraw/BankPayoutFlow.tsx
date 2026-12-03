@@ -11,6 +11,7 @@ import { isPlaceholderEmail } from '@/lib/phoneAuth';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { GoldButton } from '@/views/indonesia/ui';
 import { qrPayeeName } from '@/views/payQr/qrReader';
+import { payoutStatus } from '@/views/withdraw/payoutStatus';
 import QrCashoutSteps, { type DecodeReply, QrTrail } from '@/views/withdraw/QrCashoutSteps';
 
 // "Straight to GCash or bank" cash-out through Stableyard (an off-ramp): the borrower picks a bank or
@@ -69,6 +70,10 @@ type FnResult = {
          id?: string;
          status?: string;
          stage?: string;
+         // The pesos leg of a bank payout (payoutStatus reads these, not just status).
+         offrampStatus?: string | null;
+         operationalState?: string | null;
+         refundSummary?: { status?: string | null } | null;
          quoteExpiresAt?: string;
          expiresAt?: string;
          // Stableyard's price breakdown: what to send, the fees inside it, and the PHP→USD rate.
@@ -154,6 +159,12 @@ async function call(isPreview: boolean, input: Record<string, string | boolean>)
       // ?sim=personal: Stableyard won't take the QR.
       if (body.qr === 'qr_cash_decode' && sim === 'personal')
          return { ok: false, code: 'personal_qr_not_supported', error: 'Personal QR codes are not supported.' };
+      // ?sim=stuck: the pesos failed and Stableyard's team has to step in (Dec 3); ?sim=refunded: Stableyard says
+      // "succeeded" but the pesos were refunded (Nov 30). Both are read by payoutStatus.
+      if (body.qr === 'get' && sim === 'stuck')
+         return { ok: true, result: { payment: { id: 'payment_preview', status: 'accepted', offrampStatus: 'failed', operationalState: 'requires_intervention' } } };
+      if (body.qr === 'get' && sim === 'refunded')
+         return { ok: true, result: { payment: { id: 'payment_preview', status: 'succeeded', offrampStatus: 'refunded', refundSummary: { status: 'refunded' } } } };
       if (body.qr === 'qr_cash_create') body = { ...body, qr: 'bank_create' };
       if (body.qr === 'bank_create' && sim === 'compliance') {
          return {
@@ -748,7 +759,7 @@ export default function BankPayoutFlow({
       const t = setTimeout(
          async () => {
             const res = await call(isPreview, { qr: 'get', paymentId });
-            const next = res.result?.payment?.status;
+            const next = payoutStatus(res.result?.payment);
             // The preview answers 'succeeded' at once; hold it ~12s so the oven tracker can be seen.
             if (isPreview && next && DONE.has(next) && Date.now() - sentAt < 12_000) return setNow(Date.now());
             if (next) setStatus(next);
@@ -785,7 +796,7 @@ export default function BankPayoutFlow({
          return setError(res.error ?? 'Could not get a price right now. Try again in a minute.');
       }
       setPaymentId(payment.id);
-      if (payment.status && FAILED.has(payment.status)) {
+      if (FAILED.has(payoutStatus(payment))) {
          setStep('form');
          return setError('That price expired. Tap the button again for a new one.');
       }
@@ -1413,9 +1424,13 @@ export default function BankPayoutFlow({
             {failed ? (
                <div className="flex flex-col items-center text-center gap-[10px] py-[8px]">
                   <XCircle className="w-[44px] h-[44px] text-[var(--danger)]" />
-                  <p className="text-[20px] font-semibold text-[var(--ink)]">The payout did not go through</p>
+                  <p className="text-[20px] font-semibold text-[var(--ink)]">
+                     {status === 'refunded' ? 'Your pesos didn’t go through' : 'The payout did not go through'}
+                  </p>
                   <p className="text-[13px] text-[var(--text-muted)] leading-[18px]">
-                     Don&apos;t worry, your USDC is safe. Message us and we&apos;ll sort it out.
+                     {status === 'refunded'
+                        ? 'Your USDC came back to your wallet. You can try again, or message us.'
+                        : 'Don’t worry, your USDC is safe. We’re sorting it out with our partner. Message us if you need help.'}
                   </p>
                </div>
             ) : (
