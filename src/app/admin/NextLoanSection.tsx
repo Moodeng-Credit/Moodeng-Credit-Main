@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import {
+   type NextClaim,
+   type NextDraft,
    type NextLoan,
    nextLoanRows,
    type NextRead,
@@ -69,7 +71,8 @@ async function fetchNext(): Promise<NextRow[]> {
          }));
    });
    const repaidIds = [...new Set(loans.filter((l) => l.repaymentStatus === 'Paid').map((l) => l.userId))];
-   const [spins, reads] = await Promise.all([
+   const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
+   const [spins, reads, drafts, claims] = await Promise.all([
       chunked(repaidIds, async (slice) => {
          const { data, error: e } = await supabase
             .from('limit_boost_spins')
@@ -96,9 +99,39 @@ async function fetchNext(): Promise<NextRow[]> {
             createdAt: r.created_at as string,
             reasons: reasonsText(r.reasons)
          }));
+      }),
+      // Started a new loan request in the app and never sent it (last 14 days).
+      chunked(repaidIds, async (slice) => {
+         const { data, error: e } = await supabase
+            .from('loan_request_drafts')
+            .select('user_id,amount,updated_at')
+            .in('user_id', slice)
+            .is('sent_at', null)
+            .is('loan_id', null)
+            .gte('updated_at', since);
+         if (e) return [];
+         return ((data ?? []) as Row[]).map((d): NextDraft => ({
+            userId: d.user_id as string,
+            amount: num(d.amount),
+            updatedAt: d.updated_at as string
+         }));
+      }),
+      // Limit raises they earned and haven't claimed.
+      chunked(repaidIds, async (slice) => {
+         const { data, error: e } = await supabase
+            .from('limit_claims')
+            .select('user_id,amount,earned_at')
+            .in('user_id', slice)
+            .is('claimed_at', null);
+         if (e) return [];
+         return ((data ?? []) as Row[]).map((c): NextClaim => ({
+            userId: c.user_id as string,
+            amount: num(c.amount),
+            earnedAt: c.earned_at as string
+         }));
       })
    ]);
-   return nextLoanRows(users, loans, spins, reads, Date.now());
+   return nextLoanRows(users, loans, spins, reads, Date.now(), drafts, claims);
 }
 
 const when = (iso: string | null) =>
@@ -119,7 +152,9 @@ const VERDICT: Record<string, { label: string; tone: string }> = {
 };
 const STAGES: Array<{ id: NextStage; label: string }> = [
    { id: 'asked', label: 'Asked for a loan' },
+   { id: 'draft', label: "Started, didn't send" },
    { id: 'spin', label: 'Limit spin waiting' },
+   { id: 'claim', label: 'Limit raise not claimed' },
    { id: 'ready', label: "Can borrow, hasn't asked" }
 ];
 
@@ -144,7 +179,7 @@ export default function NextLoanSection({ onCountChange }: { onCountChange?: (co
 
    const count = (s: NextStage) => (rows ?? []).filter((r) => r.stage === s).length;
    useEffect(() => {
-      if (rows) onCountChange?.(rows.filter((r) => r.stage === 'asked').length);
+      if (rows) onCountChange?.(rows.filter((r) => r.stage === 'asked' || r.stage === 'draft').length);
    }, [rows, onCountChange]);
    const shown = useMemo(() => (rows ?? []).filter((r) => filter === 'all' || r.stage === filter), [rows, filter]);
 
@@ -166,8 +201,8 @@ export default function NextLoanSection({ onCountChange }: { onCountChange?: (co
                Repaid → next loan {rows ? <span className="text-[#a89bb8]">{rows.length}</span> : null}
             </h2>
             <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-               Approved borrowers who paid back and have nothing out now. Asked for a new loan first, then limit spins waiting, then
-               everyone free to borrow.
+               Approved borrowers who paid back and have nothing out now. Asked for a new loan first, then started a request and didn't send
+               it, then limit spins and limit raises waiting, then everyone free to borrow.
             </p>
          </div>
          {error ? <p className="rounded-2xl border border-red-900 bg-red-950/60 p-4 text-base font-bold text-red-300">{error}</p> : null}
@@ -195,6 +230,16 @@ export default function NextLoanSection({ onCountChange }: { onCountChange?: (co
                                  {row.stage === 'asked' && row.asked ? (
                                     <p className="mt-0.5 text-sm font-black text-amber-300">
                                        🙋 Asked for {money(row.asked.amount)} · {when(row.asked.at)}
+                                    </p>
+                                 ) : row.stage === 'draft' && row.draft ? (
+                                    <p className="mt-0.5 text-sm font-black text-amber-300">
+                                       ✏️ Started a request{row.draft.amount != null ? ` for ${money(row.draft.amount)}` : ''}, didn&apos;t
+                                       send · {when(row.draft.at)}
+                                    </p>
+                                 ) : row.stage === 'claim' && row.claim ? (
+                                    <p className="mt-0.5 text-sm font-black text-amber-300">
+                                       ⬆️ Limit raise{row.claim.amount != null ? ` +${money(row.claim.amount)}` : ''} not claimed · earned{' '}
+                                       {when(row.claim.at)}
                                     </p>
                                  ) : row.stage === 'spin' && row.spin ? (
                                     <p className="mt-0.5 text-sm font-black text-amber-300">
