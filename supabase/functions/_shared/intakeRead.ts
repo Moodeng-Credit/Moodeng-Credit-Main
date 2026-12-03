@@ -7,7 +7,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { computeMetrics, type Extracted, type IncomeProofRead, readIncomeDoc } from './incomeDocs.ts';
-import { docMonthlyPhp } from './incomeLadder.ts';
+import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
 import { bankInOf, longestGapOf } from './proofGaps.ts';
 import { ageMonths, DEFAULT_LISTS, HISTORY_CHUNK_FILES, HISTORY_MAX_FILES, historyFacts, type Lists, mergeTransactions, toList } from './intakeHistory.ts'; // INTERVIEW hook
@@ -73,21 +73,22 @@ const fieldDate = (doc: Extracted, key: string) => {
 };
 
 /**
- * The monthly peso figure for the income questions. A payslip is its net pay, doubled only when the dates
+ * The monthly peso figure for the income questions. A payslip is its counted pay (gross, less heavy deductions), doubled only when the dates
  * clearly show a half month (13–16 days); an unknown period is counted as it is (spec 2). Anything else:
  * the same rule as the income ceiling (docMonthlyPhp). Non-peso documents give no figure. Pure.
  */
 export const intakeMonthlyPhp = (read: IncomeProofRead, regular: Array<{ amount: number }> | null, pay?: { monthly?: number | null } | null): number | null => {
    if ((read.currency ?? 'PHP').toUpperCase() !== 'PHP') return null;
    const period = days(read.period_start, read.period_end);
-   if (read.doc_type === 'payslip' && (read.net_pay ?? 0) > 0) {
-      const net = read.net_pay as number;
+   const net = read.doc_type === 'payslip' ? countedPay(read.gross_pay, read.net_pay) : null;
+   if (net != null) {
       return Math.round(period != null && period >= 13 && period <= 16 ? net * 2 : net);
    }
    return docMonthlyPhp({
       currency: read.currency,
       doc_type: read.doc_type,
       net_pay: read.net_pay,
+      gross_pay: read.gross_pay,
       months_covered: read.months_covered,
       regular_deposits: regular,
       pay,
