@@ -3,6 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, ChevronRight, Clock, Landmark, Loader2, QrCode, ScanFace, Search, Smartphone, Wallet, XCircle } from 'lucide-react';
 
 import PoweredByStableyard from '@/components/brand/PoweredByStableyard';
+import { MessengerGlyph, messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 
 import { isValidEmail } from '@/lib/accountEmail';
 import { looksLikeCardNumber } from '@/lib/cardNumber';
@@ -1430,7 +1431,7 @@ export default function BankPayoutFlow({
                   <p className="text-[13px] text-[var(--text-muted)] leading-[18px]">
                      {status === 'refunded'
                         ? 'Your USDC came back to your wallet. You can try again, or message us.'
-                        : 'Don’t worry, your USDC is safe. We’re sorting it out with our partner. Message us if you need help.'}
+                        : 'Don’t worry, your USDC is safe. Message us and we’ll sort it out with our partner.'}
                   </p>
                </div>
             ) : (
@@ -1498,7 +1499,23 @@ export default function BankPayoutFlow({
                </div>
             )}
          </Panel>
-         {done || failed ? (
+         {failed ? (
+            // A payout that failed or came back: the way to a person comes first (George 2026-12-03).
+            <>
+               <a
+                  {...messengerSupportLinkProps('cashout_failed')}
+                  className="flex w-full items-center justify-center gap-[8px] rounded-[36px] bg-[#0a7cff] py-[14px] text-[16px] font-semibold text-white active:scale-[0.99] transition-all"
+               >
+                  <span className="h-[22px] w-[22px] rounded-full bg-white p-[1px]">
+                     <MessengerGlyph />
+                  </span>
+                  Message us
+               </a>
+               <button onClick={onDone} className="block w-full py-[6px] text-center text-[15px] font-semibold text-[var(--text-muted)] underline">
+                  Done
+               </button>
+            </>
+         ) : done ? (
             qrMode ? (
                <GoldButton onClick={onDone}>Done</GoldButton>
             ) : (
@@ -1512,6 +1529,11 @@ export default function BankPayoutFlow({
                <p className="text-center text-[13px] leading-[18px] text-[var(--text-muted)]">
                   You can close this. We&apos;ll keep sending.
                </p>
+               {slow ? (
+                  <a {...messengerSupportLinkProps('cashout_slow')} className="block text-center text-[14px] font-semibold text-[#6b55f7] underline">
+                     Taking too long? Message us
+                  </a>
+               ) : null}
                <button
                   onClick={onDone}
                   className="w-full rounded-[36px] border-2 border-[#e8e4ff] bg-[var(--surface)] py-[13px] text-[16px] font-semibold text-[var(--text-muted)] active:scale-[0.99] transition-all"
