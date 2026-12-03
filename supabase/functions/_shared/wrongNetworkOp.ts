@@ -3,7 +3,8 @@
 // Why this works (checked on-chain 2026-12-02, a borrower's USDC sent from GCrypto on Ethereum):
 //   * An Instant Wallet is an Openfort smart account made by OPENFORT_FACTORY through ERC-4337
 //     EntryPoint v0.6. The factory, the account code and the EntryPoint sit at the SAME addresses on
-//     Ethereum, Polygon, Arbitrum, Optimism and Avalanche, and the same factory call there gives the
+//     Ethereum, Polygon, Arbitrum, Optimism and Avalanche (World Chain: we deploy the factory + account code
+//     there ourselves, OPENFORT_CONTRACTS below), and the same factory call there gives the
 //     SAME address as on Base. So USDC sent "on the wrong network" landed at the borrower's own address;
 //     the account just isn't built there yet. Anyone can build it (initCode); only the owner key can move
 //     the money.
@@ -18,7 +19,7 @@
 
 export type Hex = `0x${string}`;
 
-export type RecoveryChainKey = 'ethereum' | 'polygon' | 'arbitrum' | 'optimism' | 'avalanche';
+export type RecoveryChainKey = 'ethereum' | 'polygon' | 'arbitrum' | 'optimism' | 'avalanche' | 'worldchain';
 
 export type RecoveryChain = {
    key: RecoveryChainKey;
@@ -83,12 +84,44 @@ export const RECOVERY_CHAINS: Record<RecoveryChainKey, RecoveryChain> = {
       native: 'AVAX',
       rpc: 'https://avalanche-c-chain-rpc.publicnode.com',
       minUnits: 500_000n
+   },
+   // PDAX lists World Chain next to Base (2026-12-03). Circle CCTP v2 is there (domain 14, same contract
+   // addresses); the Openfort factory + account code are not, so ensureOpenfortContracts deploys them first.
+   worldchain: {
+      key: 'worldchain',
+      name: 'World Chain',
+      id: 480,
+      domain: 14,
+      usdc: '0x79A02482A880bCE3F13e09Da970dC34db4CD24d1',
+      native: 'ETH',
+      rpc: 'https://worldchain-mainnet.g.alchemy.com/public',
+      minUnits: 500_000n
    }
 };
 
 export const isRecoveryChain = (key: unknown): key is RecoveryChainKey => typeof key === 'string' && key in RECOVERY_CHAINS;
 
 export const OPENFORT_FACTORY: Hex = '0x2fcb244d49f712c38109ba0bfc21433a4dd4452d';
+
+/** The standard CREATE2 deployer (same address on every EVM network): salt (32 bytes) + init code in, contract out. */
+export const CREATE2_DEPLOYER: Hex = '0x4e59b44847b379578588920cA78FbF26c0B4956C';
+/**
+ * What an Instant Wallet needs on a network, in deploy order, and the Ethereum transaction that deployed each one
+ * through CREATE2_DEPLOYER (checked 2026-12-03). Sending the same input to CREATE2_DEPLOYER on another network
+ * gives the same address, so a network without them (World Chain) can get them from us. Account code first: the
+ * factory's constructor points at it.
+ */
+export const OPENFORT_CONTRACTS: { name: string; address: Hex; ethereumTx: Hex }[] = [
+   { name: 'account code', address: '0x6e4a235c5f72a1054abFeb24c7eE6b48AcDe90ab', ethereumTx: '0x20230051e7db80cb1ff2a84671e40a09d3d7c3adbcb914f75866a0c18ca04849' },
+   { name: 'factory', address: OPENFORT_FACTORY, ethereumTx: '0x13ebef690b6e0e5f48338deffdc08ce01a50cbe8eb5b7c6347fbd5a7b6544c71' }
+];
+
+/** CREATE2 address of a CREATE2_DEPLOYER call (input = salt ++ init code). Pure. */
+export const create2Address = (v: Pick<ViemOps, 'keccak256'>, input: Hex): Hex => {
+   const salt = input.slice(2, 66);
+   const initHash = v.keccak256(`0x${input.slice(66)}` as Hex).slice(2);
+   return `0x${v.keccak256(`0xff${CREATE2_DEPLOYER.slice(2).toLowerCase()}${salt}${initHash}` as Hex).slice(-40)}` as Hex;
+};
 export const ENTRY_POINT_V06: Hex = '0x5FF137D4b0FDCD49DcA30c7CF57E578a026d2789';
 export const CCTP_TOKEN_MESSENGER_V2: Hex = '0x28b5a0e9C621a5BadaA536219b3a228C8168cf5d';
 export const CCTP_MESSAGE_TRANSMITTER_V2: Hex = '0x81D40F21F12A8F0E3252Bccb954D722d4c464B64';

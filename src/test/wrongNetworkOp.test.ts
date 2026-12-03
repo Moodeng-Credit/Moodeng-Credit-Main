@@ -1,4 +1,4 @@
-import { decodeFunctionData, encodeAbiParameters, encodeFunctionData, keccak256, recoverMessageAddress } from 'viem';
+import { decodeFunctionData, encodeAbiParameters, encodeFunctionData, getContractAddress, keccak256, recoverMessageAddress } from 'viem';
 import { getUserOperationHash } from 'viem/account-abstraction';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { describe, expect, it } from 'vitest';
@@ -9,6 +9,8 @@ import {
    buildRecoveryOp,
    CCTP_STANDARD_FINALITY,
    CCTP_TOKEN_MESSENGER_V2,
+   create2Address,
+   CREATE2_DEPLOYER,
    ENTRY_POINT_V06,
    OPENFORT_FACTORY,
    RECOVERY_CHAINS,
@@ -126,5 +128,17 @@ describe('wrong-network recovery operation', () => {
    it('prefund = all gas limits × max fee', () => {
       expect(requiredPrefund(op)).toBe((300_000n + 650_000n + 60_000n) * 2_000_000_000n);
       expect(usdcText(16_654_800n)).toBe('16.65');
+   });
+});
+
+describe('setting up a network without the Openfort contracts (World Chain)', () => {
+   it('create2Address = CREATE2 of the standard deployer for salt ++ init code', () => {
+      const salt = `0x${'05'.repeat(32)}` as const;
+      const init = '0x6080604052348015600f57600080fd5b50603f80601d6000396000f3fe' as const;
+      const expected = getContractAddress({ opcode: 'CREATE2', from: CREATE2_DEPLOYER, salt, bytecode: init });
+      expect(create2Address(v, `${salt}${init.slice(2)}`).toLowerCase()).toBe(expected.toLowerCase());
+   });
+   it('World Chain is a recovery network on CCTP domain 14', () => {
+      expect(RECOVERY_CHAINS.worldchain).toMatchObject({ id: 480, domain: 14, native: 'ETH' });
    });
 });
