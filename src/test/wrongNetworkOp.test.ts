@@ -12,6 +12,7 @@ import {
    create2Address,
    CREATE2_DEPLOYER,
    ENTRY_POINT_V06,
+   handleOpsGas,
    OPENFORT_FACTORY,
    RECOVERY_CHAINS,
    recoveryInitCode,
@@ -140,5 +141,22 @@ describe('setting up a network without the Openfort contracts (World Chain)', ()
    });
    it('World Chain is a recovery network on CCTP domain 14', () => {
       expect(RECOVERY_CHAINS.worldchain).toMatchObject({ id: 480, domain: 14, native: 'ETH' });
+   });
+});
+
+describe('handleOpsGas: our bundle never runs out of gas before the call (AA95)', () => {
+   // EntryPoint v0.6: after validation (up to verificationGasLimit), it needs callGasLimit + verificationGasLimit + 5000
+   // left or the whole handleOps reverts. 2026-12-03: a fixed 800k reverted for a new account, another bundler landed it.
+   const need = (g: { callGasLimit: string; verificationGasLimit: string }) =>
+      BigInt(g.verificationGasLimit) + BigInt(g.callGasLimit) + BigInt(g.verificationGasLimit) + 5000n;
+   it('new account (650k verify + 300k call): well above what the EntryPoint demands, and above the old 800k', () => {
+      const g = { callGasLimit: '300000', verificationGasLimit: '650000', preVerificationGas: '60000' };
+      expect(handleOpsGas(g)).toBeGreaterThan(need(g) + 100_000n);
+      expect(handleOpsGas(g)).toBeGreaterThan(800_000n);
+      expect(handleOpsGas(g)).toBeLessThan(3_000_000n);
+   });
+   it('deployed account (150k verify): still covered', () => {
+      const g = { callGasLimit: '300000', verificationGasLimit: '150000', preVerificationGas: '60000' };
+      expect(handleOpsGas(g)).toBeGreaterThan(need(g) + 100_000n);
    });
 });
