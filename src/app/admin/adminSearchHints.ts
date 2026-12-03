@@ -5,12 +5,14 @@ import type { AdminTab } from '@/app/admin/adminNav';
 // what you can do there plus the words someone would type looking for it.
 export const TAB_HINTS: Record<AdminTab, string> = {
    users: 'Every user account: find a person, see their loans, KYC, wallet, points, ban or restrict, approve',
+   'waiting-to-book': 'Good fit on pre-screening but no call booked yet; who still needs to book, booking reminders',
    calls: 'Approve or reject borrowers after their onboarding video call; showed up / no-show',
    fillout: 'Screening Questions forms the hosts filled in on onboarding calls; call sheets',
    'borrower-contacts': 'How to reach each borrower: Messenger, WhatsApp, Telegram, email; message a late payer, export contacts',
    email: 'Send an email to users; bulk email',
    campaigns: 'Send one message to an audience over Messenger, email and push; broadcast, blast',
    loans: 'Every loan: search, filter, status, funded, repaid',
+   'next-loans': 'Repaid borrowers and their next loan: asked again, limit spin waiting, can borrow but has not asked; AI ready read',
    requests: 'Loan requests waiting to be funded; fund, reject, remove a request',
    'coming-due': 'Loans due soon and late or overdue payers this week; repayment reminders, who to chase',
    extensions: 'Extend a loan due date; give more days to repay',
