@@ -1071,7 +1071,7 @@ export const layoutLines = (items: PdfTextItem[], ptPerChar = 4): string => {
 };
 
 /** PDF → its text layer, page by page, laid out like the page. Scanned PDFs have none; those come back empty. */
-const pdfText = async (bytes: Uint8Array<ArrayBuffer>, password?: string, maxPages?: number) => {
+export const pdfText = async (bytes: Uint8Array<ArrayBuffer>, password?: string, maxPages?: number) => {
    const pdf = await getDocumentProxy(new Uint8Array(bytes), password ? { password } : undefined);
    try {
       const pages: string[] = [];

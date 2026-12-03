@@ -6,6 +6,7 @@ import { ackUnaskedProof, analyseIncomeDocument, backfillBorrowerQuestions, noti
 import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
 import { gapsForPreScreening } from '../_shared/proofGaps.ts';
 import { gradePreScreening, notifyPreScreeningClaimed, preScreeningWeekly } from '../_shared/preScreening.ts';
+import { gamblingBench } from '../_shared/statementGambling.ts';
 import { postDuplicateAccount } from '../_shared/duplicateAccount.ts';
 import { linkedSweep } from '../_shared/linkedAccounts.ts';
 import { idOutsideMarket } from '../_shared/marketCountry.ts';
@@ -353,11 +354,19 @@ serve(async (req) => {
       coe_read?: string;
       force?: boolean;
       limit?: number;
+      gambling_bench?: boolean;
+      ids?: string[];
    };
 
    // Pre-screening rides here too: {"prescreen": id} = the clips are in, grade them;
    // {"prescreen_claimed": id} = that person signed up. See _shared/preScreening.ts.
    // Monday cron: how often the AI agreed with the team's ✅ / ❌ last week.
+   // The gambling check run again over past applicants (telegram_bot_settings.gambling_benchmark). Writes nothing.
+   if (body.gambling_bench === true) {
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      const ids = Array.isArray(body.ids) ? body.ids.filter((x) => typeof x === 'string' && UUID_RE.test(x)) : null;
+      return jsonResponse(await gamblingBench(svc, ids));
+   }
    if (body.prescreen_weekly === true) {
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await preScreeningWeekly(svc));
