@@ -162,7 +162,6 @@ Copy what the document says. Never guess or fill in a number that is not printed
 - gig_earnings, seller_payout, freelance_earnings: each day, week or payout shown is one transaction with a positive amount (what they earned or were paid), dated at the end of that day or week; balance is null. institution is the app.
 - sss_contributions: put the employer and each month's contribution in fields, leave transactions empty (a contribution is not money in), and set period_start / period_end to the first and last month shown.
 - payslip is null unless it is a payslip, else {"employer", "gross_pay", "total_deductions", "net_pay", "deduction_sections"}. deduction_sections lists EVERY block of money taken out, each with its printed subtotal: [{"label": "Government Deductions", "amount": 1800}, {"label": "Other Deductions", "amount": 1000}, {"label": "Loan Deductions", "amount": 0}]. Many payslips have two or three such blocks side by side or one under another (government contributions, other deductions, loans or amortization, tax): read them all. total_deductions is ALL money taken out (the sum of every block), not the first subtotal you see. Then check: gross_pay − total_deductions = net_pay; if not, look again for a block you missed.
-- payslips: only for payslips, one entry for EVERY separate payslip on the pages (a first-half and a second-half payslip are two entries, never added together): [{"period_start": "2026-11-01", "period_end": "2026-11-15", "gross_pay": 12000, "net_pay": 10500, "employer": "ABC Corp", "frequency": "semi_monthly"}]. period_start and period_end are the days the pay covers as printed; when only a pay date is printed, put it in period_end and leave period_start null. Never guess a period. frequency is monthly, semi_monthly, biweekly or weekly ONLY when the payslip prints it, else null. Empty for other documents. The single "payslip" above stays the newest one.
 - id_numbers: only on a payslip or SSS record, the worker's government ID numbers exactly as printed, as [{"type": "sss" | "philhealth" | "pagibig" | "tin", "value": "05-1234567-8"}]. (They are only used to check one person isn't on several accounts and are never shown or stored; the "never copy a full ID number" rule is for fields.) Empty for other documents.
 
 Reply with ONLY a json object in exactly this shape (values here are just an example):
@@ -1662,6 +1661,45 @@ export const parseBorrowerQuestions = (raw: unknown): BorrowerQuestion[] => {
 
 // ---- A whole month of pay -------------------------------------------------------------------------
 export const HALF_MONTH_FLAG = 'payslip_half_month';
+/** telegram_bot_settings key: 'on' = list every payslip, add them up, ask for the other half. Anything else = off. */
+export const PAYSLIP_MONTH_SWITCH = 'payslip_month';
+/** Added to the read when the switch is on (after the JSON shape, as one more key). */
+export const PAYSLIP_LIST_NOTE = `
+
+ONE MORE KEY in the json object, "payslips":
+- payslips: only for payslips, one entry for EVERY separate payslip on the pages (a first-half and a second-half payslip are two entries, never added together): [{"period_start": "2026-11-01", "period_end": "2026-11-15", "gross_pay": 12000, "net_pay": 10500, "employer": "ABC Corp", "frequency": "semi_monthly"}]. period_start and period_end are the days the pay covers as printed; when only a pay date is printed, put it in period_end and leave period_start null. Never guess a period. frequency is monthly, semi_monthly, biweekly or weekly ONLY when the payslip prints it, else null. Empty for other documents. The single "payslip" above stays the newest one.`;
+
+/**
+ * Read-only test of the payslip list on a saved send: kyc-cross-check {"payslip_dry": id}. Nothing is saved,
+ * posted or sent. Answers the payslips the AI lists and the month they make, next to what is saved now.
+ */
+export const payslipMonthDry = async (supabase: SupabaseClient, id: string, apiKey: string | null | undefined) => {
+   if (!apiKey) return { ok: false, error: 'no AI key' };
+   const { data: row } = await supabase.from('income_documents').select('id, files, doc_type, extracted, metrics').eq('id', id).maybeSingle();
+   if (!row) return { ok: false, error: 'not found' };
+   const loaded: LoadedFile[] = [];
+   for (const f of (row.files ?? []) as Array<{ path: string; name?: string; mime?: string }>) {
+      const { data: blob } = await supabase.storage.from('income-docs').download(f.path);
+      if (!blob) continue;
+      const bytes = new Uint8Array(await blob.arrayBuffer());
+      const mime = f.mime && (f.mime === 'application/pdf' || IMAGE_TYPES.has(f.mime)) ? f.mime : blob.type;
+      if (mime === 'application/pdf' ? readPdfInfo(bytes).encrypted : !IMAGE_TYPES.has(mime)) continue;
+      loaded.push({ name: f.name ?? f.path, mime, bytes });
+   }
+   if (!loaded.length) return { ok: false, error: 'no file the AI can open' };
+   const doc = await extract(apiKey, loaded, PAYSLIP_LIST_NOTE);
+   const saved = row.extracted as Extracted | null;
+   const { employer: _e, ...pay } = doc.payslip ?? { employer: null };
+   return {
+      ok: true,
+      doc_type: doc.doc_type,
+      period: [doc.period_start, doc.period_end],
+      payslip: pay,
+      slips: (doc.slips ?? []).map(({ employer: _x, ...rest }) => rest),
+      month: monthOfPay(doc, []),
+      saved: saved ? { period: [saved.period_start, saved.period_end], gross: saved.payslip?.gross_pay ?? null, net: saved.payslip?.net_pay ?? null, month: monthOfPay(saved, []) } : null
+   };
+};
 
 /** The payslips in one read: the list, or (older reads, or the AI left it out) the single one. Pure. */
 export const slipsOf = (doc: Pick<Extracted, 'doc_type' | 'period_start' | 'period_end' | 'payslip' | 'slips'>): Slip[] => {
@@ -2095,7 +2133,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    if (row.status !== 'pending') return { ok: true, skipped: row.status };
 
    const files = (row.files ?? []) as Array<{ path: string; name?: string; mime?: string }>;
-   const [{ data: user }, { data: kyc }, { data: loan }, { data: chat }, { data: stepsRow }, { data: aiAutoRow }, { data: leanSwitchRow }] = await Promise.all([
+   const [{ data: user }, { data: kyc }, { data: loan }, { data: chat }, { data: stepsRow }, { data: aiAutoRow }, { data: leanSwitchRow }, { data: monthSwitchRow }] = await Promise.all([
       supabase.from('users').select('username, display_name, monthly_income, market').eq('id', row.user_id).maybeSingle(),
       supabase
          .from('kyc_identities')
@@ -2116,8 +2154,10 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
-      supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle()
+      supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
+      supabase.from('telegram_bot_settings').select('value').eq('key', PAYSLIP_MONTH_SWITCH).maybeSingle()
    ]);
+   const payslipMonthOn = String(monthSwitchRow?.value ?? '').trim().toLowerCase() === 'on';
 
    // The amount they were asking for when they sent it (loan form), else their open request.
    const askedAmount = row.requested_amount != null ? Number(row.requested_amount) : loan ? Number(loan.loan_amount) : null;
@@ -2419,7 +2459,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    // 2–5. Read, work out, check, score, note.
    let doc: Extracted;
    try {
-      doc = await extract(apiKey, loaded, '', { passwords });
+      doc = await extract(apiKey, loaded, payslipMonthOn ? PAYSLIP_LIST_NOTE : '', { passwords });
    } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       // A scanned PDF has no text to read — the borrower can fix that with screenshots.
@@ -2474,7 +2514,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const earlierSlips = ((mine ?? []) as Array<{ extracted: Extracted | null; decision: string | null; risk: string | null; verdict: string | null }>)
       .filter((r) => r.extracted && r.decision !== 'declined' && r.risk !== 'red' && r.verdict !== 'resend')
       .map((r) => r.extracted as Extracted);
-   const month = monthOfPay(doc, earlierSlips);
+   const month = payslipMonthOn ? monthOfPay(doc, earlierSlips) : null;
    const metrics = withPayMonth(computeMetrics(doc), month);
    // One half (or a payslip that prints no period): never approved by itself, the other half is asked for.
    const halfHold = month != null && month.status !== 'full';
