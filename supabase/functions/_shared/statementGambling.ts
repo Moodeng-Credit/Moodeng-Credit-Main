@@ -95,7 +95,7 @@ export const gamblingRedFlag = (g: StatementGambling | null | undefined): string
 /** For the card when nothing was found but something couldn't be checked. Pure. */
 export const gamblingNotCheckedLine = (g: StatementGambling | null | undefined): string | null => {
    if (!g || g.count) return null;
-   if (g.error) return '🎰 Gambling check on the screenshots didn’t run: look at the history yourself';
+   if (g.error) return '🎰 Gambling check couldn’t read every screenshot: look at the history yourself';
    if (g.checked.skipped) return '🎰 A locked PDF couldn’t be checked for gambling';
    return null;
 };
@@ -127,11 +127,11 @@ export async function pdfLines(bytes: Uint8Array, password?: string | null): Pro
 }
 
 export const LINES_PROMPT = `You get screenshots or photos of a Philippine or Indonesian e-wallet or bank history (GCash, Maya, GoTyme, SeaBank, a bank app) a loan applicant sent us. Take your time and look at every screenshot fully, top to bottom.
-Copy EVERY transaction line you can see, in order, into "lines": "text" = the description exactly as printed (the merchant, app or person, e.g. "Payment to Gamezone OLWP", "Received GCash from Gamemaster Integrated Inc", "Cash In via BingoPlus"), "amount" = the number, "dir" = "in" or "out".
+Copy EVERY transaction line you can see, in order, into "lines": "text" = the description exactly as printed (the merchant, app or person, e.g. "Payment to Gamezone OLWP", "Received GCash from Gamemaster Integrated Inc", "Cash In via BingoPlus"), without dates, amounts or reference numbers. Keep it short: one entry per line, nothing else.
 Set "betting": true on a line that is money to or from online gambling or gaming: a casino, betting, e-sabong, bingo, lotto, slots, color game or e-games site or app, or the company behind one (e.g. BingoPlus, ArenaPlus, Casino Plus, OKBet, GameZone / Gamemaster, Playmate Leisure, ArionPlay, Solaire Online, Okada Online, PeryaGame, Lucky Cola, JILI, PHLWin, Bet88, 747Live, DigiPlus), and put that site's name in "name". Winnings paid out by such a site count too.
 Never mark as betting: shops, food, load, bills, banks and e-wallet transfers, payment gateways on their own (Starpay, PayMongo, ECPay, Bancnet), people's names, or mobile game top-ups unless they are casino or betting games.
 Not a transaction history (a payslip, an ID, a chat): "lines": [].
-Reply with only json: {"lines":[{"text":"...","amount":0,"dir":"out","betting":false,"name":null}]}`;
+Reply with only json: {"lines":[{"text":"...","betting":false,"name":null}]}`;
 
 type AiLine = { text: string; amount: number | null; dir: string | null; betting: boolean; name: string | null };
 
@@ -152,6 +152,26 @@ export const toAiLines = (raw: unknown): AiLine[] => {
       })
       .filter((l) => l.text)
       .slice(0, 600);
+};
+
+/**
+ * Lines out of a reply that isn't valid JSON (cut off at the token limit, a missing comma): every complete
+ * {"text": …} object in it. 2026-12-03 bench: 2 of 20 replies broke this way and lost a whole history. Pure.
+ */
+export const salvageLines = (text: string): AiLine[] => {
+   const out: AiLine[] = [];
+   for (const m of text.matchAll(/\{[^{}]*?"text"\s*:\s*"((?:[^"\\]|\\.)*)"[^{}]*\}/g)) {
+      const obj = m[0];
+      let parsed: unknown = null;
+      try {
+         parsed = JSON.parse(obj);
+      } catch {
+         const name = obj.match(/"name"\s*:\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? null;
+         parsed = { text: m[1], betting: /"betting"\s*:\s*true/.test(obj), name };
+      }
+      out.push(...toAiLines({ lines: [parsed] }));
+   }
+   return out;
 };
 
 /** The AI's lines → hits: the merchant list first, then the lines only the AI calls betting. Pure. */
@@ -175,8 +195,8 @@ const toBase64 = (bytes: Uint8Array) => {
    return btoa(s);
 };
 
-/** One Gemini read of the history screenshots: every line, betting ones marked. Throws on failure. */
-export async function readHistoryLines(key: string, images: readonly GamblingFile[]): Promise<AiLine[]> {
+/** One Gemini read of a few history screenshots: every line, betting ones marked. Throws when nothing usable came back. */
+export async function readHistoryLines(key: string, images: readonly GamblingFile[], timeoutMs = 80_000): Promise<AiLine[]> {
    const parts: unknown[] = [{ text: `${images.length} screenshot(s) of their history:` }];
    images.forEach((f, i) => {
       parts.push({ text: `Screenshot ${i + 1}:` });
@@ -185,11 +205,11 @@ export async function readHistoryLines(key: string, images: readonly GamblingFil
    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      signal: AbortSignal.timeout(90_000),
+      signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
          systemInstruction: { parts: [{ text: withToday(LINES_PROMPT) }] },
          contents: [{ role: 'user', parts }],
-         generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 16000, thinkingConfig: { thinkingLevel: 'medium' } }
+         generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 32000, thinkingConfig: { thinkingLevel: 'medium' } }
       })
    });
    if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 160)}`);
@@ -199,7 +219,40 @@ export async function readHistoryLines(key: string, images: readonly GamblingFil
       .filter((p) => !p.thought && typeof p.text === 'string')
       .map((p) => p.text)
       .join('');
-   return toAiLines(JSON.parse(text || '{}'));
+   try {
+      return toAiLines(JSON.parse(text || '{}'));
+   } catch (err) {
+      const salvaged = salvageLines(text);
+      if (salvaged.length) return salvaged;
+      throw err;
+   }
+}
+
+/** Screenshots per AI read: small groups read side by side are faster, and each reply stays short. */
+export const IMAGES_PER_READ = 2;
+/** Groups of screenshots, in order. Pure. */
+export const chunk = <T>(list: readonly T[], size: number): T[][] => {
+   const out: T[][] = [];
+   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+   return out;
+};
+
+/** Each group read once; a group that fails is read once more. Lines from the groups that worked are kept. */
+async function readAllImages(key: string, images: readonly GamblingFile[], timeoutMs: number) {
+   const groups = chunk(images, IMAGES_PER_READ);
+   const settled = await Promise.allSettled(
+      groups.map((g) => readHistoryLines(key, g, timeoutMs).catch(() => readHistoryLines(key, g, Math.round(timeoutMs * 0.6))))
+   );
+   const lines: AiLine[] = [];
+   let read = 0;
+   let error: string | null = null;
+   settled.forEach((r, i) => {
+      if (r.status === 'fulfilled') {
+         lines.push(...r.value);
+         read += groups[i].length;
+      } else error = r.reason instanceof Error ? r.reason.message.slice(0, 160) : String(r.reason);
+   });
+   return { lines, read, error, failedImages: images.length - read };
 }
 
 // Inline request limit is 20 MB; base64 grows files by a third.
@@ -215,6 +268,8 @@ export async function scanForGambling(opts: {
    geminiKey: string | null;
    merchants: readonly string[];
    ownNames?: readonly string[];
+   /** Longest one AI read may take (the grade runs next to it; the function has a time limit). */
+   timeoutMs?: number;
 }): Promise<StatementGambling | null> {
    const own = (opts.ownNames ?? []).filter(Boolean);
    const hits: GamblingHit[] = [];
@@ -243,14 +298,12 @@ export async function scanForGambling(opts: {
    if (images.length) {
       if (!opts.geminiKey) error = 'no Gemini key';
       else {
-         try {
-            const lines = await readHistoryLines(opts.geminiKey, images);
-            checked.images = images.length;
-            checked.lines += lines.length;
-            hits.push(...aiLineHits(lines, opts.merchants, own));
-         } catch (err) {
-            error = err instanceof Error ? err.message.slice(0, 160) : String(err);
-         }
+         const r = await readAllImages(opts.geminiKey, images, opts.timeoutMs ?? 80_000);
+         checked.images = r.read;
+         checked.lines += r.lines.length;
+         hits.push(...aiLineHits(r.lines, opts.merchants, own));
+         // Some screenshots weren't read: say so (the team looks), unless gambling was found anyway.
+         if (r.failedImages) error = `${r.failedImages} of ${images.length} screenshot(s) not read: ${r.error ?? 'failed'}`;
       }
    }
    if (!checked.pdfs && !checked.images && !checked.skipped && !error) return null;

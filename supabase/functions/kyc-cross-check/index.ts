@@ -16,6 +16,7 @@ import { applyPreScreeningDecision } from '../_shared/preScreeningDecision.ts';
 import { readCoeBackfill, readCoeFor } from '../_shared/coeSalary.ts';
 import { pingProofRequest, sendProofRequest } from '../_shared/proofRequests.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
+import { streetKey } from './address.ts';
 
 // KYC cross-check. Pulls every Didit KYC session (declined attempts too), stores the identity Didit
 // extracted from the ID (name, DOB, ID number, address + geocode), compares every account against
@@ -97,18 +98,6 @@ const norm = (value: string | null | undefined) =>
       .trim();
 
 const docKey = (value: string | null) => (value ?? '').replace(/[^0-9a-z]/gi, '').toUpperCase() || null;
-
-// "CIATER PERMAI BLOK D.3/17, 004/004, CIATER, ..." -> "ciater permai blok d 3 17|004/004". The street
-// line plus RT/RW identifies a house on an Indonesian KTP; the later segments (kelurahan, kecamatan)
-// are OCR-noisy and shared by thousands, so they're left out.
-const streetKey = (address: string | null) => {
-   if (!address) return null;
-   const parts = address.split(',').map((p) => p.trim());
-   const street = norm(parts[0]);
-   if (street.length < 6) return null;
-   const rtRw = parts.slice(1, 3).find((p) => /^\d{1,3}\s*\/\s*\d{1,3}$/.test(p));
-   return rtRw ? `${street}|${rtRw.replace(/\s/g, '')}` : street;
-};
 
 // KTP OCR mangles street names ("Ciater Permai Blok D.3/17" came back as "Ciatlnplrmaiblok D V17"),
 // so exact matching misses real households. Dice similarity over character bigrams of the compacted

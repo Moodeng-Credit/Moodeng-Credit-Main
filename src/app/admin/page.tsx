@@ -13,7 +13,9 @@ import AdminShell from '@/app/admin/AdminShell';
 import { type AdminTab, isAdminTab, navGroups } from '@/app/admin/adminNav';
 import CalendarSection from '@/app/admin/CalendarSection';
 import CallApprovalsSection from '@/app/admin/CallApprovalsSection';
+import NextLoanSection from '@/app/admin/NextLoanSection';
 import RejectedSection from '@/app/admin/RejectedSection';
+import WaitingToBookSection from '@/app/admin/WaitingToBookSection';
 import IdPayoutWalletPanel from '@/app/admin/IdPayoutWalletPanel';
 import IndonesiaContactCard from '@/app/admin/IndonesiaContactCard';
 import SocialHandlesLine from '@/app/admin/SocialHandlesLine';
@@ -1945,6 +1947,10 @@ function AdminPanel() {
          {activeTab === 'calls' ? <CallApprovalsSection onCountChange={setCallApprovalCount} /> : null}
 
          {activeTab === 'rejected' ? <RejectedSection /> : null}
+
+         {activeTab === 'waiting-to-book' ? <WaitingToBookSection /> : null}
+
+         {activeTab === 'next-loans' ? <NextLoanSection /> : null}
 
          {activeTab === 'fillout' ? <FilloutSection /> : null}
 

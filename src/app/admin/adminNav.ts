@@ -12,6 +12,7 @@ export type AdminTab =
    | 'borrower-profile'
    | 'post-links'
    | 'calls'
+   | 'waiting-to-book'
    | 'rejected'
    | 'fillout'
    | 'calendar'
@@ -26,6 +27,7 @@ export type AdminTab =
    | 'trust-points'
    | 'defaults'
    | 'requests'
+   | 'next-loans'
    | 'refunds'
    | 'risk'
    | 'self-lending'
@@ -68,6 +70,7 @@ export const navGroups: NavGroup[] = [
       items: [
          { id: 'users', label: 'Directory' },
          { id: 'calls', label: 'Call approvals' },
+         { id: 'waiting-to-book', label: 'Waiting to book' },
          { id: 'rejected', label: 'Rejected' },
          { id: 'proof-requests', label: 'Proof requests' },
          { id: 'fillout', label: 'Fillout' },
@@ -82,6 +85,7 @@ export const navGroups: NavGroup[] = [
       items: [
          { id: 'loans', label: 'All loans' },
          { id: 'requests', label: 'Requests' },
+         { id: 'next-loans', label: 'Repaid → next loan' },
          { id: 'coming-due', label: 'Coming due' },
          { id: 'extensions', label: 'Extensions' },
          { id: 'refunds', label: 'Refunds' },
@@ -167,6 +171,7 @@ export const ALL_ADMIN_TABS: readonly AdminTab[] = [
    'credit-line-cost',
    'marketing',
    'calls',
+   'waiting-to-book',
    'rejected',
    'fillout',
    'calendar',
@@ -185,6 +190,7 @@ export const ALL_ADMIN_TABS: readonly AdminTab[] = [
    'trust-points',
    'defaults',
    'requests',
+   'next-loans',
    'refunds',
    'risk',
    'self-lending',
