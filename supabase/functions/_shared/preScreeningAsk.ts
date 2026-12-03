@@ -26,7 +26,7 @@ import { intakeBlocksAutoGood, loadIntakeGate, notYetLabel, PROOF_ASK_START, pro
 import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
 import { autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
 import { outsideMarketFlag } from './marketCountry.ts';
-import { gamblingRedFlag, type StatementGambling } from './statementGambling.ts';
+import { gamblingNotCheckedLine, gamblingRedFlag, type StatementGambling } from './statementGambling.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
 import { isOnLinkedHold } from './linkedHoldGate.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
@@ -565,7 +565,9 @@ const FLAG_LABEL: Record<string, string> = {
 export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; asks?: unknown }): string[] => {
    const out: string[] = [];
    // Gambling lines in their history (statementGambling.ts, George 2026-12-03): never auto ✅.
-   const gambling = gamblingRedFlag((grade as { gambling?: StatementGambling | null } | null)?.gambling);
+   // A check that couldn't run counts too (fail closed, like the AI red-flag check): the team looks.
+   const g = (grade as { gambling?: StatementGambling | null } | null)?.gambling;
+   const gambling = gamblingRedFlag(g) ?? gamblingNotCheckedLine(g);
    if (gambling) out.push(gambling);
    if (job) out.push(...jobRedFlags(job.questions as Parameters<typeof jobRedFlags>[0], job.asks as Parameters<typeof jobRedFlags>[1]));
    const permit = job

@@ -2,12 +2,14 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 import {
    aiLineHits,
    benchScore,
+   chunk,
    cleanLine,
    gamblingInLines,
    gamblingName,
    gamblingNotCheckedLine,
    gamblingRedFlag,
    keepEarlierGambling,
+   salvageLines,
    scanForGambling,
    summarizeGambling,
    toAiLines
@@ -91,7 +93,7 @@ Deno.test('a re-grade that cannot open the locked PDF keeps the earlier find', (
 
 Deno.test('the card says when the check could not run', () => {
    assertEquals(gamblingNotCheckedLine(summarizeGambling([], { pdfs: 0, images: 0, lines: 0, skipped: 1 })), '🎰 A locked PDF couldn’t be checked for gambling');
-   assert(gamblingNotCheckedLine(summarizeGambling([], { pdfs: 0, images: 0, lines: 0, skipped: 0 }, 'gemini 500'))?.includes('didn’t run'));
+   assert(gamblingNotCheckedLine(summarizeGambling([], { pdfs: 0, images: 0, lines: 0, skipped: 0 }, 'gemini 500'))?.includes('couldn’t read'));
    assertEquals(gamblingNotCheckedLine(summarizeGambling([], { pdfs: 1, images: 0, lines: 9, skipped: 0 })), null);
 });
 
@@ -104,6 +106,21 @@ Deno.test('images without a Gemini key: not silently clean', async () => {
    assertEquals(g?.count, 0);
    assertEquals(g?.error, 'no Gemini key');
    assertEquals(await scanForGambling({ files: [], geminiKey: null, merchants: GAMBLING_SEED }), null);
+   // …and it blocks auto ✅ like a find does (fail closed).
+   assert(plainRedFlags({ answers: [], gambling: g } as never).some((f) => f.startsWith('🎰')));
+});
+
+Deno.test('a cut-off or broken AI reply still gives the lines it has', () => {
+   const cut = '{"lines":[{"text":"Payment to OKBet","betting":true,"name":"OKBet"},{"text":"Payment to Jollibee","betting":false,"name":null},{"text":"Cash in via Bingo';
+   assertEquals(salvageLines(cut).map((l) => l.text), ['Payment to OKBet', 'Payment to Jollibee']);
+   const noComma = '{"lines":[{"text":"Payment to P1 GAMING" "betting":true,"name":"P1 Gaming"}]}';
+   assertEquals(salvageLines(noComma), [{ text: 'Payment to P1 GAMING', amount: null, dir: null, betting: true, name: 'P1 Gaming' }]);
+   assertEquals(salvageLines('nonsense'), []);
+});
+
+Deno.test('screenshots go in groups of two', () => {
+   assertEquals(chunk([1, 2, 3, 4, 5], 2), [[1, 2], [3, 4], [5]]);
+   assertEquals(chunk([], 2), []);
 });
 
 Deno.test('bench score', () => {
