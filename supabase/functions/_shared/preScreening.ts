@@ -24,6 +24,7 @@ import { type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof 
 import { intakeCardLines, placeIntake } from './intakePlacement.ts';
 import { statementForPreScreening } from './statementTeam.ts'; // HOOK: statement step
 import { incomeCheckRow } from './incomeCheckLink.ts';
+import { startPayslipRead } from './prescreenPayslip.ts';
 import {
    MEDICAL_PROMPT,
    medicalFromAnswer,
@@ -1209,6 +1210,8 @@ export async function gradePreScreening(
    }
    // A COE the grader scored 9+: read the salary on it for the credit ladder (coeSalary.ts). After the team
    // card on purpose: it never delays or breaks the grade; a miss is caught up by {"coe_read": "all"}.
+   // Their payslips added up to a month, in its own run (prescreenPayslip.ts; switch off = nothing).
+   if (grade.income?.read?.readable && grade.income.read.doc_type === 'payslip') await startPayslipRead(svc, id);
    if (geminiKey) await readCoeFor(svc, id, geminiKey);
    await removeOldFiles(svc).catch((err) => console.error('pre-screening cleanup failed', err));
    return { ok: !failed, score: grade.overall, verdict: grade.verdict, problems };

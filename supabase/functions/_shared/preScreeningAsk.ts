@@ -32,6 +32,7 @@ import { holdIfLinkedToNew } from './linkedHold.ts';
 import { isOnLinkedHold } from './linkedHoldGate.ts';
 import { type Lang, langOf, teamStepIn } from './messengerIncomeDocReply.ts';
 import { autoGoodRows, preScreeningDecisionRows } from './preScreening.ts';
+import { askOtherHalves, startPayslipRead } from './prescreenPayslip.ts';
 import { applyPreScreeningDecision, autoDeclineForCosts, autoRejectPreScreening } from './preScreeningDecision.ts';
 import {
    aiMadeEvidence,
@@ -1296,6 +1297,8 @@ export async function evaluateFollowup(svc: SupabaseClient, id: string, opts: { 
          }
          // They did reply: a failed read must never count as "no reply". Try again next run.
          if (!read) return { done: 'read_failed' };
+         // A payslip among the photos is the other half of the one they sent (prescreenPayslip.ts).
+         if (photos.length && row.grade?.income?.read?.doc_type === 'payslip') await startPayslipRead(svc, row.id, photos);
       }
       const through = lastAnswerAt(answers);
       const seenLoop: LoopState = {
@@ -1543,6 +1546,7 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       listed: [] as string[],
       auto_declined: [] as string[],
       loop: [] as string[],
+      other_half: [] as string[],
       skipped_night: false
    };
    const { data } = await svc
@@ -1564,6 +1568,9 @@ export async function preScreeningSweep(svc: SupabaseClient, opts: { dry?: boole
       if (!dry) await autoDeclineForCosts(svc, r, why).catch((err) => console.error('prescreen sweep: auto-decline failed', r.id, err));
    }
    const rows = dry ? all : all.filter((x) => !autoDeclineDue(x, now));
+
+   // 0a) ✅ with half a month of pay: asked once for the other payslip (prescreenPayslip.ts; switch off = none).
+   if (borrowerDaytime(now)) out.other_half = (await askOtherHalves(svc, { dry, now })).map((x) => `${x.id}: ${x.sent ? 'asked' : (x.why ?? 'not sent')}`);
 
    // 1) Nudge them on Messenger.
    if (borrowerDaytime(now)) {
