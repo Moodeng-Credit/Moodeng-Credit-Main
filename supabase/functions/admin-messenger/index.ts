@@ -43,6 +43,7 @@ import {
 } from '../_shared/sendpulse.ts';
 import { backfillAttachments, BUCKET as ARCHIVE_BUCKET } from '../_shared/messengerAttachmentArchive.ts';
 import { runWalletArrivals } from '../_shared/walletArrivalRun.ts';
+import { weekdayProblem } from '../_shared/weekdayCheck.ts';
 
 // Admin → Borrower contacts, Messenger side (SendPulse API; the key never reaches the browser):
 //   { action: 'profiles', userIds }  → each verified borrower's Facebook name + whether we're inside
@@ -267,6 +268,8 @@ serve(async (req) => {
       const name = typeof body.name === 'string' && body.name.trim() ? body.name.trim() : 'moodeng_repay_reminder';
       const params = (Array.isArray(body.params) ? body.params : []).map((p: unknown) => String(p ?? '').slice(0, 200));
       if (!psid || !params.length) return json({ ok: false, reason: 'missing_fields' }, 400);
+      const wrongDay = weekdayProblem(params);
+      if (wrongDay) return json({ ok: false, reason: wrongDay });
       return json(await sendUtilityTemplate(svc, psid, { name, params }));
    }
 
@@ -611,6 +614,8 @@ serve(async (req) => {
       const userId = typeof body.userId === 'string' ? body.userId : '';
       const text = typeof body.text === 'string' ? body.text.trim().slice(0, MAX_TEXT) : '';
       if (!userId || !text) return json({ ok: false, reason: 'missing_fields' }, 400);
+      const wrongDay = weekdayProblem(text);
+      if (wrongDay) return json({ ok: false, reason: wrongDay });
       const { data: user } = await svc
          .from('users')
          .select('id, user_role, messenger_psid, messenger_verified_at')
@@ -692,6 +697,8 @@ const handleWhatsApp = async (svc: Svc, body: any) => {
       const text = typeof body.text === 'string' ? body.text.trim() : '';
       if (!contactId || !text) return { ok: false, reason: 'missing_fields' };
       if (text.length > WA_TEXT_MAX) return { ok: false, reason: 'too_long' };
+      const wrongDay = weekdayProblem(text);
+      if (wrongDay) return { ok: false, reason: wrongDay };
       return await replyWhatsAppText(contactId, text);
    }
 
@@ -737,6 +744,8 @@ const handleWhatsApp = async (svc: Svc, body: any) => {
       );
       if (!name) return { ok: false, reason: 'missing_template' };
       if (params.some((p: string) => !p)) return { ok: false, reason: 'missing_params' };
+      const wrongDay = weekdayProblem(params);
+      if (wrongDay) return { ok: false, reason: wrongDay };
       if (contactId) return await sendWhatsAppTemplateTo({ contactId }, { name, language, params });
       const phone = normalizeWhatsAppPhone(body.phone);
       if (!phone) return { ok: false, reason: 'bad_phone' };

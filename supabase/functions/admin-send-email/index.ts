@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { sendEmail } from '../_shared/email.ts';
+import { weekdayProblem } from '../_shared/weekdayCheck.ts';
 
 // Admin → users, email side: write one message, tick the people, and each gets their own copy
 // addressed by name. Sent from support@moodeng.app (replies land in the support inbox).
@@ -109,6 +110,8 @@ serve(async (req) => {
    );
    if (!subject || subject.length > MAX_SUBJECT) return json({ error: 'Subject is required (max 200 characters)' }, 400);
    if (!message || message.length > MAX_MESSAGE) return json({ error: 'Message is required (max 10,000 characters)' }, 400);
+   const wrongDay = weekdayProblem([subject, message]);
+   if (wrongDay) return json({ error: wrongDay }, 400);
    if (recipients.length === 0) return json({ error: 'Pick at least one person' }, 400);
    if (recipients.length > MAX_RECIPIENTS) return json({ error: `At most ${MAX_RECIPIENTS} people per send` }, 400);
 
