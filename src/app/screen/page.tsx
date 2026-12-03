@@ -205,7 +205,7 @@ const SAMPLE_QUESTIONS: ScreenQuestion[] = [
       min: 1
    }
 ];
-// /screen-preview?stage=question&q=4…10 shows the v2 steps (photo=ready|live|review|expired, coach=1, med=1).
+// /screen-preview?stage=question&q=4…12 shows the v2 steps (photo=ready|live|review|expired, coach=1, med=1).
 // coach=1 also shows the AI's tip on the work permit step. send=1 shows a video answer sending.
 const SAMPLE_V2: ScreenQuestion[] = [
    { id: 'job', kind: 'job', text: 'What is your job?', hint: 'Like farmer, teacher, Grab driver, sari-sari store', min: 3 },
@@ -225,6 +225,15 @@ const SAMPLE_V2: ScreenQuestion[] = [
       text: 'Send a photo of your work permit or visa',
       hint: 'The page with your name and the end date.',
       optional: true
+   },
+   // Live in prescreen_config.v2_questions since 2026-12-03 (Emma): free time, then any money from it.
+   { id: 'freetime', kind: 'text', text: 'What do you do in your free time?', hint: 'Like basketball, church, TikTok, online games', min: 3 },
+   {
+      id: 'freetime_money',
+      kind: 'text',
+      text: 'Do you earn anything from that, or from online games or entertainment?',
+      hint: 'If yes, from what and about how much a month? If no, just type "No".',
+      min: 1
    },
    { id: 'medical', kind: 'medical', text: 'Do you or your family have a medical problem?', hint: 'Type “no”, or what it is', min: 2 }
 ];

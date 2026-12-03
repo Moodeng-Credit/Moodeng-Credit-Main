@@ -26,6 +26,7 @@ import { intakeBlocksAutoGood, loadIntakeGate, notYetLabel, PROOF_ASK_START, pro
 import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
 import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
 import { outsideMarketFlag } from './marketCountry.ts';
+import { freetimeGamblingFlag } from './freetimeGambling.ts';
 import { gamblingNotCheckedLine, gamblingRedFlag, type StatementGambling } from './statementGambling.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
 import { isOnLinkedHold } from './linkedHoldGate.ts';
@@ -578,6 +579,9 @@ export const plainRedFlags = (grade: Row['grade'], job?: { questions?: unknown; 
    // George 2026-11-28: "urgently need it" / typed in CAPS — the team decides (preScreenUrgency.ts).
    if (grade?.urgency?.urgent) out.push('says they urgently need the loan');
    if (grade?.urgency?.caps) out.push('typed answers in CAPS');
+   // Free-time questions (Emma 2026-12-03): betting or game money in what they typed.
+   const freetime = freetimeGamblingFlag(grade?.answers);
+   if (freetime) out.push(freetime);
    const medical = medicalRedFlag(grade?.medical);
    if (medical) out.push(medical);
    out.push(...photoRedFlags(grade?.answers ?? []));
