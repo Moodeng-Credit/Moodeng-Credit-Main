@@ -284,6 +284,8 @@ export function FastRepayCarousel({
    onClose: () => void;
 }) {
    const copy = locale === 'fil' ? COPY.fil : COPY.en;
+   // Its own copy: the food card's picture (baker in Pandesal mode). Without it the carousel crashed the dashboard.
+   const rewardUnit = useStreakRewardUnit();
    const slides = useMemo<Slide[]>(
       () => [...(notice.levelUp ? (['limit'] as const) : []), ...(notice.rewardLine ? (['food'] as const) : [])],
       [notice.levelUp, notice.rewardLine]
