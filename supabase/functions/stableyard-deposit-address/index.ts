@@ -3,6 +3,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { looksLikeCardNumber } from '../_shared/cardNumber.ts';
 import { isPlaceholderEmail } from '../_shared/placeholderEmail.ts';
+import { notePayoutById, payoutOutcome, type PayoutRead } from '../_shared/payoutWatch.ts';
 import { isStableyardConfigured, stableyard, type StableyardAccount, type StableyardDepositNetwork } from '../_shared/stableyard.ts';
 import { importKycToStableyard, KYC_CONSENT_TEXT, refreshKycImport, reuseStatus } from '../_shared/stableyardKycReuse.ts';
 import {
@@ -684,6 +685,10 @@ const handleQr = async (
       if (!result.ok) return fail(result);
       // Only ever show the caller their own payments.
       if (!JSON.stringify(result.data).includes(accountId)) return json({ error: 'Not your payment.' }, 403);
+      // A payout that failed or came back: tell the team now (once), not at the next sweep.
+      const payment = (result.data as { payment?: PayoutRead } | null)?.payment ?? null;
+      const outcome = payoutOutcome(payment);
+      if (payment && (outcome === 'failed' || outcome === 'refunded')) await notePayoutById(admin, paymentId, payment);
       return json({ ok: true, accountId, step: 'get', result: result.data });
    }
 
