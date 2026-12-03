@@ -54,7 +54,7 @@ import ExtensionWarningCard from '@/views/dashboard-v2/components/ExtensionWarni
 import { buildFastRepayPreviewLoan, FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import LimitStaysCard from '@/views/dashboard-v2/components/LimitStaysCard';
-import LimitWhyPill from '@/views/dashboard-v2/components/LimitWhyPill';
+import LimitWhyCard from '@/views/dashboard-v2/components/LimitWhyCard';
 import RatesAnnouncement from '@/views/dashboard-v2/components/RatesAnnouncement';
 import ShowIncomeCard from '@/views/dashboard-v2/components/ShowIncomeCard';
 import WrongNetworkCard from '@/views/dashboard-v2/components/WrongNetworkCard';
@@ -415,12 +415,17 @@ export default function DashboardV2() {
                   {isReal || (previewParams && searchParams.has('limit')) ? (
                      <LimitStaysCard language={language} preview={!isReal} previewLate={!isReal && searchParams.get('limit') === 'late'} />
                   ) : null}
-                  {/* "Why didn't my limit go up?" pill → one pop-up with the reason for their last repayment (renders
-                      nothing when it grew, or while the card above already explains it). Preview: ?why=top|small|… */}
+                  {/* "Why didn't my limit go up?": one card with the reason for their last repayment and the next step (renders
+                      nothing when it grew, or while the card above already explains it). Preview: ?why=top|small|…(&play=1) */}
                   {isReal ? (
-                     <LimitWhyPill className="mx-5" language={language} />
+                     <LimitWhyCard className="mx-5" language={language} />
                   ) : previewParams && searchParams.has('why') ? (
-                     <LimitWhyPill className="mx-5" language={language} preview={previewLimitWhy(searchParams.get('why'))} />
+                     <LimitWhyCard
+                        className="mx-5"
+                        language={language}
+                        preview={previewLimitWhy(searchParams.get('why'))}
+                        previewCanPlay={searchParams.get('play') === '1'}
+                     />
                   ) : null}
                   {/* The daily Pandesal loop: renders nothing unless spending is on for them. */}
                   {isReal ? <TodayCard className="mx-5" /> : null}

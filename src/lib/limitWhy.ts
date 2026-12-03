@@ -1,7 +1,11 @@
 // "Why didn't my limit go up?" (George, 2026-12-03, after borrowers kept asking). The server
 // (public.my_limit_why, migration 20261203130000) picks ONE reason about their latest repayment in the last
-// 30 days, only when it did not raise the limit. This file turns that answer into the pill + pop-up copy.
+// 30 days, only when it did not raise the limit. This file turns that answer into the home-screen card's words.
 // Never says that other incomes get other limits or steps (income-limit-ceilings rule): "fits what you earn" only.
+//
+// Games (2026-12-03, George: "anyone could raise their limit, they can play games no?"): the daily spin's +$1 and
+// lucky tries DO raise a limit, but never past the top (daily_spin_limit 'at_ceiling') and only inside the month's
+// allowance. So the "at your top" answer never offers games; the "borrowed less than your limit" one does.
 
 export type LimitWhyReason = 'top' | 'team_top' | 'small' | 'check';
 
@@ -14,28 +18,25 @@ export type LimitWhyAnswer = {
 
 export type LimitWhyLanguage = 'en' | 'fil';
 
-export type LimitWhyAction = 'documents' | 'messenger' | 'close';
+export type LimitWhyAction = 'documents' | 'messenger' | 'play';
 
 export type LimitWhyView = {
    reason: LimitWhyReason;
-   pill: string;
-   chip: string;
    title: string;
    body: string;
-   button: string;
-   action: LimitWhyAction;
+   /** The card's one button, or null when there is nothing to tap (the words are the whole answer). */
+   button: { label: string; action: LimitWhyAction } | null;
    art: string;
-   close: string;
 };
 
 const REASONS: readonly LimitWhyReason[] = ['top', 'team_top', 'small', 'check'];
 
-// New file names bust the cache. Gemini art from the app's own hippos (hippo-art-style).
+// Cut-out Moodeng art (Gemini from the app's own hippos, background lifted with macOS Vision). New names bust the cache.
 export const LIMIT_WHY_ART: Record<LimitWhyReason, string> = {
-   top: '/limit-why/top.webp',
-   team_top: '/limit-why/top.webp',
-   small: '/limit-why/small.webp',
-   check: '/limit-why/check.webp'
+   top: '/limit-why/top-v2.webp',
+   team_top: '/limit-why/top-v2.webp',
+   small: '/limit-why/small-v2.webp',
+   check: '/limit-why/check-v2.webp'
 };
 
 const money = (value: number) => `$${Number.isInteger(value) ? value : value.toFixed(2)}`;
@@ -56,7 +57,7 @@ export const parseLimitWhy = (raw: unknown): LimitWhyAnswer | null => {
       limit: num(value.limit),
       since: typeof value.since === 'string' ? value.since : null
    };
-   // "Borrowed $X of your $Y" needs both numbers, and X below Y; otherwise say the general thing.
+   // "Your last loan was $X" needs both numbers, and X below Y; otherwise say the general thing.
    if (answer.reason === 'small' && !(answer.borrowed != null && answer.limit != null && answer.borrowed < answer.limit)) {
       return { ...answer, reason: 'check' };
    }
@@ -65,9 +66,6 @@ export const parseLimitWhy = (raw: unknown): LimitWhyAnswer | null => {
 
 const COPY = {
    en: {
-      pill: 'Why didn’t my limit go up?',
-      chip: 'Your limit',
-      close: 'Close',
       top: {
          title: 'You’re at your top for now',
          body: 'Your limit fits what you earn. Show your income to go higher.',
@@ -75,26 +73,23 @@ const COPY = {
       },
       team_top: {
          title: 'Your limit is set for now',
-         body: 'Our team set it to fit you. Did your income change? Message us.',
+         body: 'Our team set it to fit you. Income changed? Tell us.',
          button: 'Message us'
       },
       small: {
          title: (limit: number) => `Borrow your full ${money(limit)} to grow it`,
-         body: (borrowed: number, limit: number) =>
-            `Your last loan was ${money(borrowed)} of your ${money(limit)}. Only full loans, paid on time, raise your limit.`,
-         button: 'Got it'
+         body: (borrowed: number) => `Your last loan was ${money(borrowed)}. Only full loans, paid on time, raise it.`,
+         games: 'Games can add a little too.',
+         button: 'Play now'
       },
       check: {
-         title: 'Let’s check it together',
-         body: 'Every loan is a little different. Message us and we’ll look at yours.',
+         title: 'Your limit stayed the same',
+         body: 'Every loan is different. Message us and we’ll check yours.',
          button: 'Message us'
       }
    },
    fil: {
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-03): every Filipino line below.
-      pill: 'Bakit hindi tumaas ang limit ko?',
-      chip: 'Ang limit mo',
-      close: 'Isara',
       top: {
          title: 'Nasa pinakamataas ka na sa ngayon',
          body: 'Akma ang limit mo sa kinikita mo. Ipakita ang kita mo para tumaas pa.',
@@ -102,49 +97,63 @@ const COPY = {
       },
       team_top: {
          title: 'Nakatakda ang limit mo sa ngayon',
-         body: 'Itinakda ito ng team para sa iyo. Nagbago ba ang kita mo? I-message kami.',
+         body: 'Itinakda ito ng team para sa iyo. Nagbago ang kita mo? Sabihin sa amin.',
          button: 'I-message kami'
       },
       small: {
          title: (limit: number) => `Hiramin ang buong ${money(limit)} para tumaas`,
-         body: (borrowed: number, limit: number) =>
-            `${money(borrowed)} lang ang huling loan mo sa ${money(limit)} na limit. Ang buong loan lang, na nabayaran on time, ang nagpapataas ng limit.`,
-         button: 'Sige'
+         body: (borrowed: number) =>
+            `${money(borrowed)} ang huling loan mo. Ang buong loan lang, na nabayaran on time, ang nagpapataas ng limit.`,
+         games: 'Puwede ring makadagdag nang kaunti ang mga laro.',
+         button: 'Maglaro na'
       },
       check: {
-         title: 'Tingnan natin nang magkasama',
+         title: 'Hindi nagbago ang limit mo',
          body: 'Iba-iba ang bawat loan. I-message kami at titingnan namin ang sa iyo.',
          button: 'I-message kami'
       }
    }
 } as const;
 
-/** Pure: the words, picture and button for one answer. */
-export const limitWhyView = (answer: LimitWhyAnswer, language: LimitWhyLanguage | string): LimitWhyView => {
+/** Pure: the words, picture and button for one answer. `canPlay` = a games entry is open for them today. */
+export const limitWhyView = (answer: LimitWhyAnswer, language: LimitWhyLanguage | string, canPlay = false): LimitWhyView => {
    const copy = language === 'fil' ? COPY.fil : COPY.en;
-   const base = { reason: answer.reason, pill: copy.pill, chip: copy.chip, close: copy.close, art: LIMIT_WHY_ART[answer.reason] };
+   const base = { reason: answer.reason, art: LIMIT_WHY_ART[answer.reason] };
    switch (answer.reason) {
       case 'top':
-         return { ...base, ...copy.top, action: 'documents' };
-      case 'team_top':
-         return { ...base, ...copy.team_top, action: 'messenger' };
-      case 'small': {
-         const limit = answer.limit ?? 0;
-         const borrowed = answer.borrowed ?? 0;
          return {
             ...base,
-            title: copy.small.title(limit),
-            body: copy.small.body(borrowed, limit),
-            button: copy.small.button,
-            action: 'close'
+            title: copy.top.title,
+            body: copy.top.body,
+            button: { label: copy.top.button, action: 'documents' }
+         };
+      case 'team_top':
+         return {
+            ...base,
+            title: copy.team_top.title,
+            body: copy.team_top.body,
+            button: { label: copy.team_top.button, action: 'messenger' }
+         };
+      case 'small': {
+         const body = copy.small.body(answer.borrowed ?? 0);
+         return {
+            ...base,
+            title: copy.small.title(answer.limit ?? 0),
+            body: canPlay ? `${body} ${copy.small.games}` : body,
+            button: canPlay ? { label: copy.small.button, action: 'play' } : null
          };
       }
       default:
-         return { ...base, ...copy.check, action: 'messenger' };
+         return {
+            ...base,
+            title: copy.check.title,
+            body: copy.check.body,
+            button: { label: copy.check.button, action: 'messenger' }
+         };
    }
 };
 
-/** Sample screens: ?why=top|team_top|small|check. */
+/** Sample screens: ?why=top|team_top|small|check (add &play=1 to show the games line on "small"). */
 export const previewLimitWhy = (value: string | null): LimitWhyAnswer | null => {
    if (value === 'small') return { reason: 'small', borrowed: 20, limit: 40 };
    return parseLimitWhy(value ? { reason: value } : null);
