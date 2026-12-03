@@ -1,5 +1,5 @@
 // /today-preview (dev only): the Today card on the MOCK server, so the daily spin can be checked signed out.
-//   ?preset=limit_open | limit_month | limit_week | limit_win | limit_paced (comma-separated mock presets)
+//   ?preset=limit_open | limit_month | limit_week | limit_used | limit_top | limit_win | limit_paced (comma-separated mock presets)
 import { useMemo } from 'react';
 
 import { useSearchParams } from 'react-router-dom';

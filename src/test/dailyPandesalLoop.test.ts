@@ -372,6 +372,10 @@ describe('the daily spin limit slice (20261202110000_daily_spin_limit)', () => {
          'More limit spins on Dec 8'
       );
       expect(limitLockedLine({ open: false, amount: 1, reason: 'needs_repay', opensAt: null }, 'en')).toMatch(/Repay a loan on time/);
+      expect(limitLockedLine({ open: false, amount: 1, reason: 'at_ceiling', opensAt: null }, 'en')).toBe('You are at your top limit');
+      // A month or week lock with no date still says why (never a silent locked slice).
+      expect(limitLockedLine({ open: false, amount: 1, reason: 'month', opensAt: null }, 'en')).toBe('Limit spins are used up for now');
+      expect(limitLockedLine({ open: false, amount: 1, reason: 'week', opensAt: null }, 'fil')).toBe('Ubos na ang limit spins sa ngayon');
       expect(limitLockedLine({ open: true, amount: 1, reason: null, opensAt: null }, 'en')).toBeNull();
       expect(limitLockedLine({ open: false, amount: 1, reason: 'tier1', opensAt: null }, 'en')).toBeNull();
    });

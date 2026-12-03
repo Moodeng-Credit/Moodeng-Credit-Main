@@ -291,6 +291,9 @@ export const MOCK_PRESETS: Record<string, (w: MockWorld) => void> = {
    limit_month: (w) =>
       Object.assign(w, { daily: { ...w.daily, limit: { open: false, reason: 'month', opens_at: '2026-12-31T03:19:41Z' } } }),
    limit_week: (w) => Object.assign(w, { daily: { ...w.daily, limit: { open: false, reason: 'week', opens_at: '2026-12-08T08:43:13Z' } } }),
+   // No date from the server (older raises it can't date): the card still says why.
+   limit_used: (w) => Object.assign(w, { daily: { ...w.daily, limit: { open: false, reason: 'month', opens_at: null } } }),
+   limit_top: (w) => Object.assign(w, { daily: { ...w.daily, limit: { open: false, reason: 'at_ceiling', opens_at: null } } }),
    limit_win: (w) => Object.assign(w, { daily: { ...w.daily, limit: { open: true, amount: 1 }, limitWin: true } }),
    limit_paced: (w) => Object.assign(w, { daily: { ...w.daily, limit: { open: true, amount: 1 }, limitWin: true, limitClaim: false } }),
    today_waited: (w) => Object.assign(w, { daily: { ...w.daily, waitedOut: 50, goal: { kind: 'next', amount: 1 } } }),
