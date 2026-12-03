@@ -105,6 +105,28 @@ Deno.test('a bill read gives amount due, due date and months late', () => {
    assertEquals([r.amount_due, r.due_date, r.months_late, r.monthly_php], [1234.5, '2026-12-05', 3, null]);
 });
 
+Deno.test('a statement read saves the pay on each payday and where its own figure came from (2026-12-04)', () => {
+   // Pay lands as a different amount each payday; money in also has friends' transfers.
+   const d = doc(
+      [
+         tx('2026-11-02', 'Transfer from K. Santos', 5000),
+         tx('2026-11-06', 'Payroll transfer', 1170),
+         tx('2026-11-14', 'Transfer from own bank', 16800),
+         tx('2026-11-19', 'Transfer from J. Cruz', 3000),
+         tx('2026-11-30', 'Transfer from own bank', 8500),
+         tx('2026-12-01', 'Payroll transfer', 1170)
+      ],
+      { doc_type: 'bank_statement', period_start: '2026-11-01', period_end: '2026-12-01' }
+   );
+   const r = toIntakeRead('gcash', 't/intake-gcash-1.pdf', read({ doc_type: 'bank_statement', net_pay: null, monthly_in: 35640, period_start: '2026-11-01', period_end: '2026-12-01' }), d);
+   assertEquals(r.payday_php, { d1530: 25300, end: 8500 });
+   // The tiny "payroll" line is no longer pay (#2073): the figure is the money in.
+   assertEquals(r.pay_source, 'money_in');
+   // A payslip has neither.
+   const slip = toIntakeRead('proof', 't/intake-proof-1.jpg', read(), doc([], { doc_type: 'payslip' }));
+   assertEquals([slip.payday_php, slip.pay_source], [undefined, undefined]);
+});
+
 Deno.test('an unreadable proof keeps its path and says so', () => {
    const r = toIntakeRead('proof', 't/intake-proof-1.jpg', read({ readable: false }), null);
    assertEquals([r.status, r.readable, r.monthly_php, r.path], ['unreadable', false, null, 't/intake-proof-1.jpg']);
