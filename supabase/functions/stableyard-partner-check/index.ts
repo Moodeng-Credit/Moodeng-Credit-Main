@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { isInternalRequest } from '../_shared/internalAuth.ts';
+import { watchPayouts } from '../_shared/payoutWatch.ts';
 import { stableyard } from '../_shared/stableyard.ts';
 
 // Stableyard credential check — step 1 of their integration flow (GET /v2/partners/config; the
@@ -15,6 +16,8 @@ import { stableyard } from '../_shared/stableyard.ts';
 // POST { kyc: 'acct_…', importId?: 'kyc_import_…' } returns one account's ID-check state as Stableyard sees it
 // (and one shared-ID import), for support: why a share is stuck. Read-only; Stableyard returns no documents here.
 // POST { account: 'acct_…' } returns one account's linked wallets, payment source and capabilities (read-only).
+// POST { watchPayouts: true } (cron, every 5 min) checks recent peso payouts and tells the team about
+// failed, refunded or stuck ones (_shared/payoutWatch.ts).
 
 const corsHeaders = {
    'Access-Control-Allow-Origin': '*',
@@ -52,6 +55,10 @@ serve(async (req) => {
 
    // ---- POST { banks: 'PH' | 'VN' } → the bank codes accepted for an external_bank payout -------
    const body = await req.json().catch(() => ({}));
+   if (body?.watchPayouts === true) {
+      const result = await watchPayouts(admin);
+      return json(result, result.ok ? 200 : 500);
+   }
    const banksCountry = String(body?.banks ?? '').toUpperCase();
    if (banksCountry === 'PH' || banksCountry === 'VN') {
       const banks = await stableyard.listBeneficiaryBanks(banksCountry);
