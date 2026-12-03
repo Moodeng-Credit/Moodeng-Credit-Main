@@ -135,7 +135,7 @@ export async function readPrescreenPayslips(
          if (sameName(read.holder_name, row.name) === false) return { id, skipped: 'the new payslip is in another name' };
       }
       const month = addPayslips(photos.length ? row.payslip_month : null, slips, graded, new Date().toISOString());
-      if (opts.keep && month.status !== 'full') month.grandfathered = true;
+      if (opts.keep && month.status === 'part' && month.count === 1) month.grandfathered = true;
       if (!photos.length && row.payslip_month?.asked_at) month.asked_at = row.payslip_month.asked_at;
       if (opts.dry) return { id, month, saved: false };
       const { error } = await svc.from('pre_screenings').update({ payslip_month: month }).eq('id', id);
