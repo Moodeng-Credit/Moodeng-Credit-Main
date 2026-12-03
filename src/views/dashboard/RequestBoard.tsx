@@ -657,6 +657,8 @@ function RequestBoard$() {
    const [totalRepaymentAmount, setTotalRepaymentAmount] = useState('');
    // Loans over $60: pay back in 2 parts (one loan, src/lib/repaymentSchedule.ts).
    const [payInParts, setPayInParts] = useState(false);
+   // When their salary comes in ('YYYY-MM-DD', '' = not answered, 'none' = no fixed pay day). Saved as loans.salary_day.
+   const [salaryDay, setSalaryDay] = useState('');
    // Indonesia track: the fixed rupiah total (loans.repay_idr). totalRepaymentAmount follows it at today's rate.
    const [repayIdr, setRepayIdr] = useState('');
    const [reason, setReason] = useState('');
@@ -834,6 +836,7 @@ function RequestBoard$() {
       setReason('');
       setDays('');
       setPayInParts(false);
+      setSalaryDay('');
       setAppliedReferral(null);
    };
 
@@ -1889,7 +1892,8 @@ function RequestBoard$() {
             referralCode: appliedReferral?.code,
             referralBoostAmount: appliedReferral?.boostAmount,
             ...(isIdPegged && parsedRepayIdr ? { repayIdr: parsedRepayIdr } : {}),
-            ...(repaymentSchedule ? { repaymentSchedule } : {})
+            ...(repaymentSchedule ? { repaymentSchedule } : {}),
+            ...(!isIdPegged && /^\d{4}-\d{2}-\d{2}$/.test(salaryDay) ? { salaryDay } : {})
          };
 
          if (
@@ -2904,6 +2908,8 @@ function RequestBoard$() {
                   handleDays={handleDays}
                   payInParts={payInParts}
                   setPayInParts={setPayInParts}
+                  salaryDay={salaryDay}
+                  setSalaryDay={setSalaryDay}
                   handleSubmit={handleSubmit}
                   onReferralApplied={setAppliedReferral}
                   onReferralRedeemed={handleReferralRedeemed}

@@ -147,9 +147,10 @@ export const createLoan = createAsyncThunk('loans/create', async (loanData: Crea
    const trackingId = `LOAN-${Date.now()}-${Math.random().toString(36).substring(2, 9)}`;
 
    // repay_idr: Indonesia rupiah peg — the server sets the USD total from it (enforce_new_loan_terms).
-   const loanInsert: LoanInsert & { repay_idr?: number; repayment_schedule?: Json } = {
+   const loanInsert: LoanInsert & { repay_idr?: number; repayment_schedule?: Json; salary_day?: string } = {
       ...(loanData.repayIdr != null ? { repay_idr: loanData.repayIdr } : {}),
       ...(loanData.repaymentSchedule?.length ? { repayment_schedule: loanData.repaymentSchedule as unknown as Json } : {}),
+      ...(loanData.salaryDay ? { salary_day: loanData.salaryDay } : {}),
       tracking_id: trackingId,
       borrower_wallet: loanData.borrowerWallet || null,
       borrower_user_id: loanData.borrowerUserId || null,
