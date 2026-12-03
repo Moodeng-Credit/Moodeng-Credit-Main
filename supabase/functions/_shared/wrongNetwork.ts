@@ -1,7 +1,7 @@
 // Wrong-network recovery, server side (runs inside openfort-shield-session; the project is at its edge-function cap).
 //
 //   scan   (cron, every 15 min): every Instant Wallet with a live loan is checked for USDC on Ethereum, Polygon,
-//          Arbitrum, Optimism and Avalanche. A find becomes a wrong_network_funds row, a team Telegram alert and
+//          Arbitrum, Optimism, Avalanche and World Chain. A find becomes a wrong_network_funds row, a team Telegram alert and
 //          (when the switch is on for them) a Messenger nudge to tap "Get my money back" in the app.
 //   quote  (borrower, from the dashboard card): fresh balance, nonce and gas for each find. The app builds the
 //          operation itself (_shared/wrongNetworkOp.ts) and signs it with their key.
@@ -24,6 +24,8 @@ import {
    BASE_USDC,
    buildRecoveryOp,
    CCTP_MESSAGE_TRANSMITTER_V2,
+   create2Address,
+   CREATE2_DEPLOYER,
    ENTRY_POINT_V06,
    type GasQuote,
    type Hex,
@@ -31,6 +33,7 @@ import {
    isBytes32,
    isRecoveryChain,
    MULTICALL3,
+   OPENFORT_CONTRACTS,
    OPENFORT_FACTORY,
    RECOVERY_CHAINS,
    type RecoveryChain,
@@ -57,7 +60,8 @@ const PRIORITY_FEE: Record<RecoveryChainKey, bigint> = {
    polygon: 30_000_000_000n, // 30 gwei (Polygon's minimum tip)
    arbitrum: 0n,
    optimism: 1_000_000n,
-   avalanche: 1_000_000_000n
+   avalanche: 1_000_000_000n,
+   worldchain: 1_000_000n
 };
 // handleOps is ~30% more than the op itself; the relayer needs prefund + this.
 const HANDLE_OPS_GAS = 800_000n;
@@ -294,6 +298,70 @@ const announceFind = async (
    }
 };
 
+// ── network setup ────────────────────────────────────────────────────────────────────
+
+const hasCode = async (client: { getCode: (a: { address: Hex }) => Promise<Hex | undefined> }, address: Hex) => {
+   const code = await client.getCode({ address });
+   return !!code && code !== '0x';
+};
+
+/**
+ * The Openfort factory + account code on this network (World Chain has neither): anything missing is deployed by our
+ * gas wallet through CREATE2_DEPLOYER with the input of the original Ethereum deployment, which lands at the same
+ * address (checked before sending). dry: only check + estimate gas. Safe to run again.
+ */
+export const ensureOpenfortContracts = async (svc: SupabaseClient, chain: RecoveryChain, opts: { dry?: boolean } = {}) => {
+   const viem = await loadViem();
+   const client = await publicClientFor(chain.rpc);
+   const steps: string[] = [];
+   const missing: typeof OPENFORT_CONTRACTS = [];
+   for (const c of OPENFORT_CONTRACTS) {
+      if (await hasCode(client, c.address)) steps.push(`${c.name}: already there`);
+      else missing.push(c);
+   }
+   if (!missing.length) return { ok: true, chain: chain.key, steps };
+   if (!(await hasCode(client, CREATE2_DEPLOYER))) return { ok: false, chain: chain.key, steps, error: 'no CREATE2 deployer on this network' };
+   const eth = await publicClientFor(RECOVERY_CHAINS.ethereum.rpc);
+   // A dry run never loads the gas wallet's key: it estimates from a placeholder address.
+   const gasAccount = opts.dry ? null : await getGasAccount(svc);
+   const from = gasAccount?.address ?? ('0x000000000000000000000000000000000000dEaD' as Hex);
+   const chainObj = viem.defineChain({
+      id: chain.id,
+      name: chain.name,
+      nativeCurrency: { name: chain.native, symbol: chain.native, decimals: 18 },
+      rpcUrls: { default: { http: [chain.rpc] } }
+   });
+   // Dry run: a contract "deployed" in an earlier step is lent its Ethereum code, so the factory (whose constructor
+   // checks the account code exists) can be estimated too.
+   const pretend: { address: Hex; code: Hex }[] = [];
+   for (const c of missing) {
+      const tx = await eth.getTransaction({ hash: c.ethereumTx });
+      if (!sameAddress(tx.to, CREATE2_DEPLOYER)) return { ok: false, chain: chain.key, steps, error: `${c.name}: source tx is not a CREATE2 deploy` };
+      if (!sameAddress(create2Address(viem, tx.input), c.address)) return { ok: false, chain: chain.key, steps, error: `${c.name}: address math does not match` };
+      const gas = await client.estimateGas({
+         account: from,
+         to: CREATE2_DEPLOYER,
+         data: tx.input,
+         ...(pretend.length ? { stateOverride: pretend } : {})
+      });
+      if (!gasAccount) {
+         const code = await eth.getCode({ address: c.address });
+         if (code) pretend.push({ address: c.address, code });
+         const price = await client.getGasPrice();
+         steps.push(`${c.name}: would deploy (~${gas} gas, ~${viem.formatEther(gas * price)} ${chain.native} + data fee)`);
+         continue;
+      }
+      const walletClient = viem.createWalletClient({ account: gasAccount, chain: chainObj, transport: viem.http(chain.rpc, { timeout: 30_000 }) });
+      const hash = await walletClient.sendTransaction({ to: CREATE2_DEPLOYER, data: tx.input, gas: (gas * 12n) / 10n });
+      const rc = await client.waitForTransactionReceipt({ hash, timeout: 120_000 });
+      if (rc.status !== 'success' || !(await hasCode(client, c.address))) return { ok: false, chain: chain.key, steps, error: `${c.name}: deploy failed (${hash})` };
+      steps.push(`${c.name}: deployed (${hash})`);
+   }
+   if (!opts.dry) await teamAlert(svc, `🛠 Instant Wallet contracts set up on ${chain.name}, so money sent there by mistake can now come back.
+${steps.join('\n')}`);
+   return { ok: true, chain: chain.key, steps, dry: opts.dry === true };
+};
+
 // ── quote ────────────────────────────────────────────────────────────────────────────
 
 const myWallet = async (svc: SupabaseClient, userId: string): Promise<Hex | null> => {
@@ -373,6 +441,11 @@ export const quoteForUser = async (svc: SupabaseClient, userId: string): Promise
                continue;
             }
             const deployed = !!code && code !== '0x';
+            // A network without the Openfort factory (World Chain) gets it now, before the factory check below.
+            if (!deployed && !(await hasCode(client, OPENFORT_FACTORY))) {
+               const setupResult = await ensureOpenfortContracts(svc, chain);
+               if (!setupResult.ok) throw new Error(`network setup: ${setupResult.error}`);
+            }
             const setup = await accountSetup(svc, client, account, deployed);
             const quote: Quote = {
                amount: amount.toString(),

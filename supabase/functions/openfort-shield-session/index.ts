@@ -2,7 +2,16 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { gasWalletStatus, prepareGas } from '../_shared/selfGas.ts';
-import { finishBurns, quoteForUser, relayerBalances, scanWrongNetwork, type SubmitBody, submitForUser } from '../_shared/wrongNetwork.ts';
+import {
+   ensureOpenfortContracts,
+   finishBurns,
+   quoteForUser,
+   relayerBalances,
+   scanWrongNetwork,
+   type SubmitBody,
+   submitForUser
+} from '../_shared/wrongNetwork.ts';
+import { isRecoveryChain, RECOVERY_CHAINS } from '../_shared/wrongNetworkOp.ts';
 
 // Mints a one-time Openfort Shield "encryption session" for AUTOMATIC (self-custodial,
 // no-password) embedded-wallet recovery. This MUST run server-side: it holds the Shield
@@ -71,7 +80,7 @@ serve(async (req) => {
       const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
 
       // The original caller (shieldSession.ts) sends no body, so a missing/unparseable body is a mint.
-      const body = (await req.json().catch(() => ({}))) as { action?: string };
+      const body = (await req.json().catch(() => ({}))) as { action?: string; chain?: unknown; dry?: unknown };
 
       // Team-only: the self-paid-gas hot wallet's address and balance (creates its key on first
       // call). X-Admin-Token = ADMIN_API_TOKEN; any valid JWT (anon is fine) gets past verify_jwt.
@@ -84,11 +93,21 @@ serve(async (req) => {
 
       // Team/cron: money sent on the wrong network (_shared/wrongNetwork.ts). 'wrongnet_tick' = look for USDC on
       // other networks + finish bridges whose Circle attestation is ready; 'wrongnet_gas' = gas wallet per network.
-      if (body.action === 'wrongnet_tick' || body.action === 'wrongnet_gas') {
+      // 'wrongnet_setup' {chain, dry?} = deploy the Openfort factory + account code on a network that lacks them.
+      if (body.action === 'wrongnet_tick' || body.action === 'wrongnet_gas' || body.action === 'wrongnet_setup') {
          const adminToken = (Deno.env.get('ADMIN_API_TOKEN') ?? '').trim();
          const presented = (req.headers.get('X-Admin-Token') ?? '').trim();
          if (!adminToken || presented !== adminToken) return jsonResponse({ error: 'unauthorized' }, 401);
          if (body.action === 'wrongnet_gas') return jsonResponse(await relayerBalances(supabase));
+         if (body.action === 'wrongnet_setup') {
+            if (!isRecoveryChain(body.chain)) return jsonResponse({ error: 'bad chain' }, 400);
+            return jsonResponse(
+               await ensureOpenfortContracts(supabase, RECOVERY_CHAINS[body.chain], { dry: body.dry === true }).catch((err) => ({
+                  ok: false,
+                  error: err instanceof Error ? err.message : String(err)
+               }))
+            );
+         }
          const finished = await finishBurns(supabase).catch((err) => ({ error: err instanceof Error ? err.message : String(err) }));
          const scanned = await scanWrongNetwork(supabase).catch((err) => ({ error: err instanceof Error ? err.message : String(err) }));
          return jsonResponse({ finished, scanned });
