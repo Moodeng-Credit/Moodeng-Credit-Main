@@ -380,5 +380,16 @@ export const requiredPrefund = (
    op: Pick<UserOpV06, 'callGasLimit' | 'verificationGasLimit' | 'preVerificationGas' | 'maxFeePerGas'>
 ): bigint => (BigInt(op.callGasLimit) + BigInt(op.verificationGasLimit) + BigInt(op.preVerificationGas)) * BigInt(op.maxFeePerGas);
 
+/**
+ * Gas limit for our handleOps transaction. EntryPoint v0.6 spends up to verificationGasLimit validating (deploying a
+ * new account), then reverts the WHOLE transaction with "AA95 out of gas" unless callGasLimit + verificationGasLimit
+ * + 5000 is still left. A fixed 800k did exactly that for every not-yet-deployed account (650k + 300k): ours
+ * reverted, our signed op was then public, and another bundler landed it a block later (2026-12-02 and 12-03).
+ * Only the gas used is paid, so the limit leaves room for the worst case.
+ */
+export const HANDLE_OPS_OVERHEAD = 250_000n;
+export const handleOpsGas = (op: Pick<UserOpV06, 'callGasLimit' | 'verificationGasLimit' | 'preVerificationGas'>): bigint =>
+   BigInt(op.verificationGasLimit) * 2n + BigInt(op.callGasLimit) + BigInt(op.preVerificationGas) + HANDLE_OPS_OVERHEAD;
+
 /** USDC units (6 decimals) as dollars, e.g. 16654800n → "16.65". */
 export const usdcText = (units: bigint | string | number): string => (Number(BigInt(units)) / 1e6).toFixed(2);
