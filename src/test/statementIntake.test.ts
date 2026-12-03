@@ -113,6 +113,68 @@ describe('1. a statement that shows income is the income proof', () => {
    });
 });
 
+describe('1b. payday pay, and a statement figure that does not add up (2026-12-04)', () => {
+   // Said ₱25k+, paid on the 15th and 30th; ~₱45k came in over 31 days. Made-up figures.
+   const a: IntakeAnswers = { ...BASE, band: 'b25', payday: 'd1530', gcash: gcashAnswer } as IntakeAnswers;
+   const busy = (monthly: number, extra: Partial<IntakeRead> = {}) =>
+      statementRead(45_000, monthly, { history: { ...statementRead(45_000, monthly).history!, span_days: 31 }, ...extra });
+   const both = async () => {
+      const server = await import('../../supabase/functions/_shared/intakeCards');
+      const serverEval = await import('../../supabase/functions/_shared/intakeEvaluate');
+      return [
+         { statementIncomeRead, visibleCards, evaluateIntake, statementShownPhp: (await import('@/lib/intake/cards')).statementShownPhp },
+         { statementIncomeRead: server.statementIncomeRead, visibleCards: server.visibleCards, evaluateIntake: serverEval.evaluateIntake, statementShownPhp: server.statementShownPhp }
+      ];
+   };
+
+   it('the deposits on their paydays are the figure, not all the money in', async () => {
+      const reads: IntakeReads = { gcash: busy(45_000, { pay_source: 'money_in', payday_php: { d1530: 25_300, end: 8_500 } }) };
+      for (const x of await both()) {
+         expect(x.statementIncomeRead(a, reads)?.monthly_php).toBe(25_300);
+         // Paid at month end: ₱8,500 then, against ₱44k in and ₱25k+ said, doesn't add up (set aside, see below).
+         expect(x.statementIncomeRead({ ...a, payday: 'end' } as IntakeAnswers, reads)).toBeUndefined();
+         expect(x.statementIncomeRead({ ...a, band: 'b14', payday: 'end' } as IntakeAnswers, reads)?.monthly_php).toBe(8_500);
+         // Paid weekly: no payday figure, the read's own.
+         expect(x.statementIncomeRead({ ...a, payday: 'week' } as IntakeAnswers, reads)?.monthly_php).toBe(45_000);
+         const r = x.evaluateIntake(a, reads);
+         expect([r.shownPhp, r.group]).toEqual([25_300, 'g4']);
+      }
+   });
+
+   it('a real pay line found in the rows still counts when it is more than the payday deposits', async () => {
+      const reads: IntakeReads = { gcash: busy(20_000, { pay_source: 'pay_line', payday_php: { d1530: 12_000 } }) };
+      for (const x of await both()) expect(x.statementIncomeRead(a, reads)?.monthly_php).toBe(20_000);
+   });
+
+   it("a tiny figure beside ₱45k coming in is set aside: proof card asked, never tier 1, the team told why", async () => {
+      // A read from before the payday figures (no payday_php): ₱1,170 shown.
+      const reads: IntakeReads = { gcash: busy(1_170) };
+      for (const x of await both()) {
+         expect(x.statementIncomeRead(a, reads)).toBeUndefined();
+         expect(x.visibleCards(a, reads).map((c) => c.id)).toContain('proof');
+         const r = x.evaluateIntake(a, reads);
+         expect(r.shownPhp ?? null).toBeNull();
+         expect(r.tier).toBe('b10');
+         expect(r.group).toBe('g2');
+         expect(r.holds).toContain('incomplete');
+         expect(r.flags.some((f) => f.startsWith("Statement figure doesn't add up: ₱1,170 a month, but ₱44,129 came in"))).toBe(true);
+         expect(r.flags).not.toContain('Proof could not be read');
+         // The statement is still their history (kept in the answers, not dropped).
+         expect(x.visibleCards(a, reads).map((c) => c.id)).toContain('gcash');
+      }
+   });
+
+   it('not set aside when they said about what it shows, or when little comes in', async () => {
+      for (const x of await both()) {
+         // Said ₱10–14k (₱10,000 is under 2x ₱6,000): the figure stands, lowered to what is shown as always.
+         const low = { ...a, band: 'b10' } as IntakeAnswers;
+         expect(x.statementIncomeRead(low, { gcash: busy(6_000) })?.monthly_php).toBe(6_000);
+         // Under ₱10k a month coming in: nothing to compare with.
+         expect(x.statementIncomeRead(a, { gcash: statementRead(8_000, 1_000) })?.monthly_php).toBe(1_000);
+      }
+   });
+});
+
 describe('2. no statement at registration: the history is never asked again', () => {
    it('the interviewer and its help rounds skip the history once it is with a person', () => {
       const P = `${T}/intake-proof-1.jpg`;
