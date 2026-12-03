@@ -514,8 +514,8 @@ export default function IntakeFlow({
             uploadNote={strict && current === 'proof' ? PROOF_NOTE[lang] : undefined}
             onUploadExtra={(files) => void onUploadExtra(files)}
             onUpload={(files) => void onUpload(current as 'proof' | 'bill' | 'gcash', files)}
-            // A payslip for one cut-off: the other one, asked on the card (server proofGaps.ts words the dates).
-            gapNote={current === 'proof' ? (reads.proof?.gaps?.find((g) => g.code === 'payslip_other_half')?.[lang] ?? null) : null}
+            // A payslip: the half that came and the half still to send, by the dates the AI read (server payslipCard).
+            payHalves={current === 'proof' ? (reads.proof?.pay_halves ?? null) : null}
             onAddMore={(files) => void onUpload('proof', files, true)}
             uploadError={upload.error}
             uploadState={upload.state}

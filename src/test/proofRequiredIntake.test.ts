@@ -165,7 +165,7 @@ describe('proof required at the income cards', () => {
       expect(container.textContent).not.toContain('I can’t use this as proof');
    });
 
-   it('a payslip for one cut-off: the card asks for the other one by its dates; "Add that payslip" sends both, "I don’t have it" goes on', async () => {
+   it('a payslip for one cut-off: the card says which half came and asks for the other half by its dates; adding it sends both', async () => {
       const ONE = {
          path: `${T}/intake-proof-0.png`,
          status: 'read',
@@ -175,13 +175,7 @@ describe('proof required at the income cards', () => {
          period_days: 15,
          currency: 'PHP',
          warnings: [],
-         gaps: [
-            {
-               code: 'payslip_other_half',
-               en: 'Your payslip is for Nov 1–15. Please also send your payslip for the other cut-off, Nov 16–30.',
-               fil: 'Ang payslip mo ay para sa Nov 1–15. Paki-send din ang payslip mo sa kabilang cut-off, Nov 16–30.'
-            }
-         ]
+         pay_halves: { got: ['Nov 1–15'], full: false, need: 'Nov 16–30' }
       };
       const pick = async (name: string) => {
          const input = container.querySelector('input[type=file]') as HTMLInputElement;
@@ -192,18 +186,19 @@ describe('proof required at the income cards', () => {
          await settle(120);
       };
       step.result = { status: 'no_statement', statementId: 's', paths: [], intakeRead: null };
-      files.readIntakeCard.mockResolvedValueOnce(ONE).mockResolvedValueOnce({ ...ONE, period_days: 30, gaps: undefined });
+      files.readIntakeCard
+         .mockResolvedValueOnce(ONE)
+         .mockResolvedValueOnce({ ...ONE, monthly_php: 19_400, period_days: 30, pay_halves: { got: ['Nov 1–15', 'Nov 16–30'], full: true } });
       await mount(flow());
       await settle();
       await click(container.querySelector('[data-testid=stub-statement]') as HTMLElement);
       await settle(450);
       await pick('nov1-15.png');
-      expect(container.querySelector('[data-testid=proof-gap]')?.textContent).toBe(
-         'Your payslip is for Nov 1–15. Please also send your payslip for the other cut-off, Nov 16–30.'
-      );
+      expect(container.textContent).toContain('Got your payslip: Nov 1–15 ✓');
+      expect(container.querySelector('[data-testid=proof-gap]')?.textContent).toBe('That’s half a month. Now send the other half: Nov 16–30');
       expect(byText('Next')).toBeUndefined();
-      // "Add that payslip": the picker adds to the first one; both are read together and saved on the card.
-      await click(byText('Add that payslip'));
+      // "Add Nov 16–30 payslip": the picker adds to the first one; both are read together and saved on the card.
+      await click(byText('Add Nov 16–30 payslip'));
       await pick('nov16-30.png');
       expect(files.readIntakeCard).toHaveBeenLastCalledWith(T, 'proof', [
          expect.objectContaining({ name: 'nov1-15.png' }),
@@ -212,7 +207,8 @@ describe('proof required at the income cards', () => {
       expect(files.saveIntakeCard).toHaveBeenLastCalledWith(T, 'proof', {
          files: [expect.objectContaining({ name: 'nov1-15.png' }), expect.objectContaining({ name: 'nov16-30.png' })]
       });
-      // Nothing missing any more: the usual "Got it" + Next.
+      // A whole month: both halves named, nothing asked, Next.
+      expect(container.textContent).toContain('Got a whole month: Nov 1–15 + Nov 16–30 ✓');
       expect(container.querySelector('[data-testid=proof-gap]')).toBeNull();
       expect(byText('Next')).toBeDefined();
    });
@@ -228,7 +224,7 @@ describe('proof required at the income cards', () => {
          period_days: 15,
          currency: 'PHP',
          warnings: [],
-         gaps: [{ code: 'payslip_other_half', en: 'Your payslip is for Nov 1–15. Please also send … Nov 16–30.', fil: '…' }]
+         pay_halves: { got: ['Nov 1–15'], full: false, need: 'Nov 16–30' }
       });
       await mount(flow());
       await settle();
