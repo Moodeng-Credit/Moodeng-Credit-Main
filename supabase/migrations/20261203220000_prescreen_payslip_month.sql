@@ -1,8 +1,8 @@
 -- Pre-screening payslips added up to one month (George, 2026-12-03). The list and its sum are read by
 -- supabase/functions/_shared/prescreenPayslip.ts; here is how they count. A whole month counts in full
 -- (gross calibrated, counted_pay); half a month counts as what it shows, not doubled, until the other half
--- comes. Rows without a list, a list that does not fit the grader's read, and older rows marked
--- "grandfathered" (a borrower's doubled half) count exactly as before.
+-- comes. Rows without a list, or with a list that does not fit the grader's read, count exactly as before.
+-- Rows marked "grandfathered" (a borrower whose half was already doubled) keep the doubling, on gross.
 alter table public.pre_screenings add column if not exists payslip_month jsonb;
 comment on column public.pre_screenings.payslip_month is
   'Payslips in the proof of income, added up (prescreenPayslip.ts): {status full|part|unknown, gross, net, months, count, slips, agreed, grandfathered, asked_at}';
@@ -17,8 +17,7 @@ declare
   v_pay numeric;
   v_months numeric;
 begin
-  if p_month is null or jsonb_typeof(p_month) <> 'object' or coalesce(p_month->>'agreed', '') <> 'true'
-     or coalesce(p_month->>'grandfathered', '') = 'true' then
+  if p_month is null or jsonb_typeof(p_month) <> 'object' or coalesce(p_month->>'agreed', '') <> 'true' then
     return null;
   end if;
   v_pay := app_private.counted_pay(app_private.safe_num(p_month->>'gross'), app_private.safe_num(p_month->>'net'));
@@ -28,6 +27,10 @@ begin
   if p_month->>'status' = 'full' then
     v_months := app_private.safe_num(p_month->>'months');
     return round(v_pay / case when v_months between 0.85 and 3 then v_months else 1 end);
+  end if;
+  -- A borrower's half that was already doubled stays doubled (on gross now) until the other half comes.
+  if p_month->>'status' = 'part' and p_month->>'grandfathered' = 'true' then
+    return round(v_pay * 2);
   end if;
   if p_month->>'status' in ('part', 'unknown') then
     return round(v_pay);
