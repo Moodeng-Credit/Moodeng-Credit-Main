@@ -5,6 +5,9 @@
 //    lowercase_name  the name isn't capitalised ("claire" instead of "Claire")
 // George, 2026-11-23: people with one name can come in. no_last_name is still worked out (the probe
 // shows it) but never rejects on its own — see REJECT_FLAGS.
+// George, 2026-12-03: a name not written in English letters (Russian, Japanese, Arabic…) = reject.
+//    non_latin_name  any letter of the name is outside the Latin alphabet. Fancy Facebook fonts
+//                    (𝐌𝐚𝐫𝐢𝐚) are folded back to plain letters first, so they pass; accents (ñ) pass.
 //
 // The grey default picture is the same image for everyone, so it's spotted by its bytes: we keep a
 // SHA-256 of each person's picture (facebook_photo_hashes), and a picture another account also has is
@@ -24,17 +27,18 @@ import { testAccountRow } from './testAccount.ts';
 // deno-lint-ignore no-explicit-any
 type SupabaseClient = any;
 
-export type ProfileFlag = 'no_photo' | 'no_last_name' | 'lowercase_name';
+export type ProfileFlag = 'no_photo' | 'no_last_name' | 'lowercase_name' | 'non_latin_name';
 export type FbRejectMode = 'off' | 'observe' | 'reject';
 
 export const FLAG_TEXT: Record<ProfileFlag, string> = {
    no_photo: 'no Facebook photo (grey default picture)',
    no_last_name: 'no last name',
-   lowercase_name: 'name not capitalised'
+   lowercase_name: 'name not capitalised',
+   non_latin_name: 'name not in English letters'
 };
 
 // The flags that auto-reject. no_last_name is left out (George 2026-11-23: one-name accounts come in).
-export const REJECT_FLAGS: ReadonlySet<ProfileFlag> = new Set<ProfileFlag>(['no_photo', 'lowercase_name']);
+export const REJECT_FLAGS: ReadonlySet<ProfileFlag> = new Set<ProfileFlag>(['no_photo', 'lowercase_name', 'non_latin_name']);
 
 /** The flags of a check that reject them. Pure. */
 export const rejectingFlags = (flags: ProfileFlag[]): ProfileFlag[] => flags.filter((f) => REJECT_FLAGS.has(f));
@@ -60,6 +64,10 @@ export const splitFacebookName = (data: { name?: string | null; first_name?: str
    return { first: words[0] ?? '', last: words.slice(1).join(' ') };
 };
 
+/** True when any letter of the name is not a Latin letter (after folding fancy fonts to plain ones). */
+export const hasNonLatinLetters = (name: string): boolean =>
+   [...letters(name.normalize('NFKC'))].some((ch) => !/\p{Script=Latin}/u.test(ch));
+
 /** The name rules. Empty input (no name from SendPulse at all) flags nothing. */
 export const nameFlags = (first: string, last: string): ProfileFlag[] => {
    if (!first && !last) return [];
@@ -72,6 +80,7 @@ export const nameFlags = (first: string, last: string): ProfileFlag[] => {
    const lastWords = last.split(/\s+/).filter((w) => letters(w));
    const lastWord = [...lastWords].reverse().find((w) => !PARTICLES.has(letters(w).toLowerCase())) ?? '';
    if (startsLower(firstWord) || startsLower(lastWord)) flags.push('lowercase_name');
+   if (hasNonLatinLetters(`${first} ${last}`)) flags.push('non_latin_name');
    return flags;
 };
 
