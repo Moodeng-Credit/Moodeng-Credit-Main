@@ -185,6 +185,10 @@ export const MIN_MONTH_SHARE = 0.5;
 // Feb 28, or a Friday payday moving a few days) AND be a real part of the money in, unless it says salary/payroll.
 const PAY_MIN_SPAN_DAYS = 25;
 const PAY_MIN_SHARE_OF_IN = 0.25;
+// A deposit that says payroll/salary needs a smaller share, but still a real one (2026-12-03): a ₱1,170 transfer
+// read as "payroll" on a statement with ₱45.6k coming in (₱25k+ of it on her paydays) became her whole income and put
+// a ₱25k+ earner on tier 1. Under a tenth of the money in, a payroll line is not the income: money in counts instead.
+const PAYROLL_MIN_SHARE_OF_IN = 0.1;
 // Pay lands at most about weekly; dozens of similar store sales in a month are sales, not a salary.
 const PAY_MAX_PER_MONTH = 5;
 const PAYROLL_DEPOSIT = /\b(payroll|salary|sahod|gaji)\b/i;
@@ -241,7 +245,7 @@ export const computeMetrics = (doc: Extracted): Metrics => {
             payday: median(g.days),
             spanDays: g.times.length ? (Math.max(...g.times) - Math.min(...g.times)) / 86_400_000 : 0
          }))
-         .filter((g) => g.spanDays >= PAY_MIN_SPAN_DAYS && (PAYROLL_DEPOSIT.test(g.description) || g.monthly >= monthlyIn * PAY_MIN_SHARE_OF_IN))
+         .filter((g) => g.spanDays >= PAY_MIN_SPAN_DAYS && g.monthly >= monthlyIn * (PAYROLL_DEPOSIT.test(g.description) ? PAYROLL_MIN_SHARE_OF_IN : PAY_MIN_SHARE_OF_IN))
          .sort((a, b) => b.monthly - a.monthly)
          .map(({ spanDays: _span, ...g }) => g)[0] ?? null;
 

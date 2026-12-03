@@ -68,6 +68,16 @@ const statementRead = (moneyIn: number, monthly: number | null, extra: Partial<I
 
 describe('1. a statement that shows income is the income proof', () => {
    const a: IntakeAnswers = { ...BASE, gcash: gcashAnswer } as IntakeAnswers;
+   it('the team card calls it the statement, not the payslip (2026-12-03), on the phone and the server', async () => {
+      const said: IntakeAnswers = { ...a, band: 'b25' } as IntakeAnswers;
+      const reads: IntakeReads = { gcash: statementRead(8800, 8800) };
+      const { evaluateIntake: serverEvaluate } = await import('../../supabase/functions/_shared/intakeEvaluate');
+      for (const r of [evaluateIntake(said, reads), serverEvaluate(said, reads)]) {
+         expect(r.flags.some((f) => f.startsWith('Said ₱25k+, statement showed'))).toBe(true);
+         expect(r.flags.some((f) => /payslip showed/i.test(f))).toBe(false);
+         expect(r.callLines.some((l) => l.startsWith('Your statement shows about'))).toBe(true);
+      }
+   });
    it('shows income: no proof card, its figure is the shown income, the interviewer never asks for a proof', () => {
       const reads: IntakeReads = { gcash: statementRead(8800, 8800) };
       expect(statementIncomeRead(a, reads)?.monthly_php).toBe(8800);
