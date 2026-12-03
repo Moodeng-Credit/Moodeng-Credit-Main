@@ -559,6 +559,32 @@ Deno.test('monthly income: a twice-monthly salary counts both paydays', () => {
    assert(m.monthly_in > 20000);
 });
 
+Deno.test('monthly income: a tiny "payroll" line on a busy statement is not the income', () => {
+   // 2026-12-03: a ₱1,170 transfer read as payroll (Nov 6 and Dec 1) on a statement with ~₱45k in, most of it two
+   // payday transfers, became the whole income. Synthetic rows only.
+   const doc = base({
+      period_start: '2026-11-01',
+      period_end: '2026-12-01',
+      transactions: [
+         tx('2026-11-02', 5000, 5500, 'Transfer from K. Santos'),
+         tx('2026-11-06', 1170, 6670, 'Payroll transfer'),
+         tx('2026-11-14', 16800, 23470, 'Transfer from own bank'),
+         tx('2026-11-19', 3000, 26470, 'Transfer from J. Cruz'),
+         tx('2026-11-20', -20000, 6470),
+         tx('2026-11-30', 8500, 14970, 'Transfer from own bank'),
+         tx('2026-12-01', 1170, 16140, 'Payroll transfer')
+      ]
+   });
+   const m = computeMetrics(doc);
+   assertEquals(m.pay, null);
+   assertEquals(monthlyIncome(m), m.monthly_in);
+   assert(m.monthly_in > 30000);
+   // The same payroll line is still pay when it is a real part of the money in (10%+).
+   const rows = doc.transactions.filter((t) => !/own bank/.test(t.description));
+   const m2 = computeMetrics({ ...doc, transactions: rows });
+   assertEquals(m2.pay?.monthly, 1170);
+});
+
 Deno.test('monthly income: a salary without a payroll label still counts when it is most of the money in', () => {
    // Last working day of the month, 28 days apart: Oct 31 → Nov 28.
    const doc = base({
