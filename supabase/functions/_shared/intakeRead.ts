@@ -10,6 +10,7 @@ import { computeMetrics, type Extracted, type IncomeProofRead, PAYSLIP_LIST_NOTE
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
 import { payMonth } from './payslipMonth.ts';
+import { paydayPayAll } from './paydayPay.ts';
 import { bankInOf, cutoffLabel, day, longestGapOf, manilaToday, otherCutoff } from './proofGaps.ts';
 import { ageMonths, DEFAULT_LISTS, HISTORY_CHUNK_FILES, HISTORY_MAX_FILES, historyFacts, type Lists, mergeTransactions, toList } from './intakeHistory.ts'; // INTERVIEW hook
 import { GAMBLING_SEED, LENDER_SEED } from './intakeInterviewSignals.ts'; // INTERVIEW hook
@@ -148,6 +149,18 @@ export const toIntakeRead = (
          : {}),
       ...(history
          ? { monthly_in: read.monthly_in, betting: bettingOf(doc, Math.max(1, Math.round(metrics.months_covered || 1))), senders, regular }
+         : {}),
+      // PAYDAY PAY (2026-12-04, paydayPay.ts): the deposits on the 15th/30th or the month's end, for whichever payday
+      // they answered; pay_source says whether monthly_php is a pay line found in the rows or just the money in.
+      ...(history && doc.transactions.length
+         ? {
+              payday_php: paydayPayAll(
+                 doc.transactions.map((x) => ({ date: String(x.date ?? ''), amount: Number(x.amount) })),
+                 read.period_start,
+                 read.period_end
+              ),
+              pay_source: metrics.pay && (metrics.pay.monthly ?? 0) > 0 ? ('pay_line' as const) : ('money_in' as const)
+           }
          : {})
    };
 };

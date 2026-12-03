@@ -28,6 +28,7 @@ import {
    shownBand,
    sideNamed,
    statementIncomeRead,
+   statementOff,
    tierOf,
    usable,
    visibleAnswers,
@@ -218,7 +219,10 @@ const flagsOf = (a: IntakeAnswers, reads: IntakeReads, holds: HoldCode[]): strin
    const out: string[] = [];
    const proof = readFor(a, reads, 'proof');
    const shown = proofRead(a, reads);
-   if (!shown) out.push('Proof could not be read');
+   // DOESN'T ADD UP (2026-12-04): the statement's figure was set aside; say why instead of "could not be read".
+   const off = statementOff(a, reads);
+   if (off) out.push(`Statement figure doesn't add up: ${peso(off.shownPhp)} a month, but ${peso(off.inPhp)} came in — not used, check it`);
+   else if (!shown) out.push('Proof could not be read');
    if (a.debts?.has === 'yes' && hasApp(a) && a.debts.late === 'no' && a.appdebt?.why === 'late')
       out.push('Answers disagree: said no payment is late, then said late with the lending app');
    if (debtLate(a) && !holds.includes('debtlate') && !holds.includes('loanloan')) out.push('A debt payment is late');
