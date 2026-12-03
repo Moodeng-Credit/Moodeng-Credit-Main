@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
-import { ChevronRight, HelpCircle } from 'lucide-react';
+import { ChevronRight } from 'lucide-react';
 import posthog from 'posthog-js';
 import { useNavigate } from 'react-router-dom';
 
@@ -11,9 +11,11 @@ import { type LimitWhyAnswer, limitWhyView, parseLimitWhy } from '@/lib/limitWhy
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { limitNoticeKind } from '@/views/dashboard-v2/components/LimitStaysCard';
 import type { DashboardV2Language } from '@/views/dashboard-v2/types';
+import { usePlayEntry } from '@/views/pandesal/entry';
 
-// "Why didn't my limit go up?" (George, 2026-12-03): a small pill near the top of the home screen. Tapping it
-// opens one pop-up with Moodeng art, the reason for THEIR latest repayment (public.my_limit_why) and one button.
+// "Why didn't my limit go up?" (George, 2026-12-03): one row near the top of the home screen, in the same card
+// style as "Withdraw your USDC" (the first floating pill looked out of place), with the Moodeng art as its icon and
+// the reason as its headline. Tapping it opens one pop-up with Moodeng art, the reason for THEIR latest repayment (public.my_limit_why) and one button.
 // Hidden while the "paid late / repaid early" notice (LimitStaysCard) shows: that card already says why.
 // Same pop-up look as the dashboard's other ones (FastRepayNotice). Previews: ?why=top|team_top|small|check.
 
@@ -47,6 +49,8 @@ export default function LimitWhyPill({
    const { data } = useQuery({ queryKey: LIMIT_WHY_QUERY_KEY, queryFn: fetchLimitWhy, enabled: real, staleTime: 5 * 60_000 });
    const { data: notice, isSuccess: noticeKnown } = useQuery(limitNoticeQuery(real));
    const answer = real ? (data ?? null) : preview;
+   // "Borrowed less than your limit": today's games can still add a little, so offer them when they're open.
+   const play = usePlayEntry(real && answer?.reason === 'small');
    // Wait for the notice read so the pill never flashes in and out next to the card that already explains it.
    const hidden = !answer || (real && (!noticeKnown || limitNoticeKind(notice) !== null));
 
@@ -60,7 +64,7 @@ export default function LimitWhyPill({
    }, [open]);
 
    if (hidden || !answer) return null;
-   const view = limitWhyView(answer, language);
+   const view = limitWhyView(answer, language, Boolean(play));
 
    const onOpen = () => {
       setOpen(true);
@@ -71,22 +75,30 @@ export default function LimitWhyPill({
       setOpen(false);
       if (view.action === 'documents') navigate('/documents');
       if (view.action === 'messenger') window.open(messengerLink(), '_blank', 'noreferrer');
+      if (view.action === 'play' && play) navigate(play.to);
    };
 
    return (
       <>
-         <div className={`flex justify-center ${className}`}>
-            <button
-               type="button"
-               onClick={onOpen}
-               className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#ddd4ff] bg-[#f3efff] pl-2.5 pr-2 text-[14px] font-bold text-[#5a45e0] shadow-[0_1px_2px_rgba(60,40,140,0.08)] active:scale-[0.98] dark:border-[#3b2f63] dark:bg-[#231b3a] dark:text-[#c9bcff]"
-               data-testid="limit-why-pill"
-            >
-               <HelpCircle aria-hidden="true" className="size-[18px]" strokeWidth={2.4} />
-               {view.pill}
-               <ChevronRight aria-hidden="true" className="size-4 opacity-70" strokeWidth={2.6} />
-            </button>
-         </div>
+         <button
+            type="button"
+            onClick={onOpen}
+            className={`flex items-center gap-3 rounded-[20px] bg-white px-3.5 py-3 text-left shadow-[var(--dv2-shadow)] transition-transform duration-150 active:scale-[0.99] dark:bg-dv2-card ${className}`}
+            data-testid="limit-why-pill"
+         >
+            <img
+               src={view.art}
+               alt=""
+               aria-hidden="true"
+               className="size-12 shrink-0 rounded-full bg-white object-cover ring-2 ring-[#efeaff] dark:ring-dv2-tab"
+               draggable={false}
+            />
+            <span className="min-w-0 flex-1">
+               <span className="block text-[17px] font-semibold leading-6 text-[#0f172b] dark:text-[#f5f0ff]">{view.rowTitle}</span>
+               <span className="block text-[14px] leading-[18px] text-[#6b55f7] dark:text-[#b3a6ff]">{view.rowBody}</span>
+            </span>
+            <ChevronRight className="size-5 shrink-0 text-[#6b55f7] dark:text-[#b3a6ff]" aria-hidden="true" />
+         </button>
          {open ? (
             <div
                className="fixed inset-0 z-[80] flex overflow-y-auto overscroll-contain bg-[#140e22]/85 px-5 py-6 backdrop-blur-[3px]"

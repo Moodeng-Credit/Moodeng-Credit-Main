@@ -53,8 +53,15 @@ describe('limitWhyView', () => {
       }
    });
 
+   it('small loan offers games when they are open; at the top never does (games stop at the top)', () => {
+      const small = limitWhyView({ reason: 'small', borrowed: 20, limit: 40 }, 'en', true);
+      expect(small.action).toBe('play');
+      expect(small.button).toBe('Play now');
+      expect(limitWhyView({ reason: 'top' }, 'en', true).action).toBe('documents');
+   });
+
    it('Filipino copy for Filipino', () => {
-      expect(limitWhyView({ reason: 'top' }, 'fil').pill).toBe('Bakit hindi tumaas ang limit ko?');
+      expect(limitWhyView({ reason: 'top' }, 'fil').rowTitle).toBe('Nasa pinakamataas ka na sa ngayon');
    });
 });
 
