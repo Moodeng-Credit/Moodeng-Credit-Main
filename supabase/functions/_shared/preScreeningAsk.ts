@@ -24,7 +24,7 @@ import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 import { gapsForPreScreening } from './proofGaps.ts';
 import { intakeBlocksAutoGood, loadIntakeGate, notYetLabel, PROOF_ASK_START, proofAskQuestion, tier1Line } from './intakePlacement.ts';
 import { interviewFollowupFor, interviewGateInfoFor, interviewHelpNudges } from './intakeInterviewWire.ts'; // HOOK: income interview
-import { autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
+import { autoBlockLinked, autoRejectLinked, linkedRedFlag, loadLinkedAccounts } from './linkedAccounts.ts';
 import { outsideMarketFlag } from './marketCountry.ts';
 import { gamblingNotCheckedLine, gamblingRedFlag, type StatementGambling } from './statementGambling.ts';
 import { holdIfLinkedToNew } from './linkedHold.ts';
@@ -722,6 +722,13 @@ export async function autoDecideOrAsk(svc: SupabaseClient, id: string, card: { c
                replyToMessageId: card.msg
             }
          ).catch(() => undefined);
+         return;
+      }
+      // Linked to any other bad account → blocked for good on its own (pre-screening closed by blockForGood).
+      if (row.user_id && (await autoBlockLinked(svc, row.user_id))?.done === 'blocked') {
+         await sendTelegramMessage(card.chat, '🚫 Blocked automatically — linked to a bad account (details in the admin chat). Wrong? /unghost then /reopen', {
+            replyToMessageId: card.msg
+         }).catch(() => undefined);
          return;
       }
       // Linked to a borrower who is still new → on hold (one borrower per home): no auto ✅, the team sees why.
