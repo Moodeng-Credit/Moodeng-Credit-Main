@@ -549,7 +549,9 @@ const FLAG_SYSTEM = `A small lender auto-approves people whose pre-screening sco
 - "debt_cycle": this loan is to pay off another loan or debt, or they are paying other lending apps now (Tala, GLoan, Billease, SLoan…), from their answers or the proof of income
 - "allowance_only": their money is ONLY an allowance or family support, with no income from their own work (work plus some family money is fine)
 - "mule_or_gambling": money in their account doesn't fit the person: far MORE coming in than they said or than their job could make (e.g. ₱100k+ a month for someone who says ₱15k, or a small "business" with huge flows), money that comes in and goes straight out to others, or gambling (Casino Plus, BingoPlus, Arena Plus, OKBet, e-sabong…) — a possible mule or gambling account
-Reply with only json: {"red_flags": [{"code": "name_mismatch" | "fake_document" | "sick_family" | "debt_cycle" | "allowance_only" | "mule_or_gambling", "why": "a few plain words"}]} — an empty list when there are none.`;
+- "self_issued_proof": the proof of income is a payslip, certificate or salary letter from a business they own or run themselves (they are its owner, CEO, founder or proprietor): self-made, so not proof
+- "no_real_need": they plainly don't need a small loan: a big income (about ₱50,000+ a month) or plenty of savings, or they say they can pay it anyway, don't need the money, or just want to try or test how it works (a worker abroad / OFW earning more is normal: not this flag on income alone)
+Reply with only json: {"red_flags": [{"code": "name_mismatch" | "fake_document" | "sick_family" | "debt_cycle" | "allowance_only" | "mule_or_gambling" | "self_issued_proof" | "no_real_need", "why": "a few plain words"}]} — an empty list when there are none.`;
 
 const FLAG_LABEL: Record<string, string> = {
    name_mismatch: 'name on the document doesn’t match',
@@ -557,7 +559,11 @@ const FLAG_LABEL: Record<string, string> = {
    sick_family: 'loan for a sick family member',
    debt_cycle: 'borrowing to repay other loans',
    allowance_only: 'money is only allowance / family support',
-   mule_or_gambling: 'possible mule / gambling account (money doesn’t fit them)'
+   mule_or_gambling: 'possible mule / gambling account (money doesn’t fit them)',
+   // George 2026-12-04: an "entrepreneur" sent CEO payslips from his own company (₱146k/month) for a $15 loan,
+   // said he just wanted to "understand the process", and never paid.
+   self_issued_proof: 'payslip from their own business (self-issued, not proof)',
+   no_real_need: 'doesn’t need a small loan (big income / just testing us)'
 };
 
 /**
