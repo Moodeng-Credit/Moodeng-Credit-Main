@@ -371,6 +371,8 @@ const QR_ACTIONS = new Set([
 // Merchant store-QR payments (decode / create) and re-activating the payout capability stay tester-only;
 // every other qr action is the GCash / bank cash-out, which is open to everyone (see isBankPayoutPublic).
 const TESTER_ONLY_QR_ACTIONS = new Set(['decode', 'create', 'payout_activate']);
+// The bank-account cash-out's own steps: refused while telegram_bot_settings.bank_payout_public is 'off'.
+const BANK_ONLY_QR_ACTIONS = new Set(['bank_list', 'bank_create']);
 
 // E-wallets (GCash, Maya, GrabPay…) are off since 2026-11-07: Stableyard says they face scrutiny on PHP
 // rails and aren't a stable payout method. Banks only, unless telegram_bot_settings.bank_payout_ewallets
@@ -939,14 +941,23 @@ serve(async (req) => {
    const isQr = QR_ACTIONS.has(String(body?.qr ?? ''));
    const isOnboarding = ONBOARDING_ACTIONS.has(String(body?.onboarding ?? ''));
 
+   // Each cash-out has its own switch (2026-12-04, owner: "turn off all bank ones, only allow for qr cashout"):
+   // bank_payout_public gates only the bank steps, qr_cashout only the bank-QR steps, and the shared steps
+   // (the email + ID setup, status, get, sent) stay open while either one is on. Testers and admins pass all.
+   const bankPublic = isQr || isOnboarding ? await isBankPayoutPublic(admin) : false;
+   const qrCashOn = isQr || isOnboarding ? await isQrCashoutOn(admin) : false;
    if (isQr || isOnboarding) {
-      // GCash / bank cash-out (and the email + ID setup it needs) is open to every signed-in borrower
-      // since 2026-11-07. Kill switch: telegram_bot_settings bank_payout_public = 'off' → testers only again.
       const qrAction = String(body?.qr ?? '');
-      const testerOnly =
-         isQr && (TESTER_ONLY_QR_ACTIONS.has(qrAction) || (QR_CASHOUT_ACTIONS.has(qrAction) && !(await isQrCashoutOn(admin))));
-      if ((testerOnly || !(await isBankPayoutPublic(admin))) && !(await isQrTester())) {
-         return json({ error: 'Forbidden: not a QR payment tester', code: 'not_tester' }, 403);
+      const allowed =
+         isQr && TESTER_ONLY_QR_ACTIONS.has(qrAction)
+            ? false
+            : isQr && BANK_ONLY_QR_ACTIONS.has(qrAction)
+              ? bankPublic
+              : isQr && QR_CASHOUT_ACTIONS.has(qrAction)
+                ? qrCashOn
+                : bankPublic || qrCashOn;
+      if (!allowed && !(await isQrTester())) {
+         return json({ error: 'Cash-out is paused right now.', code: 'not_tester' }, 403);
       }
    } else if (Deno.env.get('STABLEYARD_DEPOSITS_PUBLIC') !== 'true' && !(await isAdmin())) {
       return json({ enabled: false, addresses: [], deposits: [] });
@@ -957,10 +968,11 @@ serve(async (req) => {
          // Apps that know the QR cash-out send qrCashout:true and get bankUp / qrCashout back, so they can
          // still offer the QR while the bank payout is down. Older apps keep getting enabled:false then.
          const wantsQr = body.qrCashout === true;
-         const qrOn = wantsQr && ((await isQrCashoutOn(admin)) || (await isQrTester()));
+         const qrOn = wantsQr && (qrCashOn || (await isQrTester()));
          // The account-number payout doesn't work yet (2026-11-15), so while the QR is on we skip Stableyard's
-         // bank list (it once took 11s and held the QR card back) and report the bank payout as down.
-         const bankUp = qrOn ? false : await bankPayoutUp();
+         // bank list (it once took 11s and held the QR card back) and report the bank payout as down. With the
+         // bank switch off the bank is down for everyone but testers, so older apps never offer it either.
+         const bankUp = qrOn || !(bankPublic || (await isQrTester())) ? false : await bankPayoutUp();
          if (!bankUp && !qrOn) return json({ enabled: false, code: 'payout_unavailable', error: 'Cash-out is unavailable right now.' });
          body.bankUp = bankUp;
          body.qrCashout = qrOn;
