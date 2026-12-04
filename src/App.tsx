@@ -21,6 +21,7 @@ import InAppBrowserNotice from '@/components/InAppBrowserNotice';
 import { LandingSessionCookie } from '@/components/landing/LandingSessionCookie';
 import { WalletLoadingOverlay } from '@/components/loading/WalletLoadingOverlay';
 import MarketingPageShell from '@/components/marketing/MarketingPageShell';
+import { NewUserPauseGate, NewUserPauseScreen } from '@/components/NewUserPauseGate';
 import { JourneyNudge } from '@/components/onboarding/JourneyNudge';
 import OpenInBrowserPrompt from '@/components/OpenInBrowserPrompt';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
@@ -396,6 +397,8 @@ export default function App() {
          <GuestAccountGate />
          {/* Two accounts, one person: "You already have a Moodeng account" (switch duplicate_account_help). */}
          <DuplicateAccountGate />
+         {/* New sign-ups paused until NEW_USER_PAUSE_UNTIL: Moodeng's maintenance screen for anyone not approved yet. */}
+         <NewUserPauseGate />
          {/* Approved on another account? Move this Facebook there (switch account_merge). */}
          <AccountMergeGate />
          {/* Back after Facebook killed the page mid-sign-in: one tap to the code screen. */}
@@ -513,6 +516,12 @@ export default function App() {
                }
             />
             {import.meta.env.DEV ? <Route path="/onboarding/start-preview" element={<OnboardingWelcome />} /> : null}
+            {showPreviewRoutes ? (
+               <Route
+                  path="/new-user-pause-preview"
+                  element={<NewUserPauseScreen lang={new URLSearchParams(window.location.search).get('lang') === 'fil' ? 'fil' : 'en'} />}
+               />
+            ) : null}
             {import.meta.env.DEV ? <Route path="/onboarding/wallet-preview" element={<WalletConnect />} /> : null}
             {import.meta.env.DEV ? <Route path="/onboarding/wallet-connected-preview" element={<WalletConnected />} /> : null}
             {import.meta.env.DEV ? <Route path="/onboarding/wallet-blocked-preview" element={<WalletBlocked />} /> : null}
