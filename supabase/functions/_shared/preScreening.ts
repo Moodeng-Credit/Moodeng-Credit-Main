@@ -362,6 +362,8 @@ They were also asked for about 1 month of proof of income (e-wallet or bank hist
 - 5-7: real income but thin, short, someone else's name, or only partly fits what they said
 - 2-4: barely any income, or it clearly contradicts what they said
 - 0-1: not proof of income at all, or "warnings" show signs of an edited or AI-made file
+A payslip, certificate of employment or salary letter from a business THEY own or run (they say they are its owner, CEO, founder, proprietor or "entrepreneur", or the employer is their own business) is self-issued: anyone can print one for themselves, so it is NOT proof of income. Score it 0-3 and add the flag "self-issued payslip from their own business, not proof". (A bank or e-wallet history showing real customers paying them is still real proof for a business owner.)
+Someone with a big income (about ₱50,000+ a month) or plenty of savings has no real need for a small loan. When their income is that big, or they say they don't need the money, can pay it anyway, or just want to try or test how the loan works, add the flag "doesn't need a small loan: ask why they are here". Workers abroad (OFWs) earning more than that is normal: not this flag on income alone.
 Then review everything together: does the name on the document match their name, does the job and income they said match the document, do the answers agree with each other. Put each thing that does not add up in "flags" (short plain English); leave it empty when everything fits.
 ${MEDICAL_PROMPT}
 Questions of kind "photo" or "doc" have no transcript here (you cannot see them): leave them out of "answers".

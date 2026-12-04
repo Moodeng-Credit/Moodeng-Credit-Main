@@ -141,6 +141,10 @@ Deno.test('red flags: plain ones and the AI list', () => {
    ]);
    assertEquals(toRedFlags({ red_flags: [] }), []);
    assertEquals(toRedFlags('junk'), []);
+   assertEquals(toRedFlags({ red_flags: [{ code: 'self_issued_proof', why: 'CEO of own company' }, { code: 'no_real_need' }] }), [
+      'payslip from their own business (self-issued, not proof) (CEO of own company)',
+      'doesn’t need a small loan (big income / just testing us)'
+   ]);
 });
 
 Deno.test('auto-decline: high medical costs, AI-graded, answers add up, 2h after grading, no team decision', () => {
