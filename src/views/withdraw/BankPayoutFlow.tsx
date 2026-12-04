@@ -139,6 +139,8 @@ async function call(isPreview: boolean, input: Record<string, string | boolean>)
       const sim = new URLSearchParams(window.location.search).get('sim');
       // ?sim=slow holds the setup for 28s to show the "Getting your cash-out ready" card.
       if (body.qr === 'setup' && sim === 'slow') await new Promise((r) => setTimeout(r, 28000));
+      // ?sim=paused shows the card for a cash-out whose switch is off.
+      if (body.qr === 'setup' && sim === 'paused') return { ok: false, code: 'not_tester', error: 'Cash-out is paused right now.' };
       if (body.qr === 'setup' && sim === 'email') return { ok: true, emailVerified: false, kycApproved: false, kycStatus: 'not_started' };
       if (body.qr === 'setup' && sim === 'verify') return { ok: true, emailVerified: true, kycApproved: false, kycStatus: 'not_started' };
       // ?sim=reuse shows the "use your Moodeng ID check" step; ?sim=reused shows it under review.
@@ -663,7 +665,7 @@ export default function BankPayoutFlow({
          // No account was made, so the email/ID steps can't work yet: the verify step shows a "nothing to
          // cash out yet" card (no wallet) or Try again, never the email form (2026-11-30: a new borrower
          // with no loan typed her email and got "No Stableyard account yet").
-         setError(res.code === 'no_wallet' ? '' : (res.error ?? 'Could not start. Try again.'));
+         setError(res.code === 'no_wallet' || res.code === 'not_tester' ? '' : (res.error ?? 'Could not start. Try again.'));
          setStep('verify');
          return;
       }
@@ -935,13 +937,19 @@ export default function BankPayoutFlow({
 
    if (step === 'verify' && setup && !setup.ok) {
       const noWallet = setup.code === 'no_wallet';
+      // The server's switch for this cash-out is off (code not_tester): say so plainly, never the raw error.
+      const paused = setup.code === 'not_tester';
       return (
          <div className="space-y-[12px]">
-            <SetupBanner art="email" line={noWallet ? 'Nothing to cash out yet' : 'Could not start'} />
+            <SetupBanner art="email" line={noWallet ? 'Nothing to cash out yet' : paused ? 'Cash-out is paused' : 'Could not start'} />
             <Panel>
                {noWallet ? (
                   <p className="text-center text-[15px] leading-[21px] text-[var(--ink)]">
                      Cash-out opens once your first loan is in your Moodeng wallet.
+                  </p>
+               ) : paused ? (
+                  <p className="text-center text-[15px] leading-[21px] text-[var(--ink)]">
+                     We&apos;re fixing cash-out. Your money is safe in your Moodeng app. Please check back soon.
                   </p>
                ) : (
                   <>
