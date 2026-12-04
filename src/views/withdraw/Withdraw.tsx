@@ -15,7 +15,6 @@ import {
    Loader2,
    MessageCircle,
    PlayCircle,
-   QrCode,
    ShieldAlert,
    X
 } from 'lucide-react';
@@ -761,49 +760,35 @@ function DirectPesoCard({ onSelect, spendable }: { onSelect: () => void; spendab
    );
 }
 
-/** The same card for the cash-out to your own bank's QR (shown while the bank payout is down). */
-function QrPesoCard({ onSelect, spendable, recommended }: { onSelect: () => void; spendable: number | null; recommended?: boolean }) {
+/** The cash-out to your own bank's QR as a plain row, like GCrypto and PDAX (owner, 2026-12-04). Icon made with
+ * Gemini in the app's 3D style: public/withdraw/bank-qr-icon.webp. */
+function BankQrAppIcon({ className = '' }: { className?: string }) {
+   return (
+      <div className={`rounded-[16px] overflow-hidden bg-[#7b64f4] ${className}`}>
+         <img src="/withdraw/bank-qr-icon.webp" alt="" width={46} height={46} className="h-full w-full object-cover" />
+      </div>
+   );
+}
+
+function QrPesoRow({ onSelect, spendable }: { onSelect: (id: Provider) => void; spendable: number | null }) {
    const { value: phpRate } = useUsdcRate('php');
    const pesos = estimatePesos(spendable, phpRate);
    const overCap = pesos != null && pesos > QR_MAX_PHP;
    return (
-      <button onClick={onSelect} className="relative w-full text-left outline-none">
-         {recommended ? (
-            <div className="absolute -top-[9px] left-[14px] z-10 bg-[var(--primary)] rounded-full px-[7px] py-[2px] shadow-sm flex items-center justify-center">
-               <span className="text-[8px] font-bold text-white uppercase tracking-[0.4px] leading-none">Recommended</span>
-            </div>
-         ) : null}
-         <div
-            className="rounded-[12px] border-2 border-[#6b55f7] bg-[var(--surface,#fff)] px-[14px] pt-[14px] pb-[14px] transition-all active:scale-[0.99]"
-            style={{ boxShadow: '0px 6px 18px rgba(107,85,247,0.16)' }}
-         >
-            <p className="flex items-center gap-[8px] text-[13px] font-semibold text-[var(--text-muted,#594d65)]">
-               <PhFlag className="h-[11px] w-[16px]" /> Cash out with
-            </p>
-            <p className="mt-[2px] text-[24px] font-black italic leading-[1.15] tracking-[-0.4px] text-[#6b55f7] dark:text-[#b3a6ff]">
-               Your bank&apos;s QR
-            </p>
-            <div className="mt-[10px] flex items-center gap-[10px]">
-               <span className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[11px] bg-[var(--surface-2,#f1eeff)]">
-                  <QrCode className="w-[26px] h-[26px] text-[#6b55f7] dark:text-[#a98bff]" strokeWidth={2.2} />
-               </span>
-               <p className="text-[14px] leading-[18px] text-[var(--text-muted,#45556c)]">Upload the QR from your bank app. No typing.</p>
-            </div>
-            {overCap ? (
-               <p className="mt-[10px] text-[14px] text-[var(--text-muted,#45556c)]">
-                  Up to <span className="font-bold text-[var(--ink)]">₱{QR_MAX_PHP.toLocaleString('en-PH')}</span> per cash-out · a fee each
-                  time
-               </p>
-            ) : pesos != null ? (
-               <p className="mt-[10px] text-[14px] text-[var(--text-muted,#45556c)]">
-                  You get about <span className="font-bold text-[var(--ink)]">₱{pesos.toLocaleString('en-PH')}</span> · fees included
-               </p>
-            ) : null}
-            <span className="mt-[12px] flex w-full items-center justify-center gap-[8px] rounded-[36px] bg-[linear-gradient(85deg,#ffe27a_0%,#ffbe1a_98%)] py-[12px] text-[16px] font-bold text-[#4a2a00] shadow-[0_6px_16px_rgba(255,180,0,0.35)]">
-               Tap to cash out <ChevronRight className="w-[18px] h-[18px]" strokeWidth={2.6} />
-            </span>
-         </div>
-      </button>
+      <PickerRow
+         onSelect={onSelect}
+         id="qr"
+         icon={<BankQrAppIcon className="w-[46px] h-[46px]" />}
+         name="Your bank's QR"
+         line1="Upload the QR from your bank app"
+         line2={
+            overCap
+               ? `Up to ₱${QR_MAX_PHP.toLocaleString('en-PH')} each time · a fee each`
+               : pesos != null
+                 ? `About ₱${pesos.toLocaleString('en-PH')} · fees included`
+                 : 'Straight to your bank · fees included'
+         }
+      />
    );
 }
 
@@ -994,7 +979,7 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                          the account-number card only if the QR cash-out is off and the bank payout is up. */}
                      {bankPayout &&
                         (qrCard ? (
-                           <QrPesoCard onSelect={() => selectProvider('qr')} spendable={spendable} />
+                           <QrPesoRow onSelect={selectProvider} spendable={spendable} />
                         ) : (
                            <DirectPesoCard onSelect={() => selectProvider('bank')} spendable={spendable} />
                         ))}
