@@ -37,8 +37,8 @@ export const EXTERNAL_LINKS = {
       messengerSpin: 'https://m.me/61589106561061?ref=spin',
       // A claimed voucher that never arrived: they paste our ready message into the chat.
       messengerVoucherHelp: 'https://m.me/61589106561061?ref=voucher_help',
-      // New sign-ups paused (maintenance screen after sign-up): they can still talk to the team.
-      messengerNewUserPause: 'https://m.me/61589106561061?ref=new_user_pause'
+      // New sign-ups paused (maintenance screen after sign-up): a plain chat with the Page, no bot flow.
+      messengerNewUserPause: 'https://m.me/61589106561061'
    },
    fund: {
       coinbaseOnramp: 'https://pay.coinbase.com/buy/select-asset',
