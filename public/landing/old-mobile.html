@@ -81,11 +81,7 @@
   }
 
   /* ---------- FACES STRIP (Tilt hero-carousel anatomy, Moodeng skin) ----------
-     ⚠️ AI-GENERATED PLACEHOLDER PORTRAITS (2026-07-12) — these are NOT real
-     borrowers. Rules while they're placeholders: keep this strip far from the
-     "No paid actors. No stock photos." claim in sec-proof, captions stay generic
-     use-cases (no names, no "Real borrower" tags), and swap in consented
-     real-borrower photos before presenting any of this as proof.
+     Frames from real borrowers' own videos (George confirmed 2026-11-18).
      Tilt anatomy: full-bleed marquee INSIDE the hero — cards drift slowly and
      bleed off both edges, swipe still works (JS pauses the drift, resumes after
      idle; prefers-reduced-motion gets a plain swipe row), 3:4 portrait card,
@@ -1102,7 +1098,7 @@
   }
   .vid .tag {
     position: absolute; left: 10px; right: 10px; bottom: 10px; text-align: left;
-    color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em;
+    color: #fff; font-size: 12px; font-weight: 800; letter-spacing: 0.08em;
     text-transform: uppercase; text-shadow: 0 2px 6px rgba(0,0,0,0.55);
   }
 
@@ -1718,10 +1714,9 @@
 </script>
 <link rel="stylesheet" href="/landing/uses-section.css?v=20261129-15" />
 <link rel="stylesheet" href="/landing/safe-section.css?v=20261129-11" />
-<link rel="stylesheet" href="/landing/flow-section.css?v=20261130-1" />
-<link rel="stylesheet" href="/landing/trash-section.css?v=20261129-11" />
+<link rel="stylesheet" href="/landing/flow-section.css?v=20261206-1" />
+<link rel="stylesheet" href="/landing/trash-section.css?v=20261206-1" />
 <link rel="stylesheet" href="/landing/rise.css?v=20261129-11" />
-<link rel="stylesheet" href="/landing/promo-section.css?v=20261129-23" />
 <link rel="stylesheet" href="/landing/live-section.css?v=20261129-11" />
 <link rel="stylesheet" href="/landing/stars-section.css?v=20261129-17" />
 <link rel="stylesheet" href="/landing/chat-proof.css?v=20261202-1" />
@@ -1937,8 +1932,10 @@
     <div class="wrap">
       <div class="hero-copy">
         <!-- First screen = the whole page for most visitors (Nov 2026: signed-out phone visitors
-             stay ~6s and almost never scroll). So the real deal, the steps and what you need
-             are all here. Terms match the app's fixed terms (src/lib/loanPricing.ts): 10%, 30 days. -->
+             stay ~6s and almost never scroll). So the real deal and what you need are here.
+             Terms match the app's fixed terms (src/lib/loanPricing.ts): 10%, 30 days.
+             The 4-step list was cut 2026-12-06 (George: too much text); the "How it works" section
+             right below carries the steps. Put it back here if first-screen sign-ups drop. -->
         <p class="label hero-eyebrow">Salary delayed? Bill due?</p>
         <h1>Small loans that <span class="accent">treat you right.</span></h1>
         <!-- What borrowers tell us they are running from (George, 2026-11-28): loan sharks and online
@@ -1956,19 +1953,11 @@
              "Get started" — labels stay concrete); reassure 3 fragments→2 —
              "no paperwork" cut here because the steps strip below carries it.
              Earlier critique (07-11) still applies: fragments only, no prose. -->
-        <ol class="hero-steps">
-          <li><span>1</span>Answer a few questions</li>
-          <li><span>2</span>Short video call</li>
-          <li><span>3</span>Money, usually the same day</li>
-          <li><span>4</span>Pay on time and your limit grows</li>
-        </ol>
         <p class="reassure">You need: a job or income, Facebook, and a valid ID.</p>
       </div>
     </div>
   <!-- ===================== FACES STRIP (Tilt hero-carousel anatomy) =====================
-       ⚠️ AI-GENERATED PLACEHOLDERS (2026-07-12) — not real borrowers. See the CSS
-       note: no names, no "Real borrower" tags, swap for consented real photos before
-       this strip can carry any proof claim. Amounts are honest product-range ($15–$60). -->
+       Frames from real borrowers' own videos (George confirmed 2026-11-18). -->
   <section class="sec-faces" aria-label="What people borrow for">
     <div class="faces-list">
       <div class="faces-track">
@@ -2009,66 +1998,6 @@
   </section>
   </header>
 
-  <!-- ===================== BELOW-HERO: card-led moment ===================== -->
-  <!-- Banner strip (George, 2026-11-29, after MAKE by KBank's promo banners): who this is for.
-       People who never borrowed because they fear harassment, people turned down by the big apps,
-       and the whole cost in one small table. -->
-  <section class="promo" aria-label="Who Moodeng is for">
-      <ul class="promo-track">
-        <li class="promo-slide promo-a is-on">
-          <span class="promo-spark" style="top:12%;left:6%;font-size:18px;color:#ffeaa6">✦</span><span class="promo-spark" style="top:70%;left:44%;font-size:14px;color:#fff;animation-delay:.9s">✦</span><span class="promo-spark" style="top:16%;right:8%;font-size:24px;color:#ffeaa6;animation-delay:1.4s">✦</span><span class="promo-spark" style="top:54%;right:3%;font-size:13px;color:#fff;animation-delay:.4s">✦</span>
-          <div class="promo-in">
-            <div class="promo-copy">
-              <span class="promo-ribbon" aria-hidden="true">🎀</span>
-              <p class="promo-small">Never borrowed before?</p>
-              <h2><i>✦</i>Scared of harassment?<i>✦</i></h2>
-              <p class="promo-word">Not at <span>Moodeng</span></p>
-              <p class="promo-fine">We never ask for your contacts, your photos or your messages. Nobody else hears about your loan.</p>
-              <a class="promo-go" data-start href="/request-board">Get your first loan <span class="arrow" aria-hidden="true">→</span></a>
-            </div>
-            <div class="promo-art">
-              <span class="promo-note" aria-hidden="true">so safe~</span>
-              <p class="promo-bubble"><b>Promise!</b>We never touch your contacts</p>
-              <div class="promo-phone" aria-hidden="true"><b>Contacts</b><i></i><i></i><i></i><span class="promo-lock">🔒</span></div>
-            </div>
-          </div>
-        </li>
-        <li class="promo-slide promo-b">
-          <div class="promo-in">
-            <div class="promo-copy">
-              <p class="promo-tagrow"><span class="promo-tag">Turned down?</span><span class="promo-tagline">by GLoan or Maya Credit</span></p>
-              <h2>Start small <em>with Moodeng</em></h2>
-              <ul class="promo-pills"><li>A real person talks to you</li><li>Your limit can grow</li><li>No hidden fees</li></ul>
-              <p class="promo-big"><span>Your first<small>loan is</small></span><b>$15</b></p>
-              <a class="promo-go" data-start href="/request-board">Get your first loan <span class="arrow" aria-hidden="true">→</span></a>
-              <p class="promo-fine">Not everyone is approved. A few questions and a short video call come first.</p>
-            </div>
-            <div class="promo-art">
-              <span class="promo-spark" style="top:4%;left:8%;font-size:34px">♥</span><span class="promo-spark" style="top:30%;right:2%;font-size:30px;animation-delay:1s">✚</span><span class="promo-spark" style="top:2%;right:26%;font-size:18px;animation-delay:.5s">✚</span>
-              <img class="promo-family" src="/landing/assets/promo/family.jpg" alt="A family of three smiling together" width="887" height="768" loading="lazy" />
-              <p class="promo-half">Easy to start<small>in the Moodeng app</small></p>
-            </div>
-          </div>
-        </li>
-        <li class="promo-slide promo-c">
-          <span class="promo-cloud" style="top:38%;left:-2%"></span><span class="promo-cloud" style="bottom:20%;right:2%;animation-delay:-4s"></span>
-          <span class="promo-coin" style="top:44%;left:36%"></span><span class="promo-coin" style="top:18%;right:5%;animation-delay:-3s"></span>
-          <div class="promo-in">
-            <div class="promo-copy">
-              <h2>Good to know</h2>
-              <p class="promo-pillhead">The whole cost, up front</p>
-              <img class="promo-mascot" src="/landing/assets/promo/hippo-announcer.png" alt="The Moodeng hippo with a megaphone" width="760" height="737" loading="lazy" />
-            </div>
-            <div class="promo-side">
-              <div class="promo-table"><span>Your first loan</span><b>You pay</b><span>You borrow $15</span><b>$16.50</b><span>Extra fees from Moodeng</span><b>$0</b></div>
-              <p class="promo-fine">You pay it back in 30 days. You see the amount and the date before you ask.</p>
-              <a class="promo-go" data-start href="/request-board">Get your first loan <span class="arrow" aria-hidden="true">→</span></a>
-            </div>
-          </div>
-        </li>
-      </ul>
-      <div class="promo-dots"><button type="button" class="is-on" aria-label="Banner 1"></button><button type="button" aria-label="Banner 2"></button><button type="button" aria-label="Banner 3"></button></div>
-  </section>
   <!-- What people use it for (2026-11-28). Shares come from 85 funded loans, Sept to Nov 2026, grouped
        by the reason each borrower wrote (bills and rent 42%, small business stock 16%, food / fare /
        daily needs 14%). No health or medicine examples: Moodeng covers an income gap. Update the shares by hand. Photos are generated illustrations with
@@ -2103,21 +2032,6 @@
             <figcaption class="uses-body"><span class="uses-share">1 in 5 say this</span><b>“My salary came late.”</b><span>You are paid. It just has not arrived yet.</span></figcaption>
           </figure>
         </div>
-      </div>
-    </div>
-    <!-- The rest of the message in short lines that appear one at a time on scroll (MAKE by KBank). -->
-    <div class="uses-bits">
-      <div class="uses-bitgroup">
-        <p class="uses-bit uses-bit-label">It is for you if</p>
-        <p class="uses-bit uses-bit-line">You have a job</p>
-        <p class="uses-bit uses-bit-line">Your pay is late</p>
-        <p class="uses-bit uses-bit-line">You can repay in 30 days</p>
-      </div>
-      <div class="uses-bitgroup">
-        <p class="uses-bit uses-bit-label">What you get</p>
-        <p class="uses-bit uses-bit-line">$15 now, more as you repay on time</p>
-        <p class="uses-bit uses-bit-line">$0 fees from us</p>
-        <p class="uses-bit uses-bit-line">Your contacts stay yours</p>
       </div>
     </div>
     <p class="uses-note">From 85 funded loans, September to November 2026. Photos are illustrations.</p>
@@ -2182,7 +2096,7 @@
             <div class="flow-copy">
               <p class="flow-step"><span class="n">4</span>Step 4 of 5 <i class="t">3 min</i></p>
               <h3>Ask for $15</h3>
-              <ul class="flow-ticks"><li>You see $16.50 and the date first</li><li>Verify your ID once</li></ul>
+              <ul class="flow-ticks"><li>You see $16.50 and the date first</li><li>$0 fees from Moodeng</li><li>The amount never grows</li><li>Verify your ID once</li></ul>
               
             </div>
             <div class="flow-stage">
@@ -2213,29 +2127,6 @@
         <button type="button" data-flow-prev aria-label="Previous step">←</button>
         <div class="flow-dots" aria-hidden="true"><i class="is-on"></i><i></i><i></i><i></i><i></i></div>
         <button type="button" data-flow-next aria-label="Next step">→</button>
-      </div>
-    </div>
-  </section>
-
-  <section class="sec-deal">
-    <div class="wrap">
-      <!-- Section closer between the two pins: the certainty checkmarks + CTA
-           kept from the old deal-panel. Hidden at ≥1024 — see .steps-closer
-           above, which folds this same content into the steps pin instead. -->
-      <div class="deal-panel compact">
-        <ul class="deal-list">
-          <li><span class="ok">✓</span><span>You’d give back <b>$16.50 in 30 days</b> — shown before you confirm.</span></li>
-          <li><span class="ok">✓</span><span><b>$0 fees from Moodeng.</b> The extra $1.50 goes to the person who funds you.</span></li>
-          <li><span class="ok">✓</span><span><b>The number never grows.</b> $16.50 today is $16.50 on the due date.</span></li>
-          <!-- "No APR, no growing fees" checkmark removed 07-12 (panel got step 4;
-               George: drop one line) — the claim lives on in story beats 3-5. -->
-          <!-- UX critique 2026-07-11: USDC disclosed up front, not FAQ-only -->
-          <li><span class="ok">✓</span><span>Funds arrive as <b>USDC</b> — a digital dollar built to stay worth $1. <a href="#faq-usdc">What’s USDC?</a></span></li>
-        </ul>
-        <div class="hero-cta-block">
-          <a class="cta" data-start href="/request-board"><span class="btn-label">Ask for what you need <span class="arrow">→</span></span></a>
-          <p class="reassure">Start tiny, stress-free — your first loan is $15.</p>
-        </div>
       </div>
     </div>
   </section>
@@ -2278,31 +2169,17 @@
     <div class="trash-inner" data-rise>
       <div class="trash-card trash-bin-card">
         <p class="trash-eyebrow">Done with these?</p>
-        <h3>Throw them away.</h3>
+        <h2 id="trash-title">Throw them away.</h2>
         <div class="trash-stage">
           <span class="trash-chip">Scam lending apps</span>
           <span class="trash-chip">Sky-high interest</span>
-          <span class="trash-chip">Bots that reject you for no reason</span>
+          <span class="trash-chip">Apps that message your family</span>
           <svg class="trash-bin" viewBox="0 0 96 112" aria-hidden="true">
             <g class="trash-lid"><path d="M8 26h80" /><path d="M36 26v-8a6 6 0 0 1 6-6h12a6 6 0 0 1 6 6v8" /></g>
             <path d="M16 38l5 60a8 8 0 0 0 8 8h38a8 8 0 0 0 8-8l5-60" />
             <path d="M38 52v38M58 52v38" />
           </svg>
         </div>
-      </div>
-      <div class="trash-card trash-people-card">
-        <p class="trash-eyebrow">What you get instead</p>
-        <h2 id="trash-title">Real people. Not a bot.</h2>
-        <div class="trash-faces">
-          <img src="/team/emma-moodeng.jpeg" alt="Emma from Moodeng" width="56" height="56" loading="lazy" />
-          <img src="/team/george.jpeg" alt="George from Moodeng" width="56" height="56" loading="lazy" />
-          <span>Emma and George.<br />You will talk to us.</span>
-        </div>
-        <ul class="trash-list">
-          <li>A person reads your request</li>
-          <li>A person calls you, on video</li>
-          <li>A person answers you on Messenger</li>
-        </ul>
       </div>
     </div>
   </section>
@@ -2311,8 +2188,7 @@
        Motion follows MAKE by KBank's two circles that slide in and meet at the app icon. -->
   <section class="safe" id="why-moodeng" aria-labelledby="safe-title">
     <div class="safe-head">
-      <p class="safe-eyebrow">Not an illegal OLA. Not 5-6.</p>
-      <h2 id="safe-title">We ask for less. That is the point.</h2>
+      <h2 id="safe-title">We ask for less.</h2>
     </div>
     <div class="safe-circles">
       <div class="safe-circle safe-circle-ask">
@@ -2334,7 +2210,6 @@
         <p class="safe-bit safe-line">No messages to your family</p>
         <p class="safe-bit safe-line">No public posts. No shaming.</p>
         <p class="safe-bit safe-line">No selling your information</p>
-        <p class="safe-bit safe-line safe-yes">Questions? A real person answers you</p>
       </div>
       <div class="safe-bit safe-chat">
         <p class="safe-chat-label">The only kind of reminder we send</p>
@@ -2389,10 +2264,9 @@
         <li class="live-row is-in"><span class="live-icon">💡</span><div class="live-main"><b>$15 for bills and rent</b><span>funded in 27 min</span></div><span class="live-when">12:39 pm</span></li>
         <li class="live-row is-in"><span class="live-icon">🍚</span><div class="live-main"><b>$15 for food and fare</b><span>funded in 5 min</span></div><span class="live-when">12:39 pm</span></li>
       </ul>
-      <div class="live-stats" data-live-stats>
-        <span>98% of due loans paid back</span>
-        <span>Typical wait: 22 min</span>
-      </div>
+      <!-- No saved numbers here (2026-12-06): a hard-coded "98% paid back" stayed on screen when the
+           live numbers failed to load. live-section.js fills this only with fresh figures. -->
+      <div class="live-stats" data-live-stats></div>
       <p class="live-note">Real loans. We show initials only; full names and reasons stay private.</p>
     </div>
   </section>
@@ -2401,14 +2275,8 @@
     <div class="wrap reveal">
       <!-- Moo-borrowers stars (George, 2026-11-29). No rating number: the stars sit above real borrower videos. -->
       <div class="moo-stars">
-        <p class="moo-stars-label">Our borrowers are Moo-borrowers</p>
         <ul class="moo-stars-row" role="img" aria-label="Five stars"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li></ul>
         <h2 id="proof-heading-m">Moo-borrowers love it here.</h2>
-        <ul class="moo-why">
-          <li><span aria-hidden="true">💬</span> They talk to real people</li>
-          <li><span aria-hidden="true">🎯</span> It helps them reach their goals</li>
-        </ul>
-        <p class="moo-note">Hear it from them. No paid actors.</p>
       </div>
       <div class="vidrow" data-rise>
         <a class="vid" href="https://youtube.com/shorts/2ZmuK7Vq40k" target="_blank" rel="noreferrer">
@@ -2454,33 +2322,12 @@
           <p class="chat-proof-note">A real borrower. We blurred their surname and photo.</p>
         </div>
       </div>
-      <div class="proof-stats">
-        <span class="stat"><b>Every</b> borrower — one verified real person</span>
-        <span class="stat"><b>Every</b> loan — funded by a person, not a bank</span>
-        <span class="stat"><b>Every</b> repayment — on the record</span>
-      </div>
-    </div>
-    <div class="wrap reveal">
-      <!-- "This card is saved for YOUR story" reserved card REMOVED (George
-           07-13: "we only need emma's thing there") — markup in git history,
-           .qcard.reserved CSS kept for when a real borrower quote lands. -->
-      <!-- Mission card (George 07-13): Emma's real photo + the why. The landing
-           version stays short and non-graphic — the full personal story (what
-           loan sharks did to people she loves) lives on /about, behind the link. -->
-      <div class="qcard mission">
-        <p class="qt">“Our mission is simple: make loan sharks obsolete. I’ve watched what they do to people I love. Moodeng is the answer we wished existed — honest, fair loans from real people, and credit that builds you up instead of burying you.”</p>
-        <div class="qwho">
-          <img class="av-photo" src="/team/emma-moodeng.jpeg" alt="Emma from the Moodeng team" loading="lazy" />
-          <span class="nm">Emma<span class="ctx">Moodeng team · <a href="/about">why it’s personal&nbsp;→</a></span></span>
-        </div>
-      </div>
     </div>
   </section>
 
   <!-- Meet the team (George, 2026-11-29): title slides in from the right, faces pop in with rings,
        hover or tap a face to see who it is. -->
   <section class="team" aria-labelledby="team-title">
-    <p class="team-eyebrow">Real people, not a bot</p>
     <h2 id="team-title">Meet the team.</h2>
     <div class="team-stage">
       <div class="team-person" role="button" tabindex="0" aria-expanded="false">
@@ -2501,13 +2348,12 @@
     <div class="wrap reveal">
       <!-- hippo OFF for now (George 2026-07-05: all mascots off until placement is decided)
       <img class="hippo" src="/landing/assets/hippos/thumb-up-right.png" alt="" /> -->
-      <p class="label">Talk to us</p>
       <h3 class="tile-h">Message us any time.</h3>
-      <p class="tile-cap" style="margin:8px auto 0">Message us any time — a human answers, usually the same day.</p>
+      <p class="tile-cap" style="margin:8px auto 0">A human answers, usually the same day.</p>
       <div class="talk-cards">
         <a class="talk-card" href="https://www.facebook.com/profile.php?id=61589106561061" target="_blank" rel="noreferrer">
           <span class="t-ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M13.4 21v-8.2h2.76l.42-3.2h-3.18V7.55c0-.93.26-1.56 1.59-1.56h1.68V3.13A22 22 0 0 0 14.2 3c-2.44 0-4.12 1.5-4.12 4.23v2.36H7.33v3.2h2.75V21h3.32z"/></svg></span>
-          <span><b>Facebook</b><span class="det">Moodeng Credit — message the page</span></span>
+          <span><b>Facebook</b><span class="det">Message the Moodeng Credit page</span></span>
           <span class="t-arr" aria-hidden="true">→</span>
         </a>
         <a class="talk-card" href="https://t.me/jimmymoodengcredit?text=Hi%2C%20I%20found%20you%20through%20Moodeng%20Credit%20and%20I%27d%20like%20to%20learn%20more." target="_blank" rel="noreferrer">
@@ -2579,12 +2425,11 @@
   <!-- ============= FAQ (copy needs George's sign-off before shipping) ============= -->
   <section class="sec-faq" id="faq">
     <div class="wrap reveal">
-      <p class="label">Common questions</p>
       <h3 class="tile-h">Questions people ask <span class="accent">us.</span></h3>
       <div class="faq-list">
         <details>
           <summary>What do I need to get a loan?</summary>
-          <p class="a">A job or steady income, a Facebook account, and a valid ID. The first time, you answer a few questions, show proof of income (like a payslip), and join a short video call with our team. Not everyone is approved. If you are, you can ask for your first $15 right away.</p>
+          <p class="a">A job or steady income, a Facebook account and a valid ID. You answer a few questions, show proof of income (like a payslip) and join a short video call. Not everyone is approved.</p>
         </details>
         <details>
           <summary>How fast is it?</summary>
@@ -2592,27 +2437,27 @@
         </details>
         <details>
           <summary>What happens if I can’t pay on time?</summary>
-          <p class="a">Paying late is serious: it stays on your record and future lenders see it, so it can cost you your next loan. If something changes, message us <b>before</b> the due date. What we <b>never</b> do: call your contacts, add surprise charges, or shame you.</p>
+          <p class="a">Paying late is serious. It stays on your record, future lenders see it, and it can cost you your next loan. If something changes, message us <b>before</b> the due date. We <b>never</b> call your contacts, add surprise charges or shame you.</p>
         </details>
         <details>
           <summary>Who is actually giving me the money?</summary>
-          <p class="a">Real people. Someone read your request and chose to help — not a company, not an algorithm.</p>
+          <p class="a">Real people. Someone read your request and chose to help.</p>
         </details>
         <details>
           <summary>If you don’t charge fees, how do you make money?</summary>
-          <p class="a">The extra you pay back — $1.50 on a $15 loan — goes to the <b>person who funded you</b>, as their thank-you for helping. Moodeng adds nothing on top of it: no service fee, no processing fee, no cut of your loan. That’s the whole model, and it’s on the screen before you say yes.</p>
+          <p class="a">The extra $1.50 on a $15 loan goes to the <b>person who funded you</b>. Moodeng adds nothing on top.</p>
         </details>
         <details>
           <summary>Is this legit? Who’s behind Moodeng?</summary>
-          <p class="a">Real people with names and faces — we watched illegal OLAs and 5-6 lenders hurt people we love, and built the opposite. Every borrower is one verified real person, every loan is on the record, and you can message us any time and a human answers. <a href="/about">Read our story</a>.</p>
+          <p class="a">We watched illegal OLAs and 5-6 lenders hurt people we love, and built the opposite. Every borrower is one verified real person and every loan is on the record. <a href="/about">Read our story</a>.</p>
         </details>
         <details>
           <summary>How do I turn it into pesos?</summary>
-          <p class="a">When the money lands, you can move it into pesos through apps you already use, like GCash — and move it back the same way when you repay.</p>
+          <p class="a">When the money lands, you move it into pesos through apps you already use, like GCash. You move it back the same way when you repay.</p>
         </details>
         <details id="faq-usdc">
           <summary>Why does the app say “USDC”?</summary>
-          <p class="a">USDC is a digital dollar — built to stay worth 1 US dollar, and you can check the peso value on screen before every move. It’s the form your loan arrives in, and it’s why our fees are <b>$0</b>: digital dollars move without banks taking a cut along the way. You turn it into pesos through apps like GCash — and the whole amount arrives. (The one tiny fee in the loop — a cent or two — happens when you repay, and it’s the converter’s, not ours.)</p>
+          <p class="a">USDC is a digital dollar, built to stay worth 1 US dollar. It’s the form your loan arrives in. You see the peso value before every move and turn it into pesos with apps like GCash. One tiny fee, a cent or two, happens when you repay. It’s the converter’s, not ours.</p>
         </details>
         <details>
           <summary>Why does it start at only $15?</summary>
@@ -2628,7 +2473,6 @@
   <section class="vids" aria-labelledby="vids-title">
     <div class="vids-head" data-rise>
       <div>
-        <p class="vids-eyebrow">Short videos from Emma and the team</p>
         <h2 id="vids-title">Watch how it works.</h2>
       </div>
       <div class="vids-arrows">
@@ -2653,10 +2497,10 @@
       <!-- hippo OFF for now (George 2026-07-05: all mascots off until placement is decided)
       <img class="hippo" src="/landing/assets/hippos/party.png" alt="" /> -->
       <h2 class="sec-h">Next time you’re short, you have somewhere to <span class="accent">turn.</span></h2>
-      <a class="cta" data-start href="/request-board"><span class="btn-label">Start with your first small loan <span class="arrow">→</span></span></a>
+      <a class="cta" data-start href="/request-board"><span class="btn-label">Get your first loan <span class="arrow">→</span></span></a>
       <!-- UX critique 2026-07-11 + density pass: one line only under a CTA. The hero
            carries the fragment facts; down here the single human closer stays. -->
-      <p class="reassure">Real people read your request and choose to help — usually within a few hours. You’ll know the moment someone says yes.</p>
+      <p class="reassure">Real people read your request and choose to help, usually within a few hours.</p>
     </div>
   </section>
 
@@ -3152,7 +2996,6 @@
 </script>
 <script src="/landing/first-touch.js?v=20261018-1" defer></script>
 <script src="/landing/start-links.js?v=20261128-1" defer></script>
-<script src="/landing/promo-section.js?v=20261129-22" defer></script>
 <script src="/landing/uses-section.js?v=20261129-15" defer></script>
 <script src="/landing/safe-section.js?v=20261129-11" defer></script>
 <script src="/landing/flow-section.js?v=20261130-1" defer></script>
