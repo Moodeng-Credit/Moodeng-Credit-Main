@@ -16,3 +16,38 @@ Deno.test('utility body: UTILITY type, named template, cleaned body params', () 
    assertEquals(b.message.template.name, 'moodeng_repay_reminder');
    assertEquals(b.message.template.components[0].parameters.map((p) => p.text), ['Ana', '20 USDC', 'Mon 1 Dec']);
 });
+
+Deno.test('textMessageBody: RESPONSE text, capped at 2000 chars', async () => {
+   const { textMessageBody } = await import('./metaMessenger.ts');
+   const b = textMessageBody('123456', 'x'.repeat(2500));
+   assertEquals(b.messaging_type, 'RESPONSE');
+   assertEquals(b.recipient.id, '123456');
+   assertEquals(b.message.text.length, 2000);
+});
+
+Deno.test('summarizeMetaWebhook: lane, kind, ref prefix, echo app; never message text', async () => {
+   const { summarizeMetaWebhook } = await import('./metaMessenger.ts');
+   const lines = summarizeMetaWebhook({
+      object: 'page',
+      entry: [
+         {
+            id: '1148756028310286',
+            time: 1,
+            standby: [
+               { sender: { id: '36467993596124868' }, message: { mid: 'm1', text: 'secret words' } },
+               { sender: { id: '1148756028310286' }, message: { mid: 'm2', text: 'hi', is_echo: true, app_id: 995342600637408 } }
+            ]
+         },
+         { id: '1', time: 2, messaging: [{ sender: { id: '2843972347' }, referral: { ref: '3598d58c-7ade__mdng_code=ABC123' } }] },
+         { id: '1', time: 3, changes: [{}] }
+      ]
+   });
+   assertEquals(lines, [
+      'standby message from=3646…',
+      'standby message from=1148… echo app=995342600637408',
+      'messaging referral from=2843… ref=3598d58c-7ade',
+      'other fields=changes'
+   ]);
+   assertEquals(lines.join(' ').includes('secret'), false);
+   assertEquals(lines.join(' ').includes('ABC123'), false);
+});
