@@ -567,7 +567,7 @@ export default function Repay() {
    const { payUsdc } = useWallet();
    const vaultDirectRepay = useVaultDirectRepay();
    const autoRepayLoanIds = useAutoRepayActiveLoans();
-   useBaseLessons(); // Base lessons hook: fetch early, before the address step
+   const baseLessonsQuery = useBaseLessons(); // Base lessons hook: fetch early, before the address step
    const account = useAccount();
    // Openfort-locked borrowers send via their embedded wallet; everyone else keeps wallet/Base.
    const activePaymentMethod = useActivePaymentMethod();
@@ -736,6 +736,10 @@ export default function Repay() {
       return (WIZARD_STEPS as readonly string[]).includes(fromUrl ?? '') ? (fromUrl as WizardStep) : 'amount';
    });
    const [fundSource, setFundSource] = useState<FundSourceId>(heroSourceId);
+   // Step 3 open: fetch the games chunk now, so it's ready by the address card (its 8 s give-up starts there).
+   useEffect(() => {
+      if (wizardStep === 'send' && !inIndonesia) void import('@/views/baseLessons/BaseLessonSteps');
+   }, [wizardStep, inIndonesia]);
    const [showCoinsPaused, setShowCoinsPaused] = useState(false);
    const selectFundSource = (id: FundSourceId) => {
       if (isPausedSource(id)) {
@@ -2705,9 +2709,12 @@ export default function Repay() {
          return `Buy a bit more than $${formatCurrency(amountShortfall)} USDC`;
       })();
       const cents = (n: number) => Math.round(n * 100) / 100;
-      // GCrypto card "How much USDC to buy": the lines add up to the big number exactly.
+      // GCrypto card "How much USDC to buy": the lines add up to the big number exactly. Balance not read yet:
+      // say so (never an empty card); Got it stays on, as the old guide never waited on the balance.
       const howMuch =
-         activeSource.id === 'gcrypto' && gcryptoBuy !== null && amountShortfall !== null ? (
+         activeSource.id === 'gcrypto' && usdcBalance === null ? (
+            <WaitRow>Checking your wallet…</WaitRow>
+         ) : activeSource.id === 'gcrypto' && gcryptoBuy !== null && amountShortfall !== null ? (
             <BuyAmountBox
                amount={formatCurrency(gcryptoBuy)}
                unit="USDC"
@@ -3226,14 +3233,20 @@ export default function Repay() {
                         onStep={(index, key) => trackRepay('repay_guide_step', { app: activeSource.id, step: key, index })}
                         howMuch={howMuch}
                         buyField={buyField}
+                        topUp={activeSource.id === 'gcrypto' ? gcryptoPesos : activeSource.id === 'pdax' ? pdaxPesos : null}
                         // Base games (quiz + basket, pinball the first time) stand in for the address card until
                         // they're done: right before the address, never at the start of step 3 (owner 2026-12-05).
-                        // Off / Indonesia / not loaded: the card shows untouched.
-                        renderCopyCard={(card) => (
-                           <BaseLessonGate key={activeSource.id} where="repay" app={inIndonesia ? null : repayVariant(activeSource.id)}>
-                              {card}
-                           </BaseLessonGate>
-                        )}
+                        // Off / Indonesia / failed: the card shows untouched. Still asking (a reload that resumes on this
+                        // card): wait for the answer (at most ~9 s: 4 s timeout, one retry) so the games aren't skipped.
+                        renderCopyCard={(card) =>
+                           baseLessonsQuery.isLoading && !inIndonesia && repayVariant(activeSource.id) ? (
+                              <WaitRow>Loading…</WaitRow>
+                           ) : (
+                              <BaseLessonGate key={activeSource.id} where="repay" app={inIndonesia ? null : repayVariant(activeSource.id)}>
+                                 {card}
+                              </BaseLessonGate>
+                           )
+                        }
                      />
                   )
                ) : null}

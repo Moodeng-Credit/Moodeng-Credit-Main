@@ -22,6 +22,7 @@ const buildCards = ({
    addressCard,
    howMuch = null,
    buyField = null,
+   topUp = null,
    renderCopyCard
 }: {
    appId: GuideAppId;
@@ -32,6 +33,7 @@ const buildCards = ({
    addressCard: ReactNode;
    howMuch?: ReactNode;
    buyField?: ReactNode;
+   topUp?: string | null;
    renderCopyCard?: (card: ReactNode) => ReactNode;
 }): GuideCard[] => {
    const copy: GuideCard = {
@@ -57,6 +59,7 @@ const buildCards = ({
             title: 'Open GCrypto, top up pesos',
             text: 'GCash → GCrypto → Top Up.',
             img: `${GCRYPTO_IMG}/step1-topup.webp`,
+            tip: topUp ? `Top up at least ${topUp}` : null,
             open: true
          },
          // The number on its own card first (they read it, tap Got it), then the buy card with one thing to
@@ -114,7 +117,8 @@ const buildCards = ({
             key: 'instapay',
             title: 'Send pesos to PDAX',
             text: 'Your bank or GCash → InstaPay → PDAX. Type the pesos, confirm.',
-            img: `${PDAX_IMG}/step0b-instapay.webp`
+            img: `${PDAX_IMG}/step0b-instapay.webp`,
+            tip: topUp ? `Send at least ${topUp}` : null
          },
          {
             key: 'find',
@@ -185,6 +189,8 @@ type Props = {
    howMuch?: ReactNode;
    /** GCrypto / PDAX: the amount to paste, with its Copy button, on the buy card. */
    buyField?: ReactNode;
+   /** GCrypto / PDAX: the pesos to top up / send in first (the same figure the buy cards use). */
+   topUp?: string | null;
    /** Wraps the address card (Repay: the Base games show in its place until they're done). */
    renderCopyCard?: (card: ReactNode) => ReactNode;
    memoryKey?: string;
@@ -203,6 +209,7 @@ export default function AppGuideSteps({
    finalStep,
    howMuch,
    buyField,
+   topUp,
    renderCopyCard,
    memoryKey,
    onStep
@@ -211,7 +218,7 @@ export default function AppGuideSteps({
       <GuideCards
          appName={appName}
          appLogo={appLogo}
-         cards={buildCards({ appId, appName, path, buyTip, money, addressCard, howMuch, buyField, renderCopyCard })}
+         cards={buildCards({ appId, appName, path, buyTip, money, addressCard, howMuch, buyField, topUp, renderCopyCard })}
          onOpenApp={openApp}
          finalStep={finalStep}
          memoryKey={memoryKey}
