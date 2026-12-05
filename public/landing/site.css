@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Archivo:ital,wght@0,400..900;1,500..800&family=Gabarito:wght@800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Figtree:ital,wght@0,400..900;1,500..800&family=Gabarito:wght@800&display=swap');
 
 :root {
    color-scheme: light;
@@ -24,8 +24,8 @@
    --night: oklch(17% 0.05 296);
    --night-2: oklch(23% 0.07 296);
    --night-text: oklch(88% 0.025 306);
-   --font: 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-   --font-display: 'Gabarito', 'Archivo', -apple-system, BlinkMacSystemFont, sans-serif;
+   --font: 'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+   --font-display: 'Gabarito', 'Figtree', -apple-system, BlinkMacSystemFont, sans-serif;
    --frame: 1280px;
    --measure: 68ch;
    --radius-sm: 12px;
@@ -275,7 +275,7 @@ li {
    font-family: var(--font);
    font-style: italic;
    font-weight: 750;
-   letter-spacing: -0.045em;
+   letter-spacing: -0.04em;
 }
 
 .surface-night .display em,
