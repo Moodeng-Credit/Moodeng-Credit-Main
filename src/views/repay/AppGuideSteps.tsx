@@ -192,3 +192,8 @@ export default function AppGuideSteps({
       />
    );
 }
+
+/** How many cards the app's guide shows, the waiting card included (the "6 steps" on the app picker). */
+export function guideCardTotal(appId: GuideAppId): number {
+   return buildCards({ appId, appName: '', path: '', buyTip: null, money: '', addressCard: null }).length + 1;
+}
