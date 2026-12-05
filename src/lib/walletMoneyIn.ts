@@ -93,7 +93,10 @@ export function useLoanToRepay({ fetchIfMissing = false }: { fetchIfMissing?: bo
  */
 export type RepaySlot = 'button' | 'placeholder' | 'none';
 
-export const repaySlot = (owes: LoanToRepay, { readFailed, lastSeen }: { readFailed: boolean; lastSeen: 'yes' | 'no' | null }): RepaySlot => {
+export const repaySlot = (
+   owes: LoanToRepay,
+   { readFailed, lastSeen }: { readFailed: boolean; lastSeen: 'yes' | 'no' | null }
+): RepaySlot => {
    if (owes === 'yes') return 'button';
    if (owes === 'no' || readFailed || lastSeen === 'no') return 'none';
    return 'placeholder';
