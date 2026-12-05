@@ -23,6 +23,14 @@ export default function AccountWalletPreview() {
             />
             <WalletActivity previewRows={PREVIEW_ROWS} />
 
+            <p className="mt-4 text-md-b2 font-medium text-md-neutral-700">Loans not read yet (Account, fresh load)</p>
+            <WalletBalanceCard
+               previewAddress="0x9a1F4c2b7e5D3a86F0c1B2e4d5A6c7B8e9F0a1B2"
+               previewBalance={12.5}
+               previewIsInstant
+               previewOwes="unknown"
+            />
+
             <p className="mt-4 text-md-b2 font-medium text-md-neutral-700">Empty wallet (zero state), no loan</p>
             <WalletBalanceCard previewAddress="0x9a1F4c2b7e5D3a86F0c1B2e4d5A6c7B8e9F0a1B2" previewBalance={0} previewIsInstant />
          </div>

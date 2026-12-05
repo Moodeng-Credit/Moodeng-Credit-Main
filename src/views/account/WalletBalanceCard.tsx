@@ -12,7 +12,7 @@ import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
 import { type LocaleCode, useLocalization } from '@/i18n';
 import { copyTextFromTap } from '@/lib/inAppHandoff';
 import { useUsdcRate } from '@/lib/useUsdcRate';
-import { type LoanToRepay, trackWalletMoneyIn, useLoanToRepay } from '@/lib/walletMoneyIn';
+import { type LoanToRepay, repaySlot, trackWalletMoneyIn, useLoanToRepay, useRepaySlot } from '@/lib/walletMoneyIn';
 import { getBaseWalletLockStatus } from '@/lib/walletProvider';
 import type { RootState } from '@/store/store';
 import ExportInstantWalletKey from '@/views/account/ExportInstantWalletKey';
@@ -161,8 +161,8 @@ type WalletBalanceCardProps = {
    previewAddress?: string;
    previewBalance?: number;
    previewIsInstant?: boolean;
-   /** Preview only: pretend the borrower does (true) or doesn't (false) owe on a loan. */
-   previewOwes?: boolean;
+   /** Preview only: pretend the borrower does (true) or doesn't (false) owe on a loan, or that loans aren't read yet. */
+   previewOwes?: boolean | 'unknown';
 };
 
 export default function WalletBalanceCard({ previewAddress, previewBalance, previewIsInstant, previewOwes }: WalletBalanceCardProps = {}) {
@@ -186,7 +186,11 @@ export default function WalletBalanceCard({ previewAddress, previewBalance, prev
    // opens /repay); with no loan there is nothing to add money for. The address copy in Wallet details works only when
    // we know they don't owe; owing or not known yet, that row sends them to /repay instead.
    const liveOwes = useLoanToRepay();
-   const owes: LoanToRepay = previewAddress !== undefined ? (previewOwes ? 'yes' : 'no') : liveOwes;
+   const isPreview = previewAddress !== undefined;
+   const owes: LoanToRepay = isPreview ? (previewOwes === 'unknown' ? 'unknown' : previewOwes ? 'yes' : 'no') : liveOwes;
+   // Button row only: while loans are still being read, Repay's place is held so Cash out doesn't move when it arrives.
+   const liveSlot = useRepaySlot(owes);
+   const slot = isPreview ? repaySlot(owes, { readFailed: false, lastSeen: null }) : liveSlot;
 
    // GCash-minded borrowers think in pesos — show the ≈₱ equivalent under the USDC number.
    const phpRate = useUsdcRate('php');
@@ -306,9 +310,19 @@ export default function WalletBalanceCard({ previewAddress, previewBalance, prev
                {balance != null && balance > 0 ? copy.subtitle : copy.emptySubtitle}
             </p>
 
-            {/* Money in / money out — the two GCash verbs. Add money only while a loan is open: it opens /repay. */}
-            <div className={`mt-4 grid gap-3 ${owes === 'yes' ? 'grid-cols-2' : 'grid-cols-1'}`}>
-               {owes === 'yes' ? (
+            {/* Money in / money out — the two GCash verbs. Repay only while a loan is open: it opens /repay. Its place
+                is held while loans are still being read (Account), so Cash out never shifts under a finger. */}
+            <div className={`mt-4 grid gap-3 ${slot === 'none' ? 'grid-cols-1' : 'grid-cols-2'}`}>
+               {slot === 'placeholder' ? (
+                  <span
+                     aria-hidden="true"
+                     className="animate-pulse rounded-[14px] border border-white/20 bg-white/10 px-4 py-3 text-md-b1 font-semibold"
+                     data-testid="wallet-repay-placeholder"
+                  >
+                     &nbsp;
+                  </span>
+               ) : null}
+               {slot === 'button' ? (
                   <button
                      type="button"
                      onClick={() => {
