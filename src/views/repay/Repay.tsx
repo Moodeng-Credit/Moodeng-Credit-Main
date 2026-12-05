@@ -2696,8 +2696,10 @@ export default function Repay() {
          amountShortfall !== null && amountShortfall > 0 ? Math.ceil(((amountShortfall + 0.5) * phpRate * 1.03) / 10) * 10 : null;
       const pdaxPesos = pdaxPesosValue !== null ? `₱${pdaxPesosValue.toLocaleString('en-PH')}` : null;
       const gcryptoBuy = amountShortfall !== null && amountShortfall > 0 ? suggestedGcryptoBuyAmount(amountShortfall) : null;
-      // The same buy in pesos at GCrypto's price (~2% over the market rate), for a buy screen that asks in pesos.
-      const gcryptoPesos = gcryptoBuy !== null && showPesos ? `₱${Math.ceil(gcryptoBuy * phpRate * 1.02).toLocaleString('en-PH')}` : null;
+      // Pesos to top up for that buy. GCash sells USDC a little over the market rate, so round up with a small
+      // cushion (₱10s); pesos left over just stay in their GCrypto.
+      const gcryptoPesos =
+         gcryptoBuy !== null && showPesos ? `₱${(Math.ceil((gcryptoBuy * phpRate * 1.02) / 10) * 10).toLocaleString('en-PH')}` : null;
       const buyTip = (() => {
          if (amountShortfall === null || amountShortfall <= 0) return null;
          if (activeSource.id === 'gcrypto' && gcryptoBuy !== null) return `Buy $${formatCurrency(gcryptoBuy)} USDC`;
@@ -2718,13 +2720,16 @@ export default function Repay() {
             <BuyAmountBox
                amount={formatCurrency(gcryptoBuy)}
                unit="USDC"
-               sub={gcryptoPesos ? `≈ ${gcryptoPesos}` : undefined}
+               sub={showPesos ? `≈ ${toPesos(gcryptoBuy)}` : undefined}
                lines={[
                   { label: 'You pay', value: `$${formatCurrency(payAmount)}` },
                   ...(cents(payAmount - amountShortfall) >= 0.01
                      ? [{ label: 'Already in your wallet', value: `−$${formatCurrency(cents(payAmount - amountShortfall))}` }]
                      : []),
-                  { label: 'Extra for GCash’s price + fee', value: `+$${formatCurrency(cents(gcryptoBuy - amountShortfall))}` }
+                  {
+                     label: cents(gcryptoBuy - amountShortfall) > 0.01 ? 'Send fee + 1 USDC minimum' : 'GCrypto send fee',
+                     value: `+$${formatCurrency(cents(gcryptoBuy - amountShortfall))}`
+                  }
                ]}
             />
          ) : null;
@@ -2736,7 +2741,6 @@ export default function Repay() {
                amount={formatCurrency(gcryptoBuy)}
                unit="USDC"
                copyText={gcryptoBuy.toFixed(2)}
-               note={gcryptoPesos ? `Asks in pesos? Type ${gcryptoPesos}.` : undefined}
             />
          ) : activeSource.id === 'pdax' && pdaxPesosValue !== null ? (
             <CopyAmountField
