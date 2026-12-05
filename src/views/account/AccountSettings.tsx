@@ -36,6 +36,7 @@ import {
    completeWalletChangeIntent,
    WALLET_CHANGE_FAILED_EVENT
 } from '@/lib/walletChangeIntent';
+import { trackWalletMoneyIn, useLoanToRepay } from '@/lib/walletMoneyIn';
 import { getBaseAccountConnector, getBaseWalletLockStatus, getWalletProviderLabel } from '@/lib/walletProvider';
 import { OPENFORT_WALLET_PROVIDER } from '@/lib/web3/openfort/config';
 import { useCreateInstantWallet, WALLET_FACE_GATE_ENABLED } from '@/lib/web3/openfort';
@@ -1547,6 +1548,10 @@ export default function AccountSettings() {
    // "Connect Base Account" label misdescribed the screen it opens.
    const walletSetupLabel = 'Connect';
    const isBorrower = user?.userRole === 'borrower';
+   // Borrowers: money into the wallet while a loan is open pays the loan, so while they owe (or before we know), the
+   // address row sends them to /repay (Base quiz + game) instead of copying. Lenders keep the copy. src/lib/walletMoneyIn.ts
+   const loanToRepay = useLoanToRepay({ fetchIfMissing: isBorrower });
+   const walletCopyGoesToRepay = isBorrower && loanToRepay !== 'no';
    const connectedWalletName = connector?.name;
    const baseWalletLock = getBaseWalletLockStatus(user);
    // Base Account OR an Openfort embedded wallet both count as a confirmed borrower wallet.
@@ -1618,6 +1623,7 @@ export default function AccountSettings() {
       if (!user?.walletAddress) return;
       // Old copy command first, then the clipboard API: some phone browsers refuse the clipboard API.
       const result = await copyTextFromTap(user.walletAddress);
+      trackWalletMoneyIn('wallet_address_copy', { where: 'account_settings', ok: result.ok, method: result.method });
       if (!result.ok) return;
       setWalletCopied(true);
       setTimeout(() => setWalletCopied(false), 2000);
@@ -2184,6 +2190,14 @@ export default function AccountSettings() {
                                        <p className="truncate text-md-b2 font-medium text-md-neutral-1200">
                                           {truncateAddress(user?.walletAddress || '')}
                                        </p>
+                                       {isBorrower ? (
+                                          <span
+                                             className="mt-0.5 inline-block rounded-full bg-[#fff4d6] px-2 py-0.5 text-[12px] font-bold text-[#7a4b00]"
+                                             data-testid="settings-wallet-base-only"
+                                          >
+                                             Base network only
+                                          </span>
+                                       ) : null}
                                        {/* A Base Account lives at Coinbase, not in an app the lender has installed. */}
                                        {isBaseAccountWallet ? (
                                           <a
@@ -2197,27 +2211,44 @@ export default function AccountSettings() {
                                           </a>
                                        ) : null}
                                     </div>
-                                    <button
-                                       type="button"
-                                       onClick={handleCopyWallet}
-                                       title="Copy wallet address"
-                                       className="flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-md-input px-md-1 text-md-b2 font-semibold text-md-blue-800 transition-colors duration-150 hover:bg-md-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-md-blue-800"
-                                       aria-label="Copy wallet address"
-                                    >
-                                       {walletCopied ? (
-                                          'Copied'
-                                       ) : (
-                                          <span
-                                             className="block size-5 bg-md-blue-800"
-                                             style={{
-                                                ...ICON_MASK,
-                                                WebkitMaskImage: "url('/icons/copy.svg')",
-                                                maskImage: "url('/icons/copy.svg')"
-                                             }}
-                                             aria-hidden="true"
-                                          />
-                                       )}
-                                    </button>
+                                    {walletCopyGoesToRepay ? (
+                                       <button
+                                          type="button"
+                                          onClick={() => {
+                                             trackWalletMoneyIn('wallet_address_to_repay', {
+                                                where: 'account_settings',
+                                                owes: loanToRepay
+                                             });
+                                             navigate('/repay');
+                                          }}
+                                          className="flex min-h-11 shrink-0 items-center justify-center rounded-md-input px-md-1 text-md-b2 font-semibold text-md-blue-800 transition-colors duration-150 hover:bg-md-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-md-blue-800"
+                                          data-testid="settings-wallet-repay"
+                                       >
+                                          Repay
+                                       </button>
+                                    ) : (
+                                       <button
+                                          type="button"
+                                          onClick={handleCopyWallet}
+                                          title="Copy wallet address"
+                                          className="flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-md-input px-md-1 text-md-b2 font-semibold text-md-blue-800 transition-colors duration-150 hover:bg-md-neutral-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-md-blue-800"
+                                          aria-label="Copy wallet address"
+                                       >
+                                          {walletCopied ? (
+                                             'Copied'
+                                          ) : (
+                                             <span
+                                                className="block size-5 bg-md-blue-800"
+                                                style={{
+                                                   ...ICON_MASK,
+                                                   WebkitMaskImage: "url('/icons/copy.svg')",
+                                                   maskImage: "url('/icons/copy.svg')"
+                                                }}
+                                                aria-hidden="true"
+                                             />
+                                          )}
+                                       </button>
+                                    )}
                                  </>
                               ) : (
                                  <>

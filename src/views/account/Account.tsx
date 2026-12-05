@@ -12,6 +12,7 @@ import { type LocaleCode, useLocalization } from '@/i18n';
 import { isUserVerified } from '@/lib/isUserVerified';
 import { useLadderLive } from '@/lib/ladderGate';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
+import { useLoanToRepay } from '@/lib/walletMoneyIn';
 import { formatPointsMajor } from '@/shared/points';
 import { logoutUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
@@ -303,6 +304,8 @@ export default function Account() {
    const displayName = user?.displayName || user?.username || 'User';
    const hasWallet = Boolean(user?.walletAddress);
    const isLender = user?.userRole === 'lender';
+   // The wallet card below needs to know if a borrower owes (Add money → /repay); this page doesn't read loans otherwise.
+   useLoanToRepay({ fetchIfMissing: !isLender && hasWallet });
    const isVerified = isUserVerified(user);
    const copy = ACCOUNT_COPY[locale];
    const walletSetupLabel = isLender ? copy.connectWallet : copy.addBaseWallet;
