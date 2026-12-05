@@ -1,7 +1,7 @@
 'use client';
 
 // Admin → Test lab → "Openfort deposit (test)". Browser-only: calls Openfort's public funding API with the
-// app's publishable key to get a one-off deposit address on another network. Money sent there should arrive
+// app's publishable key to get a deposit address on another network. Money sent there should arrive
 // in the signed-in admin's own Moodeng wallet as USDC on Base. Not shown to borrowers. The last 10 tests are
 // kept in this browser's localStorage so a refresh does not lose the address or its status.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -284,7 +284,8 @@ export default function OpenfortFundingTest() {
 
    const newestRoute = newest ? findRoute(newest.routeKey) : undefined;
    const newestStatus = newest ? statusText(newest.status) : null;
-   // Only offer the address while money can still go there (still waiting and not past its time).
+   // Only offer the address for a day and while still waiting. Openfort says an open address keeps working after
+   // that; a test tool has no reason to keep an old one on screen.
    const canSend = Boolean(newest && newestStatus?.tone === 'wait' && newest.expiresAt * 1000 > Date.now());
    const newestFees = newest && newestRoute ? feeSummary(newest.fees, newestRoute.decimals, newest.amount, newestRoute.nativeSymbol) : null;
 
@@ -383,8 +384,7 @@ export default function OpenfortFundingTest() {
                            You should get about ${dollars(newestFees.arrivesUsd)}.
                         </li>
                         {newestFees.gasLine ? <li className="text-[11px]">Network fee: {newestFees.gasLine}</li> : null}
-                        <li>Good until {formatTime(newest.expiresAt * 1000)}</li>
-                        <li>This address is for this test only. Each network and each new test gets a new one.</li>
+                        <li>Each network gets its own address. Openfort says it keeps working after today.</li>
                      </ul>
                   </>
                ) : null}
