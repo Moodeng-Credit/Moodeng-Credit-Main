@@ -4,8 +4,10 @@ import { unwrapResult } from '@reduxjs/toolkit';
 import {
    AlertTriangle,
    ArrowLeft,
+   CalendarDays,
    Check,
    ChevronDown,
+   ChevronRight,
    Clock,
    Copy,
    ExternalLink,
@@ -117,8 +119,10 @@ import WaltRepaySteps from '@/views/indonesia/walt/WaltRepaySteps';
 import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
 // Base lessons hook (base-lessons branch): off = this flow is unchanged.
 import { BaseAddressReveal, BaseLessonGate, useBaseLessons } from '@/views/baseLessons/BaseLessonGate';
+import { LOST_LINE } from '@/views/baseLessons/strings';
 import { repayVariant } from '@/views/baseLessons/placement';
-import AppGuideSteps from '@/views/repay/AppGuideSteps';
+import AppGuideSteps, { guideCardTotal } from '@/views/repay/AppGuideSteps';
+import { BaseOnlyBox, BuyAmountBox, CopyAmountField, RepayHelpRow, RepayStoryHead } from '@/views/repay/RepayStory';
 import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/gcryptoBuyAmount';
 import GcryptoPictureSteps from '@/views/repay/GcryptoPictureSteps';
 import RepaySourceCard from '@/views/repay/RepaySourceCard';
@@ -130,12 +134,6 @@ import CapHandoff from '@/views/tansan/CapHandoffLazy';
 // Already holding enough USDC: one screen with the Pay button (no steps).
 const WIZARD_STEPS = ['amount', 'source', 'send', 'pay'] as const;
 type WizardStep = (typeof WIZARD_STEPS)[number];
-const WIZARD_LABELS: Record<WizardStep, string> = {
-   amount: 'How much',
-   source: 'Pick an app',
-   send: 'Send USDC',
-   pay: 'Pay'
-};
 
 // Repay-funnel analytics (PostHog only runs in production, see main.tsx).
 const trackRepay = (event: string, props?: Record<string, unknown>) => {
@@ -144,50 +142,12 @@ const trackRepay = (event: string, props?: Record<string, unknown>) => {
 const repayMemoryKey = (loanId: string) => `moodeng-repay:${loanId}`;
 // Saved as a card number, so a guide whose cards change gets a new key (PDAX went 12 → 7 cards on
 // 2026-11-23): someone mid-way starts that app's cards again instead of landing on the wrong one.
-const GUIDE_VERSION: Partial<Record<string, string>> = { pdax: ':v2' };
+// Bump an app's version when its card list changes, so a saved step never lands on the wrong card.
+const GUIDE_VERSION: Partial<Record<string, string>> = { pdax: ':v2', gcrypto: ':v2' };
 const repayGuideMemoryKey = (loanId: string, source: string) =>
    `moodeng-repay-guide:${loanId}:${source}${GUIDE_VERSION[source] ?? ''}`;
 type RepayMemory = { step: WizardStep; source: FundSourceId; amount: string };
 
-function RepayTrail({ step, onPick }: { step: WizardStep; onPick: (step: WizardStep) => void }) {
-   const index = WIZARD_STEPS.indexOf(step);
-   return (
-      <div className="pt-1">
-         <ol className="flex items-center justify-between gap-1" aria-label={`Step ${index + 1} of ${WIZARD_STEPS.length}`}>
-            {WIZARD_STEPS.map((key, i) => {
-               const done = i < index;
-               const isCurrent = i === index;
-               return (
-                  <li key={key} className="flex flex-1 items-center last:flex-none">
-                     <button
-                        type="button"
-                        aria-current={isCurrent ? 'step' : undefined}
-                        aria-label={WIZARD_LABELS[key]}
-                        disabled={!done}
-                        onClick={() => onPick(key)}
-                        className={`grid size-9 shrink-0 place-items-center rounded-full text-[15px] font-extrabold transition ${
-                           done
-                              ? 'bg-[#2f9e44] text-white'
-                              : isCurrent
-                                ? 'bg-[#ffd75a] text-[#4a2a00] ring-4 ring-[#ffe9a8] dark:ring-[#4a3a10]'
-                                : 'bg-[#efe6cc] text-[#9a8a6a] dark:bg-[#2a2335] dark:text-[#8a7f99]'
-                        }`}
-                     >
-                        {done ? <Check aria-hidden="true" className="size-4" strokeWidth={3.5} /> : i + 1}
-                     </button>
-                     {i < WIZARD_STEPS.length - 1 ? (
-                        <span className={`mx-1 h-1 flex-1 rounded-full ${done ? 'bg-[#2f9e44]' : 'bg-[#efe6cc] dark:bg-[#2a2335]'}`} />
-                     ) : null}
-                  </li>
-               );
-            })}
-         </ol>
-         <p className="mt-2 text-center text-[14px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
-            Step {index + 1} of {WIZARD_STEPS.length} · {WIZARD_LABELS[step]}
-         </p>
-      </div>
-   );
-}
 
 const quickRepaymentFractions = [
    { label: '25%', value: 0.25 },
@@ -223,6 +183,11 @@ const baseCoinLabel = (sourceId: string) => (sourceId === 'gcrypto' ? 'USDC (Bas
 const USDCBASE_PHOTO: Record<string, string> = {
    pdax: '/repay-guides/pdax/step8-coin.webp',
    gcrypto: '/repay-guides/gcrypto/step4-confirm.webp'
+};
+// The address card's "Send on Base only" box: the bit of the app's own screen that says Base.
+const BASE_SCREEN: Record<string, { img: string; alt: string }> = {
+   gcrypto: { img: '/base-lessons/gcrypto-send-top.jpg', alt: 'GCrypto send screen that says SEND USDC (Base)' },
+   pdax: { img: '/base-lessons/pdax-usdcbase-pick.jpg', alt: 'PDAX list with USDCBASE (Base) picked, not C-chain or Polygon' }
 };
 
 const fundSources = [
@@ -602,7 +567,7 @@ export default function Repay() {
    const { payUsdc } = useWallet();
    const vaultDirectRepay = useVaultDirectRepay();
    const autoRepayLoanIds = useAutoRepayActiveLoans();
-   useBaseLessons(); // Base lessons hook: fetch early, before the address step
+   const baseLessonsQuery = useBaseLessons(); // Base lessons hook: fetch early, before the address step
    const account = useAccount();
    // Openfort-locked borrowers send via their embedded wallet; everyone else keeps wallet/Base.
    const activePaymentMethod = useActivePaymentMethod();
@@ -771,6 +736,10 @@ export default function Repay() {
       return (WIZARD_STEPS as readonly string[]).includes(fromUrl ?? '') ? (fromUrl as WizardStep) : 'amount';
    });
    const [fundSource, setFundSource] = useState<FundSourceId>(heroSourceId);
+   // Step 3 open: fetch the games chunk now, so it's ready by the address card (its 8 s give-up starts there).
+   useEffect(() => {
+      if (wizardStep === 'send' && !inIndonesia) void import('@/views/baseLessons/BaseLessonSteps');
+   }, [wizardStep, inIndonesia]);
    const [showCoinsPaused, setShowCoinsPaused] = useState(false);
    const selectFundSource = (id: FundSourceId) => {
       if (isPausedSource(id)) {
@@ -2723,13 +2692,15 @@ export default function Repay() {
       };
       // PDAX: they type the pesos. Its price runs ~2% over the market rate and sending out costs a
       // little USDC, so round up with a buffer.
-      const pdaxPesos =
-         amountShortfall !== null && amountShortfall > 0
-            ? `₱${(Math.ceil(((amountShortfall + 0.5) * phpRate * 1.03) / 10) * 10).toLocaleString('en-PH')}`
-            : null;
+      const pdaxPesosValue =
+         amountShortfall !== null && amountShortfall > 0 ? Math.ceil(((amountShortfall + 0.5) * phpRate * 1.03) / 10) * 10 : null;
+      const pdaxPesos = pdaxPesosValue !== null ? `₱${pdaxPesosValue.toLocaleString('en-PH')}` : null;
+      const gcryptoBuy = amountShortfall !== null && amountShortfall > 0 ? suggestedGcryptoBuyAmount(amountShortfall) : null;
+      // The same buy in pesos at GCrypto's price (~2% over the market rate), for a buy screen that asks in pesos.
+      const gcryptoPesos = gcryptoBuy !== null && showPesos ? `₱${Math.ceil(gcryptoBuy * phpRate * 1.02).toLocaleString('en-PH')}` : null;
       const buyTip = (() => {
          if (amountShortfall === null || amountShortfall <= 0) return null;
-         if (activeSource.id === 'gcrypto') return `Buy $${formatCurrency(suggestedGcryptoBuyAmount(amountShortfall))} USDC`;
+         if (activeSource.id === 'gcrypto' && gcryptoBuy !== null) return `Buy $${formatCurrency(gcryptoBuy)} USDC`;
          // PDAX: they type the pesos, so show pesos. PDAX's price runs ~2% over the market rate and
          // sending out costs a little USDC, so round up with a buffer.
          if (activeSource.id === 'pdax') return `Type ${pdaxPesos}`;
@@ -2737,37 +2708,49 @@ export default function Repay() {
          if (breakdown) return `Buy $${formatCurrency(getAmountToBuy(breakdown, amountShortfall))} USDC`;
          return `Buy a bit more than $${formatCurrency(amountShortfall)} USDC`;
       })();
-      // Under the "Buy …" header: the pesos for a dollar figure, and why it's less than the loan.
-      const buySubtitle = (() => {
-         if (amountShortfall === null || amountShortfall <= 0) return undefined;
-         const parts: string[] = [];
-         if (showPesos && activeSource.id === 'gcrypto') parts.push(`≈ ${toPesos(suggestedGcryptoBuyAmount(amountShortfall))}`);
-         if (usdcBalance !== null && usdcBalance >= 0.01) parts.push(`You have $${formatCurrency(usdcBalance)} already`);
-         parts.push('covers fees');
-         return parts.join(' · ');
+      const cents = (n: number) => Math.round(n * 100) / 100;
+      // GCrypto card "How much USDC to buy": the lines add up to the big number exactly. Balance not read yet:
+      // say so (never an empty card); Got it stays on, as the old guide never waited on the balance.
+      const howMuch =
+         activeSource.id === 'gcrypto' && usdcBalance === null ? (
+            <WaitRow>Checking your wallet…</WaitRow>
+         ) : activeSource.id === 'gcrypto' && gcryptoBuy !== null && amountShortfall !== null ? (
+            <BuyAmountBox
+               amount={formatCurrency(gcryptoBuy)}
+               unit="USDC"
+               sub={gcryptoPesos ? `≈ ${gcryptoPesos}` : undefined}
+               lines={[
+                  { label: 'You pay', value: `$${formatCurrency(payAmount)}` },
+                  ...(cents(payAmount - amountShortfall) >= 0.01
+                     ? [{ label: 'Already in your wallet', value: `−$${formatCurrency(cents(payAmount - amountShortfall))}` }]
+                     : []),
+                  { label: 'Extra for GCash’s price + fee', value: `+$${formatCurrency(cents(gcryptoBuy - amountShortfall))}` }
+               ]}
+            />
+         ) : null;
+      // The buy card's one thing to copy: the amount to type in the app (bare number, pastes straight in).
+      const buyField =
+         activeSource.id === 'gcrypto' && gcryptoBuy !== null ? (
+            <CopyAmountField
+               label="Paste this amount, then buy"
+               amount={formatCurrency(gcryptoBuy)}
+               unit="USDC"
+               copyText={gcryptoBuy.toFixed(2)}
+               note={gcryptoPesos ? `Asks in pesos? Type ${gcryptoPesos}.` : undefined}
+            />
+         ) : activeSource.id === 'pdax' && pdaxPesosValue !== null ? (
+            <CopyAmountField
+               label="Type this in pesos, then Buy"
+               amount={pdaxPesosValue.toLocaleString('en-PH')}
+               unit="pesos"
+               copyText={String(pdaxPesosValue)}
+            />
+         ) : null;
+      // Left cell of the money box: "Due", or "Payment 1 of 2" on a split loan.
+      const dueLabel = (() => {
+         const next = currentMilestone(selectedLoan);
+         return next ? `Payment ${next.index + 1} of ${next.count}` : 'Due';
       })();
-      const backLink = (to: WizardStep) => (
-         <button
-            type="button"
-            onClick={() => goTo(to)}
-            className="mx-auto mt-1 text-[15px] font-bold text-[#8a7a5a] underline-offset-2 hover:underline dark:text-[#c9b98f]"
-         >
-            ← Back
-         </button>
-      );
-      const dueLine = (
-         <span
-            className={`inline-flex items-center gap-1.5 text-[15px] font-bold ${
-               isLoanOverdue(selectedLoan) || isLoanDueSoon(selectedLoan)
-                  ? 'text-red-600 dark:text-red-400'
-                  : 'text-[#7a6a4f] dark:text-[#bfb29a]'
-            }`}
-         >
-            <Clock className="size-4 shrink-0" aria-hidden="true" />
-            {getPaymentPrefix(selectedLoan)}
-            {isLoanOverdue(selectedLoan) ? 'Past due' : `Due ${getDueDateShortCopy(selectedLoan)} · ${getDueCountdownCopy(selectedLoan)}`}
-         </span>
-      );
       // Pesos big, dollars small (Indonesian-geo borrowers just see dollars).
       const bigMoney = (usd: number) => (
          <div className="flex flex-col items-center">
@@ -2841,19 +2824,59 @@ export default function Repay() {
       // How much: full by default; "Pay less" opens a small box.
       const amountCard = (
          <>
-            <Card className="items-center !gap-2 py-5 text-center">
-               {bigMoney(payAmount)}
-               {clearsLoan ? (
-                  <span className="text-[15px] font-bold text-[#1f7a3d] dark:text-[#8fe3a8]">Clears your loan ✓</span>
-               ) : (
-                  <span className="text-[15px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
-                     {showPesos ? toPesos(selectedRemaining - payAmount) : `$${formatCurrency(selectedRemaining - payAmount)}`} left after
-                  </span>
-               )}
-               {dueLine}
-               {earlyRewardNote}
-               {fastNote ?? tierNote ?? spinNote}
-            </Card>
+            {/* The money box: flat brand purple like the wallet's Available balance card (owner 2026-12-05). */}
+            <section
+               className="rounded-[24px] bg-[#6010D2] px-5 py-[18px] text-white shadow-[0_2px_3px_rgba(60,10,140,0.18),0_10px_22px_rgba(96,16,210,0.22)]"
+               data-testid="repay-money-box"
+            >
+               <div className="flex items-center justify-between gap-2">
+                  <span className="text-[14px] font-semibold text-[#efe6ff]">You pay</span>
+                  {clearsLoan ? (
+                     <span className="inline-flex items-center gap-1.5 rounded-full border border-white/25 bg-white/15 py-[3px] pl-1 pr-3 text-[13px] font-extrabold">
+                        <img src="/repay-story/seal.webp" alt="" aria-hidden="true" className="size-[26px]" />
+                        Clears your loan
+                     </span>
+                  ) : (
+                     <span className="inline-flex items-center rounded-full border border-white/25 bg-white/15 px-3 py-1 text-[13px] font-extrabold">
+                        {showPesos ? toPesos(selectedRemaining - payAmount) : `$${formatCurrency(selectedRemaining - payAmount)}`} left after
+                     </span>
+                  )}
+               </div>
+               <div className="mt-2.5 text-[44px] font-extrabold leading-none tracking-[-0.025em] tabular-nums">
+                  {showPesos ? toPesos(payAmount) : `$${formatCurrency(payAmount)}`}
+               </div>
+               {showPesos ? (
+                  <div className="mt-1 text-[15px] font-semibold text-[#efe6ff] tabular-nums">${formatCurrency(payAmount)} USDC</div>
+               ) : null}
+               <div className="mt-4 grid grid-cols-2 border-t border-white/20 pt-3.5">
+                  <div className="min-w-0">
+                     <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#efe6ff]">
+                        <CalendarDays className="size-[15px]" aria-hidden="true" />
+                        {dueLabel}
+                     </div>
+                     <div className="mt-1 text-[17px] font-extrabold tabular-nums">{getDueDateShortCopy(selectedLoan)}</div>
+                  </div>
+                  <div className="min-w-0 border-l border-white/20 pl-4">
+                     <div className="flex items-center gap-1.5 text-[13px] font-semibold text-[#efe6ff]">
+                        <Clock className="size-[15px]" aria-hidden="true" />
+                        Time left
+                     </div>
+                     {isLoanOverdue(selectedLoan) || isLoanDueSoon(selectedLoan) ? (
+                        <span className="mt-1 inline-flex rounded-full bg-[#fff4d6] px-2.5 py-0.5 text-[14px] font-extrabold text-[#8a2a00] tabular-nums">
+                           {isLoanOverdue(selectedLoan) ? 'Past due' : getDueCountdownCopy(selectedLoan)}
+                        </span>
+                     ) : (
+                        <div className="mt-1 text-[17px] font-extrabold tabular-nums">{getDueCountdownCopy(selectedLoan)}</div>
+                     )}
+                  </div>
+               </div>
+            </section>
+            {earlyRewardNote || fastNote || tierNote || spinNote ? (
+               <div className="flex flex-col items-center gap-1 text-center">
+                  {earlyRewardNote}
+                  {fastNote ?? tierNote ?? spinNote}
+               </div>
+            ) : null}
             {payLess ? (
                <Card>
                   <label htmlFor="repay-less" className="text-[15px] font-bold">
@@ -2967,29 +2990,12 @@ export default function Repay() {
                   {copiedAddress ? 'Copied' : 'Copy'}
                </span>
             </button>
-            {USDCBASE_PHOTO[activeSource.id] ? (
-               <div className="flex flex-col items-center gap-2">
-                  <p className="text-center text-[15px] font-extrabold text-[#b91c1c] dark:text-[#fca5a5]">{`⚠️ Pick ${baseCoinLabel(activeSource.id)}`}</p>
-                  <button
-                     type="button"
-                     onClick={() => setShowUsdcbasePhoto((open) => !open)}
-                     aria-expanded={showUsdcbasePhoto}
-                     className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[13px] font-bold text-[#b91c1c] ring-1 ring-[#fca5a5] dark:bg-[#2a0f0f] dark:text-[#fca5a5] dark:ring-[#7f1d1d]"
-                  >
-                     See it in {activeSource.label}
-                     <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showUsdcbasePhoto ? 'rotate-180' : ''}`} aria-hidden />
-                  </button>
-                  {showUsdcbasePhoto ? (
-                     <img
-                        src={USDCBASE_PHOTO[activeSource.id]}
-                        alt={`USDCBASE in ${activeSource.label}`}
-                        className="block max-h-[280px] w-full rounded-[14px] object-contain ring-1 ring-[#fca5a5] dark:ring-[#7f1d1d]"
-                     />
-                  ) : null}
-               </div>
-            ) : (
-               <p className="text-center text-[15px] font-extrabold text-[#b91c1c] dark:text-[#fca5a5]">⚠️ Base network only</p>
-            )}
+            <BaseOnlyBox
+               appLabel={activeSource.label}
+               img={BASE_SCREEN[activeSource.id]?.img}
+               alt={BASE_SCREEN[activeSource.id]?.alt}
+               lost={LOST_LINE}
+            />
          </div>
       ) : null;
       // Last card of the app guide: watch their wallet until the money lands.
@@ -3059,6 +3065,9 @@ export default function Repay() {
          ? [...INDONESIA_SOURCE_IDS]
          : (['gcrypto', 'pdax', 'coinsph', 'binance'] as const).filter((id) => !isPausedSource(id) && (id !== 'binance' || !inPhilippines));
       const tileLabel = (id: FundSourceId) => (id === 'gcrypto' ? 'GCash' : getFundSource(id).label);
+      // One plain line per app: where they buy (tickers like USDCBASE stay inside the app's own cards).
+      const sourceLine = (id: FundSourceId) =>
+         id === 'gcrypto' ? 'Buy USDC in GCrypto, inside GCash.' : `Buy USDC in the ${getFundSource(id).label} app.`;
       const tileLogo = (id: FundSourceId) => {
          const src = TILE_LOGO_SRC[id] ?? SOURCE_LOGO_SRC[id];
          return src ? (
@@ -3080,7 +3089,14 @@ export default function Repay() {
                   <div className="flex min-w-0 items-center gap-2">
                      <button
                         type="button"
-                        onClick={() => navigate(-1)}
+                        onClick={() => {
+                           // One back for the whole flow (the text "← Back" links are gone): the step before, or out
+                           // of Repay from step 1. Never mid-payment.
+                           if (isProcessing) return;
+                           const at = WIZARD_STEPS.indexOf(wizardStep);
+                           if (quickPay || at <= 0) navigate(-1);
+                           else goTo(WIZARD_STEPS[at - 1]);
+                        }}
                         aria-label="Go back"
                         className="grid size-10 shrink-0 place-items-center rounded-full bg-white text-[#6b4a00] shadow-[0_2px_0_#f0e6c8] dark:bg-[#1a1524] dark:text-[#ffd36b] dark:shadow-none"
                      >
@@ -3098,8 +3114,24 @@ export default function Repay() {
                   </button>
                </header>
 
-               {/* The 1-2-3-4 bar stays up during the app's own steps too, so they always know where they are. */}
-               {quickPay ? null : <RepayTrail step={wizardStep} onPick={goTo} />}
+               {/* Painted scene + caption + the 1-2-3-4 trail; stays up during the app's own steps too. */}
+               {quickPay ? null : (
+                  <RepayStoryHead
+                     step={wizardStep}
+                     onPick={goTo}
+                     {...(wizardStep === 'amount'
+                        ? { scene: '/repay-story/scene-amount.webp', title: 'How much to pay' }
+                        : wizardStep === 'source'
+                          ? { scene: '/repay-story/scene-source.webp', title: 'Which app do you use?' }
+                          : wizardStep === 'send'
+                            ? {
+                                 band: '/repay-story/scene-send-band.webp',
+                                 // The numbers live in the cards now (How much → Copy amount), one per card.
+                                 title: `Get USDC in ${activeSource.id === 'gcrypto' ? 'GCash' : activeSource.label}`
+                              }
+                            : { hippo: CONNECT_HIPPOS.approved, title: partialPaid ? 'Part paid' : 'Pay your loan' })}
+                  />
+               )}
 
                {/* Auto-pay set up on this loan (migration 20261202013000): money they send in pays it for them. */}
                {selectedLoan && autoRepayLoanIds.includes(selectedLoan.id) ? (
@@ -3123,7 +3155,6 @@ export default function Repay() {
                {wizardStep === 'amount' && !quickPay ? (
                   <>
                      {partialPaidRow}
-                     <StepHead image={CONNECT_HIPPOS.cashout} title="You pay" />
                      {loanTiles}
                      {amountCard}
                      <GoldButton disabled={!hasValidPayAmount} onClick={() => goTo('source')}>
@@ -3136,65 +3167,88 @@ export default function Repay() {
                {wizardStep === 'source' ? (
                   <>
                      <DoneRow>Paying {showPesos ? toPesos(payAmount) : `$${formatCurrency(payAmount)}`}</DoneRow>
-                     <StepHead image="/hippos/thinking.png" title="Which app do you use?" />
                      {geoLoading ? (
                         <WaitRow>Loading…</WaitRow>
                      ) : (
-                        <div className="grid grid-cols-2 gap-3">
-                           {tileIds.map((id) => (
-                              <button
-                                 key={id}
-                                 type="button"
-                                 onClick={() => {
-                                    selectFundSource(id);
-                                    goTo('send');
-                                 }}
-                                 className="flex min-h-[112px] flex-col items-center justify-center gap-2 rounded-[20px] border-2 border-[#f0e6c8] bg-white text-[17px] font-extrabold shadow-[0_3px_0_#f0e6c8] transition active:translate-y-[2px] active:shadow-none dark:border-[#2e2638] dark:bg-[#1a1524] dark:shadow-none"
-                              >
-                                 {tileLogo(id)}
-                                 {tileLabel(id)}
-                              </button>
+                        <ul className="overflow-hidden rounded-[22px] border border-[#ece0c4] bg-white shadow-[0_1px_2px_rgba(60,40,10,0.06)] dark:border-[#2e2638] dark:bg-[#1a1524]">
+                           {tileIds.map((id, i) => (
+                              <li key={id} className={i > 0 ? 'border-t border-[#f1e8d6] dark:border-[#2e2638]' : undefined}>
+                                 <button
+                                    type="button"
+                                    onClick={() => {
+                                       selectFundSource(id);
+                                       goTo('send');
+                                    }}
+                                    className="flex w-full items-center gap-3.5 px-4 py-3.5 text-left transition active:bg-[#fbf6ec] dark:active:bg-[#231c2e]"
+                                 >
+                                    {tileLogo(id)}
+                                    <span className="min-w-0 flex-1">
+                                       <span className="flex flex-wrap items-center gap-2 text-[17px] font-extrabold text-[#2a1d0e] dark:text-[#f5efe3]">
+                                          {tileLabel(id)}
+                                          {id === 'gcrypto' && inPhilippines ? (
+                                             <span className="rounded-full bg-[#e3f7ea] px-2 py-0.5 text-[12px] font-bold text-[#13703a] dark:bg-[#12301e] dark:text-[#8fe3a8]">
+                                                Most used
+                                             </span>
+                                          ) : null}
+                                       </span>
+                                       <span className="mt-0.5 block text-[14px] leading-[18px] text-[#6f5f40] dark:text-[#bfb29a]">{sourceLine(id)}</span>
+                                       <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[13px] font-semibold text-[#6f5f40] dark:text-[#bfb29a]">
+                                          {id === 'gcrypto' ? <span>No new app</span> : null}
+                                          <span>{guideCardTotal(id)} steps</span>
+                                          {id === 'pdax' ? (
+                                             <span className="inline-flex items-center gap-1 text-[#8a4b00] dark:text-[#ffc46b]">
+                                                <Clock className="size-3.5" aria-hidden="true" />
+                                                New account? Up to 24h
+                                             </span>
+                                          ) : null}
+                                       </span>
+                                    </span>
+                                    <ChevronRight className="size-5 shrink-0 text-[#9a8a6a]" aria-hidden="true" />
+                                 </button>
+                              </li>
                            ))}
-                        </div>
+                        </ul>
                      )}
-                     {backLink('amount')}
+                     {inIndonesia ? null : <RepayHelpRow label="Not sure? Ask us" source="repay_pick_app" />}
                   </>
                ) : null}
 
                {/* ── 3. Follow the app's steps, one card at a time ─────────── */}
                {wizardStep === 'send' ? (
-                  <>
-                     {/* One number: the header says exactly what to buy (the same figure as the Buy card), not
-                         the shortfall, so they never see $121 → $102.60 → $105.70 and wonder which is right. */}
-                     <StepHead
-                        image="/hippos/hippo-wallet.png"
-                        title={activeSource.id === 'pdax' && pdaxPesos ? `Buy ${pdaxPesos} of USDCBASE` : (buyTip ?? 'Add USDC')}
-                        subtitle={buySubtitle}
+                  amountFunded ? (
+                     arrivalCheck
+                  ) : (
+                     <AppGuideSteps
+                        key={activeSource.id}
+                        appId={activeSource.id}
+                        appName={appName}
+                        appLogo={renderSourceLogo(activeSource.id)}
+                        path={FUND_SOURCE_PATHS[activeSource.id]}
+                        buyTip={buyTip}
+                        money={inIndonesia ? 'rupiah' : activeSource.id === 'binance' ? 'your money' : 'pesos'}
+                        openApp={openSourceApp}
+                        addressCard={addressCard ? <BaseAddressReveal>{addressCard}</BaseAddressReveal> : addressCard}
+                        finalStep={arrivalCheck}
+                        memoryKey={repayGuideMemoryKey(selectedLoan.id, activeSource.id)}
+                        onStep={(index, key) => trackRepay('repay_guide_step', { app: activeSource.id, step: key, index })}
+                        howMuch={howMuch}
+                        buyField={buyField}
+                        topUp={activeSource.id === 'gcrypto' ? gcryptoPesos : activeSource.id === 'pdax' ? pdaxPesos : null}
+                        // Base games (quiz + basket, pinball the first time) stand in for the address card until
+                        // they're done: right before the address, never at the start of step 3 (owner 2026-12-05).
+                        // Off / Indonesia / failed: the card shows untouched. Still asking (a reload that resumes on this
+                        // card): wait for the answer (at most ~9 s: 4 s timeout, one retry) so the games aren't skipped.
+                        renderCopyCard={(card) =>
+                           baseLessonsQuery.isLoading && !inIndonesia && repayVariant(activeSource.id) ? (
+                              <WaitRow>Loading…</WaitRow>
+                           ) : (
+                              <BaseLessonGate key={activeSource.id} where="repay" app={inIndonesia ? null : repayVariant(activeSource.id)}>
+                                 {card}
+                              </BaseLessonGate>
+                           )
+                        }
                      />
-                     {amountFunded ? (
-                        arrivalCheck
-                     ) : (
-                        // Base lessons hook: first repayment = lesson (if never passed) + basket before the guide shows the
-                        // address; returning borrowers tap BASE once in the address card. Unchanged when off.
-                        <BaseLessonGate key={activeSource.id} where="repay" app={inIndonesia ? null : repayVariant(activeSource.id)}>
-                           <AppGuideSteps
-                              key={activeSource.id}
-                              appId={activeSource.id}
-                              appName={appName}
-                              appLogo={renderSourceLogo(activeSource.id)}
-                              path={FUND_SOURCE_PATHS[activeSource.id]}
-                              buyTip={buyTip}
-                              money={inIndonesia ? 'rupiah' : activeSource.id === 'binance' ? 'your money' : 'pesos'}
-                              openApp={openSourceApp}
-                              addressCard={addressCard ? <BaseAddressReveal>{addressCard}</BaseAddressReveal> : addressCard}
-                              finalStep={arrivalCheck}
-                              memoryKey={repayGuideMemoryKey(selectedLoan.id, activeSource.id)}
-                              onStep={(index, key) => trackRepay('repay_guide_step', { app: activeSource.id, step: key, index })}
-                           />
-                        </BaseLessonGate>
-                     )}
-                     {backLink('source')}
-                  </>
+                  )
                ) : null}
 
                {/* ── 4. Pay the moo-lender ─────────────────────────────── */}
@@ -3216,7 +3270,6 @@ export default function Repay() {
                      ) : (
                         <>
                            <DoneRow>${formatCurrency(usdcBalance ?? 0)} USDC in your wallet</DoneRow>
-                           <StepHead image={CONNECT_HIPPOS.approved} title="Pay your loan" />
                            <Card className="items-center !gap-2 py-5 text-center">
                               {bigMoney(payAmount)}
                               {clearsLoan ? (
@@ -3231,20 +3284,23 @@ export default function Repay() {
                            ) : (
                               payControls
                            )}
-                           {!isProcessing ? backLink('amount') : null}
                         </>
                      )}
                   </>
                ) : null}
 
-               <button
-                  type="button"
-                  onClick={() => openSupportChat('Repay')}
-                  className="mx-auto mt-2 inline-flex items-center gap-1.5 text-[15px] font-bold text-[#8a7a5a] dark:text-[#c9b98f]"
-               >
-                  <MessageCircle className="size-4" aria-hidden="true" />
-                  Stuck? Chat with us
-               </button>
+               {inIndonesia ? (
+                  <button
+                     type="button"
+                     onClick={() => openSupportChat('Repay')}
+                     className="mx-auto mt-2 inline-flex items-center gap-1.5 text-[15px] font-bold text-[#6f5f40] dark:text-[#c9b98f]"
+                  >
+                     <MessageCircle className="size-4" aria-hidden="true" />
+                     Stuck? Chat with us
+                  </button>
+               ) : wizardStep === 'source' && !quickPay ? null : (
+                  <RepayHelpRow source="repay_help" />
+               )}
                {verifyModal}
             </div>
             {howToVideoModal}

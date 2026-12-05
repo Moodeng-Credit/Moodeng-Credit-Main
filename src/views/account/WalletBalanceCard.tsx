@@ -318,7 +318,8 @@ export default function WalletBalanceCard({ previewAddress, previewBalance, prev
                      className="rounded-[14px] border border-white/40 bg-white/10 px-4 py-3 text-md-b1 font-semibold text-white transition-all duration-150 hover:bg-white/20 active:scale-[0.98]"
                      data-testid="wallet-add-money"
                   >
-                     {copy.addMoney}
+                     {/* Shown only while they owe, so it says what it does (owner 2026-12-05: "it should just say Repay"). */}
+                     {copy.repay}
                   </button>
                ) : null}
                <button
