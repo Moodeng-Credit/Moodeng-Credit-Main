@@ -19,7 +19,10 @@ const buildCards = ({
    path,
    buyTip,
    money,
-   addressCard
+   addressCard,
+   howMuch = null,
+   buyField = null,
+   renderCopyCard
 }: {
    appId: GuideAppId;
    appName: string;
@@ -27,6 +30,9 @@ const buildCards = ({
    buyTip: string | null;
    money: string;
    addressCard: ReactNode;
+   howMuch?: ReactNode;
+   buyField?: ReactNode;
+   renderCopyCard?: (card: ReactNode) => ReactNode;
 }): GuideCard[] => {
    const copy: GuideCard = {
       key: 'copy',
@@ -38,9 +44,10 @@ const buildCards = ({
             : appId === 'gcrypto'
               ? 'I’ll pick USDC (Base) in GCrypto'
               : appId === 'pdax'
-              ? `I’ll pick USDCBASE in ${appName}`
-              : `I’ll pick the Base network in ${appName}`,
-      doneLabel: 'Copied, next'
+                ? `I’ll pick USDCBASE in ${appName}`
+                : `I’ll pick the Base network in ${appName}`,
+      doneLabel: 'Copied, next',
+      wrap: renderCopyCard
    };
 
    if (appId === 'gcrypto') {
@@ -52,12 +59,22 @@ const buildCards = ({
             img: `${GCRYPTO_IMG}/step1-topup.webp`,
             open: true
          },
+         // The number on its own card first (they read it, tap Got it), then the buy card with one thing to
+         // copy: the amount (owner 2026-12-05). Always here, so the card count never moves mid-flow.
+         {
+            key: 'howmuch',
+            title: 'How much USDC to buy',
+            content: howMuch,
+            tip: howMuch ? null : buyTip,
+            doneLabel: 'Got it'
+         },
          {
             key: 'buy',
             title: 'Buy USDC (Base)',
-            text: 'Trade → Buy → USDC (Base), also shown as USDCBASE.',
+            text: 'Tap Trade, then Buy, then USDC (Base).',
             img: `${GCRYPTO_IMG}/step2-trade.webp`,
-            tip: buyTip
+            content: buyField,
+            tip: buyField ? null : buyTip
          },
          copy,
          // Paste + check + send were two cards; one is enough (the send form already shows "USDC (Base)").
@@ -110,7 +127,8 @@ const buildCards = ({
             title: 'Buy → type the pesos → Buy USDC',
             text: 'Type it in pesos (₱), not USDC.',
             img: `${PDAX_IMG}/step6-amount.webp`,
-            tip: buyTip,
+            content: buyField,
+            tip: buyField ? null : buyTip,
             danger: 'Says “Insufficient PHP Balance”? Cash in more pesos first.'
          },
          copy,
@@ -163,6 +181,12 @@ type Props = {
    addressCard: ReactNode;
    /** The live "waiting for your money" card shown after the last step. */
    finalStep: ReactNode;
+   /** GCrypto: the "How much USDC to buy" box (its own card, before the buy card). */
+   howMuch?: ReactNode;
+   /** GCrypto / PDAX: the amount to paste, with its Copy button, on the buy card. */
+   buyField?: ReactNode;
+   /** Wraps the address card (Repay: the Base games show in its place until they're done). */
+   renderCopyCard?: (card: ReactNode) => ReactNode;
    memoryKey?: string;
    onStep?: (index: number, key: string) => void;
 };
@@ -177,6 +201,9 @@ export default function AppGuideSteps({
    openApp,
    addressCard,
    finalStep,
+   howMuch,
+   buyField,
+   renderCopyCard,
    memoryKey,
    onStep
 }: Props) {
@@ -184,7 +211,7 @@ export default function AppGuideSteps({
       <GuideCards
          appName={appName}
          appLogo={appLogo}
-         cards={buildCards({ appId, appName, path, buyTip, money, addressCard })}
+         cards={buildCards({ appId, appName, path, buyTip, money, addressCard, howMuch, buyField, renderCopyCard })}
          onOpenApp={openApp}
          finalStep={finalStep}
          memoryKey={memoryKey}

@@ -31,7 +31,11 @@ export type GuideCard = {
    /** False keeps Done disabled (e.g. until a pasted address is valid). */
    canContinue?: boolean;
    doneLabel?: string;
+   /** Wraps the whole card while it shows (Repay: the Base games stand in for the address card until done). */
+   wrap?: (card: ReactNode) => ReactNode;
 };
+
+const wrapCard = (card: GuideCard, node: ReactNode) => (card.wrap ? card.wrap(node) : node);
 
 type Props = {
    appName: string;
@@ -111,91 +115,94 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, finalSt
             </ol>
          ) : null}
 
-         {allDone ? (
-            (finalStep ?? null)
-         ) : (
-            <Card>
-               <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex min-w-0 items-center gap-2 text-[14px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
-                     {appLogo}
-                     {appName} · step {index + 1} of {total}
-                  </span>
-                  <span className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-[#efe6cc] dark:bg-[#2a2335]" aria-hidden="true">
-                     <span
-                        className="block h-full rounded-full bg-[#2f9e44] transition-[width] duration-300"
-                        style={{ width: `${Math.round(((index + 1) / total) * 100)}%` }}
-                     />
-                  </span>
-               </div>
+         {allDone
+            ? (finalStep ?? null)
+            : wrapCard(
+                 card,
+                 <Card>
+                    <div className="flex items-center justify-between gap-2">
+                       <span className="inline-flex min-w-0 items-center gap-2 text-[14px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
+                          {appLogo}
+                          {appName} · step {index + 1} of {total}
+                       </span>
+                       <span className="h-1.5 w-20 shrink-0 overflow-hidden rounded-full bg-[#efe6cc] dark:bg-[#2a2335]" aria-hidden="true">
+                          <span
+                             className="block h-full rounded-full bg-[#2f9e44] transition-[width] duration-300"
+                             style={{ width: `${Math.round(((index + 1) / total) * 100)}%` }}
+                          />
+                       </span>
+                    </div>
 
-               <div className="flex items-start gap-3">
-                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#ffd75a] text-[17px] font-extrabold text-[#4a2a00]">
-                     {index + 1}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                     <h3 className="text-[20px] font-extrabold leading-[24px] tracking-[-0.01em]">{card.title}</h3>
-                     {card.text ? <p className="mt-1 text-[16px] leading-[21px] text-[#5c4d36] dark:text-[#d8ccb4]">{card.text}</p> : null}
-                  </div>
-               </div>
+                    <div className="flex items-start gap-3">
+                       <span className="grid size-9 shrink-0 place-items-center rounded-full bg-[#ffd75a] text-[17px] font-extrabold text-[#4a2a00]">
+                          {index + 1}
+                       </span>
+                       <div className="min-w-0 flex-1">
+                          <h3 className="text-[20px] font-extrabold leading-[24px] tracking-[-0.01em]">{card.title}</h3>
+                          {card.text ? (
+                             <p className="mt-1 text-[16px] leading-[21px] text-[#5c4d36] dark:text-[#d8ccb4]">{card.text}</p>
+                          ) : null}
+                       </div>
+                    </div>
 
-               {card.img ? (
-                  <img
-                     src={card.img}
-                     alt=""
-                     className="block w-full rounded-[14px] border border-[#f0e6c8] dark:border-[#2e2638]"
-                     draggable={false}
-                  />
-               ) : null}
+                    {card.img ? (
+                       <img
+                          src={card.img}
+                          alt=""
+                          className="block w-full rounded-[14px] border border-[#f0e6c8] dark:border-[#2e2638]"
+                          draggable={false}
+                       />
+                    ) : null}
 
-               {card.path ? (
-                  <div className="flex flex-wrap items-center gap-1.5 rounded-[14px] bg-[#fff6dc] p-3 dark:bg-[#2a220f]">
-                     {card.path.split('→').map((part, i, all) => (
-                        <span key={all.slice(0, i + 1).join('→')} className="inline-flex items-center gap-1.5">
-                           <span className="rounded-[8px] bg-white px-2 py-1 text-[14px] font-bold text-[#4a2a00] shadow-[0_1px_0_#ecdfb8] dark:bg-[#1a1524] dark:text-[#ffd36b]">
-                              {part.trim()}
-                           </span>
-                           {i < all.length - 1 ? <span className="text-[14px] font-bold text-[#b08a2e]">→</span> : null}
-                        </span>
-                     ))}
-                  </div>
-               ) : null}
+                    {card.path ? (
+                       <div className="flex flex-wrap items-center gap-1.5 rounded-[14px] bg-[#fff6dc] p-3 dark:bg-[#2a220f]">
+                          {card.path.split('→').map((part, i, all) => (
+                             <span key={all.slice(0, i + 1).join('→')} className="inline-flex items-center gap-1.5">
+                                <span className="rounded-[8px] bg-white px-2 py-1 text-[14px] font-bold text-[#4a2a00] shadow-[0_1px_0_#ecdfb8] dark:bg-[#1a1524] dark:text-[#ffd36b]">
+                                   {part.trim()}
+                                </span>
+                                {i < all.length - 1 ? <span className="text-[14px] font-bold text-[#b08a2e]">→</span> : null}
+                             </span>
+                          ))}
+                       </div>
+                    ) : null}
 
-               {card.tip ? (
-                  <p className="rounded-[14px] bg-[#fff6dc] px-3 py-2.5 text-center text-[18px] font-extrabold text-[#6b4a00] dark:bg-[#2a220f] dark:text-[#ffd36b]">
-                     {card.tip}
-                  </p>
-               ) : null}
+                    {card.tip ? (
+                       <p className="rounded-[14px] bg-[#fff6dc] px-3 py-2.5 text-center text-[18px] font-extrabold text-[#6b4a00] dark:bg-[#2a220f] dark:text-[#ffd36b]">
+                          {card.tip}
+                       </p>
+                    ) : null}
 
-               {card.danger ? (
-                  <p className="text-center text-[15px] font-extrabold text-[#b91c1c] dark:text-[#fca5a5]">⚠️ {card.danger}</p>
-               ) : null}
+                    {card.danger ? (
+                       <p className="text-center text-[15px] font-extrabold text-[#b91c1c] dark:text-[#fca5a5]">⚠️ {card.danger}</p>
+                    ) : null}
 
-               {card.open && onOpenApp ? (
-                  <SoftButton onClick={onOpenApp}>
-                     Open {appName} <ExternalLink className="size-4" aria-hidden="true" />
-                  </SoftButton>
-               ) : null}
+                    {card.open && onOpenApp ? (
+                       <SoftButton onClick={onOpenApp}>
+                          Open {appName} <ExternalLink className="size-4" aria-hidden="true" />
+                       </SoftButton>
+                    ) : null}
 
-               {card.content ?? null}
+                    {card.content ?? null}
 
-               {card.confirm ? (
-                  <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-[14px] bg-[#fffaf0] px-3 py-2 text-[16px] font-bold leading-[21px] dark:bg-[#100d17]">
-                     <input
-                        checked={confirmed}
-                        className="size-6 shrink-0 accent-[#ffbe1a]"
-                        onChange={(e) => setConfirmed(e.target.checked)}
-                        type="checkbox"
-                     />
-                     {card.confirm}
-                  </label>
-               ) : null}
+                    {card.confirm ? (
+                       <label className="flex min-h-[48px] cursor-pointer items-center gap-3 rounded-[14px] bg-[#fffaf0] px-3 py-2 text-[16px] font-bold leading-[21px] dark:bg-[#100d17]">
+                          <input
+                             checked={confirmed}
+                             className="size-6 shrink-0 accent-[#ffbe1a]"
+                             onChange={(e) => setConfirmed(e.target.checked)}
+                             type="checkbox"
+                          />
+                          {card.confirm}
+                       </label>
+                    ) : null}
 
-               <GoldButton disabled={(card.confirm ? !confirmed : false) || card.canContinue === false} onClick={done}>
-                  <Check aria-hidden="true" className="size-5" strokeWidth={3} />
-                  {card.doneLabel ?? 'Done'}
-               </GoldButton>
-            </Card>
-         )}
+                    <GoldButton disabled={(card.confirm ? !confirmed : false) || card.canContinue === false} onClick={done}>
+                       <Check aria-hidden="true" className="size-5" strokeWidth={3} />
+                       {card.doneLabel ?? 'Done'}
+                    </GoldButton>
+                 </Card>
+              )}
       </div>
    );
 }

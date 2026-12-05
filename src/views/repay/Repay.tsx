@@ -119,9 +119,10 @@ import WaltRepaySteps from '@/views/indonesia/walt/WaltRepaySteps';
 import { AffiliateUnlockedCard } from '@/views/referral/AffiliateUnlockedCard';
 // Base lessons hook (base-lessons branch): off = this flow is unchanged.
 import { BaseAddressReveal, BaseLessonGate, useBaseLessons } from '@/views/baseLessons/BaseLessonGate';
+import { LOST_LINE } from '@/views/baseLessons/strings';
 import { repayVariant } from '@/views/baseLessons/placement';
 import AppGuideSteps, { guideCardTotal } from '@/views/repay/AppGuideSteps';
-import { RepayHelpRow, RepayStoryHead } from '@/views/repay/RepayStory';
+import { BaseOnlyBox, BuyAmountBox, CopyAmountField, RepayHelpRow, RepayStoryHead } from '@/views/repay/RepayStory';
 import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/gcryptoBuyAmount';
 import GcryptoPictureSteps from '@/views/repay/GcryptoPictureSteps';
 import RepaySourceCard from '@/views/repay/RepaySourceCard';
@@ -141,7 +142,8 @@ const trackRepay = (event: string, props?: Record<string, unknown>) => {
 const repayMemoryKey = (loanId: string) => `moodeng-repay:${loanId}`;
 // Saved as a card number, so a guide whose cards change gets a new key (PDAX went 12 → 7 cards on
 // 2026-11-23): someone mid-way starts that app's cards again instead of landing on the wrong one.
-const GUIDE_VERSION: Partial<Record<string, string>> = { pdax: ':v2' };
+// Bump an app's version when its card list changes, so a saved step never lands on the wrong card.
+const GUIDE_VERSION: Partial<Record<string, string>> = { pdax: ':v2', gcrypto: ':v2' };
 const repayGuideMemoryKey = (loanId: string, source: string) =>
    `moodeng-repay-guide:${loanId}:${source}${GUIDE_VERSION[source] ?? ''}`;
 type RepayMemory = { step: WizardStep; source: FundSourceId; amount: string };
@@ -181,6 +183,11 @@ const baseCoinLabel = (sourceId: string) => (sourceId === 'gcrypto' ? 'USDC (Bas
 const USDCBASE_PHOTO: Record<string, string> = {
    pdax: '/repay-guides/pdax/step8-coin.webp',
    gcrypto: '/repay-guides/gcrypto/step4-confirm.webp'
+};
+// The address card's "Send on Base only" box: the bit of the app's own screen that says Base.
+const BASE_SCREEN: Record<string, { img: string; alt: string }> = {
+   gcrypto: { img: '/base-lessons/gcrypto-send-top.jpg', alt: 'GCrypto send screen that says SEND USDC (Base)' },
+   pdax: { img: '/base-lessons/pdax-usdcbase-pick.jpg', alt: 'PDAX list with USDCBASE (Base) picked, not C-chain or Polygon' }
 };
 
 const fundSources = [
@@ -2681,13 +2688,15 @@ export default function Repay() {
       };
       // PDAX: they type the pesos. Its price runs ~2% over the market rate and sending out costs a
       // little USDC, so round up with a buffer.
-      const pdaxPesos =
-         amountShortfall !== null && amountShortfall > 0
-            ? `₱${(Math.ceil(((amountShortfall + 0.5) * phpRate * 1.03) / 10) * 10).toLocaleString('en-PH')}`
-            : null;
+      const pdaxPesosValue =
+         amountShortfall !== null && amountShortfall > 0 ? Math.ceil(((amountShortfall + 0.5) * phpRate * 1.03) / 10) * 10 : null;
+      const pdaxPesos = pdaxPesosValue !== null ? `₱${pdaxPesosValue.toLocaleString('en-PH')}` : null;
+      const gcryptoBuy = amountShortfall !== null && amountShortfall > 0 ? suggestedGcryptoBuyAmount(amountShortfall) : null;
+      // The same buy in pesos at GCrypto's price (~2% over the market rate), for a buy screen that asks in pesos.
+      const gcryptoPesos = gcryptoBuy !== null && showPesos ? `₱${Math.ceil(gcryptoBuy * phpRate * 1.02).toLocaleString('en-PH')}` : null;
       const buyTip = (() => {
          if (amountShortfall === null || amountShortfall <= 0) return null;
-         if (activeSource.id === 'gcrypto') return `Buy $${formatCurrency(suggestedGcryptoBuyAmount(amountShortfall))} USDC`;
+         if (activeSource.id === 'gcrypto' && gcryptoBuy !== null) return `Buy $${formatCurrency(gcryptoBuy)} USDC`;
          // PDAX: they type the pesos, so show pesos. PDAX's price runs ~2% over the market rate and
          // sending out costs a little USDC, so round up with a buffer.
          if (activeSource.id === 'pdax') return `Type ${pdaxPesos}`;
@@ -2695,15 +2704,41 @@ export default function Repay() {
          if (breakdown) return `Buy $${formatCurrency(getAmountToBuy(breakdown, amountShortfall))} USDC`;
          return `Buy a bit more than $${formatCurrency(amountShortfall)} USDC`;
       })();
-      // Under the "Buy …" header: the pesos for a dollar figure, and why it's less than the loan.
-      const buySubtitle = (() => {
-         if (amountShortfall === null || amountShortfall <= 0) return undefined;
-         const parts: string[] = [];
-         if (showPesos && activeSource.id === 'gcrypto') parts.push(`≈ ${toPesos(suggestedGcryptoBuyAmount(amountShortfall))}`);
-         if (usdcBalance !== null && usdcBalance >= 0.01) parts.push(`You have $${formatCurrency(usdcBalance)} already`);
-         parts.push('covers fees');
-         return parts.join(' · ');
-      })();
+      const cents = (n: number) => Math.round(n * 100) / 100;
+      // GCrypto card "How much USDC to buy": the lines add up to the big number exactly.
+      const howMuch =
+         activeSource.id === 'gcrypto' && gcryptoBuy !== null && amountShortfall !== null ? (
+            <BuyAmountBox
+               amount={formatCurrency(gcryptoBuy)}
+               unit="USDC"
+               sub={gcryptoPesos ? `≈ ${gcryptoPesos}` : undefined}
+               lines={[
+                  { label: 'You pay', value: `$${formatCurrency(payAmount)}` },
+                  ...(cents(payAmount - amountShortfall) >= 0.01
+                     ? [{ label: 'Already in your wallet', value: `−$${formatCurrency(cents(payAmount - amountShortfall))}` }]
+                     : []),
+                  { label: 'Extra for GCash’s price + fee', value: `+$${formatCurrency(cents(gcryptoBuy - amountShortfall))}` }
+               ]}
+            />
+         ) : null;
+      // The buy card's one thing to copy: the amount to type in the app (bare number, pastes straight in).
+      const buyField =
+         activeSource.id === 'gcrypto' && gcryptoBuy !== null ? (
+            <CopyAmountField
+               label="Paste this amount, then buy"
+               amount={formatCurrency(gcryptoBuy)}
+               unit="USDC"
+               copyText={gcryptoBuy.toFixed(2)}
+               note={gcryptoPesos ? `Asks in pesos? Type ${gcryptoPesos}.` : undefined}
+            />
+         ) : activeSource.id === 'pdax' && pdaxPesosValue !== null ? (
+            <CopyAmountField
+               label="Type this in pesos, then Buy"
+               amount={pdaxPesosValue.toLocaleString('en-PH')}
+               unit="pesos"
+               copyText={String(pdaxPesosValue)}
+            />
+         ) : null;
       // Left cell of the money box: "Due", or "Payment 1 of 2" on a split loan.
       const dueLabel = (() => {
          const next = currentMilestone(selectedLoan);
@@ -2948,29 +2983,12 @@ export default function Repay() {
                   {copiedAddress ? 'Copied' : 'Copy'}
                </span>
             </button>
-            {USDCBASE_PHOTO[activeSource.id] ? (
-               <div className="flex flex-col items-center gap-2">
-                  <p className="text-center text-[15px] font-extrabold text-[#b91c1c] dark:text-[#fca5a5]">{`⚠️ Pick ${baseCoinLabel(activeSource.id)}`}</p>
-                  <button
-                     type="button"
-                     onClick={() => setShowUsdcbasePhoto((open) => !open)}
-                     aria-expanded={showUsdcbasePhoto}
-                     className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[13px] font-bold text-[#b91c1c] ring-1 ring-[#fca5a5] dark:bg-[#2a0f0f] dark:text-[#fca5a5] dark:ring-[#7f1d1d]"
-                  >
-                     See it in {activeSource.label}
-                     <ChevronDown className={`h-3.5 w-3.5 transition-transform ${showUsdcbasePhoto ? 'rotate-180' : ''}`} aria-hidden />
-                  </button>
-                  {showUsdcbasePhoto ? (
-                     <img
-                        src={USDCBASE_PHOTO[activeSource.id]}
-                        alt={`USDCBASE in ${activeSource.label}`}
-                        className="block max-h-[280px] w-full rounded-[14px] object-contain ring-1 ring-[#fca5a5] dark:ring-[#7f1d1d]"
-                     />
-                  ) : null}
-               </div>
-            ) : (
-               <p className="text-center text-[15px] font-extrabold text-[#b91c1c] dark:text-[#fca5a5]">⚠️ Base network only</p>
-            )}
+            <BaseOnlyBox
+               appLabel={activeSource.label}
+               img={BASE_SCREEN[activeSource.id]?.img}
+               alt={BASE_SCREEN[activeSource.id]?.alt}
+               lost={LOST_LINE}
+            />
          </div>
       ) : null;
       // Last card of the app guide: watch their wallet until the money lands.
@@ -3101,9 +3119,8 @@ export default function Repay() {
                           : wizardStep === 'send'
                             ? {
                                  band: '/repay-story/scene-send-band.webp',
-                                 // One number: exactly what to buy (the same figure as the Buy card), never the shortfall.
-                                 title: activeSource.id === 'pdax' && pdaxPesos ? `Buy ${pdaxPesos} of USDCBASE` : (buyTip ?? 'Add USDC'),
-                                 subtitle: buySubtitle
+                                 // The numbers live in the cards now (How much → Copy amount), one per card.
+                                 title: `Get USDC in ${activeSource.id === 'gcrypto' ? 'GCash' : activeSource.label}`
                               }
                             : { hippo: CONNECT_HIPPOS.approved, title: partialPaid ? 'Part paid' : 'Pay your loan' })}
                   />
@@ -3191,28 +3208,34 @@ export default function Repay() {
 
                {/* ── 3. Follow the app's steps, one card at a time ─────────── */}
                {wizardStep === 'send' ? (
-                     amountFunded ? (
-                        arrivalCheck
-                     ) : (
-                        // Base lessons hook: first repayment = lesson (if never passed) + basket before the guide shows the
-                        // address; returning borrowers tap BASE once in the address card. Unchanged when off.
-                        <BaseLessonGate key={activeSource.id} where="repay" app={inIndonesia ? null : repayVariant(activeSource.id)}>
-                           <AppGuideSteps
-                              key={activeSource.id}
-                              appId={activeSource.id}
-                              appName={appName}
-                              appLogo={renderSourceLogo(activeSource.id)}
-                              path={FUND_SOURCE_PATHS[activeSource.id]}
-                              buyTip={buyTip}
-                              money={inIndonesia ? 'rupiah' : activeSource.id === 'binance' ? 'your money' : 'pesos'}
-                              openApp={openSourceApp}
-                              addressCard={addressCard ? <BaseAddressReveal>{addressCard}</BaseAddressReveal> : addressCard}
-                              finalStep={arrivalCheck}
-                              memoryKey={repayGuideMemoryKey(selectedLoan.id, activeSource.id)}
-                              onStep={(index, key) => trackRepay('repay_guide_step', { app: activeSource.id, step: key, index })}
-                           />
-                        </BaseLessonGate>
-                     )
+                  amountFunded ? (
+                     arrivalCheck
+                  ) : (
+                     <AppGuideSteps
+                        key={activeSource.id}
+                        appId={activeSource.id}
+                        appName={appName}
+                        appLogo={renderSourceLogo(activeSource.id)}
+                        path={FUND_SOURCE_PATHS[activeSource.id]}
+                        buyTip={buyTip}
+                        money={inIndonesia ? 'rupiah' : activeSource.id === 'binance' ? 'your money' : 'pesos'}
+                        openApp={openSourceApp}
+                        addressCard={addressCard ? <BaseAddressReveal>{addressCard}</BaseAddressReveal> : addressCard}
+                        finalStep={arrivalCheck}
+                        memoryKey={repayGuideMemoryKey(selectedLoan.id, activeSource.id)}
+                        onStep={(index, key) => trackRepay('repay_guide_step', { app: activeSource.id, step: key, index })}
+                        howMuch={howMuch}
+                        buyField={buyField}
+                        // Base games (quiz + basket, pinball the first time) stand in for the address card until
+                        // they're done: right before the address, never at the start of step 3 (owner 2026-12-05).
+                        // Off / Indonesia / not loaded: the card shows untouched.
+                        renderCopyCard={(card) => (
+                           <BaseLessonGate key={activeSource.id} where="repay" app={inIndonesia ? null : repayVariant(activeSource.id)}>
+                              {card}
+                           </BaseLessonGate>
+                        )}
+                     />
+                  )
                ) : null}
 
                {/* ── 4. Pay the moo-lender ─────────────────────────────── */}

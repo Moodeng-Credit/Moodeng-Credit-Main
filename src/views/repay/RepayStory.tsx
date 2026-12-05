@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 
-import { Check } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
 
 import { MessengerGlyph, messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 
 import { WHATSAPP_BUSINESS_NUMBER } from '@/config/contactVerification';
+import { copyTextFromTap } from '@/lib/inAppHandoff';
 
 // The Repay "story" look (owner 2026-12-05): a painted scene of the tiny hippo on top, the words in a cream
 // caption under it (nothing on the picture), and a small 1-2-3-4 trail in the caption row.
@@ -147,6 +148,142 @@ export function RepayHelpRow({ label = 'Stuck? Ask us', source }: { label?: stri
                <WhatsAppGlyph />
             </span>
          </a>
+      </div>
+   );
+}
+
+/**
+ * GCrypto "How much USDC to buy": the one number, big, in the same flat purple as the money box, with the lines
+ * that add up to it. Nothing to copy here (that's the next card).
+ */
+export function BuyAmountBox({
+   amount,
+   unit,
+   sub,
+   lines
+}: {
+   amount: string;
+   unit: string;
+   sub?: string;
+   lines: { label: string; value: string }[];
+}) {
+   return (
+      <div className="flex flex-col gap-2.5">
+         <section
+            className="rounded-[22px] bg-[#6010D2] px-5 py-[18px] text-white shadow-[0_2px_3px_rgba(60,10,140,0.18),0_10px_22px_rgba(96,16,210,0.22)]"
+            data-testid="repay-buy-amount"
+         >
+            <div className="flex items-baseline gap-2">
+               <span className="text-[44px] font-extrabold leading-none tracking-[-0.025em] tabular-nums">{amount}</span>
+               <span className="text-[18px] font-bold text-[#efe6ff]">{unit}</span>
+            </div>
+            {sub ? <div className="mt-1 text-[15px] font-semibold text-[#efe6ff] tabular-nums">{sub}</div> : null}
+            {lines.length ? (
+               <dl className="mt-3.5 grid gap-2 border-t border-white/20 pt-3">
+                  {lines.map((line) => (
+                     <div key={line.label} className="flex items-baseline justify-between gap-3 text-[15px]">
+                        <dt className="font-semibold text-[#efe6ff]">{line.label}</dt>
+                        <dd className="font-extrabold tabular-nums">{line.value}</dd>
+                     </div>
+                  ))}
+               </dl>
+            ) : null}
+         </section>
+         <p className="px-0.5 text-[15px] leading-[20px] text-[#5c4d36] dark:text-[#d8ccb4]">You keep anything left over.</p>
+      </div>
+   );
+}
+
+/**
+ * The amount to type into the app, with one Copy button that says what it copies (owner 2026-12-05: one copy per
+ * card). Copies the bare number (no ₱, $ or commas) so it pastes straight into the app's field.
+ */
+export function CopyAmountField({
+   label,
+   amount,
+   unit,
+   copyText,
+   note
+}: {
+   label: string;
+   amount: string;
+   unit: string;
+   copyText: string;
+   note?: ReactNode;
+}) {
+   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+   const copy = () => {
+      void copyTextFromTap(copyText).then((r) => {
+         setState(r.ok ? 'copied' : 'failed');
+         window.setTimeout(() => setState('idle'), r.ok ? 1800 : 4000);
+      });
+   };
+   return (
+      <div className="flex flex-col gap-1.5" data-testid="repay-copy-amount">
+         <span className="text-[15px] font-bold text-[#2a1d0e] dark:text-[#f5efe3]">{label}</span>
+         <div className="flex items-center gap-2 rounded-[14px] border-2 border-[#2a1d0e] bg-white py-1.5 pl-4 pr-1.5 dark:border-[#d8ccb4] dark:bg-[#100d17]">
+            {/* Number over its unit, so the whole number always fits beside the button (never "105…."). */}
+            <span className="flex min-w-0 flex-col">
+               <span
+                  className={`whitespace-nowrap font-extrabold leading-none tracking-[-0.02em] text-[#2a1d0e] tabular-nums dark:text-[#f5efe3] ${
+                     amount.length > 7 ? 'text-[22px]' : 'text-[26px]'
+                  }`}
+               >
+                  {amount}
+               </span>
+               <span className="mt-0.5 text-[13px] font-bold leading-none text-[#6f5f40] dark:text-[#bfb29a]">{unit}</span>
+            </span>
+            <button
+               type="button"
+               onClick={copy}
+               className={`ml-auto inline-flex h-11 shrink-0 items-center gap-1.5 rounded-[10px] px-3.5 text-[14px] font-extrabold text-white transition active:scale-[0.97] ${
+                  state === 'copied' ? 'bg-[#2f8a4a]' : 'bg-[#6010D2]'
+               }`}
+            >
+               {state === 'copied' ? (
+                  <Check className="size-4" strokeWidth={3} aria-hidden="true" />
+               ) : (
+                  <Copy className="size-4" aria-hidden="true" />
+               )}
+               {state === 'copied' ? 'Copied' : 'Copy amount'}
+            </button>
+         </div>
+         {state === 'failed' ? (
+            <p className="text-[14px] font-bold text-[#b91c1c] dark:text-[#fca5a5]" role="status">
+               Copy didn't work here. Type it in.
+            </p>
+         ) : note ? (
+            <p className="text-[14px] font-semibold text-[#6f5f40] dark:text-[#bfb29a]">{note}</p>
+         ) : null}
+      </div>
+   );
+}
+
+/**
+ * "Send on Base only", with the real screen from their app (owner 2026-12-05: "there's no logo on these
+ * exchanges"), always open. Apps without a screenshot get the words only.
+ */
+export function BaseOnlyBox({ appLabel, img, alt, lost }: { appLabel: string; img?: string; alt?: string; lost: string }) {
+   return (
+      <div
+         className="rounded-[16px] border-[1.5px] border-[#c9d8ff] bg-[#eef3ff] px-3 pb-2.5 pt-3 dark:border-[#24365e] dark:bg-[#0f1a33]"
+         data-testid="repay-base-only"
+      >
+         <b className="block text-[18px] font-extrabold text-[#0b2a7a] dark:text-[#c9d8ff]">Send on Base only</b>
+         {img ? (
+            <>
+               <span className="mt-0.5 block text-[14px] text-[#2b3f73] dark:text-[#a9bce6]">In {appLabel} it looks like this:</span>
+               <img
+                  src={img}
+                  alt={alt ?? ''}
+                  draggable={false}
+                  className="mt-2 block w-full rounded-[10px] bg-white shadow-[0_0_0_1px_#c9d8ff] dark:shadow-[0_0_0_1px_#24365e]"
+               />
+            </>
+         ) : (
+            <span className="mt-0.5 block text-[14px] text-[#2b3f73] dark:text-[#a9bce6]">Pick the Base network in {appLabel}.</span>
+         )}
+         <p className="mt-2 text-[14px] font-bold text-[#9b1c1c] dark:text-[#fca5a5]">{lost}</p>
       </div>
    );
 }
