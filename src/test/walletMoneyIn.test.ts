@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { hasLoanToRepay, loanToRepayState } from '@/lib/walletMoneyIn';
+import { hasLoanToRepay, loanToRepayState, repaySlot } from '@/lib/walletMoneyIn';
 import type { Loan } from '@/types/loanTypes';
 
 const ME = 'user-me';
@@ -46,5 +46,26 @@ describe('loanToRepayState', () => {
       expect(loanToRepayState([], ME, null)).toBe('unknown');
       expect(loanToRepayState([], ME, 'other-user')).toBe('unknown');
       expect(loanToRepayState([], null, null)).toBe('unknown');
+   });
+});
+
+describe('repaySlot (wallet card button row: Cash out must not move when the answer arrives)', () => {
+   const fresh = { readFailed: false, lastSeen: null } as const;
+
+   it('shows Repay when they owe and Cash out alone when they don’t', () => {
+      expect(repaySlot('yes', fresh)).toBe('button');
+      expect(repaySlot('no', fresh)).toBe('none');
+      expect(repaySlot('yes', { readFailed: true, lastSeen: 'no' })).toBe('button');
+   });
+
+   it('holds Repay’s place while loans are still being read', () => {
+      expect(repaySlot('unknown', fresh)).toBe('placeholder');
+      expect(repaySlot('unknown', { readFailed: false, lastSeen: 'yes' })).toBe('placeholder');
+   });
+
+   it('doesn’t hold it when this device last saw them owing nothing, or the read failed', () => {
+      expect(repaySlot('unknown', { readFailed: false, lastSeen: 'no' })).toBe('none');
+      expect(repaySlot('unknown', { readFailed: true, lastSeen: null })).toBe('none');
+      expect(repaySlot('unknown', { readFailed: true, lastSeen: 'yes' })).toBe('none');
    });
 });
