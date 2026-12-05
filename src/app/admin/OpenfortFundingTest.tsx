@@ -116,6 +116,9 @@ const copyText = async (text: string) => {
    }
 };
 
+// "0.6519" → "0.65": the card shows cents.
+const dollars = (value: string) => (Number.isFinite(Number(value)) ? Number(value).toFixed(2) : value);
+
 const formatTime = (ms: number) => new Date(ms).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
 
 const toneClass = (tone: 'wait' | 'done' | 'bad') =>
@@ -127,7 +130,7 @@ export default function OpenfortFundingTest() {
    const userId = useSelector((state: RootState) => state.auth.user?.id);
 
    const [routeKey, setRouteKey] = useState<FundingRouteKey>('ethereum');
-   const [amount, setAmount] = useState('1');
+   const [amount, setAmount] = useState('3');
    const [busy, setBusy] = useState(false);
    const [refreshing, setRefreshing] = useState(false);
    const [error, setError] = useState<string | null>(null);
@@ -333,7 +336,10 @@ export default function OpenfortFundingTest() {
                   {busy ? 'Getting address…' : 'Get address'}
                </button>
             </div>
-            <p className={`mt-1 ${mutedText}`}>Send at least this much.</p>
+            <p className={`mt-1 ${mutedText}`}>
+               At least this much must arrive. If your exchange takes its fee out of what you send, send a bit more.
+               {route.key === 'ethereum' ? ' Ethereum fees run about $0.30 to $0.70, so use $3 or more there.' : ''}
+            </p>
          </div>
 
          {error ? (
@@ -373,8 +379,8 @@ export default function OpenfortFundingTest() {
                      </div>
                      <ul className={`mt-2 space-y-1 ${mutedText}`}>
                         <li>
-                           Amount: {fromBaseUnits(newest.amount, newestRoute.decimals)} USDC. Fees: about ${newestFees.takenUsd}. You should
-                           get about ${newestFees.arrivesUsd}.
+                           Amount: {fromBaseUnits(newest.amount, newestRoute.decimals)} USDC. Fees: about ${dollars(newestFees.takenUsd)}.
+                           You should get about ${dollars(newestFees.arrivesUsd)}.
                         </li>
                         {newestFees.gasLine ? <li className="text-[11px]">Network fee: {newestFees.gasLine}</li> : null}
                         <li>Good until {formatTime(newest.expiresAt * 1000)}</li>
