@@ -33,7 +33,7 @@ import {
    TIKTOK_BOT_ID
 } from '../_shared/sendpulse.ts';
 import { archiveEventAttachments } from '../_shared/messengerAttachmentArchive.ts';
-import { metaWebhookChallenge } from '../_shared/metaMessenger.ts';
+import { metaWebhookChallenge, summarizeMetaWebhook } from '../_shared/metaMessenger.ts';
 import { parseSendPulseEvents, type SendPulseEvent } from '../_shared/sendpulseEvents.ts';
 import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { openTikTokTicket } from '../_shared/tiktokSupport.ts';
@@ -276,7 +276,7 @@ const eventsSecret = async (svc: Svc) => {
 serve(async (req) => {
    // Meta's own Messenger webhook for our app (Moodeng Messaging), so it can be a partner app in the
    // Page's conversation routing and send utility templates itself (_shared/metaMessenger.ts). SendPulse
-   // still receives and answers every message; we only acknowledge Meta's events here.
+   // still receives and answers every message; here we only log a summary of Meta's events and ack.
    const reqUrl = new URL(req.url);
    if (reqUrl.searchParams.get('meta')) {
       if (!SUPABASE_URL || !SERVICE_KEY) return new Response('not configured', { status: 503 });
@@ -284,6 +284,9 @@ serve(async (req) => {
          const challenge = await metaWebhookChallenge(createClient(SUPABASE_URL, SERVICE_KEY), reqUrl);
          return challenge ? new Response(challenge, { status: 200 }) : new Response('forbidden', { status: 403 });
       }
+      // Probe for leaving SendPulse: log what Meta sends our app (lane, kind, PSID prefix; never text).
+      const metaBody = await req.json().catch(() => null);
+      for (const line of summarizeMetaWebhook(metaBody)) console.log(`[meta-webhook] ${line}`);
       return new Response('ok', { status: 200 });
    }
    if (req.method !== 'POST') return json({ ok: false, error: 'method_not_allowed' }, 405);

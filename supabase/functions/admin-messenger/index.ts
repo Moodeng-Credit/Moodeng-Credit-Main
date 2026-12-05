@@ -17,7 +17,7 @@ import {
    spinReadyWhatsAppLine
 } from '../_shared/limitUpMessage.ts';
 import { saveFacebookName, syncMessengerHistory } from '../_shared/messengerContactLog.ts';
-import { cleanTemplateParam, findPsidByName, sendUtilityTemplate } from '../_shared/metaMessenger.ts';
+import { cleanTemplateParam, findPsidByName, sendPageText, sendUtilityTemplate } from '../_shared/metaMessenger.ts';
 import {
    createWhatsAppTemplate,
    findMessengerContactIdByCode,
@@ -271,6 +271,15 @@ serve(async (req) => {
       const wrongDay = weekdayProblem(params);
       if (wrongDay) return json({ ok: false, reason: wrongDay });
       return json(await sendUtilityTemplate(svc, psid, { name, params }));
+   }
+
+   // Test only: one plain text reply straight through Meta (our app) to one Page-scoped id, to prove we
+   // can answer people without SendPulse. Works only inside 24h of their last message. Body { psid, text }.
+   if (body.action === 'meta_text_test') {
+      const psid = typeof body.psid === 'string' ? body.psid.trim() : '';
+      const text = typeof body.text === 'string' ? body.text.trim() : '';
+      if (!psid || !text) return json({ ok: false, reason: 'missing_fields' }, 400);
+      return json(await sendPageText(svc, psid, text));
    }
 
    // Every 30 min from pg_cron (private.meta_reminders_tick): send the due Messenger repay reminders
