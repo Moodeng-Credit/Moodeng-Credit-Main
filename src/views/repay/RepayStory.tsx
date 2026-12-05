@@ -286,3 +286,26 @@ export function BaseOnlyBox({ appLabel, img, alt, lost }: { appLabel: string; im
       </div>
    );
 }
+
+/** The address card's box when the any-network pay-in address is on: every network listed arrives. */
+export function AnyNetworkBox({ networks }: { networks: string[] }) {
+   return (
+      <div
+         className="rounded-[16px] border-[1.5px] border-[#b7e4c7] bg-[#eefbf2] px-3 pb-2.5 pt-3 dark:border-[#1f4a31] dark:bg-[#0f2418]"
+         data-testid="repay-any-network"
+      >
+         <b className="block text-[18px] font-extrabold text-[#13703a] dark:text-[#8fe3a8]">Any of these works</b>
+         <div className="mt-2 flex flex-wrap gap-1.5">
+            {networks.map((name) => (
+               <span
+                  key={name}
+                  className="rounded-full bg-white px-2.5 py-1 text-[14px] font-bold text-[#13703a] shadow-[0_0_0_1px_#b7e4c7] dark:bg-[#12301e] dark:text-[#8fe3a8] dark:shadow-[0_0_0_1px_#1f4a31]"
+               >
+                  {name}
+               </span>
+            ))}
+         </div>
+         <p className="mt-2 text-[14px] font-bold text-[#2b5a3d] dark:text-[#a9d9b8]">Send USDC. It arrives in a few minutes.</p>
+      </div>
+   );
+}

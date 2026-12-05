@@ -122,7 +122,8 @@ import { BaseAddressReveal, BaseLessonGate, useBaseLessons } from '@/views/baseL
 import { LOST_LINE } from '@/views/baseLessons/strings';
 import { repayVariant } from '@/views/baseLessons/placement';
 import AppGuideSteps, { guideCardTotal } from '@/views/repay/AppGuideSteps';
-import { BaseOnlyBox, BuyAmountBox, CopyAmountField, RepayHelpRow, RepayStoryHead } from '@/views/repay/RepayStory';
+import { AnyNetworkBox, BaseOnlyBox, BuyAmountBox, CopyAmountField, RepayHelpRow, RepayStoryHead } from '@/views/repay/RepayStory';
+import { useAnyNetworkAddress } from '@/views/repay/useAnyNetworkAddress';
 import { suggestedBuyAmount as suggestedGcryptoBuyAmount } from '@/views/repay/gcryptoBuyAmount';
 import GcryptoPictureSteps from '@/views/repay/GcryptoPictureSteps';
 import RepaySourceCard from '@/views/repay/RepaySourceCard';
@@ -988,10 +989,26 @@ export default function Repay() {
    const PREVIEW_ADDRESS = '0x1234aBCd5678Ef901234abcd5678ef901234ABcd';
    const repayWalletAddress = baseWalletLock.address ?? account.address ?? (usePreviewLoans ? PREVIEW_ADDRESS : '');
 
+   // Any-network pay-in address (switch any_network_address, off by default; src/lib/anyNetworkAddress.ts): one
+   // 0x address that takes USDC on Base, Ethereum, Polygon, Arbitrum and BNB and lands in this same wallet as
+   // USDC on Base. Only the address they COPY changes: the balance and arrival watchers below still read
+   // repayWalletAddress, where the money ends up. 'off' (switch off, error, slow) = this page exactly as before.
+   const anyNetworkPreview = useMemo(
+      () =>
+         usePreviewLoans && new URLSearchParams(location.search).get('anynet') === '1'
+            ? { address: '0x7A3cE51f9b0D2a4C68e1F35b7d90Ac2E4f6B3884', networks: ['Base', 'Ethereum', 'Polygon', 'Arbitrum', 'BNB'] }
+            : null,
+      [usePreviewLoans, location.search]
+   );
+   const anyNetwork = useAnyNetworkAddress(repayWalletAddress, { enabled: !usePreviewLoans, preview: anyNetworkPreview });
+   const anyNetworkOn = anyNetwork.status === 'on';
+   const payInAddress = anyNetwork.status === 'on' ? anyNetwork.address : repayWalletAddress;
+
    const handleCopyAddress = useCallback(async () => {
-      if (!repayWalletAddress) return;
+      if (!payInAddress) return;
 
       const markCopied = () => {
+         trackRepay('repay_address_copy', { any_network: anyNetworkOn });
          setCopiedAddress(true);
          window.setTimeout(() => setCopiedAddress(false), 1800);
       };
@@ -1001,7 +1018,7 @@ export default function Repay() {
       // copy still succeeds there before we ever surface an error.
       try {
          if (navigator.clipboard?.writeText) {
-            await navigator.clipboard.writeText(repayWalletAddress);
+            await navigator.clipboard.writeText(payInAddress);
             markCopied();
             return;
          }
@@ -1011,7 +1028,7 @@ export default function Repay() {
 
       try {
          const textarea = document.createElement('textarea');
-         textarea.value = repayWalletAddress;
+         textarea.value = payInAddress;
          textarea.setAttribute('readonly', '');
          textarea.style.position = 'fixed';
          textarea.style.opacity = '0';
@@ -1028,7 +1045,7 @@ export default function Repay() {
       }
 
       showToast(TOAST_TYPES.ERROR, 'Copy failed', 'Could not copy your wallet address. Copy it manually.', undefined, undefined);
-   }, [repayWalletAddress, showToast]);
+   }, [payInAddress, anyNetworkOn, showToast]);
 
    // Watch the borrower's own Base Account USDC balance so we can tell them when their
    // top-up has landed. This reads a public on-chain balance — it is not custody. Only poll
@@ -1804,7 +1821,7 @@ export default function Repay() {
          >
             <div className="flex items-center justify-between gap-2">
                <p className={`text-xs font-semibold ${copiedAddress ? 'text-[#16a34a]' : 'text-[#6c3fe0] dark:text-[#c4b5fd]'}`}>
-                  {copiedAddress ? 'Copied!' : 'Tap to copy your wallet address'}
+                  {copiedAddress ? 'Copied!' : anyNetworkOn ? 'Tap to copy your pay-in address' : 'Tap to copy your wallet address'}
                </p>
                <span
                   className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full ${copiedAddress ? 'bg-[#16a34a]' : 'bg-[#6c3fe0]'}`}
@@ -1817,15 +1834,23 @@ export default function Repay() {
                </span>
             </div>
             <p className="mt-1.5 truncate font-mono text-[22px] font-extrabold leading-tight text-[#1a1240] dark:text-white">
-               {formatWalletAddressShort(repayWalletAddress)}
+               {formatWalletAddressShort(payInAddress)}
             </p>
             {copiedAddress ? <p className="mt-1.5 text-[12px] font-medium text-[#16a34a]">
                   {activeSource.id === 'moneybees' ? 'Now open Moneybees below →' : 'Now paste it into the app below →'}
                </p> : null}
          </button>
+         {/* Any-network address: every listed network arrives, so the Base warning gives way to the list. */}
+         {anyNetworkOn ? (
+            <div className="mt-3">
+               <AnyNetworkBox networks={anyNetwork.networks} />
+            </div>
+         ) : null}
          {/* Wrong-network sends lose funds and can't be recovered — make BASE unmissable
                                         at the exact moment the borrower copies the address to paste as a destination. */}
-         <div className="mt-3 rounded-xl bg-[#fef2f2] p-3 ring-1 ring-[#fca5a5] dark:bg-[#3a1414] dark:ring-[#7f1d1d]">
+         <div
+            className={`mt-3 rounded-xl bg-[#fef2f2] p-3 ring-1 ring-[#fca5a5] dark:bg-[#3a1414] dark:ring-[#7f1d1d] ${anyNetworkOn ? 'hidden' : ''}`}
+         >
             {/* PDAX and GCrypto don't ask for a network: Base is its own coin there, USDCBASE. */}
             {USDCBASE_PHOTO[activeSource.id] ? (
                <>
@@ -2980,7 +3005,7 @@ export default function Repay() {
                      : 'border-dashed border-[#e0c97a] bg-[#fffaf0] dark:border-[#4a3d1c] dark:bg-[#100d17]'
                }`}
             >
-               <span className="truncate font-mono text-[22px] font-extrabold">{formatWalletAddressShort(repayWalletAddress)}</span>
+               <span className="truncate font-mono text-[22px] font-extrabold">{formatWalletAddressShort(payInAddress)}</span>
                <span
                   className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-[15px] font-extrabold ${
                      copiedAddress ? 'bg-[#2f9e44] text-white' : 'bg-[#ffd75a] text-[#4a2a00]'
@@ -2994,12 +3019,16 @@ export default function Repay() {
                   {copiedAddress ? 'Copied' : 'Copy'}
                </span>
             </button>
-            <BaseOnlyBox
-               appLabel={activeSource.label}
-               img={BASE_SCREEN[activeSource.id]?.img}
-               alt={BASE_SCREEN[activeSource.id]?.alt}
-               lost={LOST_LINE}
-            />
+            {anyNetworkOn ? (
+               <AnyNetworkBox networks={anyNetwork.networks} />
+            ) : (
+               <BaseOnlyBox
+                  appLabel={activeSource.label}
+                  img={BASE_SCREEN[activeSource.id]?.img}
+                  alt={BASE_SCREEN[activeSource.id]?.alt}
+                  lost={LOST_LINE}
+               />
+            )}
          </div>
       ) : null;
       // Last card of the app guide: watch their wallet until the money lands.
@@ -3231,7 +3260,7 @@ export default function Repay() {
                         buyTip={buyTip}
                         money={inIndonesia ? 'rupiah' : activeSource.id === 'binance' ? 'your money' : 'pesos'}
                         openApp={openSourceApp}
-                        addressCard={addressCard ? <BaseAddressReveal>{addressCard}</BaseAddressReveal> : addressCard}
+                        addressCard={addressCard && !anyNetworkOn ? <BaseAddressReveal>{addressCard}</BaseAddressReveal> : addressCard}
                         finalStep={arrivalCheck}
                         memoryKey={repayGuideMemoryKey(selectedLoan.id, activeSource.id)}
                         onStep={(index, key) => trackRepay('repay_guide_step', { app: activeSource.id, step: key, index })}
@@ -3242,8 +3271,13 @@ export default function Repay() {
                         // they're done: right before the address, never at the start of step 3 (owner 2026-12-05).
                         // Off / Indonesia / failed: the card shows untouched. Still asking (a reload that resumes on this
                         // card): wait for the answer (at most ~9 s: 4 s timeout, one retry) so the games aren't skipped.
+                        // Any-network address on: no wrong network to warn about, so the card shows with no games in
+                        // front (they stay as the backup: any other answer falls through to them). Still asking: wait
+                        // (at most 10 s), so the address on screen is never swapped after they may have copied it.
                         renderCopyCard={(card) =>
-                           baseLessonsQuery.isLoading && !inIndonesia && repayVariant(activeSource.id) ? (
+                           anyNetworkOn ? (
+                              card
+                           ) : anyNetwork.status === 'loading' || (baseLessonsQuery.isLoading && !inIndonesia && repayVariant(activeSource.id)) ? (
                               <WaitRow>Loading…</WaitRow>
                            ) : (
                               <BaseLessonGate key={activeSource.id} where="repay" app={inIndonesia ? null : repayVariant(activeSource.id)}>
@@ -3457,8 +3491,8 @@ export default function Repay() {
                                                 </>
                                              ) : (
                                                 <>
-                                                   This is the same wallet your loan was sent to. Copy it — you'll paste it into{' '}
-                                                   {activeSource.label} as the destination.
+                                                   {anyNetworkOn ? 'This is your pay-in address.' : 'This is the same wallet your loan was sent to.'} Copy
+                                                   it — you'll paste it into {activeSource.label} as the destination.
                                                 </>
                                              )}
                                           </p>

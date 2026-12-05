@@ -1,6 +1,7 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { ANY_NETWORK_SETTING_KEY, anyNetworkCovers, parseAnyNetworkSwitch } from '../_shared/anyNetworkSwitch.ts';
 import { looksLikeCardNumber } from '../_shared/cardNumber.ts';
 import { isPlaceholderEmail } from '../_shared/placeholderEmail.ts';
 import { notePayoutById, payoutOutcome, type PayoutRead } from '../_shared/payoutWatch.ts';
@@ -20,6 +21,9 @@ import { handleRelay, isRelayAction } from './relay.ts';
 //
 // POST {}                    → ensure the user's Stableyard account + addresses exist, return them
 // POST { refresh: true }     → same, and re-read deposits from Stableyard first
+// POST { anyNetwork: true }  → the Repay screen's one any-network pay-in address: addresses only when the
+//                              any_network_address switch covers this user (_shared/anyNetworkSwitch.ts),
+//                              else enabled:false right away and nothing is created.
 // POST { onboarding: 'status' | 'email_start' | 'email_confirm' | 'kyc_start' | 'kyc_import' | 'kyc_import_status' | 'kyc_reuse_check' }
 //                            → the caller's own account: verify its email and start KYC, which
 //                              Stableyard requires before QR payments. The email is always the
@@ -959,8 +963,20 @@ serve(async (req) => {
       if (!allowed && !(await isQrTester())) {
          return json({ error: 'Cash-out is paused right now.', code: 'not_tester' }, 403);
       }
-   } else if (Deno.env.get('STABLEYARD_DEPOSITS_PUBLIC') !== 'true' && !(await isAdmin())) {
-      return json({ enabled: false, addresses: [], deposits: [] });
+   }
+   // Any-network pay-in address on Repay (_shared/anyNetworkSwitch.ts): its own switch, by user. The app asks with
+   // { anyNetwork: true } and only gets addresses when the switch covers this user, admins included, so an
+   // account and addresses are never made for someone Repay won't show them to.
+   let anyNetwork = false;
+   if (!isQr && !isOnboarding) {
+      const { data: switchRow } = await admin.from('telegram_bot_settings').select('value').eq('key', ANY_NETWORK_SETTING_KEY).maybeSingle();
+      anyNetwork = anyNetworkCovers(parseAnyNetworkSwitch((switchRow as { value?: string } | null)?.value), userId);
+      if (body?.anyNetwork === true && !anyNetwork) {
+         return json({ enabled: false, anyNetwork: false, addresses: [], deposits: [] });
+      }
+      if (!anyNetwork && Deno.env.get('STABLEYARD_DEPOSITS_PUBLIC') !== 'true' && !(await isAdmin())) {
+         return json({ enabled: false, addresses: [], deposits: [] });
+      }
    }
 
    if (isQr) {
@@ -1011,10 +1027,11 @@ serve(async (req) => {
          .eq('status', 'active');
 
       // While deposits are admin-only, also issue a Base address so admins can test the full pipeline
-      // (deposit → webhook → wallet) with USDC they already hold on Base. Borrowers never get Base here:
-      // on Base they send straight to their own wallet, free.
+      // (deposit → webhook → wallet) with USDC they already hold on Base. With the plain public switch
+      // borrowers don't get Base here: on Base they send straight to their own wallet, free. The any-network
+      // address on Repay always includes Base: it is the one address they copy, whatever network they pick.
       const testMode = Deno.env.get('STABLEYARD_DEPOSITS_PUBLIC') !== 'true';
-      const wanted = testMode ? [...configuredDepositChainIds(), BASE_CHAIN_ID] : configuredDepositChainIds();
+      const wanted = testMode || anyNetwork ? [...configuredDepositChainIds(), BASE_CHAIN_ID] : configuredDepositChainIds();
       const have = new Set((addresses ?? []).map((row: { chain_id: number }) => row.chain_id));
       if (wanted.some((chainId) => !have.has(chainId))) {
          const catalog = pickDepositNetworks(await loadNetworks(), wanted);
@@ -1069,7 +1086,7 @@ serve(async (req) => {
       const sorted = [...(addresses ?? [])].sort(
          (a: { chain_id: number }, b: { chain_id: number }) => (order.get(a.chain_id) ?? 99) - (order.get(b.chain_id) ?? 99)
       );
-      return json({ enabled: true, settlementWallet: wallet, addresses: sorted, deposits: deposits ?? [] });
+      return json({ enabled: true, anyNetwork, settlementWallet: wallet, addresses: sorted, deposits: deposits ?? [] });
    } catch (err) {
       console.error('[stableyard-deposit-address] error', err);
       return json({ enabled: true, error: 'Crypto deposits are unavailable right now.', addresses: [], deposits: [] }, 500);
