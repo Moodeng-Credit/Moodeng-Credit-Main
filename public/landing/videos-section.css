@@ -3,7 +3,7 @@
 .vids { background: #f1e9ff; color: #141216; padding: 72px 0; overflow: hidden; }
 .vids-head { width: min(100% - 40px, 1040px); margin: 0 auto; display: flex; align-items: end; justify-content: space-between; gap: 16px; }
 .vids-eyebrow { margin: 0 0 8px; font-size: 15px; font-weight: 700; color: #5a4a7a; }
-.vids h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(1.9rem, 4.6vw, 3rem); line-height: 1.04; letter-spacing: -0.035em; }
+.vids h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(1.9rem, 4.6vw, 3rem); line-height: 1.04; letter-spacing: -0.02em; }
 .vids-arrows { display: flex; gap: 8px; flex: none; }
 .vids-arrows button { width: 44px; height: 44px; border: 0; border-radius: 50%; background: #141216; color: #fff; font-size: 20px; line-height: 1; cursor: pointer; transition: opacity 0.2s ease, transform 0.2s ease; }
 .vids-arrows button:active { transform: scale(0.92); }

@@ -1,20 +1,23 @@
 /* "Is it safe?" section, shared by the home page and its phone version (2026-11-28).
    Motion taken from MAKE by KBank's "What's MAKE" block: two circles slide in from the sides and
    meet at the app icon. Here one circle is what we ask for and the other is what we never touch.
-   Below, short lines and one real reminder appear one at a time on scroll. */
-.safe { background: linear-gradient(180deg, #fffdf8 0%, #f8f1ff 100%); color: #141216; padding: 76px 0 72px; overflow: hidden; }
+   Below, short lines and one real reminder appear one at a time on scroll.
+   2026-12-06 (George: parts look AI-made): flat colours instead of gradients, and drawn icons
+   in one stroke weight instead of emoji. The circles, the tags and the motion are unchanged. */
+.safe { background: #fffdf8; color: #141216; padding: 76px 0 72px; overflow: hidden; }
 .safe-head { width: min(100% - 40px, 760px); margin: 0 auto; text-align: center; }
-.safe-eyebrow { margin: 0 0 10px; font-size: 15px; font-weight: 700; color: #6b665c; }
-.safe h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(1.9rem, 4.6vw, 3.2rem); line-height: 1.04; letter-spacing: -0.035em; text-wrap: balance; }
+.safe h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(1.9rem, 4.6vw, 3.2rem); line-height: 1.04; letter-spacing: -0.02em; text-wrap: balance; }
 /* Soft and friendly, like MAKE (George, 2026-11-29): pastel circles instead of yellow and black,
    and the items as little rounded tags. No mascot here (George). */
 .safe-circles { position: relative; display: flex; justify-content: center; margin: 44px auto 0; width: min(100% - 24px, 780px); }
 .safe-circle { position: relative; flex: none; width: min(54vw, 410px); aspect-ratio: 1; border-radius: 50%; display: grid; align-content: center; justify-items: center; gap: 7px; text-align: center; padding: 0 8%; opacity: 0; transition: opacity 0.35s ease, transform 1.25s cubic-bezier(0.22, 1, 0.36, 1); }
-.safe-circle-ask { background: radial-gradient(circle at 35% 25%, #fff3b8, #ffe07a); transform: translateX(-62vw); margin-right: -6%; padding-right: 12%; }
-.safe-circle-never { background: radial-gradient(circle at 65% 25%, #f1e9ff, #dccbff); transform: translateX(62vw); margin-left: -6%; padding-left: 12%; mix-blend-mode: multiply; }
+.safe-circle-ask { background: #ffe89a; transform: translateX(-62vw); margin-right: -6%; padding-right: 12%; }
+.safe-circle-never { background: #e6d9ff; transform: translateX(62vw); margin-left: -6%; padding-left: 12%; mix-blend-mode: multiply; }
 .safe.is-in .safe-circle { opacity: 1; transform: none; }
-.safe-lock { position: absolute; top: 50%; left: 50%; z-index: 2; display: grid; place-items: center; width: clamp(44px, 10vw, 64px); aspect-ratio: 1; border-radius: 28%; background: #fff; box-shadow: 0 10px 26px rgb(43 26 82 / 0.22); font-size: clamp(20px, 5vw, 30px); transform: translate(-50%, -50%) scale(0) rotate(-20deg); transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 1s; }
+.safe-lock { position: absolute; top: 50%; left: 50%; z-index: 2; display: grid; place-items: center; width: clamp(44px, 10vw, 64px); aspect-ratio: 1; border-radius: 28%; background: #fff; box-shadow: 0 10px 26px rgb(43 26 82 / 0.22); color: #2b1a52; transform: translate(-50%, -50%) scale(0) rotate(-20deg); transition: transform 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) 1s; }
 .safe.is-in .safe-lock { transform: translate(-50%, -50%) scale(1); }
+.safe-ic { flex: none; width: 1.3em; height: 1.3em; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.safe-lock .safe-ic { width: 54%; height: 54%; }
 .safe-circle h3, .safe-circle p { opacity: 0; translate: 0 10px; transition: opacity 0.4s ease, translate 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
 .safe.is-in .safe-circle h3, .safe.is-in .safe-circle p { opacity: 1; translate: 0 0; }
 .safe.is-in .safe-circle h3 { transition-delay: 1.05s; }
@@ -41,8 +44,7 @@
 .safe-bit { margin: 0; opacity: 0; transform: translateY(26px); transition: opacity 0.55s ease, transform 0.7s cubic-bezier(0.16, 1, 0.3, 1); }
 .safe-bit.is-in { opacity: 1; transform: none; }
 .safe-line { display: flex; align-items: center; gap: 12px; font-size: clamp(1.1rem, 4.4vw, 1.35rem); font-weight: 600; line-height: 1.25; }
-.safe-line::before { content: '✕'; flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: #ffe1e5; color: #e2455a; font-size: 12px; font-weight: 800; }
-.safe-line.safe-yes::before { content: '✓'; background: #d9f6e3; color: #0d7a3c; font-size: 14px; }
+.safe-line::before { content: ''; flex: none; width: 28px; height: 28px; border-radius: 50%; background: #ffe1e5 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 2.5l7 7M9.5 2.5l-7 7' fill='none' stroke='%23e2455a' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E") center / 11px no-repeat; }
 .safe-chat { border-radius: 22px; background: #fff; padding: 18px; box-shadow: 0 14px 34px rgb(20 18 22 / 0.1); }
 .safe-chat-label { margin: 0 0 12px; font-size: 13px; font-weight: 700; color: #6b665c; }
 .safe-chat-row { display: flex; align-items: flex-end; gap: 10px; }

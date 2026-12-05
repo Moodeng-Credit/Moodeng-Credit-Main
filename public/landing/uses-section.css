@@ -4,8 +4,7 @@
 .uses { background: #fffdf8; color: #141216; padding: 72px 0 64px; overflow: hidden; }
 .uses-inner { width: min(100% - 40px, 1180px); margin: 0 auto; display: grid; gap: 36px; align-items: center; }
 @media (min-width: 900px) { .uses-inner { grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 56px; } }
-.uses-eyebrow { margin: 0 0 10px; font-size: 15px; font-weight: 700; color: #6b665c; }
-.uses h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(1.9rem, 4.6vw, 3.2rem); line-height: 1.04; letter-spacing: -0.035em; text-wrap: balance; }
+.uses h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(1.9rem, 4.6vw, 3.2rem); line-height: 1.04; letter-spacing: -0.02em; text-wrap: balance; }
 .uses-lead { margin: 14px 0 0; font-size: 17px; line-height: 1.45; color: #45413a; }
 
 /* Phone + cards */

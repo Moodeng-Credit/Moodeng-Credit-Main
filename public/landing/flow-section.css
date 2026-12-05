@@ -5,7 +5,7 @@
    Scrolling moves through the cards (the section sticks); the arrows do the same. */
 .flow { background: #fffdf8; color: #141216; padding: 72px 0; overflow: clip; }
 .flow-inner { --gap: 20px; --card-w: min(100%, 940px); width: min(100% - 40px, 1080px); margin: 0 auto; }
-.flow h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(1.9rem, 4.6vw, 3.2rem); line-height: 1.04; letter-spacing: -0.035em; }
+.flow h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(1.9rem, 4.6vw, 3.2rem); line-height: 1.04; letter-spacing: -0.02em; }
 .flow h2 span { display: block; color: #6f6857; }
 .flow-viewport { margin-top: 28px; }
 .flow-track { --i: 0; display: flex; gap: var(--gap); margin: 0; padding: 0; list-style: none; transform: translateX(calc(var(--i) * -1 * (var(--card-w) + var(--gap)))); transition: transform 0.75s cubic-bezier(0.16, 1, 0.3, 1); }

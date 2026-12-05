@@ -7,7 +7,7 @@
 .trash-card { border-radius: 28px; padding: 28px 24px; }
 .trash-eyebrow { margin: 0 0 6px; font-size: 15px; font-weight: 700; opacity: 0.75; }
 .trash-bin-card { background: #ffb84d; display: grid; justify-items: center; text-align: center; }
-.trash-bin-card h2 { margin: 0; font-size: 22px; font-weight: 800; line-height: 1.15; }
+.trash-bin-card h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: 24px; font-weight: 800; line-height: 1.15; letter-spacing: -0.02em; }
 .trash-stage { --drop: 150px; position: relative; display: grid; justify-items: center; gap: 8px; margin-top: 18px; }
 .trash-chip { position: relative; z-index: 1; border-radius: 999px; background: #fff; padding: 8px 16px; font-size: 15px; font-weight: 700; line-height: 1.2; box-shadow: 0 6px 16px rgb(20 18 22 / 0.12); }
 .trash-chip:nth-child(1) { --drop: 190px; --lean: -8deg; }
