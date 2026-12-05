@@ -10,6 +10,7 @@ import { TOAST_TYPES } from '@/components/ToastSystem/types';
 
 import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
 import { type LocaleCode, useLocalization } from '@/i18n';
+import { copyTextFromTap } from '@/lib/inAppHandoff';
 import { useUsdcRate } from '@/lib/useUsdcRate';
 import { getBaseWalletLockStatus } from '@/lib/walletProvider';
 import type { RootState } from '@/store/store';
@@ -45,6 +46,7 @@ type WalletCopy = {
    copyAddress: string;
    copied: string;
    copyFailed: string;
+   copyManually: string;
 };
 
 const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
@@ -67,7 +69,8 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       address: 'Wallet address',
       copyAddress: 'Copy',
       copied: 'Address copied',
-      copyFailed: 'Copy failed'
+      copyFailed: 'Copy failed',
+      copyManually: 'Press and hold the address to copy it.'
    },
    fil: {
       availableBalance: 'Available na balance',
@@ -88,7 +91,8 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       address: 'Address ng wallet',
       copyAddress: 'Kopyahin',
       copied: 'Nakopya ang address',
-      copyFailed: 'Hindi nakopya'
+      copyFailed: 'Hindi nakopya',
+      copyManually: 'Pindutin nang matagal ang address para kopyahin.'
    },
    id: {
       availableBalance: 'Saldo tersedia',
@@ -109,7 +113,8 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       address: 'Alamat dompet',
       copyAddress: 'Salin',
       copied: 'Alamat disalin',
-      copyFailed: 'Gagal menyalin'
+      copyFailed: 'Gagal menyalin',
+      copyManually: 'Tekan lama alamatnya untuk menyalin.'
    },
    th: {
       availableBalance: 'ยอดคงเหลือที่ใช้ได้',
@@ -130,7 +135,8 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       address: 'ที่อยู่กระเป๋าเงิน',
       copyAddress: 'คัดลอก',
       copied: 'คัดลอกที่อยู่แล้ว',
-      copyFailed: 'คัดลอกไม่สำเร็จ'
+      copyFailed: 'คัดลอกไม่สำเร็จ',
+      copyManually: 'กดค้างที่ที่อยู่เพื่อคัดลอก'
    },
    vi: {
       availableBalance: 'Số dư khả dụng',
@@ -151,7 +157,8 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       address: 'Địa chỉ ví',
       copyAddress: 'Sao chép',
       copied: 'Đã sao chép địa chỉ',
-      copyFailed: 'Sao chép thất bại'
+      copyFailed: 'Sao chép thất bại',
+      copyManually: 'Nhấn giữ địa chỉ để sao chép.'
    }
 };
 
@@ -175,6 +182,10 @@ export default function WalletBalanceCard({ previewAddress, previewBalance, prev
    const [showDetails, setShowDetails] = useState(false);
    const [showAddMoney, setShowAddMoney] = useState(false);
    const [justCopied, setJustCopied] = useState(false);
+   // Copy refused by this browser: show the full address as selectable text (and select it) so they can copy it by hand.
+   const [copyRefused, setCopyRefused] = useState(false);
+   const addMoneyAddressRef = useRef<HTMLSpanElement | null>(null);
+   const detailsAddressRef = useRef<HTMLSpanElement | null>(null);
    const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
    const copy = WALLET_COPY[locale];
@@ -238,17 +249,33 @@ export default function WalletBalanceCard({ previewAddress, previewBalance, prev
    // Base Account borrowers manage money in their own wallet app, so no card for them either.
    if (!address || !isInstant) return null;
 
-   const copyAddress = async () => {
-      try {
-         await navigator.clipboard.writeText(address);
+   // Some phone browsers refuse navigator.clipboard (George's Android browser, 2026-12-05: "Copy failed" on Add money).
+   // copyTextFromTap tries the old copy command first, then the clipboard API, and says whether anything was copied.
+   const selectAddressText = (el: HTMLSpanElement | null) => {
+      if (!el || typeof window === 'undefined') return;
+      const selection = window.getSelection();
+      if (!selection) return;
+      selection.removeAllRanges();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      selection.addRange(range);
+   };
+
+   const copyAddress = async (where: 'addMoney' | 'details') => {
+      const result = await copyTextFromTap(address);
+      if (result.ok) {
+         setCopyRefused(false);
          showToast(TOAST_TYPES.SUCCESS, copy.copied, '');
          // Inline confirmation on the button itself, on top of the toast.
          setJustCopied(true);
          if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
          copiedTimerRef.current = setTimeout(() => setJustCopied(false), 1500);
-      } catch {
-         showToast(TOAST_TYPES.ERROR, copy.copyFailed, '');
+         return;
       }
+      setCopyRefused(true);
+      showToast(TOAST_TYPES.ERROR, copy.copyFailed, copy.copyManually);
+      // Select the full address once it's on screen, so the phone's own Copy menu is one tap away.
+      setTimeout(() => selectAddressText(where === 'addMoney' ? addMoneyAddressRef.current : detailsAddressRef.current), 0);
    };
 
    return (
@@ -330,7 +357,7 @@ export default function WalletBalanceCard({ previewAddress, previewBalance, prev
                         <span className="text-md-b3 font-medium text-md-neutral-700">{copy.address}</span>
                         <button
                            type="button"
-                           onClick={copyAddress}
+                           onClick={() => void copyAddress('details')}
                            className="flex items-center gap-1.5 text-md-b2 font-semibold text-md-heading"
                            title={justCopied ? copy.copied : copy.copyAddress}
                         >
@@ -350,6 +377,15 @@ export default function WalletBalanceCard({ previewAddress, previewBalance, prev
                            />
                         </button>
                      </div>
+                     {copyRefused ? (
+                        <span
+                           ref={detailsAddressRef}
+                           className="block select-all break-all rounded-[10px] bg-md-neutral-200 px-3 py-2 font-mono text-md-b2 font-semibold text-md-heading"
+                           data-testid="wallet-address-full"
+                        >
+                           {address}
+                        </span>
+                     ) : null}
                      {isInstant ? (
                         <div className="pt-1">
                            <ExportInstantWalletKey />
@@ -388,19 +424,30 @@ export default function WalletBalanceCard({ previewAddress, previewBalance, prev
                            </li>
                         ))}
                      </ol>
-                     <button
-                        type="button"
-                        onClick={copyAddress}
-                        className="flex items-center justify-between gap-3 rounded-[14px] border border-md-neutral-400 bg-md-neutral-200 px-md-4 py-md-3 text-left"
-                     >
+                     {/* Not one big button: the address must stay selectable by hand when the browser refuses Copy. */}
+                     <div className="flex items-center justify-between gap-3 rounded-[14px] border border-md-neutral-400 bg-md-neutral-200 px-md-4 py-md-3 text-left">
                         <span className="min-w-0 flex-1">
                            <span className="block text-md-b3 font-medium text-md-neutral-700">{copy.address}</span>
-                           <span className="block break-all font-mono text-md-b2 font-semibold text-md-heading">{address}</span>
+                           <span
+                              ref={addMoneyAddressRef}
+                              className="block select-all break-all font-mono text-md-b2 font-semibold text-md-heading"
+                              data-testid="add-money-address"
+                           >
+                              {address}
+                           </span>
                         </span>
-                        <span className="shrink-0 rounded-md-pill bg-md-primary-1200 px-3 py-1.5 text-md-b3 font-semibold text-white">
-                           {copy.copyAddress}
-                        </span>
-                     </button>
+                        <button
+                           type="button"
+                           onClick={() => void copyAddress('addMoney')}
+                           className="shrink-0 rounded-md-pill bg-md-primary-1200 px-3 py-1.5 text-md-b3 font-semibold text-white"
+                           data-testid="add-money-copy"
+                        >
+                           {justCopied ? '✓' : copy.copyAddress}
+                        </button>
+                     </div>
+                     {copyRefused ? (
+                        <p className="-mt-1 text-center text-md-b3 font-medium text-md-neutral-700">{copy.copyManually}</p>
+                     ) : null}
                      <p className="text-center text-md-b3 font-medium text-md-neutral-700">🔒 {copy.addMoneySafety}</p>
                   </div>
                </div>

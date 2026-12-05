@@ -24,6 +24,7 @@ import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 import type { WalletConnectorKey } from '@/config/wagmiConfig';
 import { WALLET_CONNECTOR_NAMES } from '@/config/wagmiConfig';
 import { useLocalization } from '@/i18n';
+import { copyTextFromTap } from '@/lib/inAppHandoff';
 import { isLikelyPhilippines } from '@/lib/isLikelyPhilippines';
 import { checkPhPhone, formatPhPhone, isPlaceholderEmail, isSmsLoginEnabled, SMS_NON_PH_MESSAGE } from '@/lib/phoneAuth';
 import { uploadAvatarForCurrentUser } from '@/lib/supabase/avatarStorage';
@@ -1615,7 +1616,9 @@ export default function AccountSettings() {
 
    const handleCopyWallet = async () => {
       if (!user?.walletAddress) return;
-      await navigator.clipboard.writeText(user.walletAddress);
+      // Old copy command first, then the clipboard API: some phone browsers refuse the clipboard API.
+      const result = await copyTextFromTap(user.walletAddress);
+      if (!result.ok) return;
       setWalletCopied(true);
       setTimeout(() => setWalletCopied(false), 2000);
    };

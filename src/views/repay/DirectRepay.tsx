@@ -6,6 +6,7 @@ import { useLoanData } from '@/hooks/useLoanData';
 import { confirmLoanPayment, PaymentNotConfirmedError } from '@/store/slices/loanSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import { borrowerRemaining } from '@/lib/feeDiscount';
+import { copyTextFromTap } from '@/lib/inAppHandoff';
 import type { Loan } from '@/types/loanTypes';
 import { parseDateSafely } from '@/utils/dateFormatters';
 import { formatCurrency } from '@/utils/decimalHelpers';
@@ -58,12 +59,10 @@ export default function DirectRepay({ preview = false }: { preview?: boolean }) 
    const [done, setDone] = useState<number | null>(null);
 
    const copy = async () => {
-      try {
-         await navigator.clipboard.writeText(to);
-         setCopied(true);
-      } catch {
-         setError('Could not copy. Press and hold the address to copy it.');
-      }
+      // Old copy command first, then the clipboard API: some phone browsers refuse the clipboard API.
+      const result = await copyTextFromTap(to);
+      if (result.ok) setCopied(true);
+      else setError('Could not copy. Press and hold the address to copy it.');
    };
 
    const submit = async () => {
