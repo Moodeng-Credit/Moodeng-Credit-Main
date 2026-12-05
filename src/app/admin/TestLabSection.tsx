@@ -614,8 +614,8 @@ export default function TestLabSection() {
          <div className={cardClass}>
             <p className="text-base font-bold text-white">Openfort deposit (test)</p>
             <p className="text-sm text-[#a89bb8]">
-               Not shown to borrowers. Openfort gives one address per network and amount, good for 24 hours. Money sent there should arrive
-               in YOUR Moodeng wallet as USDC on Base. Uses real money: try a few dollars.
+               Not shown to borrowers. Openfort gives one address per network. Money sent there should arrive in YOUR Moodeng wallet as USDC
+               on Base. Uses real money: try a few dollars.
             </p>
             <div className="rounded-2xl bg-[#f5f4fa] p-3">
                <OpenfortFundingTest />
