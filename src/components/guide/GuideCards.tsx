@@ -168,7 +168,8 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, finalSt
                     ) : null}
 
                     {card.tip ? (
-                       <p className="rounded-[14px] bg-[#fff6dc] px-3 py-2.5 text-center text-[18px] font-extrabold text-[#6b4a00] dark:bg-[#2a220f] dark:text-[#ffd36b]">
+                       // Dotted outline, no yellow fill: the gold Done stays the only yellow on the card (owner 2026-12-05).
+                       <p className="rounded-[14px] border-2 border-dotted border-[#b9a67c] px-3 py-2.5 text-center text-[18px] font-extrabold text-[#3b2a12] dark:border-[#6b5c40] dark:text-[#f5efe3]">
                           {card.tip}
                        </p>
                     ) : null}
