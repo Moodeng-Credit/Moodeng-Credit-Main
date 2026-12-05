@@ -189,7 +189,6 @@ export function BuyAmountBox({
                </dl>
             ) : null}
          </section>
-         <p className="px-0.5 text-[15px] leading-[20px] text-[#5c4d36] dark:text-[#d8ccb4]">You keep anything left over.</p>
       </div>
    );
 }
