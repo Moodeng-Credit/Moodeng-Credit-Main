@@ -3,8 +3,10 @@
    the headline on it; a quiet "trust" row with one highlighted word and small numbers; a block
    where three headings take turns as you scroll and the picture follows; square tiles with a label
    pill at the bottom; a dark phone that plays a short loop by itself; a closing tile that slides
-   in from the right; and a huge wordmark in the footer. The words and screens are ours. */
-:root { --hiw-ink: #17120f; --hiw-paper: #fffdf8; --hiw-sand: #f4efe4; --hiw-yellow: #ffd43b; --hiw-grey: #a7a199; }
+   in from the right; and a huge wordmark in the footer. The words and screens are ours.
+   2026-12-06: the other landing pages moved to Figtree text. This page keeps Archivo, because its
+   tall narrow headlines need Archivo's width axis (font-stretch), which Figtree does not have. */
+:root { --font: 'Archivo', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; --hiw-ink: #17120f; --hiw-paper: #fffdf8; --hiw-sand: #f4efe4; --hiw-yellow: #ffd43b; --hiw-grey: #a7a199; }
 body { background: #fff; color: var(--hiw-ink); }
 .hiw { color: var(--hiw-ink); }
 .hiw-wrap { width: min(100% - 40px, 1240px); margin: 0 auto; }
