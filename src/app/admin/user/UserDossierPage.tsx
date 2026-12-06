@@ -25,6 +25,7 @@ import {
 } from '@/app/admin/user/cashoutCheckins';
 import LadderRow from '@/app/admin/user/LadderRow';
 import { MoneyHistoryRow } from '@/app/admin/user/MoneyHistoryRow';
+import MoveMessengerButton from '@/app/admin/user/MoveMessengerButton';
 import { MessengerFilesRow } from '@/app/admin/user/MessengerFilesRow';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
 import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
@@ -351,6 +352,9 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
                         )
                      )}
                      {u.facebook_code ? <CopyCodeChip code={u.facebook_code} /> : null}
+                     {u.messenger_verified_at ? (
+                        <MoveMessengerButton userId={u.id} names={[u.facebook_name, realName, u.display_name]} onMoved={onChanged} />
+                     ) : null}
                   </div>
                ) : null}
             </div>
