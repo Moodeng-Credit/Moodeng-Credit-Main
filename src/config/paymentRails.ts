@@ -8,6 +8,6 @@
  */
 export const COINS_PH_SUSPENDED = true;
 
-export const COINS_PH_SUSPENDED_TITLE = 'Coins.ph is temporarily paused';
+export const COINS_PH_SUSPENDED_TITLE = 'Coins.ph is no longer available';
 export const COINS_PH_SUSPENDED_MESSAGE =
-   "Coins.ph has been temporarily suspended by the Philippine government, so cash-ins and cash-outs there aren't working right now. It'll be back — we'll update this as soon as it is. Until then, please use PDAX or GCrypto (GCash).";
+   "Coins.ph no longer works with Moodeng. Please use GCrypto (GCash) or PDAX.";

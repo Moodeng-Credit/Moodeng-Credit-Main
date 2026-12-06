@@ -2,7 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 
 import { Building2, RefreshCw, Wallet } from 'lucide-react';
 
-import { BaseMark, BinanceTile, CoinsPhTile, GCashTile, PdaxTile, UsdcMark } from '@/components/brand/ProviderLogos';
+import { BaseMark, BinanceTile, GCashTile, PdaxTile, UsdcMark } from '@/components/brand/ProviderLogos';
 
 export type MoneyGuideOption = {
    logo?: ReactNode;
@@ -49,11 +49,6 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
                logo: <BinanceTile className="h-6 w-6" />,
                name: 'Binance P2P',
                text: 'Buy USDC with local currency directly from other users, then withdraw on the Base network.'
-            },
-            {
-               logo: <CoinsPhTile className="h-6 w-6" />,
-               name: 'Coins.ph (temporarily paused)',
-               text: 'Temporarily suspended by the Philippine government — use PDAX or GCrypto for now. Buy USDC with PHP, then Send Crypto → External Wallet → Base network.'
             },
             {
                logo: <PdaxTile className="h-6 w-6" />,
@@ -106,11 +101,6 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
                text: 'A BSP-regulated Philippine exchange. Deposit USDC, sell for PHP, and withdraw to your bank account.'
             },
             {
-               logo: <CoinsPhTile className="h-6 w-6" />,
-               name: 'Coins.ph (temporarily paused)',
-               text: 'Temporarily suspended by the Philippine government — use PDAX or GCrypto for now. Deposit USDC, convert to PHP, and cash out to your bank or GCash.'
-            },
-            {
                logo: <GCashTile className="h-6 w-6" />,
                name: 'GCrypto (GCash)',
                text: 'If crypto is enabled in your GCash app, you can receive supported crypto and convert inside GCash.'
@@ -151,11 +141,6 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
                logo: <BinanceTile className="h-6 w-6" />,
                name: 'Binance P2P',
                text: 'Buy USDC with local currency from other users, then withdraw on the Base network.'
-            },
-            {
-               logo: <CoinsPhTile className="h-6 w-6" />,
-               name: 'Coins.ph (temporarily paused)',
-               text: 'Temporarily suspended by the Philippine government — use PDAX or GCrypto for now. Buy USDC with PHP, then use Send Crypto → External Wallet → Base network.'
             },
             {
                logo: <GCashTile className="h-6 w-6" />,

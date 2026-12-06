@@ -169,7 +169,7 @@ export default function MoneyHub() {
                         <span>
                            <span className="block text-[17px] font-semibold text-[var(--ink,#0f172b)]">From crypto</span>
                            <span className="block text-[14px] leading-[19px] text-[var(--text-muted,#45556c)]">
-                              Binance, Coins.ph or any wallet. Send USDC or USDT on the network you have; it arrives as USDC.
+                              Binance, PDAX or any wallet. Send USDC or USDT on the network you have; it arrives as USDC.
                            </span>
                         </span>
                      </div>

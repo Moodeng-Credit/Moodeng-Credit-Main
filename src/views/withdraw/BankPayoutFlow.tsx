@@ -32,7 +32,8 @@ const MIN_PHP = 50;
 const MAX_PHP = 25000;
 // Shown first in the bank list: what most borrowers use.
 // The picker asks "E-wallet or bank?" first; each side lists its own popular ones before searching.
-const POPULAR_WALLETS = ['GCASH', 'MAYA PHILIPPINES, INC./ MAYA WALLET', 'GRABPAY', 'SHOPEEPAY', 'DCPAY / COINS.PH', 'PALAWANPAY'];
+// Coins.ph (DCPAY) dropped from the popular list 2026-12-06: Coins.ph no longer exists.
+const POPULAR_WALLETS = ['GCASH', 'MAYA PHILIPPINES, INC./ MAYA WALLET', 'GRABPAY', 'SHOPEEPAY', 'PALAWANPAY'];
 const POPULAR_BANKS = ['GOTYME BANK', 'BDO', 'BPI', 'MARIBANK', 'UNIONDIGITAL BANK', 'METROBANK', 'LANDBANK /OFBANK', 'SECURITY BANK'];
 const POPULAR = [...POPULAR_WALLETS, ...POPULAR_BANKS];
 // Stableyard's list mixes wallets and banks; these names are wallets / payment apps.
