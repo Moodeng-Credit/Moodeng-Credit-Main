@@ -54,6 +54,12 @@ export const lastFullMonth = (today: string): number => {
    const m = Number(today.slice(5, 7)) - 1;
    return Number.isInteger(m) && m >= 0 && m <= 11 ? (m + 11) % 12 : 0;
 };
+/** How many days that month has (28–31; December is last year's when today is in January). Pure. */
+export const lastFullMonthDays = (today: string): number => {
+   const m = lastFullMonth(today);
+   const y = Number(today.slice(0, 4)) - (m === 11 ? 1 : 0);
+   return Number.isInteger(y) && y > 0 ? new Date(Date.UTC(y, m + 1, 0)).getUTCDate() : 30;
+};
 
 // ── The exact action on the proof card ──────────────────────────────────────────────────────────────
 export type ExactKind = 'gcash' | 'maya' | 'bank' | 'payslip';

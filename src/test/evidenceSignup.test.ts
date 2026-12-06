@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 
-import { CARD_COPY, cardTitle, EVIDENCE, UI } from '@/app/screen/intake/copy';
+import { CARD_COPY, cardTitle, EVIDENCE, monthSteps, UI } from '@/app/screen/intake/copy';
 import IntakeCard from '@/app/screen/intake/IntakeCard';
 import { seenTicks } from '@/app/screen/intake/EvidenceBits';
 import { buildClaims, type ClaimsEvidenceRow, GCREDIT_FLAG, GSCORE_CALL_FLAG, SEEN_WRONG_FLAG } from '@/lib/evidence/claims';
@@ -18,6 +18,7 @@ import {
    exactKindOf,
    howToStepsOf,
    lastFullMonth,
+   lastFullMonthDays,
    manilaDay,
    seenFactsOf,
    withEvidenceRule,
@@ -167,6 +168,12 @@ describe('the month on the upload card (today in Manila)', () => {
       expect(lastFullMonth('2027-01-05')).toBe(11);
       expect(lastFullMonth('2026-03-01')).toBe(1);
    });
+   it('knows how many days that month has', () => {
+      expect(lastFullMonthDays('2026-12-07')).toBe(30);
+      expect(lastFullMonthDays('2027-01-05')).toBe(31);
+      expect(lastFullMonthDays('2026-03-01')).toBe(28);
+      expect(lastFullMonthDays('2028-03-01')).toBe(29);
+   });
    it('uses Manila time, not the phone or UTC', () => {
       expect(manilaDay(new Date('2026-11-30T16:30:00Z'))).toBe('2026-12-01');
       expect(lastFullMonth(manilaDay(new Date('2026-11-30T16:30:00Z')))).toBe(10);
@@ -190,6 +197,26 @@ describe('the proof card names one exact thing', () => {
       expect(howToStepsOf('maya')).toEqual(HOWTO.maya.routes[0].steps);
       expect(howToStepsOf('bank')).toEqual(HOWTO.other.routes[0].steps);
       expect(howToStepsOf('payslip')).toEqual([]);
+   });
+   it('the steps name the same month as the title, never "30 days" (howto.ts itself unchanged)', () => {
+      for (const kind of ['gcash', 'maya', 'bank'] as const) {
+         const steps = monthSteps(howToStepsOf(kind), 10, 30);
+         expect(steps).toHaveLength(howToStepsOf(kind).length);
+         for (const st of steps) {
+            expect(st.en).not.toMatch(/30 days/);
+            expect(st.fil).not.toMatch(/30 araw/);
+         }
+         expect(steps.some((st) => /November 1 to November 30/.test(st.en))).toBe(true);
+         expect(steps.some((st) => /Nobyembre 1 hanggang Nobyembre 30/.test(st.fil))).toBe(true);
+      }
+      expect(monthSteps(howToStepsOf('gcash'), 10, 30).map((st) => st.en)).toEqual([
+         'Open GCash. Tap Transactions',
+         'Tap Load More until you see November 1',
+         'Screenshot every page from November 1 to November 30'
+      ]);
+      expect(monthSteps(howToStepsOf('gcash'), 1, 28)[2].en).toBe('Screenshot every page from February 1 to February 28');
+      expect(howToStepsOf('gcash')[2].en).toBe('Screenshot every page for the last 30 days');
+      expect(monthSteps([], 10, 30)).toEqual([]);
    });
    it('the title, in both languages; the rule off keeps today’s title', () => {
       const a: IntakeAnswers = { work: 'job', band: 'b14', lands: 'gcash' };

@@ -13,6 +13,7 @@ import {
    richAppCard,
    type Text
 } from '@/lib/intake/cards';
+import type { HowToStep } from '@/lib/statement/howto';
 
 const t = (en: string, fil: string): Text => ({ en, fil });
 
@@ -195,10 +196,37 @@ export const EVIDENCE = {
    readAgain: t(
       'We couldn’t read that. Try again.',
       'Hindi namin ito mabasa. Subukan ulit.' // FIL: native check
-   )
+   ),
+   // The how-to steps that say "30 days", made the month the title asks for ({m} = month name, {d} = its last day).
+   stepLoadTo: (m: Text): Text =>
+      t(
+         `Tap Load More until you see ${m.en} 1`,
+         `I-tap ang Load More hanggang makita ang ${m.fil} 1` // FIL: native check
+      ),
+   stepShot: (m: Text, d: number): Text =>
+      t(
+         `Screenshot every page from ${m.en} 1 to ${m.en} ${d}`,
+         `I-screenshot ang bawat page mula ${m.fil} 1 hanggang ${m.fil} ${d}` // FIL: native check
+      ),
+   stepChoose: (m: Text, d: number): Text =>
+      t(
+         `Choose ${m.en} 1 to ${m.en} ${d}`,
+         `Piliin ang ${m.fil} 1 hanggang ${m.fil} ${d}` // FIL: native check
+      )
 };
 /** The month name for the upload card (month = 0..11, from src/lib/intake/evidence.ts lastFullMonth). */
 export const monthText = (month: number): Text => t(EVIDENCE.months.en[month] ?? '', EVIDENCE.months.fil[month] ?? '');
+/**
+ * The exact-action card's how-to steps (src/lib/statement/howto.ts) with every "30 days" step made the same month
+ * the title asks for: "Choose November 1 to November 30". Only the evidence card calls this; howto.ts is unchanged.
+ */
+export const monthSteps = (steps: readonly HowToStep[], month: number, days: number): HowToStep[] =>
+   steps.map((s) => {
+      if (!/30 days/.test(s.en)) return s;
+      const m = monthText(month);
+      const words = /Load More/.test(s.en) ? EVIDENCE.stepLoadTo(m) : s.pic === 'shot' ? EVIDENCE.stepShot(m, days) : EVIDENCE.stepChoose(m, days);
+      return { pic: s.pic, en: words.en, fil: words.fil };
+   });
 /** "Nov 1 – Nov 30" from two YYYY-MM-DD dates. */
 export const datesText = (from: string, to: string, lang: Lang) => {
    const d = (iso: string) => `${EVIDENCE.shortMonths[lang][Number(iso.slice(5, 7)) - 1] ?? ''} ${Number(iso.slice(8, 10))}`;

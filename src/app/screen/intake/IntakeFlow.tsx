@@ -9,7 +9,7 @@ import { type ComponentType, lazy, Suspense, useCallback, useEffect, useMemo, us
 
 import type { StatementResult } from '@/components/statement/StatementStep';
 
-import { cardSub, cardTitle, EVIDENCE, langOf, PROOF_COPY, UI } from '@/app/screen/intake/copy';
+import { cardSub, cardTitle, EVIDENCE, langOf, monthSteps, PROOF_COPY, UI } from '@/app/screen/intake/copy';
 import { boldText } from '@/app/screen/intake/EvidenceBits';
 import IntakeCard, { type EvidenceParts, type UploadState } from '@/app/screen/intake/IntakeCard';
 import IntakeScene from '@/app/screen/intake/IntakeScene';
@@ -46,6 +46,7 @@ import {
    exactKindOf,
    howToStepsOf,
    lastFullMonth,
+   lastFullMonthDays,
    manilaDay,
    MAX_TRIES,
    seenFactsOf,
@@ -425,7 +426,9 @@ export default function IntakeFlow({
    };
 
    // EVIDENCE: the proof card's exact action: what to send, for the last whole month (today in Manila).
-   const month = useMemo(() => lastFullMonth(manilaDay(new Date())), []);
+   const today = useMemo(() => manilaDay(new Date()), []);
+   const month = lastFullMonth(today);
+   const monthDays = lastFullMonthDays(today);
    const [proofGeneric, setProofGeneric] = useState(false);
    const exactKind = evidenceOn && !proofGeneric ? exactKindOf(answers) : null;
    const [seenTries, setSeenTries] = useState(0);
@@ -463,7 +466,8 @@ export default function IntakeFlow({
       ? {
            exact: exactKind
               ? {
-                   steps: howToStepsOf(exactKind),
+                   // The steps name the same month as the title (no "30 days").
+                   steps: monthSteps(howToStepsOf(exactKind), month, monthDays),
                    bullets: exactKind === 'payslip' ? PROOF_COPY.job.needs.slice(0, 2).map((n) => n[lang]) : [],
                    button: EVIDENCE.sendButton(EVIDENCE.what[exactKind])[lang],
                    link: (exactKind === 'payslip' ? EVIDENCE.otherThing : EVIDENCE.otherApp)[lang],
