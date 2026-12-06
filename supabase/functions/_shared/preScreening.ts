@@ -21,7 +21,7 @@ import { postDiscord } from './discord.ts';
 import { readCoeFor } from './coeSalary.ts';
 import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, settingCut } from './geminiPreScreen.ts';
 import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
-import { DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
+import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
 import { intakeCardLines, placeIntake } from './intakePlacement.ts';
 import { statementForPreScreening } from './statementTeam.ts'; // HOOK: statement step
 import { incomeCheckRow } from './incomeCheckLink.ts';
@@ -963,6 +963,11 @@ export async function gradePreScreening(
             merchants: await merchants,
             ownNames: [row.name, ...otherNames]
          }).catch(() => null);
+         // document_scans on: Gemini gives back only its summary of the open files, so one extra DeepSeek read of them
+         // is started for the copy alone (copyGeminiGraded). Background: the grade never waits for it or uses it.
+         copyGeminiGraded({ scans, apiKey, files: openFiles }, readIncomeDoc, (doc) =>
+            keepScan(doc, incomeFiles.filter((_, i) => openFiles.includes(files[i])).map((f) => f.path), openFiles.map((f) => f.bytes))
+         );
          gemini = await gradeWithGemini(geminiKey, {
             name: row.name,
             otherNames,

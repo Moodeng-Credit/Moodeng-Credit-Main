@@ -4,7 +4,7 @@
 // No DeepSeek, no database. Made-up people only.
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { keepDocumentScan, scanRow, scansOnValue, SCAN_READER_VERSION } from './documentScans.ts';
+import { copyGeminiGraded, GEMINI_COPY_FEATURE, keepDocumentScan, realHolderName, scanRow, scansOnValue, SCAN_READER_VERSION } from './documentScans.ts';
 import { BILL_NOTE, type Extracted, normalizeExtracted, PAYSLIP_LIST_NOTE, PAYSLIP_RECHECK_NOTE, payslipAddsUp, pickRecheckedPayslip, readerNote, SCAN_NOTE } from './incomeDocs.ts';
 import { STATEMENT_NOTE } from './statementRead.ts';
 
@@ -140,4 +140,80 @@ Deno.test('keepDocumentScan: saves through the RPC with file hashes; a failure n
    } finally {
       console.warn = warn;
    }
+});
+
+// ── Gap: the files Gemini grades (pre-screening) ───────────────────────────────────────────────────────────────
+const FILE = { name: 'payslip.png', mime: 'image/png', bytes: new Uint8Array([1, 2, 3]) };
+const A_DOC = { readable: true, doc_type: 'payslip', holder_name: 'Rosa Villanueva' } as unknown as Extracted;
+
+Deno.test('copyGeminiGraded: off, no key or no open files = no extra read at all', () => {
+   let calls = 0;
+   const read = () => {
+      calls++;
+      return Promise.resolve({ doc: A_DOC });
+   };
+   assertEquals(copyGeminiGraded({ scans: false, apiKey: 'k', files: [FILE] }, read, () => {}), null);
+   assertEquals(copyGeminiGraded({ scans: true, apiKey: undefined, files: [FILE] }, read, () => {}), null);
+   assertEquals(copyGeminiGraded({ scans: true, apiKey: '', files: [FILE] }, read, () => {}), null);
+   assertEquals(copyGeminiGraded({ scans: true, apiKey: 'k', files: [] }, read, () => {}), null);
+   assertEquals(calls, 0);
+});
+
+Deno.test('copyGeminiGraded: on = one read with the scan note and its own usage label, the copy kept', async () => {
+   const seen: unknown[] = [];
+   const kept: Extracted[] = [];
+   const work = copyGeminiGraded(
+      { scans: true, apiKey: 'k', files: [FILE] },
+      (key, files, opts) => {
+         seen.push({ key, files: files.length, opts });
+         return Promise.resolve({ doc: A_DOC });
+      },
+      (doc) => kept.push(doc)
+   );
+   // Nothing has run yet: the caller (the grade) carries on first.
+   assertEquals(seen, []);
+   await work;
+   assertEquals(seen, [{ key: 'k', files: 1, opts: { scan: true, feature: GEMINI_COPY_FEATURE } }]);
+   assertEquals(kept, [A_DOC]);
+   assert(GEMINI_COPY_FEATURE.length <= 40 && GEMINI_COPY_FEATURE !== 'income_read');
+});
+
+Deno.test('copyGeminiGraded: a failing, empty or never-ending read never throws and never blocks the caller', async () => {
+   const kept: Extracted[] = [];
+   const keep = (doc: Extracted) => kept.push(doc);
+   await copyGeminiGraded({ scans: true, apiKey: 'k', files: [FILE] }, () => Promise.reject(new Error('DeepSeek 500')), keep);
+   await copyGeminiGraded({ scans: true, apiKey: 'k', files: [FILE] }, () => { throw new Error('sync boom'); }, keep);
+   await copyGeminiGraded({ scans: true, apiKey: 'k', files: [FILE] }, () => Promise.resolve({ doc: null }), keep);
+   await copyGeminiGraded({ scans: true, apiKey: 'k', files: [FILE] }, () => Promise.resolve({ doc: A_DOC }), () => { throw new Error('save boom'); });
+   assertEquals(kept, []);
+   // A read that never answers: the call still returns at once (the grade is never awaited on it).
+   const t0 = Date.now();
+   const hanging = copyGeminiGraded({ scans: true, apiKey: 'k', files: [FILE] }, () => new Promise(() => {}), keep);
+   assert(hanging instanceof Promise);
+   assert(Date.now() - t0 < 50);
+});
+
+Deno.test('realHolderName: the ID check name, else a typed name of 2+ words, never a one-word name', () => {
+   assertEquals(realHolderName('Rosa Villanueva', 'rosie'), 'Rosa Villanueva');
+   assertEquals(realHolderName(null, 'Rosa  Villanueva'), 'Rosa  Villanueva');
+   assertEquals(realHolderName(null, 'Rosa'), null);
+   assertEquals(realHolderName('', '  '), null);
+   assertEquals(realHolderName(undefined, undefined), null);
+});
+
+Deno.test('keepDocumentScan: a holder name still on its way is waited for in the background; a failed one = no name', async () => {
+   const rows: Array<Record<string, unknown>> = [];
+   const svc = { rpc: (_fn: string, args: Record<string, unknown>) => (rows.push(args), Promise.resolve({ data: 'id', error: null })) };
+   const doc = {
+      ...A_DOC,
+      holder_name: null,
+      doc_type: 'gcash_history',
+      payslip: null,
+      transactions: [{ date: '2026-11-05', amount: 2500, description: 'Received GCash from ROSA VILLANUEVA', balance: null, page: 1, source_text: '' }]
+   } as unknown as Extracted;
+   const base = { userId: null, preScreeningId: null, origin: 'intake_card' as const, paths: ['p'], doc };
+   await keepDocumentScan(svc as never, { ...base, holderName: Promise.resolve('Rosa Villanueva') });
+   await keepDocumentScan(svc as never, { ...base, holderName: Promise.reject(new Error('down')) });
+   const cash = (r: Record<string, unknown>) => (r.p_facts as { cash_in: unknown[] }).cash_in.length;
+   assertEquals(rows.map(cash), [1, 0]);
 });

@@ -939,7 +939,12 @@ type LoadedFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; 
  * never stored, logged or sent to the AI) and a page cap for long statements. Absent = exactly as before.
  * (A file may also carry its own `password`, #1922's Messenger reply; the map wins when both are given.)
  */
-export type PdfOpen = { passwords?: Record<string, string>; maxPages?: number };
+export type PdfOpen = {
+   passwords?: Record<string, string>;
+   maxPages?: number;
+   /** ai_usage label for the read (default income_read); never sent to the model. */
+   feature?: string;
+};
 
 type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'high' } };
 
@@ -1305,7 +1310,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
          SYSTEM + extraSystem,
          [...batch.flat(), { type: 'text', text: `Read ${of} as one person's proof of income. Keep the page numbers printed above each page. Reply in json.` }],
          16000,
-         { feature: 'income_read' }
+         { feature: open.feature ?? 'income_read' }
       ).then((raw) => normalizeExtracted(raw, { scan: extraSystem.includes(SCAN_NOTE) }));
 
    // Up to 3 pages: one read, so the model sees them together. More (a long history, many screenshots
@@ -1416,7 +1421,7 @@ export const readIncomeDoc = async (
    if (!loaded.length) return { read: empty('no file the AI can open'), doc: null };
    let doc: Extracted;
    try {
-      doc = await extract(apiKey, loaded, readerNote(opts), { passwords: opts.passwords, maxPages: opts.maxPages });
+      doc = await extract(apiKey, loaded, readerNote(opts), { passwords: opts.passwords, maxPages: opts.maxPages, feature: opts.feature });
    } catch (err) {
       return { read: empty(err instanceof Error ? err.message.slice(0, 200) : String(err)), doc: null };
    }

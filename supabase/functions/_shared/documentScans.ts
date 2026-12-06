@@ -62,15 +62,88 @@ const sha256 = async (bytes: Uint8Array) => {
  * Save one copy, in the background. Never throws; the caller does not wait for it (the promise is returned for
  * tests). The function stays alive until it is written.
  */
-export const keepDocumentScan = (svc: Pick<SupabaseClient, 'rpc'>, s: ScanInput): Promise<void> => {
+export const keepDocumentScan = (
+   svc: Pick<SupabaseClient, 'rpc'>,
+   s: Omit<ScanInput, 'holderName'> & { holderName?: string | null | PromiseLike<string | null> }
+): Promise<void> => {
    const work = (async () => {
       try {
          await Promise.resolve();
+         // The real name may still be on its way (loadHolderName): waited for here, in the background, never by the read.
+         const holderName = await Promise.resolve(s.holderName ?? null).catch(() => null);
          const hashes = s.bytes?.length ? await Promise.all(s.bytes.map(sha256)).catch(() => null) : null;
-         const { error } = await svc.rpc('document_scan_save', scanRow(s, hashes));
+         const { error } = await svc.rpc('document_scan_save', scanRow({ ...s, holderName }, hashes));
          if (error) console.warn('document scan: not saved', error.message);
       } catch (err) {
          console.warn('document scan: not saved', err instanceof Error ? err.message : String(err));
+      }
+   })();
+   if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
+   return work;
+};
+
+/**
+ * The account's real name for the copy, by statementRead.ts account()'s rule: the ID check's name, else the name typed
+ * on the pre-screening when it has 2+ words; never a username. Null when neither. Pure.
+ */
+export const realHolderName = (kycName: unknown, typedName: unknown): string | null => {
+   const typed = typeof typedName === 'string' && typedName.trim().split(/\s+/).length >= 2 ? typedName : null;
+   return [kycName, typed].find((n): n is string => typeof n === 'string' && n.trim().length > 1) ?? null;
+};
+
+/**
+ * realHolderName from the database: the newest ID check's name and this pre-screening's typed name, in parallel.
+ * Only called with the setting on (the off path makes no extra query). Never throws: anything unreadable = null.
+ */
+export const loadHolderName = async (svc: Pick<SupabaseClient, 'from'>, userId: string, preScreeningId: string): Promise<string | null> => {
+   try {
+      const [{ data: kyc }, { data: ps }] = await Promise.all([
+         svc
+            .from('kyc_identities')
+            .select('full_name')
+            .eq('user_id', userId)
+            .not('full_name', 'is', null)
+            .order('session_created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+         svc.from('pre_screenings').select('name').eq('id', preScreeningId).maybeSingle()
+      ]);
+      return realHolderName((kyc as { full_name?: unknown } | null)?.full_name, (ps as { name?: unknown } | null)?.name);
+   } catch (err) {
+      console.warn('document scan: holder name not read', err instanceof Error ? err.message : String(err));
+      return null;
+   }
+};
+
+/** ai_usage label for the extra read below, so its cost is told apart from the ordinary reads (income_read). */
+export const GEMINI_COPY_FEATURE = 'income_read_scan_copy';
+
+type ReaderFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string };
+type CopyReader = (apiKey: string, files: ReaderFile[], opts: { scan: true; feature: string }) => Promise<{ doc: Extracted | null }>;
+
+/**
+ * The pre-screening files Gemini grades come back only as its summary, so no full copy exists. With the setting on,
+ * a DeepSeek key and at least one open file, ONE extra read of those files is started whose only use is the copy
+ * (keep). It runs in the background: the grade never waits for it, its result is used for nothing else, every error
+ * is swallowed (logged by message only), and the function is kept alive until it is done. Off, no key or no files =
+ * no call at all (null). The promise is returned for tests only.
+ */
+export const copyGeminiGraded = (
+   go: { scans: boolean; apiKey: string | null | undefined; files: ReaderFile[] },
+   read: CopyReader,
+   keep: (doc: Extracted) => void
+): Promise<void> | null => {
+   const apiKey = go.apiKey;
+   if (!go.scans || !apiKey || !go.files.length) return null;
+   const files = go.files;
+   const work = (async () => {
+      try {
+         // Off the grade's turn: nothing of this read runs before the grade goes on.
+         await new Promise((r) => setTimeout(r, 0));
+         const out = await read(apiKey, files, { scan: true, feature: GEMINI_COPY_FEATURE });
+         if (out?.doc) keep(out.doc);
+      } catch (err) {
+         console.warn('document scan: Gemini-graded copy not read', err instanceof Error ? err.message : String(err));
       }
    })();
    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
