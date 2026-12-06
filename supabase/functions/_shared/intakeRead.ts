@@ -6,7 +6,7 @@
 // rows it read; a bill gets one extra note in the prompt (incomeDocs BILL_NOTE).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
+import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadHolderName, scansOnValue } from './documentScans.ts';
 import { computeMetrics, type Extracted, type IncomeProofRead, PAYSLIP_LIST_NOTE, readIncomeDoc, slipsOf } from './incomeDocs.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
@@ -262,6 +262,8 @@ export async function readIntakeUpload(
    else {
       // The team's lists and the document_scans setting, in one query, started next to the downloads.
       const settings = loadIntakeSettings(svc);
+      // Setting on only: the borrower's real name for the copy (own cash-ins), waited for by the background save alone.
+      const holder = settings.then((s) => (s.scans ? loadHolderName(svc, userId, row.id) : null));
       const files = await Promise.all(
          list.map(async (p) => {
             const file = await svc.storage.from(BUCKET).download(p);
@@ -284,7 +286,7 @@ export async function readIntakeUpload(
                   // document_scans on: keep the reader's full output for this read (background, never fails the read).
                   if (scans && o?.doc) {
                      const from = n * HISTORY_CHUNK_FILES;
-                     keepDocumentScan(svc, { userId, preScreeningId: row.id, origin: 'intake_card', slot: card, paths: list.slice(from, from + c.length), doc: o.doc, bytes: c.map((f) => f.bytes) });
+                     keepDocumentScan(svc, { userId, preScreeningId: row.id, origin: 'intake_card', slot: card, paths: list.slice(from, from + c.length), doc: o.doc, holderName: holder, bytes: c.map((f) => f.bytes) });
                   }
                   return o;
                })

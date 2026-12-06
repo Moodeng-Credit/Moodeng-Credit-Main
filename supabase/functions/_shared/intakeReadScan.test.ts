@@ -48,12 +48,16 @@ const chain = (result: unknown) => {
    return c;
 };
 
-const fakeSvc = (setting: string | null) => {
+/** names: the ID check's name and the name typed on the pre-screening (made up). tables = every table queried, in order. */
+const fakeSvc = (setting: string | null, names: { kyc?: string | null; typed?: string | null } = {}) => {
    const rpcs: Array<{ fn: string; args: Record<string, unknown> }> = [];
+   const tables: string[] = [];
    const svc = {
       from: (table: string) => {
-         if (table === 'pre_screenings') return chain({ data: { id: PS_ID, intake_flow: true }, error: null });
+         tables.push(table);
+         if (table === 'pre_screenings') return chain({ data: { id: PS_ID, intake_flow: true, name: names.typed ?? null }, error: null });
          if (table === 'telegram_bot_settings') return chain({ data: setting === null ? [] : [{ key: 'document_scans', value: setting }], error: null });
+         if (table === 'kyc_identities') return chain({ data: names.kyc ? { full_name: names.kyc } : null, error: null });
          throw new Error(`unexpected table ${table}`);
       },
       storage: { from: () => ({ download: async () => ({ data: new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3])], { type: 'image/png' }), error: null }) }) },
@@ -62,24 +66,24 @@ const fakeSvc = (setting: string | null) => {
          return Promise.resolve({ data: fn === 'document_scan_save' ? 'scan-id' : { ok: true }, error: null });
       }
    };
-   return { svc, rpcs };
+   return { svc, rpcs, tables };
 };
 
 /** Run one proof-card read with DeepSeek faked; returns the system prompts sent, the RPCs and the reply. */
-const run = async (setting: string | null) => {
-   const { svc, rpcs } = fakeSvc(setting);
+const run = async (setting: string | null, names: { kyc?: string | null; typed?: string | null } = {}, read: unknown = READ) => {
+   const { svc, rpcs, tables } = fakeSvc(setting, names);
    const systems: string[] = [];
    const realFetch = globalThis.fetch;
    globalThis.fetch = (async (_url: string, init: RequestInit) => {
       const body = JSON.parse(String(init.body));
       systems.push(body.messages[0].content);
-      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(READ) }, finish_reason: 'stop' }] }), { status: 200 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(read) }, finish_reason: 'stop' }] }), { status: 200 });
    }) as typeof fetch;
    try {
       const reply = await readIntakeUpload(svc as never, USER, TOKEN, 'proof', [`${TOKEN}/intake-proof-1.png`], 'test-key');
       // Let the background save finish.
       await new Promise((r) => setTimeout(r, 20));
-      return { systems, rpcs, reply };
+      return { systems, rpcs, reply, tables };
    } finally {
       globalThis.fetch = realFetch;
    }
@@ -93,6 +97,9 @@ Deno.test('intake read, setting off (or missing): the prompt and the saved read 
    assert(!off.systems[0].includes(SCAN_NOTE));
    assertEquals(off.systems, missing.systems);
    assertEquals(off.rpcs.map((r) => r.fn), ['intake_save_read']);
+   // Exactly today's queries: no name lookup with the setting off.
+   assertEquals(off.tables, ['pre_screenings', 'telegram_bot_settings']);
+   assertEquals(missing.tables, ['pre_screenings', 'telegram_bot_settings']);
    assertEquals(JSON.stringify(off.reply), JSON.stringify(missing.reply));
 });
 
@@ -124,4 +131,53 @@ Deno.test('loadIntakeSettings: one query; unreadable = seeds and off', async () 
    const s = await loadIntakeSettings(broken as never);
    assertEquals(s.scans, false);
    assert(s.lists.merchants.length > 0);
+});
+
+// A GCash history with the borrower's own top-up sent under their name (made-up people), and no name printed on it:
+// only the account's real name can tell that row is their own money.
+const HISTORY = {
+   ...READ,
+   doc_type: 'gcash_history',
+   holder_name: null,
+   payslip: null,
+   id_numbers: [],
+   transactions: [
+      { date: '2026-11-05', amount: 4000, description: 'Received GCash from LIZA MARQUEZ', balance: null, page: 1, source_text: '' },
+      { date: '2026-11-15', amount: 9000, description: 'Received GCash from ACME Trading', balance: null, page: 1, source_text: '' }
+   ]
+};
+
+Deno.test('intake read, setting on: the copy gets the real name (ID check first, else a 2-word typed name)', async () => {
+   const kyc = await run('on', { kyc: 'Liza Marquez', typed: 'liza' }, HISTORY);
+   assertEquals(kyc.tables.slice(0, 2), ['pre_screenings', 'telegram_bot_settings']);
+   assertEquals([...kyc.tables.slice(2)].sort(), ['kyc_identities', 'pre_screenings']);
+   const facts = (r: Awaited<ReturnType<typeof run>>) =>
+      (r.rpcs.find((x) => x.fn === 'document_scan_save')!.args as { p_facts: { cash_in: Array<{ php: number }>; top_in: Array<{ php: number }> } }).p_facts;
+   // Her own 4,000 is a cash-in, not money from someone else.
+   assertEquals(facts(kyc).cash_in.map((c) => c.php), [4000]);
+   assertEquals(facts(kyc).top_in.map((c) => c.php), [9000]);
+   // No ID check yet: the typed name counts when it has 2+ words.
+   const typed = await run('on', { kyc: null, typed: 'Liza Marquez' }, HISTORY);
+   assertEquals(facts(typed).cash_in.map((c) => c.php), [4000]);
+   // A one-word typed name is not a real name: wording only, so the 4,000 stays someone else's money.
+   const oneWord = await run('on', { kyc: null, typed: 'Liza' }, HISTORY);
+   assertEquals(facts(oneWord).cash_in, []);
+   assertEquals(facts(oneWord).top_in.map((c) => c.php), [9000, 4000]);
+   // The card the borrower sees is the same whatever the name.
+   assertEquals(JSON.stringify(kyc.reply), JSON.stringify(oneWord.reply));
+});
+
+Deno.test('intake read, setting on: a name lookup that fails still keeps the copy (no name) and the read', async () => {
+   const { svc, rpcs } = fakeSvc('on');
+   const broken = { ...svc, from: (t: string) => (t === 'kyc_identities' ? (() => { throw new Error('down'); })() : svc.from(t)) };
+   const realFetch = globalThis.fetch;
+   globalThis.fetch = (async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(HISTORY) }, finish_reason: 'stop' }] }), { status: 200 })) as typeof fetch;
+   try {
+      const reply = await readIntakeUpload(broken as never, USER, TOKEN, 'gcash', [`${TOKEN}/intake-gcash-1.png`], 'test-key');
+      await new Promise((r) => setTimeout(r, 20));
+      assertEquals(reply.ok, true);
+      assertEquals(rpcs.filter((r) => r.fn === 'document_scan_save').length, 1);
+   } finally {
+      globalThis.fetch = realFetch;
+   }
 });
