@@ -104,14 +104,23 @@ export const gamblingNotCheckedLine = (g: StatementGambling | null | undefined):
 export async function loadGamblingMerchants(svc: SupabaseClient): Promise<readonly string[]> {
    try {
       const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'gambling_merchants').maybeSingle();
-      const raw = JSON.parse((data as { value?: string | null } | null)?.value ?? 'null');
+      return gamblingMerchantsFrom((data as { value?: string | null } | null)?.value);
+   } catch {
+      return GAMBLING_SEED;
+   }
+}
+
+/** The merchant list from the stored setting's value (a JSON list), else the seed. Never throws. Pure. */
+export const gamblingMerchantsFrom = (value: string | null | undefined): readonly string[] => {
+   try {
+      const raw = JSON.parse(value ?? 'null');
       const list = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string' && x.trim().length >= 2).map((x) => x.trim()) : [];
       // The seed's newer names count even before the team list has them.
       return list.length ? [...new Set([...list, ...GAMBLING_SEED])] : GAMBLING_SEED;
    } catch {
       return GAMBLING_SEED;
    }
-}
+};
 
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/heif']);
 const isPdf = (f: GamblingFile) => f.mime === 'application/pdf' || /\.pdf$/i.test(f.name);

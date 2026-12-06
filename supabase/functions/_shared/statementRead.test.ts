@@ -384,3 +384,51 @@ Deno.test('classifyRead: a GCash home screen is wrong_doc with doc_kind home (th
    assertEquals(blurry.problem, 'unreadable');
    assertEquals(blurry.docKind, undefined);
 });
+
+Deno.test('document_scans off: no scan option to the reader and nothing kept; on: each file read once with scan, its full read kept', async () => {
+   const reads = { A: doc({ transactions: days(1, 15, (d) => [tx(d, 400, 'Received from ACME Trading')]) }), B: doc({ transactions: days(16, 30, (d) => [tx(d, 400, 'Received from ACME Trading')]) }) };
+   const files = { [P('a.png')]: img('A'), [P('b.png')]: img('B') };
+   const run = async (scans: boolean | undefined) => {
+      const { deps, state } = world({ files, reads });
+      const optsSeen: unknown[] = [];
+      const kept: Array<{ origin: string; paths: string[]; doc: Extracted; preScreeningId: string | null; holderName?: string | null }> = [];
+      const inner = deps.read;
+      deps.read = (file, password, opts) => {
+         optsSeen.push(opts);
+         return inner(file, password);
+      };
+      if (scans !== undefined) {
+         deps.scansOn = async () => scans;
+         deps.saveScan = (s) => kept.push(s);
+      }
+      const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('a.png'), P('b.png')] });
+      return { r, optsSeen, kept, state };
+   };
+   const missing = await run(undefined);
+   const off = await run(false);
+   const on = await run(true);
+   assertEquals(missing.optsSeen, [undefined, undefined]);
+   assertEquals(off.optsSeen, [undefined, undefined]);
+   assertEquals(off.kept, []);
+   // Off = the same reply and saves as without the setting at all.
+   assertEquals(JSON.stringify(off.r), JSON.stringify(missing.r));
+   assertEquals(JSON.stringify(off.state.saved), JSON.stringify(missing.state.saved));
+   assertEquals(on.optsSeen, [{ scan: true }, { scan: true }]);
+   assertEquals(on.kept.map((k) => [k.origin, k.paths, k.doc.transactions.length, k.holderName]), [
+      ['statement', [P('a.png')], 15, 'Juan Dela Cruz'],
+      ['statement', [P('b.png')], 15, 'Juan Dela Cruz']
+   ]);
+   // On changes nothing the borrower or the statement sees.
+   assertEquals(JSON.stringify(on.r), JSON.stringify(missing.r));
+   assertEquals(JSON.stringify(on.state.saved), JSON.stringify(missing.state.saved));
+});
+
+Deno.test('document_scans on: a save that throws never fails the read', async () => {
+   const { deps } = world({ files: { [P('a.png')]: img('A') }, reads: { A: doc({ transactions: days(1, 30, (d) => [tx(d, 100, 'Received')]) }) } });
+   deps.scansOn = async () => true;
+   deps.saveScan = () => {
+      throw new Error('boom');
+   };
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('a.png')] });
+   assert(r.ok && r.coverage.all);
+});

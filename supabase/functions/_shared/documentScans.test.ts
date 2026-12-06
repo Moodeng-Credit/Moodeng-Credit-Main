@@ -1,0 +1,143 @@
+// deno test --no-lock supabase/functions/_shared/documentScans.test.ts
+// The stored copy of a read (document_scans) and the reader's extra note: with the setting off the prompt and the
+// parsed output are exactly as before; with it on, payslips also give their deduction lines, hire date and YTD.
+// No DeepSeek, no database. Made-up people only.
+import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
+
+import { keepDocumentScan, scanRow, scansOnValue, SCAN_READER_VERSION } from './documentScans.ts';
+import { BILL_NOTE, type Extracted, normalizeExtracted, PAYSLIP_LIST_NOTE, PAYSLIP_RECHECK_NOTE, payslipAddsUp, pickRecheckedPayslip, readerNote, SCAN_NOTE } from './incomeDocs.ts';
+import { STATEMENT_NOTE } from './statementRead.ts';
+
+// What readIncomeDoc sent before document_scans existed: (opts.bill ? BILL_NOTE : '') + (opts.note ?? '').
+const before = (o: { bill?: boolean; note?: string }) => (o.bill ? BILL_NOTE : '') + (o.note ?? '');
+const CALLERS: Array<{ bill?: boolean; note?: string }> = [{}, { bill: true }, { bill: false, note: PAYSLIP_LIST_NOTE }, { note: STATEMENT_NOTE }, { bill: true, note: 'x' }];
+
+Deno.test('setting off: the note sent to the reader is byte-identical to before', () => {
+   for (const o of CALLERS) {
+      assertEquals(readerNote(o), before(o));
+      assertEquals(readerNote({ ...o, scan: false }), before(o));
+      assertEquals(readerNote({ ...o, scan: undefined }), before(o));
+   }
+   assertEquals(readerNote(), '');
+});
+
+Deno.test('setting on: SCAN_NOTE is added once, last, after the caller notes', () => {
+   for (const o of CALLERS) assertEquals(readerNote({ ...o, scan: true }), before(o) + SCAN_NOTE);
+   assert(SCAN_NOTE.includes('"deduction_lines"') && SCAN_NOTE.includes('"hire_date"') && SCAN_NOTE.includes('"ytd_gross"'));
+   assert(SCAN_NOTE.includes('never guess'));
+   assert(SCAN_NOTE.startsWith('\n\n'));
+});
+
+const rawPayslip = {
+   readable: true,
+   doc_type: 'payslip',
+   holder_name: 'Maria Santos',
+   currency: 'PHP',
+   period_start: '2026-11-01',
+   period_end: '2026-11-15',
+   payslip: {
+      employer: 'ACME Trading',
+      gross_pay: 12000,
+      total_deductions: 3450,
+      net_pay: 8550,
+      deduction_sections: [{ label: 'Government Deductions', amount: 1450 }, { label: 'Loan Deductions', amount: 2000 }],
+      deduction_lines: [{ label: 'SSS Contribution', amount: '450' }, { label: 'SSS Loan', amount: 1800 }, { label: 'bad', amount: 'x' }],
+      hire_date: '2026-03-01',
+      ytd_gross: '252,000'
+   },
+   fields: [],
+   transactions: [],
+   id_numbers: [{ type: 'SSS', value: '05-1234567-8' }]
+};
+
+Deno.test('setting off: normalizeExtracted keeps exactly today\'s payslip shape, even if the model sent extra keys', () => {
+   const off = normalizeExtracted(rawPayslip);
+   assertEquals(Object.keys(off.payslip ?? {}), ['employer', 'gross_pay', 'total_deductions', 'net_pay', 'deduction_sections']);
+   assertEquals(JSON.stringify(normalizeExtracted(rawPayslip, { scan: false })), JSON.stringify(off));
+});
+
+Deno.test('setting on: the extra payslip keys are parsed; the arithmetic is untouched', () => {
+   const on = normalizeExtracted(rawPayslip, { scan: true });
+   assertEquals(on.payslip?.deduction_lines, [
+      { label: 'SSS Contribution', amount: 450 },
+      { label: 'SSS Loan', amount: 1800 }
+   ]);
+   assertEquals(on.payslip?.hire_date, '2026-03-01');
+   assertEquals(on.payslip?.ytd_gross, 252000);
+   assertEquals(on.payslip?.total_deductions, 3450);
+   assertEquals(payslipAddsUp(on.payslip), true);
+   // Keys the model left out stay absent; a garbled hire date is null.
+   const bare = normalizeExtracted({ ...rawPayslip, payslip: { ...rawPayslip.payslip, deduction_lines: undefined, ytd_gross: undefined, hire_date: 'March 2026' } }, { scan: true });
+   assertEquals(bare.payslip?.hire_date, null);
+   assert(!('deduction_lines' in (bare.payslip ?? {})));
+   // A payslip that doesn't add up still reconciles from its sections, extra keys or not.
+   const off = normalizeExtracted({ ...rawPayslip, payslip: { ...rawPayslip.payslip, total_deductions: 1450 } }, { scan: true });
+   assertEquals(off.payslip?.total_deductions, 3450);
+   assertEquals(off.payslip?.deduction_lines?.length, 2);
+});
+
+Deno.test('the payslip re-check keeps the first read\'s extra keys when the second read has none', () => {
+   const first = normalizeExtracted({ ...rawPayslip, payslip: { ...rawPayslip.payslip, total_deductions: 1000 } }, { scan: true }).payslip!;
+   const again = normalizeExtracted({ ...rawPayslip, payslip: { employer: null, gross_pay: 12000, total_deductions: 3450, net_pay: 8550 } }).payslip!;
+   const picked = pickRecheckedPayslip(first, again);
+   assertEquals(picked.total_deductions, 3450);
+   assertEquals(picked.employer, 'ACME Trading');
+   assertEquals(picked.deduction_lines?.length, 2);
+   assertEquals(picked.hire_date, '2026-03-01');
+   assertEquals(picked.rechecked, true);
+   // Setting off (no extra keys anywhere): exactly the old result.
+   const plainFirst = normalizeExtracted({ ...rawPayslip, payslip: { ...rawPayslip.payslip, total_deductions: 1000 } }).payslip!;
+   assertEquals(pickRecheckedPayslip(plainFirst, again), { ...again, employer: 'ACME Trading', rechecked: true });
+   assert(PAYSLIP_RECHECK_NOTE.length > 0);
+});
+
+Deno.test('scansOnValue: exactly "on"', () => {
+   assert(scansOnValue('on'));
+   for (const v of ['off', 'ON', ' on', 'test', '', null, undefined, true]) assert(!scansOnValue(v), String(v));
+});
+
+Deno.test('scanRow: the whole read kept, government ID numbers emptied, facts worked out', () => {
+   const doc = normalizeExtracted(rawPayslip, { scan: true });
+   assertEquals(doc.id_numbers?.length, 1);
+   const row = scanRow({ userId: 'u1', preScreeningId: 'p1', origin: 'intake_card', slot: 'proof', paths: ['tok/intake-proof-1.jpg'], doc }, ['abc']);
+   assertEquals(row.p_extracted.id_numbers, []);
+   assertEquals(row.p_extracted.payslip, doc.payslip);
+   assertEquals(row.p_origin, 'intake_card');
+   assertEquals(row.p_slot, 'proof');
+   assertEquals(row.p_doc_type, 'payslip');
+   assertEquals(row.p_readable, true);
+   assertEquals(row.p_reader_version, SCAN_READER_VERSION);
+   assertEquals(row.p_model, 'deepseek-flash');
+   assertEquals(row.p_file_hashes, ['abc']);
+   assertEquals(row.p_facts.payslip?.deductions.map((d) => d.kind), ['tax_contribution', 'loan_advance']);
+   // The read the caller holds is not changed.
+   assertEquals(doc.id_numbers?.length, 1);
+   // A read without id_numbers stays without the key.
+   const plain: Extracted = { ...doc };
+   delete plain.id_numbers;
+   assert(!('id_numbers' in scanRow({ userId: null, preScreeningId: null, origin: 'statement', paths: [], doc: plain }, null).p_extracted));
+});
+
+Deno.test('keepDocumentScan: saves through the RPC with file hashes; a failure never throws', async () => {
+   const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
+   const ok = { rpc: (fn: string, args: Record<string, unknown>) => (calls.push({ fn, args }), Promise.resolve({ data: 'id', error: null })) };
+   const doc = normalizeExtracted(rawPayslip);
+   await keepDocumentScan(ok as never, { userId: 'u1', preScreeningId: null, origin: 'statement', paths: ['a'], doc, bytes: [new TextEncoder().encode('abc')] });
+   assertEquals(calls.length, 1);
+   assertEquals(calls[0].fn, 'document_scan_save');
+   assertEquals(calls[0].args.p_file_hashes, ['ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad']);
+   const warn = console.warn;
+   console.warn = () => undefined;
+   try {
+      const failing = { rpc: () => Promise.resolve({ data: null, error: { message: 'scan too large' } }) };
+      await keepDocumentScan(failing as never, { userId: null, preScreeningId: null, origin: 'statement', paths: [], doc });
+      const throwing = {
+         rpc: () => {
+            throw new Error('network down');
+         }
+      };
+      await keepDocumentScan(throwing as never, { userId: null, preScreeningId: null, origin: 'statement', paths: [], doc });
+   } finally {
+      console.warn = warn;
+   }
+});
