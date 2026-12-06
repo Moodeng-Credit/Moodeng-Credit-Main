@@ -14,6 +14,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { otherHalfQuestion, PAYSLIP_LIST_NOTE, readIncomeDoc, slipsOf } from './incomeDocs.ts';
+import { loadIncomeDefinitions } from './incomeDefinitions.ts';
 import { langOf } from './messengerIncomeDocReply.ts';
 import { payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { gapDocOf, manilaToday, proofGaps, sameName } from './proofGaps.ts';
@@ -103,6 +104,8 @@ export async function readPrescreenPayslips(
 ): Promise<{ id: string; skipped?: string; error?: string; saved?: boolean; month?: PrescreenPayslips }> {
    try {
       if (!apiKey) return { id, error: 'no AI key' };
+      // The income_definitions setting (incomeDefinitions.ts), read next to the row.
+      const definitions = loadIncomeDefinitions(svc);
       const row = (await svc.from('pre_screenings').select(COLUMNS).eq('id', id).maybeSingle()).data as Row | null;
       if (!row) return { id, skipped: 'not found' };
       const graded = row.grade?.income?.read ?? null;
@@ -126,7 +129,7 @@ export async function readPrescreenPayslips(
          )
       ).filter((f): f is { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> } => !!f);
       if (!files.length) return { id, skipped: 'no files' };
-      const { read, doc } = await readIncomeDoc(apiKey, files, { note: PAYSLIP_LIST_NOTE });
+      const { read, doc } = await readIncomeDoc(apiKey, files, { note: PAYSLIP_LIST_NOTE, ...((await definitions) ? { definitions: true } : {}) });
       if (!doc || !read.readable) return { id, skipped: read.problem ?? 'could not read it' };
       const slips = doc.slips?.length ? doc.slips : slipsOf(doc);
       if (!slips.length) return { id, skipped: 'no payslip in it' };

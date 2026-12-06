@@ -9,6 +9,7 @@ import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
 import { MEDICAL_PROMPT, type MedicalRead, MONEY_GRADE_PROMPT, PHOTO_PROMPT, STORY_CHECK_PROMPT, type PhotoCheck, toMedical, toPhotoCheck, worstMedical } from './prescreenV2.ts';
 import { withToday } from './aiToday.ts';
+import { withIncomeDefinitions } from './incomeDefinitions.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 
 export { GEMINI_MODEL };
@@ -262,24 +263,27 @@ export const parseGeminiJson = (text: string): RawRead => {
    }
 };
 
+/** The grader's system prompt; income_definitions on adds the definitions. Off = SYSTEM. Pure. */
+export const gradeSystem = (definitions = false): string => withIncomeDefinitions(SYSTEM, definitions === true);
+
 /** One read; a reply that still isn't JSON after parseGeminiJson is asked for once more (a fresh answer). */
-async function readOnce(key: string, parts: unknown[]): Promise<RawRead> {
+async function readOnce(key: string, parts: unknown[], system: string): Promise<RawRead> {
    try {
-      return await readOnceRaw(key, parts);
+      return await readOnceRaw(key, parts, system);
    } catch (err) {
       if (!(err instanceof SyntaxError)) throw err;
       console.warn('gemini pre-screen: reply was not JSON, asking once more:', err.message);
-      return await readOnceRaw(key, parts);
+      return await readOnceRaw(key, parts, system);
    }
 }
 
-async function readOnceRaw(key: string, parts: unknown[]): Promise<RawRead> {
+async function readOnceRaw(key: string, parts: unknown[], system: string): Promise<RawRead> {
    const res = await fetch(`${URL_BASE}/${GEMINI_MODEL}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       signal: AbortSignal.timeout(75_000),
       body: JSON.stringify({
-         systemInstruction: { parts: [{ text: withToday(SYSTEM) }] },
+         systemInstruction: { parts: [{ text: withToday(system) }] },
          contents: [{ role: 'user', parts }],
          generationConfig: {
             responseMimeType: 'application/json',
@@ -327,6 +331,8 @@ export async function gradeWithGemini(
       examples: unknown[];
       /** A locked proof-of-income PDF opened with their password and read by DeepSeek (preScreening lockedPdfFacts): never the file or the password. */
       lockedPdfRead?: Record<string, unknown> | null;
+      /** income_definitions setting on (incomeDefinitions.ts): the system prompt ends with the definitions. */
+      incomeDefinitions?: boolean;
    }
 ): Promise<GeminiResult> {
    const answerBytes = input.answers.reduce(
@@ -402,7 +408,8 @@ export async function gradeWithGemini(
       parts.push({ inlineData: { mimeType: f.mime || 'image/jpeg', data: toBase64(f.bytes) } });
    });
 
-   const settled = await Promise.allSettled(Array.from({ length: GEMINI_READS }, () => readOnce(key, parts)));
+   const system = gradeSystem(input.incomeDefinitions === true);
+   const settled = await Promise.allSettled(Array.from({ length: GEMINI_READS }, () => readOnce(key, parts, system)));
    const reads = settled.filter((r): r is PromiseFulfilledResult<RawRead> => r.status === 'fulfilled').map((r) => r.value);
    if (!reads.length) {
       const why = settled.find((r): r is PromiseRejectedResult => r.status === 'rejected')?.reason;

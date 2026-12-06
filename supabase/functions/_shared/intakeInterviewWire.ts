@@ -7,6 +7,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import type { IntakeAnswers, IntakeReads } from './intakeCards.ts';
 import { type Evidence, type InterviewState } from './intakeInterview.ts';
+import { loadIncomeDefinitions } from './incomeDefinitions.ts';
 import { classifyAnswer, readVideoAnswer, writeFollowUp } from './intakeInterviewAi.ts';
 import { type Bar, type Decision, toBars } from './intakeInterviewDecide.ts';
 import {
@@ -215,10 +216,13 @@ const MAX_VIDEO_BYTES = 14 * 1024 * 1024;
 
 export const realDeps = (svc: SupabaseClient): Deps => {
    const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
+   // The income_definitions setting (incomeDefinitions.ts): started now, next to the interview's own loads, and
+   // read at most once a minute per instance, so the AI calls below never wait an extra round trip for it.
+   const definitions = loadIncomeDefinitions(svc);
    return {
       now: () => Date.now(),
-      classify: async (input) => (await classifyAnswer(input, { apiKey })).read,
-      followUp: (t) => writeFollowUp(t, { apiKey }),
+      classify: async (input) => (await classifyAnswer(input, { apiKey, incomeDefinitions: await definitions })).read,
+      followUp: async (t) => writeFollowUp(t, { apiKey, incomeDefinitions: await definitions }),
       readVideo: async (path, input) => {
          const mime = clipMimeOf(path);
          const { data: key } = await svc.rpc('gemini_api_key');
@@ -228,7 +232,9 @@ export const realDeps = (svc: SupabaseClient): Deps => {
          return readVideoAnswer(
             key.trim(),
             { ...input, file: { mime, data: base64Of(new Uint8Array(await blob.arrayBuffer())) } },
-            geminiSmallJson
+            geminiSmallJson,
+            undefined,
+            await definitions
          );
       },
       sendMessenger: async (psid, content) => {

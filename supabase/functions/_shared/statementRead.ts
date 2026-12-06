@@ -18,6 +18,7 @@ import { getDocumentProxy } from 'npm:unpdf@1.8.1';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, type ScanInput, scansOnValue } from './documentScans.ts';
+import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue } from './incomeDefinitions.ts';
 import { type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
 import { loadLists, toIntakeRead } from './intakeRead.ts';
@@ -328,12 +329,12 @@ export const openPdfWithUnpdf = async (bytes: Uint8Array<ArrayBuffer>, password?
    }
 };
 
-// The statement settings (minimum days, document_scans), read once per client (one per call) in one query.
+// The statement settings (minimum days, document_scans, income_definitions), read once per client (one per call) in one query.
 const statementSettings = new WeakMap<SupabaseClient, Promise<Record<string, string | null>>>();
 const settingsOf = (svc: SupabaseClient) => {
    let got = statementSettings.get(svc);
    if (!got) {
-      got = Promise.resolve(svc.from('telegram_bot_settings').select('key, value').in('key', ['statement_min_days_covered', DOCUMENT_SCANS_KEY])).then(
+      got = Promise.resolve(svc.from('telegram_bot_settings').select('key, value').in('key', ['statement_min_days_covered', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY])).then(
          ({ data }) => Object.fromEntries(((data as Array<{ key: string; value: string | null }> | null) ?? []).map((r) => [r.key, r.value])),
          () => ({})
       );
@@ -361,7 +362,15 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
    openPdf: openPdfWithUnpdf,
    read: async (file, password, opts) => {
       if (!apiKey) throw new Error('no reader key');
-      return await readIncomeDoc(apiKey, [file], { note: STATEMENT_NOTE, maxPages: STATEMENT_MAX_PAGES, ...(password ? { passwords: { [file.name]: password } } : {}), ...(opts?.scan ? { scan: true } : {}) });
+      // income_definitions (incomeDefinitions.ts): from the settings query above, already on its way.
+      const definitions = incomeDefinitionsOnValue((await settingsOf(svc))[INCOME_DEFINITIONS_KEY]);
+      return await readIncomeDoc(apiKey, [file], {
+         note: STATEMENT_NOTE,
+         maxPages: STATEMENT_MAX_PAGES,
+         ...(password ? { passwords: { [file.name]: password } } : {}),
+         ...(opts?.scan ? { scan: true } : {}),
+         ...(definitions ? { definitions: true } : {})
+      });
    },
    account: async (userId) => {
       // Real names only (the ID check's name, else the name typed on the pre-screening when it has 2+ words);

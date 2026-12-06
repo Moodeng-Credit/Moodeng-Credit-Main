@@ -22,6 +22,7 @@ import { readCoeFor } from './coeSalary.ts';
 import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, settingCut } from './geminiPreScreen.ts';
 import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
+import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withIncomeDefinitions } from './incomeDefinitions.ts';
 import { intakeCardLines, placeIntake } from './intakePlacement.ts';
 import { statementForPreScreening } from './statementTeam.ts'; // HOOK: statement step
 import { incomeCheckRow } from './incomeCheckLink.ts';
@@ -519,7 +520,10 @@ export const combineReads = (reads: ModelRead[]): ModelRead | null => {
    };
 };
 
-async function gradeOnce(apiKey: string, model: string, user: string): Promise<ModelRead> {
+/** The backup grader's system prompt; income_definitions on adds the definitions. Off = SYSTEM. Pure. */
+export const backupGradeSystem = (definitions = false): string => withIncomeDefinitions(SYSTEM, definitions === true);
+
+async function gradeOnce(apiKey: string, model: string, user: string, definitions = false): Promise<ModelRead> {
    const res = await fetch(CHAT_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
@@ -532,7 +536,7 @@ async function gradeOnce(apiKey: string, model: string, user: string): Promise<M
          temperature: model === MODEL ? 0 : 0.3,
          response_format: { type: 'json_object' },
          messages: [
-            { role: 'system', content: withToday(SYSTEM) },
+            { role: 'system', content: withToday(backupGradeSystem(definitions)) },
             { role: 'user', content: user }
          ]
       })
@@ -595,7 +599,8 @@ async function gradeWithModel(
    income: IncomeProofRead | null,
    examples: TeamExample[] = [],
    otherNames: string[] = [],
-   aboutYou: AboutYouFacts | null = null
+   aboutYou: AboutYouFacts | null = null,
+   definitions = false
 ) {
    const user = JSON.stringify({
       name,
@@ -612,11 +617,11 @@ async function gradeWithModel(
       income_proof: income,
       ...(examples.length ? { team_examples: examples } : {})
    });
-   const reads = await Promise.allSettled(Array.from({ length: REVIEW_READS }, () => gradeOnce(apiKey, REVIEW_MODEL, user)));
+   const reads = await Promise.allSettled(Array.from({ length: REVIEW_READS }, () => gradeOnce(apiKey, REVIEW_MODEL, user, definitions)));
    const combined = combineReads(reads.filter((r): r is PromiseFulfilledResult<ModelRead> => r.status === 'fulfilled').map((r) => r.value));
    if (combined) return combined;
    // None of the big-model reads came back: one quick read instead.
-   return gradeOnce(apiKey, MODEL, user);
+   return gradeOnce(apiKey, MODEL, user, definitions);
 }
 
 // The "Pre Screening" Telegram group (telegram_bot_settings.prescreen_chat_id, George 2026-11-18);
@@ -813,19 +818,21 @@ async function missingLines(svc: SupabaseClient, row: Row, grade: PreScreenGrade
 }
 
 /**
- * The grade's settings in one query: the team's gambling merchant list (as statementGambling.loadGamblingMerchants)
- * and the document_scans setting (documentScans.ts). Never throws: unreadable = the seed and scans off.
+ * The grade's settings in one query: the team's gambling merchant list (as statementGambling.loadGamblingMerchants),
+ * the document_scans setting (documentScans.ts) and the income_definitions setting (incomeDefinitions.ts). Never
+ * throws: unreadable = the seed, scans off and definitions off.
  */
-async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: readonly string[]; scans: boolean }> {
+async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: readonly string[]; scans: boolean; definitions: boolean }> {
    try {
-      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', DOCUMENT_SCANS_KEY]);
+      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY]);
       const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
       return {
          merchants: gamblingMerchantsFrom(rows.find((r) => r.key === 'gambling_merchants')?.value),
-         scans: scansOnValue(rows.find((r) => r.key === DOCUMENT_SCANS_KEY)?.value)
+         scans: scansOnValue(rows.find((r) => r.key === DOCUMENT_SCANS_KEY)?.value),
+         definitions: incomeDefinitionsFromRows(rows)
       };
    } catch {
-      return { merchants: GAMBLING_SEED, scans: false };
+      return { merchants: GAMBLING_SEED, scans: false, definitions: false };
    }
 }
 
@@ -856,7 +863,7 @@ export async function gradePreScreening(
    let incomeRead: IncomeProofRead | null = null;
    // Every line of their history checked for gambling (statementGambling.ts); runs next to the grade.
    let gambling: StatementGambling | null = null;
-   // The team's merchant list and the document_scans setting, in one query.
+   // The team's merchant list, the document_scans and the income_definitions settings, in one query.
    const settings = loadGradeSettings(svc);
    const merchants = settings.then((s) => s.merchants);
    // document_scans on: the DeepSeek reads below also keep their full output (documentScans.ts), in the background.
@@ -941,10 +948,14 @@ export async function gradePreScreening(
          const openFiles = files.filter((f) => !isLockedPdf(f));
          const openedFiles = unlocked ? files.filter((f) => unlocked.passwords[f.name]) : [];
          // An opened PDF is read first, so Gemini grades the answers knowing what it shows (it never gets the file).
-         const scans = (await settings).scans;
+         const { scans, definitions } = await settings;
          const pdfRead =
             openedFiles.length && apiKey
-               ? await readIncomeDoc(apiKey, openedFiles, { passwords: unlocked!.passwords, ...(scans ? { scan: true } : {}) }).then(
+               ? await readIncomeDoc(apiKey, openedFiles, {
+                    passwords: unlocked!.passwords,
+                    ...(scans ? { scan: true } : {}),
+                    ...(definitions ? { definitions: true } : {})
+                 }).then(
                     (r) => {
                        if (scans) keepScan(r.doc, incomeFiles.filter((_, i) => openedFiles.includes(files[i])).map((f) => f.path), openedFiles.map((f) => f.bytes));
                        return r.read;
@@ -976,7 +987,8 @@ export async function gradePreScreening(
             answers,
             incomeFiles: openFiles,
             examples,
-            lockedPdfRead: lockedRead?.readable ? lockedPdfFacts(lockedRead) : null
+            lockedPdfRead: lockedRead?.readable ? lockedPdfFacts(lockedRead) : null,
+            ...(definitions ? { incomeDefinitions: true } : {})
          });
          Object.assign(transcripts, gemini.transcripts);
          gambling = await scanning;
@@ -1028,12 +1040,16 @@ export async function gradePreScreening(
                     merchants: await merchants,
                     ownNames: [row.name, ...otherNames]
                  }).catch(() => null);
-                 const scans = (await settings).scans;
+                 const { scans, definitions } = await settings;
+                 const defs = definitions ? { definitions: true } : {};
                  if (scans) {
-                    const out = await readIncomeDoc(apiKey, loaded, { ...(unlocked ? { passwords: unlocked.passwords } : {}), scan: true });
+                    const out = await readIncomeDoc(apiKey, loaded, { ...(unlocked ? { passwords: unlocked.passwords } : {}), scan: true, ...defs });
                     keepScan(out.doc, incomeFiles.map((f) => f.path), loaded.map((f) => f.bytes));
                     incomeRead = out.read;
-                 } else incomeRead = unlocked ? (await readIncomeDoc(apiKey, loaded, { passwords: unlocked.passwords })).read : await readIncomeProof(apiKey, loaded);
+                 } else
+                    incomeRead = unlocked
+                       ? (await readIncomeDoc(apiKey, loaded, { passwords: unlocked.passwords, ...defs })).read
+                       : await readIncomeProof(apiKey, loaded, defs);
                  gambling = await scanning;
                  if (unlocked && carried && !incomeRead.readable) incomeRead = carried;
                  if (!incomeRead.readable && incomeRead.problem) problems.push(`income proof: ${incomeRead.problem}`);
@@ -1065,7 +1081,7 @@ export async function gradePreScreening(
       if (Object.values(transcripts).some(Boolean)) {
          try {
             const examples = await loadTeamExamples(svc, row.id).catch(() => [] as TeamExample[]);
-            modelOut = await gradeWithModel(apiKey, row.name, row.questions, transcripts, incomeRead, examples, otherNames, aboutYou);
+            modelOut = await gradeWithModel(apiKey, row.name, row.questions, transcripts, incomeRead, examples, otherNames, aboutYou, (await settings).definitions);
          } catch (err) {
             problems.push(err instanceof Error ? err.message : String(err));
          }
@@ -1253,7 +1269,7 @@ export async function gradePreScreening(
    // card on purpose: it never delays or breaks the grade; a miss is caught up by {"coe_read": "all"}.
    // Their payslips added up to a month, in its own run (prescreenPayslip.ts; switch off = nothing).
    if (grade.income?.read?.readable && grade.income.read.doc_type === 'payslip') await startPayslipRead(svc, id);
-   if (geminiKey) await readCoeFor(svc, id, geminiKey);
+   if (geminiKey) await readCoeFor(svc, id, geminiKey, { definitions: (await settings).definitions });
    await removeOldFiles(svc).catch((err) => console.error('pre-screening cleanup failed', err));
    return { ok: !failed, score: grade.overall, verdict: grade.verdict, problems };
 }
