@@ -740,13 +740,6 @@ export function BakeryView() {
                            {done.top !== null ? <Trail at={settled ? done.to : done.from} top={done.top} lang={lang} /> : null}
                         </>
                      ) : null}
-                     {done.kind === 'lucky_miss' && done.bar ? (
-                        <div className="bar5" role="img" aria-label={`${done.bar.have} / ${done.bar.need}`} data-luckybar>
-                           {Array.from({ length: done.bar.need }, (_, i) => (
-                              <i key={i} className={i < (done.bar?.have ?? 0) ? 'f' : undefined} />
-                           ))}
-                        </div>
-                     ) : null}
                      {done.kind === 'lucky_claim' && limitClaimed !== null ? (
                         <p className="line" data-of>
                            {bt(lang, 'yourLimit')}: ${money(limitClaimed)}

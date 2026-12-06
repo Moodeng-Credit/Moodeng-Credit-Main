@@ -188,7 +188,7 @@ export type DoneView =
    | { kind: 'limit'; say: string; from: number; to: number; of: string | null; top: number | null }
    | { kind: 'spin'; say: string }
    | { kind: 'fee'; say: string; art: string }
-   | { kind: 'lucky_miss'; say: string; bar: { have: number; need: number } | null }
+   | { kind: 'lucky_miss'; say: string }
    | { kind: 'lucky_claim'; say: string; button: string; amount: number }
    | { kind: 'lucky_won'; say: string; limit: number | null };
 
@@ -206,12 +206,7 @@ export const doneView = (res: Extract<TradeResult, { ok: true }>, before: Bakery
    if (r?.item === 'fee') return { kind: 'fee', say: bt(lang, 'd_fee', { a: money(r.amount) }), art: itemArtLabel('fee', r.amount) ?? '' };
    if (r?.item === 'lucky') {
       const l = r.lucky;
-      if (!l.won)
-         return {
-            kind: 'lucky_miss',
-            say: bt(lang, 'luckyMiss'),
-            bar: l.notches !== null && l.notchesFor ? { have: Math.min(l.notches, l.notchesFor), need: l.notchesFor } : null
-         };
+      if (!l.won) return { kind: 'lucky_miss', say: bt(lang, 'luckyMiss') };
       const amount = l.amount ?? SHELF_DOLLARS;
       if (l.outcome === 'claim')
          return {
@@ -227,7 +222,7 @@ export const doneView = (res: Extract<TradeResult, { ok: true }>, before: Bakery
    if (res.item === 'limit')
       return { kind: 'limit', say: bt(lang, 'd_limit'), from: before.limit, to: before.limit, of: null, top: before.top };
    if (res.item === 'fee') return { kind: 'fee', say: bt(lang, 'd_fee', { a: money(SHELF_DOLLARS) }), art: itemArtLabel('fee') ?? '' };
-   return { kind: 'lucky_miss', say: bt(lang, 'luckyMiss'), bar: null };
+   return { kind: 'lucky_miss', say: bt(lang, 'luckyMiss') };
 };
 
 /** The bubble when a trade or a pick is refused (no points taken). */

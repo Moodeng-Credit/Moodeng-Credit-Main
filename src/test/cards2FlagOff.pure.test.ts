@@ -71,7 +71,7 @@ describe.each(FLAG_OFF)('cards v2 flag %s: today’s markup', (flag) => {
             sharkOffer: false
          })
       ).toMatchSnapshot('own slices');
-      const lost = getLostSpinView({ notches: 2, notchesFor: 5, sureWaiting: false, locale: 'en' });
+      const lost = getLostSpinView({ locale: 'en' });
       expect(html(LimitSpinWheel, { amount: 0, toLimit: 15, lost })).toMatchSnapshot('lost no wheel');
       expect(html(LimitSpinWheel, { amount: 0, bonus: 1, toLimit: 16, ceiling: 35 })).toMatchSnapshot('bonus only');
    });

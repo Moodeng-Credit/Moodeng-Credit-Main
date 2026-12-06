@@ -17,9 +17,6 @@ export type LadderRuleView = {
    step?: number | null;
    prizes?: readonly number[] | null;
    earlyDays?: number | null;
-   notches?: number | null;
-   notchesFor?: number | null;
-   sureNeedsRepay?: boolean | null;
 };
 
 /**
@@ -562,56 +559,14 @@ export const tierWheelSlices = (prizes: readonly number[] | null | undefined, am
 };
 
 /**
- * A lost spin's words: kind, short, and where the bar to a sure +$1 stands. `sureWaiting`: a guaranteed +$1
- * is waiting to be claimed right now (public.my_limit_claims, what 'bonus'). Only then, and only when the
- * bar reads empty on a fresh answer, do we say this spin filled it. The bar is hidden when its numbers
- * aren't known, and when it reads empty without that +$1 (we can't tell why: say nothing).
- * `sureNeedsRepay` (public.my_limit_ceiling "sure_needs_repay"): the bar is full but its +$1 is only earned
- * after a repayment that counts. Then the bar STAYS full on screen and says what unlocks it.
+ * A lost spin's words: kind and short. The bar to a sure +$1 is gone (2026-12-06): `bar` is always null, and
+ * the server's notches / notches_for / sure_needs_repay are no longer read.
  */
-export const SURE_NEEDS_REPAY_COPY = {
-   en: 'Your +$1 is ready. Repay a loan on time to unlock it.',
-   // NEEDS A NATIVE SPEAKER CHECK (2026-11-30)
-   fil: 'Handa na ang +$1 mo. Magbayad ng loan on time para ma-unlock ito.'
-} as const;
-export const getLostSpinView = ({
-   notches,
-   notchesFor,
-   sureWaiting,
-   sureNeedsRepay = false,
-   locale
-}: {
-   notches: number | null | undefined;
-   notchesFor: number | null | undefined;
-   sureWaiting: boolean;
-   /** The server said so on a fresh answer (strictly true). */
-   sureNeedsRepay?: boolean;
-   locale?: string;
-}): { title: string; body: string; bar: { have: number; need: number; line: string } | null; sure: string | null } => {
+export const getLostSpinView = ({ locale }: { locale?: string }): { title: string; body: string; bar: null } => {
    const fil = lang(locale) === 'fil';
    const title = fil ? 'Subukan ulit sa susunod' : 'Try again next time';
    const body = fil ? 'Walang dagdag ngayon. Salamat sa pagbabayad.' : 'No raise this time. Thank you for paying.';
-   const need = notchesFor != null && Number.isFinite(notchesFor) && notchesFor >= 1 ? Math.floor(notchesFor) : null;
-   const have = notches != null && Number.isFinite(notches) && notches >= 0 ? Math.floor(notches) : null;
-   if (need === null || have === null) return { title, body, bar: null, sure: null };
-   if (have === 0) {
-      const sure = sureWaiting ? (fil ? 'Napuno mo ang bar: sa iyo na ang +$1.' : 'You filled the bar: +$1 is yours.') : null;
-      return { title, body, bar: sure ? { have: need, need, line: sure } : null, sure };
-   }
-   const more = need - have;
-   if (!(more > 0)) {
-      // Full. It stays full and gives nothing until they repay a loan that counts: say what unlocks it.
-      // Full without that fact (it is about to pay out, or the answer is from an older server): say nothing.
-      return sureNeedsRepay
-         ? { title, body, bar: { have: need, need, line: SURE_NEEDS_REPAY_COPY[fil ? 'fil' : 'en'] }, sure: null }
-         : { title, body, bar: null, sure: null };
-   }
-   return {
-      title,
-      body,
-      bar: { have, need, line: fil ? `${more} pa at sigurado na ang +$1 mo` : `${more} more and you get +$1 for sure` },
-      sure: null
-   };
+   return { title, body, bar: null };
 };
 
 // ── Earned raises are claimed (public.my_limit_claims / claim_limit_increase) ──
@@ -726,7 +681,7 @@ export const parseClaimResult = (raw: unknown): ClaimResult | null => {
 };
 
 /**
- * Preview pages only (?mode=budget&budget=5&left=3&step=5&prizes=1,2&notches=2&needsRepay=1, or ?prior=spin for the first
+ * Preview pages only (?mode=budget&budget=5&left=3&step=5&prizes=1,2, or ?prior=spin for the first
  * spin ladder): a made-up growth rule for the sample dashboard. Null = the +$10 steps. Never used with a real
  * borrower.
  */
@@ -741,7 +696,6 @@ export const previewLadder = (params: { get: (key: string) => string | null }): 
          .split(',')
          .map(Number)
          .filter((prize) => Number.isFinite(prize) && prize >= 1);
-      const notches = Number(params.get('notches'));
       return {
          mode: 'budget',
          prior,
@@ -749,10 +703,7 @@ export const previewLadder = (params: { get: (key: string) => string | null }): 
          budgetLeft: left === null || left === '' ? budget : Math.max(0, Math.min(Number(left) || 0, budget)),
          step: Number.isFinite(step) && step >= 1 ? Math.min(Math.floor(step), budget) : budget,
          prizes: prizes.length ? prizes : [1],
-         earlyDays: EARLY_MIN_DAYS,
-         notches: Number.isFinite(notches) && notches >= 0 ? Math.min(Math.floor(notches), 5) : 0,
-         notchesFor: 5,
-         ...(params.get('needsRepay') === '1' ? { sureNeedsRepay: true } : {})
+         earlyDays: EARLY_MIN_DAYS
       };
    }
    return prior === 'spin' ? { mode: 'step', prior, budget: null, budgetLeft: null } : null;

@@ -42,7 +42,9 @@ describe('pandesal strings', () => {
    it('decisions: no "Save for next month" in the bakery; "Back next month" instead', () => {
       for (const s of Object.values(BAKERY_STRINGS)) expect(s.en).not.toMatch(/save/i);
       expect(BAKERY_STRINGS.backNext.en).toBe('Back next month');
-      expect(HUB_STRINGS.barLocked.en).toBe('Repay a loan on time to unlock it');
+      // The "+$1 for sure" bar is gone (2026-12-06): no bar words left, and a missed lucky try says only this.
+      for (const key of ['barT', 'barLocked', 'justFilled', 'winUp', 'claim', 'month']) expect(Object.keys(HUB_STRINGS)).not.toContain(key);
+      expect(BAKERY_STRINGS.luckyMiss).toEqual({ en: 'Not this time.', fil: 'Hindi pa ngayon.' });
    });
    it('no voucher wording, no other borrower names on the board', () => {
       for (const s of all) expect(`${s.en} ${s.fil}`, s.id).not.toMatch(/voucher|grabmart/i);

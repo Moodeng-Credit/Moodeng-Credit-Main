@@ -74,8 +74,6 @@ describe('the ceiling stays "known" once answered (review 2026-11-29, fix 5)', (
       step: null,
       prizes: [],
       earlyDays: null,
-      notches: null,
-      notchesFor: null,
       prior: 'step',
       hasProof: false,
       incomeAsk: false
@@ -173,8 +171,10 @@ describe("reading the server's answer (public.my_limit_ceiling)", () => {
       step: 5,
       prizes: [1, 2],
       early_days: 7,
+      // The old bar to a sure +$1 may still be sent: ignored since 2026-12-06.
       notches: 2,
-      notches_for: 5
+      notches_for: 5,
+      sure_needs_repay: true
    };
    it('the rule since the switch: every key', () => {
       expect(parseLimitCeiling(answer)).toEqual({
@@ -188,12 +188,9 @@ describe("reading the server's answer (public.my_limit_ceiling)", () => {
          step: 5,
          prizes: [1, 2],
          earlyDays: 7,
-         notches: 2,
-         notchesFor: 5,
          prior: 'spin',
          hasProof: true,
-         incomeAsk: true,
-         sureNeedsRepay: false
+         incomeAsk: true
       });
    });
    it('each own list as the server gives it: [1], [1, 2] or [3, 5]', () => {
@@ -220,12 +217,9 @@ describe("reading the server's answer (public.my_limit_ceiling)", () => {
          step: null,
          prizes: [],
          earlyDays: null,
-         notches: null,
-         notchesFor: null,
          prior: 'step',
          hasProof: false,
-         incomeAsk: false,
-         sureNeedsRepay: false
+         incomeAsk: false
       });
       // Growth keys sent with the plain rule are not kept: nothing may turn it into a spin.
       expect(
@@ -236,9 +230,7 @@ describe("reading the server's answer (public.my_limit_ceiling)", () => {
          budgetLeft: null,
          step: null,
          prizes: [],
-         earlyDays: null,
-         notches: null,
-         notchesFor: null
+         earlyDays: null
       });
    });
    it('an answer from before the ladder migration (no mode): the plain rule, never a spin', () => {
@@ -284,25 +276,13 @@ describe("reading the server's answer (public.my_limit_ceiling)", () => {
          expect(parseLimitCeiling({ ...base, prizes })?.prizes).toEqual([]);
       }
       expect(parseLimitCeiling({ ...base, prizes: [1, 2, 3, 4, 5, 6] })?.prizes).toEqual([1, 2, 3, 4]);
-      for (const [notches, notchesFor] of [
-         [undefined, undefined],
-         [2, undefined],
-         [undefined, 5],
-         ['x', 5],
-         [2, 0],
-         [-1, 5],
-         [2, 'x']
-      ]) {
-         expect(parseLimitCeiling({ ...base, notches, notches_for: notchesFor })).toMatchObject({ notches: null, notchesFor: null });
+      // The old bar to a sure +$1 (notches, notches_for, sure_needs_repay) is never read, whatever is sent.
+      for (const extra of [{ notches: 2, notches_for: 5 }, { notches: 5, notches_for: 5, sure_needs_repay: true }, { notches: 'x' }]) {
+         const parsed = parseLimitCeiling({ ...base, ...extra }) as Record<string, unknown> | null;
+         expect(parsed).not.toBeNull();
+         for (const key of ['notches', 'notchesFor', 'sureNeedsRepay', 'notches_for', 'sure_needs_repay'])
+            expect(parsed).not.toHaveProperty(key);
       }
-      expect(parseLimitCeiling({ ...base, notches: 9, notches_for: 5 })).toMatchObject({ notches: 5, notchesFor: 5 });
-      expect(parseLimitCeiling({ ...base, notches: 0, notches_for: 5 })).toMatchObject({ notches: 0, notchesFor: 5 });
-      // "sure_needs_repay": only strictly true, and only on the rule it belongs to.
-      expect(parseLimitCeiling({ ...base, notches: 5, notches_for: 5, sure_needs_repay: true })?.sureNeedsRepay).toBe(true);
-      for (const value of [undefined, null, false, 'true', 1]) {
-         expect(parseLimitCeiling({ ...base, notches: 5, notches_for: 5, sure_needs_repay: value })?.sureNeedsRepay).toBe(false);
-      }
-      expect(parseLimitCeiling({ ceiling: 35, mode: 'step', sure_needs_repay: true })?.sureNeedsRepay).toBe(false);
    });
    it('the first days: never fewer than 7, whatever is sent; more is taken', () => {
       const base = { ceiling: 35, mode: 'budget', budget: 5 };
@@ -348,14 +328,11 @@ describe("reading the server's answer (public.my_limit_ceiling)", () => {
          'hasProof',
          'incomeAsk',
          'mode',
-         'notches',
-         'notchesFor',
          'prior',
          'prizes',
          'proofUntil',
          'source',
-         'step',
-         'sureNeedsRepay'
+         'step'
       ]);
       expect(JSON.stringify(parsed)).not.toMatch(/12000|g2|STARTER|g5|frozen|tier/);
    });

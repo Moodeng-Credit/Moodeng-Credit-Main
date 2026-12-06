@@ -1,8 +1,8 @@
 // "While you wait": what each hub screen SHOWS, from hub_state() (pure: no React, no network). Every count, cap
 // and amount is the server's; the only client arithmetic is the jar's "set aside this week" split of the
 // server's total over the server's weeks (a display, never stored).
-import { ht, money, type PdlLang } from '@/views/pandesal/strings';
-import type { HubFeed, HubJar, HubState, HubSure } from '@/views/pandesal/types';
+import { ht, type PdlLang } from '@/views/pandesal/strings';
+import type { HubFeed, HubJar, HubState } from '@/views/pandesal/types';
 
 export type HubPose = 'eat' | 'sleep' | 'hungry';
 
@@ -57,75 +57,6 @@ export const feedView = (f: HubFeed, lang: PdlLang): FeedView => {
                  : ht(lang, 'feet7', { n: to })
             : null,
       button: { label: ht(lang, f.fedToday ? 'fedBtn' : 'feed'), disabled: f.fedToday }
-   };
-};
-
-/**
- * The sure-path bar, from the server's own `state` (CHANGES 28): filling; waiting (a +$X is theirs to claim now);
- * needs_repay (full, "Repay a loan on time to unlock it"); month_full (saved for next month); at_top (kept).
- */
-export type SureMode = 'filling' | 'ready' | 'locked' | 'saved' | 'kept';
-export type SureView = {
-   mode: SureMode;
-   title: string;
-   have: number;
-   need: number;
-   countLine: string;
-   /** The tile's line under the notches. */
-   tileLine: string;
-   monthLine: string | null;
-   howLine: string | null;
-   /** "Where yours came from": one line per filled notch, oldest first. */
-   sources: string[];
-   /** "+$1 saved for next month" / "+$1 kept safe for you" (null when nothing is saved). */
-   savedLine: string | null;
-   /** The one purple button on the bar screen. */
-   button: { kind: 'claim' | 'ok'; label: string };
-   justFilled: string | null;
-};
-
-export const sureView = (s: HubSure, waiting: number, lang: PdlLang, justFilled = false): SureView => {
-   const a = money(s.state === 'waiting' && waiting > 0 ? waiting : s.amount);
-   const mode: SureMode =
-      s.state === 'waiting'
-         ? 'ready'
-         : s.state === 'needs_repay'
-           ? 'locked'
-           : s.state === 'month_full'
-             ? 'saved'
-             : s.state === 'at_top'
-               ? 'kept'
-               : 'filling';
-   // A full bar resets on the server when its raise is earned: show it full while that raise waits.
-   const have = mode === 'ready' && s.notches === 0 ? s.need : s.notches;
-   const countLine = ht(lang, 'barN', { h: have, n: s.need });
-   const tile: Record<SureMode, string> = {
-      ready: ht(lang, 'winUp', { a }),
-      locked: ht(lang, 'barLocked'),
-      saved: ht(lang, 'winMonth'),
-      kept: ht(lang, 'winTop'),
-      filling: countLine
-   };
-   const how: Record<SureMode, string> = {
-      ready: ht(lang, 'winPre'),
-      locked: ht(lang, 'barLocked'),
-      saved: ht(lang, 'winMonth2', { a: money(s.amount) }),
-      kept: ht(lang, 'winTop2', { a: money(s.amount) }),
-      filling: s.notches === 0 ? ht(lang, 'barNone') : ht(lang, 'barHow')
-   };
-   return {
-      mode,
-      title: ht(lang, mode === 'kept' ? 'barTop' : 'barT', { n: s.need, a: money(s.amount) }),
-      have,
-      need: s.need,
-      countLine,
-      tileLine: tile[mode],
-      monthLine: s.month ? ht(lang, 'month', { u: money(s.month.used), c: money(s.month.cap) }) : null,
-      howLine: how[mode],
-      sources: s.sources.map((x) => ht(lang, x === 'spin' ? 'srcSpin' : 'srcTry')),
-      savedLine: s.saved > 0 ? ht(lang, mode === 'kept' ? 'keptN' : 'savedN', { n: money(s.saved) }) : null,
-      button: mode === 'ready' ? { kind: 'claim', label: ht(lang, 'claim', { a }) } : { kind: 'ok', label: ht(lang, 'ok') },
-      justFilled: justFilled && mode === 'filling' && s.notches > 0 ? ht(lang, 'justFilled') : null
    };
 };
 
@@ -227,7 +158,6 @@ export const hubParts = (h: HubState | null) => {
    if (!h || !h.on.hub) return null;
    return {
       feed: Boolean(h.feed),
-      sure: Boolean(h.sure),
       jar: Boolean(h.jar),
       lesson: Boolean(h.lesson),
       play: Boolean(h.play) && h.luck !== null,

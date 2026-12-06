@@ -70,7 +70,7 @@ describe('lucky try parsing', () => {
       expect(parseGameLuck({ luck: 'x' })).toEqual({ luck: 1, days: 0, pandesal: 0, triedToday: false });
       expect(parseGameLuck(null)).toBeNull();
    });
-   // Spec 6p (2026-11-30): a win may wait to be claimed; a lost try may carry the bar to a sure +$1.
+   // Spec 6p (2026-11-30): a win may wait to be claimed. (A lost try's bar to a sure +$1 is gone since 2026-12-06.)
    it('a win that waits to be claimed carries the amount, never "the new limit"', async () => {
       const { parseLuckyTry, luckyTryLine } = await import('@/lib/chompRewards');
       const waiting = parseLuckyTry({ won: true, luck: 2, claim: true, amount: 1 });
@@ -141,45 +141,31 @@ describe('lucky try parsing', () => {
       expect(parseLuckyTry({ won: true, luck: 1, bank_full: true, limit: 16 })).toEqual({ won: true, luck: 1, bankFull: true });
       expect(parseLuckyTry({ won: false, luck: 1, bank_full: true })).toEqual({ won: false, luck: 1 });
    });
-   it('a lost try: the bar to a sure +$1, and the try that fills it', async () => {
-      const { parseLuckyTry, luckyTryLine } = await import('@/lib/chompRewards');
-      const lost = parseLuckyTry({ won: false, luck: 1, notches: 2, notches_for: 5, sure: false });
-      expect(lost).toEqual({ won: false, luck: 1, notches: 2, notchesFor: 5 });
-      expect(luckyTryLine(lost as NonNullable<typeof lost>)).toBe('🍀 No win today. 3 more and you get +$1 for sure');
-      const filled = parseLuckyTry({ won: false, luck: 1, notches: 0, notches_for: 5, sure: true });
-      expect(filled).toEqual({ won: false, luck: 1, notches: 0, notchesFor: 5, sure: true });
-      expect(luckyTryLine(filled as NonNullable<typeof filled>)).toBe('🍀 No win today. Your bar is full: you get +$1 for sure');
-      // Nonsense never becomes a promise.
-      expect(parseLuckyTry({ won: false, luck: 1, notches: 'x', notches_for: 5, sure: 'true' })).toEqual({ won: false, luck: 1 });
-      expect(parseLuckyTry({ won: false, luck: 1, notches: 2, notches_for: 0 })).toEqual({ won: false, luck: 1 });
-      expect(parseLuckyTry({ won: true, luck: 1, limit: 26, notches: 2, notches_for: 5, sure: true })).toEqual({
+   it('a lost try: always "Try again tomorrow"; the old bar to a sure +$1 is ignored (2026-12-06)', async () => {
+      const { parseLuckyTry, parseLevelReward, luckyTryLine, LUCKY_TRY_LOST_LINE } = await import('@/lib/chompRewards');
+      for (const raw of [
+         { won: false, luck: 1, notches: 2, notches_for: 5, sure: false },
+         { won: false, luck: 1, notches: 0, notches_for: 5, sure: true },
+         { won: false, luck: 1, notches: 5, notches_for: 5, sure: false, sure_needs_repay: true },
+         { won: false, luck: 1, notches: 'x', notches_for: 5, sure: 'true' }
+      ]) {
+         const lost = parseLuckyTry(raw);
+         expect(lost).toEqual({ won: false, luck: 1 });
+         expect(luckyTryLine(lost as NonNullable<typeof lost>)).toBe('🍀 No win today. Try again tomorrow');
+         expect(luckyTryLine(lost as NonNullable<typeof lost>, true, 'fil')).toBe('🍀 Walang panalo ngayon. Subukan ulit bukas');
+      }
+      expect(LUCKY_TRY_LOST_LINE).toEqual({ en: '🍀 No win today. Try again tomorrow', fil: '🍀 Walang panalo ngayon. Subukan ulit bukas' });
+      // Never on a win either.
+      expect(parseLuckyTry({ won: true, luck: 1, limit: 26, notches: 2, notches_for: 5, sure: true, sure_needs_repay: true })).toEqual({
          won: true,
          luck: 1,
          limit: 26
       });
-      expect(luckyTryLine({ won: false, luck: 1, notches: 0, notchesFor: 5 })).toBe('🍀 No win today. Try again tomorrow');
-      expect(luckyTryLine({ won: false, luck: 1, notches: 5, notchesFor: 5 })).toBe('🍀 No win today. Try again tomorrow');
-   });
-   it('a lost try that left the bar full and waiting for a repayment (sure_needs_repay) says what unlocks it', async () => {
-      const { parseLuckyTry, luckyTryLine, parseLevelReward } = await import('@/lib/chompRewards');
-      const waiting = parseLuckyTry({ won: false, luck: 2, notches: 5, notches_for: 5, sure: false, sure_needs_repay: true });
-      expect(waiting).toEqual({ won: false, luck: 2, notches: 5, notchesFor: 5, sureNeedsRepay: true });
-      expect(luckyTryLine(waiting as NonNullable<typeof waiting>)).toBe(
-         '🍀 No win today. Your +$1 is ready. Repay a loan on time to unlock it'
-      );
-      // Never "you get +$1 for sure" while it waits, even if both keys came.
-      expect(luckyTryLine({ won: false, luck: 1, notches: 5, notchesFor: 5, sure: true, sureNeedsRepay: true })).not.toMatch(/for sure/);
-      // Only strictly true counts, and never on a win.
-      expect(parseLuckyTry({ won: false, luck: 1, notches: 5, notches_for: 5, sure_needs_repay: 'true' })).toEqual({
-         won: false,
-         luck: 1,
-         notches: 5,
-         notchesFor: 5
-      });
-      expect(parseLuckyTry({ won: true, luck: 1, limit: 26, sure_needs_repay: true })).toEqual({ won: true, luck: 1, limit: 26 });
-      // The whole answer of public.chomp_level_reward carries it through.
-      expect(parseLevelReward({ points: 0, bonus: false, lucky: { won: false, luck: 1, notches: 5, notches_for: 5, sure_needs_repay: true } })?.lucky).toMatchObject({
-         sureNeedsRepay: true
-      });
+      // The whole answer of public.chomp_level_reward: the same.
+      expect(
+         parseLevelReward({ points: 0, bonus: false, lucky: { won: false, luck: 1, notches: 5, notches_for: 5, sure_needs_repay: true } })?.lucky
+      ).toEqual({ won: false, luck: 1 });
+      // A win line is unchanged by the locale (English, as before).
+      expect(luckyTryLine({ won: true, luck: 1, banked: true }, true, 'fil')).toBe('🍀 You won! +$1 is saved for you');
    });
 });

@@ -16,6 +16,17 @@ export const earlyRepayPlayText = (lang: EarlyPlayLang) =>
         `Maagang nabayaran 🎉 Hindi pa tataas agad ang limit mo, pero kaya mo itong palakihin: maglaro ng games at spins ngayon para kumita ng Pandesal at maliliit na dagdag. Maglaro na: ${EARLY_PLAY_URL}`
       : `Repaid early 🎉 Your limit doesn't jump yet, but you can grow it: play today's games and spins to earn Pandesal and small raises. Play now: ${EARLY_PLAY_URL}`;
 
+/**
+ * The +$1 rule (migration 20261206190000): a repayment that earned nothing because this month's growth is used.
+ * `budget` = the month's whole-dollar budget, `resets` = the date it can grow again ("Jan 5"), printed by the
+ * server in the loan's zone. Not sent by anything yet (shouldSendEarlyPlay still sends earlyRepayPlayText).
+ */
+export const monthUsedText = (lang: EarlyPlayLang, { budget, resets }: { budget: number; resets: string }) =>
+   lang === 'fil'
+      ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+        `Bayad na ✅ Salamat! Lumaki na ng $${budget} ang limit mo ngayong buwan. Puwede ulit itong lumaki mula ${resets}. Habang naghihintay, maglaro para sa Pandesal: ${EARLY_PLAY_URL}`
+      : `Paid ✅ Thank you! Your limit already grew $${budget} this month. It can grow again from ${resets}. Until then, play for Pandesal: ${EARLY_PLAY_URL}`;
+
 export type EarlyPlayLoan = {
    repayment_status: string | null;
    funded_at: string | null;
@@ -33,6 +44,18 @@ export type EarlyPlayLoan = {
  * same timing rule as the growth step: countsFromAt at the moment it was repaid) AND that earned no raise at all
  * (no growth marker with a raise, no claim, no spin row with a raise). Pure.
  */
+type LimitMove = { from_limit?: unknown; to_limit?: unknown } | null | undefined;
+
+/**
+ * Whether this loan already raised the limit (then the "play to grow" line is not sent): a growth step or a spin
+ * that moved the limit, any limit_claims row for the loan, or its +$1 for an on-time repayment
+ * (limit_budget_extras kind 'repay', migration 20261206190000: a paced +$1 writes no claim, only that row).
+ */
+export const earlyPlayRaised = (rows: { marker: LimitMove; claim: unknown; spin: LimitMove; plusOne: unknown }) => {
+   const grew = (row: LimitMove) => Boolean(row) && Number(row?.to_limit) > Number(row?.from_limit);
+   return grew(rows.marker) || Boolean(rows.claim) || grew(rows.spin) || Boolean(rows.plusOne);
+};
+
 export const shouldSendEarlyPlay = (args: {
    loan: EarlyPlayLoan;
    /** The borrower's rule for this loan's funding time is a pay-any-time / tier one (growthRuleFor !== 'step'). */

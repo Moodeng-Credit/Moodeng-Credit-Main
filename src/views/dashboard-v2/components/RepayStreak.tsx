@@ -278,6 +278,19 @@ const SHARE_WIN_LINK =
  * Right after a repayment: the streak it built and, when it earned a food voucher, the button to claim
  * it on the spot (the reward used to arrive as a bot message the next morning).
  */
+/**
+ * Whether RepayStreakCelebration has anything to show (same reads, same rules), so a carousel can leave its
+ * slide out instead of an empty one (spec design-plus-one §2.3).
+ */
+export function useRepayStreakCelebrationVisible({ isPreview = false, enabled = true }: { isPreview?: boolean; enabled?: boolean }): boolean {
+   const live = useRewardsAfterRepayment(enabled && !isPreview);
+   if (!enabled) return false;
+   if (isPreview) return true;
+   if (!live.isReady) return false;
+   const voucher = live.rewards.claimable[0] ?? null;
+   return Boolean(voucher) || live.rewards.streak.earlyPaid || hasStreakToShow(live.rewards.streak);
+}
+
 export function RepayStreakCelebration({ isPreview = false }: { isPreview?: boolean }) {
    const { locale } = useLocalization();
    const live = useRewardsAfterRepayment(!isPreview);

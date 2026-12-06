@@ -26,8 +26,8 @@ import CapHandoff from '@/views/tansan/CapHandoffLazy';
 // the new limit counting up, one badge (On-time payer, or a limit milestone just reached) with a small bar to
 // the next one, ONE button; stars + confetti, the earned slice glowing and a warm chime. No casino cues: no "YOU WON", no raining coins, no tick sounds.
 // 2026-11-30 (the borrower's rule since the switch): the slices are the borrower's own list from the server
-// plus "Try again" slices, and a spin can really land there (`lost`): "Try again next time", said kindly, with
-// the bar to a sure +$1; no confetti, no chime, no "+$0", no "spin again" teaser. A raise that waits to be
+// plus "Try again" slices, and a spin can really land there (`lost`): "Try again next time", said kindly
+// (the bar to a sure +$1 is gone since 2026-12-06); no confetti, no chime, no "+$0", no "spin again" teaser. A raise that waits to be
 // claimed (`claimWaits`) never shows "New limit": the claim card that follows has the one button.
 // 2026-12-01 (the daily Pandesal loop, spec 6x): `pandesal` mode. The same stage, wheel and landing, but the
 // slices and the prize are Pandesal (server-drawn, always a prize) and nothing about the limit is shown: no "$",
@@ -173,9 +173,16 @@ function LimitSpinWheelV1({
    claimWaits = false,
    sharkOffer = true,
    pandesal = null,
+   plusOne = null,
    onDone,
    onGiveUp
 }: {
+   /**
+    * +$1 rule on (spec design-plus-one §2.2): `line` above the Spin button ("+$1 for sure. Maybe +$2.", tier 2
+    * only), `floorTitle` as the result when the spin gave the +$1 floor (no body), `noWheel` when the server sent
+    * no slice list (the result only, never a wheel built from guesses). Null = as before.
+    */
+   plusOne?: { line: string | null; floorTitle: string | null; noWheel: boolean } | null;
    /** The daily Pandesal loop: slices and prize are Pandesal, never the limit (see the header). */
    pandesal?: {
       kind?: 'daily' | 'early';
@@ -199,9 +206,9 @@ function LimitSpinWheelV1({
    teaser?: boolean;
    /**
     * The server drew nothing for this spin (limitSpinDisplay getLostSpinView): the wheel stops on "try again"
-    * and the result is these words and the bar. With no `sliceValues` there is no wheel to turn: the words only.
+    * and the result is these words. With no `sliceValues` there is no wheel to turn: the words only.
     */
-   lost?: { title: string; body: string; bar: { have: number; need: number; line: string } | null } | null;
+   lost?: { title: string; body: string } | null;
    /** The raise waits to be claimed (or we can't tell yet): never show "New limit" as if it had moved. */
    claimWaits?: boolean;
    /** False on their rule since the switch: no "win +$1 for your next spin". */
@@ -233,7 +240,7 @@ function LimitSpinWheelV1({
    const bonusOnly = amount <= 0 && bonus > 0;
    const isLost = Boolean(lost);
    // A lost spin without the borrower's own slice list: nothing honest to draw, so no wheel at all.
-   const noWheel = isLost && !(sliceValues && sliceValues.length >= 4);
+   const noWheel = (isLost && !(sliceValues && sliceValues.length >= 4)) || Boolean(plusOne?.noWheel);
    const [phase, setPhase] = useState<'ready' | 'spinning' | 'again' | 'done'>(bonusOnly || noWheel ? 'done' : 'ready');
    const [retried, setRetried] = useState(false);
    const [landed, setLanded] = useState<number | null>(null);
@@ -360,7 +367,7 @@ function LimitSpinWheelV1({
                   style={{ animation: 'lswPop 420ms ease-out both' }}
                   data-testid={lost ? 'limit-spin-lost' : undefined}
                >
-                  {pd ? tt(lang, 'wResult') : lost ? lost.title : t.paid}
+                  {pd ? tt(lang, 'wResult') : lost ? lost.title : (plusOne?.floorTitle ?? t.paid)}
                </p>
                {lost ? <p className="text-[14px] leading-[20px] text-[#70617F] dark:text-[#A89BB8]">{lost.body}</p> : null}
             </>
@@ -633,23 +640,6 @@ function LimitSpinWheelV1({
             </div>
          )}
 
-         {done && lost?.bar ? (
-            // The bar to a sure +$1: every lost spin fills one more part.
-            <div
-               className="flex w-full flex-col gap-2 rounded-[24px] bg-[#F3EEFB] px-4 py-3 text-left dark:bg-[#2A2138]"
-               data-testid="limit-spin-notches"
-            >
-               <span className="flex gap-1.5" aria-hidden="true">
-                  {Array.from({ length: lost.bar.need }, (_, index) => (
-                     <span
-                        key={index}
-                        className={`h-2.5 flex-1 rounded-full ${index < (lost.bar?.have ?? 0) ? 'bg-[#6010D2] dark:bg-[#C4B8FF]' : 'bg-[#DCD0F2] dark:bg-[#3A2F55]'}`}
-                     />
-                  ))}
-               </span>
-               <span className="text-[14px] font-semibold leading-5 text-[#40344F] dark:text-[#D9CFEA]">{lost.bar.line}</span>
-            </div>
-         ) : null}
          {/* Tansan hook: renders nothing unless caps are on and a cap waits (never blocks this card). */}
          {done && !pd ? <CapHandoff where="spin" lost={isLost} /> : null}
          {won && !claimWaits && !pd ? (
@@ -830,6 +820,11 @@ function LimitSpinWheelV1({
                </>
             </LostSpinHandoff>
          ) : null}
+         {phase !== 'done' && plusOne?.line ? (
+            <p className="text-[15px] font-bold text-[#40344F] dark:text-[#D9CFEA]" data-testid="limit-spin-plus-one-line">
+               {plusOne.line}
+            </p>
+         ) : null}
          {phase !== 'done' ? (
             <button
                type="button"
@@ -849,11 +844,14 @@ export default function LimitSpinWheel(props: Parameters<typeof LimitSpinWheelV1
    const { locale } = useLocalization();
    const cardsV2 = useCardsV2Enabled();
    if (props.pandesal || !cardsV2) return <LimitSpinWheelV1 {...props} />;
+   // The +$1 rule's words are drawn by the wheel above only (the cards keep their own result words).
+   // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   const { plusOne: _plusOne, ...cardProps } = props;
    // The limit slice exists only in pandesal mode (above), so the cards never get one.
    const sliceValues = props.sliceValues?.filter((v): v is number | 'again' => v !== 'limit') ?? props.sliceValues;
    return (
       <SpinCard
-         {...props}
+         {...cardProps}
          sliceValues={sliceValues as ReadonlyArray<number | 'again'> | null | undefined}
          fallbackSlices={FIRST_LADDER_SLICE_VALUES}
          copy={cards2Copy(locale)}

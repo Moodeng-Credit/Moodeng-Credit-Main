@@ -10,7 +10,7 @@
 // Telegram track), test loans, or when the 2nd-early-repay check-in just went out (one message is enough).
 // The pure part (text + the decision) is earlyRepayPlayText.ts, tested by vitest (src/test/earlyRepayPlay.test.ts).
 import { growthRuleFor, ladderGroup, type LadderGroupId } from './creditAndPoints.ts';
-import { earlyPlayLang, earlyRepayPlayText, shouldSendEarlyPlay } from './earlyRepayPlayText.ts';
+import { earlyPlayLang, earlyPlayRaised, earlyRepayPlayText, shouldSendEarlyPlay } from './earlyRepayPlayText.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -40,25 +40,26 @@ export async function sendEarlyRepayPlay(svc: Svc, loanId: string, deps: EarlyPl
          .maybeSingle();
       const uid = (loan?.borrower_user_id as string | undefined) ?? null;
       if (!loan || !uid) return 'skip';
-      const [{ data: sent }, { data: marker }, { data: claim }, { data: spin }, { data: info }, { data: user }] = await Promise.all([
-         svc
-            .from('loan_notifications')
-            .select('id')
-            .eq('loan_id', loanId)
-            .eq('user_id', uid)
-            .eq('notification_type', 'early_repay_play')
-            .limit(1)
-            .maybeSingle(),
-         svc.from('loan_progressions').select('from_limit, to_limit').eq('loan_id', loanId).maybeSingle(),
-         svc.from('limit_claims').select('id').eq('ref', loanId).limit(1).maybeSingle(),
-         svc.from('limit_boost_spins').select('from_limit, to_limit').eq('loan_id', loanId).maybeSingle(),
-         svc.rpc('limit_ceiling_for', { p_user: uid }),
-         svc.from('users').select('messenger_psid, preferred_locale').eq('id', uid).maybeSingle()
-      ]);
+      const [{ data: sent }, { data: marker }, { data: claim }, { data: spin }, { data: plusOne }, { data: info }, { data: user }] =
+         await Promise.all([
+            svc
+               .from('loan_notifications')
+               .select('id')
+               .eq('loan_id', loanId)
+               .eq('user_id', uid)
+               .eq('notification_type', 'early_repay_play')
+               .limit(1)
+               .maybeSingle(),
+            svc.from('loan_progressions').select('from_limit, to_limit').eq('loan_id', loanId).maybeSingle(),
+            svc.from('limit_claims').select('id').eq('ref', loanId).limit(1).maybeSingle(),
+            svc.from('limit_boost_spins').select('from_limit, to_limit').eq('loan_id', loanId).maybeSingle(),
+            // The +$1 for an on-time repayment (migration 20261206190000): a paced +$1 writes no claim, only this row.
+            svc.from('limit_budget_extras').select('id').eq('kind', 'repay').eq('ref', loanId).limit(1).maybeSingle(),
+            svc.rpc('limit_ceiling_for', { p_user: uid }),
+            svc.from('users').select('messenger_psid, preferred_locale').eq('id', uid).maybeSingle()
+         ]);
       if (sent) return 'already';
-      const grew = (row: { from_limit?: unknown; to_limit?: unknown } | null) =>
-         Boolean(row) && Number(row?.to_limit) > Number(row?.from_limit);
-      const raised = grew(marker) || Boolean(claim) || grew(spin);
+      const raised = earlyPlayRaised({ marker, claim, spin, plusOne });
       const ladder = (info ?? null) as { group?: string | null; old_rule?: string } | null;
       const rule = growthRuleFor(
          {

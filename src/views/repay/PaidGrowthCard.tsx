@@ -1,0 +1,186 @@
+import type { ReactNode } from 'react';
+
+import { growthPaced, type LimitGrowth, type RepayGrowth } from '@/lib/limitGrowth';
+import {
+   LimitClaimBody,
+   type LimitClaimPreview,
+   LimitClaimWaiting,
+   useLimitClaimFlow
+} from '@/views/dashboard-v2/components/LimitClaimCard';
+import { LIMIT_LATE_COPY } from '@/views/dashboard-v2/components/LimitStaysCard';
+import MonthGrowthBar, { showMonthBar } from '@/views/dashboard-v2/components/MonthGrowthBar';
+import { ShareWinCard } from '@/views/shareWins/ShareWinButton';
+
+// "+$1 per on-time repayment" (spec design-plus-one §2.1): the paid screen's ONE growth card. Headline (what THIS
+// payment earned, from confirm-loan-payment's `growth`), the month bar, and the existing claim button (its number
+// is the server's total waiting, which can be more: never forced equal). Replaces, while the rule is on, the "New
+// limit" row, the grace note, the "Repaid early" card and the standalone claim card on this screen.
+
+export const PAID_GROWTH_COPY = {
+   en: {
+      earned: (a: number) => `You earned +$${a}`,
+      graceEarned: (a: number) => `A little late: +$${a} this time`,
+      spinEarned: 'You earned a spin 🎡',
+      monthUsed: (b: number) => `Your limit grew $${b} this month`,
+      atTop: (n: number) => `You're at your top limit, $${n}`,
+      atTopLink: 'Show your income to go higher ›'
+   },
+   fil: {
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+      earned: (a: number) => `Nakuha mo ang +$${a}`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+      graceEarned: (a: number) => `Medyo late: +$${a} lang ngayon`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+      spinEarned: 'May spin ka 🎡',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+      monthUsed: (b: number) => `Lumaki na ng $${b} ang limit mo ngayong buwan`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+      atTop: (n: number) => `Nasa pinakamataas na limit ka na, $${n}`,
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+      atTopLink: 'Ipakita ang kita mo para tumaas pa ›'
+   }
+};
+
+export type PaidGrowthFlags = { plusOne?: boolean; grace?: boolean; spin?: boolean };
+
+export type PaidGrowthView =
+   | { kind: 'spin'; headline: string }
+   | { kind: 'earned'; state: 'plus_one' | 'full' | 'grace'; headline: string; gold: string; bar: boolean }
+   | { kind: 'month_used'; headline: string; bar: boolean }
+   | { kind: 'at_top'; headline: string; link: { href: string; label: string } }
+   | { kind: 'late'; headline: string };
+
+/** The rule is on and the server said what this repayment added: the new paid screen. Else: as before. */
+export const paidGrowthActive = (growth: LimitGrowth | null | undefined, paid: RepayGrowth | null | undefined): boolean =>
+   Boolean(growth?.on && paid);
+
+/** What the card shows (pure). Null = no card (not on, nothing to say, or not a full-limit loan). */
+export const getPaidGrowthView = ({
+   growth,
+   paid,
+   flags = {},
+   locale
+}: {
+   growth: LimitGrowth | null | undefined;
+   paid: RepayGrowth | null | undefined;
+   flags?: PaidGrowthFlags;
+   locale?: string;
+}): PaidGrowthView | null => {
+   if (!growth || !paid || !paidGrowthActive(growth, paid)) return null;
+   const t = PAID_GROWTH_COPY[locale === 'fil' ? 'fil' : 'en'];
+   const bar = showMonthBar(growth);
+   const amount = paid.amount;
+   // Precedence (spec §2.1): spin (the +$1 is the wheel's floor, shown by the wheel) → grace → +$1 → full step → why not.
+   if (flags.spin) return { kind: 'spin', headline: t.spinEarned };
+   if (amount > 0) {
+      const gold = `+$${amount}`;
+      if (flags.grace) return { kind: 'earned', state: 'grace', headline: t.graceEarned(amount), gold, bar };
+      return { kind: 'earned', state: flags.plusOne ? 'plus_one' : 'full', headline: t.earned(amount), gold, bar };
+   }
+   switch (paid.noneReason) {
+      case 'month_used':
+         return growth.budget !== null
+            ? { kind: 'month_used', headline: t.monthUsed(growth.budget), bar: Boolean(growth.budget > 0) }
+            : null;
+      case 'at_top':
+         return growth.limit !== null && !growthPaced(growth)
+            ? { kind: 'at_top', headline: t.atTop(growth.limit), link: { href: '/documents', label: t.atTopLink } }
+            : null;
+      case 'late':
+         return { kind: 'late', headline: (LIMIT_LATE_COPY[locale === 'fil' ? 'fil' : 'en'] ?? LIMIT_LATE_COPY.en).title };
+      default:
+         return null;
+   }
+};
+
+/** `text` with `gold` (the first time it appears) in gold. */
+const withGold = (text: string, gold: string | null): ReactNode => {
+   const at = gold ? text.indexOf(gold) : -1;
+   if (!gold || at < 0) return text;
+   return (
+      <>
+         {text.slice(0, at)}
+         <span className="text-[#b07800] dark:text-[#ffe27a]">{gold}</span>
+         {text.slice(at + gold.length)}
+      </>
+   );
+};
+
+const SHELL = 'flex w-full flex-col gap-3 rounded-[20px] bg-white px-4 py-4 text-left shadow-[var(--dv2-shadow)] dark:bg-dv2-card';
+const HEADLINE = 'text-[19px] font-extrabold leading-6 text-[#040033] dark:text-[#F0EAFF]';
+
+export default function PaidGrowthCard({
+   growth,
+   paid,
+   flags,
+   locale,
+   enabled,
+   spinPrompt,
+   claimPreview
+}: {
+   growth: LimitGrowth | null;
+   paid: RepayGrowth | null;
+   flags?: PaidGrowthFlags;
+   locale: string;
+   /** False on sample screens: no reads, no claims. */
+   enabled: boolean;
+   /** The existing early-spin prompt (wheel + its own claim), shown under the spin headline. */
+   spinPrompt?: ReactNode;
+   /** Sample screens: what the claim button finds waiting. */
+   claimPreview?: LimitClaimPreview | null;
+}) {
+   const view = getPaidGrowthView({ growth, paid, flags, locale });
+   const claim = useLimitClaimFlow(enabled && view?.kind === 'earned', enabled ? null : (claimPreview ?? null));
+   if (!view || !growth) return null;
+
+   const bar =
+      'bar' in view && view.bar ? (
+         <MonthGrowthBar budget={growth.budget} used={growth.used} resetsAt={growth.resetsAt} compact locale={locale} />
+      ) : null;
+
+   if (view.kind === 'spin') {
+      return (
+         <div className="flex w-full flex-col gap-3" data-testid="paid-growth-card" data-state="spin">
+            <p className={`${HEADLINE} text-center`}>{view.headline}</p>
+            {spinPrompt}
+         </div>
+      );
+   }
+
+   // After the tap: "New limit: $N" (the usable number the claim answered), the bar, then the share block.
+   if (view.kind === 'earned' && claim.view.kind === 'claimed') {
+      const number = claim.view.line.match(/\$\d+(?:\.\d+)?/)?.[0] ?? null;
+      return (
+         <section className={SHELL} aria-label="Limit" data-testid="paid-growth-card" data-state="claimed">
+            <p className={HEADLINE}>{withGold(claim.view.line, number)}</p>
+            {bar}
+            {claim.view.rest ? (
+               <p className="text-[14px] font-semibold leading-5 text-[#40344F] dark:text-[#D9CFEA]">{claim.view.rest}</p>
+            ) : null}
+            <ShareWinCard enabled={enabled} forceOn={!enabled} />
+         </section>
+      );
+   }
+
+   if (view.kind === 'earned' && claim.view.kind === 'waiting') {
+      return <LimitClaimWaiting className="w-full" title={view.headline} line={claim.view.line} />;
+   }
+
+   return (
+      <section
+         className={SHELL}
+         aria-label="Limit"
+         data-testid="paid-growth-card"
+         data-state={view.kind === 'earned' ? view.state : view.kind}
+      >
+         <p className={HEADLINE}>{view.kind === 'earned' ? withGold(view.headline, view.gold) : view.headline}</p>
+         {bar}
+         {view.kind === 'earned' && claim.view.kind === 'claim' ? <LimitClaimBody view={claim.view} onClaim={claim.onClaim} /> : null}
+         {view.kind === 'at_top' ? (
+            <a href={view.link.href} className="text-[14px] font-bold text-[#6010D2] dark:text-[#C4B8FF]">
+               {view.link.label}
+            </a>
+         ) : null}
+      </section>
+   );
+}

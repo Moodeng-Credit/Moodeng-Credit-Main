@@ -944,7 +944,7 @@ describe('their rule since the switch: the wheel is only a picture of what the s
    });
 });
 
-describe('a lost spin: "Try again next time", kindly, with the bar to a sure +$1', () => {
+describe('a lost spin: "Try again next time", kindly (no bar to a sure +$1 since 2026-12-06)', () => {
    it('the row the server writes for a lost spin (drawn 0, nothing added) is shown, not swallowed', () => {
       expect(getSpinView({ from_limit: 15, to_limit: 15, drawn: 0, bonus: 0, kind: 'early' })).toEqual({
          show: true,
@@ -972,78 +972,20 @@ describe('a lost spin: "Try again next time", kindly, with the bar to a sure +$1
       expect(getSpinView({ from_limit: 35, to_limit: 33, drawn: 0, kind: 'early' })).toMatchObject({ show: false });
    });
    it('says it kindly, in both languages, and never as a loss of money', () => {
-      const en = getLostSpinView({ notches: 2, notchesFor: 5, sureWaiting: false, locale: 'en' });
+      const en = getLostSpinView({ locale: 'en' });
       expect(en.title).toBe('Try again next time');
       expect(en.body).toBe('No raise this time. Thank you for paying.');
-      const fil = getLostSpinView({ notches: 2, notchesFor: 5, sureWaiting: false, locale: 'fil' });
+      const fil = getLostSpinView({ locale: 'fil' });
       expect(fil.title).toBe('Subukan ulit sa susunod');
       expect(fil.body).toBe('Walang dagdag ngayon. Salamat sa pagbabayad.');
       expect(`${en.title} ${en.body} ${fil.title} ${fil.body}`).not.toMatch(/lost|lose|talo|bet|gambl|jackpot|cashback|sugal/i);
    });
-   it.each([
-      [1, 5, 4],
-      [2, 5, 3],
-      [4, 5, 1],
-      [1, 3, 2]
-   ])('%i of %i: "%i more and you get +$1 for sure"', (notches, notchesFor, more) => {
-      const en = getLostSpinView({ notches, notchesFor, sureWaiting: false, locale: 'en' });
-      expect(en.bar).toEqual({ have: notches, need: notchesFor, line: `${more} more and you get +$1 for sure` });
-      expect(en.sure).toBeNull();
-      const fil = getLostSpinView({ notches, notchesFor, sureWaiting: false, locale: 'fil' });
-      expect(fil.bar).toEqual({ have: notches, need: notchesFor, line: `${more} pa at sigurado na ang +$1 mo` });
-   });
-   it('this spin filled the bar and the +$1 is waiting to be claimed: the +$1 is theirs, the bar shows full', () => {
-      const en = getLostSpinView({ notches: 0, notchesFor: 5, sureWaiting: true, locale: 'en' });
-      expect(en.sure).toBe('You filled the bar: +$1 is yours.');
-      expect(en.bar).toEqual({ have: 5, need: 5, line: 'You filled the bar: +$1 is yours.' });
-      expect(getLostSpinView({ notches: 0, notchesFor: 5, sureWaiting: true, locale: 'fil' }).sure).toBe(
-         'Napuno mo ang bar: sa iyo na ang +$1.'
-      );
-   });
-   it('the bar reads empty and no +$1 is waiting: we cannot tell why, so nothing is said about it', () => {
-      expect(getLostSpinView({ notches: 0, notchesFor: 5, sureWaiting: false, locale: 'en' })).toMatchObject({ bar: null, sure: null });
-   });
-   it('the bar is full but needs a repayment first (sure_needs_repay): it stays full and says what unlocks it', () => {
-      const en = getLostSpinView({ notches: 5, notchesFor: 5, sureWaiting: false, sureNeedsRepay: true, locale: 'en' });
-      expect(en.bar).toEqual({ have: 5, need: 5, line: 'Your +$1 is ready. Repay a loan on time to unlock it.' });
-      // Nothing was given: never "it is yours".
-      expect(en.sure).toBeNull();
-      const fil = getLostSpinView({ notches: 5, notchesFor: 5, sureWaiting: false, sureNeedsRepay: true, locale: 'fil' });
-      expect(fil.bar).toEqual({ have: 5, need: 5, line: 'Handa na ang +$1 mo. Magbayad ng loan on time para ma-unlock ito.' });
-      // Full without that fact (an older server, or it is about to pay out): nothing is said, as before.
-      expect(getLostSpinView({ notches: 5, notchesFor: 5, sureWaiting: false, locale: 'en' })).toMatchObject({ bar: null, sure: null });
-      // The fact alone never fills a bar that is not full, and never changes "it is yours".
-      expect(getLostSpinView({ notches: 2, notchesFor: 5, sureWaiting: false, sureNeedsRepay: true, locale: 'en' }).bar).toEqual({
-         have: 2,
-         need: 5,
-         line: '3 more and you get +$1 for sure'
-      });
-      expect(getLostSpinView({ notches: 0, notchesFor: 5, sureWaiting: true, sureNeedsRepay: true, locale: 'en' }).sure).toBe(
-         'You filled the bar: +$1 is yours.'
-      );
-      expect(`${en.bar?.line} ${fil.bar?.line}`).not.toMatch(/\btier\b|STARTER|CORE|GROWTH|PRIME|NO LOAN|₱/i);
-   });
-   it('a +$1 waiting from before never turns "2 of 5" into "it is yours"', () => {
-      const view = getLostSpinView({ notches: 2, notchesFor: 5, sureWaiting: true, locale: 'en' });
-      expect(view.sure).toBeNull();
-      expect(view.bar?.line).toBe('3 more and you get +$1 for sure');
-   });
-   it('the numbers are not known (not loaded, not fresh, or nonsense): the kind words only, no bar', () => {
-      for (const [notches, notchesFor] of [
-         [null, null],
-         [2, null],
-         [null, 5],
-         [undefined, undefined],
-         [Number.NaN, 5],
-         [2, 0],
-         [-1, 5],
-         [5, 5],
-         [7, 5]
-      ] as const) {
-         const view = getLostSpinView({ notches, notchesFor, sureWaiting: true, locale: 'en' });
-         expect(view.title).toBe('Try again next time');
+   it('the bar to a sure +$1 is gone (2026-12-06): never a bar, never "for sure"', () => {
+      for (const locale of ['en', 'fil', undefined]) {
+         const view = getLostSpinView({ locale });
          expect(view.bar).toBeNull();
-         expect(view.sure).toBeNull();
+         expect(Object.keys(view).sort()).toEqual(['bar', 'body', 'title']);
+         expect(`${view.title} ${view.body}`).not.toMatch(/for sure|sigurado|notch|bar\b/i);
       }
    });
 });
@@ -1231,15 +1173,14 @@ describe("the preview page's made-up rule (never used with a real borrower)", ()
       step: 5,
       prizes: [1],
       earlyDays: 7,
-      notches: 0,
-      notchesFor: 5,
       ...over
    });
-   it('reads ?mode=budget&budget=&left=&step=&prizes=&notches= and ?prior=spin; anything else is the plain rule', () => {
+   it('reads ?mode=budget&budget=&left=&step=&prizes= and ?prior=spin; anything else is the plain rule', () => {
       expect(previewLadder(params('mode=budget&budget=5&left=3'))).toEqual(budget({ budgetLeft: 3 }));
       expect(previewLadder(params('mode=budget&budget=3&step=1&prizes=1'))).toEqual(budget({ budget: 3, budgetLeft: 3, step: 1 }));
-      expect(previewLadder(params('mode=budget&budget=10&step=10&prizes=3,5&notches=2'))).toEqual(
-         budget({ budget: 10, budgetLeft: 10, step: 10, prizes: [3, 5], notches: 2 })
+      // The old ?notches= / ?needsRepay= (the bar to a sure +$1) are ignored.
+      expect(previewLadder(params('mode=budget&budget=10&step=10&prizes=3,5&notches=2&needsRepay=1'))).toEqual(
+         budget({ budget: 10, budgetLeft: 10, step: 10, prizes: [3, 5] })
       );
       // Nonsense falls back to the sample numbers; a step never passes the month.
       expect(previewLadder(params('mode=budget&budget=99&left=50'))).toEqual(budget({}));

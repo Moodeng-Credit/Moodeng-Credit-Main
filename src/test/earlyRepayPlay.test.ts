@@ -8,8 +8,14 @@ import { getPayWindow } from '@/views/dashboard-v2/components/NextLoanCard';
 
 import * as server from '../../supabase/functions/_shared/creditAndPoints.ts';
 import { applyCreditProgression } from '../../supabase/functions/_shared/creditProgression.ts';
-import { earlyPlayLang, earlyRepayPlayText, shouldSendEarlyPlay } from '../../supabase/functions/_shared/earlyRepayPlayText.ts';
-import { limitEarnedMessengerText } from '../../supabase/functions/_shared/limitUpMessage.ts';
+import {
+   earlyPlayLang,
+   earlyRepayPlayText,
+   monthUsedText,
+   shouldSendEarlyPlay
+} from '../../supabase/functions/_shared/earlyRepayPlayText.ts';
+import { limitEarnedMessengerText, limitEarnedWhatsAppLine } from '../../supabase/functions/_shared/limitUpMessage.ts';
+import { cleanTemplateParam } from '../../supabase/functions/_shared/metaMessenger.ts';
 
 // Early repay = play to grow, for every loan repaid from the cutover (owner, 2026-12-01; migration
 // 20261202080000_early_rule_all.sql). The incident: a 14-day loan funded 2026-11-25 (before the 2nd-half rule of
@@ -300,5 +306,75 @@ describe('the "Repaid early" card', () => {
       expect(parsePaceBump(null)).toBeNull();
       expect(parsePaceBump({ bump: 'x' })).toBeNull();
       expect(parsePaceBump({ bump: -1 })).toBeNull();
+   });
+});
+
+// The +$1 per on-time repayment (migration 20261206190000, spec §5): the Messenger words. Made-up names only.
+describe('+$1 rule: Messenger texts', () => {
+   it("a repayment that earned nothing because the month is used: the owner's words, EN and FIL", () => {
+      expect(monthUsedText('en', { budget: 5, resets: 'Jan 5' })).toBe(
+         'Paid ✅ Thank you! Your limit already grew $5 this month. It can grow again from Jan 5. Until then, play for Pandesal: https://moodeng.app/play'
+      );
+      expect(monthUsedText('fil', { budget: 5, resets: 'Jan 5' })).toBe(
+         'Bayad na ✅ Salamat! Lumaki na ng $5 ang limit mo ngayong buwan. Puwede ulit itong lumaki mula Jan 5. Habang naghihintay, maglaro para sa Pandesal: https://moodeng.app/play'
+      );
+      for (const lang of ['en', 'fil'] as const) {
+         expect(monthUsedText(lang, { budget: 3, resets: 'Dec 21' })).not.toMatch(
+            /wallet|tier|score|bet|gambl|notch|budget|claim|naghihintay ang/i
+         );
+      }
+   });
+   it('a claim for the +$1 for repaying (source repay): thank you + the waiting amount, EN and FIL', () => {
+      expect(limitEarnedMessengerText('Ana', 1, 'en', 'repay')).toBe(
+         '🎁 Thank you for paying, Ana! Your +$1 is waiting. Tap to claim: https://moodeng.app/dashboard'
+      );
+      expect(limitEarnedMessengerText('Ana', 1, 'fil', 'repay')).toBe(
+         '🎁 Salamat sa pagbabayad, Ana! Naghihintay ang +$1 mo. I-tap para i-claim: https://moodeng.app/dashboard'
+      );
+   });
+   it('a claim for the every-3 extra (source streak), EN and FIL', () => {
+      expect(limitEarnedMessengerText('Ana', 1, 'en', 'streak')).toBe(
+         '🎁 3 on time, Ana! Your extra +$1 is waiting. Tap to claim: https://moodeng.app/dashboard'
+      );
+      expect(limitEarnedMessengerText('Ana', 1, 'fil', 'streak')).toBe(
+         '🎁 3 beses on time, Ana! Naghihintay ang dagdag mong +$1. I-tap para i-claim: https://moodeng.app/dashboard'
+      );
+   });
+   it('any other source (or none) reads exactly as before', () => {
+      for (const source of [undefined, null, 'step', 'spin', 'game', 'sure', 'bank', 'something_new']) {
+         expect(limitEarnedMessengerText('Ana', 2, 'en', source)).toBe(
+            '🎁 Ana, your +$2 is waiting. Tap to claim: https://moodeng.app/dashboard'
+         );
+         expect(limitEarnedMessengerText('Ana', 2, 'fil', source)).toBe(
+            '🎁 Ana, naghihintay ang +$2 mo. I-tap para i-claim: https://moodeng.app/dashboard'
+         );
+         expect(limitEarnedWhatsAppLine(2, 'en', source)).toBe(limitEarnedWhatsAppLine(2, 'en'));
+         expect(limitEarnedWhatsAppLine(2, 'fil', source)).toBe(limitEarnedWhatsAppLine(2, 'fil'));
+      }
+      expect(limitEarnedWhatsAppLine(2, 'en')).toBe(
+         'A credit limit increase of 2 USDC is waiting for you. Open moodeng.app/dashboard and tap Claim'
+      );
+   });
+   it('the WhatsApp twins: the same words, no "$" (Meta rejects it), no name (the template greets), the dashboard link', () => {
+      expect(limitEarnedWhatsAppLine(1, 'en', 'repay')).toBe(
+         'Thank you for paying! Your +1 USDC is waiting. Open moodeng.app/dashboard and tap Claim'
+      );
+      expect(limitEarnedWhatsAppLine(1, 'fil', 'repay')).toBe(
+         'Salamat sa pagbabayad! Naghihintay ang +1 USDC mo. Buksan ang moodeng.app/dashboard at i-tap ang Claim'
+      );
+      expect(limitEarnedWhatsAppLine(1, 'en', 'streak')).toBe(
+         '3 on time! Your extra +1 USDC is waiting. Open moodeng.app/dashboard and tap Claim'
+      );
+      expect(limitEarnedWhatsAppLine(1, 'fil', 'streak')).toBe(
+         '3 beses on time! Naghihintay ang dagdag mong +1 USDC. Buksan ang moodeng.app/dashboard at i-tap ang Claim'
+      );
+      for (const lang of ['en', 'fil'] as const) {
+         for (const source of ['repay', 'streak']) {
+            const line = limitEarnedWhatsAppLine(1, lang, source);
+            expect(cleanTemplateParam(line)).toBe(line);
+            expect(line).not.toContain('$');
+            expect(line).toContain('moodeng.app/dashboard');
+         }
+      }
    });
 });

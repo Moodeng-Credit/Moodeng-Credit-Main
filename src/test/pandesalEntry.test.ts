@@ -89,7 +89,8 @@ afterEach(() => {
 const LOST = {
    amount: 0,
    toLimit: 12,
-   lost: { title: 'Try again next time', body: 'No raise this time. Thank you for paying.', bar: { have: 3, need: 5, line: '2 more and you get +$1 for sure' } }
+   // The bar to a sure +$1 is gone since 2026-12-06 (the fixture lost its notch bar, nothing else).
+   lost: { title: 'Try again next time', body: 'No raise this time. Thank you for paying.' }
 };
 
 describe('switches off: the host screens are exactly the base branch', () => {

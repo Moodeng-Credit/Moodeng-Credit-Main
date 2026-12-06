@@ -49,6 +49,11 @@ export const TODAY_STRINGS = {
    },
    goalLoan: { en: 'Repay from {from} for a sure +${a}', fil: 'Magbayad simula {from} para sa siguradong +${a}' },
    goalNow: { en: 'Repay by {due} for a sure +${a}', fil: 'Magbayad bago matapos ang {due} para sa siguradong +${a}' },
+   // +$1 rule (spec design-plus-one §3): the amount is the server's full_amount and nothing is "sure".
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+   goalLoanGrow: { en: 'Repay from {from} for +${a}', fil: 'Magbayad simula {from} para sa +${a}' },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+   goalNowGrow: { en: 'Repay by {due} for +${a}', fil: 'Magbayad bago matapos ang {due} para sa +${a}' },
    goalDays: { en: 'in {n} days', fil: 'sa loob ng {n} araw' },
    goalDay: { en: 'tomorrow', fil: 'bukas' },
    goalNext: {

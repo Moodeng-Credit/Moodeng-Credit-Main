@@ -8,6 +8,7 @@ import { useCardsV2Enabled } from '@/components/cards2/flag';
 import SpinRestingCard from '@/components/cards2/SpinRestingCard';
 
 import { LIMIT_CEILING_QUERY_KEY, useLimitCeilingState } from '@/hooks/useLimitCeiling';
+import { useLimitGrowth } from '@/hooks/useLimitGrowth';
 import { LIMIT_CLAIMS_QUERY_KEY, useLimitClaims } from '@/hooks/useLimitClaims';
 
 import { useLocalization } from '@/i18n';
@@ -40,8 +41,8 @@ import {
 // `fallback` shows when there's nothing to show (the paid screen's "New limit"); a spin whose "seen" can't be
 // saved twice in a row is hidden for this session instead of coming back on every visit.
 // 2026-11-30: a spin of the borrower's rule since the switch is drawn by the server and usually adds nothing.
-// That lost spin is a row too (drawn 0): the wheel turns and lands on "Try again next time", with the bar to a
-// sure +$1. Its slices are the borrower's own list from the server (never anyone else's). And a raise now
+// That lost spin is a row too (drawn 0): the wheel turns and lands on "Try again next time" (the bar to a
+// sure +$1 is gone since 2026-12-06). Its slices are the borrower's own list from the server (never anyone else's). And a raise now
 // waits to be claimed (spec 6p): the claim card (ONE purple button) shows here whenever no wheel is up, so
 // the two never show together.
 
@@ -76,6 +77,51 @@ const hideForSession = (id: string) => {
 
 const isPageVisible = () => typeof document === 'undefined' || document.visibilityState === 'visible';
 
+/** +$1 rule (spec design-plus-one §2.2): the early spin's words. */
+export const PLUS_ONE_SPIN_COPY = {
+   en: { floorTitle: '+$1 for you', line: '+$1 for sure. Maybe +$2.' },
+   fil: {
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+      floorTitle: "+$1 para sa'yo",
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+      line: 'Sigurado ang +$1. Baka +$2 pa.'
+   }
+};
+
+/**
+ * The wheel while the +$1 rule is on (pure): the server's own slices (spin_slices, never built from prizes), the
+ * floor's title when the spin gave the floor, the "for sure" line for tier 2 only. Null = the rule is off.
+ */
+export const plusOneSpinView = ({
+   on,
+   tier,
+   slices,
+   amount,
+   bonus,
+   lost,
+   locale
+}: {
+   on: boolean;
+   tier: number | null;
+   slices: number[] | null;
+   amount: number;
+   bonus: number;
+   lost: boolean;
+   locale?: string;
+}): { sliceValues: number[] | null; plusOne: { line: string | null; floorTitle: string | null; noWheel: boolean } } | null => {
+   if (!on) return null;
+   const t = PLUS_ONE_SPIN_COPY[locale === 'fil' ? 'fil' : 'en'];
+   const floor = slices && slices.length > 0 ? Math.min(...slices) : 1;
+   return {
+      sliceValues: slices && slices.length >= 4 ? slices : null,
+      plusOne: {
+         line: tier === 2 ? t.line : null,
+         floorTitle: !lost && bonus <= 0 && amount > 0 && amount <= floor ? t.floorTitle : null,
+         noWheel: !(slices && slices.length >= 4)
+      }
+   };
+};
+
 export default function LimitSpinPrompt({
    enabled = true,
    className = '',
@@ -97,6 +143,8 @@ export default function LimitSpinPrompt({
    const onBudget = ceilingRow?.mode === 'budget';
    // What is waiting to be claimed: a won spin of their rule must not read "New limit" while it waits.
    const { claims, known: claimsKnown } = useLimitClaims(enabled);
+   // +$1 rule (spec design-plus-one §2.2): the early spin's real slices and words. Null (off) = as before.
+   const growth = useLimitGrowth({ enabled });
    // `isFetchedAfterMount`: a "nothing" cached by another screen must not show the fallback before a fresh read.
    const {
       data: spin,
@@ -149,9 +197,8 @@ export default function LimitSpinPrompt({
       return () => window.clearTimeout(timer);
    }, [waitingForSlices]);
    // This spin changed what the server says about them: a won one may have left a raise waiting to be claimed
-   // (any kind of spin: a first-spin-ladder one too, for a borrower on the rule since the switch), a lost one
-   // moved the bar to a sure +$1 (and may have filled it). Read both again, and use only that fresh answer for
-   // the bar and for "does the raise wait?". The cached answers are from before this spin.
+   // (any kind of spin: a first-spin-ladder one too, for a borrower on the rule since the switch). Read both
+   // again, and use only that fresh answer for "does the raise wait?". The cached answers are from before this spin.
    const shownSpinId = wheelShown ? (spin?.id ?? null) : null;
    const [freshFor, setFreshFor] = useState<string | null>(null);
    useEffect(() => {
@@ -165,7 +212,7 @@ export default function LimitSpinPrompt({
             if (alive) setFreshFor(shownSpinId);
          })
          .catch(() => {
-            // No fresh answer: a lost spin shows without the bar, a won one without "New limit".
+            // No fresh answer: a won spin shows without "New limit".
          });
       return () => {
          alive = false;
@@ -217,7 +264,7 @@ export default function LimitSpinPrompt({
    const state = getSpinPromptState({ spin, spinFailed, spinFresh, spinShows: wheelShown, next, nextFailed, nextFresh });
    if (state === 'loading' || waitingForSlices) return null;
    // An earned raise waiting to be claimed. Never beside the wheel: one purple button at a time.
-   const claimCard = <LimitClaimCard enabled={enabled} className={className} />;
+   const claimCard = <LimitClaimCard enabled={enabled} className={className} shareCard={Boolean(growth)} />;
 
    if (state === 'countdown' && next) {
       const wait = getSpinWaitState(unlocksAt, Date.now());
@@ -285,15 +332,19 @@ export default function LimitSpinPrompt({
    // Their own slices (the server's list for them, and "try again"); a won spin with no list shows its amount.
    const ownSlices = ownRuleSpin ? tierWheelSlices(ceilingRow?.prizes, view.amount) : null;
    const fresh = freshFor === spinId;
-   const lost = view.lost
-      ? getLostSpinView({
-           notches: fresh ? ceilingRow?.notches : null,
-           notchesFor: fresh ? ceilingRow?.notchesFor : null,
-           sureWaiting: fresh && claimsKnown && claims.sureWaiting,
-           sureNeedsRepay: fresh && ceilingRow?.sureNeedsRepay === true,
-           locale
-        })
-      : null;
+   const lost = view.lost ? getLostSpinView({ locale }) : null;
+   const plusOneSpin =
+      growth && ownRuleSpin
+         ? plusOneSpinView({
+              on: true,
+              tier: growth.tier,
+              slices: growth.spinSlices,
+              amount: view.amount,
+              bonus: view.bonus,
+              lost: view.lost,
+              locale
+           })
+         : null;
 
    // The wheel lands on the spin; Shark Chomp's bonus shows on top (both already in to_limit).
    const done = async (): Promise<boolean> => {
@@ -333,7 +384,8 @@ export default function LimitSpinPrompt({
             ceilingKnown={ceilingKnown}
             // A spin of their rule since the switch: their own slices, no extra "spin again" turn (a spin can
             // really land on "try again"). The server decided the result; the wheel only shows it.
-            sliceValues={ownSlices}
+            sliceValues={plusOneSpin ? (cardsV2 ? (plusOneSpin.sliceValues ?? ownSlices) : plusOneSpin.sliceValues) : ownSlices}
+            plusOne={plusOneSpin?.plusOne ?? null}
             teaser={!ownRuleSpin}
             lost={lost}
             // Their raise waits for the Claim tap (or we can't tell yet): no "New limit" on the wheel.

@@ -1,6 +1,7 @@
 import type { PayloadAction } from '@reduxjs/toolkit';
 import { createAsyncThunk, createSlice } from '@reduxjs/toolkit';
 
+import { parseRepayGrowth, type RepayGrowth } from '@/lib/limitGrowth';
 import { getLoanRequestCooldownMessage, type LoanRequestRepostStatus } from '@/lib/loanRequestRepostStatus';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { fetchMyLoanFeeDiscounts, withMyFeeDiscounts } from '@/lib/myLoanFeeDiscounts';
@@ -26,7 +27,16 @@ export type LoanSideEffectError = {
 // moved; fromLimit / toLimit are the limit they have earned before and after. Same shape as the server's
 // CreditLevelUp (supabase/functions/_shared/creditProgression.ts).
 // grace: paid late but within 48 hours after the end of the due day: this raise is half the on-time step.
-export type CreditLevelUp = { fromLimit: number; toLimit: number; spin?: boolean; unlocksAt?: string; claim?: boolean; grace?: true };
+// plusOne: the +$1 for an on-time repayment that earned no raise of its own (migration 20261206190000).
+export type CreditLevelUp = {
+   fromLimit: number;
+   toLimit: number;
+   spin?: boolean;
+   unlocksAt?: string;
+   claim?: boolean;
+   grace?: true;
+   plusOne?: true;
+};
 
 /** Thrown when the payment is confirmed-pending on-chain (HTTP 202) — caller should retry later, NOT treat as failure. */
 export class PaymentNotConfirmedError extends Error {
@@ -355,7 +365,7 @@ export const { clearError, addLoan, updateLoan } = loanSlice.actions;
 export const confirmLoanPayment = createAsyncThunk<
    Loan,
    { loanId: string; hash: string; method: 'wallet' | 'base'; action: 'fund' | 'repay' | 'return-interest' },
-   { fulfilledMeta: { sideEffectErrors: LoanSideEffectError[]; creditLevelUp: CreditLevelUp | null } }
+   { fulfilledMeta: { sideEffectErrors: LoanSideEffectError[]; creditLevelUp: CreditLevelUp | null; growth: RepayGrowth | null } }
 >('loans/confirmPayment', async ({ loanId, hash, method, action }, { dispatch, fulfillWithValue }) => {
    const supabase = supabaseClient();
 
@@ -402,7 +412,9 @@ export const confirmLoanPayment = createAsyncThunk<
       sideEffectErrors: (data.sideEffectErrors as LoanSideEffectError[]) ?? [],
       // Set by the server only when this repayment actually raised the limit (exact, unlike comparing
       // before/after limits in the app, which a referral or admin edit in between could fake).
-      creditLevelUp: (data.creditLevelUp as CreditLevelUp | null | undefined) ?? null
+      creditLevelUp: (data.creditLevelUp as CreditLevelUp | null | undefined) ?? null,
+      // +$1 per on-time repayment: what this repayment added (0 allowed) and why not; null while that rule is off.
+      growth: parseRepayGrowth(data.growth)
    });
 });
 

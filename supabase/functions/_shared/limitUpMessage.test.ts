@@ -54,6 +54,27 @@ Deno.test('raise waiting: the link goes to the dashboard (where the Claim card i
    }
 });
 
+Deno.test('raise waiting: the +$1 for repaying (repay) and the every-3 extra (streak) have their own words; others as before', () => {
+   assertEquals(
+      limitEarnedMessengerText('Maria', 1, 'en', 'repay'),
+      '🎁 Thank you for paying, Maria! Your +$1 is waiting. Tap to claim: https://moodeng.app/dashboard'
+   );
+   assertEquals(
+      limitEarnedMessengerText('Maria', 1, 'fil', 'streak'),
+      '🎁 3 beses on time, Maria! Naghihintay ang dagdag mong +$1. I-tap para i-claim: https://moodeng.app/dashboard'
+   );
+   assertEquals(limitEarnedMessengerText('Maria', 1, 'en', 'spin'), limitEarnedMessengerText('Maria', 1, 'en'));
+   for (const lang of ['en', 'fil'] as const) {
+      for (const source of ['repay', 'streak']) {
+         const line = cleanTemplateParam(limitEarnedWhatsAppLine(1, lang, source));
+         assertEquals(line, limitEarnedWhatsAppLine(1, lang, source));
+         assertEquals(line.includes('$'), false);
+         assertStringIncludes(line, '1 USDC');
+         assertStringIncludes(line, 'moodeng.app/dashboard');
+      }
+   }
+});
+
 // A made-up claim row and two made-up channels: what was called, in order.
 const world = (
    over: {

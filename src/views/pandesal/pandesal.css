@@ -166,9 +166,6 @@
 .pdl-bak .it[disabled]{cursor:default}
 .pdl-bak .fail{margin:8px 2px 0;text-align:center;font-size:13.5px;font-weight:700;color:#6b5a48}
 .pdl-bak .reason{display:block;margin-top:2px;font-size:12.5px;font-weight:800;color:#7a6a58}
-.pdl-bak .bar5{display:flex;gap:5px;margin:10px 4px 0}
-.pdl-bak .bar5 i{flex:1;height:12px;border-radius:6px;background:var(--tint)}
-.pdl-bak .bar5 i.f{background:var(--pu)}
 .pdl-bak .top-bar{display:flex;align-items:center;justify-content:space-between;max-width:370px;margin:0 auto 8px;padding:0 2px}
 .pdl-bak .top-bar a,.pdl-hub .top-bar a{display:inline-flex;align-items:center;min-height:44px;padding:0 8px;font-size:15px;font-weight:800;color:var(--pud);text-decoration:none}
 .dark .pdl-bak,.dark .pdl-hub{background:#17121f}
@@ -251,7 +248,6 @@
 .pdl-hub .go[disabled]{background:#cfc9e6;box-shadow:0 4px 0 #b3acd0;cursor:default}
 .pdl-hub .lnk{display:block;margin:8px auto 0;min-height:36px;border:0;background:none;font-size:14px;font-weight:700;color:var(--pud)!important;text-decoration:underline;text-underline-offset:3px;cursor:pointer;padding:4px 8px}
 .pdl-hub .t-home{--paper:#fff1df;--tint:#f8d9b0;--deep:#96531a}
-.pdl-hub .t-bar{--paper:#eef6dd;--tint:#d3e6ae;--deep:#3f6b22}
 .pdl-hub .t-jar{--paper:#f3effb;--tint:#dcd3f2;--deep:#5a4a9a}
 .pdl-hub .t-quiz{--paper:#f0f7e6;--tint:#d0e6b8;--deep:#3d6b2b}
 .pdl-hub .t-play{--paper:#fff5df;--tint:#f6dfae;--deep:#8a5a18}
@@ -325,8 +321,6 @@
 .pdl-hub .plus.wait{animation:pdl-bob 1.6s ease-in-out infinite}
 @keyframes pdl-bob{50%{transform:translateY(-5px)}}
 .pdl-hub.still .plus.wait{animation:none}
-.pdl-hub .savedrow small{display:block;font-size:12px;font-weight:700;color:#6a6580}
-.pdl-hub .savedrow img{filter:grayscale(.4)}
 .pdl-hub .jarcol{flex:0 0 104px;text-align:center}
 .pdl-hub .jarcol .pc{position:static;display:block;margin-top:4px;font-size:12.5px;font-weight:900;color:#3d3270}
 .pdl-hub .jar .jb,.pdl-hub .jar .jf{position:absolute;left:0;top:0;width:100%;height:100%}
@@ -350,22 +344,7 @@
 .pdl-hub .tile.stall .art{height:58px;right:8px;bottom:0}
 .pdl-hub .gold{display:inline-block;background:linear-gradient(180deg,#ffe08a,#f2b632);color:#5a3a00;border-radius:999px;font-weight:900;padding:2px 9px;box-shadow:0 2px 0 var(--goldd)}
 
-/* sure-path bar */
-.pdl-hub .notches{display:flex;align-items:center;gap:5px;margin-top:9px}
-.pdl-hub .nt{flex:1;height:30px;border-radius:10px;border:2px dashed #c9c3dc;background:#f7f5fc;display:flex;align-items:center;justify-content:center}
-.pdl-hub .nt svg{width:14px;height:14px;display:none}
-.pdl-hub .nt.on{border:0;background:var(--pu);box-shadow:0 2px 0 var(--pud)}
-.pdl-hub .nt.on svg{display:block}
-.pdl-hub .notches .gold{flex:0 0 auto;font-size:14px;padding:5px 9px}
-.pdl-hub .big5 .nt{height:44px;border-radius:13px}
-.pdl-hub .big5 .nt svg{width:20px;height:20px}
-.pdl-hub .big5 .gold{font-size:17px;padding:9px 11px}
-.pdl-hub .src{list-style:none;margin:12px 0 0;padding:0}
-.pdl-hub .src li{display:flex;align-items:center;gap:8px;background:rgba(255,255,255,.8);border-radius:12px;padding:8px 10px;margin-top:5px;font-size:14px;font-weight:700}
-.pdl-hub .src li i{flex:0 0 22px;width:22px;height:22px;border-radius:7px;background:var(--pu);color:#fff;font-style:normal;font-size:12px;font-weight:900;display:flex;align-items:center;justify-content:center}
 .pdl-hub .month{margin:12px auto 0;display:table;background:#fff;border-radius:999px;padding:6px 14px;font-size:14px;font-weight:800;color:var(--ink)}
-.pdl-hub .savedrow{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:10px;font-size:14px;font-weight:800;color:var(--deep)}
-.pdl-hub .savedrow img{height:34px}
 
 /* wooden sign = your limit */
 .pdl-hub .sign{position:absolute;z-index:4;left:14px;bottom:2px;width:128px;filter:drop-shadow(0 4px 2px rgba(30,40,20,.3))}
@@ -458,9 +437,6 @@
 .pdl-hub .lnk{min-height:44px}
 .pdl-hub .go[disabled]{cursor:default}
 .pdl-hub .fail{margin:8px 2px 0;text-align:center;font-size:13.5px;font-weight:700;color:#6a6580}
-.pdl-hub .nt.fresh{outline:3px solid var(--gold);outline-offset:2px}
-@media (prefers-reduced-motion:no-preference){.pdl-hub .nt.fresh{animation:pdl-pop .6s cubic-bezier(.3,1.5,.5,1) .3s both}}
-.pdl-hub .just{margin:8px 2px 0;text-align:center;font-size:14px;font-weight:800;color:var(--pud)}
 .pdl-hub .board .me .nm{font-weight:900}
 .pdl-hub .q{overflow-wrap:anywhere}
 .pdl-hub .tile:focus-visible,.pdl-hub .go:focus-visible{outline:3px solid #7a9cff;outline-offset:2px}
