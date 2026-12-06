@@ -25,7 +25,7 @@ import CapHandoff from '@/views/tansan/CapHandoffLazy';
 // exactly the values the screen passes (the borrower's own tierWheelSlices list, or the first spin ladder's
 // list). A big wheel spun by a finger flick or the centre button; the win on a fair ticket, the limit on the
 // wooden sign (pushed to the new number only when the raise does not wait for the Claim tap); a miss reads
-// "Try again next time" with the bar to a sure +$1. No sound, no vibration. Reduced motion: no turning, the
+// "Try again next time". No sound, no vibration. Reduced motion: no turning, the
 // end state at once.
 
 export type SpinCardProps = {
@@ -33,7 +33,7 @@ export type SpinCardProps = {
    /** The first spin ladder's own slices: used when `sliceValues` is not a full list. */
    fallbackSlices: ReadonlyArray<WheelValue>;
    teaser?: boolean;
-   lost?: { title: string; body: string; bar: { have: number; need: number; line: string } | null } | null;
+   lost?: { title: string; body: string } | null;
    claimWaits?: boolean;
    sharkOffer?: boolean;
    amount: number;
@@ -335,21 +335,7 @@ export default function SpinCard({
                   </p>
                ) : (
                   <>
-                     {lost ? (
-                        <>
-                           <p className="line sm">{lost.body}</p>
-                           {lost.bar ? (
-                              <div className="notch" data-testid="cards2-notch">
-                                 <div className="bseg" style={{ gridTemplateColumns: `repeat(${lost.bar.need}, 1fr)` }} aria-hidden="true">
-                                    {Array.from({ length: lost.bar.need }, (_, index) => (
-                                       <i key={index} className={index < lost.bar!.have ? 'on' : undefined} />
-                                    ))}
-                                 </div>
-                                 <p className="line sm">{lost.bar.line}</p>
-                              </div>
-                           ) : null}
-                        </>
-                     ) : null}
+                     {lost ? <p className="line sm">{lost.body}</p> : null}
                      {/* Tansan hook (spec 6r), as on the first-look wheel: "…but you got a cap!" when caps are on and one
                          waits (renders nothing otherwise; never blocks this card). */}
                      <CapHandoff where="spin" lost={isLost} />

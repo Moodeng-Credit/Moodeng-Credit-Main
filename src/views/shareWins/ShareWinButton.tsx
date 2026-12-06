@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import { useQuery } from '@tanstack/react-query';
 
@@ -9,6 +9,7 @@ import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/sup
 import { buildInviteLink } from '@/views/dashboard-v2/dashboardV2Model';
 import { useQueryClientSafe, useUserIdSafe } from '@/views/referral/safeHooks';
 import ShareFightSheet from '@/views/referral/sharkFighter/ShareFightSheet';
+import { drawFightImage } from '@/views/referral/sharkFighter/shareFightImage';
 import { type ShareMoment, WIN_FILE_NAME, winCaption, winImageCopy, winLang, winSheetTexts, winText } from '@/views/shareWins/strings';
 
 // "Share my win" (share_wins switch: off | test | on, migration 20261201120000; spec 6u). ONE quiet link on the
@@ -93,4 +94,64 @@ export default function ShareWinButton({
 function ShareWinLive({ moment, className }: { moment: ShareMoment; className?: string }) {
    const { inviteCode } = useFriendReferrals(true);
    return <ShareWinView moment={moment} link={inviteCode ? buildInviteLink(inviteCode) : null} className={className} />;
+}
+
+/** The link in a win share's caption: the invite link, marked so a friend's sign-up counts as source `win`. */
+export const winShareLink = (inviteCode: string | null | undefined): string | null =>
+   inviteCode ? `${buildInviteLink(inviteCode)}?src=win` : null;
+
+const SHARE_CARD_BUTTON =
+   'h-[52px] w-full rounded-2xl bg-[linear-gradient(180deg,#7a2cf0,#5a0fc8)] text-[17px] font-extrabold text-white shadow-[0_5px_0_#3d0890,0_10px_20px_rgba(96,16,210,0.3)] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3d0890]';
+
+/**
+ * +$1 rule (spec design-plus-one §4): on a claimed limit card, a small preview of the share picture ("MY MOODENG
+ * GREW 🦛", no number: the hard rule above) and ONE purple "Share my win 🎉" that opens the same sheet. Only when
+ * share_wins is on for them (`forceOn`: sample screens). No reward is promised here (that backend does not exist).
+ */
+export function ShareWinCard({ enabled = true, forceOn = false, className = '' }: { enabled?: boolean; forceOn?: boolean; className?: string }) {
+   const on = useShareWinsOn(enabled && !forceOn);
+   if (!on && !forceOn) return null;
+   return <ShareWinCardLive preview={forceOn} className={className} />;
+}
+
+function ShareWinCardLive({ preview, className }: { preview: boolean; className: string }) {
+   const { locale } = useLocalization();
+   const lang = winLang(locale);
+   const { inviteCode } = useFriendReferrals(!preview);
+   const [open, setOpen] = useState(false);
+   const [picture, setPicture] = useState<string | null>(null);
+   useEffect(() => {
+      let url: string | null = null;
+      let alive = true;
+      drawFightImage(null, winImageCopy(lang, { kind: 'grew' }))
+         .then((blob) => {
+            if (!alive) return;
+            url = URL.createObjectURL(blob);
+            setPicture(url);
+         })
+         .catch(() => {
+            // No picture (old browser, no canvas): the button still opens the sheet.
+         });
+      return () => {
+         alive = false;
+         if (url) URL.revokeObjectURL(url);
+      };
+   }, [lang]);
+   return (
+      <div className={`flex flex-col gap-3 ${className}`} data-testid="share-win-card">
+         {picture ? (
+            <img
+               src={picture}
+               alt={winText(lang, 'imageAlt')}
+               className="mx-auto max-h-[260px] w-auto rounded-[16px] object-contain"
+               draggable={false}
+               data-testid="share-win-picture"
+            />
+         ) : null}
+         <button type="button" className={SHARE_CARD_BUTTON} onClick={() => setOpen(true)} data-testid="share-win">
+            {winText(lang, 'button')}
+         </button>
+         {open ? <ShareWinSheet moment={{ kind: 'grew' }} link={winShareLink(inviteCode)} onClose={() => setOpen(false)} /> : null}
+      </div>
+   );
 }

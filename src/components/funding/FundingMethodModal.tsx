@@ -13,8 +13,19 @@ import { useToast } from '@/components/ToastSystem/hooks/useToast';
 import { txExplorerUrl } from '@/config/loanFundingConfig';
 import { type PaymentStage, holdAtFull, useStagedProgress } from '@/hooks/useStagedProgress';
 import { ensureUsdcAllowance, getLoanManagerService } from '@/lib/web3/loanManager';
-import { type LoanCapStatus, getLoanCapStatus, overrideLoanCap, recordAdminFunding, usdcToBaseUnits } from '@/lib/loanNotes/api';
+import {
+   type FundingLink,
+   type LoanCapStatus,
+   type RiskVerdict,
+   getLoanCapStatus,
+   getLoanFundingLinks,
+   getLoanRiskVerdict,
+   overrideLoanCap,
+   recordAdminFunding,
+   usdcToBaseUnits
+} from '@/lib/loanNotes/api';
 import IdBoardFund from '@/views/dashboard/components/IdBoardFund';
+import RiskVerdictPanel from '@/components/funding/RiskVerdictPanel';
 import BorrowerTierPanel from '@/components/funding/BorrowerTierPanel';
 import { type RepaymentMilestone, formatMilestoneDay } from '@/lib/repaymentSchedule';
 import { BITREPO_VAULT_URL, type VaultStatus, drawFromVault, readVaultStatus, vaultBorrowerId } from '@/lib/web3/bitrepoVault';
@@ -131,6 +142,35 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
    };
    // eslint-disable-next-line react-hooks/exhaustive-deps
    useEffect(checkCap, [target.loanId]);
+   // Final check before funding: other accounts on the same WhatsApp / Facebook / phone / cash-out address
+   // (mule case 2026-12-01). Any match needs a tick before the money moves.
+   const [links, setLinks] = useState<FundingLink[] | 'checking' | 'error'>('checking');
+   const [linksOk, setLinksOk] = useState(false);
+   const checkLinks = () => {
+      setLinks('checking');
+      getLoanFundingLinks(target.loanId)
+         .then(setLinks)
+         .catch(() => setLinks('error'));
+   };
+   useEffect(checkLinks, [target.loanId]);
+   // The one risk check (every check 1 by 1 + the AI's read). Same read as under the team's request card. A 🔴 STOP
+   // needs a tick before the money moves; anything else is shown and never blocks.
+   const [risk, setRisk] = useState<RiskVerdict | null | 'checking' | 'error'>('checking');
+   const [riskOk, setRiskOk] = useState(false);
+   const [riskRerun, setRiskRerun] = useState(false);
+   const checkRisk = (fresh = false) => {
+      if (fresh) setRiskRerun(true);
+      else setRisk('checking');
+      getLoanRiskVerdict(target.loanId, fresh)
+         .then((v) => {
+            setRisk(v);
+            setRiskOk(false);
+         })
+         .catch(() => setRisk((prev) => (fresh && prev && prev !== 'checking' ? prev : 'error')))
+         .finally(() => setRiskRerun(false));
+   };
+   // eslint-disable-next-line react-hooks/exhaustive-deps
+   useEffect(() => checkRisk(), [target.loanId]);
    const submitOverride = async () => {
       setCapBusy(true);
       setCapError(null);
@@ -446,6 +486,80 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
       message ? <p className="rounded-[16px] bg-[rgba(255,237,161,0.35)] px-md-3 py-2.5 text-md-b3 text-[#8a6d00]">{message}</p> : null;
 
    const usd = (n: number | null | undefined) => `$${Number(n ?? 0).toFixed(2).replace(/\.00$/, '')}`;
+   const linkGate: ReactNode =
+      links === 'checking' ? (
+         <p className="rounded-[16px] bg-[#faf8fc] px-md-3 py-2.5 text-md-b3 text-md-neutral-1500">Checking for other accounts on the same WhatsApp / Facebook…</p>
+      ) : linksOk ? null : links === 'error' ? (
+         <div className="space-y-md-2">
+            <p className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5 text-md-b3 text-[#b42318]">
+               Couldn’t check for other accounts on the same WhatsApp / Facebook. Check this borrower in admin first.
+            </p>
+            <button type="button" onClick={checkLinks} className={primaryButton}>
+               Try again
+            </button>
+            <button type="button" onClick={() => setLinksOk(true)} className="w-full text-center text-md-b3 font-semibold text-md-neutral-1500 underline">
+               I checked, continue
+            </button>
+         </div>
+      ) : links.length ? (
+         <div className="space-y-md-2">
+            <div className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5">
+               <p className="text-md-b1 font-semibold text-[#b42318]">🚨 Same person? Shares details with {links.length === 1 ? 'another account' : `${links.length} other accounts`}</p>
+               <ul className="mt-1 space-y-1">
+                  {links.slice(0, 5).map((l) => (
+                     <li key={l.user_id} className="text-md-b3 text-[#b42318]">
+                        <a href={`/admin/user/${l.user_id}`} target="_blank" rel="noreferrer" className="font-semibold underline">
+                           {l.username ? `@${l.username}` : l.user_id.slice(0, 8)}
+                        </a>
+                        {l.name ? ` (${l.name})` : ''} · {l.status ?? 'none'} · {l.loans} loan{l.loans === 1 ? '' : 's'}
+                        {Number(l.owed) > 0 ? ` · owes ${usd(l.owed)}` : ''}
+                        <br />
+                        {l.via.join(', ')}
+                     </li>
+                  ))}
+               </ul>
+               <p className="mt-1 text-md-b3 text-[#b42318]">This can be a mule or second account. The team is told if you fund it.</p>
+            </div>
+            <button type="button" onClick={() => setLinksOk(true)} className={primaryButton}>
+               I checked, fund anyway
+            </button>
+         </div>
+      ) : null;
+   const riskGate: ReactNode =
+      risk === 'checking' ? (
+         <p className="rounded-[16px] bg-[#faf8fc] px-md-3 py-2.5 text-md-b3 text-md-neutral-1500">Running the risk check (fraud, mule accounts, income proof)…</p>
+      ) : riskOk || risk === null ? null : risk === 'error' ? (
+         <div className="space-y-md-2">
+            <p className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5 text-md-b3 text-[#b42318]">Couldn’t run the risk check. Check this borrower in admin first.</p>
+            <button type="button" onClick={() => checkRisk()} className={primaryButton}>
+               Try again
+            </button>
+            <button type="button" onClick={() => setRiskOk(true)} className="w-full text-center text-md-b3 font-semibold text-md-neutral-1500 underline">
+               I checked, continue
+            </button>
+         </div>
+      ) : risk.verdict === 'stop' ? (
+         <div className="space-y-md-2">
+            <div className="rounded-[16px] bg-[#fff1f1] px-md-3 py-2.5">
+               <p className="text-md-b1 font-semibold text-[#b42318]">🔴 The risk check says STOP</p>
+               <ul className="mt-1 space-y-1">
+                  {risk.checks
+                     .filter((c) => c.status === 'stop')
+                     .map((c) => (
+                        <li key={c.key} className="text-md-b3 text-[#b42318]">
+                           <span className="font-semibold">{c.title}</span>
+                           {c.lines.length ? <br /> : null}
+                           {c.lines.join(' · ')}
+                        </li>
+                     ))}
+               </ul>
+               <p className="mt-1 text-md-b3 text-[#b42318]">The team is told if you fund it anyway.</p>
+            </div>
+            <button type="button" onClick={() => setRiskOk(true)} className={primaryButton}>
+               I checked the red lines, fund anyway
+            </button>
+         </div>
+      ) : null;
    const capGate: ReactNode =
       cap === 'checking' ? (
          <p className="rounded-[16px] bg-[#faf8fc] px-md-3 py-2.5 text-md-b3 text-md-neutral-1500">Checking this borrower’s cap…</p>
@@ -527,8 +641,8 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
             className="relative max-h-[92vh] w-full max-w-md overflow-y-auto rounded-[24px] border border-[#f0f0f0] bg-white p-md-4 shadow-[0px_11px_24px_0px_rgba(0,0,0,0.02)]"
             onClick={(e) => e.stopPropagation()}
          >
-            {!capGate && method === 'vault' && drawStage ? <PaymentProgressOverlay percent={ringPercent} title={ringTitle} hint={ringHint} /> : null}
-            {!capGate && method === 'vault' && !drawStage && ringStage ? <VaultLensLoader percent={ringPercent} title={ringTitle} hint={ringHint} /> : null}
+            {!linkGate && !riskGate && !capGate && method === 'vault' && drawStage ? <PaymentProgressOverlay percent={ringPercent} title={ringTitle} hint={ringHint} /> : null}
+            {!linkGate && !riskGate && !capGate && method === 'vault' && !drawStage && ringStage ? <VaultLensLoader percent={ringPercent} title={ringTitle} hint={ringHint} /> : null}
 
             <div className="mb-md-3 flex items-center gap-2">
                {method !== 'choose' ? (
@@ -579,8 +693,9 @@ export default function FundingMethodModal({ target, onClose, onDirectLend, onFu
 
             {/* Why this tier + the AI's read; "Change tier" pins a tier with a reason. Never blocks funding. */}
             {target.borrowerUserId ? <BorrowerTierPanel userId={target.borrowerUserId} /> : null}
+            {risk && risk !== 'checking' && risk !== 'error' ? <RiskVerdictPanel verdict={risk} onRerun={() => checkRisk(true)} rerunning={riskRerun} /> : null}
 
-            {capGate ?? (
+            {linkGate ?? riskGate ?? capGate ?? (
             <>
             {capOverrideNote}
             {/* Indonesia: the vault's USDC is bridged to BNB Chain and sent to the borrower's Walt. */}

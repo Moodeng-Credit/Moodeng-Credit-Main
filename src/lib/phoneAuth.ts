@@ -138,16 +138,21 @@ export function hasGeneratedUsername(username: string | null | undefined): boole
 /**
  * Phone sign-ups aren't asked for a username: once they give a name (onboarding bio, loan form,
  * settings), their made-up handle is swapped for one built from it — "María Santos" → mariasantos,
- * then mariasantos2, mariasantos3… if taken. Empty when the name has nothing usable (e.g. "Jo", 김).
+ * then mariasantos2, mariasantos3… if taken. A long name uses first + last word ("Juan Miguel
+ * Ramos Villanueva" → juanvillanueva). Empty when the name has nothing usable (e.g. "Jo", 김).
+ * The database does the same with Facebook names (app_private.username_from_name): keep in step.
  */
 export function usernameCandidatesFromName(name: string, count = 8): string[] {
-   const base = name
-      .normalize('NFD')
+   const words = name
+      .normalize('NFKD')
       .replace(/\p{M}/gu, '')
       .toLowerCase()
-      .replace(/[^a-z0-9]/g, '')
-      .slice(0, 18);
-   if (base.length < 3 || hasGeneratedUsername(base)) return [];
+      .split(/\s+/)
+      .map((w) => w.replace(/[^a-z0-9]/g, ''))
+      .filter(Boolean);
+   const full = words.join('');
+   const base = (full.length > 18 && words.length > 1 ? words[0] + words[words.length - 1] : full).slice(0, 18);
+   if (base.length < 3 || base.startsWith('moodeng')) return [];
    return [base, ...Array.from({ length: count - 1 }, (_, i) => `${base}${i + 2}`)];
 }
 

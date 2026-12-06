@@ -14,6 +14,7 @@ import {
    cardById,
    type CardId,
    type IntakeAnswers,
+   type IntakeRead,
    type Lang,
    MAX_FILES,
    OPTIONS,
@@ -40,6 +41,13 @@ type Props = {
    skipLabel?: string;
    /** Proof required: one short line under the button (e.g. "Your GCash history also counts as proof."). */
    uploadNote?: string;
+   /**
+    * A payslip just read (server intakeRead.ts payslipCard): the halves received by their dates and the half still
+    * to send. With `need` the main button adds that payslip to this one.
+    */
+   payHalves?: IntakeRead['pay_halves'] | null;
+   /** Add files to this card's files (read again together), for the half still to send. */
+   onAddMore?: (files: File[]) => void;
 };
 
 const DOC_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
@@ -61,13 +69,17 @@ export default function IntakeCard({
    uploadState,
    uploadError,
    skipLabel,
-   uploadNote
+   uploadNote,
+   payHalves,
+   onAddMore
 }: Props) {
    const def = cardById(card)!;
    // The working value of this card (saved on Next or on a one-tap pick).
    const [draft, setDraft] = useState<unknown>(answers[card]);
    const [folded, setFolded] = useState(true);
    const fileRef = useRef<HTMLInputElement>(null);
+   // The picker adds to this card's files (the other cut-off) instead of replacing them.
+   const adding = useRef(false);
    const ok = def.valid(draft, answers);
    const set = (v: unknown) => setDraft(v);
    // An answer that opens more fields: keep it and fold the options away.
@@ -92,6 +104,9 @@ export default function IntakeCard({
       const value = answers[card] as UploadValue | undefined;
       const busy = uploadState === 'uploading' || uploadState === 'checking';
       const have = uploadState === 'done' || Boolean(value?.files?.length && uploadState !== 'error');
+      // A payslip: the halves that came, and the one still to send (asked only while the card has room for it).
+      const halves = card === 'proof' ? payHalves : null;
+      const need = halves && !halves.full && halves.need != null && (value?.files?.length ?? 0) < MAX_FILES.proof ? halves.need : null;
       return (
          <>
             {card === 'proof' ? (
@@ -108,7 +123,9 @@ export default function IntakeCard({
                onChange={(e) => {
                   const files = e.target.files ? Array.from(e.target.files).slice(0, MAX_FILES[card as 'proof' | 'bill' | 'gcash']) : [];
                   if (fileRef.current) fileRef.current.value = '';
-                  if (files.length) onUpload(files);
+                  const add = adding.current && onAddMore;
+                  adding.current = false;
+                  if (files.length) (add ? onAddMore : onUpload)(files);
                }}
                ref={fileRef}
                type="file"
@@ -128,10 +145,24 @@ export default function IntakeCard({
                   className="flex items-center justify-center gap-2 rounded-[16px] bg-[#eefaf0] px-4 py-3 text-[15px] font-bold text-[#2f7a3a] dark:bg-[#15291a] dark:text-[#8fe0a0]"
                   role="status"
                >
-                  {UI.gotIt[lang]} ✓
+                  {halves?.got.length ? (halves.full ? UI.gotMonth(halves.got) : UI.gotPayslip(halves.got))[lang] : UI.gotIt[lang]} ✓
                </div>
             ) : null}
-            {have && !busy ? (
+            {have && !busy && need != null && onAddMore ? (
+               <>
+                  <p
+                     className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] font-semibold text-[#7a4b00] dark:bg-[#2e2412] dark:text-[#f3cd85]"
+                     data-testid="proof-gap"
+                     role="status"
+                  >
+                     {UI.needHalf(need)[lang]}
+                  </p>
+                  <PrimaryButton onClick={() => ((adding.current = true), fileRef.current?.click())}>
+                     {UI.addOtherPayslip(need)[lang]}
+                  </PrimaryButton>
+                  <GhostButton onClick={() => onCommit(value, false)}>{UI.noOtherPayslip[lang]}</GhostButton>
+               </>
+            ) : have && !busy ? (
                <>
                   <PrimaryButton onClick={() => onCommit(value, false)}>{UI.next[lang]}</PrimaryButton>
                   <GhostButton onClick={() => fileRef.current?.click()}>{UI.addAnother[lang]}</GhostButton>

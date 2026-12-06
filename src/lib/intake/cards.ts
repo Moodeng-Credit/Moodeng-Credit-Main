@@ -68,6 +68,20 @@ export type IntakeRead = {
    bank_in?: Array<{ source: string; ending: string | null; php: number; count: number }>;
    /** A history: the longest stretch of 7+ days with no line, inside the dates it covers. */
    history_hole?: { from: string; to: string; days: number } | null;
+   /**
+    * A payslip (intakeRead.ts payslipCard, from the AI's list of every payslip on the pages): got = the payslips
+    * received by their dates ("Nov 1–15"), oldest first; full = together they make a month (monthly_php is then
+    * the month added up); need = the other cut-off still to send ("Nov 16–30"; '' = one cut-off, dates not
+    * printed). Absent: not a payslip, or a read from before 2026-12-03.
+    */
+   pay_halves?: { got: string[]; full: boolean; need?: string };
+   /**
+    * A history: monthly pay from the deposits on each payday answer ('d1530' = 15th and 30th, 'end' = month's end),
+    * worked out on the server (supabase/functions/_shared/paydayPay.ts). Absent on reads from before 2026-12-04.
+    */
+   payday_php?: Partial<Record<'d1530' | 'end', number>>;
+   /** A history: monthly_php is a pay line found in the rows, or only the money coming in. Absent on older reads. */
+   pay_source?: 'pay_line' | 'money_in';
    // money-in history (family proof, GCash)
    monthly_in?: number | null;
    betting?: { total_php: number; count: number } | null;
@@ -310,12 +324,58 @@ const withAmount = (r: IntakeRead | undefined) => (usable(r) && typeof r?.monthl
  * Only reads made by the statement step (statement: true); anything else is unchanged.
  */
 export const statementIncomeRead = (a: IntakeAnswers, reads: IntakeReads): IntakeRead | undefined => {
+   const r = statementCandidate(a, reads);
+   if (!r) return undefined;
+   const shown = statementShownPhp(a, r);
+   // DOESN'T ADD UP (2026-12-04): a figure far below both the money coming in and what they said is a misread, not
+   // their income: the statement is then not the proof (the proof card is asked; a person decides at the end).
+   if (statementLooksOff(a, r, shown)) return undefined;
+   return withAmount({ ...r, monthly_php: shown });
+};
+/** The statement read that could stand in for the proof (before its figure is checked). */
+const statementCandidate = (a: IntakeAnswers, reads: IntakeReads): IntakeRead | undefined => {
    // Hotfix 2026-12-01: a proof already read with a figure stays the proof (the statement is then the 30-day
    // history only): a statement given after it never hides the answered proof card nor lowers what it shows.
    if (withAmount(readFor(a, reads, 'proof'))) return undefined;
    const r = readFor(a, reads, 'gcash');
    if (r?.statement !== true || (r.history?.money_in ?? 0) <= 0 || !(r.history?.largest_in?.length ?? 0)) return undefined;
-   return withAmount(r);
+   return r;
+};
+/**
+ * PAYDAY PAY (2026-12-04): what the statement shows they earn. A job paid on the 15th and 30th or at the month's
+ * end: the deposits on those days (payday_php), not all the money coming in (friends, family, their own other
+ * account); a pay line found in the rows still counts when it is more. Anyone else, or an older read: the read's
+ * own figure. Pure.
+ */
+export const statementShownPhp = (a: IntakeAnswers, r: IntakeRead): number | null => {
+   const own = typeof r.monthly_php === 'number' && r.monthly_php > 0 ? r.monthly_php : null;
+   const payday = a.work === 'job' && (a.payday === 'd1530' || a.payday === 'end') ? (r.payday_php?.[a.payday] ?? null) : null;
+   if (payday == null || payday <= 0) return own;
+   return r.pay_source === 'pay_line' && own != null ? Math.max(own, payday) : payday;
+};
+/** Money coming in per month on a history (its days, at least 28, as a month). Null without a history. */
+export const monthlyInOf = (r: IntakeRead | undefined): number | null => {
+   const h = r?.history;
+   if (!h || !(h.money_in > 0)) return null;
+   return Math.round((h.money_in * 30.4) / Math.max(h.span_days || 0, 28));
+};
+/** Under this share of the money coming in, a statement's figure needs a second look (when they said 2x more too). */
+export const OFF_SHARE_OF_IN = 0.25;
+/**
+ * DOESN'T ADD UP: the statement's figure is under a quarter of the money coming in (₱10k+ a month), and they said at
+ * least twice the figure. Pure.
+ */
+export const statementLooksOff = (a: IntakeAnswers, r: IntakeRead, shown: number | null): boolean => {
+   const inMonth = monthlyInOf(r);
+   const said = saidLowPhp(a);
+   return shown != null && shown > 0 && inMonth != null && inMonth >= 10_000 && shown < OFF_SHARE_OF_IN * inMonth && said != null && said >= 2 * shown;
+};
+/** For the team: the statement figure that was not used because it doesn't add up, and the money in beside it. */
+export const statementOff = (a: IntakeAnswers, reads: IntakeReads): { shownPhp: number; inPhp: number } | null => {
+   const r = statementCandidate(a, reads);
+   if (!r) return null;
+   const shown = statementShownPhp(a, r);
+   return statementLooksOff(a, r, shown) ? { shownPhp: shown as number, inPhp: monthlyInOf(r) as number } : null;
 };
 /** STATEMENT STEP: they could not give a statement ("I can't do any of these"): a person decides; never asked again. */
 export const statementToPerson = (reads: IntakeReads) => reads.gcash?.statement === 'none';
@@ -627,7 +687,8 @@ export const CARDS: readonly CardDef[] = [
       id: 'gcash',
       kind: 'upload',
       showWhen: (a, r) =>
-         Boolean(statementIncomeRead(a, r)) || (historyRoute(a, r) && !isFamily(a) && !(history30(r) && proofIsHistory(a, r))),
+         // A statement whose figure was set aside (statementLooksOff) is kept too: it is still their 30-day history.
+         Boolean(statementCandidate(a, r)) || (historyRoute(a, r) && !isFamily(a) && !(history30(r) && proofIsHistory(a, r))),
       valid: uploadOk('gcash')
    },
    choice('g1', OPTIONS.g1, (a, r) => historyRoute(a, r) && Boolean(bettingRead(a, r))),

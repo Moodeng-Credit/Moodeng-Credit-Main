@@ -14,9 +14,8 @@ import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/sup
 // the type for older copies of the game.
 //
 // Since spec 6p (2026-11-30) a won +$1 may WAIT to be claimed: the answer then carries `claim: true` and
-// `amount` instead of `limit` (the limit has not moved; they tap "Claim" on Home). A lost try may carry the
-// bar to a sure +$1: `notches` of `notches_for`, and `sure` when this try filled it. `sure_needs_repay`
-// (only ever true): the bar is full but stays full until they repay a loan that counts (spec 6q).
+// `amount` instead of `limit` (the limit has not moved; they tap "Claim" on Home). A lost try's old bar to a
+// sure +$1 (`notches`, `notches_for`, `sure`, `sure_needs_repay`) is gone (2026-12-06): ignored if still sent.
 //
 // WINS follow the same rule (owner, 2026-11-30): a win is only earned by a borrower with a counted repayment in
 // the last 30 days. Without one it is SAVED: the answer carries `banked: true`, `saved_needs_repay: true` and
@@ -39,13 +38,6 @@ export type LuckyTry = {
    savedNeedsRepay?: boolean;
    /** The win could not be saved: their saved +$1s are full. Nothing was added. Only ever true. */
    bankFull?: boolean;
-   /** After a lost try: the bar to a sure +$1. */
-   notches?: number;
-   notchesFor?: number;
-   /** This lost try filled the bar: a sure +$1 was given (or saved for later). */
-   sure?: boolean;
-   /** The bar is full but gives nothing until they repay a loan on time. */
-   sureNeedsRepay?: boolean;
 };
 /**
  * Shark Chomp as the fifth fiesta game (20261201150000_chomp_fifth_game): only while the `games` switch is on for
@@ -69,10 +61,6 @@ export function parseLuckyTry(data: unknown): LuckyTry | undefined {
       banked?: unknown;
       claim?: unknown;
       amount?: unknown;
-      notches?: unknown;
-      notches_for?: unknown;
-      sure?: unknown;
-      sure_needs_repay?: unknown;
       saved_needs_repay?: unknown;
       bank_full?: unknown;
    };
@@ -84,9 +72,6 @@ export function parseLuckyTry(data: unknown): LuckyTry | undefined {
    const bankFull = value.won && !claim && value.banked !== true && value.bank_full === true;
    const amount = Number(value.amount);
    const wholeAmount = Number.isFinite(amount) && amount >= 1 ? Math.floor(amount) : 1;
-   const whole = (raw: unknown): number | null => (typeof raw === 'number' && Number.isFinite(raw) && raw >= 0 ? Math.floor(raw) : null);
-   const notches = value.won ? null : whole(value.notches);
-   const notchesFor = value.won ? null : whole(value.notches_for);
    return {
       won: value.won,
       luck: luckLevel(value.luck),
@@ -95,18 +80,23 @@ export function parseLuckyTry(data: unknown): LuckyTry | undefined {
       ...(value.won && value.banked === true ? { banked: true } : {}),
       ...(claim ? { claim: true, amount: Number.isFinite(amount) && amount > 0 ? amount : 1 } : {}),
       ...(saved ? { savedNeedsRepay: true, amount: wholeAmount } : {}),
-      ...(bankFull ? { bankFull: true } : {}),
-      ...(notches !== null && notchesFor !== null && notchesFor >= 1 ? { notches: Math.min(notches, notchesFor), notchesFor } : {}),
-      ...(!value.won && value.sure === true ? { sure: true } : {}),
-      ...(!value.won && value.sure_needs_repay === true ? { sureNeedsRepay: true } : {})
+      ...(bankFull ? { bankFull: true } : {})
    };
 }
 
+/** A lost lucky try, in the borrower's language. */
+export const LUCKY_TRY_LOST_LINE = {
+   en: '🍀 No win today. Try again tomorrow',
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+   fil: '🍀 Walang panalo ngayon. Subukan ulit bukas'
+} as const;
+
 /**
  * The one line the game shows after a lucky try. A win that waits is never said as "your limit is now".
- * `showLimit` false = don't name the new limit (the quest screen shows its own number).
+ * `showLimit` false = don't name the new limit (the quest screen shows its own number). `locale` 'fil' = the
+ * lost line in Filipino (the win lines are English only, as before).
  */
-export function luckyTryLine(lucky: LuckyTry, showLimit = true): string {
+export function luckyTryLine(lucky: LuckyTry, showLimit = true, locale?: string): string {
    if (lucky.won) {
       // Saved until they repay a loan on time (owner, 2026-11-30): exactly this line, with the real amount.
       if (lucky.savedNeedsRepay) return `+$${lucky.amount ?? 1} saved. Repay a loan on time to unlock it.`;
@@ -116,12 +106,8 @@ export function luckyTryLine(lucky: LuckyTry, showLimit = true): string {
       if (lucky.claim) return `🍀 You won! +$${lucky.amount ?? 1} is waiting. Claim it on Home`;
       return lucky.limit && showLimit ? `🍀 You won! +$1. Your limit is now $${lucky.limit}` : '🍀 You won! +$1 on your limit';
    }
-   // The bar is full and waiting for a repayment: never "you get +$1 for sure" (nothing was given).
-   if (lucky.sureNeedsRepay) return '🍀 No win today. Your +$1 is ready. Repay a loan on time to unlock it';
-   if (lucky.sure) return '🍀 No win today. Your bar is full: you get +$1 for sure';
-   const have = lucky.notches ?? 0;
-   const more = lucky.notchesFor != null ? lucky.notchesFor - have : 0;
-   return have > 0 && more > 0 ? `🍀 No win today. ${more} more and you get +$1 for sure` : '🍀 No win today. Try again tomorrow';
+   // The bar to a sure +$1 is gone (2026-12-06): a lost try is always this one line.
+   return LUCKY_TRY_LOST_LINE[locale === 'fil' ? 'fil' : 'en'];
 }
 
 export function parseGameLuck(data: unknown): GameLuck | null {

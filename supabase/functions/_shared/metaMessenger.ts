@@ -66,14 +66,10 @@ const errText = (r: { status: number; json: unknown }) => {
 export type MetaSendResult = { ok: true; messageId: string | null; steps: string[] } | { ok: false; reason: string; steps: string[] };
 
 /**
- * Sends one approved Messenger utility template to a Page-scoped id. Takes control of the thread if
- * another app holds it, and always tries to hand it back afterwards. Never throws.
+ * Sends one Graph `messages` body from our app on the Moodeng Credit Page. Takes control of the thread if
+ * another app (SendPulse) holds it, and always tries to hand it back afterwards. Never throws.
  */
-export const sendUtilityTemplate = async (
-   svc: Svc,
-   psid: string,
-   t: { name: string; language?: string; params: string[] }
-): Promise<MetaSendResult> => {
+export const sendPageMessage = async (svc: Svc, psid: string, body: unknown, label: string): Promise<MetaSendResult> => {
    const steps: string[] = [];
    if (!/^\d{5,25}$/.test(psid)) return { ok: false, reason: 'bad_psid', steps };
    const token = await readMetaSecret(svc, 'META_PAGE_MESSAGING_TOKEN');
@@ -84,13 +80,12 @@ export const sendUtilityTemplate = async (
    steps.push(owner.ok ? `owner=${ownerAppId ?? 'none'}` : `owner? ${errText(owner)}`);
 
    let took = false;
-   const body = utilityTemplateBody(psid, { name: t.name, language: t.language ?? 'en', params: t.params });
    let sent = await graph(token, 'POST', `${META_PAGE_ID}/messages`, body);
    if (!sent.ok && (sent.json?.error?.code === 10 || sent.json?.error?.error_subcode === 2018300)) {
       // Another app (SendPulse) controls the conversation: take it for this one send.
       const take = await graph(token, 'POST', `${META_PAGE_ID}/take_thread_control`, {
          recipient: { id: psid },
-         metadata: 'moodeng repay reminder'
+         metadata: `moodeng ${label}`
       });
       steps.push(take.ok ? 'took control' : `take failed ${errText(take)}`);
       took = take.ok;
@@ -106,8 +101,53 @@ export const sendUtilityTemplate = async (
       });
       steps.push(back.ok ? `passed back to ${ownerAppId}` : `pass back failed ${errText(back)}`);
    }
-   console.log(`[meta] utility ${t.name} → ${psid.slice(0, 4)}…: ${steps.join(' | ')}`);
+   console.log(`[meta] ${label} → ${psid.slice(0, 4)}…: ${steps.join(' | ')}`);
    return sent.ok ? { ok: true, messageId: sent.json?.message_id ?? null, steps } : { ok: false, reason: errText(sent), steps };
+};
+
+/** Sends one approved Messenger utility template to a Page-scoped id (works outside the 24h window). */
+export const sendUtilityTemplate = (svc: Svc, psid: string, t: { name: string; language?: string; params: string[] }) =>
+   sendPageMessage(svc, psid, utilityTemplateBody(psid, { name: t.name, language: t.language ?? 'en', params: t.params }), `utility ${t.name}`);
+
+/** The Graph body for a plain reply inside the 24h window. Pure. */
+export const textMessageBody = (psid: string, text: string) => ({
+   recipient: { id: psid },
+   messaging_type: 'RESPONSE',
+   message: { text: text.slice(0, 2000) }
+});
+
+/** A plain text reply from our app (only inside 24h of the person's last message). */
+export const sendPageText = (svc: Svc, psid: string, text: string) => sendPageMessage(svc, psid, textMessageBody(psid, text), 'text');
+
+/**
+ * One short line per event in a Meta Page webhook POST, for the function log: where it came in
+ * (messaging = we own the thread, standby = another app does), what kind, and a PSID prefix.
+ * Never includes message text. Pure.
+ */
+export const summarizeMetaWebhook = (body: unknown): string[] => {
+   const out: string[] = [];
+   const b = body as { object?: string; entry?: Array<Record<string, unknown>> } | null;
+   for (const entry of b?.entry ?? []) {
+      for (const lane of ['messaging', 'standby'] as const) {
+         for (const ev of (entry[lane] as Array<Record<string, unknown>> | undefined) ?? []) {
+            const kind =
+               (['message', 'postback', 'referral', 'optin', 'read', 'delivery', 'reaction', 'pass_thread_control', 'take_thread_control', 'request_thread_control'] as const).find(
+                  (k) => ev[k] !== undefined
+               ) ?? 'other';
+            const msg = ev.message as { is_echo?: boolean; attachments?: unknown[]; app_id?: number } | undefined;
+            const ref = (ev.referral ?? (ev.postback as { referral?: unknown } | undefined)?.referral) as { ref?: string } | undefined;
+            const extra = [
+               msg?.is_echo ? `echo${msg.app_id ? ` app=${msg.app_id}` : ''}` : '',
+               msg?.attachments?.length ? `attachments=${msg.attachments.length}` : '',
+               ref?.ref ? `ref=${String(ref.ref).split('__')[0].slice(0, 40)}` : ''
+            ].filter(Boolean);
+            const sender = String((ev.sender as { id?: string } | undefined)?.id ?? '');
+            out.push([lane, kind, `from=${sender.slice(0, 4)}…`, ...extra].join(' '));
+         }
+      }
+      if (!entry.messaging && !entry.standby) out.push(`other fields=${Object.keys(entry).filter((k) => k !== 'id' && k !== 'time').join(',')}`);
+   }
+   return out;
 };
 
 /**

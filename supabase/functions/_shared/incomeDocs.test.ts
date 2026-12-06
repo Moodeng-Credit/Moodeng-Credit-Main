@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
+import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
 
 const tx = (date: string, amount: number, balance: number | null, description = 'x') => ({ date, description, amount, balance, page: 1, source_text: `${date} ${amount}` });
 
@@ -287,6 +287,20 @@ Deno.test('mergeExtracted: a misread copy of an overlap row is dropped; balances
    assert(!flags.some((f) => f.code === 'balance_math' || f.code === 'running_balance'));
 });
 
+Deno.test('LEAN LEND auto-approve: LEAN LEND or LEND, on unless switched off, never on red or resend', () => {
+   const ok = { direction: 'LEAN LEND' as const, risk: 'orange' as const, verdict: 'needs_review' as const };
+   assert(leanLendAutoApproves(null, ok));
+   assert(leanLendAutoApproves('on', ok));
+   assert(leanLendAutoApproves(null, { ...ok, direction: 'LEND', risk: 'green', verdict: 'looks_good' }));
+   assert(!leanLendAutoApproves('off', ok));
+   assert(!leanLendAutoApproves(' OFF ', ok));
+   assert(!leanLendAutoApproves(null, { ...ok, direction: 'MAYBE' }));
+   assert(!leanLendAutoApproves(null, { ...ok, direction: 'LEAN DECLINE' }));
+   assert(!leanLendAutoApproves(null, { ...ok, direction: null }));
+   assert(!leanLendAutoApproves(null, { ...ok, risk: 'red' }));
+   assert(!leanLendAutoApproves(null, { ...ok, verdict: 'resend' }));
+});
+
 Deno.test('AI auto-approve: off by default, strict when on', () => {
    assertEquals(parseAiAutoRule(null), null);
    assertEquals(parseAiAutoRule('nonsense'), null);
@@ -437,6 +451,26 @@ Deno.test('quietNotProof: only a Messenger photo that is not a financial documen
    assertEquals(quietNotProof({ ...base, readable: true }), false);
 });
 
+Deno.test('unaskedNotProof: a receipt or a non-financial photo nobody asked for is dropped, real proof kept', () => {
+   const base = { docType: 'gcash_history' as const, rows: 1, fileWarnings: false };
+   assertEquals(unaskedNotProof(base), true); // one GCash payment / repayment receipt
+   assertEquals(unaskedNotProof({ ...base, rows: 2 }), true);
+   assertEquals(unaskedNotProof({ ...base, rows: 3 }), false); // a few rows of history = proof
+   assertEquals(unaskedNotProof({ ...base, docType: 'bank_statement', rows: 0 }), true);
+   assertEquals(unaskedNotProof({ ...base, docType: 'payslip', rows: 0 }), false);
+   assertEquals(unaskedNotProof({ ...base, docType: 'sss_contributions', rows: 0 }), false); // no rows by design
+   assertEquals(unaskedNotProof({ ...base, docType: 'business_permit', rows: 0 }), false);
+   assertEquals(unaskedNotProof({ ...base, docType: 'other', rows: 5 }), true);
+   assertEquals(unaskedNotProof({ ...base, fileWarnings: true }), false); // fake signs always go to the team
+});
+
+Deno.test('isMessengerPhotoNote: asked and unasked Messenger sends, nothing else', () => {
+   assertEquals(isMessengerPhotoNote('Sent on Messenger'), true);
+   assertEquals(isMessengerPhotoNote('Sent on Messenger · unasked'), true);
+   assertEquals(isMessengerPhotoNote(null), false);
+   assertEquals(isMessengerPhotoNote('my payslip'), false);
+});
+
 // A payslip with two deductions blocks (government + other) read with only the first subtotal used to be
 // flagged "pay doesn't add up".
 Deno.test('payslip: every deductions block counts, recheck only keeps the same net pay', () => {
@@ -523,6 +557,32 @@ Deno.test('monthly income: a twice-monthly salary counts both paydays', () => {
    assertEquals(monthlyIncomeUsd(doc, m), Math.round((18000 / 57) * 100) / 100);
    // Family transfers are money in, not pay.
    assert(m.monthly_in > 20000);
+});
+
+Deno.test('monthly income: a tiny "payroll" line on a busy statement is not the income', () => {
+   // 2026-12-03: a ₱1,170 transfer read as payroll (Nov 6 and Dec 1) on a statement with ~₱45k in, most of it two
+   // payday transfers, became the whole income. Synthetic rows only.
+   const doc = base({
+      period_start: '2026-11-01',
+      period_end: '2026-12-01',
+      transactions: [
+         tx('2026-11-02', 5000, 5500, 'Transfer from K. Santos'),
+         tx('2026-11-06', 1170, 6670, 'Payroll transfer'),
+         tx('2026-11-14', 16800, 23470, 'Transfer from own bank'),
+         tx('2026-11-19', 3000, 26470, 'Transfer from J. Cruz'),
+         tx('2026-11-20', -20000, 6470),
+         tx('2026-11-30', 8500, 14970, 'Transfer from own bank'),
+         tx('2026-12-01', 1170, 16140, 'Payroll transfer')
+      ]
+   });
+   const m = computeMetrics(doc);
+   assertEquals(m.pay, null);
+   assertEquals(monthlyIncome(m), m.monthly_in);
+   assert(m.monthly_in > 30000);
+   // The same payroll line is still pay when it is a real part of the money in (10%+).
+   const rows = doc.transactions.filter((t) => !/own bank/.test(t.description));
+   const m2 = computeMetrics({ ...doc, transactions: rows });
+   assertEquals(m2.pay?.monthly, 1170);
 });
 
 Deno.test('monthly income: a salary without a payroll label still counts when it is most of the money in', () => {

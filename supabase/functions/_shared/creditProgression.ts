@@ -50,7 +50,16 @@ export type SideEffectError = { type: 'award_points' | 'loan_notification' | 'cr
 // claim: the raise was EARNED and waits for the borrower's "Claim" tap (spec 6p): the stored limit has not
 // moved; fromLimit / toLimit are the limit they have earned before and after.
 // grace: repaid late but within 48 hours after the end of the due day (spec 6w): this is HALF the on-time step.
-export type CreditLevelUp = { fromLimit: number; toLimit: number; spin?: boolean; unlocksAt?: string; claim?: boolean; grace?: true };
+// plusOne: the +$1 for an on-time repayment that earned no raise of its own (_shared/repayPlusOne.ts).
+export type CreditLevelUp = {
+   fromLimit: number;
+   toLimit: number;
+   spin?: boolean;
+   unlocksAt?: string;
+   claim?: boolean;
+   grace?: true;
+   plusOne?: true;
+};
 
 /**
  * What happened, in one word (for the admin re-run tool and the tests):

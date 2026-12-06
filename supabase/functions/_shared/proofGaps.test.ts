@@ -210,3 +210,4 @@ Deno.test('real: an old one-cut-off payslip (Sep 26–Oct 10) → only "send the
    const undated = proofGaps({ today: TODAY, name: 'Carl', docs: [{ kind: 'payslip', holder: 'Carl', period_start: '2026-09-01', period_end: '2026-09-15', period_days: 15 }] });
    assertEquals(codes(undated), ['too_old']);
 });
+

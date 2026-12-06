@@ -24,6 +24,8 @@ export interface BorrowerAiReview {
    lessons_live?: number | null;
    made_by?: 'admin' | 'batch';
    at: string;
+   /** Older than their newest document, loan, repayment or team tier change: the panel reads again. */
+   stale?: boolean;
 }
 
 export interface TierPanelInput {

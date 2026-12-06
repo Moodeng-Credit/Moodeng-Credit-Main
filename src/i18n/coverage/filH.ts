@@ -1,6 +1,11 @@
 // Filipino (simple Taglish) for the step-by-step Repay and exchange Cash out (Nov 2026), keyed by the
 // exact English text. Loaded on demand with the rest of this locale's coverage (see ./index.ts).
 export const filipinoCoverageH: Record<string, string> = {
+   // Auto-pay wait + slower-exchange note (Dec 2026). NEEDS A NATIVE CHECK.
+   'Auto-pay is paying it…': 'Binabayaran na ito ng auto-pay…',
+   'About 1 minute. No need to tap.': 'Mga 1 minuto. Hindi mo na kailangang mag-tap.',
+   'Can take up to 30 minutes. Shows here by itself.': 'Puwedeng umabot ng 30 minuto. Kusang lalabas dito.',
+   'Not here after 30 minutes?': 'Wala pa rin pagkatapos ng 30 minuto?',
    // src/views/repay/Repay.tsx — step-by-step repay
    'How much': 'Magkano',
    'Pick an app': 'Pumili ng app',

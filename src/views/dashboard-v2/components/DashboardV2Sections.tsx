@@ -11,6 +11,7 @@ import { isDesktopBrowser, MESSENGER_DESKTOP_CHAT_LINK, messengerSupportLink } f
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
 import { type LocaleCode, useLocalization } from '@/i18n';
 import type { ClaimableVoucher, RepayStreak, VoucherClaimSummary } from '@/lib/friendReferrals';
+import type { LimitGrowth } from '@/lib/limitGrowth';
 import { metaIosHost } from '@/lib/inAppBrowser';
 import { copyTextFromTap } from '@/lib/inAppHandoff';
 import { openSupportChat } from '@/lib/support/liveChat';
@@ -413,7 +414,8 @@ export function UpcomingDuesSection({
    ceiling = null,
    rulesKnown = true,
    proofUntil = null,
-   staging = null
+   staging = null,
+   growth = null
 }: {
    model: DashboardV2Model;
    limit?: number;
@@ -433,6 +435,8 @@ export function UpcomingDuesSection({
     * (`nextLimit` from creditTiersStaging) and staging's low-income test. Null = the gate is open.
     */
    staging?: { lowIncome: boolean } | null;
+   /** +$1 rule (useLimitGrowth): the month bar and the server's numbers in "Your next loan". Null = as before. */
+   growth?: LimitGrowth | null;
 }) {
    const nextDueId = [...model.dues].filter((due) => !due.isOverdue).sort((a, b) => a.daysRemaining - b.daysRemaining)[0]?.id;
    return (
@@ -475,6 +479,7 @@ export function UpcomingDuesSection({
                rulesKnown={rulesKnown}
                proofUntil={proofUntil}
                streak={model.rewards.streak}
+               growth={growth}
             />
          ) : (
             <RepayStreakCard streak={model.rewards.streak} />

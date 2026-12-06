@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react';
+
 import { usePageSeo } from '@/hooks/usePageSeo';
 
 const coFounders = [
@@ -19,7 +21,19 @@ const coFounders = [
    }
 ];
 
-const foundingTeam = [
+type TeamMember = {
+   name: string;
+   role: string;
+   image: string;
+   bio: ReactNode;
+   credentials: string[];
+   linkedIn: string;
+   website?: string;
+   x?: string;
+   initial?: string;
+};
+
+const foundingTeam: TeamMember[] = [
    {
       name: 'M. Yousuf',
       role: 'Member of Technical Team',
@@ -59,15 +73,6 @@ const foundingTeam = [
       bio: 'Builds stories and visual direction for Moodeng Credit, helping turn community ideas into growth narratives people can understand, share, and rally around.',
       credentials: ['Storytelling', 'Visual Direction', 'Growth Hacking', 'Narrative Setting'],
       linkedIn: 'https://www.linkedin.com/in/ogunjana-adeleke-lexioneth-2a75b2238/'
-   },
-   {
-      name: 'Ludi',
-      role: 'Community Lead',
-      image: '/team/ludi.jpeg',
-      bio: 'Brings hands-on experience in Indonesia, where he has seen loan sharks trap families with crushing interest. He is bringing Moodeng Credit there so people have a fair, safe way to borrow instead.',
-      credentials: ['Indonesia', 'Fair Lending', 'Stopping Loan Sharks'],
-      linkedIn: 'https://www.linkedin.com/in/ludi/',
-      x: 'https://x.com/duitkripto'
    }
 ];
 

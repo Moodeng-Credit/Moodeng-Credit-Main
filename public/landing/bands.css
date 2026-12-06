@@ -1,0 +1,46 @@
+/* Section bands (George, 2026-12-06): like makebykbank, every section is either
+   plain white or a soft tint, so you can always see where one ends and the next
+   starts. Dark bands (hero, footer) and the yellow ones reset the rhythm.
+   Never put two bands of the same colour next to each other.
+   W = white, T = tint. Loaded last on the home page and its phone version. */
+
+:root {
+   --band-white: #ffffff;
+   --band-sand: #f6f2e8;
+   --band-lilac: #f3e8ff;
+   --band-mint: #e9f7f1;
+}
+
+/* ---- Phone (old-mobile.html, professional theme = every live phone) ----
+   dark hero · W proof · T how it works · W uses · yellow grow · W trash ·
+   T why us · W live · T more proof · W team · T help (contact + FAQ) ·
+   W videos · yellow final · dark footer */
+html.mobile-professional section.sec-proof[aria-labelledby] { background: var(--band-white); }
+html.mobile-professional section.flow { background: var(--band-sand); }
+html.mobile-professional section.uses { background: var(--band-white); }
+html.mobile-professional section.trash { background: var(--band-white); }
+html.mobile-professional section.safe { background: var(--band-sand); }
+html.mobile-professional section.live { background: var(--band-white); }
+html.mobile-professional section.sec-proof[aria-label] { background: var(--band-sand); }
+html.mobile-professional section.team { background: var(--band-white); }
+html.mobile-professional section.sec-team,
+html.mobile-professional section.sec-faq { background: var(--band-lilac); }
+/* Contact + FAQ read as one help band: no double gap between them. */
+html.mobile-professional section.sec-team { padding-bottom: 8px; }
+html.mobile-professional section.sec-faq { padding-top: 32px; }
+html.mobile-professional section.vids { background: var(--band-white); }
+
+/* ---- Desktop (index.html, #main-content is a flex column in render order) ----
+   dark hero · W stories · T how it works · W uses · yellow grow · W trash ·
+   T why us · W live · T more stories · W FAQ · T team · W videos · T closer */
+html[data-landing-version='2'] #main-content > #borrower-stories { background: var(--band-white); }
+html[data-landing-version='2'] #main-content > .flow { background: var(--band-sand); }
+html[data-landing-version='2'] #main-content > .uses { background: var(--band-white); }
+html[data-landing-version='2'] #main-content > .trash { background: var(--band-white); }
+html[data-landing-version='2'] #main-content > .safe { background: var(--band-sand); }
+html[data-landing-version='2'] #main-content > .live { background: var(--band-white); }
+html[data-landing-version='2'] #main-content > #more-stories { background: var(--band-sand); }
+html[data-landing-version='2'] #main-content > #faq { background: var(--band-white); }
+html[data-landing-version='2'] #main-content > .team { background: var(--band-mint); }
+html[data-landing-version='2'] #main-content > .vids { background: var(--band-white); }
+html[data-landing-version='2'] #main-content > .closer { background: var(--band-sand); }

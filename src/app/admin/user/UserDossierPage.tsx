@@ -11,6 +11,7 @@ import { type AdminCallFace, approveAdminUser, incomeDocumentUrl, rejectAdminUse
 import CallBriefCard from '@/app/admin/CallBrief';
 import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import ProofHistory from '@/app/admin/ProofHistory';
+import TruthFunnel from '@/app/admin/TruthFunnel';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
 import BaseLessonsRow from '@/app/admin/user/BaseLessonsRow';
 import PrivacyConsentRow from '@/app/admin/user/PrivacyConsentRow';
@@ -25,10 +26,14 @@ import {
 } from '@/app/admin/user/cashoutCheckins';
 import LadderRow from '@/app/admin/user/LadderRow';
 import { MoneyHistoryRow } from '@/app/admin/user/MoneyHistoryRow';
+import MoveMessengerButton from '@/app/admin/user/MoveMessengerButton';
+import { MessengerFilesRow } from '@/app/admin/user/MessengerFilesRow';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
 import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
 import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
+import LimitHistoryPanel from '@/app/admin/user/LimitHistoryPanel';
 import PaceRow from '@/app/admin/user/PaceRow';
+import RiskVerdictsPanel from '@/app/admin/user/RiskVerdictsPanel';
 import StatementsRow from '@/app/admin/user/StatementsRow';
 import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
 import {
@@ -350,6 +355,9 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
                         )
                      )}
                      {u.facebook_code ? <CopyCodeChip code={u.facebook_code} /> : null}
+                     {u.messenger_verified_at ? (
+                        <MoveMessengerButton userId={u.id} names={[u.facebook_name, realName, u.display_name]} onMoved={onChanged} />
+                     ) : null}
                   </div>
                ) : null}
             </div>
@@ -631,6 +639,9 @@ function Income({ d }: { d: Dossier }) {
             {u.about_age || u.about_kids
                ? `${u.about_age ?? '?'} · ${u.about_kids ?? '?'} kids${u.about_gender ? ` · ${u.about_gender}` : ''}`
                : null}
+         </Row>
+         <Row label="Lives with someone on Moodeng">
+            {u.household_pledge_at ? (u.household_declared ? u.household_declared_who || 'Yes' : 'No') : null}
          </Row>
          <Row label="Lives in">{u.location}</Row>
          {d.income_docs.map((doc, i) => (
@@ -1215,6 +1226,9 @@ function DossierBody({ userId }: { userId: string }) {
    return (
       <div className="space-y-5">
          <Header d={d} selfie={selfie} face={face} onChanged={() => void load()} />
+         <div className="mx-auto w-full max-w-2xl">
+            <TruthFunnel dossier={d} userId={userId} />
+         </div>
          <OtherAccountsRow userId={userId} />
          <MoneyHistoryRow userId={userId} />
          <section className="space-y-4 rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5">
@@ -1223,6 +1237,7 @@ function DossierBody({ userId }: { userId: string }) {
             <FaceStrip face={face ? { ...face, proof: face.proof?.filter((p) => p.label === 'Pre-screen proof') } : face} />
             <ProofSendsCard userId={userId} loans={d.loans} />
          </section>
+         <MessengerFilesRow userId={userId} />
          <CallBriefCard userId={userId} auto={false} />
          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
             <Kpi label="Credit limit" value={usd(u.cs)} note={d.loan_cap ? `cap ${usd(d.loan_cap.cap_usd)}` : undefined} />
@@ -1269,7 +1284,9 @@ function DossierBody({ userId }: { userId: string }) {
                <Identity d={d} media={media} mediaError={mediaError} />
                <Income d={d} />
                <Approval d={d} />
+               <LimitHistoryPanel userId={userId} />
                <Risk d={d} />
+               <RiskVerdictsPanel userId={userId} />
                <Activity d={d} />
                <Rewards d={d} />
                <RepeatSignals userId={userId} />

@@ -12,7 +12,8 @@ import {
    phNetwork,
    phonePlaceholderEmail,
    showPasswordlessSignup,
-   SMS_TEST_FLAG_KEY
+   SMS_TEST_FLAG_KEY,
+   usernameCandidatesFromName
 } from '@/lib/phoneAuth';
 
 describe('checkPhPhone: PH mobile numbers to E.164', () => {
@@ -208,5 +209,22 @@ describe('guest placeholder email', () => {
       expect(isPlaceholderEmail(email)).toBe(true);
       expect(isGuestEmail('juan@gmail.com')).toBe(false);
       expect(isGuestEmail('phone_abc@moodeng.app')).toBe(false);
+   });
+});
+
+describe('usernameCandidatesFromName: real name for a moodeng-xxxxxx handle', () => {
+   it.each([
+      ['María Santos', 'mariasantos'],
+      ['Lea Go', 'leago'],
+      ['Ana Clara Reyes Bautista', 'anabautista'],
+      ['Juan Miguel Ramos Villanueva', 'juanvillanueva'],
+      ['\u{1D4DC}\u{1D4EA}\u{1D4FB}\u{1D4F2}\u{1D4EA} Santos', 'mariasantos'],
+      ['Abcdefghijklmnopqrstuvwxyz', 'abcdefghijklmnopqr']
+   ])('%s → %s', (name, base) => {
+      expect(usernameCandidatesFromName(name, 3)).toEqual([base, `${base}2`, `${base}3`]);
+   });
+
+   it.each(['Jo', '김민수', 'さくら たなか', 'Moodeng Credit', ''])('nothing usable in %j', (name) => {
+      expect(usernameCandidatesFromName(name)).toEqual([]);
    });
 });

@@ -27,6 +27,9 @@ export type GeminiAnswer = {
    q: string;
    text?: string | null;
    video?: Inline | null;
+   /** The clip's sound (wav) when its video never uploaded: Gemini still hears it (2026-12-02: three loud
+    *  intros came back "Not heard" because only the video was ever sent). */
+   audio?: Inline | null;
    photo?: Inline | null;
    doc?: Inline | null;
    extra?: Record<string, unknown> | null;
@@ -82,6 +85,7 @@ Score each answer 0-10 against its description only:
 - 2-4: barely answers, or shows a weak sign named in the description
 - 0-1: does not answer, nonsense, silence, or nobody on camera
 Being clearly scripted, prompted by someone else, or not a live person lowers the video score; say why in the note. Do not reward long answers.
+An answer marked "sound only" is a recorded video answer whose picture did not upload (our upload problem, not theirs): you get just its sound. Write its "transcript" and score what they said; "seen" is null. Never score it lower because there is no picture.
 
 They were also asked for about 1 month of proof of income (e-wallet or bank history, payslip, earnings screen) — the files follow the answers. Read them into "income.read": readable (false if blurry, cut off or not a document; give the reason in problem), doc_type (one of gcash_history, maya_history, bank_statement, payslip, remittance, business_permit, gig_earnings, seller_payout, freelance_earnings, sss_contributions, other), holder_name, institution, currency, period_start / period_end (YYYY-MM-DD), months_covered, transactions (incoming payments counted), monthly_in (average money in per month, in the document's currency), monthly_income_usd (same in US dollars, PHP 58 = $1, IDR 16000 = $1), net_pay, gross_pay, total_deductions and employer (payslip only, else null), warnings (signs of an edited or AI-made file: mismatched fonts, totals that don't add up, impossible dates), ai_made (true ONLY when the file was plainly made by an AI generator or a template app, not just blurry, cropped or with a small math slip). No files = income null. If the input has "locked_pdf_read", that is their proof of income too: a password-locked PDF they sent, opened with their password and already read by another reader (its facts are in it). Grade it like a file you read: give "income.score" and "income.note", set "income.read" to null, and never say the proof is missing or unreadable.
 Pay twice a month is normal here (the 15th and the 30th, "every 15 days", "kinsenas"): one deposit or one payslip is often HALF the monthly pay. Count both halves when both are there. When only one half is in the files and it is about half of what they said, it is not a mismatch: flag "only part of the month shown — ask for the whole month" instead (that makes the AI ask for it). Never write "no payslip" or "no proof" when part of the month is there.
@@ -241,7 +245,35 @@ export const clipWarnings = (seen: ClipCheck | null): string[] => {
    return out;
 };
 
+/**
+ * Gemini's JSON reply. It sometimes drops the comma between two properties on separate lines (2026-11-21 →
+ * 11-29: "Expected ',' or '}' after property value … line 119 column 3" on all three reads, so the whole
+ * grade fell back to the audio-only backup grader). Parsed as is first; only a failed parse gets the
+ * missing commas put back. Throws when it still isn't JSON. Pure.
+ */
+export const parseGeminiJson = (text: string): RawRead => {
+   try {
+      return JSON.parse(text || '{}') as RawRead;
+   } catch (err) {
+      // A value's end (closing quote, number, true/false/null, ] or }) then a newline and the next "key": add the comma.
+      const fixed = text.replace(/("|\d|true|false|null|\]|\})(\s*\n\s*)(?="[^"\n]*"\s*:)/g, '$1,$2');
+      if (fixed === text) throw err;
+      return JSON.parse(fixed) as RawRead;
+   }
+};
+
+/** One read; a reply that still isn't JSON after parseGeminiJson is asked for once more (a fresh answer). */
 async function readOnce(key: string, parts: unknown[]): Promise<RawRead> {
+   try {
+      return await readOnceRaw(key, parts);
+   } catch (err) {
+      if (!(err instanceof SyntaxError)) throw err;
+      console.warn('gemini pre-screen: reply was not JSON, asking once more:', err.message);
+      return await readOnceRaw(key, parts);
+   }
+}
+
+async function readOnceRaw(key: string, parts: unknown[]): Promise<RawRead> {
    const res = await fetch(`${URL_BASE}/${GEMINI_MODEL}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
@@ -264,7 +296,7 @@ async function readOnce(key: string, parts: unknown[]): Promise<RawRead> {
       .filter((p) => !p.thought && typeof p.text === 'string')
       .map((p) => p.text)
       .join('');
-   return JSON.parse(text || '{}') as RawRead;
+   return parseGeminiJson(text);
 }
 
 /** How many proof files (in order) fit in the bytes left after the answers; at least 1 when any fit. Pure. */
@@ -297,7 +329,10 @@ export async function gradeWithGemini(
       lockedPdfRead?: Record<string, unknown> | null;
    }
 ): Promise<GeminiResult> {
-   const answerBytes = input.answers.reduce((n, a) => n + (a.video?.bytes.length ?? 0) + (a.photo?.bytes.length ?? 0) + (a.doc?.bytes.length ?? 0), 0);
+   const answerBytes = input.answers.reduce(
+      (n, a) => n + (a.video?.bytes.length ?? 0) + (a.audio?.bytes.length ?? 0) + (a.photo?.bytes.length ?? 0) + (a.doc?.bytes.length ?? 0),
+      0
+   );
    // Too big to send in one go: drop proof files from the end (history screens come last) rather than lose the
    // whole read (2026-11-29: "files too big to send (19 MB)" left a pre-screening with no card).
    const sent = input.incomeFiles.length;
@@ -329,7 +364,9 @@ export async function gradeWithGemini(
                      ? a?.text?.trim() || null
                      : a?.video
                        ? 'video clip below'
-                       : a?.photo
+                       : a?.audio
+                         ? 'sound only (the picture did not upload): audio clip below'
+                         : a?.photo
                          ? 'photo below'
                          : a?.doc
                            ? 'file below'
@@ -347,6 +384,9 @@ export async function gradeWithGemini(
       if (a.video) {
          parts.push({ text: `Video answer for question "${a.q}":` });
          parts.push({ inlineData: { mimeType: a.video.mime || 'video/mp4', data: toBase64(a.video.bytes) } });
+      } else if (a.audio) {
+         parts.push({ text: `Sound-only answer for question "${a.q}" (the picture did not upload):` });
+         parts.push({ inlineData: { mimeType: a.audio.mime || 'audio/wav', data: toBase64(a.audio.bytes) } });
       }
       if (a.photo) {
          parts.push({ text: `Photo for question "${a.q}":` });
@@ -391,7 +431,7 @@ export async function gradeWithGemini(
          continue;
       }
       const fromReads = reads.map((r) => (Array.isArray(r.answers) ? r.answers.find((x) => x?.q === q.id) : undefined)).filter(Boolean);
-      transcripts[q.id] = a?.video ? (fromReads.map((x) => str(x?.transcript)).find(Boolean) ?? null) : null;
+      transcripts[q.id] = a?.video || a?.audio ? (fromReads.map((x) => str(x?.transcript)).find(Boolean) ?? null) : null;
       seen[q.id] = a?.video ? (fromReads.map((x) => toClipCheck(x?.seen)).find(Boolean) ?? null) : null;
    }
    const incomeReads = input.incomeFiles.length

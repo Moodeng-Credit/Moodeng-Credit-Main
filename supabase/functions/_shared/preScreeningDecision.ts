@@ -6,7 +6,7 @@
 //   No account yet → nothing now; claim_pre_screening → notifyPreScreeningClaimed runs this again.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { type CardStamp, linkRows, stampCard } from './adminCards.ts';
+import { type CardStamp, formatDecidedAt, linkRows, stampCard } from './adminCards.ts';
 import { loadIntakeGate } from './intakePlacement.ts';
 import { rejectUser } from './loanAccess.ts';
 import { sendPushToUser } from './pushDelivery.ts';
@@ -120,6 +120,10 @@ async function tellGoodFit(svc: SupabaseClient, userId: string): Promise<string>
       whatsapp_verified_at?: string | null;
    } | null;
    if (!u?.prescreen_path) return 'Shows on their call card.';
+   // Already approved to borrow (prescreen_path stays true after approval): a "book your call" message
+   // would confuse them (2026-12-02: a late ✅ tap on an old card re-sent it to someone who had repaid a loan).
+   const status = await borrowerStatus(svc, userId);
+   if (status) return `${status.line} — nothing sent to them.`;
    const [msg, wa, push, sms] = await Promise.all([
       sendMessengerMessage(u.messenger_psid, { text: goodFitMessengerText() }).catch(() => ({ ok: false })),
       sendBookCallWhatsApp(u, 'good_fit'),
@@ -148,6 +152,31 @@ async function tellGoodFit(svc: SupabaseClient, userId: string): Promise<string>
 // "Good fit" is only the pre-screen: it never lets them borrow, so the stamp says so (2026-11-23: a
 // Good fit was taken for an approval and the borrower waited for a loan that couldn't come).
 const STAMP: Record<Decision, string> = { good: '✅ GOOD FIT (pre-screen) · not approved to borrow yet', not_fit: '❌ NOT A FIT' };
+
+type BorrowerStatus = { approved: boolean; loans: number; repaid: number; line: string };
+/** "👤 Already a borrower — …" for an account that is approved or has had a loan. Null for anyone still signing up. Pure. */
+export const borrowerLine = (approved: boolean, loans: number, repaid: number): string | null => {
+   if (loans > 0) {
+      const done = repaid === loans ? (loans === 1 ? ', repaid' : ', all repaid') : repaid ? `, ${repaid} repaid` : '';
+      return `👤 Already a borrower — ${loans} loan${loans === 1 ? '' : 's'}${done}${approved ? ' · can borrow' : ''}`;
+   }
+   return approved ? '🔓 Already approved to borrow (no loan yet)' : null;
+};
+/** Where their account stands now (funded loans only). Null when not approved and no loan. */
+async function borrowerStatus(svc: SupabaseClient, userId: string | null): Promise<BorrowerStatus | null> {
+   if (!userId) return null;
+   const [{ data: user }, { data: loans }] = await Promise.all([
+      svc.from('users').select('loan_access_status').eq('id', userId).maybeSingle(),
+      svc.from('loans').select('repayment_status').eq('borrower_user_id', userId).not('funded_at', 'is', null)
+   ]);
+   const approved = (user as { loan_access_status?: string } | null)?.loan_access_status === 'approved';
+   const list = (loans ?? []) as Array<{ repayment_status?: string | null }>;
+   const repaid = list.filter((l) => l.repayment_status === 'Paid').length;
+   const line = borrowerLine(approved, list.length, repaid);
+   return line ? { approved, loans: list.length, repaid, line } : null;
+}
+const goodHeader = (status: BorrowerStatus | null) =>
+   status ? `✅ GOOD FIT (pre-screen) · ${status.loans ? 'already a borrower' : 'already approved to borrow'}` : STAMP.good;
 
 /** Telegram taps on the card. ❌ asks once more first (it can reject an account). */
 export const handlePreScreeningCallback = async (svc: SupabaseClient, query: CardQuery, adminChatIds: string[]): Promise<boolean> => {
@@ -234,12 +263,43 @@ export const handlePreScreeningCallback = async (svc: SupabaseClient, query: Car
 
    const decision: Decision = parsed.step === 'good' ? 'good' : 'not_fit';
    const by = nameOf(query.from);
+   const { data: prior } = await svc
+      .from('pre_screenings')
+      .select('user_id, team_decision, team_decided_by, team_decided_at')
+      .eq('id', parsed.id)
+      .maybeSingle();
+   const p = prior as { user_id: string | null; team_decision: Decision | null; team_decided_by: string | null; team_decided_at: string | null } | null;
+   if (decision === 'good') {
+      // Already ✅ (often by the AI on a card from before the buttons said so): nothing to save or send.
+      if (p?.team_decision === 'good') {
+         const status = await borrowerStatus(svc, p.user_id);
+         const when = p.team_decided_at ? ` on ${formatDecidedAt(new Date(p.team_decided_at))}` : '';
+         const detail = [`Already good fit — ${p.team_decided_by ?? 'team'}${when}.`, status?.line, 'Nothing changed, nothing sent.']
+            .filter(Boolean)
+            .join('\n');
+         await Promise.all([
+            answer(detail.replace(/\n/g, ' ')),
+            stampCard(card.chat.id, card.message_id, card.text ?? '', links, {
+               header: goodHeader(status),
+               detail,
+               by: p.team_decided_by,
+               at: p.team_decided_at ? new Date(p.team_decided_at) : undefined
+            })
+         ]);
+         return true;
+      }
+   }
    const result = await decide(svc, parsed.id, decision, by, parsed.reason);
    if (!result) {
       await answer('Couldn’t find that pre-screening.');
       return true;
    }
-   const stamp: CardStamp = { header: `${STAMP[decision]}${parsed.reason ? ` — ${parsed.reason}` : ''}`, detail: result.summary, by };
+   const status = decision === 'good' ? await borrowerStatus(svc, p?.user_id ?? null) : null;
+   const stamp: CardStamp = {
+      header: decision === 'good' ? goodHeader(status) : `${STAMP[decision]}${parsed.reason ? ` — ${parsed.reason}` : ''}`,
+      detail: result.summary,
+      by
+   };
    await Promise.all([answer(result.summary), stampCard(card.chat.id, card.message_id, card.text ?? '', links, stamp)]);
    return true;
 };
@@ -368,7 +428,7 @@ export async function autoRejectPreScreening(
          await callTelegramApi('editMessageReplyMarkup', {
             chat_id: card.chat,
             message_id: card.msg,
-            reply_markup: { inline_keyboard: autoNotFitRows(row.id, intake) }
+            reply_markup: { inline_keyboard: autoNotFitRows(row.id, intake, row.user_id) }
          }).catch(() => undefined);
          await sendTelegramMessage(
             card.chat,

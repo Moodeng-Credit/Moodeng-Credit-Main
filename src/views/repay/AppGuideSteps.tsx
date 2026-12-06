@@ -19,7 +19,11 @@ const buildCards = ({
    path,
    buyTip,
    money,
-   addressCard
+   addressCard,
+   howMuch = null,
+   buyField = null,
+   topUp = null,
+   renderCopyCard
 }: {
    appId: GuideAppId;
    appName: string;
@@ -27,6 +31,10 @@ const buildCards = ({
    buyTip: string | null;
    money: string;
    addressCard: ReactNode;
+   howMuch?: ReactNode;
+   buyField?: ReactNode;
+   topUp?: string | null;
+   renderCopyCard?: (card: ReactNode) => ReactNode;
 }): GuideCard[] => {
    const copy: GuideCard = {
       key: 'copy',
@@ -38,9 +46,10 @@ const buildCards = ({
             : appId === 'gcrypto'
               ? 'I’ll pick USDC (Base) in GCrypto'
               : appId === 'pdax'
-              ? `I’ll pick USDCBASE in ${appName}`
-              : `I’ll pick the Base network in ${appName}`,
-      doneLabel: 'Copied, next'
+                ? `I’ll pick USDCBASE in ${appName}`
+                : `I’ll pick the Base network in ${appName}`,
+      doneLabel: 'Copied, next',
+      wrap: renderCopyCard
    };
 
    if (appId === 'gcrypto') {
@@ -50,14 +59,25 @@ const buildCards = ({
             title: 'Open GCrypto, top up pesos',
             text: 'GCash → GCrypto → Top Up.',
             img: `${GCRYPTO_IMG}/step1-topup.webp`,
+            tip: topUp ? `Top up at least ${topUp}` : null,
             open: true
+         },
+         // The number on its own card first (they read it, tap Got it), then the buy card with one thing to
+         // copy: the amount (owner 2026-12-05). Always here, so the card count never moves mid-flow.
+         {
+            key: 'howmuch',
+            title: 'How much USDC to buy',
+            content: howMuch,
+            tip: howMuch ? null : buyTip,
+            doneLabel: 'Got it'
          },
          {
             key: 'buy',
             title: 'Buy USDC (Base)',
-            text: 'Trade → Buy → USDC (Base), also shown as USDCBASE.',
+            text: 'Tap Trade, then Buy, then USDC (Base).',
             img: `${GCRYPTO_IMG}/step2-trade.webp`,
-            tip: buyTip
+            content: buyField,
+            tip: buyField ? null : buyTip
          },
          copy,
          // Paste + check + send were two cards; one is enough (the send form already shows "USDC (Base)").
@@ -97,7 +117,8 @@ const buildCards = ({
             key: 'instapay',
             title: 'Send pesos to PDAX',
             text: 'Your bank or GCash → InstaPay → PDAX. Type the pesos, confirm.',
-            img: `${PDAX_IMG}/step0b-instapay.webp`
+            img: `${PDAX_IMG}/step0b-instapay.webp`,
+            tip: topUp ? `Send at least ${topUp}` : null
          },
          {
             key: 'find',
@@ -110,7 +131,8 @@ const buildCards = ({
             title: 'Buy → type the pesos → Buy USDC',
             text: 'Type it in pesos (₱), not USDC.',
             img: `${PDAX_IMG}/step6-amount.webp`,
-            tip: buyTip,
+            content: buyField,
+            tip: buyField ? null : buyTip,
             danger: 'Says “Insufficient PHP Balance”? Cash in more pesos first.'
          },
          copy,
@@ -163,6 +185,14 @@ type Props = {
    addressCard: ReactNode;
    /** The live "waiting for your money" card shown after the last step. */
    finalStep: ReactNode;
+   /** GCrypto: the "How much USDC to buy" box (its own card, before the buy card). */
+   howMuch?: ReactNode;
+   /** GCrypto / PDAX: the amount to paste, with its Copy button, on the buy card. */
+   buyField?: ReactNode;
+   /** GCrypto / PDAX: the pesos to top up / send in first (the same figure the buy cards use). */
+   topUp?: string | null;
+   /** Wraps the address card (Repay: the Base games show in its place until they're done). */
+   renderCopyCard?: (card: ReactNode) => ReactNode;
    memoryKey?: string;
    onStep?: (index: number, key: string) => void;
 };
@@ -177,6 +207,10 @@ export default function AppGuideSteps({
    openApp,
    addressCard,
    finalStep,
+   howMuch,
+   buyField,
+   topUp,
+   renderCopyCard,
    memoryKey,
    onStep
 }: Props) {
@@ -184,11 +218,16 @@ export default function AppGuideSteps({
       <GuideCards
          appName={appName}
          appLogo={appLogo}
-         cards={buildCards({ appId, appName, path, buyTip, money, addressCard })}
+         cards={buildCards({ appId, appName, path, buyTip, money, addressCard, howMuch, buyField, topUp, renderCopyCard })}
          onOpenApp={openApp}
          finalStep={finalStep}
          memoryKey={memoryKey}
          onStep={onStep}
       />
    );
+}
+
+/** How many cards the app's guide shows, the waiting card included (the "6 steps" on the app picker). */
+export function guideCardTotal(appId: GuideAppId): number {
+   return buildCards({ appId, appName: '', path: '', buyTip: null, money: '', addressCard: null }).length + 1;
 }

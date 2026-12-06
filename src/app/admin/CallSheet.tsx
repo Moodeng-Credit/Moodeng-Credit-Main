@@ -31,6 +31,8 @@ import {
 } from '@/app/admin/callSheetData';
 import IndonesiaContactCard from '@/app/admin/IndonesiaContactCard';
 import CallFollowupsPanel from '@/app/admin/CallFollowupsPanel';
+import CallSentBack from '@/app/admin/CallSentBack';
+import TruthFunnel from '@/app/admin/TruthFunnel';
 import ProofHistory from '@/app/admin/ProofHistory';
 import ProofRequestComposer from '@/app/admin/ProofRequestComposer';
 import SocialHandlesLine from '@/app/admin/SocialHandlesLine';
@@ -876,6 +878,10 @@ export default function CallSheet({ row, onClose }: { row: AdminCallApprovalRow;
             <div className="grid gap-5 lg:grid-cols-[minmax(0,25rem)_minmax(0,1fr)] lg:items-start">
                {/* Left: who they are. Stays in view while the host fills in the right side. */}
                <aside className="space-y-3 lg:sticky lg:top-[60px] lg:max-h-[calc(100vh-76px)] lg:overflow-y-auto lg:pr-1">
+                  {/* What they told us vs each check of it, down to paying back. */}
+                  <TruthFunnel userId={row.userId} />
+                  {/* What they sent since the call (asked-for proof + proof of income), open on top. */}
+                  <CallSentBack callStartsAt={row.callStartsAt} userId={row.userId} />
                   <Pane title="Who you're meeting">
                      <FaceStrip face={face} light />
                   </Pane>

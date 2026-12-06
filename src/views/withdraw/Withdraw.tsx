@@ -15,7 +15,6 @@ import {
    Loader2,
    MessageCircle,
    PlayCircle,
-   QrCode,
    ShieldAlert,
    X
 } from 'lucide-react';
@@ -761,49 +760,35 @@ function DirectPesoCard({ onSelect, spendable }: { onSelect: () => void; spendab
    );
 }
 
-/** The same card for the cash-out to your own bank's QR (shown while the bank payout is down). */
-function QrPesoCard({ onSelect, spendable, recommended }: { onSelect: () => void; spendable: number | null; recommended?: boolean }) {
+/** The cash-out to your own bank's QR as a plain row, like GCrypto and PDAX (owner, 2026-12-04). Icon made with
+ * Gemini in the app's 3D style: public/withdraw/bank-qr-icon.webp. */
+function BankQrAppIcon({ className = '' }: { className?: string }) {
+   return (
+      <div className={`rounded-[16px] overflow-hidden bg-[#7b64f4] ${className}`}>
+         <img src="/withdraw/bank-qr-icon.webp" alt="" width={46} height={46} className="h-full w-full object-cover" />
+      </div>
+   );
+}
+
+function QrPesoRow({ onSelect, spendable }: { onSelect: (id: Provider) => void; spendable: number | null }) {
    const { value: phpRate } = useUsdcRate('php');
    const pesos = estimatePesos(spendable, phpRate);
    const overCap = pesos != null && pesos > QR_MAX_PHP;
    return (
-      <button onClick={onSelect} className="relative w-full text-left outline-none">
-         {recommended ? (
-            <div className="absolute -top-[9px] left-[14px] z-10 bg-[var(--primary)] rounded-full px-[7px] py-[2px] shadow-sm flex items-center justify-center">
-               <span className="text-[8px] font-bold text-white uppercase tracking-[0.4px] leading-none">Recommended</span>
-            </div>
-         ) : null}
-         <div
-            className="rounded-[12px] border-2 border-[#6b55f7] bg-[var(--surface,#fff)] px-[14px] pt-[14px] pb-[14px] transition-all active:scale-[0.99]"
-            style={{ boxShadow: '0px 6px 18px rgba(107,85,247,0.16)' }}
-         >
-            <p className="flex items-center gap-[8px] text-[13px] font-semibold text-[var(--text-muted,#594d65)]">
-               <PhFlag className="h-[11px] w-[16px]" /> Cash out with
-            </p>
-            <p className="mt-[2px] text-[24px] font-black italic leading-[1.15] tracking-[-0.4px] text-[#6b55f7] dark:text-[#b3a6ff]">
-               Your bank&apos;s QR
-            </p>
-            <div className="mt-[10px] flex items-center gap-[10px]">
-               <span className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[11px] bg-[var(--surface-2,#f1eeff)]">
-                  <QrCode className="w-[26px] h-[26px] text-[#6b55f7] dark:text-[#a98bff]" strokeWidth={2.2} />
-               </span>
-               <p className="text-[14px] leading-[18px] text-[var(--text-muted,#45556c)]">Upload the QR from your bank app. No typing.</p>
-            </div>
-            {overCap ? (
-               <p className="mt-[10px] text-[14px] text-[var(--text-muted,#45556c)]">
-                  Up to <span className="font-bold text-[var(--ink)]">₱{QR_MAX_PHP.toLocaleString('en-PH')}</span> per cash-out · a fee each
-                  time
-               </p>
-            ) : pesos != null ? (
-               <p className="mt-[10px] text-[14px] text-[var(--text-muted,#45556c)]">
-                  You get about <span className="font-bold text-[var(--ink)]">₱{pesos.toLocaleString('en-PH')}</span> · fees included
-               </p>
-            ) : null}
-            <span className="mt-[12px] flex w-full items-center justify-center gap-[8px] rounded-[36px] bg-[linear-gradient(85deg,#ffe27a_0%,#ffbe1a_98%)] py-[12px] text-[16px] font-bold text-[#4a2a00] shadow-[0_6px_16px_rgba(255,180,0,0.35)]">
-               Tap to cash out <ChevronRight className="w-[18px] h-[18px]" strokeWidth={2.6} />
-            </span>
-         </div>
-      </button>
+      <PickerRow
+         onSelect={onSelect}
+         id="qr"
+         icon={<BankQrAppIcon className="w-[46px] h-[46px]" />}
+         name="Your bank's QR"
+         line1="Upload the QR from your bank app"
+         line2={
+            overCap
+               ? `Up to ₱${QR_MAX_PHP.toLocaleString('en-PH')} each time · a fee each`
+               : pesos != null
+                 ? `About ₱${pesos.toLocaleString('en-PH')} · fees included`
+                 : 'Straight to your bank · fees included'
+         }
+      />
    );
 }
 
@@ -823,18 +808,13 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
    // goes away if the check comes back saying the QR cash-out is off for them.
    const qrCard = !isIndo && (isPreview || !marketLoading) && (phPayout === null || Boolean(phPayout && qrCashout));
    const bankPayout = bankCard || qrCard;
-   // More than one QR cash-out's worth (₱25,000): two cash-outs = two fees, so the QR card drops to the
-   // bottom without the Recommended tag and the exchange apps lead, PDAX recommended (2026-11-15).
-   const { value: phpRate } = useUsdcRate('php');
-   const estPesos = estimatePesos(spendable, phpRate);
-   // Under $35 the QR fee hurts (2026-11-16: small borrowers saw it and stopped), so GCrypto leads,
-   // recommended, and the QR card drops to the bottom without the tag. Unknown balance = no change.
+   // Under $35 the peso banner isn't shown (2026-11-16: small borrowers saw the QR fee and stopped).
    const smallBalance = !isIndo && spendable != null && spendable < SMALL_CASHOUT_USDC;
-   const qrLast = qrCard && ((estPesos != null && estPesos > QR_MAX_PHP) || smallBalance);
-   const qrTop = bankPayout && !qrLast;
    const pesoBanner = bankPayout && !smallBalance;
    const inEurope = useInEurope(isPreview);
-   const gcryptoFirst = smallBalance && !inEurope;
+   // Order for everyone in the Philippines (owner, 2026-12-04): 1 GCrypto (recommended), 2 PDAX, 3 the bank
+   // QR / bank card, then Maya. Whatever the balance: the bank QR is never on top any more.
+   const gcryptoFirst = !inEurope;
    // Send to Maya (USDC on Solana through Relay): only once the server switch opens it for this account.
    const mayaOn = useMayaEnabled(isPreview) && !isIndo;
    // No region/IP check here (deliberately removed): `useRegion()` is an IP-based guess, not
@@ -860,7 +840,7 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
       <PickerRow
          onSelect={selectProvider}
          id="coinsph"
-         recommended={!COINS_PH_SUSPENDED && !qrTop && !inEurope && !smallBalance}
+         recommended={!COINS_PH_SUSPENDED && !inEurope && !smallBalance}
          paused={COINS_PH_SUSPENDED}
          icon={<CoinsPhAppIcon className="w-[46px] h-[46px]" />}
          name="Coins.ph"
@@ -918,21 +898,6 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                 the recommended default for everyone; a user genuinely abroad can still pick
                 Binance themselves. */}
             <div className="space-y-[10px]">
-               {qrTop && (
-                  <>
-                     {/* The QR is the one straight-to-bank way shown (2026-11-13: it's the route proven to pay out). The
-                         account-number card only shows if the QR cash-out is switched off; inside the QR flow it stays as
-                         the fallback when Stableyard won't take a QR. */}
-                     {qrCard ? (
-                        <QrPesoCard onSelect={() => selectProvider('qr')} spendable={spendable} recommended />
-                     ) : (
-                        <DirectPesoCard onSelect={() => selectProvider('bank')} spendable={spendable} />
-                     )}
-                     <p className="text-[18px] font-black italic leading-[1.2] tracking-[-0.3px] text-[var(--text-muted,#594d65)] pt-[10px] pb-[2px]">
-                        Or sell on an exchange app
-                     </p>
-                  </>
-               )}
                {inEurope && !isIndo && (
                   <>
                      <PickerRow
@@ -978,10 +943,9 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                {!isIndo && (
                   <>
                      {!COINS_PH_SUSPENDED && coinsPhRow}
-                     {/* Under the bank QR card the order is GCrypto, PDAX, Maya (Nov 2026). Without the QR card,
-                         PDAX is the recommended route, so it stays on top. */}
-                     {/* Under $35 GCrypto leads, recommended, with "No fees" (2026-11-16). */}
-                     {COINS_PH_SUSPENDED && !qrTop && !gcryptoFirst && (
+                     {/* Order (2026-12-04): GCrypto (recommended, "No fees"), PDAX, then the bank QR, then Maya.
+                         In Europe Kraken leads, so PDAX comes before GCrypto there. */}
+                     {COINS_PH_SUSPENDED && !gcryptoFirst && (
                         <PickerRow
                            onSelect={selectProvider}
                            id="pdax"
@@ -1001,7 +965,7 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                         line1="Cash out straight to your GCash"
                         line2={gcryptoFirst ? 'No fees · GCash balance · ~5 min' : 'GCash balance · ~5 min'}
                      />
-                     {(!COINS_PH_SUSPENDED || qrTop || gcryptoFirst) && (
+                     {(!COINS_PH_SUSPENDED || gcryptoFirst) && (
                         <PickerRow
                            onSelect={selectProvider}
                            id="pdax"
@@ -1011,6 +975,14 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                            line2="Bank, GCash or Maya · ~30 min"
                         />
                      )}
+                     {/* Third: straight to their bank through Stableyard. The bank QR card when the QR cash-out is on;
+                         the account-number card only if the QR cash-out is off and the bank payout is up. */}
+                     {bankPayout &&
+                        (qrCard ? (
+                           <QrPesoRow onSelect={selectProvider} spendable={spendable} />
+                        ) : (
+                           <DirectPesoCard onSelect={() => selectProvider('bank')} spendable={spendable} />
+                        ))}
                      {/* Maya is listed after PDAX and GCrypto (Nov 2026). */}
                      {mayaOn && (
                         <PickerRow
@@ -1022,8 +994,6 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                            line2="Fee ≈ $0.03 · a few seconds"
                         />
                      )}
-                     {/* Over ₱25,000 the QR card sits last (two cash-outs, two fees), not recommended. */}
-                     {qrLast && <QrPesoCard onSelect={() => selectProvider('qr')} spendable={spendable} />}
                      {/* Binance P2P is the hardest route, so it waits behind "More options". A paused Coins.ph
                          isn't listed at all: a greyed-out row nobody can use only adds noise. */}
                      {showMore ? (

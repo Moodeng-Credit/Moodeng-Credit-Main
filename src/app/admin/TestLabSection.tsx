@@ -4,12 +4,13 @@ import { useState } from 'react';
 
 import useWallet, { useActivePaymentMethod } from '@/hooks/useWallet';
 
+import OpenfortFundingTest from '@/app/admin/OpenfortFundingTest';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import AnyNetworkDeposit from '@/views/repay/AnyNetworkDeposit';
 
 // Admin → More → Test lab: a place to try things for real before people do. Tools: the Stableyard
 // credential check, email + KYC setup for your own Stableyard account, a Stableyard External QR
-// payment test, a bank payout (off-ramp) test, and a Stableyard deposit test. (The old Semaphore SMS tools were removed on
+// payment test, a bank payout (off-ramp) test, a Stableyard deposit test, and an Openfort deposit test. (The old Semaphore SMS tools were removed on
 // 2026-10-20: Moodeng no longer uses Semaphore, and its error replies blanked this whole page.)
 
 const cardClass = 'space-y-3 rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-4 sm:p-5';
@@ -608,6 +609,16 @@ export default function TestLabSection() {
             </p>
             <div className="rounded-2xl bg-[#f5f4fa] p-3">
                <AnyNetworkDeposit />
+            </div>
+         </div>
+         <div className={cardClass}>
+            <p className="text-base font-bold text-white">Openfort deposit (test)</p>
+            <p className="text-sm text-[#a89bb8]">
+               Not shown to borrowers. Openfort gives one address per network. Money sent there should arrive in YOUR Moodeng wallet as USDC
+               on Base. Uses real money: try a few dollars.
+            </p>
+            <div className="rounded-2xl bg-[#f5f4fa] p-3">
+               <OpenfortFundingTest />
             </div>
          </div>
       </div>

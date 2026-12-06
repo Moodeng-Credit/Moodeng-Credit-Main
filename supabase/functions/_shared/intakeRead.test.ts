@@ -13,7 +13,7 @@ import {
    serverReads,
    tier1Line
 } from './intakePlacement.ts';
-import { bettingOf, intakeMonthlyPhp, sendersOf, toIntakeRead } from './intakeRead.ts';
+import { bettingOf, intakeMonthlyPhp, payslipCard, sendersOf, toIntakeRead } from './intakeRead.ts';
 
 // Made-up rows only.
 const tx = (date: string, description: string, amount: number) => ({
@@ -83,8 +83,9 @@ Deno.test('senders: one sender in 2+ months is regular', () => {
    assertEquals(sendersOf(doc([tx('2026-10-15', 'Received from A', 5000), tx('2026-11-02', 'Received from B', 4000)])).regular, false);
 });
 
-Deno.test('payslip: doubled only for 13–16 days; unknown period counted as is', () => {
-   assertEquals(intakeMonthlyPhp(read({ period_start: '2026-11-01', period_end: '2026-11-15' }), null), 18000);
+Deno.test('payslip: counted as it shows, a half month is never doubled', () => {
+   // One half-month payslip is half a month: never doubled (2026-12-03), the card asks for the other half.
+   assertEquals(intakeMonthlyPhp(read({ period_start: '2026-11-01', period_end: '2026-11-15' }), null), 9000);
    assertEquals(intakeMonthlyPhp(read({ period_start: '2026-11-01', period_end: '2026-11-07' }), null), 9000);
    assertEquals(intakeMonthlyPhp(read({ period_start: null, period_end: null }), null), 9000);
    assertEquals(intakeMonthlyPhp(read({ currency: 'USD' }), null), null);
@@ -102,6 +103,28 @@ Deno.test('a bill read gives amount due, due date and months late', () => {
    });
    const r = toIntakeRead('bill', 't/intake-bill-1.jpg', read({ doc_type: 'other' }), d);
    assertEquals([r.amount_due, r.due_date, r.months_late, r.monthly_php], [1234.5, '2026-12-05', 3, null]);
+});
+
+Deno.test('a statement read saves the pay on each payday and where its own figure came from (2026-12-04)', () => {
+   // Pay lands as a different amount each payday; money in also has friends' transfers.
+   const d = doc(
+      [
+         tx('2026-11-02', 'Transfer from K. Santos', 5000),
+         tx('2026-11-06', 'Payroll transfer', 1170),
+         tx('2026-11-14', 'Transfer from own bank', 16800),
+         tx('2026-11-19', 'Transfer from J. Cruz', 3000),
+         tx('2026-11-30', 'Transfer from own bank', 8500),
+         tx('2026-12-01', 'Payroll transfer', 1170)
+      ],
+      { doc_type: 'bank_statement', period_start: '2026-11-01', period_end: '2026-12-01' }
+   );
+   const r = toIntakeRead('gcash', 't/intake-gcash-1.pdf', read({ doc_type: 'bank_statement', net_pay: null, monthly_in: 35640, period_start: '2026-11-01', period_end: '2026-12-01' }), d);
+   assertEquals(r.payday_php, { d1530: 25300, end: 8500 });
+   // The tiny "payroll" line is no longer pay (#2073): the figure is the money in.
+   assertEquals(r.pay_source, 'money_in');
+   // A payslip has neither.
+   const slip = toIntakeRead('proof', 't/intake-proof-1.jpg', read(), doc([], { doc_type: 'payslip' }));
+   assertEquals([slip.payday_php, slip.pay_source], [undefined, undefined]);
 });
 
 Deno.test('an unreadable proof keeps its path and says so', () => {
@@ -241,4 +264,68 @@ Deno.test('spec 3.8: the worked case gets ONE specific Messenger request, and th
    );
    // "The proof is right": nothing to ask.
    assertEquals(proofAskQuestion(evaluateIntake({ ...a, mismatch: { v: 'proof_right' } }, reads)), null);
+});
+
+// ---- The payslip card: which half came, which half is next (made-up payslips only) ----
+const slip = (period_start: string | null, period_end: string | null, gross_pay: number, net_pay: number, frequency: null | 'monthly' | 'semi_monthly' = null) => ({
+   period_start,
+   period_end,
+   gross_pay,
+   net_pay,
+   employer: 'ABC Corp',
+   frequency
+});
+const payslipRead = (over: Record<string, unknown> = {}) =>
+   ({ path: 'p', status: 'read', readable: true, doc_type: 'payslip', monthly_php: 9000, period_days: 15, currency: 'PHP', warnings: [], ...over }) as never;
+const slipsDoc = (slips: ReturnType<typeof slip>[]) => ({ doc_type: 'payslip', period_start: null, period_end: null, payslip: null, slips }) as never;
+const TODAY_CARD = '2026-12-03';
+
+Deno.test('payslip card: one half → "got Nov 1–15", still need Nov 16–30, counted as it shows', () => {
+   const r = payslipCard(payslipRead(), slipsDoc([slip('2026-11-01', '2026-11-15', 10000, 9000)]), TODAY_CARD);
+   assertEquals(r.pay_halves, { got: ['Nov 1–15'], full: false, need: 'Nov 16–30' });
+   assertEquals(r.monthly_php, 9000);
+});
+
+Deno.test('payslip card: the second half of the month → still need the first', () => {
+   const r = payslipCard(payslipRead(), slipsDoc([slip('2026-11-16', '2026-11-30', 10000, 9000)]), TODAY_CARD);
+   assertEquals(r.pay_halves, { got: ['Nov 16–30'], full: false, need: 'Nov 1–15' });
+});
+
+Deno.test('payslip card: both halves → a whole month, gross and net added up, deductions over 20% off once', () => {
+   // Gov't deductions on the first cut-off, a salary loan on the second: month gross 24,000, net 17,000.
+   // countedPay: 17,000 + min(7,000, 20% of 24,000 = 4,800) = 21,800.
+   const r = payslipCard(
+      payslipRead({ monthly_php: 8000, period_start: '2026-11-16', period_end: '2026-11-30' }),
+      slipsDoc([slip('2026-11-16', '2026-11-30', 12000, 8000), slip('2026-11-01', '2026-11-15', 12000, 9000)]),
+      TODAY_CARD
+   );
+   assertEquals(r.pay_halves, { got: ['Nov 1–15', 'Nov 16–30'], full: true });
+   assertEquals(r.monthly_php, 21800);
+   assertEquals([r.period_start, r.period_end, r.period_days], ['2026-11-01', '2026-11-30', 30]);
+});
+
+Deno.test('payslip card: two halves of different months are not a month → need the newest one\'s other half', () => {
+   const r = payslipCard(payslipRead(), slipsDoc([slip('2026-10-16', '2026-10-31', 10000, 9000), slip('2026-11-16', '2026-11-30', 10000, 9000)]), TODAY_CARD);
+   assertEquals(r.pay_halves, { got: ['Oct 16–31', 'Nov 16–30'], full: false, need: 'Nov 1–15' });
+});
+
+Deno.test('payslip card: no printed period but semi-monthly → asked without dates; monthly → nothing asked', () => {
+   assertEquals(payslipCard(payslipRead(), slipsDoc([slip(null, '2026-11-15', 10000, 9000, 'semi_monthly')]), TODAY_CARD).pay_halves, {
+      got: ['Nov 15'],
+      full: false,
+      need: ''
+   });
+   assertEquals(payslipCard(payslipRead(), slipsDoc([slip('2026-11-01', '2026-11-30', 20000, 18000)]), TODAY_CARD).pay_halves, { got: ['Nov 1–30'], full: true });
+   assertEquals(payslipCard(payslipRead(), slipsDoc([slip(null, '2026-11-30', 20000, 18000)]), TODAY_CARD).pay_halves, { got: ['Nov 30'], full: false });
+});
+
+Deno.test('payslip card: an old half (over 45 days) asks nothing here; a history is left alone', () => {
+   assertEquals(payslipCard(payslipRead(), slipsDoc([slip('2026-09-01', '2026-09-15', 10000, 9000)]), TODAY_CARD).pay_halves, { got: ['Sep 1–15'], full: false });
+   const history = payslipRead({ doc_type: 'gcash_history' });
+   assertEquals(payslipCard(history, slipsDoc([slip('2026-11-01', '2026-11-15', 10000, 9000)]), TODAY_CARD), history);
+});
+
+Deno.test('payslip card: an older read with no list uses the one payslip', () => {
+   const doc = { doc_type: 'payslip', period_start: '2026-11-01', period_end: '2026-11-15', payslip: { gross_pay: 10000, net_pay: 9000, employer: 'ABC' } } as never;
+   assertEquals(payslipCard(payslipRead(), doc, TODAY_CARD).pay_halves, { got: ['Nov 1–15'], full: false, need: 'Nov 16–30' });
 });

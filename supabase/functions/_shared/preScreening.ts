@@ -24,6 +24,7 @@ import { type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof 
 import { intakeCardLines, placeIntake } from './intakePlacement.ts';
 import { statementForPreScreening } from './statementTeam.ts'; // HOOK: statement step
 import { incomeCheckRow } from './incomeCheckLink.ts';
+import { startPayslipRead } from './prescreenPayslip.ts';
 import {
    MEDICAL_PROMPT,
    medicalFromAnswer,
@@ -45,7 +46,9 @@ import {
 } from './prescreenV2.ts';
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { withToday } from './aiToday.ts';
+import { withProfileButton } from './adminProfile.ts';
 import { askToUnlockPdf, isLockedPdf } from './lockedPdfAsk.ts';
+import { gamblingNotCheckedLine, gamblingRedFlag, keepEarlierGambling, loadGamblingMerchants, scanForGambling, type StatementGambling } from './statementGambling.ts';
 import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
 import { applyUrgency, urgencyCheck } from './preScreenUrgency.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
@@ -60,24 +63,20 @@ export const preScreeningDecisionRows = (id: string): TelegramInlineKeyboard => 
    preScreeningDecisionRow(id),
    [{ text: '💬 Ask more', callback_data: `pq:ask:${id}` }]
 ];
-// The card's link rows: ▶️ Watch the answers, and 💰 Income check when the income questions were asked
-// (`intake`). Every place that builds the card's keyboard from scratch uses these, so neither link is lost
-// when the keyboard is replaced later. (Places that edit the keyboard of a card they hold keep its URL rows
-// with adminCards.linkRows.)
-export const preScreeningLinkRows = (id: string, intake = false): TelegramInlineKeyboard => [
-   [{ text: '▶️ Watch the answers', url: `${ADMIN_URL}?screen=${id}` }],
-   ...(intake ? [incomeCheckRow(id)] : [])
-];
+// The card's link rows: ▶️ Watch the answers, 👤 Open profile once they have an account (`userId`,
+// adminProfile.ts), and 💰 Income check when the income questions were asked (`intake`). Every place that builds
+// the card's keyboard from scratch uses these, so no link is lost when the keyboard is replaced later. (Places
+// that edit the keyboard of a card they hold keep its URL rows with adminCards.linkRows.)
+export const preScreeningLinkRows = (id: string, intake = false, userId?: string | null): TelegramInlineKeyboard =>
+   withProfileButton([[{ text: '▶️ Watch the answers', url: `${ADMIN_URL}?screen=${id}` }], ...(intake ? [incomeCheckRow(id)] : [])], userId);
 // After the AI's ✅ Good fit: the card says so, ❌ still overrules (asks why first, like a team ❌).
-export const autoGoodRows = (id: string, intake = false): TelegramInlineKeyboard => [
+export const autoGoodRows = (id: string, intake = false, userId?: string | null): TelegramInlineKeyboard => [
    [{ text: '✅ AUTO GOOD FIT (pre-screen) · tap to overrule ❌', callback_data: `ps:no:${id}` }],
-   ...preScreeningLinkRows(id, intake)
+   ...preScreeningLinkRows(id, intake, userId)
 ];
 // After the AI's ❌: one link button that says so (it opens the answers), and 💰 Income check when asked.
-export const autoNotFitRows = (id: string, intake = false): TelegramInlineKeyboard => [
-   [{ text: '❌ AUTO NOT A FIT · ▶️ Watch the answers', url: `${ADMIN_URL}?screen=${id}` }],
-   ...(intake ? [incomeCheckRow(id)] : [])
-];
+export const autoNotFitRows = (id: string, intake = false, userId?: string | null): TelegramInlineKeyboard =>
+   withProfileButton([[{ text: '❌ AUTO NOT A FIT · ▶️ Watch the answers', url: `${ADMIN_URL}?screen=${id}` }], ...(intake ? [incomeCheckRow(id)] : [])], userId);
 // ❌ asks why (one tap) — the reason teaches the AI (loadTeamExamples) and shows on the card.
 export const NOT_FIT_REASONS: Record<string, string> = {
    vague: 'Vague answers',
@@ -194,6 +193,8 @@ export type PreScreenGrade = {
    pdf_unlock_line?: string | null;
    /** When the password they sent on Messenger opened it (lockedPdfAsk.tryPdfPassword); kept across re-grades. */
    pdf_unlocked_at?: string | null;
+   /** Gambling lines in their history, checked line by line (statementGambling.ts): a red flag, never auto ✅. */
+   gambling?: StatementGambling | null;
 };
 
 /**
@@ -358,6 +359,8 @@ They were also asked for about 1 month of proof of income (e-wallet or bank hist
 - 5-7: real income but thin, short, someone else's name, or only partly fits what they said
 - 2-4: barely any income, or it clearly contradicts what they said
 - 0-1: not proof of income at all, or "warnings" show signs of an edited or AI-made file
+A payslip, certificate of employment or salary letter from a business THEY own or run (they say they are its owner, CEO, founder, proprietor or "entrepreneur", or the employer is their own business) is self-issued: anyone can print one for themselves, so it is NOT proof of income. Score it 0-3 and add the flag "self-issued payslip from their own business, not proof". (A bank or e-wallet history showing real customers paying them is still real proof for a business owner.)
+Someone with a big income (about ₱50,000+ a month) or plenty of savings has no real need for a small loan. When their income is that big, or they say they don't need the money, can pay it anyway, or just want to try or test how the loan works, add the flag "doesn't need a small loan: ask why they are here". Workers abroad (OFWs) earning more than that is normal: not this flag on income alone.
 Then review everything together: does the name on the document match their name, does the job and income they said match the document, do the answers agree with each other. Put each thing that does not add up in "flags" (short plain English); leave it empty when everything fits.
 ${MEDICAL_PROMPT}
 Questions of kind "photo" or "doc" have no transcript here (you cannot see them): leave them out of "answers".
@@ -675,7 +678,9 @@ async function tellTeam(
    // v2 job photos / COE: posted as a reply to the card so the team sees them in the chat.
    files: TelegramUpload[] = [],
    // The income questions were asked: a link to the admin Income check page.
-   intake = false
+   intake = false,
+   // Whose 👤 Open profile button the card gets (their account; none before sign-up).
+   profileUserId: string | null = accountId
 ) {
    const url = `${ADMIN_URL}?screen=${id}`;
    // Done after sign-up (the normal path since 2026-11-18): say whose account it is.
@@ -693,7 +698,7 @@ async function tellTeam(
    if (chat) {
       const keyboard: TelegramInlineKeyboard = [
          ...(decide ? preScreeningDecisionRows(id) : []),
-         ...preScreeningLinkRows(id, intake)
+         ...preScreeningLinkRows(id, intake, profileUserId)
       ];
       const sent = (await sendTelegramMessage(chat, text, { inlineKeyboard: keyboard }).catch((err) => {
          console.error('pre-screening telegram failed', err);
@@ -830,6 +835,9 @@ export async function gradePreScreening(
    ];
 
    let incomeRead: IncomeProofRead | null = null;
+   // Every line of their history checked for gambling (statementGambling.ts); runs next to the grade.
+   let gambling: StatementGambling | null = null;
+   const merchants = loadGamblingMerchants(svc);
    let pdfLocked = false;
    // How a locked proof-of-income PDF was opened, for the team card (never the password).
    let pdfUnlock: 'standard' | 'typed' | 'failed' | null = null;
@@ -862,6 +870,18 @@ export async function gradePreScreening(
                      // A locked PDF makes Gemini refuse the whole request (400 "Unable to process input"): leave it out.
                      if (q.kind === 'doc' && isLockedPdf(file)) return { q: q.id, text: null, video: null };
                      return q.kind === 'photo' ? { q: q.id, photo: file, extra: photoFacts(a) } : { q: q.id, doc: file };
+                  }
+                  // No video file but the sound uploaded: Gemini hears the wav. Before 2026-12-02 it was skipped, so the
+                  // answer read "Not heard" even when they talked the whole time. A wav that won't download = as before.
+                  const sound = !a?.text?.trim() && !a?.video && a?.audio ? await download(a.audio).catch(() => null) : null;
+                  if (sound) {
+                     return {
+                        q: q.id,
+                        text: null,
+                        video: null,
+                        audio: { mime: 'audio/wav', bytes: sound.bytes },
+                        ...(q.kind === 'medical' && a?.choice ? { extra: { choice: a.choice } } : {})
+                     };
                   }
                   if (a?.text?.trim() || !a?.video) {
                      return {
@@ -906,6 +926,13 @@ export async function gradePreScreening(
                  )
                : null;
          const lockedRead = pdfRead?.readable ? pdfRead : unlocked && carried ? carried : (pdfRead ?? null);
+         const scanning = scanForGambling({
+            files,
+            passwords: unlocked?.passwords ?? null,
+            geminiKey,
+            merchants: await merchants,
+            ownNames: [row.name, ...otherNames]
+         }).catch(() => null);
          gemini = await gradeWithGemini(geminiKey, {
             name: row.name,
             otherNames,
@@ -917,6 +944,7 @@ export async function gradePreScreening(
             lockedPdfRead: lockedRead?.readable ? lockedPdfFacts(lockedRead) : null
          });
          Object.assign(transcripts, gemini.transcripts);
+         gambling = await scanning;
          incomeRead = gemini.income?.readable ? gemini.income : (lockedRead ?? gemini.income);
          // Only locked files and none opened: no AI read, just "password-protected PDF" (#1918; no AI call).
          if (!incomeRead && files.length && !openFiles.length && !openedFiles.length && !carried) {
@@ -958,7 +986,15 @@ export async function gradePreScreening(
                  const unlocked = rule ? lockedPdfState(rule, opts.passwords, !!carried) : null;
                  if (unlocked?.locked) pdfLocked = true;
                  if (unlocked) pdfUnlock = unlocked.how;
+                 const scanning = scanForGambling({
+                    files: loaded,
+                    passwords: unlocked?.passwords ?? null,
+                    geminiKey,
+                    merchants: await merchants,
+                    ownNames: [row.name, ...otherNames]
+                 }).catch(() => null);
                  incomeRead = unlocked ? (await readIncomeDoc(apiKey, loaded, { passwords: unlocked.passwords })).read : await readIncomeProof(apiKey, loaded);
+                 gambling = await scanning;
                  if (unlocked && carried && !incomeRead.readable) incomeRead = carried;
                  if (!incomeRead.readable && incomeRead.problem) problems.push(`income proof: ${incomeRead.problem}`);
               } catch (err) {
@@ -1070,12 +1106,15 @@ export async function gradePreScreening(
          })
    );
    const overall = capForPermit(applyUrgency(afterLying, urgency), permit);
+   // A re-grade that can't open the locked PDF again keeps what the earlier check found in it.
+   const gamblingNow = keepEarlierGambling(gambling, row.grade?.gambling);
    const grade: PreScreenGrade = {
       ...built,
       overall,
       verdict: verdictFor(overall),
       answers,
       flags: [
+         ...[gamblingRedFlag(gamblingNow), gamblingNotCheckedLine(gamblingNow)].filter((f): f is string => !!f),
          ...(lying ? ['🛌 Lying down in the video — counts as a reject; your call (not auto-rejected)'] : []),
          ...(urgency ? [`🚨 Urgency: ${urgency.reasons.join(', ')} — score cut hard, not auto-approved; your call`] : []),
          ...(cut.points ? [`🎥 −${cut.points} for how they recorded: ${cut.reasons.join(', ')}`] : []),
@@ -1092,7 +1131,8 @@ export async function gradePreScreening(
       // Opened with the password they sent on Messenger: keep that (it stops a second ask and a second try).
       ...(row.grade?.pdf_unlocked_at
          ? { pdf_unlocked_at: row.grade.pdf_unlocked_at, pdf_unlock_asked_at: row.grade.pdf_unlock_asked_at ?? null, pdf_locked: pdfLocked }
-         : {})
+         : {}),
+      gambling: gamblingNow
    };
    const failed = grade.overall == null;
    await svc
@@ -1171,6 +1211,8 @@ export async function gradePreScreening(
    }
    // A COE the grader scored 9+: read the salary on it for the credit ladder (coeSalary.ts). After the team
    // card on purpose: it never delays or breaks the grade; a miss is caught up by {"coe_read": "all"}.
+   // Their payslips added up to a month, in its own run (prescreenPayslip.ts; switch off = nothing).
+   if (grade.income?.read?.readable && grade.income.read.doc_type === 'payslip') await startPayslipRead(svc, id);
    if (geminiKey) await readCoeFor(svc, id, geminiKey);
    await removeOldFiles(svc).catch((err) => console.error('pre-screening cleanup failed', err));
    return { ok: !failed, score: grade.overall, verdict: grade.verdict, problems };
@@ -1200,7 +1242,11 @@ export async function notifyPreScreeningClaimed(svc: SupabaseClient, id: string)
          row.grade?.summary || null
       ].filter((l): l is string => Boolean(l)),
       id,
-      !row.team_decision
+      !row.team_decision,
+      null,
+      [],
+      false,
+      row.user_id
    );
    // Graded before they had an account: the locked-PDF ask couldn't go out then.
    if (row.grade?.pdf_locked) await askToUnlockPdf(svc, id);

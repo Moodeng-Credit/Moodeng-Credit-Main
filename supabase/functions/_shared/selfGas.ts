@@ -98,7 +98,7 @@ const loadViem = async () => {
 };
 
 /** The hot wallet's account. Creates and stores the key on first use, so it never leaves the server. */
-const getGasAccount = async (svc: SupabaseClient) => {
+export const getGasAccount = async (svc: SupabaseClient) => {
    const { accounts } = await loadViem();
    const read = async () => {
       const { data, error } = await svc.rpc('gas_wallet_key');

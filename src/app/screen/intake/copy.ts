@@ -110,6 +110,15 @@ export const UI = {
    uploading: t('Sending…', 'Ipinapadala…'),
    gotIt: t('Got it', 'Natanggap'),
    addAnother: t('Send a different one', 'Magpadala ng iba'),
+   // A payslip card (server intakeRead.ts payslipCard: the AI reads each payslip's dates): which half came, which half is next.
+   gotPayslip: (got: string[]) => t(`Got your payslip: ${got.join(' + ')}`, `Natanggap ang payslip mo: ${got.join(' + ')}`),
+   gotMonth: (got: string[]) => t(`Got a whole month: ${got.join(' + ')}`, `Natanggap ang buong buwan: ${got.join(' + ')}`),
+   needHalf: (need: string) =>
+      need
+         ? t(`That’s half a month. Now send the other half: ${need}`, `Kalahating buwan lang iyan. Paki-send ang kabila: ${need}`)
+         : t('That’s half a month. Now send the payslip for the other half.', 'Kalahating buwan lang iyan. Paki-send ang payslip ng kabilang kalahati.'),
+   addOtherPayslip: (need: string) => (need ? t(`Add ${need} payslip`, `Ilagay ang payslip ng ${need}`) : t('Add the other payslip', 'Ilagay ang isa pang payslip')),
+   noOtherPayslip: t('I don’t have it', 'Wala ako nito'),
    numbersOnly: t('Numbers only', 'Numero lang'),
    tooBig: t('Too big', 'Masyadong malaki'),
    uploadFailed: t('Couldn’t send. Check your connection and try again.', 'Hindi naipadala. Tingnan ang internet mo at subukan ulit.'),

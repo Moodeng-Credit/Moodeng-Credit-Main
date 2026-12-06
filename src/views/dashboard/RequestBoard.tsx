@@ -104,6 +104,7 @@ import LoanRequestModal, {
 } from '@/views/dashboard/components/LoanRequestModal';
 import { ApprovedNextSteps, CONNECT_HIPPOS, markCelebrated, StepCelebration, wasCelebrated } from '@/views/dashboard/components/connectKit';
 import DeleteLoanRequestModal from '@/views/dashboard/components/DeleteLoanRequestModal';
+import EditLoanRequestModal from '@/views/dashboard/components/EditLoanRequestModal';
 import LocationPrimingModal from '@/views/dashboard/components/LocationPrimingModal';
 import { RequestBoardFilterContextProvider } from '@/views/dashboard/components/RequestBoardFilterContext';
 import WalletLastStep from '@/views/dashboard/components/WalletLastStep';
@@ -509,6 +510,7 @@ function RequestBoard$() {
    const [pendingSubmittedRequestId, setPendingSubmittedRequestId] = useState<string | null>(null);
    const [highlightedRequestId, setHighlightedRequestId] = useState<string | null>(null);
    const [requestToDelete, setRequestToDelete] = useState<Loan | null>(null);
+   const [requestToEdit, setRequestToEdit] = useState<Loan | null>(null);
    const [isDeletingRequest, setIsDeletingRequest] = useState(false);
    const [showIouHistory, setShowIouHistory] = useState(false);
    const [showFundSheet, setShowFundSheet] = useState(false);
@@ -657,6 +659,8 @@ function RequestBoard$() {
    const [totalRepaymentAmount, setTotalRepaymentAmount] = useState('');
    // Loans over $60: pay back in 2 parts (one loan, src/lib/repaymentSchedule.ts).
    const [payInParts, setPayInParts] = useState(false);
+   // When their salary comes in ('YYYY-MM-DD', '' = not answered, 'none' = no fixed pay day). Saved as loans.salary_day.
+   const [salaryDay, setSalaryDay] = useState('');
    // Indonesia track: the fixed rupiah total (loans.repay_idr). totalRepaymentAmount follows it at today's rate.
    const [repayIdr, setRepayIdr] = useState('');
    const [reason, setReason] = useState('');
@@ -796,6 +800,7 @@ function RequestBoard$() {
    const highlightedRequestRef = useRef<HTMLDivElement | null>(null);
    const lastScrolledHighlightedRequestIdRef = useRef<string | null>(null);
    const submittedRequestPreviewRunRef = useRef<string | null>(null);
+   const editRequestModalRef = useClickOutside<HTMLDivElement>(() => setRequestToEdit(null), Boolean(requestToEdit)) as RefObject<HTMLDivElement>;
    const deleteRequestModalRef = useClickOutside<HTMLDivElement>(() => {
       if (!isDeletingRequest) setRequestToDelete(null);
    }, Boolean(requestToDelete)) as RefObject<HTMLDivElement>;
@@ -834,6 +839,7 @@ function RequestBoard$() {
       setReason('');
       setDays('');
       setPayInParts(false);
+      setSalaryDay('');
       setAppliedReferral(null);
    };
 
@@ -1511,7 +1517,7 @@ function RequestBoard$() {
               {
                  target: '[data-tour-target="loan-repayment-amount"]',
                  title: 'Your repayment is set for you',
-                 body: 'Every loan is 30 days with 10% on top, so there is nothing to work out. You only choose how much to borrow.',
+                 body: 'Every loan is 10% on top, so there is nothing to work out. You choose how much, and your pay-back date (7 to 40 days).',
                  durationMs: 6400
               },
               {
@@ -1889,7 +1895,8 @@ function RequestBoard$() {
             referralCode: appliedReferral?.code,
             referralBoostAmount: appliedReferral?.boostAmount,
             ...(isIdPegged && parsedRepayIdr ? { repayIdr: parsedRepayIdr } : {}),
-            ...(repaymentSchedule ? { repaymentSchedule } : {})
+            ...(repaymentSchedule ? { repaymentSchedule } : {}),
+            ...(!isIdPegged && /^\d{4}-\d{2}-\d{2}$/.test(salaryDay) ? { salaryDay } : {})
          };
 
          if (
@@ -2189,6 +2196,24 @@ function RequestBoard$() {
       },
       [effectiveUser?.id]
    );
+
+   const handleEditOwnRequestClick = useCallback(
+      (loan: Loan) => {
+         if (!effectiveUser?.id || loan.borrowerUser !== effectiveUser.id || loan.loanStatus !== 'Requested') return;
+         setRequestToEdit(loan);
+      },
+      [effectiveUser?.id]
+   );
+
+   const handleEditRequestSaved = useCallback(async () => {
+      setRequestToEdit(null);
+      showToast(TOAST_TYPES.SUCCESS, 'Request updated', 'Moo-lenders now see your new request.');
+      await dispatch(fetchLoans())
+         .unwrap()
+         .catch((error: Error) => {
+            console.error('Error refreshing loans after edit:', error.message || error);
+         });
+   }, [dispatch, showToast]);
 
    const handleCloseDeleteRequest = useCallback(() => {
       if (!isDeletingRequest) setRequestToDelete(null);
@@ -2811,6 +2836,7 @@ function RequestBoard$() {
                                     isPreviewRequest={isPreviewRequestBoardLoan(loan)}
                                     isDeletingOwnRequest={Boolean(isDeletingRequest && requestToDelete?.id === loan.id)}
                                     onDeleteOwnRequest={handleDeleteOwnRequestClick}
+                                    onEditOwnRequest={handleEditOwnRequestClick}
                                     forceTourBorrowerLink={isGuestLenderTour}
                                     tourBorrowerUsername={loan.borrowerUser ? DEMO_BORROWER_HANDLES[loan.borrowerUser] : undefined}
                                     borrowerContextProfile={
@@ -2904,6 +2930,8 @@ function RequestBoard$() {
                   handleDays={handleDays}
                   payInParts={payInParts}
                   setPayInParts={setPayInParts}
+                  salaryDay={salaryDay}
+                  setSalaryDay={setSalaryDay}
                   handleSubmit={handleSubmit}
                   onReferralApplied={setAppliedReferral}
                   onReferralRedeemed={handleReferralRedeemed}
@@ -2952,6 +2980,13 @@ function RequestBoard$() {
                   open={showLocationPriming}
                   onShare={() => resolveLocationConsent('share')}
                   onSkip={() => resolveLocationConsent('skip')}
+               />
+               <EditLoanRequestModal
+                  loan={requestToEdit}
+                  clickOutsideRef={editRequestModalRef}
+                  locale={locale as 'en' | 'fil' | 'id' | 'th' | 'vi'}
+                  onClose={() => setRequestToEdit(null)}
+                  onSaved={handleEditRequestSaved}
                />
                <DeleteLoanRequestModal
                   loan={requestToDelete}

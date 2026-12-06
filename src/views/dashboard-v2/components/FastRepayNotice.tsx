@@ -1,4 +1,4 @@
-import { type PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 import { Check, Hourglass, Lock } from 'lucide-react';
 import posthog from 'posthog-js';
@@ -7,12 +7,14 @@ import { useSelector } from 'react-redux';
 import { useFriendReferrals } from '@/hooks/useFriendReferrals';
 import { useLimitCeilingState } from '@/hooks/useLimitCeiling';
 import { usePace } from '@/hooks/usePace';
+import { useSwipeIndex } from '@/hooks/useSwipeIndex';
 
 import { EARLY_MIN_DAYS } from '@/config/creditTiers';
 import { useLocalization } from '@/i18n';
 import { getEffectiveCreditLimit, onSecondHalfRule } from '@/lib/creditLeveling';
 import type { RepayStreak } from '@/lib/friendReferrals';
 import { isUserVerified } from '@/lib/isUserVerified';
+import type { LimitGrowth } from '@/lib/limitGrowth';
 import { useLadderLive } from '@/lib/ladderGate';
 import { isPaceCapping } from '@/lib/pace';
 import type { RootState } from '@/store/store';
@@ -64,7 +66,17 @@ const COPY = {
       back: 'Back',
       next: 'Next',
       gotIt: 'Got it',
-      close: 'Close'
+      close: 'Close',
+      // +$1 rule (spec design-plus-one §1): paying now adds a little, waiting adds more.
+      limitTitleGrow: 'Wait a little, grow more',
+      whyTitleGrow: 'Why more later?',
+      whyLinesGrow: (d: string) => [
+         'Paying back always adds a little.',
+         'Keeping your loan longer shows you can hold it.',
+         `Pay from ${d}, on time → your limit grows more.`
+      ],
+      payToday: 'Pay today',
+      payFrom: (d: string) => `Pay from ${d}`
    },
    fil: {
       title: 'Bago ka magbayad',
@@ -92,7 +104,21 @@ const COPY = {
       back: 'Bumalik',
       next: 'Susunod',
       gotIt: 'Sige',
-      close: 'Isara'
+      close: 'Isara',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+      limitTitleGrow: 'Maghintay nang kaunti, mas lalaki',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+      whyTitleGrow: 'Bakit mas malaki mamaya?',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+      whyLinesGrow: (d: string) => [
+         'May dagdag tuwing nagbabayad ka.',
+         'Kapag mas matagal mong hawak ang loan, kita na kaya mo ito.',
+         `Magbayad mula ${d}, sa oras → mas lalaki ang limit mo.`
+      ],
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+      payToday: 'Magbayad ngayon',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+      payFrom: (d: string) => `Magbayad mula ${d}`
    }
 };
 
@@ -103,8 +129,11 @@ const SLIDE_ART: Record<Slide, string> = {
    food: '/fast-repay/best-days-food-v2.webp'
 };
 
-/** One line of the card's mini schedule: grey "too early" or green "this counts". */
-function TimeRow({ good, when, result }: { good: boolean; when: string; result: string }) {
+/**
+ * One line of the card's mini schedule: grey "too early" or green "this counts". `neutral` (the +$1 rule,
+ * spec design-plus-one §1): paying now also adds something, so no lock: a purple dot and the result in gold.
+ */
+export function TimeRow({ good, when, result, neutral = false }: { good: boolean; when: string; result: string; neutral?: boolean }) {
    return (
       <li
          className={`flex items-center gap-2.5 rounded-[16px] border-2 px-3 py-2.5 text-left ${
@@ -119,15 +148,25 @@ function TimeRow({ good, when, result }: { good: boolean; when: string; result: 
                good ? 'bg-[#4aa256] text-white' : 'bg-[#e2dde9] text-[#8f86a0] dark:bg-[#33294a] dark:text-[#a99cb8]'
             }`}
          >
-            {good ? <Check className="size-4" strokeWidth={3} /> : <Lock className="size-3.5" strokeWidth={2.5} />}
+            {good ? (
+               <Check className="size-4" strokeWidth={3} />
+            ) : neutral ? (
+               <span className="size-1.5 rounded-full bg-[#6b55f7]" />
+            ) : (
+               <Lock className="size-3.5" strokeWidth={2.5} />
+            )}
          </span>
          <span
-            className={`min-w-0 flex-1 text-[14px] font-semibold leading-[18px] ${good ? 'text-[#1f5c33] dark:text-[#bfeccc]' : 'text-[#8f86a0] dark:text-[#a99cb8]'}`}
+            className={`min-w-0 flex-1 text-[14px] font-semibold leading-[18px] ${
+               good ? 'text-[#1f5c33] dark:text-[#bfeccc]' : neutral ? 'text-[#3b2f4a] dark:text-[#e6def2]' : 'text-[#8f86a0] dark:text-[#a99cb8]'
+            }`}
          >
             {when}
          </span>
          <span
-            className={`shrink-0 text-[15px] font-extrabold leading-[18px] ${good ? 'text-[#2f8a4a] dark:text-[#7fd693]' : 'text-[#8f86a0] dark:text-[#a99cb8]'}`}
+            className={`shrink-0 text-[15px] font-extrabold leading-[18px] ${
+               good ? 'text-[#2f8a4a] dark:text-[#7fd693]' : neutral ? 'text-[#b07800] dark:text-[#ffe27a]' : 'text-[#8f86a0] dark:text-[#a99cb8]'
+            }`}
          >
             {result}
          </span>
@@ -190,7 +229,16 @@ export const withoutPacedLevelUp = (paced: boolean, notice: FastRepayNotice | nu
  * Whether this borrower should see the carousel now, and what it says. `loans` = their active loans.
  * The caller renders <FastRepayCarousel> while `isOpen`, and holds its own popups back meanwhile.
  */
-export function useFastRepayNotice({ loans, isPreview = false }: { loans: Loan[]; isPreview?: boolean }) {
+export function useFastRepayNotice({
+   loans,
+   isPreview = false,
+   growth = null
+}: {
+   loans: Loan[];
+   isPreview?: boolean;
+   /** +$1 rule (useLimitGrowth): on = the limit slide shows pay-now vs wait from the server's numbers. Null = as before. */
+   growth?: LimitGrowth | null;
+}) {
    const user = useSelector((state: RootState) => state.auth.user);
    const { locale } = useLocalization();
    const { rewards } = useFriendReferrals(!isPreview && Boolean(user?.id));
@@ -237,7 +285,8 @@ export function useFastRepayNotice({ loans, isPreview = false }: { loans: Loan[]
                       locale,
                       ceiling,
                       ladder: ceilingRow,
-                      rewardUnit
+                      rewardUnit,
+                      growth
                    })
                 ),
       [
@@ -254,7 +303,8 @@ export function useFastRepayNotice({ loans, isPreview = false }: { loans: Loan[]
          paceKnown,
          paceCapped,
          rewardUnit,
-         gateClosed
+         gateClosed,
+         growth
       ]
    );
 
@@ -284,15 +334,19 @@ export function FastRepayCarousel({
    onClose: () => void;
 }) {
    const copy = locale === 'fil' ? COPY.fil : COPY.en;
+   // Its own copy: the food card's picture (baker in Pandesal mode). Without it the carousel crashed the dashboard.
+   const rewardUnit = useStreakRewardUnit();
    const slides = useMemo<Slide[]>(
       () => [...(notice.levelUp ? (['limit'] as const) : []), ...(notice.rewardLine ? (['food'] as const) : [])],
       [notice.levelUp, notice.rewardLine]
    );
-   const [index, setIndex] = useState(0);
    // Card 1's optional "Why?": the card flips to the reason, "Back" flips it again. Not a required step.
    const [showWhy, setShowWhy] = useState(false);
-   const [dragX, setDragX] = useState(0);
-   const dragStart = useRef<number | null>(null);
+   const swipe = useSwipeIndex(slides.length, (next) => {
+      track('fast_repay_notice_slide', { where, slide: next + 1 });
+      setShowWhy(false);
+   });
+   const { index, dragX } = swipe;
    const slide = slides[Math.min(index, slides.length - 1)];
    const isLast = index >= slides.length - 1;
 
@@ -308,9 +362,12 @@ export function FastRepayCarousel({
       ...(secondHalf && !atDay7 ? {} : { hour: 'numeric', minute: '2-digit' }),
       timeZone: notice.zone
    });
-   const limitTitle = secondHalf ? copy.limitTitleHalf : copy.limitTitle;
-   const whyTitle = secondHalf ? copy.whyTitleHalf : copy.whyTitle;
-   const whyLines = secondHalf ? copy.whyLinesHalf : copy.whyLines;
+   // +$1 rule: pay now adds a little, waiting adds more (the server's numbers; the date alone).
+   const choice = notice.choice ?? null;
+   const choiceDay = notice.countsFrom.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: notice.zone });
+   const limitTitle = choice ? copy.limitTitleGrow : secondHalf ? copy.limitTitleHalf : copy.limitTitle;
+   const whyTitle = choice ? copy.whyTitleGrow : secondHalf ? copy.whyTitleHalf : copy.whyTitle;
+   const whyLines = choice ? copy.whyLinesGrow(choiceDay) : secondHalf ? copy.whyLinesHalf : copy.whyLines;
 
    useEffect(() => {
       track('fast_repay_notice_shown', {
@@ -328,9 +385,7 @@ export function FastRepayCarousel({
       onClose();
    };
    const goTo = (next: number) => {
-      const clamped = Math.max(0, Math.min(slides.length - 1, next));
-      if (clamped !== index) track('fast_repay_notice_slide', { where, slide: clamped + 1 });
-      setIndex(clamped);
+      swipe.goTo(next);
       setShowWhy(false);
    };
    const openWhy = () => {
@@ -347,23 +402,6 @@ export function FastRepayCarousel({
       return () => window.removeEventListener('keydown', onKeyDown);
    });
 
-   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
-      if ((event.target as HTMLElement).closest('button')) return;
-      dragStart.current = event.clientX;
-      event.currentTarget.setPointerCapture(event.pointerId);
-   };
-   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
-      if (dragStart.current == null) return;
-      setDragX(event.clientX - dragStart.current);
-   };
-   const onPointerEnd = () => {
-      if (dragStart.current == null) return;
-      dragStart.current = null;
-      if (dragX < -60) goTo(index + 1);
-      else if (dragX > 60) goTo(index - 1);
-      setDragX(0);
-   };
-
    if (!slide) return null;
 
    return (
@@ -379,12 +417,9 @@ export function FastRepayCarousel({
                className="w-full touch-pan-y select-none overflow-hidden rounded-[26px] bg-gradient-to-b from-[#f3ecff] via-white via-40% to-white dark:from-dv2-tab dark:via-dv2-card dark:to-dv2-card"
                style={{
                   transform: `translateX(${dragX * 0.4}px)`,
-                  transition: dragStart.current == null ? 'transform 200ms ease' : 'none'
+                  transition: swipe.dragging ? 'none' : 'transform 200ms ease'
                }}
-               onPointerDown={onPointerDown}
-               onPointerMove={onPointerMove}
-               onPointerUp={onPointerEnd}
-               onPointerCancel={onPointerEnd}
+               {...swipe.handlers}
             >
                {/* The title sits inside the card: floating above it, it ran into the page header behind. */}
                <div className="flex justify-center pt-5">
@@ -431,6 +466,24 @@ export function FastRepayCarousel({
                               className="text-[15px] font-bold text-[#6b55f7] dark:text-[#b4a6ff]"
                            >
                               ‹ {copy.back}
+                           </button>
+                        </>
+                     ) : slide === 'limit' && notice.levelUp && choice ? (
+                        <>
+                           <p className={`-mt-1 text-[32px] font-black leading-9 ${GOLD_TEXT}`}>
+                              +${choice.early} → +${choice.full}
+                           </p>
+                           <ul className="flex w-full flex-col gap-2">
+                              <TimeRow
+                                 good={false}
+                                 neutral
+                                 result={`${copy.limitUp(choice.limit + choice.early)}${choice.spin ? ' + 🎡' : ''}`}
+                                 when={copy.payToday}
+                              />
+                              <TimeRow good result={copy.limitUp(choice.limit + choice.full)} when={copy.payFrom(choiceDay)} />
+                           </ul>
+                           <button type="button" onClick={openWhy} className="text-[15px] font-bold text-[#6b55f7] dark:text-[#b4a6ff]">
+                              {copy.why} ›
                            </button>
                         </>
                      ) : slide === 'limit' && notice.levelUp ? (

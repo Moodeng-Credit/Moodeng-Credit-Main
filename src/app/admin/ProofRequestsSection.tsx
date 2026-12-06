@@ -77,7 +77,19 @@ function FileTiles({ files }: { files: AdminProofRequest['files'] }) {
    );
 }
 
-function RequestCard({ r, onChanged }: { r: AdminProofRequest; onChanged: () => void }) {
+function RequestCard({
+   r,
+   onChanged,
+   newSince,
+   inSheet
+}: {
+   r: AdminProofRequest;
+   onChanged: () => void;
+   /** Call sheet: sent back after this time (ms) = NEW. */
+   newSince?: number;
+   /** Call sheet's "Since the call" card (Messenger photos are listed under it). */
+   inSheet?: boolean;
+}) {
    const [busy, setBusy] = useState(false);
    const [asking, setAsking] = useState(false);
    const [note, setNote] = useState('');
@@ -97,6 +109,7 @@ function RequestCard({ r, onChanged }: { r: AdminProofRequest; onChanged: () => 
       }
    };
    const expired = r.status === 'open' && new Date(r.expires_at).getTime() < Date.now();
+   const isNew = newSince !== undefined && r.submitted_at != null && Date.parse(r.submitted_at) > newSince;
    const seen = r.opened_at ? `👀 Opened ${bkk(r.opened_at)}` : '🙈 Not opened yet';
    const sent = r.sent_at
       ? `📨 Sent ${r.sent_via?.length ? `via ${r.sent_via.join(', ')}` : '(no channel reached them — copy the link)'}`
@@ -107,6 +120,7 @@ function RequestCard({ r, onChanged }: { r: AdminProofRequest; onChanged: () => 
          <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
                <p className="text-lg font-black text-white">
+                  {isNew ? <span className="mr-2 rounded-lg bg-[#f5c542] px-2 py-0.5 text-sm font-black text-[#1c0a3a]">NEW</span> : null}
                   {personLabel(r.user)}
                   {r.submit_count > 1 ? (
                      <span className="ml-2 rounded-lg bg-[#34234f] px-2 py-0.5 text-sm text-[#cfc6dd]">sent #{r.submit_count}</span>
@@ -185,7 +199,9 @@ function RequestCard({ r, onChanged }: { r: AdminProofRequest; onChanged: () => 
                            {a.text ? <p className="mt-1 text-sm text-[#cfc6dd]">“{a.text}”</p> : null}
                         </>
                      ) : (
-                        <p className="mt-1 text-sm text-[#6f6385]">Nothing yet</p>
+                        <p className="mt-1 text-sm text-[#6f6385]">
+                           {inSheet ? 'Nothing on the link yet — photos they sent on Messenger show under Proof of income' : 'Nothing yet'}
+                        </p>
                      )}
                   </li>
                );
@@ -249,8 +265,21 @@ function RequestCard({ r, onChanged }: { r: AdminProofRequest; onChanged: () => 
    );
 }
 
-/** With `userId`: every proof request to that person, any status (call sheet + account). */
-export default function ProofRequestsSection({ userId }: { userId?: string } = {}) {
+/** Asked or sent back at/after `since` (ISO). */
+const afterSince = (r: AdminProofRequest, since: number) =>
+   Date.parse(r.created_at) >= since || (r.submitted_at ? Date.parse(r.submitted_at) >= since : false);
+
+/**
+ * With `userId`: every proof request to that person, any status (call sheet + account).
+ * With `since` too: only the ones asked or sent back since then, and nothing at all when there are none
+ * (the call sheet's "Since the call" card). `onCount` reports how many that is once loaded.
+ */
+export default function ProofRequestsSection({
+   userId,
+   since,
+   newSince,
+   onCount
+}: { userId?: string; since?: string; newSince?: number; onCount?: (n: number) => void } = {}) {
    const [rows, setRows] = useState<AdminProofRequest[]>([]);
    const [loading, setLoading] = useState(true);
    const [error, setError] = useState<string | null>(null);
@@ -275,11 +304,24 @@ export default function ProofRequestsSection({ userId }: { userId?: string } = {
    }, [load]);
 
    const counts = Object.fromEntries(FILTERS.map((f) => [f.id, rows.filter((r) => r.status === f.id).length])) as Record<Filter, number>;
-   const shown = userId ? rows : rows.filter((r) => r.status === filter);
+   const sinceMs = since ? Date.parse(since) : NaN;
+   const shown = userId
+      ? Number.isNaN(sinceMs)
+         ? rows
+         : rows.filter((r) => afterSince(r, sinceMs))
+      : rows.filter((r) => r.status === filter);
+
+   useEffect(() => {
+      if (!loading) onCount?.(shown.length);
+   }, [loading, shown.length, onCount]);
+
+   if (since && !shown.length) return null;
 
    return (
       <section className="space-y-4">
-         {userId ? <p className="text-sm font-black uppercase text-[#a89bb8]">Proof requests · team only</p> : null}
+         {userId ? (
+            <p className="text-sm font-black uppercase text-[#a89bb8]">{since ? 'What you asked for' : 'Proof requests · team only'}</p>
+         ) : null}
          {userId ? null : (
             <>
                <div className="flex flex-wrap items-end justify-between gap-3">
@@ -336,7 +378,7 @@ export default function ProofRequestsSection({ userId }: { userId?: string } = {
          ) : null}
          <ul className="space-y-3">
             {shown.map((r) => (
-               <RequestCard key={r.id} onChanged={() => void load()} r={r} />
+               <RequestCard inSheet={Boolean(since)} key={r.id} newSince={newSince} onChanged={() => void load()} r={r} />
             ))}
          </ul>
 

@@ -9,7 +9,7 @@ import LimitClaimCardV2 from '@/views/dashboard-v2/components/LimitClaimCardV2';
 import { type ClaimResult, type ClaimWaitReason, LIMIT_CLAIM_COPY } from '@/views/dashboard-v2/limitSpinDisplay';
 // Pandesal bakery hook: the quiet "Want +$1? Trade Pandesal" link (renders nothing unless the bakery is on).
 import { TradePandesalLink } from '@/views/pandesal/entry';
-import ShareWinButton from '@/views/shareWins/ShareWinButton';
+import ShareWinButton, { ShareWinCard } from '@/views/shareWins/ShareWinButton';
 
 // "You earned +$X" with ONE purple button, "Claim +$X" (spec 6p, 2026-11-30). A raise is earned on the
 // server and waits; the limit only moves on this tap. X is the server's total of everything waiting. After
@@ -96,20 +96,74 @@ export function LimitClaimWaiting({ title, line, className = '' }: { title: stri
    );
 }
 
-function LimitClaimCardV1({ enabled = true, className = '' }: { enabled?: boolean; className?: string }) {
+/** Sample screens only: what the button finds waiting, and the limit a tap "claims" (no server). */
+export type LimitClaimPreview = { total: number; newLimit: number };
+
+/**
+ * The claim flow every claim card shares (spec design-plus-one §2.1: one flow, two looks): the server's total
+ * waiting, ONE tap, the limit the server answered. `preview` = a sample screen (no reads, no writes).
+ */
+export function useLimitClaimFlow(enabled: boolean, preview?: LimitClaimPreview | null) {
    const { locale } = useLocalization();
-   const { claims } = useLimitClaims(enabled);
+   const { claims } = useLimitClaims(enabled && !preview);
    const claim = useClaimLimitIncrease();
    const [answer, setAnswer] = useState<{ claimedLimit: number | null; wait: LimitClaimWait | null }>({ claimedLimit: null, wait: null });
 
    const view = getLimitClaimCardView({
-      total: claims.total,
+      total: preview ? (answer.claimedLimit !== null ? 0 : preview.total) : claims.total,
       claimedLimit: answer.claimedLimit,
       wait: answer.wait,
       busy: claim.isPending,
       failed: claim.isError,
       locale
    });
+   const onClaim = () => {
+      if (preview) {
+         setAnswer({ claimedLimit: preview.newLimit, wait: null });
+         return;
+      }
+      if (claim.isPending) return;
+      claim.mutate(undefined, {
+         onSuccess: (result) => setAnswer((before) => afterClaimAnswer(before, result))
+      });
+   };
+   return { view, onClaim };
+}
+
+/** The purple "Claim +$X" button (and its error line): the part of the claim card both looks share. */
+export function LimitClaimBody({ view, onClaim }: { view: Extract<LimitClaimCardView, { kind: 'claim' }>; onClaim: () => void }) {
+   return (
+      <>
+         <button
+            type="button"
+            disabled={view.busy}
+            onClick={onClaim}
+            className="h-[52px] w-full rounded-2xl bg-[linear-gradient(180deg,#7a2cf0,#5a0fc8)] text-[17px] font-extrabold text-white shadow-[0_5px_0_#3d0890,0_10px_20px_rgba(96,16,210,0.3)] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3d0890] disabled:opacity-70"
+            data-testid="limit-claim-button"
+         >
+            {view.button}
+         </button>
+         {view.error ? (
+            <p role="alert" className="text-[13px] font-semibold text-[#D14B4B]">
+               {view.error}
+            </p>
+         ) : null}
+      </>
+   );
+}
+
+export type LimitClaimCardProps = {
+   enabled?: boolean;
+   className?: string;
+   /**
+    * +$1 rule (spec design-plus-one §4, the host's useLimitGrowth is on): once claimed, the share block (picture +
+    * one button) instead of the quiet link. False / unset = the quiet link, as before.
+    */
+   shareCard?: boolean;
+};
+
+function LimitClaimCardV1({ enabled = true, className = '', shareCard = false }: LimitClaimCardProps) {
+   const { view, onClaim } = useLimitClaimFlow(enabled);
    if (view.kind === 'none') return null;
 
    const shell = `flex flex-col gap-3 rounded-[20px] bg-white px-4 py-4 text-left shadow-[var(--dv2-shadow)] dark:bg-dv2-card ${className}`;
@@ -125,43 +179,23 @@ function LimitClaimCardV1({ enabled = true, className = '' }: { enabled?: boolea
             ) : null}
             <TradePandesalLink />
             {/* share_wins: "Share my win" (Moodeng grew); nothing when the switch is off. */}
-            <ShareWinButton moment={{ kind: 'grew' }} enabled={enabled} />
+            {shareCard ? <ShareWinCard enabled={enabled} /> : <ShareWinButton moment={{ kind: 'grew' }} enabled={enabled} />}
          </section>
       );
    }
 
    if (view.kind === 'waiting') return <LimitClaimWaiting className={className} line={view.line} title={view.title} />;
 
-   const onClaim = () => {
-      if (claim.isPending) return;
-      claim.mutate(undefined, {
-         onSuccess: (result) => setAnswer((before) => afterClaimAnswer(before, result))
-      });
-   };
-
    return (
       <section className={shell} aria-label="Limit" data-testid="limit-claim-card">
          <p className="text-[19px] font-extrabold leading-6 text-[#040033] dark:text-[#F0EAFF]">{view.title}</p>
-         <button
-            type="button"
-            disabled={view.busy}
-            onClick={onClaim}
-            className="h-[52px] w-full rounded-2xl bg-[linear-gradient(180deg,#7a2cf0,#5a0fc8)] text-[17px] font-extrabold text-white shadow-[0_5px_0_#3d0890,0_10px_20px_rgba(96,16,210,0.3)] transition-transform active:translate-y-[3px] active:shadow-[0_2px_0_#3d0890] disabled:opacity-70"
-            data-testid="limit-claim-button"
-         >
-            {view.button}
-         </button>
-         {view.error ? (
-            <p role="alert" className="text-[13px] font-semibold text-[#D14B4B]">
-               {view.error}
-            </p>
-         ) : null}
+         <LimitClaimBody view={view} onClaim={onClaim} />
       </section>
    );
 }
 
 // cards v2 hook (switch cards_v2): the same data, drawn as card A1. Off = the card above, unchanged.
-export default function LimitClaimCard(props: { enabled?: boolean; className?: string }) {
+export default function LimitClaimCard(props: LimitClaimCardProps) {
    const cardsV2 = useCardsV2Enabled();
    return cardsV2 ? <LimitClaimCardV2 {...props} /> : <LimitClaimCardV1 {...props} />;
 }

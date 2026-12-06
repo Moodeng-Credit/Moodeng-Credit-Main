@@ -250,11 +250,13 @@ export function AddDueToCalendar({ due, rewardLine }: { due: DashboardV2Due; rew
    );
 }
 
-// Preview / demo repayments never touch the database, so the celebration shows a sample.
+// Preview / demo repayments never touch the database, so the celebration shows a sample. Vouchers ended on
+// 2026-12-03 (rewards are Pandesal for everyone), so the sample is the Pandesal card borrowers see: no food voucher.
 const SAMPLE_AFTER_REPAY: Pick<MyRewards, 'streak' | 'claimable'> = {
    streak: { current: 1, best: 1, nextStep: 3, toGo: 2, nextPhp: 50 },
-   claimable: [{ reward: 'first_on_time_repayment', friendReferralId: null, amountPhp: 50 }]
+   claimable: []
 };
+const SAMPLE_PANDESAL_UNIT: StreakRewardUnit = { kind: 'pandesal', byStep: { 1: 10, 3: 15, 5: 25 } };
 
 const SAMPLE_EARLY_REPAY: Pick<MyRewards, 'streak' | 'claimable'> = {
    streak: {
@@ -276,6 +278,19 @@ const SHARE_WIN_LINK =
  * Right after a repayment: the streak it built and, when it earned a food voucher, the button to claim
  * it on the spot (the reward used to arrive as a bot message the next morning).
  */
+/**
+ * Whether RepayStreakCelebration has anything to show (same reads, same rules), so a carousel can leave its
+ * slide out instead of an empty one (spec design-plus-one §2.3).
+ */
+export function useRepayStreakCelebrationVisible({ isPreview = false, enabled = true }: { isPreview?: boolean; enabled?: boolean }): boolean {
+   const live = useRewardsAfterRepayment(enabled && !isPreview);
+   if (!enabled) return false;
+   if (isPreview) return true;
+   if (!live.isReady) return false;
+   const voucher = live.rewards.claimable[0] ?? null;
+   return Boolean(voucher) || live.rewards.streak.earlyPaid || hasStreakToShow(live.rewards.streak);
+}
+
 export function RepayStreakCelebration({ isPreview = false }: { isPreview?: boolean }) {
    const { locale } = useLocalization();
    const live = useRewardsAfterRepayment(!isPreview);
@@ -286,7 +301,8 @@ export function RepayStreakCelebration({ isPreview = false }: { isPreview?: bool
    const rewards = isPreview ? (previewEarly ? SAMPLE_EARLY_REPAY : SAMPLE_AFTER_REPAY) : live.rewards;
    const isReady = isPreview || live.isReady;
    const voucher = rewards.claimable[0] ?? null;
-   const unit = useStreakRewardUnit(!isPreview);
+   const liveUnit = useStreakRewardUnit(!isPreview);
+   const unit = isPreview && !previewEarly ? SAMPLE_PANDESAL_UNIT : liveUnit;
 
    if (!isReady) return null;
    // Paid before halfway and nothing to claim: no streak dots, just why there's no reward.

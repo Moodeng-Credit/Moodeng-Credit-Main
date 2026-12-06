@@ -1,0 +1,393 @@
+// Gambling in a pre-screening's e-wallet / bank history, as a hard red flag (George 2026-12-03).
+//
+// Before this, the pre-screening grade never looked at the history line by line: a password-locked GCash PDF
+// reached Gemini only as totals (lockedPdfFacts), and for screenshots "gambling" ended up at most as prose in
+// the summary, which the AI red-flag check then missed (two applicants with gambling in their summary were
+// auto-✅'d, one got a loan). Now every line is checked:
+//   - PDFs: their text layer (opened with the password when it was locked), every line, in code: no AI;
+//   - images: a separate Gemini read that only copies the history's lines and marks the betting ones.
+// Every line goes through the team's merchant list (telegram_bot_settings.gambling_merchants, matchGambling);
+// a line the AI marks as betting counts too (new sites aren't on the list yet).
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+import { GEMINI_MODEL } from './geminiModel.ts';
+import { geminiTokens, logAiUsage } from './aiUsage.ts';
+import { pdfText } from './incomeDocs.ts';
+import { GAMBLING_GENERIC, GAMBLING_SEED, matchGambling } from './intakeInterviewSignals.ts';
+import { withToday } from './aiToday.ts';
+
+export type GamblingFile = { name: string; mime: string; bytes: Uint8Array };
+/** One betting line: the name it matched, the line as printed (account numbers cut), and who found it. */
+export type GamblingHit = { name: string; line: string; from: 'pdf_text' | 'ai_read' };
+export type StatementGambling = {
+   /** Betting lines found. */
+   count: number;
+   /** Names, most lines first. */
+   names: Array<{ name: string; count: number }>;
+   /** Up to 8 example lines for the team. */
+   lines: string[];
+   /** What was looked at: PDFs read by their text, images read by the AI, lines checked, files we couldn't open. */
+   checked: { pdfs: number; images: number; lines: number; skipped: number };
+   /** The image read failed (the PDFs are still checked): the team is told it wasn't fully checked. */
+   error?: string | null;
+};
+
+const LINE_MAX = 160;
+/** Long digit runs (account / reference numbers) cut from what we keep. Pure. */
+export const cleanLine = (s: string) =>
+   s
+      .replace(/\d{7,}/g, '#')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, LINE_MAX);
+
+const squash = (s: string) =>
+   s
+      .normalize('NFD')
+      .replace(/[̀-ͯ]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '');
+
+/**
+ * The betting name a line matches, or null. Like matchGambling, but a generic word ("casino", "slot") that is
+ * part of the borrower's own name doesn't count: "LARA MAE CASINO" is a surname (Casiño), not a casino. Pure.
+ */
+export const gamblingName = (line: string, merchants: readonly string[], ownNames: readonly string[] = []): string | null => {
+   const name = matchGambling(line, merchants);
+   if (!name) return null;
+   const key = squash(name);
+   if (GAMBLING_GENERIC.includes(key) || GAMBLING_GENERIC.includes(name.toLowerCase())) {
+      const own = ownNames.flatMap((n) => n.split(/\s+/)).map(squash);
+      if (own.includes(key)) return null;
+   }
+   return name;
+};
+
+/** Every betting line in these lines (deterministic). Pure. */
+export const gamblingInLines = (lines: readonly string[], merchants: readonly string[], ownNames: readonly string[] = []): GamblingHit[] => {
+   const hits: GamblingHit[] = [];
+   for (const raw of lines) {
+      const line = cleanLine(raw);
+      if (!line) continue;
+      const name = gamblingName(line, merchants, ownNames);
+      if (name) hits.push({ name, line, from: 'pdf_text' });
+   }
+   return hits;
+};
+
+/** The hits → the grade's summary, or null when there are none. Pure. */
+export const summarizeGambling = (hits: readonly GamblingHit[], checked: StatementGambling['checked'], error?: string | null): StatementGambling => {
+   const by = new Map<string, number>();
+   for (const h of hits) by.set(h.name, (by.get(h.name) ?? 0) + 1);
+   const names = [...by.entries()].sort((a, b) => b[1] - a[1]).map(([name, count]) => ({ name, count }));
+   return { count: hits.length, names, lines: hits.slice(0, 8).map((h) => h.line), checked, ...(error ? { error } : {}) };
+};
+
+/** "🎰 Gambling in their statement: GameZone ×26, BingoPlus ×3 (31 lines)" or null. Pure. */
+export const gamblingRedFlag = (g: StatementGambling | null | undefined): string | null => {
+   if (!g?.count) return null;
+   const names = g.names
+      .slice(0, 4)
+      .map((n) => (n.count > 1 ? `${n.name} ×${n.count}` : n.name))
+      .join(', ');
+   return `🎰 Gambling in their statement: ${names} (${g.count} line${g.count === 1 ? '' : 's'})`;
+};
+
+/** For the card when nothing was found but something couldn't be checked. Pure. */
+export const gamblingNotCheckedLine = (g: StatementGambling | null | undefined): string | null => {
+   if (!g || g.count) return null;
+   if (g.error) return '🎰 Gambling check couldn’t read every screenshot: look at the history yourself';
+   if (g.checked.skipped) return '🎰 A locked PDF couldn’t be checked for gambling';
+   return null;
+};
+
+/** The team's merchant list (telegram_bot_settings.gambling_merchants), else the seed. */
+export async function loadGamblingMerchants(svc: SupabaseClient): Promise<readonly string[]> {
+   try {
+      const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'gambling_merchants').maybeSingle();
+      const raw = JSON.parse((data as { value?: string | null } | null)?.value ?? 'null');
+      const list = Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string' && x.trim().length >= 2).map((x) => x.trim()) : [];
+      // The seed's newer names count even before the team list has them.
+      return list.length ? [...new Set([...list, ...GAMBLING_SEED])] : GAMBLING_SEED;
+   } catch {
+      return GAMBLING_SEED;
+   }
+}
+
+const IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/heic', 'image/heif']);
+const isPdf = (f: GamblingFile) => f.mime === 'application/pdf' || /\.pdf$/i.test(f.name);
+
+/** A PDF's text lines (opened with its password when given); [] for a scanned PDF or one that won't open. */
+export async function pdfLines(bytes: Uint8Array, password?: string | null): Promise<string[] | null> {
+   try {
+      const pages = await pdfText(new Uint8Array(bytes) as Uint8Array<ArrayBuffer>, password ?? undefined);
+      return pages.flatMap((p) => p.split('\n')).filter((l) => l.trim());
+   } catch {
+      return null;
+   }
+}
+
+export const LINES_PROMPT = `You get screenshots or photos of a Philippine or Indonesian e-wallet or bank history (GCash, Maya, GoTyme, SeaBank, a bank app) a loan applicant sent us. Take your time and look at every screenshot fully, top to bottom.
+Copy EVERY transaction line you can see, in order, into "lines": "text" = the description exactly as printed (the merchant, app or person, e.g. "Payment to Gamezone OLWP", "Received GCash from Gamemaster Integrated Inc", "Cash In via BingoPlus"), without dates, amounts or reference numbers. Keep it short: one entry per line, nothing else.
+Set "betting": true on a line that is money to or from online gambling or gaming: a casino, betting, e-sabong, bingo, lotto, slots, color game or e-games site or app, or the company behind one (e.g. BingoPlus, ArenaPlus, Casino Plus, OKBet, GameZone / Gamemaster, Playmate Leisure, ArionPlay, Solaire Online, Okada Online, PeryaGame, Lucky Cola, JILI, PHLWin, Bet88, 747Live, DigiPlus), and put that site's name in "name". Winnings paid out by such a site count too.
+Never mark as betting: shops, food, load, bills, banks and e-wallet transfers, payment gateways on their own (Starpay, PayMongo, ECPay, Bancnet), people's names, or mobile game top-ups unless they are casino or betting games.
+Not a transaction history (a payslip, an ID, a chat): "lines": [].
+Reply with only json: {"lines":[{"text":"...","betting":false,"name":null}]}`;
+
+type AiLine = { text: string; amount: number | null; dir: string | null; betting: boolean; name: string | null };
+
+/** The AI's reply → clean lines. Pure. */
+export const toAiLines = (raw: unknown): AiLine[] => {
+   const list = Array.isArray((raw as { lines?: unknown } | null)?.lines) ? (raw as { lines: unknown[] }).lines : [];
+   return list
+      .map((x) => {
+         const o = (x ?? {}) as Record<string, unknown>;
+         const text = typeof o.text === 'string' ? o.text.trim() : '';
+         return {
+            text,
+            amount: typeof o.amount === 'number' && Number.isFinite(o.amount) ? o.amount : null,
+            dir: typeof o.dir === 'string' ? o.dir : null,
+            betting: o.betting === true,
+            name: typeof o.name === 'string' && o.name.trim() ? o.name.trim().slice(0, 60) : null
+         };
+      })
+      .filter((l) => l.text)
+      .slice(0, 600);
+};
+
+/**
+ * Lines out of a reply that isn't valid JSON (cut off at the token limit, a missing comma): every complete
+ * {"text": …} object in it. 2026-12-03 bench: 2 of 20 replies broke this way and lost a whole history. Pure.
+ */
+export const salvageLines = (text: string): AiLine[] => {
+   const out: AiLine[] = [];
+   for (const m of text.matchAll(/\{[^{}]*?"text"\s*:\s*"((?:[^"\\]|\\.)*)"[^{}]*\}/g)) {
+      const obj = m[0];
+      let parsed: unknown = null;
+      try {
+         parsed = JSON.parse(obj);
+      } catch {
+         const name = obj.match(/"name"\s*:\s*"((?:[^"\\]|\\.)*)"/)?.[1] ?? null;
+         parsed = { text: m[1], betting: /"betting"\s*:\s*true/.test(obj), name };
+      }
+      out.push(...toAiLines({ lines: [parsed] }));
+   }
+   return out;
+};
+
+/** The AI's lines → hits: the merchant list first, then the lines only the AI calls betting. Pure. */
+export const aiLineHits = (lines: readonly AiLine[], merchants: readonly string[], ownNames: readonly string[] = []): GamblingHit[] =>
+   lines
+      .map((l): GamblingHit | null => {
+         const line = cleanLine(l.text);
+         const listed = gamblingName(line, merchants, ownNames);
+         if (listed) return { name: listed, line, from: 'ai_read' };
+         // The AI says betting but no listed name: count it only with a site name that isn't the borrower.
+         if (l.betting && l.name && !ownNames.some((n) => squash(n) && squash(l.name as string).includes(squash(n)))) {
+            return { name: l.name, line, from: 'ai_read' };
+         }
+         return null;
+      })
+      .filter((h): h is GamblingHit => !!h);
+
+const toBase64 = (bytes: Uint8Array) => {
+   let s = '';
+   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+   return btoa(s);
+};
+
+/** One Gemini read of a few history screenshots: every line, betting ones marked. Throws when nothing usable came back. */
+export async function readHistoryLines(key: string, images: readonly GamblingFile[], timeoutMs = 80_000): Promise<AiLine[]> {
+   const parts: unknown[] = [{ text: `${images.length} screenshot(s) of their history:` }];
+   images.forEach((f, i) => {
+      parts.push({ text: `Screenshot ${i + 1}:` });
+      parts.push({ inlineData: { mimeType: f.mime || 'image/jpeg', data: toBase64(f.bytes) } });
+   });
+   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      signal: AbortSignal.timeout(timeoutMs),
+      body: JSON.stringify({
+         systemInstruction: { parts: [{ text: withToday(LINES_PROMPT) }] },
+         contents: [{ role: 'user', parts }],
+         generationConfig: { responseMimeType: 'application/json', temperature: 0, maxOutputTokens: 32000, thinkingConfig: { thinkingLevel: 'medium' } }
+      })
+   });
+   if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 160)}`);
+   const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
+   logAiUsage('prescreen_gambling', GEMINI_MODEL, geminiTokens(json));
+   const text = (json.candidates?.[0]?.content?.parts ?? [])
+      .filter((p) => !p.thought && typeof p.text === 'string')
+      .map((p) => p.text)
+      .join('');
+   try {
+      return toAiLines(JSON.parse(text || '{}'));
+   } catch (err) {
+      const salvaged = salvageLines(text);
+      if (salvaged.length) return salvaged;
+      throw err;
+   }
+}
+
+/** Screenshots per AI read: small groups read side by side are faster, and each reply stays short. */
+export const IMAGES_PER_READ = 2;
+/** Groups of screenshots, in order. Pure. */
+export const chunk = <T>(list: readonly T[], size: number): T[][] => {
+   const out: T[][] = [];
+   for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
+   return out;
+};
+
+/** Each group read once; a group that fails is read once more. Lines from the groups that worked are kept. */
+async function readAllImages(key: string, images: readonly GamblingFile[], timeoutMs: number) {
+   const groups = chunk(images, IMAGES_PER_READ);
+   const settled = await Promise.allSettled(
+      groups.map((g) => readHistoryLines(key, g, timeoutMs).catch(() => readHistoryLines(key, g, Math.round(timeoutMs * 0.6))))
+   );
+   const lines: AiLine[] = [];
+   let read = 0;
+   let error: string | null = null;
+   settled.forEach((r, i) => {
+      if (r.status === 'fulfilled') {
+         lines.push(...r.value);
+         read += groups[i].length;
+      } else error = r.reason instanceof Error ? r.reason.message.slice(0, 160) : String(r.reason);
+   });
+   return { lines, read, error, failedImages: images.length - read };
+}
+
+// Inline request limit is 20 MB; base64 grows files by a third.
+const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
+
+/**
+ * Checks every proof-of-income / history file for gambling. PDFs by their text (passwords: what opened a
+ * locked one, by file name); images by one Gemini read. Never throws: a failed image read is kept as `error`.
+ */
+export async function scanForGambling(opts: {
+   files: readonly GamblingFile[];
+   passwords?: Record<string, string> | null;
+   geminiKey: string | null;
+   merchants: readonly string[];
+   ownNames?: readonly string[];
+   /** Longest one AI read may take (the grade runs next to it; the function has a time limit). */
+   timeoutMs?: number;
+}): Promise<StatementGambling | null> {
+   const own = (opts.ownNames ?? []).filter(Boolean);
+   const hits: GamblingHit[] = [];
+   const checked = { pdfs: 0, images: 0, lines: 0, skipped: 0 };
+   for (const f of opts.files.filter(isPdf)) {
+      const lines = await pdfLines(f.bytes, opts.passwords?.[f.name] ?? null);
+      if (!lines) {
+         checked.skipped += 1;
+         continue;
+      }
+      checked.pdfs += 1;
+      checked.lines += lines.length;
+      hits.push(...gamblingInLines(lines, opts.merchants, own));
+   }
+   let error: string | null = null;
+   const images: GamblingFile[] = [];
+   let size = 0;
+   for (const f of opts.files.filter((x) => !isPdf(x) && IMAGE_TYPES.has((x.mime || '').toLowerCase()))) {
+      if (size + f.bytes.length > MAX_IMAGE_BYTES) {
+         checked.skipped += 1;
+         continue;
+      }
+      size += f.bytes.length;
+      images.push(f);
+   }
+   if (images.length) {
+      if (!opts.geminiKey) error = 'no Gemini key';
+      else {
+         const r = await readAllImages(opts.geminiKey, images, opts.timeoutMs ?? 80_000);
+         checked.images = r.read;
+         checked.lines += r.lines.length;
+         hits.push(...aiLineHits(r.lines, opts.merchants, own));
+         // Some screenshots weren't read: say so (the team looks), unless gambling was found anyway.
+         if (r.failedImages) error = `${r.failedImages} of ${images.length} screenshot(s) not read: ${r.error ?? 'failed'}`;
+      }
+   }
+   if (!checked.pdfs && !checked.images && !checked.skipped && !error) return null;
+   return summarizeGambling(hits, checked, error);
+}
+
+/**
+ * A re-grade that couldn't open a locked PDF again (the password isn't kept) keeps what the earlier check found
+ * in it, so a ✅ can't wash the flag away. Pure.
+ */
+export const keepEarlierGambling = (now: StatementGambling | null, before: StatementGambling | null | undefined): StatementGambling | null => {
+   if (!before?.count) return now;
+   if (!now) return before;
+   if (now.checked.skipped && now.count < before.count) return before;
+   return now;
+};
+
+
+// ---- Benchmark (George 2026-12-03: "use previous examples as a benchmark … try to find them again") ----------
+// telegram_bot_settings.gambling_benchmark = [{"id": "<pre_screenings id>", "gambling": true | false}]: past
+// applicants the team knows had (or didn't have) gambling in their history. {"gambling_bench": true} on
+// kyc-cross-check re-checks each one's files with today's check and says which it found. Writes nothing.
+export type BenchCase = { id: string; gambling: boolean };
+export type BenchResult = { id: string; expected: boolean; found: number; names: string[]; checked: StatementGambling['checked'] | null; error: string | null; ok: boolean };
+
+/** Score the bench: caught = expected gambling and found, false alarms = found on a clean one. Pure. */
+export const benchScore = (rows: readonly BenchResult[]) => {
+   const pos = rows.filter((r) => r.expected);
+   const neg = rows.filter((r) => !r.expected);
+   return {
+      caught: `${pos.filter((r) => r.found > 0).length}/${pos.length}`,
+      false_alarms: `${neg.filter((r) => r.found > 0).length}/${neg.length}`,
+      missed: pos.filter((r) => !r.found).map((r) => r.id.slice(0, 8)),
+      wrongly_flagged: neg.filter((r) => r.found).map((r) => r.id.slice(0, 8))
+   };
+};
+
+export async function gamblingBench(svc: SupabaseClient, onlyIds?: string[] | null) {
+   const { data: setting } = await svc.from('telegram_bot_settings').select('value').eq('key', 'gambling_benchmark').maybeSingle();
+   let cases: BenchCase[] = [];
+   try {
+      const raw = JSON.parse((setting as { value?: string | null } | null)?.value ?? '[]');
+      cases = (Array.isArray(raw) ? raw : []).filter((c): c is BenchCase => typeof c?.id === 'string' && typeof c?.gambling === 'boolean');
+   } catch {
+      return { error: 'gambling_benchmark is not JSON' };
+   }
+   if (onlyIds?.length) cases = cases.filter((c) => onlyIds.includes(c.id));
+   const [{ data: keyData }, merchants] = await Promise.all([svc.rpc('gemini_api_key'), loadGamblingMerchants(svc)]);
+   const geminiKey = typeof keyData === 'string' && keyData.trim() ? keyData.trim() : null;
+   const rows: BenchResult[] = [];
+   // Two at a time: each image read takes a while, and the function has a time limit.
+   for (let i = 0; i < cases.length; i += 2) {
+      rows.push(
+         ...(await Promise.all(
+            cases.slice(i, i + 2).map(async (c): Promise<BenchResult> => {
+               try {
+                  const { data: row } = await svc.from('pre_screenings').select('name, income_files').eq('id', c.id).maybeSingle();
+                  const list = ((row as { income_files?: Array<{ path: string; name?: string; mime?: string }> | null } | null)?.income_files ?? []).filter((f) => f?.path);
+                  const files = (
+                     await Promise.all(
+                        list.map(async (f) => {
+                           const d = await svc.storage.from('pre-screenings').download(f.path);
+                           if (d.error || !d.data) return null;
+                           return { name: f.name || f.path.split('/').pop() || 'file', mime: f.mime || d.data.type, bytes: new Uint8Array(await d.data.arrayBuffer()) };
+                        })
+                     )
+                  ).filter((f) => !!f) as GamblingFile[];
+                  const g = await scanForGambling({ files, geminiKey, merchants, ownNames: [(row as { name?: string } | null)?.name ?? ''] });
+                  const found = g?.count ?? 0;
+                  return {
+                     id: c.id,
+                     expected: c.gambling,
+                     found,
+                     names: (g?.names ?? []).map((n) => `${n.name} ×${n.count}`),
+                     checked: g?.checked ?? null,
+                     error: g?.error ?? null,
+                     ok: c.gambling === found > 0
+                  };
+               } catch (err) {
+                  return { id: c.id, expected: c.gambling, found: 0, names: [], checked: null, error: err instanceof Error ? err.message : String(err), ok: false };
+               }
+            })
+         ))
+      );
+   }
+   return { score: benchScore(rows), rows };
+}

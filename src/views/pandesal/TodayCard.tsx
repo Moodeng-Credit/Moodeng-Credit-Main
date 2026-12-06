@@ -7,13 +7,14 @@
 // Feed shows only with the hub on, Play only with games on. Every number comes from the server.
 // Inside the hub page `.pdl-hub button { color: inherit }` outranks a plain text colour class, so the two coloured
 // buttons use `!text-…`. The spin sheet is portalled to <body> (no parent can clip or transform a fixed layer).
-import { useContext, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 
 import { QueryClient, QueryClientContext, useQuery } from '@tanstack/react-query';
 import { createPortal } from 'react-dom';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
+import type { LimitGrowth } from '@/lib/limitGrowth';
 import LimitSpinWheel from '@/views/dashboard-v2/components/LimitSpinWheel';
 import { PANDESAL_KEYS, useEntryState, useOnce, usePandesalApi } from '@/views/pandesal/apiContext';
 import { BAKERY_PATH } from '@/views/pandesal/entry';
@@ -23,6 +24,8 @@ import type { TodayGoal, TodayLimitSlice, TodayState } from '@/views/pandesal/ty
 
 export const PLAY_PATH = '/play';
 export const REPAY_PATH = '/repay';
+/** `?spin=1`: the paid screen's spin button (EARLY_PLAY_SPIN_PATH) opens the dashboard with today's spin turning. */
+export const SPIN_PARAM = 'spin';
 
 /** The wheel's slices from the server's prize list: at least 8, so it looks like a wheel. */
 export const pandesalWheelSlices = (prizes: number[]): number[] => {
@@ -53,6 +56,8 @@ export const limitLockedLine = (limit: TodayLimitSlice | null, lang: PdlLang): s
       : null;
    if (limit.reason === 'month' && d) return tt(lang, 'wLimitMonth', { d });
    if (limit.reason === 'week' && d) return tt(lang, 'wLimitWeek', { d });
+   // No date (older raises the server can't date yet): still say why, never a silent locked slice.
+   if (limit.reason === 'month' || limit.reason === 'week') return tt(lang, 'wLimitUsed');
    if (limit.reason === 'needs_repay') return tt(lang, 'wLimitRepay');
    if (limit.reason === 'at_ceiling') return tt(lang, 'wLimitTop');
    return null;
@@ -101,10 +106,26 @@ const dateLabel = (iso: string, lang: PdlLang) => {
    return d.toLocaleDateString(lang === 'fil' ? 'fil-PH' : 'en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 };
 
-/** The next goal's line (null = nothing to say). */
-export const goalLine = (g: TodayGoal | null, lang: PdlLang): { line: string; when: string | null } | null => {
+/**
+ * The next goal's line (null = nothing to say). `growth` (+$1 rule on): the loan goal's amount is the server's
+ * full_amount and the word "sure" goes (spec design-plus-one §3); without that amount the goal is not said.
+ */
+export const goalLine = (
+   g: TodayGoal | null,
+   lang: PdlLang,
+   growth: LimitGrowth | null = null
+): { line: string; when: string | null } | null => {
    if (!g) return null;
    if (g.kind === 'next') return { line: tt(lang, 'goalNext', { a: g.amount }), when: null };
+   if (growth?.on) {
+      const full = growth.openLoan?.fullAmount ?? null;
+      if (full === null || !(full > 0)) return null;
+      if (g.now) return { line: tt(lang, 'goalNowGrow', { due: dateLabel(g.due, lang), a: full }), when: null };
+      return {
+         line: tt(lang, 'goalLoanGrow', { from: dateLabel(g.from, lang), a: full }),
+         when: g.daysLeft === 1 ? tt(lang, 'goalDay') : g.daysLeft > 1 ? tt(lang, 'goalDays', { n: g.daysLeft }) : null
+      };
+   }
    if (g.now) return { line: tt(lang, 'goalNow', { due: dateLabel(g.due, lang), a: g.amount }), when: null };
    return {
       line: tt(lang, 'goalLoan', { from: dateLabel(g.from, lang), a: g.amount }),
@@ -201,7 +222,16 @@ type SpinUp = {
    slice: TodayLimitSlice | null;
 };
 
-export default function TodayCard({ className = '', enabled = true }: { className?: string; enabled?: boolean }) {
+export default function TodayCard({
+   className = '',
+   enabled = true,
+   growth = null
+}: {
+   className?: string;
+   enabled?: boolean;
+   /** +$1 rule (useLimitGrowth, read by the dashboard): the goal's amount from the server. Null = as before. */
+   growth?: LimitGrowth | null;
+}) {
    const { locale } = useLocalization();
    const lang = pdlLang(locale);
    const api = usePandesalApi();
@@ -215,18 +245,18 @@ export default function TodayCard({ className = '', enabled = true }: { classNam
    const [mission, setMission] = useState<string | null>(null);
    const [claimed, setClaimed] = useState<number | null>(null);
    const [claiming, setClaiming] = useState(false);
-   // Not in good standing right now (pending, ghosted, blocked): nothing to do here, so nothing is drawn.
-   if (!s || s.notNow) return null;
+   const [params, setParams] = useSearchParams();
+   const wantsSpin = params.get(SPIN_PARAM) === '1';
+   const autoSpun = useRef(false);
 
    const refresh = () => {
       void queryClient?.invalidateQueries({ queryKey: PANDESAL_KEYS.today });
       void queryClient?.invalidateQueries({ queryKey: PANDESAL_KEYS.entry });
    };
-   const view = todayView(s, lang);
-   const goal = goalLine(s.goal, lang);
 
    const doSpin = () =>
       once.run(async () => {
+         if (!s) return;
          setFailed(false);
          const r = api.dailySpin ? await api.dailySpin() : ({ ok: false, reason: 'error' } as const);
          if (r.ok) {
@@ -246,6 +276,32 @@ export default function TodayCard({ className = '', enabled = true }: { classNam
          if (r.reason === 'error') setFailed(true);
          refresh();
       });
+
+   // Arrived from the paid screen's "Spin now" (`?spin=1`): today's spin turns by itself, once, as soon as the
+   // state is read and the spin is the next thing left. The mark leaves the address either way, so going back or
+   // reloading never spins again (the server gives one daily spin a day anyway).
+   useEffect(() => {
+      if (!wantsSpin || autoSpun.current || !s) return;
+      autoSpun.current = true;
+      setParams(
+         (prev) => {
+            const next = new URLSearchParams(prev);
+            next.delete(SPIN_PARAM);
+            return next;
+         },
+         { replace: true }
+      );
+      if (!s.notNow && !s.overdue && todayView(s, lang).next === 'spin') void doSpin();
+      // Runs when the state arrives; the spin itself is guarded by `autoSpun`.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [wantsSpin, s]);
+
+   // Not in good standing right now (pending, ghosted, blocked): nothing to do here, so nothing is drawn.
+   if (!s || s.notNow) return null;
+
+   const view = todayView(s, lang);
+   const goal = goalLine(s.goal, lang, growth);
+
    const doFeed = () =>
       once.run(async () => {
          setFailed(false);

@@ -14,11 +14,24 @@ export default function AccountWalletPreview() {
    return (
       <div className="min-h-screen bg-md-neutral-200">
          <div className="mx-auto flex max-w-[440px] flex-col gap-5 px-md-4 py-md-4">
-            <p className="text-md-b2 font-medium text-md-neutral-700">Instant Wallet (Openfort)</p>
-            <WalletBalanceCard previewAddress="0x9a1F4c2b7e5D3a86F0c1B2e4d5A6c7B8e9F0a1B2" previewBalance={12.5} previewIsInstant />
+            <p className="text-md-b2 font-medium text-md-neutral-700">Instant Wallet (Openfort), owes on a loan</p>
+            <WalletBalanceCard
+               previewAddress="0x9a1F4c2b7e5D3a86F0c1B2e4d5A6c7B8e9F0a1B2"
+               previewBalance={12.5}
+               previewIsInstant
+               previewOwes
+            />
             <WalletActivity previewRows={PREVIEW_ROWS} />
 
-            <p className="mt-4 text-md-b2 font-medium text-md-neutral-700">Empty wallet (zero state)</p>
+            <p className="mt-4 text-md-b2 font-medium text-md-neutral-700">Loans not read yet (Account, fresh load)</p>
+            <WalletBalanceCard
+               previewAddress="0x9a1F4c2b7e5D3a86F0c1B2e4d5A6c7B8e9F0a1B2"
+               previewBalance={12.5}
+               previewIsInstant
+               previewOwes="unknown"
+            />
+
+            <p className="mt-4 text-md-b2 font-medium text-md-neutral-700">Empty wallet (zero state), no loan</p>
             <WalletBalanceCard previewAddress="0x9a1F4c2b7e5D3a86F0c1B2e4d5A6c7B8e9F0a1B2" previewBalance={0} previewIsInstant />
          </div>
       </div>

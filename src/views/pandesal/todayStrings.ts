@@ -49,6 +49,11 @@ export const TODAY_STRINGS = {
    },
    goalLoan: { en: 'Repay from {from} for a sure +${a}', fil: 'Magbayad simula {from} para sa siguradong +${a}' },
    goalNow: { en: 'Repay by {due} for a sure +${a}', fil: 'Magbayad bago matapos ang {due} para sa siguradong +${a}' },
+   // +$1 rule (spec design-plus-one §3): the amount is the server's full_amount and nothing is "sure".
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+   goalLoanGrow: { en: 'Repay from {from} for +${a}', fil: 'Magbayad simula {from} para sa +${a}' },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+   goalNowGrow: { en: 'Repay by {due} for +${a}', fil: 'Magbayad bago matapos ang {due} para sa +${a}' },
    goalDays: { en: 'in {n} days', fil: 'sa loob ng {n} araw' },
    goalDay: { en: 'tomorrow', fil: 'bukas' },
    goalNext: {
@@ -76,6 +81,8 @@ export const TODAY_STRINGS = {
    wLimitWeek: { en: 'More limit spins on {d}', fil: 'May limit spins ulit sa {d}' },
    wLimitRepay: { en: 'Repay a loan on time to unlock limit spins', fil: 'Magbayad nang on time para ma-unlock ang limit spins' },
    wLimitTop: { en: 'You are at your top limit', fil: 'Nasa pinakamataas na limit ka na' },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-03): fil.
+   wLimitUsed: { en: 'Limit spins are used up for now', fil: 'Ubos na ang limit spins sa ngayon' },
    spinGotLimit: { en: '+${a} limit', fil: '+${a} limit' },
    failed: { en: 'That did not work. Tap again.', fil: 'Hindi gumana. I-tap ulit.' },
    busy: { en: 'One moment…', fil: 'Sandali lang…' }

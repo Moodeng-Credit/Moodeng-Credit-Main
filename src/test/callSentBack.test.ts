@@ -1,0 +1,182 @@
+// Call sheet "Since the call" card: shows only proof asked for / sent since the call (newest first), stays
+// hidden when nothing came after the call, falls back to the last 3 days without a call time, and tags NEW.
+import { act, createElement as h } from 'react';
+
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import CallSentBack from '@/app/admin/CallSentBack';
+
+const admin = vi.hoisted(() => ({
+   listProofRequests: vi.fn(),
+   listIncomeDocumentsForUser: vi.fn(),
+   listIncomeDocuments: vi.fn(async () => []),
+   proofFileUrl: vi.fn(async () => 'https://example.test/f.jpg'),
+   incomeDocumentUrl: vi.fn(async () => 'https://example.test/f.jpg'),
+   resendProofRequest: vi.fn(),
+   reviewProofRequest: vi.fn(),
+   decideIncomeDocument: vi.fn()
+}));
+vi.mock('@/app/admin/adminSupabase', () => admin);
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const CALL = '2026-12-02T05:00:00.000Z';
+
+const request = (id: string, createdAt: string, extra: Record<string, unknown> = {}) => ({
+   id,
+   token: `tok-${id}`,
+   items: [{ id: 'cf_bank', kind: 'file', label: `Bank statement ${id}` }],
+   message: null,
+   status: 'submitted',
+   answers: {},
+   files: [{ item: 'cf_bank', path: `p/${id}.pdf`, name: `${id}.pdf`, mime: 'application/pdf' }],
+   created_by: 'Emma_Moodeng',
+   created_at: createdAt,
+   expires_at: '2026-12-09T00:00:00.000Z',
+   sent_at: createdAt,
+   sent_via: ['push'],
+   opened_at: createdAt,
+   submitted_at: createdAt,
+   submit_count: 1,
+   review: null,
+   review_note: null,
+   reviewed_at: null,
+   reviewed_by: null,
+   ai_read: null,
+   user: { id: 'u1', username: 'someone', display_name: 'Someone' },
+   ...extra
+});
+
+let host: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+   host = document.createElement('div');
+   document.body.appendChild(host);
+   root = createRoot(host);
+   vi.clearAllMocks();
+   window.localStorage.clear();
+});
+afterEach(() => {
+   act(() => root.unmount());
+   host.remove();
+});
+
+async function render(callStartsAt: string | null) {
+   await act(async () => {
+      root.render(h(CallSentBack, { userId: 'u1', callStartsAt }));
+   });
+   await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+   });
+}
+
+describe('CallSentBack', () => {
+   it('shows what was asked and sent back after the call, not what came before', async () => {
+      admin.listProofRequests.mockResolvedValue([
+         request('after', '2026-12-02T07:16:00.000Z'),
+         request('before', '2026-11-20T07:16:00.000Z')
+      ]);
+      admin.listIncomeDocumentsForUser.mockResolvedValue([]);
+      await render(CALL);
+      const card = host.querySelector('[data-testid="call-sent-back"]');
+      expect(card).not.toBeNull();
+      expect(card?.className).not.toContain('hidden');
+      expect(card?.textContent).toContain('Bank statement after');
+      expect(card?.textContent).not.toContain('Bank statement before');
+      expect(card?.textContent).not.toContain('No proof of income sent yet');
+   });
+
+   it('an old ask that came back after the call still shows', async () => {
+      admin.listProofRequests.mockResolvedValue([
+         request('old-ask', '2026-11-30T07:16:00.000Z', { submitted_at: '2026-12-02T08:00:00.000Z' })
+      ]);
+      admin.listIncomeDocumentsForUser.mockResolvedValue([]);
+      await render(CALL);
+      expect(host.textContent).toContain('Bank statement old-ask');
+   });
+
+   it('shows Messenger proof of income sent after the call', async () => {
+      admin.listProofRequests.mockResolvedValue([]);
+      admin.listIncomeDocumentsForUser.mockResolvedValue([
+         {
+            id: 'd-after',
+            files: [{ path: 'u1/a.jpg', name: 'a.jpg', mime: 'image/jpeg' }],
+            note: 'Sent on Messenger · after',
+            status: 'done',
+            verdict: 'needs_review',
+            score: 55,
+            memo: 'Payslip, November',
+            created_at: '2026-12-02T06:52:00.000Z',
+            checks: [],
+            flags: [],
+            extracted: null,
+            user: { id: 'u1', username: 'someone', display_name: 'Someone', monthly_income: null }
+         },
+         {
+            id: 'd-before',
+            files: [],
+            note: 'Sent on Messenger · before',
+            status: 'done',
+            verdict: 'looks_good',
+            score: 90,
+            memo: null,
+            created_at: '2026-11-10T06:52:00.000Z',
+            checks: [],
+            flags: [],
+            extracted: null,
+            user: { id: 'u1', username: 'someone', display_name: 'Someone', monthly_income: null }
+         }
+      ]);
+      await render(CALL);
+      const card = host.querySelector('[data-testid="call-sent-back"]');
+      expect(card?.className).not.toContain('hidden');
+      expect(card?.textContent).toContain('(1 send)');
+      expect(card?.textContent).not.toContain('No proof requests sent');
+   });
+
+   it('stays hidden when nothing came after the call', async () => {
+      admin.listProofRequests.mockResolvedValue([request('before', '2026-11-20T07:16:00.000Z')]);
+      admin.listIncomeDocumentsForUser.mockResolvedValue([]);
+      await render(CALL);
+      expect(host.querySelector('[data-testid="call-sent-back"]')?.className).toContain('hidden');
+   });
+
+   it('without a call time it shows the last 3 days', async () => {
+      const recent = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+      const old = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000).toISOString();
+      admin.listProofRequests.mockResolvedValue([request('recent', recent), request('old', old)]);
+      admin.listIncomeDocumentsForUser.mockResolvedValue([]);
+      await render(null);
+      const card = host.querySelector('[data-testid="call-sent-back"]');
+      expect(card?.textContent).toContain('Sent in the last 3 days');
+      expect(card?.textContent).toContain('Bank statement recent');
+      expect(card?.textContent).not.toContain('Bank statement old');
+   });
+
+   it('tags what came after the last visit NEW, and remembers this visit', async () => {
+      window.localStorage.setItem('moodeng.callSheetSeen.u1', String(Date.parse('2026-12-02T07:00:00.000Z')));
+      admin.listProofRequests.mockResolvedValue([
+         request('seen', '2026-12-02T06:00:00.000Z'),
+         request('fresh', '2026-12-02T08:00:00.000Z')
+      ]);
+      admin.listIncomeDocumentsForUser.mockResolvedValue([]);
+      await render(CALL);
+      const cards = [...host.querySelectorAll('[data-testid="call-sent-back"] li.rounded-2xl')];
+      const fresh = cards.find((c) => c.textContent?.includes('Bank statement fresh'));
+      const seen = cards.find((c) => c.textContent?.includes('Bank statement seen'));
+      expect(fresh?.textContent).toContain('NEW');
+      expect(seen?.textContent).not.toContain('NEW');
+      expect(Number(window.localStorage.getItem('moodeng.callSheetSeen.u1'))).toBeGreaterThan(Date.parse('2026-12-02T07:00:00.000Z'));
+   });
+
+   it('an ask still waiting points to Messenger photos', async () => {
+      admin.listProofRequests.mockResolvedValue([
+         request('waiting', '2026-12-02T07:16:00.000Z', { status: 'open', files: [], submitted_at: null })
+      ]);
+      admin.listIncomeDocumentsForUser.mockResolvedValue([]);
+      await render(CALL);
+      expect(host.textContent).toContain('photos they sent on Messenger show under Proof of income');
+   });
+});

@@ -10,7 +10,9 @@ import { TOAST_TYPES } from '@/components/ToastSystem/types';
 
 import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
 import { type LocaleCode, useLocalization } from '@/i18n';
+import { copyTextFromTap } from '@/lib/inAppHandoff';
 import { useUsdcRate } from '@/lib/useUsdcRate';
+import { type LoanToRepay, repaySlot, trackWalletMoneyIn, useLoanToRepay, useRepaySlot } from '@/lib/walletMoneyIn';
 import { getBaseWalletLockStatus } from '@/lib/walletProvider';
 import type { RootState } from '@/store/store';
 import ExportInstantWalletKey from '@/views/account/ExportInstantWalletKey';
@@ -33,10 +35,6 @@ type WalletCopy = {
    moneyArrivedBody: string;
    cashOut: string;
    addMoney: string;
-   addMoneyStep1: string;
-   addMoneyStep2: string;
-   addMoneyStep3: string;
-   addMoneySafety: string;
    done: string;
    details: string;
    instantWallet: string;
@@ -45,6 +43,9 @@ type WalletCopy = {
    copyAddress: string;
    copied: string;
    copyFailed: string;
+   copyManually: string;
+   baseOnly: string;
+   repay: string;
 };
 
 const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
@@ -56,10 +57,6 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       moneyArrivedBody: 'landed in your wallet',
       cashOut: 'Cash out',
       addMoney: 'Add money',
-      addMoneyStep1: 'Buy USDC in GCash (GCrypto), Coins.ph (temporarily paused), or the exchange you use.',
-      addMoneyStep2: 'Send it to your wallet address below — choose the Base network.',
-      addMoneyStep3: 'It shows up in your balance in about a minute.',
-      addMoneySafety: 'Only you can move this money.',
       done: 'Done',
       details: 'Wallet details',
       instantWallet: 'Instant Wallet',
@@ -67,7 +64,10 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       address: 'Wallet address',
       copyAddress: 'Copy',
       copied: 'Address copied',
-      copyFailed: 'Copy failed'
+      copyFailed: 'Copy failed',
+      copyManually: 'Press and hold the address to copy it.',
+      baseOnly: 'Base network only',
+      repay: 'Repay'
    },
    fil: {
       availableBalance: 'Available na balance',
@@ -77,10 +77,6 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       moneyArrivedBody: 'ay pumasok sa wallet mo',
       cashOut: 'Mag-cash out',
       addMoney: 'Magdagdag ng pera',
-      addMoneyStep1: 'Bumili ng USDC sa GCash (GCrypto), Coins.ph (pansamantalang naka-pause), o exchange na gamit mo.',
-      addMoneyStep2: 'Ipadala ito sa wallet address mo sa ibaba — piliin ang Base network.',
-      addMoneyStep3: 'Lalabas ito sa balance mo sa loob ng mga isang minuto.',
-      addMoneySafety: 'Ikaw lang ang makakagalaw ng perang ito.',
       done: 'Tapos na',
       details: 'Mga detalye ng wallet',
       instantWallet: 'Instant Wallet',
@@ -88,7 +84,10 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       address: 'Address ng wallet',
       copyAddress: 'Kopyahin',
       copied: 'Nakopya ang address',
-      copyFailed: 'Hindi nakopya'
+      copyFailed: 'Hindi nakopya',
+      copyManually: 'Pindutin nang matagal ang address para kopyahin.',
+      baseOnly: 'Base network lang',
+      repay: 'Magbayad'
    },
    id: {
       availableBalance: 'Saldo tersedia',
@@ -98,10 +97,6 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       moneyArrivedBody: 'masuk ke dompetmu',
       cashOut: 'Cairkan dana',
       addMoney: 'Tambah dana',
-      addMoneyStep1: 'Beli USDC di exchange atau aplikasi yang mendukung USDC di jaringan Base.',
-      addMoneyStep2: 'Kirim ke alamat dompetmu di bawah — pilih jaringan Base.',
-      addMoneyStep3: 'Saldo muncul dalam waktu sekitar satu menit.',
-      addMoneySafety: 'Hanya kamu yang bisa memindahkan uang ini.',
       done: 'Selesai',
       details: 'Detail dompet',
       instantWallet: 'Instant Wallet',
@@ -109,7 +104,10 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       address: 'Alamat dompet',
       copyAddress: 'Salin',
       copied: 'Alamat disalin',
-      copyFailed: 'Gagal menyalin'
+      copyFailed: 'Gagal menyalin',
+      copyManually: 'Tekan lama alamatnya untuk menyalin.',
+      baseOnly: 'Hanya jaringan Base',
+      repay: 'Bayar'
    },
    th: {
       availableBalance: 'ยอดคงเหลือที่ใช้ได้',
@@ -119,10 +117,6 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       moneyArrivedBody: 'เข้ากระเป๋าเงินของคุณ',
       cashOut: 'ถอนเป็นเงินสด',
       addMoney: 'เติมเงิน',
-      addMoneyStep1: 'ซื้อ USDC จากแพลตฟอร์มแลกเปลี่ยนคริปโตหรือแอปที่คุณใช้ โดยตรวจสอบก่อนว่ารองรับ USDC บนเครือข่าย Base',
-      addMoneyStep2: 'ส่งมาที่ที่อยู่กระเป๋าเงินของคุณด้านล่าง — เลือกเครือข่าย Base',
-      addMoneyStep3: 'ยอดเงินจะแสดงภายในประมาณหนึ่งนาที',
-      addMoneySafety: 'มีเพียงคุณเท่านั้นที่โอนหรือถอนเงินนี้ได้',
       done: 'เสร็จสิ้น',
       details: 'รายละเอียดกระเป๋าเงิน',
       instantWallet: 'Instant Wallet',
@@ -130,7 +124,10 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       address: 'ที่อยู่กระเป๋าเงิน',
       copyAddress: 'คัดลอก',
       copied: 'คัดลอกที่อยู่แล้ว',
-      copyFailed: 'คัดลอกไม่สำเร็จ'
+      copyFailed: 'คัดลอกไม่สำเร็จ',
+      copyManually: 'กดค้างที่ที่อยู่เพื่อคัดลอก',
+      baseOnly: 'เครือข่าย Base เท่านั้น',
+      repay: 'ชำระคืน'
    },
    vi: {
       availableBalance: 'Số dư khả dụng',
@@ -140,10 +137,6 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       moneyArrivedBody: 'đã vào ví của bạn',
       cashOut: 'Rút ra tiền mặt',
       addMoney: 'Nạp tiền',
-      addMoneyStep1: 'Mua USDC trên một sàn giao dịch hoặc ứng dụng hỗ trợ USDC trên mạng Base.',
-      addMoneyStep2: 'Gửi đến địa chỉ ví của bạn bên dưới — chọn mạng Base.',
-      addMoneyStep3: 'Tiền sẽ hiện trong số dư của bạn sau khoảng một phút.',
-      addMoneySafety: 'Chỉ bạn mới có thể chuyển số tiền này.',
       done: 'Xong',
       details: 'Chi tiết ví',
       instantWallet: 'Instant Wallet',
@@ -151,7 +144,10 @@ const WALLET_COPY: Record<LocaleCode, WalletCopy> = {
       address: 'Địa chỉ ví',
       copyAddress: 'Sao chép',
       copied: 'Đã sao chép địa chỉ',
-      copyFailed: 'Sao chép thất bại'
+      copyFailed: 'Sao chép thất bại',
+      copyManually: 'Nhấn giữ địa chỉ để sao chép.',
+      baseOnly: 'Chỉ mạng Base',
+      repay: 'Trả nợ'
    }
 };
 
@@ -165,22 +161,36 @@ type WalletBalanceCardProps = {
    previewAddress?: string;
    previewBalance?: number;
    previewIsInstant?: boolean;
+   /** Preview only: pretend the borrower does (true) or doesn't (false) owe on a loan, or that loans aren't read yet. */
+   previewOwes?: boolean | 'unknown';
 };
 
-export default function WalletBalanceCard({ previewAddress, previewBalance, previewIsInstant }: WalletBalanceCardProps = {}) {
+export default function WalletBalanceCard({ previewAddress, previewBalance, previewIsInstant, previewOwes }: WalletBalanceCardProps = {}) {
    const navigate = useNavigate();
    const { locale } = useLocalization();
    const { showToast } = useToast();
    const user = useSelector((state: RootState) => state.auth.user);
    const [showDetails, setShowDetails] = useState(false);
-   const [showAddMoney, setShowAddMoney] = useState(false);
    const [justCopied, setJustCopied] = useState(false);
+   // Copy refused by this browser: show the full address as selectable text (and select it) so they can copy it by hand.
+   const [copyRefused, setCopyRefused] = useState(false);
+   const detailsAddressRef = useRef<HTMLSpanElement | null>(null);
    const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
    const copy = WALLET_COPY[locale];
    const walletLock = getBaseWalletLockStatus(user);
    const address = previewAddress ?? walletLock.address;
    const isInstant = previewAddress ? Boolean(previewIsInstant) : walletLock.isConfirmedOpenfort;
+   // Money in while a loan is open pays the loan, so for anyone who owes it goes through /repay (app picker, picture
+   // steps, the Base quiz and game). See src/lib/walletMoneyIn.ts. "Add money" shows only when we know they owe (it
+   // opens /repay); with no loan there is nothing to add money for. The address copy in Wallet details works only when
+   // we know they don't owe; owing or not known yet, that row sends them to /repay instead.
+   const liveOwes = useLoanToRepay();
+   const isPreview = previewAddress !== undefined;
+   const owes: LoanToRepay = isPreview ? (previewOwes === 'unknown' ? 'unknown' : previewOwes ? 'yes' : 'no') : liveOwes;
+   // Button row only: while loans are still being read, Repay's place is held so Cash out doesn't move when it arrives.
+   const liveSlot = useRepaySlot(owes);
+   const slot = isPreview ? repaySlot(owes, { readFailed: false, lastSeen: null }) : liveSlot;
 
    // GCash-minded borrowers think in pesos — show the ≈₱ equivalent under the USDC number.
    const phpRate = useUsdcRate('php');
@@ -238,17 +248,34 @@ export default function WalletBalanceCard({ previewAddress, previewBalance, prev
    // Base Account borrowers manage money in their own wallet app, so no card for them either.
    if (!address || !isInstant) return null;
 
+   // Some phone browsers refuse navigator.clipboard (George's Android browser, 2026-12-05: "Copy failed" on Add money).
+   // copyTextFromTap tries the old copy command first, then the clipboard API, and says whether anything was copied.
+   const selectAddressText = (el: HTMLSpanElement | null) => {
+      if (!el || typeof window === 'undefined') return;
+      const selection = window.getSelection();
+      if (!selection) return;
+      selection.removeAllRanges();
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      selection.addRange(range);
+   };
+
    const copyAddress = async () => {
-      try {
-         await navigator.clipboard.writeText(address);
+      const result = await copyTextFromTap(address);
+      trackWalletMoneyIn('wallet_address_copy', { where: 'wallet_details', ok: result.ok, method: result.method });
+      if (result.ok) {
+         setCopyRefused(false);
          showToast(TOAST_TYPES.SUCCESS, copy.copied, '');
          // Inline confirmation on the button itself, on top of the toast.
          setJustCopied(true);
          if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
          copiedTimerRef.current = setTimeout(() => setJustCopied(false), 1500);
-      } catch {
-         showToast(TOAST_TYPES.ERROR, copy.copyFailed, '');
+         return;
       }
+      setCopyRefused(true);
+      showToast(TOAST_TYPES.ERROR, copy.copyFailed, copy.copyManually);
+      // Select the full address once it's on screen, so the phone's own Copy menu is one tap away.
+      setTimeout(() => selectAddressText(detailsAddressRef.current), 0);
    };
 
    return (
@@ -283,15 +310,32 @@ export default function WalletBalanceCard({ previewAddress, previewBalance, prev
                {balance != null && balance > 0 ? copy.subtitle : copy.emptySubtitle}
             </p>
 
-            {/* Money in / money out — the two GCash verbs. Repay lives on the nav bar. */}
-            <div className="mt-4 grid grid-cols-2 gap-3">
-               <button
-                  type="button"
-                  onClick={() => setShowAddMoney(true)}
-                  className="rounded-[14px] border border-white/40 bg-white/10 px-4 py-3 text-md-b1 font-semibold text-white transition-all duration-150 hover:bg-white/20 active:scale-[0.98]"
-               >
-                  {copy.addMoney}
-               </button>
+            {/* Money in / money out — the two GCash verbs. Repay only while a loan is open: it opens /repay. Its place
+                is held while loans are still being read (Account), so Cash out never shifts under a finger. */}
+            <div className={`mt-4 grid gap-3 ${slot === 'none' ? 'grid-cols-1' : 'grid-cols-2'}`}>
+               {slot === 'placeholder' ? (
+                  <span
+                     aria-hidden="true"
+                     className="animate-pulse rounded-[14px] border border-white/20 bg-white/10 px-4 py-3 text-md-b1 font-semibold"
+                     data-testid="wallet-repay-placeholder"
+                  >
+                     &nbsp;
+                  </span>
+               ) : null}
+               {slot === 'button' ? (
+                  <button
+                     type="button"
+                     onClick={() => {
+                        trackWalletMoneyIn('add_money_tap', { to: '/repay' });
+                        navigate('/repay');
+                     }}
+                     className="rounded-[14px] border border-white/40 bg-white/10 px-4 py-3 text-md-b1 font-semibold text-white transition-all duration-150 hover:bg-white/20 active:scale-[0.98]"
+                     data-testid="wallet-add-money"
+                  >
+                     {/* Shown only while they owe, so it says what it does (owner 2026-12-05: "it should just say Repay"). */}
+                     {copy.repay}
+                  </button>
+               ) : null}
                <button
                   type="button"
                   onClick={() => navigate('/withdraw')}
@@ -302,7 +346,7 @@ export default function WalletBalanceCard({ previewAddress, previewBalance, prev
             </div>
          </div>
 
-         {/* Wallet details sheet — same bottom-sheet pattern as Add money. */}
+         {/* Wallet details sheet. */}
          {showDetails ? (
             <div
                className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center sm:px-5"
@@ -327,81 +371,68 @@ export default function WalletBalanceCard({ previewAddress, previewBalance, prev
                         <span className="text-md-b2 font-semibold text-md-heading">{copy.instantWallet}</span>
                      </div>
                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-md-b3 font-medium text-md-neutral-700">{copy.address}</span>
-                        <button
-                           type="button"
-                           onClick={copyAddress}
-                           className="flex items-center gap-1.5 text-md-b2 font-semibold text-md-heading"
-                           title={justCopied ? copy.copied : copy.copyAddress}
-                        >
-                           <span className="font-mono">{shortenAddress(address)}</span>
+                        <span className="flex flex-col items-start gap-1">
+                           <span className="text-md-b3 font-medium text-md-neutral-700">{copy.address}</span>
                            <span
-                              className="h-4 w-4 bg-md-primary-1200 dark:bg-md-primary-500"
-                              style={{
-                                 WebkitMaskImage: `url('${justCopied ? '/icons/check-fill.svg' : '/icons/copy.svg'}')`,
-                                 maskImage: `url('${justCopied ? '/icons/check-fill.svg' : '/icons/copy.svg'}')`,
-                                 WebkitMaskRepeat: 'no-repeat',
-                                 maskRepeat: 'no-repeat',
-                                 WebkitMaskPosition: 'center',
-                                 maskPosition: 'center',
-                                 WebkitMaskSize: 'contain',
-                                 maskSize: 'contain'
-                              }}
-                           />
-                        </button>
+                              className="rounded-full bg-[#fff4d6] px-2 py-0.5 text-[12px] font-bold text-[#7a4b00]"
+                              data-testid="wallet-base-only"
+                           >
+                              {copy.baseOnly}
+                           </span>
+                        </span>
+                        {owes === 'no' ? (
+                           <button
+                              type="button"
+                              onClick={() => void copyAddress()}
+                              className="flex items-center gap-1.5 text-md-b2 font-semibold text-md-heading"
+                              title={justCopied ? copy.copied : copy.copyAddress}
+                           >
+                              <span className="font-mono">{shortenAddress(address)}</span>
+                              <span
+                                 className="h-4 w-4 bg-md-primary-1200 dark:bg-md-primary-500"
+                                 style={{
+                                    WebkitMaskImage: `url('${justCopied ? '/icons/check-fill.svg' : '/icons/copy.svg'}')`,
+                                    maskImage: `url('${justCopied ? '/icons/check-fill.svg' : '/icons/copy.svg'}')`,
+                                    WebkitMaskRepeat: 'no-repeat',
+                                    maskRepeat: 'no-repeat',
+                                    WebkitMaskPosition: 'center',
+                                    maskPosition: 'center',
+                                    WebkitMaskSize: 'contain',
+                                    maskSize: 'contain'
+                                 }}
+                              />
+                           </button>
+                        ) : (
+                           <span className="flex items-center gap-3">
+                              <span className="font-mono text-md-b2 font-semibold text-md-heading">{shortenAddress(address)}</span>
+                              <button
+                                 type="button"
+                                 onClick={() => {
+                                    trackWalletMoneyIn('wallet_address_to_repay', { where: 'wallet_details', owes });
+                                    navigate('/repay');
+                                 }}
+                                 className="rounded-md-pill bg-md-primary-1200 px-3 py-1.5 text-md-b3 font-semibold text-white"
+                                 data-testid="wallet-details-repay"
+                              >
+                                 {copy.repay}
+                              </button>
+                           </span>
+                        )}
                      </div>
+                     {copyRefused && owes === 'no' ? (
+                        <span
+                           ref={detailsAddressRef}
+                           className="block select-all break-all rounded-[10px] bg-md-neutral-200 px-3 py-2 font-mono text-md-b2 font-semibold text-md-heading"
+                           data-testid="wallet-address-full"
+                        >
+                           {address}
+                        </span>
+                     ) : null}
                      {isInstant ? (
                         <div className="pt-1">
                            <ExportInstantWalletKey />
                         </div>
                      ) : null}
-                  </div>
-               </div>
-            </div>
-         ) : null}
-
-         {/* Add money — the cash-in path. Same copy-address pattern the repay top-up helper
-             uses, framed in plain money words. One quiet reassurance line, not a paragraph. */}
-         {showAddMoney ? (
-            <div
-               className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 sm:items-center sm:px-5"
-               onClick={() => setShowAddMoney(false)}
-            >
-               <div
-                  className="flex w-full max-w-[440px] flex-col overflow-hidden rounded-t-[24px] bg-white sm:rounded-[24px] dark:bg-[#1a1425]"
-                  onClick={(e) => e.stopPropagation()}
-               >
-                  <div className="flex items-center justify-between border-b border-md-neutral-400 px-md-5 py-md-3">
-                     <h2 className="text-md-h5 font-semibold text-md-heading dark:text-white">{copy.addMoney}</h2>
-                     <button type="button" onClick={() => setShowAddMoney(false)} className="text-md-b1 font-semibold text-md-primary-900">
-                        {copy.done}
-                     </button>
-                  </div>
-                  <div className="flex flex-col gap-md-3 px-md-5 py-md-4 pb-[calc(env(safe-area-inset-bottom,0px)+20px)]">
-                     <ol className="flex flex-col gap-md-2">
-                        {[copy.addMoneyStep1, copy.addMoneyStep2, copy.addMoneyStep3].map((text, i) => (
-                           <li key={text} className="flex items-start gap-3">
-                              <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#f3effe] text-md-b3 font-bold text-[#6c3fe0]">
-                                 {i + 1}
-                              </span>
-                              <span className="text-md-b2 font-medium leading-6 text-md-neutral-1200">{text}</span>
-                           </li>
-                        ))}
-                     </ol>
-                     <button
-                        type="button"
-                        onClick={copyAddress}
-                        className="flex items-center justify-between gap-3 rounded-[14px] border border-md-neutral-400 bg-md-neutral-200 px-md-4 py-md-3 text-left"
-                     >
-                        <span className="min-w-0 flex-1">
-                           <span className="block text-md-b3 font-medium text-md-neutral-700">{copy.address}</span>
-                           <span className="block break-all font-mono text-md-b2 font-semibold text-md-heading">{address}</span>
-                        </span>
-                        <span className="shrink-0 rounded-md-pill bg-md-primary-1200 px-3 py-1.5 text-md-b3 font-semibold text-white">
-                           {copy.copyAddress}
-                        </span>
-                     </button>
-                     <p className="text-center text-md-b3 font-medium text-md-neutral-700">🔒 {copy.addMoneySafety}</p>
                   </div>
                </div>
             </div>

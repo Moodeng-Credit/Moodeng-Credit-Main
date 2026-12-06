@@ -28,11 +28,13 @@ import { sendWhatsAppTemplate } from '../_shared/sendpulse.ts';
 import { nudgeStalledChats } from '../_shared/messengerBookingBot.ts';
 import { type IdEvent, type IdEventData, isIdTrackUser, runIdOnboardingNudges, sendIdTelegram } from '../_shared/idTrack.ts';
 import { runAutoPayouts, runWaltPayoutScan } from '../_shared/idManualFunding.ts';
+import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
 import { runWaltWatch } from '../_shared/waltWatch.ts';
 import { runVaultBridges, runVaultOwedDigest, runVaultPaybackDigest } from '../_shared/idVaultBridge.ts';
 import { runIdrRepricing } from '../_shared/fxRates.ts';
 import { runIdRepayNudges, runIdRepayments, runWaltArrivedDigest } from '../_shared/idRepayments.ts';
 import { runIdWaBridgeNudges } from '../_shared/idWaBridge.ts';
+import { syncTeamInvites } from '../_shared/teamCallInvites.ts';
 import { runWaltTransferPayoutCards } from '../_shared/idWaltPayouts.ts';
 
 // Cron-driven (every 5 min) no-show defence for booked video calls. The full ladder — day-before,
@@ -354,6 +356,19 @@ serve(async (req) => {
    if (!(await isInternalRequest(svc, req))) return json({ error: 'unauthorized' }, 401);
    const now = Date.now();
 
+   // One-off risk check for a borrower (_shared/riskVerdict.ts), e.g. {"risk_verdict":"<user id>","dry":true}:
+   // dry = nothing saved, nothing posted. Used to try the checklist on real borrowers.
+   const body = (await req.clone().json().catch(() => ({}))) as { risk_verdict?: string; team_invite?: string; dry?: boolean; stage?: 'pre_call' | 'pre_fund' | 'manual' };
+   if (typeof body.risk_verdict === 'string' && /^[0-9a-f-]{36}$/i.test(body.risk_verdict)) {
+      const v = await runRiskVerdict(svc, body.risk_verdict, { stage: body.stage ?? 'manual', dry: body.dry !== false });
+      return json({ ok: true, verdict: v, text: v ? riskVerdictText(v) : null });
+   }
+
+   // One borrower's call only, whatever the switch says: {"team_invite":"<user id>"} (teamCallInvites.ts).
+   if (typeof body.team_invite === 'string' && /^[0-9a-f-]{36}$/i.test(body.team_invite)) {
+      return json({ ok: true, ...(await syncTeamInvites(svc, now, SITE_URL, body.team_invite)) });
+   }
+
    // Every booking from LOOKBACK_H ago to 8 days ahead that hasn't finished the ladder or been decided.
    const { data, error } = await svc
       .from('users')
@@ -402,6 +417,12 @@ serve(async (req) => {
    }
 
    tally.sheet_alerts = await alertCallSheets(svc, now);
+   // Each cofounder's calls on the other's calendar, shown as Free (teamCallInvites.ts).
+   try {
+      for (const [k, n] of Object.entries(await syncTeamInvites(svc, now, SITE_URL))) tally[`team_invite_${k}`] = n;
+   } catch (err) {
+      console.error('video-call-reminders: team invites failed', err instanceof Error ? err.message : err);
+   }
    // Messenger booking chats that stopped partway a few hours ago: one nudge each (no new function: free-plan cap).
    tally.booking_nudges = await nudgeStalledChats(svc);
    // Indonesia track: stalled onboarding → a Telegram nudge (max 3, one per 24h; idTrack.ts). This job
@@ -494,6 +515,21 @@ serve(async (req) => {
    return json({ ok: true, scanned: users.length, ...tally });
 });
 
+// The pre-call risk check (switch telegram_bot_settings.risk_verdict). Never throws: a failed check is logged and
+// the call goes ahead as before.
+// deno-lint-ignore no-explicit-any
+const postPreCallRisk = async (svc: any, userId: string, who: string, chatId: string | undefined, replyTo?: number) => {
+   try {
+      const v = await runRiskVerdict(svc, userId, { stage: 'pre_call' });
+      if (!v) return;
+      const text = riskVerdictText(v, who);
+      if (chatId) await sendTelegramMessage(chatId, text, { replyToMessageId: replyTo, aboutUserIds: [userId] });
+      await postDiscord({ content: text.slice(0, 1990) }, { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] });
+   } catch (err) {
+      console.error('video-call-reminders: pre-call risk check failed', err instanceof Error ? err.message : err);
+   }
+};
+
 // ~15 minutes before each onboarding call: "open the call sheet" to Alerts Moodeng HQ (the Telegram team
 // group, telegram_bot_settings.team_group_chat_id) and Discord #bookings, with buttons to the call
 // sheet (admin → Call approvals, opened on this borrower) and the Zoom. Once per booked start time
@@ -545,16 +581,20 @@ const alertCallSheets = async (svc: any, now: number): Promise<number> => {
          [cancelCallButton(u.id)],
          ...testAccountRow(u.id, u.is_test)
       ];
+      let sheetPost: { message_id?: number } | null = null;
       if (chatId) {
-         await sendTelegramMessage(chatId, text, { inlineKeyboard: keyboard }).catch((err) =>
-            console.error('video-call-reminders: sheet alert Telegram failed', err instanceof Error ? err.message : err)
-         );
+         sheetPost = (await sendTelegramMessage(chatId, text, { inlineKeyboard: keyboard }).catch((err) => {
+            console.error('video-call-reminders: sheet alert Telegram failed', err instanceof Error ? err.message : err);
+            return null;
+         })) as { message_id?: number } | null;
       }
       await postDiscord(
          { content: `${text}\n📋 Call sheet: <${sheetUrl}>${u.video_call_join_url ? `\n🎥 Zoom: <${u.video_call_join_url}>` : ''}` },
          { prefer: ['DISCORD_BOOKINGS_WEBHOOK_URL'] }
       );
       sent += 1;
+      // Secondary warning: the one risk check (_shared/riskVerdict.ts), as a reply under the call-sheet post.
+      if (!u.is_test) await postPreCallRisk(svc, u.id, name, chatId, sheetPost?.message_id);
    }
    return sent;
 };

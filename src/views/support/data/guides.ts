@@ -14,7 +14,7 @@ export const GUIDES: GuideArticle[] = [
       slug: 'how-to-request-your-first-loan',
       title: 'How to Request Your First Loan',
       lastUpdated: 'Jun 9, 2026',
-      body: `Follow these streamlined steps to initiate your first loan request on Moodeng Credit. You can also view a video walkthrough of this process here: https://youtube.com/shorts/fKpBC9zD6Hk?si=KoU6NRuIguzLw-Hh.
+      body: `Follow these streamlined steps to initiate your first loan request on Moodeng Credit.
 
 Step 1: Create Your Account
 Register on the Moodeng platform by entering your preferred username, email, and password. Click "Create Account" to proceed.
@@ -121,10 +121,8 @@ Withdraw USDC from your exchange account directly to the repayment address. Choo
 Buying USDC first, then repaying
 If you don't hold USDC yet, buy it first and send it to your wallet, then repay from there:
 - Binance P2P: buy USDC with local currency from other users, then withdraw on the Base network.
-- Coins.ph (temporarily paused): buy USDC with PHP, then use Send Crypto → External Wallet → Base network.
 - GCrypto (GCash): if crypto is enabled in your GCash app, buy USDC and withdraw via USDCBASE.
 - PDAX: buy USDC with PHP and withdraw to your wallet on Base.
-- Moneybees (external option): an over-the-counter service some users may use to buy crypto through Moneybees' own process. Follow their instructions directly at https://www.moneybees.ph/.
 
 The key detail: always select Base as the network when sending USDC. Using the wrong network can result in lost funds.`
    },
@@ -141,12 +139,8 @@ Binance P2P
 Buy USDC with local currency directly from other users, then withdraw on the Base network.
 
 Philippine services
-- Coins.ph (temporarily paused): buy USDC with PHP, then Send Crypto → External Wallet → Base network.
 - PDAX: buy USDC with PHP and withdraw to your wallet on Base.
 - GCrypto (GCash): if crypto is enabled in your GCash app, buy and withdraw via USDCBASE.
-
-Moneybees (external option)
-Moneybees is an external over-the-counter service some users may use to buy crypto through Moneybees' own process. You'll need to follow Moneybees' instructions directly at https://www.moneybees.ph/.
 
 Send from another wallet
 If you hold USDC elsewhere, send it to your Moodeng wallet address — on the Base network.
@@ -169,15 +163,8 @@ Send USDC to your Binance account (always choose the Base network), then sell it
 PDAX
 A BSP-regulated Philippine exchange. Deposit USDC, sell for PHP, and withdraw to your bank account.
 
-Coins.ph (temporarily paused)
-Coins.ph has been temporarily suspended by the Philippine government, so cash-ins and cash-outs there aren't working right now — we'll update this as soon as it's back. Use PDAX or GCrypto in the meantime.
-Deposit USDC, convert to PHP, and cash out to your bank or GCash.
-
 GCrypto (GCash)
 If crypto is enabled in your GCash app, you can receive supported crypto and convert inside GCash.
-
-Moneybees (external option)
-Moneybees is an external over-the-counter service some users may use to buy or sell crypto through Moneybees' own process. You'll need to follow Moneybees' instructions directly at https://www.moneybees.ph/.
 
 Another wallet or exchange
 You can always send USDC to any wallet or exchange you already use — just make sure it supports USDC on the Base network before sending.
@@ -242,7 +229,7 @@ const FILIPINO_GUIDES: Record<string, LocalizedGuideArticle> = {
    'how-to-request-your-first-loan': {
       title: 'Paano mag-request ng unang loan mo',
       lastUpdated: 'Hunyo 9, 2026',
-      body: `Sundin ang mga simpleng hakbang na ito para masimulan ang unang loan request mo sa Moodeng Credit. Puwede mo ring panoorin ang video walkthrough ng prosesong ito dito: https://youtube.com/shorts/fKpBC9zD6Hk?si=KoU6NRuIguzLw-Hh.
+      body: `Sundin ang mga simpleng hakbang na ito para masimulan ang unang loan request mo sa Moodeng Credit.
 
 Hakbang 1: Gumawa ng account
 Mag-register sa Moodeng gamit ang gusto mong username, email, at password. I-tap ang "Gumawa ng account" para magpatuloy.
@@ -343,10 +330,8 @@ I-withdraw ang USDC mula sa exchange account mo diretso sa repayment address. Pi
 Bumili muna ng USDC, saka magbayad
 Kung wala ka pang USDC, bumili muna at ipadala ito sa wallet mo, saka magbayad mula roon:
 - Binance P2P: bumili ng USDC gamit ang local currency mula sa ibang user, tapos i-withdraw sa Base network.
-- Coins.ph (pansamantalang naka-pause): bumili ng USDC gamit ang PHP, tapos gamitin ang Send Crypto → External Wallet → Base network.
 - GCrypto (GCash): kung naka-enable ang crypto sa GCash app mo, bumili ng USDC at i-withdraw gamit ang USDCBASE.
 - PDAX: bumili ng USDC gamit ang PHP at i-withdraw sa wallet mo sa Base.
-- Moneybees (external na opsyon): over-the-counter service na ginagamit ng ilang user para bumili ng crypto sa sariling proseso ng Moneybees. Sundin nang direkta ang mga tagubilin nila sa https://www.moneybees.ph/.
 
 Ang pinakamahalaga: laging piliin ang Base bilang network kapag nagpapadala ng USDC. Kapag mali ang network, puwedeng mawala ang pera mo.`
    },
@@ -362,12 +347,8 @@ Binance P2P
 Bumili ng USDC gamit ang local currency diretso mula sa ibang user, tapos i-withdraw sa Base network.
 
 Mga serbisyo sa Pilipinas
-- Coins.ph (pansamantalang naka-pause): bumili ng USDC gamit ang PHP, tapos Send Crypto → External Wallet → Base network.
 - PDAX: bumili ng USDC gamit ang PHP at i-withdraw sa wallet mo sa Base.
 - GCrypto (GCash): kung naka-enable ang crypto sa GCash app mo, bumili at i-withdraw gamit ang USDCBASE.
-
-Moneybees (external na opsyon)
-Ang Moneybees ay external na over-the-counter service na ginagamit ng ilang user para bumili ng crypto sa sariling proseso ng Moneybees. Kailangan mong sundin nang direkta ang mga tagubilin ng Moneybees sa https://www.moneybees.ph/.
 
 Magpadala mula sa ibang wallet
 Kung may USDC ka sa ibang wallet, ipadala ito sa Moodeng wallet address mo — sa Base network.
@@ -389,15 +370,8 @@ Ipadala ang USDC sa Binance account mo (laging piliin ang Base network), tapos i
 PDAX
 Isang Philippine exchange na regulated ng BSP. Mag-deposit ng USDC, ibenta ito para sa PHP, at i-withdraw sa bank account mo.
 
-Coins.ph (pansamantalang naka-pause)
-Pansamantalang sinuspinde ng gobyerno ng Pilipinas ang Coins.ph, kaya hindi gumagana ngayon ang cash-in at cash-out doon — mag-a-update kami agad kapag bumalik na ito. Gamitin muna ang PDAX o GCrypto.
-Mag-deposit ng USDC, i-convert sa PHP, at i-cash out sa bank o GCash mo.
-
 GCrypto (GCash)
 Kung naka-enable ang crypto sa GCash app mo, puwede kang tumanggap ng supported na crypto at i-convert ito sa loob ng GCash.
-
-Moneybees (external na opsyon)
-Ang Moneybees ay external na over-the-counter service na ginagamit ng ilang user para bumili o magbenta ng crypto sa sariling proseso ng Moneybees. Kailangan mong sundin nang direkta ang mga tagubilin ng Moneybees sa https://www.moneybees.ph/.
 
 Ibang wallet o exchange
 Puwede ka ring magpadala ng USDC sa kahit anong wallet o exchange na ginagamit mo na — siguraduhin lang na sinusuportahan nito ang USDC sa Base network bago ka magpadala.
@@ -446,7 +420,7 @@ const INDONESIAN_GUIDES: Record<string, LocalizedGuideArticle> = {
    'how-to-request-your-first-loan': {
       title: 'Cara mengajukan pinjaman pertama',
       lastUpdated: '9 Juni 2026',
-      body: `Ikuti langkah-langkah praktis ini untuk membuat permintaan pinjaman pertama kamu di Moodeng Credit. Kamu juga bisa menonton video panduan prosesnya di sini: https://youtube.com/shorts/fKpBC9zD6Hk?si=KoU6NRuIguzLw-Hh.
+      body: `Ikuti langkah-langkah praktis ini untuk membuat permintaan pinjaman pertama kamu di Moodeng Credit.
 
 Langkah 1: Buat akun
 Daftar di platform Moodeng dengan memasukkan nama pengguna, email, dan kata sandi pilihan kamu. Klik "Buat akun" untuk melanjutkan.
@@ -632,7 +606,7 @@ const THAI_GUIDES: Record<string, LocalizedGuideArticle> = {
    'how-to-request-your-first-loan': {
       title: 'วิธีขอเงินกู้ครั้งแรก',
       lastUpdated: '9 มิ.ย. 2026',
-      body: `ทำตามขั้นตอนง่าย ๆ ต่อไปนี้เพื่อเริ่มส่งคำขอเงินกู้ครั้งแรกบน Moodeng Credit คุณยังดูวิดีโอสาธิตขั้นตอนทั้งหมดได้ที่นี่: https://youtube.com/shorts/fKpBC9zD6Hk?si=KoU6NRuIguzLw-Hh
+      body: `ทำตามขั้นตอนง่าย ๆ ต่อไปนี้เพื่อเริ่มส่งคำขอเงินกู้ครั้งแรกบน Moodeng Credit
 
 ขั้นตอนที่ 1: สร้างบัญชี
 สมัครสมาชิกบนแพลตฟอร์ม Moodeng โดยกรอกชื่อผู้ใช้ อีเมล และรหัสผ่านที่ต้องการ แล้วแตะ "สร้างบัญชี" เพื่อดำเนินการต่อ
@@ -815,7 +789,7 @@ const VIETNAMESE_GUIDES: Record<string, LocalizedGuideArticle> = {
    'how-to-request-your-first-loan': {
       title: 'Cách yêu cầu khoản vay đầu tiên',
       lastUpdated: '9 tháng 6, 2026',
-      body: `Làm theo các bước đơn giản sau để gửi yêu cầu vay đầu tiên trên Moodeng Credit. Bạn cũng có thể xem video hướng dẫn quy trình này tại đây: https://youtube.com/shorts/fKpBC9zD6Hk?si=KoU6NRuIguzLw-Hh.
+      body: `Làm theo các bước đơn giản sau để gửi yêu cầu vay đầu tiên trên Moodeng Credit.
 
 Bước 1: Tạo tài khoản
 Đăng ký trên nền tảng Moodeng bằng cách nhập tên người dùng, email và mật khẩu bạn muốn. Nhấn "Tạo tài khoản" để tiếp tục.

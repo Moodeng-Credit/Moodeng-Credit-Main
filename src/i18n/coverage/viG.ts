@@ -592,6 +592,10 @@ export const vietnameseCoverageG: Record<string, string> = {
    "You got your pesos! 🎉": "Bạn đã nhận được peso! 🎉",
    // src/views/repay (GCrypto repay: one buy number, USDC (Base), waiting help)
    "Not here after 10 minutes?": "Sau 10 phút vẫn chưa thấy?",
+   "Auto-pay is paying it…": "Tự động trả đang thanh toán…",
+   "About 1 minute. No need to tap.": "Khoảng 1 phút. Không cần bấm.",
+   "Can take up to 30 minutes. Shows here by itself.": "Có thể mất tới 30 phút. Sẽ tự hiện ở đây.",
+   "Not here after 30 minutes?": "Sau 30 phút vẫn chưa thấy?",
    // Voucher-mode follow-up (Pandesal mode words, 2026-12-01): DRAFT, needs the native check.
    "Early payments still get your usual Pandesal, but not the streak reward. Want it anyway? Message us.": "Trả sớm vẫn nhận Pandesal như thường lệ, nhưng không có phần thưởng chuỗi. Vẫn muốn nhận? Nhắn tin cho chúng tôi.",
    "Streak Pandesal counts from": "Pandesal chuỗi được tính từ",

@@ -21,6 +21,7 @@ import InAppBrowserNotice from '@/components/InAppBrowserNotice';
 import { LandingSessionCookie } from '@/components/landing/LandingSessionCookie';
 import { WalletLoadingOverlay } from '@/components/loading/WalletLoadingOverlay';
 import MarketingPageShell from '@/components/marketing/MarketingPageShell';
+import { NewUserPauseGate, NewUserPauseScreen } from '@/components/NewUserPauseGate';
 import { JourneyNudge } from '@/components/onboarding/JourneyNudge';
 import OpenInBrowserPrompt from '@/components/OpenInBrowserPrompt';
 import { ProtectedRoute } from '@/components/ProtectedRoute';
@@ -121,6 +122,7 @@ import WhyLend from '@/app/whylend/page';
 import { saveParkedAboutYou } from '@/lib/aboutYou';
 import { clarityEvent, clarityTag, identifyClarity, isClarityEnabled, signupMethodLabel } from '@/lib/analytics/clarity';
 import { describeBrowser, recordSignupContext, recordSignupSource } from '@/lib/attribution';
+import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
 import { trackNewAccount } from '@/lib/metaPixel';
 import { claimPreScreening, joinPrescreenPath, redeemParkedTeamCode } from '@/lib/preScreening';
 import { SPIN_PREVIEW_STATE } from '@/lib/spinWheel';
@@ -304,6 +306,8 @@ export default function App() {
          void redeemParkedTeamCode(user.createdAt);
          // Answered "About you" before the account existed: save it now.
          void saveParkedAboutYou();
+         // Answered "Just you" (no mule accounts / household) before the account existed: save it now.
+         void saveParkedHouseholdPledge();
          // Came from an affiliate's pre-screening link: Facebook → pre-screening → team ✅ → wallet.
          void joinPrescreenPath().then((joined) => {
             if (joined) void queryClient.invalidateQueries({ queryKey: ['prescreen-path'] });
@@ -393,6 +397,8 @@ export default function App() {
          <GuestAccountGate />
          {/* Two accounts, one person: "You already have a Moodeng account" (switch duplicate_account_help). */}
          <DuplicateAccountGate />
+         {/* New sign-ups paused until NEW_USER_PAUSE_UNTIL: Moodeng's maintenance screen for anyone not approved yet. */}
+         <NewUserPauseGate />
          {/* Approved on another account? Move this Facebook there (switch account_merge). */}
          <AccountMergeGate />
          {/* Back after Facebook killed the page mid-sign-in: one tap to the code screen. */}
@@ -510,6 +516,12 @@ export default function App() {
                }
             />
             {import.meta.env.DEV ? <Route path="/onboarding/start-preview" element={<OnboardingWelcome />} /> : null}
+            {showPreviewRoutes ? (
+               <Route
+                  path="/new-user-pause-preview"
+                  element={<NewUserPauseScreen lang={new URLSearchParams(window.location.search).get('lang') === 'fil' ? 'fil' : 'en'} />}
+               />
+            ) : null}
             {import.meta.env.DEV ? <Route path="/onboarding/wallet-preview" element={<WalletConnect />} /> : null}
             {import.meta.env.DEV ? <Route path="/onboarding/wallet-connected-preview" element={<WalletConnected />} /> : null}
             {import.meta.env.DEV ? <Route path="/onboarding/wallet-blocked-preview" element={<WalletBlocked />} /> : null}

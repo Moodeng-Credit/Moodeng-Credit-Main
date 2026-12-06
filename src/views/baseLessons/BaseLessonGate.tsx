@@ -2,8 +2,8 @@
 //  - nothing to show (switch off, not in the test list, still loading, RPC error / missing / timed out, an
 //    exchange without a lesson): it returns its children untouched. No wrapper element, so the flow renders
 //    byte-for-byte as before (src/test/baseLessonsGate.test.ts);
-//  - first-timer steps (lesson, pinball, basket): shown in front of the flow, one at a time, each with a
-//    "Skip for now" after 60 s that records `abandoned`; then the flow;
+//  - first-timer steps (lesson, pinball, basket): shown in front of the flow, one at a time, no skip
+//    (owner 2026-12-02); then the flow;
 //  - returning borrowers: the flow, plus a context that the address step reads (useCashOutBaseTick /
 //    BaseAddressReveal) for the tick box or the one-tap reminder.
 // The games load as their own chunk. If that chunk fails or takes more than 8 s, the flow shows without them.
@@ -50,6 +50,27 @@ function markShown(where: BaseWhere) {
    }
 }
 
+// Steps finished this browser session. A borrower who leaves the repay guide half-way (to the dashboard, to
+// check history) and comes back carries on from the next step, instead of doing the quiz again from the start
+// (Dec 2026: one borrower passed the quiz, left, and was made to redo it three more times in seven minutes).
+const DONE_KEY = (where: BaseWhere) => `base_lessons_done:${where}`;
+function doneThisSession(where: BaseWhere): BaseStep[] {
+   try {
+      const raw = JSON.parse(window.sessionStorage?.getItem(DONE_KEY(where)) ?? '[]');
+      return Array.isArray(raw) ? (raw.filter((s) => typeof s === 'string') as BaseStep[]) : [];
+   } catch {
+      return [];
+   }
+}
+function markStepDone(where: BaseWhere, step: BaseStep) {
+   try {
+      const done = doneThisSession(where);
+      if (!done.includes(step)) window.sessionStorage?.setItem(DONE_KEY(where), JSON.stringify([...done, step]));
+   } catch {
+      // fine: they only redo a step
+   }
+}
+
 class StepsBoundary extends Component<{ fallback: ReactNode; children: ReactNode }, { failed: boolean }> {
    state = { failed: false };
    static getDerivedStateFromError() {
@@ -80,7 +101,10 @@ export function BaseLessonGateView({
       if (!app) return [];
       const steps = decideBaseLessons({ where, status, state });
       // A flow resumed in the same browser session (face-check return, reload mid-send) never gets games in front.
-      return shownThisSession(where) ? steps.filter((s) => !isBlockingStep(s)) : steps;
+      if (shownThisSession(where)) return steps.filter((s) => !isBlockingStep(s));
+      // Left half-way: the steps already finished this session are not shown again.
+      const done = doneThisSession(where);
+      return steps.filter((s) => !isBlockingStep(s) || !done.includes(s));
    });
    const blocking = plan.filter(isBlockingStep);
    const inFlow = (plan.find((s) => s === 'tick' || s === 'reminder') as 'tick' | 'reminder' | undefined) ?? null;
@@ -112,7 +136,14 @@ export function BaseLessonGateView({
       return (
          <StepsBoundary fallback={children}>
             <Suspense fallback={null}>
-               <BaseLessonSteps steps={blocking} where={where} app={app} onReady={() => setStepsReady(true)} onAllDone={done} />
+               <BaseLessonSteps
+                  steps={blocking}
+                  where={where}
+                  app={app}
+                  onReady={() => setStepsReady(true)}
+                  onStepDone={(step) => markStepDone(where, step)}
+                  onAllDone={done}
+               />
             </Suspense>
          </StepsBoundary>
       );

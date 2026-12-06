@@ -4,6 +4,8 @@
 //
 //   Paid    → credit progression (_shared/creditProgression.ts decides; public.apply_loan_progression
 //             raises users.cs or saves a Limit Spin, once per loan)
+//             + the +$1 for an on-time repayment that earned no raise (_shared/repayPlusOne.ts; its switch is
+//               telegram_bot_settings 'repay_plus_one_from', off until set)
 //             + loan-repayment-received-notification
 //             (borrower/lender/team messages, the Indonesian 'repaid' Telegram)
 //   Partial → the borrower's "we got $X, $Y left" (email/push/Messenger) + the team feed line
@@ -17,12 +19,14 @@ import { postDiscord } from './discord.ts';
 import { feeDiscountTeamNote } from './feeDiscountAmount.ts';
 import { withFeeDiscount } from './feeDiscountRows.ts';
 import { notifyBorrowerPartialRepayment } from './partialRepaymentNotice.ts';
+import { applyRepayPlusOne, type RepayGrowth } from './repayPlusOne.ts';
 import { postPartialRepaymentToTeam } from './teamLoanFeed.ts';
 
 // deno-lint-ignore no-explicit-any
 type Admin = any;
 
 export type { CreditLevelUp, SideEffectError } from './creditProgression.ts';
+export type { RepayGrowth } from './repayPlusOne.ts';
 
 // On a fully-repaid full-limit loan, level up the borrower's credit limit (or, low income, save their
 // Limit Spin). The rules live in _shared/creditProgression.ts; here it only gets the team's Discord alert.
@@ -94,17 +98,24 @@ export const runRepaymentFollowUps = async (
       browser: { label: string; isInApp: boolean };
       userAgent: string | null;
    }
-): Promise<{ errors: SideEffectError[]; creditLevelUp: CreditLevelUp | null }> => {
+): Promise<{ errors: SideEffectError[]; creditLevelUp: CreditLevelUp | null; growth: RepayGrowth | null }> => {
    const { loanId, paidNow } = args;
    // record_loan_payment hands back the loans row; its fee discount (loan_fee_discounts) is merged on here.
    const updatedLoan = (await withFeeDiscount(admin, args.updatedLoan)) ?? args.updatedLoan;
    const errors: SideEffectError[] = [];
    let creditLevelUp: CreditLevelUp | null = null;
+   // What this repayment added to the limit (0 allowed) and why not; null while the +$1 switch is off.
+   let growth: RepayGrowth | null = null;
    try {
       if (updatedLoan.repayment_status === 'Paid') {
          const progression = await applyCreditProgression(admin, updatedLoan);
          errors.push(...progression.errors);
-         creditLevelUp = progression.levelUp;
+         // The +$1 (only when the growth step raised nothing; the database decides). Before the notification:
+         // the "repaid early, play to grow" line must see it. Never throws.
+         const plusOne = await applyRepayPlusOne(admin, loanId, progression);
+         if (plusOne.error) errors.push({ type: 'credit_progression', message: plusOne.error });
+         creditLevelUp = plusOne.levelUp;
+         growth = plusOne.growth;
          const { error: notifyError } = await admin.functions.invoke('loan-repayment-received-notification', { body: { loanId } });
          if (notifyError) errors.push({ type: 'loan_notification', message: notifyError.message });
       } else if (updatedLoan.repayment_status === 'Partial') {
@@ -136,5 +147,5 @@ export const runRepaymentFollowUps = async (
    } catch (err) {
       errors.push({ type: 'loan_notification', message: err instanceof Error ? err.message : String(err) });
    }
-   return { errors, creditLevelUp };
+   return { errors, creditLevelUp, growth };
 };

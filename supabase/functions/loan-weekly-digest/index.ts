@@ -25,9 +25,9 @@ import { sendTelegramMessage } from '../_shared/telegram.ts';
 import { billingLines, fetchDeepSeekBalance } from '../_shared/billingAlerts.ts';
 import { getSendPulseBalance } from '../_shared/sendpulse.ts';
 import { type AiCostSummary, aiCostLines, buildSignalReport, type SignalRow } from '../_shared/signalReport.ts';
-import { bangkokDay, bangkokWeek, buildTeamLoansDue, type TeamDueLoan, UPCOMING_DAYS } from '../_shared/teamLoansDue.ts';
-import { nextMilestone, parseRepaymentSchedule } from '../_shared/repaymentSchedule.ts';
-import { feeDiscountTeamNote, feeDiscountView } from '../_shared/feeDiscountAmount.ts';
+import { bangkokDay, bangkokWeek, buildTeamLoansDue } from '../_shared/teamLoansDue.ts';
+import { loadTeamDueRows } from '../_shared/teamLoansDueRows.ts';
+import { feeDiscountView } from '../_shared/feeDiscountAmount.ts';
 import { withFeeDiscounts } from '../_shared/feeDiscountRows.ts';
 import { buildUnsentRequestMessage, UNSENT_ADMIN_URL, UNSENT_IDLE_MINUTES, UNSENT_MAX_AGE_HOURS } from '../_shared/unsentLoanRequests.ts';
 import { BILLS_ADMIN_URL, buildBillsText, type BillsDueRow } from '../_shared/billsDigest.ts';
@@ -169,51 +169,7 @@ const sendTeamLoansDue = async (supabase: SupabaseClient, force: boolean, dry = 
    if (!chatId) return { ok: false, error: 'loans_due_chat_id is not set' };
    if (!force && !dry && setting('loans_due_last_day') === today.key) return { ok: true, skipped: 'already sent today' };
 
-   // Partly paid loans count too (repayment_status 'Partial'); the date filter happens below, since a
-   // two-payment loan's due_date is its LAST part while its next part can be due much sooner.
-   const { data: loanRows, error } = await supabase
-      .from('loans')
-      .select('*' /* the fee discount is merged on below (loan_fee_discounts) */)
-      .eq('loan_status', 'Lent')
-      .in('repayment_status', ['Unpaid', 'Partial'])
-      .is('repaid_at', null)
-      .not('is_test', 'is', true)
-      .is('refunded_at', null)
-      .is('offplatform_settled_at', null)
-      .not('due_date', 'is', null);
-   if (error) throw new Error(error.message);
-   const loans = await withFeeDiscounts(supabase, loanRows ?? []);
-   const horizon = today.start.getTime() + UPCOMING_DAYS * 24 * 60 * 60 * 1000;
-   const due = (loans ?? [])
-      .map((raw: any) => {
-         const loan = feeDiscountView(raw); // fee discount: what the borrower will pay
-         const schedule = parseRepaymentSchedule(loan.repayment_schedule);
-         const next = schedule ? nextMilestone(schedule, Number(loan.repaid_amount ?? 0)) : null;
-         return { loan, next, dueDate: next ? `${next.due}T00:00:00.000Z` : (loan.due_date as string) };
-      })
-      .filter(({ loan, dueDate }: { loan: any; dueDate: string }) => Date.parse(dueDate) < horizon && getLoanOutstandingAmount(loan) > 0);
-   const ids = [...new Set(due.map(({ loan }: { loan: { borrower_user_id: string | null } }) => loan.borrower_user_id).filter(Boolean))];
-   const { data: users } = ids.length
-      ? await supabase.from('users').select('id, display_name, username, facebook_name, messenger_psid').in('id', ids)
-      : { data: [] };
-   const byId = new Map((users ?? []).map((user: { id: string }) => [user.id, user]));
-   const rows: TeamDueLoan[] = due.map(({ loan, next, dueDate }: any) => {
-      const user: any = byId.get(loan.borrower_user_id) ?? {};
-      const loanLeft = getLoanOutstandingAmount(loan);
-      return {
-         dueDate,
-         owedUsd: next ? next.amountLeft : loanLeft,
-         note: feeDiscountTeamNote(loan),
-         // 🇮🇩 = Indonesia track.
-         name: `${loan.market === 'ID' ? '🇮🇩 ' : ''}${String(user.display_name ?? '').trim() || user.username || 'Someone'}`,
-         username: user.username ?? null,
-         facebookName: user.facebook_name ?? null,
-         messengerContactId: user.messenger_psid ?? null,
-         onHold: Boolean(loan.on_hold_since),
-         part: next ? `part ${next.index + 1}/${next.count}` : null,
-         loanLeftUsd: next ? loanLeft : null
-      };
-   });
+   const rows = await loadTeamDueRows(supabase, now);
 
    const built = buildTeamLoansDue(rows, now);
    const keyboard = built.keyboard;

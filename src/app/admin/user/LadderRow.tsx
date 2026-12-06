@@ -12,7 +12,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 export type LadderClaim = {
    amount: number;
-   /** 'step' | 'spin' | 'game' | 'sure' | 'bank'. */
+   /** 'step' | 'spin' | 'game' | 'sure' | 'bank' | 'repay' | 'streak'. */
    source: string;
    earned_at: string;
    claimed_at?: string | null;
@@ -54,9 +54,7 @@ export type Ladder = {
    month_cap?: number | null;
    month_used?: number | null;
    month_left?: number | null;
-   /** The sure path: lost spins / lost lucky tries, and on-time repayments. */
-   notches?: number | null;
-   notches_for?: number | null;
+   /** On-time repayments and the every-3rd extra. (The old notches / notches_for are ignored since 2026-12-06.) */
    repaid_count?: number | null;
    repay_every?: number | null;
    /** Saved +$1 raises waiting for room. */
@@ -194,11 +192,10 @@ export const monthText = (l: Ladder): string | null => {
    return `${usd(used)} of ${usd(cap)} used, ${usd(left)} left${used > cap ? ' (over: no more this month)' : ''}`;
 };
 
-/** "2 of 5 notches · on-time repayments 4 (a sure +$1 every 3) · 1 banked +$1". Null when they are not on the tier rules. */
+/** "on-time repayments 4 (a sure +$1 every 3) · 1 banked +$1". Null when they are not on the tier rules. */
 export const sureText = (l: Ladder): string | null => {
-   if (l.month_cap == null && !count(l.notches) && !count(l.repaid_count) && !count(l.banked)) return null;
-   const parts = [`${count(l.notches)} of ${count(l.notches_for) || 5} notches (a lost spin or lucky try adds one; full = a sure +$1)`];
-   parts.push(`on-time repayments ${count(l.repaid_count)} (a sure +$1 every ${count(l.repay_every) || 3})`);
+   if (l.month_cap == null && !count(l.repaid_count) && !count(l.banked)) return null;
+   const parts = [`on-time repayments ${count(l.repaid_count)} (a sure +$1 every ${count(l.repay_every) || 3})`];
    const banked = count(l.banked);
    parts.push(banked > 0 ? `${banked} banked +$1${banked === 1 ? '' : 's'} waiting for room` : 'nothing banked');
    return parts.join(' · ');
@@ -208,8 +205,11 @@ const CLAIM_SOURCE: Record<string, string> = {
    step: 'held loan, on time',
    spin: 'spin',
    game: 'lucky try',
+   // Old rows only: the sure path is gone (2026-12-06).
    sure: 'sure path',
-   bank: 'banked +$1 landed'
+   bank: 'banked +$1 landed',
+   repay: '+$1 for repaying',
+   streak: 'every-3 extra'
 };
 
 /** Times are shown in Bangkok. '' when the time can't be read. */

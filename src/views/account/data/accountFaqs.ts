@@ -44,7 +44,7 @@ export const BORROWER_FAQS: AccountFAQItem[] = [
    {
       id: 'convert-loan-to-bank',
       question: 'How do I convert my loan into my local bank account?',
-      answer: `Send your USDC to an exchange or local service — Binance P2P, Coins.ph (temporarily paused), PDAX, GCrypto (GCash), and more — sell it there, and withdraw the local currency straight to your bank or e-wallet.
+      answer: `Send your USDC to an exchange or local service — Binance P2P, PDAX, GCrypto (GCash), and more — sell it there, and withdraw the local currency straight to your bank or e-wallet.
 
 The key detail: always choose Base as the network when sending USDC. The full guide has a video walkthrough and step-by-step instructions for each service.`,
       readMorePath: '/academy/money/withdraw',
@@ -53,7 +53,7 @@ The key detail: always choose Base as the network when sending USDC. The full gu
    {
       id: 'how-to-repay',
       question: 'How do I repay my loan?',
-      answer: `Open the Repay screen — it shows the exact amount due and the repayment address. Send USDC there from any wallet, exchange, or local service. If you don't hold USDC yet, buy it first (Binance P2P, Coins.ph (temporarily paused), PDAX, GCrypto, and more) — always on the Base network.
+      answer: `Open the Repay screen — it shows the exact amount due and the repayment address. Send USDC there from any wallet, exchange, or local service. If you don't hold USDC yet, buy it first (Binance P2P, PDAX, GCrypto, and more) — always on the Base network.
 
 Pay by the due date — on-time repayment builds your Pandesal points. To unlock the next Credit Level, borrow your full limit and pay in the 2nd half of the loan (the Dashboard shows your exact dates); paying in the first half is okay, but your limit stays the same. The full guide walks through each way to repay.`,
       readMorePath: '/academy/money/repay',
@@ -156,7 +156,7 @@ const FILIPINO_BORROWER_FAQS: AccountFAQItem[] = [
    {
       id: 'convert-loan-to-bank',
       question: 'Paano ko maililipat ang loan ko sa local bank account ko?',
-      answer: `Ipadala ang USDC mo sa isang exchange o local service — Binance P2P, Coins.ph (pansamantalang naka-pause), PDAX, GCrypto (GCash), at iba pa — ibenta ito roon, at i-withdraw ang local currency diretso sa bank o e-wallet mo.
+      answer: `Ipadala ang USDC mo sa isang exchange o local service — Binance P2P, PDAX, GCrypto (GCash), at iba pa — ibenta ito roon, at i-withdraw ang local currency diretso sa bank o e-wallet mo.
 
 Ang pinakamahalaga: laging piliin ang Base bilang network kapag nagpapadala ng USDC. Nasa buong gabay ang video walkthrough at step-by-step na instructions para sa bawat serbisyo.`,
       readMorePath: '/academy/money/withdraw',
@@ -165,7 +165,7 @@ Ang pinakamahalaga: laging piliin ang Base bilang network kapag nagpapadala ng U
    {
       id: 'how-to-repay',
       question: 'Paano ko babayaran ang loan ko?',
-      answer: `Buksan ang Magbayad screen — makikita mo roon ang eksaktong halagang dapat bayaran at ang repayment address. Magpadala ng USDC doon mula sa kahit anong wallet, exchange, o local service. Kung wala ka pang USDC, bumili muna (Binance P2P, Coins.ph (pansamantalang naka-pause), PDAX, GCrypto, at iba pa) — laging sa Base network.
+      answer: `Buksan ang Magbayad screen — makikita mo roon ang eksaktong halagang dapat bayaran at ang repayment address. Magpadala ng USDC doon mula sa kahit anong wallet, exchange, o local service. Kung wala ka pang USDC, bumili muna (Binance P2P, PDAX, GCrypto, at iba pa) — laging sa Base network.
 
 Magbayad hanggang sa due date — nagdadagdag ng Pandesal points ang bayad na on time. Para ma-unlock ang susunod na Credit Level, hiramin ang buong limit mo at magbayad sa 2nd half ng loan (nasa Dashboard ang eksaktong petsa); okay lang magbayad sa unang kalahati, pero hindi tataas ang limit mo. Nasa buong gabay ang bawat paraan ng pagbabayad.`,
       readMorePath: '/academy/money/repay',

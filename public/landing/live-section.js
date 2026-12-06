@@ -10,7 +10,13 @@
    var list = section.querySelector('[data-live-list]');
    var stats = section.querySelector('[data-live-stats]');
    var day = section.querySelector('[data-live-day]');
-   var icons = { 'Bills and rent': '💡', 'Business stock': '🏪', 'Food and fare': '🍚', 'Personal need': '🙂' };
+   // Drawn icons, one stroke weight, instead of emoji (2026-12-06). These strings are fixed; nothing from the feed goes into innerHTML.
+   var icons = {
+      'Bills and rent': '<path d="M13 2.8L5.5 13.2h5.2L10 21.2l7.6-10.6h-5.3z" />',
+      'Business stock': '<path d="M4 9.5l1.4-5h13.2l1.4 5" /><path d="M4 9.5a2.7 2.7 0 0 0 5.33 0 2.7 2.7 0 0 0 5.34 0 2.7 2.7 0 0 0 5.33 0" /><path d="M5.5 12.5V20h13v-7.5M10 20v-4.5h4V20" />',
+      'Food and fare': '<path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0z" /><path d="M9 20.5h6M9.5 8c0-1.2 1-1.4 1-2.6M13.5 8c0-1.2 1-1.4 1-2.6" />',
+      'Personal need': '<circle cx="12" cy="8" r="3.5" /><path d="M5 20c.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5" />'
+   };
    var ago = function (iso) {
       var minutes = Math.max(1, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
       if (minutes < 60) return minutes + ' min ago';
@@ -89,7 +95,10 @@
          if (title) title.textContent = 'Just funded on Moodeng.';
          rows.slice(0, 5).forEach(function (row) {
             var item = el('li', 'live-row');
-            item.appendChild(el('span', 'live-icon', icons[row.kind] || '🙂'));
+            var icon = el('span', 'live-icon');
+            icon.setAttribute('aria-hidden', 'true');
+            icon.innerHTML = '<svg viewBox="0 0 24 24">' + (icons[row.kind] || icons['Personal need']) + '</svg>';
+            item.appendChild(icon);
             var main = el('div', 'live-main');
             var amount = '$' + Number(row.amount).toFixed(0);
             var kind = String(row.kind).toLowerCase();

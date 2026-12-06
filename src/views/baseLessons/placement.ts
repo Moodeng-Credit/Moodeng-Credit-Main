@@ -1,11 +1,12 @@
 // What to show, and where, for the "It must be Base" lessons (spec: docs/INCOME_INTAKE_AND_LADDER_SPEC_2026-11-29.md 6l final).
 //
 // First-timers get three lessons, each once, stored per account on the server (public.my_base_lessons()):
-//   1. lesson + 3-question check: before the first cash-out or the first repayment, whichever comes first;
-//   2. pinball: before the first cash-out;
-//   3. push-into-basket: before the first repayment shows the pay-to address.
-// Returning borrowers: a single tick box at cash-out ("I chose Base") and a one-tap "Base only" reminder at
-// repay. The cash-out check is that one tick box: nothing brings the pinball back (the old "pinball again
+//   1. lesson + 3-question check: before the first cash-out or the first repayment, whichever comes first
+//      (at repay: also for people who cashed out before launch, and never skippable);
+//   2. pinball: before the first cash-out, and again before the first repayment;
+//   3. push-into-basket: before the first repayment shows the pay-to address (right after the pinball).
+// Repay is different since 2026-12-03: every repayment, for every account, is quiz + basket (see below).
+// Returning borrowers: a single tick box at cash-out ("I chose Base"). The cash-out check is that one tick box: nothing brings the pinball back (the old "pinball again
 // after a wrong pick" rule is gone; the column base_lesson_progress.pinball_again stays, unused).
 // Nothing in the loan application. Anything unknown (switch off, loading, error, missing RPC) = nothing,
 // so money movement never waits on a lesson.
@@ -42,9 +43,11 @@ export function decideBaseLessons(input: {
       if (firstPinball) return lessonDue ? ['lesson', 'pinball'] : ['pinball'];
       return ['tick'];
    }
-   const firstBasket = !state.basket_done_at && !state.history_repay;
-   if (firstBasket) return lessonDue ? ['lesson', 'basket'] : ['basket'];
-   return ['reminder'];
+   // Repay (owner 2026-12-03, after a borrower who had repaid before launch sent $43.71 from PDAX on Ethereum:
+   // she only ever got the one-tap reminder, three minutes AFTER her send): EVERY account, EVERY repayment, the
+   // quiz (ends with typing "Base") and the basket game come before the pay-to address. No history or progress
+   // skips them. The pinball is added in front of the basket only if they've never played it.
+   return state.pinball_done_at ? ['lesson', 'basket'] : ['lesson', 'pinball', 'basket'];
 }
 
 export const isBlockingStep = (s: BaseStep) => s === 'lesson' || s === 'pinball' || s === 'basket';

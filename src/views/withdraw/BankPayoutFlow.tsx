@@ -3,6 +3,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, ChevronRight, Clock, Landmark, Loader2, QrCode, ScanFace, Search, Smartphone, Wallet, XCircle } from 'lucide-react';
 
 import PoweredByStableyard from '@/components/brand/PoweredByStableyard';
+import { MessengerGlyph, messengerSupportLinkProps } from '@/components/support/MessengerChatButton';
 
 import { isValidEmail } from '@/lib/accountEmail';
 import { looksLikeCardNumber } from '@/lib/cardNumber';
@@ -11,6 +12,7 @@ import { isPlaceholderEmail } from '@/lib/phoneAuth';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import { GoldButton } from '@/views/indonesia/ui';
 import { qrPayeeName } from '@/views/payQr/qrReader';
+import { payoutStatus } from '@/views/withdraw/payoutStatus';
 import QrCashoutSteps, { type DecodeReply, QrTrail } from '@/views/withdraw/QrCashoutSteps';
 
 // "Straight to GCash or bank" cash-out through Stableyard (an off-ramp): the borrower picks a bank or
@@ -30,7 +32,8 @@ const MIN_PHP = 50;
 const MAX_PHP = 25000;
 // Shown first in the bank list: what most borrowers use.
 // The picker asks "E-wallet or bank?" first; each side lists its own popular ones before searching.
-const POPULAR_WALLETS = ['GCASH', 'MAYA PHILIPPINES, INC./ MAYA WALLET', 'GRABPAY', 'SHOPEEPAY', 'DCPAY / COINS.PH', 'PALAWANPAY'];
+// Coins.ph (DCPAY) dropped from the popular list 2026-12-06: Coins.ph no longer exists.
+const POPULAR_WALLETS = ['GCASH', 'MAYA PHILIPPINES, INC./ MAYA WALLET', 'GRABPAY', 'SHOPEEPAY', 'PALAWANPAY'];
 const POPULAR_BANKS = ['GOTYME BANK', 'BDO', 'BPI', 'MARIBANK', 'UNIONDIGITAL BANK', 'METROBANK', 'LANDBANK /OFBANK', 'SECURITY BANK'];
 const POPULAR = [...POPULAR_WALLETS, ...POPULAR_BANKS];
 // Stableyard's list mixes wallets and banks; these names are wallets / payment apps.
@@ -69,6 +72,10 @@ type FnResult = {
          id?: string;
          status?: string;
          stage?: string;
+         // The pesos leg of a bank payout (payoutStatus reads these, not just status).
+         offrampStatus?: string | null;
+         operationalState?: string | null;
+         refundSummary?: { status?: string | null } | null;
          quoteExpiresAt?: string;
          expiresAt?: string;
          // Stableyard's price breakdown: what to send, the fees inside it, and the PHP→USD rate.
@@ -133,6 +140,8 @@ async function call(isPreview: boolean, input: Record<string, string | boolean>)
       const sim = new URLSearchParams(window.location.search).get('sim');
       // ?sim=slow holds the setup for 28s to show the "Getting your cash-out ready" card.
       if (body.qr === 'setup' && sim === 'slow') await new Promise((r) => setTimeout(r, 28000));
+      // ?sim=paused shows the card for a cash-out whose switch is off.
+      if (body.qr === 'setup' && sim === 'paused') return { ok: false, code: 'not_tester', error: 'Cash-out is paused right now.' };
       if (body.qr === 'setup' && sim === 'email') return { ok: true, emailVerified: false, kycApproved: false, kycStatus: 'not_started' };
       if (body.qr === 'setup' && sim === 'verify') return { ok: true, emailVerified: true, kycApproved: false, kycStatus: 'not_started' };
       // ?sim=reuse shows the "use your Moodeng ID check" step; ?sim=reused shows it under review.
@@ -154,6 +163,12 @@ async function call(isPreview: boolean, input: Record<string, string | boolean>)
       // ?sim=personal: Stableyard won't take the QR.
       if (body.qr === 'qr_cash_decode' && sim === 'personal')
          return { ok: false, code: 'personal_qr_not_supported', error: 'Personal QR codes are not supported.' };
+      // ?sim=stuck: the pesos failed and Stableyard's team has to step in (Dec 3); ?sim=refunded: Stableyard says
+      // "succeeded" but the pesos were refunded (Nov 30). Both are read by payoutStatus.
+      if (body.qr === 'get' && sim === 'stuck')
+         return { ok: true, result: { payment: { id: 'payment_preview', status: 'accepted', offrampStatus: 'failed', operationalState: 'requires_intervention' } } };
+      if (body.qr === 'get' && sim === 'refunded')
+         return { ok: true, result: { payment: { id: 'payment_preview', status: 'succeeded', offrampStatus: 'refunded', refundSummary: { status: 'refunded' } } } };
       if (body.qr === 'qr_cash_create') body = { ...body, qr: 'bank_create' };
       if (body.qr === 'bank_create' && sim === 'compliance') {
          return {
@@ -651,7 +666,7 @@ export default function BankPayoutFlow({
          // No account was made, so the email/ID steps can't work yet: the verify step shows a "nothing to
          // cash out yet" card (no wallet) or Try again, never the email form (2026-11-30: a new borrower
          // with no loan typed her email and got "No Stableyard account yet").
-         setError(res.code === 'no_wallet' ? '' : (res.error ?? 'Could not start. Try again.'));
+         setError(res.code === 'no_wallet' || res.code === 'not_tester' ? '' : (res.error ?? 'Could not start. Try again.'));
          setStep('verify');
          return;
       }
@@ -748,7 +763,7 @@ export default function BankPayoutFlow({
       const t = setTimeout(
          async () => {
             const res = await call(isPreview, { qr: 'get', paymentId });
-            const next = res.result?.payment?.status;
+            const next = payoutStatus(res.result?.payment);
             // The preview answers 'succeeded' at once; hold it ~12s so the oven tracker can be seen.
             if (isPreview && next && DONE.has(next) && Date.now() - sentAt < 12_000) return setNow(Date.now());
             if (next) setStatus(next);
@@ -785,7 +800,7 @@ export default function BankPayoutFlow({
          return setError(res.error ?? 'Could not get a price right now. Try again in a minute.');
       }
       setPaymentId(payment.id);
-      if (payment.status && FAILED.has(payment.status)) {
+      if (FAILED.has(payoutStatus(payment))) {
          setStep('form');
          return setError('That price expired. Tap the button again for a new one.');
       }
@@ -923,13 +938,19 @@ export default function BankPayoutFlow({
 
    if (step === 'verify' && setup && !setup.ok) {
       const noWallet = setup.code === 'no_wallet';
+      // The server's switch for this cash-out is off (code not_tester): say so plainly, never the raw error.
+      const paused = setup.code === 'not_tester';
       return (
          <div className="space-y-[12px]">
-            <SetupBanner art="email" line={noWallet ? 'Nothing to cash out yet' : 'Could not start'} />
+            <SetupBanner art="email" line={noWallet ? 'Nothing to cash out yet' : paused ? 'Cash-out is paused' : 'Could not start'} />
             <Panel>
                {noWallet ? (
                   <p className="text-center text-[15px] leading-[21px] text-[var(--ink)]">
                      Cash-out opens once your first loan is in your Moodeng wallet.
+                  </p>
+               ) : paused ? (
+                  <p className="text-center text-[15px] leading-[21px] text-[var(--ink)]">
+                     We&apos;re fixing cash-out. Your money is safe in your Moodeng app. Please check back soon.
                   </p>
                ) : (
                   <>
@@ -1413,9 +1434,13 @@ export default function BankPayoutFlow({
             {failed ? (
                <div className="flex flex-col items-center text-center gap-[10px] py-[8px]">
                   <XCircle className="w-[44px] h-[44px] text-[var(--danger)]" />
-                  <p className="text-[20px] font-semibold text-[var(--ink)]">The payout did not go through</p>
+                  <p className="text-[20px] font-semibold text-[var(--ink)]">
+                     {status === 'refunded' ? 'Your pesos didn’t go through' : 'The payout did not go through'}
+                  </p>
                   <p className="text-[13px] text-[var(--text-muted)] leading-[18px]">
-                     Don&apos;t worry, your USDC is safe. Message us and we&apos;ll sort it out.
+                     {status === 'refunded'
+                        ? 'Your USDC came back to your wallet. You can try again, or message us.'
+                        : 'Don’t worry, your USDC is safe. Message us and we’ll sort it out with our partner.'}
                   </p>
                </div>
             ) : (
@@ -1483,7 +1508,23 @@ export default function BankPayoutFlow({
                </div>
             )}
          </Panel>
-         {done || failed ? (
+         {failed ? (
+            // A payout that failed or came back: the way to a person comes first (George 2026-12-03).
+            <>
+               <a
+                  {...messengerSupportLinkProps('cashout_failed')}
+                  className="flex w-full items-center justify-center gap-[8px] rounded-[36px] bg-[#0a7cff] py-[14px] text-[16px] font-semibold text-white active:scale-[0.99] transition-all"
+               >
+                  <span className="h-[22px] w-[22px] rounded-full bg-white p-[1px]">
+                     <MessengerGlyph />
+                  </span>
+                  Message us
+               </a>
+               <button onClick={onDone} className="block w-full py-[6px] text-center text-[15px] font-semibold text-[var(--text-muted)] underline">
+                  Done
+               </button>
+            </>
+         ) : done ? (
             qrMode ? (
                <GoldButton onClick={onDone}>Done</GoldButton>
             ) : (
@@ -1497,6 +1538,11 @@ export default function BankPayoutFlow({
                <p className="text-center text-[13px] leading-[18px] text-[var(--text-muted)]">
                   You can close this. We&apos;ll keep sending.
                </p>
+               {slow ? (
+                  <a {...messengerSupportLinkProps('cashout_slow')} className="block text-center text-[14px] font-semibold text-[#6b55f7] underline">
+                     Taking too long? Message us
+                  </a>
+               ) : null}
                <button
                   onClick={onDone}
                   className="w-full rounded-[36px] border-2 border-[#e8e4ff] bg-[var(--surface)] py-[13px] text-[16px] font-semibold text-[var(--text-muted)] active:scale-[0.99] transition-all"

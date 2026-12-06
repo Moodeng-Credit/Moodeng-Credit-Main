@@ -40,7 +40,6 @@ export type MockWorld = {
    /** The waiting raise is the sure-path +$1 (my_limit_claims what = 'bonus'). */
    limitClaimsSure: boolean;
    feed: { streak: number; best: number; week: boolean[]; every: number; reward: number };
-   sure: { notches: number; need: number; sources?: ('spin' | 'try')[]; saved?: number; state?: string } | null;
    /** The Moo-Spin wheel sells spins for Pandesal (else the spin item answers not_now). */
    spinOpen: boolean;
    rewardsMode: 'vouchers' | 'pandesal';
@@ -163,7 +162,6 @@ export const baseWorld = (): MockWorld => ({
    limitClaims: 0,
    limitClaimsSure: false,
    feed: { streak: 4, best: 4, week: WEEK(4, false), every: 7, reward: 20 },
-   sure: { notches: 3, need: 5, sources: ['spin', 'try', 'spin'] },
    spinOpen: true,
    rewardsMode: 'pandesal',
    vouchersLeft: [],
@@ -193,12 +191,11 @@ export const MOCK_PRESETS: Record<string, (w: MockWorld) => void> = {
    poor: (w) => Object.assign(w, { earned: 26, spend: 6, month: { used: 0, cap: 3 } }),
    monthfull: (w) => Object.assign(w, { earned: 210, spend: 90, limit: 18, month: { used: 3, cap: 3 } }),
    cap: (w) => Object.assign(w, { earned: 320, spend: 90, limit: 25, month: { used: 1, cap: 3 } }),
-   locked: (w) => Object.assign(w, { needsRepay: true, sure: { notches: 1, need: 5 } }),
+   locked: (w) => Object.assign(w, { needsRepay: true }),
    reward: (w) => Object.assign(w, { claims: [{ id: 'c-streak', kind: 'streak_3', amount: 15 }] }),
    new: (w) =>
       Object.assign(w, {
          feed: { streak: 0, best: 0, week: WEEK(0, false), every: 7, reward: 20 },
-         sure: { notches: 0, need: 5 },
          jar: { total: 11, first: '2026-12-15', due: '2026-12-30', planned: null, weeks: 4, ticks: 0, ticked: false },
          play: { days: 0, left: 3 },
          luck: 1,
@@ -211,13 +208,8 @@ export const MOCK_PRESETS: Record<string, (w: MockWorld) => void> = {
          rank: null
       }),
    seven: (w) => Object.assign(w, { feed: { streak: 6, best: 6, week: WEEK(6, false), every: 7, reward: 20 } }),
-   sure_ready: (w) => Object.assign(w, { sure: { notches: 0, need: 5 }, limitClaims: 1, limitClaimsSure: true }),
-   /** A spin win waits to be claimed (not the sure bar): the bar stays at 3 of 5. */
+   /** A spin win waits to be claimed on the dashboard. */
    other_raise: (w) => Object.assign(w, { limitClaims: 2, limitClaimsSure: false }),
-   sure_four: (w) => Object.assign(w, { sure: { notches: 4, need: 5, sources: ['spin', 'try', 'spin', 'spin'] } }),
-   sure_saved: (w) =>
-      Object.assign(w, { sure: { notches: 1, need: 5, sources: ['spin'], saved: 1, state: 'month_full' }, month: { used: 3, cap: 3 } }),
-   sure_top: (w) => Object.assign(w, { limit: 25, sure: { notches: 2, need: 5, sources: ['try', 'spin'], saved: 1, state: 'at_top' } }),
    spin_off: (w) => Object.assign(w, { spinOpen: false }),
    jar_full: (w) =>
       Object.assign(w, {
@@ -291,6 +283,9 @@ export const MOCK_PRESETS: Record<string, (w: MockWorld) => void> = {
    limit_month: (w) =>
       Object.assign(w, { daily: { ...w.daily, limit: { open: false, reason: 'month', opens_at: '2026-12-31T03:19:41Z' } } }),
    limit_week: (w) => Object.assign(w, { daily: { ...w.daily, limit: { open: false, reason: 'week', opens_at: '2026-12-08T08:43:13Z' } } }),
+   // No date from the server (older raises it can't date): the card still says why.
+   limit_used: (w) => Object.assign(w, { daily: { ...w.daily, limit: { open: false, reason: 'month', opens_at: null } } }),
+   limit_top: (w) => Object.assign(w, { daily: { ...w.daily, limit: { open: false, reason: 'at_ceiling', opens_at: null } } }),
    limit_win: (w) => Object.assign(w, { daily: { ...w.daily, limit: { open: true, amount: 1 }, limitWin: true } }),
    limit_paced: (w) => Object.assign(w, { daily: { ...w.daily, limit: { open: true, amount: 1 }, limitWin: true, limitClaim: false } }),
    today_waited: (w) => Object.assign(w, { daily: { ...w.daily, waitedOut: 50, goal: { kind: 'next', amount: 1 } } }),
@@ -435,13 +430,7 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
                w.limitClaimsSure = false;
                result = { won: true, luck: w.luck, claim: true, amount: 1 };
             } else {
-               if (w.sure)
-                  w.sure = {
-                     ...w.sure,
-                     notches: Math.min(w.sure.need, w.sure.notches + 1),
-                     sources: [...(w.sure.sources ?? []), 'try' as const].slice(0, w.sure.need)
-                  };
-               result = { won: false, luck: w.luck, notches: w.sure?.notches ?? 0, notches_for: w.sure?.need ?? 5, sure: false };
+               result = { won: false, luck: w.luck };
             }
          }
          return readTrade({ ok: true, item, price: it.price, earned: w.earned, to_spend: w.spend, result }, item);
@@ -483,18 +472,6 @@ export const createMockPandesalApi = (world: MockWorld = baseWorld(), opts: { de
                to_milestone: w.feed.every - (w.feed.streak % w.feed.every),
                milestone_amount: w.feed.reward
             },
-            sure: w.sure
-               ? {
-                    notches: w.sure.notches,
-                    notches_for: w.sure.need,
-                    needs_repay: w.needsRepay,
-                    month: w.month,
-                    amount: 1,
-                    saved: w.sure.saved ?? 0,
-                    sources: w.sure.sources ?? [],
-                    state: w.sure.state ?? (w.limitClaims > 0 && w.limitClaimsSure ? 'waiting' : w.needsRepay ? 'needs_repay' : 'filling')
-                 }
-               : null,
             limit_claims: { count: w.limitClaims ? 1 : 0, total: w.limitClaims },
             pandesal: {
                earned: w.earned,

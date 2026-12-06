@@ -74,14 +74,14 @@ export type TradeRefusal =
    | 'error';
 
 export type LuckyResult =
-   | { won: false; luck: number | null; notches: number | null; notchesFor: number | null; sure: boolean; sureNeedsRepay: boolean }
+   // The server's notches / notches_for / sure / sure_needs_repay are ignored (the sure bar is gone, 2026-12-06).
+   | { won: false; luck: number | null }
    | {
         won: true;
         luck: number | null;
         outcome: 'claim' | 'limit' | 'banked';
         amount: number | null;
         limit: number | null;
-        sureNeedsRepay: boolean;
      };
 
 export type TradeResultBody =
@@ -158,21 +158,6 @@ export type HubFeed = {
    toMilestone: number | null;
    milestoneAmount: number | null;
 };
-export type SureState = 'filling' | 'waiting' | 'needs_repay' | 'month_full' | 'at_top';
-export type SureSource = 'spin' | 'try';
-export type HubSure = {
-   notches: number;
-   need: number;
-   needsRepay: boolean;
-   month: MonthRoom | null;
-   /** The raise a full bar gives, in dollars. */
-   amount: number;
-   /** +$ kept for later (they land by themselves). */
-   saved: number;
-   /** One per filled notch, oldest first. */
-   sources: SureSource[];
-   state: SureState;
-};
 export type HubJar = {
    loanId: string;
    dueDay: string;
@@ -189,10 +174,9 @@ export type HubLesson = { doneThisWeek: boolean; passedThisWeek: boolean; triesL
 export type HubPlay = { daysThisWeek: number; playsLeftToday: number; target: number | null };
 export type HubBoard = { rank: number; of: number | null };
 
-/** hub_state(). Parts are null when the server sends none (no open loan, no sure bar, not on the board yet). */
+/** hub_state(). Parts are null when the server sends none (no open loan, not on the board yet). Its `sure` is ignored. */
 export type HubState = {
    feed: HubFeed | null;
-   sure: HubSure | null;
    limitClaims: { count: number; total: number };
    pandesal: { earned: number; spend: number | null; claims: number; claimsTotal: number };
    jar: HubJar | null;

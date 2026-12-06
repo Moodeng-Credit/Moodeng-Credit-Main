@@ -3,7 +3,7 @@
    shows who it is, tapping it sends a wave and keeps the card open. Shared by both home pages. */
 .team { background: linear-gradient(180deg, #fffdf8 0%, #e9f7f1 100%); color: #141216; padding: 72px 0 80px; overflow: hidden; text-align: center; }
 .team-eyebrow { margin: 0 0 8px; font-size: 15px; font-weight: 700; color: #6b665c; }
-.team h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(2.1rem, 6vw, 3.6rem); line-height: 1.02; letter-spacing: -0.035em; }
+.team h2 { margin: 0; font-family: var(--display, var(--font-display, inherit)); font-size: clamp(2.1rem, 6vw, 3.6rem); line-height: 1.02; letter-spacing: -0.02em; }
 .team-ready .team-eyebrow, .team-ready h2 { opacity: 0; transform: translateX(70vw); transition: opacity 0.4s ease, transform 0.9s cubic-bezier(0.16, 1, 0.3, 1); }
 .team-ready h2 { transition-delay: 0.08s; }
 .team-ready.is-in .team-eyebrow, .team-ready.is-in h2 { opacity: 1; transform: none; }
