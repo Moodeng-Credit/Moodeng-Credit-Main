@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
-import { ChevronDown, Ellipsis, Landmark, type LucideIcon, Menu, MessageCircle, ShieldAlert, TrendingUp, Users, Wallet, X } from 'lucide-react';
+import { ChevronDown, Ellipsis, House, Landmark, type LucideIcon, Menu, ShieldAlert, TrendingUp, UserCheck, Users, X } from 'lucide-react';
 
 // The admin panel's frame, modelled on Stripe / Linear: a sidebar of work areas, each dropping down to
 // its tools (hover on a computer, tap on a phone), so you can see what's inside every area without
@@ -13,13 +13,13 @@ import { ChevronDown, Ellipsis, Landmark, type LucideIcon, Menu, MessageCircle, 
 export type AdminNavGroup = { id: string; label: string; items: Array<{ id: string; label: string }> };
 
 const AREA_ICONS: Record<string, LucideIcon> = {
+   home: House,
+   approvals: UserCheck,
+   money: Landmark,
    people: Users,
-   loans: Landmark,
-   finance: Wallet,
    risk: ShieldAlert,
    growth: TrendingUp,
-   support: MessageCircle,
-   more: Ellipsis
+   other: Ellipsis
 };
 
 const LAST_TAB_KEY = 'moodeng.admin.lastTab.';

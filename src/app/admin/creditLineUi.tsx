@@ -70,6 +70,22 @@ export function Stat({ label, value, sub, tone = 'neutral', big = false }: { lab
    );
 }
 
+/** One thing to do: a dot, what it is, the amount, and one button. Rows of a "Do now" list (a <ul>). */
+export function DoNowRow({ tone, title, detail, amount, action }: { tone: Tone; title: string; detail?: string; amount?: string; action?: ReactNode }) {
+   const dot = tone === 'bad' ? 'bg-red-400' : tone === 'warn' ? 'bg-amber-400' : tone === 'good' ? 'bg-emerald-400' : 'bg-[#8336f0]';
+   return (
+      <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[#2a1453] py-3 first:border-t-0 first:pt-0 last:pb-0">
+         <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dot}`} />
+         <div className="min-w-0 flex-1">
+            <p className="font-bold text-white">{title}</p>
+            {detail ? <p className="text-xs text-[#a89bb8]">{detail}</p> : null}
+         </div>
+         {amount ? <p className="text-lg font-black tabular-nums text-white">{amount}</p> : null}
+         {action}
+      </li>
+   );
+}
+
 /** A stacked bar: each part's share of the total, with a legend underneath. */
 export function SplitBar({ parts }: { parts: Array<{ label: string; value: number; className: string }> }) {
    const total = parts.reduce((sum, p) => sum + Math.max(0, p.value), 0);

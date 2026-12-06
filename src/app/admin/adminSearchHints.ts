@@ -4,6 +4,7 @@ import type { AdminTab } from '@/app/admin/adminNav';
 // and sends them to DeepSeek so it can pick a tab for a natural-language question. Keep each one short:
 // what you can do there plus the words someone would type looking for it.
 export const TAB_HINTS: Record<AdminTab, string> = {
+   home: 'Home dashboard: what needs you today, money out and late, the daily data check; overview, start, to do',
    users: 'Every user account: find a person, see their loans, KYC, wallet, points, ban or restrict, approve',
    'waiting-to-book': 'Good fit on pre-screening but no call booked yet; who still needs to book, booking reminders',
    calls: 'Approve or reject borrowers after their onboarding video call; showed up / no-show',

@@ -613,6 +613,28 @@ async function getAdminOverviewByCount(): Promise<AdminOverview> {
    };
 }
 
+/**
+ * Two small counts for Admin → Home, matching each tool's own "to check" number: the tools list the latest
+ * 100 rows, so these read the decision columns of the same 100 and count the undecided ones. 0 if a read fails.
+ */
+export async function getAdminHomeQueueCounts(): Promise<{ preScreenings: number; incomeDocs: number }> {
+   const supabase = getSupabaseBrowserClient();
+   const [screens, docs] = await Promise.all([
+      optionalOk<AnyRow[]>(
+         supabase.from('pre_screenings').select('team_decision').neq('status', 'open').order('created_at', { ascending: false }).limit(100),
+         []
+      ),
+      optionalOk<AnyRow[]>(supabase.from('income_documents').select('decision, verdict, risk').order('created_at', { ascending: false }).limit(100), [])
+   ]);
+   return {
+      preScreenings: screens.filter((row) => !row.team_decision).length,
+      incomeDocs: docs.filter((row) => !row.decision && (row.verdict !== 'resend' || row.risk === 'red')).length
+   };
+}
+
+/** The directory loads the newest accounts up to this many (admin_directory_bundle); past it, sums are partial. */
+export const ADMIN_DIRECTORY_CAP = 2000;
+
 export async function getLatestAdminIntegrityRun(): Promise<AdminIntegrityRun | null> {
    return optionalOk<AdminIntegrityRun | null>(
       getSupabaseBrowserClient()

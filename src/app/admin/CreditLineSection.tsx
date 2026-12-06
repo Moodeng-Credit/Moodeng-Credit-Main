@@ -29,6 +29,7 @@ import {
 } from '@/app/admin/creditLineModel';
 import {
    Chips,
+   DoNowRow,
    Panel,
    Pill,
    pct,
@@ -106,21 +107,6 @@ export default function CreditLineSection() {
    if (!data) return <p className="text-[#a89bb8]">Loading…</p>;
    if (!data.facility) return <p className="text-[#a89bb8]">No credit facility set up yet.</p>;
    return <CreditLineDashboard data={data} onFacility={setFacilityId} reload={load} vault={vault} />;
-}
-
-function DoNowRow({ tone, title, detail, amount, action }: { tone: Tone; title: string; detail?: string; amount?: string; action?: ReactNode }) {
-   const dot = tone === 'bad' ? 'bg-red-400' : tone === 'warn' ? 'bg-amber-400' : tone === 'good' ? 'bg-emerald-400' : 'bg-[#8336f0]';
-   return (
-      <li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-[#2a1453] py-3 first:border-t-0 first:pt-0 last:pb-0">
-         <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${dot}`} />
-         <div className="min-w-0 flex-1">
-            <p className="font-bold text-white">{title}</p>
-            {detail ? <p className="text-xs text-[#a89bb8]">{detail}</p> : null}
-         </div>
-         {amount ? <p className="text-lg font-black tabular-nums text-white">{amount}</p> : null}
-         {action}
-      </li>
-   );
 }
 
 export function CreditLineDashboard({
