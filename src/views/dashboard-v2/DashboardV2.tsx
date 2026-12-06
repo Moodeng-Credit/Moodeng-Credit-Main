@@ -248,7 +248,10 @@ export default function DashboardV2() {
    const nextDueForGrowth = [...model.dues].filter((due) => !due.isOverdue).sort((a, b) => a.daysRemaining - b.daysRemaining)[0] ?? model.dues[0];
    const limitGrowth = useLimitGrowth({
       enabled: isReal && ladderLive,
-      preview: previewParams && !isReal ? previewMonthGrowth(searchParams.get('month'), nextDueForGrowth?.id ?? null) : undefined
+      preview: previewParams && !isReal ? previewMonthGrowth(searchParams.get('month'), nextDueForGrowth?.id ?? null, {
+                 fullFrom: nextDueForGrowth?.rewardFrom,
+                 dueDate: nextDueForGrowth?.deadline
+              }) : undefined
    });
    const stagingRawNextLimit = payOnTimeLimit
       ? stagingTiers.getNextCreditTier(payOnTimeLimit, authUser?.createdAt, openFullLimitFundedAt)

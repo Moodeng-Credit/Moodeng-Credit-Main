@@ -365,9 +365,10 @@ export default function NextLoanCard({
       const at = gOpen.fullFrom ? Date.parse(gOpen.fullFrom) : Number.NaN;
       return Number.isFinite(at) ? dayLabel(at, gOpen.zone ?? due?.zone) : null;
    })() : null;
-   const gStrip = budgetMode && gOpen && gEarly !== null && gFull !== null && gFrom !== null;
+   // The server's answer for this very loan wins over the client's own rule guess (no "keeps your limit" next to +$1).
+   const gStrip = gOpen && gEarly !== null && gFull !== null && gFrom !== null;
    const gAdvice =
-      budgetMode && gOpen?.phase === 'early' && gEarly !== null && gEarly > 0 && gFull !== null && gFull > 0 && gFrom !== null
+      gOpen?.phase === 'early' && gEarly !== null && gEarly > 0 && gFull !== null && gFull > 0 && gFrom !== null
          ? t.growAdvice(gEarly, gFrom, gFull)
          : null;
    // The big number: their limit + the best days' step while that is still ahead (never while paced).
@@ -515,8 +516,10 @@ export default function NextLoanCard({
                   >
                      {payWindow.status === 'late'
                         ? t.nowLate
-                        : budgetMode
-                          ? (gAdvice ?? tierAdvice)
+                        : gAdvice
+                          ? gAdvice
+                          : budgetMode
+                          ? tierAdvice
                           : spinMode
                             ? payWindow.status === 'best'
                                ? t.nowBestSpin(spinRange)

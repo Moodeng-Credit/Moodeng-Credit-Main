@@ -117,8 +117,15 @@ export const previewPaidGrowth = (param: string | null): PaidGrowthPreview | nul
    }
 };
 
-/** The dashboard's month bar: ?month=0|1|3 ($ used of a $3 month), with a loan out in its early days. */
-export const previewMonthGrowth = (param: string | null, loanId: string | null = null): LimitGrowth | null => {
+/**
+ * The dashboard's month bar: ?month=0|1|3 ($ used of a $3 month), with a loan out in its early days. `dates`: the
+ * sample loan's own best-days start and due day, so the card's dates agree with its pay window.
+ */
+export const previewMonthGrowth = (
+   param: string | null,
+   loanId: string | null = null,
+   dates: { fullFrom?: string | null; dueDate?: string | null } = {}
+): LimitGrowth | null => {
    if (param !== '0' && param !== '1' && param !== '3') return null;
    const used = Number(param);
    return parseLimitGrowth(
@@ -129,7 +136,11 @@ export const previewMonthGrowth = (param: string | null, loanId: string | null =
          limit: 15 + used,
          usable_limit: 15 + used,
          open_loan: loanId
-            ? openLoan(loanId, used >= 3 ? { early_amount: 0, full_amount: 0, grace_amount: 0, none_reason: 'month_used' } : {})
+            ? openLoan(loanId, {
+                 ...(dates.fullFrom ? { full_from: dates.fullFrom } : {}),
+                 ...(dates.dueDate ? { due_date: dates.dueDate } : {}),
+                 ...(used >= 3 ? { early_amount: 0, full_amount: 0, grace_amount: 0, none_reason: 'month_used' } : {})
+              })
             : null
       })
    );
