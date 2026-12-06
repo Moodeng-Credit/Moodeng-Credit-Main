@@ -123,7 +123,9 @@
          html[data-landing-version='2'] #main-content > .fact-strip.numbers-strip,
          html[data-landing-version='2'] #main-content > .life-section { display: block; }
          html[data-landing-version='2'] .numbers-strip .fact-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-         html[data-landing-version='2'] #main-content > .flow { order: 2; }
+         /* Proof first, then how it works (George, 2026-12-06). Everything else keeps site.css's order 10, in page order. */
+         html[data-landing-version='2'] #main-content > #borrower-stories { order: 2; }
+         html[data-landing-version='2'] #main-content > .flow { order: 3; }
          /* MAKE-style app block */
          .ask-section.app-show, html[data-landing-version] #main-content > .ask-section.app-show { padding-block: 84px 96px; }
          .app-show-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 48px; align-items: center; }
@@ -425,6 +427,82 @@
             </div>
          </section>
 
+         <!-- Proof first (George, 2026-12-06): right under the hero, then how it works. -->
+         <section class="section" id="borrower-stories" aria-labelledby="proof-heading">
+            <div class="container proof-grid" style="grid-template-columns: minmax(0, 1fr)">
+               <div class="stack-lg reveal">
+                  <!-- Moo-borrowers stars (George, 2026-11-29). No rating number: the stars sit above real borrower videos. -->
+      <div class="moo-stars">
+        <ul class="moo-stars-row" role="img" aria-label="Five stars"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li></ul>
+        <h2 id="proof-heading">Moo-borrowers love it here.</h2>
+      </div>
+                  <style>@media (min-width: 900px) { #borrower-stories .video-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } #borrower-stories .video-card { aspect-ratio: 9 / 16; } }</style>
+                  <div class="video-grid" data-rise>
+                     <a
+                        class="video-card"
+                        href="https://youtube.com/shorts/2ZmuK7Vq40k"
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label="Watch a real borrower story on YouTube"
+                     >
+                        <img
+                           src="https://i.ytimg.com/vi/2ZmuK7Vq40k/oar2.jpg"
+                           style="transform: scale(1.8); transform-origin: 50% 38%"
+                           alt="Moodeng borrower sharing their experience"
+                           loading="lazy"
+                        />
+                        <span class="play" aria-hidden="true">▶</span><span class="label">Real borrower</span>
+                     </a>
+                     <a
+                        class="video-card"
+                        href="https://youtube.com/shorts/t8dnE2h4mNk"
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label="Watch another real borrower story on YouTube"
+                     >
+                        <img
+                           src="https://i.ytimg.com/vi/t8dnE2h4mNk/oar2.jpg"
+                           alt="Moodeng borrower explaining their loan experience"
+                           loading="lazy"
+                        />
+                        <span class="play" aria-hidden="true">▶</span><span class="label">Real borrower</span>
+                     </a>
+                     <a
+                        class="video-card"
+                        href="https://youtube.com/shorts/DRAVbsiSPrA"
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label="Watch a real borrower story on YouTube"
+                     >
+                        <img src="https://i.ytimg.com/vi/DRAVbsiSPrA/oar2.jpg" alt="A single mom sharing how a friend recommended Moodeng" loading="lazy" />
+                        <span class="play" aria-hidden="true">▶</span><span class="label">Real borrower</span>
+                     </a>
+                     <a
+                        class="video-card"
+                        href="https://youtube.com/shorts/tJ4PtoiQOpU"
+                        target="_blank"
+                        rel="noreferrer"
+                        aria-label="Watch a real borrower story on YouTube"
+                     >
+                        <img src="https://i.ytimg.com/vi/tJ4PtoiQOpU/oar2.jpg" alt="A borrower describing her experience with another lending app" loading="lazy" />
+                        <span class="play" aria-hidden="true">▶</span><span class="label">Real borrower</span>
+                     </a>
+                  </div>
+      <!-- Real Messenger thank-you (George, 2026-11-30). The borrower's name and photo are blurred. -->
+      <div class="chat-proof" data-rise>
+        <figure class="chat-proof-shot">
+          <img src="/landing/assets/proof/messenger-thank-you.jpg?v=1" width="400" height="692" loading="lazy" alt="Messenger chat: a borrower says she just got the money, can't wait to repay so she can get a higher loan next time, and that Moodeng is super legit" />
+        </figure>
+        <div class="chat-proof-text">
+          <p class="chat-proof-tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#0a7cff" d="M12 2C6.4 2 2 6.1 2 11.6c0 2.9 1.2 5.4 3.2 7.1V22l3-1.6c1.2.3 2.4.5 3.8.5 5.6 0 10-4.1 10-9.4S17.6 2 12 2z"/><path fill="#fff" d="M6.4 14.2l3-4.7 2.6 2 3.6-2-3 4.7-2.6-2z"/></svg>Sent to us on Messenger</p>
+          <p class="chat-proof-quote">“Just got it! Can’t wait to repay so I can get a higher one next time. <mark>Super legit.</mark>”</p>
+          <p class="chat-proof-note">A real borrower, 25 November. We blurred her name and photo.</p>
+        </div>
+      </div>
+               </div>
+            </div>
+         </section>
+
   <!-- Watch a loan happen (2026-11-29). From George's MAKE by KBank recordings: a "Watch this!" arrow
        and a phone that plays through the flow. The four screens are real app screenshots. -->
   <section class="flow" aria-labelledby="flow-title">
@@ -667,77 +745,11 @@
     </div>
   </section>
 
-         <section class="section" id="borrower-stories" aria-labelledby="proof-heading">
+         <!-- More from borrowers: the rest of the testimonials (stars, heading, videos and first quote moved
+              under the hero 2026-12-06). -->
+         <section class="section" id="more-stories" aria-label="More from borrowers">
             <div class="container proof-grid" style="grid-template-columns: minmax(0, 1fr)">
                <div class="stack-lg reveal">
-                  <!-- Moo-borrowers stars (George, 2026-11-29). No rating number: the stars sit above real borrower videos. -->
-      <div class="moo-stars">
-        <ul class="moo-stars-row" role="img" aria-label="Five stars"><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li><li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.6l2.7 5.9 6.4.7-4.8 4.3 1.4 6.3L12 16.6l-5.7 3.2 1.4-6.3L2.9 9.2l6.4-.7z" /><circle class="face" cx="10" cy="10.6" r="0.9" /><circle class="face" cx="14" cy="10.6" r="0.9" /><path class="smile" d="M9.8 13.1c1.3 1.3 3.1 1.3 4.4 0" /></svg></li></ul>
-        <h2 id="proof-heading">Moo-borrowers love it here.</h2>
-      </div>
-                  <style>@media (min-width: 900px) { #borrower-stories .video-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } #borrower-stories .video-card { aspect-ratio: 9 / 16; } }</style>
-                  <div class="video-grid" data-rise>
-                     <a
-                        class="video-card"
-                        href="https://youtube.com/shorts/2ZmuK7Vq40k"
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label="Watch a real borrower story on YouTube"
-                     >
-                        <img
-                           src="https://i.ytimg.com/vi/2ZmuK7Vq40k/oar2.jpg"
-                           style="transform: scale(1.8); transform-origin: 50% 38%"
-                           alt="Moodeng borrower sharing their experience"
-                           loading="lazy"
-                        />
-                        <span class="play" aria-hidden="true">▶</span><span class="label">Real borrower</span>
-                     </a>
-                     <a
-                        class="video-card"
-                        href="https://youtube.com/shorts/t8dnE2h4mNk"
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label="Watch another real borrower story on YouTube"
-                     >
-                        <img
-                           src="https://i.ytimg.com/vi/t8dnE2h4mNk/oar2.jpg"
-                           alt="Moodeng borrower explaining their loan experience"
-                           loading="lazy"
-                        />
-                        <span class="play" aria-hidden="true">▶</span><span class="label">Real borrower</span>
-                     </a>
-                     <a
-                        class="video-card"
-                        href="https://youtube.com/shorts/DRAVbsiSPrA"
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label="Watch a real borrower story on YouTube"
-                     >
-                        <img src="https://i.ytimg.com/vi/DRAVbsiSPrA/oar2.jpg" alt="A single mom sharing how a friend recommended Moodeng" loading="lazy" />
-                        <span class="play" aria-hidden="true">▶</span><span class="label">Real borrower</span>
-                     </a>
-                     <a
-                        class="video-card"
-                        href="https://youtube.com/shorts/tJ4PtoiQOpU"
-                        target="_blank"
-                        rel="noreferrer"
-                        aria-label="Watch a real borrower story on YouTube"
-                     >
-                        <img src="https://i.ytimg.com/vi/tJ4PtoiQOpU/oar2.jpg" alt="A borrower describing her experience with another lending app" loading="lazy" />
-                        <span class="play" aria-hidden="true">▶</span><span class="label">Real borrower</span>
-                     </a>
-                  </div>
-      <!-- Real Messenger thank-you (George, 2026-11-30). The borrower's name and photo are blurred. -->
-      <div class="chat-proof" data-rise>
-        <figure class="chat-proof-shot">
-          <img src="/landing/assets/proof/messenger-thank-you.jpg?v=1" width="400" height="692" loading="lazy" alt="Messenger chat: a borrower says she just got the money, can't wait to repay so she can get a higher loan next time, and that Moodeng is super legit" />
-        </figure>
-        <div class="chat-proof-text">
-          <p class="chat-proof-tag"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#0a7cff" d="M12 2C6.4 2 2 6.1 2 11.6c0 2.9 1.2 5.4 3.2 7.1V22l3-1.6c1.2.3 2.4.5 3.8.5 5.6 0 10-4.1 10-9.4S17.6 2 12 2z"/><path fill="#fff" d="M6.4 14.2l3-4.7 2.6 2 3.6-2-3 4.7-2.6-2z"/></svg>Sent to us on Messenger</p>
-          <p class="chat-proof-quote">“Just got it! Can’t wait to repay so I can get a higher one next time. <mark>Super legit.</mark>”</p>
-          <p class="chat-proof-note">A real borrower, 25 November. We blurred her name and photo.</p>
-        </div>
-      </div>
       <!-- Second real Messenger review (George, 2026-12-02). Surname and photos are blurred; George's reply is cropped off. -->
       <div class="chat-proof chat-proof--flip" data-rise>
         <figure class="chat-proof-shot">
