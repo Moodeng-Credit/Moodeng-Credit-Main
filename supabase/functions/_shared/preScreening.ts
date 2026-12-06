@@ -46,6 +46,7 @@ import {
 } from './prescreenV2.ts';
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { withToday } from './aiToday.ts';
+import { withProfileButton } from './adminProfile.ts';
 import { askToUnlockPdf, isLockedPdf } from './lockedPdfAsk.ts';
 import { gamblingNotCheckedLine, gamblingRedFlag, keepEarlierGambling, loadGamblingMerchants, scanForGambling, type StatementGambling } from './statementGambling.ts';
 import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
@@ -62,24 +63,20 @@ export const preScreeningDecisionRows = (id: string): TelegramInlineKeyboard => 
    preScreeningDecisionRow(id),
    [{ text: '💬 Ask more', callback_data: `pq:ask:${id}` }]
 ];
-// The card's link rows: ▶️ Watch the answers, and 💰 Income check when the income questions were asked
-// (`intake`). Every place that builds the card's keyboard from scratch uses these, so neither link is lost
-// when the keyboard is replaced later. (Places that edit the keyboard of a card they hold keep its URL rows
-// with adminCards.linkRows.)
-export const preScreeningLinkRows = (id: string, intake = false): TelegramInlineKeyboard => [
-   [{ text: '▶️ Watch the answers', url: `${ADMIN_URL}?screen=${id}` }],
-   ...(intake ? [incomeCheckRow(id)] : [])
-];
+// The card's link rows: ▶️ Watch the answers, 👤 Open profile once they have an account (`userId`,
+// adminProfile.ts), and 💰 Income check when the income questions were asked (`intake`). Every place that builds
+// the card's keyboard from scratch uses these, so no link is lost when the keyboard is replaced later. (Places
+// that edit the keyboard of a card they hold keep its URL rows with adminCards.linkRows.)
+export const preScreeningLinkRows = (id: string, intake = false, userId?: string | null): TelegramInlineKeyboard =>
+   withProfileButton([[{ text: '▶️ Watch the answers', url: `${ADMIN_URL}?screen=${id}` }], ...(intake ? [incomeCheckRow(id)] : [])], userId);
 // After the AI's ✅ Good fit: the card says so, ❌ still overrules (asks why first, like a team ❌).
-export const autoGoodRows = (id: string, intake = false): TelegramInlineKeyboard => [
+export const autoGoodRows = (id: string, intake = false, userId?: string | null): TelegramInlineKeyboard => [
    [{ text: '✅ AUTO GOOD FIT (pre-screen) · tap to overrule ❌', callback_data: `ps:no:${id}` }],
-   ...preScreeningLinkRows(id, intake)
+   ...preScreeningLinkRows(id, intake, userId)
 ];
 // After the AI's ❌: one link button that says so (it opens the answers), and 💰 Income check when asked.
-export const autoNotFitRows = (id: string, intake = false): TelegramInlineKeyboard => [
-   [{ text: '❌ AUTO NOT A FIT · ▶️ Watch the answers', url: `${ADMIN_URL}?screen=${id}` }],
-   ...(intake ? [incomeCheckRow(id)] : [])
-];
+export const autoNotFitRows = (id: string, intake = false, userId?: string | null): TelegramInlineKeyboard =>
+   withProfileButton([[{ text: '❌ AUTO NOT A FIT · ▶️ Watch the answers', url: `${ADMIN_URL}?screen=${id}` }], ...(intake ? [incomeCheckRow(id)] : [])], userId);
 // ❌ asks why (one tap) — the reason teaches the AI (loadTeamExamples) and shows on the card.
 export const NOT_FIT_REASONS: Record<string, string> = {
    vague: 'Vague answers',
@@ -681,7 +678,9 @@ async function tellTeam(
    // v2 job photos / COE: posted as a reply to the card so the team sees them in the chat.
    files: TelegramUpload[] = [],
    // The income questions were asked: a link to the admin Income check page.
-   intake = false
+   intake = false,
+   // Whose 👤 Open profile button the card gets (their account; none before sign-up).
+   profileUserId: string | null = accountId
 ) {
    const url = `${ADMIN_URL}?screen=${id}`;
    // Done after sign-up (the normal path since 2026-11-18): say whose account it is.
@@ -699,7 +698,7 @@ async function tellTeam(
    if (chat) {
       const keyboard: TelegramInlineKeyboard = [
          ...(decide ? preScreeningDecisionRows(id) : []),
-         ...preScreeningLinkRows(id, intake)
+         ...preScreeningLinkRows(id, intake, profileUserId)
       ];
       const sent = (await sendTelegramMessage(chat, text, { inlineKeyboard: keyboard }).catch((err) => {
          console.error('pre-screening telegram failed', err);
@@ -1243,7 +1242,11 @@ export async function notifyPreScreeningClaimed(svc: SupabaseClient, id: string)
          row.grade?.summary || null
       ].filter((l): l is string => Boolean(l)),
       id,
-      !row.team_decision
+      !row.team_decision,
+      null,
+      [],
+      false,
+      row.user_id
    );
    // Graded before they had an account: the locked-PDF ask couldn't go out then.
    if (row.grade?.pdf_locked) await askToUnlockPdf(svc, id);

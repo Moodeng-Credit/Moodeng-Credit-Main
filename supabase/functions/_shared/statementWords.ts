@@ -1,0 +1,72 @@
+// Small words for a 30-day statement (public.borrower_statements) in team text: the app's name, pesos and a short
+// date. Pure, no imports: riskVerdict.ts (check 8) and statementCard.ts (the Pre Screening card) both use it.
+
+const APPS: Record<string, string> = {
+   gcash: 'GCash',
+   maya: 'Maya',
+   bpi: 'BPI',
+   bdo: 'BDO',
+   unionbank: 'UnionBank',
+   landbank: 'Landbank',
+   gotyme: 'GoTyme',
+   cimb: 'CIMB',
+   seabank: 'SeaBank',
+   shopeepay: 'ShopeePay',
+   tonik: 'Tonik',
+   coins: 'Coins.ph',
+   metrobank: 'Metrobank',
+   securitybank: 'Security Bank',
+   grabpay: 'GrabPay',
+   palawanpay: 'Palawan Pay'
+};
+
+/** "gcash" → "GCash"; unknown → as written; none → "Bank / e-wallet". */
+export const statementApp = (sourceApp: string | null | undefined): string => {
+   const s = String(sourceApp ?? '')
+      .trim()
+      .toLowerCase();
+   if (!s) return 'Bank / e-wallet';
+   return APPS[s] ?? s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ');
+};
+
+export const peso = (n: unknown) => `₱${Math.max(0, Math.round(Number(n) || 0)).toLocaleString('en-US')}`;
+
+/** The fields both readers use (risk_check_input 'statements' or a public.borrower_statements row). */
+export type StatementFacts = {
+   status?: string | null;
+   income_in_php?: number | null;
+   bet_total_php?: number | null;
+   lender_out_php?: number | null;
+   holder_match?: boolean | null;
+   unlock?: string | null;
+   problems?: string[] | null;
+};
+
+/**
+ * What the team should look at in one statement; [] = a complete statement with money in, no other name, no
+ * betting, no other lenders, opened. The step's own UX notes (problems like no_screenshot / picker_blocked) never
+ * count. Pure.
+ */
+export const statementWorries = (s: StatementFacts): string[] => {
+   if (s.status === 'open') return ['not finished'];
+   if (s.status === 'no_statement' || s.status === 'alternative') {
+      return [Array.isArray(s.problems) && s.problems.includes('read_failed') ? 'could not check the files' : 'no statement'];
+   }
+   const out: string[] = [];
+   if (s.status === 'partial') out.push('partial');
+   if (s.unlock === 'failed') out.push('could not open');
+   if (!(Number(s.income_in_php) > 0)) out.push('no money in');
+   if (Number(s.bet_total_php) > 0) out.push('betting');
+   if (Number(s.lender_out_php) > 0) out.push('other lenders');
+   if (s.holder_match === false) out.push('other name on it');
+   return out;
+};
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "2026-12-06" (or an ISO time) → "Dec 6". The date part as written: no time zone shift. */
+export const shortDate = (d: string | null | undefined): string | null => {
+   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d ?? ''));
+   if (!m) return null;
+   const month = MONTHS[Number(m[2]) - 1];
+   return month ? `${month} ${Number(m[3])}` : null;
+};

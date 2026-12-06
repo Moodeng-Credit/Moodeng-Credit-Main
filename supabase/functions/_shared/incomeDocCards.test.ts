@@ -6,6 +6,7 @@ import {
    INCOME_REJECT_REASONS,
    incomeDocConfirmRows,
    incomeDocKeyboard,
+   incomeDocLinkRows,
    incomeDocReasonRows,
    incomeDocStamp,
    parseIncomeDocCallback,
@@ -28,6 +29,30 @@ Deno.test('other cards’ buttons are not ours', () => {
    for (const data of [null, '', 'busy', `kv:a:${DOC}`, `pi:x:${DOC}`, `pi:r9:${DOC}`, 'pi:a:not-a-uuid', `pi:a:${DOC}0`]) {
       assertEquals(parseIncomeDocCallback(data), null);
    }
+});
+
+Deno.test('a typed reason keeps 👀 Open this document and 👤 Open profile: the borrower is read from the document', async () => {
+   const { docLinkRows } = await import('./incomeDocCards.ts');
+   const user = '00000000-0000-4000-8000-0000000000aa';
+   const svc = (row: unknown) => ({
+      from: () => ({ select: () => ({ eq: () => ({ maybeSingle: () => Promise.resolve({ data: row, error: null }) }) }) })
+   });
+   assertEquals(await docLinkRows(svc({ user_id: user }), DOC), incomeDocLinkRows(DOC, user));
+   assertEquals((await docLinkRows(svc({ user_id: user }), DOC))[0].length, 2);
+   // Not found, or the read throws: the document link alone.
+   assertEquals(await docLinkRows(svc(null), DOC), incomeDocLinkRows(DOC));
+   assertEquals(await docLinkRows({}, DOC), incomeDocLinkRows(DOC));
+});
+
+Deno.test('keyboard: 👤 Open profile beside Open this document when the borrower is known', () => {
+   const user = '00000000-0000-4000-8000-0000000000aa';
+   const profile = { text: '👤 Open profile', url: `https://moodeng.app/admin/user/${user}` };
+   const [links, decide] = incomeDocKeyboard(DOC, true, user);
+   assertEquals(links, [{ text: '👀 Open this document', url: `${INCOME_DOCS_ADMIN_URL}?doc=${DOC}` }, profile]);
+   assertEquals(decide.length, 2);
+   assertEquals(incomeDocKeyboard(DOC, false, user), [links]);
+   assertEquals(incomeDocLinkRows(DOC, user), [links]);
+   assertEquals(incomeDocLinkRows(DOC, null), [[{ text: '👀 Open this document', url: `${INCOME_DOCS_ADMIN_URL}?doc=${DOC}` }]]);
 });
 
 Deno.test('keyboard: link to this document first, then Approve / Reject', () => {

@@ -238,6 +238,24 @@ Deno.test('card links: Watch the answers always, Income check only when the inco
    if (first.callback_data !== `ps:no:${id}`) throw new Error('overrule button missing');
 });
 
+// 👤 Open profile (adminProfile.ts): on every keyboard built from scratch once they have an account, beside
+// ▶️ Watch the answers (or on its own row next to the long auto ❌ button); none before sign-up.
+Deno.test('card links: 👤 Open profile once they have an account, kept on the auto ✅ / ❌ keyboards', async () => {
+   const { autoGoodRows, autoNotFitRows, preScreeningLinkRows } = await import('./preScreening.ts');
+   const id = '00000000-0000-0000-0000-000000000001';
+   const user = '00000000-0000-4000-8000-0000000000aa';
+   const profile = { text: '👤 Open profile', url: `https://moodeng.app/admin/user/${user}` };
+   assertEquals(preScreeningLinkRows(id, false, user), [[{ text: '▶️ Watch the answers', url: `https://moodeng.app/admin/pre-screening?screen=${id}` }, profile]]);
+   assertEquals(autoGoodRows(id, true, user)[1][1], profile);
+   assertEquals(autoGoodRows(id, true, user).length, 3);
+   // The long auto ❌ link stays alone; the profile button sits beside the short 💰 Income check, or on its own row.
+   assertEquals(autoNotFitRows(id, true, user)[1][1], profile);
+   assertEquals(autoNotFitRows(id, false, user)[1], [profile]);
+   for (const rows of [preScreeningLinkRows(id, true, null), autoGoodRows(id, true), autoNotFitRows(id, false, undefined)]) {
+      assertEquals(rows.flat().some((b) => b.text === '👤 Open profile'), false);
+   }
+});
+
 Deno.test('payslipBit shows gross, deductions and their share', async () => {
    const { payslipBit } = await import('./preScreening.ts');
    assertEquals(payslipBit({ gross_pay: 37242, total_deductions: 31634 }), ' · gross 37,242 − deductions 31,634 (85%)');

@@ -88,8 +88,15 @@ export default function StatementsRow({ userId }: { userId: string }) {
          live = false;
       };
    }, [userId]);
+   // The Pre Screening card's "Open this document" links here with #statements (statementCard.ts): bring the row
+   // into view once it has loaded.
+   useEffect(() => {
+      if (rows !== null && window.location.hash === '#statements') {
+         document.getElementById('statements')?.scrollIntoView({ block: 'center' });
+      }
+   }, [rows]);
    return (
-      <div className="flex gap-3 border-b border-[#2a1453] py-2 text-sm last:border-b-0">
+      <div className="flex gap-3 border-b border-[#2a1453] py-2 text-sm last:border-b-0" id="statements">
          <span className="w-36 shrink-0 text-[#a89bb8]">Statements</span>
          <span className="min-w-0 flex-1 break-words font-bold text-white">
             {error ? `⚠️ ${error}` : rows === null ? '…' : rows.length === 0 ? 'none' : null}

@@ -5,7 +5,7 @@ import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlo
 import { postDiscord } from './discord.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 import { sendEmail } from './email.ts';
-import { incomeDocKeyboard, incomeDocUrl, postIncomeDocDiscordCard, reachLine } from './incomeDocCards.ts';
+import { incomeDocKeyboard, incomeDocLinkRows, incomeDocUrl, postIncomeDocDiscordCard, reachLine } from './incomeDocCards.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { askOnMessengerIfWaiting, langOf } from './messengerIncomeDocReply.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
@@ -2006,7 +2006,7 @@ export const recheckIncomeNamesAfterId = async (supabase: SupabaseClient, userId
          const [docId, holder] = m.split('|');
          const text = `🪪 ${who}: name on their proof of income “${holder}” doesn't match their ID name “${kycName}”.
 Checked now that Didit is done. Nothing was blocked — look before funding.`;
-         if (chat?.value) await sendTelegramMessage(chat.value, text, { inlineKeyboard: incomeDocKeyboard(docId, true) }).catch(() => undefined);
+         if (chat?.value) await sendTelegramMessage(chat.value, text, { inlineKeyboard: incomeDocKeyboard(docId, true, userId) }).catch(() => undefined);
          await postDiscord(
             { embeds: [{ title: `🪪 Name doesn't match ID — ${who}`, url: incomeDocUrl(docId), description: `${text}
 ${incomeDocUrl(docId)}`, color: 0xe74c3c }] },
@@ -2231,7 +2231,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       announced = true;
       if (chat?.value) {
          try {
-            const sent = (await sendTelegramMessage(chat.value, ping, { inlineKeyboard: [[{ text: '👀 Open this document', url: docUrl }], resendRow] })) as { message_id?: number } | undefined;
+            const sent = (await sendTelegramMessage(chat.value, ping, { inlineKeyboard: [...incomeDocLinkRows(id, row.user_id), resendRow] })) as { message_id?: number } | undefined;
             pingId = sent?.message_id;
          } catch (err) {
             console.error('income doc ping failed', err);
@@ -2262,12 +2262,12 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       await announce();
       if (psCard?.chat && psCard.msg && String(psCard.chat) !== String(chat?.value)) {
          const head = fromMessenger ? `📄 Proof of income sent on Messenger (${files.length} file${files.length === 1 ? '' : 's'}) — result` : '📄 Proof of income result';
-         await sendTelegramMessage(psCard.chat, `${head}\n\n${text}`.slice(0, 3900), { replyToMessageId: psCard.msg, inlineKeyboard: incomeDocKeyboard(id, false) }).catch((err) =>
+         await sendTelegramMessage(psCard.chat, `${head}\n\n${text}`.slice(0, 3900), { replyToMessageId: psCard.msg, inlineKeyboard: incomeDocKeyboard(id, false, row.user_id) }).catch((err) =>
             console.error('income doc result under pre-screening failed', err)
          );
       }
       if (chat?.value) {
-         await sendTelegramMessage(chat.value, text, { replyToMessageId: pingId, inlineKeyboard: [...incomeDocKeyboard(id, decide), resendRow] }).catch((err) =>
+         await sendTelegramMessage(chat.value, text, { replyToMessageId: pingId, inlineKeyboard: [...incomeDocKeyboard(id, decide, row.user_id), resendRow] }).catch((err) =>
             console.error('income doc result failed', err)
          );
       }
@@ -2331,7 +2331,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
          const alert = `🚨 Possible fraud: ${who} sent this as proof of income\n${fraud.map((f) => `• ${f.detail}`).join('\n')}\n${loanLine}`;
          const { data: fraudChat } = await supabase.from('telegram_bot_settings').select('value').eq('key', 'fraud_alert_chat_id').maybeSingle();
          if (fraudChat?.value) {
-            await sendTelegramMessage(fraudChat.value, alert, { inlineKeyboard: [[{ text: '👀 Open this document', url: docUrl }], resendRow] }).catch(() => undefined);
+            await sendTelegramMessage(fraudChat.value, alert, { inlineKeyboard: [...incomeDocLinkRows(id, row.user_id), resendRow] }).catch(() => undefined);
          }
          await postDiscord(
             { embeds: [{ title: `🚨 Possible fraud — ${who}`, description: `${alert.split('\n').slice(1).join('\n')}\n${docUrl}`, color: 0xe74c3c }] },
@@ -2869,7 +2869,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
       .join('\n\n')
       .slice(0, 3900);
    if (chat?.value) {
-      await sendTelegramMessage(chat.value, text, { inlineKeyboard: incomeDocKeyboard(id, !approvedNow) }).catch((err) =>
+      await sendTelegramMessage(chat.value, text, { inlineKeyboard: incomeDocKeyboard(id, !approvedNow, claimed.user_id) }).catch((err) =>
          console.error('income doc answers post failed', err)
       );
    }

@@ -1,6 +1,7 @@
 // The buttons under a proof-of-income result that waits for the team (Telegram KYC group):
 //
 //    👀 Open this document    opens Admin → Income docs on this one send (?doc=<id>: files, checks, score, AI note)
+//    👤 Open profile          beside it: the borrower's admin page (adminProfile.ts); kept when the card is edited
 //    ✅ Approve               callback "pi:a:<document uuid>" → swaps in "✅ Yes, approve it" (nothing saved
 //                             yet), "pi:ya" saves it, "pi:b" goes back
 //    ❌ Reject                callback "pi:d:<uuid>" → asks what for: a reason button ("pi:r<n>") saves the
@@ -17,6 +18,7 @@
 //
 // Kept apart from incomeDocs.ts so telegram-webhook doesn't load the PDF reader.
 import { type CardStamp, linkRows, stampCard } from './adminCards.ts';
+import { withProfileButton } from './adminProfile.ts';
 import { callTelegramApi, sendTelegramMessage, type TelegramInlineKeyboard } from './telegram.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -62,6 +64,9 @@ export const parseIncomeDocCallback = (data?: string | null): { step: IncomeDocS
 export const incomeDocUrl = (docId: string) => `${INCOME_DOCS_ADMIN_URL}?doc=${docId}`;
 
 const checkRow = (docId: string) => [{ text: '👀 Open this document', url: incomeDocUrl(docId) }];
+/** 👀 Open this document, with 👤 Open profile beside it when the borrower is known. Pure. */
+export const incomeDocLinkRows = (docId: string, userId?: string | null): TelegramInlineKeyboard =>
+   withProfileButton([checkRow(docId)], userId);
 
 export const incomeDocDecisionRow = (docId: string) => [
    { text: '✅ Approve', callback_data: buildIncomeDocCallback('approve', docId) },
@@ -87,9 +92,9 @@ export const incomeDocReasonRows = (docId: string): TelegramInlineKeyboard => {
    return rows;
 };
 
-/** What goes under a result that waits for the team. */
-export const incomeDocKeyboard = (docId: string, decide = true): TelegramInlineKeyboard =>
-   decide ? [checkRow(docId), incomeDocDecisionRow(docId)] : [checkRow(docId)];
+/** What goes under a result that waits for the team. `userId` adds 👤 Open profile. */
+export const incomeDocKeyboard = (docId: string, decide = true, userId?: string | null): TelegramInlineKeyboard =>
+   decide ? [...incomeDocLinkRows(docId, userId), incomeDocDecisionRow(docId)] : incomeDocLinkRows(docId, userId);
 
 type CardDecision = { state: 'decided' | 'already' | 'not_found'; decision?: string | null; by?: string | null };
 
@@ -145,6 +150,16 @@ type CardQuery = {
    };
 };
 
+/** The card's link rows when we don't hold the card (a typed reason): the borrower is read from the document. */
+export const docLinkRows = async (svc: SupabaseClient, docId: string): Promise<TelegramInlineKeyboard> => {
+   try {
+      const { data } = await svc.from('income_documents').select('user_id').eq('id', docId).maybeSingle();
+      return incomeDocLinkRows(docId, (data as { user_id?: string | null } | null)?.user_id);
+   } catch {
+      return incomeDocLinkRows(docId);
+   }
+};
+
 /**
  * Save a decision from the card and stamp it. On a failed save the decision buttons come back and a
  * note goes under the card. The card's text is read from the card itself (callback) or, for a typed
@@ -173,7 +188,7 @@ const saveFromCard = async (
       await callTelegramApi('editMessageReplyMarkup', {
          chat_id: chatId,
          message_id: cardMessageId,
-         reply_markup: { inline_keyboard: [...(card?.links ?? [checkRow(docId)]), incomeDocDecisionRow(docId)] }
+         reply_markup: { inline_keyboard: [...(card?.links ?? (await docLinkRows(svc, docId))), incomeDocDecisionRow(docId)] }
       }).catch(() => undefined);
       await sendTelegramMessage(chatId, `⚠️ That didn’t save — tap again. (${(error?.message ?? 'no answer').slice(0, 120)})`, {
          replyToMessageId: cardMessageId
@@ -184,11 +199,12 @@ const saveFromCard = async (
    if (card?.text !== undefined) {
       await stampCard(chatId, cardMessageId, card.text, card.links, stamp);
    } else {
-      // Typed reason: we don't have the card's text here, so keep it and only drop its buttons.
+      // Typed reason: we don't have the card's text here, so keep it and only drop its buttons (the links stay,
+      // 👤 Open profile too: the borrower is read from the document).
       await callTelegramApi('editMessageReplyMarkup', {
          chat_id: chatId,
          message_id: cardMessageId,
-         reply_markup: { inline_keyboard: [checkRow(docId)] }
+         reply_markup: { inline_keyboard: await docLinkRows(svc, docId) }
       }).catch(() => undefined);
       await sendTelegramMessage(chatId, [stamp.header, stamp.detail, `${stamp.verb ?? 'Decided by'} ${by}`].filter(Boolean).join('\n'), {
          replyToMessageId: cardMessageId

@@ -103,6 +103,83 @@ Deno.test('income history: fake signs = STOP, story mismatch / declined = watch,
    assertEquals(worry.status, 'watch');
 });
 
+// A statement from the loan-request statement step, the shape app_private.statement_facts returns (made up).
+const gcashStatement = {
+   at: '2026-12-06',
+   context: 'loan_request',
+   status: 'complete',
+   source_app: 'gcash',
+   route: 'file',
+   unlock: 'standard',
+   days_covered: 30,
+   income_in_php: 18240,
+   bet_days: 0,
+   bet_total_php: 0,
+   lender_out_php: 0,
+   holder_said_mine: false,
+   problems: ['no_screenshot']
+};
+
+Deno.test('a statement is proof of income: never "no proof of income anywhere yet"', () => {
+   const c = byKey({ ...clean, income_documents: [], statements: [gcashStatement] }).income;
+   assertEquals(c.status, 'ok');
+   assertEquals(c.lines, ['GCash statement (Dec 6): ₱18,240 in over 30 days · betting ₱0 · other lenders ₱0']);
+   // With income documents too: both are listed, the docs' own status stands.
+   const both = byKey({ ...clean, statements: [gcashStatement] }).income;
+   assertEquals(both.status, 'ok');
+   assertEquals(both.lines.length, 2);
+   assertStringIncludes(both.lines[1], 'GCash statement (Dec 6)');
+});
+
+Deno.test('a statement is a worry when: betting, other lenders, other name, partial, could not open, no money, not finished', () => {
+   const status = (s: Record<string, unknown>) =>
+      byKey({ ...clean, income_documents: [], statements: [{ ...gcashStatement, ...s }] }).income;
+   const bet = status({ bet_total_php: 1200, bet_days: 3 });
+   assertEquals(bet.status, 'watch');
+   assertEquals(bet.lines[0], 'GCash statement (Dec 6): ₱18,240 in over 30 days · betting ₱1,200 on 3 days · other lenders ₱0');
+   assertEquals(status({ lender_out_php: 500 }).status, 'watch');
+   const other = status({ holder_match: false, holder_said_mine: true });
+   assertEquals(other.status, 'watch');
+   assertStringIncludes(other.lines[0], 'other name on it (they say it is theirs)');
+   const partial = status({ status: 'partial', days_covered: 17, source_app: 'maya' });
+   assertEquals(partial.status, 'watch');
+   assertEquals(partial.lines[0], 'Maya statement (Dec 6): ₱18,240 in over 17 days · betting ₱0 · other lenders ₱0 · partial');
+   assertEquals(status({ unlock: 'failed' }).status, 'watch');
+   assertEquals(status({ income_in_php: 0 }).status, 'watch');
+   const open = status({ status: 'open', source_app: null });
+   assertEquals(open.status, 'watch');
+   assertEquals(open.lines, ['Bank / e-wallet statement (Dec 6): not finished']);
+   const failed = status({ status: 'no_statement', problems: ['read_failed'] });
+   assertEquals(failed.status, 'watch');
+   assertStringIncludes(failed.lines[0], 'could not check the files');
+   // UX notes from the step (no_screenshot, picker_blocked) and a matched name never make it a worry.
+   assertEquals(status({ problems: ['no_screenshot', 'picker_blocked'], holder_match: true }).status, 'ok');
+});
+
+Deno.test('statements: the newest finished one decides, an unfinished newer one is only listed', () => {
+   const c = byKey({
+      ...clean,
+      income_documents: [],
+      statements: [{ ...gcashStatement, status: 'open', at: '2026-12-07' }, gcashStatement, { ...gcashStatement, bet_total_php: 900 }]
+   }).income;
+   assertEquals(c.status, 'ok');
+   assertEquals(c.lines.length, 2);
+   assertStringIncludes(c.lines[0], 'not finished');
+   // A worry in the statement adds to a doc check that was ok, never lowers a stop.
+   assertEquals(byKey({ ...clean, statements: [{ ...gcashStatement, lender_out_php: 300 }] }).income.status, 'watch');
+   assertEquals(
+      byKey({ ...clean, income_documents: [{ verdict: 'needs_review', score: 30, flags: ['edited_image'] }], statements: [gcashStatement] })
+         .income.status,
+      'stop'
+   );
+});
+
+Deno.test('the AI sees the statements fact', () => {
+   const f = { ...clean, statements: [gcashStatement] };
+   const input = aiInput(riskChecks(f), f) as { facts: { statements?: unknown[] } };
+   assertEquals(input.facts.statements?.length, 1);
+});
+
 Deno.test('pre-screen, call and loans', () => {
    assertEquals(byKey({ ...clean, pre_screening: { score: 70, team_decision: 'not_fit' } }).prescreen.status, 'stop');
    assertEquals(

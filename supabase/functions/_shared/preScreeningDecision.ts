@@ -428,7 +428,7 @@ export async function autoRejectPreScreening(
          await callTelegramApi('editMessageReplyMarkup', {
             chat_id: card.chat,
             message_id: card.msg,
-            reply_markup: { inline_keyboard: autoNotFitRows(row.id, intake) }
+            reply_markup: { inline_keyboard: autoNotFitRows(row.id, intake, row.user_id) }
          }).catch(() => undefined);
          await sendTelegramMessage(
             card.chat,

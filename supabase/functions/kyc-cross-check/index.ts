@@ -2,6 +2,7 @@ import { serve } from 'https://deno.land/std@0.168.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { checkCronAuth } from '../_shared/cronAuth.ts';
 import { postDiscord } from '../_shared/discord.ts';
+import { postStatementCard } from '../_shared/statementCard.ts';
 import { ackUnaskedProof, analyseIncomeDocument, backfillBorrowerQuestions, notifyIncomeDecision, payslipMonthDry, recheckIncomeNamesAfterId, reviewWithAnswers } from '../_shared/incomeDocs.ts';
 import { tryPdfPassword } from '../_shared/lockedPdfAsk.ts';
 import { gapsForPreScreening } from '../_shared/proofGaps.ts';
@@ -322,6 +323,7 @@ serve(async (req) => {
       refetch?: boolean;
       dry?: boolean;
       income_doc?: string;
+      statement_card?: string;
       payslip_dry?: string;
       prescreen_payslip?: string;
       photos?: unknown[];
@@ -489,6 +491,13 @@ serve(async (req) => {
       if (!UUID_RE.test(body.payslip_dry)) return jsonResponse({ error: 'bad payslip_dry id' }, 400);
       const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
       return jsonResponse(await payslipMonthDry(svc, body.payslip_dry, Deno.env.get('DEEPSEEK_API_KEY')));
+   }
+   // A finished 30-day statement (trigger borrower_statements_finished_card, migration 20261206180000): its card in
+   // the Pre Screening group, once per statement. See _shared/statementCard.ts.
+   if (body.statement_card) {
+      if (!UUID_RE.test(body.statement_card)) return jsonResponse({ error: 'bad statement_card id' }, 400);
+      const svc = createClient(Deno.env.get('SUPABASE_URL') ?? '', Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '');
+      return jsonResponse(await postStatementCard(svc, body.statement_card));
    }
    if (body.income_doc) {
       if (!UUID_RE.test(body.income_doc)) return jsonResponse({ error: 'bad income_doc id' }, 400);

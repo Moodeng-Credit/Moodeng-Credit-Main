@@ -49,6 +49,7 @@ How to pick tier_suggested:
 - Proof must be theirs and recent. Payslips they could have made themselves (their own company, "CEO"), single transfers, tax records with no pay figures, or a document flagged red as possibly fake do not count.
 - A business: GCash or bank money coming in is sales, not profit. Use what they said they keep, if the activity supports it.
 - No usable proof: g2 at most.
+- A 30-day bank or e-wallet statement they uploaded (statements) proves money lands in their account, but income_in_php is ALL money in over days_covered, not only their pay: count the part that looks like their own pay or sales. Betting (bet_total_php) or payments to other lenders (lender_out_php) in it are red flags.
 - When unsure between two tiers, pick the lower.
 
 How to judge repay_chance (0 to 100, chance they repay their NEXT loan on time):
