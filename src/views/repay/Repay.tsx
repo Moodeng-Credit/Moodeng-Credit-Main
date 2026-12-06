@@ -1787,8 +1787,8 @@ export default function Repay() {
                // Local rails always show. Binance is added here ONLY for users detected
                // outside the Philippines (see the fundSources comment above for why) — it's
                // an added option abroad, never a replacement for the local rails.
-               // Whichever of Coins.ph/PDAX isn't the hero lives here; a suspended
-               // Coins.ph shows greyed out rather than disappearing.
+               // Coins.ph no longer exists (owner, 2026-12-06), so it isn't listed here at all —
+               // no greyed-out row, no "it'll be back" note.
                // Indonesian borrowers get only Pintu/Indodax here (see the fundSources comment).
                const otherSources = inIndonesia
                   ? INDONESIA_OTHER_SOURCE_IDS.map(getFundSource)
@@ -1798,7 +1798,6 @@ export default function Repay() {
                              source.id !== HERO_SOURCE_ID &&
                              (source.id === 'gcrypto' ||
                                 source.id === 'pdax' ||
-                                source.id === 'coinsph' ||
                                 (source.id === 'binance' && !inPhilippines))
                        )
                        .sort((a, b) => Number(isPausedSource(a.id)) - Number(isPausedSource(b.id)));

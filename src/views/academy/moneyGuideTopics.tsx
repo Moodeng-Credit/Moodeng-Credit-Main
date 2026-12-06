@@ -2,7 +2,7 @@ import type { ComponentType, ReactNode } from 'react';
 
 import { Building2, RefreshCw, Wallet } from 'lucide-react';
 
-import { BaseMark, BinanceTile, CoinsPhTile, GCashTile, PdaxTile, UsdcMark } from '@/components/brand/ProviderLogos';
+import { BaseMark, BinanceTile, GCashTile, PdaxTile, UsdcMark } from '@/components/brand/ProviderLogos';
 
 export type MoneyGuideOption = {
    logo?: ReactNode;
@@ -51,11 +51,6 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
                text: 'Buy USDC with local currency directly from other users, then withdraw on the Base network.'
             },
             {
-               logo: <CoinsPhTile className="h-6 w-6" />,
-               name: 'Coins.ph (temporarily paused)',
-               text: 'Temporarily suspended by the Philippine government — use PDAX or GCrypto for now. Buy USDC with PHP, then Send Crypto → External Wallet → Base network.'
-            },
-            {
                logo: <PdaxTile className="h-6 w-6" />,
                name: 'PDAX',
                text: 'Buy USDC with PHP and withdraw to your wallet on Base.'
@@ -64,11 +59,6 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
                logo: <GCashTile className="h-6 w-6" />,
                name: 'GCrypto (GCash)',
                text: 'If crypto is enabled in your GCash app, buy USDC and withdraw via USDCBASE.'
-            },
-            {
-               name: 'Moneybees',
-               text: 'An over-the-counter service some users may use to buy crypto. Follow Moneybees’ instructions directly on their site.',
-               href: 'https://www.moneybees.ph/'
             },
             {
                logo: <UsdcMark className="h-6 w-6" />,
@@ -106,19 +96,9 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
                text: 'A BSP-regulated Philippine exchange. Deposit USDC, sell for PHP, and withdraw to your bank account.'
             },
             {
-               logo: <CoinsPhTile className="h-6 w-6" />,
-               name: 'Coins.ph (temporarily paused)',
-               text: 'Temporarily suspended by the Philippine government — use PDAX or GCrypto for now. Deposit USDC, convert to PHP, and cash out to your bank or GCash.'
-            },
-            {
                logo: <GCashTile className="h-6 w-6" />,
                name: 'GCrypto (GCash)',
                text: 'If crypto is enabled in your GCash app, you can receive supported crypto and convert inside GCash.'
-            },
-            {
-               name: 'Moneybees',
-               text: 'An over-the-counter service some users may use to sell crypto. Follow Moneybees’ instructions directly on their site.',
-               href: 'https://www.moneybees.ph/'
             },
             {
                logo: <UsdcMark className="h-6 w-6" />,
@@ -153,11 +133,6 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
                text: 'Buy USDC with local currency from other users, then withdraw on the Base network.'
             },
             {
-               logo: <CoinsPhTile className="h-6 w-6" />,
-               name: 'Coins.ph (temporarily paused)',
-               text: 'Temporarily suspended by the Philippine government — use PDAX or GCrypto for now. Buy USDC with PHP, then use Send Crypto → External Wallet → Base network.'
-            },
-            {
                logo: <GCashTile className="h-6 w-6" />,
                name: 'GCrypto (GCash)',
                text: 'If crypto is enabled in your GCash app, buy USDC and withdraw via USDCBASE.'
@@ -166,11 +141,6 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
                logo: <PdaxTile className="h-6 w-6" />,
                name: 'PDAX',
                text: 'Buy USDC with PHP and withdraw to your wallet on Base.'
-            },
-            {
-               name: 'Moneybees',
-               text: 'An over-the-counter service some users may use to buy crypto. Follow Moneybees’ instructions directly on their site.',
-               href: 'https://www.moneybees.ph/'
             }
          ]
       },
