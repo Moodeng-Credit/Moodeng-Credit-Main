@@ -8,7 +8,7 @@ import { feeDiscountSides } from '../_shared/feeDiscountAmount.ts';
 import { withFeeDiscount } from '../_shared/feeDiscountRows.ts';
 import { handleFeeDiscountAction, isFeeDiscountAction, sendFeeDiscountTopUp } from '../_shared/feeDiscountHandler.ts';
 import { DEFAULT_TIMEZONE, loanTimezone, pastDueAt } from '../_shared/loanDeadline.ts';
-import { type CreditLevelUp, runRepaymentFollowUps, type SideEffectError } from '../_shared/repaymentFollowUps.ts';
+import { type CreditLevelUp, type RepayGrowth, runRepaymentFollowUps, type SideEffectError } from '../_shared/repaymentFollowUps.ts';
 import { recordRepayPaymentFact } from '../_shared/repayPaymentFacts.ts';
 import { findVaultRepay, PaymentNotConfirmedError, RPC_URL, rpcCall, type VerifiedTransfer, verifyPayment } from '../_shared/usdcTransfer.ts';
 import { VAULT_OPERATOR } from '../_shared/vaultWatch.ts';
@@ -544,6 +544,9 @@ serve(async (req) => {
    // decide, exactly as before. ---
    const sideEffectErrors: SideEffectError[] = [];
    let creditLevelUp: CreditLevelUp | null = null;
+   // +$1 per on-time repayment: what this repayment added (0 allowed) and why not. Sent only while that switch
+   // is on (_shared/repayPlusOne.ts).
+   let growth: RepayGrowth | null = null;
 
    if (action === 'fund') {
       if (loan.on_hold_since) {
@@ -589,7 +592,8 @@ serve(async (req) => {
       });
       sideEffectErrors.push(...followUps.errors);
       creditLevelUp = followUps.creditLevelUp;
+      growth = followUps.growth;
    }
 
-   return jsonResponse({ loan: updatedLoan, sideEffectErrors, creditLevelUp });
+   return jsonResponse({ loan: updatedLoan, sideEffectErrors, creditLevelUp, ...(growth ? { growth } : {}) });
 });

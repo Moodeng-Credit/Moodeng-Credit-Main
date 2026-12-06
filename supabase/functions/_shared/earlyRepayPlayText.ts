@@ -33,6 +33,18 @@ export type EarlyPlayLoan = {
  * same timing rule as the growth step: countsFromAt at the moment it was repaid) AND that earned no raise at all
  * (no growth marker with a raise, no claim, no spin row with a raise). Pure.
  */
+type LimitMove = { from_limit?: unknown; to_limit?: unknown } | null | undefined;
+
+/**
+ * Whether this loan already raised the limit (then the "play to grow" line is not sent): a growth step or a spin
+ * that moved the limit, any limit_claims row for the loan, or its +$1 for an on-time repayment
+ * (limit_budget_extras kind 'repay', migration 20261206120000: a paced +$1 writes no claim, only that row).
+ */
+export const earlyPlayRaised = (rows: { marker: LimitMove; claim: unknown; spin: LimitMove; plusOne: unknown }) => {
+   const grew = (row: LimitMove) => Boolean(row) && Number(row?.to_limit) > Number(row?.from_limit);
+   return grew(rows.marker) || Boolean(rows.claim) || grew(rows.spin) || Boolean(rows.plusOne);
+};
+
 export const shouldSendEarlyPlay = (args: {
    loan: EarlyPlayLoan;
    /** The borrower's rule for this loan's funding time is a pay-any-time / tier one (growthRuleFor !== 'step'). */
