@@ -15,6 +15,7 @@ import TruthFunnel from '@/app/admin/TruthFunnel';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
 import BaseLessonsRow from '@/app/admin/user/BaseLessonsRow';
 import PrivacyConsentRow from '@/app/admin/user/PrivacyConsentRow';
+import ProofSendsCard from '@/app/admin/user/ProofSendsCard';
 import {
    ANSWER_TEXT,
    type CashoutCheckin,
@@ -1230,12 +1231,12 @@ function DossierBody({ userId }: { userId: string }) {
          </div>
          <OtherAccountsRow userId={userId} />
          <MoneyHistoryRow userId={userId} />
-         {face && (face.avatar || face.clip || face.photos.length || face.proof?.length) ? (
-            <section className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5">
-               <h2 className="mb-3 text-sm font-black uppercase tracking-wide text-[#a89bb8]">Photos and proof they sent</h2>
-               <FaceStrip face={face} />
-            </section>
-         ) : null}
+         <section className="space-y-4 rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5">
+            <h2 className="text-sm font-black uppercase tracking-wide text-[#a89bb8]">Photos and proof they sent</h2>
+            {/* Their face, intro video and pre-screening proof here; proof-of-income sends get their own rows below. */}
+            <FaceStrip face={face ? { ...face, proof: face.proof?.filter((p) => p.label === 'Pre-screen proof') } : face} />
+            <ProofSendsCard userId={userId} loans={d.loans} />
+         </section>
          <MessengerFilesRow userId={userId} />
          <CallBriefCard userId={userId} auto={false} />
          <div className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-7">
