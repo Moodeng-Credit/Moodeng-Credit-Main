@@ -101,6 +101,18 @@ describe('switch on', () => {
       window.sessionStorage.setItem('base_lessons_shown:cashout', '1');
       expect(gate('cashout', 'success', fresh, 'GCrypto', flow())).toContain('Cash out with GCrypto');
    });
+   it('left the repay guide half-way: steps finished this session are not shown again', () => {
+      const done = { ...fresh, lesson_passed_at: at, pinball_done_at: at, basket_done_at: at, history_repay: true };
+      // Only the quiz finished: the basket still comes before the address.
+      window.sessionStorage.setItem('base_lessons_done:repay', JSON.stringify(['lesson']));
+      expect(gate('repay', 'success', done, 'PDAX', h(BaseAddressReveal, null, addressCard()))).not.toContain('0x12…ab');
+      // Quiz and basket both finished this session: straight to the address.
+      window.sessionStorage.setItem('base_lessons_done:repay', JSON.stringify(['lesson', 'basket']));
+      expect(gate('repay', 'success', done, 'PDAX', h(BaseAddressReveal, null, addressCard()))).toContain('0x12…ab');
+      // A broken saved value is ignored (the steps show as usual).
+      window.sessionStorage.setItem('base_lessons_done:repay', '{oops');
+      expect(gate('repay', 'success', done, 'PDAX', h(BaseAddressReveal, null, addressCard()))).not.toContain('0x12…ab');
+   });
 });
 
 describe('sound: one shared limiter, never louder than 0.12', () => {
