@@ -30,7 +30,9 @@ import { MessengerFilesRow } from '@/app/admin/user/MessengerFilesRow';
 import { OtherAccountsRow } from '@/app/admin/user/OtherAccountsRow';
 import GrowthHoldsPanel from '@/app/admin/user/GrowthHoldsPanel';
 import LimitGrowthRow from '@/app/admin/user/LimitGrowthRow';
+import LimitHistoryPanel from '@/app/admin/user/LimitHistoryPanel';
 import PaceRow from '@/app/admin/user/PaceRow';
+import RiskVerdictsPanel from '@/app/admin/user/RiskVerdictsPanel';
 import StatementsRow from '@/app/admin/user/StatementsRow';
 import IncomeCheckUserRow from '@/app/admin/incomeCheck/IncomeCheckUserRow';
 import {
@@ -1281,7 +1283,9 @@ function DossierBody({ userId }: { userId: string }) {
                <Identity d={d} media={media} mediaError={mediaError} />
                <Income d={d} />
                <Approval d={d} />
+               <LimitHistoryPanel userId={userId} />
                <Risk d={d} />
+               <RiskVerdictsPanel userId={userId} />
                <Activity d={d} />
                <Rewards d={d} />
                <RepeatSignals userId={userId} />
