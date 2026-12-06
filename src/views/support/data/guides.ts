@@ -123,7 +123,6 @@ If you don't hold USDC yet, buy it first and send it to your wallet, then repay 
 - Binance P2P: buy USDC with local currency from other users, then withdraw on the Base network.
 - GCrypto (GCash): if crypto is enabled in your GCash app, buy USDC and withdraw via USDCBASE.
 - PDAX: buy USDC with PHP and withdraw to your wallet on Base.
-- Moneybees (external option): an over-the-counter service some users may use to buy crypto through Moneybees' own process. Follow their instructions directly at https://www.moneybees.ph/.
 
 The key detail: always select Base as the network when sending USDC. Using the wrong network can result in lost funds.`
    },
@@ -142,9 +141,6 @@ Buy USDC with local currency directly from other users, then withdraw on the Bas
 Philippine services
 - PDAX: buy USDC with PHP and withdraw to your wallet on Base.
 - GCrypto (GCash): if crypto is enabled in your GCash app, buy and withdraw via USDCBASE.
-
-Moneybees (external option)
-Moneybees is an external over-the-counter service some users may use to buy crypto through Moneybees' own process. You'll need to follow Moneybees' instructions directly at https://www.moneybees.ph/.
 
 Send from another wallet
 If you hold USDC elsewhere, send it to your Moodeng wallet address — on the Base network.
@@ -169,9 +165,6 @@ A BSP-regulated Philippine exchange. Deposit USDC, sell for PHP, and withdraw to
 
 GCrypto (GCash)
 If crypto is enabled in your GCash app, you can receive supported crypto and convert inside GCash.
-
-Moneybees (external option)
-Moneybees is an external over-the-counter service some users may use to buy or sell crypto through Moneybees' own process. You'll need to follow Moneybees' instructions directly at https://www.moneybees.ph/.
 
 Another wallet or exchange
 You can always send USDC to any wallet or exchange you already use — just make sure it supports USDC on the Base network before sending.
@@ -339,7 +332,6 @@ Kung wala ka pang USDC, bumili muna at ipadala ito sa wallet mo, saka magbayad m
 - Binance P2P: bumili ng USDC gamit ang local currency mula sa ibang user, tapos i-withdraw sa Base network.
 - GCrypto (GCash): kung naka-enable ang crypto sa GCash app mo, bumili ng USDC at i-withdraw gamit ang USDCBASE.
 - PDAX: bumili ng USDC gamit ang PHP at i-withdraw sa wallet mo sa Base.
-- Moneybees (external na opsyon): over-the-counter service na ginagamit ng ilang user para bumili ng crypto sa sariling proseso ng Moneybees. Sundin nang direkta ang mga tagubilin nila sa https://www.moneybees.ph/.
 
 Ang pinakamahalaga: laging piliin ang Base bilang network kapag nagpapadala ng USDC. Kapag mali ang network, puwedeng mawala ang pera mo.`
    },
@@ -357,9 +349,6 @@ Bumili ng USDC gamit ang local currency diretso mula sa ibang user, tapos i-with
 Mga serbisyo sa Pilipinas
 - PDAX: bumili ng USDC gamit ang PHP at i-withdraw sa wallet mo sa Base.
 - GCrypto (GCash): kung naka-enable ang crypto sa GCash app mo, bumili at i-withdraw gamit ang USDCBASE.
-
-Moneybees (external na opsyon)
-Ang Moneybees ay external na over-the-counter service na ginagamit ng ilang user para bumili ng crypto sa sariling proseso ng Moneybees. Kailangan mong sundin nang direkta ang mga tagubilin ng Moneybees sa https://www.moneybees.ph/.
 
 Magpadala mula sa ibang wallet
 Kung may USDC ka sa ibang wallet, ipadala ito sa Moodeng wallet address mo — sa Base network.
@@ -383,9 +372,6 @@ Isang Philippine exchange na regulated ng BSP. Mag-deposit ng USDC, ibenta ito p
 
 GCrypto (GCash)
 Kung naka-enable ang crypto sa GCash app mo, puwede kang tumanggap ng supported na crypto at i-convert ito sa loob ng GCash.
-
-Moneybees (external na opsyon)
-Ang Moneybees ay external na over-the-counter service na ginagamit ng ilang user para bumili o magbenta ng crypto sa sariling proseso ng Moneybees. Kailangan mong sundin nang direkta ang mga tagubilin ng Moneybees sa https://www.moneybees.ph/.
 
 Ibang wallet o exchange
 Puwede ka ring magpadala ng USDC sa kahit anong wallet o exchange na ginagamit mo na — siguraduhin lang na sinusuportahan nito ang USDC sa Base network bago ka magpadala.

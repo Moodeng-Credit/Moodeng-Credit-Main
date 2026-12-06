@@ -61,11 +61,6 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
                text: 'If crypto is enabled in your GCash app, buy USDC and withdraw via USDCBASE.'
             },
             {
-               name: 'Moneybees',
-               text: 'An over-the-counter service some users may use to buy crypto. Follow Moneybees’ instructions directly on their site.',
-               href: 'https://www.moneybees.ph/'
-            },
-            {
                logo: <UsdcMark className="h-6 w-6" />,
                name: 'Another exchange or wallet',
                text: 'Buy USDC on an exchange you already use, or send USDC you hold elsewhere to your wallet address — always USDC on Base.'
@@ -104,11 +99,6 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
                logo: <GCashTile className="h-6 w-6" />,
                name: 'GCrypto (GCash)',
                text: 'If crypto is enabled in your GCash app, you can receive supported crypto and convert inside GCash.'
-            },
-            {
-               name: 'Moneybees',
-               text: 'An over-the-counter service some users may use to sell crypto. Follow Moneybees’ instructions directly on their site.',
-               href: 'https://www.moneybees.ph/'
             },
             {
                logo: <UsdcMark className="h-6 w-6" />,
@@ -151,11 +141,6 @@ export const MONEY_GUIDE_TOPICS: MoneyGuideTopicConfig[] = [
                logo: <PdaxTile className="h-6 w-6" />,
                name: 'PDAX',
                text: 'Buy USDC with PHP and withdraw to your wallet on Base.'
-            },
-            {
-               name: 'Moneybees',
-               text: 'An over-the-counter service some users may use to buy crypto. Follow Moneybees’ instructions directly on their site.',
-               href: 'https://www.moneybees.ph/'
             }
          ]
       },
