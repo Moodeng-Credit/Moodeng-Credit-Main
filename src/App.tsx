@@ -34,6 +34,7 @@ import { VerifiedCelebrationNotifier } from '@/components/verification/VerifiedC
 
 import { useCardSwitchesLoader } from '@/hooks/useCardSwitches';
 import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
+import { useEvidenceSwitchesLoader } from '@/hooks/useEvidenceSwitches';
 import { usePendingInviteRedemption } from '@/hooks/useFriendReferrals';
 import { usePostLoginReturn } from '@/hooks/usePostLoginReturn';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
@@ -255,6 +256,8 @@ export default function App() {
    useRecordDeviceTimezone(user?.id);
    // Runtime card switches (cards_v2, which_loan_card): off unless the team turned them on for this person.
    useCardSwitchesLoader(user?.id);
+   // Runtime evidence switches (evidence_signup / _business / _apps_recording / _dashboard): off unless turned on.
+   useEvidenceSwitchesLoader(user?.id);
    const userLoansFetchedAt = useSelector((state: RootState) => state.loans.userLoansFetchedAt);
    const isAuthenticated = Boolean(user?.id && username);
    const shouldCheckDefaultedBorrower = isAuthChecked && isAuthenticated;
