@@ -250,6 +250,14 @@ describe('off = exactly as today (rendered)', () => {
       expect(html).toContain('$18');
       expect(html).toContain('This month: $1 of $3 used');
    });
+   it('NextLoanCard: the "Now / From" strip only in the early days with more to come (never +$0, never in grace/late)', () => {
+      expect(card(previewMonthGrowth('1', LOAN))).toContain('Now: +$1');
+      expect(card(previewMonthGrowth('3', LOAN))).not.toMatch(/Now: \+\$|\+\$0/);
+      for (const phase of ['full', 'grace', 'late']) {
+         const g = previewMonthGrowth('1', LOAN)!;
+         expect(card({ ...g, openLoan: { ...g.openLoan!, phase } as NonNullable<LimitGrowth['openLoan']> })).not.toContain('Now: +$');
+      }
+   });
    it('fast-repay notice: growth null / off = the same answer as before', () => {
       const HOUR = 3_600_000;
       const loan = {

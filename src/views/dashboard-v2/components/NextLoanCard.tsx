@@ -366,7 +366,8 @@ export default function NextLoanCard({
       return Number.isFinite(at) ? dayLabel(at, gOpen.zone ?? due?.zone) : null;
    })() : null;
    // The server's answer for this very loan wins over the client's own rule guess (no "keeps your limit" next to +$1).
-   const gStrip = gOpen && gEarly !== null && gFull !== null && gFrom !== null;
+   const gStrip =
+      gOpen?.phase === 'early' && gEarly !== null && gEarly > 0 && gFull !== null && gFull > gEarly && gFrom !== null;
    const gAdvice =
       gOpen?.phase === 'early' && gEarly !== null && gEarly > 0 && gFull !== null && gFull > 0 && gFrom !== null
          ? t.growAdvice(gEarly, gFrom, gFull)
