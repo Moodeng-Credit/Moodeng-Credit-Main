@@ -1863,7 +1863,7 @@ function AdminPanel() {
                <div>
                   <h2 className="break-words text-2xl font-black sm:text-3xl">Credit line</h2>
                   <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     Balances, interest owed, every loan with its transactions and approval reason, and the money trail, for the lender&apos;s monthly report.
+                     What to pay now, the BitRepo vault, the original advance being paid back, and the lender&apos;s monthly report.
                   </p>
                </div>
                <CreditLineSection />

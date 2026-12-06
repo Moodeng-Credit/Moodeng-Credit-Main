@@ -11,10 +11,14 @@ html.admin-figma .bg-\[\#0866ff\].text-white,
 html.admin-figma .bg-\[\#0866ff\] .text-white,
 html.admin-figma .bg-\[\#0b5cff\].text-white,
 html.admin-figma .bg-\[\#0b5cff\] .text-white,
+html.admin-figma .bg-\[\#16a34a\].text-white,
+html.admin-figma .bg-\[\#16a34a\] .text-white,
 html.admin-figma .bg-\[\#1b1c1d\].text-white,
 html.admin-figma .bg-\[\#1b1c1d\] .text-white,
 html.admin-figma .bg-\[\#1f1f1f\].text-white,
 html.admin-figma .bg-\[\#1f1f1f\] .text-white,
+html.admin-figma .bg-\[\#6010D2\].text-white,
+html.admin-figma .bg-\[\#6010D2\] .text-white,
 html.admin-figma .bg-\[\#6010d2\].text-white,
 html.admin-figma .bg-\[\#6010d2\] .text-white,
 html.admin-figma .bg-\[\#6b55f7\].text-white,
@@ -87,15 +91,18 @@ html.admin-figma .bg-\[\#1b1030\] { background-color: #ffffff; }
 html.admin-figma .bg-\[\#1c053d\] { background-color: #ffffff; }
 html.admin-figma .bg-\[\#1c0a3a\] { background-color: #ffffff; }
 html.admin-figma .bg-\[\#1d1233\] { background-color: #ffffff; }
+html.admin-figma .bg-\[\#1e1233\] { background-color: #ffffff; }
 html.admin-figma .bg-\[\#1f6b45\] { background-color: #e4f7ee; }
 html.admin-figma .bg-\[\#1f7a3d\] { background-color: #e4f7ee; }
 html.admin-figma .bg-\[\#241044\] { background-color: #efeafb; }
 html.admin-figma .bg-\[\#241044\]\/95 { background-color: #efeafb; }
 html.admin-figma .bg-\[\#2a0f1f\] { background-color: #ffffff; }
 html.admin-figma .bg-\[\#2a1453\] { background-color: #efeafb; }
+html.admin-figma .bg-\[\#2a1740\] { background-color: #efeafb; }
 html.admin-figma .bg-\[\#2a2010\] { background-color: #ffffff; }
 html.admin-figma .bg-\[\#2a2236\] { background-color: #efeafb; }
 html.admin-figma .bg-\[\#34234f\] { background-color: #efeafb; }
+html.admin-figma .bg-\[\#3a1414\] { background-color: #fdeaea; }
 html.admin-figma .bg-\[\#3a1420\] { background-color: #fdeaea; }
 html.admin-figma .bg-\[\#3a1d6e\] { background-color: #efeafb; }
 html.admin-figma .bg-\[\#3a2366\] { background-color: #efeafb; }
@@ -137,13 +144,17 @@ html.admin-figma .text-\[\#7ee2a1\] { color: #0f7a4d; }
 html.admin-figma .text-\[\#7fb4ff\] { color: #1f5fbf; }
 html.admin-figma .text-\[\#7fd68b\] { color: #0f7a4d; }
 html.admin-figma .text-\[\#a06bff\] { color: #6d3cff; }
+html.admin-figma .text-\[\#a095c8\] { color: #6f6888; }
 html.admin-figma .text-\[\#a89bb8\] { color: #6f6888; }
+html.admin-figma .text-\[\#b48cff\] { color: #6d3cff; }
 html.admin-figma .text-\[\#b4a6ff\] { color: #6d3cff; }
 html.admin-figma .text-\[\#b4ffc8\] { color: #0f7a4d; }
+html.admin-figma .text-\[\#b69cff\] { color: #6d3cff; }
 html.admin-figma .text-\[\#b98cff\] { color: #6d3cff; }
 html.admin-figma .text-\[\#b99cff\] { color: #6d3cff; }
 html.admin-figma .text-\[\#b9a9d0\] { color: #4a4360; }
 html.admin-figma .text-\[\#c4a2ff\] { color: #6d3cff; }
+html.admin-figma .text-\[\#c4b5fd\] { color: #6d3cff; }
 html.admin-figma .text-\[\#c4b8d6\] { color: #4a4360; }
 html.admin-figma .text-\[\#c4b8ff\] { color: #6d3cff; }
 html.admin-figma .text-\[\#c9a4ff\] { color: #6d3cff; }
@@ -170,6 +181,7 @@ html.admin-figma .text-\[\#f2c4bf\] { color: #c0312b; }
 html.admin-figma .text-\[\#f2c4c4\] { color: #c0312b; }
 html.admin-figma .text-\[\#f5d76e\] { color: #9a5b00; }
 html.admin-figma .text-\[\#facc6b\] { color: #9a5b00; }
+html.admin-figma .text-\[\#fca5a5\] { color: #c0312b; }
 html.admin-figma .text-\[\#ff4d5e\] { color: #c0312b; }
 html.admin-figma .text-\[\#ff6b7a\] { color: #c0312b; }
 html.admin-figma .text-\[\#ff8080\] { color: #c0312b; }
