@@ -9,7 +9,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import IntakeFlow from '@/app/screen/intake/IntakeFlow';
-import { CARD_IDS } from '@/lib/intake/cards';
+import { CARD_IDS, EVIDENCE_CARD_IDS } from '@/lib/intake/cards';
 import { INTAKE_PICTURES, loadIntakePictures, poseSrc, resetIntakePictures, sceneSrc } from '@/lib/intake/pictures';
 import { PATH_TOKEN, pathStops, unreachedCards } from '@/test/intakePicturePaths';
 
@@ -150,7 +150,8 @@ describe('intake pictures switched off: identical markup', () => {
 
 describe('intake pictures: the picture table', () => {
    it('covers every income card (and the start screen), each scene and pose a webp of at most 80 KB in public/', () => {
-      for (const id of [...CARD_IDS, 'start' as const]) {
+      // EVIDENCE cards (switch evidence_signup) reuse existing poses.
+      for (const id of [...CARD_IDS, ...EVIDENCE_CARD_IDS, 'start' as const]) {
          const p = INTAKE_PICTURES[id];
          expect(p, id).toBeTruthy();
          for (const src of [sceneSrc(p), poseSrc(p)]) {
@@ -160,7 +161,7 @@ describe('intake pictures: the picture table', () => {
             expect(statSync(file).size, file).toBeLessThanOrEqual(80 * 1024);
          }
       }
-      expect(Object.keys(INTAKE_PICTURES).sort()).toEqual([...CARD_IDS, 'start'].sort());
+      expect(Object.keys(INTAKE_PICTURES).sort()).toEqual([...CARD_IDS, ...EVIDENCE_CARD_IDS, 'start'].sort());
    });
 });
 

@@ -9,24 +9,49 @@ import { type ComponentType, lazy, Suspense, useCallback, useEffect, useMemo, us
 
 import type { StatementResult } from '@/components/statement/StatementStep';
 
-import { cardSub, cardTitle, langOf, UI } from '@/app/screen/intake/copy';
-import IntakeCard, { type UploadState } from '@/app/screen/intake/IntakeCard';
+import { cardSub, cardTitle, EVIDENCE, langOf, PROOF_COPY, UI } from '@/app/screen/intake/copy';
+import { boldText } from '@/app/screen/intake/EvidenceBits';
+import IntakeCard, { type EvidenceParts, type UploadState } from '@/app/screen/intake/IntakeCard';
 import IntakeScene from '@/app/screen/intake/IntakeScene';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
 // HOOK: income interview
 import { trackPrescreenStep } from '@/lib/analytics/prescreenSteps';
-import { type IntakeFinish, readIntakeCard, saveIntakeCard, uploadIntakeFiles } from '@/lib/intake/api';
+import { useEvidenceSwitches } from '@/hooks/useEvidenceSwitches';
+import { getEvidenceSwitches } from '@/lib/evidenceSwitches';
+import {
+   type IntakeFinish,
+   readEvidenceCache,
+   readIntakeCard,
+   saveEvidence,
+   saveIntakeCard,
+   uploadIntakeFiles,
+   writeEvidenceCache
+} from '@/lib/intake/api';
 import {
    cardById,
    type CardId,
    type IntakeAnswers,
    type IntakeRead,
    type IntakeReads,
+   isEvidenceCard,
    MAX_FILES,
    notYetReason,
+   readFor,
    type UploadValue,
    visibleAnswers
 } from '@/lib/intake/cards';
+import {
+   evidenceAnswersOf,
+   evidenceRowOf,
+   exactKindOf,
+   howToStepsOf,
+   lastFullMonth,
+   manilaDay,
+   MAX_TRIES,
+   seenFactsOf,
+   withEvidenceRule,
+   withoutEvidence
+} from '@/lib/intake/evidence';
 import { INTAKE_PICTURES, useIntakePictures } from '@/lib/intake/pictures';
 import { AUTO_ADVANCE_MS, createInputLock, navReducer, progressOf } from '@/lib/intake/ui';
 import type { StatementState } from '@/lib/statement/machine';
@@ -103,11 +128,19 @@ function Progress({ current, answers, reads }: { current: CardId | null; answers
 
 export type IntakeBoot = { answers: IntakeAnswers; reads: IntakeReads };
 
+/** EVIDENCE: the evidence card answers this phone kept for this link, only the ones that are still valid answers. */
+const cachedEvidence = (token: string | null, answers: IntakeAnswers): IntakeAnswers => {
+   const out: Record<string, unknown> = {};
+   for (const [k, v] of Object.entries(readEvidenceCache(token)))
+      if (isEvidenceCard(k) && (answers as Record<string, unknown>)[k] === undefined && cardById(k)?.valid(v, answers)) out[k] = v;
+   return out as IntakeAnswers;
+};
+
 export default function IntakeFlow({
    token,
    boot,
    locale,
-   onFinish,
+   onFinish: finishTo,
    onExitBack,
    recorder,
    interview = false,
@@ -128,11 +161,30 @@ export default function IntakeFlow({
    needProof?: boolean;
 }) {
    const lang = langOf(locale);
-   const [answers, setAnswers] = useState<IntakeAnswers>(boot.answers ?? {});
+   // EVIDENCE: the page never gets the evidence answers, the rule or the GScore read (off: the same contents as before).
+   const onFinish = (finish: IntakeFinish, b: IntakeBoot) => finishTo(finish, withoutEvidence(b.answers, b.reads));
+   // HOOK evidence sign-up cards (switch evidence_signup, default off): Q-START, where pay lands, GCredit + GScore, the
+   // proof card's exact action and "Here is what I see". Off → none of it: the same cards, words and saves as before.
+   const evidenceOn = useEvidenceSwitches().signup && Boolean(token);
+   const evidenceAtStart = getEvidenceSwitches().signup && Boolean(token);
+   const evRef = useRef(evidenceAtStart);
+   evRef.current = evidenceOn;
+   /** The reads the cards are worked out from: the evidence rule is set only here, on the phone. */
+   const rr = (r: IntakeReads) => withEvidenceRule(r, evRef.current);
+   const [answers, setAnswers] = useState<IntakeAnswers>(() =>
+      evidenceAtStart ? { ...(boot.answers ?? {}), ...cachedEvidence(token, boot.answers ?? {}) } : (boot.answers ?? {})
+   );
    const [reads, setReads] = useState<IntakeReads>(boot.reads ?? {});
    // Opened with every card answered (Back from the next question): show the last card, don't finish again.
    const [nav, dispatch] = useReducer(navReducer, undefined, () => ({
-      ...navReducer({ trail: [], done: false }, { type: 'resume', answers: boot.answers ?? {}, reads: boot.reads ?? {} }),
+      ...navReducer(
+         { trail: [], done: false },
+         {
+            type: 'resume',
+            answers: evidenceAtStart ? { ...(boot.answers ?? {}), ...cachedEvidence(token, boot.answers ?? {}) } : (boot.answers ?? {}),
+            reads: withEvidenceRule(boot.reads ?? {}, evidenceAtStart)
+         }
+      ),
       done: false
    }));
    const [started, setStarted] = useState(Object.keys(boot.answers ?? {}).length > 0);
@@ -151,6 +203,16 @@ export default function IntakeFlow({
    const [interviewed, setInterviewed] = useState(false);
    // "Not yet" (student, nothing coming in, an allowance) is closed kindly as before: no interview.
    const notYet = notYetReason(visibleAnswers(answers, reads));
+   // EVIDENCE: what everything outside the cards gets (the page, the interview, the statement step): never the
+   // evidence answers or rule. Off: the same objects' contents as before.
+   const plain = withoutEvidence(answers, reads);
+   // The switch's answer came after the cards opened: the answers this phone kept for this link come back in.
+   useEffect(() => {
+      if (!evidenceOn) return;
+      const kept = cachedEvidence(token, latest.current.answers);
+      if (Object.keys(kept).length) setAnswers((prev) => ({ ...kept, ...prev }));
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- once when the switch lands
+   }, [evidenceOn]);
    const noInterview = !token || !interview || notYet !== null;
    // HOOK statement step: at the proof card (it can stand in for the proof, and the interviewer reads its betting,
    // other lenders and income before its closing decision), else at the GCash card, else after the last card and
@@ -198,7 +260,7 @@ export default function IntakeFlow({
          setStatementGiven(true);
          setStatementAt('done');
          if (needProof) return onFinish({ notYet: false, notYetReason: null }, { answers: nextAnswers, reads: latest.current.reads });
-         dispatch({ type: 'resume', answers: nextAnswers, reads: latest.current.reads });
+         dispatch({ type: 'resume', answers: nextAnswers, reads: rr(latest.current.reads) });
          return;
       }
       const value: UploadValue = r.paths.length ? { files: r.paths.slice(0, 6).map(asUploadFile) } : { files: [], skipped: true };
@@ -214,7 +276,7 @@ export default function IntakeFlow({
       // HOOK proof required: after a refused send, a statement read readable is the proof → send again.
       if (needProof && (r.status === 'complete' || r.status === 'partial'))
          return onFinish({ notYet: false, notYetReason: null }, { answers: nextAnswers, reads: nextReads });
-      dispatch({ type: 'resume', answers: nextAnswers, reads: nextReads });
+      dispatch({ type: 'resume', answers: nextAnswers, reads: rr(nextReads) });
    };
    // HOOK proof required: the proof card's "Send it on Messenger" opens the statement step's Messenger card.
    // Keyed on proof_required alone: after "I'll send a payslip instead" the statement is no longer due, but the
@@ -278,10 +340,15 @@ export default function IntakeFlow({
             if (token) saveIntakeCard(token, 'payback', null);
          }
          setAnswers(next);
-         if (token) saveIntakeCard(token, id, value);
+         // EVIDENCE: the new cards go to the evidence record (and this phone), never to the saved answers.
+         if (isEvidenceCard(id)) {
+            const row = evidenceRowOf(id, value);
+            if (row) saveEvidence(row.key, row.value);
+            writeEvidenceCache(token, evidenceAnswersOf(next));
+         } else if (token) saveIntakeCard(token, id, value);
          const go = () => {
             busy.current = false;
-            dispatch({ type: 'next', answers: next, reads: latest.current.reads });
+            dispatch({ type: 'next', answers: next, reads: rr(latest.current.reads) });
          };
          if (auto) {
             busy.current = true;
@@ -357,14 +424,78 @@ export default function IntakeFlow({
       onTouchEndCapture: lockCapture
    };
 
-   const title = useMemo(() => (current ? cardTitle(current, answers, lang, reads) : ''), [current, answers, lang, reads]);
+   // EVIDENCE: the proof card's exact action: what to send, for the last whole month (today in Manila).
+   const month = useMemo(() => lastFullMonth(manilaDay(new Date())), []);
+   const [proofGeneric, setProofGeneric] = useState(false);
+   const exactKind = evidenceOn && !proofGeneric ? exactKindOf(answers) : null;
+   const [seenTries, setSeenTries] = useState(0);
+   const [gscoreFails, setGscoreFails] = useState(0);
+   const title = useMemo(
+      () => (current ? cardTitle(current, answers, lang, rr(reads), exactKind ? { kind: exactKind, month } : null) : ''),
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- rr reads the switch
+      [current, answers, lang, reads, exactKind, month, evidenceOn]
+   );
+
+   /** EVIDENCE S-GSCORE: send the screenshot, read it; a GScore screen goes on, anything else is a try (3, then a person). */
+   const onGscoreFiles = async (files: File[]) => {
+      if (!token) return;
+      if (files.some((f) => !DOC_TYPES.has(f.type) || f.type === 'application/pdf')) return setUpload({ state: 'error', error: UI.badFile[lang] });
+      if (files.some((f) => f.size > MAX_DOC_BYTES)) return setUpload({ state: 'error', error: UI.bigFile[lang] });
+      setUpload({ state: 'uploading', error: null });
+      const sent = await uploadIntakeFiles(token, 'gscore', files.slice(0, 1));
+      if (!sent) return setUpload({ state: 'error', error: UI.uploadFailed[lang] });
+      setUpload({ state: 'checking', error: null });
+      const read = await readIntakeCard(token, 'gscore', sent);
+      trackPrescreenStep('intake:gscore:read', { status: read.status });
+      if (read.readable && read.gscore?.is_gscore_screen) {
+         setReads((prev) => ({ ...prev, gscore: read }));
+         setUpload({ state: 'done', error: null });
+         return commit('gscore', { status: 'read' }, false);
+      }
+      const fails = gscoreFails + 1;
+      setGscoreFails(fails);
+      if (fails >= MAX_TRIES) return commit('gscore', { status: 'cant' }, false);
+      setUpload({ state: 'error', error: EVIDENCE.readAgain[lang] });
+   };
+   // EVIDENCE: the parts the proof card and the GScore card draw (none at all with the switch off).
+   const proofReadNow = readFor(answers, reads, 'proof');
+   const evidenceParts: EvidenceParts | undefined = evidenceOn
+      ? {
+           exact: exactKind
+              ? {
+                   steps: howToStepsOf(exactKind),
+                   bullets: exactKind === 'payslip' ? PROOF_COPY.job.needs.slice(0, 2).map((n) => n[lang]) : [],
+                   button: EVIDENCE.sendButton(EVIDENCE.what[exactKind])[lang],
+                   link: (exactKind === 'payslip' ? EVIDENCE.otherThing : EVIDENCE.otherApp)[lang],
+                   onLink: () => setProofGeneric(true)
+                }
+              : null,
+           seen: seenFactsOf(proofReadNow)
+              ? {
+                   facts: seenFactsOf(proofReadNow)!,
+                   onOk: () => saveEvidence('seen:proof', { answer: 'ok', tries: seenTries }),
+                   // "This is wrong": send again (a try). The third time it goes on and a person looks.
+                   onWrong: () => {
+                      const tries = Math.min(9, seenTries + 1);
+                      setSeenTries(tries);
+                      saveEvidence('seen:proof', { answer: 'wrong', tries });
+                      if (tries < MAX_TRIES) return true;
+                      commit('proof', latest.current.answers.proof, false);
+                      return false;
+                   }
+                }
+              : null,
+           onGscoreFiles: (files) => void onGscoreFiles(files),
+           onGscoreCall: () => commit('gscore', { status: 'call' }, false)
+        }
+      : undefined;
    // HOOK intake pictures (switch intake_pictures, default off): a painted scene + the card's own pose in the
    // header. Off / failing → today's header exactly. Decided when a card appears, never while it is open.
    const pictures = useIntakePictures(Boolean(token), started ? (current ?? '') : 'start');
 
    // HOOK proof required: the chances meter's facts on the income cards (rules: src/lib/statement/meter.ts).
    const meterFacts: MeterFacts = {
-      answered: Object.keys(answers).length,
+      answered: Object.keys(plain.answers).length,
       proof: hasProof,
       days: reads.gcash?.statement === true ? Math.max(0, Number(reads.gcash?.period_days) || 0) : 0,
       minDays: statement.state?.min_days ?? 28,
@@ -402,7 +533,7 @@ export default function IntakeFlow({
       return statement.loading ? null : (
          <Suspense fallback={null}>
             <StatementStep
-               answered={Object.keys(answers).length}
+               answered={Object.keys(plain.answers).length}
                context="registration"
                key="statement-need-proof"
                lang={lang}
@@ -418,7 +549,7 @@ export default function IntakeFlow({
       return (
          <Suspense fallback={null}>
             <StatementStep
-               answered={Object.keys(answers).length}
+               answered={Object.keys(plain.answers).length}
                context="registration"
                key="statement-msgr"
                lang={lang}
@@ -434,7 +565,7 @@ export default function IntakeFlow({
       return (
          <Suspense fallback={null}>
             <StatementStep
-               answered={Object.keys(answers).length}
+               answered={Object.keys(plain.answers).length}
                context="registration"
                key="statement-end"
                lang={lang}
@@ -452,10 +583,10 @@ export default function IntakeFlow({
             <InterviewFlow
                Recorder={recorder}
                proofIn={proofIn}
-               answers={answers}
+               answers={plain.answers}
                locale={locale}
                onDone={() => setInterviewed(true)}
-               reads={reads}
+               reads={plain.reads}
                token={token}
             />
          </Suspense>
@@ -466,7 +597,7 @@ export default function IntakeFlow({
       return (
          <Suspense fallback={null}>
             <StatementStep
-               answered={Object.keys(answers).length}
+               answered={Object.keys(plain.answers).length}
                context="registration"
                key="statement-card"
                lang={lang}
@@ -484,19 +615,19 @@ export default function IntakeFlow({
             <IntakeScene
                picture={INTAKE_PICTURES[current]}
                subtitle={cardSub(current, lang, answers)}
-               title={title}
+               title={boldText(title)}
                trail={
                   <>
-                     <Progress answers={answers} current={current} reads={reads} />
+                     <Progress answers={answers} current={current} reads={rr(reads)} />
                      {meter}
                   </>
                }
             />
          ) : (
             <>
-               <Progress answers={answers} current={current} reads={reads} />
+               <Progress answers={answers} current={current} reads={rr(reads)} />
                {meter}
-               <ConnectHero image={CONNECT_HIPPOS.hello} subtitle={cardSub(current, lang, answers)} title={title} />
+               <ConnectHero image={CONNECT_HIPPOS.hello} subtitle={cardSub(current, lang, answers)} title={boldText(title)} />
             </>
          )}
          <IntakeCard
@@ -517,6 +648,7 @@ export default function IntakeFlow({
             // A payslip: the half that came and the half still to send, by the dates the AI read (server payslipCard).
             payHalves={current === 'proof' ? (reads.proof?.pay_halves ?? null) : null}
             onAddMore={(files) => void onUpload('proof', files, true)}
+            evidence={evidenceParts}
             uploadError={upload.error}
             uploadState={upload.state}
          />

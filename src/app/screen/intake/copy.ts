@@ -4,6 +4,7 @@
 import {
    BANDS,
    type CardId,
+   evidenceOn,
    type IntakeAnswers,
    type IntakeReads,
    type Lang,
@@ -64,7 +65,144 @@ export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
    people: { title: t('Who do you support?', 'Sino ang sinusuportahan mo?') },
    purpose: { title: t('What is this loan for?', 'Para saan ang loan na ito?') },
    payback: { title: t('How will you pay it back?', 'Paano mo ito babayaran?') },
-   backup: { title: t('If we can’t lend this time, what will you do?', 'Kung hindi kami makapagpautang ngayon, ano ang gagawin mo?') }
+   backup: { title: t('If we can’t lend this time, what will you do?', 'Kung hindi kami makapagpautang ngayon, ano ang gagawin mo?') },
+   // EVIDENCE cards (switch evidence_signup). **…** is drawn bold (boldText). The sellers' Q-START: EVIDENCE.runIt.
+   jobstart: {
+      title: t(
+         'When did you **start** this job?',
+         'Kailan ka **nagsimula** sa trabahong ito?' // FIL: native check
+      )
+   },
+   lands: {
+      title: t(
+         'Where does your **pay land**?',
+         'Saan **pumapasok** ang sweldo mo?' // FIL: native check
+      )
+   },
+   gcredit: {
+      title: t(
+         'Do you use **GCredit or GLoan**?',
+         'Gumagamit ka ba ng **GCredit o GLoan**?' // FIL: native check
+      )
+   },
+   gscore: {
+      title: t(
+         'Take a screenshot of your **GScore**.',
+         'Mag-screenshot ng **GScore** mo.' // FIL: native check
+      )
+   }
+};
+
+/** EVIDENCE (switch evidence_signup): the words of the new cards. Every Filipino line still needs a native speaker's read. */
+export const EVIDENCE = {
+   runIt: t(
+      'How long have you **run** it?',
+      'Gaano mo na ito katagal **pinapatakbo**?' // FIL: native check
+   ),
+   months: {
+      en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+      // FIL: native check
+      fil: ['Enero', 'Pebrero', 'Marso', 'Abril', 'Mayo', 'Hunyo', 'Hulyo', 'Agosto', 'Setyembre', 'Oktubre', 'Nobyembre', 'Disyembre']
+   },
+   shortMonths: {
+      en: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+      // FIL: native check
+      fil: ['Ene', 'Peb', 'Mar', 'Abr', 'May', 'Hun', 'Hul', 'Ago', 'Set', 'Okt', 'Nob', 'Dis']
+   },
+   // The proof card's exact action: what to send, for which month; the button repeats it.
+   // FIL: native check (these names are kept in English in Filipino too)
+   what: {
+      gcash: t('GCash history', 'GCash history'),
+      maya: t('Maya history', 'Maya history'),
+      bank: t('bank statement', 'bank statement'),
+      payslip: t('payslip', 'payslip')
+   },
+   sendTitle: (what: Text, month: Text) =>
+      t(
+         `Send your **${what.en}** for **${month.en}**.`,
+         `I-send ang **${what.fil}** mo para sa **${month.fil}**.` // FIL: native check
+      ),
+   sendButton: (what: Text) =>
+      t(
+         `Send ${what.en}`,
+         `I-send ang ${what.fil}` // FIL: native check
+      ),
+   otherApp: t(
+      'I use another app',
+      'Iba ang app ko' // FIL: native check
+   ),
+   otherThing: t(
+      'Send something else',
+      'Iba ang ipapadala ko' // FIL: native check
+   ),
+   // R-SEEN: after a read.
+   seenTitle: t(
+      'Got it. Here is **what I see**.',
+      'Natanggap. Ito ang **nakikita ko**.' // FIL: native check
+   ),
+   seenWrong: t(
+      'This is wrong',
+      'Mali ito' // FIL: native check
+   ),
+   moneyIn: (peso: string) =>
+      t(
+         `Money in: ${peso}`,
+         `Pumasok: ${peso}` // FIL: native check
+      ),
+   payIs: (peso: string) =>
+      t(
+         `Pay: ${peso}`,
+         `Sweldo: ${peso}` // FIL: native check
+      ),
+   // FIL: native check (document names kept in English in Filipino too)
+   kinds: {
+      gcash_history: t('GCash history', 'GCash history'),
+      maya_history: t('Maya history', 'Maya history'),
+      bank_statement: t('Bank statement', 'Bank statement'),
+      payslip: t('Payslip', 'Payslip'),
+      remittance: t('Remittance', 'Remittance'),
+      business_permit: t('Business permit', 'Business permit'),
+      gig_earnings: t('Earnings screen', 'Earnings screen'),
+      seller_payout: t('Seller payouts', 'Seller payouts'),
+      freelance_earnings: t('Freelance earnings', 'Freelance earnings'),
+      sss_contributions: t('SSS contributions', 'SSS contributions')
+   } as Record<string, Text>,
+   // S-GSCORE and its fallbacks (spec section 5; the emailed history is not offered for GScore).
+   sendScreenshot: t(
+      'Send screenshot',
+      'I-send ang screenshot' // FIL: native check
+   ),
+   cant: t(
+      'I can’t',
+      'Hindi ko kaya' // FIL: native check
+   ),
+   photoLine: t(
+      'Screenshot blocked? Ask someone to **take a photo of your screen** with their phone.',
+      'Ayaw mag-screenshot? Magpa-**picture ng screen mo** gamit ang phone ng iba.' // FIL: native check
+   ),
+   sendPhoto: t(
+      'Send photo',
+      'I-send ang photo' // FIL: native check
+   ),
+   callLine: t(
+      'Still stuck? **Show it to us in your call**. Keep the app open on another phone.',
+      'Hindi pa rin? **Ipakita sa amin sa call mo**. Buksan ang app sa ibang phone.' // FIL: native check
+   ),
+   inTheCall: t(
+      'Okay, in the call',
+      'Sige, sa call' // FIL: native check
+   ),
+   readAgain: t(
+      'We couldn’t read that. Try again.',
+      'Hindi namin ito mabasa. Subukan ulit.' // FIL: native check
+   )
+};
+/** The month name for the upload card (month = 0..11, from src/lib/intake/evidence.ts lastFullMonth). */
+export const monthText = (month: number): Text => t(EVIDENCE.months.en[month] ?? '', EVIDENCE.months.fil[month] ?? '');
+/** "Nov 1 – Nov 30" from two YYYY-MM-DD dates. */
+export const datesText = (from: string, to: string, lang: Lang) => {
+   const d = (iso: string) => `${EVIDENCE.shortMonths[lang][Number(iso.slice(5, 7)) - 1] ?? ''} ${Number(iso.slice(8, 10))}`;
+   return from === to ? d(from) : `${d(from)} – ${d(to)}`;
 };
 
 /** The proof card follows their money: one payslip / money coming in / the money coming in (family). */
@@ -164,8 +302,19 @@ export const UI = {
    close: t('Close', 'Isara')
 };
 
-/** A card's title: the proof card follows their money; the lending-app card has a ₱20k+ version (spec 3.7). */
-export const cardTitle = (card: CardId, answers: IntakeAnswers, lang: Lang, reads: IntakeReads = {}) => {
+/**
+ * A card's title: the proof card follows their money; the lending-app card has a ₱20k+ version (spec 3.7).
+ * EVIDENCE: `exact` = the proof card's exact action (what to send, for which month), when the evidence rule is on.
+ */
+export const cardTitle = (
+   card: CardId,
+   answers: IntakeAnswers,
+   lang: Lang,
+   reads: IntakeReads = {},
+   exact: { kind: 'gcash' | 'maya' | 'bank' | 'payslip'; month: number } | null = null
+) => {
+   if (card === 'proof' && exact && evidenceOn(reads)) return EVIDENCE.sendTitle(EVIDENCE.what[exact.kind], monthText(exact.month))[lang];
+   if (card === 'jobstart' && answers.work === 'sell') return EVIDENCE.runIt[lang];
    if (card === 'proof') {
       const which = answers.work === 'job' || answers.work === 'family' ? answers.work : 'sell';
       return PROOF_COPY[which].title[lang];

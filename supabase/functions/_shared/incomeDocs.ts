@@ -949,10 +949,10 @@ export type PdfOpen = {
    definitions?: boolean;
 };
 
-type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'high' } };
+export type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'high' } };
 
 /** One DeepSeek chat call in JSON mode. Blank or broken JSON (their JSON mode blanks invalid output) is retried once. */
-const deepseekJson = async <T>(
+export const deepseekJson = async <T>(
    apiKey: string,
    system: string,
    content: string | ChatPart[],

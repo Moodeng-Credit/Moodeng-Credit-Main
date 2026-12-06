@@ -15,6 +15,7 @@ import {
    type IntakeAnswers,
    type IntakeReads,
    isAnswered,
+   isEvidenceCard,
    lowerBand,
    isFamily,
    keptPhp,
@@ -392,7 +393,8 @@ export const evaluateIntake = (all: IntakeAnswers, reads: IntakeReads = {}): Int
          tier1: null
       };
    }
-   const open = visibleCards(a, reads).some((c) => !isAnswered(c, a));
+   // EVIDENCE cards (switch evidence_signup) never count: an unanswered one is not "incomplete" (record only).
+   const open = visibleCards(a, reads).some((c) => !isEvidenceCard(c.id) && !isAnswered(c, a));
    const routed = isFamily(a) ? (said ? 'u10' : null) : tierOf(a, reads);
    // No proof, nobody above the second band (spec 1d: unproven income never lifts a tier).
    const tier: BandId | null = routed && !shownPhp ? lowerBand(routed, 'b10') : routed;

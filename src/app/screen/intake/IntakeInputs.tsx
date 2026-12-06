@@ -31,13 +31,16 @@ export function OptionList({
    value,
    lang,
    onPick,
-   twoColumns = false
+   twoColumns = false,
+   icons
 }: {
    options: readonly Opt[];
    value: string | null | undefined;
    lang: Lang;
    onPick: (id: string) => void;
    twoColumns?: boolean;
+   /** EVIDENCE: a small logo before an option (where pay lands). None = the plain option, as before. */
+   icons?: Partial<Record<string, ReactNode>>;
 }) {
    return (
       <div className={twoColumns ? 'grid grid-cols-2 gap-2' : 'flex flex-col gap-2'} role="radiogroup">
@@ -50,7 +53,14 @@ export function OptionList({
                role="radio"
                type="button"
             >
-               {o.label[lang]}
+               {icons?.[o.id] ? (
+                  <span className="flex items-center gap-3">
+                     {icons[o.id]}
+                     {o.label[lang]}
+                  </span>
+               ) : (
+                  o.label[lang]
+               )}
             </button>
          ))}
       </div>

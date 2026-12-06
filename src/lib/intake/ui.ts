@@ -102,5 +102,5 @@ export const progressOf = (current: CardId | null, answers: IntakeAnswers, reads
 // ── Upload file names ───────────────────────────────────────────────────────────────────────────────
 const EXT: Record<string, string> = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp' };
 /** Where an intake upload goes in the pre-screenings bucket (the database only takes this folder + prefix). */
-export const intakeUploadPath = (token: string, card: 'proof' | 'bill' | 'gcash' | 'extra', mime: string, id: string) =>
+export const intakeUploadPath = (token: string, card: 'proof' | 'bill' | 'gcash' | 'extra' | 'gscore', mime: string, id: string) =>
    `${token}/intake-${card}-${id}.${EXT[mime] ?? 'jpg'}`;

@@ -7,8 +7,9 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadHolderName, scansOnValue } from './documentScans.ts';
+import { evidenceSignupOn, GSCORE_IMAGE_TYPES, GSCORE_MAX_FILES, GSCORE_SYSTEM, gscoreEvidenceValue, gscoreIntakeRead, normalizeGscore } from './gscoreRead.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefinitions.ts';
-import { computeMetrics, type Extracted, type IncomeProofRead, PAYSLIP_LIST_NOTE, readIncomeDoc, slipsOf } from './incomeDocs.ts';
+import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, PAYSLIP_LIST_NOTE, readIncomeDoc, slipsOf } from './incomeDocs.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
 import { payMonth } from './payslipMonth.ts';
@@ -19,7 +20,8 @@ import { GAMBLING_SEED, LENDER_SEED } from './intakeInterviewSignals.ts'; // INT
 
 const BUCKET = 'pre-screenings';
 // extra = the other account sent on the "help us understand" card (spec 3.8), read like proof.
-const CARDS = new Set(['proof', 'bill', 'gcash', 'extra']);
+// gscore = EVIDENCE (switch evidence_signup): the GScore screenshot, read by its own small reader (readGscoreUpload).
+const CARDS = new Set(['proof', 'bill', 'gcash', 'extra', 'gscore']);
 
 // Betting and gaming payees seen in GCash / Maya histories in the Philippines. Rows going OUT only.
 const BETTING =
@@ -244,7 +246,9 @@ export async function readIntakeUpload(
    apiKey: string | undefined
 ): Promise<{ ok: boolean; error?: string; read?: IntakeRead }> {
    // INTERVIEW hook: a history may be up to 6 files (scrolling screenshots), read 3 at a time.
-   const list = (Array.isArray(paths) ? paths : [paths]).filter((p): p is string => typeof p === 'string').slice(0, card === 'gcash' ? HISTORY_MAX_FILES : 3);
+   const list = (Array.isArray(paths) ? paths : [paths])
+      .filter((p): p is string => typeof p === 'string')
+      .slice(0, card === 'gcash' ? HISTORY_MAX_FILES : card === 'gscore' ? GSCORE_MAX_FILES : 3);
    if (!/^[0-9a-f]{32}$/.test(token) || typeof card !== 'string' || !CARDS.has(card) || !list.length)
       return { ok: false, error: 'bad_request' };
    if (list.some((p) => !p.startsWith(`${token}/intake-${card}-`) || p.includes('..'))) return { ok: false, error: 'bad_path' };
@@ -258,6 +262,7 @@ export async function readIntakeUpload(
       .maybeSingle();
    const row = data as { id: string; intake_flow: boolean } | null;
    if (!row?.intake_flow) return { ok: false, error: 'not_found' };
+   if (card === 'gscore') return readGscoreUpload(svc, userId, row.id, path, apiKey);
    let read: IntakeRead;
    if (!apiKey) read = failed(path, 'failed');
    else {
@@ -303,6 +308,64 @@ export async function readIntakeUpload(
    const { error } = await svc.rpc('intake_save_read', { p_id: row.id, p_card: card, p_read: read });
    if (error) console.warn('intake read: save failed', error.message);
    return { ok: true, read };
+}
+
+/**
+ * EVIDENCE (switch evidence_signup): the GScore screenshot on the GCash branch of the sign-up questions. Only for a
+ * person the switch is on for, and never on the Indonesia track. Its own small prompt (gscoreRead.ts), not the
+ * income reader, and no document scan. The read is kept with the other card reads (intake_save_read 'gscore'); a
+ * real GScore screen is written to the evidence record HERE (never by the phone, so the number can't be typed in).
+ * Never shown to the borrower. Never throws.
+ */
+async function readGscoreUpload(
+   svc: SupabaseClient,
+   userId: string,
+   preScreeningId: string,
+   path: string,
+   apiKey: string | undefined
+): Promise<{ ok: boolean; error?: string; read?: IntakeRead }> {
+   try {
+      const [{ data: sw }, { data: me }] = await Promise.all([
+         svc.from('telegram_bot_settings').select('key, value').in('key', ['evidence_signup', 'evidence_signup_test_user_ids']),
+         svc.from('users').select('market').eq('id', userId).maybeSingle()
+      ]);
+      const rows = (sw as Array<{ key: string; value: string | null }> | null) ?? [];
+      const value = (k: string) => rows.find((r) => r.key === k)?.value ?? null;
+      if (!evidenceSignupOn(value('evidence_signup'), value('evidence_signup_test_user_ids'), userId)) return { ok: false, error: 'off' };
+      if ((me as { market?: string | null } | null)?.market === 'ID') return { ok: false, error: 'off' };
+   } catch {
+      return { ok: false, error: 'off' };
+   }
+   let read = gscoreIntakeRead(path, null, 'failed');
+   if (apiKey) {
+      const file = await svc.storage.from(BUCKET).download(path);
+      const mime = file.data?.type || (path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+      if (!file.error && file.data && GSCORE_IMAGE_TYPES.has(mime)) {
+         const bytes = new Uint8Array(await file.data.arrayBuffer());
+         let binary = '';
+         for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+         const content: ChatPart[] = [
+            { type: 'image_url', image_url: { url: `data:${mime};base64,${btoa(binary)}`, detail: 'high' } },
+            { type: 'text', text: 'Is this the GCash GScore screen? Reply in json.' }
+         ];
+         const raw = await deepseekJson<unknown>(apiKey, GSCORE_SYSTEM, content, 400, { feature: 'gscore_read', timeoutMs: 18_000 }).catch((err) => {
+            console.warn('gscore read failed', err instanceof Error ? err.message : err);
+            return null;
+         });
+         if (raw) read = gscoreIntakeRead(path, normalizeGscore(raw));
+      } else if (!file.error && file.data) read = gscoreIntakeRead(path, normalizeGscore(null));
+   }
+   const { error } = await svc.rpc('intake_save_read', { p_id: preScreeningId, p_card: 'gscore', p_read: read });
+   if (error) console.warn('gscore read: save failed', error.message);
+   const evidence = gscoreEvidenceValue(read.gscore);
+   if (evidence) {
+      const { error: evError } = await svc.from('borrower_evidence').upsert(
+         { user_id: userId, pre_screening_id: preScreeningId, claim: 'debts', key: 'debts:gscore', value: evidence, source: 'signup', updated_at: new Date().toISOString() },
+         { onConflict: 'user_id,key' }
+      );
+      if (evError) console.warn('gscore read: evidence save failed', evError.message);
+   }
+   return { ok: true, read: read as IntakeRead };
 }
 
 /** INTERVIEW hook: the team's maintained lists (telegram_bot_settings.gambling_merchants / lender_names), else the seeds. */

@@ -1,0 +1,176 @@
+[
+   {
+      "name": "Maria Santos (job, payslip)",
+      "cards": [
+         "work",
+         "payday",
+         "worktime",
+         "band",
+         "side",
+         "proof",
+         "debts",
+         "purpose",
+         "payback"
+      ],
+      "result": {
+         "said": "b14",
+         "shown": "b14",
+         "shownPhp": 17500,
+         "tier": "b14",
+         "group": "g3",
+         "start": 15,
+         "mode": "budget",
+         "holds": [],
+         "flags": [],
+         "leftOverPhp": null,
+         "callLines": [
+            "You don’t owe money to anyone right now — right?",
+            "Payday is the 15th and 30th — right?",
+            "This loan is for bills, paid back from your next payday — right?",
+            "Your payslip shows about ₱17,500 a month — right?"
+         ],
+         "outcome": "result",
+         "notYetReason": null,
+         "appCard": null,
+         "mismatch": null,
+         "tier1": null
+      }
+   },
+   {
+      "name": "Jose Reyes (sell, GCash history, lending app)",
+      "cards": [
+         "work",
+         "sales",
+         "band",
+         "side",
+         "proof",
+         "rent",
+         "bills",
+         "late",
+         "debts",
+         "appdebt",
+         "bill",
+         "purpose",
+         "payback",
+         "backup"
+      ],
+      "result": {
+         "said": "b10",
+         "shown": "b10",
+         "shownPhp": 11000,
+         "tier": "b10",
+         "group": "g2",
+         "start": 10,
+         "mode": "budget",
+         "holds": [],
+         "flags": [],
+         "leftOverPhp": 5300,
+         "callLines": [
+            "You owe a lending app about ₱1,200 a month, and it’s on time — right?",
+            "You still owe a lending app about ₱4,000 in total — right?",
+            "You pay about ₱3,000 rent and ₱1,500 bills a month — right?",
+            "This loan is for stock for selling, paid back from your side income — right?",
+            "Your proof shows about ₱11,000 a month — right?"
+         ],
+         "outcome": "result",
+         "notYetReason": null,
+         "appCard": "standard",
+         "mismatch": null,
+         "tier1": null
+      }
+   },
+   {
+      "name": "Ana Cruz (family, half way)",
+      "cards": [
+         "work",
+         "famwho",
+         "famoften",
+         "famwhen",
+         "band",
+         "proof",
+         "rent",
+         "bills",
+         "late",
+         "debts",
+         "bill",
+         "people",
+         "purpose",
+         "payback",
+         "backup"
+      ],
+      "result": {
+         "said": "u10",
+         "shown": null,
+         "shownPhp": null,
+         "tier": "u10",
+         "group": "g1",
+         "start": null,
+         "mode": null,
+         "holds": [
+            "incomplete",
+            "no_read",
+            "remit",
+            "tier1_not_now"
+         ],
+         "flags": [
+            "Proof could not be read"
+         ],
+         "leftOverPhp": null,
+         "callLines": [
+            "You said your children send about ₱7,500 at the end of the month — right?"
+         ],
+         "outcome": "held",
+         "notYetReason": null,
+         "appCard": null,
+         "mismatch": null,
+         "tier1": {
+            "pass": false,
+            "reasons": [
+               "No income proof was read",
+               "No bill was read",
+               "No e-wallet history was read",
+               "Some answers are missing for the income the proof shows"
+            ]
+         }
+      }
+   },
+   {
+      "name": "Pedro Garcia (job, statement rule, no read)",
+      "cards": [
+         "work",
+         "payday",
+         "worktime",
+         "band",
+         "proof",
+         "debts",
+         "gcash",
+         "purpose",
+         "payback"
+      ],
+      "result": {
+         "said": "b20",
+         "shown": null,
+         "shownPhp": null,
+         "tier": "b10",
+         "group": "g2",
+         "start": 10,
+         "mode": "budget",
+         "holds": [
+            "incomplete",
+            "no_read"
+         ],
+         "flags": [
+            "Proof could not be read"
+         ],
+         "leftOverPhp": null,
+         "callLines": [
+            "Payday is at the end of the month — right?"
+         ],
+         "outcome": "held",
+         "notYetReason": null,
+         "appCard": null,
+         "mismatch": null,
+         "tier1": null
+      }
+   }
+]
