@@ -13,14 +13,23 @@ import {
    type LimitClaimWait,
    LimitClaimWaiting
 } from '@/views/dashboard-v2/components/LimitClaimCard';
-import ShareWinButton from '@/views/shareWins/ShareWinButton';
+import ShareWinButton, { ShareWinCard } from '@/views/shareWins/ShareWinButton';
 
 // Cards v2 (switch cards_v2) look of the limit claim card: the same data path as LimitClaimCard (the server's
 // total waiting, ONE "Claim +$X" tap, the limit the server answered), drawn as card A1. The old number on
 // the sign is the server's answer minus what it claimed; nothing is worked out here. Their own top (the path)
 // only once their ceiling is known.
 
-export default function LimitClaimCardV2({ enabled = true, className = '' }: { enabled?: boolean; className?: string }) {
+export default function LimitClaimCardV2({
+   enabled = true,
+   className = '',
+   shareCard = false
+}: {
+   enabled?: boolean;
+   className?: string;
+   /** +$1 rule (spec design-plus-one §4): the share block instead of the quiet link once claimed. */
+   shareCard?: boolean;
+}) {
    const { locale } = useLocalization();
    const { claims } = useLimitClaims(enabled);
    const claim = useClaimLimitIncrease();
@@ -73,7 +82,13 @@ export default function LimitClaimCardV2({ enabled = true, className = '' }: { e
             }
          />
          {/* share_wins: "Share my win" (Moodeng grew) under the card once claimed; nothing when the switch is off. */}
-         {view.kind === 'claimed' ? <ShareWinButton moment={{ kind: 'grew' }} enabled={enabled} /> : null}
+         {view.kind === 'claimed' ? (
+            shareCard ? (
+               <ShareWinCard enabled={enabled} className={className} />
+            ) : (
+               <ShareWinButton moment={{ kind: 'grew' }} enabled={enabled} />
+            )
+         ) : null}
       </>
    );
 }

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 import { usePace } from '@/hooks/usePace';
 
-import { EARLY_PLAY_SPIN_PATH, earlyPlayView, earlySpinKind, type EarlySpinKind } from '@/lib/earlyRepayPlay';
+import { EARLY_PLAY_COPY, EARLY_PLAY_SPIN_PATH, earlyPlayLanguage, earlyPlayView, earlySpinKind, type EarlySpinKind } from '@/lib/earlyRepayPlay';
 import { fetchMyPaceBump, type PaceQuest } from '@/lib/pace';
 import { usePlayEntry } from '@/views/pandesal/entry';
 import { useTodayState } from '@/views/pandesal/TodayCard';
@@ -20,7 +20,8 @@ export default function EarlyRepayPlayCard({
    className = '',
    enabled = true,
    spinButton = false,
-   preview
+   preview,
+   spinOnly
 }: {
    language: string;
    className?: string;
@@ -33,18 +34,32 @@ export default function EarlyRepayPlayCard({
     */
    spinButton?: boolean;
    preview?: { quest?: PaceQuest | null; bump?: number | null; playTo?: string | null; spin?: EarlySpinKind };
+   /**
+    * +$1 rule's paid carousel (spec design-plus-one §2.3): only today's spin. The caller's title, body and spin
+    * kind; no quest line and no reads here.
+    */
+   spinOnly?: { title: string; body: string; kind: 'limit' | 'plain' };
 }) {
-   const { pace } = usePace(enabled);
+   const reads = enabled && !spinOnly;
+   const { pace } = usePace(reads);
    const { data: bump } = useQuery({
       queryKey: EARLY_PLAY_BUMP_KEY,
       queryFn: fetchMyPaceBump,
-      enabled: enabled && Boolean(pace?.quest?.available),
+      enabled: reads && Boolean(pace?.quest?.available),
       staleTime: 0,
       retry: false
    });
-   const play = usePlayEntry(enabled);
-   const today = useTodayState(enabled && spinButton);
-   const view = earlyPlayView({
+   const play = usePlayEntry(reads);
+   const today = useTodayState(reads && spinButton);
+   const spinCopy = EARLY_PLAY_COPY[earlyPlayLanguage(language)];
+   const view = spinOnly
+      ? {
+           title: spinOnly.title,
+           body: spinOnly.body,
+           quest: null,
+           play: { label: spinOnly.kind === 'limit' ? spinCopy.spinLimit : spinCopy.spin, to: EARLY_PLAY_SPIN_PATH }
+        }
+      : earlyPlayView({
       language,
       quest: preview ? (preview.quest ?? null) : (pace?.quest ?? null),
       bump: preview ? (preview.bump ?? null) : (bump ?? null),

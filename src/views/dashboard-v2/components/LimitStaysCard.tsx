@@ -110,7 +110,8 @@ export default function LimitStaysCard({
    language,
    preview,
    previewLate,
-   previewGrace
+   previewGrace,
+   hideStays = false
 }: {
    language: DashboardV2Language;
    preview?: boolean;
@@ -118,6 +119,8 @@ export default function LimitStaysCard({
    previewLate?: boolean;
    /** Preview pages only: show the "paid a little late, grew half as much" notice instead. */
    previewGrace?: boolean;
+   /** +$1 rule on (spec design-plus-one §3): "Repaid early … doesn't jump yet" no longer true; late / grace notices stay. */
+   hideStays?: boolean;
 }) {
    // The same read src/lib/ladderGate.ts judges the ladder gate from (one call, one cache entry).
    const { data } = useQuery(limitNoticeQuery(!preview));
@@ -130,6 +133,7 @@ export default function LimitStaysCard({
       : data;
    const kind = limitNoticeKind(notice);
    if (!kind || !notice) return null;
+   if (hideStays && kind !== 'late' && kind !== 'grace') return null;
    if (kind === 'late' || kind === 'grace') {
       const late =
          kind === 'grace' ? (LIMIT_GRACE_COPY[language] ?? LIMIT_GRACE_COPY.en) : (LIMIT_LATE_COPY[language] ?? LIMIT_LATE_COPY.en);

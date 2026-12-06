@@ -34,6 +34,7 @@ import { useVerifyYourself } from '@/components/verification/VerifyYourselfModal
 
 import { useGeoCheck } from '@/hooks/useGeoCheck';
 import { LIMIT_CEILING_QUERY_KEY, useLimitCeilingState } from '@/hooks/useLimitCeiling';
+import { LIMIT_GROWTH_QUERY_KEY, useLimitGrowth } from '@/hooks/useLimitGrowth';
 import { PACE_QUERY_KEY, usePace } from '@/hooks/usePace';
 import { useIdOnboarding } from '@/hooks/useIdOnboarding';
 import { useLoanData } from '@/hooks/useLoanData';
@@ -112,6 +113,11 @@ import {
 import EarlyRepayPlayCard from '@/views/dashboard-v2/components/EarlyRepayPlayCard';
 import { FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
 import { RepayStreakCelebration } from '@/views/dashboard-v2/components/RepayStreak';
+import type { RepayGrowth } from '@/lib/limitGrowth';
+import { previewPaidGrowth, previewRepayGrowth } from '@/lib/limitGrowthPreview';
+import PaidCarousel, { usePaidCarousel } from '@/views/repay/PaidCarousel';
+import PaidGrowthCard, { paidGrowthActive } from '@/views/repay/PaidGrowthCard';
+import RepayGrowthChoice, { repayGrowthActive } from '@/views/repay/RepayGrowthChoice';
 import { EarlyPayerMedal } from '@/components/feeDiscount/EarlyPayerMedal';
 import { getRewardRuleCopy, getRewardWindow } from '@/views/dashboard-v2/dashboardV2Model';
 import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectKit';
@@ -676,9 +682,6 @@ export default function Repay() {
             .sort((a, b) => parseDateSafely(a.dueDate).getTime() - parseDateSafely(b.dueDate).getTime()),
       [repayLoans, usePreviewLoans, user.id]
    );
-   // "Before you repay" carousel: a loan funded under 48 hours ago (dashboard has the same one).
-   // Preview: /repay-preview?early=1 (a loan funded yesterday).
-   const fastRepay = useFastRepayNotice({ loans: activeLoans, isPreview: usePreviewLoans });
    // Food voucher or Pandesal words for the halfway-rule note (vouchers mode / unknown: exactly as before).
    const rewardUnit = useStreakRewardUnit(!usePreviewLoans);
 
@@ -708,6 +711,12 @@ export default function Repay() {
       graceHalf?: boolean;
       /** Data first: the loan just repaid, and whether "Where did the money come from?" shows first. */
       loanId?: string;
+      /** +$1 rule (confirm-loan-payment `growth`, only while it is on): what this repayment added, and why not. */
+      growth?: RepayGrowth | null;
+      /** The server's level-up flags for the paid screen's growth card (+$1 / grace / spin). */
+      growthFlags?: { plusOne?: boolean; grace?: boolean; spin?: boolean };
+      /** Preview only: what the claim button finds waiting. */
+      previewClaimTotal?: number;
       askSource?: boolean;
    } | null>(() =>
       // Preview: ?paid=1 shows the "you're paid" screen (screenshots / design review); &fastRepay=1 the one after a
@@ -715,7 +724,23 @@ export default function Repay() {
       usePreviewLoans && new URLSearchParams(location.search).get('paid') === '1'
          ? new URLSearchParams(location.search).get('fastRepay') === '1'
             ? { reason: 'Medical appointment', paidAmount: 16.5, coin: 'USDC', trustPoints: 0, creditLevelUp: null, fastRepayLimit: 15 }
-            : { reason: 'Medical appointment', paidAmount: 121, coin: 'USDC', trustPoints: 10, creditLevelUp: { toLevel: 3, newLimit: 40 } }
+            : (() => {
+                 // ?grow=…: the +$1 rule's paid screen (sample answers, src/lib/limitGrowthPreview.ts).
+                 const sample = previewPaidGrowth(new URLSearchParams(location.search).get('grow'));
+                 return sample
+                    ? {
+                         reason: 'Medical appointment',
+                         paidAmount: 16.5,
+                         coin: 'USDC',
+                         trustPoints: 10,
+                         creditLevelUp: null,
+                         limitSpin: Boolean(sample.levelUp.spin),
+                         growth: sample.repayGrowth,
+                         growthFlags: sample.levelUp,
+                         previewClaimTotal: sample.claimTotal
+                      }
+                    : { reason: 'Medical appointment', paidAmount: 121, coin: 'USDC', trustPoints: 10, creditLevelUp: { toLevel: 3, newLimit: 40 } };
+              })()
          : null
    );
    const previewEarlySpinParam = usePreviewLoans ? new URLSearchParams(location.search).get('spin') : null;
@@ -899,6 +924,33 @@ export default function Repay() {
    }, [selectedLoanId]);
 
    const selectedLoan = activeLoans.find((loan) => loan.id === selectedLoanId) ?? activeLoans[0];
+   // "+$1 per on-time repayment" (spec design-plus-one §0): the one gate for the new cards. Null (switch off,
+   // tier 1, legacy, Indonesia, not read, failed) = every part of this page exactly as before. Preview:
+   // /repay-preview?grow=early|spin|same|full|used|top|grace|late|notfull and ?paid=1&grow=one|full|grace|spin|used|top|late.
+   const previewGrowParam = usePreviewLoans ? new URLSearchParams(location.search).get('grow') : null;
+   const previewPaid = usePreviewLoans && new URLSearchParams(location.search).get('paid') === '1' ? previewPaidGrowth(previewGrowParam) : null;
+   const limitGrowth = useLimitGrowth({
+      enabled: Boolean(user?.id) && !usePreviewLoans && !isWaltRepay,
+      loanId: selectedLoan?.id ?? null,
+      preview: usePreviewLoans
+         ? previewPaid
+            ? previewPaid.growth
+            : selectedLoan
+              ? previewRepayGrowth(previewGrowParam, selectedLoan.id)
+              : null
+         : undefined
+   });
+   // "Before you repay" carousel: a loan funded under 48 hours ago (dashboard has the same one).
+   // Preview: /repay-preview?early=1 (a loan funded yesterday).
+   const fastRepay = useFastRepayNotice({ loans: activeLoans, isPreview: usePreviewLoans, growth: limitGrowth });
+   // The paid screen while the +$1 rule is on (spec §2): its growth card and carousel. Off = today's paid screen.
+   const paidGrowthOn = Boolean(completion) && paidGrowthActive(limitGrowth, completion?.growth);
+   const paidCarousel = usePaidCarousel({
+      growth: paidGrowthOn ? limitGrowth : null,
+      enabled: !usePreviewLoans,
+      preview: usePreviewLoans ? { spin: previewEarlySpin } : undefined,
+      locale
+   });
    const selectedRemaining = selectedLoan ? getRemainingAmount(selectedLoan) : 0;
    // Split loan: what the next payment still needs (the form starts there; "Full" still clears it all).
    const selectedNextDue = selectedLoan ? (currentMilestone(selectedLoan)?.amountLeft ?? selectedRemaining) : 0;
@@ -1502,8 +1554,12 @@ export default function Repay() {
          void queryClient.invalidateQueries({ queryKey: PACE_QUERY_KEY });
          // And today's spin: a repayment can open its "+$1" slice (the paid screen's spin button reads it).
          void queryClient.invalidateQueries({ queryKey: PANDESAL_KEYS.today });
+         // And the +$1 rule's month (used, left, the streak): the paid screen's card reads it again.
+         void queryClient.invalidateQueries({ queryKey: LIMIT_GROWTH_QUERY_KEY });
          // The server says whether THIS repayment raised the limit (a full-limit loan, repaid in full).
          const serverLevelUp = confirmLoanPayment.fulfilled.match(confirmResult) ? confirmResult.meta.creditLevelUp : null;
+         // +$1 rule: what this repayment added (sent only while the rule is on; null otherwise = the paid screen as before).
+         const serverGrowth = confirmLoanPayment.fulfilled.match(confirmResult) ? confirmResult.meta.growth : null;
          // DB write landed — the reconciler has nothing left to finish for this payment.
          clearPendingBasePayment(outcome.hash);
          await dispatch(getUserLoans({ userId: user.id })).unwrap();
@@ -1554,6 +1610,12 @@ export default function Repay() {
                graceHalf: serverLevelUp?.grace === true,
                ownRuleLoan: ruleOf(selectedLoan.fundedAt) === 'budget',
                loanId: selectedLoan.id,
+               growth: serverGrowth,
+               growthFlags: {
+                  plusOne: serverLevelUp?.plusOne === true,
+                  grace: serverLevelUp?.grace === true,
+                  spin: Boolean(serverLevelUp?.spin)
+               },
                // Repaid before its 2nd half: one tap first (the payment above is already confirmed).
                askSource: shouldAskRepaySource({
                   switchOn: repaySourceOn,
@@ -2294,6 +2356,74 @@ export default function Repay() {
          );
       }
 
+      // +$1 rule on (spec design-plus-one §2): hippo → "You're paid" → amount → the growth card → the carousel →
+      // medal / affiliate cards → buttons. One gold button: the carousel's spin slide makes the bottom one quiet.
+      if (!isWaltRepay && paidGrowthOn) {
+         const quietBottom = paidCarousel.slides.includes('spin');
+         const borrowAgain = () => navigate('/request-board', { state: { openLoanRequest: true } });
+         return (
+            <main className="repay-page min-h-screen bg-[#fffaf0] px-4 pb-32 pt-8 text-[#2b2116] dark:bg-[#100d17] dark:text-[#f5efe3]">
+               <div className="mx-auto flex w-full max-w-[440px] flex-col items-center gap-4 text-center" data-testid="paid-growth-screen">
+                  <img src={CONNECT_HIPPOS.approved} alt="" aria-hidden="true" className="h-[170px] w-auto select-none" draggable={false} />
+                  <h1 className="text-[30px] font-extrabold leading-[34px] tracking-[-0.02em]">You’re paid! 🎉</h1>
+                  <div className="flex flex-col items-center">
+                     <span className="text-[40px] font-extrabold leading-[44px]">
+                        {showPesos ? toPesos(completion.paidAmount) : `$${formatCurrency(completion.paidAmount)}`}
+                     </span>
+                     {showPesos ? (
+                        <span className="text-[16px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
+                           ${formatCurrency(completion.paidAmount)} {completion.coin}
+                        </span>
+                     ) : null}
+                  </div>
+                  <PaidGrowthCard
+                     growth={limitGrowth}
+                     paid={completion.growth ?? null}
+                     flags={completion.growthFlags}
+                     locale={locale}
+                     enabled={!usePreviewLoans}
+                     claimPreview={
+                        usePreviewLoans && completion.previewClaimTotal
+                           ? { total: completion.previewClaimTotal, newLimit: (limitGrowth?.limit ?? 15) }
+                           : null
+                     }
+                     spinPrompt={<LimitSpinPrompt className="w-full" enabled={!usePreviewLoans} />}
+                  />
+                  <PaidCarousel
+                     slides={paidCarousel.slides}
+                     limitStreak={paidCarousel.limitStreak}
+                     spin={paidCarousel.spin}
+                     isPreview={usePreviewLoans}
+                     locale={locale}
+                  />
+                  {completion.trustPoints > 0 ? (
+                     <div className="flex w-full flex-col text-left">
+                        <DoneRow>+{completion.trustPoints} Pandesal points</DoneRow>
+                     </div>
+                  ) : null}
+                  {usePreviewLoans || completion.limitSpin ? null : <CapHandoff where="repay" />}
+                  <BakeryVisitLink enabled={!usePreviewLoans} />
+                  <EarlyPayerMedal isPreview={usePreviewLoans} loanIds={loans.map((loan) => loan.id)} />
+                  <AffiliateUnlockedCard isPreview={usePreviewLoans} />
+                  <div className="flex w-full flex-col gap-3">
+                     {hasMoreLoans ? (
+                        quietBottom ? (
+                           <SoftButton onClick={() => setCompletion(null)}>Pay next loan</SoftButton>
+                        ) : (
+                           <GoldButton onClick={() => setCompletion(null)}>Pay next loan</GoldButton>
+                        )
+                     ) : quietBottom ? (
+                        <SoftButton onClick={borrowAgain}>Borrow again</SoftButton>
+                     ) : (
+                        <GoldButton onClick={borrowAgain}>Borrow again</GoldButton>
+                     )}
+                     <SoftButton onClick={() => navigate('/dashboard')}>Home</SoftButton>
+                  </div>
+               </div>
+            </main>
+         );
+      }
+
       // Step-by-step repay: a big, clear "you're paid" with the next thing to do.
       if (!isWaltRepay) {
          return (
@@ -2864,6 +2994,13 @@ export default function Repay() {
             {getRewardRuleCopy(locale, rewardUnit).countsFrom(rewardWindow.from)}
          </span>
       ) : null;
+      // +$1 rule (spec design-plus-one §1): when on for them and this is the server's open loan, ONE card says
+      // what paying now / waiting earns, in place of the reward chip and the pay-rule notes below. Off = as before.
+      const growthActive = repayGrowthActive(limitGrowth, clearsLoan, selectedLoan.id);
+      const growthChoice = growthActive ? (
+         <RepayGrowthChoice growth={limitGrowth} locale={locale} paysInFull={clearsLoan} loanId={selectedLoan.id} />
+      ) : null;
+      const ruleNote = growthActive ? null : (fastNote ?? tierNote ?? spinNote);
       const rewardChip = clearsLoan ? (
          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#fff1c2] px-3 py-1.5 text-[15px] font-extrabold text-[#6b4a00] dark:bg-[#3a2e10] dark:text-[#ffe27a]">
             🎁{' '}
@@ -2958,10 +3095,10 @@ export default function Repay() {
                   </div>
                </div>
             </section>
-            {earlyRewardNote || fastNote || tierNote || spinNote ? (
+            {earlyRewardNote || ruleNote ? (
                <div className="flex flex-col items-center gap-1 text-center">
                   {earlyRewardNote}
-                  {fastNote ?? tierNote ?? spinNote}
+                  {ruleNote}
                </div>
             ) : null}
             {payLess ? (
@@ -3245,7 +3382,7 @@ export default function Repay() {
                      <DoneRow>${formatCurrency(usdcBalance ?? 0)} USDC in your wallet</DoneRow>
                      {loanTiles}
                      {amountCard}
-                     {rewardChip ? <div className="flex justify-center">{rewardChip}</div> : null}
+                     {growthActive ? growthChoice : rewardChip ? <div className="flex justify-center">{rewardChip}</div> : null}
                      {overdueNote}
                      {payControls}
                   </>
@@ -3257,6 +3394,7 @@ export default function Repay() {
                      {partialPaidRow}
                      {loanTiles}
                      {amountCard}
+                     {growthChoice}
                      <GoldButton disabled={!hasValidPayAmount} onClick={() => goTo('source')}>
                         Next
                      </GoldButton>
@@ -3377,7 +3515,7 @@ export default function Repay() {
                               ) : null}
                               <span className="text-[15px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">Moodeng fee: ₱0</span>
                            </Card>
-                           {rewardChip ? <div className="flex justify-center">{rewardChip}</div> : null}
+                           {growthActive ? growthChoice : rewardChip ? <div className="flex justify-center">{rewardChip}</div> : null}
                            {overdueNote}
                            {usdcBalance !== null && !amountFunded ? (
                               <SoftButton onClick={() => goTo('source')}>Add ${formatCurrency(amountShortfall ?? 0)} first</SoftButton>

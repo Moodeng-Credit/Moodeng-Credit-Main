@@ -3,6 +3,7 @@ import { toNumber } from '@/utils/decimalHelpers';
 import { getIncomeNextLimit } from '@/config/creditTiers';
 import { countsFromAt, evaluateCreditProgression, getEffectiveCreditLimit } from '@/lib/creditLeveling';
 import type { RepayStreak } from '@/lib/friendReferrals';
+import type { LimitGrowth } from '@/lib/limitGrowth';
 import { getDaysUntilDueDay, getDueDayEnd, getLoanTimezone, getRewardFromAt } from '@/lib/loanDeadline';
 import { currentDueDate } from '@/lib/repaymentSchedule';
 import type { Loan } from '@/types/loanTypes';
@@ -39,7 +40,26 @@ export interface FastRepayNotice {
    rewardLine: string | null;
    /** The same, in parts for the card's rows: the dates that count and what they earn. */
    reward: { from: string; to: string; label: string } | null;
+   /**
+    * +$1 rule (spec design-plus-one §1): paying now adds `early`, waiting until `countsFrom` adds `full` (the
+    * server's numbers; `limit` = their limit now). Only when waiting really adds more. Absent = the old lesson.
+    */
+   choice?: { early: number; full: number; limit: number; spin: boolean } | null;
 }
+
+/**
+ * +$1 rule: the limit slide's two numbers for this loan, from public.my_limit_growth (pure). Only in its early
+ * days when waiting adds more (states 1a / 1b), and never while paced below the stored limit (no "Limit $N" they
+ * can't use). Null = no limit slide.
+ */
+export const growthChoiceFor = (growth: LimitGrowth | null | undefined, loanId: string): FastRepayNotice['choice'] => {
+   const open = growth?.on ? growth.openLoan : null;
+   if (!growth || !open || open.loanId !== loanId || open.phase !== 'early' || !open.fullFrom) return null;
+   const { earlyAmount: early, fullAmount: full } = open;
+   if (early === null || full === null || !(early > 0) || !(full > early)) return null;
+   if (growth.limit === null || growth.usableLimit === null || growth.usableLimit < growth.limit) return null;
+   return { early, full, limit: growth.limit, spin: open.earlySpin === true };
+};
 
 const isOpen = (loan: Loan) =>
    !loan.refundedAt && toNumber(loan.totalRepaymentAmount) > 0 && toNumber(loan.repaidAmount) < toNumber(loan.totalRepaymentAmount);
@@ -54,8 +74,11 @@ export const getFastRepayNotice = ({
    locale,
    ceiling = null,
    ladder = null,
-   rewardUnit = PHP_REWARD
+   rewardUnit = PHP_REWARD,
+   growth = null
 }: {
+   /** +$1 rule (public.my_limit_growth). Null or off = the lesson exactly as before. */
+   growth?: LimitGrowth | null;
    /** Pandesal hook (contract "#2"): how a streak reward reads; default = the food voucher, as before. */
    rewardUnit?: StreakRewardUnit;
    /** The borrower's active (funded, unpaid) loans. */
@@ -81,6 +104,8 @@ export const getFastRepayNotice = ({
    const paysAnytime = (loan: Loan) => ruleOf(loan) === 'old_spin';
    /** When paying this loan starts to GROW the limit (not merely to earn a spin). */
    const growsFrom = (loan: Loan): Date | null => {
+      // +$1 rule: the server's own "from" for its open loan.
+      if (growth?.on && growth.openLoan?.loanId === loan.id && growth.openLoan.fullFrom) return new Date(growth.openLoan.fullFrom);
       const secondHalf = countsFromAt(loan.fundedAt, loan.dueDate, loan.dueTimezone, { lowIncome: paysAnytime(loan), at: now });
       if (!secondHalf || ruleOf(loan) !== 'budget') return secondHalf;
       const earns = tierEarnsFrom(loan.fundedAt, ladder?.earlyDays);
@@ -145,7 +170,15 @@ export const getFastRepayNotice = ({
               ceiling ? getIncomeNextLimit(limitNow, ceiling, joinedAt ?? null, loan.fundedAt ?? null, 'step') : progression.nextLimit,
               oldRuleRaiseCap(ladder, countsFrom.getTime())
            );
-   const levelUp = progression.shouldLevelUp && nextLimit > limitNow ? { from: limitNow, to: nextLimit } : null;
+   // +$1 rule on: the limit slide only in the early days when waiting adds more (the server's numbers).
+   const choice = growth?.on ? growthChoiceFor(growth, loan.id) : undefined;
+   const levelUp = growth?.on
+      ? choice
+         ? { from: choice.limit + choice.early, to: choice.limit + choice.full }
+         : null
+      : progression.shouldLevelUp && nextLimit > limitNow
+        ? { from: limitNow, to: nextLimit }
+        : null;
 
    const rewardFrom = loan.fundedAt ? getRewardFromAt(loan.fundedAt, loan.dueDate, zone) : null;
    const window = getRewardWindow({ rewardFrom: rewardFrom?.toISOString() ?? null, deadline: deadline.toISOString(), zone }, now);
@@ -155,7 +188,7 @@ export const getFastRepayNotice = ({
 
    if (!levelUp && !rewardLine) return null;
    const reward = rewardLine && window && streak ? { ...window, label: getRepayRewardLabel(streak, rewardUnit) } : null;
-   return { loanId: loan.id, fundedAt: loan.fundedAt ?? null, countsFrom, zone, levelUp, rewardLine, reward };
+   return { loanId: loan.id, fundedAt: loan.fundedAt ?? null, countsFrom, zone, levelUp, rewardLine, reward, ...(choice ? { choice } : {}) };
 };
 
 /** Never seen, or closed over 24 hours ago (and the caller still has a notice). */

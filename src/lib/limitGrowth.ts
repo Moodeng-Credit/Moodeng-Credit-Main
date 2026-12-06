@@ -127,3 +127,10 @@ export const parseRepayGrowth = (raw: unknown): RepayGrowth | null => {
    if (amount === null) return null;
    return { amount, noneReason: oneOf(raw.none_reason, PAID_NONE) };
 };
+
+/**
+ * Paced below the stored limit, or not known (spec design-plus-one §0 "Paced borrowers"): no "→ $N", "Limit $N"
+ * or next-loan number may be shown, only the +$ amount.
+ */
+export const growthPaced = (growth: Pick<LimitGrowth, 'limit' | 'usableLimit'>): boolean =>
+   growth.usableLimit === null || growth.limit === null || growth.usableLimit < growth.limit;

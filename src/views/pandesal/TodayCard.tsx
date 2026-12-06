@@ -14,6 +14,7 @@ import { createPortal } from 'react-dom';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { useLocalization } from '@/i18n';
+import type { LimitGrowth } from '@/lib/limitGrowth';
 import LimitSpinWheel from '@/views/dashboard-v2/components/LimitSpinWheel';
 import { PANDESAL_KEYS, useEntryState, useOnce, usePandesalApi } from '@/views/pandesal/apiContext';
 import { BAKERY_PATH } from '@/views/pandesal/entry';
@@ -105,10 +106,26 @@ const dateLabel = (iso: string, lang: PdlLang) => {
    return d.toLocaleDateString(lang === 'fil' ? 'fil-PH' : 'en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 };
 
-/** The next goal's line (null = nothing to say). */
-export const goalLine = (g: TodayGoal | null, lang: PdlLang): { line: string; when: string | null } | null => {
+/**
+ * The next goal's line (null = nothing to say). `growth` (+$1 rule on): the loan goal's amount is the server's
+ * full_amount and the word "sure" goes (spec design-plus-one §3); without that amount the goal is not said.
+ */
+export const goalLine = (
+   g: TodayGoal | null,
+   lang: PdlLang,
+   growth: LimitGrowth | null = null
+): { line: string; when: string | null } | null => {
    if (!g) return null;
    if (g.kind === 'next') return { line: tt(lang, 'goalNext', { a: g.amount }), when: null };
+   if (growth?.on) {
+      const full = growth.openLoan?.fullAmount ?? null;
+      if (full === null || !(full > 0)) return null;
+      if (g.now) return { line: tt(lang, 'goalNowGrow', { due: dateLabel(g.due, lang), a: full }), when: null };
+      return {
+         line: tt(lang, 'goalLoanGrow', { from: dateLabel(g.from, lang), a: full }),
+         when: g.daysLeft === 1 ? tt(lang, 'goalDay') : g.daysLeft > 1 ? tt(lang, 'goalDays', { n: g.daysLeft }) : null
+      };
+   }
    if (g.now) return { line: tt(lang, 'goalNow', { due: dateLabel(g.due, lang), a: g.amount }), when: null };
    return {
       line: tt(lang, 'goalLoan', { from: dateLabel(g.from, lang), a: g.amount }),
@@ -205,7 +222,16 @@ type SpinUp = {
    slice: TodayLimitSlice | null;
 };
 
-export default function TodayCard({ className = '', enabled = true }: { className?: string; enabled?: boolean }) {
+export default function TodayCard({
+   className = '',
+   enabled = true,
+   growth = null
+}: {
+   className?: string;
+   enabled?: boolean;
+   /** +$1 rule (useLimitGrowth, read by the dashboard): the goal's amount from the server. Null = as before. */
+   growth?: LimitGrowth | null;
+}) {
    const { locale } = useLocalization();
    const lang = pdlLang(locale);
    const api = usePandesalApi();
@@ -274,7 +300,7 @@ export default function TodayCard({ className = '', enabled = true }: { classNam
    if (!s || s.notNow) return null;
 
    const view = todayView(s, lang);
-   const goal = goalLine(s.goal, lang);
+   const goal = goalLine(s.goal, lang, growth);
 
    const doFeed = () =>
       once.run(async () => {

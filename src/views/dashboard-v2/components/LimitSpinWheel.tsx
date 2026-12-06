@@ -173,9 +173,16 @@ function LimitSpinWheelV1({
    claimWaits = false,
    sharkOffer = true,
    pandesal = null,
+   plusOne = null,
    onDone,
    onGiveUp
 }: {
+   /**
+    * +$1 rule on (spec design-plus-one §2.2): `line` above the Spin button ("+$1 for sure. Maybe +$2.", tier 2
+    * only), `floorTitle` as the result when the spin gave the +$1 floor (no body), `noWheel` when the server sent
+    * no slice list (the result only, never a wheel built from guesses). Null = as before.
+    */
+   plusOne?: { line: string | null; floorTitle: string | null; noWheel: boolean } | null;
    /** The daily Pandesal loop: slices and prize are Pandesal, never the limit (see the header). */
    pandesal?: {
       kind?: 'daily' | 'early';
@@ -233,7 +240,7 @@ function LimitSpinWheelV1({
    const bonusOnly = amount <= 0 && bonus > 0;
    const isLost = Boolean(lost);
    // A lost spin without the borrower's own slice list: nothing honest to draw, so no wheel at all.
-   const noWheel = isLost && !(sliceValues && sliceValues.length >= 4);
+   const noWheel = (isLost && !(sliceValues && sliceValues.length >= 4)) || Boolean(plusOne?.noWheel);
    const [phase, setPhase] = useState<'ready' | 'spinning' | 'again' | 'done'>(bonusOnly || noWheel ? 'done' : 'ready');
    const [retried, setRetried] = useState(false);
    const [landed, setLanded] = useState<number | null>(null);
@@ -360,7 +367,7 @@ function LimitSpinWheelV1({
                   style={{ animation: 'lswPop 420ms ease-out both' }}
                   data-testid={lost ? 'limit-spin-lost' : undefined}
                >
-                  {pd ? tt(lang, 'wResult') : lost ? lost.title : t.paid}
+                  {pd ? tt(lang, 'wResult') : lost ? lost.title : (plusOne?.floorTitle ?? t.paid)}
                </p>
                {lost ? <p className="text-[14px] leading-[20px] text-[#70617F] dark:text-[#A89BB8]">{lost.body}</p> : null}
             </>
@@ -813,6 +820,11 @@ function LimitSpinWheelV1({
                </>
             </LostSpinHandoff>
          ) : null}
+         {phase !== 'done' && plusOne?.line ? (
+            <p className="text-[15px] font-bold text-[#40344F] dark:text-[#D9CFEA]" data-testid="limit-spin-plus-one-line">
+               {plusOne.line}
+            </p>
+         ) : null}
          {phase !== 'done' ? (
             <button
                type="button"
@@ -832,11 +844,14 @@ export default function LimitSpinWheel(props: Parameters<typeof LimitSpinWheelV1
    const { locale } = useLocalization();
    const cardsV2 = useCardsV2Enabled();
    if (props.pandesal || !cardsV2) return <LimitSpinWheelV1 {...props} />;
+   // The +$1 rule's words are drawn by the wheel above only (the cards keep their own result words).
+   // eslint-disable-next-line @typescript-eslint/no-unused-vars
+   const { plusOne: _plusOne, ...cardProps } = props;
    // The limit slice exists only in pandesal mode (above), so the cards never get one.
    const sliceValues = props.sliceValues?.filter((v): v is number | 'again' => v !== 'limit') ?? props.sliceValues;
    return (
       <SpinCard
-         {...props}
+         {...cardProps}
          sliceValues={sliceValues as ReadonlyArray<number | 'again'> | null | undefined}
          fallbackSlices={FIRST_LADDER_SLICE_VALUES}
          copy={cards2Copy(locale)}
