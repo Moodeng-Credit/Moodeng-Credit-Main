@@ -721,6 +721,10 @@ export const thaiCoverageG: Record<string, string> = {
    "You got your pesos! 🎉": "ได้รับเงินเปโซแล้ว! 🎉",
    // src/views/repay (GCrypto repay: one buy number, USDC (Base), waiting help)
    "Not here after 10 minutes?": "ยังไม่เข้าหลัง 10 นาที?",
+   "Auto-pay is paying it…": "ระบบจ่ายอัตโนมัติกำลังจ่ายให้…",
+   "About 1 minute. No need to tap.": "ประมาณ 1 นาที ไม่ต้องกดอะไร",
+   "Can take up to 30 minutes. Shows here by itself.": "อาจใช้เวลาถึง 30 นาที จะขึ้นที่นี่เอง",
+   "Not here after 30 minutes?": "ยังไม่เข้าหลัง 30 นาที?",
    // Voucher-mode follow-up (Pandesal mode words, 2026-12-01): DRAFT, needs the native check.
    "Early payments still get your usual Pandesal, but not the streak reward. Want it anyway? Message us.": "การชำระก่อนกำหนดยังได้รับ Pandesal ตามปกติ แต่ไม่ได้รางวัลสตรีค ยังอยากได้อยู่ไหม? ส่งข้อความหาเรา",
    "Streak Pandesal counts from": "Pandesal สตรีคนับตั้งแต่",

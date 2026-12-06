@@ -40,12 +40,15 @@ export default function BaseLessonSteps({
    where,
    app,
    onReady,
+   onStepDone,
    onAllDone
 }: {
    steps: BaseStep[];
    where: BaseWhere;
    app: BaseApp | null;
    onReady?: () => void;
+   /** One step finished (the gate remembers it for this browser session). */
+   onStepDone?: (step: BaseStep) => void;
    onAllDone: () => void;
 }) {
    const [i, setI] = useState(0);
@@ -61,7 +64,11 @@ export default function BaseLessonSteps({
    if (i >= steps.length) return null;
    return (
       <div className="bl" data-i18n-skip="" data-testid="base-lesson-steps">
-         <Step key={`${steps[i]}-${i}`} step={steps[i]} where={where} app={app} onEnd={() => setI((n) => n + 1)} />
+         <Step key={`${steps[i]}-${i}`} step={steps[i]} where={where} app={app} onEnd={() => {
+               onStepDone?.(steps[i]);
+               setI((n) => n + 1);
+            }}
+         />
       </div>
    );
 }

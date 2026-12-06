@@ -681,6 +681,10 @@ export const indonesianCoverageG: Record<string, string> = {
    "You got your pesos! 🎉": "Peso kamu sudah masuk! 🎉",
    // src/views/repay (GCrypto repay: one buy number, USDC (Base), waiting help)
    "Not here after 10 minutes?": "Belum masuk setelah 10 menit?",
+   "Auto-pay is paying it…": "Auto-pay sedang membayarnya…",
+   "About 1 minute. No need to tap.": "Sekitar 1 menit. Tidak perlu ketuk.",
+   "Can take up to 30 minutes. Shows here by itself.": "Bisa sampai 30 menit. Akan muncul di sini sendiri.",
+   "Not here after 30 minutes?": "Belum masuk setelah 30 menit?",
    // NotificationsUnblockGuide still-blocked steps (2026-11-30)
    "Phone Settings → Apps → Chrome → Notifications → On": "Setelan HP → Aplikasi → Chrome → Notifikasi → Aktif",
    "Phone Settings → Apps → Samsung Internet → Notifications → On": "Setelan HP → Aplikasi → Samsung Internet → Notifikasi → Aktif",
