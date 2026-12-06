@@ -14,7 +14,7 @@ export const GUIDES: GuideArticle[] = [
       slug: 'how-to-request-your-first-loan',
       title: 'How to Request Your First Loan',
       lastUpdated: 'Jun 9, 2026',
-      body: `Follow these streamlined steps to initiate your first loan request on Moodeng Credit. You can also view a video walkthrough of this process here: https://youtube.com/shorts/fKpBC9zD6Hk?si=KoU6NRuIguzLw-Hh.
+      body: `Follow these streamlined steps to initiate your first loan request on Moodeng Credit.
 
 Step 1: Create Your Account
 Register on the Moodeng platform by entering your preferred username, email, and password. Click "Create Account" to proceed.
@@ -229,7 +229,7 @@ const FILIPINO_GUIDES: Record<string, LocalizedGuideArticle> = {
    'how-to-request-your-first-loan': {
       title: 'Paano mag-request ng unang loan mo',
       lastUpdated: 'Hunyo 9, 2026',
-      body: `Sundin ang mga simpleng hakbang na ito para masimulan ang unang loan request mo sa Moodeng Credit. Puwede mo ring panoorin ang video walkthrough ng prosesong ito dito: https://youtube.com/shorts/fKpBC9zD6Hk?si=KoU6NRuIguzLw-Hh.
+      body: `Sundin ang mga simpleng hakbang na ito para masimulan ang unang loan request mo sa Moodeng Credit.
 
 Hakbang 1: Gumawa ng account
 Mag-register sa Moodeng gamit ang gusto mong username, email, at password. I-tap ang "Gumawa ng account" para magpatuloy.
@@ -420,7 +420,7 @@ const INDONESIAN_GUIDES: Record<string, LocalizedGuideArticle> = {
    'how-to-request-your-first-loan': {
       title: 'Cara mengajukan pinjaman pertama',
       lastUpdated: '9 Juni 2026',
-      body: `Ikuti langkah-langkah praktis ini untuk membuat permintaan pinjaman pertama kamu di Moodeng Credit. Kamu juga bisa menonton video panduan prosesnya di sini: https://youtube.com/shorts/fKpBC9zD6Hk?si=KoU6NRuIguzLw-Hh.
+      body: `Ikuti langkah-langkah praktis ini untuk membuat permintaan pinjaman pertama kamu di Moodeng Credit.
 
 Langkah 1: Buat akun
 Daftar di platform Moodeng dengan memasukkan nama pengguna, email, dan kata sandi pilihan kamu. Klik "Buat akun" untuk melanjutkan.
@@ -606,7 +606,7 @@ const THAI_GUIDES: Record<string, LocalizedGuideArticle> = {
    'how-to-request-your-first-loan': {
       title: 'วิธีขอเงินกู้ครั้งแรก',
       lastUpdated: '9 มิ.ย. 2026',
-      body: `ทำตามขั้นตอนง่าย ๆ ต่อไปนี้เพื่อเริ่มส่งคำขอเงินกู้ครั้งแรกบน Moodeng Credit คุณยังดูวิดีโอสาธิตขั้นตอนทั้งหมดได้ที่นี่: https://youtube.com/shorts/fKpBC9zD6Hk?si=KoU6NRuIguzLw-Hh
+      body: `ทำตามขั้นตอนง่าย ๆ ต่อไปนี้เพื่อเริ่มส่งคำขอเงินกู้ครั้งแรกบน Moodeng Credit
 
 ขั้นตอนที่ 1: สร้างบัญชี
 สมัครสมาชิกบนแพลตฟอร์ม Moodeng โดยกรอกชื่อผู้ใช้ อีเมล และรหัสผ่านที่ต้องการ แล้วแตะ "สร้างบัญชี" เพื่อดำเนินการต่อ
@@ -789,7 +789,7 @@ const VIETNAMESE_GUIDES: Record<string, LocalizedGuideArticle> = {
    'how-to-request-your-first-loan': {
       title: 'Cách yêu cầu khoản vay đầu tiên',
       lastUpdated: '9 tháng 6, 2026',
-      body: `Làm theo các bước đơn giản sau để gửi yêu cầu vay đầu tiên trên Moodeng Credit. Bạn cũng có thể xem video hướng dẫn quy trình này tại đây: https://youtube.com/shorts/fKpBC9zD6Hk?si=KoU6NRuIguzLw-Hh.
+      body: `Làm theo các bước đơn giản sau để gửi yêu cầu vay đầu tiên trên Moodeng Credit.
 
 Bước 1: Tạo tài khoản
 Đăng ký trên nền tảng Moodeng bằng cách nhập tên người dùng, email và mật khẩu bạn muốn. Nhấn "Tạo tài khoản" để tiếp tục.
