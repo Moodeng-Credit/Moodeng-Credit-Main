@@ -1567,47 +1567,8 @@ export async function listAdminDefaultCases(): Promise<AdminDefaultCase[]> {
    return [...fromRecovery, ...fromOverdueLoans].sort((a, b) => b.days_late - a.days_late);
 }
 
-export async function findUserByUsername(username: string): Promise<AdminDirectoryUser | null> {
-   const normalizedUsername = username.trim();
-   if (!normalizedUsername) return null;
 
-   const rows = await listAdminDirectoryUsers(normalizedUsername);
-   return rows.find((row) => row.username.toLowerCase() === normalizedUsername.toLowerCase()) ?? null;
-}
 
-export async function sendNoticeToUsers(
-   recipientUserIds: string[],
-   notice: NoticeTemplateInput,
-   createdBy?: string | null
-): Promise<AnyRow[]> {
-   const uniqueRecipientUserIds = [...new Set(recipientUserIds.filter(Boolean))];
-   if (!uniqueRecipientUserIds.length) return [];
-
-   return requireOk(
-      getSupabaseBrowserClient()
-         .from('admin_user_notices')
-         .insert(
-            uniqueRecipientUserIds.map((recipientUserId) => ({
-               recipient_user_id: recipientUserId,
-               audience: notice.audience,
-               notice_type: notice.notice_type,
-               title: notice.title,
-               body: notice.body,
-               metadata: notice.metadata ?? {},
-               created_by: createdBy ?? null
-            }))
-         )
-         .select()
-   );
-}
-
-export async function sendNoticeToUsername(username: string, notice: NoticeTemplateInput, createdBy?: string | null) {
-   const recipient = await findUserByUsername(username);
-   if (!recipient) throw new Error(`Could not find user "${username}".`);
-
-   const [sentNotice] = await sendNoticeToUsers([recipient.id], notice, createdBy);
-   return sentNotice;
-}
 
 export async function logAdminAction(input: {
    action: string;
@@ -2259,26 +2220,6 @@ export interface AdminVoucherClaim {
    links: string[];
 }
 
-export async function listVoucherClaims(): Promise<AdminVoucherClaim[]> {
-   const supabase = getSupabaseBrowserClient();
-   const data = (await requireOk(
-      supabase
-         .from('voucher_claims')
-         .select(
-            'id, user_id, reward, amount_php, brand, full_name, mobile, email, status, admin_note, sent_at, received_at, receipt_issue_at, created_at, users(username, email), voucher_codes(code, assigned_at)'
-         )
-         .order('created_at', { ascending: false })
-   )) as AnyRow[] | null;
-   return (data ?? []).map((row) => ({
-      ...row,
-      amount_php: toNumber(row.amount_php),
-      username: (Array.isArray(row.users) ? row.users[0]?.username : row.users?.username) ?? null,
-      account_email: (Array.isArray(row.users) ? row.users[0]?.email : row.users?.email) ?? null,
-      links: ((row.voucher_codes ?? []) as Array<{ code: string; assigned_at: string | null }>)
-         .sort((a, b) => (a.assigned_at ?? '').localeCompare(b.assigned_at ?? ''))
-         .map((code) => code.code)
-   })) as AdminVoucherClaim[];
-}
 
 // Vouchers a borrower has earned but not claimed yet (admin_unclaimed_vouchers RPC).
 export interface AdminUnclaimedVoucher {
@@ -2291,11 +2232,6 @@ export interface AdminUnclaimedVoucher {
    amount_php: number;
 }
 
-export async function listUnclaimedVouchers(): Promise<AdminUnclaimedVoucher[]> {
-   const supabase = getSupabaseBrowserClient();
-   const data = (await requireOk(supabase.rpc('admin_unclaimed_vouchers'))) as AnyRow[] | null;
-   return (data ?? []).map((row) => ({ ...row, amount_php: toNumber(row.amount_php) })) as AdminUnclaimedVoucher[];
-}
 
 // Where a voucher borrower is (KYC + recent logins) and their Facebook (admin_voucher_contacts RPC).
 // A GrabFood PH voucher is useless outside the Philippines, so the tab flags anyone logging in abroad.
@@ -2312,12 +2248,6 @@ export interface AdminVoucherContact {
    messenger_verified: boolean;
 }
 
-export async function listVoucherContacts(userIds: string[]): Promise<AdminVoucherContact[]> {
-   if (userIds.length === 0) return [];
-   const supabase = getSupabaseBrowserClient();
-   const data = (await requireOk(supabase.rpc('admin_voucher_contacts', { p_user_ids: userIds }))) as AnyRow[] | null;
-   return (data ?? []).map((row) => ({ ...row, login_countries: row.login_countries ?? [] })) as AdminVoucherContact[];
-}
 
 // Food voucher link stock (voucher_codes). Links are never read back to the browser: admins add them
 // and see counts; voucher-claim-telegram-notification hands them to claims and emails them.
@@ -2327,47 +2257,9 @@ export interface VoucherCodeStock {
    used: number;
 }
 
-export async function getVoucherCodeStock(): Promise<VoucherCodeStock[]> {
-   const data = (await requireOk(getSupabaseBrowserClient().rpc('admin_voucher_code_stock'))) as AnyRow[] | null;
-   return (data ?? []).map((row) => ({
-      amount_php: toNumber(row.amount_php),
-      available: toNumber(row.available),
-      used: toNumber(row.used)
-   }));
-}
 
-export async function addVoucherCodes(
-   amountPhp: number,
-   codes: string[],
-   source?: string | null
-): Promise<{ added: number; skipped: number }> {
-   const result = (await requireOk(
-      getSupabaseBrowserClient().rpc('admin_add_voucher_codes', { p_amount_php: amountPhp, p_codes: codes, p_source: source ?? null })
-   )) as AnyRow | null;
-   return { added: toNumber(result?.added), skipped: toNumber(result?.skipped) };
-}
 
-/** Send a pending claim now: Xoxo links from the stock, else Bitrefill. `retry` = nothing changed. */
-export async function sendVoucherCodeForClaim(claimId: string): Promise<{ ok: boolean; summary: string; retry?: boolean }> {
-   const { data, error } = await getSupabaseBrowserClient().functions.invoke('voucher-claim-telegram-notification', {
-      body: { claimId, event: 'admin_send' }
-   });
-   if (error) throw new Error(error.message || 'Could not send the voucher.');
-   if (data?.error) throw new Error(String(data.error));
-   return data as { ok: boolean; summary: string; retry?: boolean };
-}
 
-export async function updateVoucherClaimStatus(id: string, status: AdminVoucherClaimStatus, adminNote?: string | null): Promise<void> {
-   const supabase = getSupabaseBrowserClient();
-   const { data, error } = await supabase
-      .from('voucher_claims')
-      .update({ status, admin_note: adminNote ?? null, sent_at: status === 'sent' ? new Date().toISOString() : null })
-      .eq('id', id)
-      .select('id');
-   if (error) throw error;
-   // RLS hides rows it refuses to update, so "no error" alone does not mean it worked.
-   if (!data || data.length === 0) throw new Error('Claim was not updated (not found or not allowed).');
-}
 
 // ---------------------------------------------------------------------------
 // Whitelist management (fraud_detection_whitelist) — RLS allows admin write.

@@ -86,8 +86,7 @@ export const ADMIN_ROUTE_ROOTS = [
    'src/app/admin/page.tsx',
    'src/app/admin/user/UserDossierPage.tsx',
    'src/app/admin/incomeCheck/IncomeCheckDetailPage.tsx',
-   'src/app/admin/LessonsPreviewPage.tsx',
-   'src/app/admin/PricingHealthPreview.tsx'
+   'src/app/admin/LessonsPreviewPage.tsx'
 ];
 const isAdminRouteRoot = (moduleId: string | null | undefined) => {
    const id = (moduleId ?? '').split('?')[0].split(path.sep).join('/');
