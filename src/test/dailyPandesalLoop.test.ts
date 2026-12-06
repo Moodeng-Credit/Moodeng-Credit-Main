@@ -299,6 +299,40 @@ describe('the Today card', () => {
       expect($('today-spin-sheet')).not.toBeNull();
       expect(world.daily.daily).toBe(false);
    });
+   it("arriving with ?spin=1 (the paid screen's spin button): the spin turns by itself, once", async () => {
+      const render = async (preset: Parameters<typeof makeWorld>[0]) => {
+         log = [];
+         const api = createMockPandesalApi(makeWorld(preset), { log });
+         const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+         await act(async () => {
+            root.render(
+               createElement(
+                  QueryClientProvider,
+                  { client },
+                  createElement(
+                     PandesalApiProvider,
+                     { api },
+                     createElement(MemoryRouter, { initialEntries: ['/dashboard?spin=1'] }, createElement(TodayCard))
+                  )
+               )
+            );
+         });
+         await flush();
+         await flush();
+      };
+      await render('today_fresh');
+      expect(log.filter((f) => f === 'daily_spin')).toHaveLength(1);
+      expect($('today-spin-sheet')).not.toBeNull();
+      // already spun today: nothing is asked, no sheet
+      await act(async () => root.render(createElement('div')));
+      await render('today_partly');
+      expect(log).not.toContain('daily_spin');
+      expect($('today-spin-sheet')).toBeNull();
+      // overdue: never
+      await act(async () => root.render(createElement('div')));
+      await render('today_overdue');
+      expect(log).not.toContain('daily_spin');
+   });
    it('partly done: spin ticked, feed next; feeding ticks it', async () => {
       await mount(createElement(TodayCard), 'today_partly');
       expect($('today-item-spin')?.getAttribute('data-done')).toBe('true');

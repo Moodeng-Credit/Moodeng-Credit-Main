@@ -91,6 +91,7 @@ import LimitClaimCard from '@/views/dashboard-v2/components/LimitClaimCard';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import { LIMIT_GRACE_COPY } from '@/views/dashboard-v2/components/LimitStaysCard';
 // Pandesal bakery hook: "Visit the bakery" on the paid screen (renders nothing unless the bakery is on).
+import { PANDESAL_KEYS } from '@/views/pandesal/apiContext';
 import { BakeryVisitLink, useStreakRewardUnit } from '@/views/pandesal/entry';
 import { TodayGoalLine } from '@/views/pandesal/TodayCard';
 import {
@@ -709,11 +710,16 @@ export default function Repay() {
       loanId?: string;
       askSource?: boolean;
    } | null>(() =>
-      // Preview: ?paid=1 shows the "you're paid" screen (screenshots / design review).
+      // Preview: ?paid=1 shows the "you're paid" screen (screenshots / design review); &fastRepay=1 the one after a
+      // too-early repayment (the "Repaid early" card; &spin=plain | none picks its button).
       usePreviewLoans && new URLSearchParams(location.search).get('paid') === '1'
-         ? { reason: 'Medical appointment', paidAmount: 121, coin: 'USDC', trustPoints: 10, creditLevelUp: { toLevel: 3, newLimit: 40 } }
+         ? new URLSearchParams(location.search).get('fastRepay') === '1'
+            ? { reason: 'Medical appointment', paidAmount: 16.5, coin: 'USDC', trustPoints: 0, creditLevelUp: null, fastRepayLimit: 15 }
+            : { reason: 'Medical appointment', paidAmount: 121, coin: 'USDC', trustPoints: 10, creditLevelUp: { toLevel: 3, newLimit: 40 } }
          : null
    );
+   const previewEarlySpinParam = usePreviewLoans ? new URLSearchParams(location.search).get('spin') : null;
+   const previewEarlySpin = previewEarlySpinParam === 'none' ? null : previewEarlySpinParam === 'plain' ? 'plain' : 'limit';
    const [showCompletionDetails, setShowCompletionDetails] = useState(false);
    // "Where did the money come from?" (switch repay_source_card, default off): read once when the page opens,
    // so the paid screen never waits for it. Loading / error = no card.
@@ -1494,6 +1500,8 @@ export default function Repay() {
          void queryClient.invalidateQueries({ queryKey: LIMIT_CEILING_QUERY_KEY });
          // So is the usable limit and quest (my_pace, spec 6f): never kept across a repayment.
          void queryClient.invalidateQueries({ queryKey: PACE_QUERY_KEY });
+         // And today's spin: a repayment can open its "+$1" slice (the paid screen's spin button reads it).
+         void queryClient.invalidateQueries({ queryKey: PANDESAL_KEYS.today });
          // The server says whether THIS repayment raised the limit (a full-limit loan, repaid in full).
          const serverLevelUp = confirmLoanPayment.fulfilled.match(confirmResult) ? confirmResult.meta.creditLevelUp : null;
          // DB write landed — the reconciler has nothing left to finish for this payment.
@@ -2313,10 +2321,16 @@ export default function Repay() {
                            {LIMIT_GRACE_COPY.en.title}
                         </p>
                      ) : null}
-                     {/* Repaid too early to grow (2026-12-02): no raise, play to grow. The card's gold "Play now" is this
-                         screen's one gold button (Borrow again / Pay next loan turn quiet below). */}
+                     {/* Repaid too early to grow (2026-12-02): no raise, play to grow. The card's gold button ("Spin now"
+                         while today's spin is left, else "Play now") is this screen's one gold button (Borrow again /
+                         Pay next loan turn quiet below). */}
                      {completion.fastRepayLimit ? (
-                        <EarlyRepayPlayCard language={locale} enabled={!usePreviewLoans} preview={usePreviewLoans ? { quest: null, bump: null } : undefined} />
+                        <EarlyRepayPlayCard
+                           language={locale}
+                           enabled={!usePreviewLoans}
+                           spinButton
+                           preview={usePreviewLoans ? { quest: null, bump: null, spin: previewEarlySpin } : undefined}
+                        />
                      ) : null}
                      {completion.trustPoints > 0 ? <DoneRow>+{completion.trustPoints} Pandesal points</DoneRow> : null}
                   </div>
