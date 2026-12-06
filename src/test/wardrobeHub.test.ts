@@ -11,7 +11,8 @@ import { createMockPandesalApi, makeWorld } from '@/views/pandesal/mockApi';
 import { WaitHubView } from '@/views/pandesal/WaitHubPage';
 
 // "While you wait" hub with Moodeng's wardrobe switched off: byte-for-byte origin/staging. The fixtures were
-// captured with THIS file on a checkout of untouched origin/staging (CAPTURE=1); never re-capture.
+// captured with THIS file on a checkout of untouched origin/staging (CAPTURE=1); never re-capture. One exception
+// (2026-12-06): re-captured once to drop the removed "+$1 for sure" tile (data-tile="bar"), nothing else changed.
 
 const box = vi.hoisted(() => ({ locale: 'en' as 'en' | 'fil' }));
 vi.mock('@/i18n', async (orig) => ({ ...(await orig<object>()), useLocalization: () => ({ locale: box.locale }) }));

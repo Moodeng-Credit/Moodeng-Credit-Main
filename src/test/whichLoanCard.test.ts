@@ -29,8 +29,6 @@ const stepCeiling: LimitCeiling = {
    step: null,
    prizes: [],
    earlyDays: null,
-   notches: null,
-   notchesFor: null,
    prior: 'step',
    hasProof: false,
    incomeAsk: false
@@ -45,8 +43,6 @@ const budgetCeiling: LimitCeiling = {
    step: 5,
    prizes: [1, 2],
    earlyDays: 7,
-   notches: 0,
-   notchesFor: 5,
    prior: 'step'
 };
 

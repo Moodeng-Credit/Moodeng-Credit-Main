@@ -26,8 +26,8 @@ import CapHandoff from '@/views/tansan/CapHandoffLazy';
 // the new limit counting up, one badge (On-time payer, or a limit milestone just reached) with a small bar to
 // the next one, ONE button; stars + confetti, the earned slice glowing and a warm chime. No casino cues: no "YOU WON", no raining coins, no tick sounds.
 // 2026-11-30 (the borrower's rule since the switch): the slices are the borrower's own list from the server
-// plus "Try again" slices, and a spin can really land there (`lost`): "Try again next time", said kindly, with
-// the bar to a sure +$1; no confetti, no chime, no "+$0", no "spin again" teaser. A raise that waits to be
+// plus "Try again" slices, and a spin can really land there (`lost`): "Try again next time", said kindly
+// (the bar to a sure +$1 is gone since 2026-12-06); no confetti, no chime, no "+$0", no "spin again" teaser. A raise that waits to be
 // claimed (`claimWaits`) never shows "New limit": the claim card that follows has the one button.
 // 2026-12-01 (the daily Pandesal loop, spec 6x): `pandesal` mode. The same stage, wheel and landing, but the
 // slices and the prize are Pandesal (server-drawn, always a prize) and nothing about the limit is shown: no "$",
@@ -199,9 +199,9 @@ function LimitSpinWheelV1({
    teaser?: boolean;
    /**
     * The server drew nothing for this spin (limitSpinDisplay getLostSpinView): the wheel stops on "try again"
-    * and the result is these words and the bar. With no `sliceValues` there is no wheel to turn: the words only.
+    * and the result is these words. With no `sliceValues` there is no wheel to turn: the words only.
     */
-   lost?: { title: string; body: string; bar: { have: number; need: number; line: string } | null } | null;
+   lost?: { title: string; body: string } | null;
    /** The raise waits to be claimed (or we can't tell yet): never show "New limit" as if it had moved. */
    claimWaits?: boolean;
    /** False on their rule since the switch: no "win +$1 for your next spin". */
@@ -633,23 +633,6 @@ function LimitSpinWheelV1({
             </div>
          )}
 
-         {done && lost?.bar ? (
-            // The bar to a sure +$1: every lost spin fills one more part.
-            <div
-               className="flex w-full flex-col gap-2 rounded-[24px] bg-[#F3EEFB] px-4 py-3 text-left dark:bg-[#2A2138]"
-               data-testid="limit-spin-notches"
-            >
-               <span className="flex gap-1.5" aria-hidden="true">
-                  {Array.from({ length: lost.bar.need }, (_, index) => (
-                     <span
-                        key={index}
-                        className={`h-2.5 flex-1 rounded-full ${index < (lost.bar?.have ?? 0) ? 'bg-[#6010D2] dark:bg-[#C4B8FF]' : 'bg-[#DCD0F2] dark:bg-[#3A2F55]'}`}
-                     />
-                  ))}
-               </span>
-               <span className="text-[14px] font-semibold leading-5 text-[#40344F] dark:text-[#D9CFEA]">{lost.bar.line}</span>
-            </div>
-         ) : null}
          {/* Tansan hook: renders nothing unless caps are on and a cap waits (never blocks this card). */}
          {done && !pd ? <CapHandoff where="spin" lost={isLost} /> : null}
          {won && !claimWaits && !pd ? (

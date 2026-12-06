@@ -504,7 +504,7 @@ serve(async (req) => {
                        // Outside 24h there is no approved template for "waiting to claim" (moodeng_limit_up says the
                        // limit HAS been updated, which is not true yet): WhatsApp carries it then.
                        const sent = await sendMessengerMessage(resolved.id, {
-                          text: fromSpin ? spinReadyMessengerText(name, lang) : limitEarnedMessengerText(name, amount, lang)
+                          text: fromSpin ? spinReadyMessengerText(name, lang) : limitEarnedMessengerText(name, amount, lang, claim.source)
                        });
                        return sent.ok ? { ok: true } : { ok: false, reason: sent.reason };
                     }
@@ -524,7 +524,7 @@ serve(async (req) => {
                                 language: FOLLOW_UP_TEMPLATE.language,
                                 params: [
                                    cleanTemplateParam(name),
-                                   cleanTemplateParam(fromSpin ? spinReadyWhatsAppLine(lang) : limitEarnedWhatsAppLine(amount, lang))
+                                   cleanTemplateParam(fromSpin ? spinReadyWhatsAppLine(lang) : limitEarnedWhatsAppLine(amount, lang, claim.source))
                                 ]
                              }
                           );

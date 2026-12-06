@@ -1,10 +1,9 @@
 // "While you wait" (/while-you-wait): the hub a borrower lands in after an early repayment (spec 6q). Feed
-// Moodeng once a day, the "+$1 for sure" bar, the repay jar, the lesson of the week, play + luck, the streak
+// Moodeng once a day, the repay jar, the lesson of the week, play + luck, the streak
 // board (their own rank only) and the bakery. Ported from the approved prototype (scratchpad wait-hub/): painted
 // scene headers, Moodeng cut-outs, numbers on painted objects, one purple button per card, gold only for
 // rewards. Everything comes from hub_state() and the contract's actions; each part shows only when the server
-// sends it. After a missed spin the wheel hands off here (route state `{ from: 'spin' }`) and the bar opens with
-// the notch that spin just filled.
+// sends it. The "+$1 for sure" bar is gone (2026-12-06): every screen opens on home.
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,17 +14,17 @@ import { useCallLesson } from '@/hooks/useCallLesson';
 import { useLocalization } from '@/i18n';
 import { CALL_LESSON_PATH } from '@/lib/callLesson';
 import { useUsdcRate } from '@/lib/useUsdcRate';
-import { PANDESAL_KEYS, useAfterLimitChange, useOnce, usePandesalApi, useStill } from '@/views/pandesal/apiContext';
-import { LimitSign, PDL_ART } from '@/views/pandesal/art';
+import { PANDESAL_KEYS, useOnce, usePandesalApi, useStill } from '@/views/pandesal/apiContext';
+import { PDL_ART } from '@/views/pandesal/art';
 import { useWornOutfitWhen } from '@/views/pandesal/entry';
-import { boardView, feedView, hubParts, jarView, luckLabel, playDaysLine, playLine, sureView } from '@/views/pandesal/hubModel';
+import { boardView, feedView, hubParts, jarView, luckLabel, playDaysLine, playLine } from '@/views/pandesal/hubModel';
 import '@/views/pandesal/pandesal.css';
 import { ht, money, pdlLang, type PdlLang } from '@/views/pandesal/strings';
 import TodayCard from '@/views/pandesal/TodayCard';
 import type { HubState, LessonQuestion, PandesalClaim } from '@/views/pandesal/types';
 import type { RootState } from '@/store/store';
 
-type HubView = 'home' | 'bar' | 'pan' | 'jar' | 'quiz' | 'play' | 'board';
+type HubView = 'home' | 'pan' | 'jar' | 'quiz' | 'play' | 'board';
 
 const CK = (
    <svg viewBox="0 0 12 12" aria-hidden="true">
@@ -148,32 +147,6 @@ function Go({ label, onClick, disabled, testId }: { label: string; onClick: () =
          <button type="button" className="go" onClick={onClick} disabled={disabled} data-testid={testId}>
             {label}
          </button>
-      </div>
-   );
-}
-function Notches({
-   have,
-   need,
-   big,
-   fresh,
-   label,
-   amount
-}: {
-   have: number;
-   need: number;
-   big?: boolean;
-   fresh?: number | null;
-   label: string;
-   amount: number;
-}) {
-   return (
-      <div className={`notches${big ? ' big5' : ''}`} role="img" aria-label={label}>
-         {Array.from({ length: need }, (_, i) => (
-            <span key={i} className={`nt${i < have ? ' on' : ''}${fresh === i ? ' fresh' : ''}`} data-notch>
-               {CK}
-            </span>
-         ))}
-         <span className="gold">+${money(amount)}</span>
       </div>
    );
 }
@@ -341,7 +314,6 @@ export function WaitHubView({ phpRate, initialView, extraTile }: { phpRate: numb
    const lang = pdlLang(locale);
    const api = usePandesalApi();
    const queryClient = useQueryClient();
-   const afterLimit = useAfterLimitChange();
    const navigate = useNavigate();
    const location = useLocation();
    const still = useStill();
@@ -361,10 +333,9 @@ export function WaitHubView({ phpRate, initialView, extraTile }: { phpRate: numb
       staleTime: 0,
       refetchOnWindowFocus: false
    });
-   const [view, setView] = useState<HubView>(initialView ?? (fromSpin ? 'bar' : 'home'));
-   const [fx, setFx] = useState<'fed' | 'pan' | 'claim' | null>(null);
+   const [view, setView] = useState<HubView>(initialView ?? 'home');
+   const [fx, setFx] = useState<'fed' | 'pan' | null>(null);
    const [failed, setFailed] = useState(false);
-   const [claimed, setClaimed] = useState<{ from: number; to: number } | null>(null);
    const [panDone, setPanDone] = useState<{ amount: number; spend: number } | null>(null);
    const [milestone, setMilestone] = useState<PandesalClaim | null>(null);
    const h = hubQ.data ?? null;
@@ -424,8 +395,6 @@ export function WaitHubView({ phpRate, initialView, extraTile }: { phpRate: numb
    }
 
    const feed = h.feed ? feedView(h.feed, lang) : null;
-   const sure = h.sure ? sureView(h.sure, h.limitClaims.total, lang, fromSpin) : null;
-   const limitNow = h.limit?.now ?? null;
    const jar = h.jar ? jarView(h.jar, lang, fmt) : null;
    const board = boardView(h, lang);
 
@@ -458,23 +427,6 @@ export function WaitHubView({ phpRate, initialView, extraTile }: { phpRate: numb
          refresh();
       });
 
-   const claimSure = () =>
-      void once.run(async () => {
-         setFailed(false);
-         const r = await api.claimLimit();
-         if (!r.ok) {
-            setFailed(true);
-            refresh();
-            return;
-         }
-         api.event('hub_claim_sure', { amount: r.claimed });
-         setClaimed({ from: r.newLimit - r.claimed, to: r.newLimit });
-         setFx('claim');
-         setHub((old) => ({ ...old, limitClaims: { count: 0, total: 0 } }));
-         afterLimit();
-         refresh();
-      });
-
    const claimPan = () =>
       void once.run(async () => {
          if (!feedClaim) return;
@@ -501,117 +453,6 @@ export function WaitHubView({ phpRate, initialView, extraTile }: { phpRate: numb
          {ht(lang, 'back')}
       </button>
    );
-
-   // ── the bar ──
-   if (view === 'bar' && sure) {
-      const winning = sure.mode === 'ready' || claimed !== null;
-      const a = money(claimed ? claimed.to - claimed.from : h.limitClaims.total || h.sure!.amount);
-      if (winning) {
-         return (
-            <div className="pdl-cell">
-               <div className={`ph win t-bar${fx === 'claim' ? ' fx-claim' : ''}`} data-award="up" data-claimed={claimed ? 1 : 0}>
-                  <Scene bg="bg-steps">
-                     {claimed ? (
-                        <LimitSign label={ht(lang, 'limit')} from={still ? null : claimed.from} to={claimed.to} push />
-                     ) : limitNow !== null ? (
-                        <LimitSign label={ht(lang, 'limit')} from={null} to={limitNow} />
-                     ) : (
-                        <img className="trophy" src={PDL_ART('gift')} alt="" draggable={false} />
-                     )}
-                     <span className={`gold plus${claimed ? '' : ' wait'}`}>+${a}</span>
-                     <Hip pose="star" alt={ht(lang, 'altM')} />
-                  </Scene>
-                  <div className="body">
-                     <h2 className="h1">
-                        <span className="gold">{ht(lang, 'winUp', { a })}</span>
-                     </h2>
-                     <p className="line">{claimed ? ht(lang, 'winUp2', { n: money(claimed.to) }) : ht(lang, 'winPre')}</p>
-                     <Notches
-                        have={sure.need}
-                        need={sure.need}
-                        big
-                        amount={h.sure!.amount}
-                        label={ht(lang, 'barN', { h: sure.need, n: sure.need })}
-                     />
-                     {sure.monthLine ? (
-                        <p className="month" data-month>
-                           {sure.monthLine}
-                        </p>
-                     ) : null}
-                     {claimed ? (
-                        <Go label={ht(lang, 'nice')} onClick={() => open('home')} testId="hub-nice" />
-                     ) : (
-                        <Go
-                           label={once.busy ? ht(lang, 'busy') : sure.button.label}
-                           onClick={claimSure}
-                           disabled={once.busy}
-                           testId="hub-claim"
-                        />
-                     )}
-                     {fail}
-                  </div>
-               </div>
-            </div>
-         );
-      }
-      // Saved for next month / kept at the top: the prototype's award screen, without a claim.
-      const award = sure.mode === 'saved' || sure.mode === 'kept';
-      return (
-         <div className="pdl-cell">
-            <div className={`ph t-bar${award ? ' win' : ''}`} data-sure={sure.mode}>
-               <Scene bg={sure.mode === 'kept' ? 'bg-top' : 'bg-steps'}>
-                  {limitNow !== null ? <LimitSign label={ht(lang, 'limit')} from={null} to={limitNow} /> : null}
-                  <Hip pose={award ? 'dance' : 'think'} alt={ht(lang, 'altM')} />
-               </Scene>
-               <div className="body">
-                  <h2 className="h1">{award ? sure.tileLine : sure.title}</h2>
-                  <Notches
-                     have={sure.have}
-                     need={sure.need}
-                     big
-                     amount={h.sure!.amount}
-                     fresh={sure.justFilled ? sure.have - 1 : null}
-                     label={sure.countLine}
-                  />
-                  {sure.justFilled ? (
-                     <p className="just" data-justfilled>
-                        {sure.justFilled}
-                     </p>
-                  ) : null}
-                  {sure.howLine ? <p className="line sm">{sure.howLine}</p> : null}
-                  {sure.sources.length && !award ? (
-                     <>
-                        <p className="q">{ht(lang, 'barFrom')}</p>
-                        <ul className="src" data-sources>
-                           {sure.sources.map((line, i) => (
-                              <li key={i}>
-                                 <i>{i + 1}</i>
-                                 {line}
-                              </li>
-                           ))}
-                        </ul>
-                     </>
-                  ) : null}
-                  {sure.monthLine ? (
-                     <p className="month" data-month>
-                        {sure.monthLine}
-                     </p>
-                  ) : null}
-                  {sure.savedLine ? (
-                     <p className="savedrow" data-saved>
-                        <img src={PDL_ART('gift')} alt="" draggable={false} />
-                        <span>
-                           {sure.savedLine}
-                           {sure.mode === 'saved' ? <small>{ht(lang, 'giftLater')}</small> : null}
-                        </span>
-                     </p>
-                  ) : null}
-                  <Go label={ht(lang, 'ok')} onClick={() => open('home')} testId="hub-bar-ok" />
-               </div>
-            </div>
-         </div>
-      );
-   }
 
    // ── the feed reward ──
    if (view === 'pan' && (feedClaim || panDone)) {
@@ -927,8 +768,8 @@ export function WaitHubView({ phpRate, initialView, extraTile }: { phpRate: numb
                            type="button"
                            className="chip goldc"
                            data-chip="limit"
-                           // The sure +$1 is claimed on the bar; any other waiting raise on the dashboard's claim card.
-                           onClick={() => (sure?.mode === 'ready' ? open('bar') : navigate('/dashboard'))}
+                           // Every waiting raise is claimed on the dashboard's claim card.
+                           onClick={() => navigate('/dashboard')}
                         >
                            <img src={PDL_ART('gift')} alt="" draggable={false} />
                            <span>{ht(lang, 'waiting', { a: money(h.limitClaims.total) })}</span>
@@ -967,14 +808,6 @@ export function WaitHubView({ phpRate, initialView, extraTile }: { phpRate: numb
                   </>
                ) : null}
                <div className="tiles">
-                  {sure ? (
-                     <button type="button" className="tile wide" data-tile="bar" onClick={() => open('bar')}>
-                        {CHEV}
-                        <h3>{sure.title}</h3>
-                        <Notches have={sure.have} need={sure.need} amount={h.sure!.amount} label={sure.countLine} />
-                        <p data-tileline>{sure.mode === 'ready' ? <span className="gold">{sure.tileLine}</span> : sure.tileLine}</p>
-                     </button>
-                  ) : null}
                   {jar ? (
                      <button type="button" className="tile pad" data-tile="jar" onClick={() => open('jar')}>
                         {CHEV}

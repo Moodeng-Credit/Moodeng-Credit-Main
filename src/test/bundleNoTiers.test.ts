@@ -77,7 +77,7 @@ describe('what counts as tier data in a built file', () => {
          // A prop that happens to be called minPhp (the cash-out form).
          'minPhp:Ye,maxPhp:Qe,amount:t',
          // The borrower's own rule from the server.
-         '{mode:"budget",budget:5,step:5,notches:2,notchesFor:5}'
+         '{mode:"budget",budget:5,step:5,prizes:[1,2]}'
       ]) {
          expect(names(fine), fine).toEqual([]);
       }

@@ -303,40 +303,34 @@ describe("the wheel with the borrower's own slices", () => {
       expect(html).toContain('+$5');
    });
    it('a lost spin still starts as a wheel to turn (the result is not given away before the spin)', () => {
-      const lost = getLostSpinView({ notches: 2, notchesFor: 5, sureWaiting: false, locale: 'en' });
+      const lost = getLostSpinView({ locale: 'en' });
       const text = words(wheel([1, 2], { amount: 0, toLimit: 15, lost }));
       expect(text).toContain('You earned a spin!');
       expect(text).not.toContain('Try again next time');
       expect(text).not.toContain('for sure');
    });
-   it('a lost spin with no slice list of their own: no wheel at all, the kind words and the bar', () => {
-      const lost = getLostSpinView({ notches: 2, notchesFor: 5, sureWaiting: false, locale: 'en' });
+   it('a lost spin with no slice list of their own: no wheel at all, the kind words only (no bar since 2026-12-06)', () => {
+      const lost = getLostSpinView({ locale: 'en' });
       const html = renderToStaticMarkup(
          createElement(LimitSpinWheel, { amount: 0, toLimit: 15, ceiling: 35, sliceValues: null, teaser: false, lost })
       );
       const text = words(html);
       expect(text).toContain('Try again next time');
       expect(text).toContain('No raise this time. Thank you for paying.');
-      expect(text).toContain('3 more and you get +$1 for sure');
-      // Five parts of the bar, two filled.
-      expect(html).toContain('data-testid="limit-spin-notches"');
-      expect((html.match(/h-2\.5 flex-1 rounded-full bg-\[#6010D2\]/g) ?? []).length).toBe(2);
-      expect((html.match(/h-2\.5 flex-1 rounded-full/g) ?? []).length).toBe(5);
+      // The bar to a sure +$1 is gone.
+      expect(text).not.toContain('for sure');
+      expect(html).not.toContain('limit-spin-notches');
+      expect(html).not.toMatch(/h-2\.5 flex-1 rounded-full/);
       // No wheel of anyone's, no "+$0", no "New limit", no badge, no celebration.
       expect(html).not.toContain('radialGradient');
       expect(text).not.toMatch(/\+\$0|\+\$2|\+\$5|New limit|Loan paid back|On-time payer|Top of the ladder|Win \+\$1/);
    });
-   it('the bar filled by this spin: the +$1 is theirs', () => {
-      const lost = getLostSpinView({ notches: 0, notchesFor: 5, sureWaiting: true, locale: 'en' });
-      const html = renderToStaticMarkup(createElement(LimitSpinWheel, { amount: 0, toLimit: 15, sliceValues: null, lost }));
-      expect(words(html)).toContain('You filled the bar: +$1 is yours.');
-      expect((html.match(/h-2\.5 flex-1 rounded-full bg-\[#6010D2\]/g) ?? []).length).toBe(5);
-   });
    it('a lost spin in Filipino', () => {
-      const lost = getLostSpinView({ notches: 4, notchesFor: 5, sureWaiting: false, locale: 'fil' });
+      const lost = getLostSpinView({ locale: 'fil' });
       const text = words(renderToStaticMarkup(createElement(LimitSpinWheel, { amount: 0, toLimit: 15, sliceValues: null, lost })));
       expect(text).toContain('Subukan ulit sa susunod');
-      expect(text).toContain('1 pa at sigurado na ang +$1 mo');
+      expect(text).toContain('Walang dagdag ngayon. Salamat sa pagbabayad.');
+      expect(text).not.toContain('sigurado');
    });
    it('a raise that waits to be claimed never reads "New limit" (the limit has not moved)', () => {
       // (A result that needs no spin renders at once: the whole raise is a bonus.)

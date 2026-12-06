@@ -43,6 +43,7 @@ const HUB = {
       to_milestone: 3,
       milestone_amount: 5
    },
+   // The old "+$1 for sure" bar may still be sent: ignored since 2026-12-06.
    sure: { notches: 3, notches_for: 5, needs_repay: false, month: { used: 1, cap: 3 }, amount: 1, saved: 0, sources: ['spin', 'try', 'spin'], state: 'filling' },
    limit: { now: 15, top: 25 },
    limit_claims: { count: 1, total: 1 },
@@ -115,12 +116,11 @@ describe('real adapter: state reads', () => {
       expect(h?.limit).toEqual({ now: 15, top: 25 });
       expect(h?.play).toEqual({ daysThisWeek: 2, playsLeftToday: 3, target: 3 });
       expect(h?.feed?.week).toHaveLength(7);
-      expect(h?.sure).toEqual({ notches: 3, need: 5, needsRepay: false, month: { used: 1, cap: 3 }, amount: 1, saved: 0, sources: ['spin', 'try', 'spin'], state: 'filling' });
+      expect(h).not.toHaveProperty('sure');
       expect(h?.jar).toMatchObject({ total: 11, plannedDay: '2026-12-23', weeks: 3, ticks: 1 });
       expect(h?.luck).toBe(2);
       expect(h?.board).toEqual({ rank: 12, of: 57 });
       const bare = await createPandesalApi(fake({ hub_state: { ...HUB, sure: null, jar: null, board: null, luck: 9 } })).hub();
-      expect(bare?.sure).toBeNull();
       expect(bare?.jar).toBeNull();
       expect(bare?.board).toBeNull();
       expect(bare?.luck).toBeNull();
@@ -146,14 +146,14 @@ describe('real adapter: actions', () => {
       expect(calls).toEqual([{ fn: 'bakery_trade', args: { p_item: 'limit', p_key: expect.stringMatching(/^0{8}-/) } }]);
       expect(r).toEqual({ ok: true, item: 'limit', price: 30, earned: 142, spend: 12, result: { item: 'limit', amount: 1, newLimit: 16, month: { used: 3, cap: 3 } }, repeat: false });
    });
-   it('bakery_trade lucky: a miss with the bar, a win to claim, a banked win', async () => {
+   it('bakery_trade lucky: a miss (its old bar ignored), a win to claim, a banked win', async () => {
       const t = (result: unknown) => createPandesalApi(fake({ bakery_trade: { ok: true, item: 'lucky', price: 10, earned: 1, to_spend: 2, result } })).trade('lucky', key());
-      expect((await t({ won: false, luck: 2, notches: 3, notches_for: 5, sure: false })).ok && (await t({ won: false, luck: 2, notches: 3, notches_for: 5 }))).toMatchObject({
-         result: { item: 'lucky', lucky: { won: false, notches: 3, notchesFor: 5 } }
-      });
+      const miss = await t({ won: false, luck: 2, notches: 3, notches_for: 5, sure: false, sure_needs_repay: true });
+      expect(miss.ok && miss.result).toEqual({ item: 'lucky', lucky: { won: false, luck: 2 } });
       expect(await t({ won: true, luck: 2, claim: true, amount: 1 })).toMatchObject({ result: { lucky: { won: true, outcome: 'claim', amount: 1 } } });
       expect(await t({ won: true, luck: 2, limit: 16 })).toMatchObject({ result: { lucky: { won: true, outcome: 'limit', limit: 16 } } });
-      expect(await t({ won: true, luck: 2, banked: true, sure_needs_repay: true })).toMatchObject({ result: { lucky: { outcome: 'banked', sureNeedsRepay: true } } });
+      const banked = await t({ won: true, luck: 2, banked: true, sure_needs_repay: true });
+      expect(banked.ok && banked.result).toEqual({ item: 'lucky', lucky: { won: true, luck: 2, outcome: 'banked', amount: null, limit: null } });
    });
    it('bakery_trade spin / fee shapes', async () => {
       expect(await createPandesalApi(fake({ bakery_trade: { ok: true, item: 'spin', price: 15, earned: 1, to_spend: 2, result: { spins_ready: 1 } } })).trade('spin', key())).toMatchObject({
@@ -268,10 +268,10 @@ describe('mock: the prototypes behaviour in contract shapes', () => {
       expect(await createMockPandesalApi(makeWorld('cap')).trade('limit', key())).toMatchObject({ ok: false, reason: 'at_top' });
       expect(await createMockPandesalApi(makeWorld('locked')).trade('limit', key())).toMatchObject({ ok: false, reason: 'needs_repay' });
    });
-   it('a lucky try is played once a day; a miss fills a notch', async () => {
+   it('a lucky try is played once a day; a miss is just a miss (no notch)', async () => {
       const w = makeWorld('base');
       const api = createMockPandesalApi(w);
-      expect(await api.trade('lucky', key())).toMatchObject({ ok: true, result: { lucky: { won: false, notches: 4, notchesFor: 5 } } });
+      expect(await api.trade('lucky', key())).toMatchObject({ ok: true, result: { item: 'lucky', lucky: { won: false, luck: 2 } } });
       expect(await api.trade('lucky', key())).toMatchObject({ ok: false, reason: 'tried_today' });
    });
    it('feeding: once a day, the 7th day gives a Pandesal claim', async () => {

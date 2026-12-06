@@ -1246,6 +1246,7 @@ export function HouseRoom(props: {
    hideLuckyLimit?: boolean;
 }) {
    const { wave, coins, pending, wheel, callLabel, joinUrl, onBuy, onSpin, onExit, reward, luck, hideLuckyLimit } = props;
+   const { locale } = useLocalization();
    const rule = lessonFor(wave);
    const said = `${rule.text}`;
    const [typed, setTyped] = useState(0);
@@ -1327,7 +1328,7 @@ export function HouseRoom(props: {
                      <div className="flex flex-col items-center gap-1 rounded-[18px] border-2 border-[#3fb46a] bg-[#eefbf1] p-3 text-center text-[#2f7a3a] shadow-sm">
                         {reward.lucky ? (
                            <span className="text-[17px] font-bold">
-                              {luckyTryLine(reward.lucky, !hideLuckyLimit)}
+                              {luckyTryLine(reward.lucky, !hideLuckyLimit, locale)}
                            </span>
                         ) : null}
                         {reward.points > 0 ? (

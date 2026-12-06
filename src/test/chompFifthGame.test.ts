@@ -122,7 +122,8 @@ describe('games off: every surface is exactly staging', () => {
          points: 0,
          bonus: false,
          banked: false,
-         lucky: { won: false, luck: 2, notches: 2, notchesFor: 5 }
+         // The old bar to a sure +$1 (notches) is ignored since 2026-12-06.
+         lucky: { won: false, luck: 2 }
       });
       expect(parseLevelReward(OFF_ANSWERS.claim)).toEqual({
          points: 0,
@@ -208,7 +209,7 @@ describe('games on: Shark Chomp is the fifth game', () => {
             pandesal: { earned: 1, left_today: 2, to_spend: 3 }
          })
       );
-      expect(html).toContain('No win today');
+      expect(html).toContain('🍀 Walang panalo ngayon. Subukan ulit bukas');
       expect(html).toContain('+1 🥖');
       expect(html).toContain('2 pang 🥖 mula sa Shark Chomp ngayong araw');
    });

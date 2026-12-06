@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { canPick, cardView, chipView, doneView, earnRows, entryFrom, refusalSay, rewardSay, shelfCards, stallSay } from '@/views/pandesal/bakeryModel';
-import { boardView, feedView, hubParts, jarDays, jarView, playDaysLine, playLine, sureView } from '@/views/pandesal/hubModel';
+import { boardView, feedView, hubParts, jarDays, jarView, playDaysLine, playLine } from '@/views/pandesal/hubModel';
 import { createMockPandesalApi, makeWorld } from '@/views/pandesal/mockApi';
 import type { BakeryState, HubState } from '@/views/pandesal/types';
 
@@ -115,11 +115,12 @@ describe('bakery: after a trade (one tap; the limit sign steps up)', () => {
       if (!res.ok) throw new Error('trade refused');
       expect(doneView(res, before, 'en')).toEqual({ kind: 'limit', say: 'Yay! Your limit went up.', from: 15, to: 16, of: '$16 of $25', top: 25 });
    });
-   it('lucky try: a miss shows the bar; a win to claim has ONE button "Claim +$1"', async () => {
+   it('lucky try: a miss says "Not this time." (no bar); a win to claim has ONE button "Claim +$1"', async () => {
       const before = await shelf('base');
       const miss = await createMockPandesalApi(makeWorld('base')).trade('lucky', key());
       if (!miss.ok) throw new Error('refused');
-      expect(doneView(miss, before, 'en')).toEqual({ kind: 'lucky_miss', say: 'Not this time. It filled one on your bar.', bar: { have: 4, need: 5 } });
+      expect(doneView(miss, before, 'en')).toEqual({ kind: 'lucky_miss', say: 'Not this time.' });
+      expect(doneView(miss, before, 'fil')).toEqual({ kind: 'lucky_miss', say: 'Hindi pa ngayon.' });
       const w = makeWorld('base');
       w.luckyWins = true;
       const win = await createMockPandesalApi(w).trade('lucky', key());
@@ -187,29 +188,11 @@ describe('hub: feeding Moodeng', () => {
    });
 });
 
-describe('hub: the "+$1 for sure" bar', () => {
-   it('filling: "5 tries and you get +$1 for sure", "3 of 5", the month line', async () => {
-      const h = await hub('base');
-      expect(sureView(h.sure!, h.limitClaims.total, 'en')).toMatchObject({
-         mode: 'filling',
-         title: '5 tries and you get +$1 for sure',
-         have: 3,
-         need: 5,
-         tileLine: '3 of 5',
-         monthLine: 'This month: $2 of $3',
-         button: { kind: 'ok' },
-         justFilled: null
-      });
-   });
-   it('where the notches came from, oldest first', async () => {
-      const h = await hub('base');
-      expect(sureView(h.sure!, 0, 'en').sources).toEqual(['A spin that missed', 'A lucky try that missed', 'A spin that missed']);
-   });
-   it('server states: saved for next month / kept at the top, with what is saved', async () => {
-      const m = await hub('sure_saved');
-      expect(sureView(m.sure!, 0, 'en')).toMatchObject({ mode: 'saved', tileLine: 'Saved for next month', savedLine: '+$1 saved for next month', button: { kind: 'ok' } });
-      const t = await hub('sure_top');
-      expect(sureView(t.sure!, 0, 'en')).toMatchObject({ mode: 'kept', title: '5 tries and +$1 is saved for you', tileLine: 'You are at the top for now', savedLine: '+$1 kept safe for you' });
+describe('hub: no "+$1 for sure" bar (gone since 2026-12-06)', () => {
+   it('the hub state carries no bar, in any preset', async () => {
+      for (const preset of ['base', 'new', 'locked', 'other_raise']) {
+         expect(await hub(preset)).not.toHaveProperty('sure');
+      }
    });
    it('the play target from the server', () => {
       expect(playLine('en', 3)).toBe('Play 3 days this week for better luck');
@@ -217,32 +200,10 @@ describe('hub: the "+$1 for sure" bar', () => {
       expect(playDaysLine('fil', 4, 3)).toBe('3 sa 3 araw');
       expect(playLine('en', null)).toBe('Play on more days this week for better luck');
    });
-   it('just filled by a missed spin: says so', async () => {
-      const h = await hub('sure_four');
-      expect(sureView(h.sure!, 0, 'en', true).justFilled).toBe('Your spin filled one.');
-   });
-   it('full: "+$1 is yours" and ONE button "Claim +$1"', async () => {
-      const h = await hub('sure_ready');
-      expect(sureView(h.sure!, h.limitClaims.total, 'en')).toMatchObject({ mode: 'ready', have: 5, tileLine: '+$1 is yours', button: { kind: 'claim', label: 'Claim +$1' } });
-   });
-   it('another raise waiting (a spin win, not the sure +$1): the bar stays as it is', async () => {
+   it('a raise waiting is claimed on the dashboard (the hub only shows the chip)', async () => {
       const api = createMockPandesalApi(makeWorld('other_raise'));
-      const h = (await api.hub())!;
-      const c = (await api.limitClaims())!;
-      expect(c).toEqual({ total: 2, sureWaiting: false });
-      expect(h.sure?.state).toBe('filling');
-      expect(sureView(h.sure!, h.limitClaims.total, 'en')).toMatchObject({ mode: 'filling', have: 3, tileLine: '3 of 5' });
-      const r = createMockPandesalApi(makeWorld('sure_ready'));
-      expect(await r.limitClaims()).toEqual({ total: 1, sureWaiting: true });
-   });
-   it('not unlocked: "Repay a loan on time to unlock it"', async () => {
-      const h = await hub('locked');
-      expect(sureView(h.sure!, 0, 'en')).toMatchObject({ mode: 'locked', tileLine: 'Repay a loan on time to unlock it' });
-      expect(sureView(h.sure!, 0, 'fil').tileLine).toBe('Magbayad ng loan on time para ma-unlock ito');
-   });
-   it('no tries yet', async () => {
-      const h = await hub('new');
-      expect(sureView(h.sure!, 0, 'en').howLine).toBe('No tries yet. Your first one will show here.');
+      expect(await api.limitClaims()).toEqual({ total: 2, sureWaiting: false });
+      expect((await api.hub())?.limitClaims).toEqual({ count: 1, total: 2 });
    });
 });
 
@@ -272,10 +233,10 @@ describe('hub: repay jar, board, parts', () => {
       expect(boardView(await hub('new'), 'en')).toEqual({ rank: null, title: 'Feed Moodeng today to join the board.', daysLine: null });
    });
    it('parts follow the switches', async () => {
-      expect(hubParts(await hub('base'))).toEqual({ feed: true, sure: true, jar: true, lesson: true, play: true, board: true, bakery: true });
+      expect(hubParts(await hub('base'))).toEqual({ feed: true, jar: true, lesson: true, play: true, board: true, bakery: true });
       expect(hubParts(await hub('off'))).toBeNull();
       const h = await hub('base');
       expect(hubParts({ ...h, on: { ...h.on, bakery: false } })?.bakery).toBe(false);
-      expect(hubParts({ ...h, sure: null, jar: null })).toMatchObject({ sure: false, jar: false });
+      expect(hubParts({ ...h, jar: null })).toMatchObject({ jar: false });
    });
 });

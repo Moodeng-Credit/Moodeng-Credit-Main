@@ -46,17 +46,46 @@ export const spinReadyWhatsAppLine = (lang: LimitUpLang) =>
 // Spec 6p: a limit increase was EARNED and waits for the borrower's tap. Sent when the row is written
 // (app_private.tell_limit_earned -> admin-messenger limit_up with claim: true); nothing is sent on the claim.
 // One wording for every borrower: the amount is their own, nothing about tiers, caps or chances.
+// `source` is the claim row's limit_claims.source. 'repay' (the +$1 for an on-time repayment, migration
+// 20261206120000) and 'streak' (the every-3rd on-time extra) have their own thank-you words; nothing is ever
+// added about what waiting would have given. Any other source (or none): the words as before.
 /** Messenger free text (only lands inside Meta's 24h window). */
-export const limitEarnedMessengerText = (name: string, amount: number, lang: LimitUpLang) =>
-   lang === 'fil'
+export const limitEarnedMessengerText = (name: string, amount: number, lang: LimitUpLang, source?: string | null) => {
+   if (source === 'repay')
+      return lang === 'fil'
+         ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+           `🎁 Salamat sa pagbabayad, ${name}! Naghihintay ang +${money(amount)} mo. I-tap para i-claim: ${CLAIM_URL}`
+         : `🎁 Thank you for paying, ${name}! Your +${money(amount)} is waiting. Tap to claim: ${CLAIM_URL}`;
+   if (source === 'streak')
+      return lang === 'fil'
+         ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+           `🎁 3 beses on time, ${name}! Naghihintay ang dagdag mong +${money(amount)}. I-tap para i-claim: ${CLAIM_URL}`
+         : `🎁 3 on time, ${name}! Your extra +${money(amount)} is waiting. Tap to claim: ${CLAIM_URL}`;
+   return lang === 'fil'
       ? `🎁 ${name}, naghihintay ang +${money(amount)} mo. I-tap para i-claim: ${CLAIM_URL}`
       : `🎁 ${name}, your +${money(amount)} is waiting. Tap to claim: ${CLAIM_URL}`;
+};
 
-/** {{2}} of moodeng_follow_up for an earned increase (no "$": Meta template params reject it). */
-export const limitEarnedWhatsAppLine = (amount: number, lang: LimitUpLang) =>
-   lang === 'fil'
+/**
+ * {{2}} of moodeng_follow_up for an earned increase (no "$": Meta template params reject it). The template
+ * already greets them by name ({{1}}), so the 'repay' / 'streak' twins carry the same words without the name,
+ * the emoji or the link (USDC instead of "$", moodeng.app/dashboard as the other lines).
+ */
+export const limitEarnedWhatsAppLine = (amount: number, lang: LimitUpLang, source?: string | null) => {
+   if (source === 'repay')
+      return lang === 'fil'
+         ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+           `Salamat sa pagbabayad! Naghihintay ang +${usdc(amount)} mo. Buksan ang moodeng.app/dashboard at i-tap ang Claim`
+         : `Thank you for paying! Your +${usdc(amount)} is waiting. Open moodeng.app/dashboard and tap Claim`;
+   if (source === 'streak')
+      return lang === 'fil'
+         ? // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+           `3 beses on time! Naghihintay ang dagdag mong +${usdc(amount)}. Buksan ang moodeng.app/dashboard at i-tap ang Claim`
+         : `3 on time! Your extra +${usdc(amount)} is waiting. Open moodeng.app/dashboard and tap Claim`;
+   return lang === 'fil'
       ? `May naghihintay kang dagdag sa credit limit: ${usdc(amount)}. Buksan ang moodeng.app/dashboard at i-tap ang Claim`
       : `A credit limit increase of ${usdc(amount)} is waiting for you. Open moodeng.app/dashboard and tap Claim`;
+};
 
 // ── "Your raise is waiting": ONE channel, ONCE per earned raise (review 2026-11-30, S10) ──
 // Messenger when it can be delivered (inside Meta's 24-hour window), else WhatsApp. Never both.

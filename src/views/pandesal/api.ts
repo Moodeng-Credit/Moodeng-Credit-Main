@@ -9,7 +9,7 @@
 //                                    same key again answers the first result with repeat: true)
 //   claim_pandesal(p_id)          -> ClaimPandesalResult
 //   my_limit_claims()             -> LimitClaimsInfo (existing RPC: is the sure-path +$1 among the waiting raises?)
-//   claim_limit_increase()        -> LimitClaimResult (existing RPC: a sure +$1 / a lucky-try win)
+//   claim_limit_increase()        -> LimitClaimResult (existing RPC: a lucky-try win)
 //   hub_state()                   -> HubState
 //   feed_moodeng()                -> FeedResult
 //   repay_jar_set(p_day) / repay_jar_tick()
@@ -50,8 +50,6 @@ import {
    type PandesalClaim,
    type PandesalSummary,
    type RewardAmounts,
-   type SureSource,
-   type SureState,
    type TodayGoal,
    type TodayLimitSlice,
    type TodayState,
@@ -292,13 +290,12 @@ export const readLucky = (raw: unknown): LuckyResult | null => {
    const o = obj(raw);
    if (!o) return null;
    const luck = whole(o.luck);
-   const sureNeedsRepay = bool(o.sure_needs_repay);
+   // notches / notches_for / sure / sure_needs_repay may still arrive: ignored (the sure bar is gone, 2026-12-06).
    if (o.won === true) {
       const outcome = bool(o.claim) ? 'claim' : num(o.limit) !== null ? 'limit' : 'banked';
-      return { won: true, luck, outcome, amount: whole(o.amount), limit: num(o.limit), sureNeedsRepay };
+      return { won: true, luck, outcome, amount: whole(o.amount), limit: num(o.limit) };
    }
-   if (o.won === false)
-      return { won: false, luck, notches: whole(o.notches), notchesFor: whole(o.notches_for), sure: bool(o.sure), sureNeedsRepay };
+   if (o.won === false) return { won: false, luck };
    return null;
 };
 
@@ -394,29 +391,7 @@ export const readHub = (raw: unknown): HubState | null => {
            milestoneAmount: whole(f.milestone_amount) || null
         }
       : null;
-   const s = obj(o.sure);
-   const need = s ? whole(s.notches_for) : null;
-   const SURE_STATES: readonly SureState[] = ['filling', 'waiting', 'needs_repay', 'month_full', 'at_top'];
-   const sure =
-      s && need
-         ? {
-              notches: Math.min(need, whole(s.notches) ?? 0),
-              need,
-              needsRepay: bool(s.needs_repay),
-              month: readMonth(s.month),
-              amount: whole(s.amount) || 1,
-              saved: whole(s.saved) ?? 0,
-              sources: (Array.isArray(s.sources) ? s.sources : [])
-                 .filter((x): x is SureSource => x === 'spin' || x === 'try')
-                 .slice(0, need),
-              state:
-                 typeof s.state === 'string' && (SURE_STATES as readonly string[]).includes(s.state)
-                    ? (s.state as SureState)
-                    : bool(s.needs_repay)
-                      ? 'needs_repay'
-                      : 'filling'
-           }
-         : null;
+   // hub_state().sure (the old "+$1 for sure" bar) may still arrive: ignored (2026-12-06).
    const lc = obj(o.limit_claims) ?? {};
    const p = obj(o.pandesal) ?? {};
    const l = obj(o.lesson);
@@ -427,7 +402,6 @@ export const readHub = (raw: unknown): HubState | null => {
    const luck = whole(o.luck);
    return {
       feed,
-      sure,
       limitClaims: { count: whole(lc.count) ?? 0, total: num(lc.total) ?? 0 },
       pandesal: {
          earned: whole(p.earned) ?? 0,

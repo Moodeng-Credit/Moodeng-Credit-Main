@@ -174,10 +174,8 @@ describe('cards v2 words (EN + FIL, every string and alt text)', () => {
             const view = JSON.stringify(whichLoanView({ amount: 20, full }, lang));
             for (const banned of CARDS2_BANNED) expect(view).not.toMatch(banned);
          }
-         for (const sureWaiting of [false, true]) {
-            const lost = JSON.stringify(getLostSpinView({ notches: 2, notchesFor: 5, sureWaiting, locale: lang }));
-            for (const banned of CARDS2_BANNED) expect(lost).not.toMatch(banned);
-         }
+         const lost = JSON.stringify(getLostSpinView({ locale: lang }));
+         for (const banned of CARDS2_BANNED) expect(lost).not.toMatch(banned);
       });
    }
    it('the list catches what it should', () => {

@@ -225,9 +225,9 @@ describe('B1–B3 the spin', () => {
       expect(q('[data-testid="cards2-ticket"]')?.textContent).toContain('+$1');
    });
 
-   it.each(LANGS)('a miss: lands on "again", "Try again next time" and the notch bar line (%s)', async (lang) => {
+   it.each(LANGS)('a miss: lands on "again", "Try again next time", no notch bar (%s)', async (lang) => {
       state.locale = lang;
-      const lost = getLostSpinView({ notches: 2, notchesFor: 5, sureWaiting: false, locale: lang });
+      const lost = getLostSpinView({ locale: lang });
       await mount(
          createElement(LimitSpinWheel, {
             amount: 0,
@@ -243,16 +243,16 @@ describe('B1–B3 the spin', () => {
       expect(landedValue()).toBe('again');
       expect(q('[data-testid="limit-spin-lost"]')?.textContent).toBe(lang === 'en' ? 'Try again next time' : 'Subukan ulit sa susunod');
       expect(q('[data-testid="cards2-ticket"]')).toBeNull();
-      expect(q('[data-testid="cards2-notch"]')?.querySelectorAll('i.on').length).toBe(2);
-      expect(q('[data-testid="cards2-notch"]')?.textContent).toContain(
-         lang === 'en' ? '3 more and you get +$1 for sure' : '3 pa at sigurado na ang +$1 mo'
-      );
+      // The bar to a sure +$1 is gone (2026-12-06).
+      expect(q('[data-testid="cards2-notch"]')).toBeNull();
+      expect(container.textContent).not.toMatch(/for sure|sigurado/);
+      expect(container.textContent).toContain(lang === 'en' ? 'No raise this time. Thank you for paying.' : 'Walang dagdag ngayon. Salamat sa pagbabayad.');
       expect(q('[data-sign] .new')?.textContent).toBe('$15');
       expectClean(container.textContent ?? '');
    });
 
    it('a miss with no slice list: no wheel, the words only', async () => {
-      const lost = getLostSpinView({ notches: null, notchesFor: null, sureWaiting: false, locale: 'en' });
+      const lost = getLostSpinView({ locale: 'en' });
       await mount(createElement(LimitSpinWheel, { amount: 0, toLimit: 15, lost }));
       expect(q('[data-testid="cards2-wheel"]')).toBeNull();
       expect(q('[data-testid="limit-spin-lost"]')).not.toBeNull();

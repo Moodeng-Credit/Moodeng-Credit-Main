@@ -141,7 +141,9 @@ describe('campaign lucky try card', () => {
             })
          )
       );
-      expect(html).toContain('No win today. 3 more and you get +$1 for sure');
+      // An old stored result with the bar to a sure +$1: the bar is gone since 2026-12-06.
+      expect(html).toContain('No win today. Try again tomorrow');
+      expect(html).not.toContain('for sure');
       expect(html).not.toContain('What do you do first?');
    });
    it('reads the server answers; refusals keep only the server’s reason', () => {

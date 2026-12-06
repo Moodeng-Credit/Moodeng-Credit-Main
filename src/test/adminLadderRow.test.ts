@@ -206,16 +206,18 @@ describe('admin ladder row: the month, the sure path, the pass and the claims', 
       expect(monthText({ ...base, month_cap: null, month_used: 0, month_left: null })).toBeNull();
       expect(monthText({ ceiling: 140, source: 'sign_up', group: null })).toBeNull();
    });
-   it('the sure path: notches of 5, on-time repayments and the every-3rd rule, banked +$1s', () => {
-      expect(sureText({ ...base, month_cap: 5, notches: 3, notches_for: 5, repaid_count: 4, repay_every: 3, banked: 0 })).toBe(
-         '3 of 5 notches (a lost spin or lucky try adds one; full = a sure +$1) · on-time repayments 4 (a sure +$1 every 3) · nothing banked'
+   it('the sure path: on-time repayments and the every-3rd rule, banked +$1s (no notches since 2026-12-06)', () => {
+      expect(sureText({ ...base, month_cap: 5, repaid_count: 4, repay_every: 3, banked: 0 })).toBe(
+         'on-time repayments 4 (a sure +$1 every 3) · nothing banked'
       );
-      expect(sureText({ ...base, month_cap: 5, notches: 0, notches_for: 5, repaid_count: 0, repay_every: 3, banked: 1 })).toContain(
-         '1 banked +$1 waiting for room'
-      );
+      // Old notches the server may still send are never shown.
+      const withNotches = { ...base, month_cap: 5, notches: 3, notches_for: 5, repaid_count: 4, repay_every: 3, banked: 0 } as Ladder;
+      expect(sureText(withNotches)).not.toMatch(/notch/);
+      expect(sureText({ ...base, month_cap: 5, repaid_count: 0, repay_every: 3, banked: 1 })).toContain('1 banked +$1 waiting for room');
       expect(sureText({ ...base, month_cap: 5, banked: 2 })).toContain('2 banked +$1s waiting for room');
-      // Not on the tier rules and nothing collected: no line.
-      expect(sureText({ ceiling: 140, source: 'sign_up', group: null, notches: 0, repaid_count: 0, banked: 0 })).toBeNull();
+      // Not on the tier rules and nothing collected: no line (old notches alone never make one).
+      expect(sureText({ ceiling: 140, source: 'sign_up', group: null, repaid_count: 0, banked: 0 })).toBeNull();
+      expect(sureText({ ceiling: 140, source: 'sign_up', group: null, notches: 3, notches_for: 5 } as Ladder)).toBeNull();
    });
    it('claims: the switch, what is waiting, and each one earned vs claimed with the hours it took', () => {
       const claims = [
@@ -232,6 +234,9 @@ describe('admin ladder row: the month, the sure path, the pass and the claims', 
       expect(claimText(claims[1])).toBe('+$5 · held loan, on time · earned 10 Dec, 10:00 · claimed after 3.5 h');
       expect(claimText(claims[2])).toBe('+$1 · sure path · earned 1 Dec, 10:00 · claimed after 48 h');
       expect(claimText({ amount: 1, source: 'bank', earned_at: 'not a date' })).toBe('+$1 · banked +$1 landed · waiting to be claimed');
+      // The +$1 rule (2026-12-06): the +$1 for repaying and the every-3 extra; old 'sure' rows keep their label.
+      expect(claimText({ amount: 1, source: 'repay', earned_at: 'not a date' })).toBe('+$1 · +$1 for repaying · waiting to be claimed');
+      expect(claimText({ amount: 1, source: 'streak', earned_at: 'not a date' })).toBe('+$1 · every-3 extra · waiting to be claimed');
       expect(claimText({ amount: 1, source: 'something_new', earned_at: '2026-12-01T03:00:00Z' })).toContain('something_new');
    });
    it('the tier 1 pass: who, when and the note; said when it is recorded but not in use', () => {

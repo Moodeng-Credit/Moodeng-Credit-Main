@@ -36,14 +36,6 @@ export type LimitCeiling = {
    prizes: number[];
    /** 'budget': a loan repaid sooner than this many days after funding earns nothing. */
    earlyDays: number | null;
-   /** 'budget': the sure path's bar: `notches` of `notchesFor` (a lost spin adds one; full = a sure +$1). */
-   notches: number | null;
-   notchesFor: number | null;
-   /**
-    * 'budget': true = they have no counted repayment in the last 30 days, so a FULL bar stays full and gives
-    * nothing until they repay a loan on time (public.my_limit_ceiling "sure_needs_repay"). Only strictly true counts.
-    */
-   sureNeedsRepay?: boolean;
    /** The rule for a loan funded before the switch (creditTiers LADDER5_FROM): 'spin' = the first spin ladder. */
    prior: 'spin' | 'step';
    /** They have shown their income (the yes / no only; never an amount). */
@@ -53,10 +45,7 @@ export type LimitCeiling = {
 };
 
 /** The part of the ceiling answer the growth rule needs (creditTiers growthRuleFor). */
-export type LadderView = Pick<
-   LimitCeiling,
-   'mode' | 'budget' | 'budgetLeft' | 'prior' | 'step' | 'prizes' | 'earlyDays' | 'notches' | 'notchesFor' | 'sureNeedsRepay'
->;
+export type LadderView = Pick<LimitCeiling, 'mode' | 'budget' | 'budgetLeft' | 'prior' | 'step' | 'prizes' | 'earlyDays'>;
 
 const wholeAtLeast = (value: unknown, least: number): number | null => {
    if (value == null || typeof value === 'boolean' || value === '') return null;
@@ -83,8 +72,7 @@ export const parseLimitCeiling = (res: unknown): LimitCeiling | null => {
    // The rule without its monthly number can't be shown honestly: treat it as not known (plain rule).
    const hasBudget = value.mode === 'budget' && Number.isFinite(budget) && budget > 0;
    const stepRaw = wholeAtLeast(value.step, 1);
-   const notchesFor = hasBudget ? wholeAtLeast(value.notches_for, 1) : null;
-   const notches = notchesFor === null ? null : wholeAtLeast(value.notches, 0);
+   // notches / notches_for / sure_needs_repay (the old bar to a sure +$1) may still arrive: ignored (2026-12-06).
    return {
       ceiling,
       source,
@@ -98,10 +86,6 @@ export const parseLimitCeiling = (res: unknown): LimitCeiling | null => {
       prizes: hasBudget ? readPrizes(value.prizes) : [],
       // Never read as fewer days than the rule's own floor (the server never sends fewer either).
       earlyDays: hasBudget ? Math.max(wholeAtLeast(value.early_days, 1) ?? EARLY_MIN_DAYS, EARLY_MIN_DAYS) : null,
-      notches: notches === null || notchesFor === null ? null : Math.min(notches, notchesFor),
-      notchesFor: notches === null ? null : notchesFor,
-      // Strictly true, and only with the rule it belongs to: anything else reads as "the bar pays out".
-      sureNeedsRepay: hasBudget && value.sure_needs_repay === true,
       prior: value.prior === 'spin' ? 'spin' : 'step',
       // Strictly true: a missing key, a string or anything else is "no" / "off".
       hasProof: value.has_proof === true,

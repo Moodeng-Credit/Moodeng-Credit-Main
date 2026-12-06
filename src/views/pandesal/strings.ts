@@ -71,7 +71,8 @@ export const BAKERY_STRINGS = {
    /** NEW */
    overdue: { en: 'Repay your loan first.', fil: 'Bayaran muna ang loan mo.' },
    /** NEW (the lucky try is played in the trade) */
-   luckyMiss: { en: 'Not this time. It filled one on your bar.', fil: 'Hindi pa ngayon. May isang napuno sa bar mo.' },
+   // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+   luckyMiss: { en: 'Not this time.', fil: 'Hindi pa ngayon.' },
    /** NEW */
    luckyWon: { en: 'Lucky! +${a} is yours.', fil: "Swerte! Sa'yo na ang +${a}." },
    /** NEW */
@@ -182,35 +183,11 @@ export const HUB_STRINGS = {
    tLesson: { en: 'Lesson', fil: 'Aral' },
    tPlay: { en: 'Play', fil: 'Laro' },
    today: { en: 'Today', fil: 'Ngayon' },
-   barT: { en: '{n} tries and you get +${a} for sure', fil: '{n} subok, sigurado ang +${a} mo' },
-   barTop: { en: '{n} tries and +${a} is saved for you', fil: "{n} subok, at itatabi ang +${a} para sa'yo" },
-   barN: { en: '{h} of {n}', fil: '{h} sa {n}' },
-   barHow: { en: 'Every try that misses fills one. Nothing is wasted.', fil: 'Bawat subok na hindi tumama, may napupuno. Walang sayang.' },
-   barFrom: { en: 'Where yours came from', fil: "Saan galing ang sa'yo" },
-   srcSpin: { en: 'A spin that missed', fil: 'Spin na hindi tumama' },
-   srcTry: { en: 'A lucky try that missed', fil: 'Lucky try na hindi tumama' },
-   barNone: { en: 'No tries yet. Your first one will show here.', fil: 'Wala pang subok. Dito lalabas ang una mo.' },
-   /** NEW (server: not unlocked yet) */
-   barLocked: { en: 'Repay a loan on time to unlock it', fil: 'Magbayad ng loan on time para ma-unlock ito' },
-   /** NEW (the notch a missed spin just filled) */
-   justFilled: { en: 'Your spin filled one.', fil: 'Napuno ng spin mo ang isa.' },
-   winUp: { en: '+${a} is yours', fil: "Sa'yo na ang +${a}" },
-   winUp2: { en: 'Your limit is now ${n}.', fil: '${n} na ang limit mo.' },
-   winMonth: { en: 'Saved for next month', fil: 'Naitabi para sa susunod na buwan' },
-   winMonth2: { en: 'Your +${a} is safe. You can claim it next month.', fil: 'Ligtas ang +${a} mo. Makukuha mo sa susunod na buwan.' },
-   winTop: { en: 'You are at the top for now', fil: 'Nasa tuktok ka na sa ngayon' },
-   winTop2: { en: 'Your +${a} is kept safe for you.', fil: "Nakatabi ang +${a} mo para sa'yo." },
-   keptN: { en: '+${n} kept safe for you', fil: "+${n} nakatabi para sa'yo" },
-   savedN: { en: '+${n} saved for next month', fil: '+${n} nakatabi para sa susunod na buwan' },
-   giftLater: { en: 'Opens next month', fil: 'Bubukas sa susunod na buwan' },
-   month: { en: 'This month: ${u} of ${c}', fil: 'Ngayong buwan: ${u} sa ${c}' },
    limit: { en: 'Your limit', fil: 'Limit mo' },
    nice: { en: 'Nice!', fil: 'Ayos!' },
    ok: { en: 'Okay', fil: 'Okay' },
    back: { en: 'Back', fil: 'Bumalik' },
-   claim: { en: 'Claim +${a}', fil: 'Kunin ang +${a}' },
    waiting: { en: 'Your +${a} is waiting', fil: 'Naghihintay ang +${a} mo' },
-   winPre: { en: 'Tap to add it to your limit.', fil: 'I-tap para idagdag sa limit mo.' },
    jarT: { en: 'Repay jar', fil: 'Alkansya pambayad' },
    jarPick: { en: 'Pick the day you plan to repay', fil: 'Piliin ang araw na magbabayad ka' },
    jarTile0: { en: 'Pick your day', fil: 'Piliin ang araw mo' },
