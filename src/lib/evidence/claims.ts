@@ -1,0 +1,473 @@
+// Evidence record, phase 1: the claims model. One list of 14 claims per borrower, each with ONE status:
+//   none    = nothing yet
+//   said    = they told us
+//   shown   = a readable paper / photo / video is on file
+//   checked = read, and it fits what they said
+//   off     = read, and it does not fit
+// Built from data that already exists (income-question answers and reads, income documents, statements, proof
+// requests, the identity check) plus public.borrower_evidence rows (migration 20261207100000) for the new answers
+// that have no other home. Later phases pass the data in (sign-up, dashboard cards, the team page).
+//
+// Pure: no I/O, no clock, no browser. It only DESCRIBES what is on file: no rule, limit, score or decision reads it.
+// Undecided rules (under 4 months in this work, gaming, betting apps on the phone) are team flags only and never
+// change any other claim. Gaming is never betting.
+import {
+   BANDS,
+   bettingRead,
+   debtLate,
+   doesNotAddUp,
+   history30,
+   HISTORY_MIN_DAYS,
+   type IntakeAnswers,
+   type IntakeRead,
+   type IntakeReads,
+   isFamily,
+   OPTIONS,
+   proofIsHistory,
+   proofRead,
+   readFor,
+   saidLowPhp,
+   sideNamed,
+   usable
+} from '@/lib/intake/cards';
+
+export const CLAIM_IDS = [
+   'identity',
+   'job',
+   'job_start',
+   'pay',
+   'pay_lands',
+   'payday',
+   'business',
+   'side_income',
+   'bills',
+   'debts',
+   'betting',
+   'gaming',
+   'apps',
+   'need'
+] as const;
+export type ClaimId = (typeof CLAIM_IDS)[number];
+
+export type ClaimStatus = 'none' | 'said' | 'shown' | 'checked' | 'off';
+
+export type ClaimSource = {
+   kind: 'answer' | 'document' | 'statement' | 'proof_request' | 'video' | 'identity' | 'evidence_row';
+   label: string;
+   ref?: string | null;
+};
+
+/** Which AI / reader read it, and what it read, in plain words. */
+export type ClaimRead = { by: string; summary: string };
+
+export type Claim = {
+   id: ClaimId;
+   status: ClaimStatus;
+   said: string | null;
+   sources: ClaimSource[];
+   reads: ClaimRead[];
+   flags: string[];
+   /** This claim applies to this borrower and counts in the completeness meter. */
+   counts: boolean;
+};
+
+export type ClaimsIncomeDoc = {
+   doc_type: string | null;
+   readable: boolean;
+   monthly_php: number | null;
+   holder_match: boolean | null;
+   created_at: string;
+};
+export type ClaimsStatement = {
+   source_app: string | null;
+   status: string;
+   days_covered: number | null;
+   bet_total_php: number | null;
+   bet_names: string[];
+   holder_match: boolean | null;
+};
+export type ClaimsProofRequest = { status: string; item_ids: string[]; worry: 'none' | 'some' | 'serious' | null };
+export type ClaimsEvidenceRow = { claim: ClaimId; key: string; value: Record<string, unknown>; source: string };
+
+/** Everything later phases pass in. Every field may be missing. */
+export type ClaimsInput = {
+   answers?: IntakeAnswers | null;
+   reads?: IntakeReads | null;
+   identityVerified?: boolean | null;
+   incomeDocs?: ClaimsIncomeDoc[] | null;
+   statements?: ClaimsStatement[] | null;
+   proofRequests?: ClaimsProofRequest[] | null;
+   evidenceRows?: ClaimsEvidenceRow[] | null;
+   /** Carried for later phases (approved borrowers' cards); no claim reads it yet. */
+   hasFundedLoan?: boolean | null;
+};
+
+// ── small helpers ───────────────────────────────────────────────────────────────────────────────────
+/** ₱12,345 without the runtime's locale (deterministic everywhere). */
+const php = (n: number) =>
+   `₱${Math.round(n)
+      .toString()
+      .replace(/\B(?=(\d{3})+(?!\d))/g, ',')}`;
+const optLabel = (list: readonly { id: string; label: { en: string } }[], id: string | undefined | null) =>
+   id ? (list.find((x) => x.id === id)?.label.en ?? null) : null;
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
+const strList = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter((x): x is string => x !== null) : []);
+const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const docLabel = (t: string | null | undefined) => (t ? t.replace(/_/g, ' ') : 'document');
+/** A statement step that ended with a file read (complete, or partial = fewer days than asked). */
+const statementRead = (s: ClaimsStatement) => s.status === 'complete' || s.status === 'partial';
+const rowSource = (r: ClaimsEvidenceRow): ClaimSource => ({ kind: 'evidence_row', label: r.key, ref: r.source });
+
+const claim = (id: ClaimId, counts: boolean, parts: Partial<Omit<Claim, 'id' | 'counts'>> = {}): Claim => ({
+   id,
+   status: parts.status ?? 'none',
+   said: parts.said ?? null,
+   sources: parts.sources ?? [],
+   reads: parts.reads ?? [],
+   flags: parts.flags ?? [],
+   counts
+});
+
+const readSummary = (r: IntakeRead) =>
+   [docLabel(r.doc_type), typeof r.monthly_php === 'number' && r.monthly_php > 0 ? `${php(r.monthly_php)} a month` : null]
+      .filter(Boolean)
+      .join(' · ');
+
+export const JOB_START_BANDS = ['lt4', 'm4_12', 'gt12'] as const;
+export type JobStartBand = (typeof JOB_START_BANDS)[number];
+const JOB_START_SAID: Record<JobStartBand, string> = {
+   lt4: 'Less than 4 months',
+   m4_12: '4 to 12 months',
+   gt12: 'More than a year'
+};
+export const UNDER_4_MONTHS_FLAG = 'Under 4 months in this work';
+
+export const PAY_LANDS = ['gcash', 'maya', 'bank', 'cash'] as const;
+export type PayLands = (typeof PAY_LANDS)[number];
+const PAY_LANDS_SAID: Record<PayLands, string> = { gcash: 'GCash', maya: 'Maya', bank: 'Bank', cash: 'Cash' };
+/** Does a statement from this app back "my pay lands in …"? Bank = any app that is not GCash or Maya. */
+const appMatches = (where: PayLands, app: string | null) => {
+   if (!app) return false;
+   if (where === 'gcash' || where === 'maya') return app === where;
+   if (where === 'bank') return app !== 'gcash' && app !== 'maya';
+   return false; // cash has no app to match
+};
+
+/** Builds all 14 claims, in CLAIM_IDS order. Deterministic. */
+export function buildClaims(input: ClaimsInput): Claim[] {
+   const a: IntakeAnswers = input.answers ?? {};
+   const reads: IntakeReads = input.reads ?? {};
+   // Rows and statements come from the database: a jsonb value can be null or not an object, lists can be missing.
+   const rows: ClaimsEvidenceRow[] = (input.evidenceRows ?? []).map((r) => ({
+      ...r,
+      value: r.value && typeof r.value === 'object' && !Array.isArray(r.value) ? r.value : {}
+   }));
+   const statements: ClaimsStatement[] = (input.statements ?? []).map((s) => ({ ...s, bet_names: strList(s.bet_names) }));
+   const row = (key: string) => rows.find((r) => r.key === key);
+   const rowsFor = (c: ClaimId) => rows.filter((r) => r.claim === c);
+
+   // Income documents (approved borrowers' uploads): the newest readable one (ISO created_at sorts as text).
+   const docs = (input.incomeDocs ?? []).filter((d) => d.readable);
+   const newestDoc = docs.reduce<ClaimsIncomeDoc | null>((best, d) => (!best || d.created_at > best.created_at ? d : best), null);
+
+   const work = a.work;
+   const jobCounts = work !== 'student' && work !== 'none';
+
+   // identity
+   const identity = claim(
+      'identity',
+      true,
+      input.identityVerified === true ? { status: 'checked', sources: [{ kind: 'identity', label: 'Identity check passed' }] } : {}
+   );
+
+   // job
+   const proof = proofRead(a, reads);
+   const jobSources: ClaimSource[] = [];
+   const jobReads: ClaimRead[] = [];
+   const jobFlags: string[] = [];
+   const jobSaid = work === 'job' || work === 'sell' || work === 'family' ? optLabel(OPTIONS.work, work) : null;
+   if (jobSaid) jobSources.push({ kind: 'answer', label: 'Work answer' });
+   if (proof) {
+      jobSources.push({ kind: 'document', label: docLabel(proof.doc_type), ref: proof.path });
+      jobReads.push({ by: 'Income reader', summary: readSummary(proof) });
+   }
+   if (newestDoc) {
+      jobSources.push({ kind: 'document', label: docLabel(newestDoc.doc_type), ref: newestDoc.created_at });
+      jobReads.push({
+         by: 'Income document reader',
+         summary: [docLabel(newestDoc.doc_type), newestDoc.monthly_php ? `${php(newestDoc.monthly_php)} a month` : null]
+            .filter(Boolean)
+            .join(' · ')
+      });
+   }
+   // Proof requests after a call: their item ids are free-form, so they are listed without moving the status. A
+   // serious AI worry is flagged only while the team has not reviewed the send (as the Truth funnel does).
+   for (const pr of input.proofRequests ?? []) {
+      if (pr.status !== 'submitted' && pr.status !== 'reviewed') continue;
+      const items = Array.isArray(pr.item_ids) ? pr.item_ids.length : 0;
+      jobSources.push({ kind: 'proof_request', label: `Proof request (${items} item${items === 1 ? '' : 's'})` });
+      if (pr.status === 'submitted' && pr.worry === 'serious') jobFlags.push('Proof request: the AI is worried');
+   }
+   // "Own" proof: the intake read carries holder_name but no match against the account's name (the interview only
+   // knows "own" when it is given that name), so an intake proof alone stays 'shown'. An income document the server
+   // matched to their name (holder_match) makes it 'checked'.
+   const jobShown = Boolean(proof || newestDoc);
+   const jobStatus: ClaimStatus = jobShown ? (newestDoc?.holder_match === true ? 'checked' : 'shown') : jobSaid ? 'said' : 'none';
+   const job = claim('job', jobCounts, { status: jobStatus, said: jobSaid, sources: jobSources, reads: jobReads, flags: jobFlags });
+
+   // job_start (evidence row job_start_band {band}); under 4 months is a team flag only, never 'off'.
+   const startRow = row('job_start_band');
+   const band = str(startRow?.value.band);
+   const startBand = (JOB_START_BANDS as readonly string[]).includes(band ?? '') ? (band as JobStartBand) : null;
+   const jobStart = claim(
+      'job_start',
+      jobCounts,
+      startRow
+         ? {
+              status: 'said',
+              said: startBand ? JOB_START_SAID[startBand] : null,
+              sources: [rowSource(startRow)],
+              flags: startBand === 'lt4' ? [UNDER_4_MONTHS_FLAG] : []
+           }
+         : {}
+   );
+
+   // pay: said = their band; shown = a read monthly figure; checked / off = does it add up (the same test as the
+   // income questions).
+   const saidBand = a.band ? BANDS[a.band].label.en : null;
+   const shownPhp =
+      proof && typeof proof.monthly_php === 'number' && proof.monthly_php > 0
+         ? proof.monthly_php
+         : newestDoc && typeof newestDoc.monthly_php === 'number' && newestDoc.monthly_php > 0
+           ? newestDoc.monthly_php
+           : null;
+   const payReads: ClaimRead[] =
+      shownPhp != null ? [{ by: proof ? 'Income reader' : 'Income document reader', summary: `${php(shownPhp)} a month` }] : [];
+   let payStatus: ClaimStatus = saidBand ? 'said' : 'none';
+   const payFlags: string[] = [];
+   if (shownPhp != null) {
+      if (!saidBand) payStatus = 'shown';
+      else if (doesNotAddUp(saidLowPhp(a), shownPhp)) {
+         payStatus = 'off';
+         payFlags.push(`Said ${saidBand}, papers show ${php(shownPhp)} a month`);
+      } else payStatus = 'checked';
+   }
+   const pay = claim('pay', jobCounts, {
+      status: payStatus,
+      said: saidBand,
+      sources: [
+         ...(saidBand ? [{ kind: 'answer' as const, label: 'Pay answer' }] : []),
+         ...(proof ? [{ kind: 'document' as const, label: docLabel(proof.doc_type), ref: proof.path }] : []),
+         ...(!proof && newestDoc && shownPhp != null
+            ? [{ kind: 'document' as const, label: docLabel(newestDoc.doc_type), ref: newestDoc.created_at }]
+            : [])
+      ],
+      reads: payReads,
+      flags: payFlags
+   });
+
+   // pay_lands (evidence row pay_lands {where}); shown = a money history is on file; checked = a statement from
+   // the app they named. Only statements carry the app (source_app); an interview read does not, so it shows only.
+   const landsRow = row('pay_lands');
+   const whereRaw = str(landsRow?.value.where);
+   const where = (PAY_LANDS as readonly string[]).includes(whereRaw ?? '') ? (whereRaw as PayLands) : null;
+   const gcashRead = readFor(a, reads, 'gcash'); // a read counts only for the file still on the answer
+   const historyStatements = statements.filter(statementRead);
+   const landsShown = usable(gcashRead) || historyStatements.length > 0;
+   const landsMatch = where != null && historyStatements.some((s) => appMatches(where, s.source_app));
+   const payLands = claim('pay_lands', jobCounts, {
+      status: landsShown ? (landsMatch ? 'checked' : 'shown') : landsRow ? 'said' : 'none',
+      said: where ? PAY_LANDS_SAID[where] : null,
+      sources: [
+         ...(landsRow ? [rowSource(landsRow)] : []),
+         ...(usable(gcashRead) && gcashRead
+            ? [{ kind: 'document' as const, label: docLabel(gcashRead.doc_type), ref: gcashRead.path }]
+            : []),
+         ...historyStatements.map((s) => ({ kind: 'statement' as const, label: `${s.source_app ?? 'unknown app'} statement` }))
+      ]
+   });
+
+   // payday: said = the payday (or family "when") answer; shown = a read that found the paydays or payslip halves.
+   const paydaySaid = optLabel(OPTIONS.payday, a.payday) ?? optLabel(OPTIONS.famwhen, a.famwhen);
+   const paydayRead = [readFor(a, reads, 'proof'), gcashRead].find(
+      (r) => usable(r) && r && ((r.payday_php && Object.keys(r.payday_php).length > 0) || r.pay_halves)
+   );
+   const payday = claim('payday', work === 'job', {
+      status: paydayRead ? 'shown' : paydaySaid ? 'said' : 'none',
+      said: paydaySaid,
+      sources: [
+         ...(paydaySaid ? [{ kind: 'answer' as const, label: 'Payday answer' }] : []),
+         ...(paydayRead ? [{ kind: 'document' as const, label: docLabel(paydayRead.doc_type), ref: paydayRead.path }] : [])
+      ],
+      reads: paydayRead?.pay_halves
+         ? [{ by: 'Income reader', summary: `Payslips for ${paydayRead.pay_halves.got.join(', ') || 'one cut-off'}` }]
+         : []
+   });
+
+   // business: counts when they sell / freelance or named a business type; shown = a business photo is on file.
+   const bizRow = row('business_type');
+   const bizPhotos = rows.filter((r) => r.key.startsWith('biz_photo:'));
+   const bizSaid = str(bizRow?.value.type) ?? (work === 'sell' ? optLabel(OPTIONS.work, 'sell') : null);
+   const business = claim('business', work === 'sell' || Boolean(bizRow), {
+      status: bizPhotos.length ? 'shown' : bizRow || bizSaid ? 'said' : 'none',
+      said: bizSaid,
+      sources: [
+         ...(bizRow ? [rowSource(bizRow)] : work === 'sell' ? [{ kind: 'answer' as const, label: 'Work answer' }] : []),
+         ...bizPhotos.map(rowSource)
+      ]
+   });
+
+   // side_income: informational.
+   const side = sideNamed(a) ? a.side : undefined;
+   const sideSaid = side
+      ? [
+           (side.from ?? []).map((f) => optLabel(OPTIONS.sidefrom, f) ?? f).join(', ') || null,
+           side.amount ? `${php(side.amount)} a month` : null
+        ]
+           .filter(Boolean)
+           .join(' · ') || 'Yes'
+      : null;
+   const sideIncome = claim('side_income', false, {
+      status: sideSaid ? 'said' : 'none',
+      said: sideSaid,
+      sources: sideSaid ? [{ kind: 'answer', label: 'Side income answer' }] : []
+   });
+
+   // bills: said = rent or bills answered; shown = the bill photo was read.
+   const billRead = readFor(a, reads, 'bill');
+   const billsSaid = a.rent || a.bills ? [rentSaid(a), billsAmountSaid(a)].filter(Boolean).join(' · ') || null : null;
+   const bills = claim('bills', true, {
+      status: usable(billRead) ? 'shown' : a.rent || a.bills ? 'said' : 'none',
+      said: billsSaid,
+      sources: [
+         ...(a.rent || a.bills ? [{ kind: 'answer' as const, label: 'Rent and bills answers' }] : []),
+         ...(usable(billRead) && billRead ? [{ kind: 'document' as const, label: docLabel(billRead.doc_type), ref: billRead.path }] : [])
+      ],
+      reads:
+         usable(billRead) && billRead && typeof billRead.amount_due === 'number'
+            ? [{ by: 'Bill reader', summary: `${php(billRead.amount_due)} due` }]
+            : []
+   });
+
+   // debts: informational; late debts and debt rows (deductions, "someone lent it to me") are team flags.
+   const debtRows = rowsFor('debts');
+   const debtFlags = [...(debtLate(a) ? ['Late on a debt'] : []), ...debtRows.map((r) => `Debt noted: ${str(r.value.label) ?? r.key}`)];
+   const debtsSaid =
+      a.debts?.has === 'no'
+         ? 'No debts'
+         : a.debts?.has === 'yes'
+           ? [
+                (a.debts.who ?? []).map((w) => optLabel(OPTIONS.owe, w) ?? w).join(', ') || null,
+                a.debts.monthly ? `${php(a.debts.monthly)} a month` : null
+             ]
+                .filter(Boolean)
+                .join(' · ') || 'Has debts'
+           : null;
+   const debts = claim('debts', false, {
+      status: a.debts || debtRows.length ? 'said' : 'none',
+      said: debtsSaid,
+      sources: [...(a.debts ? [{ kind: 'answer' as const, label: 'Debts answer' }] : []), ...debtRows.map(rowSource)],
+      flags: debtFlags
+   });
+
+   // betting: a month of money history completes it (no betting in it is itself a reading). Only money-history
+   // reads and statements feed it; gaming and apps rows never do.
+   const historyRead = (() => {
+      const main = isFamily(a) || (history30(reads) && proofIsHistory(a, reads)) ? readFor(a, reads, 'proof') : gcashRead;
+      return usable(main) ? main : usable(gcashRead) ? gcashRead : undefined;
+   })();
+   // A month = at least HISTORY_MIN_DAYS of dates (the same test as the income questions). Less = shown, not checked.
+   const readIsMonth =
+      Boolean(historyRead) && Math.max(historyRead?.history?.span_days ?? 0, historyRead?.period_days ?? 0) >= HISTORY_MIN_DAYS;
+   const fullStatement = statements.some((s) => s.status === 'complete' && (s.days_covered == null || s.days_covered >= HISTORY_MIN_DAYS));
+   const found = bettingRead(a, reads);
+   const betStatements = statements.filter((s) => (s.bet_total_php ?? 0) > 0);
+   const betFlags = [
+      ...(found ? [`Betting in money history: ${php(found.total_php)} (${found.count} time${found.count === 1 ? '' : 's'})`] : []),
+      ...betStatements.map(
+         (s) =>
+            `Betting on ${s.source_app ?? 'a'} statement: ${php(s.bet_total_php as number)}${s.bet_names.length ? ` (${s.bet_names.join(', ')})` : ''}`
+      )
+   ];
+   const anyHistory = Boolean(historyRead) || historyStatements.length > 0;
+   const bettingStatus: ClaimStatus = betFlags.length ? 'off' : readIsMonth || fullStatement ? 'checked' : anyHistory ? 'shown' : 'none';
+   const betting = claim('betting', true, {
+      status: bettingStatus,
+      sources: [
+         ...(historyRead ? [{ kind: 'document' as const, label: docLabel(historyRead.doc_type), ref: historyRead.path }] : []),
+         ...historyStatements.map((s) => ({ kind: 'statement' as const, label: `${s.source_app ?? 'unknown app'} statement` }))
+      ],
+      reads: historyRead?.history
+         ? [{ by: 'History reader', summary: `${historyRead.history.span_days} days, ${historyRead.history.lines} lines` }]
+         : [],
+      flags: betFlags
+   });
+
+   // gaming: informational, its own count, from evidence rows only. A row the system wrote (an AI read) = shown.
+   const gamingRows = rowsFor('gaming');
+   const gamingFlags = gamingRows.flatMap((r) => {
+      const total = num(r.value.total_php);
+      const names = strList(r.value.names);
+      return total != null && total > 0 ? [`Gaming: ${php(total)}${names.length ? ` (${names.join(', ')})` : ''}`] : [];
+   });
+   const gaming = claim('gaming', false, {
+      status: gamingRows.some((r) => r.source === 'system') ? 'shown' : gamingRows.length ? 'said' : 'none',
+      sources: gamingRows.map(rowSource),
+      flags: gamingFlags
+   });
+
+   // apps: the apps screen recording read (evidence row apps_recording). Betting apps seen = a team flag only.
+   const appRows = rowsFor('apps');
+   const recording = appRows.find((r) => r.key === 'apps_recording');
+   const bettingApps = recording ? strList(recording.value.betting_apps) : [];
+   const apps = claim('apps', false, {
+      status: recording ? 'shown' : 'none',
+      sources: appRows.map((r) => ({ ...rowSource(r), kind: r.key === 'apps_recording' ? ('video' as const) : ('evidence_row' as const) })),
+      flags: bettingApps.length ? [`Betting app on phone: ${bettingApps.join(', ')}`] : []
+   });
+
+   // need: what the loan is for.
+   const needSaid = a.purpose ? (str(a.purpose.other) ?? optLabel(OPTIONS.purpose, a.purpose.v) ?? a.purpose.v) : null;
+   const need = claim('need', false, {
+      status: needSaid ? 'said' : 'none',
+      said: needSaid,
+      sources: needSaid ? [{ kind: 'answer', label: 'Loan purpose answer' }] : []
+   });
+
+   const byId: Record<ClaimId, Claim> = {
+      identity,
+      job,
+      job_start: jobStart,
+      pay,
+      pay_lands: payLands,
+      payday,
+      business,
+      side_income: sideIncome,
+      bills,
+      debts,
+      betting,
+      gaming,
+      apps,
+      need
+   };
+   return CLAIM_IDS.map((id) => byId[id]);
+}
+
+function rentSaid(a: IntakeAnswers): string | null {
+   if (!a.rent) return null;
+   if (a.rent.mode === 'none') return 'No rent';
+   return a.rent.amount ? `Rent ${php(a.rent.amount)}${a.rent.mode === 'share' ? ' (shared)' : ''}` : 'Pays rent';
+}
+function billsAmountSaid(a: IntakeAnswers): string | null {
+   if (!a.bills) return null;
+   return a.bills.none ? 'No bills' : a.bills.amount ? `Bills ${php(a.bills.amount)}` : 'Pays bills';
+}
+
+/**
+ * How complete the evidence is: of the claims that count for this borrower, how many are shown or checked. A
+ * claim that is 'off' is not counted as shown. Completeness only: never a risk read.
+ */
+export function completeness(claims: Claim[]): { shown: number; total: number } {
+   const counted = claims.filter((c) => c.counts);
+   return { shown: counted.filter((c) => c.status === 'shown' || c.status === 'checked').length, total: counted.length };
+}
