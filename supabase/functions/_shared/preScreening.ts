@@ -20,7 +20,8 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { postDiscord } from './discord.ts';
 import { readCoeFor } from './coeSalary.ts';
 import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, settingCut } from './geminiPreScreen.ts';
-import { type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
+import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
+import { DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
 import { intakeCardLines, placeIntake } from './intakePlacement.ts';
 import { statementForPreScreening } from './statementTeam.ts'; // HOOK: statement step
 import { incomeCheckRow } from './incomeCheckLink.ts';
@@ -48,7 +49,8 @@ import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, ty
 import { withToday } from './aiToday.ts';
 import { withProfileButton } from './adminProfile.ts';
 import { askToUnlockPdf, isLockedPdf } from './lockedPdfAsk.ts';
-import { gamblingNotCheckedLine, gamblingRedFlag, keepEarlierGambling, loadGamblingMerchants, scanForGambling, type StatementGambling } from './statementGambling.ts';
+import { gamblingMerchantsFrom, gamblingNotCheckedLine, gamblingRedFlag, keepEarlierGambling, scanForGambling, type StatementGambling } from './statementGambling.ts';
+import { GAMBLING_SEED } from './intakeInterviewSignals.ts';
 import { loadPasswordAccount, unlockLockedPdfs, unlockTeamLine } from './pdfUnlock.ts';
 import { applyUrgency, urgencyCheck } from './preScreenUrgency.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
@@ -810,6 +812,23 @@ async function missingLines(svc: SupabaseClient, row: Row, grade: PreScreenGrade
    }
 }
 
+/**
+ * The grade's settings in one query: the team's gambling merchant list (as statementGambling.loadGamblingMerchants)
+ * and the document_scans setting (documentScans.ts). Never throws: unreadable = the seed and scans off.
+ */
+async function loadGradeSettings(svc: SupabaseClient): Promise<{ merchants: readonly string[]; scans: boolean }> {
+   try {
+      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', DOCUMENT_SCANS_KEY]);
+      const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
+      return {
+         merchants: gamblingMerchantsFrom(rows.find((r) => r.key === 'gambling_merchants')?.value),
+         scans: scansOnValue(rows.find((r) => r.key === DOCUMENT_SCANS_KEY)?.value)
+      };
+   } catch {
+      return { merchants: GAMBLING_SEED, scans: false };
+   }
+}
+
 export async function gradePreScreening(
    svc: SupabaseClient,
    id: string,
@@ -837,7 +856,14 @@ export async function gradePreScreening(
    let incomeRead: IncomeProofRead | null = null;
    // Every line of their history checked for gambling (statementGambling.ts); runs next to the grade.
    let gambling: StatementGambling | null = null;
-   const merchants = loadGamblingMerchants(svc);
+   // The team's merchant list and the document_scans setting, in one query.
+   const settings = loadGradeSettings(svc);
+   const merchants = settings.then((s) => s.merchants);
+   // document_scans on: the DeepSeek reads below also keep their full output (documentScans.ts), in the background.
+   const keepScan = (doc: Extracted | null, paths: string[], bytes: Uint8Array[]) => {
+      if (!doc) return;
+      keepDocumentScan(svc, { userId: row.user_id ?? null, preScreeningId: row.id, origin: 'prescreen_grade', slot: null, paths, doc, holderName: row.name ?? null, bytes });
+   };
    let pdfLocked = false;
    // How a locked proof-of-income PDF was opened, for the team card (never the password).
    let pdfUnlock: 'standard' | 'typed' | 'failed' | null = null;
@@ -915,10 +941,14 @@ export async function gradePreScreening(
          const openFiles = files.filter((f) => !isLockedPdf(f));
          const openedFiles = unlocked ? files.filter((f) => unlocked.passwords[f.name]) : [];
          // An opened PDF is read first, so Gemini grades the answers knowing what it shows (it never gets the file).
+         const scans = (await settings).scans;
          const pdfRead =
             openedFiles.length && apiKey
-               ? await readIncomeDoc(apiKey, openedFiles, { passwords: unlocked!.passwords }).then(
-                    (r) => r.read,
+               ? await readIncomeDoc(apiKey, openedFiles, { passwords: unlocked!.passwords, ...(scans ? { scan: true } : {}) }).then(
+                    (r) => {
+                       if (scans) keepScan(r.doc, incomeFiles.filter((_, i) => openedFiles.includes(files[i])).map((f) => f.path), openedFiles.map((f) => f.bytes));
+                       return r.read;
+                    },
                     (err) => {
                        problems.push(`income proof: ${err instanceof Error ? err.message : String(err)}`);
                        return null;
@@ -993,7 +1023,12 @@ export async function gradePreScreening(
                     merchants: await merchants,
                     ownNames: [row.name, ...otherNames]
                  }).catch(() => null);
-                 incomeRead = unlocked ? (await readIncomeDoc(apiKey, loaded, { passwords: unlocked.passwords })).read : await readIncomeProof(apiKey, loaded);
+                 const scans = (await settings).scans;
+                 if (scans) {
+                    const out = await readIncomeDoc(apiKey, loaded, { ...(unlocked ? { passwords: unlocked.passwords } : {}), scan: true });
+                    keepScan(out.doc, incomeFiles.map((f) => f.path), loaded.map((f) => f.bytes));
+                    incomeRead = out.read;
+                 } else incomeRead = unlocked ? (await readIncomeDoc(apiKey, loaded, { passwords: unlocked.passwords })).read : await readIncomeProof(apiKey, loaded);
                  gambling = await scanning;
                  if (unlocked && carried && !incomeRead.readable) incomeRead = carried;
                  if (!incomeRead.readable && incomeRead.problem) problems.push(`income proof: ${incomeRead.problem}`);

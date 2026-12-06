@@ -34,6 +34,8 @@ import { chatTokens, logAiUsage } from './aiUsage.ts';
 // Reads the pages (it sees images). Thinking off: it's copying rows, and with thinking on (DeepSeek's
 // default) the hidden reasoning used up the answer's room — 5 screenshots "too long to read", Nov 11.
 const MODEL = 'deepseek-flash';
+/** The reader's model, for the stored copy of a read (documentScans.ts). */
+export const READER_MODEL = MODEL;
 // Writes the lending opinion from the document + the borrower's history. Text only, so the bigger
 // model with thinking on is cheap (one call per send).
 const OPINION_MODEL = 'deepseek-v4-pro';
@@ -72,6 +74,14 @@ export type Payslip = {
    net_pay: Nullable<number>;
    deduction_sections?: Array<{ label: string; amount: number }>;
    rechecked?: boolean;
+   /**
+    * Only read when the document_scans setting is on (SCAN_NOTE); absent otherwise. deduction_lines = every single
+    * deduction line as printed (not the block subtotals); hire_date = a printed date hired (YYYY-MM-DD); ytd_gross =
+    * a printed year-to-date gross. Never used by the payslip arithmetic (payslipAddsUp / reconcilePayslip).
+    */
+   deduction_lines?: Array<{ label: string; amount: number }>;
+   hire_date?: Nullable<string>;
+   ytd_gross?: Nullable<number>;
 };
 export type Extracted = {
    readable: boolean;
@@ -1008,15 +1018,36 @@ SECOND LOOK AT THIS PAYSLIP: on the first read gross pay − deductions did not 
  */
 export const pickRecheckedPayslip = (first: Payslip, again: Nullable<Payslip>): Payslip => {
    if (again && payslipAddsUp(again) && first.net_pay != null && again.net_pay != null && Math.abs(again.net_pay - first.net_pay) <= 1) {
-      return { ...again, employer: again.employer ?? first.employer, rechecked: true };
+      return { ...keepScanExtras(first, again), employer: again.employer ?? first.employer, rechecked: true };
    }
    return { ...first, rechecked: true };
 };
 
+/**
+ * The scan-only payslip keys (deduction_lines, hire_date, ytd_gross) the first read had and the recheck didn't
+ * give, carried over. Adds nothing when the first read has none (setting off). Pure.
+ */
+const keepScanExtras = (first: Payslip, again: Payslip): Payslip => ({
+   ...again,
+   ...(first.deduction_lines !== undefined && again.deduction_lines === undefined ? { deduction_lines: first.deduction_lines } : {}),
+   ...(first.hire_date !== undefined && again.hire_date === undefined ? { hire_date: first.hire_date } : {}),
+   ...(first.ytd_gross !== undefined && again.ytd_gross === undefined ? { ytd_gross: first.ytd_gross } : {})
+});
+
+/**
+ * The scan-only payslip keys, only when the model sent them (never added as empty, so a read without SCAN_NOTE
+ * keeps exactly today's shape). Pure.
+ */
+const scanExtrasOf = (p: Record<string, unknown>): Pick<Payslip, 'deduction_lines' | 'hire_date' | 'ytd_gross'> => ({
+   ...(Array.isArray(p.deduction_lines) ? { deduction_lines: sectionsOf(p.deduction_lines) } : {}),
+   ...('hire_date' in p ? { hire_date: typeof p.hire_date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(p.hire_date.trim()) ? p.hire_date.trim() : null } : {}),
+   ...('ytd_gross' in p ? { ytd_gross: numOrNull(p.ytd_gross) } : {})
+});
+
 const DOC_TYPES = new Set(['gcash_history', 'maya_history', 'bank_statement', 'payslip', 'remittance', 'business_permit', 'gig_earnings', 'seller_payout', 'freelance_earnings', 'sss_contributions', 'other']);
 
 /** Make whatever came back match Extracted exactly (JSON mode has no schema). Pure. */
-export const normalizeExtracted = (raw: Record<string, unknown>): Extracted => {
+export const normalizeExtracted = (raw: Record<string, unknown>, opts: { scan?: boolean } = {}): Extracted => {
    const p = raw.payslip as Record<string, unknown> | null | undefined;
    return {
       readable: raw.readable !== false,
@@ -1029,7 +1060,7 @@ export const normalizeExtracted = (raw: Record<string, unknown>): Extracted => {
       period_end: strOrNull(raw.period_end),
       opening_balance: numOrNull(raw.opening_balance),
       closing_balance: numOrNull(raw.closing_balance),
-      payslip: p && typeof p === 'object' ? reconcilePayslip({ employer: strOrNull(p.employer), gross_pay: numOrNull(p.gross_pay), total_deductions: numOrNull(p.total_deductions), net_pay: numOrNull(p.net_pay), deduction_sections: sectionsOf(p.deduction_sections) }) : null,
+      payslip: p && typeof p === 'object' ? reconcilePayslip({ employer: strOrNull(p.employer), gross_pay: numOrNull(p.gross_pay), total_deductions: numOrNull(p.total_deductions), net_pay: numOrNull(p.net_pay), deduction_sections: sectionsOf(p.deduction_sections), ...(opts.scan === true ? scanExtrasOf(p) : {}) }) : null,
       fields: arr<Record<string, unknown>>(raw.fields).map((f) => ({
          key: String(f.key ?? ''),
          label: String(f.label ?? f.key ?? ''),
@@ -1209,6 +1240,20 @@ export const BILL_NOTE = `
 
 THIS UPLOAD IS A BILL (electricity, water, internet or phone), sent to show the person's monthly costs, not proof of income. For this upload only the "not proof of income" rule does not apply: read it (readable true when you can read it), doc_type other, transactions empty, and put these in fields (value as plain text, numbers without commas): {"key": "amount_due", "value": the total amount due}, {"key": "due_date", "value": the due date as YYYY-MM-DD}, {"key": "months_late", "value": how many months are unpaid or overdue as printed (a previous unpaid balance, arrears, a disconnection notice), 0 when none is shown}, {"key": "account_name", "value": the name on the bill}.`;
 
+// document_scans setting on (documentScans.ts): payslips also give every deduction line, a printed hire date and the
+// year-to-date gross, for the follow-up questions and the "4+ months in this job" check. Payslip keys only; the
+// arithmetic checks never read them.
+export const SCAN_NOTE = `
+
+PAYSLIPS ONLY (skip this for any other document): inside "payslip" add three more keys. "deduction_lines": EVERY single deduction line exactly as printed, one entry per line, with its own amount: [{"label": "SSS Contribution", "amount": 450}, {"label": "SSS Loan", "amount": 1200}, {"label": "Withholding Tax", "amount": 300}]. List the lines themselves, not only the block subtotals (deduction_sections keeps the subtotals as before). "hire_date": the date hired / employment date / date started as YYYY-MM-DD when one is printed, else null. "ytd_gross": the year-to-date gross pay when printed, else null. Copy what is printed, never guess.`;
+
+/**
+ * The extra system text for one read: the bill note, the caller's note, then SCAN_NOTE (only when scan is on).
+ * With scan off this is exactly what was sent before document_scans existed. Pure.
+ */
+export const readerNote = (opts: { bill?: boolean; note?: string; scan?: boolean } = {}): string =>
+   (opts.bill ? BILL_NOTE : '') + (opts.note ?? '') + (opts.scan === true ? SCAN_NOTE : '');
+
 const extract = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
    const doc = await extractOnce(apiKey, files, extraSystem, open);
    if (doc.doc_type !== 'payslip' || !doc.payslip || payslipAddsUp(doc.payslip) !== false) return doc;
@@ -1261,7 +1306,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
          [...batch.flat(), { type: 'text', text: `Read ${of} as one person's proof of income. Keep the page numbers printed above each page. Reply in json.` }],
          16000,
          { feature: 'income_read' }
-      ).then(normalizeExtracted);
+      ).then((raw) => normalizeExtracted(raw, { scan: extraSystem.includes(SCAN_NOTE) }));
 
    // Up to 3 pages: one read, so the model sees them together. More (a long history, many screenshots
    // full of rows) can run past one answer's length (Nov 11: 5 GoTyme screenshots), so read 2 pages
@@ -1329,7 +1374,7 @@ export const readIncomeProof = async (
 export const readIncomeDoc = async (
    apiKey: string,
    files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string }>,
-   opts: { bill?: boolean; note?: string } & PdfOpen = {}
+   opts: { bill?: boolean; note?: string; scan?: boolean } & PdfOpen = {}
 ): Promise<{ read: IncomeProofRead; doc: Extracted | null }> => {
    const warnings: string[] = [];
    const loaded: LoadedFile[] = [];
@@ -1371,7 +1416,7 @@ export const readIncomeDoc = async (
    if (!loaded.length) return { read: empty('no file the AI can open'), doc: null };
    let doc: Extracted;
    try {
-      doc = await extract(apiKey, loaded, (opts.bill ? BILL_NOTE : '') + (opts.note ?? ''), { passwords: opts.passwords, maxPages: opts.maxPages });
+      doc = await extract(apiKey, loaded, readerNote(opts), { passwords: opts.passwords, maxPages: opts.maxPages });
    } catch (err) {
       return { read: empty(err instanceof Error ? err.message.slice(0, 200) : String(err)), doc: null };
    }

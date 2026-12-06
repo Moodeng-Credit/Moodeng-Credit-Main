@@ -5,6 +5,7 @@ import {
    chunk,
    cleanLine,
    gamblingInLines,
+   gamblingMerchantsFrom,
    gamblingName,
    gamblingNotCheckedLine,
    gamblingRedFlag,
@@ -127,4 +128,13 @@ Deno.test('bench score', () => {
    const r = (id: string, expected: boolean, found: number) => ({ id, expected, found, names: [], checked: null, error: null, ok: expected === found > 0 });
    const s = benchScore([r('aaaaaaaa-1', true, 3), r('bbbbbbbb-1', true, 0), r('cccccccc-1', false, 0), r('dddddddd-1', false, 2)]);
    assertEquals(s, { caught: '1/2', false_alarms: '1/2', missed: ['bbbbbbbb'], wrongly_flagged: ['dddddddd'] });
+});
+
+Deno.test('gamblingMerchantsFrom: the stored list plus the seed; anything else = the seed', () => {
+   assertEquals(gamblingMerchantsFrom(null), GAMBLING_SEED);
+   assertEquals(gamblingMerchantsFrom(undefined), GAMBLING_SEED);
+   assertEquals(gamblingMerchantsFrom('not json'), GAMBLING_SEED);
+   assertEquals(gamblingMerchantsFrom('[]'), GAMBLING_SEED);
+   assertEquals(gamblingMerchantsFrom('{"a": 1}'), GAMBLING_SEED);
+   assertEquals(gamblingMerchantsFrom('[" Lucky Test Bet ", "x", 7]'), [...new Set(['Lucky Test Bet', ...GAMBLING_SEED])]);
 });

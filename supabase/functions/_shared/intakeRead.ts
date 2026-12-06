@@ -6,6 +6,7 @@
 // rows it read; a bill gets one extra note in the prompt (incomeDocs BILL_NOTE).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
 import { computeMetrics, type Extracted, type IncomeProofRead, PAYSLIP_LIST_NOTE, readIncomeDoc, slipsOf } from './incomeDocs.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
@@ -259,6 +260,8 @@ export async function readIntakeUpload(
    let read: IntakeRead;
    if (!apiKey) read = failed(path, 'failed');
    else {
+      // The team's lists and the document_scans setting, in one query, started next to the downloads.
+      const settings = loadIntakeSettings(svc);
       const files = await Promise.all(
          list.map(async (p) => {
             const file = await svc.storage.from(BUCKET).download(p);
@@ -273,10 +276,23 @@ export async function readIntakeUpload(
          const all = files as Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }>;
          const chunks: Array<typeof all> = [];
          for (let i = 0; i < all.length; i += HISTORY_CHUNK_FILES) chunks.push(all.slice(i, i + HISTORY_CHUNK_FILES));
-         const outs = (await Promise.all(chunks.map((c) => readIncomeDoc(apiKey, c, { bill: card === 'bill', ...(card === 'proof' ? { note: PAYSLIP_LIST_NOTE } : {}) }).catch(() => null)))).filter((o): o is NonNullable<typeof o> => Boolean(o));
+         const { lists, scans } = await settings;
+         const outs = (
+            await Promise.all(
+               chunks.map(async (c, n) => {
+                  const o = await readIncomeDoc(apiKey, c, { bill: card === 'bill', ...(card === 'proof' ? { note: PAYSLIP_LIST_NOTE } : {}), ...(scans ? { scan: true } : {}) }).catch(() => null);
+                  // document_scans on: keep the reader's full output for this read (background, never fails the read).
+                  if (scans && o?.doc) {
+                     const from = n * HISTORY_CHUNK_FILES;
+                     keepDocumentScan(svc, { userId, preScreeningId: row.id, origin: 'intake_card', slot: card, paths: list.slice(from, from + c.length), doc: o.doc, bytes: c.map((f) => f.bytes) });
+                  }
+                  return o;
+               })
+            )
+         ).filter((o): o is NonNullable<typeof o> => Boolean(o));
          const out = outs.find((o) => o.read.readable) ?? outs[0] ?? null;
          const doc = out?.doc && outs.length > 1 ? { ...out.doc, transactions: mergeTransactions(outs.flatMap((o) => (o.doc ? [o.doc] : []))) } : (out?.doc ?? null);
-         read = out ? toIntakeRead(card as 'proof' | 'bill' | 'gcash' | 'extra', path, out.read, doc, { lists: await loadLists(svc) }) : failed(path, 'failed');
+         read = out ? toIntakeRead(card as 'proof' | 'bill' | 'gcash' | 'extra', path, out.read, doc, { lists }) : failed(path, 'failed');
          // A payslip: which cut-offs came, which one is still needed, and the month's pay once both are in.
          if (card === 'proof' && out) read = payslipCard(read, doc);
       }
@@ -288,8 +304,16 @@ export async function readIntakeUpload(
 
 /** INTERVIEW hook: the team's maintained lists (telegram_bot_settings.gambling_merchants / lender_names), else the seeds. */
 export async function loadLists(svc: SupabaseClient): Promise<Lists> {
+   return (await loadIntakeSettings(svc)).lists;
+}
+
+/**
+ * The lists above plus the document_scans setting (documentScans.ts), in one query. Never throws: anything
+ * unreadable = the seeds and scans off.
+ */
+export async function loadIntakeSettings(svc: SupabaseClient): Promise<{ lists: Lists; scans: boolean }> {
    try {
-      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', 'lender_names']);
+      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', 'lender_names', DOCUMENT_SCANS_KEY]);
       const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
       const parse = (key: string) => {
          try {
@@ -298,8 +322,11 @@ export async function loadLists(svc: SupabaseClient): Promise<Lists> {
             return null;
          }
       };
-      return { merchants: toList(parse('gambling_merchants'), GAMBLING_SEED), lenders: toList(parse('lender_names'), LENDER_SEED) };
+      return {
+         lists: { merchants: toList(parse('gambling_merchants'), GAMBLING_SEED), lenders: toList(parse('lender_names'), LENDER_SEED) },
+         scans: scansOnValue(rows.find((r) => r.key === DOCUMENT_SCANS_KEY)?.value)
+      };
    } catch {
-      return DEFAULT_LISTS;
+      return { lists: DEFAULT_LISTS, scans: false };
    }
 }

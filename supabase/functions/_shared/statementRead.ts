@@ -17,6 +17,7 @@
 import { getDocumentProxy } from 'npm:unpdf@1.8.1';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { DOCUMENT_SCANS_KEY, keepDocumentScan, type ScanInput, scansOnValue } from './documentScans.ts';
 import { type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
 import { loadLists, toIntakeRead } from './intakeRead.ts';
@@ -61,7 +62,8 @@ export type StatementDeps = {
    download: (bucket: 'income-docs' | 'pre-screenings', path: string) => Promise<{ mime: string; bytes: Uint8Array<ArrayBuffer> } | null>;
    /** Opens a PDF with (or without) a password. Never throws, never logs the password. */
    openPdf: (bytes: Uint8Array<ArrayBuffer>, password?: string) => Promise<OpenResult>;
-   read: (file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }, password: string | null) => Promise<{ read: IncomeProofRead; doc: Extracted | null }>;
+   /** opts.scan: the document_scans setting is on (the reader also gets incomeDocs.SCAN_NOTE). */
+   read: (file: { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }, password: string | null, opts?: { scan?: boolean }) => Promise<{ read: IncomeProofRead; doc: Extracted | null }>;
    account: (userId: string) => Promise<{ names: string[]; phones: string[]; birthdate?: string | null }>;
    lists: () => Promise<Lists>;
    minDays: () => Promise<number>;
@@ -69,6 +71,10 @@ export type StatementDeps = {
    saveDraft: (id: string, rows: Extracted['transactions']) => Promise<void>;
    saveRead: (id: string, files: FileOut[], summary: Record<string, unknown>) => Promise<boolean>;
    saveIntakeRead: (preScreeningId: string, read: unknown) => Promise<void>;
+   /** document_scans setting (documentScans.ts). Absent = off. */
+   scansOn?: () => Promise<boolean>;
+   /** Keep the reader's full output of one file (background; never throws, never awaited). */
+   saveScan?: (scan: ScanInput) => void;
 };
 
 /** What a non-statement document is, in the borrower's words ("This looks like a payslip"). Pure. */
@@ -179,6 +185,7 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
    }
 
    const account = await deps.account(userId);
+   const scan = (await (deps.scansOn?.() ?? Promise.resolve(false)).catch(() => false)) === true;
    // The provider's published rule first, then (a bank or unknown provider) the birthdate shapes, the weak Maya
    // rules last; at most MAX_TRIES, all local (statementPasswords.ts).
    const provider = providerOf(row.source_app);
@@ -220,8 +227,17 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
             }
             if ((base.pages ?? 0) > STATEMENT_MAX_PAGES) pageCapped = true;
          }
-         const r = await deps.read({ name: `file-${i + 1}${base.mime === 'application/pdf' ? '.pdf' : ''}`, mime: base.mime, bytes: got.bytes }, password).catch(() => null);
+         const file = { name: `file-${i + 1}${base.mime === 'application/pdf' ? '.pdf' : ''}`, mime: base.mime, bytes: got.bytes };
+         const r = await (scan ? deps.read(file, password, { scan: true }) : deps.read(file, password)).catch(() => null);
          password = null;
+         // document_scans on: keep the reader's full output for this file (background, never fails the read).
+         if (scan && r?.doc) {
+            try {
+               deps.saveScan?.({ userId, preScreeningId: row.pre_screening_id, origin: 'statement', slot: null, paths: [path], doc: r.doc, holderName: account.names[0] ?? null, bytes: [got.bytes] });
+            } catch {
+               // never fails the read
+            }
+         }
          if (!r) return { out: { ...base, problem: 'unreadable' as Problem }, rows: [], docWord: null, docKind: null, read: null };
          const c = classifyRead(r, { accountNames: account.names });
          const range = c.problem === 'wrong_doc' || c.problem === 'unreadable' ? null : fileRange({ start: r.read.period_start, end: r.read.period_end }, c.rows.map((t) => t.date), today);
@@ -312,6 +328,20 @@ export const openPdfWithUnpdf = async (bytes: Uint8Array<ArrayBuffer>, password?
    }
 };
 
+// The statement settings (minimum days, document_scans), read once per client (one per call) in one query.
+const statementSettings = new WeakMap<SupabaseClient, Promise<Record<string, string | null>>>();
+const settingsOf = (svc: SupabaseClient) => {
+   let got = statementSettings.get(svc);
+   if (!got) {
+      got = Promise.resolve(svc.from('telegram_bot_settings').select('key, value').in('key', ['statement_min_days_covered', DOCUMENT_SCANS_KEY])).then(
+         ({ data }) => Object.fromEntries(((data as Array<{ key: string; value: string | null }> | null) ?? []).map((r) => [r.key, r.value])),
+         () => ({})
+      );
+      statementSettings.set(svc, got);
+   }
+   return got;
+};
+
 /** The real dependencies (service role client). */
 export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): StatementDeps => ({
    today: () => manilaToday(),
@@ -329,9 +359,9 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       return { mime: file.data.type, bytes: new Uint8Array(await file.data.arrayBuffer()) };
    },
    openPdf: openPdfWithUnpdf,
-   read: async (file, password) => {
+   read: async (file, password, opts) => {
       if (!apiKey) throw new Error('no reader key');
-      return await readIncomeDoc(apiKey, [file], { note: STATEMENT_NOTE, maxPages: STATEMENT_MAX_PAGES, ...(password ? { passwords: { [file.name]: password } } : {}) });
+      return await readIncomeDoc(apiKey, [file], { note: STATEMENT_NOTE, maxPages: STATEMENT_MAX_PAGES, ...(password ? { passwords: { [file.name]: password } } : {}), ...(opts?.scan ? { scan: true } : {}) });
    },
    account: async (userId) => {
       // Real names only (the ID check's name, else the name typed on the pre-screening when it has 2+ words);
@@ -356,9 +386,12 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
    },
    lists: () => loadLists(svc),
    minDays: async () => {
-      const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'statement_min_days_covered').maybeSingle();
-      const n = Number((data as { value?: string } | null)?.value);
+      const n = Number((await settingsOf(svc)).statement_min_days_covered);
       return Number.isInteger(n) && n >= 1 && n <= 30 ? n : MIN_DAYS_DEFAULT;
+   },
+   scansOn: async () => scansOnValue((await settingsOf(svc))[DOCUMENT_SCANS_KEY]),
+   saveScan: (scan) => {
+      keepDocumentScan(svc, scan);
    },
    loadDraft: async (id) => {
       const { data } = await svc.from('borrower_statement_drafts').select('rows').eq('statement_id', id).maybeSingle();
