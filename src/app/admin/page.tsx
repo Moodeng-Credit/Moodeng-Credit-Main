@@ -27,8 +27,6 @@ import DirectoryApprovalControl from '@/app/admin/DirectoryApprovalControl';
 import DirectoryCreditLevelControl from '@/app/admin/DirectoryCreditLevelControl';
 import { TAB_HINTS } from '@/app/admin/adminSearchHints';
 import type { AdminSearchResult } from '@/app/admin/adminSearchModel';
-import GrabVouchersSection from '@/app/admin/GrabVouchersSection';
-import SpinWheelSection from '@/app/admin/SpinWheelSection';
 import { BorrowerTimeline, RecentChangesFeed } from '@/app/admin/AdminHistory';
 import { deriveBorrowerStatus } from '@/app/admin/adminStatus';
 import { activeDirectoryFilterCount, directoryRowFacts, needsYouChips } from '@/app/admin/directoryLayout';
@@ -58,7 +56,6 @@ import {
    type RecoveryPath,
    resetUserMfa,
    saveDefaultRecoveryPlan,
-   sendNoticeToUsername,
    upsertAccountRestrictionByUserId,
    upsertLoanRequestReview
 } from './adminSupabase';
@@ -81,7 +78,6 @@ import LoanExplorerSection from './LoanExplorerSection';
 import LoanExtensionSection from './LoanExtensionSection';
 import MuleRiskSection from './MuleRiskSection';
 import OnChainSection from './OnChainSection';
-import PricingHealthSection from './PricingHealthSection';
 import IncomeDocsSection from './IncomeDocsSection';
 import ProofHistory from './ProofHistory';
 import PreScreeningSection from './PreScreeningSection';
@@ -106,46 +102,12 @@ import UxHealthSection from './UxHealthSection';
 
 type PersonRole = 'all' | 'borrower' | 'lender' | 'unset';
 
-type NoticeTemplate = {
-   id: string;
-   audience: Exclude<NoticeAudience, 'admin'>;
-   title: string;
-   body: string;
-};
-
 const recoveryPaths: Array<{ name: RecoveryPath; label: string; detail: string }> = [
    { name: 'repay_now', label: 'Repay now', detail: 'Keep the account paused and direct the borrower to repay or contact support.' },
    { name: 'extension', label: 'Extend loan', detail: 'Record a possible extension path for the same lender and borrower.' },
    { name: 'payment_plan', label: 'Payment plan', detail: 'Record smaller scheduled repayments for the borrower to complete.' },
    { name: 'bridge_loan', label: 'Bridge refinance', detail: 'Record a recovery path where a new lender helps resolve the old lender.' },
    { name: 'manual', label: 'Manual resolution', detail: 'Use this for disputes, waivers, reporting errors, or team-only notes.' }
-];
-
-const noticeTemplates: NoticeTemplate[] = [
-   {
-      id: 'borrower-overdue',
-      audience: 'borrower',
-      title: 'Action needed on your loan',
-      body: 'A repayment is overdue. Please repay now or message Moodeng Credit support so we can help review the next step.'
-   },
-   {
-      id: 'borrower-payment-plan',
-      audience: 'borrower',
-      title: 'Payment plan update',
-      body: 'Your repayment plan has been reviewed. Borrowing stays paused until the overdue repayment is resolved.'
-   },
-   {
-      id: 'lender-overdue',
-      audience: 'lender',
-      title: 'Repayment support update',
-      body: 'A loan you funded is overdue. The Moodeng team is reviewing the borrower account and recovery options.'
-   },
-   {
-      id: 'candidate-bridge',
-      audience: 'candidate_lender',
-      title: 'Recovery funding review',
-      body: 'A borrower may need bridge support. Review the borrower details carefully before deciding whether to help.'
-   }
 ];
 
 function badgeTone(value: string) {
@@ -379,8 +341,6 @@ function AdminPanel() {
    const [selectedRequestId, setSelectedRequestId] = useState('');
    const [removingRequest, setRemovingRequest] = useState<AdminLoanRequest | null>(null);
    const [requestReviewNote, setRequestReviewNote] = useState('Reviewed from the admin panel.');
-   const [selectedTemplateId, setSelectedTemplateId] = useState(noticeTemplates[0].id);
-   const [noticeUsername, setNoticeUsername] = useState('');
    const [statusMessage, setStatusMessage] = useState<string | null>(null);
    const [error, setError] = useState<string | null>(null);
    const [loading, setLoading] = useState(true);
@@ -466,19 +426,6 @@ function AdminPanel() {
    const selectedUser = users.find((user) => user.id === selectedUserId) ?? null;
    const selectedDefaultCase = defaultCases.find((item) => item.id === selectedDefaultCaseId) ?? defaultCases[0] ?? null;
    const selectedRequest = loanRequests.find((request) => request.id === selectedRequestId) ?? loanRequests[0] ?? null;
-   const selectedTemplate = noticeTemplates.find((template) => template.id === selectedTemplateId) ?? noticeTemplates[0];
-   const suggestedNoticeUsers = users
-      .filter((user) =>
-         selectedTemplate.audience === 'candidate_lender' ? user.user_role === 'lender' : user.user_role === selectedTemplate.audience
-      )
-      .slice(0, 8);
-   const noticeSearch = noticeUsername.trim().toLowerCase();
-   const noticeRecipientRows = (noticeSearch ? users : suggestedNoticeUsers)
-      .filter((user) => {
-         if (!noticeSearch) return true;
-         return `${user.username} ${user.wallet_address ?? ''} ${user.email ?? ''}`.toLowerCase().includes(noticeSearch);
-      })
-      .slice(0, 8);
    const usersByIouPoints = [...users].sort(
       (first, second) => Number(formatPointsMajor(second.pointsTotal)) - Number(formatPointsMajor(first.pointsTotal))
    );
@@ -725,29 +672,6 @@ function AdminPanel() {
          await refresh(search);
       } catch (caught) {
          setError(caught instanceof Error ? caught.message : 'Could not save this recovery path.');
-      }
-   }
-
-   async function handleSendNotice(event: FormEvent<HTMLFormElement>) {
-      event.preventDefault();
-      setError(null);
-      setStatusMessage(null);
-
-      try {
-         await sendNoticeToUsername(
-            noticeUsername,
-            {
-               audience: selectedTemplate.audience,
-               notice_type: selectedTemplate.id,
-               title: selectedTemplate.title,
-               body: selectedTemplate.body,
-               metadata: { source: 'live_admin_panel', case_manager: currentAdminName }
-            },
-            admin?.user_id ?? reduxUser?.id ?? null
-         );
-         setStatusMessage(`Notification sent to ${noticeUsername}.`);
-      } catch (caught) {
-         setError(caught instanceof Error ? caught.message : 'Could not send notification.');
       }
    }
 
@@ -1049,16 +973,6 @@ function AdminPanel() {
                                       >
                                          📋 Call sheet
                                       </Link>
-                                      <button
-                                         type="button"
-                                         onClick={() => {
-                                            setNoticeUsername(user.username);
-                                            setActiveTab('notifications');
-                                         }}
-                                         className="rounded-2xl bg-[#8336f0] px-5 py-4 text-xl font-black text-white"
-                                      >
-                                         Send notice
-                                      </button>
                                       <button
                                          type="button"
                                          onClick={() => handleWatchlistUser(user, 'watchlist')}
@@ -1644,17 +1558,6 @@ function AdminPanel() {
                            >
                               Reviewed, keep visible
                            </button>
-                           <button
-                              type="button"
-                              onClick={() => {
-                                 setNoticeUsername(selectedRequest.borrower?.username ?? '');
-                                 setSelectedTemplateId('borrower-overdue');
-                                 setActiveTab('notifications');
-                              }}
-                              className="mt-3 w-full rounded-2xl bg-[#8336f0] px-5 py-4 text-xl font-black text-white"
-                           >
-                              Notify borrower
-                           </button>
                         </div>
                      ) : null}
                   </div>
@@ -1668,10 +1571,6 @@ function AdminPanel() {
                adminDataLoading={adminDataLoading}
                adminDataLoaded={adminDataLoaded}
                currentAdminId={admin?.user_id ?? reduxUser?.id ?? null}
-               onSwitchToNotifications={(username) => {
-                  setNoticeUsername(username);
-                  setActiveTab('notifications');
-               }}
             />
          ) : null}
 
@@ -1777,18 +1676,6 @@ function AdminPanel() {
             </section>
          ) : null}
 
-         {activeTab === 'pricing' ? (
-            <section className="space-y-6">
-               <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Pricing health</h2>
-                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     Are borrowers pricing their loans right? How the return they offer compares to the suggested range.
-                  </p>
-               </div>
-               <PricingHealthSection />
-            </section>
-         ) : null}
-
          {activeTab === 'coming-due' ? (
             <section className="space-y-6">
                <div>
@@ -1836,8 +1723,6 @@ function AdminPanel() {
             </div>
          ) : null}
 
-         {activeTab === 'grab-vouchers' ? <GrabVouchersSection /> : null}
-         {activeTab === 'spin-wheel' ? <SpinWheelSection /> : null}
 
          {activeTab === 'income-docs' ? <IncomeDocsSection /> : null}
          {activeTab === 'pre-screening' ? <PreScreeningSection /> : null}
@@ -1965,94 +1850,7 @@ function AdminPanel() {
          {activeTab === 'demo-platform' ? <DemoB2BSection page="platform" /> : null}
          {activeTab === 'demo-b2c-dashboard' ? <DemoB2CSection page="dashboard" /> : null}
          {activeTab === 'demo-b2c-assets' ? <DemoB2CSection page="assets" /> : null}
-         {activeTab === 'demo-monday' ? <DemoB2BSection page="monday" /> : null}
-         {activeTab === 'demo-map' ? <DemoB2BSection page="map" /> : null}
-         {activeTab === 'demo-console' ? <DemoB2BSection page="console" /> : null}
-         {activeTab === 'demo-spec' ? <DemoB2BSection page="spec" /> : null}
 
-         {activeTab === 'notifications' ? (
-            <section className="space-y-6">
-               <div>
-                  <h2 className="break-words text-2xl font-black sm:text-3xl">Notifications</h2>
-                  <p className="mt-1.5 max-w-3xl text-base text-[#a89bb8]">
-                     Send in-app notices to real users. These appear when they open Moodeng.
-                  </p>
-               </div>
-               <div className="grid gap-5 xl:grid-cols-[1fr_420px]">
-                  <div className="grid gap-4">
-                     {noticeTemplates.map((template) => (
-                        <button
-                           key={template.id}
-                           type="button"
-                           onClick={() => setSelectedTemplateId(template.id)}
-                           className={`rounded-3xl border p-6 text-left  ${selectedTemplateId === template.id ? 'border-[#8336f0] bg-[#241044]' : 'border-[#2a1453] bg-[#1c0a3a]'}`}
-                        >
-                           <Badge tone={template.audience}>{template.audience.replace('_', ' ')}</Badge>
-                           <h3 className="mt-4 text-3xl font-black">{template.title}</h3>
-                           <p className="mt-3 text-xl text-[#a89bb8]">{template.body}</p>
-                        </button>
-                     ))}
-                  </div>
-                  <form onSubmit={handleSendNotice} className="rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-6 ">
-                     <h3 className="text-3xl font-black">Send notification</h3>
-                     <p className="mt-2 text-xl text-[#a89bb8]">Selected: {selectedTemplate.title}</p>
-                     <input
-                        value={noticeUsername}
-                        onChange={(event) => setNoticeUsername(event.target.value)}
-                        placeholder="Username"
-                        className="mt-5 h-16 w-full rounded-2xl border border-[#3d1f6e] bg-[#241044] px-5 text-2xl text-white placeholder:text-[#a89bb8]"
-                     />
-                     <div className="mt-4 rounded-3xl border border-[#2a1453] bg-[#1c0a3a]">
-                        <div className="border-b border-[#2a1453] p-4">
-                           <p className="text-sm font-black uppercase tracking-wide text-[#a89bb8]">Matching users</p>
-                           <p className="mt-1 text-base font-bold text-[#a89bb8]">
-                              Click a person below to fill the username before sending.
-                           </p>
-                        </div>
-                        <div className="max-h-80 overflow-y-auto">
-                           {noticeRecipientRows.length ? (
-                              noticeRecipientRows.map((user) => (
-                                 <button
-                                    key={user.id}
-                                    type="button"
-                                    onClick={() => setNoticeUsername(user.username)}
-                                    className={`flex w-full items-start gap-3 border-b border-[#2a1453] p-4 text-left last:border-b-0 ${
-                                       noticeUsername === user.username ? 'bg-[#241044]' : 'bg-[#1c0a3a] hover:bg-[#241044]'
-                                    }`}
-                                 >
-                                    <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#8336f0] text-lg font-black text-white">
-                                       {user.username.charAt(0).toUpperCase()}
-                                    </span>
-                                    <span className="min-w-0 flex-1">
-                                       <span className="block break-words text-xl font-black text-white">{user.username}</span>
-                                       <span className="mt-1 block break-all text-base font-bold text-[#a89bb8]">
-                                          {shortWallet(user.wallet_address)}
-                                       </span>
-                                    </span>
-                                    <Badge tone={user.user_role}>{roleLabel(user.user_role)}</Badge>
-                                 </button>
-                              ))
-                           ) : (
-                              <div className="p-5 text-lg font-bold text-[#a89bb8]">
-                                 {adminDataLoading && !adminDataLoaded
-                                    ? 'Loading matching users from Supabase...'
-                                    : 'No matching users found. Check the spelling or search by wallet.'}
-                              </div>
-                           )}
-                        </div>
-                     </div>
-                     <div className="mt-5 rounded-3xl border border-[#2a1453] bg-[#241044] p-5">
-                        <Badge tone={selectedTemplate.audience}>{selectedTemplate.audience.replace('_', ' ')}</Badge>
-                        <h4 className="mt-4 text-3xl font-black">{selectedTemplate.title}</h4>
-                        <p className="mt-3 text-xl text-[#a89bb8]">{selectedTemplate.body}</p>
-                     </div>
-                     <button className="mt-5 w-full rounded-2xl bg-[#8336f0] px-5 py-4 text-xl font-black text-white">
-                        Send notification
-                     </button>
-                  </form>
-               </div>
-            </section>
-         ) : null}
          {removingRequest ? (
             <RemoveLoanRequestDialog
                loan={removingRequest}

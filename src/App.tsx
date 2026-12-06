@@ -178,7 +178,6 @@ const AdminPanel = lazy(() => import('@/app/admin/page'));
 const UserDossierPage = lazy(() => import('@/app/admin/user/UserDossierPage'));
 const IncomeCheckDetailPage = lazy(() => import('@/app/admin/incomeCheck/IncomeCheckDetailPage'));
 const LessonsPreviewPage = lazy(() => import('@/app/admin/LessonsPreviewPage'));
-const PricingHealthPreview = lazy(() => import('@/app/admin/PricingHealthPreview'));
 
 function Layout({ children }: { children: React.ReactNode }) {
    return (
@@ -539,16 +538,6 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/whatsapp-reminders-preview" element={<WhatsAppRemindersPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/next-loan-preview" element={<NextLoanPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/income-ask-preview" element={<IncomeAskPreview />} /> : null}
-            {import.meta.env.DEV ? (
-               <Route
-                  path="/admin/pricing-preview"
-                  element={
-                     <Suspense fallback={null}>
-                        <PricingHealthPreview />
-                     </Suspense>
-                  }
-               />
-            ) : null}
             {import.meta.env.DEV ? <Route path="/history-preview" element={<TransactionDetail />} /> : null}
 
             {/* Stableyard store-QR payment field test (admins + stableyard_qr_testers) */}

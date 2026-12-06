@@ -77,15 +77,13 @@ interface RiskAssessmentSectionProps {
    adminDataLoading: boolean;
    adminDataLoaded: boolean;
    currentAdminId?: string | null;
-   onSwitchToNotifications?: (username: string) => void;
 }
 
 export default function RiskAssessmentSection({
    directoryRows,
    adminDataLoading,
    adminDataLoaded,
-   currentAdminId,
-   onSwitchToNotifications
+   currentAdminId
 }: RiskAssessmentSectionProps) {
    const [profiles, setProfiles] = useState<Record<string, AdminRiskProfileRow>>({});
    const [latestScores, setLatestScores] = useState<Record<string, RiskScoreRow>>({});
@@ -399,13 +397,6 @@ export default function RiskAssessmentSection({
                                 className="rounded-2xl bg-amber-500 px-5 py-4 text-lg font-black text-white disabled:opacity-50"
                              >
                                 {busy === `watch:${user.id}` ? '…' : 'Watchlist'}
-                             </button>
-                             <button
-                                type="button"
-                                onClick={() => onSwitchToNotifications?.(user.username ?? '')}
-                                className="rounded-2xl bg-[#34234f] px-5 py-4 text-lg font-black text-white"
-                             >
-                                Notify
                              </button>
                           </div>
                        </article>

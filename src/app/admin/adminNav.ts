@@ -20,7 +20,6 @@ export type AdminTab =
    | 'ux-health'
    | 'on-chain'
    | 'loans'
-   | 'pricing'
    | 'coming-due'
    | 'extensions'
    | 'points'
@@ -40,12 +39,9 @@ export type AdminTab =
    | 'referrals'
    | 'affiliates'
    | 'bills'
-   | 'grab-vouchers'
-   | 'spin-wheel'
    | 'borrower-contacts'
    | 'email'
    | 'campaigns'
-   | 'notifications'
    | 'chat'
    | 'whatsapp'
    | 'relay'
@@ -53,11 +49,7 @@ export type AdminTab =
    | 'progress'
    | 'demo-platform'
    | 'demo-b2c-dashboard'
-   | 'demo-b2c-assets'
-   | 'demo-monday'
-   | 'demo-map'
-   | 'demo-console'
-   | 'demo-spec';
+   | 'demo-b2c-assets';
 
 export type NavGroup = { id: string; label: string; items: Array<{ id: AdminTab; label: string }> };
 
@@ -89,8 +81,7 @@ export const navGroups: NavGroup[] = [
          { id: 'coming-due', label: 'Coming due' },
          { id: 'extensions', label: 'Extensions' },
          { id: 'refunds', label: 'Refunds' },
-         { id: 'defaults', label: 'Defaults' },
-         { id: 'pricing', label: 'Pricing' }
+         { id: 'defaults', label: 'Defaults' }
       ]
    },
    {
@@ -130,9 +121,6 @@ export const navGroups: NavGroup[] = [
          { id: 'on-chain', label: 'On-chain' },
          { id: 'referrals', label: 'Referrals' },
          { id: 'affiliates', label: 'Affiliate payouts' },
-         { id: 'grab-vouchers', label: 'Food vouchers' },
-         { id: 'spin-wheel', label: 'Spin wheel' },
-         { id: 'notifications', label: 'Notifications' },
          { id: 'points', label: 'IOU points' },
          { id: 'trust-points', label: 'Pandesal points' }
       ]
@@ -155,11 +143,7 @@ export const navGroups: NavGroup[] = [
          { id: 'relay', label: 'Liquidity Relay' },
          { id: 'demo-platform', label: 'B2B demo' },
          { id: 'demo-b2c-dashboard', label: 'B2C dashboard demo' },
-         { id: 'demo-b2c-assets', label: 'B2C asset pack' },
-         { id: 'demo-monday', label: 'Old demo: Monday problem' },
-         { id: 'demo-map', label: 'Old demo: Pool map' },
-         { id: 'demo-console', label: 'Old demo: Facility console' },
-         { id: 'demo-spec', label: 'Old demo: Build spec' }
+         { id: 'demo-b2c-assets', label: 'B2C asset pack' }
       ]
    }
 ];
@@ -183,7 +167,6 @@ export const ALL_ADMIN_TABS: readonly AdminTab[] = [
    'ux-health',
    'on-chain',
    'loans',
-   'pricing',
    'coming-due',
    'extensions',
    'points',
@@ -203,12 +186,9 @@ export const ALL_ADMIN_TABS: readonly AdminTab[] = [
    'referrals',
    'affiliates',
    'bills',
-   'grab-vouchers',
-   'spin-wheel',
    'borrower-contacts',
    'email',
    'campaigns',
-   'notifications',
    'chat',
    'whatsapp',
    'relay',
@@ -216,11 +196,7 @@ export const ALL_ADMIN_TABS: readonly AdminTab[] = [
    'progress',
    'demo-platform',
    'demo-b2c-dashboard',
-   'demo-b2c-assets',
-   'demo-monday',
-   'demo-map',
-   'demo-console',
-   'demo-spec'
+   'demo-b2c-assets'
 ];
 
 export function isAdminTab(value: string): value is AdminTab {

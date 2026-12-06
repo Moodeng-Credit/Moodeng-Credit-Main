@@ -18,7 +18,6 @@ export const TAB_HINTS: Record<AdminTab, string> = {
    extensions: 'Extend a loan due date; give more days to repay',
    refunds: 'Refund a borrower or lender; overpayment, money back',
    defaults: 'Overdue loans and default recovery cases; collections',
-   pricing: 'Loan pricing health: fees, interest, APR across loans',
    'credit-line': 'BitRepo credit line: balances, interest owed, monthly lender report, fund-flow ledger',
    'real-cost': 'What loans really cost borrowers in pesos or rupiah: fee, exchange rate, exchange fees',
    'credit-line-cost': 'What the credit line really costs us: interest on deployed funds',
@@ -33,8 +32,6 @@ export const TAB_HINTS: Record<AdminTab, string> = {
    'ux-health': 'UX health: PostHog funnels, rage clicks, errors, Clarity session recordings',
    'on-chain': 'On-chain activity of the LoanManager contract and admin wallet on Base (Dune)',
    referrals: 'Referral codes and who referred whom; invite rewards',
-   'grab-vouchers': 'Food vouchers earned by borrowers; Xoxo link stock; send or claim a voucher',
-   notifications: 'Send an in-app notice to users; announcement inside the app',
    points: 'IOU points for lenders: balances and point events',
    'trust-points': 'Pandesal points for borrowers: balances and point events',
    chat: 'Live support chat with users; reply to tickets and messages',
@@ -44,9 +41,5 @@ export const TAB_HINTS: Record<AdminTab, string> = {
    relay: 'Liquidity Relay links for funders',
    'demo-platform': 'B2B demo for partners',
    'demo-b2c-dashboard': 'B2C dashboard demo',
-   'demo-b2c-assets': 'B2C asset pack for demos',
-   'demo-monday': 'Old B2B demo: the Monday problem',
-   'demo-map': 'Old B2B demo: pool map',
-   'demo-console': 'Old B2B demo: facility console',
-   'demo-spec': 'Old B2B demo: build spec'
+   'demo-b2c-assets': 'B2C asset pack for demos'
 };
