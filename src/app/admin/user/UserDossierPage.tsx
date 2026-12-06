@@ -1307,7 +1307,7 @@ export default function UserDossierPage() {
       <AdminLiveProvider>
          <main className="min-h-screen bg-[#120429] px-4 py-6 text-white sm:px-8">
             <div className="mx-auto max-w-[1400px]">
-               <Link to="/admin" className="mb-4 inline-block text-sm font-black text-[#c9a7ff] no-underline">
+               <Link to="/admin/users" className="mb-4 inline-block text-sm font-black text-[#c9a7ff] no-underline">
                   ← All users
                </Link>
                <DossierBody key={userId} userId={userId} />

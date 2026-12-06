@@ -1,0 +1,147 @@
+// Admin → Home: what needs a decision today, the money out with borrowers, and the daily data check.
+// Pure helpers, built only from numbers the admin page has already loaded (plus two small counts).
+import type { AdminTab } from '@/app/admin/adminNav';
+import type { AdminDirectoryUser, AdminIntegrityRun } from '@/app/admin/adminSupabase';
+
+export interface HomeCounts {
+   overdueLoans: number;
+   callDecisions: number;
+   openRequests: number;
+   preScreenings: number;
+   incomeDocs: number;
+   recoveryCases: number;
+}
+
+export interface HomeTask {
+   id: string;
+   title: string;
+   detail: string;
+   tab: AdminTab;
+   tone: 'bad' | 'warn' | 'info';
+}
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** The "Needs you today" list, most urgent first. Anything at zero is left out. */
+export function homeTasks(c: HomeCounts): HomeTask[] {
+   const tasks: Array<HomeTask & { count: number }> = [
+      {
+         id: 'overdue',
+         count: c.overdueLoans,
+         title: `${plural(c.overdueLoans, 'loan')} overdue`,
+         detail: c.recoveryCases > 0 ? `${plural(c.recoveryCases, 'recovery case')} to review` : 'Chase or set a recovery plan',
+         tab: 'defaults',
+         tone: 'bad'
+      },
+      {
+         id: 'calls',
+         count: c.callDecisions,
+         title: `${plural(c.callDecisions, 'call decision')} waiting`,
+         detail: 'Had their call, not approved or rejected yet',
+         tab: 'calls',
+         tone: 'warn'
+      },
+      {
+         id: 'requests',
+         count: c.openRequests,
+         title: `${plural(c.openRequests, 'loan request')} open`,
+         detail: 'Asked for a loan, not funded yet',
+         tab: 'requests',
+         tone: 'warn'
+      },
+      {
+         id: 'pre-screening',
+         count: c.preScreenings,
+         title: `${plural(c.preScreenings, 'pre-screening')} to check`,
+         detail: 'Nobody pressed ✅ or ❌ yet',
+         tab: 'pre-screening',
+         tone: 'info'
+      },
+      {
+         id: 'income-docs',
+         count: c.incomeDocs,
+         title: `${plural(c.incomeDocs, 'income document')} to review`,
+         detail: 'Proof of income waiting for a decision',
+         tab: 'income-docs',
+         tone: 'info'
+      }
+   ];
+   return tasks
+      .filter((task) => task.count > 0)
+      .map((task) => ({ id: task.id, title: task.title, detail: task.detail, tab: task.tab, tone: task.tone }));
+}
+
+export interface HomeMoney {
+   /** Still owed on funded, unpaid loans. */
+   outstanding: number;
+   /** The part of `outstanding` owed by borrowers who have an overdue loan. */
+   late: number;
+   /** Everything borrowers have paid back so far. */
+   repaid: number;
+   borrowersOwing: number;
+   borrowersLate: number;
+}
+
+type MoneyUser = Pick<AdminDirectoryUser, 'outstandingDue' | 'overdueLoanCount' | 'totalRepaidAmount'>;
+
+/** Money totals summed over the whole directory. Pass the unfiltered list (no search active). */
+export function homeMoney(users: MoneyUser[]): HomeMoney {
+   const money: HomeMoney = { outstanding: 0, late: 0, repaid: 0, borrowersOwing: 0, borrowersLate: 0 };
+   for (const user of users) {
+      money.repaid += user.totalRepaidAmount;
+      if (user.outstandingDue <= 0) continue;
+      money.outstanding += user.outstandingDue;
+      money.borrowersOwing += 1;
+      if (user.overdueLoanCount > 0) {
+         money.late += user.outstandingDue;
+         money.borrowersLate += 1;
+      }
+   }
+   return money;
+}
+
+// The daily data check's rules (run_admin_daily_integrity_check) in plain words, and the tool to fix each in.
+const DAILY_CHECK_RULES: Record<string, { label: string; tab: AdminTab }> = {
+   active_loan_missing_borrower_profile: { label: 'Active loan with no borrower account', tab: 'loans' },
+   overdue_loan_missing_recovery_case: { label: 'Overdue loan with no recovery plan', tab: 'defaults' },
+   restriction_account_status_mismatch: { label: 'Ban or watchlist does not match the account status', tab: 'users' },
+   open_request_missing_borrower_profile: { label: 'Open request with no borrower account', tab: 'requests' },
+   flagged_request_still_open: { label: 'Flagged request still open', tab: 'requests' },
+   borrower_over_active_loan_limit: { label: 'Borrower with too many active loans', tab: 'loans' },
+   verified_borrower_missing_wallet: { label: 'Verified borrower with no wallet', tab: 'users' }
+};
+
+export interface DailyCheckLine {
+   code: string;
+   label: string;
+   count: number;
+   tab: AdminTab | null;
+}
+
+/** What the latest daily data check found, one line per rule, biggest first. Empty when it passed. */
+export function dailyCheckLines(run: Pick<AdminIntegrityRun, 'status' | 'summary'> | null): DailyCheckLine[] {
+   if (!run || run.status === 'success') return [];
+   const counts = (run.summary?.issue_counts ?? {}) as Record<string, unknown>;
+   return Object.entries(counts)
+      .map(([code, value]) => ({
+         code,
+         label: DAILY_CHECK_RULES[code]?.label ?? code.replace(/_/g, ' '),
+         count: Number(value) || 0,
+         tab: DAILY_CHECK_RULES[code]?.tab ?? null
+      }))
+      .filter((line) => line.count > 0)
+      .sort((a, b) => b.count - a.count);
+}
+
+/** Where bare /admin lands: legacy ?tab= links first, then the directory for ?q= / ?user= deep links, else Home. */
+export function bareAdminTab(search: string): AdminTab {
+   const params = new URLSearchParams(search);
+   const tab = params.get('tab');
+   if (tab === 'iou' || tab === 'points') return 'points';
+   if (tab === 'trust' || tab === 'trust-points') return 'trust-points';
+   if (params.get('q') || params.get('user')) return 'users';
+   return 'home';
+}
+
+/** The tools opened most (60 days of admin page views, 2026-12-07), for the Home shortcuts. */
+export const HOME_SHORTCUTS: AdminTab[] = ['calls', 'loans', 'pre-screening', 'income-docs', 'users', 'credit-line'];

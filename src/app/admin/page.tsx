@@ -10,6 +10,8 @@ import { useIsFundingAdmin } from '@/hooks/useIsFundingAdmin';
 
 import AdminSearch from '@/app/admin/AdminSearch';
 import AdminShell from '@/app/admin/AdminShell';
+import AdminHome from '@/app/admin/AdminHome';
+import { bareAdminTab, dailyCheckLines, HOME_SHORTCUTS, homeMoney, homeTasks } from '@/app/admin/adminHomeModel';
 import { type AdminTab, isAdminTab, navGroups } from '@/app/admin/adminNav';
 import CalendarSection from '@/app/admin/CalendarSection';
 import CallApprovalsSection from '@/app/admin/CallApprovalsSection';
@@ -37,6 +39,7 @@ import { formatPointsMajor, iouPointsAwardRules, loanFundingPointsPerUsdc, point
 import type { RootState } from '@/store/store';
 
 import {
+   ADMIN_DIRECTORY_CAP,
    type AdminDefaultCase,
    type AdminDirectoryUser,
    type AdminIntegrityRun,
@@ -45,6 +48,7 @@ import {
    type AdminUser,
    banUser,
    getAdminCallApprovals,
+   getAdminHomeQueueCounts,
    getAdminOverview,
    getCurrentAdmin,
    getLatestAdminIntegrityRun,
@@ -284,13 +288,11 @@ function hasPositivePoints(points: number | string) {
    return Number(formatPointsMajor(points)) > 0;
 }
 
-// Legacy ?tab= links (predate the /admin/:tab routes) keep working.
-function legacyQueryTab(): AdminTab {
-   if (typeof window === 'undefined') return 'users';
-   const tab = new URLSearchParams(window.location.search).get('tab');
-   if (tab === 'iou' || tab === 'points') return 'points';
-   if (tab === 'trust' || tab === 'trust-points') return 'trust-points';
-   return 'users';
+// Bare /admin: legacy ?tab= links (predate the /admin/:tab routes) keep working, ?q= / ?user= deep links
+// (the Telegram "Open in admin" cards) still open the directory, and everything else lands on Home.
+function bareTab(): AdminTab {
+   if (typeof window === 'undefined') return 'home';
+   return bareAdminTab(window.location.search);
 }
 
 export default function AdminPanelPage() {
@@ -311,13 +313,15 @@ function AdminPanel() {
    const navigate = useNavigate();
    const { tab: tabParam } = useParams<{ tab?: string }>();
    // The URL is the source of truth for the active tab: /admin/relay, /admin/points, …
-   // Bare /admin falls back to legacy ?tab= links, then the user directory.
-   const activeTab: AdminTab = tabParam && isAdminTab(tabParam) ? tabParam : legacyQueryTab();
-   const setActiveTab = (tab: AdminTab) => navigate(tab === 'users' ? '/admin' : `/admin/${tab}`);
+   // Bare /admin is Home (see bareTab for the old links that still open the directory there).
+   const activeTab: AdminTab = tabParam && isAdminTab(tabParam) ? tabParam : bareTab();
+   const setActiveTab = (tab: AdminTab) => navigate(tab === 'home' ? '/admin' : `/admin/${tab}`);
    // When the team clicks "Extend" on a coming-due loan, jump to the extensions tab with it preselected.
    const [extensionLoanId, setExtensionLoanId] = useState<string | null>(null);
    // People waiting on a call decision — reported by the Call approvals tab once it has loaded.
    const [callApprovalCount, setCallApprovalCount] = useState(0);
+   // Pre-screenings and income documents waiting on the team — two count-only reads for Home and the sidebar.
+   const [queueCounts, setQueueCounts] = useState({ preScreenings: 0, incomeDocs: 0 });
    const [admin, setAdmin] = useState<AdminUser | null>(null);
    const [overview, setOverview] = useState<AdminOverview | null>(null);
    const [integrityRun, setIntegrityRun] = useState<AdminIntegrityRun | null>(null);
@@ -382,6 +386,20 @@ function AdminPanel() {
       dailyCheckIssues: integrityRun?.issue_count ?? 0,
       dailyCheckStatus: integrityRun?.status
    });
+   // Home: what is waiting, from numbers this page has already loaded.
+   const tasks = homeTasks({
+      overdueLoans: overview?.defaultedLoanCount ?? 0,
+      callDecisions: callApprovalCount,
+      openRequests: overview?.openLoanRequestCount ?? 0,
+      preScreenings: queueCounts.preScreenings,
+      incomeDocs: queueCounts.incomeDocs,
+      recoveryCases: overview?.recoveryReviewCount ?? 0
+   });
+   const dailyCheckFailed = Boolean(integrityRun?.status && integrityRun.status !== 'success');
+   // Directory totals are only whole when no search is narrowing the list.
+   const money = adminDataLoaded && !search.trim() ? homeMoney(users) : null;
+   // The directory holds the newest accounts up to a cap; past it the sums leave older borrowers out.
+   const moneyPartial = users.length >= ADMIN_DIRECTORY_CAP;
    const clearDirectoryFilters = () => {
       setRoleFilter('all');
       setJoinedFilter('any');
@@ -458,6 +476,9 @@ function AdminPanel() {
          // Badge count for people waiting on a call decision, before either tab that lists them is opened.
          void getAdminCallApprovals()
             .then((rows) => setCallApprovalCount(groupCallApprovals(rows, Date.now()).needsDecision.length))
+            .catch(() => undefined);
+         void getAdminHomeQueueCounts()
+            .then(setQueueCounts)
             .catch(() => undefined);
       } catch (caught) {
          setError(caught instanceof Error ? caught.message : 'Could not load live admin data.');
@@ -698,9 +719,13 @@ function AdminPanel() {
          adminInitial={adminInitial}
          groups={visibleNavGroups}
          counts={{
+            // Home: how many kinds of thing are waiting, plus one if the daily data check found something.
+            home: tasks.length + (dailyCheckFailed ? 1 : 0),
             calls: callApprovalCount,
             requests: (overview?.loanRequestReviewCount ?? 0) + callApprovalCount,
             defaults: overview?.defaultedLoanCount ?? 0,
+            'pre-screening': queueCounts.preScreenings,
+            'income-docs': queueCounts.incomeDocs,
             risk: overview?.highRiskProfileCount ?? 0
          }}
          activeTab={activeTab}
@@ -715,16 +740,29 @@ function AdminPanel() {
                {statusMessage}
             </div>
          ) : null}
-         {integrityRun?.status && integrityRun.status !== 'success' ? (
-            <div className="mb-5 rounded-3xl border border-amber-900 bg-amber-950/60 p-5 text-lg font-bold text-amber-300">
-               Daily data check found {integrityRun.issue_count} item{integrityRun.issue_count === 1 ? '' : 's'} to review. Last
-               checked {formatDateTime(integrityRun.created_at)}.
-            </div>
-         ) : null}
          {adminDataLoading ? (
             <div className="mb-5 rounded-3xl border border-purple-900 bg-purple-950/60 p-5 text-lg font-bold text-purple-300">
                Loading live Supabase data...
             </div>
+         ) : null}
+
+         {activeTab === 'home' ? (
+            <AdminHome
+               activeLoans={overview?.activeLoanCount ?? 0}
+               dailyCheck={{
+                  ran: Boolean(integrityRun),
+                  ok: !dailyCheckFailed,
+                  issues: integrityRun?.issue_count ?? 0,
+                  checkedAt: formatDateTime(integrityRun?.created_at),
+                  lines: dailyCheckLines(integrityRun)
+               }}
+               loaded={adminDataLoaded}
+               money={money}
+               moneyPartial={moneyPartial}
+               onOpen={setActiveTab}
+               shortcuts={HOME_SHORTCUTS.map((id) => ({ id, label: searchPages.find((page) => page.id === id)?.label ?? id }))}
+               tasks={tasks}
+            />
          ) : null}
 
          {activeTab === 'users' ? (
