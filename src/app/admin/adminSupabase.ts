@@ -1,3 +1,4 @@
+import type { MoneyLoan } from '@/app/admin/adminHomeModel';
 import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/calendarModel';
 import type { FormCheck } from '@/app/admin/callFormCheck';
 import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone, isPastDueDay } from '@/lib/loanDeadline';
@@ -630,6 +631,19 @@ export async function getAdminHomeQueueCounts(): Promise<{ preScreenings: number
       preScreenings: screens.filter((row) => !row.team_decision).length,
       incomeDocs: docs.filter((row) => !row.decision && (row.verdict !== 'resend' || row.risk === 'red')).length
    };
+}
+
+/** Real loans (no test, no refunded) with just what Admin → Home needs to add up money with borrowers. */
+export async function getAdminHomeLoans(): Promise<MoneyLoan[]> {
+   return optionalOk<MoneyLoan[]>(
+      getSupabaseBrowserClient()
+         .from('loans')
+         .select('borrower_user_id, total_repayment_amount, repaid_amount, repayment_status, funded_at, due_date')
+         .eq('is_test', false)
+         .is('refunded_at', null)
+         .limit(5000),
+      []
+   );
 }
 
 /** The directory loads the newest accounts up to this many (admin_directory_bundle); past it, sums are partial. */

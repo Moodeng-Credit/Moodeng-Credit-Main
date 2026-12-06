@@ -10,10 +10,8 @@ import { DoNowRow, Panel, Pill, secondaryButton, SplitBar, Stat, usd } from '@/a
 interface AdminHomeProps {
    loaded: boolean;
    tasks: HomeTask[];
-   /** null = totals not known right now (the directory is filtered by a search). */
+   /** null = still loading. */
    money: HomeMoney | null;
-   /** The directory hit its account cap, so the totals cover the newest accounts only. */
-   moneyPartial?: boolean;
    activeLoans: number;
    dailyCheck: { ran: boolean; ok: boolean; issues: number; checkedAt: string; lines: DailyCheckLine[] };
    shortcuts: Array<{ id: AdminTab; label: string }>;
@@ -24,7 +22,6 @@ export default function AdminHome({
    loaded,
    tasks,
    money,
-   moneyPartial = false,
    activeLoans,
    dailyCheck,
    shortcuts,
@@ -91,12 +88,9 @@ export default function AdminHome({
                      <div className="mt-4 border-t border-[#2a1453] pt-4">
                         <Stat label="Paid back so far" tone="good" value={usd(money.repaid)} />
                      </div>
-                     {moneyPartial ? (
-                        <p className="mt-3 text-xs text-amber-300">Newest 2,000 accounts only. Older borrowers are not in these totals.</p>
-                     ) : null}
                   </>
                ) : (
-                  <p className="text-sm text-[#a89bb8]">{loaded ? 'Clear the directory search to see totals.' : 'Loading…'}</p>
+                  <p className="text-sm text-[#a89bb8]">Loading…</p>
                )}
             </Panel>
 

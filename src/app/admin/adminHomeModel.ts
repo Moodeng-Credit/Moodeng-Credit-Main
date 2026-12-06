@@ -74,29 +74,48 @@ export function homeTasks(c: HomeCounts): HomeTask[] {
 export interface HomeMoney {
    /** Still owed on funded, unpaid loans. */
    outstanding: number;
-   /** The part of `outstanding` owed by borrowers who have an overdue loan. */
+   /** The part of `outstanding` on loans past their due date. */
    late: number;
    /** Everything borrowers have paid back so far. */
    repaid: number;
+   activeLoans: number;
    borrowersOwing: number;
    borrowersLate: number;
 }
 
-type MoneyUser = Pick<AdminDirectoryUser, 'outstandingDue' | 'overdueLoanCount' | 'totalRepaidAmount'>;
+export interface MoneyLoan {
+   borrower_user_id: string;
+   total_repayment_amount: number | string | null;
+   repaid_amount: number | string | null;
+   repayment_status: string | null;
+   funded_at: string | null;
+   due_date: string | null;
+}
 
-/** Money totals summed over the whole directory. Pass the unfiltered list (no search active). */
-export function homeMoney(users: MoneyUser[]): HomeMoney {
-   const money: HomeMoney = { outstanding: 0, late: 0, repaid: 0, borrowersOwing: 0, borrowersLate: 0 };
-   for (const user of users) {
-      money.repaid += user.totalRepaidAmount;
-      if (user.outstandingDue <= 0) continue;
-      money.outstanding += user.outstandingDue;
-      money.borrowersOwing += 1;
-      if (user.overdueLoanCount > 0) {
-         money.late += user.outstandingDue;
-         money.borrowersLate += 1;
+/**
+ * Money totals from the loans themselves (real loans only: the caller leaves out test and refunded ones).
+ * Owed = funded, unpaid loans less what was already paid on them; late = the owed part of loans past due.
+ */
+export function homeMoney(loans: MoneyLoan[], now: number = Date.now()): HomeMoney {
+   const money: HomeMoney = { outstanding: 0, late: 0, repaid: 0, activeLoans: 0, borrowersOwing: 0, borrowersLate: 0 };
+   const owing = new Set<string>();
+   const late = new Set<string>();
+   for (const loan of loans) {
+      const repaid = Number(loan.repaid_amount ?? 0);
+      money.repaid += repaid;
+      if (loan.repayment_status === 'Paid' || !loan.funded_at) continue;
+      const left = Math.max(0, Number(loan.total_repayment_amount ?? 0) - repaid);
+      if (left <= 0) continue;
+      money.outstanding += left;
+      money.activeLoans += 1;
+      owing.add(loan.borrower_user_id);
+      if (loan.due_date && Date.parse(loan.due_date) < now) {
+         money.late += left;
+         late.add(loan.borrower_user_id);
       }
    }
+   money.borrowersOwing = owing.size;
+   money.borrowersLate = late.size;
    return money;
 }
 
