@@ -14,6 +14,7 @@
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
+import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
 
 // deno-lint-ignore no-explicit-any
 type Svc = any;
@@ -111,6 +112,37 @@ const SERIOUS_DIDIT = new Set([
 ]);
 // Shared details that one person normally has alone (a phone fingerprint is NOT proof of one phone: Safari matches).
 const STRONG_SHARED = /WhatsApp|Facebook|cash-out|payout|wallet|ID check/i;
+
+/**
+ * One statement (risk_check_input 'statements', from public.borrower_statements) as a check-8 line:
+ * "GCash statement (Dec 6): ₱18,240 in over 30 days · betting ₱0 · other lenders ₱0". Pure.
+ */
+export const statementProofLine = (s: Facts): string => {
+   const head = `${statementApp(s.source_app)} statement${shortDate(s.at) ? ` (${shortDate(s.at)})` : ''}`;
+   if (s.status === 'no_statement' || s.status === 'alternative') {
+      const failed = strs(s.problems).includes('read_failed');
+      return `${head}: ${failed ? 'could not check the files (a person looks)' : s.status === 'alternative' ? 'no statement, other proof given' : 'no statement'}`;
+   }
+   if (s.status === 'open') return `${head}: not finished`;
+   const days = Math.min(30, Math.max(0, Number(s.days_covered) || 0));
+   const bet = Number(s.bet_total_php) || 0;
+   const parts = [
+      `${peso(s.income_in_php)} in over ${days} day${days === 1 ? '' : 's'}`,
+      `betting ${peso(bet)}${bet > 0 && Number(s.bet_days) > 0 ? ` on ${plural(Number(s.bet_days), 'day')}` : ''}`,
+      `other lenders ${peso(s.lender_out_php)}`
+   ];
+   if (s.status === 'partial') parts.push('partial');
+   if (s.holder_match === false) parts.push(s.holder_said_mine ? 'other name on it (they say it is theirs)' : 'other name on it');
+   if (s.unlock === 'failed') parts.push('could not open');
+   return `${head}: ${parts.join(' · ')}`;
+};
+
+/**
+ * ok = a complete statement with money in, no other name, no betting, no other lenders. Anything else = watch
+ * (statementWorries: partial, betting, other lenders, other name, could not open, nothing in, not finished, no
+ * statement). Pure.
+ */
+export const statementProofStatus = (s: Facts): 'ok' | 'watch' => (statementWorries(s).length ? 'watch' : 'ok');
 
 /** The checklist, in order. Pure: same facts → same checks. */
 export const riskChecks = (f: Facts): RiskCheck[] => {
@@ -250,13 +282,14 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
       out.push({ key: 'device', title: 'Phone & internet', status: lines.length ? 'watch' : 'ok', lines });
    }
 
-   // 8. Proof of income — every AI read so far, summed up
+   // 8. Proof of income — every AI read so far, summed up (income documents, proof links, 30-day statements)
    {
       const docs = arr(f.income_documents);
       const reads = arr(f.proof_reads);
+      const stmts = arr(f.statements);
       const lines: string[] = [];
       let status: CheckStatus = 'ok';
-      if (!docs.length && !reads.length) {
+      if (!docs.length && !reads.length && !stmts.length) {
          // Proof sent inside pre-screening counts (check 9 shows it); nothing anywhere = 🟡.
          const psProof = f.pre_screening?.income_proof?.type;
          status = psProof ? 'none' : 'watch';
@@ -295,6 +328,12 @@ export const riskChecks = (f: Facts): RiskCheck[] => {
             if (status === 'ok') status = 'watch';
             lines.push(`proof link ${r.at}: ${worry.slice(0, 2).join('; ')}`);
          }
+      }
+      // 30-day bank / e-wallet statements (statement step). The newest finished one decides; up to 2 are listed.
+      if (stmts.length) {
+         for (const s of stmts.slice(0, 2)) lines.push(statementProofLine(s));
+         const decides = stmts.find((s) => s.status === 'complete' || s.status === 'partial') ?? stmts[0];
+         if (statementProofStatus(decides) === 'watch' && status === 'ok') status = 'watch';
       }
       out.push({ key: 'income', title: 'Proof of income (AI history)', status, lines });
    }
@@ -415,6 +454,7 @@ Your job: read it all and tell the team, in plain short English, whether this bo
 
 Mule signs (serious): the same WhatsApp, Facebook, cash-out address, wallet or ID as another account; cash-out going to the same place as another borrower; a linked account that was rejected or is overdue. Same home internet alone is weak (families, neighbours). Same phone/browser fingerprint alone is weak (same-model iPhones match). A cash-out address shared with many borrowers is usually an exchange's deposit address (PDAX, Coins.ph): weak on its own, which is why it is marked watch. A shared IP subnet or an IP shared with a lender is weak too. Checks marked watch are things to ask about, not proof.
 Income signs: fake or edited documents, someone else's document, a name or story that does not fit, salary that never lands, gambling, other loan apps.
+A 30-day bank or e-wallet statement the borrower uploaded (facts.statements) is proof that money lands in their account: income_in_php is ALL money in over days_covered (not only pay); betting (bet_total_php) or payments to other lenders (lender_out_php) in it are worries.
 
 verdict: "go" (nothing serious), "careful" (something to check on the call or before funding), "stop" (looks like a mule, a second account, fake proof, or a loan past due).
 summary: at most 35 words for the team. worries: up to 3 short specific worries (or none). ask_on_call: up to 3 short questions the caller should ask to clear the worries (or none).

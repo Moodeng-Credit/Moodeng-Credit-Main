@@ -678,7 +678,7 @@ async function autoGood(svc: SupabaseClient, row: Row, card: { chat: number | st
       chat_id: card.chat,
       message_id: card.msg,
       // gate.flow = the income questions were asked: the card keeps its 💰 Income check link.
-      reply_markup: { inline_keyboard: autoGoodRows(row.id, gate.flow) }
+      reply_markup: { inline_keyboard: autoGoodRows(row.id, gate.flow, row.user_id) }
    }).catch(() => undefined);
    await sendTelegramMessage(card.chat, `✅ Auto good fit (pre-screen) — ${line}. ${result.summary}\nNot approved to borrow yet: that's 🔓 after their call. Tap ❌ Not a fit on the card to overrule.`, {
       replyToMessageId: card.msg
