@@ -631,7 +631,8 @@ revoke all on function app_private.spin_slices(text, numeric, boolean) from publ
 --   hours after that), late. A two-payment loan with a part already paid late is 'late' (no promise).
 --   early_amount: paying in full now, before full_from, on time: the +$1 (0 when the switch is off or it cannot
 --   be given). early_spin: paying now also earns the tier's early spin (tier rule, 7+ days after funding).
---   full_amount: paying from full_from, on time: the tier's step (a paced loan: the pace engine's catch-up).
+--   full_amount: paying from full_from, on time: the tier's step (a paced loan: the pace engine's catch-up; a
+--   loan on the first spin ladder: the least that spin gives, $2, capped).
 --   grace_amount: paying in grace: half the step with the saved half (app_private.limit_half_steps), as the
 --   growth step pays it (tier rule only; 0 for older loans and paced ones). grace_until: the end of grace.
 --   Every amount is capped by "left" and the ceiling. none_reason (only when early, full and grace are all 0):
@@ -665,6 +666,7 @@ declare
   v_grace numeric := 0;
   v_spin boolean := false;
   v_tier_rule boolean;
+  v_spin_rule boolean := false;
   v_loan_paced boolean := false;
   v_min_days integer := (app_private.ladder_rules()->>'early_min_days')::integer;
   v_full_from timestamptz;
@@ -715,6 +717,10 @@ begin
 
   if v_found then
     v_tier_rule := l.funded_at >= app_private.ladder5_from();
+    -- The first spin ladder (a loan funded from 2026-11-28 to the tier switch, old_rule 'spin'): a spin of
+    -- $2 to $5 instead of a step (as app_private.apply_loan_progression_core_at).
+    v_spin_rule := not v_tier_rule and l.funded_at >= timestamptz '2026-11-28 00:00:00+07'
+      and coalesce(app_private.limit_ceiling(v_uid)->>'old_rule', 'step') = 'spin';
     -- A loan asked for at a paced limit (the growth step's own test): the pace engine's catch-up, no step, no
     -- grace half, no spin.
     v_loan_paced := to_regclass('public.loan_pace_requests') is not null
@@ -722,7 +728,7 @@ begin
       and app_private.pace_applies(v_uid);
     -- When a repayment counts for the full step (as app_private.apply_loan_progression_core_at).
     v_full_from := case
-      when v_tier_rule or v_now >= app_private.early_rule_all_from() then app_private.early_rule_counts_from(l, false)
+      when v_tier_rule or v_now >= app_private.early_rule_all_from() then app_private.early_rule_counts_from(l, v_spin_rule)
       when l.funded_at >= timestamptz '2026-11-27 00:00:00+07'
         then coalesce(app_private.loan_reward_from_at(l), l.funded_at + interval '48 hours')
       else l.funded_at + interval '48 hours' end;
@@ -741,6 +747,9 @@ begin
       if v_core_ok then
         if v_loan_paced then
           v_full := greatest(least(10, app_private.effective_limit(v_cs) - greatest(floor(l.loan_amount), 10)), 0);
+        elsif v_spin_rule then
+          -- What the spin is sure to give: its smallest prize ($2), capped like the spin.
+          v_full := least(2, v_step, v_cap);
         else
           v_full := least(v_step, v_cap);
           if v_tier_rule then

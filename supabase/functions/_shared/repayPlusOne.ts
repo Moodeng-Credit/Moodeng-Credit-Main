@@ -4,9 +4,10 @@
 //
 // public.apply_repay_plus_one(loan) decides everything (switch, on time, full limit, the 30-day budget, the
 // ceiling, once per loan) and answers { status: 'applied' | 'none', reason?, from?, to?, claim?, paced?, on }.
-// It is only ASKED to apply when the growth step raised nothing (outcome none / not_eligible / already with no
-// level-up); otherwise it is called with p_apply = false, which writes nothing and only says whether the switch
-// is on. Never throws.
+// It is only ASKED to apply when the growth step raised nothing (outcome none / not_eligible); otherwise it is
+// called with p_apply = false, which writes nothing and only says whether the switch is on. While the switch is
+// off (or the function is not deployed yet) everything is exactly as before: the growth step's level-up is passed
+// on untouched and no `growth` is sent. Never throws.
 //
 // What the app gets (confirm-loan-payment's response), only while the switch is on:
 //   creditLevelUp: the +$1 as a level-up ({ fromLimit, toLimit, claim, plusOne: true }), or the growth step's own
@@ -57,10 +58,17 @@ const num = (v: unknown): number => {
 export const earnedLevelUp = (up: CreditLevelUp | null | undefined): CreditLevelUp | null =>
    up && Number.isFinite(up.fromLimit) && Number.isFinite(up.toLimit) && up.toLimit > up.fromLimit ? up : null;
 
-/** Whether the +$1 may be applied after this growth step: only when that step raised nothing. */
+/**
+ * Whether the +$1 may be applied after this growth step: only when that step looked and raised nothing. Not on
+ * 'already' (a retry: the first run decided, and a spin saved for later may still raise), nor when growth was
+ * due but held (held / failed / paused / not_approved: the team re-runs it).
+ */
 export const plusOneMayApply = (progression: { levelUp: CreditLevelUp | null; outcome: ProgressionOutcome }) =>
-   !earnedLevelUp(progression.levelUp) &&
-   (progression.outcome === 'none' || progression.outcome === 'not_eligible' || progression.outcome === 'already');
+   !earnedLevelUp(progression.levelUp) && (progression.outcome === 'none' || progression.outcome === 'not_eligible');
+
+/** PostgREST: the function is not in the schema cache (the migration is not applied yet) = the switch is off. */
+const isMissingFunction = (error: { code?: string; message?: string }) =>
+   error.code === 'PGRST202' || /could not find the function/i.test(error.message ?? '');
 
 /**
  * Asks the database for the +$1 after the growth step. Returns the level-up to show (the +$1's, else the growth
@@ -72,13 +80,18 @@ export const applyRepayPlusOne = async (
    loanId: string,
    progression: { levelUp: CreditLevelUp | null; outcome: ProgressionOutcome }
 ): Promise<{ levelUp: CreditLevelUp | null; growth: RepayGrowth | null; error: string | null }> => {
+   // Switch off, not deployed, or unreadable: the growth step's answer as it was, untouched.
+   const asBefore = progression.levelUp;
    const stepUp = earnedLevelUp(progression.levelUp);
    const apply = plusOneMayApply(progression);
    try {
       const { data, error } = await admin.rpc('apply_repay_plus_one', { p_loan: loanId, p_apply: apply });
-      if (error) return { levelUp: stepUp, growth: null, error: `+$1 not checked: ${error.message ?? String(error)}` };
+      if (error) {
+         if (isMissingFunction(error)) return { levelUp: asBefore, growth: null, error: null };
+         return { levelUp: asBefore, growth: null, error: `+$1 not checked: ${error.message ?? String(error)}` };
+      }
       const answer = (data ?? null) as RepayPlusOneAnswer | null;
-      if (!answer || answer.on !== true) return { levelUp: stepUp, growth: null, error: null };
+      if (!answer || answer.on !== true) return { levelUp: asBefore, growth: null, error: null };
 
       if (answer.status === 'applied') {
          const from = num(answer.from);
@@ -91,6 +104,6 @@ export const applyRepayPlusOne = async (
       if (stepUp) return { levelUp: stepUp, growth: { amount: stepUp.toLimit - stepUp.fromLimit, none_reason: null }, error: null };
       return { levelUp: null, growth: { amount: 0, none_reason: growthNoneReason(answer.reason) }, error: null };
    } catch (err) {
-      return { levelUp: stepUp, growth: null, error: `+$1 not checked: ${err instanceof Error ? err.message : String(err)}` };
+      return { levelUp: asBefore, growth: null, error: `+$1 not checked: ${err instanceof Error ? err.message : String(err)}` };
    }
 };

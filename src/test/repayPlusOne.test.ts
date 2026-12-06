@@ -13,13 +13,13 @@ import { applyRepayPlusOne, earnedLevelUp, growthNoneReason, plusOneMayApply } f
 type Call = { name: string; args: Record<string, unknown> };
 const LOAN = '00000000-0000-4000-8000-000000000001';
 
-const fakeAdmin = (answer: unknown, opts: { error?: string; throws?: boolean } = {}) => {
+const fakeAdmin = (answer: unknown, opts: { error?: string; code?: string; throws?: boolean } = {}) => {
    const calls: Call[] = [];
    const admin = {
       rpc: async (name: string, args: Record<string, unknown>) => {
          calls.push({ name, args });
          if (opts.throws) throw new Error('network down');
-         if (opts.error) return { data: null, error: { message: opts.error } };
+         if (opts.error) return { data: null, error: { message: opts.error, code: opts.code } };
          return { data: answer, error: null };
       }
    };
@@ -32,7 +32,8 @@ describe('the +$1 after the growth step', () => {
    it('is only asked to apply when the growth step raised nothing', () => {
       expect(plusOneMayApply(progression('none'))).toBe(true);
       expect(plusOneMayApply(progression('not_eligible'))).toBe(true);
-      expect(plusOneMayApply(progression('already'))).toBe(true);
+      // A retry: the first run decided (a spin saved for later may still raise).
+      expect(plusOneMayApply(progression('already'))).toBe(false);
       expect(plusOneMayApply(progression('already', { fromLimit: 15, toLimit: 17 }))).toBe(false);
       expect(plusOneMayApply(progression('applied', { fromLimit: 15, toLimit: 17, claim: true }))).toBe(false);
       expect(
@@ -56,6 +57,29 @@ describe('the +$1 after the growth step', () => {
          progression('applied', step)
       );
       expect(off2).toEqual({ levelUp: step, growth: null, error: null });
+
+      // Off = exactly as before: even a level-up the +$1 code would filter is passed on untouched.
+      const odd = { fromLimit: 15, toLimit: 15, spin: true, unlocksAt: '2026-12-10T00:00:00.000Z' };
+      const off3 = await applyRepayPlusOne(
+         fakeAdmin({ status: 'none', reason: 'off', on: false }).admin,
+         LOAN,
+         progression('waiting', odd)
+      );
+      expect(off3.levelUp).toBe(odd);
+   });
+
+   it('the function not deployed yet (migration not applied) = off, silently', async () => {
+      const step = { fromLimit: 15, toLimit: 17, claim: true };
+      const missing = fakeAdmin(null, {
+         error: 'Could not find the function public.apply_repay_plus_one(p_apply, p_loan) in the schema cache',
+         code: 'PGRST202'
+      });
+      expect(await applyRepayPlusOne(missing.admin, LOAN, progression('applied', step))).toEqual({
+         levelUp: step,
+         growth: null,
+         error: null
+      });
+      expect(await applyRepayPlusOne(missing.admin, LOAN, progression('none'))).toEqual({ levelUp: null, growth: null, error: null });
    });
 
    it('applied: a +$1 level-up (plusOne) and growth amount 1', async () => {
