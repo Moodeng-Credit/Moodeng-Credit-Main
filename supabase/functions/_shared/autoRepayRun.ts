@@ -44,6 +44,9 @@ import { sendTelegramMessage } from './telegram.ts';
 import { ALCHEMY_BASE_URL, USDC_ADDRESS } from './usdcTransfer.ts';
 import { VAULT_ADDRESS, VAULT_OPERATOR } from './vaultWatch.ts';
 
+/** Page utility template (APPROVED): "Hi {{1}}, we received your Moodeng payment of {{2}}. Thank you for paying." */
+export const PAYMENT_RECEIVED_TEMPLATE = 'moodeng_payment_received';
+
 // deno-lint-ignore no-explicit-any
 type Svc = any;
 type Mode = 'off' | 'test' | 'on';
@@ -442,7 +445,12 @@ const tellBorrower = async (
    u: Who,
    resolveContact: ResolveMessengerContact,
    metaPsid: MetaPsidForContact,
-   msg: { text: string; nudge?: { amountText: string; dueText: string } }
+   msg: {
+      text: string;
+      nudge?: { amountText: string; dueText: string };
+      /** We paid: if Messenger text and WhatsApp both fail, the approved Page template "payment received". */
+      paid?: { amountText: string };
+   }
 ): Promise<{ channel: string | null; detail: string }> => {
    const details: string[] = [];
    let channel: string | null = null;
@@ -477,6 +485,19 @@ const tellBorrower = async (
          if (r.ok) channel = 'messenger template';
          else details.push(`messenger template: ${r.reason}`);
       }
+   }
+   // Paid, but neither Messenger text nor WhatsApp went out (SendPulse down, Dec 2026: two auto-pays in a row
+   // told nobody): the Page's own approved utility template, any time of day inside our send hours.
+   if (!channel && msg.paid && contact) {
+      const psid = await metaPsid(svc, contact.id);
+      if (psid) {
+         const r = await sendUtilityTemplate(svc, psid, {
+            name: PAYMENT_RECEIVED_TEMPLATE,
+            params: [name, msg.paid.amountText]
+         });
+         if (r.ok) channel = 'messenger template';
+         else details.push(`messenger template: ${r.reason}`);
+      } else details.push('messenger template: no page id');
    }
    await sendPushToUser(svc, u.id, () => ({
       type: 'auto_repay',
@@ -902,7 +923,10 @@ export const runAutoRepay = async (
          const left = Math.max(0, fromMicros(owed) - paidUsd);
          // Their extra money still in the wallet after paying (read fresh; the payment just left it).
          const walletLeft = fromMicros((await usdcBalances([wallet]).catch(() => new Map<string, bigint>())).get(wallet) ?? 0n);
-         const told = await tellBorrower(svc, u, resolveContact, metaPsid, { text: paidText(name, paidUsd, left, lang, walletLeft) });
+         const told = await tellBorrower(svc, u, resolveContact, metaPsid, {
+            text: paidText(name, paidUsd, left, lang, walletLeft),
+            paid: { amountText: `${paidUsd.toFixed(2)} USDC` }
+         });
          await svc
             .from('auto_repays')
             .update({

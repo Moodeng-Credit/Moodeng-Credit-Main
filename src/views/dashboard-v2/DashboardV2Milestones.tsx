@@ -78,9 +78,10 @@ function MilestoneRowAction({
       return <VoucherStatusPill state={voucherState} onClaim={onClaim} />;
    }
 
+   // Done is a status, not a button: quiet grey text (purple "Done" got tapped as if it did something, Dec 2026).
    if (milestone.status === 'unlocked') {
       return (
-         <span className="flex w-[82px] shrink-0 items-center justify-center gap-1 text-[14px] font-semibold text-[#6b55f7] dark:text-[#b3a6ff]">
+         <span className="flex w-[82px] shrink-0 items-center justify-center gap-1 text-[13px] font-normal text-[#8a8494] dark:text-[#9a92a8]">
             <DesignImage src={DASHBOARD_V2_ASSETS.verified} className="h-4 w-4" />
             Done
          </span>
@@ -314,7 +315,7 @@ export default function DashboardV2Milestones() {
                                  ) : rewardUnit.kind === 'pandesal' && isReached ? (
                                     // Pandesal mode: a reached row is done (its Pandesal is claimed in the bakery), never locked.
                                     <span
-                                       className="flex w-[82px] shrink-0 items-center justify-center gap-1 text-[14px] font-semibold text-[#6b55f7] dark:text-[#b3a6ff]"
+                                       className="flex w-[82px] shrink-0 items-center justify-center gap-1 text-[13px] font-normal text-[#8a8494] dark:text-[#9a92a8]"
                                        data-testid="milestone-row-done"
                                     >
                                        <DesignImage src={DASHBOARD_V2_ASSETS.verified} className="h-4 w-4" />

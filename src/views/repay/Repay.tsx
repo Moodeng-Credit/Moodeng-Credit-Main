@@ -1,4 +1,4 @@
-import { type ChangeEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { type ChangeEvent, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { unwrapResult } from '@reduxjs/toolkit';
 import {
@@ -134,6 +134,9 @@ import CapHandoff from '@/views/tansan/CapHandoffLazy';
 // Already holding enough USDC: one screen with the Pay button (no steps).
 const WIZARD_STEPS = ['amount', 'source', 'send', 'pay'] as const;
 type WizardStep = (typeof WIZARD_STEPS)[number];
+// Auto-pay waiting (see autoPayWaiting): read the loans every 6 s, show the Pay button again after 4 minutes.
+const AUTO_PAY_POLL_MS = 6_000;
+const AUTO_PAY_WAIT_MS = 4 * 60_000;
 
 // Repay-funnel analytics (PostHog only runs in production, see main.tsx).
 const trackRepay = (event: string, props?: Record<string, unknown>) => {
@@ -1161,6 +1164,60 @@ export default function Repay() {
       }
    }, [isShortOnFunds, hasEnoughToRepay, usdcBalance, selectedLoanId]);
 
+   // Auto-pay (migration 20261202013000) pays this loan from their wallet about a minute after the money
+   // lands. While it does, the page waits for it instead of showing a Pay button: a tap at that same moment
+   // sent the money a second time and showed "Transaction failed" just as the loan got paid (Dec 2026).
+   // After AUTO_PAY_WAIT_MS with no payment, the Pay button comes back. Preview: ?autopay=1&funded=1.
+   const autoPayCovers =
+      !isWaltRepay &&
+      (usePreviewLoans
+         ? new URLSearchParams(location.search).get('autopay') === '1'
+         : Boolean(selectedLoan && autoRepayLoanIds.includes(selectedLoan.id)));
+   const [autoPayWaitedOut, setAutoPayWaitedOut] = useState(false);
+   const autoPayWaiting = autoPayCovers && hasEnoughToRepay && !autoPayWaitedOut;
+   useEffect(() => {
+      if (!autoPayCovers || !hasEnoughToRepay || usePreviewLoans || !user?.id) return;
+      const userId = user.id;
+      // Read the loans again every few seconds: the paid screen shows the moment auto-pay records it.
+      const poll = setInterval(() => void dispatch(getUserLoans({ userId })), AUTO_PAY_POLL_MS);
+      const giveUp = setTimeout(() => setAutoPayWaitedOut(true), AUTO_PAY_WAIT_MS);
+      return () => {
+         clearInterval(poll);
+         clearTimeout(giveUp);
+      };
+   }, [autoPayCovers, hasEnoughToRepay, usePreviewLoans, dispatch, user?.id, selectedLoan?.id]);
+
+   // The loan on screen got paid by something other than this page's own Pay tap (auto-pay, the Walt job,
+   // another tab): show the paid screen, not an empty page. Before paint, so the empty state never flashes.
+   const lastOpenLoanRef = useRef<Loan | null>(null);
+   const selfPaidLoanIdsRef = useRef(new Set<string>());
+   useEffect(() => {
+      if (selectedLoan) lastOpenLoanRef.current = selectedLoan;
+   }, [selectedLoan]);
+   useLayoutEffect(() => {
+      const last = lastOpenLoanRef.current;
+      if (!last || completion || isProcessing || repayInFlightRef.current || usePreviewLoans) return;
+      if (selfPaidLoanIdsRef.current.has(last.id)) return;
+      const row = repayLoans.find((loan) => loan.id === last.id);
+      if (!row || row.repaymentStatus !== 'Paid') return;
+      lastOpenLoanRef.current = null;
+      setShowCompletionDetails(false);
+      setCompletion({
+         reason: row.reason || last.reason || 'your loan',
+         paidAmount: borrowerPaidTotal(row),
+         coin: 'USDC',
+         trustPoints: 0,
+         // A raise from this repayment waits to be claimed: the claim card on the paid screen shows it.
+         creditLevelUp: null,
+         ownRuleLoan: ruleOf(row.fundedAt) === 'budget',
+         loanId: row.id,
+         askSource: false
+      });
+      trackRepay('repay_paid_elsewhere', { auto_pay: autoRepayLoanIds.includes(row.id) });
+      // Only when the loans list changes (a fresh read), not on every render.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [repayLoans, completion, isProcessing]);
+
    // Once the borrower's top-up lands, pre-fill the amount so the bottom nav Pay button
    // arms itself — they just tap once. Full amount when fully funded; partial balance when
    // only some USDC has arrived. Only when the add-funds helper is open and they haven't
@@ -1418,6 +1475,8 @@ export default function Repay() {
          // Payment cleared: surface the hash so the overlay flips from "Sending" to "Confirming"
          // while the DB catches up.
          paidTxHash = outcome.hash;
+         // Paid by this tap: its own paid screen (or the cancelled overlay) handles it, not the paid-elsewhere watch.
+         selfPaidLoanIdsRef.current.add(selectedLoan.id);
          setPendingTxHash(outcome.hash);
 
          // Server verifies the on-chain transfer before writing status — it returns the
@@ -1535,8 +1594,18 @@ export default function Repay() {
                'Your payment went through but we could not record it yet. We will keep retrying automatically — contact support if it does not update.'
             );
          } else {
-            console.error('Repayment failed:', error);
-            showToastByConfig(getToastKeyFromErrorCode(ERROR_CODES.TRANSACTION_FAILED));
+            // Auto-pay (or another tab) may have paid this loan a moment ago, which is why this send failed:
+            // read the loans again first. Paid = the paid-elsewhere watch shows the paid screen, no error.
+            const freshLoans = await dispatch(getUserLoans({ userId: user.id }))
+               .unwrap()
+               .catch(() => null);
+            const paidMeanwhile = Boolean(freshLoans?.some((loan) => loan.id === selectedLoan.id && loan.repaymentStatus === 'Paid'));
+            if (paidMeanwhile) {
+               trackRepay('repay_failed_but_paid', { auto_pay: autoRepayLoanIds.includes(selectedLoan.id) });
+            } else {
+               console.error('Repayment failed:', error);
+               showToastByConfig(getToastKeyFromErrorCode(ERROR_CODES.TRANSACTION_FAILED));
+            }
          }
       } finally {
          setIsProcessing(false);
@@ -1573,7 +1642,8 @@ export default function Repay() {
       ceilingKnown,
       // "Where did the money come from?" is decided in here too.
       repaySourceOn,
-      isWaltRepay
+      isWaltRepay,
+      autoRepayLoanIds
    ]);
 
    const handleRepayRef = useRef(handleRepay);
@@ -2932,8 +3002,17 @@ export default function Repay() {
                Pay it all to unlock your account.
             </p>
          ) : null;
+      // Auto-pay is paying it: no Pay button (a tap now would send the money twice), just the wait.
+      const autoPayWaitCard = (
+         <div data-testid="repay-autopay-wait">
+            <Card className="items-center !gap-2 py-5 text-center">
+               <WaitRow>Auto-pay is paying it…</WaitRow>
+               <span className="text-[15px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">About 1 minute. No need to tap.</span>
+            </Card>
+         </div>
+      );
       // The gold Pay button, or "Sending… / Confirming…" while it runs.
-      const payControls = isProcessing ? (
+      const payControls = !isProcessing && autoPayWaiting ? autoPayWaitCard : isProcessing ? (
          <>
             <WaitRow>
                {pendingTxHash ? 'Confirming…' : activePaymentMethod === 'openfort' ? 'Sending…' : 'Approve it in your wallet'}
@@ -3014,7 +3093,7 @@ export default function Repay() {
                   </div>
                ) : null}
                <DoneRow>${formatCurrency(usdcBalance)} USDC arrived</DoneRow>
-               <GoldButton onClick={() => goTo('pay')}>Next · Pay</GoldButton>
+               {autoPayWaiting ? autoPayWaitCard : <GoldButton onClick={() => goTo('pay')}>Next · Pay</GoldButton>}
             </>
          ) : moneyInOldWallet ? (
             <Card>
@@ -3028,7 +3107,11 @@ export default function Repay() {
             </Card>
          ) : (
             <Card>
-               <StepHead image="/hippos/sendstory/frame-d.webp" title="Waiting for your USDC" subtitle="Shows here by itself." />
+               <StepHead
+                  image="/hippos/sendstory/frame-d.webp"
+                  title="Waiting for your USDC"
+                  subtitle="Can take up to 30 minutes. Shows here by itself."
+               />
                {usdcBalance >= 0.01 ? (
                   <div>
                      <div className="mb-2 flex items-center justify-between text-[15px] font-bold">
@@ -3059,7 +3142,7 @@ export default function Repay() {
                   onClick={() => openSupportChat('Repay: USDC not arrived')}
                   className="mx-auto text-[14px] font-bold text-[#8a7a5a] underline underline-offset-2 dark:text-[#c9b98f]"
                >
-                  Not here after 10 minutes?
+                  Not here after 30 minutes?
                </button>
             </Card>
          );
