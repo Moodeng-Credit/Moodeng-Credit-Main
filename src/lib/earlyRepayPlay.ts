@@ -15,7 +15,9 @@ export const EARLY_PLAY_COPY = {
       questChomp: (bump: number) => `Today's quest: win 3 rounds of Shark Chomp → +$${bump} to what you can borrow.`,
       questQuiz: (bump: number) => `Today's quest: answer 3 quick money questions → +$${bump} to what you can borrow.`,
       startQuest: 'Start the quest',
-      play: 'Play now'
+      play: 'Play now',
+      spin: 'Spin now',
+      spinLimit: 'Spin for a chance at +$1'
    },
    fil: {
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-01)
@@ -29,7 +31,11 @@ export const EARLY_PLAY_COPY = {
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-01)
       startQuest: 'Simulan ang quest',
       // NEEDS A NATIVE SPEAKER CHECK (2026-12-01)
-      play: 'Maglaro na'
+      play: 'Maglaro na',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+      spin: 'I-spin na',
+      // NEEDS A NATIVE SPEAKER CHECK (2026-12-06)
+      spinLimit: 'I-spin para sa tsansang +$1'
    }
 } as const;
 
@@ -37,6 +43,28 @@ export const earlyPlayLanguage = (language: string | null | undefined): EarlyPla
 
 /** Where "Play now" goes when the server names no games page: Shark Chomp (always there). */
 export const EARLY_PLAY_FALLBACK_PATH = '/game';
+
+/**
+ * The paid screen's spin button (owner, 2026-12-06: early repayers did not find the daily spin). It opens the
+ * dashboard with today's spin already turning (TodayCard reads `?spin=1`).
+ */
+export const EARLY_PLAY_SPIN_PATH = '/dashboard?spin=1';
+
+/** 'limit' = today's spin can land on +$1; 'plain' = a spin is left but the +$1 slice is locked; null = no spin button. */
+export type EarlySpinKind = 'limit' | 'plain' | null;
+
+/**
+ * Whether the card's one button should be the spin, from public.today_state (null = not read, or off for them).
+ * Never when overdue, not in good standing, already spun, or today's Pandesal is full. "+$1" is named only when
+ * the server says the limit slice is open today, and only as a chance.
+ */
+export function earlySpinKind(
+   today: { overdue: boolean; notNow: boolean; spin: { left: number; full: boolean; limit: { open: boolean } | null } } | null | undefined
+): EarlySpinKind {
+   if (!today || today.overdue || today.notNow) return null;
+   if (!(today.spin.left > 0) || today.spin.full) return null;
+   return today.spin.limit?.open ? 'limit' : 'plain';
+}
 
 export type EarlyPlayView = {
    title: string;
@@ -56,6 +84,8 @@ export function earlyPlayView(args: {
    quest: PaceQuest | null | undefined;
    bump: number | null | undefined;
    playTo?: string | null;
+   /** Set = the one button is the daily spin instead of the games. */
+   spin?: EarlySpinKind;
 }): EarlyPlayView {
    const t = EARLY_PLAY_COPY[earlyPlayLanguage(args.language)];
    const bump = typeof args.bump === 'number' && Number.isFinite(args.bump) ? Math.floor(args.bump) : 0;
@@ -68,7 +98,10 @@ export function earlyPlayView(args: {
               cta: t.startQuest
            }
          : null;
-   return { title: t.title, body: t.body, quest, play: { label: t.play, to: args.playTo || EARLY_PLAY_FALLBACK_PATH } };
+   const play = args.spin
+      ? { label: args.spin === 'limit' ? t.spinLimit : t.spin, to: EARLY_PLAY_SPIN_PATH }
+      : { label: t.play, to: args.playTo || EARLY_PLAY_FALLBACK_PATH };
+   return { title: t.title, body: t.body, quest, play };
 }
 
 /** Words the card must never use (owner's list). Exported for the copy test. */

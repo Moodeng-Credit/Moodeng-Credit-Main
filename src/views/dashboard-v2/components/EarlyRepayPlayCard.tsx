@@ -2,9 +2,10 @@ import { useQuery } from '@tanstack/react-query';
 
 import { usePace } from '@/hooks/usePace';
 
-import { earlyPlayView } from '@/lib/earlyRepayPlay';
+import { EARLY_PLAY_SPIN_PATH, earlyPlayView, earlySpinKind, type EarlySpinKind } from '@/lib/earlyRepayPlay';
 import { fetchMyPaceBump, type PaceQuest } from '@/lib/pace';
 import { usePlayEntry } from '@/views/pandesal/entry';
+import { useTodayState } from '@/views/pandesal/TodayCard';
 
 // "Repaid early 🎉" (owner, 2026-12-01): a repayment too early to grow the limit gets this ONE card instead of a
 // raise: the limit doesn't jump yet, play today's games and spins to grow it. ONE gold "Play now" (the games, or
@@ -18,13 +19,20 @@ export default function EarlyRepayPlayCard({
    language,
    className = '',
    enabled = true,
+   spinButton = false,
    preview
 }: {
    language: string;
    className?: string;
    /** False on sample screens: no reads at all (`preview` supplies the quest and bump). */
    enabled?: boolean;
-   preview?: { quest?: PaceQuest | null; bump?: number | null; playTo?: string | null };
+   /**
+    * Paid screen only: while today's spin is still left, the one gold button is the spin ("Spin now", or "Spin for
+    * a chance at +$1" when the limit slice is open) instead of the games. Off on the dashboard, where the Today
+    * card with its own spin button is already on screen.
+    */
+   spinButton?: boolean;
+   preview?: { quest?: PaceQuest | null; bump?: number | null; playTo?: string | null; spin?: EarlySpinKind };
 }) {
    const { pace } = usePace(enabled);
    const { data: bump } = useQuery({
@@ -35,11 +43,13 @@ export default function EarlyRepayPlayCard({
       retry: false
    });
    const play = usePlayEntry(enabled);
+   const today = useTodayState(enabled && spinButton);
    const view = earlyPlayView({
       language,
       quest: preview ? (preview.quest ?? null) : (pace?.quest ?? null),
       bump: preview ? (preview.bump ?? null) : (bump ?? null),
-      playTo: preview ? (preview.playTo ?? null) : (play?.to ?? null)
+      playTo: preview ? (preview.playTo ?? null) : (play?.to ?? null),
+      spin: !spinButton ? null : preview ? (preview.spin ?? null) : earlySpinKind(today)
    });
    return (
       <section
@@ -73,6 +83,7 @@ export default function EarlyRepayPlayCard({
             href={view.play.to}
             className="flex h-[46px] w-full items-center justify-center rounded-full bg-[#ffce1b] text-[16px] font-bold text-[#704518] shadow-[0_-2px_1px_rgba(255,255,255,0.3),0_2px_1px_rgba(63,89,79,0.4)] transition-transform active:scale-[0.98]"
             data-testid="early-repay-play-button"
+            data-kind={view.play.to === EARLY_PLAY_SPIN_PATH ? 'spin' : 'play'}
          >
             {view.play.label}
          </a>

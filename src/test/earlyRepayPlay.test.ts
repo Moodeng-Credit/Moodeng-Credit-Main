@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { countsFromAt, EARLY_RULE_ALL_FROM, evaluateCreditProgression, isTooEarlyRepay, onSecondHalfRule } from '@/lib/creditLeveling';
-import { EARLY_PLAY_BANNED_WORDS, EARLY_PLAY_COPY, earlyPlayView } from '@/lib/earlyRepayPlay';
+import { EARLY_PLAY_BANNED_WORDS, EARLY_PLAY_COPY, earlyPlayView, earlySpinKind } from '@/lib/earlyRepayPlay';
 import { getNextDayStartAt } from '@/lib/loanDeadline';
 import { parsePaceBump } from '@/lib/pace';
 import { getPayWindow } from '@/views/dashboard-v2/components/NextLoanCard';
@@ -238,6 +238,28 @@ describe('the "Repaid early" card', () => {
       expect(v.title).toBe('Maagang nabayaran 🎉');
       expect(v.play).toEqual({ label: 'Maglaro na', to: '/game' });
    });
+   it('paid screen: the one button is the spin while a spin is left, and names +$1 only as a chance', () => {
+      const today = (spin: { left: number; full: boolean; limit: { open: boolean } | null }, extra = {}) => ({
+         overdue: false,
+         notNow: false,
+         spin,
+         ...extra
+      });
+      expect(earlySpinKind(today({ left: 1, full: false, limit: { open: true } }))).toBe('limit');
+      expect(earlySpinKind(today({ left: 1, full: false, limit: { open: false } }))).toBe('plain'); // slice locked
+      expect(earlySpinKind(today({ left: 1, full: false, limit: null }))).toBe('plain'); // limit spins off
+      expect(earlySpinKind(today({ left: 0, full: false, limit: { open: true } }))).toBeNull(); // already spun
+      expect(earlySpinKind(today({ left: 1, full: true, limit: { open: true } }))).toBeNull(); // today's Pandesal is full
+      expect(earlySpinKind(today({ left: 1, full: false, limit: { open: true } }, { overdue: true }))).toBeNull();
+      expect(earlySpinKind(today({ left: 1, full: false, limit: { open: true } }, { notNow: true }))).toBeNull();
+      expect(earlySpinKind(null)).toBeNull(); // not read, or off for them: "Play now" stays
+
+      const base = { language: 'en', quest: null, bump: null, playTo: '/play' };
+      expect(earlyPlayView({ ...base, spin: 'limit' }).play).toEqual({ label: 'Spin for a chance at +$1', to: '/dashboard?spin=1' });
+      expect(earlyPlayView({ ...base, spin: 'plain' }).play).toEqual({ label: 'Spin now', to: '/dashboard?spin=1' });
+      expect(earlyPlayView({ ...base, spin: null }).play).toEqual({ label: 'Play now', to: '/play' });
+      expect(earlyPlayView({ ...base, language: 'fil', spin: 'plain' }).play.label).toBe('I-spin na');
+   });
    it('names the quest with its real bump only when it is open and adds at least $1', () => {
       const chomp = { id: 'chomp3', kind: 'chomp' as const, available: true, opensAt: null };
       expect(earlyPlayView({ language: 'en', quest: chomp, bump: 2 }).quest).toEqual({
@@ -256,7 +278,16 @@ describe('the "Repaid early" card', () => {
    });
    it('never says wallet, tier, score, voucher, bet or gamble (card and Messenger, EN and FIL)', () => {
       const texts = [
-         ...Object.values(EARLY_PLAY_COPY).flatMap((c) => [c.title, c.body, c.startQuest, c.play, c.questChomp(2), c.questQuiz(1)]),
+         ...Object.values(EARLY_PLAY_COPY).flatMap((c) => [
+            c.title,
+            c.body,
+            c.startQuest,
+            c.play,
+            c.spin,
+            c.spinLimit,
+            c.questChomp(2),
+            c.questQuiz(1)
+         ]),
          earlyRepayPlayText('en'),
          earlyRepayPlayText('fil')
       ];
