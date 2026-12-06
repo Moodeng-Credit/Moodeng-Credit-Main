@@ -12,6 +12,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { withToday } from './aiToday.ts';
+import { loadIncomeDefinitions, withIncomeDefinitions } from './incomeDefinitions.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { isLockedPdf } from './lockedPdfAsk.ts';
@@ -203,13 +204,16 @@ const toBase64 = (bytes: Uint8Array) => {
    return btoa(s);
 };
 
-async function readOnce(key: string, name: string, file: { mime: string; bytes: Uint8Array }): Promise<unknown> {
+/** The COE reader's system prompt; income_definitions on adds the definitions. Off = SYSTEM. Pure. */
+export const coeSystem = (definitions = false): string => withIncomeDefinitions(SYSTEM, definitions === true);
+
+async function readOnce(key: string, name: string, file: { mime: string; bytes: Uint8Array }, definitions = false): Promise<unknown> {
    const res = await fetch(`${URL_BASE}/${GEMINI_MODEL}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       signal: AbortSignal.timeout(45_000),
       body: JSON.stringify({
-         systemInstruction: { parts: [{ text: withToday(SYSTEM) }] },
+         systemInstruction: { parts: [{ text: withToday(coeSystem(definitions)) }] },
          contents: [
             {
                role: 'user',
@@ -238,8 +242,8 @@ async function readOnce(key: string, name: string, file: { mime: string; bytes: 
 }
 
 /** Reads one COE file COE_READS times at once and combines the reads. */
-export async function readCoeSalary(key: string, name: string, file: { mime: string; bytes: Uint8Array }) {
-   const settled = await Promise.allSettled(Array.from({ length: COE_READS }, () => readOnce(key, name, file)));
+export async function readCoeSalary(key: string, name: string, file: { mime: string; bytes: Uint8Array }, definitions = false) {
+   const settled = await Promise.allSettled(Array.from({ length: COE_READS }, () => readOnce(key, name, file, definitions)));
    return combineCoeReads(settled.map((s) => (s.status === 'fulfilled' ? toCoeRead(s.value) : null)));
 }
 
@@ -272,7 +276,7 @@ export async function readCoeFor(
    svc: SupabaseClient,
    id: string,
    key: string,
-   opts: { dry?: boolean; force?: boolean; row?: CoeRow } = {}
+   opts: { dry?: boolean; force?: boolean; row?: CoeRow; definitions?: boolean } = {}
 ): Promise<{ id: string; skipped?: string; read?: CoeRead; saved?: boolean; error?: string }> {
    try {
       const row = opts.row ?? ((await svc.from('pre_screenings').select(COLUMNS).eq('id', id).maybeSingle()).data as CoeRow | null);
@@ -281,6 +285,8 @@ export async function readCoeFor(
       if (!coe) return { id, skipped: 'no COE scored 9+' };
       if (row.coe_read?.doc === coe.doc && !opts.force) return { id, skipped: 'already read' };
       if (row.files_removed_at) return { id, skipped: 'files removed' };
+      // The income_definitions setting: given by the caller, else read (cached) next to the download.
+      const definitions = opts.definitions !== undefined ? Promise.resolve(opts.definitions) : loadIncomeDefinitions(svc);
       const f = await svc.storage.from(BUCKET).download(coe.doc);
       if (f.error || !f.data) return { id, error: 'download failed' };
       const file = { mime: coe.mime || f.data.type || 'image/jpeg', bytes: new Uint8Array(await f.data.arrayBuffer()) };
@@ -293,7 +299,7 @@ export async function readCoeFor(
             problem: file.bytes.length > MAX_BYTES ? 'file too big to read' : 'password-protected PDF'
          };
       } else {
-         read = { ...meta, ...(await readCoeSalary(key, row.name ?? '', file)) };
+         read = { ...meta, ...(await readCoeSalary(key, row.name ?? '', file, await definitions)) };
       }
       if (opts.dry) return { id, read, saved: false };
       const { error } = await svc.from('pre_screenings').update({ coe_read: read, coe_read_at: new Date().toISOString() }).eq('id', id);

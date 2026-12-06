@@ -1,4 +1,5 @@
 import { withToday } from './aiToday.ts';
+import { loadIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
 // Call brief: everything we already know about a borrower, boiled down for the host to read back in the
 // first minute of the call ("So you're an admin assistant in Binangonan, paid end of month — right?")
 // instead of reading the whole profile. Made once per person on demand and saved (call_briefs); the
@@ -35,6 +36,9 @@ Rules:
 
 Reply with JSON only: {"headline": "", "say_back": [], "ask": [], "watch": []}`;
 
+/** The brief's system prompt; income_definitions on adds the definitions and TEAM_PROOF_LINE. Off = SYSTEM_PROMPT. Pure. */
+export const callBriefSystem = (definitions = false): string => withTeamIncomeDefinitions(SYSTEM_PROMPT, definitions === true);
+
 const strings = (value: unknown, max: number): string[] =>
    (Array.isArray(value) ? value : [])
       .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
@@ -65,7 +69,7 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
    const apiKey = Deno.env.get('DEEPSEEK_API_KEY');
    if (!apiKey) throw new Error('DEEPSEEK_API_KEY is not set');
 
-   const [userRes, screenRes, botRes, docsRes, requestRes, sheetRes, loansRes] = await Promise.all([
+   const [userRes, screenRes, botRes, docsRes, requestRes, sheetRes, loansRes, definitions] = await Promise.all([
       svc
          .from('users')
          .select(
@@ -89,7 +93,9 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
          .limit(3),
       svc.from('loan_access_requests').select('kind, reason, status, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(2),
       svc.from('call_screenings').select('answers, notes, red_flags, call_starts_at').eq('user_id', userId).order('updated_at', { ascending: false }).limit(1).maybeSingle(),
-      svc.from('loans').select('loan_amount, loan_status, repayment_status, reason, created_at').eq('borrower_user_id', userId).order('created_at', { ascending: false }).limit(5)
+      svc.from('loans').select('loan_amount, loan_status, repayment_status, reason, created_at').eq('borrower_user_id', userId).order('created_at', { ascending: false }).limit(5),
+      // The income_definitions setting (incomeDefinitions.ts).
+      loadIncomeDefinitions(svc)
    ]);
    if (!userRes.data) throw new Error('No account with this id');
    // Their own first-loan amount, from their ladder group (app_private.limit_ceiling `start`): $10 or $15. Left
@@ -161,7 +167,7 @@ export const makeCallBrief = async (svc: SupabaseClient, userId: string): Promis
             max_tokens: 900,
             response_format: { type: 'json_object' },
             messages: [
-               { role: 'system', content: withToday(SYSTEM_PROMPT) },
+               { role: 'system', content: withToday(callBriefSystem(definitions)) },
                { role: 'user', content: sections }
             ]
          })

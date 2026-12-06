@@ -3,6 +3,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
+import { loadIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
 
 // AI borrower review (George, 2026-12-01): one read per borrower of everything we know (income proof,
 // what they said, the tier they are in, every loan and how it was repaid), giving
@@ -70,16 +71,17 @@ export type BaseRate = { finished: number; onTimePct: number };
 
 /**
  * The system prompt with our real track record (so a borrower with nothing against them starts near it,
- * not at a guess) and the team-approved lessons (if any). Pure.
+ * not at a guess), the team-approved lessons (if any) and, with income_definitions on, the definitions and
+ * TEAM_PROOF_LINE last (incomeDefinitions.ts). Pure.
  */
-export const reviewSystem = (lessons: string[], base: BaseRate | null = null): string => {
+export const reviewSystem = (lessons: string[], base: BaseRate | null = null, definitions = false): string => {
    const live = lessons.map((l) => l.trim()).filter(Boolean).slice(0, MAX_LESSONS);
    let out = REVIEW_SYSTEM;
    if (base && base.finished >= 20) {
       out += `\n\nOur track record so far: ${base.onTimePct}% of ${base.finished} finished loans were repaid on time. A borrower with no red flags and nothing against them starts near ${base.onTimePct}%; move up for a good repayment record or strong proof, down for flags or a late or open past-due loan. "careful" is for a real concern, not for a first loan alone.`;
    }
    if (live.length) out += `\n\nLessons the team approved from past loans (apply them):\n${live.map((l) => `- ${l}`).join('\n')}`;
-   return out;
+   return withTeamIncomeDefinitions(out, definitions === true);
 };
 
 /** On-time share of finished loans (public.loan_signal_rows). Null if it can't be read. */
@@ -153,8 +155,10 @@ export const liveLessons = async (svc: SupabaseClient): Promise<string[]> => {
 export const reviewBorrower = async (
    svc: SupabaseClient,
    userId: string,
-   opts: { madeBy: 'admin' | 'batch'; createdBy?: string | null; lessons?: string[]; baseRate?: BaseRate | null }
+   opts: { madeBy: 'admin' | 'batch'; createdBy?: string | null; lessons?: string[]; baseRate?: BaseRate | null; definitions?: boolean }
 ): Promise<{ ok: true; review: BorrowerReview & { tier_now: string | null; at: string } } | { ok: false; error: string }> => {
+   // The income_definitions setting (incomeDefinitions.ts): given, else read (cached) next to the input.
+   const definitions = opts.definitions !== undefined ? Promise.resolve(opts.definitions) : loadIncomeDefinitions(svc);
    const { data: input, error } = await svc.rpc('borrower_review_input_for', { p_user: userId });
    if (error) return { ok: false, error: error.message };
    if (!input) return { ok: false, error: 'not_found' };
@@ -162,7 +166,7 @@ export const reviewBorrower = async (
    const base = opts.baseRate !== undefined ? opts.baseRate : await loadBaseRate(svc);
    let review: BorrowerReview;
    try {
-      review = toReview(await askGemini(svc, reviewSystem(lessons, base), input));
+      review = toReview(await askGemini(svc, reviewSystem(lessons, base, await definitions), input));
    } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : 'ai_failed' };
    }

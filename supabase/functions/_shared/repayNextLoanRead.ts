@@ -1,6 +1,7 @@
 import { sendTelegramMessage } from './telegram.ts';
 import { alertDeepSeekFailure } from './deepseekAlert.ts';
 import { withToday } from './aiToday.ts';
+import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withIncomeDefinitions } from './incomeDefinitions.ts';
 
 // "Ready for a bigger loan?" read, posted as a reply under each "✅ Loan repaid" card in the team
 // Telegram group. DeepSeek gets the borrower's call sheet (+ the Zoom summary if there is one), their
@@ -179,7 +180,10 @@ const loadContext = async (svc: SupabaseClient, loan: Loan) => {
    };
 };
 
-const askDeepSeek = async (apiKey: string, userContent: string): Promise<Read | null> => {
+/** The read's system prompt; income_definitions on adds the definitions (incomeDefinitions.ts). Off = SYSTEM_PROMPT. Pure. */
+export const nextLoanSystem = (definitions = false): string => withIncomeDefinitions(SYSTEM_PROMPT, definitions === true);
+
+const askDeepSeek = async (apiKey: string, userContent: string, definitions = false): Promise<Read | null> => {
    const ctrl = new AbortController();
    const timer = setTimeout(() => ctrl.abort(), 60_000);
    try {
@@ -194,7 +198,7 @@ const askDeepSeek = async (apiKey: string, userContent: string): Promise<Read | 
             max_tokens: 600,
             response_format: { type: 'json_object' },
             messages: [
-               { role: 'system', content: withToday(SYSTEM_PROMPT) },
+               { role: 'system', content: withToday(nextLoanSystem(definitions)) },
                { role: 'user', content: userContent }
             ]
          })
@@ -287,8 +291,12 @@ export const postRepayNextLoanRead = async (
 ): Promise<boolean> => {
    try {
       if (!loan.borrower_user_id) return false;
-      const { data: toggle } = await svc.from('telegram_bot_settings').select('value').eq('key', 'repay_next_loan_read').maybeSingle();
+      // The off switch and the income_definitions setting (incomeDefinitions.ts), in one query.
+      const { data: settings } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['repay_next_loan_read', INCOME_DEFINITIONS_KEY]);
+      const rows = Array.isArray(settings) ? (settings as Array<{ key: string; value: unknown }>) : [];
+      const toggle = rows.find((r) => r.key === 'repay_next_loan_read');
       if (String(toggle?.value ?? '').trim().toLowerCase() === 'off') return false;
+      const definitions = incomeDefinitionsFromRows(rows);
       const apiKey = Deno.env.get('DEEPSEEK_API_KEY') ?? '';
       if (!apiKey) return false;
 
@@ -318,7 +326,7 @@ export const postRepayNextLoanRead = async (
          ...(whyNow ? [`WHY THEY ASKED AGAIN SO SOON (borrower's own answer): ${whyNow}`] : [])
       ].join('\n\n');
 
-      const read = await askDeepSeek(apiKey, content);
+      const read = await askDeepSeek(apiKey, content, definitions);
       if (!read) return false;
       await storeNextLoanRead(svc, loan, read);
 

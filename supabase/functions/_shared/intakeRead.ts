@@ -7,6 +7,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadHolderName, scansOnValue } from './documentScans.ts';
+import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefinitions.ts';
 import { computeMetrics, type Extracted, type IncomeProofRead, PAYSLIP_LIST_NOTE, readIncomeDoc, slipsOf } from './incomeDocs.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
@@ -278,11 +279,11 @@ export async function readIntakeUpload(
          const all = files as Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer> }>;
          const chunks: Array<typeof all> = [];
          for (let i = 0; i < all.length; i += HISTORY_CHUNK_FILES) chunks.push(all.slice(i, i + HISTORY_CHUNK_FILES));
-         const { lists, scans } = await settings;
+         const { lists, scans, definitions } = await settings;
          const outs = (
             await Promise.all(
                chunks.map(async (c, n) => {
-                  const o = await readIncomeDoc(apiKey, c, { bill: card === 'bill', ...(card === 'proof' ? { note: PAYSLIP_LIST_NOTE } : {}), ...(scans ? { scan: true } : {}) }).catch(() => null);
+                  const o = await readIncomeDoc(apiKey, c, { bill: card === 'bill', ...(card === 'proof' ? { note: PAYSLIP_LIST_NOTE } : {}), ...(scans ? { scan: true } : {}), ...(definitions ? { definitions: true } : {}) }).catch(() => null);
                   // document_scans on: keep the reader's full output for this read (background, never fails the read).
                   if (scans && o?.doc) {
                      const from = n * HISTORY_CHUNK_FILES;
@@ -310,12 +311,12 @@ export async function loadLists(svc: SupabaseClient): Promise<Lists> {
 }
 
 /**
- * The lists above plus the document_scans setting (documentScans.ts), in one query. Never throws: anything
- * unreadable = the seeds and scans off.
+ * The lists above plus the document_scans and income_definitions settings (documentScans.ts, incomeDefinitions.ts),
+ * in one query. Never throws: anything unreadable = the seeds, scans off and definitions off.
  */
-export async function loadIntakeSettings(svc: SupabaseClient): Promise<{ lists: Lists; scans: boolean }> {
+export async function loadIntakeSettings(svc: SupabaseClient): Promise<{ lists: Lists; scans: boolean; definitions: boolean }> {
    try {
-      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', 'lender_names', DOCUMENT_SCANS_KEY]);
+      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', 'lender_names', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY]);
       const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
       const parse = (key: string) => {
          try {
@@ -326,9 +327,10 @@ export async function loadIntakeSettings(svc: SupabaseClient): Promise<{ lists: 
       };
       return {
          lists: { merchants: toList(parse('gambling_merchants'), GAMBLING_SEED), lenders: toList(parse('lender_names'), LENDER_SEED) },
-         scans: scansOnValue(rows.find((r) => r.key === DOCUMENT_SCANS_KEY)?.value)
+         scans: scansOnValue(rows.find((r) => r.key === DOCUMENT_SCANS_KEY)?.value),
+         definitions: incomeDefinitionsFromRows(rows)
       };
    } catch {
-      return { lists: DEFAULT_LISTS, scans: false };
+      return { lists: DEFAULT_LISTS, scans: false, definitions: false };
    }
 }

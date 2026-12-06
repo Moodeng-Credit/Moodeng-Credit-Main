@@ -1,4 +1,5 @@
 import { withToday } from './aiToday.ts';
+import { loadIncomeDefinitions, withIncomeDefinitions } from './incomeDefinitions.ts';
 // AI risk summary of a borrower's onboarding call (call_transcripts), shown on the admin call sheet.
 // DeepSeek reads the Zoom transcript next to what the borrower told us in their bio and what the host
 // wrote on the call sheet, and answers in plain JSON. It's a second pair of ears for the team, never a
@@ -32,6 +33,9 @@ Judge only from what was said. Be fair to people with low or irregular incomes: 
 Reply with JSON only, in English, short and concrete:
 {"summary": "2–3 sentences", "loan_use": "", "repayment_plan": "", "income_and_work": "", "consistency_with_bio": "matches / partly / contradicts — and why", "red_flags": [], "positives": [], "risk_level": "low|medium|high", "follow_up_questions": []}`;
 
+/** The call summary's system prompt; income_definitions on adds the definitions. Off = SYSTEM_PROMPT. Pure. */
+export const callSummarySystem = (definitions = false): string => withIncomeDefinitions(SYSTEM_PROMPT, definitions === true);
+
 const clip = (text: string, max: number) => (text.length > max ? `${text.slice(0, max)}\n[…transcript cut for length]` : text);
 
 export const summarizeCallTranscript = async (svc: SupabaseClient, transcriptId: string): Promise<boolean> => {
@@ -46,7 +50,7 @@ export const summarizeCallTranscript = async (svc: SupabaseClient, transcriptId:
       const { data: row } = await svc.from('call_transcripts').select('id, user_id, transcript, call_started_at').eq('id', transcriptId).maybeSingle();
       if (!row) return await fail('transcript not found');
 
-      const [userRes, sheetRes] = await Promise.all([
+      const [userRes, sheetRes, definitions] = await Promise.all([
          row.user_id
             ? svc
                  .from('users')
@@ -56,7 +60,9 @@ export const summarizeCallTranscript = async (svc: SupabaseClient, transcriptId:
             : Promise.resolve({ data: null }),
          row.user_id
             ? svc.from('call_screenings').select('answers, notes, red_flags, score').eq('user_id', row.user_id).order('updated_at', { ascending: false }).limit(1).maybeSingle()
-            : Promise.resolve({ data: null })
+            : Promise.resolve({ data: null }),
+         // The income_definitions setting (incomeDefinitions.ts).
+         loadIncomeDefinitions(svc)
       ]);
 
       const user = {
@@ -82,7 +88,7 @@ export const summarizeCallTranscript = async (svc: SupabaseClient, transcriptId:
                temperature: 0.2,
                max_tokens: 1200,
                response_format: { type: 'json_object' },
-               messages: [{ role: 'system', content: withToday(SYSTEM_PROMPT) }, user]
+               messages: [{ role: 'system', content: withToday(callSummarySystem(definitions)) }, user]
             })
          });
       } finally {

@@ -14,6 +14,7 @@
 // copied under the card.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { openLockedPdf, readIncomeProof, readPdfInfo } from './incomeDocs.ts';
+import { loadIncomeDefinitions } from './incomeDefinitions.ts';
 import { type Lang, langOf } from './messengerIncomeDocReply.ts';
 import { looksLikePasswordReply } from './pdfPasswordShape.ts';
 import { sendPushToUser } from './pushDelivery.ts';
@@ -260,6 +261,8 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
       const pw = await openLockedPdf(f.bytes, guesses);
       if (pw) opened.push({ name: f.name, password: pw });
    }
+   // The income_definitions setting (incomeDefinitions.ts), read next to the account; only the read below uses it.
+   const definitions = loadIncomeDefinitions(svc);
    const { data: user } = await svc.from('users').select('messenger_psid, preferred_locale, market').eq('id', row.user_id).maybeSingle();
    const u = user as { messenger_psid: string | null; preferred_locale: string | null; market: string | null } | null;
    const lang = langOf(u?.preferred_locale, u?.market);
@@ -293,7 +296,8 @@ export async function tryPdfPassword(svc: SupabaseClient, id: string, text: stri
    const pwOf = new Map(opened.map((o) => [o.name, o.password]));
    const read = await readIncomeProof(
       Deno.env.get('DEEPSEEK_API_KEY') ?? '',
-      got.map((f) => (pwOf.has(f.name) ? { ...f, password: pwOf.get(f.name) } : f))
+      got.map((f) => (pwOf.has(f.name) ? { ...f, password: pwOf.get(f.name) } : f)),
+      (await definitions) ? { definitions: true } : {}
    ).catch((err) => {
       console.error('locked pdf: read after unlock failed', err instanceof Error ? err.message : err);
       return null;

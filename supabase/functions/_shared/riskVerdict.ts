@@ -14,6 +14,7 @@
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
+import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, loadIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -508,7 +509,10 @@ export const aiInput = (checks: RiskCheck[], f: Facts, names: string[] = []) => 
    };
 };
 
-const askGemini = async (svc: Svc, input: unknown): Promise<RiskAi> => {
+/** The risk check's system prompt; income_definitions on adds the definitions and TEAM_PROOF_LINE. Off = RISK_SYSTEM. Pure. */
+export const riskSystem = (definitions = false): string => withTeamIncomeDefinitions(RISK_SYSTEM, definitions === true);
+
+const askGemini = async (svc: Svc, input: unknown, definitions = false): Promise<RiskAi> => {
    const { data: key } = await svc.rpc('gemini_api_key');
    if (typeof key !== 'string' || !key) throw new Error('no Gemini key');
    const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
@@ -516,7 +520,7 @@ const askGemini = async (svc: Svc, input: unknown): Promise<RiskAi> => {
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       signal: AbortSignal.timeout(30_000),
       body: JSON.stringify({
-         systemInstruction: { parts: [{ text: withToday(RISK_SYSTEM) }] },
+         systemInstruction: { parts: [{ text: withToday(riskSystem(definitions)) }] },
          contents: [{ role: 'user', parts: [{ text: `RISK CHECK (JSON):\n${JSON.stringify(input)}` }] }],
          generationConfig: {
             responseMimeType: 'application/json',
@@ -537,12 +541,22 @@ const askGemini = async (svc: Svc, input: unknown): Promise<RiskAi> => {
 };
 
 export type RiskMode = 'on' | 'rules_only' | 'off';
-export const riskMode = async (svc: Svc): Promise<RiskMode> => {
-   const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'risk_verdict').maybeSingle();
-   const v = String(data?.value ?? 'on')
+/** The switch's value as a mode: 'off' and 'rules_only' as written (quotes and spaces dropped), anything else 'on'. Pure. */
+const modeOf = (value: unknown): RiskMode => {
+   const v = String(value ?? 'on')
       .replace(/"/g, '')
       .trim();
    return v === 'off' || v === 'rules_only' ? v : 'on';
+};
+export const riskMode = async (svc: Svc): Promise<RiskMode> => {
+   const { data } = await svc.from('telegram_bot_settings').select('value').eq('key', 'risk_verdict').maybeSingle();
+   return modeOf(data?.value);
+};
+/** The switch and the income_definitions setting (incomeDefinitions.ts) in one query. Unreadable = as riskMode, definitions off. */
+export const riskSettings = async (svc: Svc): Promise<{ mode: RiskMode; definitions: boolean }> => {
+   const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['risk_verdict', INCOME_DEFINITIONS_KEY]);
+   const rows = Array.isArray(data) ? (data as Array<{ key: string; value: unknown }>) : [];
+   return { mode: modeOf(rows.find((r) => r.key === 'risk_verdict')?.value), definitions: incomeDefinitionsFromRows(rows) };
 };
 
 /**
@@ -568,7 +582,9 @@ export const runRiskVerdict = async (
    userId: string,
    opts: { stage: RiskStage; loanId?: string | null; createdBy?: string | null; dry?: boolean; mode?: RiskMode }
 ): Promise<RiskVerdict | null> => {
-   const mode = opts.mode ?? (await riskMode(svc));
+   // The switch and income_definitions in one query (a given mode: the definitions alone, from the cached read).
+   const settings = opts.mode ? { mode: opts.mode, definitions: await loadIncomeDefinitions(svc) } : await riskSettings(svc);
+   const mode = settings.mode;
    if (mode === 'off') return null;
    const { data: facts, error } = await svc.rpc('risk_check_input_for', { p_user: userId });
    if (error) throw new Error(`risk_check_input_for: ${error.message}`);
@@ -579,7 +595,7 @@ export const runRiskVerdict = async (
    let aiError: string | undefined;
    if (mode === 'on') {
       try {
-         ai = await askGemini(svc, aiInput(checks, facts as Facts, await nameWords(svc, userId)));
+         ai = await askGemini(svc, aiInput(checks, facts as Facts, await nameWords(svc, userId)), settings.definitions);
       } catch (err) {
          aiError = err instanceof Error ? err.message : 'ai_failed';
       }

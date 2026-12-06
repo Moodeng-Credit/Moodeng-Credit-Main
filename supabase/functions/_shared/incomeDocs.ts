@@ -13,6 +13,7 @@ import { fileMarkers, gcashRefIssues, type ImageInfo, imageInfo, isAiSize, rowKe
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { idLocaleOf, idResendReason, isIdTrackUser, loadIdStatus, notifyIdNextStep, sendIdTelegram } from './idTrack.ts';
 import { withToday } from './aiToday.ts';
+import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue, loadIncomeDefinitions, withIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
 import { docMonthlyPhp, incomeLadderLine } from './incomeLadder.ts';
 import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
@@ -944,6 +945,8 @@ export type PdfOpen = {
    maxPages?: number;
    /** ai_usage label for the read (default income_read); never sent to the model. */
    feature?: string;
+   /** income_definitions setting on (incomeDefinitions.ts): the reader's system prompt ends with the definitions. */
+   definitions?: boolean;
 };
 
 type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string; detail: 'high' } };
@@ -1259,6 +1262,12 @@ PAYSLIPS ONLY (skip this for any other document): inside "payslip" add three mor
 export const readerNote = (opts: { bill?: boolean; note?: string; scan?: boolean } = {}): string =>
    (opts.bill ? BILL_NOTE : '') + (opts.note ?? '') + (opts.scan === true ? SCAN_NOTE : '');
 
+/**
+ * The reader's whole system prompt: SYSTEM, the extra notes, then (income_definitions on) the definitions. Off is
+ * exactly SYSTEM + extraSystem, as before. Pure.
+ */
+export const readerSystem = (extraSystem = '', definitions = false): string => withIncomeDefinitions(SYSTEM + extraSystem, definitions === true);
+
 const extract = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
    const doc = await extractOnce(apiKey, files, extraSystem, open);
    if (doc.doc_type !== 'payslip' || !doc.payslip || payslipAddsUp(doc.payslip) !== false) return doc;
@@ -1307,7 +1316,7 @@ const extractOnce = async (apiKey: string, files: LoadedFile[], extraSystem = ''
    const read = (batch: ChatPart[][], of: string) =>
       deepseekJson<Record<string, unknown>>(
          apiKey,
-         SYSTEM + extraSystem,
+         readerSystem(extraSystem, open.definitions),
          [...batch.flat(), { type: 'text', text: `Read ${of} as one person's proof of income. Keep the page numbers printed above each page. Reply in json.` }],
          16000,
          { feature: open.feature ?? 'income_read' }
@@ -1372,8 +1381,9 @@ export type IncomeProofRead = {
  */
 export const readIncomeProof = async (
    apiKey: string,
-   files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string }>
-): Promise<IncomeProofRead> => (await readIncomeDoc(apiKey, files)).read;
+   files: Array<{ name: string; mime: string; bytes: Uint8Array<ArrayBuffer>; password?: string }>,
+   opts: { definitions?: boolean } = {}
+): Promise<IncomeProofRead> => (await readIncomeDoc(apiKey, files, opts.definitions === true ? { definitions: true } : {})).read;
 
 /** readIncomeProof plus the rows it read (the income questions work out betting and senders from them). */
 export const readIncomeDoc = async (
@@ -1421,7 +1431,12 @@ export const readIncomeDoc = async (
    if (!loaded.length) return { read: empty('no file the AI can open'), doc: null };
    let doc: Extracted;
    try {
-      doc = await extract(apiKey, loaded, readerNote(opts), { passwords: opts.passwords, maxPages: opts.maxPages, feature: opts.feature });
+      doc = await extract(apiKey, loaded, readerNote(opts), {
+         passwords: opts.passwords,
+         maxPages: opts.maxPages,
+         feature: opts.feature,
+         ...(opts.definitions === true ? { definitions: true } : {})
+      });
    } catch (err) {
       return { read: empty(err instanceof Error ? err.message.slice(0, 200) : String(err)), doc: null };
    }
@@ -1531,14 +1546,18 @@ Also estimate "repay_chance": a whole number 0–100, your honest chance that TH
 Cite document rows like [T3] when you mention a number from them. Do not invent numbers. Reply with only a json object:
 {"verdict": "lend" | "maybe" | "decline", "note": "at most 4 short plain sentences", "ask": ["up to 2 questions for the team to ask them"], "repay_chance": 0-100, "reasons": ["short reason", "short reason"], "mismatches": ["short", "short"]}`;
 
-const writeOpinion = async (apiKey: string, input: Record<string, unknown>): Promise<AiOpinion | null> => {
+/** The opinion's system prompt; income_definitions on adds the definitions and TEAM_PROOF_LINE. Off = OPINION_SYSTEM. Pure. */
+export const opinionSystem = (definitions = false): string => withTeamIncomeDefinitions(OPINION_SYSTEM, definitions === true);
+
+const writeOpinion = async (apiKey: string, input: Record<string, unknown>, definitions = false): Promise<AiOpinion | null> => {
    type Out = { verdict?: string; note?: string; ask?: unknown; repay_chance?: unknown; reasons?: unknown; mismatches?: unknown };
    const body = JSON.stringify(input);
    // Thinking first (it weighs things better); if that's slow, a quick answer, so the whole check stays
    // inside the edge function's time limit.
-   const out = await deepseekJson<Out>(apiKey, OPINION_SYSTEM, body, 6000, { model: OPINION_MODEL, thinking: true, timeoutMs: 45_000, feature: 'income_opinion' }).catch((err) => {
+   const system = opinionSystem(definitions);
+   const out = await deepseekJson<Out>(apiKey, system, body, 6000, { model: OPINION_MODEL, thinking: true, timeoutMs: 45_000, feature: 'income_opinion' }).catch((err) => {
       console.warn('income doc opinion: thinking pass failed, trying without', err instanceof Error ? err.message : err);
-      return deepseekJson<Out>(apiKey, OPINION_SYSTEM, body, 1500, { model: OPINION_MODEL, timeoutMs: 25_000, feature: 'income_opinion' });
+      return deepseekJson<Out>(apiKey, system, body, 1500, { model: OPINION_MODEL, timeoutMs: 25_000, feature: 'income_opinion' });
    });
    const verdict = (['lend', 'maybe', 'decline'].includes(String(out.verdict)) ? String(out.verdict) : 'maybe') as AiOpinion['verdict'];
    const ask = Array.isArray(out.ask) ? out.ask.map(String).filter(Boolean).slice(0, 2) : [];
@@ -1729,6 +1748,8 @@ ONE MORE KEY in the json object, "payslips":
  */
 export const payslipMonthDry = async (supabase: SupabaseClient, id: string, apiKey: string | null | undefined) => {
    if (!apiKey) return { ok: false, error: 'no AI key' };
+   // The income_definitions setting, read next to the row (a dry run reads as the real one would).
+   const definitions = loadIncomeDefinitions(supabase);
    const { data: row } = await supabase.from('income_documents').select('id, files, doc_type, extracted, metrics').eq('id', id).maybeSingle();
    if (!row) return { ok: false, error: 'not found' };
    const loaded: LoadedFile[] = [];
@@ -1741,7 +1762,7 @@ export const payslipMonthDry = async (supabase: SupabaseClient, id: string, apiK
       loaded.push({ name: f.name ?? f.path, mime, bytes });
    }
    if (!loaded.length) return { ok: false, error: 'no file the AI can open' };
-   const doc = await extract(apiKey, loaded, PAYSLIP_LIST_NOTE);
+   const doc = await extract(apiKey, loaded, PAYSLIP_LIST_NOTE, (await definitions) ? { definitions: true } : {});
    const saved = row.extracted as Extracted | null;
    const { employer: _e, ...pay } = doc.payslip ?? { employer: null };
    return {
@@ -2076,10 +2097,10 @@ export const answersText = (who: string, pairs: ReturnType<typeof pairAnswers>, 
    ].join('\n\n');
 
 /** OPINION_READS opinions at once (same time as one), combined. Earlier opinions on this borrower go in too. */
-const writeDirection = async (apiKey: string, input: Record<string, unknown>): Promise<AiDirection | null> => {
+const writeDirection = async (apiKey: string, input: Record<string, unknown>, definitions = false): Promise<AiDirection | null> => {
    const reads = await Promise.all(
       Array.from({ length: OPINION_READS }, () =>
-         writeOpinion(apiKey, input).catch((err) => {
+         writeOpinion(apiKey, input, definitions).catch((err) => {
             console.warn('income doc opinion failed', err instanceof Error ? err.message : err);
             return null;
          })
@@ -2193,6 +2214,19 @@ const HISTORY_DOC_TYPES = new Set<Extracted['doc_type']>(['gcash_history', 'maya
 export const unaskedNotProof = (o: { docType: Extracted['doc_type']; rows: number; fileWarnings: boolean }) =>
    !o.fileWarnings && (o.docType === 'other' || (HISTORY_DOC_TYPES.has(o.docType) && o.rows < 3));
 
+/**
+ * The team chat row and the income_definitions setting from one telegram_bot_settings query (keys
+ * kyc_alert_chat_id and INCOME_DEFINITIONS_KEY). The chat comes back as the single-row query gave it. Pure.
+ */
+export const chatAndDefinitions = (rows: unknown): { chat: { value: string } | null; definitions: boolean } => {
+   const list = Array.isArray(rows) ? (rows as Array<{ key?: unknown; value?: unknown }>) : [];
+   const chat = list.find((r) => r?.key === 'kyc_alert_chat_id');
+   return {
+      chat: chat ? { value: chat.value as string } : null,
+      definitions: incomeDefinitionsOnValue(list.find((r) => r?.key === INCOME_DEFINITIONS_KEY)?.value)
+   };
+};
+
 /** One send end to end: ping the team, read it, check it, save the result, reply under the ping. */
 export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string, apiKey: string | null | undefined) => {
    const startedAt = Date.now();
@@ -2205,7 +2239,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    if (row.status !== 'pending') return { ok: true, skipped: row.status };
 
    const files = (row.files ?? []) as Array<{ path: string; name?: string; mime?: string }>;
-   const [{ data: user }, { data: kyc }, { data: loan }, { data: chat }, { data: stepsRow }, { data: aiAutoRow }, { data: leanSwitchRow }, { data: monthSwitchRow }] = await Promise.all([
+   const [{ data: user }, { data: kyc }, { data: loan }, { data: chatRows }, { data: stepsRow }, { data: aiAutoRow }, { data: leanSwitchRow }, { data: monthSwitchRow }] = await Promise.all([
       supabase.from('users').select('username, display_name, monthly_income, market').eq('id', row.user_id).maybeSingle(),
       supabase
          .from('kyc_identities')
@@ -2223,13 +2257,15 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
          .order('created_at', { ascending: false })
          .limit(1)
          .maybeSingle(),
-      supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle(),
+      // The team chat and the income_definitions setting (incomeDefinitions.ts), in one query.
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', PAYSLIP_MONTH_SWITCH).maybeSingle()
    ]);
    const payslipMonthOn = String(monthSwitchRow?.value ?? '').trim().toLowerCase() === 'on';
+   const { chat, definitions } = chatAndDefinitions(chatRows);
 
    // The amount they were asking for when they sent it (loan form), else their open request.
    const askedAmount = row.requested_amount != null ? Number(row.requested_amount) : loan ? Number(loan.loan_amount) : null;
@@ -2531,7 +2567,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    // 2–5. Read, work out, check, score, note.
    let doc: Extracted;
    try {
-      doc = await extract(apiKey, loaded, payslipMonthOn ? PAYSLIP_LIST_NOTE : '', { passwords });
+      doc = await extract(apiKey, loaded, payslipMonthOn ? PAYSLIP_LIST_NOTE : '', { passwords, ...(definitions ? { definitions: true } : {}) });
    } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       // A scanned PDF has no text to read — the borrower can fix that with screenshots.
@@ -2647,7 +2683,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
             metrics,
             checks: flags,
             score
-         });
+         }, definitions);
       } catch (err) {
          console.error('income doc note failed', err);
       }
@@ -2814,9 +2850,10 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    const pairs = pairAnswers(questions, (claimed.answers ?? []) as BorrowerAnswer[]);
    if (!pairs.length) return { ok: true, skipped: 'no questions' };
 
-   const [{ data: user }, { data: chat }, { data: loan }, { data: leanSwitchRow }] = await Promise.all([
+   const [{ data: user }, { data: chatRows }, { data: loan }, { data: leanSwitchRow }] = await Promise.all([
       supabase.from('users').select('username, display_name').eq('id', claimed.user_id).maybeSingle(),
-      supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle(),
+      // The team chat and the income_definitions setting (incomeDefinitions.ts), in one query.
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY]),
       supabase
          .from('loans')
          .select('loan_amount, total_repayment_amount, due_date')
@@ -2827,6 +2864,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          .maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle()
    ]);
+   const { chat, definitions } = chatAndDefinitions(chatRows);
    const who = personOf(user, claimed.user_id);
    const doc = claimed.extracted as Extracted | null;
    // Read again from the rows: metrics saved before 2026-12-01 have no `pay` (pure, same rows → same result).
@@ -2867,7 +2905,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          score: claimed.score,
          their_answers_to_our_questions: pairs.map(({ question, answer }) => ({ question, answer })),
          ...(source ? { payslip_chat_screenshot: { read: source.read, date_check: source.flag?.detail ?? null } } : {})
-      }).catch((err) => {
+      }, definitions).catch((err) => {
          console.error('income doc re-read failed', err);
          return null;
       });
