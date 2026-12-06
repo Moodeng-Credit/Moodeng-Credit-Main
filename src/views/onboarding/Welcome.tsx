@@ -10,15 +10,13 @@ import { useWalletLast } from '@/hooks/useWalletLast';
 import { useLocalization } from '@/i18n/LocalizationProvider';
 import type { LocaleCode } from '@/i18n/translations';
 import { applyInviteCode } from '@/lib/friendReferrals';
-import { codeStepDone } from '@/lib/inviteCodeStep';
 import { ID_PATHS } from '@/lib/idTrack';
+import { codeStepDone } from '@/lib/inviteCodeStep';
 import { hasPrescreenPathFlag } from '@/lib/preScreening';
 import type { RootState } from '@/store/store';
 import { useIdTrackStatus } from '@/views/indonesia/idFlow';
 import { OnboardingHeader } from '@/views/onboarding/OnboardingHeader';
 import { OnboardingLanguagePicker } from '@/views/onboarding/OnboardingLanguagePicker';
-
-const TUTORIAL_URL = 'https://youtube.com/shorts/fKpBC9zD6Hk';
 
 const WELCOME_COPY = {
    en: {
@@ -31,7 +29,6 @@ const WELCOME_COPY = {
       recommended: 'Recommended',
       setupBody: 'Set up your account, meet our team on a quick call, then verify your ID to access credit',
       startSetup: 'Start Setup',
-      watchTutorial: 'Watch Tutorial',
       checkFirstTitle: 'Check It Out First',
       noCommitment: 'No commitment',
       checkFirstBody: 'Explore features, compare rates, and see how it all works',
@@ -58,7 +55,6 @@ const WELCOME_COPY = {
       recommended: 'Inirerekomenda',
       setupBody: 'I-set up ang account mo, makipag-usap sa team namin sa mabilis na call, tapos i-verify ang ID mo para makahiram',
       startSetup: 'Simulan ang setup',
-      watchTutorial: 'Panoorin ang tutorial',
       checkFirstTitle: 'Tingnan muna',
       noCommitment: 'Walang obligasyon',
       checkFirstBody: 'I-explore ang mga feature, ikumpara ang mga rate, at alamin kung paano ito gumagana',
@@ -85,7 +81,6 @@ const WELCOME_COPY = {
       recommended: 'Direkomendasikan',
       setupBody: 'Siapkan akun, kenalan dengan tim kami lewat panggilan singkat, lalu verifikasi ID kamu untuk mengakses kredit',
       startSetup: 'Mulai persiapan',
-      watchTutorial: 'Tonton tutorial',
       checkFirstTitle: 'Lihat dulu',
       noCommitment: 'Tanpa komitmen',
       checkFirstBody: 'Jelajahi fitur, bandingkan suku bunga, dan lihat cara kerjanya',
@@ -112,7 +107,6 @@ const WELCOME_COPY = {
       recommended: 'แนะนำ',
       setupBody: 'ตั้งค่าบัญชี คุยกับทีมเราสั้น ๆ ทางวิดีโอคอล แล้วยืนยันตัวตนเพื่อเข้าถึงเครดิต',
       startSetup: 'เริ่มตั้งค่า',
-      watchTutorial: 'ดูบทแนะนำ',
       checkFirstTitle: 'ลองดูก่อน',
       noCommitment: 'ไม่มีข้อผูกมัด',
       checkFirstBody: 'สำรวจฟีเจอร์ เปรียบเทียบอัตราดอกเบี้ย และดูว่าทุกอย่างทำงานอย่างไร',
@@ -139,7 +133,6 @@ const WELCOME_COPY = {
       recommended: 'Khuyên dùng',
       setupBody: 'Thiết lập tài khoản, gặp đội ngũ của chúng tôi qua một cuộc gọi ngắn, rồi xác minh danh tính để tiếp cận tín dụng',
       startSetup: 'Bắt đầu thiết lập',
-      watchTutorial: 'Xem hướng dẫn',
       checkFirstTitle: 'Xem trước',
       noCommitment: 'Không cam kết',
       checkFirstBody: 'Khám phá tính năng, so sánh lãi suất và xem mọi thứ hoạt động ra sao',
@@ -168,7 +161,6 @@ const WELCOME_COPY = {
       recommended: string;
       setupBody: string;
       startSetup: string;
-      watchTutorial: string;
       checkFirstTitle: string;
       noCommitment: string;
       checkFirstBody: string;
@@ -378,27 +370,6 @@ export default function Welcome() {
                         }}
                      />
                      {copy.startSetup}
-                  </button>
-
-                  <button
-                     type="button"
-                     onClick={() => window.open(TUTORIAL_URL, '_blank', 'noopener,noreferrer')}
-                     className="inline-flex items-center justify-center gap-md-1 w-full text-md-b2 font-semibold text-md-primary-1200"
-                  >
-                     <span
-                        className="block size-6 bg-md-primary-1200"
-                        style={{
-                           WebkitMaskImage: "url('/icons/play.svg')",
-                           maskImage: "url('/icons/play.svg')",
-                           WebkitMaskRepeat: 'no-repeat',
-                           maskRepeat: 'no-repeat',
-                           WebkitMaskPosition: 'center',
-                           maskPosition: 'center',
-                           WebkitMaskSize: 'contain',
-                           maskSize: 'contain'
-                        }}
-                     />
-                     {copy.watchTutorial}
                   </button>
                </div>
             </div>
