@@ -53,7 +53,7 @@ export async function sendEarlyRepayPlay(svc: Svc, loanId: string, deps: EarlyPl
             svc.from('loan_progressions').select('from_limit, to_limit').eq('loan_id', loanId).maybeSingle(),
             svc.from('limit_claims').select('id').eq('ref', loanId).limit(1).maybeSingle(),
             svc.from('limit_boost_spins').select('from_limit, to_limit').eq('loan_id', loanId).maybeSingle(),
-            // The +$1 for an on-time repayment (migration 20261206120000): a paced +$1 writes no claim, only this row.
+            // The +$1 for an on-time repayment (migration 20261206190000): a paced +$1 writes no claim, only this row.
             svc.from('limit_budget_extras').select('id').eq('kind', 'repay').eq('ref', loanId).limit(1).maybeSingle(),
             svc.rpc('limit_ceiling_for', { p_user: uid }),
             svc.from('users').select('messenger_psid, preferred_locale').eq('id', uid).maybeSingle()

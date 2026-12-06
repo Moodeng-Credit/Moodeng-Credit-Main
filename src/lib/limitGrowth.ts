@@ -1,5 +1,5 @@
 // +$1 per on-time repayment: what public.my_limit_growth(p_loan default null) answers, and what
-// confirm-loan-payment adds as `growth` (migration 20261206120000_repay_plus_one.sql).
+// confirm-loan-payment adds as `growth` (migration 20261206190000_repay_plus_one.sql).
 //
 // The parsers are tolerant: a missing or malformed field becomes null (never a guessed number), so a screen can
 // fall back to "no card". Only `on: true` turns the new screens on.

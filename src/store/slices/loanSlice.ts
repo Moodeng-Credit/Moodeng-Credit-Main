@@ -27,7 +27,7 @@ export type LoanSideEffectError = {
 // moved; fromLimit / toLimit are the limit they have earned before and after. Same shape as the server's
 // CreditLevelUp (supabase/functions/_shared/creditProgression.ts).
 // grace: paid late but within 48 hours after the end of the due day: this raise is half the on-time step.
-// plusOne: the +$1 for an on-time repayment that earned no raise of its own (migration 20261206120000).
+// plusOne: the +$1 for an on-time repayment that earned no raise of its own (migration 20261206190000).
 export type CreditLevelUp = {
    fromLimit: number;
    toLimit: number;

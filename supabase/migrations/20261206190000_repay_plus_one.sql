@@ -192,7 +192,7 @@ begin
   if p_user is null or p_ref is null or coalesce(v_add, 0) <= 0 or p_now is null or p_now < app_private.ladder5_from() then
     return null;
   end if;
-  -- +$1 per on-time repayment (20261206120000): from its switch no new notch is collected (the ones already
+  -- +$1 per on-time repayment (20261206190000): from its switch no new notch is collected (the ones already
   -- collected stay).
   if p_now >= app_private.repay_plus_one_from() then
     return null;

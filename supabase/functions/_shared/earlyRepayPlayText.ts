@@ -17,7 +17,7 @@ export const earlyRepayPlayText = (lang: EarlyPlayLang) =>
       : `Repaid early 🎉 Your limit doesn't jump yet, but you can grow it: play today's games and spins to earn Pandesal and small raises. Play now: ${EARLY_PLAY_URL}`;
 
 /**
- * The +$1 rule (migration 20261206120000): a repayment that earned nothing because this month's growth is used.
+ * The +$1 rule (migration 20261206190000): a repayment that earned nothing because this month's growth is used.
  * `budget` = the month's whole-dollar budget, `resets` = the date it can grow again ("Jan 5"), printed by the
  * server in the loan's zone. Not sent by anything yet (shouldSendEarlyPlay still sends earlyRepayPlayText).
  */
@@ -49,7 +49,7 @@ type LimitMove = { from_limit?: unknown; to_limit?: unknown } | null | undefined
 /**
  * Whether this loan already raised the limit (then the "play to grow" line is not sent): a growth step or a spin
  * that moved the limit, any limit_claims row for the loan, or its +$1 for an on-time repayment
- * (limit_budget_extras kind 'repay', migration 20261206120000: a paced +$1 writes no claim, only that row).
+ * (limit_budget_extras kind 'repay', migration 20261206190000: a paced +$1 writes no claim, only that row).
  */
 export const earlyPlayRaised = (rows: { marker: LimitMove; claim: unknown; spin: LimitMove; plusOne: unknown }) => {
    const grew = (row: LimitMove) => Boolean(row) && Number(row?.to_limit) > Number(row?.from_limit);

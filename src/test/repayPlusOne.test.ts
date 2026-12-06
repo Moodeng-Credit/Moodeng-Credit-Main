@@ -6,7 +6,7 @@ import type { CreditLevelUp, ProgressionOutcome } from '../../supabase/functions
 import { earlyPlayRaised } from '../../supabase/functions/_shared/earlyRepayPlayText.ts';
 import { applyRepayPlusOne, earnedLevelUp, growthNoneReason, plusOneMayApply } from '../../supabase/functions/_shared/repayPlusOne.ts';
 
-// +$1 per on-time repayment (migration 20261206120000_repay_plus_one.sql). The SQL was tested on a copy of the
+// +$1 per on-time repayment (migration 20261206190000_repay_plus_one.sql). The SQL was tested on a copy of the
 // live data in rolled-back transactions; these pin the edge-function side (when the +$1 is asked for, what the
 // app is sent) and the app's tolerant reader. No real people, no network.
 

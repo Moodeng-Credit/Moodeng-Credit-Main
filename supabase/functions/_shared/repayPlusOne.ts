@@ -1,4 +1,4 @@
-// +$1 per on-time repayment (migration 20261206120000_repay_plus_one.sql). Run by _shared/repaymentFollowUps.ts
+// +$1 per on-time repayment (migration 20261206190000_repay_plus_one.sql). Run by _shared/repaymentFollowUps.ts
 // right after the growth step (_shared/creditProgression.ts), before the repayment notification (so the
 // "repaid early, play to grow" Messenger line sees the +$1 and stays quiet).
 //

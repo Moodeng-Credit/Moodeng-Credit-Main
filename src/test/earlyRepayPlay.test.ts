@@ -309,7 +309,7 @@ describe('the "Repaid early" card', () => {
    });
 });
 
-// The +$1 per on-time repayment (migration 20261206120000, spec §5): the Messenger words. Made-up names only.
+// The +$1 per on-time repayment (migration 20261206190000, spec §5): the Messenger words. Made-up names only.
 describe('+$1 rule: Messenger texts', () => {
    it("a repayment that earned nothing because the month is used: the owner's words, EN and FIL", () => {
       expect(monthUsedText('en', { budget: 5, resets: 'Jan 5' })).toBe(

@@ -47,7 +47,7 @@ export const spinReadyWhatsAppLine = (lang: LimitUpLang) =>
 // (app_private.tell_limit_earned -> admin-messenger limit_up with claim: true); nothing is sent on the claim.
 // One wording for every borrower: the amount is their own, nothing about tiers, caps or chances.
 // `source` is the claim row's limit_claims.source. 'repay' (the +$1 for an on-time repayment, migration
-// 20261206120000) and 'streak' (the every-3rd on-time extra) have their own thank-you words; nothing is ever
+// 20261206190000) and 'streak' (the every-3rd on-time extra) have their own thank-you words; nothing is ever
 // added about what waiting would have given. Any other source (or none): the words as before.
 /** Messenger free text (only lands inside Meta's 24h window). */
 export const limitEarnedMessengerText = (name: string, amount: number, lang: LimitUpLang, source?: string | null) => {
