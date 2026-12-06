@@ -14,9 +14,12 @@
 --             late (not on time, not in grace; never for legacy joiners or exempt Indonesian borrowers, whose
 --             late loans still grow), and otherwise 'unknown'. Month used, at ceiling and tier 1 depend on the
 --             state at repayment time, which is not saved: they read 'unknown', never a guess from today.
+--           limit_budget_extras is the month-cap record of a raise that is also written elsewhere (a claim, a
+--           pace quest, a team audit row), so it is returned per loan for the panel to fold, never as an event.
+--           A team limit action whose audit metadata names a loan ('loan') is returned on that loan ('team').
 --   events: other limit changes, newest first: claims not tied to a loan (game, daily spin, streak, sure),
---           daily spins that gave limit, budget extras / sure events / pace quests not tied to a loan, and the
---           team's limit actions from admin_audit_logs (who, note, from/to).
+--           daily spins that gave limit, sure events / pace quests not tied to a loan, and the team's limit
+--           actions from admin_audit_logs that name no loan of theirs (who, note, from/to).
 --   now:    the stored limit (users.cs), what is waiting to be claimed, and the effective limit.
 --
 -- public.admin_risk_verdicts(user, limit) returns the newest public.risk_verdicts rows (pre-call, pre-fund and
@@ -94,14 +97,26 @@ begin
       (select h.reason from public.loan_growth_holds h where h.loan_id = l.id and h.resolved_at is null limit 1) as open_hold,
       (select coalesce(jsonb_agg(jsonb_build_object('quest', q.quest, 'level', q.level, 'bump', q.bump, 'limit_from', q.limit_from,
                  'limit_to', q.limit_to, 'note', q.note, 'created_at', q.created_at) order by q.created_at), '[]'::jsonb)
-         from public.pace_quest_completions q where q.user_id = p_user and q.proof = l.id) as pace
+         from public.pace_quest_completions q where q.user_id = p_user and q.proof = l.id) as pace,
+      (select coalesce(jsonb_agg(jsonb_build_object('at', a.created_at, 'kind', a.action,
+                 'amount', coalesce(app_private.safe_num(a.metadata->>'amount'),
+                                    app_private.safe_num(a.metadata->>'to') - app_private.safe_num(a.metadata->>'from')),
+                 'from_limit', app_private.safe_num(a.metadata->>'from'), 'to_limit', app_private.safe_num(a.metadata->>'to'),
+                 'note', nullif(concat_ws(' · ', nullif(a.metadata->>'note', ''), nullif(a.metadata->>'reason', ''),
+                                          nullif(a.metadata->>'why', '')), ''),
+                 'by', coalesce(au.username, au.display_name, 'team')) order by a.created_at), '[]'::jsonb)
+         from public.admin_audit_logs a
+         left join public.users au on au.id = a.actor_user_id
+         where a.target_user_id = p_user and a.metadata->>'loan' = l.id::text
+           and a.action ~ '^(credit_|limit_)|ceiling|progression|tier1') as team
     from my_loans l
   ),
   judged as (
     select x.*,
       (coalesce(x.progression->>'kind', 'none') <> 'none'
         or jsonb_array_length(x.spins) > 0 or jsonb_array_length(x.claims) > 0 or jsonb_array_length(x.extras) > 0
-        or jsonb_array_length(x.sure) > 0 or jsonb_array_length(x.pace) > 0 or x.grace is not null) as earned,
+        or jsonb_array_length(x.sure) > 0 or jsonb_array_length(x.pace) > 0 or jsonb_array_length(x.team) > 0
+        or x.grace is not null) as earned,
       case when x.repaid_at is not null and x.repaid_at >= v_early_all
            then x.funded_at + make_interval(days => v_min_days)
            else x.funded_at + interval '48 hours' end as counts_from
@@ -131,6 +146,7 @@ begin
       'grace', j.grace,
       'holds', j.holds,
       'pace', j.pace,
+      'team', j.team,
       'earned', j.earned,
       -- growth ran and gave nothing (a 'none' row), but its reason was not saved
       'decided_none', coalesce(j.progression->>'kind', '') = 'none',
@@ -141,9 +157,12 @@ begin
         when j.open_hold is not null then j.open_hold
         when v_deployed is null then 'not_deployed'
         when j.repaid_at < v_deployed then 'before_deploy'
-        when coalesce(j.limit_when_requested, 0) > 0
+        -- the full-limit test of apply_loan_progression_core_at; with no limit saved at request (older loans) it
+        -- falls back to the limit at repayment, as that function falls back to today's limit less spins since.
+        when coalesce(nullif(j.limit_when_requested, 0), j.credit_limit_at_repayment) > 0
              and coalesce(j.loan_amount, 0) < least(app_private.effective_limit(coalesce(j.credit_limit_at_repayment, j.limit_when_requested)),
-                                                    app_private.effective_limit(j.limit_when_requested)) then 'not_full_limit'
+                                                    app_private.effective_limit(coalesce(nullif(j.limit_when_requested, 0), j.credit_limit_at_repayment)))
+          then 'not_full_limit'
         when j.repaid_at < j.counts_from then 'too_early'
         when not v_late_grows and not coalesce(j.on_time, false) and not coalesce(j.in_grace, false) then 'late'
         else 'unknown' end
@@ -166,10 +185,6 @@ begin
     from public.daily_spins s
     where s.user_id = p_user and coalesce(s.limit_usd, 0) > 0
     union all
-    select e.created_at, 'extra_' || e.kind, e.amount, null, null, 'month cap room', null, null
-    from public.limit_budget_extras e
-    where e.user_id = p_user and (e.ref is null or e.ref not in (select id from my_loan_ids))
-    union all
     select e.created_at, 'sure_' || e.kind, e.amount, null, null, e.reason, null, null
     from public.limit_sure_events e
     where e.user_id = p_user and (e.ref is null or e.ref not in (select id from my_loan_ids))
@@ -191,13 +206,14 @@ begin
                || coalesce(' (' || (a.metadata->>'group') || ')', '') end,
              nullif(a.metadata->>'note', ''), nullif(a.metadata->>'reason', ''), nullif(a.metadata->>'why', '')), ''),
            coalesce(au.username, au.display_name, 'team'),
-           case when (a.metadata->>'loan') ~* '^[0-9a-f-]{36}$' then (a.metadata->>'loan')::uuid end
+           null::uuid
     from public.admin_audit_logs a
     left join public.users au on au.id = a.actor_user_id
     where a.target_user_id = p_user and a.action ~ '^(credit_|limit_)|ceiling|progression|tier1'
+      and coalesce(a.metadata->>'loan', '') not in (select id::text from my_loan_ids)
   )
   select coalesce(jsonb_agg(jsonb_build_object('at', ev.at, 'kind', ev.kind, 'amount', ev.amount, 'from_limit', ev.from_limit,
-           'to_limit', ev.to_limit, 'note', ev.note, 'by', ev.by, 'loan_id', ev.loan_id) order by ev.at desc), '[]'::jsonb)
+           'to_limit', ev.to_limit, 'note', ev.note, 'by', ev.by) order by ev.at desc), '[]'::jsonb)
   into v_events
   from (select * from ev order by ev.at desc limit 200) ev;
 

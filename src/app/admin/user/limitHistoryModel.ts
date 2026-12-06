@@ -51,6 +51,8 @@ export type HistoryLoan = {
    grace: { would_step: number | null; paid: number | null; halves_after: number | null } | null;
    holds: HistoryHold[];
    pace: { quest: string; bump: number | null; limit_from: number | null; limit_to: number | null; note: string | null }[];
+   /** The team's limit actions whose audit row names this loan. */
+   team: HistoryEvent[];
    earned: boolean;
    decided_none: boolean;
    why_nothing: string | null;
@@ -90,6 +92,19 @@ const objs = (v: unknown): Obj[] => (Array.isArray(v) ? v.filter(isObj) : []);
 
 export const isMissingFunction = (error: { code?: string; message?: string }): boolean =>
    error.code === '42883' || error.code === 'PGRST202' || /could not find the function|does not exist/i.test(error.message ?? '');
+
+const parseEvents = (v: unknown): HistoryEvent[] =>
+   objs(v)
+      .filter((e) => typeof e.kind === 'string')
+      .map((e) => ({
+         at: str(e.at),
+         kind: e.kind as string,
+         amount: num(e.amount),
+         from_limit: num(e.from_limit),
+         to_limit: num(e.to_limit),
+         note: str(e.note),
+         by: str(e.by)
+      }));
 
 export const parseLimitHistory = (res: unknown): LimitHistory | null => {
    if (!isObj(res)) return null;
@@ -173,23 +188,13 @@ export const parseLimitHistory = (res: unknown): LimitHistory | null => {
                limit_to: num(q.limit_to),
                note: str(q.note)
             })),
+            team: parseEvents(l.team),
             earned: l.earned === true,
             decided_none: l.decided_none === true,
             why_nothing: str(l.why_nothing)
          })
       );
-   const events = objs(res.events)
-      .filter((e) => typeof e.kind === 'string')
-      .map((e) => ({
-         at: str(e.at),
-         kind: e.kind as string,
-         amount: num(e.amount),
-         from_limit: num(e.from_limit),
-         to_limit: num(e.to_limit),
-         note: str(e.note),
-         by: str(e.by)
-      }));
-   return { now, loans, events };
+   return { now, loans, events: parseEvents(res.events) };
 };
 
 /** "$15", "$1.50", "$?" */
@@ -200,7 +205,7 @@ export const money = (value: number | null | undefined): string => {
 };
 const plus = (value: number | null | undefined): string => `+${money(value ?? 0)}`;
 const range = (from: number | null | undefined, to: number | null | undefined): string =>
-   from != null && to != null ? ` (${money(from)} → ${money(to)})` : '';
+   from != null && to != null && from !== to ? ` (${money(from)} → ${money(to)})` : '';
 
 const bkkParts = (iso: string, withTime: boolean): string | null => {
    const date = new Date(iso);
@@ -290,7 +295,24 @@ export const earnedLines = (loan: HistoryLoan): string[] => {
       lines.push(`spin ${plus(amount)}${claimTail(takeClaim('spin'))}`);
    }
    for (const claim of claims) lines.push(`${plus(claim.amount)} ${sourceWord(claim.source)}${claimTail(claim)}`);
-   for (const extra of loan.extras) lines.push(`month cap ${plus(extra.amount)} (${sourceWord(extra.kind)})`);
+   // limit_budget_extras is the month-cap record of a raise written elsewhere too (a claim, a pace quest, the
+   // team's audit row): folded into that line, shown on its own only when nothing else recorded the raise.
+   for (const extra of loan.extras) {
+      const recorded =
+         loan.claims.some((c) => c.source === extra.kind) ||
+         (extra.kind === 'quest' && loan.pace.length > 0) ||
+         (extra.kind === 'admin' && loan.team.length > 0);
+      if (recorded) continue;
+      lines.push(
+         extra.kind === 'admin'
+            ? `${plus(extra.amount)} by the team`
+            : `${plus(extra.amount)} ${sourceWord(extra.kind)} (counted in the month)`
+      );
+   }
+   for (const row of loan.team) {
+      const amount = row.amount != null && row.amount !== 0 ? ` ${row.amount > 0 ? '+' : '−'}${money(Math.abs(row.amount))}` : '';
+      lines.push(`${eventLabel(row.kind)}${amount}${row.by ? ` by ${row.by}` : ''}${row.note ? ` (${row.note})` : ''}`);
+   }
    for (const event of loan.sure) {
       lines.push(
          `sure path: ${event.kind.replace(/_/g, ' ')}${event.amount ? ` ${plus(event.amount)}` : ''}${event.reason ? ` · ${event.reason}` : ''}`

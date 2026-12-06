@@ -38,6 +38,7 @@ const loan = (over: Partial<HistoryLoan> = {}): HistoryLoan => ({
    grace: null,
    holds: [],
    pace: [],
+   team: [],
    earned: false,
    decided_none: false,
    why_nothing: null,
@@ -101,7 +102,36 @@ describe('admin limit history: what a loan earned', () => {
             })
          )
       ).toEqual(['spin +$3 waiting, opens Dec 8 10:00']);
-      expect(earnedLines(loan({ extras: [{ kind: 'admin', amount: 1, created_at: null }] }))).toEqual(['month cap +$1 (admin)']);
+      expect(earnedLines(loan({ extras: [{ kind: 'admin', amount: 1, created_at: null }] }))).toEqual(['+$1 by the team']);
+   });
+   it('folds a month-cap extra into the claim, quest or team row that recorded the same raise', () => {
+      expect(
+         earnedLines(
+            loan({
+               claims: [{ amount: 1, source: 'repay', earned_at: 'x', claimed_at: null }],
+               extras: [{ kind: 'repay', amount: 1, created_at: null }]
+            })
+         )
+      ).toEqual(['+$1 repaid (waiting to be claimed)']);
+      expect(
+         earnedLines(
+            loan({
+               extras: [{ kind: 'admin', amount: 1, created_at: null }],
+               team: [
+                  {
+                     at: '2026-12-06T13:22:00Z',
+                     kind: 'credit_limit_raised_manual',
+                     amount: 1,
+                     from_limit: 15,
+                     to_limit: 16,
+                     note: 'paid early',
+                     by: 'teammate'
+                  }
+               ]
+            })
+         )
+      ).toEqual(['Raised by hand +$1 by teammate (paid early)']);
+      expect(earnedLines(loan({ extras: [{ kind: 'game', amount: 1, created_at: null }] }))).toEqual(['+$1 game (counted in the month)']);
    });
    it('reads a grace step, paid or only a half saved', () => {
       expect(
