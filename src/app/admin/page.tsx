@@ -11,7 +11,7 @@ import { useIsFundingAdmin } from '@/hooks/useIsFundingAdmin';
 import AdminSearch from '@/app/admin/AdminSearch';
 import AdminShell from '@/app/admin/AdminShell';
 import AdminHome from '@/app/admin/AdminHome';
-import { bareAdminTab, dailyCheckLines, HOME_SHORTCUTS, homeMoney, homeTasks } from '@/app/admin/adminHomeModel';
+import { bareAdminTab, dailyCheckLines, HOME_SHORTCUTS, homeMoney, homeTasks, type MoneyLoan } from '@/app/admin/adminHomeModel';
 import { type AdminTab, isAdminTab, navGroups } from '@/app/admin/adminNav';
 import CalendarSection from '@/app/admin/CalendarSection';
 import CallApprovalsSection from '@/app/admin/CallApprovalsSection';
@@ -39,7 +39,6 @@ import { formatPointsMajor, iouPointsAwardRules, loanFundingPointsPerUsdc, point
 import type { RootState } from '@/store/store';
 
 import {
-   ADMIN_DIRECTORY_CAP,
    type AdminDefaultCase,
    type AdminDirectoryUser,
    type AdminIntegrityRun,
@@ -48,6 +47,7 @@ import {
    type AdminUser,
    banUser,
    getAdminCallApprovals,
+   getAdminHomeLoans,
    getAdminHomeQueueCounts,
    getAdminOverview,
    getCurrentAdmin,
@@ -322,6 +322,7 @@ function AdminPanel() {
    const [callApprovalCount, setCallApprovalCount] = useState(0);
    // Pre-screenings and income documents waiting on the team — two count-only reads for Home and the sidebar.
    const [queueCounts, setQueueCounts] = useState({ preScreenings: 0, incomeDocs: 0 });
+   const [homeLoans, setHomeLoans] = useState<MoneyLoan[] | null>(null);
    const [admin, setAdmin] = useState<AdminUser | null>(null);
    const [overview, setOverview] = useState<AdminOverview | null>(null);
    const [integrityRun, setIntegrityRun] = useState<AdminIntegrityRun | null>(null);
@@ -396,10 +397,8 @@ function AdminPanel() {
       recoveryCases: overview?.recoveryReviewCount ?? 0
    });
    const dailyCheckFailed = Boolean(integrityRun?.status && integrityRun.status !== 'success');
-   // Directory totals are only whole when no search is narrowing the list.
-   const money = adminDataLoaded && !search.trim() ? homeMoney(users) : null;
-   // The directory holds the newest accounts up to a cap; past it the sums leave older borrowers out.
-   const moneyPartial = users.length >= ADMIN_DIRECTORY_CAP;
+   // Money with borrowers comes straight from the loans (real ones only), not from the directory list.
+   const money = homeLoans ? homeMoney(homeLoans) : null;
    const clearDirectoryFilters = () => {
       setRoleFilter('all');
       setJoinedFilter('any');
@@ -479,6 +478,9 @@ function AdminPanel() {
             .catch(() => undefined);
          void getAdminHomeQueueCounts()
             .then(setQueueCounts)
+            .catch(() => undefined);
+         void getAdminHomeLoans()
+            .then(setHomeLoans)
             .catch(() => undefined);
       } catch (caught) {
          setError(caught instanceof Error ? caught.message : 'Could not load live admin data.');
@@ -748,7 +750,7 @@ function AdminPanel() {
 
          {activeTab === 'home' ? (
             <AdminHome
-               activeLoans={overview?.activeLoanCount ?? 0}
+               activeLoans={money?.activeLoans ?? overview?.activeLoanCount ?? 0}
                dailyCheck={{
                   ran: Boolean(integrityRun),
                   ok: !dailyCheckFailed,
@@ -758,7 +760,6 @@ function AdminPanel() {
                }}
                loaded={adminDataLoaded}
                money={money}
-               moneyPartial={moneyPartial}
                onOpen={setActiveTab}
                shortcuts={HOME_SHORTCUTS.map((id) => ({ id, label: searchPages.find((page) => page.id === id)?.label ?? id }))}
                tasks={tasks}
