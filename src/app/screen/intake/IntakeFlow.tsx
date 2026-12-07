@@ -305,8 +305,6 @@ export default function IntakeFlow({
    const followSoFar = useRef<FollowupsSoFar>({});
    // EVIDENCE read-then-ask after the statement step (switch evidence_signup): a history read there with lines it cannot
    // explain → "Here is what I see", then the GCash card's questions, then the cards go on (`rest`). Null with it off.
-   // "This is wrong" on the statement step's recap: tries (as the card's recap counts them).
-   const [stmtTries, setStmtTries] = useState(0);
    const [stmtAsk, setStmtAsk] = useState<{ read: ReadWithAsks; list: Followup[]; rest: () => void; pics: IntakePicture[] } | null>(
       null
    );
@@ -983,20 +981,12 @@ export default function IntakeFlow({
             }
          });
       };
-      // Back, and "This is wrong" (as on the card's recap: the same evidence row, a try, the third goes on): the
-      // statement step again, to send it again. The third time: on, with no questions about a read they say is wrong.
-      const sendAgain = () => {
-         lock.current.lock(performance.now());
-         window.scrollTo(0, 0);
-         setAsking(null);
-         setStmtAsk(null);
-         setStatementGiven(false);
-      };
+      // "This is wrong": its own record (seen:gcash, never the proof card's row), then on, with no questions about a
+      // read they say is wrong: the team asks in the call. The statement step is not opened again (it keeps the
+      // statement id it was given, which is closed once sent: a second send would fail). No Back here for that reason.
       const onWrong = () => {
-         const tries = Math.min(9, stmtTries + 1);
-         setStmtTries(tries);
-         saveEvidence('seen:proof', { answer: 'wrong', tries });
-         if (tries < MAX_TRIES) return sendAgain();
+         lock.current.lock(performance.now());
+         saveEvidence('seen:gcash', { answer: 'wrong', tries: 1 });
          const done = stmtAsk;
          setStmtAsk(null);
          done.rest();
@@ -1018,7 +1008,6 @@ export default function IntakeFlow({
             ) : (
                <PrimaryButton onClick={startAsking}>{UI.continue[lang]}</PrimaryButton>
             )}
-            <GhostButton onClick={sendAgain}>{UI.back[lang]}</GhostButton>
          </div>
       );
    }

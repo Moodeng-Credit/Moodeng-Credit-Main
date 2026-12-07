@@ -183,6 +183,8 @@ export const EVIDENCE_KEYS = {
    /** A bill read from the approved borrower's dashboard (server-written, supabase/functions/_shared/evidenceCardRead.ts). */
    bill: 'bills:bill',
    seenProof: 'seen:proof',
+   /** "This is wrong" on the recap after the statement step (a GCash history): its own row, never the proof's. */
+   seenGcash: 'seen:gcash',
    /** A start date printed on a read paper, written by the server (never the phone): {date, months, card, path, doc_type}. */
    jobStartPaper: 'job_start:paper'
 } as const;
@@ -303,6 +305,7 @@ const JOB_START_SAID: Record<JobStartBand, string> = {
 export const GSCORE_CALL_FLAG = 'Show GScore in the call (screenshot not sent)';
 export const GCREDIT_FLAG = 'Uses GCredit or GLoan';
 export const SEEN_WRONG_FLAG = 'Said the read of their proof is wrong';
+export const SEEN_WRONG_GCASH_FLAG = 'Said the read of their GCash history is wrong';
 export const UNDER_4_MONTHS_FLAG = 'Under 4 months in this work';
 
 export const PAY_LANDS = ['gcash', 'maya', 'bank', 'cash'] as const;
@@ -468,7 +471,9 @@ export function buildClaims(input: ClaimsInput): Claim[] {
             ? [{ kind: 'document' as const, label: docLabel(gcashRead.doc_type), ref: gcashRead.path }]
             : []),
          ...historyStatements.map((s) => ({ kind: 'statement' as const, label: `${s.source_app ?? 'unknown app'} statement` }))
-      ]
+      ],
+      // "This is wrong" on the recap of the GCash history sent at the statement step: a team flag only, next to it.
+      flags: str(row(EVIDENCE_KEYS.seenGcash)?.value.answer) === 'wrong' ? [SEEN_WRONG_GCASH_FLAG] : []
    });
 
    // payday: said = the payday (or family "when") answer; shown = a read that found the paydays or payslip halves.
