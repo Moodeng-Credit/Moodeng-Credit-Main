@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode, useEffect, useMemo, useState } from 'react';
+import { Fragment, lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from 'react';
 
 import posthog from 'posthog-js';
 import { Link } from 'react-router-dom';
@@ -6,7 +6,18 @@ import { Link } from 'react-router-dom';
 import { useEvidenceSwitches } from '@/hooks/useEvidenceSwitches';
 import { useHelpCards } from '@/hooks/useHelpCards';
 
-import { HELP_COPY, type HelpCardId, type HelpLanguage, type HelpView, type OpenHelpCard, openHelpCards } from '@/lib/evidence/helpCards';
+import {
+   HELP_COPY,
+   type HelpCardId,
+   type HelpLanguage,
+   type HelpSendCard,
+   type HelpView,
+   type OpenHelpCard,
+   openHelpCards
+} from '@/lib/evidence/helpCards';
+
+// The bill / GScore send sheet: fetched only when one of those buttons is tapped (never with the switch off).
+const HelpSendSheet = lazy(() => import('@/views/dashboard-v2/components/HelpSendSheet'));
 
 // "Help Moodeng say yes" (evidence spec phase 4, switch evidence_dashboard; default off). Off = this renders nothing
 // and asks the server nothing: the dashboard is exactly as before. On = at most two cards, each naming one exact thing
@@ -36,16 +47,52 @@ const purple =
    'flex h-12 w-full items-center justify-center rounded-2xl bg-[#6b55f7] px-4 text-[16px] font-semibold text-white shadow-[0_4px_0_#4a35c9] transition-transform duration-150 active:scale-[0.97]';
 const quietLink = 'text-[13px] font-semibold text-[#6b55f7] underline underline-offset-2 dark:text-[#a99cff]';
 
+/** The card's purple button: a link to the place that takes it, or (bill, GScore) a button that opens the send sheet. */
+function CardAction({
+   card,
+   className,
+   onGo,
+   onSend
+}: {
+   card: OpenHelpCard;
+   className: string;
+   onGo: () => void;
+   onSend?: (send: HelpSendCard) => void;
+}) {
+   if (card.to) {
+      return (
+         <Link to={card.to} onClick={onGo} className={className}>
+            {card.button}
+         </Link>
+      );
+   }
+   const send = card.send;
+   return (
+      <button
+         type="button"
+         className={className}
+         onClick={() => {
+            onGo();
+            if (send) onSend?.(send);
+         }}
+      >
+         {card.button}
+      </button>
+   );
+}
+
 function WhySheet({
    card,
    language,
    onClose,
-   onGo
+   onGo,
+   onSend
 }: {
    card: OpenHelpCard;
    language: HelpLanguage;
    onClose: () => void;
    onGo: () => void;
+   onSend?: (send: HelpSendCard) => void;
 }) {
    return (
       <div className="fixed inset-0 z-50 flex items-end justify-center bg-[#1b1430]/40" onClick={onClose} data-testid="help-why-sheet">
@@ -67,9 +114,7 @@ function WhySheet({
                   </li>
                ))}
             </ul>
-            <Link to={card.to} onClick={onGo} className={`${purple} mt-5`}>
-               {card.button}
-            </Link>
+            <CardAction card={card} className={`${purple} mt-5`} onGo={onGo} onSend={onSend} />
             <button
                type="button"
                onClick={onClose}
@@ -87,13 +132,15 @@ function HelpCard({
    language,
    onGo,
    onWhy,
-   onNotNow
+   onNotNow,
+   onSend
 }: {
    card: OpenHelpCard;
    language: HelpLanguage;
    onGo: () => void;
    onWhy: () => void;
    onNotNow: () => void;
+   onSend?: (send: HelpSendCard) => void;
 }) {
    return (
       <div
@@ -113,9 +160,7 @@ function HelpCard({
                <p className="mt-1 text-[14px] leading-[19px] text-[#70617F] dark:text-[#A89BB8]">{card.why}</p>
             </div>
          </div>
-         <Link to={card.to} onClick={onGo} className={`${purple} mt-3`}>
-            {card.button}
-         </Link>
+         <CardAction card={card} className={`${purple} mt-3`} onGo={onGo} onSend={onSend} />
          <p className="mt-2.5 text-center text-[12.5px] font-semibold leading-[17px] text-[#70617F] dark:text-[#A89BB8]">
             <span aria-hidden="true">🔒 </span>
             {HELP_COPY.lock[language]}
@@ -147,13 +192,16 @@ export function HelpMoodengSayYesView({
    language,
    onNotNow,
    onGo,
-   onWhy
+   onWhy,
+   onSend
 }: {
    view: HelpView;
    language: HelpLanguage;
    onNotNow: (card: HelpCardId) => void;
    onGo?: (card: HelpCardId) => void;
    onWhy?: (card: HelpCardId) => void;
+   /** Bill / GScore: open the send sheet. */
+   onSend?: (card: HelpSendCard) => void;
 }) {
    const [whyFor, setWhyFor] = useState<HelpCardId | null>(null);
    if (view.kind === 'none') return null;
@@ -174,6 +222,7 @@ export function HelpMoodengSayYesView({
                         onWhy?.(card.id);
                      }}
                      onNotNow={() => onNotNow(card.id)}
+                     onSend={onSend}
                   />
                ))}
                {view.done.map((row) => (
@@ -224,6 +273,7 @@ export function HelpMoodengSayYesView({
                   setWhyFor(null);
                   onGo?.(sheetCard.id);
                }}
+               onSend={onSend}
             />
          ) : null}
       </section>
@@ -236,27 +286,65 @@ export function HelpMoodengSayYesView({
  */
 export default function HelpMoodengSayYes({ userId, language }: { userId: string; language: HelpLanguage }) {
    const switches = useEvidenceSwitches();
-   const { facts, hiddenNow, notNow } = useHelpCards(userId, switches.dashboard);
+   const { facts, hiddenNow, doneNow, notNow, markDone, hideNow } = useHelpCards(userId, switches.dashboard);
    const view = useMemo<HelpView>(
-      () => (facts ? openHelpCards({ facts, lang: language, today: new Date(), hiddenNow }) : { kind: 'none' }),
-      [facts, hiddenNow, language]
+      () => (facts ? openHelpCards({ facts, lang: language, today: new Date(), hiddenNow, doneNow }) : { kind: 'none' }),
+      [facts, hiddenNow, doneNow, language]
    );
+   // The send sheet open for this card (bill / GScore), with the card's own words kept while it is open.
+   const [sending, setSending] = useState<OpenHelpCard | null>(null);
    const shownKey = view.kind === 'cards' ? view.open.map((c) => c.id).join(',') : view.kind;
    useEffect(() => {
       if (shownKey !== 'none') track('help_cards_shown');
    }, [shownKey]);
 
    if (!switches.dashboard) return null;
+   const send = sending?.send ?? null;
    return (
-      <HelpMoodengSayYesView
-         view={view}
-         language={language}
-         onGo={(card) => track('help_card_tap', card)}
-         onWhy={(card) => track('help_card_why', card)}
-         onNotNow={(card) => {
-            notNow(card);
-            track('help_card_not_now', card);
-         }}
-      />
+      <>
+         <HelpMoodengSayYesView
+            view={view}
+            language={language}
+            onGo={(card) => track('help_card_tap', card)}
+            onWhy={(card) => track('help_card_why', card)}
+            onNotNow={(card) => {
+               notNow(card);
+               track('help_card_not_now', card);
+            }}
+            onSend={(card) => setSending(view.kind === 'cards' ? (view.open.find((c) => c.send === card) ?? null) : null)}
+         />
+         {sending && send ? (
+            <Suspense fallback={null}>
+               <HelpSendSheet
+                  card={send}
+                  title={bold(sending.title)}
+                  hippo={sending.hippo}
+                  button={sending.button}
+                  language={language}
+                  onClose={() => setSending(null)}
+                  onDone={() => {
+                     setSending(null);
+                     markDone(send);
+                  }}
+                  onNotNow={() => {
+                     setSending(null);
+                     notNow(send);
+                     track('help_card_not_now', send);
+                  }}
+                  onCall={() => {
+                     setSending(null);
+                     hideNow(send);
+                  }}
+                  onEvent={(event, props) => {
+                     try {
+                        posthog.capture(event, { place: 'dashboard', ...props });
+                     } catch {
+                        // Analytics unavailable: the sheet still works.
+                     }
+                  }}
+               />
+            </Suspense>
+         ) : null}
+      </>
    );
 }

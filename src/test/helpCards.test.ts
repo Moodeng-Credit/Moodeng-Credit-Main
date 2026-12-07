@@ -40,6 +40,7 @@ describe('parseHelpFacts', () => {
          payslip: 'weird',
          bill: 'yes',
          gscore: true,
+         gscore_call: 'yes',
          job: true,
          job_start: false,
          pay: true,
@@ -54,6 +55,7 @@ describe('parseHelpFacts', () => {
          payslip: 'none',
          bill: false,
          gscore: true,
+         gscoreCall: false,
          job: true,
          jobStart: false,
          pay: true,
@@ -83,8 +85,9 @@ describe('openHelpCards', () => {
       expect(view(HELP_FACTS_OFF)).toEqual({ kind: 'none' });
    });
 
-   it('nothing on file: the history card, with GCash when nothing else is known', () => {
-      const v = view(facts());
+   it('nothing on file: the history card first, with GCash when nothing else is known; then the bill', () => {
+      expect(openIds(facts())).toEqual(['history', 'bill']);
+      const v = view(facts({ bill: true }));
       expect(v.kind).toBe('cards');
       if (v.kind !== 'cards') return;
       expect(v.open).toHaveLength(1);
@@ -96,7 +99,7 @@ describe('openHelpCards', () => {
          why: 'A full month of history helps Moodeng raise your limit sooner.'
       });
       expect(v.open[0].sheet.length).toBeLessThanOrEqual(3);
-      expect(v.done).toEqual([]);
+      expect(v.done).toEqual([{ id: 'bill', label: 'One bill' }]);
    });
 
    it('the app: where pay lands, else what they sent, else GCash (cash has no app)', () => {
@@ -112,13 +115,16 @@ describe('openHelpCards', () => {
 
    it('half a month of payslips: the other half, after history (two cards at most)', () => {
       expect(openIds(facts({ payslip: 'half' }))).toEqual(['history', 'other_half']);
-      const v = view(facts({ payslip: 'half', history: true }));
+      const v = view(facts({ payslip: 'half', history: true, bill: true }));
       expect(v.kind).toBe('cards');
       if (v.kind !== 'cards') return;
       expect(v.open.map((c) => [c.id, c.title, c.button, c.to])).toEqual([
          ['other_half', 'Send the other half of **November**', 'Add payslip', '/documents?again=1&send=payslip']
       ]);
-      expect(v.done).toEqual([{ id: 'history', label: 'A month of history' }]);
+      expect(v.done).toEqual([
+         { id: 'history', label: 'A month of history' },
+         { id: 'bill', label: 'One bill' }
+      ]);
    });
 
    it('never more than two open cards, most useful first', () => {
@@ -134,24 +140,29 @@ describe('openHelpCards', () => {
    });
 
    it('a whole month of payslips: no card, a "Got it" row', () => {
-      const v = view(facts({ payslip: 'full' }));
+      const v = view(facts({ payslip: 'full', bill: true }));
       expect(v.kind === 'cards' && v.open.map((c) => c.id)).toEqual(['history']);
-      expect(v.kind === 'cards' && v.done).toEqual([{ id: 'other_half', label: 'Your pay for November' }]);
-      expect(openIds(facts({ payslip: 'none' }))).toEqual(['history']);
+      expect(v.kind === 'cards' && v.done).toEqual([
+         { id: 'other_half', label: 'Your pay for November' },
+         { id: 'bill', label: 'One bill' }
+      ]);
+      expect(openIds(facts({ payslip: 'none', bill: true }))).toEqual(['history']);
    });
 
    it('a history the team marked off (e.g. betting in it) is on file: never asked again', () => {
       // The server answers history: true for any readable month, whatever it shows (an 'off' claim is not missing).
-      expect(openIds(facts({ history: true }))).toEqual([]);
+      expect(openIds(facts({ history: true, bill: true }))).toEqual([]);
    });
 
-   it('bill and GScore: rows in the table, never shown while no place can take them', () => {
+   it('bill and GScore: the dashboard send sheet takes them (no link), after history and the other half', () => {
       const bill = HELP_CARDS.find((r) => r.id === 'bill')!;
       const gscore = HELP_CARDS.find((r) => r.id === 'gscore')!;
       expect(bill.to).toBeNull();
       expect(gscore.to).toBeNull();
-      expect(openIds(facts({ payLands: 'gcash' }))).toEqual(['history']);
-      // Their words are ready for when they can be shown
+      expect(bill.send).toBe('bill');
+      expect(gscore.send).toBe('gscore');
+      // Two cards at most, most useful first: history before the bill
+      expect(openIds(facts({ payLands: 'gcash' }))).toEqual(['history', 'bill']);
       const ctx = { facts: facts(), month: '2026-11', lang: 'en' as const };
       expect(bill.title(ctx)).toBe('Take a photo of your **electric bill**');
       expect(gscore.title(ctx)).toBe('Take a screenshot of your **GScore**');
@@ -160,31 +171,64 @@ describe('openHelpCards', () => {
       expect(gscore.applies(facts({ payLands: null, sentApp: 'gcash' }))).toBe(true);
       expect(gscore.applies(facts({ payLands: 'maya', sentApp: 'gcash' }))).toBe(false);
       expect(gscore.applies(facts({ payLands: 'bank' }))).toBe(false);
-      // Once a place exists, they show in order after history and the other half
-      const live = HELP_CARDS.map((r) => ({ ...r, to: r.to ?? (() => '/somewhere') }));
-      const v = view(facts({ history: true, payLands: 'gcash' }), 'en', { rows: live });
-      expect(v.kind === 'cards' && v.open.map((c) => c.id)).toEqual(['bill', 'gscore']);
+      const v = view(facts({ history: true, payLands: 'gcash' }));
+      expect(v.kind === 'cards' && v.open.map((c) => [c.id, c.to, c.send])).toEqual([
+         ['bill', null, 'bill'],
+         ['gscore', null, 'gscore']
+      ]);
+      // Not a GCash user: no GScore card
+      expect(openIds(facts({ history: true, payLands: 'maya' }))).toEqual(['bill']);
+   });
+
+   it('GScore "in the call" on the dashboard: the card goes, without a Got it row (a read later still counts)', () => {
+      expect(openIds(facts({ history: true, payLands: 'gcash', bill: true, gscoreCall: true }))).toEqual([]);
+      const v = view(facts({ history: true, payLands: 'gcash', bill: true, gscoreCall: true, job: true }));
+      expect(v.kind).toBe('all_done');
+      const read = view(facts({ history: true, payLands: 'gcash', gscore: true, gscoreCall: true }));
+      expect(read.kind === 'cards' && read.done.map((d) => d.id)).toEqual(['history', 'gscore']);
+   });
+
+   it('sent and read just now: a "Got it" row at once (doneNow), before the server answers', () => {
+      const v = view(facts({ history: true, payLands: 'gcash' }), 'en', { doneNow: ['bill'] });
+      expect(v.kind === 'cards' && v.open.map((c) => c.id)).toEqual(['gscore']);
+      expect(v.kind === 'cards' && v.done.map((d) => [d.id, d.label])).toEqual([
+         ['history', 'A month of history'],
+         ['bill', 'One bill']
+      ]);
+   });
+
+   it('All set needs the bill (and the GScore for GCash users); behind Not now = nothing, never All set', () => {
+      const base = { history: true, job: true, pay: true, payslip: 'full' as const };
+      expect(view(facts({ ...base, payLands: 'maya' })).kind).toBe('cards');
+      expect(view(facts({ ...base, payLands: 'maya', bill: true })).kind).toBe('all_done');
+      expect(view(facts({ ...base, payLands: 'gcash', bill: true })).kind).toBe('cards');
+      expect(view(facts({ ...base, payLands: 'gcash', bill: true, gscore: true })).kind).toBe('all_done');
+      expect(view(facts({ ...base, payLands: 'gcash', bill: true, hidden: ['gscore'] }))).toEqual({ kind: 'none' });
+      expect(view(facts({ ...base, payLands: 'maya', hidden: ['bill'] }))).toEqual({ kind: 'none' });
+      const now = view(facts({ ...base, payLands: 'maya' }), 'en', { doneNow: ['bill'] });
+      expect(now.kind === 'all_done' && now.checklist.map((c) => c.id)).toContain('bill');
    });
 
    it('Not now hides that card only (server list, or just tapped)', () => {
-      expect(openIds(facts({ payslip: 'half', hidden: ['history'] }))).toEqual(['other_half']);
+      expect(openIds(facts({ payslip: 'half', hidden: ['history'] }))).toEqual(['other_half', 'bill']);
       const v = view(facts({ payslip: 'half' }), 'en', { hiddenNow: ['other_half'] });
-      expect(v.kind === 'cards' && v.open.map((c) => c.id)).toEqual(['history']);
+      expect(v.kind === 'cards' && v.open.map((c) => c.id)).toEqual(['history', 'bill']);
    });
 
    it('everything left is behind Not now: nothing at all (no empty box)', () => {
-      expect(view(facts({ hidden: ['history'] }))).toEqual({ kind: 'none' });
-      expect(view(facts({ payslip: 'half', history: true }), 'en', { hiddenNow: ['other_half'] })).toEqual({ kind: 'none' });
+      expect(view(facts({ hidden: ['history', 'bill'] }))).toEqual({ kind: 'none' });
+      expect(view(facts({ payslip: 'half', history: true }), 'en', { hiddenNow: ['other_half', 'bill'] })).toEqual({ kind: 'none' });
    });
 
    it('all done: the checked list, only the rows on file for them', () => {
-      const v = view(facts({ history: true, job: true, pay: true, payLands: 'gcash', payslip: 'full' }));
+      const v = view(facts({ history: true, job: true, pay: true, payLands: 'gcash', payslip: 'full', bill: true, gscore: true }));
       expect(v).toEqual({
          kind: 'all_done',
          checklist: [
             { id: 'job', label: 'Your job' },
             { id: 'pay', label: 'Your pay' },
             { id: 'pay_lands', label: 'Where it lands' },
+            { id: 'bill', label: 'One bill' },
             { id: 'history', label: 'A month of history' }
          ]
       });
@@ -214,10 +258,21 @@ describe('openHelpCards', () => {
 });
 
 describe('where the buttons go', () => {
-   it('every link opens the Documents page straight on a document it knows', () => {
-      for (const f of [facts(), facts({ payLands: 'maya' }), facts({ payLands: 'bank' }), facts({ payslip: 'half' })]) {
+   it('every link opens the Documents page straight on a document it knows; the rest open the send sheet', () => {
+      for (const f of [
+         facts(),
+         facts({ payLands: 'maya' }),
+         facts({ payLands: 'bank' }),
+         facts({ payslip: 'half' }),
+         facts({ history: true, payLands: 'gcash' })
+      ]) {
          const v = view(f);
          for (const card of v.kind === 'cards' ? v.open : []) {
+            if (card.to === null) {
+               expect(['bill', 'gscore']).toContain(card.send);
+               continue;
+            }
+            expect(card.send).toBeNull();
             const url = new URL(card.to, 'https://moodeng.app');
             expect(url.pathname).toBe('/documents');
             expect(url.searchParams.get('again')).toBe('1');

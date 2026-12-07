@@ -11,6 +11,9 @@
 // for again here (the claims model's completeness() counts 'off' as missing; this file does not use it).
 //
 // The card list is DATA (HELP_CARDS): business photo cards and the screen-recording card (later PRs) are new rows.
+// A row either links to the EXISTING place that takes that thing (`to`), or opens the dashboard's own small send sheet
+// (`send`: the electric bill and the GScore, which only the sign-up questions took before; the sheet is
+// src/views/dashboard-v2/components/HelpSendSheet.tsx, the server read _shared/evidenceCardRead.ts).
 
 export type HelpLanguage = 'en' | 'fil';
 export type HelpText = { en: string; fil: string };
@@ -22,6 +25,8 @@ export type PayslipMonth = 'none' | 'half' | 'full';
 
 export const HELP_CARD_IDS = ['history', 'other_half', 'bill', 'gscore'] as const;
 export type HelpCardId = (typeof HELP_CARD_IDS)[number];
+/** The cards sent through the dashboard's own send sheet. */
+export type HelpSendCard = 'bill' | 'gscore';
 
 /** What public.evidence_dashboard_cards() answers, parsed. `on: false` = show nothing. */
 export type HelpFacts = {
@@ -34,6 +39,8 @@ export type HelpFacts = {
    payslip: PayslipMonth;
    bill: boolean;
    gscore: boolean;
+   /** They chose "Show it to us in your call" for the GScore on the dashboard: that card hides (it is not done). */
+   gscoreCall: boolean;
    job: boolean;
    jobStart: boolean;
    pay: boolean;
@@ -49,6 +56,7 @@ export const HELP_FACTS_OFF: HelpFacts = Object.freeze({
    payslip: 'none',
    bill: false,
    gscore: false,
+   gscoreCall: false,
    job: false,
    jobStart: false,
    pay: false,
@@ -72,6 +80,7 @@ export function parseHelpFacts(raw: unknown): HelpFacts {
       payslip: oneOf(['none', 'half', 'full'] as const, r.payslip) ?? 'none',
       bill: r.bill === true,
       gscore: r.gscore === true,
+      gscoreCall: r.gscore_call === true,
       job: r.job === true,
       jobStart: r.job_start === true,
       pay: r.pay === true,
@@ -160,6 +169,8 @@ export type HelpCardRow = {
     * here, tested, for when that place exists).
     */
    to: ((c: HelpCardContext) => string) | null;
+   /** Instead of a link: the button opens the dashboard's send sheet for this card. */
+   send?: HelpSendCard;
    title: (c: HelpCardContext) => string;
    why: HelpText;
    button: (c: HelpCardContext) => string;
@@ -241,9 +252,10 @@ export const HELP_CARDS: readonly HelpCardRow[] = [
       hippo: '/intake-interview/h-paper.webp',
       applies: () => true,
       done: (f) => f.bill,
-      // No upload place for an approved borrower yet: the bill reader only runs inside sign-up (check-loan-input
-      // prescreen_intake_read, an open pre-screening). The Documents page would read a bill as "not proof of income".
+      // The Documents page would read a bill as "not proof of income", so the dashboard's own send sheet takes it
+      // (check-loan-input evidence_card_read: the sign-up bill reader).
       to: null,
+      send: 'bill',
       title: ({ lang }) => (lang === 'fil' ? 'Kunan ng photo ang **electric bill** mo' : 'Take a photo of your **electric bill**'), // FIL: native check
       why: t(
          'A bill shows where you live and what you pay each month.',
@@ -266,11 +278,13 @@ export const HELP_CARDS: readonly HelpCardRow[] = [
    {
       id: 'gscore',
       hippo: '/intake-interview/h-phone.webp',
-      // GCash users only: their pay lands in GCash, or the history they sent is GCash.
-      applies: (f) => f.payLands === 'gcash' || (f.payLands == null && f.sentApp === 'gcash'),
+      // GCash users only: their pay lands in GCash, or the history they sent is GCash. Not when they chose "Show it to
+      // us in your call" on the dashboard (a person looks then), unless a GScore was read after all.
+      applies: (f) => (f.payLands === 'gcash' || (f.payLands == null && f.sentApp === 'gcash')) && (f.gscore || !f.gscoreCall),
       done: (f) => f.gscore,
-      // No upload place for an approved borrower yet: the GScore reader only runs inside sign-up.
+      // The dashboard's own send sheet (check-loan-input evidence_card_read: the sign-up GScore reader).
       to: null,
+      send: 'gscore',
       title: ({ lang }) => (lang === 'fil' ? 'Mag-screenshot ng **GScore** mo' : 'Take a screenshot of your **GScore**'), // FIL: native check
       why: t(
          'Your GScore shows how you use GCash over time.',
@@ -311,7 +325,10 @@ export type OpenHelpCard = {
    title: string;
    why: string;
    button: string;
-   to: string;
+   /** Where the button goes (a link card), or null for a send-sheet card. */
+   to: string | null;
+   /** The send sheet this card's button opens, or null for a link card. */
+   send: HelpSendCard | null;
    sheet: string[];
 };
 export type DoneHelpRow = { id: HelpCardId; label: string };
@@ -328,6 +345,8 @@ export type HelpCardsInput = {
    today: Date;
    /** Cards they just tapped "Not now" on (before the server's answer comes back). */
    hiddenNow?: readonly HelpCardId[];
+   /** Cards just sent and read from the send sheet (before the server's answer comes back): "Got it" at once. */
+   doneNow?: readonly HelpCardId[];
    /** The card table; tests pass their own rows. */
    rows?: readonly HelpCardRow[];
 };
@@ -347,10 +366,12 @@ export function openHelpCards(input: HelpCardsInput): HelpView {
    const month = facts.month ?? lastFullMonthManila(input.today);
    const ctx: HelpCardContext = { facts, month, lang };
    const hidden = new Set<HelpCardId>([...facts.hidden, ...(input.hiddenNow ?? [])]);
+   const doneNow = new Set<HelpCardId>(input.doneNow ?? []);
+   const isDone = (r: HelpCardRow) => doneNow.has(r.id) || r.done(facts);
 
    const applying = rows.filter((r) => r.applies(facts));
-   const sendable = applying.filter((r) => r.to !== null);
-   const waiting = sendable.filter((r) => !r.done(facts));
+   const sendable = applying.filter((r) => r.to !== null || r.send != null);
+   const waiting = sendable.filter((r) => !isDone(r));
    const open = waiting
       .filter((r) => !hidden.has(r.id))
       .slice(0, MAX_OPEN_CARDS)
@@ -361,14 +382,16 @@ export function openHelpCards(input: HelpCardsInput): HelpView {
             title: r.title(ctx),
             why: r.why[lang],
             button: r.button(ctx),
-            to: (r.to as (c: HelpCardContext) => string)(ctx),
+            to: r.to ? r.to(ctx) : null,
+            send: r.to ? null : (r.send ?? null),
             sheet: r.sheet.slice(0, 3).map((line) => line[lang])
          })
       );
-   const done = applying.filter((r) => r.done(facts)).map((r): DoneHelpRow => ({ id: r.id, label: r.doneLabel(ctx) }));
+   const done = applying.filter(isDone).map((r): DoneHelpRow => ({ id: r.id, label: r.doneLabel(ctx) }));
 
    if (open.length) return { kind: 'cards', open, done };
    if (waiting.length) return { kind: 'none' }; // the rest is behind "Not now"
-   const checklist = CHECKLIST.filter((c) => c.has(facts)).map((c) => ({ id: c.id, label: c.label[lang] }));
+   const onFile: HelpFacts = { ...facts, bill: facts.bill || doneNow.has('bill'), gscore: facts.gscore || doneNow.has('gscore') };
+   const checklist = CHECKLIST.filter((c) => c.has(onFile)).map((c) => ({ id: c.id, label: c.label[lang] }));
    return checklist.length && done.length ? { kind: 'all_done', checklist } : { kind: 'none' };
 }

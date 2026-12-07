@@ -1,0 +1,323 @@
+// EVIDENCE dashboard cards (switch evidence_dashboard): the "electric bill" and "GScore" cards an APPROVED borrower sees
+// on the dashboard ("Help Moodeng say yes", src/lib/evidence/helpCards.ts). check-loan-input kind evidence_card_read,
+// body {card: 'bill' | 'gscore', path} (or {card: 'gscore', call: true} for "Show it to us in your call").
+//
+// The phone uploads ONE file to its own folder in the private income-docs bucket (<user id>/evidence/<card>-<id>.<ext>);
+// this reads it with the SAME reader sign-up uses for that card and writes the result to public.borrower_evidence
+// itself (service role, source 'dashboard'): the phone never writes a result, so nothing can be typed in.
+//   bill   → the income reader with the bill note (incomeDocs.readIncomeDoc {bill: true}, as intakeRead.ts does for the
+//            sign-up bill card; document_scans / income_definitions settings honoured the same way). Readable = the
+//            reader could read it AND it shows an amount due or a due date (decided here in code, no prompt change).
+//            Kept as bills:bill {status, readable, name, amount_due, due_date, biller, months_late, path, read_on, model}.
+//   gscore → the GScore reader (gscoreRead.ts GSCORE_SYSTEM + normalizeGscore). The DeepSeek call is a copy of the few
+//            lines in intakeRead.ts readGscoreUpload (not exported, and tied to an open pre-screening). Kept as the
+//            same debts:gscore row sign-up writes (gscoreEvidenceValue: {status: 'read', score, …}).
+// The gate (public.evidence_card_begin, migration 20261207183000): switch on for them, not the Indonesia track, the path
+// inside their own folder, at most 6 reads per card per day. Every file let through gets an AI read; a file refused
+// by the gate (off, or over the limit) is deleted so no upload sits there unread.
+// The reply is ONLY {ok, readable, reason}: never the GScore number, the amounts, flags or the read itself.
+import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+import { keepDocumentScan, realHolderName } from './documentScans.ts';
+import { GSCORE_IMAGE_TYPES, GSCORE_SYSTEM, gscoreEvidenceValue, normalizeGscore } from './gscoreRead.ts';
+import { type ChatPart, deepseekJson, type Extracted, type IncomeProofRead, READER_MODEL, readIncomeDoc } from './incomeDocs.ts';
+import { loadIntakeSettings } from './intakeRead.ts';
+
+export const EVIDENCE_CARD_KINDS: ReadonlySet<string> = new Set(['evidence_card_read']);
+export const EVIDENCE_CARD_BUCKET = 'income-docs';
+export const EVIDENCE_CARDS = ['bill', 'gscore'] as const;
+export type EvidenceCard = (typeof EVIDENCE_CARDS)[number];
+
+export type EvidenceCardReason =
+   | 'read'
+   | 'unreadable'
+   | 'not_bill'
+   | 'not_gscore'
+   | 'failed'
+   | 'call'
+   | 'limit'
+   | 'off'
+   | 'bad_path'
+   | 'bad_request'
+   | 'too_soon'
+   | 'signed_out'
+   | 'bad_card';
+export type EvidenceCardReply = { ok: boolean; readable: boolean; reason: EvidenceCardReason };
+
+const PATH_EXT = /\.(jpg|png|webp|heic|heif|pdf)$/;
+
+/** Is this upload path the caller's own, for this card (<user id>/evidence/<card>-<id>.<ext>)? Pure. */
+export const cardPathOk = (userId: string, card: string, path: unknown): path is string =>
+   typeof path === 'string' &&
+   path.length <= 300 &&
+   !path.includes('..') &&
+   path.startsWith(`${userId}/evidence/${card}-`) &&
+   /^[A-Za-z0-9-]{1,64}$/.test(path.slice(`${userId}/evidence/${card}-`.length).replace(PATH_EXT, '')) &&
+   PATH_EXT.test(path);
+
+/** The file's type: what storage says, else from the name. Pure. */
+export const mimeOf = (stored: string | null | undefined, path: string): string => {
+   const s = String(stored ?? '')
+      .split(';')[0]
+      .trim();
+   if (s && s !== 'application/octet-stream') return s;
+   return path.endsWith('.pdf')
+      ? 'application/pdf'
+      : path.endsWith('.png')
+        ? 'image/png'
+        : path.endsWith('.webp')
+          ? 'image/webp'
+          : path.endsWith('.heic')
+            ? 'image/heic'
+            : path.endsWith('.heif')
+              ? 'image/heif'
+              : 'image/jpeg';
+};
+
+const fieldOf = (doc: Pick<Extracted, 'fields'> | null, key: string): string | null => {
+   const v = doc?.fields?.find((f) => f.key === key)?.value;
+   return typeof v === 'string' && v.trim() ? v.trim() : typeof v === 'number' ? String(v) : null;
+};
+const numOf = (v: string | null): number | null => {
+   if (v == null) return null;
+   const n = Number(v.replace(/[₱,\s]/g, ''));
+   return Number.isFinite(n) && n >= 0 ? n : null;
+};
+
+export type BillFacts = {
+   readable: boolean;
+   name: string | null;
+   amount_due: number | null;
+   due_date: string | null;
+   biller: string | null;
+   months_late: number | null;
+};
+
+/**
+ * What a bill read shows, as the sign-up bill card keeps it (intakeRead.ts toIntakeRead 'bill': amount_due, due_date,
+ * months_late) plus the name on it and the biller. Readable only when the reader could read it AND an amount due or a
+ * due date is printed on it (otherwise it is not a bill). Pure.
+ */
+export const billFacts = (
+   read: Pick<IncomeProofRead, 'readable' | 'holder_name' | 'institution'> | null,
+   doc: Pick<Extracted, 'fields' | 'institution'> | null
+): BillFacts => {
+   const amount = numOf(fieldOf(doc, 'amount_due'));
+   const due = fieldOf(doc, 'due_date');
+   const dueDate = due && /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : null;
+   const late = numOf(fieldOf(doc, 'months_late'));
+   const isBill = Boolean(read?.readable && doc && (amount != null || dueDate != null));
+   return {
+      readable: isBill,
+      name: isBill ? ((fieldOf(doc, 'account_name') ?? read?.holder_name ?? null)?.slice(0, 80) ?? null) : null,
+      amount_due: isBill ? amount : null,
+      due_date: isBill ? dueDate : null,
+      biller: isBill ? ((doc?.institution ?? read?.institution ?? null)?.slice(0, 80) ?? null) : null,
+      months_late: isBill && late != null ? Math.round(late) : null
+   };
+};
+
+/** The evidence record row for a bill read from the dashboard (written by the server only). Null when not readable. Pure. */
+export const billEvidenceValue = (path: string, f: BillFacts, readOn: string): Record<string, unknown> | null =>
+   f.readable
+      ? {
+           status: 'read',
+           readable: true,
+           name: f.name,
+           amount_due: f.amount_due,
+           due_date: f.due_date,
+           biller: f.biller,
+           months_late: f.months_late,
+           path,
+           read_on: readOn,
+           model: READER_MODEL
+        }
+      : null;
+
+export type CardFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> };
+
+/** Everything the read touches, so tests can pass fakes. */
+export type EvidenceCardDeps = {
+   begin: (userId: string, card: EvidenceCard, path: string) => Promise<{ ok: boolean; id?: number; reason?: string }>;
+   call: (userId: string) => Promise<{ ok: boolean; reason?: string }>;
+   download: (path: string) => Promise<CardFile | null>;
+   remove: (path: string) => Promise<void>;
+   /** The sign-up bill reader (null = no key, or it failed). Keeps a document copy when that setting is on. */
+   readBill: (userId: string, path: string, file: CardFile) => Promise<{ read: IncomeProofRead; doc: Extracted | null } | null>;
+   /** The GScore reader's raw json (null = no key, or it failed). */
+   readGscore: (file: CardFile) => Promise<unknown | null>;
+   finish: (attemptId: number, readable: boolean) => Promise<void>;
+   save: (userId: string, claim: 'bills' | 'debts', key: 'bills:bill' | 'debts:gscore', value: Record<string, unknown>) => Promise<boolean>;
+   today: () => string;
+};
+
+const reply = (ok: boolean, readable: boolean, reason: EvidenceCardReason): EvidenceCardReply => ({ ok, readable, reason });
+const KNOWN_GATE: ReadonlySet<string> = new Set(['limit', 'off', 'bad_path', 'signed_out', 'bad_card', 'too_soon']);
+const gateReason = (r: string | undefined): EvidenceCardReason => (r && KNOWN_GATE.has(r) ? (r as EvidenceCardReason) : 'failed');
+
+/** One dashboard card read. Never throws. */
+export async function readEvidenceCard(deps: EvidenceCardDeps, userId: string, body: Record<string, unknown>): Promise<EvidenceCardReply> {
+   try {
+      const card = body.card;
+      if (card !== 'bill' && card !== 'gscore') return reply(false, false, 'bad_request');
+      // "Show it to us in your call" after 3 screenshots that could not be read (GScore only).
+      if (body.call === true) {
+         if (card !== 'gscore') return reply(false, false, 'bad_request');
+         const r = await deps.call(userId);
+         return r.ok ? reply(true, false, 'call') : reply(false, false, gateReason(r.reason));
+      }
+      const path = body.path;
+      if (!cardPathOk(userId, card, path)) return reply(false, false, 'bad_path');
+      const gate = await deps.begin(userId, card, path);
+      if (!gate.ok || typeof gate.id !== 'number') {
+         // Every upload gets an AI read: a file the gate turned away is not left there unread.
+         if (gate.reason === 'limit' || gate.reason === 'off') await deps.remove(path);
+         return reply(false, false, gateReason(gate.reason));
+      }
+      const file = await deps.download(path);
+      if (!file) {
+         await deps.finish(gate.id, false);
+         return reply(true, false, 'failed');
+      }
+      if (card === 'bill') {
+         const out = await deps.readBill(userId, path, file);
+         if (!out) {
+            await deps.finish(gate.id, false);
+            return reply(true, false, 'failed');
+         }
+         const facts = billFacts(out.read, out.doc);
+         const value = billEvidenceValue(path, facts, deps.today());
+         const saved = value ? await deps.save(userId, 'bills', 'bills:bill', value) : false;
+         await deps.finish(gate.id, saved);
+         if (saved) return reply(true, true, 'read');
+         if (value) return reply(true, false, 'failed');
+         return reply(true, false, out.read.readable ? 'not_bill' : 'unreadable');
+      }
+      // GScore: a picture only.
+      if (!GSCORE_IMAGE_TYPES.has(file.mime)) {
+         await deps.finish(gate.id, false);
+         return reply(true, false, 'not_gscore');
+      }
+      const raw = await deps.readGscore(file);
+      if (raw == null) {
+         await deps.finish(gate.id, false);
+         return reply(true, false, 'failed');
+      }
+      const value = gscoreEvidenceValue(normalizeGscore(raw));
+      const saved = value ? await deps.save(userId, 'debts', 'debts:gscore', value) : false;
+      await deps.finish(gate.id, saved);
+      if (saved) return reply(true, true, 'read');
+      return reply(true, false, value ? 'failed' : 'not_gscore');
+   } catch (err) {
+      console.warn('evidence card read failed', err instanceof Error ? err.message : String(err));
+      return reply(true, false, 'failed');
+   }
+}
+
+const toBase64 = (bytes: Uint8Array) => {
+   let binary = '';
+   for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+   return btoa(binary);
+};
+
+/** Today in Manila (YYYY-MM-DD). */
+const manilaDay = () => new Date(Date.now() + 8 * 3_600_000).toISOString().slice(0, 10);
+
+/** The real dependencies: the service-role client and the DeepSeek key. */
+export function evidenceCardDeps(svc: SupabaseClient, apiKey: string | undefined): EvidenceCardDeps {
+   return {
+      begin: async (userId, card, path) => {
+         const { data, error } = await svc.rpc('evidence_card_begin', { p_user: userId, p_card: card, p_path: path });
+         if (error) return { ok: false, reason: 'failed' };
+         return (data as { ok: boolean; id?: number; reason?: string } | null) ?? { ok: false, reason: 'failed' };
+      },
+      call: async (userId) => {
+         const { data, error } = await svc.rpc('evidence_card_call', { p_user: userId });
+         if (error) return { ok: false, reason: 'failed' };
+         return (data as { ok: boolean; reason?: string } | null) ?? { ok: false, reason: 'failed' };
+      },
+      download: async (path) => {
+         const file = await svc.storage.from(EVIDENCE_CARD_BUCKET).download(path);
+         if (file.error || !file.data) return null;
+         return {
+            name: path.split('/').pop() ?? 'file',
+            mime: mimeOf(file.data.type, path),
+            bytes: new Uint8Array(await file.data.arrayBuffer())
+         };
+      },
+      remove: async (path) => {
+         const { error } = await svc.storage.from(EVIDENCE_CARD_BUCKET).remove([path]);
+         if (error) console.warn('evidence card: unread file not removed', error.message);
+      },
+      readBill: async (userId, path, file) => {
+         if (!apiKey) return null;
+         // The same settings the sign-up bill read uses (document_scans, income_definitions).
+         const { scans, definitions } = await loadIntakeSettings(svc);
+         const out = await readIncomeDoc(apiKey, [file], {
+            bill: true,
+            feature: 'bill_read_dashboard',
+            ...(scans ? { scan: true } : {}),
+            ...(definitions ? { definitions: true } : {})
+         }).catch(() => null);
+         if (scans && out?.doc) {
+            // A copy of the read, as the sign-up bill read keeps (origin income_doc: a document sent from the app after
+            // sign-up; slot dashboard_bill tells it apart). The real name from their ID check, in the background.
+            const holder = Promise.resolve(
+               svc
+                  .from('kyc_identities')
+                  .select('full_name')
+                  .eq('user_id', userId)
+                  .not('full_name', 'is', null)
+                  .order('session_created_at', { ascending: false })
+                  .limit(1)
+                  .maybeSingle()
+            ).then(
+               ({ data }) => realHolderName((data as { full_name?: unknown } | null)?.full_name, null),
+               () => null
+            );
+            keepDocumentScan(svc, {
+               userId,
+               preScreeningId: null,
+               origin: 'income_doc',
+               slot: 'dashboard_bill',
+               paths: [path],
+               doc: out.doc,
+               holderName: holder,
+               bytes: [file.bytes]
+            });
+         }
+         return out;
+      },
+      readGscore: async (file) => {
+         if (!apiKey) return null;
+         // The GScore reader, as intakeRead.ts readGscoreUpload calls it (same prompt, same question, same limits).
+         const content: ChatPart[] = [
+            { type: 'image_url', image_url: { url: `data:${file.mime};base64,${toBase64(file.bytes)}`, detail: 'high' } },
+            { type: 'text', text: 'Is this the GCash GScore screen? Reply in json.' }
+         ];
+         return await deepseekJson<unknown>(apiKey, GSCORE_SYSTEM, content, 400, {
+            feature: 'gscore_read_dashboard',
+            timeoutMs: 18_000
+         }).catch((err) => {
+            console.warn('gscore read failed', err instanceof Error ? err.message : err);
+            return null;
+         });
+      },
+      finish: async (attemptId, readable) => {
+         const { error } = await svc.from('evidence_card_attempts').update({ readable }).eq('id', attemptId);
+         if (error) console.warn('evidence card: attempt not updated', error.message);
+      },
+      save: async (userId, claim, key, value) => {
+         // No pre_screening_id: an approved borrower's card is not tied to a pre-screening (and an existing one is kept).
+         const { error } = await svc
+            .from('borrower_evidence')
+            .upsert(
+               { user_id: userId, claim, key, value, source: 'dashboard', updated_at: new Date().toISOString() },
+               { onConflict: 'user_id,key' }
+            );
+         if (error) console.warn('evidence card: not saved', error.message);
+         return !error;
+      },
+      today: manilaDay
+   };
+}

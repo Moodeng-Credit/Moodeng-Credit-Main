@@ -48,5 +48,22 @@ export function useHelpCards(userId: string, enabled: boolean) {
       },
       [queryClient, userId]
    );
-   return { facts: on ? (data ?? null) : null, hiddenNow, notNow };
+   // Sent and read from the send sheet: "Got it" at once, then the server's answer is asked for again.
+   const [doneNow, setDoneNow] = useState<HelpCardId[]>([]);
+   const markDone = useCallback(
+      (card: HelpCardId) => {
+         setDoneNow((list) => (list.includes(card) ? list : [...list, card]));
+         void queryClient.invalidateQueries({ queryKey: ['evidence-dashboard-cards', userId] });
+      },
+      [queryClient, userId]
+   );
+   // GScore "Okay, in the call": the card goes at once (the server keeps it hidden from then on).
+   const hideNow = useCallback(
+      (card: HelpCardId) => {
+         setHiddenNow((list) => (list.includes(card) ? list : [...list, card]));
+         void queryClient.invalidateQueries({ queryKey: ['evidence-dashboard-cards', userId] });
+      },
+      [queryClient, userId]
+   );
+   return { facts: on ? (data ?? null) : null, hiddenNow, doneNow, notNow, markDone, hideNow };
 }
