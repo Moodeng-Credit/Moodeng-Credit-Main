@@ -64,8 +64,8 @@ export const seenTicks = (f: SeenFacts, lang: Lang): string[] =>
       .slice(0, 3);
 
 /**
- * R-SEEN: "Got it. Here is what I see." · ticks · Continue · "This is wrong" (only with onWrong; the recap after the
- * statement step has none: the step itself already showed them the days it read and let them add more).
+ * R-SEEN: "Got it. Here is what I see." · ticks · Continue · "This is wrong" (only with onWrong; the card's recap and
+ * the recap after the statement step both pass it).
  */
 export function SeenRecap({ facts, lang, onContinue, onWrong }: { facts: SeenFacts; lang: Lang; onContinue: () => void; onWrong?: () => void }) {
    const ticks = seenTicks(facts, lang);

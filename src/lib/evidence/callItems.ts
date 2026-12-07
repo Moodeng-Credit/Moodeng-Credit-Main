@@ -76,6 +76,10 @@ export function callOpenItems(rows: ClaimsEvidenceRow[] | null | undefined, now?
          if (kind === 'sender') out.push(`${on}${named ? ` (from ${named})` : ''}: they were not sure who sent it`);
          else if (kind === 'cash_in') out.push(`${on}: they were not sure where the cash came from`);
          else out.push(`${on}${named ? ` (${named})` : ''}: they were not sure if the ${peso} deduction is still running`);
+      } else if (kind === 'lump' && option === NOT_SURE) {
+         // "Not sure" what a lump taken from their pay is for: the team asks in the call (team words only).
+         const named = str(v.label);
+         out.push(`Ask about the ${peso} deduction${named ? ` (${named})` : ''}: they were not sure what it is for`);
       }
    }
 

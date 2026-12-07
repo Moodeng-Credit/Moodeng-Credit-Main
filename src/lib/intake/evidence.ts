@@ -132,6 +132,18 @@ export const exactKindOf = (a: IntakeAnswers): ExactKind | null => {
    if (a.lands === 'cash' && a.work === 'job') return 'payslip';
    return null;
 };
+/** The history each exact kind asks for, as a read names it. */
+const HISTORY_DOC: Record<Exclude<ExactKind, 'payslip'>, string> = { gcash: 'gcash_history', maya: 'maya_history', bank: 'bank_statement' };
+/**
+ * Never asked twice: when the statement step already gave a usable read of that same history (`statement`: the
+ * GCash card's read, made by the statement step), the proof card does not ask for it again. It then asks what it asks
+ * with the switch off (null = no exact action). An unreadable read, or another kind of history: unchanged. Pure.
+ */
+export const exactKindAfterStatement = (kind: ExactKind | null, statementRead: IntakeRead | undefined): ExactKind | null => {
+   if (!kind || kind === 'payslip' || !statementRead || statementRead.statement !== true) return kind;
+   const usable = statementRead.status === 'read' && statementRead.readable;
+   return usable && statementRead.doc_type === HISTORY_DOC[kind] ? null : kind;
+};
 const PROVIDER: Record<Exclude<ExactKind, 'payslip'>, ProviderId> = { gcash: 'gcash', maya: 'maya', bank: 'other' };
 /** The how-to steps under the card (the statement step's own data, src/lib/statement/howto.ts): the screenshot route. */
 export const howToStepsOf = (kind: ExactKind | null): HowToStep[] => {

@@ -116,8 +116,8 @@ describe('questions after a history sent at the statement step (mounted)', () =>
       expect(container.querySelector('[data-testid=stub-statement]')).toBeNull();
       expect(container.querySelector('[data-testid=statement-seen]')).toBeTruthy();
       expect(container.textContent).toContain('Here is what I see');
-      // The recap after the statement step has no "This is wrong" (the step already showed the days it read).
-      expect(container.querySelector('[data-testid=evidence-seen]')?.textContent).not.toMatch(/wrong/i);
+      // The recap after the statement step works as the card's: "This is wrong" too (statementParity.test.ts).
+      expect(container.querySelector('[data-testid=evidence-seen]')?.textContent).toContain('This is wrong');
       // Every screen has the one bar.
       expect(container.querySelector('[role=progressbar]')).toBeTruthy();
       await tap('Continue');

@@ -122,9 +122,13 @@ describe('the record and the call (team only)', () => {
          'Ask about ₱6,500 on 2026-11-28 (from Rosa Lim): they were not sure who sent it'
       ]);
    });
-   it('the lump question\'s "Not sure" stays as it was (no call line, no flag)', () => {
+   it('the lump question\'s "Not sure": a line for the call like the others; no flag', () => {
       const lump = [row('debts:deduction_lump:extra', 'debts', { kind: 'lump', option: 'unsure', php: 4000 })];
-      expect(callOpenItems(lump)).toEqual([]);
+      expect(callOpenItems(lump)).toEqual(['Ask about the ₱4,000 deduction: they were not sure what it is for']);
+      const named = [row('debts:deduction_lump:proof', 'debts', { kind: 'lump', option: 'unsure', php: 2500, label: 'Others' })];
+      expect(callOpenItems(named)).toEqual(['Ask about the ₱2,500 deduction (Others): they were not sure what it is for']);
+      // A lump answered for real gets no "not sure" line.
+      expect(callOpenItems([row('debts:deduction_lump:extra', 'debts', { kind: 'lump', option: 'tax', php: 4000 })])).toEqual([]);
       expect(buildClaims({ answers, evidenceRows: lump }).find((c) => c.id === 'debts')!.flags).toEqual([]);
    });
 });
