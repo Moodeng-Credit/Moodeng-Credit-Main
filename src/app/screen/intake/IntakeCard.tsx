@@ -9,7 +9,7 @@ import { Loader2 } from 'lucide-react';
 import { AppsCard } from '@/app/screen/intake/AppsBits';
 import { BizAskCard, BizPhotoCard } from '@/app/screen/intake/BusinessBits';
 import { EVIDENCE, PROOF_COPY, UI } from '@/app/screen/intake/copy';
-import { boldText, GscoreCard, HowToSteps, LANDS_ICONS, SeenRecap } from '@/app/screen/intake/EvidenceBits';
+import { boldText, GscoreCard, type GscoreStep, HowToSteps, LANDS_ICONS, SeenRecap } from '@/app/screen/intake/EvidenceBits';
 import { Chips, Fold, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
 import type { AppsOs, AppsStep } from '@/lib/intake/apps';
@@ -29,6 +29,7 @@ import {
    type UploadValue
 } from '@/lib/intake/cards';
 import type { SeenFacts } from '@/lib/intake/evidence';
+import { photoNumberOf } from '@/lib/intake/variety';
 import type { HowToStep } from '@/lib/statement/howto';
 import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -70,9 +71,14 @@ export type EvidenceParts = {
    seen?: { facts: SeenFacts; onOk: () => void; onWrong: () => boolean } | null;
    /** F-HALF: the "send the other half" payslip step in the spec's words (when both halves are named by their dates). */
    half?: boolean;
+   /** EVIDENCE variety: the speech bubble already says the F-HALF line, so the card does not repeat it below. */
+   halfInBubble?: boolean;
    /** S-GSCORE: a screenshot (or photo) picked; "Okay, in the call". */
    onGscoreFiles?: (files: File[]) => void;
    onGscoreCall?: () => void;
+   /** S-GSCORE: the step on screen, held by the flow so the speech bubble says that step's line. */
+   gscoreStep?: GscoreStep;
+   onGscoreStep?: (step: GscoreStep) => void;
    /** EVIDENCE business branch (switch evidence_business): a business photo picked; its small link ("I can't"). */
    onBizFiles?: (card: BizSlotCard, files: File[]) => void;
    /** The page's own recorder, for the business "Something else" video. */
@@ -90,6 +96,25 @@ export type EvidenceParts = {
 };
 
 const DOC_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
+
+/**
+ * The proof card's step on screen: 'seen' = "Here is what I see" (a usable read is in, no other half to send), 'half' =
+ * the other payslip half to send, else null. The card draws it; IntakeFlow gives the speech bubble the same step's line.
+ */
+export const proofStepOf = (p: {
+   value: UploadValue | undefined;
+   uploadState: UploadState;
+   payHalves: IntakeRead['pay_halves'] | null | undefined;
+   seen: EvidenceParts['seen'];
+}): 'seen' | 'half' | null => {
+   const busy = p.uploadState === 'uploading' || p.uploadState === 'checking';
+   const have = p.uploadState === 'done' || Boolean(p.value?.files?.length && p.uploadState !== 'error');
+   const h = p.payHalves;
+   const need = h && !h.full && h.need != null && (p.value?.files?.length ?? 0) < MAX_FILES.proof ? h.need : null;
+   if (!have || busy) return null;
+   if (need != null) return 'half';
+   return p.seen ? 'seen' : null;
+};
 
 const NextButton = ({ ok, lang, onClick }: { ok: boolean; lang: Lang; onClick: () => void }) => (
    <PrimaryButton disabled={!ok} onClick={onClick}>
@@ -142,6 +167,8 @@ export default function IntakeCard({
             lang={lang}
             onCall={evidence.onGscoreCall}
             onFiles={evidence.onGscoreFiles}
+            onStep={evidence.onGscoreStep}
+            step={evidence.gscoreStep}
             uploadError={uploadError}
             uploadState={uploadState}
          />
@@ -172,6 +199,7 @@ export default function IntakeCard({
             <BizPhotoCard
                key={`${card}-${photo.id}`}
                lang={lang}
+               number={photoNumberOf(card, answers)}
                onFiles={(files) => onBizFiles(card, files)}
                onSkip={(why) => onBizSkip(card, why)}
                photo={photo}
@@ -209,7 +237,10 @@ export default function IntakeCard({
       const need = halves && !halves.full && halves.need != null && (value?.files?.length ?? 0) < MAX_FILES.proof ? halves.need : null;
       // EVIDENCE: the exact action (proof card) and the read recap; both absent with the switch off.
       const exact = card === 'proof' ? (evidence?.exact ?? null) : null;
-      const seen = card === 'proof' && have && !busy && need == null ? (evidence?.seen ?? null) : null;
+      const seen =
+         card === 'proof' && proofStepOf({ value, uploadState, payHalves: halves, seen: evidence?.seen ?? null }) === 'seen'
+            ? (evidence?.seen ?? null)
+            : null;
       // EVIDENCE F-HALF: the half that came and the half to send, in one line (absent with the switch off).
       const halfLine = Boolean(card === 'proof' && evidence?.half && need && halves?.got.length && onAddMore);
       return (
@@ -279,13 +310,15 @@ export default function IntakeCard({
             {have && !busy && halfLine && need && halves ? (
                // EVIDENCE F-HALF: "This payslip is Nov 1–15. Now send Nov 16–30." · "Send the other half" · a small link.
                <>
-                  <p
-                     className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] text-[#7a4b00] dark:bg-[#2e2412] dark:text-[#f3cd85]"
-                     data-testid="proof-gap"
-                     role="status"
-                  >
-                     {boldText(EVIDENCE.half(halves.got.join(' + '), need)[lang])}
-                  </p>
+                  {evidence?.halfInBubble ? null : (
+                     <p
+                        className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] text-[#7a4b00] dark:bg-[#2e2412] dark:text-[#f3cd85]"
+                        data-testid="proof-gap"
+                        role="status"
+                     >
+                        {boldText(EVIDENCE.half(halves.got.join(' + '), need)[lang])}
+                     </p>
+                  )}
                   <PrimaryButton onClick={() => ((adding.current = true), fileRef.current?.click())}>
                      {EVIDENCE.halfButton[lang]}
                   </PrimaryButton>

@@ -213,6 +213,11 @@ export const APPS = {
       'Still stuck? **Show us in your call**.',
       'Hindi pa rin? **Ipakita sa amin sa call mo**.' // FIL: native check
    ),
+   // Variety: the fallback's own line in the speech bubble (the body then has only the button).
+   callTitle: t(
+      'No problem. **Show us** in your call.',
+      'Okay lang. **Ipakita sa amin** sa call mo.' // FIL: native check
+   ),
    tooBig: t(
       'That recording is too big. Record again, under 15 seconds.',
       'Masyadong malaki ang recording. Mag-record ulit, hanggang 15 segundo.' // FIL: native check
@@ -374,6 +379,15 @@ export const EVIDENCE = {
       'Still stuck? **Show it to us in your call**. Keep the app open on another phone.',
       'Hindi pa rin? **Ipakita sa amin sa call mo**. Buksan ang app sa ibang phone.' // FIL: native check
    ),
+   // Variety: the GScore fallback's own line in the speech bubble, and the one line left under it.
+   callTitle: t(
+      'No problem. **Show it to us** in your call.',
+      'Okay lang. **Ipakita sa amin** sa call mo.' // FIL: native check
+   ),
+   callKeepOpen: t(
+      'Keep the app open on another phone.',
+      'Buksan ang app sa ibang phone.' // FIL: native check
+   ),
    inTheCall: t(
       'Okay, in the call',
       'Sige, sa call' // FIL: native check
@@ -445,6 +459,129 @@ export const EVIDENCE = {
       'I am paid once a month',
       'Isang beses lang ako sinasahuran kada buwan' // FIL: native check
    )
+};
+/**
+ * EVIDENCE variety (switch evidence_signup): the "part done" screens between the parts of sign-up and the "Photo 1 of 5"
+ * label (src/lib/intake/variety.ts). No meter, no percentage. Every line says what really follows for this person.
+ */
+export const PARTS = {
+   names: {
+      about: t(
+         'Your work',
+         'Ang trabaho mo' // FIL: native check
+      ),
+      papers: t(
+         'Your money',
+         'Ang pera mo' // FIL: native check
+      )
+   },
+   // The photos part is named by what is in it.
+   photosName: {
+      photos: t(
+         'A few photos',
+         'Ilang photo' // FIL: native check
+      ),
+      recording: t(
+         'A screen recording',
+         'Isang screen recording' // FIL: native check
+      ),
+      both: t(
+         'Photos and a recording',
+         'Mga photo at isang recording' // FIL: native check
+      ),
+      video: t(
+         'A short video',
+         'Isang maikling video' // FIL: native check
+      ),
+      videoBoth: t(
+         'A video and a recording',
+         'Isang video at isang recording' // FIL: native check
+      )
+   },
+   done: (k: number, n: number) =>
+      t(
+         `**Part ${k} of ${n}** done.`,
+         `Tapos na ang **Part ${k} ng ${n}**.` // FIL: native check
+      ),
+   nextMoneyLine: t(
+      'Next: your money.',
+      'Susunod: ang pera mo.' // FIL: native check
+   ),
+   onlyPhotos: t(
+      'Only photos left.',
+      'Mga photo na lang ang natitira.' // FIL: native check
+   ),
+   photosAndRecording: t(
+      'Photos and one screen recording left.',
+      'Mga photo at isang screen recording na lang ang natitira.' // FIL: native check
+   ),
+   oneRecording: t(
+      'One screen recording left.',
+      'Isang screen recording na lang ang natitira.' // FIL: native check
+   ),
+   onlyVideo: t(
+      'Only a short video left.',
+      'Isang maikling video na lang.' // FIL: native check
+   ),
+   videoAndRecording: t(
+      'A short video and one screen recording left.',
+      'Isang maikling video at isang screen recording na lang ang natitira.' // FIL: native check
+   ),
+   nextMoney: t(
+      'Next: your money',
+      'Susunod: ang pera mo' // FIL: native check
+   ),
+   nextRecording: t(
+      'Next: screen recording',
+      'Susunod: screen recording' // FIL: native check
+   ),
+   nextPhotos: (n: number) =>
+      n === 1
+         ? t(
+              'Next: 1 photo',
+              'Susunod: 1 photo' // FIL: native check
+           )
+         : t(
+              `Next: ${n} photos`,
+              `Susunod: ${n} photo` // FIL: native check
+           ),
+   nextVideo: t(
+      'Next: a short video',
+      'Susunod: isang maikling video' // FIL: native check
+   ),
+   photoOf: (i: number, n: number) =>
+      t(
+         `Photo ${i} of ${n}`,
+         `Photo ${i} ng ${n}` // FIL: native check
+      )
+};
+type PhotoPart = { photos: number; video: boolean; apps: boolean };
+/** The photos part's name, by what is in it. */
+export const photosPartName = (p: PhotoPart) =>
+   p.photos > 0
+      ? p.apps
+         ? PARTS.photosName.both
+         : PARTS.photosName.photos
+      : p.video
+        ? p.apps
+           ? PARTS.photosName.videoBoth
+           : PARTS.photosName.video
+        : PARTS.photosName.recording;
+/** A part-done screen's words: the line after "Part k of n done." and the button. */
+export const partDoneCopy = (pd: PhotoPart & { done: number; first: 'photo' | 'video' | 'recording' | null }) => {
+   if (pd.done === 1) return { tail: PARTS.nextMoneyLine, button: PARTS.nextMoney };
+   const tail =
+      pd.photos > 0
+         ? pd.apps
+            ? PARTS.photosAndRecording
+            : PARTS.onlyPhotos
+         : pd.video
+           ? pd.apps
+              ? PARTS.videoAndRecording
+              : PARTS.onlyVideo
+           : PARTS.oneRecording;
+   const button = pd.first === 'video' ? PARTS.nextVideo : pd.first === 'recording' ? PARTS.nextRecording : PARTS.nextPhotos(pd.photos);
+   return { tail, button };
 };
 /** The month name for the upload card (month = 0..11, from src/lib/intake/evidence.ts lastFullMonth). */
 export const monthText = (month: number): Text => t(EVIDENCE.months.en[month] ?? '', EVIDENCE.months.fil[month] ?? '');

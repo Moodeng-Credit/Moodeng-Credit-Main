@@ -1,7 +1,15 @@
 // Income questions on the phone: the small pure pieces the screens use (src/app/screen/intake/). Kept here
 // so they are tested without a browser (src/test/intakeUi.test.ts).
-import type { BizSlotCard } from '@/lib/intake/business';
-import { type CardId, firstOpenCard, type IntakeAnswers, type IntakeReads, visibleCards } from '@/lib/intake/cards';
+import { bizAskFor, type BizSlotCard } from '@/lib/intake/business';
+import {
+   type CardDef,
+   type CardId,
+   firstOpenCard,
+   type IntakeAnswers,
+   type IntakeReads,
+   isAnswered,
+   visibleCards
+} from '@/lib/intake/cards';
 
 // ── Peso boxes ──────────────────────────────────────────────────────────────────────────────────────
 export type PesoHint = 'numbers' | 'big' | null;
@@ -59,12 +67,38 @@ export type NavAction =
    | { type: 'back' }
    | { type: 'resume'; answers: IntakeAnswers; reads: IntakeReads };
 
+/**
+ * EVIDENCE (switch evidence_signup; the phone only, the server never orders cards): the "A few photos" group — the
+ * business photos, the permit and cash-notebook photos and the apps recording — comes last, after the papers, so
+ * sign-up reads as three parts (src/lib/intake/variety.ts). A business question goes with the photos only when it asks
+ * about a figure read from them (its `figure`); a plain question stays with the taps. No card left in place reads an
+ * answer of a moved card.
+ */
+export const PHOTO_GROUP: readonly CardId[] = ['biz0', 'biz1', 'biz2', 'biz3', 'bizq0', 'bizq1', 'bizp', 'bizc', 'apps'];
+/** Is this card in the "A few photos" group for these answers? */
+export const inPhotoGroup = (id: CardId, answers: IntakeAnswers): boolean => {
+   if (!(PHOTO_GROUP as readonly string[]).includes(id)) return false;
+   if (id === 'bizq0' || id === 'bizq1') return Boolean(bizAskFor(id, answers.biztype)?.figure);
+   return true;
+};
+/** The cards in the order they are shown. Switch off (no rules.evidence): visibleCards exactly. */
+export const flowCards = (answers: IntakeAnswers, reads: IntakeReads = {}): CardDef[] => {
+   const list = visibleCards(answers, reads);
+   if (reads.rules?.evidence !== true) return list;
+   return [...list.filter((c) => !inPhotoGroup(c.id, answers)), ...list.filter((c) => inPhotoGroup(c.id, answers))];
+};
+/** The first card still to answer, in the order shown. Switch off: firstOpenCard exactly. */
+const flowFirstOpen = (answers: IntakeAnswers, reads: IntakeReads): CardDef | null =>
+   reads.rules?.evidence !== true
+      ? firstOpenCard(answers, reads)
+      : (flowCards(answers, reads).find((c) => !isAnswered(c, answers)) ?? null);
+
 /** The card after `current` in the list worked out now (so a changed answer re-routes), or null at the end. */
 export const cardAfter = (current: CardId | null, answers: IntakeAnswers, reads: IntakeReads): CardId | null => {
-   const list = visibleCards(answers, reads).map((c) => c.id);
+   const list = flowCards(answers, reads).map((c) => c.id);
    if (!current) return list[0] ?? null;
    const i = list.indexOf(current);
-   if (i < 0) return firstOpenCard(answers, reads)?.id ?? null;
+   if (i < 0) return flowFirstOpen(answers, reads)?.id ?? null;
    return list[i + 1] ?? null;
 };
 
@@ -75,8 +109,8 @@ export const navReducer = (nav: IntakeNav, action: NavAction): IntakeNav => {
    }
    if (action.type === 'resume') {
       // A reload or another phone: every visible card up to the first open one, so Back still walks them.
-      const list = visibleCards(action.answers, action.reads).map((c) => c.id);
-      const open = firstOpenCard(action.answers, action.reads)?.id ?? null;
+      const list = flowCards(action.answers, action.reads).map((c) => c.id);
+      const open = flowFirstOpen(action.answers, action.reads)?.id ?? null;
       if (!open) return { trail: list.length ? list : [], done: list.length > 0 };
       return { trail: list.slice(0, list.indexOf(open) + 1), done: false };
    }
@@ -91,7 +125,7 @@ export const navReducer = (nav: IntakeNav, action: NavAction): IntakeNav => {
 // ── The progress bar ────────────────────────────────────────────────────────────────────────────────
 /** Before the proof is read the route can still change: one plain line, no count. After: one segment per card. */
 export const progressOf = (current: CardId | null, answers: IntakeAnswers, reads: IntakeReads) => {
-   const list = visibleCards(answers, reads).map((c) => c.id);
+   const list = flowCards(answers, reads).map((c) => c.id);
    const at = current ? Math.max(0, list.indexOf(current)) : 0;
    // Plain up to and on the proof card (read or not: a timeout or a skip must not keep it plain forever).
    const proofAt = list.indexOf('proof');

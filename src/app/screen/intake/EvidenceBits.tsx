@@ -2,15 +2,16 @@
 // questions' own styling (no statement-page CSS). Pure props: no Supabase, no switch reads, so they can be shown alone.
 import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 
-import { Banknote, Check, Landmark, Loader2 } from 'lucide-react';
+import { ArrowRight, Banknote, Check, Landmark, Loader2 } from 'lucide-react';
 
-import { datesText, EVIDENCE, pesoText, UI } from '@/app/screen/intake/copy';
+import { datesText, EVIDENCE, PARTS, pesoText, UI } from '@/app/screen/intake/copy';
 import type { UploadState } from '@/app/screen/intake/IntakeCard';
 import { OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { Lang } from '@/lib/intake/cards';
 import { AUTO_ADVANCE_MS } from '@/lib/intake/ui';
 import { ANSWER_TEXT_MAX, answerOk, type Followup, lumpNeedsAmount, SOMETHING_ELSE } from '@/lib/intake/followups';
 import type { SeenFacts } from '@/lib/intake/evidence';
+import type { PartId } from '@/lib/intake/variety';
 import type { HowToStep } from '@/lib/statement/howto';
 import { PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -66,8 +67,8 @@ export const seenTicks = (f: SeenFacts, lang: Lang): string[] =>
 export function SeenRecap({ facts, lang, onContinue, onWrong }: { facts: SeenFacts; lang: Lang; onContinue: () => void; onWrong: () => void }) {
    const ticks = seenTicks(facts, lang);
    return (
+      // "Got it. Here is what I see." is the speech bubble's line (IntakeFlow): not said twice here.
       <div className="flex flex-col gap-3" data-testid="evidence-seen">
-         <p className="text-[17px] text-[#3b2f4a] dark:text-[#f5f0ff]">{boldText(EVIDENCE.seenTitle[lang])}</p>
          <ul className="flex flex-col gap-2">
             {ticks.map((t) => (
                <li className={`${lineClass} flex items-center gap-2 font-semibold`} key={t}>
@@ -81,6 +82,47 @@ export function SeenRecap({ facts, lang, onContinue, onWrong }: { facts: SeenFac
             {EVIDENCE.seenWrong[lang]}
          </button>
       </div>
+   );
+}
+
+/**
+ * EVIDENCE variety: the parts of sign-up on a "part done" screen — done ✓, next →, later dimmed. No meter, no percentage.
+ * `done` = how many parts are done.
+ */
+export function PartsList({
+   parts,
+   done,
+   lang,
+   photosName
+}: {
+   parts: readonly PartId[];
+   done: number;
+   lang: Lang;
+   /** The photos part's name for this person (copy.ts photosPartName). */
+   photosName: { en: string; fil: string };
+}) {
+   return (
+      <ol className="flex flex-col gap-1 rounded-[16px] bg-[#f4f1fb] p-2 dark:bg-[#221a31]" data-testid="intake-parts">
+         {parts.map((part, i) => {
+            const state = i < done ? 'done' : i === done ? 'next' : 'later';
+            return (
+               <li
+                  className={`flex items-center justify-between rounded-[12px] px-3 py-2 text-[15px] font-semibold text-[#3b2f4a] dark:text-[#f5f0ff] ${
+                     state === 'next' ? 'border-2 border-[#6b55f7] bg-white dark:bg-dv2-card' : 'border-2 border-transparent'
+                  } ${state === 'later' ? 'opacity-50' : ''}`}
+                  data-state={state}
+                  key={part}
+               >
+                  {(part === 'photos' ? photosName : PARTS.names[part])[lang]}
+                  {state === 'done' ? (
+                     <Check aria-hidden className="size-5 shrink-0 text-[#2f7a3a] dark:text-[#8fe0a0]" />
+                  ) : state === 'next' ? (
+                     <ArrowRight aria-hidden className="size-5 shrink-0 text-[#6b55f7]" />
+                  ) : null}
+               </li>
+            );
+         })}
+      </ol>
    );
 }
 
@@ -99,9 +141,11 @@ function Busy({ state, lang }: { state: UploadState; lang: Lang }) {
 }
 
 const SHOT_ACCEPT = 'image/jpeg,image/png,image/webp';
+export type GscoreStep = 'ask' | 'photo' | 'call';
 /**
  * S-GSCORE: "Send screenshot", link "I can't" → a photo of the screen → "Show it to us in your call". Never stuck:
- * the flow moves on by itself after 3 reads that fail (IntakeFlow), and "Okay, in the call" always moves on.
+ * the flow moves on by itself after 3 reads that fail (IntakeFlow), and "Okay, in the call" always moves on. Each
+ * step's own line is the speech bubble's (IntakeFlow holds the step: `step` / `onStep`), so it is not said here again.
  */
 export function GscoreCard({
    lang,
@@ -109,7 +153,9 @@ export function GscoreCard({
    uploadError,
    onFiles,
    onCall,
-   startStep = 'ask'
+   startStep = 'ask',
+   step: held,
+   onStep
 }: {
    lang: Lang;
    uploadState: UploadState;
@@ -117,9 +163,14 @@ export function GscoreCard({
    onFiles: (files: File[]) => void;
    onCall: () => void;
    /** For the preview harness only. */
-   startStep?: 'ask' | 'photo' | 'call';
+   startStep?: GscoreStep;
+   /** The step on screen, held by the flow (its title follows it); without it the card keeps its own. */
+   step?: GscoreStep;
+   onStep?: (step: GscoreStep) => void;
 }) {
-   const [step, setStep] = useState<'ask' | 'photo' | 'call'>(startStep);
+   const [own, setOwn] = useState<GscoreStep>(startStep);
+   const step = held ?? own;
+   const setStep = onStep ?? setOwn;
    const fileRef = useRef<HTMLInputElement>(null);
    const busy = busyOf(uploadState);
    return (
@@ -135,8 +186,7 @@ export function GscoreCard({
             ref={fileRef}
             type="file"
          />
-         {step === 'photo' ? <p className={lineClass}>{boldText(EVIDENCE.photoLine[lang])}</p> : null}
-         {step === 'call' ? <p className={lineClass}>{boldText(EVIDENCE.callLine[lang])}</p> : null}
+         {step === 'call' ? <p className={lineClass}>{EVIDENCE.callKeepOpen[lang]}</p> : null}
          {uploadError && step !== 'call' ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null}
          {busy ? (
             <Busy lang={lang} state={uploadState} />

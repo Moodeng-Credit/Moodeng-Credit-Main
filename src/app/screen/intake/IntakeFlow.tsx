@@ -9,9 +9,23 @@ import { type ComponentType, lazy, Suspense, useCallback, useEffect, useMemo, us
 
 import type { StatementResult } from '@/components/statement/StatementStep';
 
-import { APPS, BIZ, cardSub, cardTitle, EVIDENCE, followupTitle, langOf, monthSteps, PROOF_COPY, UI } from '@/app/screen/intake/copy';
-import { boldText, FollowupCard } from '@/app/screen/intake/EvidenceBits';
-import IntakeCard, { type EvidenceParts, type UploadState } from '@/app/screen/intake/IntakeCard';
+import {
+   APPS,
+   BIZ,
+   cardSub,
+   cardTitle,
+   EVIDENCE,
+   followupTitle,
+   langOf,
+   monthSteps,
+   partDoneCopy,
+   PARTS,
+   photosPartName,
+   PROOF_COPY,
+   UI
+} from '@/app/screen/intake/copy';
+import { boldText, FollowupCard, type GscoreStep, PartsList } from '@/app/screen/intake/EvidenceBits';
+import IntakeCard, { type EvidenceParts, proofStepOf, type UploadState } from '@/app/screen/intake/IntakeCard';
 import IntakeScene from '@/app/screen/intake/IntakeScene';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
 // HOOK: income interview
@@ -72,8 +86,18 @@ import {
    withoutEvidence
 } from '@/lib/intake/evidence';
 import { type AskCard, type Followup, followupsFor, type FollowupsSoFar, type ReadWithAsks } from '@/lib/intake/followups';
-import { INTAKE_PICTURES, useIntakePictures } from '@/lib/intake/pictures';
-import { AUTO_ADVANCE_MS, createInputLock, navReducer, progressOf } from '@/lib/intake/ui';
+import { INTAKE_PICTURES, type IntakePicture, useIntakePictures } from '@/lib/intake/pictures';
+import { AUTO_ADVANCE_MS, cardAfter, createInputLock, navReducer, progressOf } from '@/lib/intake/ui';
+import {
+   askPictures,
+   barAfter,
+   PART_PICTURES,
+   type PartDone,
+   partDoneAfter,
+   type ScreenSub,
+   screenFrac,
+   varietyPicture
+} from '@/lib/intake/variety';
 import type { StatementState } from '@/lib/statement/machine';
 import { fetchProofStatus } from '@/lib/statement/api';
 import { isMiss, type MeterEvent, type MeterFacts, readsHaveProof } from '@/lib/statement/meter';
@@ -115,8 +139,19 @@ const PROOF_UNREAD = {
 } as const;
 
 /** Before the proof is read: one plain filling line. After: one segment per card. */
-function Progress({ current, answers, reads }: { current: CardId | null; answers: IntakeAnswers; reads: IntakeReads }) {
-   const p = progressOf(current, answers, reads);
+function Progress({
+   current,
+   answers,
+   reads,
+   percent
+}: {
+   current: CardId | null;
+   answers: IntakeAnswers;
+   reads: IntakeReads;
+   /** EVIDENCE variety (switch on): one plain bar for the whole run that every screen moves (variety.ts flowPercent). */
+   percent?: number | null;
+}) {
+   const p = percent != null ? { plain: true as const, percent } : progressOf(current, answers, reads);
    if (p.plain) {
       return (
          <div
@@ -250,7 +285,20 @@ export default function IntakeFlow({
    const [started, setStarted] = useState(Object.keys(boot.answers ?? {}).length > 0);
    // EVIDENCE read-then-ask (switch evidence_signup): the follow-up questions about the document just read, shown one at
    // a time when its card is answered (then the card's answer goes on); the answers given on this phone, by ask id.
-   const [asking, setAsking] = useState<{ card: AskCard; path: string; list: Followup[]; i: number; then: () => void } | null>(null);
+   const [asking, setAsking] = useState<{
+      card: AskCard;
+      path: string;
+      list: Followup[];
+      i: number;
+      then: () => void;
+      /** EVIDENCE variety: each question's picture (src/lib/intake/variety.ts askPictures). */
+      pics?: IntakePicture[];
+   } | null>(null);
+   // EVIDENCE variety (switch evidence_signup): the short "part done" screen between two parts of sign-up. Never a card:
+   // not in the trail (Back skips it), never saved, never an answer. Null with the switch off.
+   const [partDone, setPartDone] = useState<PartDone | null>(null);
+   // EVIDENCE variety: the GScore card's step, held here so the speech bubble says that step's line (for this card only).
+   const [gscoreHeld, setGscoreHeld] = useState<{ card: CardId | null; step: GscoreStep }>({ card: null, step: 'ask' });
    const followSoFar = useRef<FollowupsSoFar>({});
    const [upload, setUpload] = useState<{ state: UploadState; error: string | null }>({ state: 'idle', error: null });
    const busy = useRef(false);
@@ -367,6 +415,7 @@ export default function IntakeFlow({
    // Every card change: lock input for a moment, one analytics event, back to the top.
    useEffect(() => {
       setAsking(null);
+      if (evRef.current) setGscoreHeld({ card: current, step: 'ask' });
       lock.current.lock(performance.now());
       setUpload({ state: 'idle', error: null });
       if (current && started) trackPrescreenStep(`intake:${current}`, { intake: true, index: nav.trail.length });
@@ -379,6 +428,7 @@ export default function IntakeFlow({
       const onPop = () => {
          if (timer.current) window.clearTimeout(timer.current);
          busy.current = false;
+         setPartDone(null);
          if (latest.current.nav.trail.length > 1 || latest.current.nav.done) {
             dispatch({ type: 'back' });
             window.history.pushState({ intake: true }, '');
@@ -400,7 +450,15 @@ export default function IntakeFlow({
             const list = ask ? followupsFor(ask.card, ask.read, followSoFar.current, latest.current.reads as Partial<Record<AskCard, ReadWithAsks>>) : [];
             if (ask?.read && list.length) {
                lock.current.lock(performance.now());
-               setAsking({ card: ask.card, path: ask.read.path, list, i: 0, then: () => commit(id, value, auto, true) });
+               // EVIDENCE variety: the questions' pictures differ from the card before and the card after.
+               const biztype = latest.current.answers.biztype;
+               const after = cardAfter(id, { ...latest.current.answers, [id]: value }, rr(latest.current.reads));
+               const pics = askPictures(
+                  list.map((f) => f.kind),
+                  varietyPicture(id, { biztype }),
+                  after ? varietyPicture(after, { biztype }) : null
+               );
+               setAsking({ card: ask.card, path: ask.read.path, list, i: 0, then: () => commit(id, value, auto, true), pics });
                return;
             }
          }
@@ -442,7 +500,10 @@ export default function IntakeFlow({
          } else if (token) saveIntakeCard(token, id, value);
          const go = () => {
             busy.current = false;
-            dispatch({ type: 'next', answers: next, reads: rr(latest.current.reads) });
+            const r = rr(latest.current.reads);
+            // EVIDENCE variety: leaving the last card of a part → the "part done" screen first (switch off: never).
+            if (evRef.current) setPartDone(partDoneAfter(id, next, r));
+            dispatch({ type: 'next', answers: next, reads: r });
          };
          if (auto) {
             busy.current = true;
@@ -678,8 +739,11 @@ export default function IntakeFlow({
                 }
               : null,
            half: true,
+           halfInBubble: true,
            onGscoreFiles: (files) => void onGscoreFiles(files),
            onGscoreCall: () => commit('gscore', { status: 'call' }, false),
+           gscoreStep: gscoreHeld.card === 'gscore' ? gscoreHeld.step : 'ask',
+           onGscoreStep: (step: GscoreStep) => setGscoreHeld({ card: 'gscore', step }),
            ...(businessOn
               ? {
                    onBizFiles: (slot: BizSlotCard, files: File[]) => void onBizFiles(slot, files),
@@ -708,7 +772,62 @@ export default function IntakeFlow({
       : undefined;
    // HOOK intake pictures (switch intake_pictures, default off): a painted scene + the card's own pose in the
    // header. Off / failing → today's header exactly. Decided when a card appears, never while it is open.
-   const pictures = useIntakePictures(Boolean(token), started ? (current ?? '') : 'start');
+   const pictures = useIntakePictures(Boolean(token), started ? (partDone ? `part-${partDone.done}` : (current ?? '')) : 'start');
+   // EVIDENCE variety: the step on screen inside a card (the read recap, the GScore and apps fallbacks): the speech bubble
+   // says that step's line, and the picture follows it. Switch off: none, today's title and picture.
+   const proofStep =
+      evidenceOn && current === 'proof'
+         ? proofStepOf({
+              value: answers.proof as UploadValue | undefined,
+              uploadState: upload.state,
+              payHalves: reads.proof?.pay_halves ?? null,
+              seen: evidenceParts?.seen ?? null
+           })
+         : null;
+   const halves = reads.proof?.pay_halves ?? null;
+   // The F-HALF line goes in the bubble only when the card would draw it (both halves named by their dates).
+   const halfLine = proofStep === 'half' && halves?.got.length && halves.need ? EVIDENCE.half(halves.got.join(' + '), halves.need) : null;
+   const sub: ScreenSub | null = !evidenceOn
+      ? null
+      : proofStep === 'seen'
+        ? 'seen'
+        : halfLine
+          ? 'half'
+          : current === 'gscore' && gscoreHeld.card === 'gscore' && gscoreHeld.step !== 'ask'
+          ? gscoreHeld.step
+          : current === 'apps' && appsOn && appsStep !== 'record'
+            ? appsStep
+            : null;
+   const subTitle =
+      sub === 'seen'
+         ? EVIDENCE.seenTitle[lang]
+         : sub === 'half' && halfLine
+           ? halfLine[lang]
+           : current === 'gscore' && sub === 'photo'
+           ? EVIDENCE.photoLine[lang]
+           : current === 'gscore' && sub === 'call'
+             ? EVIDENCE.callTitle[lang]
+             : current === 'apps' && sub === 'shots'
+               ? APPS.shotsLine[lang]
+               : current === 'apps' && sub === 'call'
+                 ? APPS.callTitle[lang]
+                 : null;
+   // EVIDENCE variety: how far through the form. Every screen moves it on; it never goes back while they go forward
+   // (a new card joining the route must not pull it back), and goes back with Back. Switch off: null, today's bar.
+   const barHeld = useRef<{ key: string; trail: number; percent: number; card: CardId; frac: number } | null>(null);
+   let evPercent: number | null = null;
+   if (evidenceOn && current && started && !nav.done) {
+      const ask = asking && asking.list.length ? { i: asking.i, n: asking.list.length } : null;
+      const sent = upload.state === 'done';
+      const key = `${current}|${partDone ? 'part' : ''}|${sub ?? ''}|${ask ? ask.i : ''}|${sent ? 'sent' : ''}`;
+      const h = barHeld.current;
+      if (h && h.key === key) evPercent = h.percent;
+      else {
+         const frac = screenFrac({ partDone: Boolean(partDone), sub, ask, sent });
+         evPercent = barAfter(h, current, frac, answers, rr(reads), !h || nav.trail.length >= h.trail);
+         barHeld.current = { key, trail: nav.trail.length, percent: evPercent, card: current, frac };
+      }
+   }
 
    // HOOK proof required: the chances meter's facts on the income cards (rules: src/lib/statement/meter.ts).
    const meterFacts: MeterFacts = {
@@ -809,6 +928,48 @@ export default function IntakeFlow({
          </Suspense>
       );
    if (!current || nav.done) return null;
+   // EVIDENCE variety: "Part 1 of 3 done." — one short screen, then the next part. Back goes to the card before it.
+   if (partDone && evidenceOn) {
+      const pd = partDone;
+      // The photos part: the business photos, or the business's short video, or only the apps recording.
+      const words = partDoneCopy(pd);
+      const line = boldText(`${PARTS.done(pd.done, pd.parts.length)[lang]} ${words.tail[lang]}`);
+      const nextLabel = words.button;
+      return (
+         <div className={card} data-testid={`intake-part-done-${pd.done}`} key={`part-${pd.done}`} {...guards}>
+            {pictures ? (
+               <IntakeScene
+                  picture={PART_PICTURES[pd.done] ?? PART_PICTURES[1]}
+                  title={line}
+                  trail={<Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />}
+               />
+            ) : (
+               <>
+                  <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />
+                  <ConnectHero image={CONNECT_HIPPOS.hello} title={line} />
+               </>
+            )}
+            <PartsList done={pd.done} lang={lang} parts={pd.parts} photosName={photosPartName(pd)} />
+            <PrimaryButton
+               onClick={() => {
+                  lock.current.lock(performance.now());
+                  setPartDone(null);
+                  window.scrollTo(0, 0);
+               }}
+            >
+               {nextLabel[lang]}
+            </PrimaryButton>
+            <GhostButton
+               onClick={() => {
+                  setPartDone(null);
+                  dispatch({ type: 'back' });
+               }}
+            >
+               {UI.back[lang]}
+            </GhostButton>
+         </div>
+      );
+   }
    // HOOK statement step: the proof card (or the GCash card) becomes the statement step.
    if (statementHere(current) && statement.state && token)
       return (
@@ -834,18 +995,18 @@ export default function IntakeFlow({
          <div className={card} key={`ask-${follow.id}`} {...guards}>
             {pictures ? (
                <IntakeScene
-                  picture={INTAKE_PICTURES[current]}
+                  picture={evidenceOn && asking.pics?.[asking.i] ? asking.pics[asking.i] : INTAKE_PICTURES[current]}
                   title={qTitle}
                   trail={
                      <>
-                        <Progress answers={answers} current={current} reads={rr(reads)} />
+                        <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />
                         {meter}
                      </>
                   }
                />
             ) : (
                <>
-                  <Progress answers={answers} current={current} reads={rr(reads)} />
+                  <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />
                   {meter}
                   <ConnectHero image={CONNECT_HIPPOS.hello} title={qTitle} />
                </>
@@ -873,21 +1034,25 @@ export default function IntakeFlow({
       <div className={card} key={current} {...guards}>
          {pictures ? (
             <IntakeScene
-               picture={INTAKE_PICTURES[current]}
-               subtitle={cardSub(current, lang, answers)}
-               title={boldText(title)}
+               picture={evidenceOn ? varietyPicture(current, { sub, biztype: answers.biztype, exact: exactKind }) : INTAKE_PICTURES[current]}
+               subtitle={subTitle ? undefined : cardSub(current, lang, answers)}
+               title={boldText(subTitle ?? title)}
                trail={
                   <>
-                     <Progress answers={answers} current={current} reads={rr(reads)} />
+                     <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />
                      {meter}
                   </>
                }
             />
          ) : (
             <>
-               <Progress answers={answers} current={current} reads={rr(reads)} />
+               <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />
                {meter}
-               <ConnectHero image={CONNECT_HIPPOS.hello} subtitle={cardSub(current, lang, answers)} title={boldText(title)} />
+               <ConnectHero
+                  image={CONNECT_HIPPOS.hello}
+                  subtitle={subTitle ? undefined : cardSub(current, lang, answers)}
+                  title={boldText(subTitle ?? title)}
+               />
             </>
          )}
          <IntakeCard

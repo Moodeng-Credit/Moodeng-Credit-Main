@@ -1,13 +1,14 @@
 // EVIDENCE apps recording (switch evidence_apps_recording): the "Record your phone screen" card, in the income questions'
 // own styling. The recording is made OUTSIDE the browser (the phone's own screen recorder) and picked from the gallery,
 // so no in-page camera here. Fallbacks one at a time: screenshots of every page of apps, then "Show us in your call".
-// Never stuck. Pure props: no Supabase, no switch reads, so it can be shown alone. The title is drawn by IntakeFlow.
+// Never stuck. Pure props: no Supabase, no switch reads, so it can be shown alone. The title is drawn by IntakeFlow, and
+// follows the step (the screenshots' and the call's own lines are the speech bubble's, not repeated here).
 import { useRef, useState } from 'react';
 
 import { Loader2 } from 'lucide-react';
 
 import { APPS, EVIDENCE, UI } from '@/app/screen/intake/copy';
-import { boldText, HowToSteps } from '@/app/screen/intake/EvidenceBits';
+import { HowToSteps } from '@/app/screen/intake/EvidenceBits';
 import type { UploadState } from '@/app/screen/intake/IntakeCard';
 import { APPS_IMAGE_TYPES, APPS_MAX_SHOTS, type AppsOs, type AppsStep } from '@/lib/intake/apps';
 import type { Lang } from '@/lib/intake/cards';
@@ -117,7 +118,6 @@ export function AppsCard({
             </>
          ) : step === 'shots' ? (
             <>
-               <p className={lineClass}>{boldText(APPS.shotsLine[lang])}</p>
                <p className={noteClass}>{APPS.privacy[lang]}</p>
                {error}
                {busy ? (
@@ -133,7 +133,6 @@ export function AppsCard({
             </>
          ) : (
             <>
-               <p className={lineClass}>{boldText(APPS.callLine[lang])}</p>
                <PrimaryButton onClick={onCall}>{EVIDENCE.inTheCall[lang]}</PrimaryButton>
             </>
          )}
