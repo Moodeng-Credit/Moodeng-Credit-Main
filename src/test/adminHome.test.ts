@@ -12,6 +12,7 @@ describe('admin home', () => {
       expect(tasks.map((task) => task.id)).toEqual(['overdue', 'calls', 'income-docs']);
       expect(tasks[0].title).toBe('1 loan overdue');
       expect(tasks[1].title).toBe('3 call decisions waiting');
+      expect(tasks.map((task) => `${task.count} ${task.short}`)).toEqual(['1 Overdue', '3 Call decisions', '2 Income docs']);
       expect(tasks.every((task) => isAdminTab(task.tab))).toBe(true);
    });
 

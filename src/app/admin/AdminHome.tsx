@@ -4,7 +4,7 @@ import { type DailyCheckLine, type HomeMoney, type HomeTask } from '@/app/admin/
 import type { AdminTab } from '@/app/admin/adminNav';
 import { DoNowRow, Panel, Pill, secondaryButton, SplitBar, Stat, usd } from '@/app/admin/creditLineUi';
 
-// Admin → Home: the first screen. "Needs you today" lists only what has something waiting, one button each;
+// Admin → Home: the first screen. "Key decisions" lists only what has something waiting, one button each;
 // then the money out with borrowers, the daily data check, and shortcuts to the tools opened most.
 
 interface AdminHomeProps {
@@ -32,7 +32,7 @@ export default function AdminHome({
       <section className="mx-auto max-w-5xl space-y-4">
          <h2 className="sr-only">Home</h2>
 
-         <Panel aside={tasks.length ? <Pill tone="warn">{tasks.length}</Pill> : null} title="Needs you today">
+         <Panel aside={tasks.length ? <Pill tone="warn">{tasks.length}</Pill> : null} title="Key decisions">
             {tasks.length ? (
                <ul>
                   {tasks.map((task) => (
