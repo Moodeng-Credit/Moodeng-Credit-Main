@@ -1,4 +1,5 @@
 import type { MoneyLoan } from '@/app/admin/adminHomeModel';
+import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
 import type { CalAvailability, CalOverride, CalSchedule } from '@/app/admin/calendarModel';
 import type { FormCheck } from '@/app/admin/callFormCheck';
 import { DEFAULT_LOAN_TIMEZONE, getDaysUntilDueDay, getLoanTimezone, isPastDueDay } from '@/lib/loanDeadline';
@@ -625,11 +626,18 @@ export async function getAdminHomeQueueCounts(): Promise<{ preScreenings: number
          supabase.from('pre_screenings').select('team_decision').neq('status', 'open').order('created_at', { ascending: false }).limit(100),
          []
       ),
-      optionalOk<AnyRow[]>(supabase.from('income_documents').select('decision, verdict, risk').order('created_at', { ascending: false }).limit(100), [])
+      optionalOk<AnyRow[]>(
+         supabase
+            .from('income_documents')
+            .select('decision, verdict, risk, user:users!income_documents_user_id_fkey(loan_access_status)')
+            .order('created_at', { ascending: false })
+            .limit(100),
+         []
+      )
    ]);
    return {
       preScreenings: screens.filter((row) => !row.team_decision).length,
-      incomeDocs: docs.filter((row) => !row.decision && (row.verdict !== 'resend' || row.risk === 'red')).length
+      incomeDocs: docs.filter((row) => incomeDocWaiting(row as Parameters<typeof incomeDocWaiting>[0])).length
    };
 }
 
@@ -3455,11 +3463,12 @@ export interface AdminIncomeDocument {
    /** The loan that was open when it was read (null when they had none), and the files' hashes (same picture = same hash). */
    loan_id?: string | null;
    file_hashes?: string[] | null;
-   user: { id: string; username: string | null; display_name: string | null; monthly_income: string | null } | null;
+   user: { id: string; username: string | null; display_name: string | null; monthly_income: string | null; loan_access_status?: string | null } | null;
 }
 
+
 const INCOME_DOC_SELECT =
-   'id, files, note, status, doc_type, risk, score, memo, ai_note, repay_chance, repay_reasons, flags, extracted, error, created_at, decision, decision_reason, decided_at, decided_by, notified_at, verdict, resend_reason, checks, requested_amount, tier, questions, answers, messenger_confirmed_at, loan_id, file_hashes, user:users!income_documents_user_id_fkey(id, username, display_name, monthly_income)';
+   'id, files, note, status, doc_type, risk, score, memo, ai_note, repay_chance, repay_reasons, flags, extracted, error, created_at, decision, decision_reason, decided_at, decided_by, notified_at, verdict, resend_reason, checks, requested_amount, tier, questions, answers, messenger_confirmed_at, loan_id, file_hashes, user:users!income_documents_user_id_fkey(id, username, display_name, monthly_income, loan_access_status)';
 
 export async function listIncomeDocuments(): Promise<AdminIncomeDocument[]> {
    const supabase = getSupabaseBrowserClient();

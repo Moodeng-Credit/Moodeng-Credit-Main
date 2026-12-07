@@ -9,6 +9,7 @@ import {
    listIncomeDocuments,
    listIncomeDocumentsForUser
 } from '@/app/admin/adminSupabase';
+import { incomeDocWaiting } from '@/app/admin/incomeDocModel';
 
 const personLabel = (p: AdminIncomeDocument['user']) =>
    p ? p.display_name?.trim() || (p.username ? `@${p.username}` : 'Unknown') : 'Deleted account';
@@ -165,19 +166,20 @@ export default function IncomeDocsSection({
       }
    }, []);
 
-   // Yours to decide: no decision yet, and not already sent back to the borrower to fix.
-   // Sent back to the borrower but with fraud signs (risk red) stays on the list.
-   const toReview = docs.filter((d) => !d.decision && (d.verdict !== 'resend' || d.risk === 'red'));
+   // Yours to decide: no decision yet, not already sent back to the borrower to fix, and not from an
+   // account already rejected. Sent back to the borrower but with fraud signs (risk red) stays on the list.
+   const toReview = docs.filter(incomeDocWaiting);
+   const rejectedAccount = (d: AdminIncomeDocument) => d.user?.loan_access_status === 'rejected';
    // Sent back to fix: still listed (newest first, like everything else) so the upload can be seen
    // and approved anyway, but not counted as "to review".
-   const resent = docs.filter((d) => !d.decision && d.verdict === 'resend' && d.risk !== 'red');
+   const resent = docs.filter((d) => !d.decision && !rejectedAccount(d) && d.verdict === 'resend' && d.risk !== 'red');
    const focused = docs.find((d) => d.id === focusId);
    const sinceMs = since ? Date.parse(since) : NaN;
    const shown = userId
       ? Number.isNaN(sinceMs)
          ? docs
          : docs.filter((d) => Date.parse(d.created_at) >= sinceMs)
-      : [...(focused ? [focused] : []), ...(showReviewed ? docs : docs.filter((d) => !d.decision)).filter((d) => d !== focused)];
+      : [...(focused ? [focused] : []), ...(showReviewed ? docs : docs.filter((d) => !d.decision && !rejectedAccount(d))).filter((d) => d !== focused)];
 
    useEffect(() => {
       if (!loading) onCount?.(shown.length);
@@ -226,7 +228,7 @@ export default function IncomeDocsSection({
                      onClick={() => setShowReviewed((v) => !v)}
                      className="rounded-full bg-[#241044] px-4 py-1.5 text-sm font-black text-[#a89bb8]"
                   >
-                     {showReviewed ? 'Hide decided' : 'Show decided too'}
+                     {showReviewed ? 'Hide decided' : 'Show decided + rejected too'}
                   </button>
                   <button
                      type="button"
