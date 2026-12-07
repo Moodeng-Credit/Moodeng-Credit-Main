@@ -19,7 +19,7 @@ const http = (status: number): TryResult => ({
    output: 0,
    finish: null,
    cutOff: false,
-   error: `mimo ${status}: busy`
+   error: `gemini ${status}: busy`
 });
 const far = () => Date.now() + 60_000;
 const fast = { backoffMs: [0, 0], sleep: () => Promise.resolve() };
@@ -63,7 +63,7 @@ Deno.test('retry: 429 and 500 retry too, at most 3 tries in all', async () => {
       let n = 0;
       const out = await callWithRetries(() => (n++, Promise.resolve(http(status))), { deadline: far(), ...fast });
       assertEquals([n, out.tries, out.raw, out.out_of_time], [3, 3, null, false]);
-      assertEquals(out.error, `mimo ${status}: busy`);
+      assertEquals(out.error, `gemini ${status}: busy`);
    }
 });
 
@@ -72,7 +72,7 @@ Deno.test('no retry: 400, 401, 402 and 404 are tried once', async () => {
       let n = 0;
       const out = await callWithRetries(() => (n++, Promise.resolve(http(status))), { deadline: far(), ...fast });
       assertEquals([n, out.tries], [1, 1]);
-      assertEquals(out.error, `mimo ${status}: busy`);
+      assertEquals(out.error, `gemini ${status}: busy`);
    }
 });
 
@@ -110,7 +110,7 @@ Deno.test('budget: no retry starts without enough time left; no first try either
       backoffMs: [40, 40]
    });
    assertEquals([n, late.tries, late.out_of_time], [1, 1, true]);
-   assertEquals(late.error, 'mimo 503: busy; no time left to try again');
+   assertEquals(late.error, 'gemini 503: busy; no time left to try again');
    const none = await callWithRetries(() => (n++, Promise.resolve(ok())), { deadline: Date.now() - 1 });
    assertEquals([n, none.tries, none.out_of_time, none.error], [1, 0, true, 'no time left to start this call']);
 });
@@ -127,10 +127,10 @@ Deno.test('callsError: out of time first with how many answered, then each failu
       error: null
    };
    const late = { ...answered, raw: null, out_of_time: true, error: 'x' };
-   const cut = { ...answered, raw: null, cut_off: true, finish: 'length', error: 'mimo answer cut off (length, at 65536 tokens)' };
+   const cut = { ...answered, raw: null, cut_off: true, finish: 'length', error: 'gemini answer too long (stopped at 65536 tokens)' };
    assertEquals(callsError([answered, answered]), null);
    assertEquals(callsError([answered, late, late]), 'Ran out of time after 1 of 3 calls');
-   assertEquals(callsError([answered, cut]), 'photo 2: mimo answer cut off (length, at 65536 tokens)');
-   assertEquals(callsError([cut]), 'mimo answer cut off (length, at 65536 tokens)');
-   assertEquals(callsError([late, cut]), 'Ran out of time after 0 of 2 calls; photo 2: mimo answer cut off (length, at 65536 tokens)');
+   assertEquals(callsError([answered, cut]), 'photo 2: gemini answer too long (stopped at 65536 tokens)');
+   assertEquals(callsError([cut]), 'gemini answer too long (stopped at 65536 tokens)');
+   assertEquals(callsError([late, cut]), 'Ran out of time after 0 of 2 calls; photo 2: gemini answer too long (stopped at 65536 tokens)');
 });

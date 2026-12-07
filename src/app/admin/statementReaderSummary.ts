@@ -10,20 +10,8 @@ export const STATEMENT_READERS = [
    { id: 'gemini_bands_2x', label: 'Gemini, cut in strips and enlarged' }
 ] as const;
 export type StatementReaderId = (typeof STATEMENT_READERS)[number]['id'];
-/** The Xiaomi MiMo readers, listed under the first six. */
-export const MIMO_READERS = [
-   { id: 'mimo_pro', label: 'MiMo Pro, whole photo' },
-   { id: 'mimo_pro_thinking', label: 'MiMo Pro, whole photo, thinking on' },
-   { id: 'mimo_flash', label: 'MiMo Flash, whole photo' },
-   { id: 'mimo_pro_strips', label: 'MiMo Pro, cut in strips' }
-] as const;
-/** Every reader in the picker, in order. */
-export const READER_CHOICES = [...STATEMENT_READERS, ...MIMO_READERS] as const;
-export type ReaderChoiceId = (typeof READER_CHOICES)[number]['id'];
 /** The readers that cut each photo into strips, and so can cut it on Vercel or in Supabase. */
 export const STRIP_READERS: readonly StatementReaderId[] = ['gemini_bands', 'gemini_bands_2x'];
-/** STRIP_READERS and the MiMo strips reader: the ones that show the "Cut the picture on" choice. */
-export const CUTTING_READERS: readonly ReaderChoiceId[] = [...STRIP_READERS, 'mimo_pro_strips'];
 export const CUT_ON_CHOICES = [
    { id: 'vercel', label: 'Vercel (default)' },
    { id: 'supabase', label: 'Supabase' }

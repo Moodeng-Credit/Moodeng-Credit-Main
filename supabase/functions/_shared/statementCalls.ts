@@ -1,4 +1,4 @@
-// TEST ONLY (Admin → Test lab → "Statement photo reader", statementPhotoRead.ts): how the Gemini and MiMo arms make
+// TEST ONLY (Admin → Test lab → "Statement photo reader", statementPhotoRead.ts): how the Gemini arms make
 // one model call — retries, a per-call timeout and the arm's overall time budget — so a slow or busy model gives back
 // what it has with a plain error instead of a request the platform kills at 150 s. Nothing live uses this file.
 //

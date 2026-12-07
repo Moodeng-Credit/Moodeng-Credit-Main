@@ -390,163 +390,37 @@ Deno.test('request: bad forms are refused in plain words', async () => {
    assertEquals((await statementReaderTest(await formReq(admin, 'current', huge), svc)).body, { error: 'big.jpg is over 5 MB' });
 });
 
-// --- MiMo arms, retries, time budget, cut-off replies, stats on failure (all fake fetch) -----------------------------
-const mimoAnswer = (rows: unknown[], printed: unknown, finish = 'stop') =>
-   new Response(
-      JSON.stringify({
-         choices: [
-            {
-               index: 0,
-               finish_reason: finish,
-               message: {
-                  role: 'assistant',
-                  content: JSON.stringify({
-                     readable: true,
-                     doc_type: 'gcash_history',
-                     period_start: '2026-11-01',
-                     period_end: '2026-11-30',
-                     transactions: rows,
-                     printed
-                  })
-               }
-            }
-         ],
-         usage: { prompt_tokens: 3000, completion_tokens: 600, completion_tokens_details: { reasoning_tokens: 0 } }
-      })
-   );
+// --- retries, time budget, cut-off replies, stats on failure (all fake fetch) ---------------------------------------
 const photo1Rows = [gRow('2026-11-01', '09:00 AM', 500, 600, '1000000000001'), gRow('2026-11-02', '10:00 AM', 200, 400, '1000000000002')];
 const photo2Rows = [gRow('2026-11-02', '10:00 AM', 200, 400, '1000000000002'), gRow('2026-11-03', '11:00 AM', 50, 450, '1000000000003')];
-const mimoFake = (over: (n: number, photo: 1 | 2) => Response | null = () => null) => {
-   calls = [];
-   const seen = { 1: 0, 2: 0 };
-   handler = (url, body) => {
-      if (!url.startsWith('https://api.xiaomimimo.com/')) return new Response('{}');
-      const photo = JSON.stringify(body).includes('Photo 1 of 2') ? 1 : 2;
-      seen[photo]++;
-      return (
-         over(seen[photo], photo) ??
-         (photo === 1 ? mimoAnswer(photo1Rows, null) : mimoAnswer(photo2Rows, { total_debit: 200, total_credit: 550, ending_balance: 450 }))
-      );
-   };
-};
-const mimoDeps = (over: Record<string, unknown> = {}) =>
-   deps({ mimoKey: () => Promise.resolve('mimo-test'), calls: { backoffMs: [0, 0], sleep: () => Promise.resolve() }, ...over });
-type MimoBody = {
-   model: string;
-   thinking: { type: string };
-   max_completion_tokens: number;
-   response_format: unknown;
-   messages: Array<{ role: string; content: unknown }>;
-};
+const quick = { calls: { backoffMs: [0, 0], sleep: () => Promise.resolve() } };
 
-Deno.test('mimo_pro / mimo_pro_thinking / mimo_flash: one call per photo, the Gemini prompt and parts, thinking as named', async () => {
-   // The Gemini whole-photo arm's prompt and part texts, to compare.
+Deno.test('a clean Gemini run: one try per call, each answer ended STOP, nothing cut off', async () => {
    geminiFake();
-   await runArm('gemini_whole', [await shot(1), await shot(2)], deps());
-   const gem = calls[0].body as {
-      systemInstruction: { parts: Array<{ text: string }> };
-      contents: Array<{ parts: Array<Record<string, unknown>> }>;
-   };
-   const gemTexts = gem.contents[0].parts.filter((p) => 'text' in p).map((p) => p.text);
-   for (const [arm, model, thinking] of [
-      ['mimo_pro', 'mimo-v2.6-pro', 'disabled'],
-      ['mimo_pro_thinking', 'mimo-v2.6-pro', 'enabled'],
-      ['mimo_flash', 'mimo-v2.6-flash', 'disabled']
-   ] as const) {
-      mimoFake();
-      const out = await runArm(arm, [await shot(1), await shot(2)], mimoDeps());
-      assertEquals(calls.length, 2);
-      for (const c of calls) {
-         const b = c.body as unknown as MimoBody;
-         assertEquals(c.url, 'https://api.xiaomimimo.com/v1/chat/completions');
-         assertEquals([b.model, b.thinking.type, b.max_completion_tokens], [model, thinking, 65_536]);
-         assertEquals(b.response_format, { type: 'json_object' });
-         assertEquals(b.messages[0], { role: 'system', content: gem.systemInstruction.parts[0].text });
-         const content = b.messages[1].content as Array<{ type: string; text?: string; image_url?: { url: string } }>;
-         assertEquals(content.filter((p) => p.type === 'image_url').length, 1);
-         assert(content.find((p) => p.type === 'image_url')?.image_url?.url.startsWith('data:image/jpeg;base64,/9j/'));
-      }
-      const first = (calls.find((c) => JSON.stringify(c.body).includes('Photo 1 of 2'))?.body as unknown as MimoBody).messages[1]
-         .content as Array<{ type: string; text?: string }>;
-      assertEquals(
-         first.filter((p) => p.type === 'text').map((p) => p.text),
-         gemTexts
-      );
-      assertEquals(out.rows.length, 3);
-      assertEquals(out.duplicates_dropped, 1);
-      assertEquals(out.printed, { total_debit: 200, total_credit: 550, ending_balance: 450 });
-      assertEquals(
-         [out.stats.ai_calls, out.stats.tries, out.stats.input_tokens, out.stats.output_tokens, out.stats.cut_off],
-         [2, 2, 6000, 1200, false]
-      );
-      assertEquals(out.stats.finish_reasons, ['stop', 'stop']);
-      assertEquals(out.stats.model, model);
-      assertEquals(out.stats.cost_usd, costUsd(model, 6000, 1200));
-      assertEquals(out.stats.error, null);
-   }
-   // The in-code fallback prices (test only).
-   assertEquals(DEFAULT_PRICES['mimo-v2.6-pro'], { in: 0.435, out: 0.87 });
-   assertEquals(DEFAULT_PRICES['mimo-v2.6-flash'], { in: 0.14, out: 0.28 });
+   const out = await runArm('gemini_whole', [await shot(1), await shot(2)], deps(quick));
+   assertEquals([out.stats.ai_calls, out.stats.tries, out.stats.cut_off, out.stats.error], [2, 2, false, null]);
+   assertEquals(out.stats.finish_reasons, ['STOP', 'STOP']);
 });
 
-Deno.test('mimo_pro_strips: cut on Vercel exactly as gemini_bands, 4 strips per call, thinking off', async () => {
-   const { localCutter } = await import('./imageStrips.ts');
-   const local = await localCutter.cut((await shot(1)).bytes, 'image/jpeg', 1);
-   const vercelBody = JSON.stringify({
-      strips: local.strips.map((s) => ({ mime: s.mime, data: encodeBase64(s.bytes), top: s.top, height: s.height, width: s.width })),
-      ms: 90
-   });
-   mimoFake();
-   const mimo = handler;
-   handler = (url, body) =>
-      url === 'https://moodeng.app/api/image-strips'
-         ? new Response(vercelBody, { headers: { 'Content-Type': 'application/json' } })
-         : mimo(url, body);
-   const out = await runArm(
-      'mimo_pro_strips',
-      [await shot(1), await shot(2)],
-      mimoDeps({ stripsKey: () => Promise.resolve('made-up-key') })
-   );
-   const strips = calls.filter((c) => c.url.includes('image-strips'));
-   assertEquals(strips.length, 2);
-   assertEquals((strips[0].body as { scale: number }).scale, 1);
-   const ask = calls.filter((c) => c.url.startsWith('https://api.xiaomimimo.com/'));
-   assertEquals(ask.length, 2);
-   const b = ask[0].body as unknown as MimoBody;
-   assertEquals([b.model, b.thinking.type], ['mimo-v2.6-pro', 'disabled']);
-   const content = b.messages[1].content as Array<{ type: string; text?: string }>;
-   assertEquals(content.filter((p) => p.type === 'image_url').length, 4);
-   assertStringIncludes(String(content[0].text), 'cut into 4 horizontal strips');
-   assertEquals([out.stats.cut_on, out.stats.vercel_ms, out.stats.error], ['Vercel', 180, null]);
-   assertEquals(out.rows.length, 3);
-});
-
-Deno.test('MiMo with no key: the plain error and no call at all (not even a picture cut)', async () => {
-   for (const mimoKey of [() => Promise.resolve(null), () => Promise.reject(new Error('function public.mimo_api_key() does not exist'))]) {
-      mimoFake();
-      const out = await runArm('mimo_pro_strips', [await shot(1)], mimoDeps({ mimoKey, stripsKey: () => Promise.resolve('made-up-key') }));
-      assertEquals(out.stats.error, 'No MiMo key yet (vault secret MIMO_API_KEY)');
+Deno.test('Gemini with no key: the plain error and no call at all (not even a picture cut)', async () => {
+   for (const geminiKey of [() => Promise.resolve(null), () => Promise.resolve('')]) {
+      geminiFake();
+      const out = await runArm('gemini_bands', [await shot(1)], deps({ geminiKey, stripsKey: () => Promise.resolve('made-up-key') }));
+      assertEquals(out.stats.error, 'Gemini key not available on the server');
       assertEquals(calls.length, 0);
-      assertEquals([out.stats.ai_calls, out.stats.cost_usd], [0, 0]);
+      assertEquals([out.stats.ai_calls, out.stats.cost_usd, out.stats.cut_on], [0, 0, null]);
    }
-   // Through the request: the vault RPC answers nothing yet (migration or secret missing).
-   mimoFake();
-   const res = await statementReaderTest(await formReq({ Authorization: 'Bearer admin-jwt' }, 'mimo_pro'), svcWith());
-   assertEquals((res.body as { stats: { error: string } }).stats.error, 'No MiMo key yet (vault secret MIMO_API_KEY)');
-   assertEquals(calls.length, 0);
 });
 
-Deno.test('retry: MiMo 503 then an answer is tried again and counted; 402 (no balance) is not retried', async () => {
-   mimoFake((n, photo) => (photo === 2 && n === 1 ? new Response('{"error":"overloaded"}', { status: 503 }) : null));
-   const busy = await runArm('mimo_pro', [await shot(1), await shot(2)], mimoDeps());
-   assertEquals(calls.length, 3);
-   assertEquals([busy.stats.ai_calls, busy.stats.tries, busy.stats.error], [2, 3, null]);
-   assertEquals(busy.rows.length, 3);
-   mimoFake(() => new Response('{"error":{"message":"Insufficient balance"}}', { status: 402 }));
-   const broke = await runArm('mimo_pro', [await shot(1), await shot(2)], mimoDeps());
+Deno.test('retry: Gemini 402 is not retried; the error names the photo', async () => {
+   geminiFake();
+   const gemini = handler;
+   handler = (url, body) =>
+      url.includes('generativelanguage') ? new Response('{"error":{"message":"billing"}}', { status: 402 }) : gemini(url, body);
+   const broke = await runArm('gemini_whole', [await shot(1), await shot(2)], deps(quick));
    assertEquals(calls.length, 2);
    assertEquals([broke.stats.ai_calls, broke.stats.tries, broke.rows.length], [2, 2, 0]);
-   assertStringIncludes(broke.stats.error ?? '', 'photo 1: mimo 402 (no balance left)');
+   assertStringIncludes(broke.stats.error ?? '', 'photo 1: gemini 402');
    assertEquals(broke.stats.finish_reasons, [null, null]);
 });
 
@@ -566,14 +440,7 @@ Deno.test('retry: Gemini 503 twice then an answer = 3 tries for that photo; the 
    assertEquals((calls[0].body.generationConfig as Record<string, unknown>).maxOutputTokens, 65_536);
 });
 
-Deno.test('cut off: a MiMo reply stopped by length is reported as cut off, its photo adds no rows; Gemini MAX_TOKENS too', async () => {
-   mimoFake((_n, photo) => (photo === 2 ? mimoAnswer(photo2Rows, null, 'length') : null));
-   const out = await runArm('mimo_pro_thinking', [await shot(1), await shot(2)], mimoDeps());
-   assertEquals(out.stats.cut_off, true);
-   assertEquals(out.stats.finish_reasons, ['stop', 'length']);
-   assertEquals(out.stats.error, 'photo 2: mimo answer cut off (length, at 65536 tokens)');
-   assertEquals(out.rows.length, 2); // photo 1's rows only, and the error says why
-   assertEquals(out.stats.output_tokens, 1200); // the cut-off answer's tokens still count
+Deno.test('cut off: a Gemini reply stopped by MAX_TOKENS is reported as cut off, its photo adds no rows', async () => {
    geminiFake();
    const gemini = handler;
    handler = (url, body) =>
@@ -588,6 +455,7 @@ Deno.test('cut off: a MiMo reply stopped by length is reported as cut off, its p
    const g = await runArm('gemini_whole', [await shot(1), await shot(2)], deps());
    assertEquals([g.stats.cut_off, g.stats.finish_reasons, g.rows.length], [true, ['MAX_TOKENS', 'STOP'], 2]);
    assertEquals(g.stats.error, 'photo 1: gemini answer too long (stopped at 65536 tokens)');
+   assertEquals(g.stats.output_tokens, 65_536 + 500); // the cut-off answer's tokens still count
 });
 
 Deno.test('time budget: a slow call is stopped when the run is out of time; what was read comes back with a plain error', async () => {
@@ -596,9 +464,9 @@ Deno.test('time budget: a slow call is stopped when the run is out of time; what
    const slowFetch = ((input: string, init: RequestInit) => {
       const body = String(init.body);
       calls.push({ url: input, body: {} });
-      if (body.includes('Photo 1 of 2')) return Promise.resolve(mimoAnswer(photo1Rows, null));
+      if (body.includes('Photo 1 of 2')) return Promise.resolve(geminiAnswer(photo1Rows, null));
       return new Promise<Response>((resolve, reject) => {
-         const timer = setTimeout(() => resolve(mimoAnswer(photo2Rows, null)), 5_000);
+         const timer = setTimeout(() => resolve(geminiAnswer(photo2Rows, null)), 5_000);
          init.signal?.addEventListener('abort', () => {
             clearTimeout(timer);
             reject(new DOMException('The signal has been aborted', 'AbortError'));
@@ -607,14 +475,14 @@ Deno.test('time budget: a slow call is stopped when the run is out of time; what
    }) as unknown as typeof fetch;
    const t0 = Date.now();
    const out = await runArm(
-      'mimo_pro',
+      'gemini_whole',
       [await shot(1), await shot(2)],
-      mimoDeps({ fetchImpl: slowFetch, budgetMs: 400, calls: { minTryMs: 10, backoffMs: [0, 0], sleep: () => Promise.resolve() } })
+      deps({ fetchImpl: slowFetch, budgetMs: 400, calls: { minTryMs: 10, backoffMs: [0, 0], sleep: () => Promise.resolve() } })
    );
    assert(Date.now() - t0 < 3_000);
    assertEquals(out.stats.error, 'Ran out of time after 1 of 2 calls');
    assertEquals(out.rows.length, 2);
-   assertEquals(out.stats.finish_reasons, ['stop', null]);
+   assertEquals(out.stats.finish_reasons, ['STOP', null]);
    assertEquals([out.stats.ai_calls, out.stats.tries], [2, 2]);
 });
 
