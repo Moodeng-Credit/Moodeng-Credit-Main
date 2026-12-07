@@ -12,6 +12,8 @@ export const CALL_ITEM = {
    gscore: 'Ask to see GScore and GCredit',
    under4: 'Under 4 months in this job: ask about the job before',
    seenWrong: 'They said our read of their proof is wrong: ask what is wrong with it',
+   /** "This is wrong" on the recap after the statement step (its own row, seen:gcash). */
+   seenWrongGcash: 'They said our read of their GCash history is wrong: ask what is wrong with it',
    apps: 'Ask to see the apps on their phone',
    appsUnread: APPS_UNREAD_LINE
 } as const;
@@ -24,7 +26,7 @@ const value = (r: ClaimsEvidenceRow | undefined): Record<string, unknown> =>
 
 /**
  * One line per item still open or left for the call, in a fixed order: GScore, under 4 months, "This is wrong" on a
- * read, then each sender answered "Something else", each cash-in "Someone lent it to me" and each sender, cash-in or
+ * read (the proof's, then the statement step's GCash history), then each sender answered "Something else", each cash-in "Someone lent it to me" and each sender, cash-in or
  * deduction answered "Not sure" (by row key), then the apps
  * on their phone when they left them for the call or the recording could not be read (or was never read: a read still
  * pending 10 minutes after `now`, see claims.ts settlePending). Pure.
@@ -52,6 +54,7 @@ export function callOpenItems(rows: ClaimsEvidenceRow[] | null | undefined, now?
    }
 
    if (str(value(byKey(EVIDENCE_KEYS.seenProof)).answer) === 'wrong') out.push(CALL_ITEM.seenWrong);
+   if (str(value(byKey(EVIDENCE_KEYS.seenGcash)).answer) === 'wrong') out.push(CALL_ITEM.seenWrongGcash);
 
    const followups = all.filter((r) => FOLLOWUP_KEY.test(r.key)).sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0));
    for (const r of followups) {

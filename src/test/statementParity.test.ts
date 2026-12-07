@@ -1,5 +1,5 @@
 // EVIDENCE (switch evidence_signup), mounted: a GCash history sent at the statement step (at the proof card) is never
-// asked for again, and its "Here is what I see" works as the card's recap does (three rows, "This is wrong", Back, the
+// asked for again, and its "Here is what I see" works as the card's recap does (three rows, "This is wrong", the
 // bar moving on). The real IntakeFlow; only the statement step's screen is stubbed. Its result carries the read the
 // server's handler really returns (src/test/fixtures/statementIntakeReads.json, written and checked by
 // supabase/functions/_shared/statementRead.test.ts). Everyone here is made up.
@@ -187,12 +187,13 @@ describe('A. a history sent once is never asked for again (switch on)', () => {
 });
 
 describe('B. the statement recap works as the card recap', () => {
-   it('three rows (the kind, the dates, the money in), "This is wrong", Back, and a bar on every screen that moves on', async () => {
+   it('three rows (the kind, the dates, the money in), "This is wrong", no Back, and a bar on every screen that moves on', async () => {
       await start(LOW);
       const rows = [...container.querySelectorAll('[data-testid=evidence-seen] li')].map((li) => li.textContent);
       expect(rows).toEqual(['GCash history', 'Nov 1 – Nov 30', 'Money in: ₱15,700']);
       expect(button('This is wrong')).toBeTruthy();
-      expect(button('Back')).toBeTruthy();
+      // No Back: the statement step cannot take a second send (its statement is closed once sent).
+      expect(button('Back')).toBeFalsy();
       const bars = [bar()];
       await tap('Continue');
       bars.push(bar());
@@ -203,30 +204,15 @@ describe('B. the statement recap works as the card recap', () => {
       expect(bars.every((x) => x > 0 && x < 100)).toBe(true);
       for (let k = 1; k < bars.length; k++) expect(bars[k], `screen ${k}`).toBeGreaterThan(bars[k - 1]);
    });
-   it('Back: the statement step again, nothing saved', async () => {
-      await start(LOW);
-      await tap('Back');
-      expect(container.querySelector('[data-testid=statement-seen]')).toBeNull();
-      expect(container.querySelector('[data-testid=stub-statement]')).toBeTruthy();
-      expect(step.mounted).toBe(2);
-      expect(api.saveEvidence).not.toHaveBeenCalled();
-      // Sent again: the recap again.
-      await send();
-      expect(container.querySelector('[data-testid=statement-seen]')).toBeTruthy();
-   });
-   it('"This is wrong": the same evidence row as the card (a try), the statement step again; the third goes on, no questions', async () => {
+   it('"This is wrong": its own record (seen:gcash, not the proof card\'s), then on with no questions; the step is not opened again', async () => {
       await start(LOW);
       await tap('This is wrong');
-      expect(api.saveEvidence).toHaveBeenLastCalledWith('seen:proof', { answer: 'wrong', tries: 1 });
-      expect(container.querySelector('[data-testid=stub-statement]')).toBeTruthy();
-      await send();
-      await tap('This is wrong');
-      expect(api.saveEvidence).toHaveBeenLastCalledWith('seen:proof', { answer: 'wrong', tries: 2 });
-      await send();
-      await tap('This is wrong');
-      expect(api.saveEvidence).toHaveBeenLastCalledWith('seen:proof', { answer: 'wrong', tries: 3 });
+      expect(api.saveEvidence).toHaveBeenCalledTimes(1);
+      expect(api.saveEvidence).toHaveBeenCalledWith('seen:gcash', { answer: 'wrong', tries: 1 });
+      expect(api.saveEvidence).not.toHaveBeenCalledWith('seen:proof', expect.anything());
       expect(container.querySelector('[data-testid=stub-statement]')).toBeNull();
       expect(container.querySelector('[data-testid=statement-seen]')).toBeNull();
+      expect(step.mounted).toBe(1);
       expect(text()).not.toContain('Rosa Lim');
       expect(api.saveFollowup).not.toHaveBeenCalled();
       expect(text()).toContain('Show one payslip');
