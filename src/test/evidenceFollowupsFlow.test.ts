@@ -203,6 +203,35 @@ describe('read-then-ask follow-ups (mounted)', () => {
       expect(api.saveIntakeCard.mock.calls.some((c) => ['family', 'other'].includes(String((c as unknown[])[2])))).toBe(false);
    });
 
+   it('switch on: the other payslip half — the line is in the speech bubble once, not repeated in the card', async () => {
+      api.readIntakeCard.mockImplementation((async () => ({
+         path: PROOF_PATH,
+         status: 'read',
+         readable: true,
+         doc_type: 'payslip',
+         monthly_php: 9_700,
+         period_days: 15,
+         currency: 'PHP',
+         warnings: [],
+         pay_halves: { got: ['Nov 1–15'], full: false, need: 'Nov 16–30' }
+      })) as never);
+      await mount(
+         h(IntakeFlow, {
+            token: TOKEN,
+            boot: { answers: AT_PROOF, reads: {} },
+            locale: 'en',
+            onFinish: vi.fn(),
+            onExitBack: vi.fn()
+         } as never)
+      );
+      await settle();
+      await uploadProof();
+      const text = container.textContent ?? '';
+      expect(text.split('This payslip is Nov 1–15. Now send Nov 16–30.').length - 1).toBe(1);
+      expect(container.querySelector('[data-testid="proof-gap"]')).toBeNull();
+      expect([...container.querySelectorAll('button')].some((b) => b.textContent?.trim() === 'Send the other half')).toBe(true);
+   });
+
    it('switch on: Back on the first question goes back to the card, with nothing sent', async () => {
       await mount(
          h(IntakeFlow, {
