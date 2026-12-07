@@ -111,7 +111,7 @@ describe('the claims list', () => {
             odd('business', 'business:type'),
             odd('debts', 'deduct:1'),
             odd('gaming', 'gaming_total'),
-            odd('apps', 'apps_recording')
+            odd('apps', 'apps:recording')
          ],
          statements: [{ ...statement({ bet_total_php: 300 }), bet_names: null as unknown as string[] }],
          proofRequests: [{ status: 'submitted', item_ids: null as unknown as string[], worry: null }]
@@ -122,7 +122,7 @@ describe('the claims list', () => {
       expect(c.business).toMatchObject({ status: 'said', said: null });
       expect(c.debts.flags).toEqual(['Debt noted: deduct:1']);
       expect(c.gaming.flags).toEqual([]);
-      expect(c.apps).toMatchObject({ status: 'shown', flags: [] });
+      expect(c.apps).toMatchObject({ status: 'none', flags: [] });
       expect(c.betting.flags).toEqual(['Betting on gcash statement: ₱300']);
    });
 });
@@ -531,7 +531,22 @@ describe('betting', () => {
 
 describe('gaming and apps never touch betting', () => {
    const gamingRows = [evRow('gaming', 'gaming_total', { total_php: 4_000, names: ['Mobile Legends', 'Codashop'] }, 'system')];
-   const appsRow = evRow('apps', 'apps_recording', { betting_apps: ['SampleBet'], games: ['Mobile Legends'] }, 'system');
+   const appsRow = evRow(
+      'apps',
+      'apps:recording',
+      {
+         via: 'recording',
+         status: 'read',
+         quality: 'ok',
+         banks_wallets: ['GCash', 'Maya'],
+         lending: [],
+         betting: ['SampleBet'],
+         games: ['Mobile Legends'],
+         counts: { banks_wallets: 2, lending: 0, betting: 1, games: 1, other: 14 },
+         path: 'tok/intake-apps-1.mp4'
+      },
+      'system'
+   );
    it('gaming is its own informational count', () => {
       const c = get({ evidenceRows: gamingRows }, 'gaming');
       expect(c).toMatchObject({ status: 'shown', counts: false });
@@ -548,7 +563,39 @@ describe('gaming and apps never touch betting', () => {
       expect(c).toMatchObject({ status: 'shown', counts: false });
       expect(c.flags).toEqual(['Betting app on phone: SampleBet']);
       expect(get({ evidenceRows: [appsRow] }, 'betting').status).toBe('none');
-      expect(get({ evidenceRows: [evRow('apps', 'apps_recording', { betting_apps: 'SampleBet' })] }, 'apps').flags).toEqual([]);
+      expect(get({ evidenceRows: [evRow('apps', 'apps:recording', { status: 'read', betting: 'SampleBet' })] }, 'apps').flags).toEqual([]);
+   });
+   it('the apps read: one line per group, games apart from betting, the recording as its source', () => {
+      const c = get({ evidenceRows: [appsRow] }, 'apps');
+      expect(c.reads).toEqual([
+         { by: 'Banks and wallets', summary: '2: GCash, Maya' },
+         { by: 'Lending apps', summary: 'none seen' },
+         { by: 'Betting apps', summary: '1: SampleBet' },
+         { by: 'Games', summary: '1: Mobile Legends' },
+         { by: 'Other apps', summary: '14' }
+      ]);
+      expect(c.sources).toEqual([{ kind: 'video', label: 'Apps screen recording', ref: 'tok/intake-apps-1.mp4' }]);
+      expect(c.counts).toBe(false);
+   });
+   it('left for the call: said, no reads; a recording that could not be read: nothing shown, a flag to ask', () => {
+      const call = get({ evidenceRows: [evRow('apps', 'apps:call', { status: 'call', shown_in_call_needed: true })] }, 'apps');
+      expect(call).toMatchObject({ status: 'said', said: 'Will show their apps in the call', reads: [], flags: [] });
+      const bad = get(
+         {
+            evidenceRows: [evRow('apps', 'apps:recording', { status: 'not_it', quality: 'looks_edited', betting: ['SampleBet'] }, 'system')]
+         },
+         'apps'
+      );
+      expect(bad.status).toBe('none');
+      expect(bad.reads).toEqual([]);
+      expect(bad.flags).toEqual(['Apps recording looks edited', 'Apps recording could not be read: ask to see the apps in the call']);
+      const shots = get(
+         {
+            evidenceRows: [evRow('apps', 'apps:recording', { via: 'screenshots', status: 'read', paths: ['t/1.jpg', 't/2.jpg'] }, 'system')]
+         },
+         'apps'
+      );
+      expect(shots.sources).toEqual([{ kind: 'document', label: 'Apps screenshots', ref: 't/1.jpg' }]);
    });
 });
 
@@ -558,7 +605,7 @@ describe('completeness', () => {
          identityVerified: true,
          answers: { ...JOB, proof: file('p1'), gcash: file('g1') },
          reads: { proof: read('p1', { monthly_php: 6_000 }), gcash: gcashHistory() },
-         evidenceRows: [evRow('apps', 'apps_recording', {}, 'system'), evRow('gaming', 'g', { total_php: 100 }, 'system')]
+         evidenceRows: [evRow('apps', 'apps:recording', { status: 'read' }, 'system'), evRow('gaming', 'g', { total_php: 100 }, 'system')]
       };
       const s = statuses(input);
       expect(s).toMatchObject({

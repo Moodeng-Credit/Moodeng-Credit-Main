@@ -54,6 +54,19 @@ export const saveBusiness = (key: string, value: Record<string, unknown>) => {
 };
 
 /**
+ * EVIDENCE apps recording (switch evidence_apps_recording): "Show us in your call" (public.evidence_apps_save, migration
+ * 20261207180000; the server checks both switches, the key and the value). Fire and forget with one retry.
+ */
+export const saveApps = (key: string, value: Record<string, unknown>) => {
+   const send = () => getSupabaseBrowserClient().rpc('evidence_apps_save' as never, { p_key: key, p_value: value } as never);
+   void Promise.resolve(send())
+      .then(({ error }) => {
+         if (error) window.setTimeout(() => void send(), 3000);
+      })
+      .catch(() => window.setTimeout(() => void send(), 3000));
+};
+
+/**
  * EVIDENCE (switch evidence_signup): one read-then-ask answer (public.evidence_signup_answer, migration 20261207150000).
  * Only the ask id, the option id, their own words for "Something else" and the amount each payday for a lump loan:
  * the server copies the amount, date and name from its own saved read. Fire and forget with one retry.
@@ -131,16 +144,22 @@ const noRead = (path: string, status: IntakeRead['status']): IntakeRead => ({
 });
 
 /**
- * The AI read of one card's files. Waits at most 20 s; slow or broken → a "timeout" / "failed" read, so the
- * questions go on with what they said (the server keeps waiting and saves the read if it arrives).
+ * The AI read of one card's files. Waits at most 20 s (or `waitMs`: the apps recording waits longer, a video read
+ * takes longer); slow or broken → a "timeout" / "failed" read, so the questions go on with what they said (the server
+ * keeps waiting and saves the read if it arrives).
  */
-export const readIntakeCard = async (token: string, card: IntakeUploadCard, files: UploadFile[]): Promise<IntakeRead> => {
+export const readIntakeCard = async (
+   token: string,
+   card: IntakeUploadCard,
+   files: UploadFile[],
+   waitMs = READ_TIMEOUT_MS
+): Promise<IntakeRead> => {
    const path = files[0]?.path ?? '';
    try {
       const call = getSupabaseBrowserClient().functions.invoke('check-loan-input', {
          body: { kind: 'prescreen_intake_read', token, card, paths: files.map((f) => f.path) }
       });
-      const timeout = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), READ_TIMEOUT_MS));
+      const timeout = new Promise<null>((resolve) => window.setTimeout(() => resolve(null), waitMs));
       const result = (await Promise.race([call, timeout])) as { data?: { ok?: boolean; read?: IntakeRead } | null; error?: unknown } | null;
       if (!result) return noRead(path, 'timeout');
       const read = result.data?.read;

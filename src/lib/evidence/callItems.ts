@@ -3,7 +3,7 @@
 // brief (src/app/admin/CallBrief.tsx). The AI brief's prompt is not touched.
 //
 // Pure: no I/O, no clock. Team only; nothing here holds, rejects, approves or scores anyone.
-import { type ClaimsEvidenceRow, EVIDENCE_KEYS, FOLLOWUP_KEY } from '@/lib/evidence/claims';
+import { APPS_KEYS, type ClaimsEvidenceRow, EVIDENCE_KEYS, FOLLOWUP_KEY } from '@/lib/evidence/claims';
 import { pesos } from '@/lib/evidence/docMeaning';
 import { under4Months } from '@/lib/evidence/teamView';
 import { SOMETHING_ELSE } from '@/lib/intake/followups';
@@ -11,7 +11,8 @@ import { SOMETHING_ELSE } from '@/lib/intake/followups';
 export const CALL_ITEM = {
    gscore: 'Ask to see GScore and GCredit',
    under4: 'Under 4 months in this job: ask about the job before',
-   seenWrong: 'They said our read of their proof is wrong: ask what is wrong with it'
+   seenWrong: 'They said our read of their proof is wrong: ask what is wrong with it',
+   apps: 'Ask to see the apps on their phone'
 } as const;
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -22,7 +23,8 @@ const value = (r: ClaimsEvidenceRow | undefined): Record<string, unknown> =>
 
 /**
  * One line per item still open or left for the call, in a fixed order: GScore, under 4 months, "This is wrong" on a
- * read, then each sender answered "Something else" and each cash-in "Someone lent it to me" (by row key). Pure.
+ * read, then each sender answered "Something else" and each cash-in "Someone lent it to me" (by row key), then the apps
+ * on their phone when they left them for the call or the recording could not be read. Pure.
  */
 export function callOpenItems(rows: ClaimsEvidenceRow[] | null | undefined): string[] {
    const all = (rows ?? []).filter((r) => r && typeof r.key === 'string');
@@ -63,5 +65,8 @@ export function callOpenItems(rows: ClaimsEvidenceRow[] | null | undefined): str
          out.push(`Ask who lent ${peso}${date ? ` (cash in on ${date})` : ''} and when it is due`);
       }
    }
+
+   const appsRec = byKey(APPS_KEYS.recording);
+   if (byKey(APPS_KEYS.call) || (appsRec && str(value(appsRec).status) !== 'read')) out.push(CALL_ITEM.apps);
    return out;
 }

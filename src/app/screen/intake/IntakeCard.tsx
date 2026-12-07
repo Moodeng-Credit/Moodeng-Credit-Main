@@ -6,11 +6,13 @@ import { type ComponentType, useRef, useState } from 'react';
 
 import { Loader2 } from 'lucide-react';
 
+import { AppsCard } from '@/app/screen/intake/AppsBits';
 import { BizAskCard, BizPhotoCard } from '@/app/screen/intake/BusinessBits';
 import { EVIDENCE, PROOF_COPY, UI } from '@/app/screen/intake/copy';
 import { boldText, GscoreCard, HowToSteps, LANDS_ICONS, SeenRecap } from '@/app/screen/intake/EvidenceBits';
 import { Chips, Fold, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
+import type { AppsOs, AppsStep } from '@/lib/intake/apps';
 import { bizAskFor, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from '@/lib/intake/business';
 import {
    appWhyOptions,
@@ -76,6 +78,15 @@ export type EvidenceParts = {
    /** The page's own recorder, for the business "Something else" video. */
    Recorder?: ComponentType<RecorderProps>;
    onBizSkip?: (card: BizSlotCard, why: 'skip' | 'cant') => void;
+   /** EVIDENCE apps recording (switch evidence_apps_recording): the recording card, its step, and what each step sends. */
+   apps?: {
+      os: AppsOs;
+      step: AppsStep;
+      onStep: (step: AppsStep) => void;
+      onRecording: (files: File[]) => void;
+      onShots: (files: File[]) => void;
+      onCall: () => void;
+   };
 };
 
 const DOC_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
@@ -131,6 +142,22 @@ export default function IntakeCard({
             lang={lang}
             onCall={evidence.onGscoreCall}
             onFiles={evidence.onGscoreFiles}
+            uploadError={uploadError}
+            uploadState={uploadState}
+         />
+      );
+
+   // EVIDENCE apps recording: "Record your phone screen", then its fallbacks.
+   if (card === 'apps' && evidence?.apps)
+      return (
+         <AppsCard
+            lang={lang}
+            onCall={evidence.apps.onCall}
+            onRecording={evidence.apps.onRecording}
+            onShots={evidence.apps.onShots}
+            onStep={evidence.apps.onStep}
+            os={evidence.apps.os}
+            step={evidence.apps.step}
             uploadError={uploadError}
             uploadState={uploadState}
          />

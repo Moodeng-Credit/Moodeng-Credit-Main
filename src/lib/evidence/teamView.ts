@@ -9,6 +9,7 @@
 // Pure: no I/O, no clock, no browser. Nothing here is shown to a borrower, and no rule, score, limit or decision
 // reads it.
 import {
+   APPS_KEYS,
    type Claim,
    type ClaimsEvidenceRow,
    type ClaimsIncomeDoc,
@@ -349,6 +350,12 @@ export function pathsOf(claim: Claim, rows: ClaimsEvidenceRow[]): string[] {
    }
    for (const r of rows)
       if (r.claim === claim.id && (FOLLOWUP_KEY.test(r.key) || r.key === EVIDENCE_KEYS.jobStartPaper)) add(obj(r.value).path);
+   // The apps screen recording, or every screenshot of the apps sent instead.
+   const apps = claim.id === 'apps' ? byKey.get(APPS_KEYS.recording) : undefined;
+   if (apps) {
+      add(obj(apps.value).path);
+      for (const p of list(obj(apps.value).paths)) add(p);
+   }
    return out;
 }
 
