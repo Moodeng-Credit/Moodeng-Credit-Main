@@ -245,7 +245,7 @@ function ScanCopy({ s }: { s: ScanRow }) {
 }
 
 function Body({ d, data }: { d: EvidenceDossierPart; data: EvidenceLoad }) {
-   const claims = useMemo(() => buildClaims(toClaimsInput(d, data)), [d, data]);
+   const claims = useMemo(() => buildClaims({ ...toClaimsInput(d, data), now: data.loadedAt ?? null }), [d, data]);
    const models = useMemo(() => modelsByPath(data.scans), [data.scans]);
    const income = useMemo(() => {
       const input = toClaimsInput(d, data);

@@ -196,6 +196,26 @@ export const appsIntakeRead = (path: string, r: AppsRead | null, opts: { failed?
    };
 };
 
+/**
+ * The team row written BEFORE the read (apps:recording, claim apps, source system), as soon as the file is stored and
+ * the switches are checked: a read that dies after the phone stopped waiting (time limit, an API error) still leaves a
+ * row. The finished read overwrites it; src/lib/evidence/claims.ts shows one still pending after 10 minutes as failed
+ * ("Recording sent but not read"). No groups: nothing is read yet. Pure.
+ */
+export const appsPendingValue = (input: {
+   via: 'recording' | 'screenshots';
+   paths: string[];
+   bytes?: number | null;
+   startedAt: string;
+}): Record<string, unknown> => ({
+   via: input.via,
+   status: 'pending',
+   path: (input.paths[0] ?? '').slice(0, 200),
+   paths: input.paths.slice(0, APPS_MAX_SHOTS).map((p) => p.slice(0, 200)),
+   bytes: typeof input.bytes === 'number' ? input.bytes : null,
+   started_at: input.startedAt
+});
+
 /** Biggest evidence value we keep (the table refuses pg_column_size >= 8000): longest lists trimmed, betting last. */
 export const APPS_VALUE_MAX = 6000;
 

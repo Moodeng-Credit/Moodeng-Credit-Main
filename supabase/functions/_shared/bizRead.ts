@@ -31,17 +31,31 @@ const NUMBER_HELP: Record<BizNumber, string> = {
    plate_seen: '"plate_seen": true when a vehicle plate number is visible (never copy the plate), false when not'
 };
 
+/**
+ * The photos of goods for sale (sari-sari shelves, a stall with its goods, online sellers' stock): their read also says
+ * how full the shelves look (stock_level), for one team-only story note (src/lib/evidence/bizStock.ts). Photo ids from
+ * the one table (intakeBusiness.ts); a test checks they are still there. Every other photo's prompt and shape is as before.
+ */
+export const BIZ_STOCK_PHOTOS: ReadonlySet<string> = new Set(['shelves', 'stall', 'stock']);
+export const BIZ_STOCK_LEVELS = ['full', 'some', 'nearly_empty', 'cannot_tell'] as const;
+export type BizStockLevel = (typeof BIZ_STOCK_LEVELS)[number];
+const STOCK_KEY = '"stock_level": "full" | "some" | "nearly_empty" | "cannot_tell"';
+const STOCK_HELP =
+   '- stock_level: how full the shelves or the goods for sale look. Judge only what is visible in the picture; when unsure, say "cannot_tell".';
+const isStockPhoto = (photo: { id?: string }) => typeof photo.id === 'string' && BIZ_STOCK_PHOTOS.has(photo.id);
+
 /** The prompt for one photo (deepseekJson wraps it with today's date). Only the photo's own numbers are asked for. */
-export const bizSystem = (photo: Pick<BizPhoto, 'look' | 'numbers'>): string => {
+export const bizSystem = (photo: Pick<BizPhoto, 'look' | 'numbers'> & { id?: string }): string => {
    const numbers = photo.numbers.length
       ? `"numbers": {${photo.numbers.map((n) => `"${n}": ...`).join(', ')}}\n${photo.numbers.map((n) => `- ${NUMBER_HELP[n]}.`).join('\n')}`
       : '"numbers": {}';
+   const stock = isStockPhoto(photo);
    return `You look at ONE photo or phone screenshot sent by a small business owner in the Philippines who is applying for a small loan. It should show: ${photo.look}.
 Reply in json with exactly these keys:
-{"matches_ask": boolean, "what_it_shows": string, ${numbers.split('\n')[0]}}
+{"matches_ask": boolean, "what_it_shows": string, ${numbers.split('\n')[0]}${stock ? `, ${STOCK_KEY}` : ''}}
 - matches_ask: true only when the picture really shows what it should (a real photo or screenshot of it). A different thing, a blank, blurred or dark picture, a drawing, a picture of a screen showing someone else's photo, or a picture copied from the internet: false.
 - what_it_shows: at most 15 plain words saying what is in the picture. Never copy names, ID numbers, plate numbers, phone numbers or addresses.
-${numbers.split('\n').slice(1).join('\n')}
+${numbers.split('\n').slice(1).join('\n')}${stock ? `\n${STOCK_HELP}` : ''}
 Never guess a number you cannot read. Reply in json.`.replace(/\n\n+/g, '\n');
 };
 
@@ -64,10 +78,12 @@ export type BizRead = {
    matches_ask: boolean;
    what_it_shows: string | null;
    numbers: Partial<Record<BizNumber, number | string | number[] | boolean | null>>;
+   /** Goods-for-sale photos only (BIZ_STOCK_PHOTOS). Team row only: never in the saved read or the reply. */
+   stock_level?: BizStockLevel;
 };
 
 /** The model's json, cleaned: unknown keys dropped, only this photo's numbers, each checked. Pure. */
-export const normalizeBiz = (raw: unknown, photo: Pick<BizPhoto, 'numbers'>): BizRead => {
+export const normalizeBiz = (raw: unknown, photo: Pick<BizPhoto, 'numbers'> & { id?: string }): BizRead => {
    const o = raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
    const given = o.numbers && typeof o.numbers === 'object' && !Array.isArray(o.numbers) ? (o.numbers as Record<string, unknown>) : {};
    const matches = o.matches_ask === true;
@@ -86,7 +102,13 @@ export const normalizeBiz = (raw: unknown, photo: Pick<BizPhoto, 'numbers'>): Bi
          else if (key === 'plate_seen') numbers.plate_seen = v === true ? true : v === false ? false : null;
          else numbers[key] = int(v, 0, 10_000_000);
       }
-   return { matches_ask: matches, what_it_shows: clean(o.what_it_shows, BIZ_WHAT_MAX), numbers };
+   const read: BizRead = { matches_ask: matches, what_it_shows: clean(o.what_it_shows, BIZ_WHAT_MAX), numbers };
+   // Goods-for-sale photos: how full the shelves look; anything odd, or not the photo asked for, is "cannot_tell".
+   if (isStockPhoto(photo)) {
+      const level = typeof o.stock_level === 'string' ? o.stock_level.trim().toLowerCase() : '';
+      read.stock_level = matches && (BIZ_STOCK_LEVELS as readonly string[]).includes(level) ? (level as BizStockLevel) : 'cannot_tell';
+   }
+   return read;
 };
 
 // ── The "Something else" 20-second video (owner 2026-12-07: "the AI must look at it too") ────────────────────────
@@ -136,8 +158,17 @@ export const normalizeBizVideo = (raw: unknown): BizVideoRead => {
 };
 /** The video showed the work: the card goes on. Anything else is a try (3, then "I can't"). Pure. */
 export const bizVideoOk = (r: BizVideoRead | null): boolean => Boolean(r && r.shows_work && r.quality === 'ok');
-/** What the video read adds to the team row: 'read' | 'not_ok' | 'failed' (an API error, too big, no reply). */
-export type BizVideoAi = { status: 'read' | 'not_ok' | 'failed'; read: BizVideoRead | null; model: string | null };
+/**
+ * What the video read adds to the team row: 'read' | 'not_ok' | 'failed' (an API error, too big, no reply), or
+ * 'pending' while the read runs (written before the Gemini call with started_at, so a read that dies leaves a row the
+ * team sees; src/lib/evidence/claims.ts shows one older than 10 minutes as failed).
+ */
+export type BizVideoAi = {
+   status: 'read' | 'not_ok' | 'failed' | 'pending';
+   read: BizVideoRead | null;
+   model: string | null;
+   started_at?: string;
+};
 
 /**
  * The read as the sign-up questions keep it (pre_screenings.intake_reads.<card>, via public.intake_save_read): the usual
@@ -193,6 +224,8 @@ export const bizEvidenceValue = (input: {
       matches_ask: status === 'read',
       what_it_shows: input.read?.what_it_shows ?? null,
       numbers: input.read?.numbers ?? {},
+      // Goods-for-sale photos only: how full the shelves look (team only; the saved read never carries it).
+      ...(input.read?.stock_level ? { stock_level: input.read.stock_level } : {}),
       warnings: input.warnings.slice(0, 5),
       read_on: input.readOn,
       path: input.path.slice(0, 200),
@@ -204,6 +237,7 @@ export const bizEvidenceValue = (input: {
          ? {
               ai_read: ai.status,
               ai_model: ai.model,
+              ...(ai.status === 'pending' && ai.started_at ? { started_at: ai.started_at } : {}),
               ...(ai.read
                  ? {
                       what_it_shows: ai.read.what_it_shows,

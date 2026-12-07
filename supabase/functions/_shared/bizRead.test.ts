@@ -1,6 +1,7 @@
 import { assert, assertEquals } from 'jsr:@std/assert@1';
 
 import {
+   BIZ_STOCK_PHOTOS,
    BIZ_VIDEO_KIND_MAX,
    BIZ_VIDEO_SYSTEM,
    BIZ_VIDEO_WHAT_MAX,
@@ -144,4 +145,53 @@ Deno.test('the video row: the read in addition to a person; no read tried = the 
    const r = bizIntakeRead('p.mp4', 'video', null, { video: true, videoNotOk: true });
    assertEquals([r.status, r.readable, r.biz.what_it_shows], ['unreadable', false, null]);
    assertEquals(bizIntakeRead('p.mp4', 'video', null, { video: true }).readable, true);
+});
+
+// ── Gap fix: stock_level on the goods photos only ─────────────────────────────────────────────────────────────
+Deno.test('the goods photos named for stock_level are still in the one table', () => {
+   const ids = new Set(Object.values(BIZ_TABLE).flatMap((r) => r.photos.map((p) => p.id)));
+   for (const id of BIZ_STOCK_PHOTOS) assert(ids.has(id), id);
+   assertEquals([...BIZ_STOCK_PHOTOS].sort(), ['shelves', 'stall', 'stock']);
+});
+
+Deno.test('every other photo prompt is byte-identical to staging before this change (sha-256 of them all)', async () => {
+   const photos = [...Object.values(BIZ_TABLE).flatMap((r) => r.photos), PERMIT_PHOTO, CASH_PHOTO].filter(
+      (p) => p.how !== 'video' && !BIZ_STOCK_PHOTOS.has(p.id)
+   );
+   assertEquals(photos.length, 20);
+   const all = photos.map((p) => bizSystem(p)).join('\n----\n');
+   const hash = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(all))), (x) =>
+      x.toString(16).padStart(2, '0')
+   ).join('');
+   // Worked out from origin/staging's bizRead.ts (f5c90a588) over the same 20 photos.
+   assertEquals(hash, '76698ef08b5af0214a7f5f017de9b8d94a6a6471580e05f3c8f64722e626f4b3');
+   // Without the id (as before) the goods photos' prompts are unchanged too.
+   for (const id of BIZ_STOCK_PHOTOS) {
+      const ph = Object.values(BIZ_TABLE).flatMap((r) => r.photos).find((p) => p.id === id)!;
+      assert(!bizSystem({ look: ph.look, numbers: ph.numbers }).includes('stock_level'));
+      assert(bizSystem(ph).includes('"stock_level": "full" | "some" | "nearly_empty" | "cannot_tell"'));
+      assert(bizSystem(ph).includes('when unsure, say "cannot_tell"'));
+   }
+});
+
+Deno.test('normalizeBiz: stock_level only for goods photos, checked, cannot_tell when odd or not the photo asked', () => {
+   const shelves = BIZ_TABLE.sari.photos.find((p) => p.id === 'shelves')!;
+   assertEquals(normalizeBiz({ matches_ask: true, numbers: {}, stock_level: 'nearly_empty' }, shelves).stock_level, 'nearly_empty');
+   assertEquals(normalizeBiz({ matches_ask: true, numbers: {}, stock_level: ' FULL ' }, shelves).stock_level, 'full');
+   assertEquals(normalizeBiz({ matches_ask: true, numbers: {}, stock_level: 'empty-ish' }, shelves).stock_level, 'cannot_tell');
+   assertEquals(normalizeBiz({ matches_ask: false, numbers: {}, stock_level: 'nearly_empty' }, shelves).stock_level, 'cannot_tell');
+   assertEquals('stock_level' in normalizeBiz({ matches_ask: true, numbers: {}, stock_level: 'full' }, menu), false);
+   // The saved read the phone sees never carries it; the team row does.
+   const read = normalizeBiz({ matches_ask: true, what_it_shows: 'Shelves', numbers: {}, stock_level: 'nearly_empty' }, shelves);
+   assert(!JSON.stringify(bizIntakeRead('p', 'shelves', read)).includes('stock_level'));
+   const row = bizEvidenceValue({ type: 'sari', photo: 'shelves', path: 'p', read, warnings: [], readOn: '2026-12-07', sha256: null, model: 'm' });
+   assertEquals(row.stock_level, 'nearly_empty');
+});
+
+Deno.test('bizEvidenceValue: a pending video read carries its start time, a finished one does not', () => {
+   const base = { type: 'other', photo: 'video', path: 'p', read: null, video: true, warnings: [], readOn: '2026-12-07', sha256: null, model: 'm' };
+   const pending = bizEvidenceValue({ ...base, videoAi: { status: 'pending', read: null, model: 'g', started_at: '2026-12-07T01:00:00.000Z' } });
+   assertEquals([pending.status, pending.ai_read, pending.started_at, pending.shown_in_call_needed], ['sent', 'pending', '2026-12-07T01:00:00.000Z', true]);
+   const done = bizEvidenceValue({ ...base, videoAi: { status: 'failed', read: null, model: 'g' } });
+   assertEquals('started_at' in done, false);
 });

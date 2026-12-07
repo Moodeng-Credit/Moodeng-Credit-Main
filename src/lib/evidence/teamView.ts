@@ -359,6 +359,17 @@ export function pathsOf(claim: Claim, rows: ClaimsEvidenceRow[]): string[] {
    return out;
 }
 
+/**
+ * Which private bucket a stored file lives in. Sign-up files (a 32-hex pre-screening folder, or an intake / pre-screening
+ * scan) are in pre-screenings, proof-request scans in proof-requests, the rest in income-docs: income documents and the
+ * files an approved borrower sends from the dashboard cards (<user id>/evidence/<card>-<id>.<ext>). Pure.
+ */
+export function evidenceBucketOf(path: string, origin?: string | null): 'proof-requests' | 'pre-screenings' | 'income-docs' {
+   if (origin === 'proof_request') return 'proof-requests';
+   if (/^[0-9a-f]{32}\//.test(path) || origin === 'intake_card' || origin === 'prescreen_grade') return 'pre-screenings';
+   return 'income-docs';
+}
+
 /** The reader that read a file (document_scans.model), newest first, by path. Pure. */
 export function modelsByPath(scans: ScanRow[]): Map<string, string> {
    const out = new Map<string, string>();

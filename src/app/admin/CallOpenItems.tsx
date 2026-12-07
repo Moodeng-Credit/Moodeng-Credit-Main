@@ -15,7 +15,7 @@ export default function CallOpenItems({ userId, light = false }: { userId: strin
       let live = true;
       setItems([]);
       loadEvidenceRows(userId)
-         .then((rows) => live && setItems(callOpenItems(rows)))
+         .then((rows) => live && setItems(callOpenItems(rows, Date.now())))
          .catch(() => live && setItems([]));
       return () => {
          live = false;

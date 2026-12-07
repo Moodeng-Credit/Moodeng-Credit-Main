@@ -7,7 +7,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { APPS_MODEL, readAppsWithGemini, readVideoWithGemini } from './appsGemini.ts';
-import { APPS_IMAGE_TYPES, APPS_MAX_SHOTS, APPS_MAX_VIDEO_BYTES, APPS_VIDEO_TYPES, type AppsCard, appsEvidenceValue, appsIntakeRead, type AppsRead, isAppsCard, normalizeApps, reclassifyApps } from './appsRead.ts';
+import { APPS_IMAGE_TYPES, APPS_MAX_SHOTS, APPS_MAX_VIDEO_BYTES, APPS_VIDEO_TYPES, type AppsCard, appsEvidenceValue, appsIntakeRead, appsPendingValue, type AppsRead, isAppsCard, normalizeApps, reclassifyApps } from './appsRead.ts';
 import { BIZ_IMAGE_TYPES, BIZ_MAX_FILES, BIZ_MAX_VIDEO_BYTES, BIZ_VIDEO_SYSTEM, BIZ_VIDEO_TYPES, bizEvidenceValue, bizIntakeRead, type BizRead, bizSystem, type BizVideoAi, bizVideoOk, bizWarnings, normalizeBiz, normalizeBizVideo } from './bizRead.ts';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadHolderName, scansOnValue } from './documentScans.ts';
 import { evidenceSignupOn, GSCORE_IMAGE_TYPES, GSCORE_MAX_FILES, GSCORE_SYSTEM, gscoreEvidenceValue, gscoreIntakeRead, normalizeGscore } from './gscoreRead.ts';
@@ -472,10 +472,18 @@ async function readGscoreUpload(
 /**
  * EVIDENCE business branch: the "Something else" video's small read (Gemini, BIZ_VIDEO_SYSTEM). Null = no key (no read
  * tried: the row and the card as before). A failure (an API error, too big, a bad reply) = 'failed': the upload stands.
+ * `before` runs once the key is there and before the Gemini call (the team row marked ai_read 'pending', so a read that
+ * dies after the phone stopped waiting still leaves a row).
  */
-async function readBusinessVideo(svc: SupabaseClient, mime: string, bytes: Uint8Array): Promise<BizVideoAi | null> {
+async function readBusinessVideo(
+   svc: SupabaseClient,
+   mime: string,
+   bytes: Uint8Array,
+   before?: () => Promise<boolean>
+): Promise<BizVideoAi | null> {
    const { data: key } = await Promise.resolve(svc.rpc('gemini_api_key')).catch(() => ({ data: null }));
    if (typeof key !== 'string' || !key) return null;
+   if (before) await before();
    try {
       const read = normalizeBizVideo(await readVideoWithGemini(key, { mime, bytes }, BIZ_VIDEO_SYSTEM, 'business_video_read'));
       return { status: bizVideoOk(read) ? 'read' : 'not_ok', read, model: APPS_MODEL };
@@ -522,6 +530,30 @@ async function readBusinessUpload(
    let warnings: string[] = [];
    let sha256: string | null = null;
    let videoAi: BizVideoAi | null = null;
+   // The team row for this photo (business:photo:<slot>, source system). Never throws.
+   const keepRow = async (value: Record<string, unknown>): Promise<boolean> => {
+      try {
+         const { error } = await svc.from('borrower_evidence').upsert(
+            {
+               user_id: userId,
+               pre_screening_id: preScreeningId,
+               claim: 'business',
+               key: `business:photo:${BIZ_SLOT[card]}`,
+               value,
+               source: 'system',
+               updated_at: new Date().toISOString()
+            },
+            { onConflict: 'user_id,key' }
+         );
+         if (error) console.warn('business read: evidence save failed', error.message);
+         return !error;
+      } catch (err) {
+         console.warn('business read: evidence save failed', err instanceof Error ? err.message : String(err));
+         return false;
+      }
+   };
+   // A video read marked pending on the team row before the Gemini call (it can outlast the phone's wait).
+   let pendingKept = false;
    const file = await svc.storage.from(BUCKET).download(path);
    if (!file.error && file.data) {
       const bytes = new Uint8Array(await file.data.arrayBuffer());
@@ -531,7 +563,25 @@ async function readBusinessUpload(
       if (video) {
          failedRead = !(BIZ_VIDEO_TYPES.has(mime) && bytes.length <= BIZ_MAX_VIDEO_BYTES);
          // The video's own AI read, in addition to a person (owner 2026-12-07). No Gemini key = no read: as before.
-         if (!failedRead) videoAi = await readBusinessVideo(svc, mime, bytes);
+         if (!failedRead)
+            videoAi = await readBusinessVideo(svc, mime, bytes, async () => {
+               const startedAt = new Date().toISOString();
+               pendingKept = await keepRow(
+                  bizEvidenceValue({
+                     type: type as string,
+                     photo: photo.id,
+                     path,
+                     read: null,
+                     video: true,
+                     warnings: [],
+                     readOn,
+                     sha256,
+                     model: READER_MODEL,
+                     videoAi: { status: 'pending', read: null, model: APPS_MODEL, started_at: startedAt }
+                  })
+               );
+               return pendingKept;
+            });
       }
       else if (BIZ_IMAGE_TYPES.has(mime) && apiKey) {
          let binary = '';
@@ -567,24 +617,12 @@ async function readBusinessUpload(
    // The fake-photo lines stay on the team's evidence row only: the saved read carries none, so nothing that reads
    // the saved reads' warnings (today or later) can be moved by a business photo.
    const read = bizIntakeRead(path, photo.id, biz, { failed: failedRead, video: video && !failedRead, videoNotOk: videoAi?.status === 'not_ok' });
+   // intake_save_read clears this photo's old rows (the pending one too), then the finished row is written right after.
    const { error } = await svc.rpc('intake_save_read', { p_id: preScreeningId, p_card: card, p_read: read });
    if (error) console.warn('business read: save failed', error.message);
-   else {
-      const value = bizEvidenceValue({ type, photo: photo.id, path, read: biz, video: video && !failedRead, failed: failedRead, warnings, readOn, sha256, model: READER_MODEL, videoAi });
-      const { error: evError } = await svc.from('borrower_evidence').upsert(
-         {
-            user_id: userId,
-            pre_screening_id: preScreeningId,
-            claim: 'business',
-            key: `business:photo:${BIZ_SLOT[card]}`,
-            value,
-            source: 'system',
-            updated_at: new Date().toISOString()
-         },
-         { onConflict: 'user_id,key' }
-      );
-      if (evError) console.warn('business read: evidence save failed', evError.message);
-   }
+   // A pending row is always settled, even when the save failed (else it would stay pending, then show as failed).
+   if (!error || pendingKept)
+      await keepRow(bizEvidenceValue({ type, photo: photo.id, path, read: biz, video: video && !failedRead, failed: failedRead, warnings, readOn, sha256, model: READER_MODEL, videoAi }));
    return { ok: true, read: read as IntakeRead };
 }
 
@@ -593,7 +631,8 @@ async function readBusinessUpload(
  * their phone (card apps), or screenshots of every page of apps (card appsshots). Only for a person both switches are
  * on for, never on the Indonesia track. Read by Gemini (appsGemini.ts, the pre-screening video model; its key from the
  * vault, not the DeepSeek key) with its own small prompt (appsRead.ts), then the grouping is checked again with the
- * team's betting and lender lists and the known games (games are never betting). The read is saved first
+ * team's betting and lender lists and the known games (games are never betting). Once the file is stored, the server
+ * writes apps:recording as pending (so a read that dies still leaves a row); after the read, the read is saved
  * (intake_save_read clears the old apps:recording and apps:call rows), then the server writes apps:recording itself
  * (source system): the groups, counts, quality and file. The saved read and the reply carry only status, readable and
  * quality. No rule, score, limit, meter or decision reads any of it. Never throws.
@@ -646,10 +685,12 @@ async function readAppsUpload(
    let apps: AppsRead | null = null;
    let moved: ReturnType<typeof reclassifyApps>['moved'] = [];
    let bytes: number | null = null;
+   let filesStored = 0;
    const files: Array<{ mime: string; bytes: Uint8Array }> = [];
    for (const p of paths) {
       const file = await svc.storage.from(BUCKET).download(p);
       if (file.error || !file.data) continue;
+      filesStored += 1;
       const b = new Uint8Array(await file.data.arrayBuffer());
       const stored = (file.data.type || '').split(';')[0].trim().toLowerCase();
       const ext = p.split('.').pop()?.toLowerCase();
@@ -666,6 +707,33 @@ async function readAppsUpload(
       if (via === 'recording') bytes = b.length;
       if (fits) files.push({ mime, bytes: b });
    }
+   // The team row FIRST (apps:recording, source system), once the file is stored and the switches are on: the phone stops
+   // waiting after 75 seconds, and a read that dies after that (time limit, an API error) must still leave a row the team
+   // sees. The finished read replaces it below.
+   const keepRow = async (value: Record<string, unknown>): Promise<boolean> => {
+      try {
+         const { error } = await svc
+            .from('borrower_evidence')
+            .upsert(
+               {
+                  user_id: userId,
+                  pre_screening_id: preScreeningId,
+                  claim: 'apps',
+                  key: 'apps:recording',
+                  value,
+                  source: 'system',
+                  updated_at: new Date().toISOString()
+               },
+               { onConflict: 'user_id,key' }
+            );
+         if (error) console.warn('apps read: evidence save failed', error.message);
+         return !error;
+      } catch (err) {
+         console.warn('apps read: evidence save failed', err instanceof Error ? err.message : String(err));
+         return false;
+      }
+   };
+   const pendingKept = filesStored > 0 ? await keepRow(appsPendingValue({ via, paths, bytes, startedAt: new Date().toISOString() })) : false;
    if (key && files.length) {
       const raw = await readAppsWithGemini(key, files).catch((err) => {
          console.warn('apps read failed', err instanceof Error ? err.message : err);
@@ -674,26 +742,13 @@ async function readAppsUpload(
       if (raw) ({ read: apps, moved } = reclassifyApps(normalizeApps(raw), lists));
    }
    const read = appsIntakeRead(paths[0], apps, { failed: !apps });
+   // intake_save_read clears the old apps:recording and apps:call rows (the pending one too); the finished row is written
+   // right after it.
    const { error } = await svc.rpc('intake_save_read', { p_id: preScreeningId, p_card: card, p_read: read });
    if (error) console.warn('apps read: save failed', error.message);
-   else {
-      const value = appsEvidenceValue({ via, read: apps, moved, failed: !apps, paths, readOn, model: apps ? APPS_MODEL : null, bytes });
-      const { error: evError } = await svc
-         .from('borrower_evidence')
-         .upsert(
-            {
-               user_id: userId,
-               pre_screening_id: preScreeningId,
-               claim: 'apps',
-               key: 'apps:recording',
-               value,
-               source: 'system',
-               updated_at: new Date().toISOString()
-            },
-            { onConflict: 'user_id,key' }
-         );
-      if (evError) console.warn('apps read: evidence save failed', evError.message);
-   }
+   // A pending row is always settled, even when the save failed (else it would stay pending, then show as failed).
+   if (!error || pendingKept)
+      await keepRow(appsEvidenceValue({ via, read: apps, moved, failed: !apps, paths, readOn, model: apps ? APPS_MODEL : null, bytes }));
    return { ok: true, read: read as IntakeRead };
 }
 
