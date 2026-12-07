@@ -96,6 +96,8 @@ export type StatementStepProps = {
    payslipExit?: boolean;
    /** Proof required only: income cards answered so far (the chances meter). */
    answered?: number;
+   /** Proof required + EVIDENCE switch only: the evidence cards' place in the meter (absent = off, today's meter). */
+   meterEvidence?: Pick<MeterFacts, 'evidenceUp' | 'evidenceDown'>;
 };
 export type StepScene = {
    bg: Bg;
@@ -243,7 +245,8 @@ export function useStatementStep({
    startView,
    startMisses = 0,
    payslipExit = false,
-   answered = 0
+   answered = 0,
+   meterEvidence
 }: StatementStepProps & { active?: boolean }): {
    scene: StepScene;
    content: ReactElement;
@@ -1280,7 +1283,8 @@ export function useStatementStep({
          minDays: state.min_days,
          skips,
          wrong: wrongs,
-         pending: isMiss(meterEvent)
+         pending: isMiss(meterEvent),
+         ...meterEvidence
       };
       scene = { ...scene, meter: <ChancesMeter event={meterEvent} facts={facts} lang={lang} /> };
    }

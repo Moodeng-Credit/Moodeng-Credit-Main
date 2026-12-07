@@ -57,7 +57,7 @@ import { INTAKE_PICTURES, useIntakePictures } from '@/lib/intake/pictures';
 import { AUTO_ADVANCE_MS, createInputLock, navReducer, progressOf } from '@/lib/intake/ui';
 import type { StatementState } from '@/lib/statement/machine';
 import { fetchProofStatus } from '@/lib/statement/api';
-import { isMiss, type MeterEvent, type MeterFacts, readsHaveProof } from '@/lib/statement/meter';
+import { evidenceMeterOf, isMiss, type MeterEvent, type MeterFacts, readsHaveProof, type SeenAnswer } from '@/lib/statement/meter';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
 import { CONNECT_HIPPOS, ConnectHero, GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
@@ -298,6 +298,10 @@ export default function IntakeFlow({
    const hasProof = readsHaveProof(reads) || proofIn;
    const [proofMisses, setProofMisses] = useState(0);
    const [meterEvent, setMeterEvent] = useState<MeterEvent>(null);
+   // EVIDENCE: "Here is what I see" on the proof card, for the meter ('wrong' until they send again).
+   const [seenAnswer, setSeenAnswer] = useState<SeenAnswer>('none');
+   /** EVIDENCE: the meter went down a little ('less'). Never over a miss still open: that one stays until proof. */
+   const meterLess = () => setMeterEvent((e) => (isMiss(e) ? e : 'less'));
    const statementHere = (c: CardId | null) =>
       (c === 'proof' || c === 'gcash') && !statementGiven && statement.gate === 'ask' && Boolean(statement.state) && Boolean(token);
 
@@ -376,6 +380,8 @@ export default function IntakeFlow({
       setUpload({ state: 'checking', error: null });
       const read = await readIntakeCard(token, id, sent);
       setReads((prev) => ({ ...prev, [id]: read }));
+      // EVIDENCE: sent again after "This is wrong": the meter's small step down is taken back.
+      if (id === 'proof') setSeenAnswer((v) => (v === 'wrong' ? 'none' : v));
       trackPrescreenStep(`intake:${id}:read`, { status: read.status });
       // HOOK proof required: a proof that can't be read is not proof — the card stays, says so, the meter drops.
       // A read that failed (a timeout, an error) is not their fault: the file stays; the server reads it again.
@@ -457,7 +463,10 @@ export default function IntakeFlow({
       }
       const fails = gscoreFails + 1;
       setGscoreFails(fails);
-      if (fails >= MAX_TRIES) return commit('gscore', { status: 'cant' }, false);
+      if (fails >= MAX_TRIES) {
+         meterLess();
+         return commit('gscore', { status: 'cant' }, false);
+      }
       setUpload({ state: 'error', error: EVIDENCE.readAgain[lang] });
    };
    // EVIDENCE: the parts the proof card and the GScore card draw (none at all with the switch off).
@@ -477,11 +486,16 @@ export default function IntakeFlow({
            seen: seenFactsOf(proofReadNow)
               ? {
                    facts: seenFactsOf(proofReadNow)!,
-                   onOk: () => saveEvidence('seen:proof', { answer: 'ok', tries: seenTries }),
+                   onOk: () => {
+                      setSeenAnswer('ok');
+                      saveEvidence('seen:proof', { answer: 'ok', tries: seenTries });
+                   },
                    // "This is wrong": send again (a try). The third time it goes on and a person looks.
                    onWrong: () => {
                       const tries = Math.min(9, seenTries + 1);
                       setSeenTries(tries);
+                      setSeenAnswer('wrong');
+                      meterLess();
                       saveEvidence('seen:proof', { answer: 'wrong', tries });
                       if (tries < MAX_TRIES) return true;
                       commit('proof', latest.current.answers.proof, false);
@@ -490,7 +504,10 @@ export default function IntakeFlow({
                 }
               : null,
            onGscoreFiles: (files) => void onGscoreFiles(files),
-           onGscoreCall: () => commit('gscore', { status: 'call' }, false)
+           onGscoreCall: () => {
+              meterLess();
+              commit('gscore', { status: 'call' }, false);
+           }
         }
       : undefined;
    // HOOK intake pictures (switch intake_pictures, default off): a painted scene + the card's own pose in the
@@ -498,6 +515,9 @@ export default function IntakeFlow({
    const pictures = useIntakePictures(Boolean(token), started ? (current ?? '') : 'start');
 
    // HOOK proof required: the chances meter's facts on the income cards (rules: src/lib/statement/meter.ts).
+   // EVIDENCE: switch on → the evidence cards move it inside its zone too (the statement step and the interview get the
+   // same two numbers, never the answers); off → absent, today's meter exactly.
+   const meterEvidence = evidenceOn ? evidenceMeterOf(answers, seenAnswer) : undefined;
    const meterFacts: MeterFacts = {
       answered: Object.keys(plain.answers).length,
       proof: hasProof,
@@ -505,7 +525,8 @@ export default function IntakeFlow({
       minDays: statement.state?.min_days ?? 28,
       skips: proofMisses + (answers.gcash && (answers.gcash as UploadValue).skipped && !hasProof ? 1 : 0),
       wrong: 0,
-      pending: isMiss(meterEvent)
+      pending: isMiss(meterEvent),
+      ...meterEvidence
    };
    const meter = strict ? (
       <Suspense fallback={null}>
@@ -538,6 +559,7 @@ export default function IntakeFlow({
          <Suspense fallback={null}>
             <StatementStep
                answered={Object.keys(plain.answers).length}
+               meterEvidence={meterEvidence}
                context="registration"
                key="statement-need-proof"
                lang={lang}
@@ -554,6 +576,7 @@ export default function IntakeFlow({
          <Suspense fallback={null}>
             <StatementStep
                answered={Object.keys(plain.answers).length}
+               meterEvidence={meterEvidence}
                context="registration"
                key="statement-msgr"
                lang={lang}
@@ -570,6 +593,7 @@ export default function IntakeFlow({
          <Suspense fallback={null}>
             <StatementStep
                answered={Object.keys(plain.answers).length}
+               meterEvidence={meterEvidence}
                context="registration"
                key="statement-end"
                lang={lang}
@@ -586,6 +610,7 @@ export default function IntakeFlow({
          <Suspense fallback={null}>
             <InterviewFlow
                Recorder={recorder}
+               meterEvidence={meterEvidence}
                proofIn={proofIn}
                answers={plain.answers}
                locale={locale}
@@ -602,6 +627,7 @@ export default function IntakeFlow({
          <Suspense fallback={null}>
             <StatementStep
                answered={Object.keys(plain.answers).length}
+               meterEvidence={meterEvidence}
                context="registration"
                key="statement-card"
                lang={lang}

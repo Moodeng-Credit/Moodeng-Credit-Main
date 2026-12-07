@@ -88,7 +88,7 @@ import {
 import { afterCards, phoneSteps, PHOTO_CARD, resumeState } from '@/lib/intake/interviewUi';
 import { REACT_MS, type TurnLine } from '@/lib/intake/typewriter';
 import type { StatementState } from '@/lib/statement/machine';
-import { readsHaveProof } from '@/lib/statement/meter';
+import { type MeterFacts, readsHaveProof } from '@/lib/statement/meter';
 import { asUploadFile, STATEMENT_NONE_READ, useStatementGate } from '@/lib/statement/useStatementGate';
 
 // HOOK proof required: the chances meter (a silent video answer moves it down).
@@ -128,7 +128,8 @@ export default function InterviewFlow({
    reads,
    locale,
    onDone,
-   proofIn = false
+   proofIn = false,
+   meterEvidence
 }: {
    token: string;
    /** Missing on the resume page (after the pre-screening was sent): they come with the start reply. */
@@ -138,6 +139,8 @@ export default function InterviewFlow({
    Recorder?: ComponentType<RecorderProps>;
    /** HOOK proof required: readable proof already came on Messenger (the meter). */
    proofIn?: boolean;
+   /** HOOK proof required + EVIDENCE switch: the evidence cards' place in the meter (absent = off, today's meter). */
+   meterEvidence?: Pick<MeterFacts, 'evidenceUp' | 'evidenceDown'>;
    /** The interview is over, or is off for this pre-screening: go on exactly as before. */
    onDone: () => void;
 }) {
@@ -238,7 +241,8 @@ export default function InterviewFlow({
       state: statementGate.state ?? STATEMENT_OFF,
       token,
       onDone: onStatementDone,
-      active: statementHere
+      active: statementHere,
+      meterEvidence
    });
 
    // The end: the server works out its (team-only) summary; then the help rounds if it has one thing to ask.
@@ -810,7 +814,8 @@ export default function InterviewFlow({
                         minDays: statementGate.state.min_days,
                         skips: silentMisses,
                         wrong: 0,
-                        pending: silentOpen
+                        pending: silentOpen,
+                        ...meterEvidence
                      }}
                      lang={lang}
                   />

@@ -269,6 +269,8 @@ export const STATEMENT_STRINGS = {
    mt_up: { en: 'I can read it: your chances went up!', fil: 'Nabasa ko: tumaas ang tsansa mo!' },
    mt_up_voice: { en: 'I can hear you: your chances went up!', fil: 'Naririnig na kita: tumaas ang tsansa mo!' },
    mt_down_silent: { en: 'No voice heard: your chances went down.', fil: 'Walang boses na narinig: bumaba ang tsansa mo.' },
+   // EVIDENCE sign-up cards (2026-12-07): a GScore left for the call, or "This is wrong" on what was read. Taglish NEEDS NATIVE CHECK.
+   mt_down_less: { en: 'Not checked yet: your chances went down a little.', fil: 'Hindi pa na-check: bumaba nang kaunti ang tsansa mo.' },
    x_wrong1: { en: 'Almost! Open **Transactions** in {app} and send that list.', fil: 'Malapit na! Buksan ang **Transactions** sa {app} at i-send ang listahang iyon.' },
    x_skip1: { en: 'Everyone with {app} has this. It’s in **Transactions**.', fil: 'Meron nito ang lahat ng may {app}. Nasa **Transactions** ito.' },
    x_2: { en: 'This is not good. Without proof, your chances drop a lot.', fil: 'Hindi ito maganda. Kapag walang proof, bababa nang malaki ang tsansa mo.' },
