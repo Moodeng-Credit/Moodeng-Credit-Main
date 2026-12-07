@@ -119,7 +119,9 @@ describe('Help Moodeng say yes (switch evidence_dashboard)', () => {
       expect(text).toContain('Send the other half of November');
       expect(text).toContain('We never post it or show it to anyone outside our team.');
       expect(container.querySelectorAll('[data-testid^="help-card-"]')).toHaveLength(2);
-      expect(container.querySelector('[data-testid="help-card-history"] a')?.getAttribute('href')).toBe('/documents?again=1');
+      expect(container.querySelector('[data-testid="help-card-history"] a')?.getAttribute('href')).toBe(
+         '/documents?again=1&send=wallet_history'
+      );
       // No meter, count or bar anywhere
       expect(text).not.toMatch(/\d+\s*of\s*\d+/);
       expect(container.querySelector('progress, [role="progressbar"], meter')).toBeNull();

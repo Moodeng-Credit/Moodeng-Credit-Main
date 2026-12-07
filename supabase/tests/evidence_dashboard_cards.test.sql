@@ -90,11 +90,32 @@ insert into public.income_documents (user_id, status, doc_type, decision, extrac
 select pg_temp.check('unreadable / pending / declined: no history', not (pg_temp.cards(pg_temp.u(2)) ->> 'history')::boolean
   and pg_temp.cards(pg_temp.u(2)) -> 'sent_app' = 'null'::jsonb);
 
--- The sign-up GCash read counts
-update public.pre_screenings set intake_reads = '{"gcash": {"status": "read", "readable": true, "period_days": 31, "history": {"span_days": 30, "lines": 40}}}'
+-- The sign-up GCash read counts, but only for the file the answer still points at
+update public.pre_screenings set intake_reads = '{"gcash": {"path": "t/intake-gcash-1.jpg", "status": "read", "readable": true, "period_days": 31, "history": {"span_days": 30, "lines": 40}}}'
+ where id = '00000000-0000-0000-0000-00000000bb03';
+select pg_temp.check('a stale sign-up read (another file on the answer) does not count', not (pg_temp.cards(pg_temp.u(3)) ->> 'history')::boolean);
+update public.pre_screenings set intake = intake || '{"gcash": {"files": [{"path": "t/intake-gcash-1.jpg"}]}}'
  where id = '00000000-0000-0000-0000-00000000bb03';
 select pg_temp.check('sign-up GCash read: a month on file, app gcash',
   (pg_temp.cards(pg_temp.u(3)) ->> 'history')::boolean and (pg_temp.cards(pg_temp.u(3)) ->> 'sent_app') = 'gcash');
+
+-- The sign-up proof card, when it is itself a history (Send your GCash history for {month}), counts too
+insert into public.pre_screenings (id, user_id, status, draft_intake, intake_reads) values
+  ('00000000-0000-0000-0000-00000000bb11', pg_temp.u(11), 'open', '{"work": "job", "proof": {"files": [{"path": "t/intake-proof-1.pdf"}]}}',
+   '{"proof": {"path": "t/intake-proof-1.pdf", "status": "read", "readable": true, "doc_type": "maya_history", "monthly_php": 18000, "period_days": 30}}'),
+  ('00000000-0000-0000-0000-00000000bb12', pg_temp.u(12), 'open', '{"work": "job", "proof": {"files": [{"path": "t/intake-proof-2.jpg"}]}}',
+   '{"proof": {"path": "t/intake-proof-2.jpg", "status": "read", "readable": true, "doc_type": "payslip", "monthly_php": 18000, "period_days": 30}}'),
+  ('00000000-0000-0000-0000-00000000bb13', pg_temp.u(13), 'open', '{"work": "job", "proof": {"files": [{"path": "t/intake-proof-3.jpg"}]}}',
+   '{"proof": {"path": "t/intake-proof-3.jpg", "status": "read", "readable": true, "doc_type": "gcash_history", "monthly_php": 0, "history": {"span_days": 31}}}');
+select pg_temp.check('a month-long proof history at sign-up: on file, its app named, answers from the draft',
+  (select (c ->> 'history')::boolean and c ->> 'sent_app' = 'maya' and (c ->> 'job')::boolean from pg_temp.cards(pg_temp.u(11)) c));
+select pg_temp.check('a monthly payslip on the proof card is not a history', not (pg_temp.cards(pg_temp.u(12)) ->> 'history')::boolean);
+select pg_temp.check('a proof with no money in found is not a history', not (pg_temp.cards(pg_temp.u(13)) ->> 'history')::boolean);
+
+-- A statement without an app: a month on file, the app left unknown (the card then says GCash)
+insert into public.borrower_statements (user_id, status, source_app, days_covered) values (pg_temp.u(14), 'complete', null, 30);
+select pg_temp.check('statement with no app: history, app unknown',
+  (select (c ->> 'history')::boolean and c -> 'sent_app' = 'null'::jsonb from pg_temp.cards(pg_temp.u(14)) c));
 
 -- Payslips for the last full month
 select pg_temp.payslip(pg_temp.u(2), pg_temp.lm(1), pg_temp.lm(15));
@@ -131,7 +152,8 @@ select pg_temp.payslip(pg_temp.u(10), '2026-02-30', 'soon');
 select pg_temp.check('a broken date: still answers', (pg_temp.cards(pg_temp.u(10)) ->> 'payslip') = 'half');
 
 -- Bill and GScore
-update public.pre_screenings set intake_reads = intake_reads || '{"bill": {"status": "read", "readable": true}}'
+update public.pre_screenings set intake_reads = intake_reads || '{"bill": {"path": "t/intake-bill-1.jpg", "status": "read", "readable": true}}',
+       intake = intake || '{"bill": {"files": [{"path": "t/intake-bill-1.jpg"}]}}'
  where id = '00000000-0000-0000-0000-00000000bb03';
 select pg_temp.check('a bill read at sign-up', (pg_temp.cards(pg_temp.u(3)) ->> 'bill')::boolean);
 select pg_temp.check('no bill for someone else', not (pg_temp.cards(pg_temp.u(1)) ->> 'bill')::boolean);
@@ -172,6 +194,8 @@ select pg_temp.check('anon cannot snooze', not has_function_privilege('anon', 'p
 select pg_temp.check('authenticated can read', has_function_privilege('authenticated', 'public.evidence_dashboard_cards()', 'execute'));
 select pg_temp.check('authenticated can snooze', has_function_privilege('authenticated', 'public.evidence_dashboard_not_now(text)', 'execute'));
 select pg_temp.check('date helper hidden', not has_function_privilege('authenticated', 'app_private.evidence_try_date(text)', 'execute'));
+select pg_temp.check('read helpers hidden', not has_function_privilege('authenticated', 'app_private.evidence_intake_read(jsonb, jsonb, text)', 'execute')
+  and not has_function_privilege('authenticated', 'app_private.evidence_read_days(jsonb)', 'execute'));
 select pg_temp.check('borrowers cannot read the snooze table', not has_table_privilege('authenticated', 'public.evidence_card_snoozes', 'select'));
 select pg_temp.check('borrowers cannot write the snooze table', not has_table_privilege('authenticated', 'public.evidence_card_snoozes', 'insert'));
 select pg_temp.check('evidence record untouched by not now', not exists (select 1 from public.borrower_evidence where key like '%snooze%' or key like '%not_now%'));
@@ -203,10 +227,10 @@ create table public.telegram_bot_settings (key text primary key, value text not 
 revoke all on public.telegram_bot_settings from anon, authenticated;
 create table public.users (id uuid primary key, market text);
 insert into public.users (id, market)
-select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid, case when n = 4 then 'ID' end from generate_series(1, 10) n;
+select ('00000000-0000-0000-0000-' || lpad(n::text, 12, '0'))::uuid, case when n = 4 then 'ID' end from generate_series(1, 14) n;
 create table public.pre_screenings (
   id uuid primary key, user_id uuid, status text not null default 'open', created_at timestamptz not null default now(),
-  intake_flow boolean not null default true, intake jsonb, intake_reads jsonb);
+  intake_flow boolean not null default true, intake jsonb, draft_intake jsonb not null default '{}'::jsonb, intake_reads jsonb);
 revoke all on public.pre_screenings from anon, authenticated;
 insert into public.pre_screenings (id, user_id, status, intake) values
   ('00000000-0000-0000-0000-00000000bb03', '00000000-0000-0000-0000-000000000003', 'approved', '{"work": "job", "band": "b15_25"}');

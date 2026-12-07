@@ -12,6 +12,7 @@ import {
    type EarnId,
    kindsFor,
    moreNeededHint,
+   SEND_DIRECT,
    sendNote,
    slotCount,
    tooSmallToRead
@@ -160,6 +161,9 @@ export default function DocumentsPage({
    const fromVerify = searchParams.get('back') === 'verify';
    // Sent here by the income ask (fromLoan, or the dashboard card's ?again=1).
    const askAgain = fromLoan || searchParams.get('again') === '1';
+   // Sent by a dashboard card that names one document (?send=payslip …): straight to sending it, unless the page has
+   // its own question waiting (e.g. "send the other payslip"), which then comes first.
+   const sendDirect = askAgain ? (SEND_DIRECT[searchParams.get('send') ?? ''] ?? null) : null;
    // The amount they're asking for (from the loan form): sent along so the checks use that step,
    // and used to say exactly what to send.
    const requestedAmount = Number(searchParams.get('amount')) || null;
@@ -226,6 +230,11 @@ export default function DocumentsPage({
 
    const showStatus = useCallback(
       (status: Status) => {
+         const direct = sendDirect && (!status || status.questions.length === 0) ? sendDirect : null;
+         if (direct) {
+            setEarnId(direct.earn);
+            setKindId(direct.kind);
+         }
          if (!status) return setPhase('pick');
          setReason(status.reason);
          setSentAt(Date.parse(status.sent_at));
@@ -242,9 +251,9 @@ export default function DocumentsPage({
             (status.stage === 'checking' || status.stage === 'in_review') &&
             status.questions.length === 0 &&
             isStaleIncomeReview(status.sent_at);
-         setPhase(stale ? 'pick' : status.stage);
+         setPhase(stale || direct ? 'pick' : status.stage);
       },
-      [askAgain]
+      [askAgain, sendDirect]
    );
 
    // Where is their latest send? (Skipped in design previews.)

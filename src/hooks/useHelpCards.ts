@@ -35,7 +35,8 @@ export function useHelpCards(userId: string, enabled: boolean) {
    const queryClient = useQueryClient();
    const on = enabled && Boolean(userId) && isSupabaseBrowserConfigured();
    const queryKey = ['evidence-dashboard-cards', userId];
-   const { data } = useQuery({ queryKey, queryFn: fetchHelpFacts, enabled: on, staleTime: 60_000, retry: false });
+   // Asked again each time the dashboard opens, so a card clears soon after the document they sent is read.
+   const { data } = useQuery({ queryKey, queryFn: fetchHelpFacts, enabled: on, staleTime: 60_000, refetchOnMount: 'always', retry: false });
    // Hidden at once on tap, before the server's answer comes back (and for this visit even if the save fails).
    const [hiddenNow, setHiddenNow] = useState<HelpCardId[]>([]);
    const notNow = useCallback(

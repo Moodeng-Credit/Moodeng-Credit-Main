@@ -28,7 +28,8 @@
 --
 -- SECURITY DEFINER, search_path ''. Safe to run twice. No edge function.
 -- ROLLBACK: drop function public.evidence_dashboard_cards(); drop function public.evidence_dashboard_not_now(text);
---           drop function app_private.evidence_try_date(text); drop table public.evidence_card_snoozes;
+--           drop function app_private.evidence_try_date(text); drop function app_private.evidence_intake_read(jsonb, jsonb, text);
+--           drop function app_private.evidence_read_days(jsonb); drop table public.evidence_card_snoozes;
 -- Tests: supabase/tests/evidence_dashboard_cards.test.sql.
 
 -- 1) "Not now" ---------------------------------------------------------------------------------------------------
@@ -57,6 +58,44 @@ end;
 $function$;
 
 revoke all on function app_private.evidence_try_date(text) from public, anon, authenticated;
+
+-- A sign-up card read that counts (as src/lib/intake/cards.ts usable + readFor): read, readable, and for the file the
+-- answer still points at (a new upload makes an old read stale). Otherwise null. Never raises.
+create or replace function app_private.evidence_intake_read(p_answers jsonb, p_reads jsonb, p_card text)
+returns jsonb language plpgsql immutable set search_path to '' as $function$
+declare
+  r jsonb := p_reads -> p_card;
+  files jsonb := p_answers -> p_card -> 'files';
+begin
+  if r is null or jsonb_typeof(r) <> 'object' or coalesce(r ->> 'status', '') <> 'read'
+     or coalesce(r -> 'readable', 'false'::jsonb) <> 'true'::jsonb
+     or files is null or jsonb_typeof(files) <> 'array' then
+    return null;
+  end if;
+  if not exists (select 1 from jsonb_array_elements(files) f where jsonb_typeof(f) = 'object' and f ->> 'path' = r ->> 'path') then
+    return null;
+  end if;
+  return r;
+exception when others then
+  return null;
+end;
+$function$;
+
+revoke all on function app_private.evidence_intake_read(jsonb, jsonb, text) from public, anon, authenticated;
+
+-- How many days a read covers: the longer of its history span and its period (as cards.ts proofIsHistory).
+create or replace function app_private.evidence_read_days(p_read jsonb)
+returns numeric language plpgsql immutable set search_path to '' as $function$
+begin
+  return greatest(
+    coalesce(case when jsonb_typeof(p_read -> 'history' -> 'span_days') = 'number' then (p_read -> 'history' ->> 'span_days')::numeric end, 0),
+    coalesce(case when jsonb_typeof(p_read -> 'period_days') = 'number' then (p_read ->> 'period_days')::numeric end, 0));
+exception when others then
+  return 0;
+end;
+$function$;
+
+revoke all on function app_private.evidence_read_days(jsonb) from public, anon, authenticated;
 
 -- 2) The read ----------------------------------------------------------------------------------------------------
 create or replace function public.evidence_dashboard_cards()
@@ -99,7 +138,8 @@ begin
      and e.value ->> 'where' in ('gcash', 'maya', 'bank', 'cash');
 
   -- Money history they sent: income documents (read, not declined, readable), statements (complete or partial),
-  -- and the sign-up GCash read. Newest first for the app; any 28+ day one for "a month is on file".
+  -- and the sign-up reads: the history card, and the proof card when it is itself a history (cards.ts
+  -- proofIsHistory: not a payslip, money in found). Newest first for the app; any 28+ day one = "a month is on file".
   with h as (
     select case d.doc_type when 'gcash_history' then 'gcash' when 'maya_history' then 'maya' else 'bank' end as app,
            coalesce(app_private.evidence_try_date(d.extracted ->> 'period_end'), d.created_at::date)
@@ -110,23 +150,27 @@ begin
        and coalesce(d.decision, '') <> 'declined'
        and coalesce(d.extracted ->> 'readable', 'true') <> 'false'
     union all
-    select case when s.source_app in ('gcash', 'maya') then s.source_app else 'bank' end,
+    select case when s.source_app in ('gcash', 'maya') then s.source_app when s.source_app is null then null else 'bank' end,
            case when s.status = 'complete' then coalesce(s.days_covered, 28) else coalesce(s.days_covered, 0) end,
            coalesce(s.submitted_at, s.created_at)
       from public.borrower_statements s
      where s.user_id = v_me and s.status in ('complete', 'partial')
     union all
-    select 'gcash',
-           greatest(coalesce(case when jsonb_typeof(p.intake_reads -> 'gcash' -> 'history' -> 'span_days') = 'number'
-                                  then (p.intake_reads -> 'gcash' -> 'history' ->> 'span_days')::numeric end, 0),
-                    coalesce(case when jsonb_typeof(p.intake_reads -> 'gcash' -> 'period_days') = 'number'
-                                  then (p.intake_reads -> 'gcash' ->> 'period_days')::numeric end, 0)),
+    select case r.read ->> 'doc_type' when 'gcash_history' then 'gcash' when 'maya_history' then 'maya'
+                                       when 'bank_statement' then 'bank'
+                                       else case when r.card = 'gcash' then 'gcash' end end,
+           app_private.evidence_read_days(r.read),
            p.created_at
       from public.pre_screenings p
-     where p.user_id = v_me and p.intake_reads -> 'gcash' ->> 'status' = 'read'
-       and p.intake_reads -> 'gcash' ->> 'readable' = 'true'
+     cross join lateral (values
+       ('gcash', app_private.evidence_intake_read(coalesce(p.intake, p.draft_intake), p.intake_reads, 'gcash')),
+       ('proof', app_private.evidence_intake_read(coalesce(p.intake, p.draft_intake), p.intake_reads, 'proof'))) r(card, read)
+     where p.user_id = v_me and r.read is not null
+       and (r.card = 'gcash'
+            or (coalesce(r.read ->> 'doc_type', '') <> 'payslip'
+                and jsonb_typeof(r.read -> 'monthly_php') = 'number' and (r.read ->> 'monthly_php')::numeric > 0))
   )
-  select (select h.app from h order by h.at desc limit 1),
+  select (select h.app from h where h.app is not null order by h.at desc limit 1),
          coalesce(bool_or(h.days >= 28), false)
     into v_app, v_history
     from h;
@@ -160,7 +204,7 @@ begin
   -- A bill photo read at sign-up.
   v_bill := exists (
     select 1 from public.pre_screenings p
-     where p.user_id = v_me and p.intake_reads -> 'bill' ->> 'status' = 'read' and p.intake_reads -> 'bill' ->> 'readable' = 'true');
+     where p.user_id = v_me and app_private.evidence_intake_read(coalesce(p.intake, p.draft_intake), p.intake_reads, 'bill') is not null);
 
   -- A GScore screenshot that was read (a "can't" or "in the call" answer is not a screenshot on file).
   v_gscore := exists (
@@ -168,9 +212,10 @@ begin
      where e.user_id = v_me and e.key = 'debts:gscore' and e.value ->> 'status' = 'read');
 
   -- The plain-words list: what they told us or a paper shows.
-  select p.intake into v_intake
+  -- Their sign-up answers ({work, band, …} at the top level, as cards.ts IntakeAnswers), newest pre-screening first.
+  select coalesce(p.intake, p.draft_intake) into v_intake
     from public.pre_screenings p
-   where p.user_id = v_me and jsonb_typeof(p.intake) = 'object'
+   where p.user_id = v_me and jsonb_typeof(coalesce(p.intake, p.draft_intake)) = 'object'
    order by p.created_at desc
    limit 1;
   v_any_doc := exists (

@@ -109,19 +109,21 @@ const APP_HISTORY: Record<HistoryApp, HelpText> = {
    bank: t('bank statement', 'bank statement')
 };
 
+const LOCK_LINE = t(
+   'We never post it or show it to anyone outside our team.',
+   'Hindi namin ito ipo-post o ipapakita sa kahit sino sa labas ng team namin.' // FIL: native check
+);
+
 export const HELP_COPY = {
    section: t(
       'Help Moodeng say yes',
       'Tulungan si Moodeng na mag-yes' // FIL: native check
    ),
-   lock: t(
-      'We never post it or show it to anyone outside our team.',
-      'Hindi namin ito ipo-post o ipapakita sa kahit sino sa labas ng team namin.' // FIL: native check
-   ),
+   lock: LOCK_LINE,
    why: t('Why?', 'Bakit?'), // FIL: native check
    notNow: t(
       'Not now',
-      'Mamaya na' // FIL: native check
+      'Hindi muna' // FIL: native check (the app's own word for "Not now")
    ),
    close: t(
       'Close',
@@ -153,10 +155,11 @@ export type HelpCardRow = {
    /** Is the thing on file? */
    done: (f: HelpFacts) => boolean;
    /**
-    * Where the button goes: the EXISTING place that takes this thing. null = no place an approved borrower can
-    * reach today, so the card is never shown (kept here, tested, for when that place exists).
+    * Where the button goes: the EXISTING place that takes this thing (the Documents page, opened straight on that
+    * document with ?send=). null = no place an approved borrower can reach today, so the card is never shown (kept
+    * here, tested, for when that place exists).
     */
-   to: string | null;
+   to: ((c: HelpCardContext) => string) | null;
    title: (c: HelpCardContext) => string;
    why: HelpText;
    button: (c: HelpCardContext) => string;
@@ -168,7 +171,7 @@ export type HelpCardRow = {
 
 const SKIP_LINE = t(
    'Not ready? Tap Not now. It can wait.',
-   'Hindi pa handa? I-tap ang Mamaya na. Puwedeng hintayin.' // FIL: native check
+   'Hindi pa handa? I-tap ang Hindi muna. Puwedeng hintayin.' // FIL: native check
 );
 
 const pick = (x: HelpText, lang: HelpLanguage) => x[lang];
@@ -179,7 +182,7 @@ export const HELP_CARDS: readonly HelpCardRow[] = [
       hippo: '/intake-interview/h-phone.webp',
       applies: () => true,
       done: (f) => f.history,
-      to: '/documents?again=1',
+      to: ({ facts }) => `/documents?again=1&send=${historyApp(facts) === 'bank' ? 'bank_statement' : 'wallet_history'}`,
       title: ({ facts, month, lang }) => {
          const app = pick(APP_HISTORY[historyApp(facts)], lang);
          const m = monthName(month, lang);
@@ -213,7 +216,7 @@ export const HELP_CARDS: readonly HelpCardRow[] = [
       hippo: '/intake-interview/h-calendar.webp',
       applies: (f) => f.payslip !== 'none',
       done: (f) => f.payslip === 'full',
-      to: '/documents?again=1',
+      to: () => '/documents?again=1&send=payslip',
       title: ({ month, lang }) =>
          lang === 'fil'
             ? `I-send ang kabilang kalahati ng **${monthName(month, lang)}**` // FIL: native check
@@ -228,10 +231,7 @@ export const HELP_CARDS: readonly HelpCardRow[] = [
             'We look at your pay and the dates it covers.',
             'Tinitingnan namin ang sahod mo at ang mga petsang sakop nito.' // FIL: native check
          ),
-         t(
-            'We never call or message your employer about it.',
-            'Hindi namin tatawagan o imemessage ang employer mo tungkol dito.' // FIL: native check
-         ),
+         LOCK_LINE,
          SKIP_LINE
       ],
       doneLabel: ({ month, lang }) => (lang === 'fil' ? `Sahod mo sa ${monthName(month, lang)}` : `Your pay for ${monthName(month, lang)}`) // FIL: native check
@@ -252,12 +252,12 @@ export const HELP_CARDS: readonly HelpCardRow[] = [
       button: ({ lang }) => (lang === 'fil' ? 'Kumuha ng photo' : 'Take photo'), // FIL: native check
       sheet: [
          t(
-            'We look at the name, the address and the amount.',
-            'Tinitingnan namin ang pangalan, address at halaga.' // FIL: native check
+            'We look at the name on it, the amount and the due date.',
+            'Tinitingnan namin ang pangalan, halaga at due date.' // FIL: native check
          ),
          t(
-            'We never contact the company that sent it.',
-            'Hindi namin kokontakin ang kompanyang nagpadala nito.' // FIL: native check
+            'A photo can’t open your account or pay anything.',
+            'Hindi mabubuksan ng photo ang account mo o makakabayad ng kahit ano.' // FIL: native check
          ),
          SKIP_LINE
       ],
@@ -361,7 +361,7 @@ export function openHelpCards(input: HelpCardsInput): HelpView {
             title: r.title(ctx),
             why: r.why[lang],
             button: r.button(ctx),
-            to: r.to as string,
+            to: (r.to as (c: HelpCardContext) => string)(ctx),
             sheet: r.sheet.slice(0, 3).map((line) => line[lang])
          })
       );

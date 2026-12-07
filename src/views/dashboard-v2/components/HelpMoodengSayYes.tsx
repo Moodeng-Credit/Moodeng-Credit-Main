@@ -21,10 +21,16 @@ const track = (event: string, card?: HelpCardId) => {
 };
 
 /** "Send your **GCash history**" → the starred words bold. */
-const bold = (text: string): ReactNode =>
-   text.includes('**')
-      ? text.split('**').map((part, i) => (i % 2 === 1 ? <strong key={i}>{part}</strong> : <Fragment key={i}>{part}</Fragment>))
-      : text;
+const bold = (text: string): ReactNode => {
+   if (!text.includes('**')) return text;
+   const parts = text
+      .split('**')
+      .map((part, i) => ({ part, strong: i % 2 === 1 }))
+      .filter((x) => x.part);
+   return parts.map(({ part, strong }) =>
+      strong ? <strong key={`b:${part}`}>{part}</strong> : <Fragment key={`t:${part}`}>{part}</Fragment>
+   );
+};
 
 const purple =
    'flex h-12 w-full items-center justify-center rounded-2xl bg-[#6b55f7] px-4 text-[16px] font-semibold text-white shadow-[0_4px_0_#4a35c9] transition-transform duration-150 active:scale-[0.97]';

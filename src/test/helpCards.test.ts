@@ -1,6 +1,7 @@
 // "Help Moodeng say yes" (evidence spec phase 4): the pure card picker. Made-up borrowers only.
 import { describe, expect, it } from 'vitest';
 
+import { SEND_DIRECT } from '@/app/documents/incomeDocKinds';
 import {
    CHECKLIST,
    HELP_CARDS,
@@ -91,7 +92,7 @@ describe('openHelpCards', () => {
          id: 'history',
          title: 'Send your **GCash history** for **November**',
          button: 'Send GCash history',
-         to: '/documents?again=1',
+         to: '/documents?again=1&send=wallet_history',
          why: 'A full month of history helps Moodeng raise your limit sooner.'
       });
       expect(v.open[0].sheet.length).toBeLessThanOrEqual(3);
@@ -106,6 +107,7 @@ describe('openHelpCards', () => {
       expect(historyApp({ payLands: 'cash', sentApp: null })).toBe('gcash');
       const v = view(facts({ payLands: 'bank' }));
       expect(v.kind === 'cards' && v.open[0].title).toBe('Send your **bank statement** for **November**');
+      expect(v.kind === 'cards' && v.open[0].to).toBe('/documents?again=1&send=bank_statement');
    });
 
    it('half a month of payslips: the other half, after history (two cards at most)', () => {
@@ -113,7 +115,9 @@ describe('openHelpCards', () => {
       const v = view(facts({ payslip: 'half', history: true }));
       expect(v.kind).toBe('cards');
       if (v.kind !== 'cards') return;
-      expect(v.open.map((c) => [c.id, c.title, c.button])).toEqual([['other_half', 'Send the other half of **November**', 'Add payslip']]);
+      expect(v.open.map((c) => [c.id, c.title, c.button, c.to])).toEqual([
+         ['other_half', 'Send the other half of **November**', 'Add payslip', '/documents?again=1&send=payslip']
+      ]);
       expect(v.done).toEqual([{ id: 'history', label: 'A month of history' }]);
    });
 
@@ -122,7 +126,7 @@ describe('openHelpCards', () => {
          ...HELP_CARDS.find((r) => r.id === id)!,
          applies: () => true,
          done: () => false,
-         to: '/x'
+         to: () => '/x'
       });
       const rows = [always('history'), always('other_half'), always('bill'), always('gscore')];
       const v = view(facts(), 'en', { rows });
@@ -157,7 +161,7 @@ describe('openHelpCards', () => {
       expect(gscore.applies(facts({ payLands: 'maya', sentApp: 'gcash' }))).toBe(false);
       expect(gscore.applies(facts({ payLands: 'bank' }))).toBe(false);
       // Once a place exists, they show in order after history and the other half
-      const live = HELP_CARDS.map((r) => ({ ...r, to: r.to ?? '/somewhere' }));
+      const live = HELP_CARDS.map((r) => ({ ...r, to: r.to ?? (() => '/somewhere') }));
       const v = view(facts({ history: true, payLands: 'gcash' }), 'en', { rows: live });
       expect(v.kind === 'cards' && v.open.map((c) => c.id)).toEqual(['bill', 'gscore']);
    });
@@ -206,6 +210,20 @@ describe('openHelpCards', () => {
    it('deterministic', () => {
       const f = facts({ payslip: 'half', payLands: 'maya' });
       expect(view(f)).toEqual(view(f));
+   });
+});
+
+describe('where the buttons go', () => {
+   it('every link opens the Documents page straight on a document it knows', () => {
+      for (const f of [facts(), facts({ payLands: 'maya' }), facts({ payLands: 'bank' }), facts({ payslip: 'half' })]) {
+         const v = view(f);
+         for (const card of v.kind === 'cards' ? v.open : []) {
+            const url = new URL(card.to, 'https://moodeng.app');
+            expect(url.pathname).toBe('/documents');
+            expect(url.searchParams.get('again')).toBe('1');
+            expect(Object.keys(SEND_DIRECT)).toContain(url.searchParams.get('send'));
+         }
+      }
    });
 });
 
