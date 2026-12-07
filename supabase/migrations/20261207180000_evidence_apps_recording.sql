@@ -16,9 +16,12 @@
 --    The rest of the body is the same as 20261207160000_evidence_business.sql. DIFF LIVE BEFORE APPLYING: if the live
 --    function differs from that file, stop and merge by hand. With the switch off nothing reads or writes an apps card.
 --
+-- 3) public.evidence_switches() (from 20261207100000, same keys and shape): evidence_apps_recording is false on the
+--    Indonesia track, so the phone never shows the card there (Philippines only). Every other key is as before.
+--
 -- SECURITY DEFINER, search_path ''. Safe to run twice. No edge function of its own (check-loan-input must be redeployed
 -- for the reads; until then a recording is not read: the phone waits, then moves on with the file on record).
--- ROLLBACK: drop function public.evidence_apps_save(text, jsonb);
+-- ROLLBACK: drop function public.evidence_apps_save(text, jsonb); re-create public.evidence_switches() from 20261207100000;
 --           and re-create public.intake_save_read from 20261207160000 (rows already written are harmless; to remove
 --           them: delete from public.borrower_evidence where key like 'apps:%';).
 -- Tests: supabase/tests/evidence_apps_recording.test.sql.
@@ -126,3 +129,31 @@ $function$;
 -- As in 20261129200000: the service role only (restated; create or replace keeps the live grants anyway).
 revoke all on function public.intake_save_read(uuid, text, jsonb) from public, anon, authenticated;
 grant execute on function public.intake_save_read(uuid, text, jsonb) to service_role;
+
+-- 3) The switches the phone reads: the apps card is Philippines only ---------------------------------------------
+create or replace function public.evidence_switches()
+returns jsonb language plpgsql stable security definer set search_path to '' as $function$
+declare
+  v_me uuid := auth.uid();
+  v_apps boolean;
+begin
+  -- Its own block: if the Indonesia check ever fails, only the apps card is off; the other switches are as before.
+  begin
+    v_apps := app_private.evidence_switch_on('evidence_apps_recording', v_me)
+              and not exists (select 1 from public.users u where u.id = v_me and u.market = 'ID');
+  exception when others then
+    v_apps := false;
+  end;
+  return jsonb_build_object(
+    'evidence_signup', app_private.evidence_switch_on('evidence_signup', v_me),
+    'evidence_business', app_private.evidence_switch_on('evidence_business', v_me),
+    'evidence_apps_recording', coalesce(v_apps, false),
+    'evidence_dashboard', app_private.evidence_switch_on('evidence_dashboard', v_me));
+exception when others then
+  return jsonb_build_object('evidence_signup', false, 'evidence_business', false,
+                            'evidence_apps_recording', false, 'evidence_dashboard', false);
+end;
+$function$;
+
+revoke all on function public.evidence_switches() from public, anon;
+grant execute on function public.evidence_switches() to authenticated;

@@ -180,6 +180,14 @@ describe('apps recording, switches on (mounted)', () => {
       expect(api.saveIntakeCard.mock.calls.some((c) => c[1] === 'apps')).toBe(false);
       expect(api.writeEvidenceCache).toHaveBeenLastCalledWith(TOKEN, expect.objectContaining({ apps: { status: 'read' } }));
    });
+   it('the phone stops waiting (a slow read): it moves on as sent, the server finishes the read', async () => {
+      api.readIntakeCard.mockResolvedValueOnce({ ...failedRead('x'), status: 'timeout' });
+      await open();
+      await send([video()], 'video');
+      await settle(400);
+      expect(step()).toBeNull();
+      expect(api.writeEvidenceCache).toHaveBeenLastCalledWith(TOKEN, expect.objectContaining({ apps: { status: 'sent' } }));
+   });
    it('too fast: the hint, the same card; three failed reads: the screenshots', async () => {
       api.readIntakeCard.mockResolvedValue(appsRead('too_fast'));
       await open();

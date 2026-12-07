@@ -73,6 +73,23 @@ select pg_temp.sw('evidence_apps_recording', 'on');
 select pg_temp.check('Indonesia track refused', pg_temp.reason(pg_temp.apps(pg_temp.u(4), 'apps:call', pg_temp.call_value())) = 'off'
   and not exists (select 1 from public.borrower_evidence where user_id = pg_temp.u(4)));
 
+-- The switches the phone reads: the apps card never on the Indonesia track; the rest as before
+create or replace function pg_temp.switches(p_as uuid) returns jsonb language plpgsql as $$
+declare r jsonb;
+begin
+  perform set_config('request.jwt.claim.sub', coalesce(p_as::text, ''), false);
+  execute 'set role authenticated';
+  r := public.evidence_switches();
+  reset role;
+  return r;
+end $$;
+select pg_temp.check('switches: apps on in the Philippines', pg_temp.switches(pg_temp.u(1)) =
+  '{"evidence_signup": true, "evidence_business": true, "evidence_apps_recording": true, "evidence_dashboard": false}'::jsonb);
+select pg_temp.check('switches: apps off on the Indonesia track, the others unchanged', pg_temp.switches(pg_temp.u(4)) =
+  '{"evidence_signup": true, "evidence_business": true, "evidence_apps_recording": false, "evidence_dashboard": false}'::jsonb);
+select pg_temp.check('switches: signed out = all off', pg_temp.switches(null) =
+  '{"evidence_signup": false, "evidence_business": false, "evidence_apps_recording": false, "evidence_dashboard": false}'::jsonb);
+
 -- A recording or screenshots sent again clear the old apps rows, nothing else
 select pg_temp.recording(pg_temp.u(1));
 select pg_temp.recording(pg_temp.u(2));
@@ -112,6 +129,7 @@ end $$;
 
 -- Grants
 select pg_temp.check('anon cannot save', not has_function_privilege('anon', 'public.evidence_apps_save(text, jsonb)', 'execute'));
+select pg_temp.check('anon cannot read the switches', not has_function_privilege('anon', 'public.evidence_switches()', 'execute'));
 select pg_temp.check('authenticated can save', has_function_privilege('authenticated', 'public.evidence_apps_save(text, jsonb)', 'execute'));
 select pg_temp.check('a borrower still cannot save a read', not has_function_privilege('authenticated', 'public.intake_save_read(uuid, text, jsonb)', 'execute'));
 select pg_temp.check('a borrower still cannot write the table directly', not has_table_privilege('authenticated', 'public.borrower_evidence', 'insert'));
