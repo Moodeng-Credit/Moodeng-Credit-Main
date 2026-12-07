@@ -6,7 +6,7 @@ import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asse
 import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
 import { readIncomeDoc } from './incomeDocs.ts';
 import { makeStatementPdf } from './statementPdf.test-helper.ts';
-import { classifyRead, docKindOf, docWordOf, openPdfWithUnpdf, readStatementFiles, type StatementDeps, type StatementRowLite } from './statementRead.ts';
+import { classifyRead, docKindOf, docWordOf, openPdfWithUnpdf, readStatementFiles, type StatementDeps, statementDeps, type StatementRowLite } from './statementRead.ts';
 
 const UID = '00000000-0000-4000-8000-000000000001';
 const OTHER = '00000000-0000-4000-8000-000000000002';
@@ -59,12 +59,25 @@ const readOf = (d: Extracted): { read: IncomeProofRead; doc: Extracted } => ({
 });
 
 /** In-memory deps. `files` maps a path to its bytes; `reads` maps a file's text marker to what the "AI" reads. */
-const world = (opts: { files: Record<string, Uint8Array<ArrayBuffer>>; reads: Record<string, Extracted>; row?: Partial<StatementRowLite>; names?: string[]; phones?: string[]; birthdate?: string | null }) => {
+const world = (opts: {
+   files: Record<string, Uint8Array<ArrayBuffer>>;
+   reads: Record<string, Extracted>;
+   row?: Partial<StatementRowLite>;
+   names?: string[];
+   phones?: string[];
+   birthdate?: string | null;
+   /** EVIDENCE: the asksOn dep (absent = the dep is absent, as before this change). */
+   asksOn?: StatementDeps['asksOn'];
+   /** EVIDENCE: intake_save_read refuses a read that carries asks (as if it were too long). */
+   refuseAsks?: boolean;
+}) => {
    const state = {
       row: { id: SID, user_id: UID, status: 'open', context: 'loan_request', pre_screening_id: null, source_app: null, files: [], ...(opts.row ?? {}) } as StatementRowLite,
       draft: [] as Tx[],
       saved: [] as Array<{ files: unknown; summary: Record<string, unknown> }>,
       intake: [] as Array<{ id: string; read: unknown }>,
+      /** EVIDENCE: follow-up answers by row key; a 'gcash' read saved clears the gcash ones (as intake_save_read does). */
+      answers: {} as Record<string, string>,
       passwordsSeen: [] as Array<string | null>
    };
    const textOf = (b: Uint8Array) => new TextDecoder('latin1').decode(b);
@@ -101,8 +114,12 @@ const world = (opts: { files: Record<string, Uint8Array<ArrayBuffer>>; reads: Re
          return true;
       },
       saveIntakeRead: async (id, read) => {
+         if (opts.refuseAsks && read && typeof read === 'object' && 'asks' in read) return false;
          state.intake.push({ id, read });
-      }
+         state.answers = Object.fromEntries(Object.entries(state.answers).filter(([k]) => !/^(income:sender|income:cash_in|debts:deduction):gcash:|^debts:deduction_lump:gcash$/.test(k)));
+         return true;
+      },
+      ...(opts.asksOn ? { asksOn: opts.asksOn } : {})
    };
    return { deps, state };
 };
@@ -431,4 +448,189 @@ Deno.test('document_scans on: a save that throws never fails the read', async ()
    };
    const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [P('a.png')] });
    assert(r.ok && r.coverage.all);
+});
+
+// ── EVIDENCE read-then-ask: the GCash card's questions on a history sent at the statement step ────────────────────
+// Made-up Maria Santos's registration statement, in her pre-screening folder. Senders and cash-ins of ₱1,000 or more
+// are asked about (intakeFollowups.ts asksOf), from the merged rows of every file sent so far.
+type AskRead = { asks?: { list: Array<{ id: string; kind: string; php: number; date: string | null; text: string | null }>; employer: string | null }; statement?: boolean };
+const REG = { context: 'registration', pre_screening_id: 'ps-1' } as const;
+const G = (n: number) => `${TOKEN}/intake-gcash-${n}.png`;
+const filler = days(1, 30, (d) => [tx(d, 300, 'Received from employer')]);
+const lastIntake = (state: { intake: Array<{ read: unknown }> }) => state.intake[state.intake.length - 1].read as AskRead;
+const on = async () => true;
+
+Deno.test('statement step, switch on: one batch → the GCash card\'s questions on the saved read (gcash ids)', async () => {
+   const seen: Array<[string, string]> = [];
+   const { deps, state } = world({
+      files: { [G(1)]: img('ONE') },
+      reads: { ONE: doc({ holder_name: 'Maria Santos', transactions: [...filler, tx('2026-11-10', 6500, 'Received from Rosa Lim'), tx('2026-11-12', 3000, 'Cash in via 7-Eleven')] }) },
+      row: REG,
+      names: ['Maria Santos'],
+      asksOn: async (u, ps) => (seen.push([u, ps]), true)
+   });
+   const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [G(1)] });
+   assert(r.ok);
+   assertEquals(seen, [[UID, 'ps-1']]);
+   const read = lastIntake(state);
+   assertEquals(read.statement, true);
+   assertEquals(read.asks?.list.map((a) => [a.id, a.kind, a.php, a.date, a.text]), [
+      ['gcash:s0', 'sender', 6500, '2026-11-10', 'Rosa Lim'],
+      ['gcash:c0', 'cash_in', 3000, '2026-11-12', null]
+   ]);
+   // The phone gets the same read that was saved.
+   assertEquals(r.intake_read, read);
+});
+
+Deno.test('statement step, switch on: three batches → ONE list from the merged rows, replaced each time, never added to', async () => {
+   const { deps, state } = world({
+      files: { [G(1)]: img('B1'), [G(2)]: img('B2'), [G(3)]: img('B3') },
+      reads: {
+         B1: doc({ holder_name: 'Maria Santos', transactions: [...days(1, 10, (d) => [tx(d, 300, 'Received from employer')]), tx('2026-11-04', 2500, 'Received from Ben Torres')] }),
+         B2: doc({ holder_name: 'Maria Santos', transactions: [...days(11, 20, (d) => [tx(d, 300, 'Received from employer')]), tx('2026-11-15', 7000, 'Received from Rosa Lim')] }),
+         // B3 repeats Ben Torres's row (overlapping screenshots count once) and adds a cash in.
+         B3: doc({ holder_name: 'Maria Santos', transactions: [...days(21, 30, (d) => [tx(d, 300, 'Received from employer')]), tx('2026-11-04', 2500, 'Received from Ben Torres'), tx('2026-11-25', 4000, 'Cash in via 7-Eleven')] })
+      },
+      row: REG,
+      names: ['Maria Santos'],
+      asksOn: on
+   });
+   for (const n of [1, 2, 3]) assert((await readStatementFiles(deps, UID, { statement_id: SID, paths: [G(n)] })).ok);
+   assertEquals(state.intake.length, 3);
+   assertEquals((state.intake[0].read as AskRead).asks?.list.map((a) => a.id), ['gcash:s0']);
+   assertEquals((state.intake[1].read as AskRead).asks?.list.map((a) => [a.id, a.text]), [['gcash:s0', 'Rosa Lim'], ['gcash:s1', 'Ben Torres']]);
+   // The last save: every batch's lines, biggest first, at most 3, each id once.
+   const list = lastIntake(state).asks?.list ?? [];
+   assertEquals(list.map((a) => [a.id, a.php, a.text]), [
+      ['gcash:s0', 7000, 'Rosa Lim'],
+      ['gcash:c0', 4000, null],
+      ['gcash:s1', 2500, 'Ben Torres']
+   ]);
+   assertEquals(new Set(list.map((a) => a.id)).size, list.length);
+});
+
+Deno.test('statement step, switch on: sent again with other files → a new list, the old answers cleared', async () => {
+   const first = world({
+      files: { [G(1)]: img('OLD') },
+      reads: { OLD: doc({ holder_name: 'Maria Santos', transactions: [...filler, tx('2026-11-10', 6500, 'Received from Rosa Lim')] }) },
+      row: REG,
+      names: ['Maria Santos'],
+      asksOn: on
+   });
+   assert((await readStatementFiles(first.deps, UID, { statement_id: SID, paths: [G(1)] })).ok);
+   assertEquals(lastIntake(first.state).asks?.list.map((a) => a.text), ['Rosa Lim']);
+   // She answered "Not sure" about Rosa Lim (and something about her proof).
+   first.state.answers = { 'income:sender:gcash:0': 'unsure', 'income:sender:proof:0': 'family' };
+   // A new statement with other files (a fresh draft): the list is rebuilt from them alone; the gcash answer is gone.
+   const SID2 = '10000000-0000-4000-8000-000000000002';
+   const again = world({
+      files: { [G(5)]: img('NEW') },
+      reads: { NEW: doc({ holder_name: 'Maria Santos', transactions: [...filler, tx('2026-11-20', 9100, 'Received from Ben Torres')] }) },
+      row: { ...REG, id: SID2 },
+      names: ['Maria Santos'],
+      asksOn: on
+   });
+   again.state.answers = first.state.answers;
+   assert((await readStatementFiles(again.deps, UID, { statement_id: SID2, paths: [G(5)] })).ok);
+   assertEquals(lastIntake(again.state).asks?.list.map((a) => [a.id, a.php, a.text]), [['gcash:s0', 9100, 'Ben Torres']]);
+   assertEquals(again.state.answers, { 'income:sender:proof:0': 'family' });
+});
+
+Deno.test('statement step: switch off (or no dep) → no asks, the saved read exactly as before', async () => {
+   const mk = (asksOn?: StatementDeps['asksOn']) =>
+      world({
+         files: { [G(1)]: img('ONE') },
+         reads: { ONE: doc({ holder_name: 'Maria Santos', transactions: [...filler, tx('2026-11-10', 6500, 'Received from Rosa Lim')] }) },
+         row: REG,
+         names: ['Maria Santos'],
+         asksOn
+      });
+   const none = mk();
+   const off = mk(async () => false);
+   const r1 = await readStatementFiles(none.deps, UID, { statement_id: SID, paths: [G(1)] });
+   const r2 = await readStatementFiles(off.deps, UID, { statement_id: SID, paths: [G(1)] });
+   assert(r1.ok && r2.ok);
+   assertEquals('asks' in (lastIntake(none.state) as object), false);
+   assertEquals(JSON.stringify(lastIntake(off.state)), JSON.stringify(lastIntake(none.state)));
+   assertEquals(r2.intake_read, r1.intake_read);
+});
+
+Deno.test('statement step: no questions outside sign-up, and a save refused with them is saved again without', async () => {
+   let asked = 0;
+   const count = async () => (asked++, true);
+   // The Documents page (loan request): no intake read at all, never asked.
+   const loan = world({ files: { [P('1.png')]: img('L') }, reads: { L: doc({ transactions: [...filler, tx('2026-11-10', 6500, 'Received from Rosa Lim')] }) }, asksOn: count });
+   assert((await readStatementFiles(loan.deps, UID, { statement_id: SID, paths: [P('1.png')] })).ok);
+   assertEquals([asked, loan.state.intake.length], [0, 0]);
+   // Too long with the asks: saved without them, and the phone gets what was saved.
+   const big = world({
+      files: { [G(1)]: img('ONE') },
+      reads: { ONE: doc({ holder_name: 'Maria Santos', transactions: [...filler, tx('2026-11-10', 6500, 'Received from Rosa Lim')] }) },
+      row: REG,
+      asksOn: on,
+      refuseAsks: true
+   });
+   const r = await readStatementFiles(big.deps, UID, { statement_id: SID, paths: [G(1)] });
+   assert(r.ok);
+   assertEquals(big.state.intake.length, 1);
+   assertEquals('asks' in (lastIntake(big.state) as object), false);
+   assertEquals(r.intake_read, lastIntake(big.state));
+});
+
+// The real asksOn (statementDeps): a stand-in database that records every query.
+const fakeDb = (data: { settings: Record<string, string>; market: string | null; ps: Array<{ id: string; user_id: string; status: string; intake_flow: boolean }> }) => {
+   const queries: string[] = [];
+   const from = (table: string) => {
+      const filters: Array<[string, unknown]> = [];
+      let inKeys: string[] | null = null;
+      const rows = () => {
+         if (table === 'telegram_bot_settings') return Object.entries(data.settings).filter(([k]) => !inKeys || inKeys.includes(k)).map(([key, value]) => ({ key, value }));
+         if (table === 'users') return [{ id: UID, market: data.market }];
+         return data.ps as Array<Record<string, unknown>>;
+      };
+      const pick = () => rows().filter((r) => filters.every(([c, v]) => (r as Record<string, unknown>)[c] === v));
+      const b = {
+         select: () => b,
+         eq: (c: string, v: unknown) => (filters.push([c, v]), b),
+         in: (_c: string, keys: string[]) => ((inKeys = keys), b),
+         maybeSingle: () => Promise.resolve({ data: pick()[0] ?? null, error: null }),
+         then: (ok: (v: unknown) => unknown, bad?: (e: unknown) => unknown) => Promise.resolve({ data: pick(), error: null }).then(ok, bad)
+      };
+      queries.push(table);
+      return b;
+   };
+   return { svc: { from } as unknown as Parameters<typeof statementDeps>[0], queries };
+};
+
+Deno.test('statementDeps.asksOn: off asks the database nothing more; Indonesia, no open pre-screening → no; otherwise yes', async () => {
+   const open = [{ id: 'ps-1', user_id: UID, status: 'open', intake_flow: true }];
+   const off = fakeDb({ settings: {}, market: null, ps: open });
+   const d0 = statementDeps(off.svc, undefined);
+   await d0.lists();
+   assertEquals(await d0.asksOn!(UID, 'ps-1'), false);
+   assertEquals(off.queries, ['telegram_bot_settings']);
+
+   const ph = fakeDb({ settings: { evidence_signup: 'on' }, market: null, ps: open });
+   const d1 = statementDeps(ph.svc, undefined);
+   await d1.lists();
+   assertEquals(await d1.asksOn!(UID, 'ps-1'), true);
+   assertEquals(ph.queries.filter((q) => q === 'telegram_bot_settings').length, 1);
+
+   assertEquals(await statementDeps(fakeDb({ settings: { evidence_signup: 'on' }, market: 'ID', ps: open }).svc, undefined).asksOn!(UID, 'ps-1'), false);
+   const sent = [{ id: 'ps-1', user_id: UID, status: 'sent', intake_flow: true }];
+   assertEquals(await statementDeps(fakeDb({ settings: { evidence_signup: 'on' }, market: null, ps: sent }).svc, undefined).asksOn!(UID, 'ps-1'), false);
+   assertEquals(await statementDeps(fakeDb({ settings: { evidence_signup: 'on' }, market: null, ps: [] }).svc, undefined).asksOn!(UID, 'ps-1'), false);
+   assertEquals(await statementDeps(fakeDb({ settings: { evidence_signup: 'test', evidence_signup_test_user_ids: OTHER }, market: null, ps: open }).svc, undefined).asksOn!(UID, 'ps-1'), false);
+   assertEquals(await statementDeps(fakeDb({ settings: { evidence_signup: 'test', evidence_signup_test_user_ids: UID }, market: null, ps: open }).svc, undefined).asksOn!(UID, 'ps-1'), true);
+});
+
+Deno.test('statement step, Indonesia / no open pre-screening: asksOn says no → no asks', async () => {
+   const { deps, state } = world({
+      files: { [G(1)]: img('ONE') },
+      reads: { ONE: doc({ holder_name: 'Siti Rahma', transactions: [...filler, tx('2026-11-10', 6500, 'Received from Budi Santoso')] }) },
+      row: REG,
+      asksOn: async () => false
+   });
+   assert((await readStatementFiles(deps, UID, { statement_id: SID, paths: [G(1)] })).ok);
+   assertEquals('asks' in (lastIntake(state) as object), false);
 });

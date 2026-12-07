@@ -5,6 +5,7 @@ import { type ComponentType, useRef, useState } from 'react';
 
 import { Loader2 } from 'lucide-react';
 
+import BizExample from '@/app/screen/intake/BizExample';
 import { BIZ, EVIDENCE, PARTS, UI } from '@/app/screen/intake/copy';
 import type { UploadState } from '@/app/screen/intake/IntakeCard';
 import { OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
@@ -25,9 +26,10 @@ const ACCEPT: Record<BizPhoto['how'], string> = {
 };
 
 /**
- * One business photo: the "good one" hint line, one button that repeats the action (Take photo / Send screenshot /
- * Record), and one small link ("I don't keep one" from the table, else "I can't"). Never stuck: the flow moves on by
- * itself after 3 reads that fail (IntakeFlow), and the link always moves on (a person asks in the call).
+ * One business photo: a drawn example of a good one with one tip (BizExample; the video: its hint line), one button
+ * that repeats the action (Take photo / Send screenshot / Record), and one small link ("I don't keep one" from the
+ * table, else "I can't"). Never stuck: the flow moves on by itself after 3 reads that fail (IntakeFlow), and the link
+ * always moves on (a person asks in the call).
  */
 export function BizPhotoCard({
    photo,
@@ -79,7 +81,8 @@ export function BizPhotoCard({
                {PARTS.photoOf(number.i, number.n)[lang]}
             </p>
          ) : null}
-         <p className={lineClass}>{photo.hint[lang]}</p>
+         {/* What a good one looks like: a small drawn example (never a real photo) and one tip; the video keeps its line. */}
+         {photo.how === 'video' ? <p className={lineClass}>{photo.hint[lang]}</p> : <BizExample lang={lang} photo={photo} />}
          {uploadError ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null}
          {busy ? (
             <div

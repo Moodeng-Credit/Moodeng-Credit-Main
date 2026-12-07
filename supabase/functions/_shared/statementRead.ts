@@ -13,6 +13,11 @@
 //     "I can see 12 Nov to 28 Nov. I still need 1 Nov to 11 Nov."
 //   - At registration the same read is saved as the income questions' GCash history read (intake_save_read
 //     'gcash'), so the interviewer asks its own follow-up once and the server's grading sees it.
+//   - EVIDENCE read-then-ask (switch evidence_signup, Philippines only, an open sign-up pre-screening): that saved read
+//     also carries the GCash card's follow-up questions (intakeFollowups.ts asksOf('gcash', …): who a big sender is,
+//     where cash put in came from), worked out in code from the merged rows of EVERY file sent so far — each call
+//     replaces the list, it never adds to it. intake_save_read clears the old answers about the 'gcash' card whenever
+//     a new read is saved, as on the GCash card. Switch off: no extra query, the same saved read as before.
 // Dependencies are injected (StatementDeps) so the deno tests run without DeepSeek or a database.
 import { getDocumentProxy } from 'npm:unpdf@1.8.1';
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -20,10 +25,13 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, type ScanInput, scansOnValue } from './documentScans.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue } from './incomeDefinitions.ts';
 import { type Extracted, type IncomeProofRead, namesMatch, readIncomeDoc, readPdfInfo } from './incomeDocs.ts';
+import { evidenceSignupOn } from './gscoreRead.ts';
+import { asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { DEFAULT_LISTS, historyFacts, type Lists, mergeTransactions } from './intakeHistory.ts';
-import { loadLists, toIntakeRead } from './intakeRead.ts';
+import { loadIntakeSettings, toIntakeRead } from './intakeRead.ts';
 import { addDays, coverageOf, type Coverage, fileRange, isOld, LOOKBACK_DAYS, manilaToday, MIN_DAYS_DEFAULT, type Range } from './statementCoverage.ts';
 import { passwordCandidates, providerOf, typedMatchesSurname } from './statementPasswords.ts';
+import { scanFacts } from './scanFacts.ts';
 
 export const STATEMENT_KINDS = new Set(['statement_read']);
 export const STATEMENT_MAX_FILES = 20;
@@ -71,7 +79,14 @@ export type StatementDeps = {
    loadDraft: (id: string) => Promise<Extracted['transactions']>;
    saveDraft: (id: string, rows: Extracted['transactions']) => Promise<void>;
    saveRead: (id: string, files: FileOut[], summary: Record<string, unknown>) => Promise<boolean>;
-   saveIntakeRead: (preScreeningId: string, read: unknown) => Promise<void>;
+   /** false = the save was refused (an error); true / nothing = saved. */
+   saveIntakeRead: (preScreeningId: string, read: unknown) => Promise<boolean | void>;
+   /**
+    * EVIDENCE read-then-ask: true when this sign-up statement's read carries the follow-up questions — evidence_signup
+    * on for this person, not on the Indonesia track, and this pre-screening still open for the income questions. With
+    * the switch off it answers from the settings the read already loaded (no query of its own). Absent = never.
+    */
+   asksOn?: (userId: string, preScreeningId: string) => Promise<boolean>;
    /** document_scans setting (documentScans.ts). Absent = off. */
    scansOn?: () => Promise<boolean>;
    /** Keep the reader's full output of one file (background; never throws, never awaited). */
@@ -297,8 +312,24 @@ export async function readStatementFiles(deps: StatementDeps, userId: string, bo
       const doc = firstRead.doc ? { ...firstRead.doc, transactions: recent } : null;
       const firstPath = files.find((f) => f.path.includes('/intake-gcash-'))?.path ?? files[0].path;
       // statement: true — when it shows money coming in it also stands in for the income proof (cards.statementIncomeRead).
-      intakeRead = { ...toIntakeRead('gcash', firstPath, synth, doc, { lists, today }), statement: true };
-      await deps.saveIntakeRead(row.pre_screening_id, intakeRead).catch(() => undefined);
+      const read = { ...toIntakeRead('gcash', firstPath, synth, doc, { lists, today }), statement: true as const };
+      intakeRead = read;
+      // EVIDENCE read-then-ask: the GCash card's questions, from the merged rows of every file so far (built here, once
+      // per save of the whole read, never per file): the same ask ids (gcash:s0…) the phone, the answer and the team
+      // view already know. Their own money in is not asked about as someone else's (the account's real name).
+      if (doc && read.readable && (read.currency ?? 'PHP').toUpperCase() === 'PHP' && deps.asksOn) {
+         if (await deps.asksOn(userId, row.pre_screening_id).catch(() => false)) {
+            const facts = scanFacts(doc, { holderName: account.names[0] ?? null });
+            const lines = Array.isArray(doc.payslip?.deduction_lines) && doc.payslip.deduction_lines.length > 0;
+            intakeRead = withAsks(read, asksOf('gcash', facts, { lines }));
+         }
+      }
+      const saved = await deps.saveIntakeRead(row.pre_screening_id, intakeRead).catch(() => false);
+      // EVIDENCE: the asks never fail a save: refused with them, the read is saved again without them.
+      if (saved === false && intakeRead !== read) {
+         intakeRead = withoutAsks(intakeRead as typeof read);
+         await deps.saveIntakeRead(row.pre_screening_id, intakeRead).catch(() => undefined);
+      }
    }
    const worst = PRIORITY.find((p) => results.some((x) => x.out.problem === p)) ?? null;
    const worstFile = worst ? results.find((x) => x.out.problem === worst) : null;
@@ -339,6 +370,18 @@ const settingsOf = (svc: SupabaseClient) => {
          () => ({})
       );
       statementSettings.set(svc, got);
+   }
+   return got;
+};
+
+// The team's lists and the evidence_signup switch: one settings query per client (one per call), intakeRead's own. The
+// switch check reuses it, so with the switch off nothing more is asked of the database.
+const intakeSettingsBy = new WeakMap<SupabaseClient, ReturnType<typeof loadIntakeSettings>>();
+const intakeSettingsOf = (svc: SupabaseClient) => {
+   let got = intakeSettingsBy.get(svc);
+   if (!got) {
+      got = loadIntakeSettings(svc);
+      intakeSettingsBy.set(svc, got);
    }
    return got;
 };
@@ -393,7 +436,16 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
       const birthdate = (dob as { date_of_birth?: string | null } | null)?.date_of_birth ?? null;
       return { names, phones, birthdate };
    },
-   lists: () => loadLists(svc),
+   lists: async () => (await intakeSettingsOf(svc)).lists,
+   asksOn: async (userId, preScreeningId) => {
+      const { evidenceSignup } = await intakeSettingsOf(svc);
+      if (!evidenceSignupOn(evidenceSignup.value, evidenceSignup.testIds, userId)) return false;
+      const [{ data: me, error: e1 }, { data: ps, error: e2 }] = await Promise.all([
+         svc.from('users').select('market').eq('id', userId).maybeSingle(),
+         svc.from('pre_screenings').select('id').eq('id', preScreeningId).eq('user_id', userId).eq('status', 'open').eq('intake_flow', true).maybeSingle()
+      ]);
+      return !e1 && !e2 && Boolean(ps) && (me as { market?: string | null } | null)?.market !== 'ID';
+   },
    minDays: async () => {
       const n = Number((await settingsOf(svc)).statement_min_days_covered);
       return Number.isInteger(n) && n >= 1 && n <= 30 ? n : MIN_DAYS_DEFAULT;
@@ -419,5 +471,6 @@ export const statementDeps = (svc: SupabaseClient, apiKey: string | undefined): 
    saveIntakeRead: async (preScreeningId, read) => {
       const { error } = await svc.rpc('intake_save_read', { p_id: preScreeningId, p_card: 'gcash', p_read: read });
       if (error) console.warn('statement: intake read not saved', error.message);
+      return !error;
    }
 });

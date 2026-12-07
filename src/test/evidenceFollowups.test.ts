@@ -161,7 +161,7 @@ describe('followupsFor (phone): the questions still to ask', () => {
    it('the read’s asks, in order, with the options and "Something else" only on sender / cash in', () => {
       const list = followupsFor('gcash', gcash);
       expect(list.map((f) => f.id)).toEqual(['gcash:s0', 'gcash:s1', 'gcash:c0']);
-      expect(list[0].options.map((o) => o.id)).toEqual(['employer', 'customer', 'family', 'me']);
+      expect(list[0].options.map((o) => o.id)).toEqual(['employer', 'customer', 'family', 'me', 'unsure']);
       expect(list.every((f) => f.other)).toBe(true);
       const slip = read(
          'proof',
@@ -274,14 +274,15 @@ describe('words', () => {
       expect(EVIDENCE.half('Nov 1–15', 'Nov 16–30').en).toBe('This payslip is **Nov 1–15**. Now send **Nov 16–30**.');
       expect(EVIDENCE.halfButton.en).toBe('Send the other half');
       expect(EVIDENCE.halfOnce.en).toBe('I am paid once a month');
-      expect(FOLLOWUP_OPTIONS.sender.map((o) => o.label.en)).toEqual(['My employer', 'A customer', 'Family', 'Me. I put cash in']);
+      expect(FOLLOWUP_OPTIONS.sender.map((o) => o.label.en)).toEqual(['My employer', 'A customer', 'Family', 'Me. I put cash in', 'Not sure']);
       expect(FOLLOWUP_OPTIONS.cash_in.map((o) => o.label.en)).toEqual([
          'My pay, given in cash',
          'Sales from my business',
          'Someone lent it to me',
-         'Savings at home'
+         'Savings at home',
+         'Not sure'
       ]);
-      expect(FOLLOWUP_OPTIONS.deduct.map((o) => o.label.en)).toEqual(['Yes, for a while', 'It ends soon', 'It is finished']);
+      expect(FOLLOWUP_OPTIONS.deduct.map((o) => o.label.en)).toEqual(['Yes, for a while', 'It ends soon', 'It is finished', 'Not sure']);
       expect(FOLLOWUP_OPTIONS.lump.map((o) => o.label.en)).toEqual([
          'Tax, SSS, PhilHealth',
          'A loan I am paying',
@@ -322,14 +323,14 @@ describe('the cards draw (switch on)', () => {
             employer: null
          })
       )[0];
-   it('sender: four taps and the "Something else" link', () => {
+   it('sender: four taps, the "Something else" link, then "Not sure"', () => {
       const html = renderToStaticMarkup(h(FollowupCard, { ask: ask('sender'), lang: 'en', onAnswer: noop }));
       expect(html.match(/role="radio"/g)?.length).toBe(4);
       expect(html).toContain('Something else');
    });
-   it('deduction: three taps, no typing', () => {
+   it('deduction: three taps and "Not sure", no typing', () => {
       const html = renderToStaticMarkup(h(FollowupCard, { ask: ask('deduct'), lang: 'en', onAnswer: noop }));
-      expect(html.match(/role="radio"/g)?.length).toBe(3);
+      expect(html.match(/role="radio"/g)?.length).toBe(4);
       expect(html).not.toContain('Something else');
    });
    it('"Something else": one short line of at most 80 characters', () => {
