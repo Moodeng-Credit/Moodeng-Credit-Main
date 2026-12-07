@@ -213,6 +213,11 @@ export const APPS = {
       'Still stuck? **Show us in your call**.',
       'Hindi pa rin? **Ipakita sa amin sa call mo**.' // FIL: native check
    ),
+   // Variety: the fallback's own line in the speech bubble (the body then has only the button).
+   callTitle: t(
+      'No problem. **Show us** in your call.',
+      'Okay lang. **Ipakita sa amin** sa call mo.' // FIL: native check
+   ),
    tooBig: t(
       'That recording is too big. Record again, under 15 seconds.',
       'Masyadong malaki ang recording. Mag-record ulit, hanggang 15 segundo.' // FIL: native check
@@ -374,6 +379,15 @@ export const EVIDENCE = {
       'Still stuck? **Show it to us in your call**. Keep the app open on another phone.',
       'Hindi pa rin? **Ipakita sa amin sa call mo**. Buksan ang app sa ibang phone.' // FIL: native check
    ),
+   // Variety: the GScore fallback's own line in the speech bubble, and the one line left under it.
+   callTitle: t(
+      'No problem. **Show it to us** in your call.',
+      'Okay lang. **Ipakita sa amin** sa call mo.' // FIL: native check
+   ),
+   callKeepOpen: t(
+      'Keep the app open on another phone.',
+      'Buksan ang app sa ibang phone.' // FIL: native check
+   ),
    inTheCall: t(
       'Okay, in the call',
       'Sige, sa call' // FIL: native check
@@ -445,6 +459,66 @@ export const EVIDENCE = {
       'I am paid once a month',
       'Isang beses lang ako sinasahuran kada buwan' // FIL: native check
    )
+};
+/**
+ * EVIDENCE variety (switch evidence_signup): the "part done" screens between the parts of sign-up and the "Photo 1 of 3"
+ * label (src/lib/intake/variety.ts). No meter, no percentage.
+ */
+export const PARTS = {
+   names: {
+      about: t(
+         'About you',
+         'Tungkol sa iyo' // FIL: native check
+      ),
+      papers: t(
+         'Your papers',
+         'Ang mga papel mo' // FIL: native check
+      ),
+      photos: t(
+         'A few photos',
+         'Ilang photo' // FIL: native check
+      )
+   },
+   done: (k: number, n: number) =>
+      t(
+         `**Part ${k} of ${n}** done.`,
+         `Tapos na ang **Part ${k} ng ${n}**.` // FIL: native check
+      ),
+   quick: t(
+      'That was the quick part.',
+      'Iyon ang mabilis na parte.' // FIL: native check
+   ),
+   onlyPhotos: t(
+      'Only photos left.',
+      'Mga photo na lang ang natitira.' // FIL: native check
+   ),
+   onlyVideo: t(
+      'Only a short video left.',
+      'Isang maikling video na lang.' // FIL: native check
+   ),
+   nextPapers: t(
+      'Next: your papers',
+      'Susunod: ang mga papel mo' // FIL: native check
+   ),
+   nextPhotos: (n: number) =>
+      n === 1
+         ? t(
+              'Next: 1 photo',
+              'Susunod: 1 photo' // FIL: native check
+           )
+         : t(
+              `Next: ${n} photos`,
+              `Susunod: ${n} photo` // FIL: native check
+           ),
+   nextVideo: t(
+      'Next: a short video',
+      'Susunod: isang maikling video' // FIL: native check
+   ),
+   photoOf: (i: number, n: number) =>
+      t(
+         `Photo ${i} of ${n}`,
+         `Photo ${i} ng ${n}` // FIL: native check
+      )
 };
 /** The month name for the upload card (month = 0..11, from src/lib/intake/evidence.ts lastFullMonth). */
 export const monthText = (month: number): Text => t(EVIDENCE.months.en[month] ?? '', EVIDENCE.months.fil[month] ?? '');

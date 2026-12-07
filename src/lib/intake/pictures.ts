@@ -8,7 +8,7 @@ import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 // Switch telegram_bot_settings 'intake_pictures' = off (default) | test | on (+ intake_pictures_test_user_ids),
 // asked through intake_pictures_state() (migration 20261201213000). Off, failing or missing = today's header.
 
-export type IntakeScene = 'steps' | 'earn' | 'lantern' | 'home' | 'dusk' | 'bay' | 'hill';
+export type IntakeScene = 'steps' | 'earn' | 'lantern' | 'home' | 'dusk' | 'bay' | 'hill' | 'fiesta';
 export type IntakePicture = { scene: IntakeScene; pose: string };
 
 /**

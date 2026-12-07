@@ -5,7 +5,7 @@ import { type ComponentType, useRef, useState } from 'react';
 
 import { Loader2 } from 'lucide-react';
 
-import { BIZ, EVIDENCE, UI } from '@/app/screen/intake/copy';
+import { BIZ, EVIDENCE, PARTS, UI } from '@/app/screen/intake/copy';
 import type { UploadState } from '@/app/screen/intake/IntakeCard';
 import { OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
@@ -36,9 +36,12 @@ export function BizPhotoCard({
    uploadError,
    onFiles,
    onSkip,
-   Recorder
+   Recorder,
+   number
 }: {
    photo: BizPhoto;
+   /** EVIDENCE variety: "Photo 2 of 4" (src/lib/intake/variety.ts photoNumberOf); none for a video, permit or notebook. */
+   number?: { i: number; n: number } | null;
    lang: Lang;
    uploadState: UploadState;
    uploadError: string | null;
@@ -68,6 +71,14 @@ export function BizPhotoCard({
             ref={fileRef}
             type="file"
          />
+         {number ? (
+            <p
+               className="-mb-2 text-[13px] font-bold uppercase tracking-[0.04em] text-[#7661f9] dark:text-[#b9a8ff]"
+               data-testid="business-photo-number"
+            >
+               {PARTS.photoOf(number.i, number.n)[lang]}
+            </p>
+         ) : null}
          <p className={lineClass}>{photo.hint[lang]}</p>
          {uploadError ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null}
          {busy ? (

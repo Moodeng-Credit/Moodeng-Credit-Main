@@ -132,11 +132,24 @@ const SELLER = {
    gscore: { status: 'call' },
    side: { has: 'no' }
 };
+// The rest of the same seller's cards, up to the last tap question: the business photos come last (variety: "A few photos").
+const REST = {
+   permit: 'dti',
+   proof: { files: [], skipped: true },
+   rent: { mode: 'none', amount: null },
+   bills: { none: false, amount: 800 },
+   late: { v: 'no' },
+   debts: { has: 'no', who: [], monthly: null, late: null },
+   bill: { files: [], skipped: true },
+   purpose: { v: 'bills' },
+   payback: 'payday',
+   backup: 'wait'
+};
 const open = (answers: Record<string, unknown>, onFinish = vi.fn()) =>
    mount(h(IntakeFlow, { token: TOKEN, boot: { answers, reads: {} }, locale: 'en', onFinish, onExitBack: vi.fn() } as never));
 
 describe('business branch, both switches on (mounted)', () => {
-   it('Q-BIZ: a tap goes to the business record, then the first photo of that kind', async () => {
+   it('Q-BIZ: a tap goes to the business record, then the permit (a tap question); the photos of that kind come last', async () => {
       await open(SELLER);
       await settle();
       expect(container.textContent).toContain('What kind of business?');
@@ -145,12 +158,21 @@ describe('business branch, both switches on (mounted)', () => {
       expect(api.saveBusiness).toHaveBeenCalledWith('business:type', { type: 'food' });
       expect(api.saveEvidence).not.toHaveBeenCalled();
       expect(api.saveIntakeCard.mock.calls.some((c) => String((c as unknown[])[1]).startsWith('biz'))).toBe(false);
+      expect(photoOn()).toBeNull();
+      expect(container.textContent).toContain('Do you have a permit?');
+      await tap('DTI');
+      await settle(800);
+      expect(api.saveBusiness).toHaveBeenCalledWith('business:permit', { permit: 'dti' });
+      await mount(h('div'));
+      await open({ ...SELLER, biztype: 'food', ...REST });
+      await settle();
       expect(photoOn()).toBe('business-photo-menu');
       expect(container.textContent).toContain('Take a photo of your menu with prices');
-   });
+      expect(container.querySelector('[data-testid="business-photo-number"]')?.textContent).toBe('Photo 1 of 4');
+   }, 15_000);
 
    it('a photo: three reads that fail → "ask in the call" and on; a read that shows it → on, nothing written from the phone', async () => {
-      await open({ ...SELLER, biztype: 'food' });
+      await open({ ...SELLER, biztype: 'food', ...REST });
       await settle();
       expect(photoOn()).toBe('business-photo-menu');
       await sendPhoto();
@@ -182,9 +204,10 @@ describe('business branch, both switches on (mounted)', () => {
       expect(photoOn()).toBe('business-photo-receipt');
    });
 
-   it('the questions, then the permit and its photo', async () => {
+   it('the questions, then the permit’s photo', async () => {
       const done = {
          ...SELLER,
+         ...REST,
          biztype: 'food',
          biz0: { type: 'food', status: 'call' },
          biz1: { type: 'food', status: 'read' },
@@ -209,11 +232,9 @@ describe('business branch, both switches on (mounted)', () => {
       await tap('Every few days');
       await settle(800);
       expect(api.saveBusiness).toHaveBeenCalledWith('business:ask:buy', { v: 'few_days' });
-      expect(container.textContent).toContain('Do you have a permit?');
-      await tap('DTI');
-      await settle(800);
-      expect(api.saveBusiness).toHaveBeenCalledWith('business:permit', { permit: 'dti' });
       expect(photoOn()).toBe('business-photo-permit');
+      // The permit photo is not counted in "Photo i of N".
+      expect(container.querySelector('[data-testid="business-photo-number"]')).toBeNull();
       expect(container.textContent).toContain('Take a photo of it.');
       // ~3.6 s of waits by design: a longer limit so a busy machine does not time it out.
    }, 15_000);
@@ -239,7 +260,7 @@ describe('business branch, both switches on (mounted)', () => {
       await mount(
          h(IntakeFlow, {
             token: TOKEN,
-            boot: { answers: { ...SELLER, biztype: 'other' }, reads: {} },
+            boot: { answers: { ...SELLER, ...REST, biztype: 'other' }, reads: {} },
             locale: 'en',
             onFinish: vi.fn(),
             onExitBack: vi.fn(),
@@ -274,7 +295,7 @@ describe('business branch, both switches on (mounted)', () => {
       await mount(
          h(IntakeFlow, {
             token: TOKEN,
-            boot: { answers: { ...SELLER, biztype: 'other' }, reads: {} },
+            boot: { answers: { ...SELLER, ...REST, biztype: 'other' }, reads: {} },
             locale: 'en',
             onFinish: vi.fn(),
             onExitBack: vi.fn(),
@@ -298,8 +319,8 @@ describe('business branch, both switches on (mounted)', () => {
       expect(api.saveBusiness).not.toHaveBeenCalled();
    });
 
-   it('the end: the page gets no business answer or read', async () => {
-      api.readEvidenceCache.mockReturnValue({ biztype: 'other', biz0: { type: 'other', status: 'sent' }, permit: 'none' });
+   it('the end: "Part 2 of 3 done", the short video last; the page gets no business answer or read', async () => {
+      api.readEvidenceCache.mockReturnValue({ biztype: 'other', permit: 'none' });
       const all = {
          ...SELLER,
          proof: { files: [], skipped: true },
@@ -316,9 +337,18 @@ describe('business branch, both switches on (mounted)', () => {
       const onFinish = vi.fn();
       await open(all, onFinish);
       await settle(300);
-      // The business answers kept on this phone are all valid: the flow opens on the last card.
+      // The business answers kept on this phone are valid: the flow opens on the last tap question.
       expect(container.textContent).toContain('If we can’t lend this time');
       await tap('Wait for my next sales');
+      await settle(800);
+      // The end of "Your papers": one short screen, never a card, then the photos part.
+      expect(container.querySelector('[data-testid="intake-part-done-2"]')).toBeTruthy();
+      expect(container.textContent).toContain('Part 2 of 3 done. Only a short video left.');
+      expect(onFinish).not.toHaveBeenCalled();
+      await tap('Next: a short video');
+      await settle(300);
+      expect(photoOn()).toBe('business-photo-video');
+      await tap('I can’t');
       await settle(800);
       expect(onFinish).toHaveBeenCalled();
       const [, b] = onFinish.mock.calls[0] as [unknown, { answers: Record<string, unknown>; reads: Record<string, unknown> }];

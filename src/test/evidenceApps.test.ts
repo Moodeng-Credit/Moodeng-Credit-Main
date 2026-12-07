@@ -271,13 +271,14 @@ describe('the card draws', () => {
       expect(draw('record', 'ios', false, APPS.tooBig.en)).toContain(APPS.tooBig.en);
    });
    it('screenshots, then the call: one way at a time, never stuck', () => {
+      // The step's own line is the speech bubble's (IntakeFlow), not repeated in the card.
       const shots = draw('shots');
-      expect(shots).toContain('Take screenshots of every page of apps');
+      expect(shots).not.toContain('Take screenshots of every page of apps');
       expect(shots).toContain('Send screenshots');
       expect(shots).toContain('multiple');
       expect(shots).not.toContain('Send recording');
       const call = draw('call');
-      expect(call).toContain('Show us in your call');
+      expect(call).not.toContain('Show us in your call');
       expect(call).toContain('Okay, in the call');
       expect(call).not.toContain('Send screenshots');
    });

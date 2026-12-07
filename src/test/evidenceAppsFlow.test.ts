@@ -130,7 +130,7 @@ afterEach(async () => {
 });
 
 const TOKEN = 'd'.repeat(32);
-// Made-up Maria Santos: a job, a payslip read, debts answered; the apps card is next.
+// Made-up Maria Santos: a job, a payslip read, every question answered; the apps card is next.
 const MARIA = {
    work: 'job',
    payday: 'd1530',
@@ -140,7 +140,10 @@ const MARIA = {
    lands: 'cash',
    side: { has: 'no', from: [], amount: null },
    proof: { files: [{ path: 't/intake-proof-1.jpg', name: 'p.jpg', mime: 'image/jpeg', size: 1 }] },
-   debts: { has: 'no', who: [], monthly: null, late: null }
+   debts: { has: 'no', who: [], monthly: null, late: null },
+   // The apps recording comes last (variety: "A few photos"), after the last tap question.
+   purpose: { v: 'bills' },
+   payback: 'payday'
 };
 const READS = {
    proof: {
