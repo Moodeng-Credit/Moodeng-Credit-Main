@@ -1,0 +1,182 @@
+// EVIDENCE business branch (switch evidence_business): the photo card and the question card, in the income questions'
+// own styling. The words come from the one table (src/lib/intake/business.ts). Pure props: no Supabase, no switch
+// reads, so they can be shown alone. The card's title (the table's words) is drawn by IntakeFlow as for every card.
+import { useRef, useState } from 'react';
+
+import { Loader2 } from 'lucide-react';
+
+import { BIZ, EVIDENCE, UI } from '@/app/screen/intake/copy';
+import type { UploadState } from '@/app/screen/intake/IntakeCard';
+import { OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
+import { BIZ_OTHER, BIZ_TEXT_MAX, bizAnswerOk, type BizAsk, type BizPhoto } from '@/lib/intake/business';
+import type { Lang } from '@/lib/intake/cards';
+import { PrimaryButton } from '@/views/dashboard/components/connectKit';
+
+const linkClass = 'text-center text-[14px] font-semibold text-[#7661f9] underline';
+const lineClass = 'rounded-[16px] bg-[#f4f1fb] px-4 py-3 text-[15px] text-[#3b2f4a] dark:bg-[#221a31] dark:text-[#f5f0ff]';
+
+const ACCEPT: Record<BizPhoto['how'], string> = {
+   photo: 'image/jpeg,image/png,image/webp',
+   screenshot: 'image/jpeg,image/png,image/webp',
+   video: 'video/mp4,video/webm,video/quicktime'
+};
+
+/**
+ * One business photo: the "good one" hint line, one button that repeats the action (Take photo / Send screenshot /
+ * Record), and one small link ("I don't keep one" from the table, else "I can't"). Never stuck: the flow moves on by
+ * itself after 3 reads that fail (IntakeFlow), and the link always moves on (a person asks in the call).
+ */
+export function BizPhotoCard({
+   photo,
+   lang,
+   uploadState,
+   uploadError,
+   onFiles,
+   onSkip
+}: {
+   photo: BizPhoto;
+   lang: Lang;
+   uploadState: UploadState;
+   uploadError: string | null;
+   onFiles: (files: File[]) => void;
+   /** skip = the table's own link ("I don't keep one"); cant = "I can't". */
+   onSkip: (why: 'skip' | 'cant') => void;
+}) {
+   const fileRef = useRef<HTMLInputElement>(null);
+   const busy = uploadState === 'uploading' || uploadState === 'checking';
+   return (
+      <div className="flex flex-col gap-4" data-testid={`business-photo-${photo.id}`}>
+         <input
+            accept={ACCEPT[photo.how]}
+            // A photo or a video opens the camera; a screenshot opens the gallery.
+            {...(photo.how === 'screenshot' ? {} : { capture: 'environment' as const })}
+            className="hidden"
+            onChange={(e) => {
+               const files = e.target.files ? Array.from(e.target.files).slice(0, 1) : [];
+               if (fileRef.current) fileRef.current.value = '';
+               if (files.length) onFiles(files);
+            }}
+            ref={fileRef}
+            type="file"
+         />
+         <p className={lineClass}>{photo.hint[lang]}</p>
+         {uploadError ? <p className="text-center text-[14px] font-semibold text-[#c2410c]">{uploadError}</p> : null}
+         {busy ? (
+            <div
+               aria-live="polite"
+               className="flex items-center justify-center gap-2 rounded-[16px] bg-[#f4f1fb] px-4 py-4 text-[15px] font-semibold text-[#594d65] dark:bg-[#221a31] dark:text-[#d9cfe8]"
+               role="status"
+            >
+               <Loader2 aria-hidden className="size-5 animate-spin text-[#7661f9]" />
+               {uploadState === 'uploading' ? UI.uploading[lang] : UI.checking[lang]}
+            </div>
+         ) : (
+            <>
+               <PrimaryButton onClick={() => fileRef.current?.click()}>
+                  {photo.how === 'screenshot'
+                     ? EVIDENCE.sendScreenshot[lang]
+                     : photo.how === 'video'
+                       ? BIZ.record[lang]
+                       : BIZ.takePhoto[lang]}
+               </PrimaryButton>
+               <button className={linkClass} onClick={() => onSkip(photo.skip ? 'skip' : 'cant')} type="button">
+                  {(photo.skip ?? EVIDENCE.cant)[lang]}
+               </button>
+            </>
+         )}
+      </div>
+   );
+}
+
+export type BizAskValue = { v?: string; n?: number; text?: string };
+
+/**
+ * One of the table's questions after the photos: one tap (and a small "Something else" link where the table has one),
+ * or one number / peso box and Next.
+ */
+export function BizAskCard({
+   ask,
+   lang,
+   value,
+   onAnswer,
+   startOther = false
+}: {
+   ask: BizAsk;
+   lang: Lang;
+   value: BizAskValue | null | undefined;
+   onAnswer: (v: BizAskValue, auto: boolean) => void;
+   /** For the preview harness only. */
+   startOther?: boolean;
+}) {
+   const [picked, setPicked] = useState<string | null>(value?.v ?? null);
+   const [other, setOther] = useState(startOther || value?.v === BIZ_OTHER.id);
+   const [text, setText] = useState(value?.text ?? '');
+   const [n, setN] = useState<number | null>(typeof value?.n === 'number' ? value.n : null);
+   const sent = useRef(false);
+   const send = (v: BizAskValue, auto: boolean) => {
+      if (sent.current) return;
+      sent.current = true;
+      onAnswer(v, auto);
+   };
+   if (ask.kind !== 'tap') {
+      const whole = n == null ? null : Math.round(n);
+      return (
+         <div className="flex flex-col gap-4" data-testid={`business-ask-${ask.id}`}>
+            <PesoBox
+               autoFocus
+               id={`business-ask-${ask.id}`}
+               label={ask.kind === 'peso' ? BIZ.inPesos : BIZ.howMany}
+               lang={lang}
+               onChange={setN}
+               prefix={ask.kind === 'peso'}
+               value={n}
+            />
+            <PrimaryButton
+               disabled={whole == null || !bizAnswerOk(ask, { n: whole })}
+               onClick={() => whole != null && send({ n: whole }, false)}
+            >
+               {UI.next[lang]}
+            </PrimaryButton>
+         </div>
+      );
+   }
+   if (other)
+      return (
+         <div className="flex flex-col gap-4" data-testid={`business-ask-${ask.id}-other`}>
+            <ShortText
+               id={`business-ask-${ask.id}-other`}
+               label={BIZ.otherWhat}
+               lang={lang}
+               max={BIZ_TEXT_MAX}
+               onChange={setText}
+               value={text}
+            />
+            <PrimaryButton
+               disabled={!bizAnswerOk(ask, { v: BIZ_OTHER.id, text })}
+               onClick={() => send({ v: BIZ_OTHER.id, text: text.trim() }, false)}
+            >
+               {UI.next[lang]}
+            </PrimaryButton>
+         </div>
+      );
+   return (
+      <div className="flex flex-col gap-4" data-testid={`business-ask-${ask.id}`}>
+         <OptionList
+            lang={lang}
+            onPick={(id) => {
+               if (sent.current) return;
+               setPicked(id);
+               // A one-tap answer: the flow keeps the highlight a moment, then goes on.
+               send({ v: id }, true);
+            }}
+            options={ask.options ?? []}
+            value={picked}
+         />
+         {ask.other ? (
+            <button className={linkClass} onClick={() => setOther(true)} type="button">
+               {BIZ_OTHER.label[lang]}
+            </button>
+         ) : null}
+      </div>
+   );
+}

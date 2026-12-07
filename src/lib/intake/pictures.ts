@@ -48,7 +48,18 @@ export const INTAKE_PICTURES: Record<CardId | 'start', IntakePicture> = {
    jobstart: { scene: 'earn', pose: 'h-calendar' },
    lands: { scene: 'earn', pose: 'h-phone' },
    gcredit: { scene: 'dusk', pose: 'h-apps' },
-   gscore: { scene: 'steps', pose: 'h-phone' }
+   gscore: { scene: 'steps', pose: 'h-phone' },
+   // EVIDENCE business branch (switch evidence_business): existing poses only.
+   biztype: { scene: 'earn', pose: 'h-grow' },
+   biz0: { scene: 'steps', pose: 'h-camera' },
+   biz1: { scene: 'steps', pose: 'h-camera' },
+   biz2: { scene: 'steps', pose: 'h-camera' },
+   biz3: { scene: 'steps', pose: 'h-camera' },
+   bizq0: { scene: 'earn', pose: 'h-income' },
+   bizq1: { scene: 'earn', pose: 'h-think' },
+   permit: { scene: 'steps', pose: 'h-paper' },
+   bizp: { scene: 'steps', pose: 'h-camera' },
+   bizc: { scene: 'steps', pose: 'h-note' }
 };
 
 const DIR = '/intake-interview';

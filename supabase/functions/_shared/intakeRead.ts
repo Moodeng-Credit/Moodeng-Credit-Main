@@ -6,11 +6,14 @@
 // rows it read; a bill gets one extra note in the prompt (incomeDocs BILL_NOTE).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
+import { BIZ_IMAGE_TYPES, BIZ_MAX_FILES, BIZ_MAX_VIDEO_BYTES, BIZ_VIDEO_TYPES, bizEvidenceValue, bizIntakeRead, type BizRead, bizSystem, bizWarnings, normalizeBiz } from './bizRead.ts';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadHolderName, scansOnValue } from './documentScans.ts';
 import { evidenceSignupOn, GSCORE_IMAGE_TYPES, GSCORE_MAX_FILES, GSCORE_SYSTEM, gscoreEvidenceValue, gscoreIntakeRead, normalizeGscore } from './gscoreRead.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefinitions.ts';
 import { type AskCard, asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
-import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, PAYSLIP_LIST_NOTE, readIncomeDoc, slipsOf } from './incomeDocs.ts';
+import { fileMarkers, imageInfo, isAiSize } from './fileForensics.ts';
+import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, PAYSLIP_LIST_NOTE, READER_MODEL, readIncomeDoc, slipsOf } from './incomeDocs.ts';
+import { BIZ_SLOT, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from './intakeBusiness.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
 import { payMonth } from './payslipMonth.ts';
@@ -23,7 +26,8 @@ import { GAMBLING_SEED, LENDER_SEED } from './intakeInterviewSignals.ts'; // INT
 const BUCKET = 'pre-screenings';
 // extra = the other account sent on the "help us understand" card (spec 3.8), read like proof.
 // gscore = EVIDENCE (switch evidence_signup): the GScore screenshot, read by its own small reader (readGscoreUpload).
-const CARDS = new Set(['proof', 'bill', 'gcash', 'extra', 'gscore']);
+// biz0..biz3, bizp, bizc = EVIDENCE business branch (switch evidence_business): one business photo each (readBusinessUpload).
+const CARDS = new Set(['proof', 'bill', 'gcash', 'extra', 'gscore', 'biz0', 'biz1', 'biz2', 'biz3', 'bizp', 'bizc']);
 
 // Betting and gaming payees seen in GCash / Maya histories in the Philippines. Rows going OUT only.
 const BETTING =
@@ -250,7 +254,7 @@ export async function readIntakeUpload(
    // INTERVIEW hook: a history may be up to 6 files (scrolling screenshots), read 3 at a time.
    const list = (Array.isArray(paths) ? paths : [paths])
       .filter((p): p is string => typeof p === 'string')
-      .slice(0, card === 'gcash' ? HISTORY_MAX_FILES : card === 'gscore' ? GSCORE_MAX_FILES : 3);
+      .slice(0, card === 'gcash' ? HISTORY_MAX_FILES : card === 'gscore' ? GSCORE_MAX_FILES : isBizPhotoCard(card) ? BIZ_MAX_FILES : 3);
    if (!/^[0-9a-f]{32}$/.test(token) || typeof card !== 'string' || !CARDS.has(card) || !list.length)
       return { ok: false, error: 'bad_request' };
    if (list.some((p) => !p.startsWith(`${token}/intake-${card}-`) || p.includes('..'))) return { ok: false, error: 'bad_path' };
@@ -265,6 +269,7 @@ export async function readIntakeUpload(
    const row = data as { id: string; intake_flow: boolean } | null;
    if (!row?.intake_flow) return { ok: false, error: 'not_found' };
    if (card === 'gscore') return readGscoreUpload(svc, userId, row.id, path, apiKey);
+   if (isBizPhotoCard(card)) return readBusinessUpload(svc, userId, row.id, card, path, apiKey);
    let read: IntakeRead;
    // EVIDENCE (switch evidence_signup): a start date printed on the paper, written to the record once the read is saved.
    let paper: { date: string; doc_type: string | null } | null = null;
@@ -434,6 +439,109 @@ async function readGscoreUpload(
          { onConflict: 'user_id,key' }
       );
       if (evError) console.warn('gscore read: evidence save failed', evError.message);
+   }
+   return { ok: true, read: read as IntakeRead };
+}
+
+/**
+ * EVIDENCE business branch (switches evidence_signup AND evidence_business): one business photo at sign-up. Only for a
+ * person both switches are on for, never on the Indonesia track, and only after they picked a kind of business (the
+ * kind comes from their own business:type row, not from the phone). Its own small prompt built from the one table
+ * (bizRead.ts + intakeBusiness.ts), not the income reader, and no document scan. The "Something else" video gets no AI
+ * read (a person looks). The read is saved first (intake_save_read clears that photo's old rows), then the server writes
+ * business:photo:<slot> itself (source system), so a borrower can never type in what a photo shows. Never throws.
+ */
+async function readBusinessUpload(
+   svc: SupabaseClient,
+   userId: string,
+   preScreeningId: string,
+   card: BizSlotCard,
+   path: string,
+   apiKey: string | undefined
+): Promise<{ ok: boolean; error?: string; read?: IntakeRead }> {
+   let type: string | null = null;
+   try {
+      const [{ data: sw }, { data: me }, { data: kind }] = await Promise.all([
+         svc
+            .from('telegram_bot_settings')
+            .select('key, value')
+            .in('key', ['evidence_signup', 'evidence_signup_test_user_ids', 'evidence_business', 'evidence_business_test_user_ids']),
+         svc.from('users').select('market').eq('id', userId).maybeSingle(),
+         svc.from('borrower_evidence').select('value').eq('user_id', userId).eq('key', 'business:type').maybeSingle()
+      ]);
+      const rows = (sw as Array<{ key: string; value: string | null }> | null) ?? [];
+      const value = (k: string) => rows.find((r) => r.key === k)?.value ?? null;
+      if (!evidenceSignupOn(value('evidence_signup'), value('evidence_signup_test_user_ids'), userId)) return { ok: false, error: 'off' };
+      if (!evidenceSignupOn(value('evidence_business'), value('evidence_business_test_user_ids'), userId)) return { ok: false, error: 'off' };
+      if ((me as { market?: string | null } | null)?.market === 'ID') return { ok: false, error: 'off' };
+      const t = (kind as { value?: { type?: unknown } } | null)?.value?.type;
+      type = typeof t === 'string' ? t : null;
+   } catch {
+      return { ok: false, error: 'off' };
+   }
+   const photo = bizPhotoFor(card, type);
+   if (!type || !photo) return { ok: false, error: 'bad_request' };
+   const video = photo.how === 'video';
+   const readOn = manilaToday();
+   let biz: BizRead | null = null;
+   let failedRead = true;
+   let warnings: string[] = [];
+   let sha256: string | null = null;
+   const file = await svc.storage.from(BUCKET).download(path);
+   if (!file.error && file.data) {
+      const bytes = new Uint8Array(await file.data.arrayBuffer());
+      const mime = file.data.type || (path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : path.endsWith('.mp4') ? 'video/mp4' : path.endsWith('.webm') ? 'video/webm' : 'image/jpeg');
+      sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (x) => x.toString(16).padStart(2, '0')).join('');
+      if (video) failedRead = !(BIZ_VIDEO_TYPES.has(mime) && bytes.length <= BIZ_MAX_VIDEO_BYTES);
+      else if (BIZ_IMAGE_TYPES.has(mime) && apiKey) {
+         let binary = '';
+         for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+         const content: ChatPart[] = [
+            { type: 'image_url', image_url: { url: `data:${mime};base64,${btoa(binary)}`, detail: 'high' } },
+            { type: 'text', text: 'Does this picture show what it should? Reply in json.' }
+         ];
+         const [raw, same] = await Promise.all([
+            deepseekJson<unknown>(apiKey, bizSystem(photo), content, 300, { feature: 'business_photo_read', timeoutMs: 18_000 }).catch((err) => {
+               console.warn('business read failed', err instanceof Error ? err.message : err);
+               return null;
+            }),
+            // The same file already sent by someone else (a reused photo). Team-only.
+            svc
+               .from('borrower_evidence')
+               .select('user_id')
+               .eq('claim', 'business')
+               .filter('value->>sha256', 'eq', sha256)
+               .neq('user_id', userId)
+               .limit(1)
+               .then(({ data }) => Boolean((data as unknown[] | null)?.length), () => false)
+         ]);
+         const markers = fileMarkers(bytes);
+         const info = imageInfo(bytes);
+         warnings = bizWarnings({ ...markers, aiSize: isAiSize(info) && info ? { width: info.width, height: info.height } : null, sameFileElsewhere: same });
+         if (raw) {
+            biz = normalizeBiz(raw, photo);
+            failedRead = false;
+         }
+      } else if (!BIZ_IMAGE_TYPES.has(mime)) failedRead = false; // not a picture: read as "not what the card asked for"
+   }
+   const read = bizIntakeRead(path, photo.id, biz, { failed: failedRead, video: video && !failedRead, warnings });
+   const { error } = await svc.rpc('intake_save_read', { p_id: preScreeningId, p_card: card, p_read: read });
+   if (error) console.warn('business read: save failed', error.message);
+   else {
+      const value = bizEvidenceValue({ type, photo: photo.id, path, read: biz, video: video && !failedRead, failed: failedRead, warnings, readOn, sha256, model: READER_MODEL });
+      const { error: evError } = await svc.from('borrower_evidence').upsert(
+         {
+            user_id: userId,
+            pre_screening_id: preScreeningId,
+            claim: 'business',
+            key: `business:photo:${BIZ_SLOT[card]}`,
+            value,
+            source: 'system',
+            updated_at: new Date().toISOString()
+         },
+         { onConflict: 'user_id,key' }
+      );
+      if (evError) console.warn('business read: evidence save failed', evError.message);
    }
    return { ok: true, read: read as IntakeRead };
 }

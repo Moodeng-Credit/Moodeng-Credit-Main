@@ -108,7 +108,7 @@ describe('the claims list', () => {
          evidenceRows: [
             odd('job_start', 'job_start:band'),
             odd('pay_lands', 'pay_lands:where'),
-            odd('business', 'business_type'),
+            odd('business', 'business:type'),
             odd('debts', 'deduct:1'),
             odd('gaming', 'gaming_total'),
             odd('apps', 'apps_recording')
@@ -331,23 +331,120 @@ describe('business', () => {
    it('counts only for sellers or a named business; photos show it', () => {
       expect(get({ answers: JOB }, 'business')).toMatchObject({ status: 'none', counts: false });
       expect(get({ answers: { work: 'sell' } }, 'business')).toMatchObject({ status: 'said', counts: true });
-      const named = get({ answers: JOB, evidenceRows: [evRow('business', 'business_type', { type: 'food' })] }, 'business');
-      expect(named).toMatchObject({ status: 'said', said: 'food', counts: true });
+      const named = get({ answers: JOB, evidenceRows: [evRow('business', 'business:type', { type: 'food' })] }, 'business');
+      expect(named).toMatchObject({ status: 'said', said: 'Food', counts: true });
       const photo = get(
          {
             answers: JOB,
-            evidenceRows: [evRow('business', 'business_type', { type: 'food' }), evRow('business', 'biz_photo:menu', { readable: true })]
+            evidenceRows: [
+               evRow('business', 'business:type', { type: 'food' }),
+               evRow('business', 'business:photo:0', {
+                  photo: 'menu',
+                  status: 'read',
+                  matches_ask: true,
+                  what_it_shows: 'A menu board',
+                  numbers: { prices: [60, 80] }
+               })
+            ]
          },
          'business'
       );
       expect(photo.status).toBe('shown');
+      expect(photo.reads[0]).toEqual({ by: 'Photo reader', summary: 'menu · A menu board · prices 60/80' });
+      // A photo that was not what the card asked for, or a video, does not show it.
+      const notIt = get(
+         {
+            answers: JOB,
+            evidenceRows: [
+               evRow('business', 'business:type', { type: 'other' }),
+               evRow('business', 'business:photo:0', { photo: 'video', status: 'sent', matches_ask: false, shown_in_call_needed: true })
+            ]
+         },
+         'business'
+      );
+      expect(notIt.status).toBe('said');
+      expect(notIt.reads[0].by).toBe('Video (a person looks)');
    });
    it('a business row with no type, on someone with a job, is said with no words (never "I sell")', () => {
-      expect(get({ answers: JOB, evidenceRows: [evRow('business', 'business_type', {})] }, 'business')).toMatchObject({
+      expect(get({ answers: JOB, evidenceRows: [evRow('business', 'business:type', {})] }, 'business')).toMatchObject({
          status: 'said',
          said: null,
          counts: true
       });
+   });
+});
+
+describe('business: answers, story checks and photo warnings (team notes only)', () => {
+   const FOOD_SELLER: IntakeAnswers = { work: 'sell', sales: 30_000, band: 'b10' };
+   it('menu × plates far from the sales they said is a flag; close is a note', () => {
+      const rows = (plates: number) => [
+         evRow('business', 'business:type', { type: 'food' }),
+         evRow('business', 'business:photo:0', {
+            photo: 'menu',
+            status: 'read',
+            matches_ask: true,
+            numbers: { prices: [50, 60, 70] },
+            warnings: []
+         }),
+         evRow('business', 'business:ask:plates', { n: plates })
+      ];
+      const far = get({ answers: FOOD_SELLER, evidenceRows: rows(80) }, 'business');
+      // ₱60 × 80 plates × 26 days = ₱124,800 vs said ₱30,000.
+      expect(far.flags).toEqual([
+         'Menu × plates: about ₱124,800 a month in sales (₱60 a plate × 80 plates × 26 days); said sales a month ₱30,000'
+      ]);
+      const close = get({ answers: FOOD_SELLER, evidenceRows: rows(20) }, 'business');
+      expect(close.flags).toEqual([]);
+      expect(close.reads.map((r) => r.summary)).toContain('plates: 20');
+      expect(close.reads.find((r) => r.by === 'Story check')?.summary).toContain('₱31,200');
+   });
+   it('a photo warning, a permit and a photo they could not send', () => {
+      const c = get(
+         {
+            answers: FOOD_SELLER,
+            evidenceRows: [
+               evRow('business', 'business:type', { type: 'sari' }),
+               evRow('business', 'business:photo:1', {
+                  photo: 'receipt',
+                  status: 'read',
+                  matches_ask: true,
+                  warnings: ['Photo carries a Midjourney tag (made with an AI image tool)']
+               }),
+               evRow('business', 'business:permit', { permit: 'barangay' }),
+               evRow('business', 'business:call:2', { status: 'skip', shown_in_call_needed: true }),
+               evRow('business', 'business:call:cash', { status: 'cant', shown_in_call_needed: true })
+            ]
+         },
+         'business'
+      );
+      expect(c.flags).toEqual([
+         'Photo carries a Midjourney tag (made with an AI image tool)',
+         "Business photo 3: says they don't keep one",
+         'Business sales notebook: not sent, ask in the call'
+      ]);
+      expect(c.reads.map((r) => r.summary)).toContain('Permit: Barangay');
+   });
+   it('the orders figure the server copied shows on the answer', () => {
+      const c = get(
+         {
+            answers: { work: 'sell', sales: 20_000, band: 'b10' },
+            evidenceRows: [
+               evRow('business', 'business:type', { type: 'online' }),
+               evRow('business', 'business:photo:0', {
+                  photo: 'dashboard',
+                  status: 'read',
+                  matches_ask: true,
+                  numbers: { orders_total: 18_500 }
+               }),
+               evRow('business', 'business:ask:keep', { n: 6000, orders_total: 18_500, from_slot: '0' })
+            ]
+         },
+         'business'
+      );
+      expect(c.reads.map((r) => r.summary)).toContain('keep: 6000 (photo shows ₱18,500 in orders)');
+      expect(c.reads.find((r) => r.by === 'Story check')?.summary).toBe(
+         'Seller dashboard: ₱18,500 in orders this month; said sales a month ₱20,000'
+      );
    });
 });
 

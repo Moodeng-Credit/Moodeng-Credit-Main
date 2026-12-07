@@ -1,9 +1,11 @@
 // Income questions ("intake"): the card list as DATA (docs/INCOME_INTAKE_AND_LADDER_SPEC_2026-11-29.md
 // section 3, card map 3.6). After every answer the list is worked out again from the top, so going Back and
-// changing an answer re-routes with no special cases. Pure: no imports, no browser, no Deno.
+// changing an answer re-routes with no special cases. Pure: no browser, no Deno; its one import is the business
+// branch's table (src/lib/intake/business.ts, itself import-free).
 //
 // The server keeps a copy (supabase/functions/_shared/intakeCards.ts) that must stay identical apart from
 // the import lines; src/test/intakeSync.test.ts checks both the text and the results.
+import { BIZ_PHOTO_CARDS, BIZ_TYPE_IDS, BIZ_TYPES, bizAnswerOk, bizAskFor, bizPhotoFor, type BizSlotCard, type BizType, PERMIT_OPTIONS } from './intakeBusiness.ts';
 
 export type BandId = 'u10' | 'b10' | 'b14' | 'b20' | 'b25';
 export type WorkId = 'job' | 'sell' | 'family' | 'student' | 'none';
@@ -58,7 +60,30 @@ export type IntakeAnswers = {
    gcredit?: 'no' | 'yes';
    /** S-GSCORE: read = a GScore screen was read (the server keeps the read); cant / call = a person sees it in the call. */
    gscore?: { status: 'read' | 'cant' | 'call' };
+   // EVIDENCE business branch (switch evidence_business, with evidence_signup; rules.business, see bizOn). Kept like the
+   // cards above (public.evidence_business_save, and the photo reads by the server); never in the saved answers.
+   /** Q-BIZ: what kind of business. */
+   biztype?: BizType;
+   /**
+    * A photo card for that kind of business (src/lib/intake/business.ts), one at a time: read = the photo was read and
+    * shows what was asked (the server keeps the read); sent = the video is on file (no read); skip = "I don't keep one";
+    * call = "I can't" or 3 reads that failed (a person sees it in the call). `type` = the kind it was for.
+    */
+   biz0?: BizPhotoAnswer;
+   biz1?: BizPhotoAnswer;
+   biz2?: BizPhotoAnswer;
+   biz3?: BizPhotoAnswer;
+   /** The table's questions after the photos: a tap (v, and their words for "Something else") or a number (n). */
+   bizq0?: BizAskAnswer;
+   bizq1?: BizAskAnswer;
+   /** "Do you have a permit?" and, unless none, its photo. */
+   permit?: 'barangay' | 'dti' | 'mayor' | 'none';
+   bizp?: BizPhotoAnswer;
+   /** Pay lands in cash: the sales notebook or receipts photo (always marked for a person). */
+   bizc?: BizPhotoAnswer;
 };
+export type BizPhotoAnswer = { type: BizType; status: 'read' | 'sent' | 'skip' | 'call' };
+export type BizAskAnswer = { type: BizType; v?: string; n?: number; text?: string };
 export type CardId = keyof IntakeAnswers;
 
 /** What the AI read from one upload (check-loan-input kind prescreen_intake_read). Tied to the file it read. */
@@ -142,6 +167,16 @@ export type IntakeRead = {
     * server writes it to the evidence record itself.
     */
    gscore?: { is_gscore_screen: boolean; score: number | null; has_gcredit: boolean | null; gcredit_limit: number | null; gcredit_used: number | null } | null;
+   /**
+    * EVIDENCE business branch: one business photo's small read (supabase/functions/_shared/bizRead.ts). The server
+    * writes it to the evidence record itself; the phone only uses matches_ask and, for online selling, the orders figure.
+    */
+   biz?: {
+      photo: string;
+      matches_ask: boolean;
+      what_it_shows: string | null;
+      numbers: Partial<Record<'prices' | 'orders_total' | 'earnings_total' | 'receipt_date' | 'receipt_total' | 'plate_seen', unknown>>;
+   } | null;
 };
 /** extra = the other account sent on the "help us understand" card. */
 /**
@@ -156,8 +191,10 @@ export type IntakeRules = {
     * so the server's cards and its end are the same with the switch on or off.
     */
    evidence?: boolean;
+   /** EVIDENCE business branch: evidence_business is on too (set ONLY on the phone, with `evidence`). */
+   business?: boolean;
 };
-export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra' | 'gscore', IntakeRead>> & { rules?: IntakeRules };
+export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra' | 'gscore' | BizSlotCard, IntakeRead>> & { rules?: IntakeRules };
 
 // The bands follow the five tiers (George, 2026-11-30; spec 1d): under 10,000 / 10,000 to 14,000 / over
 // 14,000 to 20,000 / over 20,000 to 25,000 / over 25,000. The upper edges are inclusive (exactly 14,000 is
@@ -784,12 +821,81 @@ export const EVIDENCE_CARDS: readonly CardDef[] = [
       }
    }
 ];
-export const EVIDENCE_CARD_IDS: readonly CardId[] = EVIDENCE_CARDS.map((c) => c.id);
+
+// ── EVIDENCE business branch (switch evidence_business, asked only with evidence_signup on too) ─────────────────
+/** The business cards are asked only when the phone set rules.business (with rules.evidence; the server never does). */
+export const bizOn = (reads: IntakeReads) => evidenceOn(reads) && reads.rules?.business === true;
+/**
+ * Who gets the business branch: they sell or freelance, or they named side income from selling, rides / delivery or
+ * something else (side income that is only family sending money is not a business). Q-START is already asked of
+ * sellers (and of a job, when the business is on the side): it is not asked twice.
+ */
+export const bizAsked = (a: IntakeAnswers, r: IntakeReads) =>
+   bizOn(r) &&
+   !notYetReason(a) &&
+   Boolean(a.band) &&
+   (a.work === 'sell' || (sideNamed(a) && (a.side?.from ?? []).some((f) => f === 'sell' || f === 'ride' || f === 'other')));
+const BIZ_PHOTO_STATUS = ['read', 'sent', 'skip', 'call'];
+const bizPhotoValid = (card: BizSlotCard) => (v: unknown, a: IntakeAnswers) => {
+   const x = v as IntakeAnswers['biz0'];
+   if (!x || typeof x !== 'object' || Object.keys(x).length !== 2 || !BIZ_PHOTO_STATUS.includes(x.status as string)) return false;
+   // A photo card answer counts only for the kind of business it was for (another kind asks its own photos).
+   return card === 'bizp' || card === 'bizc' ? (BIZ_TYPE_IDS as readonly string[]).includes(x.type) : x.type === a.biztype;
+};
+const bizPhotoCard = (card: BizSlotCard, showWhen: CardDef['showWhen']): CardDef => ({ id: card, kind: 'upload', showWhen, valid: bizPhotoValid(card) });
+const bizAskCard = (card: 'bizq0' | 'bizq1'): CardDef => ({
+   id: card,
+   kind: 'compound',
+   showWhen: (a, r) => bizAsked(a, r) && Boolean(bizAskFor(card, a.biztype)),
+   valid: (v, a) => {
+      const ask = bizAskFor(card, a.biztype);
+      const x = v as IntakeAnswers['bizq0'];
+      if (!ask || !x || typeof x !== 'object' || x.type !== a.biztype) return false;
+      const keys = ask.kind === 'tap' ? ['type', 'v', 'text'] : ['type', 'n'];
+      return Object.keys(x).every((k) => keys.includes(k)) && bizAnswerOk(ask, { v: x.v, n: x.n, text: x.text });
+   }
+});
+/** Kept out of CARDS too: the business branch, in order (after "Any other money coming in?"). */
+export const BUSINESS_CARDS: readonly CardDef[] = [
+   {
+      id: 'biztype',
+      kind: 'choice',
+      showWhen: bizAsked,
+      valid: (v) => typeof v === 'string' && (BIZ_TYPE_IDS as readonly string[]).includes(v),
+      options: () => BIZ_TYPES
+   },
+   // Up to 4 photo cards for that kind of business, one at a time (the table decides how many).
+   ...(BIZ_PHOTO_CARDS.slice(0, 4) as BizSlotCard[]).map((card) =>
+      bizPhotoCard(card, (a, r) => bizAsked(a, r) && Boolean(bizPhotoFor(card, a.biztype)))
+   ),
+   bizAskCard('bizq0'),
+   bizAskCard('bizq1'),
+   {
+      id: 'permit',
+      kind: 'choice',
+      showWhen: (a, r) => bizAsked(a, r) && Boolean(a.biztype),
+      valid: (v) => typeof v === 'string' && PERMIT_OPTIONS.some((x) => x.id === v),
+      options: () => PERMIT_OPTIONS
+   },
+   bizPhotoCard('bizp', (a, r) => bizAsked(a, r) && Boolean(a.biztype) && Boolean(a.permit) && a.permit !== 'none'),
+   // Pay lands in cash: no money history to send for the sales, so their own record of them (a person checks it).
+   bizPhotoCard('bizc', (a, r) => bizAsked(a, r) && Boolean(a.biztype) && a.lands === 'cash')
+];
+export const BUSINESS_CARD_IDS: readonly CardId[] = BUSINESS_CARDS.map((c) => c.id);
+export const isBusinessCard = (id: unknown): boolean => typeof id === 'string' && (BUSINESS_CARD_IDS as readonly string[]).includes(id);
+export const EVIDENCE_CARD_IDS: readonly CardId[] = [...EVIDENCE_CARDS, ...BUSINESS_CARDS].map((c) => c.id);
 export const isEvidenceCard = (id: unknown): boolean => typeof id === 'string' && (EVIDENCE_CARD_IDS as readonly string[]).includes(id);
 const evidenceCard = (id: CardId) => EVIDENCE_CARDS.find((c) => c.id === id) as CardDef;
-/** Every card in order: Q-START just before the band card; where pay lands (and the GCash cards) just after it. */
+/**
+ * Every card in order: Q-START just before the band card; where pay lands (and the GCash cards) just after it; the
+ * business branch just after "Any other money coming in?".
+ */
 const ALL_CARDS: readonly CardDef[] = CARDS.flatMap((c) =>
-   c.id === 'band' ? [evidenceCard('jobstart'), c, evidenceCard('lands'), evidenceCard('gcredit'), evidenceCard('gscore')] : [c]
+   c.id === 'band'
+      ? [evidenceCard('jobstart'), c, evidenceCard('lands'), evidenceCard('gcredit'), evidenceCard('gscore')]
+      : c.id === 'side'
+        ? [c, ...BUSINESS_CARDS]
+        : [c]
 );
 export const cardById = (id: string): CardDef | undefined => ALL_CARDS.find((c) => c.id === id);
 /** The whitelist the database also keeps (app_private.intake_card_ok). */

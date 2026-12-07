@@ -11,6 +11,7 @@
 // Pure: no I/O, no clock, no browser. It only DESCRIBES what is on file: no rule, limit, score or decision reads it.
 // Undecided rules (under 4 months in this work, gaming, betting apps on the phone) are team flags only and never
 // change any other claim. Gaming is never betting.
+import { BIZ_TYPES, bizNotes, PERMIT_OPTIONS } from '@/lib/intake/business';
 import {
    BANDS,
    bettingRead,
@@ -145,6 +146,30 @@ export const EVIDENCE_KEYS = {
    /** A start date printed on a read paper, written by the server (never the phone): {date, months, card, path, doc_type}. */
    jobStartPaper: 'job_start:paper'
 } as const;
+// The sign-up business branch (public.evidence_business_save, migration 20261207160000; photos by the server's reader,
+// supabase/functions/_shared/bizRead.ts). Each is a key prefix except type and permit.
+export const BUSINESS_KEYS = {
+   type: 'business:type',
+   permit: 'business:permit',
+   photo: 'business:photo:',
+   ask: 'business:ask:',
+   call: 'business:call:'
+} as const;
+const bizNumbersLine = (v: unknown): string | null => {
+   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+   const parts = Object.entries(v as Record<string, unknown>)
+      .filter(([, x]) => x != null && x !== false)
+      .map(([k, x]) => `${k} ${Array.isArray(x) ? x.join('/') : String(x)}`);
+   return parts.length ? parts.join(', ') : null;
+};
+const bizAskLine = (v: Record<string, unknown>): string =>
+   [
+      typeof v.n === 'number' ? String(v.n) : str(v.v),
+      str(v.text),
+      typeof v.orders_total === 'number' ? `(photo shows ${php(v.orders_total)} in orders)` : null
+   ]
+      .filter(Boolean)
+      .join(' ');
 /**
  * Read-then-ask answers (public.evidence_signup_answer, migration 20261207150000), one row per question, the facts
  * copied by the server from its own saved read: {ask, card, kind, option, php, date, label, path, text?, each_payday?}.
@@ -379,16 +404,68 @@ export function buildClaims(input: ClaimsInput): Claim[] {
          : []
    });
 
-   // business: counts when they sell / freelance or named a business type; shown = a business photo is on file.
-   const bizRow = row('business_type');
-   const bizPhotos = rows.filter((r) => r.key.startsWith('biz_photo:'));
-   const bizSaid = str(bizRow?.value.type) ?? (work === 'sell' ? optLabel(OPTIONS.work, 'sell') : null);
+   // business (sign-up business branch, src/lib/intake/business.ts; rows from public.evidence_business_save and, for a
+   // photo, the server's reader): counts when they sell / freelance or picked a kind of business; shown = a photo was
+   // read as what the card asked for. The story checks (bizNotes) are team notes; 2× apart is a flag. Never a decision.
+   const bizRow = row(BUSINESS_KEYS.type);
+   const bizType = str(bizRow?.value.type);
+   const bizPhotos = rows.filter((r) => r.key.startsWith(BUSINESS_KEYS.photo));
+   const bizShown = bizPhotos.filter((r) => r.value.status === 'read' && r.value.matches_ask === true);
+   const bizAsks = rows.filter((r) => r.key.startsWith(BUSINESS_KEYS.ask));
+   const bizCalls = rows.filter((r) => r.key.startsWith(BUSINESS_KEYS.call));
+   const bizPermit = str(row(BUSINESS_KEYS.permit)?.value.permit);
+   const bizSaid = (bizType ? optLabel(BIZ_TYPES, bizType) : null) ?? (work === 'sell' && !bizRow ? optLabel(OPTIONS.work, 'sell') : null);
+   const bizNoteList = bizType
+      ? bizNotes({
+           type: bizType,
+           photos: bizPhotos.map((r) => ({
+              photo: str(r.value.photo) ?? '',
+              matches_ask: r.value.matches_ask === true,
+              read_on: str(r.value.read_on),
+              numbers: r.value.numbers && typeof r.value.numbers === 'object' ? (r.value.numbers as Record<string, unknown>) : {}
+           })),
+           asks: Object.fromEntries(bizAsks.map((r) => [r.key.slice(BUSINESS_KEYS.ask.length), r.value as { v?: unknown; n?: unknown }])),
+           saidPhp:
+              work === 'sell' && typeof a.sales === 'number'
+                 ? a.sales
+                 : sideNamed(a) && typeof a.side?.amount === 'number'
+                   ? a.side.amount
+                   : null,
+           saidWhat: work === 'sell' ? 'said sales a month' : 'said side income a month'
+        })
+      : [];
    const business = claim('business', work === 'sell' || Boolean(bizRow), {
-      status: bizPhotos.length ? 'shown' : bizRow || bizSaid ? 'said' : 'none',
+      status: bizShown.length ? 'shown' : bizRow || bizSaid ? 'said' : 'none',
       said: bizSaid,
       sources: [
          ...(bizRow ? [rowSource(bizRow)] : work === 'sell' ? [{ kind: 'answer' as const, label: 'Work answer' }] : []),
          ...bizPhotos.map(rowSource)
+      ],
+      reads: [
+         ...bizPhotos.map((r) => ({
+            by: r.value.status === 'sent' ? 'Video (a person looks)' : 'Photo reader',
+            summary: [
+               str(r.value.photo) ?? r.key,
+               r.value.status === 'read' ? str(r.value.what_it_shows) : r.value.status === 'sent' ? 'video on file' : 'not what was asked',
+               bizNumbersLine(r.value.numbers)
+            ]
+               .filter(Boolean)
+               .join(' · ')
+         })),
+         ...bizAsks.map((r) => ({ by: 'Answer', summary: `${r.key.slice(BUSINESS_KEYS.ask.length)}: ${bizAskLine(r.value)}` })),
+         ...(bizPermit ? [{ by: 'Answer', summary: `Permit: ${optLabel(PERMIT_OPTIONS, bizPermit) ?? bizPermit}` }] : []),
+         ...bizNoteList.filter((n) => !n.far).map((n) => ({ by: 'Story check', summary: n.line }))
+      ],
+      flags: [
+         ...bizNoteList.filter((n) => n.far).map((n) => n.line),
+         ...bizPhotos.flatMap((r) => strList(r.value.warnings)),
+         ...bizCalls.map((r) => {
+            const slot = r.key.slice(BUSINESS_KEYS.call.length);
+            const which = /^[0-3]$/.test(slot) ? `photo ${Number(slot) + 1}` : slot === 'cash' ? 'sales notebook' : slot;
+            return r.value.status === 'skip'
+               ? `Business ${which}: says they don't keep one`
+               : `Business ${which}: not sent, ask in the call`;
+         })
       ]
    });
 

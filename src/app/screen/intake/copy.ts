@@ -1,6 +1,7 @@
 // Income questions: every word on the screens, English and Filipino (Taglish). Few words, one idea per
 // screen; never "wallet"; nothing that says other people get other questions. The Filipino needs a check by
 // a native speaker before launch.
+import { BIZ_PHOTO_CARDS, bizAskFor, bizPhotoFor, CASH_PHOTO, PERMIT_PHOTO, PERMIT_TITLE, Q_BIZ_TITLE } from '@/lib/intake/business';
 import {
    BANDS,
    type CardId,
@@ -91,7 +92,63 @@ export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
          'Take a screenshot of your **GScore**.',
          'Mag-screenshot ng **GScore** mo.' // FIL: native check
       )
-   }
+   },
+   // EVIDENCE business branch (switch evidence_business). The words live in the one table (src/lib/intake/business.ts);
+   // a photo card's and a question's title come from it for their kind of business (cardTitle).
+   biztype: { title: Q_BIZ_TITLE },
+   biz0: { title: Q_BIZ_TITLE },
+   biz1: { title: Q_BIZ_TITLE },
+   biz2: { title: Q_BIZ_TITLE },
+   biz3: { title: Q_BIZ_TITLE },
+   bizq0: { title: Q_BIZ_TITLE },
+   bizq1: { title: Q_BIZ_TITLE },
+   permit: { title: PERMIT_TITLE },
+   bizp: { title: PERMIT_PHOTO.title },
+   bizc: { title: CASH_PHOTO.title }
+};
+
+/** EVIDENCE business branch: the photo cards' buttons and the questions' boxes. */
+export const BIZ = {
+   takePhoto: t(
+      'Take photo',
+      'Kumuha ng picture' // FIL: native check
+   ),
+   record: t(
+      'Record',
+      'Mag-record' // FIL: native check
+   ),
+   inPesos: t(
+      'In pesos',
+      'Sa piso' // FIL: native check
+   ),
+   howMany: t(
+      'Number',
+      'Bilang' // FIL: native check
+   ),
+   otherWhat: t(
+      'What is it?',
+      'Ano ito?' // FIL: native check
+   ),
+   tooBigVideo: t(
+      'That video is too long. Keep it to 20 seconds.',
+      'Masyadong mahaba ang video. 20 segundo lang.' // FIL: native check
+   )
+};
+
+/**
+ * EVIDENCE business branch: the online-selling question's figure, from a photo the server read as asked (the orders
+ * this month on the seller dashboard or the orders list). Null = ask without a figure.
+ */
+export const bizFigureOf = (card: 'bizq0' | 'bizq1', answers: IntakeAnswers, reads: IntakeReads): number | null => {
+   const ask = bizAskFor(card, answers.biztype);
+   if (!ask?.figure) return null;
+   for (const id of ask.figure.photos)
+      for (const c of BIZ_PHOTO_CARDS.slice(0, 4)) {
+         const b = reads[c]?.biz;
+         const n = b?.photo === id && b.matches_ask ? b.numbers[ask.figure.number] : null;
+         if (typeof n === 'number' && Number.isFinite(n) && n > 0) return n;
+      }
+   return null;
 };
 
 /** EVIDENCE (switch evidence_signup): the words of the new cards. Every Filipino line still needs a native speaker's read. */
@@ -404,6 +461,17 @@ export const cardTitle = (
 ) => {
    if (card === 'proof' && exact && evidenceOn(reads)) return EVIDENCE.sendTitle(EVIDENCE.what[exact.kind], monthText(exact.month))[lang];
    if (card === 'jobstart' && answers.work === 'sell') return EVIDENCE.runIt[lang];
+   // EVIDENCE business branch: the table's words for their kind of business.
+   if (card === 'biz0' || card === 'biz1' || card === 'biz2' || card === 'biz3') {
+      const photo = bizPhotoFor(card, answers.biztype);
+      if (photo) return photo.title[lang];
+   }
+   if (card === 'bizq0' || card === 'bizq1') {
+      const ask = bizAskFor(card, answers.biztype);
+      const figure = bizFigureOf(card, answers, reads);
+      if (ask?.figure && figure != null) return ask.figure.title[lang].replace('{orders}', pesoText(figure));
+      if (ask) return ask.title[lang];
+   }
    if (card === 'proof') {
       const which = answers.work === 'job' || answers.work === 'family' ? answers.work : 'sell';
       return PROOF_COPY[which].title[lang];
