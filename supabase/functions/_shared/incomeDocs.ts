@@ -17,6 +17,8 @@ import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue, loadIncomeDefinitions
 import { docMonthlyPhp, incomeLadderLine } from './incomeLadder.ts';
 import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
+// documentScans.ts imports this file too: its names are only used inside functions here, never at load time.
+import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
 
 // Proof of income sent from moodeng.app/documents (see the income_documents migration).
 //   0. ping     Telegram admin chat + Discord #kyc right away: who sent what, open it in Admin
@@ -1041,6 +1043,19 @@ const keepScanExtras = (first: Payslip, again: Payslip): Payslip => ({
    ...(first.hire_date !== undefined && again.hire_date === undefined ? { hire_date: first.hire_date } : {}),
    ...(first.ytd_gross !== undefined && again.ytd_gross === undefined ? { ytd_gross: first.ytd_gross } : {})
 });
+
+/**
+ * The read without the scan-only payslip keys (deduction_lines, hire_date, ytd_gross): what the Documents page
+ * keeps in income_documents.extracted and checks, so the setting never changes the stored read, the team's
+ * prompts that quote it (callBrief, callFollowups), the opinion or any decision. The full read goes to the copy
+ * only (documentScans.ts). A read without them comes back as the same object. Pure.
+ */
+export const withoutScanExtras = (doc: Extracted): Extracted => {
+   const p = doc.payslip;
+   if (!p || (p.deduction_lines === undefined && p.hire_date === undefined && p.ytd_gross === undefined)) return doc;
+   const { deduction_lines: _l, hire_date: _h, ytd_gross: _y, ...rest } = p;
+   return { ...doc, payslip: rest };
+};
 
 /**
  * The scan-only payslip keys, only when the model sent them (never added as empty, so a read without SCAN_NOTE
@@ -2257,8 +2272,8 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
          .order('created_at', { ascending: false })
          .limit(1)
          .maybeSingle(),
-      // The team chat and the income_definitions setting (incomeDefinitions.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY]),
+      // The team chat, the income_definitions setting (incomeDefinitions.ts) and document_scans (documentScans.ts), in one query.
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
@@ -2266,6 +2281,8 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    ]);
    const payslipMonthOn = String(monthSwitchRow?.value ?? '').trim().toLowerCase() === 'on';
    const { chat, definitions } = chatAndDefinitions(chatRows);
+   // document_scans on: the reader also gets SCAN_NOTE and its whole output is kept as a copy (keepCopy below).
+   const scans = scansFromRows(chatRows);
 
    // The amount they were asking for when they sent it (loan form), else their open request.
    const askedAmount = row.requested_amount != null ? Number(row.requested_amount) : loan ? Number(loan.loan_amount) : null;
@@ -2472,10 +2489,13 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    let unsupported = false;
    // Locked PDFs wait here for the published-rule passwords (pdfUnlock.ts) before anyone is asked.
    const lockedFiles: Array<LoadedFile & { info: PdfInfo }> = [];
+   // Each file's storage path, for the copy (document_scans).
+   const pathOf = new Map<Uint8Array, string>();
    for (const f of files) {
       const { data: blob, error } = await supabase.storage.from('income-docs').download(f.path);
       if (error || !blob) return toTeam({ status: 'failed', error: `download failed: ${f.path}` }, 'couldn’t open the files');
       const bytes = new Uint8Array(await blob.arrayBuffer());
+      pathOf.set(bytes, f.path);
       hashes.push(await sha256(bytes));
       facts.push({ name: f.name ?? `file ${facts.length + 1}`, image: imageInfo(bytes), markers: fileMarkers(bytes) });
       const mime = f.mime && (f.mime === 'application/pdf' || IMAGE_TYPES.has(f.mime)) ? f.mime : blob.type;
@@ -2566,14 +2586,39 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
 
    // 2–5. Read, work out, check, score, note.
    let doc: Extracted;
+   // The reader's whole output (with the scan-only payslip keys when document_scans is on), for the copy only.
+   let full: Extracted;
    try {
-      doc = await extract(apiKey, loaded, payslipMonthOn ? PAYSLIP_LIST_NOTE : '', { passwords, ...(definitions ? { definitions: true } : {}) });
+      // Off: readerNote gives exactly the note as before (PAYSLIP_LIST_NOTE or nothing).
+      full = await extract(apiKey, loaded, readerNote({ note: payslipMonthOn ? PAYSLIP_LIST_NOTE : '', scan: scans }), {
+         passwords,
+         ...(definitions ? { definitions: true } : {})
+      });
+      // Everything below (the stored read, checks, opinion, decision) sees the read without the scan-only keys, so
+      // the setting changes none of it.
+      doc = withoutScanExtras(full);
    } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       // A scanned PDF has no text to read — the borrower can fix that with screenshots.
       if (/scanned PDF/.test(message) && !fileWarnings) return askResend(unreadablePatch(message), 'scanned_pdf', message);
       return finish({ ...unreadablePatch(`read failed: ${message}`), verdict: 'needs_review' }, `${VERDICT_LINE.needs_review}: AI couldn’t read it.${fileWarnings ? `\n${fileWarnings}` : ''}`);
    }
+   // document_scans on: keep the reader's whole output as a copy, in the background (never waited for, never
+   // fails the check). Not for a Messenger photo dropped as not proof (its row is deleted). ID numbers are emptied
+   // by the copy itself (scanRow).
+   const keepCopy = () => {
+      if (!scans) return;
+      keepDocumentScan(supabase, {
+         userId: row.user_id,
+         preScreeningId: null,
+         origin: 'income_doc',
+         slot: id,
+         paths: loaded.map((f) => pathOf.get(f.bytes) ?? f.name),
+         doc: full,
+         holderName: loadAccountHolderName(supabase, row.user_id, kyc?.full_name ?? null),
+         bytes: loaded.map((f) => f.bytes)
+      });
+   };
    // ID numbers become hashes right away; the numbers themselves are never saved.
    const idHashes = await idKeys(doc.id_numbers ?? []);
    doc = { ...doc, id_numbers: [] };
@@ -2584,6 +2629,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       if (quietNotProof({ fromMessenger, readable: doc.readable, docType: doc.doc_type, fileWarnings: !!fileWarnings }) || (unasked && !fileWarnings)) {
          return await dropNotProof(doc.unreadable_reason ?? 'not a financial document');
       }
+      keepCopy();
       const patch = unreadablePatch(note, { doc_type: doc.doc_type, extracted: doc, model: MODEL });
       // Not a financial document: ask for a real one (AI tags are still listed for the team).
       if (doc.doc_type === 'other') return askResend(patch, 'not_financial', fileWarnings ? `${note}\n${fileWarnings}` : note);
@@ -2594,6 +2640,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    if (unasked && unaskedNotProof({ docType: doc.doc_type, rows: doc.transactions?.length ?? 0, fileWarnings: !!fileWarnings })) {
       return await dropNotProof(`${doc.doc_type.replace(/_/g, ' ')} with ${doc.transactions?.length ?? 0} row(s) — looks like a receipt, not proof`);
    }
+   keepCopy();
 
    const keys = rowKeys(doc.transactions);
    const [{ data: dupes }, { data: sameRows }, { data: sameIds }, { data: mine }] = await Promise.all([

@@ -1,7 +1,9 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { readCallFollowupAnswers, WORRY_ICON } from './callFollowups.ts';
+import { type FollowupFile, readCallFollowupAnswers, WORRY_ICON } from './callFollowups.ts';
 import { postDiscord } from './discord.ts';
+import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, loadAccountHolderName, scansFromRows } from './documentScans.ts';
+import { readIncomeDoc } from './incomeDocs.ts';
 import { sendPushToUser } from './pushDelivery.ts';
 import { sendMessengerMessage } from './sendpulse.ts';
 import { sendTelegramMessage } from './telegram.ts';
@@ -107,10 +109,13 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
       .eq('id', id)
       .maybeSingle();
    if (!row) return { ok: false, error: 'not found' };
-   const [{ data: user }, { data: chat }] = await Promise.all([
+   const [{ data: user }, { data: settingRows }] = await Promise.all([
       supabase.from('users').select('username, display_name').eq('id', row.user_id).maybeSingle(),
-      supabase.from('telegram_bot_settings').select('value').eq('key', 'kyc_alert_chat_id').maybeSingle()
+      // The team chat and document_scans (documentScans.ts), in one query.
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', DOCUMENT_SCANS_KEY])
    ]);
+   const chat = ((settingRows ?? []) as Array<{ key: string; value: string }>).find((r) => r.key === 'kyc_alert_chat_id') ?? null;
+   const scans = scansFromRows(settingRows);
    const who = personOf(user, row.user_id);
    const lines = summaryLines(row.items as Item[], (row.answers ?? {}) as Record<string, Answer>, (row.files ?? []) as FileRow[]);
    const head = `📎 Proof sent by ${who}${row.submit_count > 1 ? ` (again, #${row.submit_count})` : ''}${row.created_by ? ` · asked by ${row.created_by}` : ''}`;
@@ -128,7 +133,7 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
    // Any proof link (the call sheet's fixed asks or one written by hand: work ID, permit, wallet, address…):
    // the AI reads the files + answers and posts what it saw under the ping. Runs after we answer, so
    // pg_net's 30s wait never cuts it off.
-   const work = postFollowupRead(supabase, row, who, chat?.value ?? null);
+   const work = postFollowupRead(supabase, row, who, chat?.value ?? null, scans);
    if (typeof EdgeRuntime !== 'undefined') EdgeRuntime.waitUntil(work);
    else await work;
    return { ok: true };
@@ -136,19 +141,57 @@ export const pingProofRequest = async (supabase: SupabaseClient, id: string) => 
 
 declare const EdgeRuntime: { waitUntil(promise: Promise<unknown>): void } | undefined;
 
+/**
+ * document_scans on: Gemini gives back only its few lines, so the files of each asked item (a statement, the
+ * payslips, a bill…) get one extra DeepSeek read whose only use is the copy (copyGeminiGraded: background, every
+ * error swallowed, the team's read never waits for it). One read per item, so a statement and a work ID are not
+ * merged into one document. Returns the started reads (tests only).
+ */
+export const copyProofFiles = (
+   supabase: SupabaseClient,
+   row: { id: string; user_id: string },
+   files: FollowupFile[],
+   read: typeof readIncomeDoc = readIncomeDoc
+): Array<Promise<void> | null> => {
+   const byItem = new Map<string, FollowupFile[]>();
+   for (const f of files) byItem.set(f.item, [...(byItem.get(f.item) ?? []), f]);
+   let holder: Promise<string | null> | null = null;
+   return [...byItem.values()].map((group) =>
+      copyGeminiGraded({ scans: true, apiKey: Deno.env.get('DEEPSEEK_API_KEY'), files: group.map(({ name, mime, bytes }) => ({ name, mime, bytes })) }, read, (doc) => {
+         holder ??= loadAccountHolderName(supabase, row.user_id);
+         keepDocumentScan(supabase, {
+            userId: row.user_id,
+            preScreeningId: null,
+            origin: 'proof_request',
+            slot: row.id,
+            paths: group.map((f) => f.path),
+            doc,
+            holderName: holder,
+            bytes: group.map((f) => f.bytes)
+         });
+      })
+   );
+};
+
 const postFollowupRead = async (
    supabase: SupabaseClient,
    row: { id: string; user_id: string; items: unknown; answers: unknown; files: unknown },
    who: string,
-   chatId: string | null
+   chatId: string | null,
+   scans = false
 ) => {
    try {
-      const read = await readCallFollowupAnswers(supabase, {
-         user_id: row.user_id,
-         items: row.items as Item[],
-         answers: (row.answers ?? {}) as Record<string, Answer>,
-         files: (row.files ?? []) as Array<FileRow & { path: string }>
-      });
+      const read = await readCallFollowupAnswers(
+         supabase,
+         {
+            user_id: row.user_id,
+            items: row.items as Item[],
+            answers: (row.answers ?? {}) as Record<string, Answer>,
+            files: (row.files ?? []) as Array<FileRow & { path: string }>
+         },
+         // document_scans on: the files Gemini reads also get a copy (off = no hook, the read as before).
+         scans ? { downloaded: (files) => copyProofFiles(supabase, row, files) } : {}
+      );
       if (!read) {
          // Never leave the team waiting for a read that isn't coming.
          if (chatId) {
