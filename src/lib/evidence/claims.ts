@@ -115,6 +115,8 @@ const optLabel = (list: readonly { id: string; label: { en: string } }[], id: st
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 const strList = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter((x): x is string => x !== null) : []);
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+const obj = (v: unknown): Record<string, unknown> =>
+   v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const docLabel = (t: string | null | undefined) => (t ? t.replace(/_/g, ' ') : 'document');
 /** A statement step that ended with a file read (complete, or partial = fewer days than asked). */
 const statementRead = (s: ClaimsStatement) => s.status === 'complete' || s.status === 'partial';
@@ -146,6 +148,27 @@ export const EVIDENCE_KEYS = {
    /** A start date printed on a read paper, written by the server (never the phone): {date, months, card, path, doc_type}. */
    jobStartPaper: 'job_start:paper'
 } as const;
+// The sign-up apps screen recording (migration 20261207180000): apps:recording is written by the server's reader only
+// (supabase/functions/_shared/appsRead.ts: {via, status, quality, banks_wallets, lending, betting, games, other_count,
+// counts, path | paths, ...}); apps:call by public.evidence_apps_save ({status: 'call', shown_in_call_needed: true}).
+export const APPS_KEYS = { recording: 'apps:recording', call: 'apps:call' } as const;
+const APPS_GROUP_LABEL: ReadonlyArray<[string, string]> = [
+   ['banks_wallets', 'Banks and wallets'],
+   ['lending', 'Lending apps'],
+   ['betting', 'Betting apps'],
+   ['games', 'Games']
+];
+/** One read line per group (count: names), then the other apps as a count. Team only. */
+const appsGroupLines = (v: Record<string, unknown>): ClaimRead[] => {
+   const counts = obj(v.counts);
+   const lines = APPS_GROUP_LABEL.map(([k, by]) => {
+      const names = strList(v[k]);
+      const n = num(counts[k]) ?? names.length;
+      return { by, summary: n ? `${n}: ${names.join(', ')}` : 'none seen' };
+   });
+   const other = num(counts.other) ?? num(v.other_count);
+   return other ? [...lines, { by: 'Other apps', summary: String(other) }] : lines;
+};
 // The sign-up business branch (public.evidence_business_save, migration 20261207160000; photos by the server's reader,
 // supabase/functions/_shared/bizRead.ts). Each is a key prefix except type and permit.
 export const BUSINESS_KEYS = {
@@ -161,6 +184,24 @@ const bizNumbersLine = (v: unknown): string | null => {
       .filter(([, x]) => x != null && x !== false)
       .map(([k, x]) => `${k} ${Array.isArray(x) ? x.join('/') : String(x)}`);
    return parts.length ? parts.join(', ') : null;
+};
+/** The "Something else" video: what the video reader saw (team only), or that it is on file for a person. */
+const bizVideoLine = (v: Record<string, unknown>): string => {
+   const what = str(v.what_it_shows);
+   const vr = obj(v.video_read);
+   if (v.ai_read === 'failed') return 'video on file (the video read failed)';
+   if (v.ai_read === 'not_ok') return `does not show the work (${str(vr.quality) ?? 'not_work'})${what ? `: ${what}` : ''}`;
+   if (v.ai_read === 'read' && what)
+      return [
+         what,
+         str(vr.work_kind),
+         str(vr.place),
+         vr.tools_or_stock_seen === true ? 'tools or stock seen' : null,
+         vr.people_or_customers_seen === true ? 'customers seen' : null
+      ]
+         .filter(Boolean)
+         .join(', ');
+   return 'video on file';
 };
 const bizAskLine = (v: Record<string, unknown>): string =>
    [
@@ -443,10 +484,19 @@ export function buildClaims(input: ClaimsInput): Claim[] {
       ],
       reads: [
          ...bizPhotos.map((r) => ({
-            by: r.value.status === 'sent' ? 'Video (a person looks)' : 'Photo reader',
+            by:
+               r.value.status === 'sent'
+                  ? r.value.ai_read
+                     ? 'Video reader (a person looks too)'
+                     : 'Video (a person looks)'
+                  : 'Photo reader',
             summary: [
                str(r.value.photo) ?? r.key,
-               r.value.status === 'read' ? str(r.value.what_it_shows) : r.value.status === 'sent' ? 'video on file' : 'not what was asked',
+               r.value.status === 'read'
+                  ? str(r.value.what_it_shows)
+                  : r.value.status === 'sent'
+                    ? bizVideoLine(r.value)
+                    : 'not what was asked',
                bizNumbersLine(r.value.numbers)
             ]
                .filter(Boolean)
@@ -605,14 +655,42 @@ export function buildClaims(input: ClaimsInput): Claim[] {
       flags: gamingFlags
    });
 
-   // apps: the apps screen recording read (evidence row apps_recording). Betting apps seen = a team flag only.
+   // apps: the apps screen recording read (evidence row apps:recording, written by the server's reader; or apps:call,
+   // "Show us in your call"). Betting apps seen = a team flag only; games are their own group, never betting. It never
+   // counts, never changes betting or any other claim.
    const appRows = rowsFor('apps');
-   const recording = appRows.find((r) => r.key === 'apps_recording');
-   const bettingApps = recording ? strList(recording.value.betting_apps) : [];
+   const recording = appRows.find((r) => r.key === APPS_KEYS.recording);
+   const appsCall = appRows.find((r) => r.key === APPS_KEYS.call);
+   const recValue = obj(recording?.value);
+   const recStatus = str(recValue.status);
+   const recRead = recStatus === 'read';
+   const bettingApps = recRead ? strList(recValue.betting) : [];
+   const shotsVia = str(recValue.via) === 'screenshots';
+   const recPath = str(recValue.path) ?? strList(recValue.paths)[0] ?? undefined;
+   const appsQuality = str(recValue.quality);
    const apps = claim('apps', false, {
-      status: recording ? 'shown' : 'none',
-      sources: appRows.map((r) => ({ ...rowSource(r), kind: r.key === 'apps_recording' ? ('video' as const) : ('evidence_row' as const) })),
-      flags: bettingApps.length ? [`Betting app on phone: ${bettingApps.join(', ')}`] : []
+      status: recRead ? 'shown' : appsCall ? 'said' : 'none',
+      said: appsCall ? 'Will show their apps in the call' : null,
+      sources: [
+         ...(recording
+            ? [
+                 {
+                    kind: shotsVia ? ('document' as const) : ('video' as const),
+                    label: shotsVia ? 'Apps screenshots' : 'Apps screen recording',
+                    ref: recPath
+                 }
+              ]
+            : []),
+         ...(appsCall ? [rowSource(appsCall)] : [])
+      ],
+      reads: recRead ? appsGroupLines(recValue) : [],
+      flags: [
+         ...(bettingApps.length ? [`Betting app on phone: ${bettingApps.join(', ')}`] : []),
+         ...(recording && recStatus === 'not_it' && appsQuality === 'looks_edited' ? ['Apps recording looks edited'] : []),
+         ...(recording && (recStatus === 'not_it' || recStatus === 'failed')
+            ? ['Apps recording could not be read: ask to see the apps in the call']
+            : [])
+      ]
    });
 
    // need: what the loan is for.

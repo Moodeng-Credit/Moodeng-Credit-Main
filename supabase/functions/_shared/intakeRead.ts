@@ -6,7 +6,9 @@
 // rows it read; a bill gets one extra note in the prompt (incomeDocs BILL_NOTE).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { BIZ_IMAGE_TYPES, BIZ_MAX_FILES, BIZ_MAX_VIDEO_BYTES, BIZ_VIDEO_TYPES, bizEvidenceValue, bizIntakeRead, type BizRead, bizSystem, bizWarnings, normalizeBiz } from './bizRead.ts';
+import { APPS_MODEL, readAppsWithGemini, readVideoWithGemini } from './appsGemini.ts';
+import { APPS_IMAGE_TYPES, APPS_MAX_SHOTS, APPS_MAX_VIDEO_BYTES, APPS_VIDEO_TYPES, type AppsCard, appsEvidenceValue, appsIntakeRead, type AppsRead, isAppsCard, normalizeApps, reclassifyApps } from './appsRead.ts';
+import { BIZ_IMAGE_TYPES, BIZ_MAX_FILES, BIZ_MAX_VIDEO_BYTES, BIZ_VIDEO_SYSTEM, BIZ_VIDEO_TYPES, bizEvidenceValue, bizIntakeRead, type BizRead, bizSystem, type BizVideoAi, bizVideoOk, bizWarnings, normalizeBiz, normalizeBizVideo } from './bizRead.ts';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadHolderName, scansOnValue } from './documentScans.ts';
 import { evidenceSignupOn, GSCORE_IMAGE_TYPES, GSCORE_MAX_FILES, GSCORE_SYSTEM, gscoreEvidenceValue, gscoreIntakeRead, normalizeGscore } from './gscoreRead.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefinitions.ts';
@@ -27,7 +29,9 @@ const BUCKET = 'pre-screenings';
 // extra = the other account sent on the "help us understand" card (spec 3.8), read like proof.
 // gscore = EVIDENCE (switch evidence_signup): the GScore screenshot, read by its own small reader (readGscoreUpload).
 // biz0..biz3, bizp, bizc = EVIDENCE business branch (switch evidence_business): one business photo each (readBusinessUpload).
-const CARDS = new Set(['proof', 'bill', 'gcash', 'extra', 'gscore', 'biz0', 'biz1', 'biz2', 'biz3', 'bizp', 'bizc']);
+// apps, appsshots = EVIDENCE apps recording (switch evidence_apps_recording): the screen recording of the apps on their
+// phone, or screenshots of every page of apps (readAppsUpload).
+const CARDS = new Set(['proof', 'bill', 'gcash', 'extra', 'gscore', 'biz0', 'biz1', 'biz2', 'biz3', 'bizp', 'bizc', 'apps', 'appsshots']);
 
 // Betting and gaming payees seen in GCash / Maya histories in the Philippines. Rows going OUT only.
 const BETTING =
@@ -254,7 +258,20 @@ export async function readIntakeUpload(
    // INTERVIEW hook: a history may be up to 6 files (scrolling screenshots), read 3 at a time.
    const list = (Array.isArray(paths) ? paths : [paths])
       .filter((p): p is string => typeof p === 'string')
-      .slice(0, card === 'gcash' ? HISTORY_MAX_FILES : card === 'gscore' ? GSCORE_MAX_FILES : isBizPhotoCard(card) ? BIZ_MAX_FILES : 3);
+      .slice(
+         0,
+         card === 'gcash'
+            ? HISTORY_MAX_FILES
+            : card === 'gscore'
+              ? GSCORE_MAX_FILES
+              : isBizPhotoCard(card)
+                ? BIZ_MAX_FILES
+                : card === 'appsshots'
+                  ? APPS_MAX_SHOTS
+                  : card === 'apps'
+                    ? 1
+                    : 3
+      );
    if (!/^[0-9a-f]{32}$/.test(token) || typeof card !== 'string' || !CARDS.has(card) || !list.length)
       return { ok: false, error: 'bad_request' };
    if (list.some((p) => !p.startsWith(`${token}/intake-${card}-`) || p.includes('..'))) return { ok: false, error: 'bad_path' };
@@ -270,6 +287,7 @@ export async function readIntakeUpload(
    if (!row?.intake_flow) return { ok: false, error: 'not_found' };
    if (card === 'gscore') return readGscoreUpload(svc, userId, row.id, path, apiKey);
    if (isBizPhotoCard(card)) return readBusinessUpload(svc, userId, row.id, card, path, apiKey);
+   if (isAppsCard(card)) return readAppsUpload(svc, userId, row.id, card, list);
    let read: IntakeRead;
    // EVIDENCE (switch evidence_signup): a start date printed on the paper, written to the record once the read is saved.
    let paper: { date: string; doc_type: string | null } | null = null;
@@ -451,6 +469,22 @@ async function readGscoreUpload(
  * read (a person looks). The read is saved first (intake_save_read clears that photo's old rows), then the server writes
  * business:photo:<slot> itself (source system), so a borrower can never type in what a photo shows. Never throws.
  */
+/**
+ * EVIDENCE business branch: the "Something else" video's small read (Gemini, BIZ_VIDEO_SYSTEM). Null = no key (no read
+ * tried: the row and the card as before). A failure (an API error, too big, a bad reply) = 'failed': the upload stands.
+ */
+async function readBusinessVideo(svc: SupabaseClient, mime: string, bytes: Uint8Array): Promise<BizVideoAi | null> {
+   const { data: key } = await Promise.resolve(svc.rpc('gemini_api_key')).catch(() => ({ data: null }));
+   if (typeof key !== 'string' || !key) return null;
+   try {
+      const read = normalizeBizVideo(await readVideoWithGemini(key, { mime, bytes }, BIZ_VIDEO_SYSTEM, 'business_video_read'));
+      return { status: bizVideoOk(read) ? 'read' : 'not_ok', read, model: APPS_MODEL };
+   } catch (err) {
+      console.warn('business video read failed', err instanceof Error ? err.message : err);
+      return { status: 'failed', read: null, model: APPS_MODEL };
+   }
+}
+
 async function readBusinessUpload(
    svc: SupabaseClient,
    userId: string,
@@ -487,13 +521,18 @@ async function readBusinessUpload(
    let failedRead = true;
    let warnings: string[] = [];
    let sha256: string | null = null;
+   let videoAi: BizVideoAi | null = null;
    const file = await svc.storage.from(BUCKET).download(path);
    if (!file.error && file.data) {
       const bytes = new Uint8Array(await file.data.arrayBuffer());
       const stored = (file.data.type || '').split(';')[0].trim();
       const mime = stored && stored !== 'application/octet-stream' ? stored : path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : path.endsWith('.mp4') ? 'video/mp4' : path.endsWith('.webm') ? 'video/webm' : path.endsWith('.mov') ? 'video/quicktime' : 'image/jpeg';
       sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (x) => x.toString(16).padStart(2, '0')).join('');
-      if (video) failedRead = !(BIZ_VIDEO_TYPES.has(mime) && bytes.length <= BIZ_MAX_VIDEO_BYTES);
+      if (video) {
+         failedRead = !(BIZ_VIDEO_TYPES.has(mime) && bytes.length <= BIZ_MAX_VIDEO_BYTES);
+         // The video's own AI read, in addition to a person (owner 2026-12-07). No Gemini key = no read: as before.
+         if (!failedRead) videoAi = await readBusinessVideo(svc, mime, bytes);
+      }
       else if (BIZ_IMAGE_TYPES.has(mime) && apiKey) {
          let binary = '';
          for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -527,11 +566,11 @@ async function readBusinessUpload(
    }
    // The fake-photo lines stay on the team's evidence row only: the saved read carries none, so nothing that reads
    // the saved reads' warnings (today or later) can be moved by a business photo.
-   const read = bizIntakeRead(path, photo.id, biz, { failed: failedRead, video: video && !failedRead });
+   const read = bizIntakeRead(path, photo.id, biz, { failed: failedRead, video: video && !failedRead, videoNotOk: videoAi?.status === 'not_ok' });
    const { error } = await svc.rpc('intake_save_read', { p_id: preScreeningId, p_card: card, p_read: read });
    if (error) console.warn('business read: save failed', error.message);
    else {
-      const value = bizEvidenceValue({ type, photo: photo.id, path, read: biz, video: video && !failedRead, failed: failedRead, warnings, readOn, sha256, model: READER_MODEL });
+      const value = bizEvidenceValue({ type, photo: photo.id, path, read: biz, video: video && !failedRead, failed: failedRead, warnings, readOn, sha256, model: READER_MODEL, videoAi });
       const { error: evError } = await svc.from('borrower_evidence').upsert(
          {
             user_id: userId,
@@ -545,6 +584,115 @@ async function readBusinessUpload(
          { onConflict: 'user_id,key' }
       );
       if (evError) console.warn('business read: evidence save failed', evError.message);
+   }
+   return { ok: true, read: read as IntakeRead };
+}
+
+/**
+ * EVIDENCE apps recording (switches evidence_signup AND evidence_apps_recording): the screen recording of the apps on
+ * their phone (card apps), or screenshots of every page of apps (card appsshots). Only for a person both switches are
+ * on for, never on the Indonesia track. Read by Gemini (appsGemini.ts, the pre-screening video model; its key from the
+ * vault, not the DeepSeek key) with its own small prompt (appsRead.ts), then the grouping is checked again with the
+ * team's betting and lender lists and the known games (games are never betting). The read is saved first
+ * (intake_save_read clears the old apps:recording and apps:call rows), then the server writes apps:recording itself
+ * (source system): the groups, counts, quality and file. The saved read and the reply carry only status, readable and
+ * quality. No rule, score, limit, meter or decision reads any of it. Never throws.
+ */
+async function readAppsUpload(
+   svc: SupabaseClient,
+   userId: string,
+   preScreeningId: string,
+   card: AppsCard,
+   paths: string[]
+): Promise<{ ok: boolean; error?: string; read?: IntakeRead }> {
+   let lists = DEFAULT_LISTS;
+   let key: string | null = null;
+   try {
+      const [{ data: sw }, { data: me }, { data: gk }] = await Promise.all([
+         svc
+            .from('telegram_bot_settings')
+            .select('key, value')
+            .in('key', [
+               'evidence_signup',
+               'evidence_signup_test_user_ids',
+               'evidence_apps_recording',
+               'evidence_apps_recording_test_user_ids',
+               'gambling_merchants',
+               'lender_names'
+            ]),
+         svc.from('users').select('market').eq('id', userId).maybeSingle(),
+         svc.rpc('gemini_api_key')
+      ]);
+      const rows = (sw as Array<{ key: string; value: string | null }> | null) ?? [];
+      const value = (k: string) => rows.find((r) => r.key === k)?.value ?? null;
+      if (!evidenceSignupOn(value('evidence_signup'), value('evidence_signup_test_user_ids'), userId)) return { ok: false, error: 'off' };
+      if (!evidenceSignupOn(value('evidence_apps_recording'), value('evidence_apps_recording_test_user_ids'), userId))
+         return { ok: false, error: 'off' };
+      if ((me as { market?: string | null } | null)?.market === 'ID') return { ok: false, error: 'off' };
+      const parse = (k: string) => {
+         try {
+            return JSON.parse(value(k) ?? 'null');
+         } catch {
+            return null;
+         }
+      };
+      lists = { merchants: toList(parse('gambling_merchants'), GAMBLING_SEED), lenders: toList(parse('lender_names'), LENDER_SEED) };
+      key = typeof gk === 'string' && gk.trim() ? gk.trim() : null;
+   } catch {
+      return { ok: false, error: 'off' };
+   }
+   const via = card === 'apps' ? ('recording' as const) : ('screenshots' as const);
+   const readOn = manilaToday();
+   let apps: AppsRead | null = null;
+   let moved: ReturnType<typeof reclassifyApps>['moved'] = [];
+   let bytes: number | null = null;
+   const files: Array<{ mime: string; bytes: Uint8Array }> = [];
+   for (const p of paths) {
+      const file = await svc.storage.from(BUCKET).download(p);
+      if (file.error || !file.data) continue;
+      const b = new Uint8Array(await file.data.arrayBuffer());
+      const stored = (file.data.type || '').split(';')[0].trim().toLowerCase();
+      const ext = p.split('.').pop()?.toLowerCase();
+      const byExt: Record<string, string> = {
+         mp4: 'video/mp4',
+         webm: 'video/webm',
+         mov: 'video/quicktime',
+         png: 'image/png',
+         webp: 'image/webp',
+         jpg: 'image/jpeg'
+      };
+      const mime = stored && stored !== 'application/octet-stream' ? stored : (byExt[ext ?? ''] ?? '');
+      const fits = via === 'recording' ? APPS_VIDEO_TYPES.has(mime) && b.length <= APPS_MAX_VIDEO_BYTES : APPS_IMAGE_TYPES.has(mime);
+      if (via === 'recording') bytes = b.length;
+      if (fits) files.push({ mime, bytes: b });
+   }
+   if (key && files.length) {
+      const raw = await readAppsWithGemini(key, files).catch((err) => {
+         console.warn('apps read failed', err instanceof Error ? err.message : err);
+         return null;
+      });
+      if (raw) ({ read: apps, moved } = reclassifyApps(normalizeApps(raw), lists));
+   }
+   const read = appsIntakeRead(paths[0], apps, { failed: !apps });
+   const { error } = await svc.rpc('intake_save_read', { p_id: preScreeningId, p_card: card, p_read: read });
+   if (error) console.warn('apps read: save failed', error.message);
+   else {
+      const value = appsEvidenceValue({ via, read: apps, moved, failed: !apps, paths, readOn, model: apps ? APPS_MODEL : null, bytes });
+      const { error: evError } = await svc
+         .from('borrower_evidence')
+         .upsert(
+            {
+               user_id: userId,
+               pre_screening_id: preScreeningId,
+               claim: 'apps',
+               key: 'apps:recording',
+               value,
+               source: 'system',
+               updated_at: new Date().toISOString()
+            },
+            { onConflict: 'user_id,key' }
+         );
+      if (evError) console.warn('apps read: evidence save failed', evError.message);
    }
    return { ok: true, read: read as IntakeRead };
 }

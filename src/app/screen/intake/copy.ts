@@ -104,7 +104,135 @@ export const CARD_COPY: Record<CardId, { title: Text; sub?: Text }> = {
    bizq1: { title: Q_BIZ_TITLE },
    permit: { title: PERMIT_TITLE },
    bizp: { title: PERMIT_PHOTO.title },
-   bizc: { title: CASH_PHOTO.title }
+   bizc: { title: CASH_PHOTO.title },
+   // EVIDENCE apps recording (switch evidence_apps_recording). The card's own words: APPS below.
+   apps: {
+      title: t(
+         '**Record your phone screen**. Swipe through all your apps, slowly.',
+         '**I-record ang screen ng phone mo**. Dahan-dahang i-swipe ang lahat ng app mo.' // FIL: native check
+      )
+   }
+};
+
+/**
+ * EVIDENCE apps recording (switch evidence_apps_recording): the recording card, its "Why?" line and its fallbacks
+ * (screenshots, then the call). Never says what is looked for beyond "the money apps you use"; never a human check.
+ * Steps per phone (src/lib/intake/apps.ts appsOsOf); the iPhone and Android steps are unverified on real phones.
+ */
+const APPS_SWIPE = t(
+   'Swipe slowly through every page and folder of apps.',
+   'Dahan-dahang i-swipe ang bawat page at folder ng apps.' // FIL: native check
+);
+export const APPS = {
+   steps: {
+      ios: [
+         {
+            ...t(
+               'Open Control Centre and tap the record button.',
+               'Buksan ang Control Centre at i-tap ang record button.' // FIL: native check
+            ),
+            pic: 'menu'
+         },
+         { ...APPS_SWIPE, pic: 'shot' },
+         {
+            ...t(
+               'Tap the red time at the top to stop, then send it.',
+               'I-tap ang pulang oras sa itaas para huminto, saka i-send.' // FIL: native check
+            ),
+            pic: 'file'
+         }
+      ],
+      android: [
+         {
+            ...t(
+               'Swipe down from the top and tap Screen record.',
+               'Mag-swipe pababa mula sa itaas at i-tap ang Screen record.' // FIL: native check
+            ),
+            pic: 'menu'
+         },
+         { ...APPS_SWIPE, pic: 'shot' },
+         {
+            ...t(
+               'Tap stop in the notification, then send it.',
+               'I-tap ang stop sa notification, saka i-send.' // FIL: native check
+            ),
+            pic: 'file'
+         }
+      ],
+      other: [
+         {
+            ...t(
+               'Start your phone’s screen recording.',
+               'Simulan ang screen recording ng phone mo.' // FIL: native check
+            ),
+            pic: 'menu'
+         },
+         { ...APPS_SWIPE, pic: 'shot' },
+         {
+            ...t(
+               'Stop the recording, then send it.',
+               'Itigil ang recording, saka i-send.' // FIL: native check
+            ),
+            pic: 'file'
+         }
+      ]
+   } satisfies Record<'ios' | 'android' | 'other', HowToStep[]>,
+   keepShort: t(
+      'Keep it under 20 seconds.',
+      'Hanggang 20 segundo lang.' // FIL: native check
+   ),
+   privacy: t(
+      'We never post it or show it to anyone outside our team.',
+      'Hindi namin ito ipo-post o ipapakita sa kahit sino sa labas ng team namin.' // FIL: native check
+   ),
+   sendRecording: t(
+      'Send recording',
+      'I-send ang recording' // FIL: native check
+   ),
+   why: t(
+      'Why?',
+      'Bakit?' // FIL: native check
+   ),
+   whyLine: t(
+      'We look at the money apps you use.',
+      'Tinitingnan namin ang mga money app na gamit mo.' // FIL: native check
+   ),
+   cantRecord: t(
+      'I can’t record',
+      'Hindi ako maka-record' // FIL: native check
+   ),
+   shotsLine: t(
+      '**Take screenshots of every page of apps** (up to 8).',
+      '**I-screenshot ang bawat page ng apps** (hanggang 8).' // FIL: native check
+   ),
+   sendShots: t(
+      'Send screenshots',
+      'I-send ang mga screenshot' // FIL: native check
+   ),
+   callLine: t(
+      'Still stuck? **Show us in your call**.',
+      'Hindi pa rin? **Ipakita sa amin sa call mo**.' // FIL: native check
+   ),
+   tooBig: t(
+      'That recording is too big. Record again, under 15 seconds.',
+      'Masyadong malaki ang recording. Mag-record ulit, hanggang 15 segundo.' // FIL: native check
+   ),
+   stillTooBig: t(
+      'Still too big. Screenshots work too.',
+      'Masyado pa ring malaki. Puwede rin ang screenshots.' // FIL: native check
+   ),
+   tooFast: t(
+      'Too fast to read. Record again, a bit slower.',
+      'Masyadong mabilis para mabasa. Mag-record ulit, mas mabagal.' // FIL: native check
+   ),
+   notHome: t(
+      'Show your home screen with your apps.',
+      'Ipakita ang home screen na may mga app mo.' // FIL: native check
+   ),
+   badVideo: t(
+      'Please send a video from your gallery.',
+      'Magpadala ng video mula sa gallery mo.' // FIL: native check
+   )
 };
 
 /** EVIDENCE business branch: the photo cards' buttons and the questions' boxes. */

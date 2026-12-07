@@ -12,10 +12,16 @@ import { HOWTO, type HowToStep, type ProviderId } from '@/lib/statement/howto';
 // ── The switch on the card list ─────────────────────────────────────────────────────────────────────
 /**
  * The reads the phone works the cards out from, with the evidence rule set (cards.ts evidenceOn) and, when
- * evidence_business is on too, the business rule (cards.ts bizOn). The business branch needs both switches.
+ * evidence_business is on too, the business rule (cards.ts bizOn); when evidence_apps_recording is on too, the apps
+ * rule (cards.ts appsOn). The business branch and the apps recording each need the sign-up switch as well.
  */
-export const withEvidenceRule = (reads: IntakeReads, on: boolean, business = false): IntakeReads =>
-   on ? { ...reads, rules: { ...(reads.rules ?? {}), evidence: true, ...(business ? { business: true } : {}) } } : reads;
+export const withEvidenceRule = (reads: IntakeReads, on: boolean, business = false, apps = false): IntakeReads =>
+   on
+      ? {
+           ...reads,
+           rules: { ...(reads.rules ?? {}), evidence: true, ...(business ? { business: true } : {}), ...(apps ? { apps: true } : {}) }
+        }
+      : reads;
 /**
  * The answers and reads with every evidence card answer, the rule, the GScore read and the reads' follow-up lines (asks)
  * taken out: what the interview, the statement step and the page get, so nothing outside these cards ever sees them.
@@ -28,15 +34,19 @@ export const withoutEvidence = (answers: IntakeAnswers, reads: IntakeReads): { a
    delete r.gscore;
    // EVIDENCE business branch: the business photo reads stay with its cards.
    for (const c of BIZ_PHOTO_CARDS) delete r[c];
+   // EVIDENCE apps recording: its reads stay with its card.
+   delete r.apps;
+   delete r.appsshots;
    // The read-then-ask lines (src/lib/intake/followups.ts) stay with the follow-up cards.
    for (const c of ASK_CARDS) {
       const read = r[c];
       if (read && 'asks' in read) r[c] = withoutAsks(read);
    }
-   if (r.rules && ('evidence' in r.rules || 'business' in r.rules)) {
+   if (r.rules && ('evidence' in r.rules || 'business' in r.rules || 'apps' in r.rules)) {
       const rules = { ...r.rules };
       delete rules.evidence;
       delete rules.business;
+      delete rules.apps;
       if (Object.keys(rules).length) r.rules = rules;
       else delete r.rules;
    }
@@ -87,6 +97,14 @@ export const businessRowOf = (
    }
    return null;
 };
+
+/**
+ * EVIDENCE apps recording: the evidence record row the apps card's answer is saved as (public.evidence_apps_save,
+ * migration 20261207180000). Only "Show us in your call": what a recording or the screenshots show is written by the
+ * server's reader, never from here (null otherwise).
+ */
+export const appsRowOf = (card: CardId, value: unknown): { key: string; value: Record<string, unknown> } | null =>
+   card === 'apps' && (value as { status?: unknown } | null)?.status === 'call' ? { key: 'apps:call', value: { status: 'call' } } : null;
 
 // ── The month the upload card asks for ──────────────────────────────────────────────────────────────
 /** Today in Manila (YYYY-MM-DD) for a moment. */

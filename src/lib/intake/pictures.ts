@@ -59,7 +59,8 @@ export const INTAKE_PICTURES: Record<CardId | 'start', IntakePicture> = {
    bizq1: { scene: 'earn', pose: 'h-think' },
    permit: { scene: 'steps', pose: 'h-paper' },
    bizp: { scene: 'steps', pose: 'h-camera' },
-   bizc: { scene: 'steps', pose: 'h-note' }
+   bizc: { scene: 'steps', pose: 'h-note' },
+   apps: { scene: 'steps', pose: 'h-phone' }
 };
 
 const DIR = '/intake-interview';

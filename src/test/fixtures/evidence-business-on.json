@@ -1,0 +1,951 @@
+[
+   {
+      "name": "Maria Santos (job, payslip) #0",
+      "evidence": {},
+      "cards": [
+         "work",
+         "payday",
+         "worktime",
+         "jobstart",
+         "band",
+         "lands",
+         "side",
+         "proof",
+         "debts",
+         "purpose",
+         "payback"
+      ],
+      "result": {
+         "said": "b14",
+         "shown": "b14",
+         "shownPhp": 17500,
+         "tier": "b14",
+         "group": "g3",
+         "start": 15,
+         "mode": "budget",
+         "holds": [],
+         "flags": [],
+         "leftOverPhp": null,
+         "callLines": [
+            "You don’t owe money to anyone right now — right?",
+            "Payday is the 15th and 30th — right?",
+            "This loan is for bills, paid back from your next payday — right?",
+            "Your payslip shows about ₱17,500 a month — right?"
+         ],
+         "outcome": "result",
+         "notYetReason": null,
+         "appCard": null,
+         "mismatch": null,
+         "tier1": null
+      }
+   },
+   {
+      "name": "Maria Santos (job, payslip) #1",
+      "evidence": {
+         "jobstart": "gt12",
+         "lands": "cash"
+      },
+      "cards": [
+         "work",
+         "payday",
+         "worktime",
+         "jobstart",
+         "band",
+         "lands",
+         "side",
+         "proof",
+         "debts",
+         "purpose",
+         "payback"
+      ],
+      "result": {
+         "said": "b14",
+         "shown": "b14",
+         "shownPhp": 17500,
+         "tier": "b14",
+         "group": "g3",
+         "start": 15,
+         "mode": "budget",
+         "holds": [],
+         "flags": [],
+         "leftOverPhp": null,
+         "callLines": [
+            "You don’t owe money to anyone right now — right?",
+            "Payday is the 15th and 30th — right?",
+            "This loan is for bills, paid back from your next payday — right?",
+            "Your payslip shows about ₱17,500 a month — right?"
+         ],
+         "outcome": "result",
+         "notYetReason": null,
+         "appCard": null,
+         "mismatch": null,
+         "tier1": null
+      }
+   },
+   {
+      "name": "Maria Santos (job, payslip) #2",
+      "evidence": {
+         "jobstart": "lt4",
+         "lands": "gcash",
+         "gcredit": "yes",
+         "gscore": {
+            "status": "cant"
+         }
+      },
+      "cards": [
+         "work",
+         "payday",
+         "worktime",
+         "jobstart",
+         "band",
+         "lands",
+         "gcredit",
+         "gscore",
+         "side",
+         "proof",
+         "debts",
+         "purpose",
+         "payback"
+      ],
+      "result": {
+         "said": "b14",
+         "shown": "b14",
+         "shownPhp": 17500,
+         "tier": "b14",
+         "group": "g3",
+         "start": 15,
+         "mode": "budget",
+         "holds": [],
+         "flags": [],
+         "leftOverPhp": null,
+         "callLines": [
+            "You don’t owe money to anyone right now — right?",
+            "Payday is the 15th and 30th — right?",
+            "This loan is for bills, paid back from your next payday — right?",
+            "Your payslip shows about ₱17,500 a month — right?"
+         ],
+         "outcome": "result",
+         "notYetReason": null,
+         "appCard": null,
+         "mismatch": null,
+         "tier1": null
+      }
+   },
+   {
+      "name": "Maria Santos (job, payslip) #3",
+      "evidence": {
+         "jobstart": "4to12",
+         "lands": "cash",
+         "biztype": "food",
+         "biz0": {
+            "type": "food",
+            "status": "read"
+         },
+         "biz1": {
+            "type": "food",
+            "status": "call"
+         },
+         "biz2": {
+            "type": "food",
+            "status": "read"
+         },
+         "biz3": {
+            "type": "food",
+            "status": "skip"
+         },
+         "bizq0": {
+            "type": "food",
+            "n": 40
+         },
+         "bizq1": {
+            "type": "food",
+            "v": "daily"
+         },
+         "permit": "dti",
+         "bizp": {
+            "type": "food",
+            "status": "read"
+         },
+         "bizc": {
+            "type": "food",
+            "status": "call"
+         }
+      },
+      "cards": [
+         "work",
+         "payday",
+         "worktime",
+         "jobstart",
+         "band",
+         "lands",
+         "side",
+         "proof",
+         "debts",
+         "purpose",
+         "payback"
+      ],
+      "result": {
+         "said": "b14",
+         "shown": "b14",
+         "shownPhp": 17500,
+         "tier": "b14",
+         "group": "g3",
+         "start": 15,
+         "mode": "budget",
+         "holds": [],
+         "flags": [],
+         "leftOverPhp": null,
+         "callLines": [
+            "You don’t owe money to anyone right now — right?",
+            "Payday is the 15th and 30th — right?",
+            "This loan is for bills, paid back from your next payday — right?",
+            "Your payslip shows about ₱17,500 a month — right?"
+         ],
+         "outcome": "result",
+         "notYetReason": null,
+         "appCard": null,
+         "mismatch": null,
+         "tier1": null
+      }
+   },
+   {
+      "name": "Jose Reyes (sell, GCash history, lending app) #0",
+      "evidence": {},
+      "cards": [
+         "work",
+         "sales",
+         "jobstart",
+         "band",
+         "lands",
+         "side",
+         "biztype",
+         "proof",
+         "rent",
+         "bills",
+         "late",
+         "debts",
+         "appdebt",
+         "bill",
+         "purpose",
+         "payback",
+         "backup"
+      ],
+      "result": {
+         "said": "b10",
+         "shown": "b10",
+         "shownPhp": 11000,
+         "tier": "b10",
+         "group": "g2",
+         "start": 10,
+         "mode": "budget",
+         "holds": [],
+         "flags": [],
+         "leftOverPhp": 5300,
+         "callLines": [
+            "You owe a lending app about ₱1,200 a month, and it’s on time — right?",
+            "You still owe a lending app about ₱4,000 in total — right?",
+            "You pay about ₱3,000 rent and ₱1,500 bills a month — right?",
+            "This loan is for stock for selling, paid back from your side income — right?",
+            "Your proof shows about ₱11,000 a month — right?"
+         ],
+         "outcome": "result",
+         "notYetReason": null,
+         "appCard": "standard",
+         "mismatch": null,
+         "tier1": null
+      }
+   },
+   {
+      "name": "Jose Reyes (sell, GCash history, lending app) #1",
+      "evidence": {
+         "jobstart": "gt12",
+         "lands": "cash"
+      },
+      "cards": [
+         "work",
+         "sales",
+         "jobstart",
+         "band",
+         "lands",
+         "side",
+         "biztype",
+         "proof",
+         "rent",
+         "bills",
+         "late",
+         "debts",
+         "appdebt",
+         "bill",
+         "purpose",
+         "payback",
+         "backup"
+      ],
+      "result": {
+         "said": "b10",
+         "shown": "b10",
+         "shownPhp": 11000,
+         "tier": "b10",
+         "group": "g2",
+         "start": 10,
+         "mode": "budget",
+         "holds": [],
+         "flags": [],
+         "leftOverPhp": 5300,
+         "callLines": [
+            "You owe a lending app about ₱1,200 a month, and it’s on time — right?",
+            "You still owe a lending app about ₱4,000 in total — right?",
+            "You pay about ₱3,000 rent and ₱1,500 bills a month — right?",
+            "This loan is for stock for selling, paid back from your side income — right?",
+            "Your proof shows about ₱11,000 a month — right?"
+         ],
+         "outcome": "result",
+         "notYetReason": null,
+         "appCard": "standard",
+         "mismatch": null,
+         "tier1": null
+      }
+   },
+   {
+      "name": "Jose Reyes (sell, GCash history, lending app) #2",
+      "evidence": {
+         "jobstart": "lt4",
+         "lands": "gcash",
+         "gcredit": "yes",
+         "gscore": {
+            "status": "cant"
+         }
+      },
+      "cards": [
+         "work",
+         "sales",
+         "jobstart",
+         "band",
+         "lands",
+         "gcredit",
+         "gscore",
+         "side",
+         "biztype",
+         "proof",
+         "rent",
+         "bills",
+         "late",
+         "debts",
+         "appdebt",
+         "bill",
+         "purpose",
+         "payback",
+         "backup"
+      ],
+      "result": {
+         "said": "b10",
+         "shown": "b10",
+         "shownPhp": 11000,
+         "tier": "b10",
+         "group": "g2",
+         "start": 10,
+         "mode": "budget",
+         "holds": [],
+         "flags": [],
+         "leftOverPhp": 5300,
+         "callLines": [
+            "You owe a lending app about ₱1,200 a month, and it’s on time — right?",
+            "You still owe a lending app about ₱4,000 in total — right?",
+            "You pay about ₱3,000 rent and ₱1,500 bills a month — right?",
+            "This loan is for stock for selling, paid back from your side income — right?",
+            "Your proof shows about ₱11,000 a month — right?"
+         ],
+         "outcome": "result",
+         "notYetReason": null,
+         "appCard": "standard",
+         "mismatch": null,
+         "tier1": null
+      }
+   },
+   {
+      "name": "Jose Reyes (sell, GCash history, lending app) #3",
+      "evidence": {
+         "jobstart": "4to12",
+         "lands": "cash",
+         "biztype": "food",
+         "biz0": {
+            "type": "food",
+            "status": "read"
+         },
+         "biz1": {
+            "type": "food",
+            "status": "call"
+         },
+         "biz2": {
+            "type": "food",
+            "status": "read"
+         },
+         "biz3": {
+            "type": "food",
+            "status": "skip"
+         },
+         "bizq0": {
+            "type": "food",
+            "n": 40
+         },
+         "bizq1": {
+            "type": "food",
+            "v": "daily"
+         },
+         "permit": "dti",
+         "bizp": {
+            "type": "food",
+            "status": "read"
+         },
+         "bizc": {
+            "type": "food",
+            "status": "call"
+         }
+      },
+      "cards": [
+         "work",
+         "sales",
+         "jobstart",
+         "band",
+         "lands",
+         "side",
+         "biztype",
+         "biz0",
+         "biz1",
+         "biz2",
+         "biz3",
+         "bizq0",
+         "bizq1",
+         "permit",
+         "bizp",
+         "bizc",
+         "proof",
+         "rent",
+         "bills",
+         "late",
+         "debts",
+         "appdebt",
+         "bill",
+         "purpose",
+         "payback",
+         "backup"
+      ],
+      "result": {
+         "said": "b10",
+         "shown": "b10",
+         "shownPhp": 11000,
+         "tier": "b10",
+         "group": "g2",
+         "start": 10,
+         "mode": "budget",
+         "holds": [],
+         "flags": [],
+         "leftOverPhp": 5300,
+         "callLines": [
+            "You owe a lending app about ₱1,200 a month, and it’s on time — right?",
+            "You still owe a lending app about ₱4,000 in total — right?",
+            "You pay about ₱3,000 rent and ₱1,500 bills a month — right?",
+            "This loan is for stock for selling, paid back from your side income — right?",
+            "Your proof shows about ₱11,000 a month — right?"
+         ],
+         "outcome": "result",
+         "notYetReason": null,
+         "appCard": "standard",
+         "mismatch": null,
+         "tier1": null
+      }
+   },
+   {
+      "name": "Ana Cruz (family, half way) #0",
+      "evidence": {},
+      "cards": [
+         "work",
+         "famwho",
+         "famoften",
+         "famwhen",
+         "band",
+         "lands",
+         "proof",
+         "rent",
+         "bills",
+         "late",
+         "debts",
+         "bill",
+         "people",
+         "purpose",
+         "payback",
+         "backup"
+      ],
+      "result": {
+         "said": "u10",
+         "shown": null,
+         "shownPhp": null,
+         "tier": "u10",
+         "group": "g1",
+         "start": null,
+         "mode": null,
+         "holds": [
+            "incomplete",
+            "no_read",
+            "remit",
+            "tier1_not_now"
+         ],
+         "flags": [
+            "Proof could not be read"
+         ],
+         "leftOverPhp": null,
+         "callLines": [
+            "You said your children send about ₱7,500 at the end of the month — right?"
+         ],
+         "outcome": "held",
+         "notYetReason": null,
+         "appCard": null,
+         "mismatch": null,
+         "tier1": {
+            "pass": false,
+            "reasons": [
+               "No income proof was read",
+               "No bill was read",
+               "No e-wallet history was read",
+               "Some answers are missing for the income the proof shows"
+            ]
+         }
+      }
+   },
+   {
+      "name": "Ana Cruz (family, half way) #1",
+      "evidence": {
+         "jobstart": "gt12",
+         "lands": "cash"
+      },
+      "cards": [
+         "work",
+         "famwho",
+         "famoften",
+         "famwhen",
+         "band",
+         "lands",
+         "proof",
+         "rent",
+         "bills",
+         "late",
+         "debts",
+         "bill",
+         "people",
+         "purpose",
+         "payback",
+         "backup"
+      ],
+      "result": {
+         "said": "u10",
+         "shown": null,
+         "shownPhp": null,
+         "tier": "u10",
+         "group": "g1",
+         "start": null,
+         "mode": null,
+         "holds": [
+            "incomplete",
+            "no_read",
+            "remit",
+            "tier1_not_now"
+         ],
+         "flags": [
+            "Proof could not be read"
+         ],
+         "leftOverPhp": null,
+         "callLines": [
+            "You said your children send about ₱7,500 at the end of the month — right?"
+         ],
+         "outcome": "held",
+         "notYetReason": null,
+         "appCard": null,
+         "mismatch": null,
+         "tier1": {
+            "pass": false,
+            "reasons": [
+               "No income proof was read",
+               "No bill was read",
+               "No e-wallet history was read",
+               "Some answers are missing for the income the proof shows"
+            ]
+         }
+      }
+   },
+   {
+      "name": "Ana Cruz (family, half way) #2",
+      "evidence": {
+         "jobstart": "lt4",
+         "lands": "gcash",
+         "gcredit": "yes",
+         "gscore": {
+            "status": "cant"
+         }
+      },
+      "cards": [
+         "work",
+         "famwho",
+         "famoften",
+         "famwhen",
+         "band",
+         "lands",
+         "gcredit",
+         "gscore",
+         "proof",
+         "rent",
+         "bills",
+         "late",
+         "debts",
+         "bill",
+         "people",
+         "purpose",
+         "payback",
+         "backup"
+      ],
+      "result": {
+         "said": "u10",
+         "shown": null,
+         "shownPhp": null,
+         "tier": "u10",
+         "group": "g1",
+         "start": null,
+         "mode": null,
+         "holds": [
+            "incomplete",
+            "no_read",
+            "remit",
+            "tier1_not_now"
+         ],
+         "flags": [
+            "Proof could not be read"
+         ],
+         "leftOverPhp": null,
+         "callLines": [
+            "You said your children send about ₱7,500 at the end of the month — right?"
+         ],
+         "outcome": "held",
+         "notYetReason": null,
+         "appCard": null,
+         "mismatch": null,
+         "tier1": {
+            "pass": false,
+            "reasons": [
+               "No income proof was read",
+               "No bill was read",
+               "No e-wallet history was read",
+               "Some answers are missing for the income the proof shows"
+            ]
+         }
+      }
+   },
+   {
+      "name": "Ana Cruz (family, half way) #3",
+      "evidence": {
+         "jobstart": "4to12",
+         "lands": "cash",
+         "biztype": "food",
+         "biz0": {
+            "type": "food",
+            "status": "read"
+         },
+         "biz1": {
+            "type": "food",
+            "status": "call"
+         },
+         "biz2": {
+            "type": "food",
+            "status": "read"
+         },
+         "biz3": {
+            "type": "food",
+            "status": "skip"
+         },
+         "bizq0": {
+            "type": "food",
+            "n": 40
+         },
+         "bizq1": {
+            "type": "food",
+            "v": "daily"
+         },
+         "permit": "dti",
+         "bizp": {
+            "type": "food",
+            "status": "read"
+         },
+         "bizc": {
+            "type": "food",
+            "status": "call"
+         }
+      },
+      "cards": [
+         "work",
+         "famwho",
+         "famoften",
+         "famwhen",
+         "band",
+         "lands",
+         "proof",
+         "rent",
+         "bills",
+         "late",
+         "debts",
+         "bill",
+         "people",
+         "purpose",
+         "payback",
+         "backup"
+      ],
+      "result": {
+         "said": "u10",
+         "shown": null,
+         "shownPhp": null,
+         "tier": "u10",
+         "group": "g1",
+         "start": null,
+         "mode": null,
+         "holds": [
+            "incomplete",
+            "no_read",
+            "remit",
+            "tier1_not_now"
+         ],
+         "flags": [
+            "Proof could not be read"
+         ],
+         "leftOverPhp": null,
+         "callLines": [
+            "You said your children send about ₱7,500 at the end of the month — right?"
+         ],
+         "outcome": "held",
+         "notYetReason": null,
+         "appCard": null,
+         "mismatch": null,
+         "tier1": {
+            "pass": false,
+            "reasons": [
+               "No income proof was read",
+               "No bill was read",
+               "No e-wallet history was read",
+               "Some answers are missing for the income the proof shows"
+            ]
+         }
+      }
+   },
+   {
+      "name": "Pedro Garcia (job, statement rule, no read) #0",
+      "evidence": {},
+      "cards": [
+         "work",
+         "payday",
+         "worktime",
+         "jobstart",
+         "band",
+         "lands",
+         "proof",
+         "debts",
+         "gcash",
+         "purpose",
+         "payback"
+      ],
+      "result": {
+         "said": "b20",
+         "shown": null,
+         "shownPhp": null,
+         "tier": "b10",
+         "group": "g2",
+         "start": 10,
+         "mode": "budget",
+         "holds": [
+            "incomplete",
+            "no_read"
+         ],
+         "flags": [
+            "Proof could not be read"
+         ],
+         "leftOverPhp": null,
+         "callLines": [
+            "Payday is at the end of the month — right?"
+         ],
+         "outcome": "held",
+         "notYetReason": null,
+         "appCard": null,
+         "mismatch": null,
+         "tier1": null
+      }
+   },
+   {
+      "name": "Pedro Garcia (job, statement rule, no read) #1",
+      "evidence": {
+         "jobstart": "gt12",
+         "lands": "cash"
+      },
+      "cards": [
+         "work",
+         "payday",
+         "worktime",
+         "jobstart",
+         "band",
+         "lands",
+         "proof",
+         "debts",
+         "gcash",
+         "purpose",
+         "payback"
+      ],
+      "result": {
+         "said": "b20",
+         "shown": null,
+         "shownPhp": null,
+         "tier": "b10",
+         "group": "g2",
+         "start": 10,
+         "mode": "budget",
+         "holds": [
+            "incomplete",
+            "no_read"
+         ],
+         "flags": [
+            "Proof could not be read"
+         ],
+         "leftOverPhp": null,
+         "callLines": [
+            "Payday is at the end of the month — right?"
+         ],
+         "outcome": "held",
+         "notYetReason": null,
+         "appCard": null,
+         "mismatch": null,
+         "tier1": null
+      }
+   },
+   {
+      "name": "Pedro Garcia (job, statement rule, no read) #2",
+      "evidence": {
+         "jobstart": "lt4",
+         "lands": "gcash",
+         "gcredit": "yes",
+         "gscore": {
+            "status": "cant"
+         }
+      },
+      "cards": [
+         "work",
+         "payday",
+         "worktime",
+         "jobstart",
+         "band",
+         "lands",
+         "gcredit",
+         "gscore",
+         "proof",
+         "debts",
+         "gcash",
+         "purpose",
+         "payback"
+      ],
+      "result": {
+         "said": "b20",
+         "shown": null,
+         "shownPhp": null,
+         "tier": "b10",
+         "group": "g2",
+         "start": 10,
+         "mode": "budget",
+         "holds": [
+            "incomplete",
+            "no_read"
+         ],
+         "flags": [
+            "Proof could not be read"
+         ],
+         "leftOverPhp": null,
+         "callLines": [
+            "Payday is at the end of the month — right?"
+         ],
+         "outcome": "held",
+         "notYetReason": null,
+         "appCard": null,
+         "mismatch": null,
+         "tier1": null
+      }
+   },
+   {
+      "name": "Pedro Garcia (job, statement rule, no read) #3",
+      "evidence": {
+         "jobstart": "4to12",
+         "lands": "cash",
+         "biztype": "food",
+         "biz0": {
+            "type": "food",
+            "status": "read"
+         },
+         "biz1": {
+            "type": "food",
+            "status": "call"
+         },
+         "biz2": {
+            "type": "food",
+            "status": "read"
+         },
+         "biz3": {
+            "type": "food",
+            "status": "skip"
+         },
+         "bizq0": {
+            "type": "food",
+            "n": 40
+         },
+         "bizq1": {
+            "type": "food",
+            "v": "daily"
+         },
+         "permit": "dti",
+         "bizp": {
+            "type": "food",
+            "status": "read"
+         },
+         "bizc": {
+            "type": "food",
+            "status": "call"
+         }
+      },
+      "cards": [
+         "work",
+         "payday",
+         "worktime",
+         "jobstart",
+         "band",
+         "lands",
+         "proof",
+         "debts",
+         "gcash",
+         "purpose",
+         "payback"
+      ],
+      "result": {
+         "said": "b20",
+         "shown": null,
+         "shownPhp": null,
+         "tier": "b10",
+         "group": "g2",
+         "start": 10,
+         "mode": "budget",
+         "holds": [
+            "incomplete",
+            "no_read"
+         ],
+         "flags": [
+            "Proof could not be read"
+         ],
+         "leftOverPhp": null,
+         "callLines": [
+            "Payday is at the end of the month — right?"
+         ],
+         "outcome": "held",
+         "notYetReason": null,
+         "appCard": null,
+         "mismatch": null,
+         "tier1": null
+      }
+   }
+]

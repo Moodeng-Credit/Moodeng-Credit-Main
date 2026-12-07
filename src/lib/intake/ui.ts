@@ -100,8 +100,11 @@ export const progressOf = (current: CardId | null, answers: IntakeAnswers, reads
    return { plain: false as const, segments: list.length, done: at };
 };
 
-/** The cards that send files: the income cards, the GScore screenshot and the business photo cards (EVIDENCE). */
-export type IntakeUploadCard = 'proof' | 'bill' | 'gcash' | 'extra' | 'gscore' | BizSlotCard;
+/**
+ * The cards that send files: the income cards, the GScore screenshot, the business photo cards and the apps recording
+ * and its screenshots (EVIDENCE).
+ */
+export type IntakeUploadCard = 'proof' | 'bill' | 'gcash' | 'extra' | 'gscore' | BizSlotCard | 'apps' | 'appsshots';
 // ── Upload file names ───────────────────────────────────────────────────────────────────────────────
 // EVIDENCE business branch: the "Something else" video (the bucket takes these three).
 const EXT: Record<string, string> = {

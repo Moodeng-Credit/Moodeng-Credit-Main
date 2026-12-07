@@ -81,6 +81,13 @@ export type IntakeAnswers = {
    bizp?: BizPhotoAnswer;
    /** Pay lands in cash: the sales notebook or receipts photo (always marked for a person). */
    bizc?: BizPhotoAnswer;
+   // EVIDENCE apps recording (switch evidence_apps_recording, with evidence_signup; rules.apps, see appsOn). Kept like the
+   // cards above; the reads by the server (public.evidence_apps_save for "in the call"); never in the saved answers.
+   /**
+    * S-APPS "Record your phone screen": read = the recording was read; shots = the screenshots were read; sent = sent,
+    * still being read when the phone stopped waiting (the server keeps the read); call = "Show us in your call".
+    */
+   apps?: { status: 'read' | 'shots' | 'sent' | 'call' };
 };
 export type BizPhotoAnswer = { type: BizType; status: 'read' | 'sent' | 'skip' | 'call' };
 export type BizAskAnswer = { type: BizType; v?: string; n?: number; text?: string };
@@ -177,6 +184,11 @@ export type IntakeRead = {
       what_it_shows: string | null;
       numbers: Partial<Record<'prices' | 'orders_total' | 'earnings_total' | 'receipt_date' | 'receipt_total' | 'plate_seen', unknown>>;
    } | null;
+   /**
+    * EVIDENCE apps recording (supabase/functions/_shared/appsRead.ts): ONLY how readable the recording was. What it
+    * showed is written by the server to the team's evidence record and never comes back to the phone.
+    */
+   apps?: { quality: 'ok' | 'too_fast' | 'looks_edited' | 'not_home_screen' | null } | null;
 };
 /** extra = the other account sent on the "help us understand" card. */
 /**
@@ -193,8 +205,12 @@ export type IntakeRules = {
    evidence?: boolean;
    /** EVIDENCE business branch: evidence_business is on too (set ONLY on the phone, with `evidence`). */
    business?: boolean;
+   /** EVIDENCE apps recording: evidence_apps_recording is on too (set ONLY on the phone, with `evidence`). */
+   apps?: boolean;
 };
-export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra' | 'gscore' | BizSlotCard, IntakeRead>> & { rules?: IntakeRules };
+export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra' | 'gscore' | BizSlotCard | 'apps' | 'appsshots', IntakeRead>> & {
+   rules?: IntakeRules;
+};
 
 // The bands follow the five tiers (George, 2026-11-30; spec 1d): under 10,000 / 10,000 to 14,000 / over
 // 14,000 to 20,000 / over 20,000 to 25,000 / over 25,000. The upper edges are inclusive (exactly 14,000 is
@@ -883,19 +899,41 @@ export const BUSINESS_CARDS: readonly CardDef[] = [
 ];
 export const BUSINESS_CARD_IDS: readonly CardId[] = BUSINESS_CARDS.map((c) => c.id);
 export const isBusinessCard = (id: unknown): boolean => typeof id === 'string' && (BUSINESS_CARD_IDS as readonly string[]).includes(id);
-export const EVIDENCE_CARD_IDS: readonly CardId[] = [...EVIDENCE_CARDS, ...BUSINESS_CARDS].map((c) => c.id);
+
+// ── EVIDENCE apps recording (switch evidence_apps_recording, asked only with evidence_signup on too) ───────────────
+/** The apps card is asked only when the phone set rules.apps (with rules.evidence; the server never does). */
+export const appsOn = (reads: IntakeReads) => evidenceOn(reads) && reads.rules?.apps === true;
+const APPS_STATUS = ['read', 'shots', 'sent', 'call'];
+/**
+ * S-APPS "Record your phone screen": required when the switch is on, for everyone who goes on to the money questions.
+ * Late, after the money documents (and the betting questions a history can bring). Only its fallbacks lead past it:
+ * screenshots, then "Show us in your call".
+ */
+export const APPS_CARD: CardDef = {
+   id: 'apps',
+   kind: 'upload',
+   showWhen: (a, r) => appsOn(r) && working(a) && !notYetReason(a) && Boolean(a.band),
+   valid: (v) => {
+      const x = v as IntakeAnswers['apps'];
+      return Boolean(x) && typeof x === 'object' && APPS_STATUS.includes(x?.status as string) && Object.keys(x as object).length === 1;
+   }
+};
+export const EVIDENCE_CARD_IDS: readonly CardId[] = [...EVIDENCE_CARDS, ...BUSINESS_CARDS, APPS_CARD].map((c) => c.id);
 export const isEvidenceCard = (id: unknown): boolean => typeof id === 'string' && (EVIDENCE_CARD_IDS as readonly string[]).includes(id);
 const evidenceCard = (id: CardId) => EVIDENCE_CARDS.find((c) => c.id === id) as CardDef;
 /**
  * Every card in order: Q-START just before the band card; where pay lands (and the GCash cards) just after it; the
- * business branch just after "Any other money coming in?".
+ * business branch just after "Any other money coming in?"; the apps recording after the money documents and the
+ * betting questions (just before "Who do you support?").
  */
 const ALL_CARDS: readonly CardDef[] = CARDS.flatMap((c) =>
    c.id === 'band'
       ? [evidenceCard('jobstart'), c, evidenceCard('lands'), evidenceCard('gcredit'), evidenceCard('gscore')]
       : c.id === 'side'
         ? [c, ...BUSINESS_CARDS]
-        : [c]
+        : c.id === 'g2'
+          ? [c, APPS_CARD]
+          : [c]
 );
 export const cardById = (id: string): CardDef | undefined => ALL_CARDS.find((c) => c.id === id);
 /** The whitelist the database also keeps (app_private.intake_card_ok). */
