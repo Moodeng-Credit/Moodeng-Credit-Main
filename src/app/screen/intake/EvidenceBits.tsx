@@ -9,7 +9,7 @@ import type { UploadState } from '@/app/screen/intake/IntakeCard';
 import { OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { Lang } from '@/lib/intake/cards';
 import { AUTO_ADVANCE_MS } from '@/lib/intake/ui';
-import { ANSWER_TEXT_MAX, answerOk, type Followup, lumpNeedsAmount, SOMETHING_ELSE } from '@/lib/intake/followups';
+import { ANSWER_TEXT_MAX, answerOk, type Followup, lumpNeedsAmount, NOT_SURE, SOMETHING_ELSE } from '@/lib/intake/followups';
 import type { SeenFacts } from '@/lib/intake/evidence';
 import type { PartId } from '@/lib/intake/variety';
 import type { HowToStep } from '@/lib/statement/howto';
@@ -63,8 +63,11 @@ export const seenTicks = (f: SeenFacts, lang: Lang): string[] =>
       .filter((x): x is string => Boolean(x))
       .slice(0, 3);
 
-/** R-SEEN: "Got it. Here is what I see." · ticks · Continue · "This is wrong". */
-export function SeenRecap({ facts, lang, onContinue, onWrong }: { facts: SeenFacts; lang: Lang; onContinue: () => void; onWrong: () => void }) {
+/**
+ * R-SEEN: "Got it. Here is what I see." · ticks · Continue · "This is wrong" (only with onWrong; the recap after the
+ * statement step has none: the step itself already showed them the days it read and let them add more).
+ */
+export function SeenRecap({ facts, lang, onContinue, onWrong }: { facts: SeenFacts; lang: Lang; onContinue: () => void; onWrong?: () => void }) {
    const ticks = seenTicks(facts, lang);
    return (
       // "Got it. Here is what I see." is the speech bubble's line (IntakeFlow): not said twice here.
@@ -78,9 +81,11 @@ export function SeenRecap({ facts, lang, onContinue, onWrong }: { facts: SeenFac
             ))}
          </ul>
          <PrimaryButton onClick={onContinue}>{UI.continue[lang]}</PrimaryButton>
-         <button className={linkClass} onClick={onWrong} type="button">
-            {EVIDENCE.seenWrong[lang]}
-         </button>
+         {onWrong ? (
+            <button className={linkClass} onClick={onWrong} type="button">
+               {EVIDENCE.seenWrong[lang]}
+            </button>
+         ) : null}
       </div>
    );
 }
@@ -263,22 +268,31 @@ export function FollowupCard({
             </button>
          </div>
       );
+   const onPick = (id: string) => {
+      if (picked) return;
+      setPicked(id);
+      // A short highlight, then on (like the other one-tap cards); a lump loan / advance asks the amount first.
+      timer.current = window.setTimeout(() => (lumpNeedsAmount(ask.kind, id) ? setStep('amount') : send(id, null, null)), AUTO_ADVANCE_MS);
+   };
+   // "Not sure" is shown last: after "Something else" where the question has it (a small link like it), else the last tap.
+   const notSure = ask.other ? ask.options.find((x) => x.id === NOT_SURE) : undefined;
    return (
       <div className="flex flex-col gap-4" data-testid={`evidence-followup-${ask.kind}`}>
-         <OptionList
-            lang={lang}
-            onPick={(id) => {
-               if (picked) return;
-               setPicked(id);
-               // A short highlight, then on (like the other one-tap cards); a lump loan / advance asks the amount first.
-               timer.current = window.setTimeout(() => (lumpNeedsAmount(ask.kind, id) ? setStep('amount') : send(id, null, null)), AUTO_ADVANCE_MS);
-            }}
-            options={ask.options}
-            value={picked}
-         />
+         <OptionList lang={lang} onPick={onPick} options={notSure ? ask.options.filter((x) => x !== notSure) : ask.options} value={picked} />
          {ask.other ? (
             <button className={linkClass} onClick={() => (setPicked(SOMETHING_ELSE.id), setStep('other'))} type="button">
                {SOMETHING_ELSE.label[lang]}
+            </button>
+         ) : null}
+         {notSure ? (
+            <button
+               className={`${linkClass} ${picked === NOT_SURE ? 'opacity-60' : ''}`}
+               data-testid="evidence-followup-unsure"
+               disabled={Boolean(picked)}
+               onClick={() => onPick(NOT_SURE)}
+               type="button"
+            >
+               {notSure.label[lang]}
             </button>
          ) : null}
       </div>

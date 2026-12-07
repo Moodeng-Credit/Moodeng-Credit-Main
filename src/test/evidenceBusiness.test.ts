@@ -381,9 +381,11 @@ describe('the cards draw', () => {
    it('Q-BIZ: eight taps', () => {
       expect(card('biztype', SELLER).match(/role="radio"/g)?.length).toBe(8);
    });
-   it('a photo card: the hint, one button, one link; the camera for a photo, the gallery for a screenshot', () => {
+   it('a photo card: the drawn example and its tip, one button, one link; the camera for a photo, the gallery for a screenshot', () => {
       const menu = card('biz0', { ...SELLER, biztype: 'food' }, parts);
-      expect(menu).toContain('Every price readable.');
+      expect(menu).toContain('The <strong>whole menu</strong>, prices easy to read.');
+      expect(menu).toContain('data-drawing="menu"');
+      expect(menu).toContain('>Example<');
       expect(menu).toContain('Take photo');
       expect(menu).toContain('I can’t');
       expect(menu).toContain('capture="environment"');
@@ -393,6 +395,7 @@ describe('the cards draw', () => {
       expect(card('biz2', { ...SELLER, biztype: 'sari' }, parts)).toContain('I don’t keep one');
       const video = card('biz0', { ...SELLER, biztype: 'other' }, parts);
       expect(video).toContain('Record');
+      expect(video).not.toContain('data-drawing');
       expect(video).toContain('accept="video/mp4,video/webm,video/quicktime"');
    });
    it('a question: taps, or a box (₱ only for pesos)', () => {

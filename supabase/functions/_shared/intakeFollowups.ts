@@ -181,18 +181,21 @@ export const FOLLOWUP_OPTIONS: Record<AskKind, readonly Opt[]> = {
       o('employer', 'My employer', 'Ang amo ko'), // FIL: native check
       o('customer', 'A customer', 'Isang customer'), // FIL: native check
       o('family', 'Family', 'Pamilya'), // FIL: native check
-      o('me', 'Me. I put cash in', 'Ako. Nag-cash in ako') // FIL: native check
+      o('me', 'Me. I put cash in', 'Ako. Nag-cash in ako'), // FIL: native check
+      o('unsure', 'Not sure', 'Hindi sigurado') // FIL: native check
    ],
    cash_in: [
       o('pay_cash', 'My pay, given in cash', 'Sweldo ko, ibinigay nang cash'), // FIL: native check
       o('sales', 'Sales from my business', 'Benta sa negosyo ko'), // FIL: native check
       o('lent', 'Someone lent it to me', 'May nagpahiram sa akin'), // FIL: native check
-      o('savings', 'Savings at home', 'Ipon sa bahay') // FIL: native check
+      o('savings', 'Savings at home', 'Ipon sa bahay'), // FIL: native check
+      o('unsure', 'Not sure', 'Hindi sigurado') // FIL: native check
    ],
    deduct: [
       o('ongoing', 'Yes, for a while', 'Oo, matagal pa'), // FIL: native check
       o('ends_soon', 'It ends soon', 'Matatapos na'), // FIL: native check
-      o('finished', 'It is finished', 'Tapos na') // FIL: native check
+      o('finished', 'It is finished', 'Tapos na'), // FIL: native check
+      o('unsure', 'Not sure', 'Hindi sigurado') // FIL: native check
    ],
    lump: [
       o('tax', 'Tax, SSS, PhilHealth', 'Tax, SSS, PhilHealth'), // FIL: native check
@@ -201,6 +204,12 @@ export const FOLLOWUP_OPTIONS: Record<AskKind, readonly Opt[]> = {
       o('unsure', 'Not sure', 'Hindi sigurado') // FIL: native check
    ]
 };
+/**
+ * "Not sure" (every question has it; on the sender and cash-in questions it is shown last, after "Something else"). It
+ * is never an explanation: it names no one (a sender answered "Not sure" is still unknown, and may be asked about again
+ * on another document), never makes anything shown or checked, and the team asks about it in the call.
+ */
+export const NOT_SURE = 'unsure';
 /** "Something else" (a small link that opens one short line), on the sender and cash-in questions only. */
 export const SOMETHING_ELSE: Opt = o('other', 'Something else', 'Iba pa'); // FIL: native check
 export const otherAllowed = (kind: AskKind) => kind === 'sender' || kind === 'cash_in';
@@ -236,7 +245,8 @@ const usableRead = (r: ReadWithAsks | undefined | null): r is ReadWithAsks & { a
    Boolean(r && r.status === 'read' && r.readable && r.asks && Array.isArray(r.asks.list));
 /**
  * Names already known: employers printed on payslips read so far, and senders they already said are their employer;
- * and every sender already answered about (one question per distinct sender, across documents). Pure.
+ * and every sender already answered about (one question per distinct sender, across documents). A sender answered
+ * "Not sure" is not known. Pure.
  */
 export const namesKnown = (reads: Partial<Record<AskCard, ReadWithAsks | undefined>>, soFar: FollowupsSoFar) => {
    const employers: string[] = [];
@@ -246,7 +256,7 @@ export const namesKnown = (reads: Partial<Record<AskCard, ReadWithAsks | undefin
       if (usableRead(r) && r.asks.employer) employers.push(r.asks.employer);
    }
    for (const a of Object.values(soFar)) {
-      if (!a?.sender) continue;
+      if (!a?.sender || a.option === NOT_SURE) continue;
       senders.push(a.sender);
       if (a.option === 'employer') employers.push(a.sender);
    }
@@ -274,7 +284,8 @@ export const followupsFor = (
       if (kind === 'sender') {
          if (!ask.text || known.employers.some((e) => sameName(e, ask.text))) continue;
          const elsewhere = Object.entries(soFar).some(
-            ([id, a]) => !id.startsWith(`${card}:`) && a?.sender && (sameName(a.sender, ask.text) || a.sender === ask.text)
+            ([id, a]) =>
+               !id.startsWith(`${card}:`) && a?.sender && a.option !== NOT_SURE && (sameName(a.sender, ask.text) || a.sender === ask.text)
          );
          if (elsewhere) continue;
       }

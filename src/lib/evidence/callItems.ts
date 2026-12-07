@@ -6,7 +6,7 @@
 import { APPS_KEYS, APPS_UNREAD_LINE, type ClaimsEvidenceRow, EVIDENCE_KEYS, FOLLOWUP_KEY, settlePending } from '@/lib/evidence/claims';
 import { pesos } from '@/lib/evidence/docMeaning';
 import { under4Months } from '@/lib/evidence/teamView';
-import { SOMETHING_ELSE } from '@/lib/intake/followups';
+import { NOT_SURE, SOMETHING_ELSE } from '@/lib/intake/followups';
 
 export const CALL_ITEM = {
    gscore: 'Ask to see GScore and GCredit',
@@ -24,7 +24,8 @@ const value = (r: ClaimsEvidenceRow | undefined): Record<string, unknown> =>
 
 /**
  * One line per item still open or left for the call, in a fixed order: GScore, under 4 months, "This is wrong" on a
- * read, then each sender answered "Something else" and each cash-in "Someone lent it to me" (by row key), then the apps
+ * read, then each sender answered "Something else", each cash-in "Someone lent it to me" and each sender, cash-in or
+ * deduction answered "Not sure" (by row key), then the apps
  * on their phone when they left them for the call or the recording could not be read (or was never read: a read still
  * pending 10 minutes after `now`, see claims.ts settlePending). Pure.
  */
@@ -68,6 +69,13 @@ export function callOpenItems(rows: ClaimsEvidenceRow[] | null | undefined, now?
          );
       } else if (kind === 'cash_in' && option === 'lent') {
          out.push(`Ask who lent ${peso}${date ? ` (cash in on ${date})` : ''} and when it is due`);
+      } else if (option === NOT_SURE && (kind === 'sender' || kind === 'cash_in' || kind === 'deduct')) {
+         // "Not sure": the team asks in the call (the read's own amount, date and name or label).
+         const on = `Ask about ${peso}${date ? ` on ${date}` : ''}`;
+         const named = str(v.label);
+         if (kind === 'sender') out.push(`${on}${named ? ` (from ${named})` : ''}: they were not sure who sent it`);
+         else if (kind === 'cash_in') out.push(`${on}: they were not sure where the cash came from`);
+         else out.push(`${on}${named ? ` (${named})` : ''}: they were not sure if the ${peso} deduction is still running`);
       }
    }
 

@@ -24,7 +24,7 @@ import {
    PROOF_COPY,
    UI
 } from '@/app/screen/intake/copy';
-import { boldText, FollowupCard, type GscoreStep, PartsList } from '@/app/screen/intake/EvidenceBits';
+import { boldText, FollowupCard, type GscoreStep, PartsList, SeenRecap } from '@/app/screen/intake/EvidenceBits';
 import IntakeCard, { type EvidenceParts, proofStepOf, type UploadState } from '@/app/screen/intake/IntakeCard';
 import IntakeScene from '@/app/screen/intake/IntakeScene';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
@@ -213,6 +213,16 @@ const cachedEvidence = (token: string | null, answers: IntakeAnswers, business =
    return out as IntakeAnswers;
 };
 const BIZ_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+/** EVIDENCE read-then-ask: the follow-up questions on screen, one at a time. */
+type Asking = {
+   card: AskCard;
+   path: string;
+   list: Followup[];
+   i: number;
+   then: () => void;
+   /** EVIDENCE variety: each question's picture (src/lib/intake/variety.ts askPictures). */
+   pics?: IntakePicture[];
+};
 
 export default function IntakeFlow({
    token,
@@ -285,21 +295,18 @@ export default function IntakeFlow({
    const [started, setStarted] = useState(Object.keys(boot.answers ?? {}).length > 0);
    // EVIDENCE read-then-ask (switch evidence_signup): the follow-up questions about the document just read, shown one at
    // a time when its card is answered (then the card's answer goes on); the answers given on this phone, by ask id.
-   const [asking, setAsking] = useState<{
-      card: AskCard;
-      path: string;
-      list: Followup[];
-      i: number;
-      then: () => void;
-      /** EVIDENCE variety: each question's picture (src/lib/intake/variety.ts askPictures). */
-      pics?: IntakePicture[];
-   } | null>(null);
+   const [asking, setAsking] = useState<Asking | null>(null);
    // EVIDENCE variety (switch evidence_signup): the short "part done" screen between two parts of sign-up. Never a card:
    // not in the trail (Back skips it), never saved, never an answer. Null with the switch off.
    const [partDone, setPartDone] = useState<PartDone | null>(null);
    // EVIDENCE variety: the GScore card's step, held here so the speech bubble says that step's line (for this card only).
    const [gscoreHeld, setGscoreHeld] = useState<{ card: CardId | null; step: GscoreStep }>({ card: null, step: 'ask' });
    const followSoFar = useRef<FollowupsSoFar>({});
+   // EVIDENCE read-then-ask after the statement step (switch evidence_signup): a history read there with lines it cannot
+   // explain → "Here is what I see", then the GCash card's questions, then the cards go on (`rest`). Null with it off.
+   const [stmtAsk, setStmtAsk] = useState<{ read: ReadWithAsks; list: Followup[]; rest: () => void; pics: IntakePicture[] } | null>(
+      null
+   );
    const [upload, setUpload] = useState<{ state: UploadState; error: string | null }>({ state: 'idle', error: null });
    const busy = useRef(false);
    const timer = useRef<number | null>(null);
@@ -384,11 +391,33 @@ export default function IntakeFlow({
       latest.current = { ...latest.current, answers: nextAnswers, reads: nextReads };
       saveIntakeCard(token, 'gcash', value);
       setStatementGiven(true);
-      setStatementAt('done');
-      // HOOK proof required: after a refused send, a statement read readable is the proof → send again.
-      if (needProof && (r.status === 'complete' || r.status === 'partial'))
-         return onFinish({ notYet: false, notYetReason: null }, { answers: nextAnswers, reads: nextReads });
-      dispatch({ type: 'resume', answers: nextAnswers, reads: rr(nextReads) });
+      const rest = () => {
+         setStatementAt('done');
+         // HOOK proof required: after a refused send, a statement read readable is the proof → send again.
+         if (needProof && (r.status === 'complete' || r.status === 'partial'))
+            return onFinish({ notYet: false, notYetReason: null }, { answers: nextAnswers, reads: nextReads });
+         dispatch({ type: 'resume', answers: nextAnswers, reads: rr(nextReads) });
+      };
+      // EVIDENCE read-then-ask (switch evidence_signup): the history read at the statement step carries the GCash card's
+      // questions (server statementRead.ts); a new read means the answers about the old one are gone (the server cleared
+      // them). "Here is what I see", then the questions, then on. Off / no questions / proof required: on at once.
+      if (evRef.current && read && !needProof) {
+         forgetFollowups('gcash');
+         const list = followupsFor('gcash', read as ReadWithAsks, followSoFar.current, nextReads as Partial<Record<AskCard, ReadWithAsks>>);
+         if (list.length) {
+            const after = navReducer({ trail: [], done: false }, { type: 'resume', answers: nextAnswers, reads: rr(nextReads) });
+            const next = after.done ? null : (after.trail[after.trail.length - 1] ?? null);
+            const pics = askPictures(
+               list.map((f) => f.kind),
+               varietyPicture('gcash', { sub: 'seen' }),
+               next ? varietyPicture(next, { biztype: nextAnswers.biztype }) : null
+            );
+            lock.current.lock(performance.now());
+            window.scrollTo(0, 0);
+            return setStmtAsk({ read: read as ReadWithAsks, list, rest, pics });
+         }
+      }
+      rest();
    };
    // HOOK proof required: the proof card's "Send it on Messenger" opens the statement step's Messenger card.
    // Keyed on proof_required alone: after "I'll send a payslip instead" the statement is no longer due, but the
@@ -819,11 +848,13 @@ export default function IntakeFlow({
    if (evidenceOn && current && started && !nav.done) {
       const ask = asking && asking.list.length ? { i: asking.i, n: asking.list.length } : null;
       const sent = upload.state === 'done';
-      const key = `${current}|${partDone ? 'part' : ''}|${sub ?? ''}|${ask ? ask.i : ''}|${sent ? 'sent' : ''}`;
+      // EVIDENCE: the statement step's "Here is what I see" is a step of the card it stands in for.
+      const barSub: ScreenSub | null = stmtAsk && !ask ? 'seen' : sub;
+      const key = `${current}|${partDone ? 'part' : ''}|${barSub ?? ''}|${ask ? ask.i : ''}|${sent ? 'sent' : ''}|${stmtAsk ? 'stmt' : ''}`;
       const h = barHeld.current;
       if (h && h.key === key) evPercent = h.percent;
       else {
-         const frac = screenFrac({ partDone: Boolean(partDone), sub, ask, sent });
+         const frac = screenFrac({ partDone: Boolean(partDone), sub: barSub, ask, sent });
          evPercent = barAfter(h, current, frac, answers, rr(reads), !h || nav.trail.length >= h.trail);
          barHeld.current = { key, trail: nav.trail.length, percent: evPercent, card: current, frac };
       }
@@ -844,6 +875,50 @@ export default function IntakeFlow({
          <ChancesMeter event={meterEvent} facts={meterFacts} lang={lang} tone="card" />
       </Suspense>
    ) : null;
+   /** EVIDENCE read-then-ask: one follow-up question (after a card's read, or after the statement step's). */
+   const askScreen = (at: Asking, follow: Followup) => {
+      // The statement step's questions after the last card: no card bar there (the step has none either).
+      const bar = stmtAsk && evPercent == null ? null : <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />;
+      const qTitle = boldText(followupTitle(follow, lang));
+      return (
+         <div className={card} key={`ask-${follow.id}`} {...guards}>
+            {pictures ? (
+               <IntakeScene
+                  picture={evidenceOn && at.pics?.[at.i] ? at.pics[at.i] : INTAKE_PICTURES[current ?? at.card]}
+                  title={qTitle}
+                  trail={
+                     <>
+                        {bar}
+                        {meter}
+                     </>
+                  }
+               />
+            ) : (
+               <>
+                  {bar}
+                  {meter}
+                  <ConnectHero image={CONNECT_HIPPOS.hello} title={qTitle} />
+               </>
+            )}
+            <FollowupCard
+               ask={follow}
+               lang={lang}
+               onAnswer={(option, text, amount) => {
+                  saveFollowup(follow.id, option, text, amount);
+                  followSoFar.current = {
+                     ...followSoFar.current,
+                     [follow.id]: { path: at.path, option, sender: follow.kind === 'sender' ? follow.text : null }
+                  };
+                  lock.current.lock(performance.now());
+                  if (at.i + 1 < at.list.length) return setAsking({ ...at, i: at.i + 1 });
+                  setAsking(null);
+                  at.then();
+               }}
+            />
+            <GhostButton onClick={() => (at.i > 0 ? setAsking({ ...at, i: at.i - 1 }) : setAsking(null))}>{UI.back[lang]}</GhostButton>
+         </div>
+      );
+   };
    if (!started) {
       return (
          <div className={card} {...guards}>
@@ -880,6 +955,41 @@ export default function IntakeFlow({
             />
          </Suspense>
       );
+   // EVIDENCE read-then-ask after the statement step: "Here is what I see", then the GCash card's questions (switch on only).
+   if (stmtAsk && evidenceOn) {
+      if (asking && asking.list[asking.i]) return askScreen(asking, asking.list[asking.i]);
+      const facts = seenFactsOf(stmtAsk.read);
+      const startAsking = () => {
+         lock.current.lock(performance.now());
+         const done = stmtAsk;
+         setAsking({
+            card: 'gcash',
+            path: done.read.path,
+            list: done.list,
+            i: 0,
+            pics: done.pics,
+            then: () => {
+               setStmtAsk(null);
+               done.rest();
+            }
+         });
+      };
+      const seenTitle = boldText(EVIDENCE.seenTitle[lang]);
+      const bar = evPercent == null ? null : <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />;
+      return (
+         <div className={card} data-testid="statement-seen" key="statement-seen" {...guards}>
+            {pictures ? (
+               <IntakeScene picture={varietyPicture('gcash', { sub: 'seen' })} title={seenTitle} trail={bar} />
+            ) : (
+               <>
+                  {bar}
+                  <ConnectHero image={CONNECT_HIPPOS.hello} title={seenTitle} />
+               </>
+            )}
+            {facts ? <SeenRecap facts={facts} lang={lang} onContinue={startAsking} /> : <PrimaryButton onClick={startAsking}>{UI.continue[lang]}</PrimaryButton>}
+         </div>
+      );
+   }
    // HOOK proof required: the proof card's "Send it on Messenger".
    if (proofMsgr && strict && statement.state && token)
       return (
@@ -989,47 +1099,7 @@ export default function IntakeFlow({
       );
    // EVIDENCE read-then-ask: one follow-up question about the document just read.
    const follow = asking ? asking.list[asking.i] : null;
-   if (asking && follow) {
-      const qTitle = boldText(followupTitle(follow, lang));
-      return (
-         <div className={card} key={`ask-${follow.id}`} {...guards}>
-            {pictures ? (
-               <IntakeScene
-                  picture={evidenceOn && asking.pics?.[asking.i] ? asking.pics[asking.i] : INTAKE_PICTURES[current]}
-                  title={qTitle}
-                  trail={
-                     <>
-                        <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />
-                        {meter}
-                     </>
-                  }
-               />
-            ) : (
-               <>
-                  <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />
-                  {meter}
-                  <ConnectHero image={CONNECT_HIPPOS.hello} title={qTitle} />
-               </>
-            )}
-            <FollowupCard
-               ask={follow}
-               lang={lang}
-               onAnswer={(option, text, amount) => {
-                  saveFollowup(follow.id, option, text, amount);
-                  followSoFar.current = {
-                     ...followSoFar.current,
-                     [follow.id]: { path: asking.path, option, sender: follow.kind === 'sender' ? follow.text : null }
-                  };
-                  lock.current.lock(performance.now());
-                  if (asking.i + 1 < asking.list.length) return setAsking({ ...asking, i: asking.i + 1 });
-                  setAsking(null);
-                  asking.then();
-               }}
-            />
-            <GhostButton onClick={() => (asking.i > 0 ? setAsking({ ...asking, i: asking.i - 1 }) : setAsking(null))}>{UI.back[lang]}</GhostButton>
-         </div>
-      );
-   }
+   if (asking && follow) return askScreen(asking, follow);
    return (
       <div className={card} key={current} {...guards}>
          {pictures ? (

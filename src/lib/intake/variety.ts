@@ -228,6 +228,8 @@ export const BIZ_PHOTO_PICTURES: Record<string, IntakePicture> = {
 export type ScreenSub = 'seen' | 'half' | 'photo' | 'call' | 'shots';
 const SUB_PICTURES: Record<string, IntakePicture> = {
    'proof:seen': p('home', 'h-read'),
+   // The GCash history sent at the statement step: its own "Here is what I see" before the GCash card's questions.
+   'gcash:seen': p('home', 'h-read'),
    'proof:half': p('lantern', 'h-paper'),
    'gscore:photo': p('home', 'h-listen'),
    'gscore:call': p('lantern', 'h-calm'),
