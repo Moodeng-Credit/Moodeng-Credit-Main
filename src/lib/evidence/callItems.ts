@@ -2,8 +2,8 @@
 // worked out in code from public.borrower_evidence rows (never by an AI, never cached), shown next to the AI call
 // brief (src/app/admin/CallBrief.tsx). The AI brief's prompt is not touched.
 //
-// Pure: no I/O, no clock. Team only; nothing here holds, rejects, approves or scores anyone.
-import { APPS_KEYS, type ClaimsEvidenceRow, EVIDENCE_KEYS, FOLLOWUP_KEY } from '@/lib/evidence/claims';
+// Pure: no I/O, no clock (the caller passes `now`). Team only; nothing here holds, rejects, approves or scores anyone.
+import { APPS_KEYS, APPS_UNREAD_LINE, type ClaimsEvidenceRow, EVIDENCE_KEYS, FOLLOWUP_KEY, settlePending } from '@/lib/evidence/claims';
 import { pesos } from '@/lib/evidence/docMeaning';
 import { under4Months } from '@/lib/evidence/teamView';
 import { SOMETHING_ELSE } from '@/lib/intake/followups';
@@ -12,7 +12,8 @@ export const CALL_ITEM = {
    gscore: 'Ask to see GScore and GCredit',
    under4: 'Under 4 months in this job: ask about the job before',
    seenWrong: 'They said our read of their proof is wrong: ask what is wrong with it',
-   apps: 'Ask to see the apps on their phone'
+   apps: 'Ask to see the apps on their phone',
+   appsUnread: APPS_UNREAD_LINE
 } as const;
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -24,10 +25,14 @@ const value = (r: ClaimsEvidenceRow | undefined): Record<string, unknown> =>
 /**
  * One line per item still open or left for the call, in a fixed order: GScore, under 4 months, "This is wrong" on a
  * read, then each sender answered "Something else" and each cash-in "Someone lent it to me" (by row key), then the apps
- * on their phone when they left them for the call or the recording could not be read. Pure.
+ * on their phone when they left them for the call or the recording could not be read (or was never read: a read still
+ * pending 10 minutes after `now`, see claims.ts settlePending). Pure.
  */
-export function callOpenItems(rows: ClaimsEvidenceRow[] | null | undefined): string[] {
-   const all = (rows ?? []).filter((r) => r && typeof r.key === 'string');
+export function callOpenItems(rows: ClaimsEvidenceRow[] | null | undefined, now?: number | null): string[] {
+   const all = settlePending(
+      (rows ?? []).filter((r) => r && typeof r.key === 'string'),
+      now
+   );
    const byKey = (k: string) => all.find((r) => r.key === k);
    const out: string[] = [];
 
@@ -66,7 +71,12 @@ export function callOpenItems(rows: ClaimsEvidenceRow[] | null | undefined): str
       }
    }
 
+   // The recording: a read that never finished (pending over 10 minutes) gets its own line; one still running gets none
+   // yet; "in the call" or a recording that could not be read gets the usual line. One line at most.
    const appsRec = byKey(APPS_KEYS.recording);
-   if (byKey(APPS_KEYS.call) || (appsRec && str(value(appsRec).status) !== 'read')) out.push(CALL_ITEM.apps);
+   const rec = value(appsRec);
+   const recStatus = str(rec.status);
+   if (appsRec && recStatus === 'failed' && rec.unread === true) out.push(CALL_ITEM.appsUnread);
+   else if (byKey(APPS_KEYS.call) || (appsRec && recStatus !== 'read' && recStatus !== 'pending')) out.push(CALL_ITEM.apps);
    return out;
 }

@@ -2,7 +2,7 @@ import { incomeDocumentUrl, listProofRequests, proofFileUrl } from '@/app/admin/
 import { intakeFileUrl } from '@/app/admin/incomeCheck/incomeCheckApi';
 import type { EvidencePrescreen, EvidenceRaw } from '@/app/admin/user/evidenceInput';
 import type { ClaimsEvidenceRow, ClaimsStatement } from '@/lib/evidence/claims';
-import type { ScanRow } from '@/lib/evidence/teamView';
+import { evidenceBucketOf, type ScanRow } from '@/lib/evidence/teamView';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 // Reads for the Evidence section (EvidenceSection.tsx) and the call sheet's open items (CallOpenItems.tsx). Admin
@@ -61,7 +61,8 @@ async function loadStatements(userId: string): Promise<ClaimsStatement[]> {
    }));
 }
 
-export type EvidenceLoad = EvidenceRaw & { scans: ScanRow[] };
+/** loadedAt: when the rows were read (a server read still pending 10 minutes later is shown as failed). */
+export type EvidenceLoad = EvidenceRaw & { scans: ScanRow[]; loadedAt?: number };
 
 /** Everything the section needs, in parallel. */
 export async function loadEvidence(userId: string): Promise<EvidenceLoad> {
@@ -75,18 +76,17 @@ export async function loadEvidence(userId: string): Promise<EvidenceLoad> {
    return {
       rows,
       scans,
+      loadedAt: Date.now(),
       prescreen,
       statements,
       proofRequests: proofRequests.map((p) => ({ status: p.status, items: p.items, ai_read: p.ai_read ?? null }))
    };
 }
 
-/**
- * A 10-minute link to one stored file. Sign-up files (a 32-hex folder, or an intake / statement / pre-screening
- * scan) live in pre-screenings, proof-request scans in proof-requests, the rest in income-docs.
- */
+/** A 10-minute link to one stored file, from the bucket it lives in (teamView.ts evidenceBucketOf). */
 export async function evidenceFileUrl(path: string, origin?: string | null): Promise<string> {
-   if (origin === 'proof_request') return proofFileUrl(path);
-   if (/^[0-9a-f]{32}\//.test(path) || origin === 'intake_card' || origin === 'prescreen_grade') return intakeFileUrl(path);
+   const bucket = evidenceBucketOf(path, origin);
+   if (bucket === 'proof-requests') return proofFileUrl(path);
+   if (bucket === 'pre-screenings') return intakeFileUrl(path);
    return incomeDocumentUrl(path);
 }

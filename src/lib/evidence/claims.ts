@@ -11,6 +11,7 @@
 // Pure: no I/O, no clock, no browser. It only DESCRIBES what is on file: no rule, limit, score or decision reads it.
 // Undecided rules (under 4 months in this work, gaming, betting apps on the phone) are team flags only and never
 // change any other claim. Gaming is never betting.
+import { stockNote } from '@/lib/evidence/bizStock';
 import { BIZ_TYPES, bizNotes, PERMIT_OPTIONS } from '@/lib/intake/business';
 import {
    BANDS,
@@ -102,7 +103,42 @@ export type ClaimsInput = {
    evidenceRows?: ClaimsEvidenceRow[] | null;
    /** Carried for later phases (approved borrowers' cards); no claim reads it yet. */
    hasFundedLoan?: boolean | null;
+   /**
+    * When the rows were read (ms since 1970). A server read still pending after PENDING_STALE_MS is shown as failed
+    * (settlePending). Missing = no clock: a pending read with a start time is shown as still being read.
+    */
+   now?: number | null;
 };
+
+// ── Server reads still running ──────────────────────────────────────────────────────────────────────────────
+// The apps recording read and the business "Something else" video read can outlast the phone's wait, so the server
+// writes the team row first as pending ({status: 'pending', started_at} on apps:recording; {ai_read: 'pending',
+// started_at} on a business:photo:<slot> video row) and overwrites it when the read finishes. A read that died
+// leaves the pending row: after 10 minutes it is shown as failed, with a line for the call.
+export const PENDING_STALE_MS = 10 * 60_000;
+/** Is a pending read started at `startedAt` dead by `now`? A missing or bad start time = yes. No clock = no. Pure. */
+export const pendingStale = (startedAt: unknown, now: number | null | undefined): boolean => {
+   const t = typeof startedAt === 'string' ? Date.parse(startedAt) : NaN;
+   if (!Number.isFinite(t)) return true;
+   return typeof now === 'number' && Number.isFinite(now) && now - t > PENDING_STALE_MS;
+};
+/** The line for a recording read that never finished (claims flag and call sheet). */
+export const APPS_UNREAD_LINE = 'Recording sent but not read: look at it or ask to see the apps on their phone';
+/**
+ * The rows as the team should see them at `now`: a pending read older than 10 minutes becomes a failed one, marked
+ * `unread: true` (apps:recording status 'failed'; a business video's ai_read 'failed'). Other rows unchanged. Pure.
+ */
+export function settlePending(rows: ClaimsEvidenceRow[], now: number | null | undefined): ClaimsEvidenceRow[] {
+   return rows.map((r) => {
+      const v = r.value && typeof r.value === 'object' && !Array.isArray(r.value) ? r.value : null;
+      if (!v) return r;
+      if (r.key === 'apps:recording' && v.status === 'pending' && pendingStale(v.started_at, now))
+         return { ...r, value: { ...v, status: 'failed', unread: true } };
+      if (r.key.startsWith('business:photo:') && v.ai_read === 'pending' && pendingStale(v.started_at, now))
+         return { ...r, value: { ...v, ai_read: 'failed', unread: true } };
+      return r;
+   });
+}
 
 // ── small helpers ───────────────────────────────────────────────────────────────────────────────────
 /** ₱12,345 without the runtime's locale (deterministic everywhere). */
@@ -144,6 +180,8 @@ export const EVIDENCE_KEYS = {
    payLands: 'pay_lands:where',
    gcredit: 'debts:gcredit',
    gscore: 'debts:gscore',
+   /** A bill read from the approved borrower's dashboard (server-written, supabase/functions/_shared/evidenceCardRead.ts). */
+   bill: 'bills:bill',
    seenProof: 'seen:proof',
    /** A start date printed on a read paper, written by the server (never the phone): {date, months, card, path, doc_type}. */
    jobStartPaper: 'job_start:paper'
@@ -189,7 +227,9 @@ const bizNumbersLine = (v: unknown): string | null => {
 const bizVideoLine = (v: Record<string, unknown>): string => {
    const what = str(v.what_it_shows);
    const vr = obj(v.video_read);
-   if (v.ai_read === 'failed') return 'video on file (the video read failed)';
+   if (v.ai_read === 'failed')
+      return v.unread === true ? 'video on file (the video read never finished: look at it)' : 'video on file (the video read failed)';
+   if (v.ai_read === 'pending') return 'video on file (the video read is still running)';
    if (v.ai_read === 'not_ok') return `does not show the work (${str(vr.quality) ?? 'not_work'})${what ? `: ${what}` : ''}`;
    if (v.ai_read === 'read' && what)
       return [
@@ -281,10 +321,13 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    const a: IntakeAnswers = input.answers ?? {};
    const reads: IntakeReads = input.reads ?? {};
    // Rows and statements come from the database: a jsonb value can be null or not an object, lists can be missing.
-   const rows: ClaimsEvidenceRow[] = (input.evidenceRows ?? []).map((r) => ({
-      ...r,
-      value: r.value && typeof r.value === 'object' && !Array.isArray(r.value) ? r.value : {}
-   }));
+   const rows: ClaimsEvidenceRow[] = settlePending(
+      (input.evidenceRows ?? []).map((r) => ({
+         ...r,
+         value: r.value && typeof r.value === 'object' && !Array.isArray(r.value) ? r.value : {}
+      })),
+      input.now
+   );
    const statements: ClaimsStatement[] = (input.statements ?? []).map((s) => ({ ...s, bet_names: strList(s.bet_names) }));
    const row = (key: string) => rows.find((r) => r.key === key);
    const rowsFor = (c: ClaimId) => rows.filter((r) => r.claim === c);
@@ -456,24 +499,38 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    const bizCalls = rows.filter((r) => r.key.startsWith(BUSINESS_KEYS.call));
    const bizPermit = str(row(BUSINESS_KEYS.permit)?.value.permit);
    const bizSaid = (bizType ? optLabel(BIZ_TYPES, bizType) : null) ?? (work === 'sell' && !bizRow ? optLabel(OPTIONS.work, 'sell') : null);
+   // What they said they make a month: sales when they sell, else the side income amount.
+   const bizSaidPhp =
+      work === 'sell' && typeof a.sales === 'number' ? a.sales : sideNamed(a) && typeof a.side?.amount === 'number' ? a.side.amount : null;
    const bizNoteList = bizType
-      ? bizNotes({
-           type: bizType,
-           photos: bizPhotos.map((r) => ({
-              photo: str(r.value.photo) ?? '',
-              matches_ask: r.value.matches_ask === true,
-              read_on: str(r.value.read_on),
-              numbers: r.value.numbers && typeof r.value.numbers === 'object' ? (r.value.numbers as Record<string, unknown>) : {}
-           })),
-           asks: Object.fromEntries(bizAsks.map((r) => [r.key.slice(BUSINESS_KEYS.ask.length), r.value as { v?: unknown; n?: unknown }])),
-           saidPhp:
-              work === 'sell' && typeof a.sales === 'number'
-                 ? a.sales
-                 : sideNamed(a) && typeof a.side?.amount === 'number'
-                   ? a.side.amount
-                   : null,
-           saidWhat: work === 'sell' ? 'said sales a month' : 'said side income a month'
-        })
+      ? [
+           ...bizNotes({
+              type: bizType,
+              photos: bizPhotos.map((r) => ({
+                 photo: str(r.value.photo) ?? '',
+                 matches_ask: r.value.matches_ask === true,
+                 read_on: str(r.value.read_on),
+                 numbers: r.value.numbers && typeof r.value.numbers === 'object' ? (r.value.numbers as Record<string, unknown>) : {}
+              })),
+              asks: Object.fromEntries(
+                 bizAsks.map((r) => [r.key.slice(BUSINESS_KEYS.ask.length), r.value as { v?: unknown; n?: unknown }])
+              ),
+              saidPhp: bizSaidPhp,
+              saidWhat: work === 'sell' ? 'said sales a month' : 'said side income a month'
+           }),
+           // Near-empty shelves vs high sales (src/lib/evidence/bizStock.ts): a team note only, never a decision.
+           ...stockNote({
+              photos: bizPhotos.map((r) => ({
+                 photo: str(r.value.photo) ?? '',
+                 matches_ask: r.value.matches_ask === true,
+                 stock_level: str(r.value.stock_level),
+                 numbers: obj(r.value.numbers)
+              })),
+              saidPhp: bizSaidPhp,
+              // The band is their income only when the business is their work (a job-holder's band is their salary).
+              band: work === 'sell' && a.band ? BANDS[a.band] : null
+           })
+        ]
       : [];
    const business = claim('business', work === 'sell' || Boolean(bizRow), {
       status: bizShown.length ? 'shown' : bizRow || bizSaid ? 'said' : 'none',
@@ -497,7 +554,10 @@ export function buildClaims(input: ClaimsInput): Claim[] {
                   : r.value.status === 'sent'
                     ? bizVideoLine(r.value)
                     : 'not what was asked',
-               bizNumbersLine(r.value.numbers)
+               bizNumbersLine(r.value.numbers),
+               r.value.status === 'read' && str(r.value.stock_level) && r.value.stock_level !== 'cannot_tell'
+                  ? `stock ${String(r.value.stock_level).replace(/_/g, ' ')}`
+                  : null
             ]
                .filter(Boolean)
                .join(' · ')
@@ -535,20 +595,44 @@ export function buildClaims(input: ClaimsInput): Claim[] {
       sources: sideSaid ? [{ kind: 'answer', label: 'Side income answer' }] : []
    });
 
-   // bills: said = rent or bills answered; shown = the bill photo was read.
+   // bills: said = rent or bills answered; shown = the bill photo was read at sign-up, or a bill sent from the
+   // dashboard was read (bills:bill, written by the server only, readable = an amount due or a due date is printed).
    const billRead = readFor(a, reads, 'bill');
    const billsSaid = a.rent || a.bills ? [rentSaid(a), billsAmountSaid(a)].filter(Boolean).join(' · ') || null : null;
+   const billRow = row(EVIDENCE_KEYS.bill);
+   const dashBill = billRow && billRow.value.readable === true ? billRow.value : null;
+   const dashBillPath = dashBill ? str(dashBill.path) : null;
+   const dashBillAmount = dashBill ? num(dashBill.amount_due) : null;
+   const dashBillDue = dashBill ? dayText(dashBill.due_date) : null;
    const bills = claim('bills', true, {
-      status: usable(billRead) ? 'shown' : a.rent || a.bills ? 'said' : 'none',
+      status: usable(billRead) || dashBill ? 'shown' : a.rent || a.bills ? 'said' : 'none',
       said: billsSaid,
       sources: [
          ...(a.rent || a.bills ? [{ kind: 'answer' as const, label: 'Rent and bills answers' }] : []),
-         ...(usable(billRead) && billRead ? [{ kind: 'document' as const, label: docLabel(billRead.doc_type), ref: billRead.path }] : [])
+         ...(usable(billRead) && billRead ? [{ kind: 'document' as const, label: docLabel(billRead.doc_type), ref: billRead.path }] : []),
+         ...(dashBill ? [{ kind: 'document' as const, label: 'bill', ref: dashBillPath }] : [])
       ],
-      reads:
-         usable(billRead) && billRead && typeof billRead.amount_due === 'number'
+      reads: [
+         ...(usable(billRead) && billRead && typeof billRead.amount_due === 'number'
             ? [{ by: 'Bill reader', summary: `${php(billRead.amount_due)} due` }]
-            : []
+            : []),
+         ...(dashBill
+            ? [
+                 {
+                    by: 'Bill reader (sent from the dashboard)',
+                    summary:
+                       [
+                          str(dashBill.biller),
+                          dashBillAmount != null ? `${php(dashBillAmount)} due` : null,
+                          dashBillDue ? `due ${dashBillDue}` : null,
+                          num(dashBill.months_late) ? `${num(dashBill.months_late)} month(s) late` : null
+                       ]
+                          .filter(Boolean)
+                          .join(' · ') || 'bill read'
+                 }
+              ]
+            : [])
+      ]
    });
 
    // debts: informational; late debts and debt rows (deductions, "someone lent it to me") are team flags. GCredit use
@@ -664,6 +748,9 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    const recValue = obj(recording?.value);
    const recStatus = str(recValue.status);
    const recRead = recStatus === 'read';
+   // Pending = the server is still reading it (a pending row older than 10 minutes was settled to failed + unread).
+   const recPending = recStatus === 'pending';
+   const recUnread = recStatus === 'failed' && recValue.unread === true;
    const bettingApps = recRead ? strList(recValue.betting) : [];
    const shotsVia = str(recValue.via) === 'screenshots';
    const recPath = str(recValue.path) ?? strList(recValue.paths)[0] ?? undefined;
@@ -683,13 +770,19 @@ export function buildClaims(input: ClaimsInput): Claim[] {
             : []),
          ...(appsCall ? [rowSource(appsCall)] : [])
       ],
-      reads: recRead ? appsGroupLines(recValue) : [],
+      reads: recRead
+         ? appsGroupLines(recValue)
+         : recPending
+           ? [{ by: shotsVia ? 'Apps screenshots' : 'Apps screen recording', summary: 'sent, still being read' }]
+           : [],
       flags: [
          ...(bettingApps.length ? [`Betting app on phone: ${bettingApps.join(', ')}`] : []),
          ...(recording && recStatus === 'not_it' && appsQuality === 'looks_edited' ? ['Apps recording looks edited'] : []),
-         ...(recording && (recStatus === 'not_it' || recStatus === 'failed')
-            ? ['Apps recording could not be read: ask to see the apps in the call']
-            : [])
+         ...(recUnread
+            ? [APPS_UNREAD_LINE]
+            : recording && (recStatus === 'not_it' || recStatus === 'failed')
+              ? ['Apps recording could not be read: ask to see the apps in the call']
+              : [])
       ]
    });
 
