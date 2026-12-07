@@ -11,9 +11,15 @@
 //   gemini_ultra     the same with the per-photo ultra-high media resolution
 //   gemini_bands     each photo cut into overlapping strips, all strips of a photo in one call
 //   gemini_bands_2x  the same with each strip enlarged 2×
+//   mimo_pro         Xiaomi MiMo-V2.6-Pro, each photo whole, thinking off (statementMimo.ts)
+//   mimo_pro_thinking  the same with thinking on
+//   mimo_flash       MiMo-V2.6-Flash, each photo whole, thinking off
+//   mimo_pro_strips  MiMo Pro, each photo cut into strips exactly as gemini_bands (Vercel first), thinking off
 // Strips are cut on Vercel (api/image-strips.ts, sharp) by default, else here (imageBands.ts): see imageStrips.ts.
-// Gemini arms make one call per photo, all at once; their rows are merged and de-duplicated by reference number
-// (fallback date + time + amount + balance), in the order read. DeepSeek arms keep the live merge.
+// Gemini and MiMo arms send the same prompt and parts, one call per photo, all at once; their rows are merged and
+// de-duplicated by reference number (fallback date + time + amount + balance), in the order read. Their calls retry on
+// 429 / 500 / 503 and share a time budget (statementCalls.ts); an answer cut off by the length limit is reported as
+// cut off, never scored as missing rows. DeepSeek arms keep the live merge.
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { chatTokens } from './aiUsage.ts';
@@ -33,6 +39,7 @@ import {
    READER_MODEL,
    readIncomeDoc
 } from './incomeDocs.ts';
+import { ARM_BUDGET_MS, type CallOptions, type CallOutcome, callsError, callWithRetries } from './statementCalls.ts';
 import {
    balanceSigns,
    dedupeRows,
@@ -46,13 +53,15 @@ import {
    toTransaction
 } from './statementChecks.ts';
 import {
-   callStatementGemini,
+   ARM_MAX_OUTPUT_TOKENS,
    type GeminiPart,
+   geminiTry,
    imagePart,
    READER_TEST_FEATURE,
    type Resolution,
    statementRequest
 } from './statementGemini.ts';
+import { MIMO_FLASH, MIMO_PRO, mimoRequest, mimoTry, NO_MIMO_KEY } from './statementMimo.ts';
 
 export const READER_TEST_ACTION = 'statement_reader_test';
 export const ARMS = {
@@ -61,7 +70,11 @@ export const ARMS = {
    gemini_whole: { label: 'Gemini, whole photo', model: GEMINI_MODEL },
    gemini_ultra: { label: 'Gemini, whole photo, sharpest setting', model: GEMINI_MODEL },
    gemini_bands: { label: 'Gemini, cut in strips', model: GEMINI_MODEL },
-   gemini_bands_2x: { label: 'Gemini, cut in strips and enlarged', model: GEMINI_MODEL }
+   gemini_bands_2x: { label: 'Gemini, cut in strips and enlarged', model: GEMINI_MODEL },
+   mimo_pro: { label: 'MiMo Pro, whole photo', model: MIMO_PRO },
+   mimo_pro_thinking: { label: 'MiMo Pro, whole photo, thinking on', model: MIMO_PRO },
+   mimo_flash: { label: 'MiMo Flash, whole photo', model: MIMO_FLASH },
+   mimo_pro_strips: { label: 'MiMo Pro, cut in strips', model: MIMO_PRO }
 } as const;
 export type ArmId = keyof typeof ARMS;
 export const isArm = (v: unknown): v is ArmId => typeof v === 'string' && Object.hasOwn(ARMS, v);
@@ -69,16 +82,18 @@ export const isArm = (v: unknown): v is ArmId => typeof v === 'string' && Object
 export const MAX_FILES = 6;
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const MIME_OK = new Set(['image/jpeg', 'image/png', 'image/webp']);
-// Under the platform's 150 s request limit, so the stats still come back when a call hangs.
-const CALL_TIMEOUT_MS = 120_000;
 
 export type TestFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> };
 export type Prices = Record<string, { in: number; out: number }>;
-// The migration's prices (20261121160000_ai_usage.sql), used when telegram_bot_settings.ai_prices can't be read.
+// The migration's prices (20261121160000_ai_usage.sql), used when telegram_bot_settings.ai_prices can't be read, plus
+// MiMo's (test only, not in that row until the team adds them; overseas pay-as-you-go, cache miss, US$ per million,
+// https://mimo.mi.com/docs/en-US/price/pay-as-you-go.md). Cached input is cheaper there; this table ignores that.
 export const DEFAULT_PRICES: Prices = {
    'gemini-3.8-flash': { in: 0.75, out: 3.75 },
    'deepseek-v4-pro': { in: 1.32, out: 3.96 },
    'deepseek-flash': { in: 0.3, out: 1.2 },
+   'mimo-v2.6-pro': { in: 0.435, out: 0.87 },
+   'mimo-v2.6-flash': { in: 0.14, out: 0.28 },
    default: { in: 1.0, out: 4.0 }
 };
 /** US dollars for these tokens at the price table's per-million rates. Pure. */
@@ -99,6 +114,12 @@ export type ArmStats = {
    vercel_ms: number;
    vercel_round_trip_ms: number;
    ai_calls: number;
+   /** HTTP tries over all calls (more than ai_calls when a call was retried on 429 / 500 / 503). */
+   tries: number;
+   /** Each call's finish reason as the model gave it (null: no answer); empty for the DeepSeek arms. */
+   finish_reasons: Array<string | null>;
+   /** True when an answer was stopped by the length limit: its rows are missing, not scored. */
+   cut_off: boolean;
    input_tokens: number;
    output_tokens: number;
    cost_usd: number;
@@ -135,11 +156,13 @@ const watch = () => {
    const inner = globalThis.fetch;
    original = inner;
    globalThis.fetch = (async (input: Request | URL | string, init?: RequestInit) => {
-      const res = await inner(input, init);
       const run = tally.getStore();
       const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-      if (run && url.startsWith('https://api.deepseek.com/')) {
-         run.calls++;
+      const counted = Boolean(run && url.startsWith('https://api.deepseek.com/'));
+      // Counted when sent, so a call that never answers still shows.
+      if (counted && run) run.calls++;
+      const res = await inner(input, init);
+      if (counted && run) {
          run.pending.push(
             res
                .clone()
@@ -160,15 +183,22 @@ const unwatch = () => {
    globalThis.fetch = original;
    original = null;
 };
-/** Runs fn with DeepSeek calls counted; returns its result and the tally (usage bodies awaited). fetch is restored after. */
-export const countingDeepseek = async <T>(fn: () => Promise<T>): Promise<{ value: T; calls: number; input: number; output: number }> => {
+/**
+ * Runs fn with DeepSeek calls counted; returns its result and the tally (usage bodies awaited). fetch is restored after.
+ * `sink` gets the tally whether fn succeeds or throws, so a failed run still shows its calls and tokens.
+ */
+export const countingDeepseek = async <T>(
+   fn: () => Promise<T>,
+   sink?: (t: { calls: number; input: number; output: number }) => void
+): Promise<{ value: T; calls: number; input: number; output: number }> => {
    const t: Tally = { calls: 0, input: 0, output: 0, pending: [] };
    watch();
    try {
       const value = await tally.run(t, fn);
-      await Promise.all(t.pending);
       return { value, calls: t.calls, input: t.input, output: t.output };
    } finally {
+      await Promise.all(t.pending);
+      sink?.({ calls: t.calls, input: t.input, output: t.output });
       unwatch();
    }
 };
@@ -177,12 +207,17 @@ export const countingDeepseek = async <T>(fn: () => Promise<T>): Promise<{ value
 export type ArmDeps = {
    deepseekKey: string | null;
    geminiKey: () => Promise<string | null>;
+   /** Null until the migration (public.mimo_api_key) and the vault secret MIMO_API_KEY are set up. */
+   mimoKey?: () => Promise<string | null>;
    settings: ReaderSettings;
    prices: Prices;
    fetchImpl?: typeof fetch;
    /** Strip arms: where to cut the picture (default Vercel, falling back to here) and the Vercel key. */
    cutOn?: 'vercel' | 'supabase';
    stripsKey?: () => Promise<string | null>;
+   /** Gemini / MiMo call rules (statementCalls.ts); tests shorten them. budgetMs counts from the start of the arm. */
+   budgetMs?: number;
+   calls?: Omit<CallOptions, 'deadline'>;
 };
 
 /** The live reader's options for these settings: exactly what the Documents page passes (analyseIncomeDocument). Pure. */
@@ -212,48 +247,64 @@ export const cutSummary = (cuts: StripsRun[], prefer: 'vercel' | 'supabase'): Cu
    };
 };
 
+/**
+ * What an arm has so far. Arms fill it in as they go (cut, calls, tokens, rows), so when one fails part way runArm still
+ * reports where the picture was cut, the picture ms, the calls and tokens spent and any rows already read.
+ */
 type Read = {
    extracted: Extracted | null;
    rows: ReaderRow[];
    printed: Printed | null;
    dropped: number;
    calls: number;
+   tries: number;
+   finishes: Array<string | null>;
+   cutOff: boolean;
    input: number;
    output: number;
    imageMs: number;
    cut: CutStats | null;
 };
+const emptyRead = (): Read => ({
+   extracted: null,
+   rows: [],
+   printed: null,
+   dropped: 0,
+   calls: 0,
+   tries: 0,
+   finishes: [],
+   cutOff: false,
+   input: 0,
+   output: 0,
+   imageMs: 0,
+   cut: null
+});
 
-const deepseekArm = async (arm: 'current' | 'deepseek_single', files: TestFile[], deps: ArmDeps): Promise<Read> => {
+const deepseekArm = async (arm: 'current' | 'deepseek_single', files: TestFile[], deps: ArmDeps, p: Read): Promise<void> => {
    if (!deps.deepseekKey) throw new Error('DeepSeek key not set on the server');
    const key = deps.deepseekKey;
    const opts = liveReadOptions(deps.settings);
-   const counted = await countingDeepseek(async () => {
-      if (arm === 'current') {
-         const out = await readIncomeDoc(key, files, opts);
-         if (!out.doc) throw new Error(out.read.problem ?? 'could not read it');
-         return out.doc;
-      }
-      const reads = await Promise.all(files.map((f) => readIncomeDoc(key, [f], opts)));
-      const docs = reads.map((r, i) => {
-         if (!r.doc) throw new Error(`${files[i].name}: ${r.read.problem ?? 'could not read it'}`);
-         // Each read is one photo: put its rows on that photo's page.
-         return { ...r.doc, transactions: r.doc.transactions.map((t) => ({ ...t, page: i + 1 })) };
-      });
-      return mergeExtracted(docs);
-   });
+   // The tally lands in p even when the read fails ("model returned no usable json" after real calls).
+   const counted = await countingDeepseek(
+      async () => {
+         if (arm === 'current') {
+            const out = await readIncomeDoc(key, files, opts);
+            if (!out.doc) throw new Error(out.read.problem ?? 'could not read it');
+            return out.doc;
+         }
+         const reads = await Promise.all(files.map((f) => readIncomeDoc(key, [f], opts)));
+         const docs = reads.map((r, i) => {
+            if (!r.doc) throw new Error(`${files[i].name}: ${r.read.problem ?? 'could not read it'}`);
+            // Each read is one photo: put its rows on that photo's page.
+            return { ...r.doc, transactions: r.doc.transactions.map((t) => ({ ...t, page: i + 1 })) };
+         });
+         return mergeExtracted(docs);
+      },
+      (t) => Object.assign(p, { calls: t.calls, tries: t.calls, input: t.input, output: t.output })
+   );
    const doc = counted.value;
-   return {
-      extracted: doc,
-      rows: doc.transactions.map((t) => toReaderRow(t)),
-      printed: null,
-      dropped: 0,
-      calls: counted.calls,
-      input: counted.input,
-      output: counted.output,
-      imageMs: 0,
-      cut: null
-   };
+   p.extracted = doc;
+   p.rows = doc.transactions.map((t) => toReaderRow(t));
 };
 
 /** The request parts for one photo: whole, or as strips (each labelled), then the ask. Pure apart from the strip cutting. */
@@ -288,16 +339,36 @@ export const photoParts = async (
    return { parts };
 };
 
-const geminiArm = async (
-   arm: 'gemini_whole' | 'gemini_ultra' | 'gemini_bands' | 'gemini_bands_2x',
-   files: TestFile[],
-   deps: ArmDeps
-): Promise<Read> => {
-   const mode = arm === 'gemini_bands' ? 'bands' : arm === 'gemini_bands_2x' ? 'bands_2x' : 'whole';
-   const resolution: Resolution = arm === 'gemini_ultra' ? 'ultra' : 'high';
-   const key = await deps.geminiKey();
-   if (!key) throw new Error('Gemini key not available on the server');
-   // Strips: cut on Vercel (default) or here, one photo after another, then all Gemini calls go out together.
+type ModelArm = Exclude<ArmId, 'current' | 'deepseek_single'>;
+/** Who reads, how each photo is sent and whether MiMo thinks. Pure. */
+export const armSpec = (arm: ModelArm) => {
+   const mode: 'whole' | 'bands' | 'bands_2x' =
+      arm === 'gemini_bands' || arm === 'mimo_pro_strips' ? 'bands' : arm === 'gemini_bands_2x' ? 'bands_2x' : 'whole';
+   return {
+      provider: arm.startsWith('mimo') ? ('mimo' as const) : ('gemini' as const),
+      mode,
+      // MiMo has no resolution setting: "high" keeps the picture parts plain (no per-part field).
+      resolution: (arm === 'gemini_ultra' ? 'ultra' : 'high') as Resolution,
+      model: ARMS[arm].model,
+      thinking: arm === 'mimo_pro_thinking'
+   };
+};
+
+const keyOf = async (get: (() => Promise<string | null>) | undefined): Promise<string | null> => {
+   try {
+      return (await get?.()) ?? null;
+   } catch {
+      return null;
+   }
+};
+
+const modelArm = async (arm: ModelArm, files: TestFile[], deps: ArmDeps, p: Read, deadline: number): Promise<void> => {
+   const spec = armSpec(arm);
+   const { mode, resolution } = spec;
+   // The key first: with none, no picture is cut and no call is made.
+   const key = spec.provider === 'gemini' ? await deps.geminiKey() : await keyOf(deps.mimoKey);
+   if (!key) throw new Error(spec.provider === 'gemini' ? 'Gemini key not available on the server' : NO_MIMO_KEY);
+   // Strips: cut on Vercel (default) or here, one photo after another, then all the model calls go out together.
    const cuts: StripsRun[] = [];
    if (mode !== 'whole') {
       const scale = mode === 'bands_2x' ? 2 : 1;
@@ -323,50 +394,66 @@ const geminiArm = async (
          if (vercelDown) run.fallback = vercelDown;
          else if (prefer === 'vercel' && run.on === 'supabase' && run.fallback && stripsKey) vercelDown = run.fallback;
          cuts.push(run);
+         // Kept as it goes, so a later failure still reports where and how long the cutting took.
+         p.cut = cutSummary(cuts, prefer);
+         p.imageMs = cuts.reduce((s, c) => s + c.supabase_ms, 0);
       }
    }
    const built: Array<{ parts: GeminiPart[] }> = [];
    for (const [i, f] of files.entries()) built.push(await photoParts(f, i, files.length, mode, resolution, cuts[i]?.strips ?? []));
-   const imageMs = cuts.reduce((s, c) => s + c.supabase_ms, 0);
-   const reads = await Promise.all(
+   const now = Date.now();
+   const fetchImpl = deps.fetchImpl ?? fetch;
+   const outcomes: CallOutcome[] = await Promise.all(
       built.map((b) =>
-         callStatementGemini(key, statementRequest(b.parts, resolution), { fetchImpl: deps.fetchImpl, timeoutMs: CALL_TIMEOUT_MS })
+         callWithRetries(
+            (signal) =>
+               spec.provider === 'gemini'
+                  ? geminiTry(key, statementRequest(b.parts, resolution, now, ARM_MAX_OUTPUT_TOKENS), signal, fetchImpl)
+                  : mimoTry(key, mimoRequest(spec.model, b.parts, spec.thinking, now), signal, fetchImpl),
+            { ...deps.calls, deadline }
+         )
       )
    );
+   p.calls = outcomes.length;
+   p.tries = outcomes.reduce((s, o) => s + o.tries, 0);
+   p.finishes = outcomes.map((o) => o.finish);
+   p.cutOff = outcomes.some((o) => o.cut_off);
+   p.input = outcomes.reduce((s, o) => s + o.input, 0);
+   p.output = outcomes.reduce((s, o) => s + o.output, 0);
+   // The photos that were read, each on its own page; a photo that wasn't (cut off, out of time, refused) adds no rows.
    const docs: Extracted[] = [];
    const all: ReaderRow[] = [];
-   reads.forEach((r, i) => {
-      const doc = normalizeExtracted(r.raw);
-      const rawRows = (Array.isArray(r.raw.transactions) ? r.raw.transactions : []) as Array<Record<string, unknown>>;
+   outcomes.forEach((o, i) => {
+      if (!o.raw) return;
+      const doc = normalizeExtracted(o.raw);
+      const rawRows = (Array.isArray(o.raw.transactions) ? o.raw.transactions : []) as Array<Record<string, unknown>>;
       // normalizeExtracted drops rows without a number amount; keep each row's raw object beside it.
       const kept = rawRows.filter((t) => normalizeExtracted({ transactions: [t] }).transactions.length === 1);
       doc.transactions = doc.transactions.map((t) => ({ ...t, page: i + 1 }));
       docs.push(doc);
       doc.transactions.forEach((t, j) => all.push(toReaderRow(t, kept[j])));
    });
-   const { rows, dropped } = dedupeRows(all);
-   const merged = mergeExtracted(docs);
-   const extracted: Extracted = { ...merged, transactions: rows.map(toTransaction) };
-   return {
-      extracted,
-      rows,
-      printed: mergePrinted(reads.map((r) => printedOf(r.raw.printed))),
-      dropped,
-      calls: reads.length,
-      input: reads.reduce((s, r) => s + r.input, 0),
-      output: reads.reduce((s, r) => s + r.output, 0),
-      imageMs,
-      cut: cuts.length ? cutSummary(cuts, deps.cutOn ?? 'vercel') : null
-   };
+   if (docs.length) {
+      const { rows, dropped } = dedupeRows(all);
+      const merged = mergeExtracted(docs);
+      p.extracted = { ...merged, transactions: rows.map(toTransaction) };
+      p.rows = rows;
+      p.dropped = dropped;
+      p.printed = mergePrinted(outcomes.filter((o) => o.raw).map((o) => printedOf(o.raw?.printed)));
+   }
+   const error = callsError(outcomes);
+   if (error) throw new Error(error);
 };
 
 /** One arm over these files: rows, the zero-cost checks and the stats. Never throws: a failure is stats.error. */
 export const runArm = async (arm: ArmId, files: TestFile[], deps: ArmDeps): Promise<ArmResult> => {
    const t0 = Date.now();
-   let read: Read = { extracted: null, rows: [], printed: null, dropped: 0, calls: 0, input: 0, output: 0, imageMs: 0, cut: null };
+   const deadline = t0 + (deps.budgetMs ?? ARM_BUDGET_MS);
+   const read = emptyRead();
    let error: string | null = null;
    try {
-      read = arm === 'current' || arm === 'deepseek_single' ? await deepseekArm(arm, files, deps) : await geminiArm(arm, files, deps);
+      if (arm === 'current' || arm === 'deepseek_single') await deepseekArm(arm, files, deps, read);
+      else await modelArm(arm, files, deps, read, deadline);
    } catch (err) {
       error = (err instanceof Error ? err.message : String(err)).slice(0, 500);
    }
@@ -395,6 +482,9 @@ export const runArm = async (arm: ArmId, files: TestFile[], deps: ArmDeps): Prom
          vercel_ms: read.cut?.vercel_ms ?? 0,
          vercel_round_trip_ms: read.cut?.vercel_round_trip_ms ?? 0,
          ai_calls: read.calls,
+         tries: read.tries,
+         finish_reasons: read.finishes,
+         cut_off: read.cutOff,
          input_tokens: read.input,
          output_tokens: read.output,
          cost_usd: costUsd(model, read.input, read.output, deps.prices),
@@ -521,6 +611,11 @@ export const statementReaderTest = async (
       geminiKey: async () => {
          const { data } = await svc.rpc('gemini_api_key');
          return typeof data === 'string' && data ? data : null;
+      },
+      // Null (→ "No MiMo key yet …", no call) until the migration (public.mimo_api_key) and the vault secret are set up.
+      mimoKey: async () => {
+         const { data, error } = await svc.rpc('mimo_api_key');
+         return !error && typeof data === 'string' && data ? data : null;
       },
       settings,
       prices,

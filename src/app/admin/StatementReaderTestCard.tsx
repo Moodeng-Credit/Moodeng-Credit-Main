@@ -5,28 +5,28 @@ import { useState } from 'react';
 import {
    CUT_ON_CHOICES,
    type CutOn,
+   CUTTING_READERS,
+   READER_CHOICES,
    READER_FILE_TYPES,
+   type ReaderChoiceId,
    readerFilesProblem,
-   STATEMENT_READERS,
-   type StatementReaderId,
    type StatementReaderResult,
-   STRIP_READERS,
    summaryLines,
    summaryText
 } from '@/app/admin/statementReaderSummary';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
-// Admin → More → Test lab: run made-up statement photos through one candidate reader (the live DeepSeek reader or a
-// Gemini variant) and see what it read. The photos go straight to admin-messenger in the request; nothing is saved.
+// Admin → More → Test lab: run made-up statement photos through one candidate reader (the live DeepSeek reader, a
+// Gemini variant or a Xiaomi MiMo variant) and see what it read. The photos go straight to admin-messenger in the request; nothing is saved.
 
 const cardClass = 'space-y-3 rounded-2xl border border-[#2a1453] bg-[#1c0a3a] p-4 sm:p-5';
 const smallButton = 'rounded-lg border border-[#2a1453] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60';
 
 export default function StatementReaderTestCard() {
    const [files, setFiles] = useState<File[]>([]);
-   const [arm, setArm] = useState<StatementReaderId>('current');
+   const [arm, setArm] = useState<ReaderChoiceId>('current');
    const [cutOn, setCutOn] = useState<CutOn>('vercel');
-   const cuts = STRIP_READERS.includes(arm);
+   const cuts = CUTTING_READERS.includes(arm);
    const [busy, setBusy] = useState(false);
    const [result, setResult] = useState<StatementReaderResult | null>(null);
    const [copied, setCopied] = useState(false);
@@ -88,10 +88,10 @@ export default function StatementReaderTestCard() {
             />
             <select
                value={arm}
-               onChange={(event) => setArm(event.target.value as StatementReaderId)}
+               onChange={(event) => setArm(event.target.value as ReaderChoiceId)}
                className="rounded-lg border border-[#2a1453] bg-[#1c0a3a] px-2 py-1.5 text-xs text-white"
             >
-               {STATEMENT_READERS.map((reader) => (
+               {READER_CHOICES.map((reader) => (
                   <option key={reader.id} value={reader.id}>
                      {reader.label}
                   </option>
@@ -131,7 +131,13 @@ export default function StatementReaderTestCard() {
                   {summaryLines(result).map(([label, value]) => (
                      <div key={label} className="contents">
                         <dt className="text-[#a89bb8]">{label}</dt>
-                        <dd className={label === 'Error' ? 'break-words font-semibold text-red-300' : 'break-words text-white'}>{value}</dd>
+                        <dd
+                           className={
+                              label === 'Error' || label === 'Cut off' ? 'break-words font-semibold text-red-300' : 'break-words text-white'
+                           }
+                        >
+                           {value}
+                        </dd>
                      </div>
                   ))}
                </dl>
