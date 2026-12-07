@@ -71,6 +71,8 @@ export type EvidenceParts = {
    seen?: { facts: SeenFacts; onOk: () => void; onWrong: () => boolean } | null;
    /** F-HALF: the "send the other half" payslip step in the spec's words (when both halves are named by their dates). */
    half?: boolean;
+   /** EVIDENCE variety: the speech bubble already says the F-HALF line, so the card does not repeat it below. */
+   halfInBubble?: boolean;
    /** S-GSCORE: a screenshot (or photo) picked; "Okay, in the call". */
    onGscoreFiles?: (files: File[]) => void;
    onGscoreCall?: () => void;
@@ -308,13 +310,15 @@ export default function IntakeCard({
             {have && !busy && halfLine && need && halves ? (
                // EVIDENCE F-HALF: "This payslip is Nov 1–15. Now send Nov 16–30." · "Send the other half" · a small link.
                <>
-                  <p
-                     className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] text-[#7a4b00] dark:bg-[#2e2412] dark:text-[#f3cd85]"
-                     data-testid="proof-gap"
-                     role="status"
-                  >
-                     {boldText(EVIDENCE.half(halves.got.join(' + '), need)[lang])}
-                  </p>
+                  {evidence?.halfInBubble ? null : (
+                     <p
+                        className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] text-[#7a4b00] dark:bg-[#2e2412] dark:text-[#f3cd85]"
+                        data-testid="proof-gap"
+                        role="status"
+                     >
+                        {boldText(EVIDENCE.half(halves.got.join(' + '), need)[lang])}
+                     </p>
+                  )}
                   <PrimaryButton onClick={() => ((adding.current = true), fileRef.current?.click())}>
                      {EVIDENCE.halfButton[lang]}
                   </PrimaryButton>

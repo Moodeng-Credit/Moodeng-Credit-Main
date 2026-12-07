@@ -381,7 +381,7 @@ export default function IntakeFlow({
    // Every card change: lock input for a moment, one analytics event, back to the top.
    useEffect(() => {
       setAsking(null);
-      setGscoreHeld({ card: current, step: 'ask' });
+      if (evRef.current) setGscoreHeld({ card: current, step: 'ask' });
       lock.current.lock(performance.now());
       setUpload({ state: 'idle', error: null });
       if (current && started) trackPrescreenStep(`intake:${current}`, { intake: true, index: nav.trail.length });
@@ -705,6 +705,7 @@ export default function IntakeFlow({
                 }
               : null,
            half: true,
+           halfInBubble: true,
            onGscoreFiles: (files) => void onGscoreFiles(files),
            onGscoreCall: () => commit('gscore', { status: 'call' }, false),
            gscoreStep: gscoreHeld.card === 'gscore' ? gscoreHeld.step : 'ask',
@@ -740,17 +741,25 @@ export default function IntakeFlow({
    const pictures = useIntakePictures(Boolean(token), started ? (partDone ? `part-${partDone.done}` : (current ?? '')) : 'start');
    // EVIDENCE variety: the step on screen inside a card (the read recap, the GScore and apps fallbacks): the speech bubble
    // says that step's line, and the picture follows it. Switch off: none, today's title and picture.
+   const proofStep =
+      evidenceOn && current === 'proof'
+         ? proofStepOf({
+              value: answers.proof as UploadValue | undefined,
+              uploadState: upload.state,
+              payHalves: reads.proof?.pay_halves ?? null,
+              seen: evidenceParts?.seen ?? null
+           })
+         : null;
+   const halves = reads.proof?.pay_halves ?? null;
+   // The F-HALF line goes in the bubble only when the card would draw it (both halves named by their dates).
+   const halfLine = proofStep === 'half' && halves?.got.length && halves.need ? EVIDENCE.half(halves.got.join(' + '), halves.need) : null;
    const sub: ScreenSub | null = !evidenceOn
       ? null
-      : current === 'proof' &&
-          proofStepOf({
-             value: answers.proof as UploadValue | undefined,
-             uploadState: upload.state,
-             payHalves: reads.proof?.pay_halves ?? null,
-             seen: evidenceParts?.seen ?? null
-          }) === 'seen'
+      : proofStep === 'seen'
         ? 'seen'
-        : current === 'gscore' && gscoreHeld.card === 'gscore' && gscoreHeld.step !== 'ask'
+        : halfLine
+          ? 'half'
+          : current === 'gscore' && gscoreHeld.card === 'gscore' && gscoreHeld.step !== 'ask'
           ? gscoreHeld.step
           : current === 'apps' && appsOn && appsStep !== 'record'
             ? appsStep
@@ -758,7 +767,9 @@ export default function IntakeFlow({
    const subTitle =
       sub === 'seen'
          ? EVIDENCE.seenTitle[lang]
-         : current === 'gscore' && sub === 'photo'
+         : sub === 'half' && halfLine
+           ? halfLine[lang]
+           : current === 'gscore' && sub === 'photo'
            ? EVIDENCE.photoLine[lang]
            : current === 'gscore' && sub === 'call'
              ? EVIDENCE.callTitle[lang]

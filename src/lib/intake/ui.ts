@@ -1,6 +1,6 @@
 // Income questions on the phone: the small pure pieces the screens use (src/app/screen/intake/). Kept here
 // so they are tested without a browser (src/test/intakeUi.test.ts).
-import type { BizSlotCard } from '@/lib/intake/business';
+import { bizAskFor, type BizSlotCard } from '@/lib/intake/business';
 import {
    type CardDef,
    type CardId,
@@ -69,16 +69,23 @@ export type NavAction =
 
 /**
  * EVIDENCE (switch evidence_signup; the phone only, the server never orders cards): the "A few photos" group — the
- * business photos with their questions and the apps recording — comes last, after the papers, so sign-up reads as three
- * parts (src/lib/intake/variety.ts). No card left in place reads an answer of a moved card.
+ * business photos, the permit and cash-notebook photos and the apps recording — comes last, after the papers, so
+ * sign-up reads as three parts (src/lib/intake/variety.ts). A business question goes with the photos only when it asks
+ * about a figure read from them (its `figure`); a plain question stays with the taps. No card left in place reads an
+ * answer of a moved card.
  */
 export const PHOTO_GROUP: readonly CardId[] = ['biz0', 'biz1', 'biz2', 'biz3', 'bizq0', 'bizq1', 'bizp', 'bizc', 'apps'];
-const inPhotoGroup = (id: CardId) => (PHOTO_GROUP as readonly string[]).includes(id);
+/** Is this card in the "A few photos" group for these answers? */
+export const inPhotoGroup = (id: CardId, answers: IntakeAnswers): boolean => {
+   if (!(PHOTO_GROUP as readonly string[]).includes(id)) return false;
+   if (id === 'bizq0' || id === 'bizq1') return Boolean(bizAskFor(id, answers.biztype)?.figure);
+   return true;
+};
 /** The cards in the order they are shown. Switch off (no rules.evidence): visibleCards exactly. */
 export const flowCards = (answers: IntakeAnswers, reads: IntakeReads = {}): CardDef[] => {
    const list = visibleCards(answers, reads);
    if (reads.rules?.evidence !== true) return list;
-   return [...list.filter((c) => !inPhotoGroup(c.id)), ...list.filter((c) => inPhotoGroup(c.id))];
+   return [...list.filter((c) => !inPhotoGroup(c.id, answers)), ...list.filter((c) => inPhotoGroup(c.id, answers))];
 };
 /** The first card still to answer, in the order shown. Switch off: firstOpenCard exactly. */
 const flowFirstOpen = (answers: IntakeAnswers, reads: IntakeReads): CardDef | null =>

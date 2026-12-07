@@ -12,7 +12,7 @@ import { type CardDef, type CardId, type IntakeAnswers, type IntakeReads } from 
 import type { ExactKind } from '@/lib/intake/evidence';
 import type { AskKind } from '@/lib/intake/followups';
 import { INTAKE_PICTURES, type IntakePicture } from '@/lib/intake/pictures';
-import { cardAfter, flowCards, PHOTO_GROUP } from '@/lib/intake/ui';
+import { cardAfter, flowCards, inPhotoGroup } from '@/lib/intake/ui';
 
 // ── Parts ───────────────────────────────────────────────────────────────────────────────────────────
 export type PartId = 'about' | 'papers' | 'photos';
@@ -20,12 +20,15 @@ const PART_ORDER: readonly PartId[] = ['about', 'papers', 'photos'];
 /** The business photo cards that count as "Photo i of N" (the permit photo and the cash notebook are not counted). */
 const TYPE_PHOTO_CARDS: readonly CardId[] = ['biz0', 'biz1', 'biz2', 'biz3'];
 
-const kindRank = (c: CardDef): number => ((PHOTO_GROUP as readonly string[]).includes(c.id) ? 2 : c.kind === 'upload' ? 1 : 0);
+// The GScore screenshot sits with the tap questions about GCash (it shows only for some answers there): it stays in
+// "About you", so the number of parts can't change while they answer that part. "Your papers" starts at the proof.
+const kindRank = (c: CardDef, answers: IntakeAnswers): number =>
+   inPhotoGroup(c.id, answers) ? 2 : c.kind === 'upload' && c.id !== 'gscore' ? 1 : 0;
 /** The part of every card in the list shown, in order (a part never goes back). */
-export const partsOf = (list: readonly CardDef[]): PartId[] => {
+export const partsOf = (list: readonly CardDef[], answers: IntakeAnswers): PartId[] => {
    let rank = 0;
    return list.map((c) => {
-      rank = Math.max(rank, kindRank(c));
+      rank = Math.max(rank, kindRank(c, answers));
       return PART_ORDER[rank];
    });
 };
@@ -63,7 +66,7 @@ export const partDoneAfter = (from: CardId, answers: IntakeAnswers, reads: Intak
    const next = cardAfter(from, answers, reads);
    if (!next) return null;
    const list = flowCards(answers, reads);
-   const parts = partsOf(list);
+   const parts = partsOf(list, answers);
    const i = list.findIndex((c) => c.id === from);
    const j = list.findIndex((c) => c.id === next);
    if (i < 0 || j < 0 || PART_ORDER.indexOf(parts[j]) <= PART_ORDER.indexOf(parts[i])) return null;
@@ -96,7 +99,7 @@ export const VARIETY_PICTURES: Partial<Record<CardId, IntakePicture>> = {
    permit: p('home', 'h-paper'),
    bizq0: p('earn', 'h-income'),
    bizq1: p('earn', 'h-think'),
-   bizp: p('steps', 'h-paper'),
+   bizp: p('lantern', 'h-paper'),
    bizc: p('steps', 'h-note'),
    apps: p('bay', 'h-apps')
 };
@@ -129,10 +132,11 @@ export const BIZ_PHOTO_PICTURES: Record<string, IntakePicture> = {
    video: p('earn', 'h-camera')
 };
 
-/** A step inside one card: the read recap, the GScore and apps fallbacks. */
-export type ScreenSub = 'seen' | 'photo' | 'call' | 'shots';
+/** A step inside one card: the read recap, the other payslip half, the GScore and apps fallbacks. */
+export type ScreenSub = 'seen' | 'half' | 'photo' | 'call' | 'shots';
 const SUB_PICTURES: Record<string, IntakePicture> = {
    'proof:seen': p('home', 'h-read'),
+   'proof:half': p('lantern', 'h-paper'),
    'gscore:photo': p('home', 'h-listen'),
    'gscore:call': p('lantern', 'h-calm'),
    'apps:shots': p('bay', 'h-camera'),

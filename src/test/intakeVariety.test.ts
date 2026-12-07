@@ -4,6 +4,7 @@
 // draws with (src/lib/intake/variety.ts). With the switch off nothing here changes anything.
 import { describe, expect, it } from 'vitest';
 
+import { PARTS } from '@/app/screen/intake/copy';
 import { BIZ_TABLE, type BizType } from '@/lib/intake/business';
 import { type CardId, type IntakeAnswers, type IntakeReads, visibleCards } from '@/lib/intake/cards';
 import { exactKindOf, withEvidenceRule } from '@/lib/intake/evidence';
@@ -180,7 +181,7 @@ const EMPLOYEE_PAYSLIP: Path = {
       payback: 'payday'
    } as IntakeAnswers,
    reads: { proof: read('proof', 'payslip') } as IntakeReads,
-   subs: { proof: ['seen'] },
+   subs: { proof: ['half', 'seen'] },
    asks: { proof: ['deduct', 'deduct', 'lump'] },
    apps: false
 };
@@ -226,6 +227,7 @@ describe('sign-up variety: no two screens in a row look the same (switch on)', (
       expect(new Set([varietyPicture('gscore').pose, varietyPicture('lands').pose, varietyPicture('gcash').pose]).size).toBe(3);
       expect(varietyPicture('apps')).toEqual({ scene: 'bay', pose: 'h-apps' });
       expect(varietyPicture('proof', { sub: 'seen' })).toEqual({ scene: 'home', pose: 'h-read' });
+      expect(varietyPicture('proof', { sub: 'half' })).toEqual({ scene: 'lantern', pose: 'h-paper' });
       expect(varietyPicture('biz0', { biztype: 'food' })).toEqual({ scene: 'earn', pose: 'h-list' });
       expect(varietyPicture('biz1', { biztype: 'food' })).toEqual({ scene: 'home', pose: 'h-camera' });
       expect(PART_PICTURES[1]).toEqual({ scene: 'fiesta', pose: 'h-clap' });
@@ -238,10 +240,12 @@ describe('sign-up parts (switch on)', () => {
       const r = withEvidenceRule(FOOD_CASH.reads, true, true, true);
       const list = flowCards(FOOD_CASH.answers, r);
       const ids = list.map((c) => c.id);
-      // The photo group is last, in the table's order; the permit and the kind of business stay with the taps.
-      expect(ids.slice(-8)).toEqual(['biz0', 'biz1', 'biz2', 'biz3', 'bizq0', 'bizq1', 'bizc', 'apps']);
+      // The photo group is last, in the table's order; the kind of business, its plain questions and the permit stay
+      // with the taps.
+      expect(ids.slice(-6)).toEqual(['biz0', 'biz1', 'biz2', 'biz3', 'bizc', 'apps']);
+      expect(ids.slice(ids.indexOf('biztype'), ids.indexOf('biztype') + 4)).toEqual(['biztype', 'bizq0', 'bizq1', 'permit']);
       expect(ids.indexOf('permit')).toBeLessThan(ids.indexOf('proof'));
-      const parts = partsOf(list);
+      const parts = partsOf(list, FOOD_CASH.answers);
       expect(parts[ids.indexOf('proof')]).toBe('papers');
       expect(parts[ids.indexOf('rent')]).toBe('papers'); // a part never goes back
       const shown = screensOf(FOOD_CASH).map((s) => s.what);
@@ -257,7 +261,7 @@ describe('sign-up parts (switch on)', () => {
    it('no photos and no recording: two parts ("Part 1 of 2"), and nothing after the papers', () => {
       const r = withEvidenceRule(EMPLOYEE_PAYSLIP.reads, true, false, false);
       const list = flowCards(EMPLOYEE_PAYSLIP.answers, r);
-      expect(partsOf(list)).not.toContain('photos');
+      expect(partsOf(list, EMPLOYEE_PAYSLIP.answers)).not.toContain('photos');
       expect(partDoneAfter('side', EMPLOYEE_PAYSLIP.answers, r)).toEqual({
          done: 1,
          parts: ['about', 'papers'],
@@ -266,6 +270,46 @@ describe('sign-up parts (switch on)', () => {
          video: false
       });
       expect(partDoneAfter(list[list.length - 1].id, EMPLOYEE_PAYSLIP.answers, r)).toBeNull();
+   });
+
+   it('a question about a figure read from the photos goes after them; a plain one stays with the taps', () => {
+      const r = withEvidenceRule(ONLINE_MAYA.reads, true, true, true);
+      const ids = flowCards(ONLINE_MAYA.answers, r).map((c) => c.id);
+      expect(ids.slice(-6)).toEqual(['biz0', 'biz1', 'biz2', 'bizq0', 'bizp', 'apps']);
+   });
+
+   it('the GScore screenshot stays in "About you": the number of parts never changes while they answer it', () => {
+      // Made-up seller, pay lands in GCash, GScore blocked: mid-flow (no kind of business yet), the apps recording off.
+      const answers = { work: 'sell', sales: 20_000, jobstart: 'gt12', band: 'b10', lands: 'gcash', gcredit: 'yes' } as IntakeAnswers;
+      const r = withEvidenceRule({}, true, true, false);
+      const list = flowCards(answers, r);
+      expect(list.map((c) => c.id)).toContain('gscore');
+      expect(partDoneAfter('gcredit', answers, r)).toBeNull();
+      expect(partsOf(list, answers)[list.findIndex((c) => c.id === 'gscore')]).toBe('about');
+      expect(partsOf(list, answers)[list.findIndex((c) => c.id === 'proof')]).toBe('papers');
+   });
+
+   it('the part screens use no banned word, in either language', () => {
+      const BANNED = /gambl|sugal|betting|desperate|lying|loan shark|wallet|pitaka|score|tier|rejected/i;
+      const lines = [
+         ...Object.values(PARTS.names),
+         PARTS.done(1, 3),
+         PARTS.quick,
+         PARTS.onlyPhotos,
+         PARTS.onlyVideo,
+         PARTS.onlyRecording,
+         PARTS.nextRecording,
+         PARTS.nextPapers,
+         PARTS.nextPhotos(1),
+         PARTS.nextPhotos(4),
+         PARTS.nextVideo,
+         PARTS.photoOf(1, 4)
+      ];
+      for (const l of lines)
+         for (const lang of ['en', 'fil'] as const) {
+            expect(l[lang], JSON.stringify(l)).toBeTruthy();
+            expect(l[lang]).not.toMatch(BANNED);
+         }
    });
 
    it('the apps recording alone: the photos part is a short video', () => {

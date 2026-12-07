@@ -145,11 +145,13 @@ const REST = {
    payback: 'payday',
    backup: 'wait'
 };
+// The food questions answered (plain questions, no figure from a photo: they stay with the tap questions).
+const FOOD_ASKS = { bizq0: { type: 'food', n: 40 }, bizq1: { type: 'food', v: 'few_days' } };
 const open = (answers: Record<string, unknown>, onFinish = vi.fn()) =>
    mount(h(IntakeFlow, { token: TOKEN, boot: { answers, reads: {} }, locale: 'en', onFinish, onExitBack: vi.fn() } as never));
 
 describe('business branch, both switches on (mounted)', () => {
-   it('Q-BIZ: a tap goes to the business record, then the permit (a tap question); the photos of that kind come last', async () => {
+   it('Q-BIZ: a tap goes to the business record, then its plain questions (tap questions); the photos of that kind come last', async () => {
       await open(SELLER);
       await settle();
       expect(container.textContent).toContain('What kind of business?');
@@ -159,12 +161,9 @@ describe('business branch, both switches on (mounted)', () => {
       expect(api.saveEvidence).not.toHaveBeenCalled();
       expect(api.saveIntakeCard.mock.calls.some((c) => String((c as unknown[])[1]).startsWith('biz'))).toBe(false);
       expect(photoOn()).toBeNull();
-      expect(container.textContent).toContain('Do you have a permit?');
-      await tap('DTI');
-      await settle(800);
-      expect(api.saveBusiness).toHaveBeenCalledWith('business:permit', { permit: 'dti' });
+      expect(container.textContent).toContain('About how many plates on a normal day?');
       await mount(h('div'));
-      await open({ ...SELLER, biztype: 'food', ...REST });
+      await open({ ...SELLER, biztype: 'food', ...FOOD_ASKS, ...REST });
       await settle();
       expect(photoOn()).toBe('business-photo-menu');
       expect(container.textContent).toContain('Take a photo of your menu with prices');
@@ -172,7 +171,7 @@ describe('business branch, both switches on (mounted)', () => {
    }, 15_000);
 
    it('a photo: three reads that fail → "ask in the call" and on; a read that shows it → on, nothing written from the phone', async () => {
-      await open({ ...SELLER, biztype: 'food', ...REST });
+      await open({ ...SELLER, biztype: 'food', ...FOOD_ASKS, ...REST });
       await settle();
       expect(photoOn()).toBe('business-photo-menu');
       await sendPhoto();
@@ -204,17 +203,8 @@ describe('business branch, both switches on (mounted)', () => {
       expect(photoOn()).toBe('business-photo-receipt');
    });
 
-   it('the questions, then the permit’s photo', async () => {
-      const done = {
-         ...SELLER,
-         ...REST,
-         biztype: 'food',
-         biz0: { type: 'food', status: 'call' },
-         biz1: { type: 'food', status: 'read' },
-         biz2: { type: 'food', status: 'read' },
-         biz3: { type: 'food', status: 'call' }
-      };
-      await open(done);
+   it('the questions, then the permit; its photo comes with the other photos', async () => {
+      await open({ ...SELLER, biztype: 'food' });
       await settle();
       expect(container.textContent).toContain('About how many plates on a normal day?');
       const box = container.querySelector('input#business-ask-plates') as HTMLInputElement;
@@ -232,6 +222,23 @@ describe('business branch, both switches on (mounted)', () => {
       await tap('Every few days');
       await settle(800);
       expect(api.saveBusiness).toHaveBeenCalledWith('business:ask:buy', { v: 'few_days' });
+      expect(photoOn()).toBeNull();
+      expect(container.textContent).toContain('Do you have a permit?');
+      await tap('DTI');
+      await settle(800);
+      expect(api.saveBusiness).toHaveBeenCalledWith('business:permit', { permit: 'dti' });
+      await mount(h('div'));
+      await open({
+         ...SELLER,
+         ...FOOD_ASKS,
+         ...REST,
+         biztype: 'food',
+         biz0: { type: 'food', status: 'call' },
+         biz1: { type: 'food', status: 'read' },
+         biz2: { type: 'food', status: 'read' },
+         biz3: { type: 'food', status: 'call' }
+      });
+      await settle();
       expect(photoOn()).toBe('business-photo-permit');
       // The permit photo is not counted in "Photo i of N".
       expect(container.querySelector('[data-testid="business-photo-number"]')).toBeNull();

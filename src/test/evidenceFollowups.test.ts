@@ -371,6 +371,11 @@ describe('the cards draw (switch on)', () => {
       expect(off).toContain('That’s half a month. Now send the other half: Nov 16–30');
       expect(off).toContain('Add Nov 16–30 payslip');
       expect(off).not.toContain('Send the other half');
+      // Sign-up variety: the line is in the speech bubble, so the card does not say it twice.
+      const bubble = proofCard({ half: true, halfInBubble: true });
+      expect(bubble).not.toContain('Now send <strong>Nov 16–30</strong>');
+      expect(bubble).toContain('Send the other half');
+      expect(bubble).toContain('I am paid once a month');
    });
 });
 
