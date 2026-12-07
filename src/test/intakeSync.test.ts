@@ -131,6 +131,48 @@ describe('income questions: phone and server copies agree', () => {
       expect(withoutImports(readFileSync('supabase/functions/_shared/intakeEvaluate.ts', 'utf8'))).toBe(
          withoutImports(readFileSync('src/lib/intake/evaluate.ts', 'utf8'))
       );
+      // EVIDENCE read-then-ask: the server picks the lines, the phone asks about them.
+      expect(withoutImports(readFileSync('supabase/functions/_shared/intakeFollowups.ts', 'utf8'))).toBe(
+         withoutImports(readFileSync('src/lib/intake/followups.ts', 'utf8'))
+      );
+   });
+
+   it('read-then-ask: the same asks and the same questions from both copies', async () => {
+      const server = await import('../../supabase/functions/_shared/intakeFollowups.ts');
+      const phone = await import('@/lib/intake/followups');
+      const facts = {
+         top_in: [
+            { php: 9000, date: '2026-11-15', sender: 'ACME Trading' },
+            { php: 2500, date: '2026-11-03', sender: 'Rosa Lim' },
+            { php: 700, date: '2026-11-04', sender: 'Liza Reyes' }
+         ],
+         cash_in: [{ php: 4000, date: '2026-11-20' }],
+         payslip: {
+            employer: 'ACME Trading',
+            gross_pay: 12000,
+            net_pay: 8000,
+            total_deductions: 4000,
+            deductions: [{ label: 'SSS Loan', amount: 1200, kind: 'loan_advance' }]
+         }
+      };
+      for (const card of ['proof', 'gcash', 'extra'] as const)
+         for (const lines of [true, false]) {
+            const a = phone.asksOf(card, facts, { lines });
+            expect(server.asksOf(card, facts, { lines })).toEqual(a);
+            const read = {
+               path: `t/intake-${card}-1.jpg`,
+               status: 'read' as const,
+               readable: true,
+               doc_type: 'payslip',
+               monthly_php: 9000,
+               period_days: 30,
+               currency: 'PHP',
+               warnings: [],
+               ...(a ? { asks: a } : {})
+            };
+            const soFar = { 'gcash:s9': { path: 'x', option: 'employer', sender: 'Rosa Lim' } };
+            expect(server.followupsFor(card, read, soFar)).toEqual(phone.followupsFor(card, read, soFar));
+         }
    });
 
    it('the same cards and the same result on a table of at least 40 states', async () => {

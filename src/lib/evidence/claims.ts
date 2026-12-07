@@ -30,6 +30,7 @@ import {
    sideNamed,
    usable
 } from '@/lib/intake/cards';
+import { FOLLOWUP_OPTIONS, SOMETHING_ELSE } from '@/lib/intake/followups';
 
 export const CLAIM_IDS = [
    'identity',
@@ -140,8 +141,52 @@ export const EVIDENCE_KEYS = {
    payLands: 'pay_lands:where',
    gcredit: 'debts:gcredit',
    gscore: 'debts:gscore',
-   seenProof: 'seen:proof'
+   seenProof: 'seen:proof',
+   /** A start date printed on a read paper, written by the server (never the phone): {date, months, card, path, doc_type}. */
+   jobStartPaper: 'job_start:paper'
 } as const;
+/**
+ * Read-then-ask answers (public.evidence_signup_answer, migration 20261207150000), one row per question, the facts
+ * copied by the server from its own saved read: {ask, card, kind, option, php, date, label, path, text?, each_payday?}.
+ *   income:sender:<card>:<n>    claim pay
+ *   income:cash_in:<card>:<n>   claim pay ("Someone lent it to me": debts)
+ *   debts:deduction:<card>:<n>  claim debts
+ *   debts:deduction_lump:<card> claim debts
+ */
+export const FOLLOWUP_KEY = /^(income:sender|income:cash_in|debts:deduction|debts:deduction_lump):/;
+const dayText = (v: unknown) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : null);
+const quoted = (v: unknown) => (str(v) ? `"${str(v)}"` : null);
+/** What they answered, in plain words for the team: an option's label, or their own words in quotes. */
+const followupAnswer = (r: ClaimsEvidenceRow): string => {
+   const kind = str(r.value.kind) as keyof typeof FOLLOWUP_OPTIONS | null;
+   const option = str(r.value.option);
+   if (option === SOMETHING_ELSE.id) return `${SOMETHING_ELSE.label.en}: ${quoted(r.value.text) ?? '""'}`;
+   return (kind && FOLLOWUP_OPTIONS[kind] ? optLabel(FOLLOWUP_OPTIONS[kind], option) : null) ?? option ?? 'no answer';
+};
+/** One read-then-ask row as one team line: the line the read found, then what they answered. */
+export const followupLine = (r: ClaimsEvidenceRow): string => {
+   const kind = str(r.value.kind);
+   const amount = num(r.value.php);
+   const peso = amount != null ? php(amount) : 'An amount';
+   const date = dayText(r.value.date);
+   const label = quoted(r.value.label);
+   const answer = followupAnswer(r);
+   if (kind === 'sender')
+      return `${peso} in${date ? ` on ${date}` : ''}${str(r.value.label) ? ` from ${str(r.value.label)}` : ''}: ${answer}`;
+   if (kind === 'cash_in') return `Cash in ${peso}${date ? ` on ${date}` : ''}: ${answer}`;
+   if (kind === 'deduct') return `Payslip deduction ${peso} to ${label ?? 'a loan'} each payday. Still paying: ${answer}`;
+   const each = num(r.value.each_payday);
+   return `Payslip deductions ${peso}, biggest part: ${answer}${each != null ? ` (${php(each)} each payday)` : ''}`;
+};
+/** A read-then-ask answer that is a debt still being paid (or money lent to them). "It is finished" is not. */
+const followupIsDebt = (r: ClaimsEvidenceRow): boolean => {
+   const kind = str(r.value.kind);
+   const option = str(r.value.option);
+   if (kind === 'cash_in') return option === 'lent';
+   if (kind === 'deduct') return option === 'ongoing' || option === 'ends_soon';
+   if (kind === 'lump') return option === 'loan' || option === 'advance';
+   return false;
+};
 export const JOB_START_BANDS = ['lt4', '4to12', 'gt12'] as const;
 export type JobStartBand = (typeof JOB_START_BANDS)[number];
 const JOB_START_SAID: Record<JobStartBand, string> = {
@@ -231,14 +276,27 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    const startRow = row(EVIDENCE_KEYS.jobStart);
    const band = str(startRow?.value.band);
    const startBand = (JOB_START_BANDS as readonly string[]).includes(band ?? '') ? (band as JobStartBand) : null;
+   // A start date printed on a read paper (server-written): "Paper says" next to what they said. Record only.
+   const paperRow = row(EVIDENCE_KEYS.jobStartPaper);
+   const paperDate = dayText(paperRow?.value.date);
+   const paperMonths = num(paperRow?.value.months);
+   const paperReads: ClaimRead[] = paperDate
+      ? [
+           {
+              by: 'Paper says',
+              summary: `Started ${paperDate}${paperMonths != null ? ` (${paperMonths} month${paperMonths === 1 ? '' : 's'} before the read)` : ''}`
+           }
+        ]
+      : [];
    const jobStart = claim(
       'job_start',
       jobCounts,
-      startRow
+      startRow || paperDate
          ? {
-              status: 'said',
+              status: startRow ? 'said' : 'shown',
               said: startBand ? JOB_START_SAID[startBand] : null,
-              sources: [rowSource(startRow)],
+              sources: [...(startRow ? [rowSource(startRow)] : []), ...(paperDate && paperRow ? [rowSource(paperRow)] : [])],
+              reads: paperReads,
               flags: startBand === 'lt4' ? [UNDER_4_MONTHS_FLAG] : []
            }
          : {}
@@ -266,11 +324,14 @@ export function buildClaims(input: ClaimsInput): Claim[] {
          payFlags.push(`Said ${saidBand}, papers show ${php(shownPhp)} a month`);
       } else payStatus = 'checked';
    }
+   // Read-then-ask answers about money coming in (who a sender is, where cash put in came from): listed, never scored.
+   const payFollowups = rows.filter((r) => r.claim === 'pay' && FOLLOWUP_KEY.test(r.key));
    const pay = claim('pay', jobCounts, {
       status: payStatus,
       said: saidBand,
       sources: [
          ...(saidBand ? [{ kind: 'answer' as const, label: 'Pay answer' }] : []),
+         ...payFollowups.map((r) => ({ kind: 'evidence_row' as const, label: followupLine(r), ref: r.key })),
          ...(proof ? [{ kind: 'document' as const, label: docLabel(proof.doc_type), ref: proof.path }] : []),
          ...(!proof && newestDoc && shownPhp != null
             ? [{ kind: 'document' as const, label: docLabel(newestDoc.doc_type), ref: newestDoc.created_at }]
@@ -372,10 +433,16 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    const gscoreStatus = str(gscoreRow?.value.status);
    const gscoreRead = gscoreStatus === 'read';
    const gscoreScore = num(gscoreRow?.value.score);
-   const otherDebtRows = debtRows.filter((r) => r.key !== EVIDENCE_KEYS.gcredit && r.key !== EVIDENCE_KEYS.gscore);
+   const otherDebtRows = debtRows.filter(
+      (r) => r.key !== EVIDENCE_KEYS.gcredit && r.key !== EVIDENCE_KEYS.gscore && !FOLLOWUP_KEY.test(r.key)
+   );
+   // Read-then-ask answers about deductions and money lent: a debt still being paid is a flag; "It is finished",
+   // "Tax, SSS, PhilHealth" or "Not sure" are listed as sources only.
+   const debtFollowups = debtRows.filter((r) => FOLLOWUP_KEY.test(r.key));
    const debtFlags = [
       ...(debtLate(a) ? ['Late on a debt'] : []),
       ...otherDebtRows.map((r) => `Debt noted: ${str(r.value.label) ?? r.key}`),
+      ...debtFollowups.filter(followupIsDebt).map(followupLine),
       ...(str(gcreditRow?.value.uses) === 'yes' ? [GCREDIT_FLAG] : []),
       ...(gscoreStatus === 'cant' || gscoreStatus === 'call' ? [GSCORE_CALL_FLAG] : [])
    ];
@@ -405,7 +472,12 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    const debts = claim('debts', false, {
       status: gscoreRead ? 'shown' : a.debts || debtRows.length ? 'said' : 'none',
       said: debtsSaid,
-      sources: [...(a.debts ? [{ kind: 'answer' as const, label: 'Debts answer' }] : []), ...debtRows.map(rowSource)],
+      sources: [
+         ...(a.debts ? [{ kind: 'answer' as const, label: 'Debts answer' }] : []),
+         ...debtRows.map((r) =>
+            FOLLOWUP_KEY.test(r.key) ? { kind: 'evidence_row' as const, label: followupLine(r), ref: r.key } : rowSource(r)
+         )
+      ],
       reads: gscoreSummary ? [{ by: 'GScore reader', summary: gscoreSummary }] : [],
       flags: debtFlags
    });

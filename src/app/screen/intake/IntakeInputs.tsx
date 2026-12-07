@@ -170,19 +170,21 @@ export function PesoBox({
    );
 }
 
-/** A short typed answer ("Who?", "What for?"), 60 characters at most. */
+/** A short typed answer ("Who?", "What for?"), 60 characters at most (EVIDENCE follow-ups: `max` 80). */
 export function ShortText({
    id,
    label,
    value,
    lang,
-   onChange
+   onChange,
+   max = 60
 }: {
    id: string;
    label: Text;
    value: string;
    lang: Lang;
    onChange: (v: string) => void;
+   max?: number;
 }) {
    return (
       <div>
@@ -193,8 +195,8 @@ export function ShortText({
             autoComplete="off"
             className={fieldClass}
             id={id}
-            maxLength={60}
-            onChange={(e) => onChange(e.target.value.slice(0, 60))}
+            maxLength={max}
+            onChange={(e) => onChange(e.target.value.slice(0, max))}
             type="text"
             value={value}
          />

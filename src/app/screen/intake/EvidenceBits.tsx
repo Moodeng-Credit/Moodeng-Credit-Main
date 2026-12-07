@@ -1,12 +1,15 @@
 // EVIDENCE sign-up cards (switch evidence_signup): the small pieces the new cards are drawn with, in the income
 // questions' own styling (no statement-page CSS). Pure props: no Supabase, no switch reads, so they can be shown alone.
-import { Fragment, type ReactNode, useRef, useState } from 'react';
+import { Fragment, type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Banknote, Check, Landmark, Loader2 } from 'lucide-react';
 
-import { datesText, EVIDENCE, UI } from '@/app/screen/intake/copy';
+import { datesText, EVIDENCE, pesoText, UI } from '@/app/screen/intake/copy';
 import type { UploadState } from '@/app/screen/intake/IntakeCard';
+import { OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import type { Lang } from '@/lib/intake/cards';
+import { AUTO_ADVANCE_MS } from '@/lib/intake/ui';
+import { ANSWER_TEXT_MAX, answerOk, type Followup, lumpNeedsAmount, SOMETHING_ELSE } from '@/lib/intake/followups';
 import type { SeenFacts } from '@/lib/intake/evidence';
 import type { HowToStep } from '@/lib/statement/howto';
 import { PrimaryButton } from '@/views/dashboard/components/connectKit';
@@ -49,7 +52,6 @@ export function HowToSteps({ steps, lang }: { steps: readonly HowToStep[]; lang:
    );
 }
 
-const pesoText = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
 /** The ticks of "Here is what I see" (at most three), from the read the phone already has. */
 export const seenTicks = (f: SeenFacts, lang: Lang): string[] =>
    [
@@ -150,6 +152,85 @@ export function GscoreCard({
                </button>
             </>
          )}
+      </div>
+   );
+}
+
+/**
+ * A read-then-ask follow-up (src/lib/intake/followups.ts): the question is the card's title (IntakeFlow); here the tap
+ * answers, a small "Something else" link that opens one short line (sender / cash in), and for a lump loan / advance
+ * one peso box "How much goes to it each payday?" (or "Not sure"). Every path moves on: never stuck.
+ */
+export function FollowupCard({
+   ask,
+   lang,
+   onAnswer,
+   startStep = 'pick'
+}: {
+   ask: Followup;
+   lang: Lang;
+   onAnswer: (option: string, text: string | null, amount: number | null) => void;
+   /** For the preview harness only. */
+   startStep?: 'pick' | 'other' | 'amount';
+}) {
+   const [picked, setPicked] = useState<string | null>(startStep === 'amount' ? 'loan' : startStep === 'other' ? SOMETHING_ELSE.id : null);
+   const [step, setStep] = useState<'pick' | 'other' | 'amount'>(startStep);
+   const [text, setText] = useState('');
+   const [amount, setAmount] = useState<number | null>(null);
+   const sent = useRef(false);
+   const timer = useRef<number | null>(null);
+   useEffect(() => () => (timer.current ? window.clearTimeout(timer.current) : undefined), []);
+   const send = (option: string, words: string | null, php: number | null) => {
+      if (sent.current) return;
+      sent.current = true;
+      onAnswer(option, words, php);
+   };
+   if (step === 'other')
+      return (
+         <div className="flex flex-col gap-4" data-testid="evidence-followup-other">
+            <ShortText
+               id="evidence-followup-other"
+               label={ask.kind === 'sender' ? EVIDENCE.askOtherWho : EVIDENCE.askOtherFrom}
+               lang={lang}
+               max={ANSWER_TEXT_MAX}
+               onChange={setText}
+               value={text}
+            />
+            <PrimaryButton disabled={!answerOk(ask.kind, SOMETHING_ELSE.id, text)} onClick={() => send(SOMETHING_ELSE.id, text.trim(), null)}>
+               {UI.next[lang]}
+            </PrimaryButton>
+         </div>
+      );
+   if (step === 'amount' && picked)
+      return (
+         <div className="flex flex-col gap-4" data-testid="evidence-followup-amount">
+            <PesoBox autoFocus id="evidence-followup-amount" label={EVIDENCE.askLumpAmount} lang={lang} onChange={setAmount} value={amount} />
+            <PrimaryButton disabled={!(amount != null && answerOk(ask.kind, picked, null, amount))} onClick={() => send(picked, null, amount)}>
+               {UI.next[lang]}
+            </PrimaryButton>
+            <button className={linkClass} onClick={() => send(picked, null, null)} type="button">
+               {ask.options.find((x) => x.id === 'unsure')?.label[lang] ?? EVIDENCE.cant[lang]}
+            </button>
+         </div>
+      );
+   return (
+      <div className="flex flex-col gap-4" data-testid={`evidence-followup-${ask.kind}`}>
+         <OptionList
+            lang={lang}
+            onPick={(id) => {
+               if (picked) return;
+               setPicked(id);
+               // A short highlight, then on (like the other one-tap cards); a lump loan / advance asks the amount first.
+               timer.current = window.setTimeout(() => (lumpNeedsAmount(ask.kind, id) ? setStep('amount') : send(id, null, null)), AUTO_ADVANCE_MS);
+            }}
+            options={ask.options}
+            value={picked}
+         />
+         {ask.other ? (
+            <button className={linkClass} onClick={() => (setPicked(SOMETHING_ELSE.id), setStep('other'))} type="button">
+               {SOMETHING_ELSE.label[lang]}
+            </button>
+         ) : null}
       </div>
    );
 }

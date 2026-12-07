@@ -9,8 +9,8 @@ import { type ComponentType, lazy, Suspense, useCallback, useEffect, useMemo, us
 
 import type { StatementResult } from '@/components/statement/StatementStep';
 
-import { cardSub, cardTitle, EVIDENCE, langOf, monthSteps, PROOF_COPY, UI } from '@/app/screen/intake/copy';
-import { boldText } from '@/app/screen/intake/EvidenceBits';
+import { cardSub, cardTitle, EVIDENCE, followupTitle, langOf, monthSteps, PROOF_COPY, UI } from '@/app/screen/intake/copy';
+import { boldText, FollowupCard } from '@/app/screen/intake/EvidenceBits';
 import IntakeCard, { type EvidenceParts, type UploadState } from '@/app/screen/intake/IntakeCard';
 import IntakeScene from '@/app/screen/intake/IntakeScene';
 import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
@@ -23,6 +23,7 @@ import {
    readEvidenceCache,
    readIntakeCard,
    saveEvidence,
+   saveFollowup,
    saveIntakeCard,
    uploadIntakeFiles,
    writeEvidenceCache
@@ -53,6 +54,7 @@ import {
    withEvidenceRule,
    withoutEvidence
 } from '@/lib/intake/evidence';
+import { type AskCard, type Followup, followupsFor, type FollowupsSoFar, type ReadWithAsks } from '@/lib/intake/followups';
 import { INTAKE_PICTURES, useIntakePictures } from '@/lib/intake/pictures';
 import { AUTO_ADVANCE_MS, createInputLock, navReducer, progressOf } from '@/lib/intake/ui';
 import type { StatementState } from '@/lib/statement/machine';
@@ -129,6 +131,21 @@ function Progress({ current, answers, reads }: { current: CardId | null; answers
 
 export type IntakeBoot = { answers: IntakeAnswers; reads: IntakeReads };
 
+/**
+ * EVIDENCE read-then-ask: the read a card's answer is about, when it can carry follow-up questions: the proof or the
+ * GCash history still on that answer, or the other account sent on "Help us understand". Null for any other card.
+ */
+const askReadOf = (id: CardId, value: unknown, reads: IntakeReads): { card: AskCard; read: ReadWithAsks | undefined } | null => {
+   const pick = (c: AskCard, files: UploadValue['files'] | undefined) => {
+      const r = reads[c] as ReadWithAsks | undefined;
+      return { card: c, read: r && (files ?? []).some((f) => f.path === r.path) ? r : undefined };
+   };
+   if (id === 'proof' || id === 'gcash') return pick(id, (value as UploadValue | null)?.files);
+   const m = value as IntakeAnswers['mismatch'] | null;
+   if (id === 'mismatch' && m?.v === 'other_account') return pick('extra', m.files);
+   return null;
+};
+
 /** EVIDENCE: the evidence card answers this phone kept for this link, only the ones that are still valid answers. */
 const cachedEvidence = (token: string | null, answers: IntakeAnswers): IntakeAnswers => {
    const out: Record<string, unknown> = {};
@@ -189,6 +206,10 @@ export default function IntakeFlow({
       done: false
    }));
    const [started, setStarted] = useState(Object.keys(boot.answers ?? {}).length > 0);
+   // EVIDENCE read-then-ask (switch evidence_signup): the follow-up questions about the document just read, shown one at
+   // a time when its card is answered (then the card's answer goes on); the answers given on this phone, by ask id.
+   const [asking, setAsking] = useState<{ card: AskCard; path: string; list: Followup[]; i: number; then: () => void } | null>(null);
+   const followSoFar = useRef<FollowupsSoFar>({});
    const [upload, setUpload] = useState<{ state: UploadState; error: string | null }>({ state: 'idle', error: null });
    const busy = useRef(false);
    const timer = useRef<number | null>(null);
@@ -303,6 +324,7 @@ export default function IntakeFlow({
 
    // Every card change: lock input for a moment, one analytics event, back to the top.
    useEffect(() => {
+      setAsking(null);
       lock.current.lock(performance.now());
       setUpload({ state: 'idle', error: null });
       if (current && started) trackPrescreenStep(`intake:${current}`, { intake: true, index: nav.trail.length });
@@ -327,8 +349,19 @@ export default function IntakeFlow({
    useEffect(() => () => (timer.current ? window.clearTimeout(timer.current) : undefined), []);
 
    const commit = useCallback(
-      (id: CardId, value: unknown, auto: boolean) => {
+      (id: CardId, value: unknown, auto: boolean, asked = false) => {
          if (busy.current) return;
+         // EVIDENCE read-then-ask: the document on this card was read with lines it cannot explain → those questions
+         // first (one tap each), then this card's answer goes on. Switch off: no read has asks, nothing is asked.
+         if (evRef.current && token && !asked) {
+            const ask = askReadOf(id, value, latest.current.reads);
+            const list = ask ? followupsFor(ask.card, ask.read, followSoFar.current, latest.current.reads as Partial<Record<AskCard, ReadWithAsks>>) : [];
+            if (ask?.read && list.length) {
+               lock.current.lock(performance.now());
+               setAsking({ card: ask.card, path: ask.read.path, list, i: 0, then: () => commit(id, value, auto, true) });
+               return;
+            }
+         }
          const next: IntakeAnswers = { ...latest.current.answers, [id]: value };
          // An amount on "bills" drops the "who pays the bills" card and its answer.
          if (id === 'bills' && (value as { none?: boolean })?.none === false && next.billsby) {
@@ -375,6 +408,8 @@ export default function IntakeFlow({
       saveIntakeCard(token, id, value);
       setUpload({ state: 'checking', error: null });
       const read = await readIntakeCard(token, id, sent);
+      // EVIDENCE: a new read of this card: the follow-up answers about the old one are gone (the server clears its rows).
+      forgetFollowups(id);
       setReads((prev) => ({ ...prev, [id]: read }));
       trackPrescreenStep(`intake:${id}:read`, { status: read.status });
       // HOOK proof required: a proof that can't be read is not proof — the card stays, says so, the meter drops.
@@ -394,6 +429,11 @@ export default function IntakeFlow({
       setUpload({ state: 'done', error: null });
    };
 
+   /** EVIDENCE: drop the follow-up answers given about a card's earlier read. */
+   const forgetFollowups = (c: string) => {
+      followSoFar.current = Object.fromEntries(Object.entries(followSoFar.current).filter(([k]) => !k.startsWith(`${c}:`)));
+   };
+
    // Spec 3.8 "It's in another account": one more proof, read now, then the card's answer goes in.
    const onUploadExtra = async (files: File[]) => {
       if (!token) return;
@@ -405,6 +445,7 @@ export default function IntakeFlow({
       setUpload({ state: 'checking', error: null });
       const read = await readIntakeCard(token, 'extra', sent);
       trackPrescreenStep('intake:extra:read', { status: read.status });
+      forgetFollowups('extra');
       const reads2 = { ...latest.current.reads, extra: read };
       setReads(reads2);
       latest.current = { ...latest.current, reads: reads2 };
@@ -484,11 +525,13 @@ export default function IntakeFlow({
                       setSeenTries(tries);
                       saveEvidence('seen:proof', { answer: 'wrong', tries });
                       if (tries < MAX_TRIES) return true;
-                      commit('proof', latest.current.answers.proof, false);
+                      // No follow-up questions about a read they say is wrong: a person looks.
+                      commit('proof', latest.current.answers.proof, false, true);
                       return false;
                    }
                 }
               : null,
+           half: true,
            onGscoreFiles: (files) => void onGscoreFiles(files),
            onGscoreCall: () => commit('gscore', { status: 'call' }, false)
         }
@@ -613,6 +656,49 @@ export default function IntakeFlow({
             />
          </Suspense>
       );
+   // EVIDENCE read-then-ask: one follow-up question about the document just read.
+   const follow = asking ? asking.list[asking.i] : null;
+   if (asking && follow) {
+      const qTitle = boldText(followupTitle(follow, lang));
+      return (
+         <div className={card} key={`ask-${follow.id}`} {...guards}>
+            {pictures ? (
+               <IntakeScene
+                  picture={INTAKE_PICTURES[current]}
+                  title={qTitle}
+                  trail={
+                     <>
+                        <Progress answers={answers} current={current} reads={rr(reads)} />
+                        {meter}
+                     </>
+                  }
+               />
+            ) : (
+               <>
+                  <Progress answers={answers} current={current} reads={rr(reads)} />
+                  {meter}
+                  <ConnectHero image={CONNECT_HIPPOS.hello} title={qTitle} />
+               </>
+            )}
+            <FollowupCard
+               ask={follow}
+               lang={lang}
+               onAnswer={(option, text, amount) => {
+                  saveFollowup(follow.id, option, text, amount);
+                  followSoFar.current = {
+                     ...followSoFar.current,
+                     [follow.id]: { path: asking.path, option, sender: follow.kind === 'sender' ? follow.text : null }
+                  };
+                  lock.current.lock(performance.now());
+                  if (asking.i + 1 < asking.list.length) return setAsking({ ...asking, i: asking.i + 1 });
+                  setAsking(null);
+                  asking.then();
+               }}
+            />
+            <GhostButton onClick={() => (asking.i > 0 ? setAsking({ ...asking, i: asking.i - 1 }) : setAsking(null))}>{UI.back[lang]}</GhostButton>
+         </div>
+      );
+   }
    return (
       <div className={card} key={current} {...guards}>
          {pictures ? (

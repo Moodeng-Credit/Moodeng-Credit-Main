@@ -5,6 +5,7 @@
 // Off = nothing here is called: the cards, their order and the end are exactly as before.
 import { EVIDENCE_KEYS } from '@/lib/evidence/claims';
 import { type CardId, type IntakeAnswers, type IntakeRead, type IntakeReads, isEvidenceCard } from '@/lib/intake/cards';
+import { ASK_CARDS, withoutAsks } from '@/lib/intake/followups';
 import { HOWTO, type HowToStep, type ProviderId } from '@/lib/statement/howto';
 
 // ── The switch on the card list ─────────────────────────────────────────────────────────────────────
@@ -12,14 +13,20 @@ import { HOWTO, type HowToStep, type ProviderId } from '@/lib/statement/howto';
 export const withEvidenceRule = (reads: IntakeReads, on: boolean): IntakeReads =>
    on ? { ...reads, rules: { ...(reads.rules ?? {}), evidence: true } } : reads;
 /**
- * The answers and reads with every evidence card answer, the rule and the GScore read taken out: what the interview,
- * the statement step and the page get, so nothing outside these cards ever sees them. Pure.
+ * The answers and reads with every evidence card answer, the rule, the GScore read and the reads' follow-up lines (asks)
+ * taken out: what the interview, the statement step and the page get, so nothing outside these cards ever sees them.
+ * Pure.
  */
 export const withoutEvidence = (answers: IntakeAnswers, reads: IntakeReads): { answers: IntakeAnswers; reads: IntakeReads } => {
    const a: Record<string, unknown> = { ...answers };
    for (const k of Object.keys(a)) if (isEvidenceCard(k)) delete a[k];
    const r: IntakeReads = { ...reads };
    delete r.gscore;
+   // The read-then-ask lines (src/lib/intake/followups.ts) stay with the follow-up cards.
+   for (const c of ASK_CARDS) {
+      const read = r[c];
+      if (read && 'asks' in read) r[c] = withoutAsks(read);
+   }
    if (r.rules && 'evidence' in r.rules) {
       const rules = { ...r.rules };
       delete rules.evidence;

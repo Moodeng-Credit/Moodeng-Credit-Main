@@ -206,6 +206,23 @@ const sssFacts = (doc: Extracted): ScanFacts['sss'] => {
 // ── Payslip ────────────────────────────────────────────────────────────────────────────────────────────────
 const HIRE_FIELD = /date\s*hired|hire\s*date|hired\s*on|date\s*of\s*(?:hire|employment)|employment\s*date|date\s*started|start\s*date|date_hired|hire_date/i;
 
+/**
+ * A printed hire / start date on any document (a payslip's date hired, a certificate of employment's start date):
+ * the payslip's own field first, then any field labelled like one. YYYY-MM-DD or null. Pure, never throws.
+ */
+export const hireDateOf = (doc: Extracted | null | undefined): string | null => {
+   try {
+      if (!doc || typeof doc !== 'object') return null;
+      const own = doc.payslip && typeof doc.payslip === 'object' ? isoDay(doc.payslip.hire_date) : null;
+      if (own) return own;
+      const fields = Array.isArray(doc.fields) ? doc.fields : [];
+      for (const f of fields) if (HIRE_FIELD.test(`${str(f?.key)} ${str(f?.label)}`) && isoDay(f?.value)) return isoDay(f?.value);
+      return null;
+   } catch {
+      return null;
+   }
+};
+
 const payslipFacts = (doc: Extracted): ScanFacts['payslip'] => {
    const p = doc.payslip;
    if (!p || typeof p !== 'object') return null;
