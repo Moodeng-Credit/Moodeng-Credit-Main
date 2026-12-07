@@ -80,6 +80,14 @@ const readSavedHost = () => {
 const formatClock = (ms: number) => new Date(ms).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 // The row name is "Name · @username · email"; the card shows just the name, the rest sits underneath.
 const shortName = (name: string) => name.split(' · ')[0] || name;
+// New accounts get a made-up handle ("moodeng-nx8wxv") until they set a name; their Facebook name says who
+// they are, so show that instead.
+const PHONE_EMAIL = /^phone_[0-9a-f]+@moodeng\.app$/i;
+const AUTO_HANDLE = /^@?moodeng-[a-z0-9]{4,}$/i;
+const personName = (row: Pick<AdminCallApprovalRow, 'name' | 'facebookName'>) => {
+   const name = shortName(row.name);
+   return AUTO_HANDLE.test(name) && row.facebookName?.trim() ? row.facebookName.trim() : name;
+};
 const localDayStart = (ms: number, offsetDays = 0) => {
    const d = new Date(ms);
    d.setHours(0, 0, 0, 0);
@@ -286,6 +294,19 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
    // The schedule ignores the search box: it is the whole day, finished calls included.
    const dayStart = localDayStart(now, dayOffset);
    const schedule = useMemo(() => buildDaySchedule(hostRows, now, dayStart, localDayStart(now, dayOffset + 1)), [hostRows, now, dayStart, dayOffset]);
+   // Nothing booked today: open the schedule on the next day that has calls (once, when the list first loads).
+   const pickedDay = useRef(false);
+   useEffect(() => {
+      if (pickedDay.current || !rows) return;
+      pickedDay.current = true;
+      if (buildDaySchedule(hostRows, now, localDayStart(now), localDayStart(now, 1)).length) return;
+      for (let offset = 1; offset <= 13; offset++) {
+         if (buildDaySchedule(hostRows, now, localDayStart(now, offset), localDayStart(now, offset + 1)).length) {
+            setDayOffset(offset);
+            return;
+         }
+      }
+   }, [rows, hostRows, now]);
 
    const completedShown = useMemo(() => {
       if (tab === 'upcoming') return [];
@@ -507,14 +528,18 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
       const p = indo.get(row.userId);
       const wa = p ? whatsappChatUrl(p.whatsappNumber) : null;
       const tg = p ? telegramUrl(p.telegramUsername) : null;
-      const extra = row.name.split(' · ').slice(1).join(' · ');
+      // Their handle and email, minus the made-up email phone sign-ups get (phone_…@moodeng.app).
+      const extra = row.name
+         .split(' · ')
+         .slice(1)
+         .filter((part) => !PHONE_EMAIL.test(part))
+         .join(' · ');
+      // When the headline is already their Facebook name, don't say it twice.
+      const fb = row.facebookName && personName(row) !== row.facebookName.trim() ? `FB: ${row.facebookName}` : null;
+      const handles = [extra || (row.username ? `@${row.username}` : null), fb].filter(Boolean).join(' · ');
       return (
          <>
-            {extra || row.facebookName ? (
-               <p className="break-words text-sm text-[color:var(--ct-soft-ink,#c9bde0)]">
-                  {[extra || (row.username ? `@${row.username}` : null), row.facebookName ? `FB: ${row.facebookName}` : null].filter(Boolean).join(' · ')}
-               </p>
-            ) : null}
+            {handles ? <p className="break-words text-sm text-[color:var(--ct-soft-ink,#c9bde0)]">{handles}</p> : null}
             {p ? (
                <p className="mt-0.5 flex flex-wrap gap-x-3 text-sm font-bold">
                   {wa ? (
@@ -546,7 +571,7 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
 
    const nameLink = (row: AdminCallApprovalRow, className: string) => (
       <Link to={`/admin/user/${row.userId}`} title="Open everything about this person" className={`${className} hover:text-[color:var(--ct-soft-ink,#c9a7ff)]`}>
-         {shortName(row.name)}
+         {personName(row)}
       </Link>
    );
 
@@ -595,7 +620,7 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
                {movedNote(row)}
             </div>
             <div className="mt-3 flex items-start gap-4">
-               <FaceThumb face={faces[row.userId]} name={shortName(row.name)} size="lg" />
+               <FaceThumb face={faces[row.userId]} name={personName(row)} size="lg" />
                <div className="min-w-0 flex-1">
                   <p className="flex flex-wrap items-center gap-2 break-words text-3xl font-black text-[color:var(--ct-ink,#fff)]">
                      {nameLink(row, 'text-[color:var(--ct-ink,#fff)] no-underline')}
@@ -651,7 +676,7 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
                      </span>
                   ) : null}
                   <span className="flex min-w-0 flex-wrap items-center gap-2 break-words text-lg font-black text-[color:var(--ct-ink,#fff)]">
-                     {variant === 'full' && tab === 'upcoming' ? <FaceThumb face={faces[row.userId]} name={shortName(row.name)} /> : null}
+                     {variant === 'full' && tab === 'upcoming' ? <FaceThumb face={faces[row.userId]} name={personName(row)} /> : null}
                      {nameLink(row, 'text-[color:var(--ct-ink,#fff)] underline decoration-[color:var(--ct-pill,#8336f0)] decoration-2 underline-offset-4')}
                      {indo.has(row.userId) ? <IndonesiaBadge /> : null}
                   </span>
@@ -788,7 +813,7 @@ export default function CallApprovalsSection({ onCountChange, variant = 'full', 
                                  {formatClock(entry.startMs)}
                               </span>
                               <span className="min-w-0 flex-1">
-                                 <span className={`block truncate text-sm font-bold ${done ? 'text-[color:var(--ct-dim,#a89bb8)]' : 'text-[color:var(--ct-ink,#fff)]'}`}>{shortName(entry.row.name)}</span>
+                                 <span className={`block truncate text-sm font-bold ${done ? 'text-[color:var(--ct-dim,#a89bb8)]' : 'text-[color:var(--ct-ink,#fff)]'}`}>{personName(entry.row)}</span>
                                  <span className={`block text-xs font-bold ${mark.color}`}>
                                     {[mark.icon && `${mark.icon} ${mark.label}`, entry.row.host].filter(Boolean).join(' · ')}
                                  </span>
