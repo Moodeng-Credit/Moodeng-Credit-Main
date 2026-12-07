@@ -496,6 +496,14 @@ export const PARTS = {
       'Only a short video left.',
       'Isang maikling video na lang.' // FIL: native check
    ),
+   onlyRecording: t(
+      'Only your screen recording left.',
+      'Ang screen recording mo na lang ang natitira.' // FIL: native check
+   ),
+   nextRecording: t(
+      'Next: record your screen',
+      'Susunod: i-record ang screen mo' // FIL: native check
+   ),
    nextPapers: t(
       'Next: your papers',
       'Susunod: ang mga papel mo' // FIL: native check

@@ -870,9 +870,17 @@ export default function IntakeFlow({
    // EVIDENCE variety: "Part 1 of 3 done." — one short screen, then the next part. Back goes to the card before it.
    if (partDone && evidenceOn) {
       const pd = partDone;
-      const tail = pd.done === 1 ? PARTS.quick : pd.photos > 0 ? PARTS.onlyPhotos : PARTS.onlyVideo;
+      // The photos part: the business photos, or the business's short video, or only the apps recording.
+      const tail = pd.done === 1 ? PARTS.quick : pd.photos > 0 ? PARTS.onlyPhotos : pd.video ? PARTS.onlyVideo : PARTS.onlyRecording;
       const line = boldText(`${PARTS.done(pd.done, pd.parts.length)[lang]} ${tail[lang]}`);
-      const nextLabel = pd.next === 'papers' ? PARTS.nextPapers : pd.photos > 0 ? PARTS.nextPhotos(pd.photos) : PARTS.nextVideo;
+      const nextLabel =
+         pd.next === 'papers'
+            ? PARTS.nextPapers
+            : pd.photos > 0
+              ? PARTS.nextPhotos(pd.photos)
+              : pd.video
+                ? PARTS.nextVideo
+                : PARTS.nextRecording;
       return (
          <div className={card} data-testid={`intake-part-done-${pd.done}`} key={`part-${pd.done}`} {...guards}>
             {pictures ? (
