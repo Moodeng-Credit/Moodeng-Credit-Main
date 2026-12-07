@@ -89,7 +89,18 @@ export function SeenRecap({ facts, lang, onContinue, onWrong }: { facts: SeenFac
  * EVIDENCE variety: the parts of sign-up on a "part done" screen — done ✓, next →, later dimmed. No meter, no percentage.
  * `done` = how many parts are done.
  */
-export function PartsList({ parts, done, lang }: { parts: readonly PartId[]; done: number; lang: Lang }) {
+export function PartsList({
+   parts,
+   done,
+   lang,
+   photosName
+}: {
+   parts: readonly PartId[];
+   done: number;
+   lang: Lang;
+   /** The photos part's name for this person (copy.ts photosPartName). */
+   photosName: { en: string; fil: string };
+}) {
    return (
       <ol className="flex flex-col gap-1 rounded-[16px] bg-[#f4f1fb] p-2 dark:bg-[#221a31]" data-testid="intake-parts">
          {parts.map((part, i) => {
@@ -102,7 +113,7 @@ export function PartsList({ parts, done, lang }: { parts: readonly PartId[]; don
                   data-state={state}
                   key={part}
                >
-                  {PARTS.names[part][lang]}
+                  {(part === 'photos' ? photosName : PARTS.names[part])[lang]}
                   {state === 'done' ? (
                      <Check aria-hidden className="size-5 shrink-0 text-[#2f7a3a] dark:text-[#8fe0a0]" />
                   ) : state === 'next' ? (

@@ -461,22 +461,41 @@ export const EVIDENCE = {
    )
 };
 /**
- * EVIDENCE variety (switch evidence_signup): the "part done" screens between the parts of sign-up and the "Photo 1 of 3"
- * label (src/lib/intake/variety.ts). No meter, no percentage.
+ * EVIDENCE variety (switch evidence_signup): the "part done" screens between the parts of sign-up and the "Photo 1 of 5"
+ * label (src/lib/intake/variety.ts). No meter, no percentage. Every line says what really follows for this person.
  */
 export const PARTS = {
    names: {
       about: t(
-         'About you',
-         'Tungkol sa iyo' // FIL: native check
+         'Your work',
+         'Ang trabaho mo' // FIL: native check
       ),
       papers: t(
-         'Your papers',
-         'Ang mga papel mo' // FIL: native check
-      ),
+         'Your money',
+         'Ang pera mo' // FIL: native check
+      )
+   },
+   // The photos part is named by what is in it.
+   photosName: {
       photos: t(
          'A few photos',
          'Ilang photo' // FIL: native check
+      ),
+      recording: t(
+         'A screen recording',
+         'Isang screen recording' // FIL: native check
+      ),
+      both: t(
+         'Photos and a recording',
+         'Mga photo at isang recording' // FIL: native check
+      ),
+      video: t(
+         'A short video',
+         'Isang maikling video' // FIL: native check
+      ),
+      videoBoth: t(
+         'A video and a recording',
+         'Isang video at isang recording' // FIL: native check
       )
    },
    done: (k: number, n: number) =>
@@ -484,29 +503,37 @@ export const PARTS = {
          `**Part ${k} of ${n}** done.`,
          `Tapos na ang **Part ${k} ng ${n}**.` // FIL: native check
       ),
-   quick: t(
-      'That was the quick part.',
-      'Iyon ang mabilis na parte.' // FIL: native check
+   nextMoneyLine: t(
+      'Next: your money.',
+      'Susunod: ang pera mo.' // FIL: native check
    ),
    onlyPhotos: t(
       'Only photos left.',
       'Mga photo na lang ang natitira.' // FIL: native check
    ),
+   photosAndRecording: t(
+      'Photos and one screen recording left.',
+      'Mga photo at isang screen recording na lang ang natitira.' // FIL: native check
+   ),
+   oneRecording: t(
+      'One screen recording left.',
+      'Isang screen recording na lang ang natitira.' // FIL: native check
+   ),
    onlyVideo: t(
       'Only a short video left.',
       'Isang maikling video na lang.' // FIL: native check
    ),
-   onlyRecording: t(
-      'Only your screen recording left.',
-      'Ang screen recording mo na lang ang natitira.' // FIL: native check
+   videoAndRecording: t(
+      'A short video and one screen recording left.',
+      'Isang maikling video at isang screen recording na lang ang natitira.' // FIL: native check
+   ),
+   nextMoney: t(
+      'Next: your money',
+      'Susunod: ang pera mo' // FIL: native check
    ),
    nextRecording: t(
-      'Next: record your screen',
-      'Susunod: i-record ang screen mo' // FIL: native check
-   ),
-   nextPapers: t(
-      'Next: your papers',
-      'Susunod: ang mga papel mo' // FIL: native check
+      'Next: screen recording',
+      'Susunod: screen recording' // FIL: native check
    ),
    nextPhotos: (n: number) =>
       n === 1
@@ -527,6 +554,34 @@ export const PARTS = {
          `Photo ${i} of ${n}`,
          `Photo ${i} ng ${n}` // FIL: native check
       )
+};
+type PhotoPart = { photos: number; video: boolean; apps: boolean };
+/** The photos part's name, by what is in it. */
+export const photosPartName = (p: PhotoPart) =>
+   p.photos > 0
+      ? p.apps
+         ? PARTS.photosName.both
+         : PARTS.photosName.photos
+      : p.video
+        ? p.apps
+           ? PARTS.photosName.videoBoth
+           : PARTS.photosName.video
+        : PARTS.photosName.recording;
+/** A part-done screen's words: the line after "Part k of n done." and the button. */
+export const partDoneCopy = (pd: PhotoPart & { done: number; first: 'photo' | 'video' | 'recording' | null }) => {
+   if (pd.done === 1) return { tail: PARTS.nextMoneyLine, button: PARTS.nextMoney };
+   const tail =
+      pd.photos > 0
+         ? pd.apps
+            ? PARTS.photosAndRecording
+            : PARTS.onlyPhotos
+         : pd.video
+           ? pd.apps
+              ? PARTS.videoAndRecording
+              : PARTS.onlyVideo
+           : PARTS.oneRecording;
+   const button = pd.first === 'video' ? PARTS.nextVideo : pd.first === 'recording' ? PARTS.nextRecording : PARTS.nextPhotos(pd.photos);
+   return { tail, button };
 };
 /** The month name for the upload card (month = 0..11, from src/lib/intake/evidence.ts lastFullMonth). */
 export const monthText = (month: number): Text => t(EVIDENCE.months.en[month] ?? '', EVIDENCE.months.fil[month] ?? '');

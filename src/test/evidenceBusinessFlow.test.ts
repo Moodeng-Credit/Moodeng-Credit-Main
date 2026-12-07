@@ -167,7 +167,8 @@ describe('business branch, both switches on (mounted)', () => {
       await settle();
       expect(photoOn()).toBe('business-photo-menu');
       expect(container.textContent).toContain('Take a photo of your menu with prices');
-      expect(container.querySelector('[data-testid="business-photo-number"]')?.textContent).toBe('Photo 1 of 4');
+      // Four food photos and the permit photo (a DTI permit): five "take a photo" cards.
+      expect(container.querySelector('[data-testid="business-photo-number"]')?.textContent).toBe('Photo 1 of 5');
    }, 15_000);
 
    it('a photo: three reads that fail → "ask in the call" and on; a read that shows it → on, nothing written from the phone', async () => {
@@ -240,8 +241,8 @@ describe('business branch, both switches on (mounted)', () => {
       });
       await settle();
       expect(photoOn()).toBe('business-photo-permit');
-      // The permit photo is not counted in "Photo i of N".
-      expect(container.querySelector('[data-testid="business-photo-number"]')).toBeNull();
+      // The permit photo counts in "Photo i of N" like every other "take a photo" card.
+      expect(container.querySelector('[data-testid="business-photo-number"]')?.textContent).toBe('Photo 5 of 5');
       expect(container.textContent).toContain('Take a photo of it.');
       // ~3.6 s of waits by design: a longer limit so a busy machine does not time it out.
    }, 15_000);

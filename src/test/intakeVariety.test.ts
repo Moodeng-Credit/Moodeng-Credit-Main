@@ -4,7 +4,7 @@
 // draws with (src/lib/intake/variety.ts). With the switch off nothing here changes anything.
 import { describe, expect, it } from 'vitest';
 
-import { PARTS } from '@/app/screen/intake/copy';
+import { partDoneCopy, PARTS, photosPartName } from '@/app/screen/intake/copy';
 import { BIZ_TABLE, type BizType } from '@/lib/intake/business';
 import { type CardId, type IntakeAnswers, type IntakeReads, visibleCards } from '@/lib/intake/cards';
 import { exactKindOf, withEvidenceRule } from '@/lib/intake/evidence';
@@ -13,11 +13,14 @@ import { INTAKE_PICTURES, type IntakePicture } from '@/lib/intake/pictures';
 import { flowCards, navReducer, PHOTO_GROUP } from '@/lib/intake/ui';
 import {
    askPictures,
+   barAfter,
    BIZ_PHOTO_PICTURES,
+   flowPercent,
    PART_PICTURES,
    partDoneAfter,
    partsOf,
    photoNumberOf,
+   screenFrac,
    type ScreenSub,
    varietyPicture
 } from '@/lib/intake/variety';
@@ -253,7 +256,16 @@ describe('sign-up parts (switch on)', () => {
       expect(shown[shown.indexOf('part-1') + 1]).toBe('proof');
       expect(shown[shown.indexOf('part-2') + 1]).toBe('biz0');
       const at2 = partDoneAfter('backup', FOOD_CASH.answers, r);
-      expect(at2).toEqual({ done: 2, parts: ['about', 'papers', 'photos'], next: 'photos', photos: 4, video: false });
+      // Four food photos and the cash notebook: five "take a photo" cards, then the apps recording.
+      expect(at2).toEqual({
+         done: 2,
+         parts: ['about', 'papers', 'photos'],
+         next: 'photos',
+         photos: 5,
+         video: false,
+         apps: true,
+         first: 'photo'
+      });
       expect(partDoneAfter('permit', FOOD_CASH.answers, r)).toMatchObject({ done: 1, next: 'papers' });
       expect(partDoneAfter('rent', FOOD_CASH.answers, r)).toBeNull();
    });
@@ -267,7 +279,9 @@ describe('sign-up parts (switch on)', () => {
          parts: ['about', 'papers'],
          next: 'papers',
          photos: 0,
-         video: false
+         video: false,
+         apps: false,
+         first: null
       });
       expect(partDoneAfter(list[list.length - 1].id, EMPLOYEE_PAYSLIP.answers, r)).toBeNull();
    });
@@ -293,13 +307,16 @@ describe('sign-up parts (switch on)', () => {
       const BANNED = /gambl|sugal|betting|desperate|lying|loan shark|wallet|pitaka|score|tier|rejected/i;
       const lines = [
          ...Object.values(PARTS.names),
+         ...Object.values(PARTS.photosName),
          PARTS.done(1, 3),
-         PARTS.quick,
+         PARTS.nextMoneyLine,
          PARTS.onlyPhotos,
+         PARTS.photosAndRecording,
+         PARTS.oneRecording,
          PARTS.onlyVideo,
-         PARTS.onlyRecording,
+         PARTS.videoAndRecording,
+         PARTS.nextMoney,
          PARTS.nextRecording,
-         PARTS.nextPapers,
          PARTS.nextPhotos(1),
          PARTS.nextPhotos(4),
          PARTS.nextVideo,
@@ -312,18 +329,119 @@ describe('sign-up parts (switch on)', () => {
          }
    });
 
-   it('the apps recording alone: the photos part is a short video', () => {
-      const r = withEvidenceRule(EMPLOYEE_GCASH.reads, true, false, true);
-      expect(partDoneAfter('backup', EMPLOYEE_GCASH.answers, r)).toMatchObject({ done: 2, next: 'photos', photos: 0, video: false });
+   it('part 1 done: "Next: your money" (the line and the button)', () => {
+      const r = withEvidenceRule(FOOD_CASH.reads, true, true, true);
+      const pd = partDoneAfter('permit', FOOD_CASH.answers, r)!;
+      expect(partDoneCopy(pd).tail.en).toBe('Next: your money.');
+      expect(partDoneCopy(pd).button.en).toBe('Next: your money');
+      expect(PARTS.names.about.en).toBe('Your work');
+      expect(PARTS.names.papers.en).toBe('Your money');
    });
 
-   it('"Photo 1 of 4": the kind of business’s photos only (no permit photo, no cash notebook, no video)', () => {
-      expect(photoNumberOf('biz0', 'food')).toEqual({ i: 1, n: 4 });
-      expect(photoNumberOf('biz3', 'food')).toEqual({ i: 4, n: 4 });
-      expect(photoNumberOf('biz1', 'sari')).toEqual({ i: 2, n: 3 });
-      expect(photoNumberOf('bizp', 'food')).toBeNull();
-      expect(photoNumberOf('bizc', 'food')).toBeNull();
-      expect(photoNumberOf('biz0', 'other')).toBeNull();
+   // The three photos-part cases: the line, the button and the part's name are true for this person, and the number on
+   // the button is the number of "Photo i of N" cards that follow.
+   const photoCase = (path: Path, business: boolean, apps: boolean) => {
+      const r = withEvidenceRule(path.reads, true, business, apps);
+      const list = flowCards(path.answers, r);
+      const pd = partDoneAfter('backup', path.answers, r) ?? partDoneAfter('payback', path.answers, r);
+      expect(pd, path.name).toBeTruthy();
+      const parts = partsOf(list, path.answers);
+      const after = list.filter((_, k) => parts[k] === 'photos');
+      const numbered = after.map((c) => photoNumberOf(c.id, path.answers)).filter(Boolean) as { i: number; n: number }[];
+      return { pd: pd!, words: partDoneCopy(pd!), name: photosPartName(pd!).en, numbered, after: after.map((c) => c.id) };
+   };
+   it('photos and a recording: the food seller', () => {
+      const c = photoCase(FOOD_CASH, true, true);
+      expect(c.words.tail.en).toBe('Photos and one screen recording left.');
+      expect(c.words.button.en).toBe('Next: 5 photos');
+      expect(c.name).toBe('Photos and a recording');
+      expect(c.numbered.map((x) => `${x.i}/${x.n}`)).toEqual(['1/5', '2/5', '3/5', '4/5', '5/5']);
+      expect(c.after).toEqual(['biz0', 'biz1', 'biz2', 'biz3', 'bizc', 'apps']);
+   });
+   it('photos only: the food seller with the apps recording off', () => {
+      const c = photoCase(FOOD_CASH, true, false);
+      expect(c.words.tail.en).toBe('Only photos left.');
+      expect(c.words.button.en).toBe(`Next: ${c.numbered.length} photos`);
+      expect(c.name).toBe('A few photos');
+      expect(c.numbered.every((x) => x.n === c.numbered.length)).toBe(true);
+   });
+   it('a recording only: the employee', () => {
+      const c = photoCase(EMPLOYEE_GCASH, true, true);
+      expect(c.words.tail.en).toBe('One screen recording left.');
+      expect(c.words.button.en).toBe('Next: screen recording');
+      expect(c.name).toBe('A screen recording');
+      expect(c.numbered).toEqual([]);
+      expect(c.after).toEqual(['apps']);
+   });
+   it('the online seller: the permit photo counts too', () => {
+      const c = photoCase(ONLINE_MAYA, true, true);
+      expect(c.words.button.en).toBe(`Next: ${c.numbered.length} photos`);
+      expect(c.numbered.length).toBe(4);
+      expect(photoNumberOf('bizp', ONLINE_MAYA.answers)).toEqual({ i: 4, n: 4 });
+   });
+
+   it('"Photo i of N": every "take a photo" card of the part (the permit photo, the cash notebook), never the video', () => {
+      const food = { biztype: 'food', permit: 'none', lands: 'cash' } as IntakeAnswers;
+      expect(photoNumberOf('biz0', food)).toEqual({ i: 1, n: 5 });
+      expect(photoNumberOf('biz3', food)).toEqual({ i: 4, n: 5 });
+      expect(photoNumberOf('bizc', food)).toEqual({ i: 5, n: 5 });
+      expect(photoNumberOf('bizp', food)).toBeNull();
+      expect(photoNumberOf('biz1', { biztype: 'sari', permit: 'none', lands: 'gcash' } as IntakeAnswers)).toEqual({ i: 2, n: 3 });
+      expect(photoNumberOf('biz0', { biztype: 'other', permit: 'dti', lands: 'cash' } as IntakeAnswers)).toBeNull();
+      expect(photoNumberOf('bizp', { biztype: 'other', permit: 'dti', lands: 'cash' } as IntakeAnswers)).toEqual({ i: 1, n: 2 });
+   });
+
+   // Every screen a path meets, in order, with the bar each one shows (as IntakeFlow works it out, going forward).
+   const barsOf = (path: Path, answersAt: (i: number) => IntakeAnswers = () => path.answers) => {
+      const r = withEvidenceRule(path.reads, true, true, path.apps ?? true);
+      const list = flowCards(path.answers, r);
+      const out: number[] = [];
+      let prev: { percent: number; card: CardId; frac: number } | null = null;
+      const show = (card: CardId, frac: number, a: IntakeAnswers) => {
+         const percent = barAfter(prev, card, frac, a, r, true);
+         out.push(percent);
+         prev = { percent, card, frac };
+      };
+      list.forEach((c, i) => {
+         const a = answersAt(i);
+         if (i > 0 && partDoneAfter(list[i - 1].id, path.answers, r)) show(c.id, screenFrac({ partDone: true }), a);
+         show(c.id, 0, a);
+         for (const sub of path.subs?.[c.id] ?? []) show(c.id, screenFrac({ sub }), a);
+         const kinds = path.asks?.[c.id] ?? [];
+         kinds.forEach((_, j) => show(c.id, screenFrac({ ask: { i: j, n: kinds.length } }), a));
+      });
+      return out;
+   };
+
+   it('the bar (switch on): every screen moves it on, never back, full only at the very end', () => {
+      for (const path of PATHS) {
+         const bars = barsOf(path);
+         for (let k = 1; k < bars.length; k++) expect(bars[k], `${path.name} screen ${k}`).toBeGreaterThan(bars[k - 1]);
+         expect(bars.slice(0, -1).every((x) => x < 100)).toBe(true);
+         // No big jump (a short route after the proof makes bigger, equal steps; never a quarter of the bar at once).
+         for (let k = 1; k < bars.length; k++) expect(bars[k] - bars[k - 1], `${path.name} screen ${k}`).toBeLessThan(25);
+         // The last screen is the full bar when it is the last step there can be (the apps fallback in the call, or a
+         // last tap question); a last card with steps they did not need ends just short of it.
+         if (path === EMPLOYEE_GCASH || path === EMPLOYEE_PAYSLIP) expect(bars[bars.length - 1]).toBe(100);
+      }
+   });
+
+   it('the bar: while answers are still coming in (the route grows), it still moves on and never goes back', () => {
+      // The answers as they are given: card i sees only the answers of the cards before it.
+      const r = withEvidenceRule(FOOD_CASH.reads, true, true, true);
+      const order = flowCards(FOOD_CASH.answers, r).map((c) => c.id);
+      const upTo = (i: number) =>
+         Object.fromEntries(Object.entries(FOOD_CASH.answers).filter(([k]) => order.indexOf(k as CardId) < i)) as IntakeAnswers;
+      const bars = barsOf(FOOD_CASH, upTo);
+      for (let k = 1; k < bars.length; k++) expect(bars[k], `screen ${k}`).toBeGreaterThan(bars[k - 1]);
+      expect(bars[0]).toBeLessThan(6);
+   });
+
+   it('the bar: Back shows where they really are', () => {
+      const r = withEvidenceRule(FOOD_CASH.reads, true, true, true);
+      expect(barAfter({ percent: 60, card: 'debts', frac: 0 }, 'late', 0, FOOD_CASH.answers, r, false)).toBe(
+         flowPercent('late', FOOD_CASH.answers, r, 0)
+      );
    });
 
    it('the part screen is never a card: the trail holds card ids only, so Back goes to the card before it', () => {

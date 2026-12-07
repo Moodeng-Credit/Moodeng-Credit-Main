@@ -199,7 +199,7 @@ export default function IntakeCard({
             <BizPhotoCard
                key={`${card}-${photo.id}`}
                lang={lang}
-               number={photoNumberOf(card, answers.biztype)}
+               number={photoNumberOf(card, answers)}
                onFiles={(files) => onBizFiles(card, files)}
                onSkip={(why) => onBizSkip(card, why)}
                photo={photo}

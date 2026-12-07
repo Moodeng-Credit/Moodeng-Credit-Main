@@ -33,15 +33,28 @@ export const partsOf = (list: readonly CardDef[], answers: IntakeAnswers): PartI
    });
 };
 
-/** "Photo i of N": the business photos for their kind of business (no video, no permit, no cash notebook). */
+/** "Photo i of N": the business photos for their kind of business (no video). */
 export const typePhotos = (biztype: unknown): BizPhoto[] =>
    TYPE_PHOTO_CARDS.map((c) => bizPhotoFor(c, biztype)).filter((p): p is BizPhoto => Boolean(p && p.how !== 'video'));
-/** "Photo 2 of 4" on a business photo card, or null (a video, the permit photo, the cash notebook). */
-export const photoNumberOf = (card: CardId, biztype: unknown): { i: number; n: number } | null => {
-   const photo = bizPhotoFor(card, biztype);
-   if (!photo || photo.how === 'video' || !TYPE_PHOTO_CARDS.includes(card)) return null;
-   const list = typePhotos(biztype);
-   const i = list.findIndex((p) => p.id === photo.id);
+/**
+ * Every "take a photo" card of the photos part, in the order shown: the kind of business's photos (not its video), the
+ * permit photo (a permit named) and the cash notebook (pay lands in cash) — the same conditions as their cards
+ * (src/lib/intake/cards.ts BUSINESS_CARDS), which only show with the business branch on.
+ */
+export const photoCardsOf = (answers: IntakeAnswers): CardId[] => {
+   if (!answers.biztype) return [];
+   const out: CardId[] = TYPE_PHOTO_CARDS.filter((c) => {
+      const ph = bizPhotoFor(c, answers.biztype);
+      return Boolean(ph && ph.how !== 'video');
+   });
+   if (answers.permit && answers.permit !== 'none') out.push('bizp');
+   if (answers.lands === 'cash') out.push('bizc');
+   return out;
+};
+/** "Photo 2 of 5" on a photo card, or null (the video, any other card). */
+export const photoNumberOf = (card: CardId, answers: IntakeAnswers): { i: number; n: number } | null => {
+   const list = photoCardsOf(answers);
+   const i = list.indexOf(card);
    return i < 0 ? null : { i: i + 1, n: list.length };
 };
 
@@ -52,9 +65,27 @@ export type PartDone = {
    parts: PartId[];
    /** The part that starts next. */
    next: PartId;
-   /** The photo part: how many business photos ("Next: 3 photos"), and whether it is a short video instead. */
+   /** The photos part: how many "take a photo" cards (each says "Photo i of N"), a business video, the apps recording. */
    photos: number;
    video: boolean;
+   apps: boolean;
+   /** The first screen of the next part, when it is the photos part. */
+   first: 'photo' | 'video' | 'recording' | null;
+};
+
+/** What is in the photos part, from the cards shown. */
+export const photoPartOf = (list: readonly CardDef[], answers: IntakeAnswers) => {
+   const parts = partsOf(list, answers);
+   const inPart = list.filter((_, k) => parts[k] === 'photos');
+   const counted = photoCardsOf(answers);
+   const isVideo = (id: CardId) => bizPhotoFor(id, answers.biztype)?.how === 'video';
+   const head = inPart.find((c) => counted.includes(c.id) || isVideo(c.id) || c.id === 'apps');
+   return {
+      photos: inPart.filter((c) => counted.includes(c.id)).length,
+      video: inPart.some((c) => isVideo(c.id)),
+      apps: inPart.some((c) => c.id === 'apps'),
+      first: !head ? null : head.id === 'apps' ? ('recording' as const) : isVideo(head.id) ? ('video' as const) : ('photo' as const)
+   };
 };
 
 /**
@@ -71,14 +102,75 @@ export const partDoneAfter = (from: CardId, answers: IntakeAnswers, reads: Intak
    const j = list.findIndex((c) => c.id === next);
    if (i < 0 || j < 0 || PART_ORDER.indexOf(parts[j]) <= PART_ORDER.indexOf(parts[i])) return null;
    const present = PART_ORDER.filter((p) => parts.includes(p));
-   const typeCards = list.filter((c) => TYPE_PHOTO_CARDS.includes(c.id));
-   return {
-      done: present.indexOf(parts[i]) + 1,
-      parts: present,
-      next: parts[j],
-      photos: typeCards.length ? typePhotos(answers.biztype).length : 0,
-      video: typeCards.some((c) => bizPhotoFor(c.id, answers.biztype)?.how === 'video')
-   };
+   const ph = photoPartOf(list, answers);
+   return { done: present.indexOf(parts[i]) + 1, parts: present, next: parts[j], ...ph, first: parts[j] === 'photos' ? ph.first : null };
+};
+
+// ── The progress bar (switch on) ───────────────────────────────────────────────────────────────────
+/**
+ * How far through the form, 1–100 (one plain bar for the whole run; full only on the last card's last step — the
+ * existing ending after it has no bar). Every screen moves it: the cards, and inside a card its steps
+ * (`frac` 0..0.9: the read recap, the questions, the fallbacks); a part-done screen sits just before the card after it.
+ */
+export const flowPercent = (current: CardId, answers: IntakeAnswers, reads: IntakeReads, frac = 0): number => {
+   const list = flowCards(answers, reads).map((c) => c.id);
+   const at = Math.max(0, list.indexOf(current));
+   // Early on the list is short (the cards after an answer appear once it is given): count at least FLOW_MIN_CARDS, so
+   // the first screens don't jump ahead and then wait. One decimal: a step inside a card is a small move, not rounded away.
+   // After the proof the route is known: the real count, so the last card's last step is the full bar.
+   const proofAt = list.indexOf('proof');
+   const total = proofAt >= 0 && at >= proofAt ? list.length : Math.max(list.length, FLOW_MIN_CARDS);
+   return Math.min(100, Math.max(1, Math.round((1000 * (at + frac + 1)) / (total + lastSteps(list))) / 10));
+};
+/** The steps the last card can still have after it opens (the apps recording's fallbacks), so its last one is the full bar. */
+const lastSteps = (list: readonly CardId[]) => (list[list.length - 1] === 'apps' ? 0.6 : 0);
+/** The fewest cards anyone answers with the switch on (about 20; a long run is ~30). */
+export const FLOW_MIN_CARDS = 20;
+/** The smallest move forward from one screen to the next, when the route just grew (more cards appeared). */
+export const FLOW_MIN_STEP = 0.5;
+const round1 = (x: number) => Math.round(x * 10) / 10;
+/**
+ * The bar on the next screen. Going forward it shares out what is left of the bar over the screens left, so it never
+ * goes back and never jumps when the route changes (cards appear or drop after an answer): the last card's last step
+ * is the full bar. `prev` = the screen shown before. Back (forward false) shows where they really are (flowPercent).
+ */
+export const barAfter = (
+   prev: { percent: number; card: CardId; frac: number } | null,
+   current: CardId,
+   frac: number,
+   answers: IntakeAnswers,
+   reads: IntakeReads,
+   forward: boolean
+): number => {
+   const raw = flowPercent(current, answers, reads, frac);
+   if (!prev || !forward) return raw;
+   const list = flowCards(answers, reads).map((c) => c.id);
+   const at = list.indexOf(current);
+   const before = list.indexOf(prev.card);
+   const proofAt = list.indexOf('proof');
+   const total = proofAt >= 0 && at >= proofAt ? list.length : Math.max(list.length, FLOW_MIN_CARDS);
+   const end = total - 1 + lastSteps(list);
+   const p = at + frac;
+   const q = before + prev.frac;
+   const bump = Math.max(prev.percent, Math.min(99.5, round1(prev.percent + FLOW_MIN_STEP)));
+   if (at < 0 || before < 0 || p <= q || end <= q) return bump;
+   const share = round1(prev.percent + ((100 - prev.percent) * (p - q)) / (end - q));
+   return Math.max(bump, Math.min(p >= end ? 100 : 99.5, share));
+};
+/** A screen's place inside its card for the bar: a part-done screen, a step inside the card, or question i of n. */
+export const screenFrac = (s: {
+   partDone?: boolean;
+   sub?: ScreenSub | null;
+   ask?: { i: number; n: number } | null;
+   /** An upload card after the file went in ("Got it ✓", then Next). */
+   sent?: boolean;
+}): number => {
+   if (s.partDone) return -0.1;
+   if (s.ask) return 0.4 + (0.45 * s.ask.i) / Math.max(1, s.ask.n);
+   if (s.sub === 'half') return 0.15;
+   if (s.sub === 'call') return 0.6;
+   if (s.sub || s.sent) return 0.3;
+   return 0;
 };
 
 // ── Pictures (switch on) ────────────────────────────────────────────────────────────────────────────

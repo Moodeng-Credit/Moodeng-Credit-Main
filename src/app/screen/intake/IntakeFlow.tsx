@@ -9,7 +9,21 @@ import { type ComponentType, lazy, Suspense, useCallback, useEffect, useMemo, us
 
 import type { StatementResult } from '@/components/statement/StatementStep';
 
-import { APPS, BIZ, cardSub, cardTitle, EVIDENCE, followupTitle, langOf, monthSteps, PARTS, PROOF_COPY, UI } from '@/app/screen/intake/copy';
+import {
+   APPS,
+   BIZ,
+   cardSub,
+   cardTitle,
+   EVIDENCE,
+   followupTitle,
+   langOf,
+   monthSteps,
+   partDoneCopy,
+   PARTS,
+   photosPartName,
+   PROOF_COPY,
+   UI
+} from '@/app/screen/intake/copy';
 import { boldText, FollowupCard, type GscoreStep, PartsList } from '@/app/screen/intake/EvidenceBits';
 import IntakeCard, { type EvidenceParts, proofStepOf, type UploadState } from '@/app/screen/intake/IntakeCard';
 import IntakeScene from '@/app/screen/intake/IntakeScene';
@@ -74,7 +88,16 @@ import {
 import { type AskCard, type Followup, followupsFor, type FollowupsSoFar, type ReadWithAsks } from '@/lib/intake/followups';
 import { INTAKE_PICTURES, type IntakePicture, useIntakePictures } from '@/lib/intake/pictures';
 import { AUTO_ADVANCE_MS, cardAfter, createInputLock, navReducer, progressOf } from '@/lib/intake/ui';
-import { askPictures, PART_PICTURES, type PartDone, partDoneAfter, type ScreenSub, varietyPicture } from '@/lib/intake/variety';
+import {
+   askPictures,
+   barAfter,
+   PART_PICTURES,
+   type PartDone,
+   partDoneAfter,
+   type ScreenSub,
+   screenFrac,
+   varietyPicture
+} from '@/lib/intake/variety';
 import type { StatementState } from '@/lib/statement/machine';
 import { fetchProofStatus } from '@/lib/statement/api';
 import { isMiss, type MeterEvent, type MeterFacts, readsHaveProof } from '@/lib/statement/meter';
@@ -116,8 +139,19 @@ const PROOF_UNREAD = {
 } as const;
 
 /** Before the proof is read: one plain filling line. After: one segment per card. */
-function Progress({ current, answers, reads }: { current: CardId | null; answers: IntakeAnswers; reads: IntakeReads }) {
-   const p = progressOf(current, answers, reads);
+function Progress({
+   current,
+   answers,
+   reads,
+   percent
+}: {
+   current: CardId | null;
+   answers: IntakeAnswers;
+   reads: IntakeReads;
+   /** EVIDENCE variety (switch on): one plain bar for the whole run that every screen moves (variety.ts flowPercent). */
+   percent?: number | null;
+}) {
+   const p = percent != null ? { plain: true as const, percent } : progressOf(current, answers, reads);
    if (p.plain) {
       return (
          <div
@@ -778,6 +812,22 @@ export default function IntakeFlow({
                : current === 'apps' && sub === 'call'
                  ? APPS.callTitle[lang]
                  : null;
+   // EVIDENCE variety: how far through the form. Every screen moves it on; it never goes back while they go forward
+   // (a new card joining the route must not pull it back), and goes back with Back. Switch off: null, today's bar.
+   const barHeld = useRef<{ key: string; trail: number; percent: number; card: CardId; frac: number } | null>(null);
+   let evPercent: number | null = null;
+   if (evidenceOn && current && started && !nav.done) {
+      const ask = asking && asking.list.length ? { i: asking.i, n: asking.list.length } : null;
+      const sent = upload.state === 'done';
+      const key = `${current}|${partDone ? 'part' : ''}|${sub ?? ''}|${ask ? ask.i : ''}|${sent ? 'sent' : ''}`;
+      const h = barHeld.current;
+      if (h && h.key === key) evPercent = h.percent;
+      else {
+         const frac = screenFrac({ partDone: Boolean(partDone), sub, ask, sent });
+         evPercent = barAfter(h, current, frac, answers, rr(reads), !h || nav.trail.length >= h.trail);
+         barHeld.current = { key, trail: nav.trail.length, percent: evPercent, card: current, frac };
+      }
+   }
 
    // HOOK proof required: the chances meter's facts on the income cards (rules: src/lib/statement/meter.ts).
    const meterFacts: MeterFacts = {
@@ -882,31 +932,24 @@ export default function IntakeFlow({
    if (partDone && evidenceOn) {
       const pd = partDone;
       // The photos part: the business photos, or the business's short video, or only the apps recording.
-      const tail = pd.done === 1 ? PARTS.quick : pd.photos > 0 ? PARTS.onlyPhotos : pd.video ? PARTS.onlyVideo : PARTS.onlyRecording;
-      const line = boldText(`${PARTS.done(pd.done, pd.parts.length)[lang]} ${tail[lang]}`);
-      const nextLabel =
-         pd.next === 'papers'
-            ? PARTS.nextPapers
-            : pd.photos > 0
-              ? PARTS.nextPhotos(pd.photos)
-              : pd.video
-                ? PARTS.nextVideo
-                : PARTS.nextRecording;
+      const words = partDoneCopy(pd);
+      const line = boldText(`${PARTS.done(pd.done, pd.parts.length)[lang]} ${words.tail[lang]}`);
+      const nextLabel = words.button;
       return (
          <div className={card} data-testid={`intake-part-done-${pd.done}`} key={`part-${pd.done}`} {...guards}>
             {pictures ? (
                <IntakeScene
                   picture={PART_PICTURES[pd.done] ?? PART_PICTURES[1]}
                   title={line}
-                  trail={<Progress answers={answers} current={current} reads={rr(reads)} />}
+                  trail={<Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />}
                />
             ) : (
                <>
-                  <Progress answers={answers} current={current} reads={rr(reads)} />
+                  <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />
                   <ConnectHero image={CONNECT_HIPPOS.hello} title={line} />
                </>
             )}
-            <PartsList done={pd.done} lang={lang} parts={pd.parts} />
+            <PartsList done={pd.done} lang={lang} parts={pd.parts} photosName={photosPartName(pd)} />
             <PrimaryButton
                onClick={() => {
                   lock.current.lock(performance.now());
@@ -956,14 +999,14 @@ export default function IntakeFlow({
                   title={qTitle}
                   trail={
                      <>
-                        <Progress answers={answers} current={current} reads={rr(reads)} />
+                        <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />
                         {meter}
                      </>
                   }
                />
             ) : (
                <>
-                  <Progress answers={answers} current={current} reads={rr(reads)} />
+                  <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />
                   {meter}
                   <ConnectHero image={CONNECT_HIPPOS.hello} title={qTitle} />
                </>
@@ -996,14 +1039,14 @@ export default function IntakeFlow({
                title={boldText(subTitle ?? title)}
                trail={
                   <>
-                     <Progress answers={answers} current={current} reads={rr(reads)} />
+                     <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />
                      {meter}
                   </>
                }
             />
          ) : (
             <>
-               <Progress answers={answers} current={current} reads={rr(reads)} />
+               <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />
                {meter}
                <ConnectHero
                   image={CONNECT_HIPPOS.hello}
