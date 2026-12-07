@@ -18,15 +18,19 @@ export interface HomeTask {
    detail: string;
    tab: AdminTab;
    tone: 'bad' | 'warn' | 'info';
+   /** How many are waiting, and a one- or two-word name for the Key decisions bar at the top. */
+   count: number;
+   short: string;
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** The "Needs you today" list, most urgent first. Anything at zero is left out. */
+/** The "Key decisions" list (Home and the bar atop every page), most urgent first. Anything at zero is left out. */
 export function homeTasks(c: HomeCounts): HomeTask[] {
-   const tasks: Array<HomeTask & { count: number }> = [
+   const tasks: HomeTask[] = [
       {
          id: 'overdue',
+         short: 'Overdue',
          count: c.overdueLoans,
          title: `${plural(c.overdueLoans, 'loan')} overdue`,
          detail: c.recoveryCases > 0 ? `${plural(c.recoveryCases, 'recovery case')} to review` : 'Chase or set a recovery plan',
@@ -35,6 +39,7 @@ export function homeTasks(c: HomeCounts): HomeTask[] {
       },
       {
          id: 'calls',
+         short: 'Call decisions',
          count: c.callDecisions,
          title: `${plural(c.callDecisions, 'call decision')} waiting`,
          detail: 'Had their call, not approved or rejected yet',
@@ -43,6 +48,7 @@ export function homeTasks(c: HomeCounts): HomeTask[] {
       },
       {
          id: 'requests',
+         short: 'Loan requests',
          count: c.openRequests,
          title: `${plural(c.openRequests, 'loan request')} open`,
          detail: 'Asked for a loan, not funded yet',
@@ -51,6 +57,7 @@ export function homeTasks(c: HomeCounts): HomeTask[] {
       },
       {
          id: 'pre-screening',
+         short: 'Pre-screenings',
          count: c.preScreenings,
          title: `${plural(c.preScreenings, 'pre-screening')} to check`,
          detail: 'Nobody pressed ✅ or ❌ yet',
@@ -59,6 +66,7 @@ export function homeTasks(c: HomeCounts): HomeTask[] {
       },
       {
          id: 'income-docs',
+         short: 'Income docs',
          count: c.incomeDocs,
          title: `${plural(c.incomeDocs, 'income document')} to review`,
          detail: 'Proof of income waiting for a decision',
@@ -66,9 +74,7 @@ export function homeTasks(c: HomeCounts): HomeTask[] {
          tone: 'info'
       }
    ];
-   return tasks
-      .filter((task) => task.count > 0)
-      .map((task) => ({ id: task.id, title: task.title, detail: task.detail, tab: task.tab, tone: task.tone }));
+   return tasks.filter((task) => task.count > 0);
 }
 
 export interface HomeMoney {

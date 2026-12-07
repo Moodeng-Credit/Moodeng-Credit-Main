@@ -52,12 +52,13 @@ export type AdminTab =
    | 'demo-b2c-dashboard'
    | 'demo-b2c-assets';
 
-export type NavGroup = { id: string; label: string; items: Array<{ id: AdminTab; label: string }> };
+export type NavItem = { id: AdminTab; label: string; section?: string };
+export type NavGroup = { id: string; label: string; items: NavItem[] };
 
 // Seven areas in the sidebar, named by the job, each dropping down to its tools. Inside an area the tools
-// used every day come first (ordered by 60 days of admin page views, 2026-12-07); rarely opened ones and
-// the old demos sit in "Other tools". Tab ids — and so /admin/:tab URLs — are unchanged, so old links
-// still land on the right tool.
+// sit under short headings (what you do with them), daily ones first; rarely opened ones and the old
+// demos sit in "Other tools". Tab ids — and so /admin/:tab URLs — are unchanged, so old links still land
+// on the right tool.
 export const navGroups: NavGroup[] = [
    {
       id: 'home',
@@ -68,44 +69,44 @@ export const navGroups: NavGroup[] = [
       id: 'approvals',
       label: 'Approvals',
       items: [
-         { id: 'calls', label: 'Call approvals' },
-         { id: 'pre-screening', label: 'Pre-screening' },
-         { id: 'income-docs', label: 'Income docs' },
-         { id: 'fillout', label: 'Call sheets' },
-         { id: 'waiting-to-book', label: 'Waiting to book' },
-         { id: 'proof-requests', label: 'Proof requests' },
-         { id: 'income-checks', label: 'Income check' },
-         { id: 'calendar', label: 'Calendar' },
-         { id: 'rejected', label: 'Rejected' }
+         { id: 'calls', label: 'Call approvals', section: 'Decide' },
+         { id: 'pre-screening', label: 'Pre-screening', section: 'Decide' },
+         { id: 'income-docs', label: 'Income docs', section: 'Decide' },
+         { id: 'fillout', label: 'Call sheets', section: 'Calls' },
+         { id: 'waiting-to-book', label: 'Waiting to book', section: 'Calls' },
+         { id: 'calendar', label: 'Calendar', section: 'Calls' },
+         { id: 'proof-requests', label: 'Proof requests', section: 'Checks' },
+         { id: 'income-checks', label: 'Income check', section: 'Checks' },
+         { id: 'rejected', label: 'Rejected', section: 'Checks' }
       ]
    },
    {
       id: 'money',
       label: 'Money',
       items: [
-         { id: 'loans', label: 'All loans' },
-         { id: 'requests', label: 'Requests' },
-         { id: 'coming-due', label: 'Coming due' },
-         { id: 'defaults', label: 'Overdue' },
-         { id: 'credit-line', label: 'Credit line' },
-         { id: 'bills', label: 'Bills' },
-         { id: 'extensions', label: 'Extensions' },
-         { id: 'refunds', label: 'Refunds' },
-         { id: 'next-loans', label: 'Repaid → next loan' },
-         { id: 'real-cost', label: 'Borrower real cost' },
-         { id: 'credit-line-cost', label: 'Credit line real cost' }
+         { id: 'loans', label: 'All loans', section: 'Loans' },
+         { id: 'requests', label: 'Requests', section: 'Loans' },
+         { id: 'coming-due', label: 'Coming due', section: 'Loans' },
+         { id: 'defaults', label: 'Overdue', section: 'Loans' },
+         { id: 'extensions', label: 'Extensions', section: 'Loans' },
+         { id: 'refunds', label: 'Refunds', section: 'Loans' },
+         { id: 'credit-line', label: 'Credit line', section: 'We owe' },
+         { id: 'bills', label: 'Bills', section: 'We owe' },
+         { id: 'next-loans', label: 'Repaid → next loan', section: 'Reports' },
+         { id: 'real-cost', label: 'Borrower real cost', section: 'Reports' },
+         { id: 'credit-line-cost', label: 'Credit line real cost', section: 'Reports' }
       ]
    },
    {
       id: 'people',
       label: 'People',
       items: [
-         { id: 'users', label: 'Directory' },
-         { id: 'whatsapp', label: 'WhatsApp' },
-         { id: 'chat', label: 'Live chat' },
-         { id: 'borrower-contacts', label: 'Borrower contacts' },
-         { id: 'email', label: 'Email users' },
-         { id: 'campaigns', label: 'Campaigns' }
+         { id: 'users', label: 'Directory', section: 'Find' },
+         { id: 'whatsapp', label: 'WhatsApp', section: 'Talk' },
+         { id: 'chat', label: 'Live chat', section: 'Talk' },
+         { id: 'borrower-contacts', label: 'Borrower contacts', section: 'Talk' },
+         { id: 'email', label: 'Email users', section: 'Talk' },
+         { id: 'campaigns', label: 'Campaigns', section: 'Talk' }
       ]
    },
    {
@@ -122,30 +123,30 @@ export const navGroups: NavGroup[] = [
       id: 'growth',
       label: 'Growth',
       items: [
-         { id: 'referrals', label: 'Referrals' },
-         { id: 'affiliates', label: 'Affiliate payouts' },
-         { id: 'audience', label: 'Audience' },
-         { id: 'borrower-profile', label: 'Borrower profile' },
-         { id: 'marketing', label: 'Marketing' },
-         { id: 'signups', label: 'Sign-up sources' },
-         { id: 'post-links', label: 'Post links' },
-         { id: 'analytics', label: 'Analytics' },
-         { id: 'ux-health', label: 'UX health' }
+         { id: 'referrals', label: 'Referrals', section: 'Partners' },
+         { id: 'affiliates', label: 'Affiliate payouts', section: 'Partners' },
+         { id: 'audience', label: 'Audience', section: 'Who signs up' },
+         { id: 'borrower-profile', label: 'Borrower profile', section: 'Who signs up' },
+         { id: 'signups', label: 'Sign-up sources', section: 'Who signs up' },
+         { id: 'marketing', label: 'Marketing', section: 'Marketing' },
+         { id: 'post-links', label: 'Post links', section: 'Marketing' },
+         { id: 'analytics', label: 'Analytics', section: 'Marketing' },
+         { id: 'ux-health', label: 'UX health', section: 'Marketing' }
       ]
    },
    {
       id: 'other',
       label: 'Other tools',
       items: [
-         { id: 'test-lab', label: 'Test lab' },
-         { id: 'progress', label: 'Progress' },
-         { id: 'relay', label: 'Liquidity Relay' },
-         { id: 'on-chain', label: 'On-chain' },
-         { id: 'points', label: 'IOU points' },
-         { id: 'trust-points', label: 'Pandesal points' },
-         { id: 'demo-platform', label: 'B2B demo' },
-         { id: 'demo-b2c-dashboard', label: 'B2C dashboard demo' },
-         { id: 'demo-b2c-assets', label: 'B2C asset pack' }
+         { id: 'test-lab', label: 'Test lab', section: 'Tools' },
+         { id: 'progress', label: 'Progress', section: 'Tools' },
+         { id: 'relay', label: 'Liquidity Relay', section: 'Tools' },
+         { id: 'on-chain', label: 'On-chain', section: 'Tools' },
+         { id: 'points', label: 'IOU points', section: 'Points' },
+         { id: 'trust-points', label: 'Pandesal points', section: 'Points' },
+         { id: 'demo-platform', label: 'B2B demo', section: 'Demos' },
+         { id: 'demo-b2c-dashboard', label: 'B2C dashboard demo', section: 'Demos' },
+         { id: 'demo-b2c-assets', label: 'B2C asset pack', section: 'Demos' }
       ]
    }
 ];
