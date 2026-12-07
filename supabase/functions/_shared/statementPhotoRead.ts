@@ -11,15 +11,11 @@
 //   gemini_ultra     the same with the per-photo ultra-high media resolution
 //   gemini_bands     each photo cut into overlapping strips, all strips of a photo in one call
 //   gemini_bands_2x  the same with each strip enlarged 2×
-//   mimo_pro         Xiaomi MiMo-V2.6-Pro, each photo whole, thinking off (statementMimo.ts)
-//   mimo_pro_thinking  the same with thinking on
-//   mimo_flash       MiMo-V2.6-Flash, each photo whole, thinking off
-//   mimo_pro_strips  MiMo Pro, each photo cut into strips exactly as gemini_bands (Vercel first), thinking off
 // Strips are cut on Vercel (api/image-strips.ts, sharp) by default, else here (imageBands.ts): see imageStrips.ts.
-// Gemini and MiMo arms send the same prompt and parts, one call per photo, all at once; their rows are merged and
-// de-duplicated by reference number (fallback date + time + amount + balance), in the order read. Their calls retry on
-// 429 / 500 / 503 and share a time budget (statementCalls.ts); an answer cut off by the length limit is reported as
-// cut off, never scored as missing rows. DeepSeek arms keep the live merge.
+// Gemini arms make one call per photo, all at once; their rows are merged and de-duplicated by reference number
+// (fallback date + time + amount + balance), in the order read. Their calls retry on 429 / 500 / 503 and share a time
+// budget (statementCalls.ts); an answer cut off by the length limit is reported as cut off, never scored as missing
+// rows. DeepSeek arms keep the live merge.
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 import { chatTokens } from './aiUsage.ts';
@@ -61,7 +57,6 @@ import {
    type Resolution,
    statementRequest
 } from './statementGemini.ts';
-import { MIMO_FLASH, MIMO_PRO, mimoRequest, mimoTry, NO_MIMO_KEY } from './statementMimo.ts';
 
 export const READER_TEST_ACTION = 'statement_reader_test';
 export const ARMS = {
@@ -70,11 +65,7 @@ export const ARMS = {
    gemini_whole: { label: 'Gemini, whole photo', model: GEMINI_MODEL },
    gemini_ultra: { label: 'Gemini, whole photo, sharpest setting', model: GEMINI_MODEL },
    gemini_bands: { label: 'Gemini, cut in strips', model: GEMINI_MODEL },
-   gemini_bands_2x: { label: 'Gemini, cut in strips and enlarged', model: GEMINI_MODEL },
-   mimo_pro: { label: 'MiMo Pro, whole photo', model: MIMO_PRO },
-   mimo_pro_thinking: { label: 'MiMo Pro, whole photo, thinking on', model: MIMO_PRO },
-   mimo_flash: { label: 'MiMo Flash, whole photo', model: MIMO_FLASH },
-   mimo_pro_strips: { label: 'MiMo Pro, cut in strips', model: MIMO_PRO }
+   gemini_bands_2x: { label: 'Gemini, cut in strips and enlarged', model: GEMINI_MODEL }
 } as const;
 export type ArmId = keyof typeof ARMS;
 export const isArm = (v: unknown): v is ArmId => typeof v === 'string' && Object.hasOwn(ARMS, v);
@@ -85,15 +76,11 @@ const MIME_OK = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 export type TestFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> };
 export type Prices = Record<string, { in: number; out: number }>;
-// The migration's prices (20261121160000_ai_usage.sql), used when telegram_bot_settings.ai_prices can't be read, plus
-// MiMo's (test only, not in that row until the team adds them; overseas pay-as-you-go, cache miss, US$ per million,
-// https://mimo.mi.com/docs/en-US/price/pay-as-you-go.md). Cached input is cheaper there; this table ignores that.
+// The migration's prices (20261121160000_ai_usage.sql), used when telegram_bot_settings.ai_prices can't be read.
 export const DEFAULT_PRICES: Prices = {
    'gemini-3.8-flash': { in: 0.75, out: 3.75 },
    'deepseek-v4-pro': { in: 1.32, out: 3.96 },
    'deepseek-flash': { in: 0.3, out: 1.2 },
-   'mimo-v2.6-pro': { in: 0.435, out: 0.87 },
-   'mimo-v2.6-flash': { in: 0.14, out: 0.28 },
    default: { in: 1.0, out: 4.0 }
 };
 /** US dollars for these tokens at the price table's per-million rates. Pure. */
@@ -207,15 +194,13 @@ export const countingDeepseek = async <T>(
 export type ArmDeps = {
    deepseekKey: string | null;
    geminiKey: () => Promise<string | null>;
-   /** Null until the migration (public.mimo_api_key) and the vault secret MIMO_API_KEY are set up. */
-   mimoKey?: () => Promise<string | null>;
    settings: ReaderSettings;
    prices: Prices;
    fetchImpl?: typeof fetch;
    /** Strip arms: where to cut the picture (default Vercel, falling back to here) and the Vercel key. */
    cutOn?: 'vercel' | 'supabase';
    stripsKey?: () => Promise<string | null>;
-   /** Gemini / MiMo call rules (statementCalls.ts); tests shorten them. budgetMs counts from the start of the arm. */
+   /** Gemini call rules (statementCalls.ts); tests shorten them. budgetMs counts from the start of the arm. */
    budgetMs?: number;
    calls?: Omit<CallOptions, 'deadline'>;
 };
@@ -339,36 +324,15 @@ export const photoParts = async (
    return { parts };
 };
 
-type ModelArm = Exclude<ArmId, 'current' | 'deepseek_single'>;
-/** Who reads, how each photo is sent and whether MiMo thinks. Pure. */
-export const armSpec = (arm: ModelArm) => {
-   const mode: 'whole' | 'bands' | 'bands_2x' =
-      arm === 'gemini_bands' || arm === 'mimo_pro_strips' ? 'bands' : arm === 'gemini_bands_2x' ? 'bands_2x' : 'whole';
-   return {
-      provider: arm.startsWith('mimo') ? ('mimo' as const) : ('gemini' as const),
-      mode,
-      // MiMo has no resolution setting: "high" keeps the picture parts plain (no per-part field).
-      resolution: (arm === 'gemini_ultra' ? 'ultra' : 'high') as Resolution,
-      model: ARMS[arm].model,
-      thinking: arm === 'mimo_pro_thinking'
-   };
-};
+type GeminiArm = Exclude<ArmId, 'current' | 'deepseek_single'>;
 
-const keyOf = async (get: (() => Promise<string | null>) | undefined): Promise<string | null> => {
-   try {
-      return (await get?.()) ?? null;
-   } catch {
-      return null;
-   }
-};
-
-const modelArm = async (arm: ModelArm, files: TestFile[], deps: ArmDeps, p: Read, deadline: number): Promise<void> => {
-   const spec = armSpec(arm);
-   const { mode, resolution } = spec;
+const geminiArm = async (arm: GeminiArm, files: TestFile[], deps: ArmDeps, p: Read, deadline: number): Promise<void> => {
+   const mode = arm === 'gemini_bands' ? 'bands' : arm === 'gemini_bands_2x' ? 'bands_2x' : 'whole';
+   const resolution: Resolution = arm === 'gemini_ultra' ? 'ultra' : 'high';
    // The key first: with none, no picture is cut and no call is made.
-   const key = spec.provider === 'gemini' ? await deps.geminiKey() : await keyOf(deps.mimoKey);
-   if (!key) throw new Error(spec.provider === 'gemini' ? 'Gemini key not available on the server' : NO_MIMO_KEY);
-   // Strips: cut on Vercel (default) or here, one photo after another, then all the model calls go out together.
+   const key = await deps.geminiKey();
+   if (!key) throw new Error('Gemini key not available on the server');
+   // Strips: cut on Vercel (default) or here, one photo after another, then all Gemini calls go out together.
    const cuts: StripsRun[] = [];
    if (mode !== 'whole') {
       const scale = mode === 'bands_2x' ? 2 : 1;
@@ -405,13 +369,10 @@ const modelArm = async (arm: ModelArm, files: TestFile[], deps: ArmDeps, p: Read
    const fetchImpl = deps.fetchImpl ?? fetch;
    const outcomes: CallOutcome[] = await Promise.all(
       built.map((b) =>
-         callWithRetries(
-            (signal) =>
-               spec.provider === 'gemini'
-                  ? geminiTry(key, statementRequest(b.parts, resolution, now, ARM_MAX_OUTPUT_TOKENS), signal, fetchImpl)
-                  : mimoTry(key, mimoRequest(spec.model, b.parts, spec.thinking, now), signal, fetchImpl),
-            { ...deps.calls, deadline }
-         )
+         callWithRetries((signal) => geminiTry(key, statementRequest(b.parts, resolution, now, ARM_MAX_OUTPUT_TOKENS), signal, fetchImpl), {
+            ...deps.calls,
+            deadline
+         })
       )
    );
    p.calls = outcomes.length;
@@ -453,7 +414,7 @@ export const runArm = async (arm: ArmId, files: TestFile[], deps: ArmDeps): Prom
    let error: string | null = null;
    try {
       if (arm === 'current' || arm === 'deepseek_single') await deepseekArm(arm, files, deps, read);
-      else await modelArm(arm, files, deps, read, deadline);
+      else await geminiArm(arm, files, deps, read, deadline);
    } catch (err) {
       error = (err instanceof Error ? err.message : String(err)).slice(0, 500);
    }
@@ -611,11 +572,6 @@ export const statementReaderTest = async (
       geminiKey: async () => {
          const { data } = await svc.rpc('gemini_api_key');
          return typeof data === 'string' && data ? data : null;
-      },
-      // Null (→ "No MiMo key yet …", no call) until the migration (public.mimo_api_key) and the vault secret are set up.
-      mimoKey: async () => {
-         const { data, error } = await svc.rpc('mimo_api_key');
-         return !error && typeof data === 'string' && data ? data : null;
       },
       settings,
       prices,
