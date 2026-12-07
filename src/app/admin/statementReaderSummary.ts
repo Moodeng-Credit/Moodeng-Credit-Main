@@ -10,8 +10,20 @@ export const STATEMENT_READERS = [
    { id: 'gemini_bands_2x', label: 'Gemini, cut in strips and enlarged' }
 ] as const;
 export type StatementReaderId = (typeof STATEMENT_READERS)[number]['id'];
+/** The Xiaomi MiMo readers, listed under the first six. */
+export const MIMO_READERS = [
+   { id: 'mimo_pro', label: 'MiMo Pro, whole photo' },
+   { id: 'mimo_pro_thinking', label: 'MiMo Pro, whole photo, thinking on' },
+   { id: 'mimo_flash', label: 'MiMo Flash, whole photo' },
+   { id: 'mimo_pro_strips', label: 'MiMo Pro, cut in strips' }
+] as const;
+/** Every reader in the picker, in order. */
+export const READER_CHOICES = [...STATEMENT_READERS, ...MIMO_READERS] as const;
+export type ReaderChoiceId = (typeof READER_CHOICES)[number]['id'];
 /** The readers that cut each photo into strips, and so can cut it on Vercel or in Supabase. */
 export const STRIP_READERS: readonly StatementReaderId[] = ['gemini_bands', 'gemini_bands_2x'];
+/** STRIP_READERS and the MiMo strips reader: the ones that show the "Cut the picture on" choice. */
+export const CUTTING_READERS: readonly ReaderChoiceId[] = [...STRIP_READERS, 'mimo_pro_strips'];
 export const CUT_ON_CHOICES = [
    { id: 'vercel', label: 'Vercel (default)' },
    { id: 'supabase', label: 'Supabase' }
@@ -48,6 +60,9 @@ export type StatementReaderResult = {
       vercel_ms?: number;
       vercel_round_trip_ms?: number;
       ai_calls: number;
+      tries?: number;
+      finish_reasons?: Array<string | null>;
+      cut_off?: boolean;
       cost_usd: number;
       model: string;
       error: string | null;
@@ -98,6 +113,12 @@ export const summaryLines = (r: StatementReaderResult): Array<[string, string]> 
          `Vercel ${r.stats.vercel_ms ?? 0} ms (round trip ${r.stats.vercel_round_trip_ms ?? 0} ms) · Supabase ${r.stats.image_ms} ms`
       ]);
    }
+   const s = r.stats;
+   if (s?.finish_reasons?.length) {
+      lines.push(['Tries', `${s.tries ?? s.ai_calls} for ${s.ai_calls} call${s.ai_calls === 1 ? '' : 's'}`]);
+      lines.push(['How each answer ended', s.finish_reasons.map((f) => f ?? 'no answer').join(' · ')]);
+   }
+   if (s?.cut_off) lines.push(['Cut off', "yes: an answer hit the length limit, so that photo's rows are missing (not a reading score)"]);
    lines.push(['Cost', dollars(r.stats?.cost_usd)]);
    const error = r.stats?.error ?? r.error;
    if (error) lines.push(['Error', error]);

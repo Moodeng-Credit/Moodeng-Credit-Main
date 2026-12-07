@@ -12,11 +12,15 @@ import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { readerSystem } from './incomeDocs.ts';
+import type { TryResult } from './statementCalls.ts';
 
 const API = 'https://generativelanguage.googleapis.com';
 export const READER_TEST_FEATURE = 'reader_test';
 // About 65 rows per screenshot with their printed text is ~8k tokens, plus thinking; the live DeepSeek reader allows 16k.
 export const STATEMENT_MAX_OUTPUT_TOKENS = 20_000;
+// What the Test lab arms ask for: gemini-3.8-flash's own output limit, 65,536 (https://aistudio.google.com/docs/models/gemini-3.8-flash).
+// Thinking tokens count against it too. The per-call timeout (statementCalls.ts) stops a call long before it gets there.
+export const ARM_MAX_OUTPUT_TOKENS = 65_536;
 
 export const STATEMENT_NOTE = `
 
@@ -42,14 +46,22 @@ export const imagePart = (mime: string, bytes: Uint8Array, resolution: Resolutio
    ...(resolution === 'ultra' ? { mediaResolution: { level: 'MEDIA_RESOLUTION_ULTRA_HIGH' as const } } : {})
 });
 
-/** The generateContent body. "high" = the global media resolution; "ultra" = only the per-part one. Pure. */
-export const statementRequest = (parts: GeminiPart[], resolution: Resolution, now = Date.now()) => ({
+/**
+ * The generateContent body. "high" = the global media resolution; "ultra" = only the per-part one. The Test lab arms
+ * pass ARM_MAX_OUTPUT_TOKENS (a whole photo needed about 12,000 output tokens in the first test). Pure.
+ */
+export const statementRequest = (
+   parts: GeminiPart[],
+   resolution: Resolution,
+   now = Date.now(),
+   maxOutputTokens = STATEMENT_MAX_OUTPUT_TOKENS
+) => ({
    systemInstruction: { parts: [{ text: withToday(statementSystem(), now) }] },
    contents: [{ role: 'user', parts }],
    generationConfig: {
       responseMimeType: 'application/json',
       temperature: 0.2,
-      maxOutputTokens: STATEMENT_MAX_OUTPUT_TOKENS,
+      maxOutputTokens,
       thinkingConfig: { thinkingLevel: 'low' },
       ...(resolution === 'high' ? { mediaResolution: 'MEDIA_RESOLUTION_HIGH' } : {})
    }
@@ -57,30 +69,46 @@ export const statementRequest = (parts: GeminiPart[], resolution: Resolution, no
 
 export type GeminiRead = { raw: Record<string, unknown>; input: number; output: number };
 
-/** One call. Throws Gemini's own error text (status + body) or "answer too long"; logs usage as reader_test. */
-export const callStatementGemini = async (
+/**
+ * One try, never thrown on a model answer: an HTTP error, no answer, a cut-off answer (finishReason MAX_TOKENS: rows
+ * not parsed) or non-json comes back as `error` with the status, the finish reason and any billed tokens. Logs usage
+ * as reader_test. Throws only when fetch itself does (timeout, network).
+ */
+export const geminiTry = async (
    key: string,
    body: ReturnType<typeof statementRequest>,
-   opts: { fetchImpl?: typeof fetch; timeoutMs?: number } = {}
-): Promise<GeminiRead> => {
-   const res = await (opts.fetchImpl ?? fetch)(`${API}/v1beta/models/${GEMINI_MODEL}:generateContent`, {
+   signal: AbortSignal,
+   fetchImpl: typeof fetch = fetch
+): Promise<TryResult> => {
+   const res = await fetchImpl(`${API}/v1beta/models/${GEMINI_MODEL}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      signal: AbortSignal.timeout(opts.timeoutMs ?? 120_000),
+      signal,
       body: JSON.stringify(body)
    });
-   if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 400)}`);
+   const fail = { status: res.status, raw: null, input: 0, output: 0, finish: null, cutOff: false };
+   if (!res.ok) return { ...fail, error: `gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 400)}` };
    const json = (await res.json()) as {
       candidates?: Array<{ finishReason?: string; content?: { parts?: Array<{ text?: string; thought?: boolean }> } }>;
       promptFeedback?: { blockReason?: string };
    };
    const tokens = geminiTokens(json);
    logAiUsage(READER_TEST_FEATURE, GEMINI_MODEL, tokens);
+   const billed = { ...fail, input: tokens?.input ?? 0, output: tokens?.output ?? 0 };
    const candidate = json.candidates?.[0];
    if (!candidate)
-      throw new Error(`gemini gave no answer${json.promptFeedback?.blockReason ? ` (${json.promptFeedback.blockReason})` : ''}`);
-   if (candidate.finishReason === 'MAX_TOKENS')
-      throw new Error(`gemini answer too long (stopped at ${STATEMENT_MAX_OUTPUT_TOKENS} tokens)`);
+      return {
+         ...billed,
+         error: `gemini gave no answer${json.promptFeedback?.blockReason ? ` (${json.promptFeedback.blockReason})` : ''}`
+      };
+   const finish = candidate.finishReason ?? null;
+   if (finish === 'MAX_TOKENS')
+      return {
+         ...billed,
+         finish,
+         cutOff: true,
+         error: `gemini answer too long (stopped at ${body.generationConfig.maxOutputTokens} tokens)`
+      };
    const text = (candidate.content?.parts ?? [])
       .filter((p) => !p.thought && typeof p.text === 'string')
       .map((p) => p.text)
@@ -89,11 +117,18 @@ export const callStatementGemini = async (
    try {
       raw = JSON.parse(text || '{}');
    } catch {
-      throw new Error(`gemini answer is not json (${candidate.finishReason ?? 'no reason'})`);
+      return { ...billed, finish, error: `gemini answer is not json (${finish ?? 'no reason'})` };
    }
-   return {
-      raw: raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {},
-      input: tokens?.input ?? 0,
-      output: tokens?.output ?? 0
-   };
+   return { ...billed, finish, raw: raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}, error: null };
+};
+
+/** One call. Throws Gemini's own error text (status + body) or "answer too long"; logs usage as reader_test. */
+export const callStatementGemini = async (
+   key: string,
+   body: ReturnType<typeof statementRequest>,
+   opts: { fetchImpl?: typeof fetch; timeoutMs?: number } = {}
+): Promise<GeminiRead> => {
+   const r = await geminiTry(key, body, AbortSignal.timeout(opts.timeoutMs ?? 120_000), opts.fetchImpl);
+   if (r.error || !r.raw) throw new Error(r.error ?? 'gemini gave no answer');
+   return { raw: r.raw, input: r.input, output: r.output };
 };
