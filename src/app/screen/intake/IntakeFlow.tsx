@@ -606,7 +606,8 @@ export default function IntakeFlow({
               ? {
                    onBizFiles: (slot: BizSlotCard, files: File[]) => void onBizFiles(slot, files),
                    onBizSkip: (slot: BizSlotCard, why: 'skip' | 'cant') =>
-                      commit(slot, { type: latest.current.answers.biztype, status: why === 'skip' ? 'skip' : 'call' }, false)
+                      commit(slot, { type: latest.current.answers.biztype, status: why === 'skip' ? 'skip' : 'call' }, false),
+                   Recorder: recorder
                 }
               : {})
         }

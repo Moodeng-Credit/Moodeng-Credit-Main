@@ -148,6 +148,8 @@ Deno.test('a photo that is not what was asked: unreadable, no numbers, marked fo
 Deno.test('the same file sent by someone else is a team warning', async () => {
    const r = await run({ sameFile: true });
    assertEquals((r.upserts[0] as { value: { warnings: string[] } }).value.warnings, ['The same photo file was sent by another person']);
+   // Team-only: the saved read carries no warning line.
+   assertEquals((r.rpcs[0].args as { p_read: { warnings: string[] } }).p_read.warnings, []);
 });
 
 Deno.test('the "Something else" video: no AI read, kept for a person', async () => {
@@ -156,6 +158,14 @@ Deno.test('the "Something else" video: no AI read, kept for a person', async () 
    assertEquals((r.out.read as { readable: boolean; status: string }).readable, true);
    const row = r.upserts[0] as { value: Record<string, unknown> };
    assertEquals([row.value.photo, row.value.status, row.value.model, row.value.shown_in_call_needed], ['video', 'sent', null, true]);
+});
+
+Deno.test('a phone recording stored with its codecs, or with no type, is still a video', async () => {
+   for (const mime of ['video/webm;codecs=vp8,opus', 'application/octet-stream']) {
+      const r = await run({ type: 'other', mime }, 'biz0');
+      const row = r.upserts[0] as { value: Record<string, unknown> };
+      assertEquals(row.value.status, mime.startsWith('video') ? 'sent' : 'failed', mime);
+   }
 });
 
 Deno.test('the permit and cash notebook cards use their own slots', async () => {

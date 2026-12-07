@@ -2,7 +2,7 @@
 // draws the answer controls for a card's kind and hands the value back. One-tap answers go on by
 // themselves (after a short highlight, IntakeFlow); answers that open more fields fold into a
 // "picked · Change" line and wait for Next.
-import { useRef, useState } from 'react';
+import { type ComponentType, useRef, useState } from 'react';
 
 import { Loader2 } from 'lucide-react';
 
@@ -10,6 +10,7 @@ import { BizAskCard, BizPhotoCard } from '@/app/screen/intake/BusinessBits';
 import { EVIDENCE, PROOF_COPY, UI } from '@/app/screen/intake/copy';
 import { boldText, GscoreCard, HowToSteps, LANDS_ICONS, SeenRecap } from '@/app/screen/intake/EvidenceBits';
 import { Chips, Fold, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
+import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
 import { bizAskFor, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from '@/lib/intake/business';
 import {
    appWhyOptions,
@@ -72,6 +73,8 @@ export type EvidenceParts = {
    onGscoreCall?: () => void;
    /** EVIDENCE business branch (switch evidence_business): a business photo picked; its small link ("I can't"). */
    onBizFiles?: (card: BizSlotCard, files: File[]) => void;
+   /** The page's own recorder, for the business "Something else" video. */
+   Recorder?: ComponentType<RecorderProps>;
    onBizSkip?: (card: BizSlotCard, why: 'skip' | 'cant') => void;
 };
 
@@ -145,6 +148,7 @@ export default function IntakeCard({
                onFiles={(files) => onBizFiles(card, files)}
                onSkip={(why) => onBizSkip(card, why)}
                photo={photo}
+               Recorder={evidence.Recorder}
                uploadError={uploadError}
                uploadState={uploadState}
             />

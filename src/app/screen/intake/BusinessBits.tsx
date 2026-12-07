@@ -1,17 +1,20 @@
 // EVIDENCE business branch (switch evidence_business): the photo card and the question card, in the income questions'
 // own styling. The words come from the one table (src/lib/intake/business.ts). Pure props: no Supabase, no switch
 // reads, so they can be shown alone. The card's title (the table's words) is drawn by IntakeFlow as for every card.
-import { useRef, useState } from 'react';
+import { type ComponentType, useRef, useState } from 'react';
 
 import { Loader2 } from 'lucide-react';
 
 import { BIZ, EVIDENCE, UI } from '@/app/screen/intake/copy';
 import type { UploadState } from '@/app/screen/intake/IntakeCard';
 import { OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
+import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
 import { BIZ_OTHER, BIZ_TEXT_MAX, bizAnswerOk, type BizAsk, type BizPhoto } from '@/lib/intake/business';
 import type { Lang } from '@/lib/intake/cards';
 import { PrimaryButton } from '@/views/dashboard/components/connectKit';
 
+/** The "Something else" video: 20 seconds, as the hint says. */
+const BIZ_VIDEO_SECONDS = 20;
 const linkClass = 'text-center text-[14px] font-semibold text-[#7661f9] underline';
 const lineClass = 'rounded-[16px] bg-[#f4f1fb] px-4 py-3 text-[15px] text-[#3b2f4a] dark:bg-[#221a31] dark:text-[#f5f0ff]';
 
@@ -32,7 +35,8 @@ export function BizPhotoCard({
    uploadState,
    uploadError,
    onFiles,
-   onSkip
+   onSkip,
+   Recorder
 }: {
    photo: BizPhoto;
    lang: Lang;
@@ -41,6 +45,11 @@ export function BizPhotoCard({
    onFiles: (files: File[]) => void;
    /** skip = the table's own link ("I don't keep one"); cant = "I can't". */
    onSkip: (why: 'skip' | 'cant') => void;
+   /**
+    * The page's own low-bitrate recorder (AnswerRecorder). For the video card it records in the page, so a 20-second
+    * clip stays small; without it (the preview harness, tests) the camera file input is used.
+    */
+   Recorder?: ComponentType<RecorderProps>;
 }) {
    const fileRef = useRef<HTMLInputElement>(null);
    const busy = uploadState === 'uploading' || uploadState === 'checking';
@@ -70,6 +79,22 @@ export function BizPhotoCard({
                <Loader2 aria-hidden className="size-5 animate-spin text-[#7661f9]" />
                {uploadState === 'uploading' ? UI.uploading[lang] : UI.checking[lang]}
             </div>
+         ) : photo.how === 'video' && Recorder ? (
+            <>
+               <Recorder
+                  busy={busy}
+                  maxSeconds={BIZ_VIDEO_SECONDS}
+                  onUse={(clip) => {
+                     if (!clip.video) return;
+                     // MediaRecorder types carry codecs ("video/webm;codecs=vp8,opus"): keep the plain type.
+                     const type = clip.video.type.split(';')[0] || 'video/webm';
+                     onFiles([new File([clip.video], type === 'video/mp4' ? 'clip.mp4' : 'clip.webm', { type })]);
+                  }}
+               />
+               <button className={linkClass} onClick={() => onSkip(photo.skip ? 'skip' : 'cant')} type="button">
+                  {(photo.skip ?? EVIDENCE.cant)[lang]}
+               </button>
+            </>
          ) : (
             <>
                <PrimaryButton onClick={() => fileRef.current?.click()}>

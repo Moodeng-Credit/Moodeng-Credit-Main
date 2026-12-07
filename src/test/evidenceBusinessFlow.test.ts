@@ -217,6 +217,45 @@ describe('business branch, both switches on (mounted)', () => {
       expect(container.textContent).toContain('Take a photo of it.');
    });
 
+   it('"Something else": the page’s own recorder records in the page; the clip goes up as a plain video type', async () => {
+      const FakeRecorder = ({ onUse, maxSeconds }: { onUse: (c: unknown) => void; maxSeconds?: number }) =>
+         h(
+            'button',
+            {
+               type: 'button',
+               'data-max': String(maxSeconds),
+               onClick: () => onUse({ video: new Blob(['v'], { type: 'video/webm;codecs=vp8,opus' }), audio: null, seconds: 12, url: null })
+            },
+            'Fake record'
+         );
+      api.readIntakeCard.mockImplementationOnce(async (_t: string, _c: string, files: { path: string }[]) => ({
+         ...failedRead(files[0].path),
+         status: 'read',
+         readable: true,
+         doc_type: 'business',
+         biz: { photo: 'video', matches_ask: false, what_it_shows: null, numbers: {} }
+      }));
+      await mount(
+         h(IntakeFlow, {
+            token: TOKEN,
+            boot: { answers: { ...SELLER, biztype: 'other' }, reads: {} },
+            locale: 'en',
+            onFinish: vi.fn(),
+            onExitBack: vi.fn(),
+            recorder: FakeRecorder
+         } as never)
+      );
+      await settle();
+      expect(photoOn()).toBe('business-photo-video');
+      expect(container.querySelector('[data-testid="business-photo-video"] button[data-max]')?.getAttribute('data-max')).toBe('20');
+      await tap('Fake record');
+      await settle(300);
+      const sent = api.uploadIntakeFiles.mock.calls[0] as unknown as [string, string, File[]];
+      expect(sent[1]).toBe('biz0');
+      expect([sent[2][0].type, sent[2][0].name]).toEqual(['video/webm', 'clip.webm']);
+      expect(photoOn()).not.toBe('business-photo-video');
+   });
+
    it('business switch off: the same seller never sees a business card', async () => {
       SWITCHES.business = false;
       await open(SELLER);

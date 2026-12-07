@@ -155,6 +155,28 @@ describe('business switch on: where the cards go, the end never moves', () => {
          }
       }
    });
+   it('readable business photo reads, even with fake-photo lines, never move the end (phone and server)', () => {
+      const bizReads = (r: IntakeReads): IntakeReads => {
+         const out = { ...BIZ_ON(r) } as Record<string, unknown>;
+         for (const card of ['biz0', 'biz1', 'bizp', 'bizc'])
+            out[card] = {
+               ...bizRead.bizIntakeRead(`t/intake-${card}-1.jpg`, 'menu', {
+                  matches_ask: true,
+                  what_it_shows: 'Menu',
+                  numbers: { prices: [60] }
+               }),
+               // Older saved reads might carry lines: still nothing moves.
+               warnings: ['Made with an AI picture app: Midjourney', 'The same photo file was sent by another person']
+            };
+         return out as IntakeReads;
+      };
+      for (const [i, b] of BORROWERS.entries()) {
+         const base = SIGNUP_ON[i * EXTRAS.length];
+         const a = { ...b.a, ...STRAY };
+         expect(json(evaluateIntake(a, bizReads(b.r))), b.name).toEqual(base.result);
+         expect(json(srvEval.evaluateIntake(a, bizReads(b.r))), b.name).toEqual(base.result);
+      }
+   });
    it('the business cards are evidence cards, never in the database whitelist or the saved answers', () => {
       for (const id of BUSINESS_CARD_IDS) {
          expect(EVIDENCE_CARD_IDS).toContain(id);

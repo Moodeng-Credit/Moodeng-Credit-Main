@@ -490,7 +490,8 @@ async function readBusinessUpload(
    const file = await svc.storage.from(BUCKET).download(path);
    if (!file.error && file.data) {
       const bytes = new Uint8Array(await file.data.arrayBuffer());
-      const mime = file.data.type || (path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : path.endsWith('.mp4') ? 'video/mp4' : path.endsWith('.webm') ? 'video/webm' : 'image/jpeg');
+      const stored = (file.data.type || '').split(';')[0].trim();
+      const mime = stored && stored !== 'application/octet-stream' ? stored : path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : path.endsWith('.mp4') ? 'video/mp4' : path.endsWith('.webm') ? 'video/webm' : path.endsWith('.mov') ? 'video/quicktime' : 'image/jpeg';
       sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (x) => x.toString(16).padStart(2, '0')).join('');
       if (video) failedRead = !(BIZ_VIDEO_TYPES.has(mime) && bytes.length <= BIZ_MAX_VIDEO_BYTES);
       else if (BIZ_IMAGE_TYPES.has(mime) && apiKey) {
@@ -524,7 +525,9 @@ async function readBusinessUpload(
          }
       } else if (!BIZ_IMAGE_TYPES.has(mime)) failedRead = false; // not a picture: read as "not what the card asked for"
    }
-   const read = bizIntakeRead(path, photo.id, biz, { failed: failedRead, video: video && !failedRead, warnings });
+   // The fake-photo lines stay on the team's evidence row only: the saved read carries none, so nothing that reads
+   // the saved reads' warnings (today or later) can be moved by a business photo.
+   const read = bizIntakeRead(path, photo.id, biz, { failed: failedRead, video: video && !failedRead });
    const { error } = await svc.rpc('intake_save_read', { p_id: preScreeningId, p_card: card, p_read: read });
    if (error) console.warn('business read: save failed', error.message);
    else {
