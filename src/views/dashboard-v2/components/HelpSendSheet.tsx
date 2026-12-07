@@ -86,10 +86,11 @@ export default function HelpSendSheet({
       else if (view.action === 'close') onClose();
       else if (view.action === 'call') {
          setBusy('sending');
-         await sendGscoreCall();
+         const ok = await sendGscoreCall();
          setBusy(null);
-         onEvent?.('help_card_call', { card });
-         onCall();
+         onEvent?.('help_card_call', { card, ok });
+         // Not noted (offline, or the server said no): the sheet stays, so they can tap again.
+         if (ok) onCall();
       }
    };
 

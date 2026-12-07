@@ -278,6 +278,21 @@ describe('send sheet mounted (switch evidence_dashboard)', () => {
       expect(container.querySelector('[data-testid="help-done-gscore"]')).toBeNull();
    });
 
+   it('"Okay, in the call" not noted (server says no): the sheet stays, the card stays', async () => {
+      SWITCHES.dashboard = true;
+      await mount();
+      await settle();
+      await openSheet('gscore', 'Send screenshot');
+      await pick('shot.png', 'image/png');
+      await pick('shot.png', 'image/png');
+      await pick('shot.png', 'image/png');
+      supa.setReplies([{ ok: false, readable: false, reason: 'off' }]);
+      await click(buttonIn('[data-testid="help-send-sheet"]', 'Okay, in the call'));
+      await settle();
+      expect(container.querySelector('[data-testid="help-send-gscore-stuck"]')).not.toBeNull();
+      expect(container.querySelector('[data-testid="help-card-gscore"]')).not.toBeNull();
+   });
+
    it('over the daily limit: a line and Close (not counted as a try)', async () => {
       SWITCHES.dashboard = true;
       supa.setReplies([{ ok: false, readable: false, reason: 'limit' }]);

@@ -13,8 +13,8 @@
 --    read: the evidence_dashboard switch is on for them, not the Indonesia track, card bill | gscore, and at most 6
 --    reads per card per person per day (Asia/Manila). Counted and recorded in one step (locked per person and card),
 --    BEFORE the AI read, so a failed read still counts.
--- 3) public.evidence_card_call(p_user) → jsonb {ok, reason?}. Service role only. "Show it to us in your call" after 3
---    GScore screenshots that could not be read: debts:gscore {status: 'call', shown_in_call_needed: true}, source
+-- 3) public.evidence_card_call(p_user) → jsonb {ok, reason?}. Service role only. "Show it to us in your call" (the phone
+--    offers it after 3 GScore tries that did not work): debts:gscore {status: 'call', shown_in_call_needed: true}, source
 --    dashboard (the shape public.evidence_signup_save stores). Never overwrites a GScore that was read.
 -- 4) public.evidence_dashboard_cards(), rebuilt from 20261207170000 with two changes:
 --      bill        also true when the server read a bill from the dashboard (borrower_evidence bills:bill, readable)
@@ -98,11 +98,6 @@ begin
   if not app_private.evidence_switch_on('evidence_dashboard', p_user)
      or exists (select 1 from public.users u where u.id = p_user and u.market = 'ID') then
     return jsonb_build_object('ok', false, 'reason', 'off');
-  end if;
-  -- Offered after 3 screenshots that could not be read.
-  if (select count(*) from public.evidence_card_attempts a
-       where a.user_id = p_user and a.card = 'gscore' and a.readable is false) < 3 then
-    return jsonb_build_object('ok', false, 'reason', 'too_soon');
   end if;
   insert into public.borrower_evidence (user_id, claim, key, value, source)
   values (p_user, 'debts', 'debts:gscore', jsonb_build_object('status', 'call', 'shown_in_call_needed', true), 'dashboard')

@@ -278,9 +278,9 @@ export const HELP_CARDS: readonly HelpCardRow[] = [
    {
       id: 'gscore',
       hippo: '/intake-interview/h-phone.webp',
-      // GCash users only: their pay lands in GCash, or the history they sent is GCash. Not when they chose "Show it to
-      // us in your call" on the dashboard (a person looks then), unless a GScore was read after all.
-      applies: (f) => (f.payLands === 'gcash' || (f.payLands == null && f.sentApp === 'gcash')) && (f.gscore || !f.gscoreCall),
+      // GCash users only: their pay lands in GCash, or the history they sent is GCash. When they chose "Show it to us in
+      // your call" on the dashboard the card is put away (like "Not now", for good): not done, so never "All set".
+      applies: (f) => f.payLands === 'gcash' || (f.payLands == null && f.sentApp === 'gcash'),
       done: (f) => f.gscore,
       // The dashboard's own send sheet (check-loan-input evidence_card_read: the sign-up GScore reader).
       to: null,
@@ -365,7 +365,11 @@ export function openHelpCards(input: HelpCardsInput): HelpView {
    const rows = input.rows ?? HELP_CARDS;
    const month = facts.month ?? lastFullMonthManila(input.today);
    const ctx: HelpCardContext = { facts, month, lang };
-   const hidden = new Set<HelpCardId>([...facts.hidden, ...(input.hiddenNow ?? [])]);
+   const hidden = new Set<HelpCardId>([
+      ...facts.hidden,
+      ...(input.hiddenNow ?? []),
+      ...(facts.gscoreCall && !facts.gscore ? (['gscore'] as const) : [])
+   ]);
    const doneNow = new Set<HelpCardId>(input.doneNow ?? []);
    const isDone = (r: HelpCardRow) => doneNow.has(r.id) || r.done(facts);
 

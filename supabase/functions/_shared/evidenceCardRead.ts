@@ -1,6 +1,7 @@
 // EVIDENCE dashboard cards (switch evidence_dashboard): the "electric bill" and "GScore" cards an APPROVED borrower sees
 // on the dashboard ("Help Moodeng say yes", src/lib/evidence/helpCards.ts). check-loan-input kind evidence_card_read,
-// body {card: 'bill' | 'gscore', path} (or {card: 'gscore', call: true} for "Show it to us in your call").
+// body {card: 'bill' | 'gscore', path} (or {card: 'gscore', call: true} for "Show it to us in your call", which the
+// phone offers after 3 GScore tries that did not work).
 //
 // The phone uploads ONE file to its own folder in the private income-docs bucket (<user id>/evidence/<card>-<id>.<ext>);
 // this reads it with the SAME reader sign-up uses for that card and writes the result to public.borrower_evidence
@@ -160,7 +161,7 @@ export async function readEvidenceCard(deps: EvidenceCardDeps, userId: string, b
    try {
       const card = body.card;
       if (card !== 'bill' && card !== 'gscore') return reply(false, false, 'bad_request');
-      // "Show it to us in your call" after 3 screenshots that could not be read (GScore only).
+      // "Show it to us in your call" (GScore only; the phone offers it after 3 tries that did not work).
       if (body.call === true) {
          if (card !== 'gscore') return reply(false, false, 'bad_request');
          const r = await deps.call(userId);

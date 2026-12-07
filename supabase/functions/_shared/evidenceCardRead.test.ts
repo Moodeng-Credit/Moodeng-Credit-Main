@@ -6,7 +6,10 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
 import { billEvidenceValue, billFacts, cardPathOk, type EvidenceCardDeps, mimeOf, readEvidenceCard } from './evidenceCardRead.ts';
+import { EVIDENCE_CARD_KINDS } from './evidenceCardRead.ts';
 import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
+import { INTERVIEW_KINDS } from './intakeInterviewWire.ts';
+import { STATEMENT_KINDS } from './statementRead.ts';
 
 const USER = '00000000-0000-4000-8000-0000000000c3';
 const OTHER = '00000000-0000-4000-8000-0000000000c4';
@@ -249,15 +252,15 @@ Deno.test('the gate: off or over the limit = nothing read, the file deleted; a b
    assertEquals((await readEvidenceCard(bad.deps, USER, { card: 'selfie', path: BILL_PATH })).reason, 'bad_request');
 });
 
-Deno.test('"Show it to us in your call": GScore only, written by the server (too soon = refused)', async () => {
+Deno.test('"Show it to us in your call": GScore only, written by the server (refused = not ok)', async () => {
    const ok = fakeDeps({});
    assertEquals(await readEvidenceCard(ok.deps, USER, { card: 'gscore', call: true }), { ok: true, readable: false, reason: 'call' });
    assertEquals(ok.log.calls, [`call:${USER}`]);
-   const soon = fakeDeps({ call: { ok: false, reason: 'too_soon' } });
-   assertEquals(await readEvidenceCard(soon.deps, USER, { card: 'gscore', call: true }), {
+   const off = fakeDeps({ call: { ok: false, reason: 'off' } });
+   assertEquals(await readEvidenceCard(off.deps, USER, { card: 'gscore', call: true }), {
       ok: false,
       readable: false,
-      reason: 'too_soon'
+      reason: 'off'
    });
    const bill = fakeDeps({});
    assertEquals((await readEvidenceCard(bill.deps, USER, { card: 'bill', call: true })).reason, 'bad_request');
@@ -268,4 +271,14 @@ Deno.test('never throws: a dependency that breaks = a failed try', async () => {
    const { deps } = fakeDeps({});
    deps.download = () => Promise.reject(new Error('boom'));
    assertEquals(await readEvidenceCard(deps, USER, { card: 'bill', path: BILL_PATH }), { ok: true, readable: false, reason: 'failed' });
+});
+
+Deno.test('the new kind is its own: no existing kind is taken over (check-loan-input dispatch)', () => {
+   assertEquals([...EVIDENCE_CARD_KINDS], ['evidence_card_read']);
+   for (const k of EVIDENCE_CARD_KINDS) {
+      assert(!INTERVIEW_KINDS.has(k));
+      assert(!STATEMENT_KINDS.has(k));
+      assert(!k.startsWith('prescreen_'));
+      assert(!['reason', 'profession', 'situation'].includes(k));
+   }
 });

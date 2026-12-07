@@ -100,12 +100,11 @@ update public.pre_screenings set intake_reads = '{"bill": {"path": "t/intake-bil
  where id = '00000000-0000-0000-0000-00000000bb08';
 select pg_temp.check('a sign-up bill still on file', (pg_temp.cards(pg_temp.u(8)) ->> 'bill')::boolean);
 
--- "Show it to us in your call" (GScore): only after 3 screenshots that could not be read; never over a read GScore
-select pg_temp.check('call too soon', (pg_temp.call(pg_temp.u(9)) ->> 'reason') = 'too_soon');
-select pg_temp.gate(pg_temp.u(9), 'gscore', pg_temp.p(9, 'gscore', 'g' || n)) from generate_series(1, 3) n;
-select pg_temp.check('reads not finished yet: still too soon', (pg_temp.call(pg_temp.u(9)) ->> 'reason') = 'too_soon');
-update public.evidence_card_attempts set readable = false where user_id = pg_temp.u(9);
-select pg_temp.check('after 3 unread: call saved', (pg_temp.call(pg_temp.u(9)) ->> 'ok')::boolean);
+-- "Show it to us in your call" (GScore): saved by the server; never over a read GScore
+select pg_temp.check('call saved', (pg_temp.call(pg_temp.u(9)) ->> 'ok')::boolean);
+select pg_temp.check('call again: still one row', (pg_temp.call(pg_temp.u(9)) ->> 'ok')::boolean
+  and (select count(*) from public.borrower_evidence where user_id = pg_temp.u(9) and key = 'debts:gscore') = 1);
+select pg_temp.check('no person: call refused', (pg_temp.call(null) ->> 'reason') = 'signed_out');
 select pg_temp.check('call row: the sign-up shape, source dashboard', (select e.value = '{"status": "call", "shown_in_call_needed": true}'::jsonb
   and e.claim = 'debts' and e.source = 'dashboard' from public.borrower_evidence e where e.user_id = pg_temp.u(9) and e.key = 'debts:gscore'));
 select pg_temp.check('the card hides (gscore_call), not done', (select (c ->> 'gscore_call')::boolean and not (c ->> 'gscore')::boolean
@@ -117,8 +116,6 @@ select pg_temp.check('sign-up "I can''t": card still asks', not (pg_temp.cards(p
 -- A GScore that was read is never overwritten by "in the call"
 insert into public.borrower_evidence (user_id, claim, key, value, source)
 values (pg_temp.u(11), 'debts', 'debts:gscore', '{"status": "read", "score": 712}', 'signup');
-insert into public.evidence_card_attempts (user_id, card, path, readable)
-select pg_temp.u(11), 'gscore', pg_temp.p(11, 'gscore', 'g' || n), false from generate_series(1, 3) n;
 select pg_temp.check('call over a read GScore: ok, nothing changed', (pg_temp.call(pg_temp.u(11)) ->> 'ok')::boolean
   and (select value ->> 'status' = 'read' and source = 'signup' from public.borrower_evidence where user_id = pg_temp.u(11) and key = 'debts:gscore'));
 select pg_temp.check('a read GScore: on file, number never returned', (pg_temp.cards(pg_temp.u(11)) ->> 'gscore')::boolean

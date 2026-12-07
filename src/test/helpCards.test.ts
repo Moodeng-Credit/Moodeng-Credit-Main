@@ -180,10 +180,13 @@ describe('openHelpCards', () => {
       expect(openIds(facts({ history: true, payLands: 'maya' }))).toEqual(['bill']);
    });
 
-   it('GScore "in the call" on the dashboard: the card goes, without a Got it row (a read later still counts)', () => {
+   it('GScore "in the call" on the dashboard: the card goes, no Got it row, never All set (a read later still counts)', () => {
       expect(openIds(facts({ history: true, payLands: 'gcash', bill: true, gscoreCall: true }))).toEqual([]);
       const v = view(facts({ history: true, payLands: 'gcash', bill: true, gscoreCall: true, job: true }));
-      expect(v.kind).toBe('all_done');
+      expect(v).toEqual({ kind: 'none' });
+      const other = view(facts({ payLands: 'gcash', bill: true, gscoreCall: true }));
+      expect(other.kind === 'cards' && other.open.map((c) => c.id)).toEqual(['history']);
+      expect(other.kind === 'cards' && other.done.map((d) => d.id)).toEqual(['bill']);
       const read = view(facts({ history: true, payLands: 'gcash', gscore: true, gscoreCall: true }));
       expect(read.kind === 'cards' && read.done.map((d) => d.id)).toEqual(['history', 'gscore']);
    });
