@@ -258,6 +258,37 @@ function CopyCodeChip({ code }: { code: string }) {
    );
 }
 
+// Their Moodeng wallet (Base): the full address, tap to copy, plus a Basescan link to see what moved in and out.
+function WalletChip({ address }: { address: string }) {
+   const [copied, setCopied] = useState(false);
+   return (
+      <span className="inline-flex items-stretch overflow-hidden rounded-xl border border-[#3d1f6e] bg-[#241044] text-sm font-bold text-[#d9c9f5]">
+         <button
+            type="button"
+            title="Copy their wallet address"
+            onClick={() => {
+               void navigator.clipboard?.writeText(address).then(() => {
+                  setCopied(true);
+                  window.setTimeout(() => setCopied(false), 1500);
+               });
+            }}
+            className="break-all px-3 py-1.5 text-left font-mono hover:bg-[#2e1557]"
+         >
+            {copied ? '✅ Copied' : `👛 ${address}`}
+         </button>
+         <a
+            href={`https://basescan.org/address/${address}#tokentxns`}
+            title="Open their wallet on Basescan"
+            target="_blank"
+            rel="noreferrer"
+            className="border-l border-[#3d1f6e] px-3 py-1.5 text-[#d9c9f5] no-underline hover:bg-[#2e1557]"
+         >
+            Basescan ↗
+         </a>
+      </span>
+   );
+}
+
 function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | null; face?: AdminCallFace; onChanged: () => void }) {
    const u = d.user;
    const kyc = d.kyc[0];
@@ -331,7 +362,7 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
                   {u.is_test ? <Pill>Test account</Pill> : null}
                   {d.restriction ? <Pill tone="bad">Admin {d.restriction.status}</Pill> : null}
                </div>
-               {contacts.length ? (
+               {contacts.length || u.wallet_address || u.facebook_code ? (
                   <div className="mt-3 flex flex-wrap gap-2">
                      {contacts.map((c) =>
                         c.href ? (
@@ -359,6 +390,7 @@ function Header({ d, selfie, face, onChanged }: { d: Dossier; selfie: string | n
                      {u.messenger_verified_at ? (
                         <MoveMessengerButton userId={u.id} names={[u.facebook_name, realName, u.display_name]} onMoved={onChanged} />
                      ) : null}
+                     {u.wallet_address ? <WalletChip address={u.wallet_address} /> : null}
                   </div>
                ) : null}
             </div>
