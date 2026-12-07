@@ -96,7 +96,7 @@ describe('the claims list', () => {
       const input: ClaimsInput = {
          answers: { ...JOB, proof: file('p1'), gcash: file('g1') },
          reads: { proof: read('p1'), gcash: gcashHistory() },
-         evidenceRows: [evRow('job_start', 'job_start_band', { band: 'lt4' })]
+         evidenceRows: [evRow('job_start', 'job_start:band', { band: 'lt4' })]
       };
       const before = JSON.stringify(input);
       expect(buildClaims(input)).toEqual(buildClaims(input));
@@ -106,8 +106,8 @@ describe('the claims list', () => {
       const odd = (claim: ClaimId, key: string) => ({ claim, key, value: null as unknown as Record<string, unknown>, source: 'system' });
       const claims = buildClaims({
          evidenceRows: [
-            odd('job_start', 'job_start_band'),
-            odd('pay_lands', 'pay_lands'),
+            odd('job_start', 'job_start:band'),
+            odd('pay_lands', 'pay_lands:where'),
             odd('business', 'business_type'),
             odd('debts', 'deduct:1'),
             odd('gaming', 'gaming_total'),
@@ -193,7 +193,7 @@ describe('job', () => {
 describe('job_start', () => {
    it('none until the row exists, then said', () => {
       expect(get({ answers: JOB }, 'job_start').status).toBe('none');
-      expect(get({ answers: JOB, evidenceRows: [evRow('job_start', 'job_start_band', { band: 'gt12' })] }, 'job_start')).toMatchObject({
+      expect(get({ answers: JOB, evidenceRows: [evRow('job_start', 'job_start:band', { band: 'gt12' })] }, 'job_start')).toMatchObject({
          status: 'said',
          said: 'More than a year',
          flags: []
@@ -205,8 +205,8 @@ describe('job_start', () => {
          reads: { proof: read('p1'), gcash: gcashHistory() },
          identityVerified: true
       };
-      const lt4 = { ...base, evidenceRows: [evRow('job_start', 'job_start_band', { band: 'lt4' })] };
-      const m4 = { ...base, evidenceRows: [evRow('job_start', 'job_start_band', { band: 'm4_12' })] };
+      const lt4 = { ...base, evidenceRows: [evRow('job_start', 'job_start:band', { band: 'lt4' })] };
+      const m4 = { ...base, evidenceRows: [evRow('job_start', 'job_start:band', { band: '4to12' })] };
       const c = get(lt4, 'job_start');
       expect(c.status).toBe('said');
       expect(c.status).not.toBe('off');
@@ -218,12 +218,12 @@ describe('job_start', () => {
       expect(completeness(buildClaims(lt4))).toEqual(completeness(buildClaims(m4)));
    });
    it('an unknown band is said with no words and no flag', () => {
-      expect(get({ evidenceRows: [evRow('job_start', 'job_start_band', { band: 'ages' })] }, 'job_start')).toMatchObject({
+      expect(get({ evidenceRows: [evRow('job_start', 'job_start:band', { band: 'ages' })] }, 'job_start')).toMatchObject({
          status: 'said',
          said: null,
          flags: []
       });
-      expect(get({ evidenceRows: [evRow('job_start', 'job_start_band', { band: 3 })] }, 'job_start').flags).toEqual([]);
+      expect(get({ evidenceRows: [evRow('job_start', 'job_start:band', { band: 3 })] }, 'job_start').flags).toEqual([]);
    });
 });
 
@@ -259,7 +259,7 @@ describe('pay', () => {
 });
 
 describe('pay_lands', () => {
-   const lands = (where: string) => evRow('pay_lands', 'pay_lands', { where });
+   const lands = (where: string) => evRow('pay_lands', 'pay_lands:where', { where });
    it('said → shown → checked by the matching app', () => {
       expect(get({ evidenceRows: [lands('gcash')] }, 'pay_lands')).toMatchObject({ status: 'said', said: 'GCash' });
       expect(get({ evidenceRows: [lands('gcash')], statements: [statement({ source_app: 'gcash' })] }, 'pay_lands').status).toBe('checked');

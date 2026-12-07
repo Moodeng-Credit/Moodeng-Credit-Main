@@ -133,13 +133,25 @@ const readSummary = (r: IntakeRead) =>
       .filter(Boolean)
       .join(' · ');
 
-export const JOB_START_BANDS = ['lt4', 'm4_12', 'gt12'] as const;
+// Row keys and shapes written at sign-up by public.evidence_signup_save (migration 20261207120000) and, for a GScore
+// read, by the reader itself (supabase/functions/_shared/gscoreRead.ts).
+export const EVIDENCE_KEYS = {
+   jobStart: 'job_start:band',
+   payLands: 'pay_lands:where',
+   gcredit: 'debts:gcredit',
+   gscore: 'debts:gscore',
+   seenProof: 'seen:proof'
+} as const;
+export const JOB_START_BANDS = ['lt4', '4to12', 'gt12'] as const;
 export type JobStartBand = (typeof JOB_START_BANDS)[number];
 const JOB_START_SAID: Record<JobStartBand, string> = {
    lt4: 'Less than 4 months',
-   m4_12: '4 to 12 months',
+   '4to12': '4 to 12 months',
    gt12: 'More than a year'
 };
+export const GSCORE_CALL_FLAG = 'Show GScore in the call (screenshot not sent)';
+export const GCREDIT_FLAG = 'Uses GCredit or GLoan';
+export const SEEN_WRONG_FLAG = 'Said the read of their proof is wrong';
 export const UNDER_4_MONTHS_FLAG = 'Under 4 months in this work';
 
 export const PAY_LANDS = ['gcash', 'maya', 'bank', 'cash'] as const;
@@ -215,8 +227,8 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    const jobStatus: ClaimStatus = jobShown ? (newestDoc?.holder_match === true ? 'checked' : 'shown') : jobSaid ? 'said' : 'none';
    const job = claim('job', jobCounts, { status: jobStatus, said: jobSaid, sources: jobSources, reads: jobReads, flags: jobFlags });
 
-   // job_start (evidence row job_start_band {band}); under 4 months is a team flag only, never 'off'.
-   const startRow = row('job_start_band');
+   // job_start (evidence row job_start:band {band}); under 4 months is a team flag only, never 'off'.
+   const startRow = row(EVIDENCE_KEYS.jobStart);
    const band = str(startRow?.value.band);
    const startBand = (JOB_START_BANDS as readonly string[]).includes(band ?? '') ? (band as JobStartBand) : null;
    const jobStart = claim(
@@ -235,6 +247,7 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    // pay: said = their band; shown = a read monthly figure; checked / off = does it add up (the same test as the
    // income questions).
    const saidBand = a.band ? BANDS[a.band].label.en : null;
+   const seenRow = row(EVIDENCE_KEYS.seenProof);
    const shownPhp =
       proof && typeof proof.monthly_php === 'number' && proof.monthly_php > 0
          ? proof.monthly_php
@@ -244,7 +257,8 @@ export function buildClaims(input: ClaimsInput): Claim[] {
    const payReads: ClaimRead[] =
       shownPhp != null ? [{ by: proof ? 'Income reader' : 'Income document reader', summary: `${php(shownPhp)} a month` }] : [];
    let payStatus: ClaimStatus = saidBand ? 'said' : 'none';
-   const payFlags: string[] = [];
+   // "This is wrong" on the read recap at sign-up: a team flag only.
+   const payFlags: string[] = str(seenRow?.value.answer) === 'wrong' ? [SEEN_WRONG_FLAG] : [];
    if (shownPhp != null) {
       if (!saidBand) payStatus = 'shown';
       else if (doesNotAddUp(saidLowPhp(a), shownPhp)) {
@@ -266,9 +280,9 @@ export function buildClaims(input: ClaimsInput): Claim[] {
       flags: payFlags
    });
 
-   // pay_lands (evidence row pay_lands {where}); shown = a money history is on file; checked = a statement from
+   // pay_lands (evidence row pay_lands:where {where}); shown = a money history is on file; checked = a statement from
    // the app they named. Only statements carry the app (source_app); an interview read does not, so it shows only.
-   const landsRow = row('pay_lands');
+   const landsRow = row(EVIDENCE_KEYS.payLands);
    const whereRaw = str(landsRow?.value.where);
    const where = (PAY_LANDS as readonly string[]).includes(whereRaw ?? '') ? (whereRaw as PayLands) : null;
    const gcashRead = readFor(a, reads, 'gcash'); // a read counts only for the file still on the answer
@@ -349,9 +363,34 @@ export function buildClaims(input: ClaimsInput): Claim[] {
             : []
    });
 
-   // debts: informational; late debts and debt rows (deductions, "someone lent it to me") are team flags.
+   // debts: informational; late debts and debt rows (deductions, "someone lent it to me") are team flags. GCredit use
+   // and the GScore screenshot have their own lines: "uses GCredit" is a flag, "no" is not; a GScore read is 'shown'
+   // (the reader's own summary, team only); a GScore they could not send is a line for the call.
    const debtRows = rowsFor('debts');
-   const debtFlags = [...(debtLate(a) ? ['Late on a debt'] : []), ...debtRows.map((r) => `Debt noted: ${str(r.value.label) ?? r.key}`)];
+   const gcreditRow = row(EVIDENCE_KEYS.gcredit);
+   const gscoreRow = row(EVIDENCE_KEYS.gscore);
+   const gscoreStatus = str(gscoreRow?.value.status);
+   const gscoreRead = gscoreStatus === 'read';
+   const gscoreScore = num(gscoreRow?.value.score);
+   const otherDebtRows = debtRows.filter((r) => r.key !== EVIDENCE_KEYS.gcredit && r.key !== EVIDENCE_KEYS.gscore);
+   const debtFlags = [
+      ...(debtLate(a) ? ['Late on a debt'] : []),
+      ...otherDebtRows.map((r) => `Debt noted: ${str(r.value.label) ?? r.key}`),
+      ...(str(gcreditRow?.value.uses) === 'yes' ? [GCREDIT_FLAG] : []),
+      ...(gscoreStatus === 'cant' || gscoreStatus === 'call' ? [GSCORE_CALL_FLAG] : [])
+   ];
+   const gscoreSummary = gscoreRead
+      ? [
+           gscoreScore != null ? `GScore ${gscoreScore}` : 'GScore screen',
+           gscoreRow?.value.has_gcredit === true
+              ? `GCredit${num(gscoreRow.value.gcredit_limit) != null ? ` limit ${php(num(gscoreRow.value.gcredit_limit) as number)}` : ''}${num(gscoreRow.value.gcredit_used) != null ? `, used ${php(num(gscoreRow.value.gcredit_used) as number)}` : ''}`
+              : gscoreRow?.value.has_gcredit === false
+                ? 'No GCredit'
+                : null
+        ]
+           .filter(Boolean)
+           .join(' · ')
+      : null;
    const debtsSaid =
       a.debts?.has === 'no'
          ? 'No debts'
@@ -364,9 +403,10 @@ export function buildClaims(input: ClaimsInput): Claim[] {
                 .join(' · ') || 'Has debts'
            : null;
    const debts = claim('debts', false, {
-      status: a.debts || debtRows.length ? 'said' : 'none',
+      status: gscoreRead ? 'shown' : a.debts || debtRows.length ? 'said' : 'none',
       said: debtsSaid,
       sources: [...(a.debts ? [{ kind: 'answer' as const, label: 'Debts answer' }] : []), ...debtRows.map(rowSource)],
+      reads: gscoreSummary ? [{ by: 'GScore reader', summary: gscoreSummary }] : [],
       flags: debtFlags
    });
 

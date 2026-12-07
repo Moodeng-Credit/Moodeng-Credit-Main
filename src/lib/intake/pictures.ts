@@ -43,7 +43,12 @@ export const INTAKE_PICTURES: Record<CardId | 'start', IntakePicture> = {
    people: { scene: 'lantern', pose: 'h-heart' },
    purpose: { scene: 'hill', pose: 'h-list' },
    payback: { scene: 'hill', pose: 'h-step' },
-   backup: { scene: 'dusk', pose: 'h-note' }
+   backup: { scene: 'dusk', pose: 'h-note' },
+   // EVIDENCE cards (switch evidence_signup): existing poses only.
+   jobstart: { scene: 'earn', pose: 'h-calendar' },
+   lands: { scene: 'earn', pose: 'h-phone' },
+   gcredit: { scene: 'dusk', pose: 'h-apps' },
+   gscore: { scene: 'steps', pose: 'h-phone' }
 };
 
 const DIR = '/intake-interview';

@@ -27,6 +27,41 @@ export const requestIntakeReminder = async (token: string | null | undefined): P
    }
 };
 
+/**
+ * EVIDENCE (switch evidence_signup): one evidence card's answer, saved to the evidence record (public.evidence_signup_save,
+ * migration 20261207120000; the server checks the switch, the key and the value). Fire and forget with one retry.
+ */
+export const saveEvidence = (key: string, value: Record<string, unknown>) => {
+   const send = () => getSupabaseBrowserClient().rpc('evidence_signup_save' as never, { p_key: key, p_value: value } as never);
+   void Promise.resolve(send())
+      .then(({ error }) => {
+         if (error) window.setTimeout(() => void send(), 3000);
+      })
+      .catch(() => window.setTimeout(() => void send(), 3000));
+};
+
+// The evidence card answers are not in the saved answers (the server never sees them): this phone keeps them by link,
+// so a reload does not ask them again. Storage can be missing or throw: then they are asked again (saved again).
+const EVIDENCE_CACHE = 'moodeng.intakeEvidence.';
+export const readEvidenceCache = (token: string | null | undefined): Record<string, unknown> => {
+   if (!token) return {};
+   try {
+      const raw = window.localStorage.getItem(EVIDENCE_CACHE + token);
+      const v = raw ? (JSON.parse(raw) as unknown) : null;
+      return v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+   } catch {
+      return {};
+   }
+};
+export const writeEvidenceCache = (token: string | null | undefined, answers: Record<string, unknown>) => {
+   if (!token) return;
+   try {
+      window.localStorage.setItem(EVIDENCE_CACHE + token, JSON.stringify(answers));
+   } catch {
+      // ignore: they are asked again on the next visit
+   }
+};
+
 /** How long the phone waits for the AI read before going on without it. */
 export const READ_TIMEOUT_MS = 20_000;
 
@@ -43,7 +78,7 @@ export const saveIntakeCard = (token: string, card: CardId, value: unknown) => {
 /** Uploads the picked files for one card into this link's folder. Null when any upload failed. */
 export const uploadIntakeFiles = async (
    token: string,
-   card: 'proof' | 'bill' | 'gcash' | 'extra',
+   card: 'proof' | 'bill' | 'gcash' | 'extra' | 'gscore',
    files: File[]
 ): Promise<UploadFile[] | null> => {
    const storage = getSupabaseBrowserClient().storage.from('pre-screenings');
@@ -74,7 +109,7 @@ const noRead = (path: string, status: IntakeRead['status']): IntakeRead => ({
  */
 export const readIntakeCard = async (
    token: string,
-   card: 'proof' | 'bill' | 'gcash' | 'extra',
+   card: 'proof' | 'bill' | 'gcash' | 'extra' | 'gscore',
    files: UploadFile[]
 ): Promise<IntakeRead> => {
    const path = files[0]?.path ?? '';

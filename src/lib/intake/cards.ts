@@ -47,6 +47,17 @@ export type IntakeAnswers = {
    purpose?: { v: string; forWho?: 'me' | 'family' | null; other?: string };
    payback?: 'payday' | 'side' | 'family' | 'unsure';
    backup?: 'wait' | 'family' | 'app' | 'pawn' | 'dunno';
+   // EVIDENCE (switch evidence_signup; shown only when the phone sets rules.evidence, see evidenceOn): kept in
+   // public.borrower_evidence (public.evidence_signup_save), never in the saved answers, so the server never sees them
+   // and no rule, limit or decision reads them. "Under 4 months" is recorded only.
+   /** Q-START: how long in this job (or running what they sell). */
+   jobstart?: 'lt4' | '4to12' | 'gt12';
+   /** Q-LANDS: where the pay lands; it picks the history the proof card asks for. */
+   lands?: 'gcash' | 'maya' | 'bank' | 'cash';
+   /** Q-GCREDIT (pay lands in GCash). */
+   gcredit?: 'no' | 'yes';
+   /** S-GSCORE: read = a GScore screen was read (the server keeps the read); cant / call = a person sees it in the call. */
+   gscore?: { status: 'read' | 'cant' | 'call' };
 };
 export type CardId = keyof IntakeAnswers;
 
@@ -126,6 +137,11 @@ export type IntakeRead = {
          holdWhy: string[];
       };
    } | null;
+   /**
+    * EVIDENCE: the GScore screenshot read (supabase/functions/_shared/gscoreRead.ts). Never shown to the borrower; the
+    * server writes it to the evidence record itself.
+    */
+   gscore?: { is_gscore_screen: boolean; score: number | null; has_gcredit: boolean | null; gcredit_limit: number | null; gcredit_used: number | null } | null;
 };
 /** extra = the other account sent on the "help us understand" card. */
 /**
@@ -133,8 +149,15 @@ export type IntakeRead = {
  * kept with the reads so the phone and the server see the same cards. history30 = the 30-day statement from
  * every applicant (spec "3.11 update"; switch prescreen_config.history_all).
  */
-export type IntakeRules = { history30?: boolean };
-export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra', IntakeRead>> & { rules?: IntakeRules };
+export type IntakeRules = {
+   history30?: boolean;
+   /**
+    * EVIDENCE: the evidence_signup switch is on for this person. Set ONLY on the phone (never stamped on the server),
+    * so the server's cards and its end are the same with the switch on or off.
+    */
+   evidence?: boolean;
+};
+export type IntakeReads = Partial<Record<'proof' | 'bill' | 'gcash' | 'extra' | 'gscore', IntakeRead>> & { rules?: IntakeRules };
 
 // The bands follow the five tiers (George, 2026-11-30; spec 1d): under 10,000 / 10,000 to 14,000 / over
 // 14,000 to 20,000 / over 20,000 to 25,000 / over 25,000. The upper edges are inclusive (exactly 14,000 is
@@ -284,6 +307,22 @@ export const OPTIONS = {
       o('sales', 'That was sales, not what I keep', 'Benta iyon, hindi ang natitira sa akin'),
       o('cash', 'I get the rest in cash', 'Cash ko nakukuha ang iba'),
       o('other_account', 'It’s in another account', 'Nasa ibang account')
+   ],
+   // EVIDENCE cards (evidence spec 2026-12-07, phase 2).
+   jobstart: [
+      o('lt4', 'Less than 4 months', 'Wala pang 4 na buwan'), // FIL: native check
+      o('4to12', '4 to 12 months', '4 hanggang 12 buwan'), // FIL: native check
+      o('gt12', 'More than a year', 'Higit isang taon') // FIL: native check
+   ],
+   lands: [
+      o('gcash', 'GCash', 'GCash'),
+      o('maya', 'Maya', 'Maya'),
+      o('bank', 'Bank', 'Bangko'), // FIL: native check
+      o('cash', 'Cash', 'Cash')
+   ],
+   gcredit: [
+      o('no', 'No', 'Hindi'), // FIL: native check
+      o('yes', 'Yes', 'Oo') // FIL: native check
    ]
 } as const;
 
@@ -722,7 +761,37 @@ export const CARDS: readonly CardDef[] = [
    }
 ];
 export const CARD_IDS: readonly CardId[] = CARDS.map((c) => c.id);
-export const cardById = (id: string): CardDef | undefined => CARDS.find((c) => c.id === id);
+
+// ── EVIDENCE cards (switch evidence_signup) ─────────────────────────────────────────────────────────
+/** The evidence cards are asked only when the phone set rules.evidence (the server never does). */
+export const evidenceOn = (reads: IntakeReads) => reads.rules?.evidence === true;
+const landsAsked = (a: IntakeAnswers, r: IntakeReads) => evidenceOn(r) && working(a) && !notYetReason(a) && Boolean(a.band);
+const GSCORE_STATUS = ['read', 'cant', 'call'];
+/** Kept out of CARDS (and CARD_IDS, the database's card whitelist): their answers never go to the saved answers. */
+export const EVIDENCE_CARDS: readonly CardDef[] = [
+   // Q-START: a job, or what they sell. No document is read before it, so it is always asked on this route.
+   choice('jobstart', OPTIONS.jobstart, (a, r) => evidenceOn(r) && (a.work === 'job' || a.work === 'sell')),
+   // Q-LANDS: right after "how much comes in / do you keep" (the band card).
+   choice('lands', OPTIONS.lands, landsAsked),
+   choice('gcredit', OPTIONS.gcredit, (a, r) => landsAsked(a, r) && a.lands === 'gcash'),
+   {
+      id: 'gscore',
+      kind: 'upload',
+      showWhen: (a, r) => landsAsked(a, r) && a.lands === 'gcash',
+      valid: (v) => {
+         const x = v as IntakeAnswers['gscore'];
+         return Boolean(x) && typeof x === 'object' && GSCORE_STATUS.includes(x?.status as string) && Object.keys(x as object).length === 1;
+      }
+   }
+];
+export const EVIDENCE_CARD_IDS: readonly CardId[] = EVIDENCE_CARDS.map((c) => c.id);
+export const isEvidenceCard = (id: unknown): boolean => typeof id === 'string' && (EVIDENCE_CARD_IDS as readonly string[]).includes(id);
+const evidenceCard = (id: CardId) => EVIDENCE_CARDS.find((c) => c.id === id) as CardDef;
+/** Every card in order: Q-START just before the band card; where pay lands (and the GCash cards) just after it. */
+const ALL_CARDS: readonly CardDef[] = CARDS.flatMap((c) =>
+   c.id === 'band' ? [evidenceCard('jobstart'), c, evidenceCard('lands'), evidenceCard('gcredit'), evidenceCard('gscore')] : [c]
+);
+export const cardById = (id: string): CardDef | undefined => ALL_CARDS.find((c) => c.id === id);
 /** The whitelist the database also keeps (app_private.intake_card_ok). */
 export const isCardId = (id: unknown): id is CardId => typeof id === 'string' && (CARD_IDS as readonly string[]).includes(id);
 
@@ -734,7 +803,7 @@ export const visibleCards = (a: IntakeAnswers, reads: IntakeReads = {}): CardDef
    const out: CardDef[] = [];
    const why = notYetReason(a);
    const endsAt: CardId | null = why === 'student' || why === 'nothing' ? 'work' : why === 'allowance' ? 'famwho' : why ? 'famoften' : null;
-   for (const c of CARDS) {
+   for (const c of ALL_CARDS) {
       if (!c.showWhen(a, reads)) continue;
       out.push(c);
       // The answer on this card ends the questions.

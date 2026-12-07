@@ -7,6 +7,7 @@ import { useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 
 import { PROOF_COPY, UI } from '@/app/screen/intake/copy';
+import { GscoreCard, HowToSteps, LANDS_ICONS, SeenRecap } from '@/app/screen/intake/EvidenceBits';
 import { Chips, Fold, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import {
    appWhyOptions,
@@ -22,6 +23,8 @@ import {
    richAppCard,
    type UploadValue
 } from '@/lib/intake/cards';
+import type { SeenFacts } from '@/lib/intake/evidence';
+import type { HowToStep } from '@/lib/statement/howto';
 import { GhostButton, PrimaryButton } from '@/views/dashboard/components/connectKit';
 
 export type UploadState = 'idle' | 'uploading' | 'checking' | 'done' | 'error';
@@ -48,6 +51,21 @@ type Props = {
    payHalves?: IntakeRead['pay_halves'] | null;
    /** Add files to this card's files (read again together), for the half still to send. */
    onAddMore?: (files: File[]) => void;
+   /** EVIDENCE (switch evidence_signup): the new cards' parts. Absent = today's card, exactly. */
+   evidence?: EvidenceParts;
+};
+
+export type EvidenceParts = {
+   /** The proof card's exact action: the app's steps, one button that repeats it, one small link (null = today's body). */
+   exact?: { steps: readonly HowToStep[]; bullets: readonly string[]; button: string; link: string; onLink: () => void } | null;
+   /**
+    * The proof card's "Here is what I see", once a usable read is in (null = today's "Got it"). onWrong: true = pick a
+    * file again; false = the tries are used up and the card has moved on.
+    */
+   seen?: { facts: SeenFacts; onOk: () => void; onWrong: () => boolean } | null;
+   /** S-GSCORE: a screenshot (or photo) picked; "Okay, in the call". */
+   onGscoreFiles?: (files: File[]) => void;
+   onGscoreCall?: () => void;
 };
 
 const DOC_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
@@ -71,7 +89,8 @@ export default function IntakeCard({
    skipLabel,
    uploadNote,
    payHalves,
-   onAddMore
+   onAddMore,
+   evidence
 }: Props) {
    const def = cardById(card)!;
    // The working value of this card (saved on Next or on a one-tap pick).
@@ -95,6 +114,18 @@ export default function IntakeCard({
    const label = (list: readonly { id: string; label: { en: string; fil: string } }[], id: unknown) =>
       list.find((o) => o.id === id)?.label[lang] ?? '';
 
+   // EVIDENCE: S-GSCORE has its own body (the screenshot, then the fallbacks).
+   if (card === 'gscore' && evidence?.onGscoreFiles && evidence.onGscoreCall)
+      return (
+         <GscoreCard
+            lang={lang}
+            onCall={evidence.onGscoreCall}
+            onFiles={evidence.onGscoreFiles}
+            uploadError={uploadError}
+            uploadState={uploadState}
+         />
+      );
+
    if (def.kind === 'upload') {
       const which = (answers.work === 'job' || answers.work === 'sell' || answers.work === 'family' ? answers.work : 'sell') as
          | 'job'
@@ -107,9 +138,23 @@ export default function IntakeCard({
       // A payslip: the halves that came, and the one still to send (asked only while the card has room for it).
       const halves = card === 'proof' ? payHalves : null;
       const need = halves && !halves.full && halves.need != null && (value?.files?.length ?? 0) < MAX_FILES.proof ? halves.need : null;
+      // EVIDENCE: the exact action (proof card) and the read recap; both absent with the switch off.
+      const exact = card === 'proof' ? (evidence?.exact ?? null) : null;
+      const seen = card === 'proof' && have && !busy && need == null ? (evidence?.seen ?? null) : null;
       return (
          <>
-            {card === 'proof' ? (
+            {exact && !have && !busy ? (
+               <>
+                  <HowToSteps lang={lang} steps={exact.steps} />
+                  {exact.bullets.length ? (
+                     <ul className="flex list-disc flex-col gap-1 pl-5 text-[15px] text-[#594d65] dark:text-[#d9cfe8]">
+                        {exact.bullets.map((b) => (
+                           <li key={b}>{b}</li>
+                        ))}
+                     </ul>
+                  ) : null}
+               </>
+            ) : card === 'proof' && !seen && !exact ? (
                <ul className="flex list-disc flex-col gap-1 pl-5 text-[15px] text-[#594d65] dark:text-[#d9cfe8]">
                   {proof.needs.map((n) => (
                      <li key={n.en}>{n[lang]}</li>
@@ -140,6 +185,18 @@ export default function IntakeCard({
                   <Loader2 aria-hidden className="size-5 animate-spin text-[#7661f9]" />
                   {uploadState === 'uploading' ? UI.uploading[lang] : UI.checking[lang]}
                </div>
+            ) : seen ? (
+               <SeenRecap
+                  facts={seen.facts}
+                  lang={lang}
+                  onContinue={() => {
+                     seen.onOk();
+                     onCommit(value, false);
+                  }}
+                  onWrong={() => {
+                     if (seen.onWrong()) fileRef.current?.click();
+                  }}
+               />
             ) : have ? (
                <div
                   className="flex items-center justify-center gap-2 rounded-[16px] bg-[#eefaf0] px-4 py-3 text-[15px] font-bold text-[#2f7a3a] dark:bg-[#15291a] dark:text-[#8fe0a0]"
@@ -162,10 +219,17 @@ export default function IntakeCard({
                   </PrimaryButton>
                   <GhostButton onClick={() => onCommit(value, false)}>{UI.noOtherPayslip[lang]}</GhostButton>
                </>
-            ) : have && !busy ? (
+            ) : seen ? null : have && !busy ? (
                <>
                   <PrimaryButton onClick={() => onCommit(value, false)}>{UI.next[lang]}</PrimaryButton>
                   <GhostButton onClick={() => fileRef.current?.click()}>{UI.addAnother[lang]}</GhostButton>
+               </>
+            ) : !busy && exact ? (
+               <>
+                  <PrimaryButton onClick={() => fileRef.current?.click()}>{exact.button}</PrimaryButton>
+                  <button className="text-center text-[14px] font-semibold text-[#7661f9] underline" onClick={exact.onLink} type="button">
+                     {exact.link}
+                  </button>
                </>
             ) : !busy ? (
                <>
@@ -559,7 +623,16 @@ export default function IntakeCard({
          // One-tap choices (work, family, payday, band, betting, who they support, payback, backup).
          const options =
             card === 'payback' ? paybackOptions(answers) : card === 'backup' ? backupOptions(answers) : (def.options?.(answers) ?? []);
-         return <OptionList lang={lang} onPick={(id) => pick(id)} options={options} value={draft as string | undefined} />;
+         return (
+            <OptionList
+               // EVIDENCE: logos on "Where does your pay land?" (a card only asked with the switch on).
+               icons={card === 'lands' ? LANDS_ICONS : undefined}
+               lang={lang}
+               onPick={(id) => pick(id)}
+               options={options}
+               value={draft as string | undefined}
+            />
+         );
       }
    }
 }
