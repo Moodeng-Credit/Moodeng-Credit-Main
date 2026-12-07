@@ -527,7 +527,8 @@ export function buildClaims(input: ClaimsInput): Claim[] {
                  numbers: obj(r.value.numbers)
               })),
               saidPhp: bizSaidPhp,
-              band: a.band ? BANDS[a.band] : null
+              // The band is their income only when the business is their work (a job-holder's band is their salary).
+              band: work === 'sell' && a.band ? BANDS[a.band] : null
            })
         ]
       : [];

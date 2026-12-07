@@ -259,7 +259,7 @@ function Body({ d, data }: { d: EvidenceDossierPart; data: EvidenceLoad }) {
       });
    }, [d, data]);
    // A claim that does not apply and has nothing on file is left out of the table.
-   const shown = claims.filter((c) => c.counts || c.status !== 'none' || c.flags.length);
+   const shown = claims.filter((c) => c.counts || c.status !== 'none' || c.flags.length || c.reads.length);
    return (
       <>
          <div className="mb-3 flex flex-wrap items-start justify-between gap-3">

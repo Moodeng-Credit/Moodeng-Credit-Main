@@ -176,6 +176,8 @@ describe('fix 2: near-empty shelves vs high sales (team note only)', () => {
          'Shelves look nearly empty; says about ₱14,000 a month'
       );
       expect(sari({ work: 'sell', band: 'b10' }, shelves('nearly_empty')).flags).toEqual([]);
+      // A job-holder with a side store: their band is their salary, not the store's sales.
+      expect(sari({ work: 'job', band: 'b20' }, shelves('nearly_empty')).flags).toEqual([]);
    });
 
    it('nothing when sales are lower, the shelves are not nearly empty, or it was not the photo asked for', () => {
