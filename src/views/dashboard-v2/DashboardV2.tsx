@@ -53,6 +53,7 @@ import {
    VoucherFollowUpCard
 } from '@/views/dashboard-v2/components/DashboardV2Sections';
 import ExtensionWarningCard from '@/views/dashboard-v2/components/ExtensionWarningCard';
+import HelpMoodengSayYes from '@/views/dashboard-v2/components/HelpMoodengSayYes';
 import { buildFastRepayPreviewLoan, FastRepayCarousel, useFastRepayNotice } from '@/views/dashboard-v2/components/FastRepayNotice';
 import LimitSpinPrompt from '@/views/dashboard-v2/components/LimitSpinPrompt';
 import LimitStaysCard from '@/views/dashboard-v2/components/LimitStaysCard';
@@ -503,6 +504,8 @@ export default function DashboardV2() {
                   {cardsV2 && atCeiling ? (
                      <AtTopCardV2 limit={payOnTimeLimit} variant={ladder?.mode === 'budget' ? 'flag' : 'steps'} locale={language} />
                   ) : null}
+                  {/* "Help Moodeng say yes" (switch evidence_dashboard, off by default): renders nothing and asks nothing while off. */}
+                  {isReal && userId && model.isVerified ? <HelpMoodengSayYes userId={userId} language={language} /> : null}
                   {/* Anything to repay sits near the top, with the streak and what paying on time earns. */}
                   {model.dues.length ? (
                      <UpcomingDuesSection

@@ -1,0 +1,374 @@
+// "Help Moodeng say yes" (evidence spec phase 4, switch evidence_dashboard): the cards an approved borrower sees on
+// the dashboard. Each card names ONE exact thing to send, says what it does for them, and takes them to the place
+// that already takes it. At most two open cards, most useful first. A finished card becomes a quiet "Got it" row;
+// when every card that applies is done, a checked list in plain words.
+//
+// Owner decision 2026-12-07: NO meter, mood, "{n} of {m}" count, dots or progress bar. Nothing here measures them.
+//
+// Pure: no I/O, no clock (the month comes from the server, or `today` is passed in), no browser. The facts come from
+// public.evidence_dashboard_cards() (migration 20261207170000), which returns only what is on file, never a score,
+// flag or verdict. "On file" is not "it fits": a history the team marked 'off' is not missing, so it is never asked
+// for again here (the claims model's completeness() counts 'off' as missing; this file does not use it).
+//
+// The card list is DATA (HELP_CARDS): business photo cards and the screen-recording card (later PRs) are new rows.
+
+export type HelpLanguage = 'en' | 'fil';
+export type HelpText = { en: string; fil: string };
+const t = (en: string, fil: string): HelpText => ({ en, fil });
+
+export type PayLands = 'gcash' | 'maya' | 'bank' | 'cash';
+export type HistoryApp = 'gcash' | 'maya' | 'bank';
+export type PayslipMonth = 'none' | 'half' | 'full';
+
+export const HELP_CARD_IDS = ['history', 'other_half', 'bill', 'gscore'] as const;
+export type HelpCardId = (typeof HELP_CARD_IDS)[number];
+
+/** What public.evidence_dashboard_cards() answers, parsed. `on: false` = show nothing. */
+export type HelpFacts = {
+   on: boolean;
+   /** 'YYYY-MM': the last full month in Asia/Manila. */
+   month: string | null;
+   payLands: PayLands | null;
+   sentApp: HistoryApp | null;
+   history: boolean;
+   payslip: PayslipMonth;
+   bill: boolean;
+   gscore: boolean;
+   job: boolean;
+   jobStart: boolean;
+   pay: boolean;
+   hidden: HelpCardId[];
+};
+
+export const HELP_FACTS_OFF: HelpFacts = Object.freeze({
+   on: false,
+   month: null,
+   payLands: null,
+   sentApp: null,
+   history: false,
+   payslip: 'none',
+   bill: false,
+   gscore: false,
+   job: false,
+   jobStart: false,
+   pay: false,
+   hidden: []
+}) as HelpFacts;
+
+const oneOf = <T extends string>(list: readonly T[], v: unknown): T | null =>
+   typeof v === 'string' && (list as readonly string[]).includes(v) ? (v as T) : null;
+
+/** The server's answer → facts. Anything unexpected = off (nothing shown). */
+export function parseHelpFacts(raw: unknown): HelpFacts {
+   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return HELP_FACTS_OFF;
+   const r = raw as Record<string, unknown>;
+   if (r.on !== true) return HELP_FACTS_OFF;
+   return {
+      on: true,
+      month: typeof r.month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(r.month) ? r.month : null,
+      payLands: oneOf(['gcash', 'maya', 'bank', 'cash'] as const, r.pay_lands),
+      sentApp: oneOf(['gcash', 'maya', 'bank'] as const, r.sent_app),
+      history: r.history === true,
+      payslip: oneOf(['none', 'half', 'full'] as const, r.payslip) ?? 'none',
+      bill: r.bill === true,
+      gscore: r.gscore === true,
+      job: r.job === true,
+      jobStart: r.job_start === true,
+      pay: r.pay === true,
+      hidden: Array.isArray(r.hidden) ? r.hidden.map((x) => oneOf(HELP_CARD_IDS, x)).filter((x): x is HelpCardId => x !== null) : []
+   };
+}
+
+// ── words ──────────────────────────────────────────────────────────────────────────────────────────────
+const MONTHS: Record<HelpLanguage, string[]> = {
+   en: ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'],
+   // FIL: native check
+   fil: ['Enero', 'Pebrero', 'Marso', 'Abril', 'Mayo', 'Hunyo', 'Hulyo', 'Agosto', 'Setyembre', 'Oktubre', 'Nobyembre', 'Disyembre']
+};
+
+/** 'YYYY-MM' of the month before `today`'s month in Asia/Manila (UTC+8, no daylight saving). */
+export function lastFullMonthManila(today: Date): string {
+   const manila = new Date(today.getTime() + 8 * 3_600_000);
+   const y = manila.getUTCFullYear();
+   const m = manila.getUTCMonth(); // 0-11, this month
+   return m === 0 ? `${y - 1}-12` : `${y}-${String(m).padStart(2, '0')}`;
+}
+
+export const monthName = (month: string, lang: HelpLanguage): string => MONTHS[lang][Number(month.slice(5, 7)) - 1] ?? '';
+
+/** The app named on the history card: where their pay lands, else what they already sent, else GCash. */
+export function historyApp(f: Pick<HelpFacts, 'payLands' | 'sentApp'>): HistoryApp {
+   if (f.payLands && f.payLands !== 'cash') return f.payLands;
+   return f.sentApp ?? 'gcash';
+}
+
+// FIL: native check (these names stay in English in Filipino too, as on the sign-up cards)
+const APP_HISTORY: Record<HistoryApp, HelpText> = {
+   gcash: t('GCash history', 'GCash history'),
+   maya: t('Maya history', 'Maya history'),
+   bank: t('bank statement', 'bank statement')
+};
+
+export const HELP_COPY = {
+   section: t(
+      'Help Moodeng say yes',
+      'Tulungan si Moodeng na mag-yes' // FIL: native check
+   ),
+   lock: t(
+      'We never post it or show it to anyone outside our team.',
+      'Hindi namin ito ipo-post o ipapakita sa kahit sino sa labas ng team namin.' // FIL: native check
+   ),
+   why: t('Why?', 'Bakit?'), // FIL: native check
+   notNow: t(
+      'Not now',
+      'Mamaya na' // FIL: native check
+   ),
+   close: t(
+      'Close',
+      'Isara' // FIL: native check
+   ),
+   gotIt: t(
+      'Got it',
+      'Natanggap na' // FIL: native check
+   ),
+   allDone: t(
+      'All set. Thank you!',
+      'Kumpleto na. Salamat!' // FIL: native check
+   ),
+   sheetTitle: t(
+      'Why we ask',
+      'Bakit namin hinihingi' // FIL: native check
+   )
+} as const;
+
+// ── the cards (data) ───────────────────────────────────────────────────────────────────────────────────
+export type HelpCardContext = { facts: HelpFacts; month: string; lang: HelpLanguage };
+
+export type HelpCardRow = {
+   id: HelpCardId;
+   /** A fixed friendly picture (never a mood). */
+   hippo: string;
+   /** Does this card apply to them at all? */
+   applies: (f: HelpFacts) => boolean;
+   /** Is the thing on file? */
+   done: (f: HelpFacts) => boolean;
+   /**
+    * Where the button goes: the EXISTING place that takes this thing. null = no place an approved borrower can
+    * reach today, so the card is never shown (kept here, tested, for when that place exists).
+    */
+   to: string | null;
+   title: (c: HelpCardContext) => string;
+   why: HelpText;
+   button: (c: HelpCardContext) => string;
+   /** The "Why?" sheet: 3 lines at most (what we look at · what we don't do with it · they can skip it for now). */
+   sheet: [HelpText, HelpText, HelpText];
+   /** The "Got it" row / checked-list words. */
+   doneLabel: (c: HelpCardContext) => string;
+};
+
+const SKIP_LINE = t(
+   'Not ready? Tap Not now. It can wait.',
+   'Hindi pa handa? I-tap ang Mamaya na. Puwedeng hintayin.' // FIL: native check
+);
+
+const pick = (x: HelpText, lang: HelpLanguage) => x[lang];
+
+export const HELP_CARDS: readonly HelpCardRow[] = [
+   {
+      id: 'history',
+      hippo: '/intake-interview/h-phone.webp',
+      applies: () => true,
+      done: (f) => f.history,
+      to: '/documents?again=1',
+      title: ({ facts, month, lang }) => {
+         const app = pick(APP_HISTORY[historyApp(facts)], lang);
+         const m = monthName(month, lang);
+         return lang === 'fil'
+            ? `I-send ang **${app}** mo para sa **${m}**` // FIL: native check
+            : `Send your **${app}** for **${m}**`;
+      },
+      why: t(
+         'A full month of history helps Moodeng raise your limit sooner.',
+         'Mas mabilis matutulungan ni Moodeng na tumaas ang limit mo kapag may isang buong buwan ng history.' // FIL: native check
+      ),
+      button: ({ facts, lang }) => {
+         const app = pick(APP_HISTORY[historyApp(facts)], lang);
+         return lang === 'fil' ? `I-send ang ${app}` : `Send ${app}`; // FIL: native check
+      },
+      sheet: [
+         t(
+            'We look at the money coming in each month.',
+            'Tinitingnan namin ang perang pumapasok bawat buwan.' // FIL: native check
+         ),
+         t(
+            'We can’t open your account or move your money.',
+            'Hindi namin mabubuksan ang account mo o magagalaw ang pera mo.' // FIL: native check
+         ),
+         SKIP_LINE
+      ],
+      doneLabel: ({ lang }) => (lang === 'fil' ? 'Isang buwan ng history' : 'A month of history') // FIL: native check
+   },
+   {
+      id: 'other_half',
+      hippo: '/intake-interview/h-calendar.webp',
+      applies: (f) => f.payslip !== 'none',
+      done: (f) => f.payslip === 'full',
+      to: '/documents?again=1',
+      title: ({ month, lang }) =>
+         lang === 'fil'
+            ? `I-send ang kabilang kalahati ng **${monthName(month, lang)}**` // FIL: native check
+            : `Send the other half of **${monthName(month, lang)}**`,
+      why: t(
+         'Both payslips show your whole month of pay.',
+         'Makikita sa dalawang payslip ang buong buwan ng sahod mo.' // FIL: native check
+      ),
+      button: ({ lang }) => (lang === 'fil' ? 'Magdagdag ng payslip' : 'Add payslip'), // FIL: native check
+      sheet: [
+         t(
+            'We look at your pay and the dates it covers.',
+            'Tinitingnan namin ang sahod mo at ang mga petsang sakop nito.' // FIL: native check
+         ),
+         t(
+            'We never call or message your employer about it.',
+            'Hindi namin tatawagan o imemessage ang employer mo tungkol dito.' // FIL: native check
+         ),
+         SKIP_LINE
+      ],
+      doneLabel: ({ month, lang }) => (lang === 'fil' ? `Sahod mo sa ${monthName(month, lang)}` : `Your pay for ${monthName(month, lang)}`) // FIL: native check
+   },
+   {
+      id: 'bill',
+      hippo: '/intake-interview/h-paper.webp',
+      applies: () => true,
+      done: (f) => f.bill,
+      // No upload place for an approved borrower yet: the bill reader only runs inside sign-up (check-loan-input
+      // prescreen_intake_read, an open pre-screening). The Documents page would read a bill as "not proof of income".
+      to: null,
+      title: ({ lang }) => (lang === 'fil' ? 'Kunan ng photo ang **electric bill** mo' : 'Take a photo of your **electric bill**'), // FIL: native check
+      why: t(
+         'A bill shows where you live and what you pay each month.',
+         'Makikita sa bill kung saan ka nakatira at magkano ang binabayaran mo bawat buwan.' // FIL: native check
+      ),
+      button: ({ lang }) => (lang === 'fil' ? 'Kumuha ng photo' : 'Take photo'), // FIL: native check
+      sheet: [
+         t(
+            'We look at the name, the address and the amount.',
+            'Tinitingnan namin ang pangalan, address at halaga.' // FIL: native check
+         ),
+         t(
+            'We never contact the company that sent it.',
+            'Hindi namin kokontakin ang kompanyang nagpadala nito.' // FIL: native check
+         ),
+         SKIP_LINE
+      ],
+      doneLabel: ({ lang }) => (lang === 'fil' ? 'Isang bill' : 'One bill') // FIL: native check
+   },
+   {
+      id: 'gscore',
+      hippo: '/intake-interview/h-phone.webp',
+      // GCash users only: their pay lands in GCash, or the history they sent is GCash.
+      applies: (f) => f.payLands === 'gcash' || (f.payLands == null && f.sentApp === 'gcash'),
+      done: (f) => f.gscore,
+      // No upload place for an approved borrower yet: the GScore reader only runs inside sign-up.
+      to: null,
+      title: ({ lang }) => (lang === 'fil' ? 'Mag-screenshot ng **GScore** mo' : 'Take a screenshot of your **GScore**'), // FIL: native check
+      why: t(
+         'Your GScore shows how you use GCash over time.',
+         'Makikita sa GScore mo kung paano mo ginagamit ang GCash sa paglipas ng panahon.' // FIL: native check
+      ),
+      button: ({ lang }) => (lang === 'fil' ? 'I-send ang screenshot' : 'Send screenshot'), // FIL: native check
+      sheet: [
+         t(
+            'We look at the GScore page only.',
+            'Ang GScore page lang ang tinitingnan namin.' // FIL: native check
+         ),
+         t(
+            'We can’t open your GCash or move your money.',
+            'Hindi namin mabubuksan ang GCash mo o magagalaw ang pera mo.' // FIL: native check
+         ),
+         SKIP_LINE
+      ],
+      doneLabel: ({ lang }) => (lang === 'fil' ? 'GScore mo' : 'Your GScore') // FIL: native check
+   }
+];
+
+// ── the plain-words list when everything is done ───────────────────────────────────────────────────────
+export const CHECKLIST: readonly { id: string; has: (f: HelpFacts) => boolean; label: HelpText }[] = [
+   { id: 'job', has: (f) => f.job, label: t('Your job', 'Ang trabaho mo') }, // FIL: native check
+   { id: 'job_start', has: (f) => f.jobStart, label: t('When you started', 'Kailan ka nagsimula') }, // FIL: native check
+   { id: 'pay', has: (f) => f.pay, label: t('Your pay', 'Ang sahod mo') }, // FIL: native check
+   { id: 'pay_lands', has: (f) => f.payLands != null, label: t('Where it lands', 'Saan ito pumapasok') }, // FIL: native check
+   { id: 'bill', has: (f) => f.bill, label: t('One bill', 'Isang bill') }, // FIL: native check
+   { id: 'history', has: (f) => f.history, label: t('A month of history', 'Isang buwan ng history') } // FIL: native check
+];
+
+// ── what to show ───────────────────────────────────────────────────────────────────────────────────────
+export const MAX_OPEN_CARDS = 2;
+
+export type OpenHelpCard = {
+   id: HelpCardId;
+   hippo: string;
+   title: string;
+   why: string;
+   button: string;
+   to: string;
+   sheet: string[];
+};
+export type DoneHelpRow = { id: HelpCardId; label: string };
+
+export type HelpView =
+   | { kind: 'none' }
+   | { kind: 'cards'; open: OpenHelpCard[]; done: DoneHelpRow[] }
+   | { kind: 'all_done'; checklist: { id: string; label: string }[] };
+
+export type HelpCardsInput = {
+   facts: HelpFacts;
+   lang: HelpLanguage;
+   /** Used only when the server sent no month. */
+   today: Date;
+   /** Cards they just tapped "Not now" on (before the server's answer comes back). */
+   hiddenNow?: readonly HelpCardId[];
+   /** The card table; tests pass their own rows. */
+   rows?: readonly HelpCardRow[];
+};
+
+/**
+ * What the section shows. Pure and deterministic.
+ * - cards: at most MAX_OPEN_CARDS open cards (in table order: most useful first) + "Got it" rows for cards that
+ *   apply and are done.
+ * - all_done: every card that applies and can be sent is done (and none is waiting behind "Not now"); the checked
+ *   list shows only the rows on file for them.
+ * - none: nothing open (everything left is behind "Not now" or has no place to send it), or nothing to list.
+ */
+export function openHelpCards(input: HelpCardsInput): HelpView {
+   const { facts, lang } = input;
+   if (!facts.on) return { kind: 'none' };
+   const rows = input.rows ?? HELP_CARDS;
+   const month = facts.month ?? lastFullMonthManila(input.today);
+   const ctx: HelpCardContext = { facts, month, lang };
+   const hidden = new Set<HelpCardId>([...facts.hidden, ...(input.hiddenNow ?? [])]);
+
+   const applying = rows.filter((r) => r.applies(facts));
+   const sendable = applying.filter((r) => r.to !== null);
+   const waiting = sendable.filter((r) => !r.done(facts));
+   const open = waiting
+      .filter((r) => !hidden.has(r.id))
+      .slice(0, MAX_OPEN_CARDS)
+      .map(
+         (r): OpenHelpCard => ({
+            id: r.id,
+            hippo: r.hippo,
+            title: r.title(ctx),
+            why: r.why[lang],
+            button: r.button(ctx),
+            to: r.to as string,
+            sheet: r.sheet.slice(0, 3).map((line) => line[lang])
+         })
+      );
+   const done = applying.filter((r) => r.done(facts)).map((r): DoneHelpRow => ({ id: r.id, label: r.doneLabel(ctx) }));
+
+   if (open.length) return { kind: 'cards', open, done };
+   if (waiting.length) return { kind: 'none' }; // the rest is behind "Not now"
+   const checklist = CHECKLIST.filter((c) => c.has(facts)).map((c) => ({ id: c.id, label: c.label[lang] }));
+   return checklist.length && done.length ? { kind: 'all_done', checklist } : { kind: 'none' };
+}
