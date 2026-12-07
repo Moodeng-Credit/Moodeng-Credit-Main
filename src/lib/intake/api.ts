@@ -40,6 +40,24 @@ export const saveEvidence = (key: string, value: Record<string, unknown>) => {
       .catch(() => window.setTimeout(() => void send(), 3000));
 };
 
+/**
+ * EVIDENCE (switch evidence_signup): one read-then-ask answer (public.evidence_signup_answer, migration 20261207150000).
+ * Only the ask id, the option id, their own words for "Something else" and the amount each payday for a lump loan:
+ * the server copies the amount, date and name from its own saved read. Fire and forget with one retry.
+ */
+export const saveFollowup = (askId: string, option: string, text: string | null, amount: number | null) => {
+   const send = () =>
+      getSupabaseBrowserClient().rpc(
+         'evidence_signup_answer' as never,
+         { p_ask_id: askId, p_option: option, p_text: text, p_amount: amount } as never
+      );
+   void Promise.resolve(send())
+      .then(({ error }) => {
+         if (error) window.setTimeout(() => void send(), 3000);
+      })
+      .catch(() => window.setTimeout(() => void send(), 3000));
+};
+
 // The evidence card answers are not in the saved answers (the server never sees them): this phone keeps them by link,
 // so a reload does not ask them again. Storage can be missing or throw: then they are asked again (saved again).
 const EVIDENCE_CACHE = 'moodeng.intakeEvidence.';

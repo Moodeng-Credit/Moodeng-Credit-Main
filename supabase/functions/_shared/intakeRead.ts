@@ -9,11 +9,13 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadHolderName, scansOnValue } from './documentScans.ts';
 import { evidenceSignupOn, GSCORE_IMAGE_TYPES, GSCORE_MAX_FILES, GSCORE_SYSTEM, gscoreEvidenceValue, gscoreIntakeRead, normalizeGscore } from './gscoreRead.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefinitions.ts';
+import { type AskCard, asksOf, withAsks, withoutAsks } from './intakeFollowups.ts';
 import { type ChatPart, computeMetrics, deepseekJson, type Extracted, type IncomeProofRead, PAYSLIP_LIST_NOTE, readIncomeDoc, slipsOf } from './incomeDocs.ts';
 import { countedPay, docMonthlyPhp } from './incomeLadder.ts';
 import type { IntakeRead } from './intakeCards.ts';
 import { payMonth } from './payslipMonth.ts';
 import { paydayPayAll } from './paydayPay.ts';
+import { hireDateOf, scanFacts } from './scanFacts.ts';
 import { bankInOf, cutoffLabel, day, longestGapOf, manilaToday, otherCutoff } from './proofGaps.ts';
 import { ageMonths, DEFAULT_LISTS, HISTORY_CHUNK_FILES, HISTORY_MAX_FILES, historyFacts, type Lists, mergeTransactions, toList } from './intakeHistory.ts'; // INTERVIEW hook
 import { GAMBLING_SEED, LENDER_SEED } from './intakeInterviewSignals.ts'; // INTERVIEW hook
@@ -264,12 +266,18 @@ export async function readIntakeUpload(
    if (!row?.intake_flow) return { ok: false, error: 'not_found' };
    if (card === 'gscore') return readGscoreUpload(svc, userId, row.id, path, apiKey);
    let read: IntakeRead;
+   // EVIDENCE (switch evidence_signup): a start date printed on the paper, written to the record once the read is saved.
+   let paper: { date: string; doc_type: string | null } | null = null;
    if (!apiKey) read = failed(path, 'failed');
    else {
-      // The team's lists and the document_scans setting, in one query, started next to the downloads.
+      // The team's lists, the document_scans setting and the evidence_signup switch, in one query, started next to the downloads.
       const settings = loadIntakeSettings(svc);
+      // EVIDENCE: the switch is on for this person and they are not on the Indonesia track. The market is asked only
+      // when the switch is on, so with it off the queries are exactly today's.
+      const evidence = settings.then((s) => (evidenceSignupOn(s.evidenceSignup.value, s.evidenceSignup.testIds, userId) ? notIndonesia(svc, userId) : false));
       // Setting on only: the borrower's real name for the copy (own cash-ins), waited for by the background save alone.
-      const holder = settings.then((s) => (s.scans ? loadHolderName(svc, userId, row.id) : null));
+      // EVIDENCE: also when the switch is on (their own money in is not asked about as someone else's).
+      const holder = settings.then(async (s) => (s.scans || (await evidence) ? loadHolderName(svc, userId, row.id) : null));
       const files = await Promise.all(
          list.map(async (p) => {
             const file = await svc.storage.from(BUCKET).download(p);
@@ -303,11 +311,73 @@ export async function readIntakeUpload(
          read = out ? toIntakeRead(card as 'proof' | 'bill' | 'gcash' | 'extra', path, out.read, doc, { lists }) : failed(path, 'failed');
          // A payslip: which cut-offs came, which one is still needed, and the month's pay once both are in.
          if (card === 'proof' && out) read = payslipCard(read, doc);
+         // EVIDENCE (read-then-ask): the lines this read cannot explain, worked out in code from this read's own rows
+         // (scanFacts, never the document_scans table), kept trimmed on the saved read for the borrower's tap
+         // questions (intakeFollowups.ts). And a start date printed on it, for the record. Switch off: nothing.
+         if (card !== 'bill' && doc && read.readable && (read.currency ?? 'PHP').toUpperCase() === 'PHP' && (await evidence)) {
+            const facts = scanFacts(doc, { holderName: await holder });
+            const lines = Array.isArray(doc.payslip?.deduction_lines) && doc.payslip.deduction_lines.length > 0;
+            read = withAsks(read, asksOf(card as AskCard, facts, { lines }));
+            const hired = hireDateOf(doc);
+            if (hired) paper = { date: hired, doc_type: read.doc_type };
+         }
       }
    }
-   const { error } = await svc.rpc('intake_save_read', { p_id: row.id, p_card: card, p_read: read });
+   let { error } = await svc.rpc('intake_save_read', { p_id: row.id, p_card: card, p_read: read });
+   // EVIDENCE: the asks never fail a save: refused with them, the read is saved again without them.
+   if (error && 'asks' in read) {
+      read = withoutAsks(read);
+      ({ error } = await svc.rpc('intake_save_read', { p_id: row.id, p_card: card, p_read: read }));
+   }
    if (error) console.warn('intake read: save failed', error.message);
+   else if (paper) await keepPaperDate(svc, userId, row.id, card, path, paper);
    return { ok: true, read };
+}
+
+/** EVIDENCE: not on the Indonesia track (users.market). Unreadable = no (nothing new for them). Never throws. */
+async function notIndonesia(svc: SupabaseClient, userId: string): Promise<boolean> {
+   try {
+      const { data, error } = await svc.from('users').select('market').eq('id', userId).maybeSingle();
+      return !error && (data as { market?: string | null } | null)?.market !== 'ID';
+   } catch {
+      return false;
+   }
+}
+
+/** Whole months from a YYYY-MM-DD date to today (YYYY-MM-DD); null when it is in the future. Pure. */
+export const monthsSince = (date: string, today: string): number | null => {
+   const [y1, m1, d1] = date.split('-').map(Number);
+   const [y2, m2, d2] = today.split('-').map(Number);
+   const months = (y2 - y1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0);
+   return Number.isFinite(months) && months >= 0 ? months : null;
+};
+
+/**
+ * EVIDENCE (switch evidence_signup): the job start date printed on a read paper (a payslip's date hired, a certificate's
+ * start date), written by the server with the service role as job_start:paper, so a borrower can never type one in
+ * (public.evidence_signup_save refuses the key). Record only: no hold, no reject, no score. Re-reading the same card
+ * clears it first (public.intake_save_read). Never throws.
+ */
+async function keepPaperDate(
+   svc: SupabaseClient,
+   userId: string,
+   preScreeningId: string,
+   card: string,
+   path: string,
+   paper: { date: string; doc_type: string | null }
+): Promise<void> {
+   try {
+      const value = { date: paper.date, months: monthsSince(paper.date, manilaToday()), card, path, doc_type: paper.doc_type };
+      const { error } = await svc
+         .from('borrower_evidence')
+         .upsert(
+            { user_id: userId, pre_screening_id: preScreeningId, claim: 'job_start', key: 'job_start:paper', value, source: 'system', updated_at: new Date().toISOString() },
+            { onConflict: 'user_id,key' }
+         );
+      if (error) console.warn('intake read: paper date not kept', error.message);
+   } catch (err) {
+      console.warn('intake read: paper date not kept', err instanceof Error ? err.message : String(err));
+   }
 }
 
 /**
@@ -374,12 +444,17 @@ export async function loadLists(svc: SupabaseClient): Promise<Lists> {
 }
 
 /**
- * The lists above plus the document_scans and income_definitions settings (documentScans.ts, incomeDefinitions.ts),
- * in one query. Never throws: anything unreadable = the seeds, scans off and definitions off.
+ * The lists above plus the document_scans and income_definitions settings (documentScans.ts, incomeDefinitions.ts) and
+ * the evidence_signup switch, in one query. Never throws: anything unreadable = the seeds, scans off and definitions off.
  */
-export async function loadIntakeSettings(svc: SupabaseClient): Promise<{ lists: Lists; scans: boolean; definitions: boolean }> {
+export async function loadIntakeSettings(
+   svc: SupabaseClient
+): Promise<{ lists: Lists; scans: boolean; definitions: boolean; evidenceSignup: { value: string | null; testIds: string | null } }> {
    try {
-      const { data } = await svc.from('telegram_bot_settings').select('key, value').in('key', ['gambling_merchants', 'lender_names', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY]);
+      const { data } = await svc
+         .from('telegram_bot_settings')
+         .select('key, value')
+         .in('key', ['gambling_merchants', 'lender_names', DOCUMENT_SCANS_KEY, INCOME_DEFINITIONS_KEY, 'evidence_signup', 'evidence_signup_test_user_ids']);
       const rows = (data as Array<{ key: string; value: string | null }> | null) ?? [];
       const parse = (key: string) => {
          try {
@@ -391,9 +466,14 @@ export async function loadIntakeSettings(svc: SupabaseClient): Promise<{ lists: 
       return {
          lists: { merchants: toList(parse('gambling_merchants'), GAMBLING_SEED), lenders: toList(parse('lender_names'), LENDER_SEED) },
          scans: scansOnValue(rows.find((r) => r.key === DOCUMENT_SCANS_KEY)?.value),
-         definitions: incomeDefinitionsFromRows(rows)
+         definitions: incomeDefinitionsFromRows(rows),
+         // EVIDENCE: the evidence_signup switch (off | test | on) and its test user ids; decided per person by the caller.
+         evidenceSignup: {
+            value: rows.find((r) => r.key === 'evidence_signup')?.value ?? null,
+            testIds: rows.find((r) => r.key === 'evidence_signup_test_user_ids')?.value ?? null
+         }
       };
    } catch {
-      return { lists: DEFAULT_LISTS, scans: false, definitions: false };
+      return { lists: DEFAULT_LISTS, scans: false, definitions: false, evidenceSignup: { value: null, testIds: null } };
    }
 }

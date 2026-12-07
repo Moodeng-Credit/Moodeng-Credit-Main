@@ -6,8 +6,8 @@ import { useRef, useState } from 'react';
 
 import { Loader2 } from 'lucide-react';
 
-import { PROOF_COPY, UI } from '@/app/screen/intake/copy';
-import { GscoreCard, HowToSteps, LANDS_ICONS, SeenRecap } from '@/app/screen/intake/EvidenceBits';
+import { EVIDENCE, PROOF_COPY, UI } from '@/app/screen/intake/copy';
+import { boldText, GscoreCard, HowToSteps, LANDS_ICONS, SeenRecap } from '@/app/screen/intake/EvidenceBits';
 import { Chips, Fold, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
 import {
    appWhyOptions,
@@ -63,6 +63,8 @@ export type EvidenceParts = {
     * file again; false = the tries are used up and the card has moved on.
     */
    seen?: { facts: SeenFacts; onOk: () => void; onWrong: () => boolean } | null;
+   /** F-HALF: the "send the other half" payslip step in the spec's words (when both halves are named by their dates). */
+   half?: boolean;
    /** S-GSCORE: a screenshot (or photo) picked; "Okay, in the call". */
    onGscoreFiles?: (files: File[]) => void;
    onGscoreCall?: () => void;
@@ -141,6 +143,8 @@ export default function IntakeCard({
       // EVIDENCE: the exact action (proof card) and the read recap; both absent with the switch off.
       const exact = card === 'proof' ? (evidence?.exact ?? null) : null;
       const seen = card === 'proof' && have && !busy && need == null ? (evidence?.seen ?? null) : null;
+      // EVIDENCE F-HALF: the half that came and the half to send, in one line (absent with the switch off).
+      const halfLine = Boolean(card === 'proof' && evidence?.half && need && halves?.got.length && onAddMore);
       return (
          <>
             {exact && !have && !busy ? (
@@ -197,7 +201,7 @@ export default function IntakeCard({
                      if (seen.onWrong()) fileRef.current?.click();
                   }}
                />
-            ) : have ? (
+            ) : have && !halfLine ? (
                <div
                   className="flex items-center justify-center gap-2 rounded-[16px] bg-[#eefaf0] px-4 py-3 text-[15px] font-bold text-[#2f7a3a] dark:bg-[#15291a] dark:text-[#8fe0a0]"
                   role="status"
@@ -205,7 +209,28 @@ export default function IntakeCard({
                   {halves?.got.length ? (halves.full ? UI.gotMonth(halves.got) : UI.gotPayslip(halves.got))[lang] : UI.gotIt[lang]} ✓
                </div>
             ) : null}
-            {have && !busy && need != null && onAddMore ? (
+            {have && !busy && halfLine && need && halves ? (
+               // EVIDENCE F-HALF: "This payslip is Nov 1–15. Now send Nov 16–30." · "Send the other half" · a small link.
+               <>
+                  <p
+                     className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] text-[#7a4b00] dark:bg-[#2e2412] dark:text-[#f3cd85]"
+                     data-testid="proof-gap"
+                     role="status"
+                  >
+                     {boldText(EVIDENCE.half(halves.got.join(' + '), need)[lang])}
+                  </p>
+                  <PrimaryButton onClick={() => ((adding.current = true), fileRef.current?.click())}>
+                     {EVIDENCE.halfButton[lang]}
+                  </PrimaryButton>
+                  <button
+                     className="text-center text-[14px] font-semibold text-[#7661f9] underline"
+                     onClick={() => onCommit(value, false)}
+                     type="button"
+                  >
+                     {EVIDENCE.halfOnce[lang]}
+                  </button>
+               </>
+            ) : have && !busy && need != null && onAddMore ? (
                <>
                   <p
                      className="rounded-[16px] bg-[#fff6e5] px-4 py-3 text-[15px] font-semibold text-[#7a4b00] dark:bg-[#2e2412] dark:text-[#f3cd85]"

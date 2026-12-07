@@ -212,7 +212,54 @@ export const EVIDENCE = {
       t(
          `Choose ${m.en} 1 to ${m.en} ${d}`,
          `Piliin ang ${m.fil} 1 hanggang ${m.fil} ${d}` // FIL: native check
-      )
+      ),
+   // Read-then-ask follow-ups (src/lib/intake/followups.ts). Amount, date and name come from the read, never an AI.
+   askSender: (peso: string, date: Text, sender: string) =>
+      t(
+         `**${peso}** came in on **${date.en}** from **${sender}**. Who is that?`,
+         `**${peso}** ang pumasok noong **${date.fil}** mula kay **${sender}**. Sino iyon?` // FIL: native check
+      ),
+   askCashIn: (peso: string, date: Text) =>
+      t(
+         `You put in **${peso} cash** on **${date.en}**. Where was it from?`,
+         `Nag-cash in ka ng **${peso}** noong **${date.fil}**. Saan ito galing?` // FIL: native check
+      ),
+   askDeduct: (peso: string, label: string) =>
+      t(
+         `**${peso}** goes to **${label}** each payday. Still paying it?`,
+         `**${peso}** ang napupunta sa **${label}** kada sweldo. Binabayaran mo pa ba?` // FIL: native check
+      ),
+   askLump: (peso: string) =>
+      t(
+         `**${peso}** was taken from your pay. What is the **biggest part**?`,
+         `**${peso}** ang kinaltas sa sweldo mo. Ano ang **pinakamalaking parte**?` // FIL: native check
+      ),
+   askLumpAmount: t(
+      'How much goes to it each payday?',
+      'Magkano ang napupunta rito kada sweldo?' // FIL: native check
+   ),
+   askOtherWho: t(
+      'Who is it?',
+      'Sino ito?' // FIL: native check
+   ),
+   askOtherFrom: t(
+      'Where was it from?',
+      'Saan ito galing?' // FIL: native check
+   ),
+   // F-HALF: the "send the other half" payslip step, in the spec's words (only with the switch on).
+   half: (got: string, need: string) =>
+      t(
+         `This payslip is **${got}**. Now send **${need}**.`,
+         `Ang payslip na ito ay **${got}**. Ngayon, i-send ang **${need}**.` // FIL: native check
+      ),
+   halfButton: t(
+      'Send the other half',
+      'I-send ang kabilang kalahati' // FIL: native check
+   ),
+   halfOnce: t(
+      'I am paid once a month',
+      'Isang beses lang ako sinasahuran kada buwan' // FIL: native check
+   )
 };
 /** The month name for the upload card (month = 0..11, from src/lib/intake/evidence.ts lastFullMonth). */
 export const monthText = (month: number): Text => t(EVIDENCE.months.en[month] ?? '', EVIDENCE.months.fil[month] ?? '');
@@ -231,6 +278,20 @@ export const monthSteps = (steps: readonly HowToStep[], month: number, days: num
 export const datesText = (from: string, to: string, lang: Lang) => {
    const d = (iso: string) => `${EVIDENCE.shortMonths[lang][Number(iso.slice(5, 7)) - 1] ?? ''} ${Number(iso.slice(8, 10))}`;
    return from === to ? d(from) : `${d(from)} – ${d(to)}`;
+};
+/** ₱8,400 (whole pesos), as the read recap shows money. */
+export const pesoText = (n: number) => `₱${Math.round(n).toLocaleString('en-US')}`;
+/**
+ * A read-then-ask follow-up's question (src/lib/intake/followups.ts), with the read's own amount, date and name filled
+ * in. **…** is drawn bold.
+ */
+export const followupTitle = (f: { kind: 'sender' | 'cash_in' | 'deduct' | 'lump'; php: number; date: string | null; text: string | null }, lang: Lang): string => {
+   const day: Text = f.date ? t(datesText(f.date, f.date, 'en'), datesText(f.date, f.date, 'fil')) : t('', '');
+   const peso = pesoText(f.php);
+   if (f.kind === 'sender') return EVIDENCE.askSender(peso, day, f.text ?? '')[lang];
+   if (f.kind === 'cash_in') return EVIDENCE.askCashIn(peso, day)[lang];
+   if (f.kind === 'deduct') return EVIDENCE.askDeduct(peso, f.text ?? '')[lang];
+   return EVIDENCE.askLump(peso)[lang];
 };
 
 /** The proof card follows their money: one payslip / money coming in / the money coming in (family). */
