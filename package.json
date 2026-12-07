@@ -89,6 +89,7 @@
       "recharts": "^3.8.1",
       "redux-persist": "^6.0.0",
       "sass": "^1.97.0",
+      "sharp": "^0.34.5",
       "tailwindcss": "^3.4.17",
       "vconsole": "^3.15.1",
       "viem": "^2.43.5",

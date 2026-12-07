@@ -5,6 +5,7 @@ import { useState } from 'react';
 import useWallet, { useActivePaymentMethod } from '@/hooks/useWallet';
 
 import OpenfortFundingTest from '@/app/admin/OpenfortFundingTest';
+import StatementReaderTestCard from '@/app/admin/StatementReaderTestCard';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 import AnyNetworkDeposit from '@/views/repay/AnyNetworkDeposit';
 
@@ -588,6 +589,7 @@ function StableyardBankPayoutCard() {
 export default function TestLabSection() {
    return (
       <div className="space-y-6">
+         <StatementReaderTestCard />
          <StableyardCheckCard />
          <StableyardOnboardingCard />
          <StableyardQrCard />

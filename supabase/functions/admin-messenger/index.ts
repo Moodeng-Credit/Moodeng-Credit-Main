@@ -177,6 +177,14 @@ serve(async (req) => {
       if (!adminRow) return json({ error: 'Forbidden: admin account required' }, 403);
    }
 
+   // Admin → Test lab → "Statement photo reader" (test only, nothing stored): the photos come as a form, not JSON.
+   // Loaded only when called, so the rest of this function never loads the image code.
+   if ((req.headers.get('Content-Type') ?? '').toLowerCase().startsWith('multipart/form-data')) {
+      const { statementReaderTest } = await import('../_shared/statementPhotoRead.ts');
+      const out = await statementReaderTest(req, svc, { adminToken: Deno.env.get('ADMIN_API_TOKEN'), deepseekKey: Deno.env.get('DEEPSEEK_API_KEY') });
+      return json(out.body, out.status);
+   }
+
    const body = await req.json().catch(() => ({}));
 
    // Admin → Users → one person's page: Didit photos + what they verified with (not SendPulse).
