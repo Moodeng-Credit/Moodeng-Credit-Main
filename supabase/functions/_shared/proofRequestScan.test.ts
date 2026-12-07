@@ -134,14 +134,25 @@ const run = async (scans: 'on' | 'off', opts: { deepseekFails?: boolean; saveFai
       other.push(`${u} ${String(init?.body ?? '')}`);
       return Promise.resolve(new Response('{"ok":true,"result":{"message_id":1}}', { status: 200 }));
    }) as typeof fetch;
-   Deno.env.set('DEEPSEEK_API_KEY', 'ds-test');
-   Deno.env.set('TELEGRAM_API_TOKEN', 'tg-test');
    try {
-      const result = await pingProofRequest(svc as never, REQ);
-      await new Promise((r) => setTimeout(r, 80));
-      return { result, gemini, deepseek, other, calls, rpcs };
+      return await withEnv({ DEEPSEEK_API_KEY: 'ds-test', TELEGRAM_API_TOKEN: 'tg-test' }, async () => {
+         const result = await pingProofRequest(svc as never, REQ);
+         await new Promise((r) => setTimeout(r, 80));
+         return { result, gemini, deepseek, other, calls, rpcs };
+      });
    } finally {
       globalThis.fetch = real;
+   }
+};
+
+/** Set env vars for one run, then put back whatever was there (a later test file must not reach a real API). */
+const withEnv = async <T>(vars: Record<string, string | null>, fn: () => Promise<T>): Promise<T> => {
+   const before = Object.fromEntries(Object.keys(vars).map((k) => [k, Deno.env.get(k)]));
+   for (const [k, v] of Object.entries(vars)) v === null ? Deno.env.delete(k) : Deno.env.set(k, v);
+   try {
+      return await fn();
+   } finally {
+      for (const [k, v] of Object.entries(before)) v === undefined ? Deno.env.delete(k) : Deno.env.set(k, v);
    }
 };
 
@@ -238,8 +249,9 @@ Deno.test('copyProofFiles: the copy read carries its own usage label; no key = n
       mime: 'image/jpeg',
       bytes: JPG(n) as Uint8Array<ArrayBuffer>
    });
-   Deno.env.set('DEEPSEEK_API_KEY', 'ds-test');
-   await Promise.all(copyProofFiles(svc as never, { id: REQ, user_id: USER }, [f('a', 1), f('b', 2), f('a', 3)], read));
+   await withEnv({ DEEPSEEK_API_KEY: 'ds-test' }, () =>
+      Promise.all(copyProofFiles(svc as never, { id: REQ, user_id: USER }, [f('a', 1), f('b', 2), f('a', 3)], read))
+   );
    assertEquals(
       seen.sort((x, y) => x.files - y.files),
       [
@@ -247,6 +259,7 @@ Deno.test('copyProofFiles: the copy read carries its own usage label; no key = n
          { files: 2, feature: GEMINI_COPY_FEATURE, scan: true }
       ]
    );
-   Deno.env.delete('DEEPSEEK_API_KEY');
-   assertEquals(copyProofFiles(svc as never, { id: REQ, user_id: USER }, [f('a', 1)], read), [null]);
+   await withEnv({ DEEPSEEK_API_KEY: null }, () =>
+      Promise.resolve(assertEquals(copyProofFiles(svc as never, { id: REQ, user_id: USER }, [f('a', 1)], read), [null]))
+   );
 });
