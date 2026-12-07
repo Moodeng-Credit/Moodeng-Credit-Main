@@ -22,7 +22,7 @@ import { readCoeFor } from './coeSalary.ts';
 import { type ClipCheck, clipWarnings, GEMINI_MODEL, type GeminiResult, gradeWithGemini, LYING_CAP, lyingDown, settingCut } from './geminiPreScreen.ts';
 import { type Extracted, type IncomeProofRead, parseRepayChance, readIncomeDoc, readIncomeProof } from './incomeDocs.ts';
 import { copyGeminiGraded, DOCUMENT_SCANS_KEY, keepDocumentScan, scansOnValue } from './documentScans.ts';
-import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withIncomeDefinitions } from './incomeDefinitions.ts';
+import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { intakeCardLines, placeIntake } from './intakePlacement.ts';
 import { statementForPreScreening } from './statementTeam.ts'; // HOOK: statement step
 import { incomeCheckRow } from './incomeCheckLink.ts';
@@ -521,7 +521,7 @@ export const combineReads = (reads: ModelRead[]): ModelRead | null => {
 };
 
 /** The backup grader's system prompt; income_definitions on adds the definitions. Off = SYSTEM. Pure. */
-export const backupGradeSystem = (definitions = false): string => withIncomeDefinitions(SYSTEM, definitions === true);
+export const backupGradeSystem = (definitions = false): string => withScoringIncomeDefinitions(SYSTEM, definitions === true);
 
 async function gradeOnce(apiKey: string, model: string, user: string, definitions = false): Promise<ModelRead> {
    const res = await fetch(CHAT_URL, {

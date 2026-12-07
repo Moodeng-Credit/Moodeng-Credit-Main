@@ -9,7 +9,7 @@ import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import type { IncomeProofRead } from './incomeDocs.ts';
 import { MEDICAL_PROMPT, type MedicalRead, MONEY_GRADE_PROMPT, PHOTO_PROMPT, STORY_CHECK_PROMPT, type PhotoCheck, toMedical, toPhotoCheck, worstMedical } from './prescreenV2.ts';
 import { withToday } from './aiToday.ts';
-import { withIncomeDefinitions } from './incomeDefinitions.ts';
+import { withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { WHOLE_MONTH_RULE } from './wholeMonthProof.ts';
 
 export { GEMINI_MODEL };
@@ -264,7 +264,7 @@ export const parseGeminiJson = (text: string): RawRead => {
 };
 
 /** The grader's system prompt; income_definitions on adds the definitions. Off = SYSTEM. Pure. */
-export const gradeSystem = (definitions = false): string => withIncomeDefinitions(SYSTEM, definitions === true);
+export const gradeSystem = (definitions = false): string => withScoringIncomeDefinitions(SYSTEM, definitions === true);
 
 /** One read; a reply that still isn't JSON after parseGeminiJson is asked for once more (a fresh answer). */
 async function readOnce(key: string, parts: unknown[], system: string): Promise<RawRead> {

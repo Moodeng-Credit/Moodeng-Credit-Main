@@ -12,7 +12,7 @@
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { withToday } from './aiToday.ts';
-import { loadIncomeDefinitions, withIncomeDefinitions } from './incomeDefinitions.ts';
+import { loadIncomeDefinitions, readerKeepsItsPrompt } from './incomeDefinitions.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { isLockedPdf } from './lockedPdfAsk.ts';
@@ -205,7 +205,7 @@ const toBase64 = (bytes: Uint8Array) => {
 };
 
 /** The COE reader's system prompt; income_definitions on adds the definitions. Off = SYSTEM. Pure. */
-export const coeSystem = (definitions = false): string => withIncomeDefinitions(SYSTEM, definitions === true);
+export const coeSystem = (definitions = false): string => readerKeepsItsPrompt(SYSTEM, definitions === true);
 
 async function readOnce(key: string, name: string, file: { mime: string; bytes: Uint8Array }, definitions = false): Promise<unknown> {
    const res = await fetch(`${URL_BASE}/${GEMINI_MODEL}:generateContent`, {

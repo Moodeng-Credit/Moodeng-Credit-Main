@@ -16,7 +16,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { linkRows } from './adminCards.ts';
 import { withToday } from './aiToday.ts';
-import { loadIncomeDefinitions, withIncomeDefinitions } from './incomeDefinitions.ts';
+import { loadIncomeDefinitions, withIncomeDefinitions, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { blockRows, hasLinkedFlag } from './blockForGood.ts';
 import { GEMINI_MODEL } from './geminiPreScreen.ts';
@@ -263,7 +263,7 @@ Reply with only json: {"read": "...", "answered_all": true | false, "quality": "
 /** The question writer's system prompt; income_definitions on adds the definitions (incomeDefinitions.ts). Off = DRAFT_SYSTEM. Pure. */
 export const draftSystem = (definitions = false): string => withIncomeDefinitions(DRAFT_SYSTEM, definitions === true);
 /** The reply round reader's system prompt; income_definitions on adds the definitions. Off = ROUND_SYSTEM. Pure. */
-export const roundSystem = (definitions = false): string => withIncomeDefinitions(ROUND_SYSTEM, definitions === true);
+export const roundSystem = (definitions = false): string => withScoringIncomeDefinitions(ROUND_SYSTEM, definitions === true);
 
 export type AnswerRead = { read: string | null; answered_all: boolean; score: number | null; cleared?: boolean };
 /** Gemini's read of their replies, cleaned. Pure. */
@@ -562,7 +562,7 @@ const FLAG_SYSTEM = `A small lender auto-approves people whose pre-screening sco
 Reply with only json: {"red_flags": [{"code": "name_mismatch" | "fake_document" | "sick_family" | "debt_cycle" | "allowance_only" | "mule_or_gambling" | "self_issued_proof" | "no_real_need", "why": "a few plain words"}]} — an empty list when there are none.`;
 
 /** The red-flag check's system prompt; income_definitions on adds the definitions. Off = FLAG_SYSTEM. Pure. */
-export const redFlagSystem = (definitions = false): string => withIncomeDefinitions(FLAG_SYSTEM, definitions === true);
+export const redFlagSystem = (definitions = false): string => withScoringIncomeDefinitions(FLAG_SYSTEM, definitions === true);
 
 const FLAG_LABEL: Record<string, string> = {
    name_mismatch: 'name on the document doesn’t match',

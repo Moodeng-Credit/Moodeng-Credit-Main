@@ -14,7 +14,7 @@
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { GEMINI_MODEL } from './geminiModel.ts';
-import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, loadIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
+import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, loadIncomeDefinitions, withTeamScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { peso, shortDate, statementApp, statementWorries } from './statementWords.ts';
 
 // deno-lint-ignore no-explicit-any
@@ -510,7 +510,7 @@ export const aiInput = (checks: RiskCheck[], f: Facts, names: string[] = []) => 
 };
 
 /** The risk check's system prompt; income_definitions on adds the definitions and TEAM_PROOF_LINE. Off = RISK_SYSTEM. Pure. */
-export const riskSystem = (definitions = false): string => withTeamIncomeDefinitions(RISK_SYSTEM, definitions === true);
+export const riskSystem = (definitions = false): string => withTeamScoringIncomeDefinitions(RISK_SYSTEM, definitions === true);
 
 const askGemini = async (svc: Svc, input: unknown, definitions = false): Promise<RiskAi> => {
    const { data: key } = await svc.rpc('gemini_api_key');

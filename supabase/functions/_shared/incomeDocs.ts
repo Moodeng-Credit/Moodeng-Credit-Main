@@ -13,7 +13,7 @@ import { fileMarkers, gcashRefIssues, type ImageInfo, imageInfo, isAiSize, rowKe
 import { sendTelegramFiles, sendTelegramMessage, type TelegramInlineKeyboard, type TelegramUpload } from './telegram.ts';
 import { idLocaleOf, idResendReason, isIdTrackUser, loadIdStatus, notifyIdNextStep, sendIdTelegram } from './idTrack.ts';
 import { withToday } from './aiToday.ts';
-import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue, loadIncomeDefinitions, withIncomeDefinitions, withTeamIncomeDefinitions } from './incomeDefinitions.ts';
+import { INCOME_DEFINITIONS_KEY, incomeDefinitionsOnValue, loadIncomeDefinitions, readerKeepsItsPrompt, withTeamScoringIncomeDefinitions } from './incomeDefinitions.ts';
 import { docMonthlyPhp, incomeLadderLine } from './incomeLadder.ts';
 import { frequencyOf, payMonth, type PayMonth, type Slip } from './payslipMonth.ts';
 import { chatTokens, logAiUsage } from './aiUsage.ts';
@@ -1266,7 +1266,7 @@ export const readerNote = (opts: { bill?: boolean; note?: string; scan?: boolean
  * The reader's whole system prompt: SYSTEM, the extra notes, then (income_definitions on) the definitions. Off is
  * exactly SYSTEM + extraSystem, as before. Pure.
  */
-export const readerSystem = (extraSystem = '', definitions = false): string => withIncomeDefinitions(SYSTEM + extraSystem, definitions === true);
+export const readerSystem = (extraSystem = '', definitions = false): string => readerKeepsItsPrompt(SYSTEM + extraSystem, definitions === true);
 
 const extract = async (apiKey: string, files: LoadedFile[], extraSystem = '', open: PdfOpen = {}): Promise<Extracted> => {
    const doc = await extractOnce(apiKey, files, extraSystem, open);
@@ -1547,7 +1547,7 @@ Cite document rows like [T3] when you mention a number from them. Do not invent 
 {"verdict": "lend" | "maybe" | "decline", "note": "at most 4 short plain sentences", "ask": ["up to 2 questions for the team to ask them"], "repay_chance": 0-100, "reasons": ["short reason", "short reason"], "mismatches": ["short", "short"]}`;
 
 /** The opinion's system prompt; income_definitions on adds the definitions and TEAM_PROOF_LINE. Off = OPINION_SYSTEM. Pure. */
-export const opinionSystem = (definitions = false): string => withTeamIncomeDefinitions(OPINION_SYSTEM, definitions === true);
+export const opinionSystem = (definitions = false): string => withTeamScoringIncomeDefinitions(OPINION_SYSTEM, definitions === true);
 
 const writeOpinion = async (apiKey: string, input: Record<string, unknown>, definitions = false): Promise<AiOpinion | null> => {
    type Out = { verdict?: string; note?: string; ask?: unknown; repay_chance?: unknown; reasons?: unknown; mismatches?: unknown };
