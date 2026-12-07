@@ -36,6 +36,29 @@ export const withIncomeDefinitions = (system: string, on: boolean): string => (o
 export const withTeamIncomeDefinitions = (system: string, on: boolean): string =>
    on === true ? `${withIncomeDefinitions(system, true)}\n${TEAM_PROOF_LINE}` : system;
 
+/**
+ * Added for every AI whose answer feeds a score, a chance, a verdict or an automatic decision (pre-screening grade,
+ * red flags, reply-round read, lending opinion, risk verdict, after-call read, next-loan read), only when on: the
+ * definitions change the WORDS, never the result.
+ */
+export const SCORE_GUARD_LINE =
+   'These definitions are for the words you use only. Do not raise or lower any score, chance, verdict or decision because of them; decide exactly as the rules above say.';
+
+/** As withIncomeDefinitions, plus SCORE_GUARD_LINE on its own line when on. Pure. */
+export const withScoringIncomeDefinitions = (system: string, on: boolean): string =>
+   on === true ? `${withIncomeDefinitions(system, true)}\n${SCORE_GUARD_LINE}` : system;
+
+/** As withTeamIncomeDefinitions, plus SCORE_GUARD_LINE on its own line when on. Pure. */
+export const withTeamScoringIncomeDefinitions = (system: string, on: boolean): string =>
+   on === true ? `${withTeamIncomeDefinitions(system, true)}\n${SCORE_GUARD_LINE}` : system;
+
+/**
+ * The readers that only COPY what a document or video shows (document reader, COE reader, interview video read) never
+ * get the definitions: their "readable / not proof of income" answer gates the application, and they gain nothing
+ * from them. Kept as a function so the call sites say why. Pure: always the same string.
+ */
+export const readerKeepsItsPrompt = (system: string, _on?: boolean): string => system;
+
 /** How long one read of the setting is reused in this function instance. */
 export const INCOME_DEFINITIONS_TTL_MS = 60_000;
 

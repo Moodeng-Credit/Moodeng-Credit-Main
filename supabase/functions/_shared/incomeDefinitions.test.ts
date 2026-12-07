@@ -20,6 +20,7 @@ import {
    incomeDefinitionsOnValue,
    loadIncomeDefinitions,
    resetIncomeDefinitionsCache,
+   SCORE_GUARD_LINE,
    TEAM_PROOF_LINE,
    withIncomeDefinitions,
    withTeamIncomeDefinitions
@@ -36,6 +37,8 @@ import { STATEMENT_NOTE, statementDeps } from './statementRead.ts';
 const HEAD = 'DEFINITIONS (use these words the same way every time)';
 const on = (s: string) => `${s}\n\n${INCOME_DEFINITIONS}`;
 const teamOn = (s: string) => `${on(s)}\n${TEAM_PROOF_LINE}`;
+const scoreOn = (s: string) => `${on(s)}\n${SCORE_GUARD_LINE}`;
+const teamScoreOn = (s: string) => `${teamOn(s)}\n${SCORE_GUARD_LINE}`;
 
 // ── the helper ─────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -108,26 +111,26 @@ Deno.test('loadIncomeDefinitions: read once a minute, never throws, unreadable =
 
 // ── every wired prompt: off = the prompt as it was, on = + the definitions ───────────────────────────────────
 
-const BUILT: Array<[string, (on: boolean) => string, 'plain' | 'team']> = [
-   ['pre-screening grade (Gemini)', gradeSystem, 'plain'],
-   ['pre-screening backup grade (DeepSeek)', backupGradeSystem, 'plain'],
-   ['document reader', (d) => readerSystem('', d), 'plain'],
-   ['document reader + payslip list note', (d) => readerSystem(PAYSLIP_LIST_NOTE, d), 'plain'],
-   ['lending opinion', opinionSystem, 'team'],
-   ['COE reader', coeSystem, 'plain'],
-   ['interview: video answer', (d) => videoSystem('answer', d), 'plain'],
-   ['interview: video show', (d) => videoSystem('show', d), 'plain'],
+const BUILT: Array<[string, (on: boolean) => string, 'plain' | 'team' | 'none' | 'score' | 'teamscore']> = [
+   ['pre-screening grade (Gemini)', gradeSystem, 'score'],
+   ['pre-screening backup grade (DeepSeek)', backupGradeSystem, 'score'],
+   ['document reader', (d) => readerSystem('', d), 'none'],
+   ['document reader + payslip list note', (d) => readerSystem(PAYSLIP_LIST_NOTE, d), 'none'],
+   ['lending opinion', opinionSystem, 'teamscore'],
+   ['COE reader', coeSystem, 'none'],
+   ['interview: video answer', (d) => videoSystem('answer', d), 'none'],
+   ['interview: video show', (d) => videoSystem('show', d), 'none'],
    ['call brief', callBriefSystem, 'team'],
    ['call summary', callSummarySystem, 'plain'],
    ['after-call document picker', pickSystem, 'plain'],
-   ['after-call document read', followupReadSystem, 'plain'],
-   ['risk verdict', riskSystem, 'team'],
+   ['after-call document read', followupReadSystem, 'score'],
+   ['risk verdict', riskSystem, 'teamscore'],
    ['AI brain borrower read', (d) => reviewSystem([], null, d), 'team'],
    ['AI brain borrower read (lessons, record)', (d) => reviewSystem(['Lesson one.'], { finished: 40, onTimePct: 82 }, d), 'team'],
    ['Messenger follow-up questions', draftSystem, 'plain'],
-   ['Messenger reply round read', roundSystem, 'plain'],
-   ['auto-approve red flags', redFlagSystem, 'plain'],
-   ['ready for a bigger loan', nextLoanSystem, 'plain']
+   ['Messenger reply round read', roundSystem, 'score'],
+   ['auto-approve red flags', redFlagSystem, 'score'],
+   ['ready for a bigger loan', nextLoanSystem, 'score']
 ];
 
 Deno.test('every wired prompt: off has no definitions, on is exactly off + the definitions (team writers + one line)', () => {
@@ -136,8 +139,9 @@ Deno.test('every wired prompt: off has no definitions, on is exactly off + the d
       assert(off.length > 200, name);
       assert(!off.includes(HEAD), `${name}: off must not carry the definitions`);
       assertStrictEquals(build(undefined as unknown as boolean), off, name);
-      assertEquals(build(true), kind === 'team' ? teamOn(off) : on(off), name);
-      assertEquals(build(true).split(HEAD).length, 2, `${name}: the definitions once`);
+      const want = { plain: on(off), team: teamOn(off), none: off, score: scoreOn(off), teamscore: teamScoreOn(off) }[kind];
+      assertEquals(build(true), want, name);
+      assertEquals(build(true).split(HEAD).length, kind === 'none' ? 1 : 2, `${name}: the definitions once (readers: never)`);
    }
 });
 
@@ -205,7 +209,7 @@ const GCASH = {
    id_numbers: []
 };
 
-Deno.test('document reader sends today\'s prompt when off, and the definitions when on; the read is the same', async () => {
+Deno.test('document reader sends today\'s prompt whether the setting is off or on; the read is the same', async () => {
    const file = { name: 'gcash.png', mime: 'image/png', bytes: PNG };
    const none = await fakeDeepSeek(GCASH, () => readIncomeDoc('k', [file]));
    const off = await fakeDeepSeek(GCASH, () => readIncomeDoc('k', [file], { definitions: false }));
@@ -213,7 +217,7 @@ Deno.test('document reader sends today\'s prompt when off, and the definitions w
    assertEquals(none.systems.length, 1);
    assertEquals(body(none.systems[0]), readerSystem(''));
    assertEquals(off.systems.map(body), none.systems.map(body));
-   assertEquals(body(yes.systems[0]), on(readerSystem('')));
+   assertEquals(body(yes.systems[0]), readerSystem('')); // readers never get the definitions
    assertEquals(JSON.stringify(yes.out), JSON.stringify(none.out));
 });
 
@@ -249,7 +253,7 @@ Deno.test('statement reader: the setting comes from the statement settings query
    assertEquals(yes.tables, ['telegram_bot_settings']);
    assertEquals(body(off.systems[0]), readerSystem(STATEMENT_NOTE));
    assertEquals(offExplicit.systems.map(body), off.systems.map(body));
-   assertEquals(body(yes.systems[0]), on(body(off.systems[0])));
+   assertEquals(body(yes.systems[0]), body(off.systems[0])); // readers never get the definitions
 });
 
 Deno.test('intake card read: the setting rides the existing settings query; off = today\'s prompt and queries', async () => {
@@ -279,7 +283,7 @@ Deno.test('intake card read: the setting rides the existing settings query; off 
    assertEquals(off.systems.length, 1);
    assertEquals(body(off.systems[0]), readerSystem(''));
    assertEquals(offExplicit.systems.map(body), off.systems.map(body));
-   assertEquals(body(yes.systems[0]), on(readerSystem('')));
+   assertEquals(body(yes.systems[0]), readerSystem('')); // readers never get the definitions
    assertEquals(JSON.stringify(yes.out), JSON.stringify(off.out));
    assertEquals((await loadIntakeSettings({ from: () => chain({ data: [{ key: INCOME_DEFINITIONS_KEY, value: 'on' }] }) } as never)).definitions, true);
    assertEquals((await loadIntakeSettings({ from: () => chain({ data: null }) } as never)).definitions, false);
@@ -315,7 +319,7 @@ Deno.test('income interview: answer reading and follow-up writing get the defini
    assertEquals(body(sent[1]), on(FOLLOWUP_PROMPT));
 });
 
-Deno.test('income interview: the video read gets the definitions only when on', async () => {
+Deno.test('income interview: the video read keeps its prompt, on or off', async () => {
    const systems: string[] = [];
    const call = (_key: string, system: string) => {
       systems.push(system);
@@ -327,26 +331,26 @@ Deno.test('income interview: the video read gets the definitions only when on', 
    await readVideoAnswer('k', input, call, undefined, true);
    assertEquals(body(systems[0]), videoPrompt('show'));
    assertEquals(body(systems[1]), videoPrompt('show'));
-   assertEquals(body(systems[2]), on(videoPrompt('show')));
+   assertEquals(body(systems[2]), videoPrompt('show')); // readers never get the definitions
 });
 
-Deno.test('pre-screening grade (Gemini): today\'s prompt when off, the definitions when on', async () => {
+Deno.test('pre-screening grade (Gemini): today\'s prompt when off; on adds the definitions and the words-only guard', async () => {
    const reply = { answers: [{ q: 'intro', transcript: 'Hi, I am Ana.', seen: null, score: 7, note: 'ok' }], flags: [], summary: 's' };
    const input = { name: 'Ana Cruz', questions: [{ id: 'intro', text: 'Introduce yourself.' }], answers: [{ q: 'intro', text: 'Hi, I am Ana.', video: null }], incomeFiles: [], examples: [] };
    const off = await fakeGemini(reply, () => gradeWithGemini('k', input));
    const yes = await fakeGemini(reply, () => gradeWithGemini('k', { ...input, incomeDefinitions: true }));
    assert(off.systems.length >= 1);
    for (const s of off.systems) assertEquals(body(s), gradeSystem(false));
-   for (const s of yes.systems) assertEquals(body(s), on(gradeSystem(false)));
+   for (const s of yes.systems) assertEquals(body(s), scoreOn(gradeSystem(false)));
 });
 
-Deno.test('COE reader: today\'s prompt when off, the definitions when on', async () => {
+Deno.test('COE reader: today\'s prompt, on or off', async () => {
    const reply = { kind: 'coe', readable: true, name_matches: true, employer: 'ACME', salary: { amount: 18000, currency: 'PHP', per: 'month', basis: 'basic' }, warnings: [] };
    const file = { mime: 'image/png', bytes: PNG };
    const off = await fakeGemini(reply, () => readCoeSalary('k', 'Ana Cruz', file));
    const yes = await fakeGemini(reply, () => readCoeSalary('k', 'Ana Cruz', file, true));
    for (const s of off.systems) assertEquals(body(s), coeSystem(false));
-   for (const s of yes.systems) assertEquals(body(s), on(coeSystem(false)));
+   for (const s of yes.systems) assertEquals(body(s), coeSystem(false)); // readers never get the definitions
    assertEquals(JSON.stringify(yes.out), JSON.stringify(off.out));
 });
 

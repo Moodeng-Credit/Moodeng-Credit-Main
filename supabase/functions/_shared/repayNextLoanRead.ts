@@ -1,7 +1,7 @@
 import { sendTelegramMessage } from './telegram.ts';
 import { alertDeepSeekFailure } from './deepseekAlert.ts';
 import { withToday } from './aiToday.ts';
-import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withIncomeDefinitions } from './incomeDefinitions.ts';
+import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows, withScoringIncomeDefinitions } from './incomeDefinitions.ts';
 
 // "Ready for a bigger loan?" read, posted as a reply under each "✅ Loan repaid" card in the team
 // Telegram group. DeepSeek gets the borrower's call sheet (+ the Zoom summary if there is one), their
@@ -181,7 +181,7 @@ const loadContext = async (svc: SupabaseClient, loan: Loan) => {
 };
 
 /** The read's system prompt; income_definitions on adds the definitions (incomeDefinitions.ts). Off = SYSTEM_PROMPT. Pure. */
-export const nextLoanSystem = (definitions = false): string => withIncomeDefinitions(SYSTEM_PROMPT, definitions === true);
+export const nextLoanSystem = (definitions = false): string => withScoringIncomeDefinitions(SYSTEM_PROMPT, definitions === true);
 
 const askDeepSeek = async (apiKey: string, userContent: string, definitions = false): Promise<Read | null> => {
    const ctrl = new AbortController();
