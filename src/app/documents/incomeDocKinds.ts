@@ -263,6 +263,16 @@ export const EARN_TYPES: EarnType[] = [
 ];
 
 /** The documents that fit this way of earning; ones that can't show months are left out when months are needed. Pure. */
+/**
+ * ?send=<document> (the dashboard's "Help Moodeng say yes" cards): open the page straight on sending that one
+ * document. Only these; anything else is ignored.
+ */
+export const SEND_DIRECT: Readonly<Record<string, { earn: EarnId; kind: string }>> = {
+   payslip: { earn: 'job', kind: 'payslip' },
+   wallet_history: { earn: 'job', kind: 'wallet_history' },
+   bank_statement: { earn: 'other', kind: 'bank_statement' }
+};
+
 export const kindsFor = (earn: EarnType, monthsNeeded: number) => earn.kinds.filter((k) => monthsNeeded <= 0 || k.askMonths != null);
 
 /** What to send for this document at this step. Pure. */
