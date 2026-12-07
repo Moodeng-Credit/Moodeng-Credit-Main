@@ -20,7 +20,10 @@ export const localCutter: StripCutter = {
    name: 'local',
    cut: async (bytes, _mime, scale) => {
       const out = await cutBands(bytes, { scale });
-      return { strips: out.bands.map((b) => ({ mime: b.mime, bytes: b.bytes, top: b.top, height: b.height, width: b.width, index: b.index })), ms: out.ms };
+      return {
+         strips: out.bands.map((b) => ({ mime: b.mime, bytes: b.bytes, top: b.top, height: b.height, width: b.width, index: b.index })),
+         ms: out.ms
+      };
    }
 };
 
@@ -42,7 +45,12 @@ export const vercelCutter = (key: string, opts: { fetchImpl?: typeof fetch; time
          body: JSON.stringify({ mime, image: toBase64(bytes), bands: BAND_COUNT, overlap: BAND_OVERLAP, scale })
       });
       if (!res.ok) throw new Error(`Vercel ${res.status}: ${(await res.text().catch(() => '')).slice(0, 160)}`);
-      const body = (await res.json()) as { strips?: Array<{ mime?: string; data?: string; top?: number; height?: number; width?: number }>; ms?: number };
+      if (!(res.headers.get('Content-Type') ?? '').includes('application/json'))
+         throw new Error('Vercel sent a page, not strips (is /api/image-strips deployed?)');
+      const body = (await res.json()) as {
+         strips?: Array<{ mime?: string; data?: string; top?: number; height?: number; width?: number }>;
+         ms?: number;
+      };
       const strips = (body.strips ?? []).map((s, index) => ({
          mime: String(s.mime ?? 'image/jpeg'),
          bytes: fromBase64(String(s.data ?? '')),
@@ -86,11 +94,21 @@ export const stripsFor = async (
          const t0 = Date.now();
          try {
             const out = await vercelCutter(opts.key, { fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs }).cut(bytes, mime, scale);
-            return { strips: out.strips, on: 'vercel', fallback: null, vercel_ms: out.ms, vercel_round_trip_ms: Date.now() - t0, supabase_ms: 0 };
+            return {
+               strips: out.strips,
+               on: 'vercel',
+               fallback: null,
+               vercel_ms: out.ms,
+               vercel_round_trip_ms: Date.now() - t0,
+               supabase_ms: 0
+            };
          } catch (err) {
             roundTrip = Date.now() - t0;
             const msg = err instanceof Error ? err.message : String(err);
-            fallback = /timeout|abort/i.test(msg) || (err instanceof DOMException && err.name === 'TimeoutError') ? 'Vercel timed out' : msg.slice(0, 200);
+            fallback =
+               /timeout|abort/i.test(msg) || (err instanceof DOMException && err.name === 'TimeoutError')
+                  ? 'Vercel timed out'
+                  : msg.slice(0, 200);
          }
       }
    }

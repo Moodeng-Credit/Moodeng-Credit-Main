@@ -1,6 +1,6 @@
 // Fake fetch only: no model is called, no key is used (the keys below are made-up strings).
-import { encodeBase64 } from 'https://deno.land/std@0.224.0/encoding/base64.ts';
 import { assert, assertEquals, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { encodeBase64 } from 'https://deno.land/std@0.224.0/encoding/base64.ts';
 
 import { fakeSvc } from './fakeSvc.test-helper.ts';
 import { PAYSLIP_LIST_NOTE, readIncomeDoc } from './incomeDocs.ts';
@@ -11,11 +11,10 @@ import {
    liveReadOptions,
    runArm,
    statementReaderTest,
-   type TestFile,
-   watchDeepseek
+   type TestFile
 } from './statementPhotoRead.ts';
 
-// One fetch for the whole file; each test sets `handler`. The DeepSeek watcher wraps it once.
+// One fetch for the whole file; each test sets `handler`. A run wraps it while it lasts and puts it back after.
 type Call = { url: string; body: Record<string, unknown> };
 let calls: Call[] = [];
 let handler: (url: string, body: Record<string, unknown>) => Response | Promise<Response> = () => new Response('{}');
@@ -25,7 +24,7 @@ globalThis.fetch = (async (input: Request | URL | string, init?: RequestInit) =>
    calls.push({ url, body });
    return await handler(url, body);
 }) as typeof fetch;
-watchDeepseek();
+const testFetch = globalThis.fetch;
 
 const FIXTURE = new URL('./fixtures/statement-photo/', import.meta.url);
 const shot = async (n: 1 | 2): Promise<TestFile> => ({
@@ -235,16 +234,26 @@ Deno.test('gemini_bands: cut on Vercel when the key works; Supabase on request; 
    const { localCutter } = await import('./imageStrips.ts');
    const b64 = (bytes: Uint8Array) => encodeBase64(bytes);
    const local = await localCutter.cut((await shot(1)).bytes, 'image/jpeg', 1);
-   const vercelBody = JSON.stringify({ strips: local.strips.map((s) => ({ mime: s.mime, data: b64(s.bytes), top: s.top, height: s.height, width: s.width })), ms: 90 });
+   const vercelBody = JSON.stringify({
+      strips: local.strips.map((s) => ({ mime: s.mime, data: b64(s.bytes), top: s.top, height: s.height, width: s.width })),
+      ms: 90
+   });
    geminiFake();
    const gemini = handler;
-   handler = (url, body) => (url === 'https://moodeng.app/api/image-strips' ? new Response(vercelBody) : gemini(url, body));
+   handler = (url, body) =>
+      url === 'https://moodeng.app/api/image-strips'
+         ? new Response(vercelBody, { headers: { 'Content-Type': 'application/json' } })
+         : gemini(url, body);
    const onVercel = await runArm('gemini_bands', [await shot(1), await shot(2)], deps({ stripsKey: () => Promise.resolve('made-up-key') }));
    assertEquals(calls.filter((c) => c.url.includes('image-strips')).length, 2);
    assertEquals([onVercel.stats.cut_on, onVercel.stats.vercel_ms, onVercel.stats.image_ms], ['Vercel', 180, 0]);
    assertEquals(onVercel.stats.error, null);
    calls = [];
-   const here = await runArm('gemini_bands', [await shot(1), await shot(2)], deps({ cutOn: 'supabase', stripsKey: () => Promise.resolve('made-up-key') }));
+   const here = await runArm(
+      'gemini_bands',
+      [await shot(1), await shot(2)],
+      deps({ cutOn: 'supabase', stripsKey: () => Promise.resolve('made-up-key') })
+   );
    assertEquals(calls.filter((c) => c.url.includes('image-strips')).length, 0);
    assertEquals(here.stats.cut_on, 'Supabase (chosen)');
    assert(here.stats.image_ms > 0);
@@ -252,6 +261,22 @@ Deno.test('gemini_bands: cut on Vercel when the key works; Supabase on request; 
    assertEquals(noKey.stats.cut_on, 'Supabase (fallback: no key (image_strips_secret not set up))');
    const whole = await runArm('gemini_whole', [await shot(1)], deps());
    assertEquals(whole.stats.cut_on, null);
+   // Vercel answers with a web page (route not deployed): asked once, then the other photo is cut here straight away.
+   calls = [];
+   handler = (url, body) =>
+      url === 'https://moodeng.app/api/image-strips'
+         ? new Response('<html></html>', { headers: { 'Content-Type': 'text/html' } })
+         : gemini(url, body);
+   const page = await runArm('gemini_bands', [await shot(1), await shot(2)], deps({ stripsKey: () => Promise.resolve('made-up-key') }));
+   assertEquals(calls.filter((c) => c.url.includes('image-strips')).length, 1);
+   assertEquals(page.stats.cut_on, 'Supabase (fallback: Vercel sent a page, not strips (is /api/image-strips deployed?))');
+   assertEquals(page.stats.error, null);
+});
+
+Deno.test('the DeepSeek counter leaves fetch as it found it once a run is over', async () => {
+   handler = (url) => (url.startsWith('https://api.deepseek.com/') ? deepseekAnswer([]) : new Response('{}'));
+   await runArm('current', [await shot(1)], deps());
+   assert(globalThis.fetch === testFetch);
 });
 
 Deno.test('gemini_bands_2x: a full-size original is refused with the reason, before any call', async () => {

@@ -122,15 +122,18 @@ export type ArmResult = {
 
 // --- DeepSeek call counter ------------------------------------------------------------------------------------------
 // The live reader (incomeDocs.deepseekJson) logs its tokens but doesn't return them. To show them without touching it,
-// fetch is watched: inside a test run only (AsyncLocalStorage), each DeepSeek answer's usage is added up. Outside a run
-// every call passes straight through, unchanged. Installed once, the first time a test run starts.
+// fetch is watched only while a test run is going: the first run to start wraps globalThis.fetch, the last one to
+// finish puts the original back, so nothing stays patched in a warm worker. Inside a run (AsyncLocalStorage) each
+// DeepSeek answer's usage is added up; any other call, and any call from another request meanwhile, passes straight
+// through unchanged.
 type Tally = { calls: number; input: number; output: number; pending: Promise<unknown>[] };
 const tally = new AsyncLocalStorage<Tally>();
-let watching = false;
-export const watchDeepseek = () => {
-   if (watching) return;
-   watching = true;
+let running = 0;
+let original: typeof fetch | null = null;
+const watch = () => {
+   if (running++ > 0) return;
    const inner = globalThis.fetch;
+   original = inner;
    globalThis.fetch = (async (input: Request | URL | string, init?: RequestInit) => {
       const res = await inner(input, init);
       const run = tally.getStore();
@@ -152,13 +155,22 @@ export const watchDeepseek = () => {
       return res;
    }) as typeof fetch;
 };
-/** Runs fn with DeepSeek calls counted; returns its result and the tally (usage bodies awaited). */
+const unwatch = () => {
+   if (--running > 0 || !original) return;
+   globalThis.fetch = original;
+   original = null;
+};
+/** Runs fn with DeepSeek calls counted; returns its result and the tally (usage bodies awaited). fetch is restored after. */
 export const countingDeepseek = async <T>(fn: () => Promise<T>): Promise<{ value: T; calls: number; input: number; output: number }> => {
-   watchDeepseek();
    const t: Tally = { calls: 0, input: 0, output: 0, pending: [] };
-   const value = await tally.run(t, fn);
-   await Promise.all(t.pending);
-   return { value, calls: t.calls, input: t.input, output: t.output };
+   watch();
+   try {
+      const value = await tally.run(t, fn);
+      await Promise.all(t.pending);
+      return { value, calls: t.calls, input: t.input, output: t.output };
+   } finally {
+      unwatch();
+   }
 };
 
 // --- arms -----------------------------------------------------------------------------------------------------------
@@ -299,7 +311,19 @@ const geminiArm = async (
       );
       const prefer = deps.cutOn ?? 'vercel';
       const stripsKey = prefer === 'vercel' ? await (deps.stripsKey?.() ?? Promise.resolve(null)).catch(() => null) : null;
-      for (const f of files) cuts.push(await stripsFor(f.bytes, f.mime, scale, { prefer, key: stripsKey, fetchImpl: deps.fetchImpl, localGuard }));
+      // Once Vercel has failed for one photo, cut the rest here at once (same reason) rather than wait on it again.
+      let vercelDown: string | null = null;
+      for (const f of files) {
+         const run = await stripsFor(f.bytes, f.mime, scale, {
+            prefer: vercelDown ? 'supabase' : prefer,
+            key: stripsKey,
+            fetchImpl: deps.fetchImpl,
+            localGuard: vercelDown && localGuard ? `${vercelDown}; and here: ${localGuard}` : localGuard
+         });
+         if (vercelDown) run.fallback = vercelDown;
+         else if (prefer === 'vercel' && run.on === 'supabase' && run.fallback && stripsKey) vercelDown = run.fallback;
+         cuts.push(run);
+      }
    }
    const built: Array<{ parts: GeminiPart[] }> = [];
    for (const [i, f] of files.entries()) built.push(await photoParts(f, i, files.length, mode, resolution, cuts[i]?.strips ?? []));

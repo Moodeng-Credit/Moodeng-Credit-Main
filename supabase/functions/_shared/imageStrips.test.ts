@@ -1,6 +1,6 @@
 // Fake fetch only: Vercel is never called; the key is a made-up string.
-import { encodeBase64 } from 'https://deno.land/std@0.224.0/encoding/base64.ts';
 import { assert, assertEquals, assertRejects, assertStringIncludes } from 'https://deno.land/std@0.224.0/assert/mod.ts';
+import { encodeBase64 } from 'https://deno.land/std@0.224.0/encoding/base64.ts';
 
 import { IMAGE_STRIPS_URL, localCutter, stripsFor, vercelCutter } from './imageStrips.ts';
 
@@ -11,7 +11,15 @@ const b64 = (bytes: Uint8Array) => encodeBase64(bytes);
 // What api/image-strips.ts answers, built from the local cut so the strips are real pictures.
 const vercelAnswer = async (scale: 1 | 2) => {
    const local = await localCutter.cut(await shot(), 'image/jpeg', scale);
-   return new Response(JSON.stringify({ strips: local.strips.map((s) => ({ mime: s.mime, data: b64(s.bytes), top: s.top, height: s.height, width: s.width })), ms: 140, quality: 92, note: null }));
+   return new Response(
+      JSON.stringify({
+         strips: local.strips.map((s) => ({ mime: s.mime, data: b64(s.bytes), top: s.top, height: s.height, width: s.width })),
+         ms: 140,
+         quality: 92,
+         note: null
+      }),
+      { headers: { 'Content-Type': 'application/json' } }
+   );
 };
 
 Deno.test('vercel: posts the picture with the key header and the shared strip settings; reads the strips back', async () => {
@@ -72,7 +80,13 @@ Deno.test('stripsFor: no key yet, or Supabase chosen → cut here without callin
 Deno.test('stripsFor: too big to cut here and Vercel failed → one error with both reasons', async () => {
    const fake = (() => Promise.resolve(new Response('down', { status: 502 }))) as unknown as typeof fetch;
    await assertRejects(
-      () => stripsFor(new Uint8Array([0xff, 0xd8, 0xff]), 'image/jpeg', 2, { prefer: 'vercel', key: 'k', fetchImpl: fake, localGuard: 'a picture is 1440 px wide' }),
+      () =>
+         stripsFor(new Uint8Array([0xff, 0xd8, 0xff]), 'image/jpeg', 2, {
+            prefer: 'vercel',
+            key: 'k',
+            fetchImpl: fake,
+            localGuard: 'a picture is 1440 px wide'
+         }),
       Error,
       'Vercel 502: down; and here: a picture is 1440 px wide'
    );
