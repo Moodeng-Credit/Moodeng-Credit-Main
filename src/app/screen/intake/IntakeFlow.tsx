@@ -75,6 +75,7 @@ import {
    businessRowOf,
    evidenceAnswersOf,
    evidenceRowOf,
+   exactKindAfterStatement,
    exactKindOf,
    howToStepsOf,
    lastFullMonth,
@@ -304,6 +305,8 @@ export default function IntakeFlow({
    const followSoFar = useRef<FollowupsSoFar>({});
    // EVIDENCE read-then-ask after the statement step (switch evidence_signup): a history read there with lines it cannot
    // explain → "Here is what I see", then the GCash card's questions, then the cards go on (`rest`). Null with it off.
+   // "This is wrong" on the statement step's recap: tries (as the card's recap counts them).
+   const [stmtTries, setStmtTries] = useState(0);
    const [stmtAsk, setStmtAsk] = useState<{ read: ReadWithAsks; list: Followup[]; rest: () => void; pics: IntakePicture[] } | null>(
       null
    );
@@ -621,7 +624,8 @@ export default function IntakeFlow({
    const month = lastFullMonth(today);
    const monthDays = lastFullMonthDays(today);
    const [proofGeneric, setProofGeneric] = useState(false);
-   const exactKind = evidenceOn && !proofGeneric ? exactKindOf(answers) : null;
+   // A history already sent at the statement step is never asked for again (the proof card then asks as with the switch off).
+   const exactKind = evidenceOn && !proofGeneric ? exactKindAfterStatement(exactKindOf(answers), readFor(answers, reads, 'gcash')) : null;
    const [seenTries, setSeenTries] = useState(0);
    const [gscoreFails, setGscoreFails] = useState(0);
    const title = useMemo(
@@ -858,6 +862,12 @@ export default function IntakeFlow({
          evPercent = barAfter(h, current, frac, answers, rr(reads), !h || nav.trail.length >= h.trail);
          barHeld.current = { key, trail: nav.trail.length, percent: evPercent, card: current, frac };
       }
+   } else if (evidenceOn && started && nav.done && stmtAsk) {
+      // The statement step after the last card: its recap and questions go on from where the bar stopped, forward
+      // (the same steps a card's recap and questions take), never reaching the end before the last screen.
+      const ask = asking && asking.list.length ? { i: asking.i, n: asking.list.length } : null;
+      const from = barHeld.current?.percent ?? 95;
+      evPercent = from + (100 - from) * screenFrac({ sub: ask ? null : 'seen', ask }) * 0.9;
    }
 
    // HOOK proof required: the chances meter's facts on the income cards (rules: src/lib/statement/meter.ts).
@@ -877,8 +887,7 @@ export default function IntakeFlow({
    ) : null;
    /** EVIDENCE read-then-ask: one follow-up question (after a card's read, or after the statement step's). */
    const askScreen = (at: Asking, follow: Followup) => {
-      // The statement step's questions after the last card: no card bar there (the step has none either).
-      const bar = stmtAsk && evPercent == null ? null : <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />;
+      const bar = <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />;
       const qTitle = boldText(followupTitle(follow, lang));
       return (
          <div className={card} key={`ask-${follow.id}`} {...guards}>
@@ -974,8 +983,26 @@ export default function IntakeFlow({
             }
          });
       };
+      // Back, and "This is wrong" (as on the card's recap: the same evidence row, a try, the third goes on): the
+      // statement step again, to send it again. The third time: on, with no questions about a read they say is wrong.
+      const sendAgain = () => {
+         lock.current.lock(performance.now());
+         window.scrollTo(0, 0);
+         setAsking(null);
+         setStmtAsk(null);
+         setStatementGiven(false);
+      };
+      const onWrong = () => {
+         const tries = Math.min(9, stmtTries + 1);
+         setStmtTries(tries);
+         saveEvidence('seen:proof', { answer: 'wrong', tries });
+         if (tries < MAX_TRIES) return sendAgain();
+         const done = stmtAsk;
+         setStmtAsk(null);
+         done.rest();
+      };
       const seenTitle = boldText(EVIDENCE.seenTitle[lang]);
-      const bar = evPercent == null ? null : <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />;
+      const bar = <Progress answers={answers} current={current} percent={evPercent} reads={rr(reads)} />;
       return (
          <div className={card} data-testid="statement-seen" key="statement-seen" {...guards}>
             {pictures ? (
@@ -986,7 +1013,12 @@ export default function IntakeFlow({
                   <ConnectHero image={CONNECT_HIPPOS.hello} title={seenTitle} />
                </>
             )}
-            {facts ? <SeenRecap facts={facts} lang={lang} onContinue={startAsking} /> : <PrimaryButton onClick={startAsking}>{UI.continue[lang]}</PrimaryButton>}
+            {facts ? (
+               <SeenRecap facts={facts} lang={lang} onContinue={startAsking} onWrong={onWrong} />
+            ) : (
+               <PrimaryButton onClick={startAsking}>{UI.continue[lang]}</PrimaryButton>
+            )}
+            <GhostButton onClick={sendAgain}>{UI.back[lang]}</GhostButton>
          </div>
       );
    }

@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { partDoneCopy, PARTS, photosPartName } from '@/app/screen/intake/copy';
 import { BIZ_TABLE, type BizType } from '@/lib/intake/business';
 import { type CardId, type IntakeAnswers, type IntakeReads, visibleCards } from '@/lib/intake/cards';
-import { exactKindOf, withEvidenceRule } from '@/lib/intake/evidence';
+import { exactKindAfterStatement, exactKindOf, withEvidenceRule } from '@/lib/intake/evidence';
 import type { AskKind } from '@/lib/intake/followups';
 import { INTAKE_PICTURES, type IntakePicture } from '@/lib/intake/pictures';
 import { flowCards, navReducer, PHOTO_GROUP } from '@/lib/intake/ui';
@@ -450,6 +450,53 @@ describe('sign-up parts (switch on)', () => {
       expect(nav.trail[nav.trail.length - 1]).toBe('biz0');
       expect(nav.trail).not.toContain('part-2' as CardId);
       expect(navReducer(nav, { type: 'back' }).trail.slice(-1)).toEqual(['backup']);
+   });
+});
+
+// The statement step at the proof card (switch on): "Here is what I see", its questions, then the card after it.
+// Made-up Ana Reyes again: her GCash history sent at the statement step, money in but nothing on her paydays (so the
+// proof card still comes after it, asking what it asks with the switch off: never the same history again).
+describe('the statement step at the proof card (switch on)', () => {
+   const answers = { ...EMPLOYEE_GCASH.answers, proof: undefined, gcash: file('gcash') } as IntakeAnswers;
+   const stmt = { ...read('gcash', 'gcash_history'), statement: true } as IntakeReads['gcash'];
+   const r = withEvidenceRule({ gcash: stmt } as IntakeReads, true, true, true);
+   const kinds: AskKind[] = ['sender', 'sender', 'cash_in'];
+   const list = flowCards(answers, r).map((c) => c.id);
+   it('the proof card still comes, and no longer asks for the GCash history', () => {
+      expect(list).toContain('proof');
+      expect(exactKindOf(answers)).toBe('gcash');
+      expect(exactKindAfterStatement(exactKindOf(answers), stmt)).toBeNull();
+   });
+   it('no two screens in a row alike: part 1 done, the recap, the questions, the proof card', () => {
+      const seen = varietyPicture('gcash', { sub: 'seen' });
+      const next = varietyPicture('proof', { exact: exactKindAfterStatement(exactKindOf(answers), stmt) });
+      const pics = askPictures(kinds, seen, next);
+      const screens: Screen[] = [
+         { what: 'part-1', pic: PART_PICTURES[1] },
+         { what: 'statement:seen', pic: seen },
+         ...pics.map((pic, j) => ({ what: `statement:ask:${j}`, pic })),
+         { what: 'proof', pic: next }
+      ];
+      expect(repeats(screens)).toEqual([]);
+   });
+   it('the bar moves on every one of those screens, and on to the card after them', () => {
+      const bars: number[] = [];
+      let prev: { percent: number; card: CardId; frac: number } | null = null;
+      const show = (frac: number) => {
+         const percent = barAfter(prev, 'proof', frac, answers, r, true);
+         bars.push(percent);
+         prev = { percent, card: 'proof', frac };
+      };
+      show(screenFrac({ partDone: true }));
+      show(screenFrac({ sub: 'seen' }));
+      kinds.forEach((_, j) => show(screenFrac({ ask: { i: j, n: kinds.length } })));
+      show(0);
+      for (let k = 1; k < bars.length; k++) expect(bars[k], `screen ${k}`).toBeGreaterThan(bars[k - 1]);
+      expect(bars.every((x) => x < 100)).toBe(true);
+   });
+   it('counts unchanged: the parts are the same as with the history sent on the proof card', () => {
+      const onCard = withEvidenceRule(EMPLOYEE_GCASH.reads, true, true, true);
+      expect(partsOf(flowCards(answers, r), answers)).toEqual(partsOf(flowCards(EMPLOYEE_GCASH.answers, onCard), EMPLOYEE_GCASH.answers));
    });
 });
 

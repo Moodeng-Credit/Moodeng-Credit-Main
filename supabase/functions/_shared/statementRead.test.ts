@@ -634,3 +634,26 @@ Deno.test('statement step, Indonesia / no open pre-screening: asksOn says no →
    assert((await readStatementFiles(deps, UID, { statement_id: SID, paths: [G(1)] })).ok);
    assertEquals('asks' in (lastIntake(state) as object), false);
 });
+
+// ── EVIDENCE: the phone's mounted test uses what this handler really returns (src/test/fixtures/statementIntakeReads.json)
+// Made-up Maria Santos, a job paid on the 15th and 30th. "pay": her pay lands on those days (the history then is the
+// income proof too). "low": only ₱1,000 on each payday beside much more money in (the figure doesn't add up, so the
+// proof card is still asked: cards.ts statementLooksOff). Run with
+// WRITE_FIXTURE=1 to write the file again; otherwise the file must equal what the handler returns today.
+Deno.test('statement step, switch on: the reads the phone test uses are what this handler returns', async () => {
+   const run = async (rows: Tx[]) => {
+      const { deps } = world({ files: { [G(1)]: img('FX') }, reads: { FX: doc({ holder_name: 'Maria Santos', transactions: rows }) }, row: REG, names: ['Maria Santos'], asksOn: on });
+      const r = await readStatementFiles(deps, UID, { statement_id: SID, paths: [G(1)] });
+      assert(r.ok && r.intake_read);
+      return r.intake_read;
+   };
+   const extra = [tx('2026-11-28', 6500, 'Received from Rosa Lim'), tx('2026-11-09', 3000, 'Cash in via 7-Eleven')];
+   const got = {
+      pay: await run([tx('2026-11-15', 9000, 'Received from Acme Foods payroll'), tx('2026-11-30', 9000, 'Received from Acme Foods payroll'), ...extra]),
+      low: await run([tx('2026-11-15', 1000, 'Received from Acme Foods payroll'), tx('2026-11-30', 1000, 'Received from Acme Foods payroll'), tx('2026-11-05', 4000, 'Cash in via 7-Eleven'), tx('2026-11-20', 6500, 'Received from Rosa Lim'), tx('2026-11-09', 3000, 'Cash in via 7-Eleven'), tx('2026-11-01', 200, 'Received')])
+   };
+   const file = new URL('../../../src/test/fixtures/statementIntakeReads.json', import.meta.url);
+   const json = JSON.stringify(got, null, 3) + '\n';
+   if (Deno.env.get('WRITE_FIXTURE')) await Deno.writeTextFile(file, json);
+   assertEquals(JSON.parse(await Deno.readTextFile(file)), JSON.parse(json));
+});

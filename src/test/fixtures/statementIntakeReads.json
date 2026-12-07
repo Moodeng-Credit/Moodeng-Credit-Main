@@ -1,0 +1,234 @@
+{
+   "pay": {
+      "path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/intake-gcash-1.png",
+      "status": "read",
+      "readable": true,
+      "doc_type": "gcash_history",
+      "monthly_php": 27500,
+      "period_days": 22,
+      "currency": "PHP",
+      "warnings": [],
+      "holder_name": "Maria Santos",
+      "age_months": 0,
+      "period_start": "2026-11-09",
+      "period_end": "2026-11-30",
+      "history": {
+         "lines": 4,
+         "from": "2026-11-09",
+         "to": "2026-11-30",
+         "span_days": 22,
+         "active_days": 4,
+         "longest_gap_days": 12,
+         "stops_early": false,
+         "missing": true,
+         "short": true,
+         "largest_in": [
+            {
+               "php": 9000,
+               "date": "2026-11-15",
+               "text": "Received from Acme Foods payroll 2026-11-15 Received from Ac"
+            },
+            {
+               "php": 9000,
+               "date": "2026-11-30",
+               "text": "Received from Acme Foods payroll 2026-11-30 Received from Ac"
+            },
+            {
+               "php": 6500,
+               "date": "2026-11-28",
+               "text": "Received from Rosa Lim 2026-11-28 Received from Rosa Lim 650"
+            }
+         ],
+         "money_in": 27500,
+         "bet": {
+            "total": 0,
+            "shareOfIn": 0,
+            "days": 0,
+            "count": 0,
+            "names": [],
+            "patterns": {
+               "cashin_then_bet": 0,
+               "late_night": 0,
+               "after_loan": 0
+            },
+            "lenderOut": 0,
+            "lenders": [],
+            "hold": false,
+            "holdWhy": []
+         }
+      },
+      "bank_in": [],
+      "history_hole": {
+         "from": "2026-11-16",
+         "to": "2026-11-27",
+         "days": 12
+      },
+      "monthly_in": 27500,
+      "betting": null,
+      "senders": [
+         {
+            "label": "via 7-eleven",
+            "months": 1
+         },
+         {
+            "label": "acme foods payroll",
+            "months": 1
+         },
+         {
+            "label": "rosa lim",
+            "months": 1
+         }
+      ],
+      "regular": false,
+      "payday_php": {
+         "d1530": 18000,
+         "end": 9000
+      },
+      "pay_source": "money_in",
+      "statement": true,
+      "asks": {
+         "list": [
+            {
+               "id": "gcash:s0",
+               "kind": "sender",
+               "php": 9000,
+               "date": "2026-11-15",
+               "text": "Acme Foods payroll"
+            },
+            {
+               "id": "gcash:s1",
+               "kind": "sender",
+               "php": 6500,
+               "date": "2026-11-28",
+               "text": "Rosa Lim"
+            },
+            {
+               "id": "gcash:c0",
+               "kind": "cash_in",
+               "php": 3000,
+               "date": "2026-11-09",
+               "text": null
+            }
+         ],
+         "employer": null
+      }
+   },
+   "low": {
+      "path": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa/intake-gcash-1.png",
+      "status": "read",
+      "readable": true,
+      "doc_type": "gcash_history",
+      "monthly_php": 15700,
+      "period_days": 30,
+      "currency": "PHP",
+      "warnings": [],
+      "holder_name": "Maria Santos",
+      "age_months": 0,
+      "period_start": "2026-11-01",
+      "period_end": "2026-11-30",
+      "history": {
+         "lines": 6,
+         "from": "2026-11-01",
+         "to": "2026-11-30",
+         "span_days": 30,
+         "active_days": 6,
+         "longest_gap_days": 9,
+         "stops_early": false,
+         "missing": true,
+         "short": false,
+         "largest_in": [
+            {
+               "php": 6500,
+               "date": "2026-11-20",
+               "text": "Received from Rosa Lim 2026-11-20 Received from Rosa Lim 650"
+            },
+            {
+               "php": 4000,
+               "date": "2026-11-05",
+               "text": "Cash in via 7-Eleven 2026-11-05 Cash in via 7-Eleven 4000"
+            },
+            {
+               "php": 3000,
+               "date": "2026-11-09",
+               "text": "Cash in via 7-Eleven 2026-11-09 Cash in via 7-Eleven 3000"
+            }
+         ],
+         "money_in": 15700,
+         "bet": {
+            "total": 0,
+            "shareOfIn": 0,
+            "days": 0,
+            "count": 0,
+            "names": [],
+            "patterns": {
+               "cashin_then_bet": 0,
+               "late_night": 0,
+               "after_loan": 0
+            },
+            "lenderOut": 0,
+            "lenders": [],
+            "hold": false,
+            "holdWhy": []
+         }
+      },
+      "bank_in": [],
+      "history_hole": {
+         "from": "2026-11-21",
+         "to": "2026-11-29",
+         "days": 9
+      },
+      "monthly_in": 15700,
+      "betting": null,
+      "senders": [
+         {
+            "label": "unknown",
+            "months": 1
+         },
+         {
+            "label": "via 7-eleven",
+            "months": 1
+         },
+         {
+            "label": "acme foods payroll",
+            "months": 1
+         },
+         {
+            "label": "rosa lim",
+            "months": 1
+         }
+      ],
+      "regular": false,
+      "payday_php": {
+         "d1530": 2000,
+         "end": 1000
+      },
+      "pay_source": "money_in",
+      "statement": true,
+      "asks": {
+         "list": [
+            {
+               "id": "gcash:s0",
+               "kind": "sender",
+               "php": 6500,
+               "date": "2026-11-20",
+               "text": "Rosa Lim"
+            },
+            {
+               "id": "gcash:c0",
+               "kind": "cash_in",
+               "php": 4000,
+               "date": "2026-11-05",
+               "text": null
+            },
+            {
+               "id": "gcash:c1",
+               "kind": "cash_in",
+               "php": 3000,
+               "date": "2026-11-09",
+               "text": null
+            }
+         ],
+         "employer": null
+      }
+   }
+}
