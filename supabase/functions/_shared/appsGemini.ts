@@ -1,7 +1,8 @@
 // EVIDENCE apps recording (switch evidence_apps_recording): the one Gemini call that reads the apps screen recording or
 // the screenshots (prompt and parsing: appsRead.ts). The same model as the pre-screening video read (geminiModel.ts).
 // A recording small enough is sent inline; a bigger one goes through the Gemini Files API first (as creatorGrade.ts
-// does for creator clips). Throws on any failure: the caller saves a failed read and the phone moves on.
+// does for creator clips). Throws on any failure: the caller saves a failed read and the phone moves on. The business
+// branch's "Something else" video uses the same call with its own prompt (readVideoWithGemini).
 import { withToday } from './aiToday.ts';
 import { geminiTokens, logAiUsage } from './aiUsage.ts';
 import { APPS_SYSTEM } from './appsRead.ts';
@@ -72,12 +73,7 @@ export async function readAppsWithGemini(
    const video = files.length === 1 && files[0].mime.startsWith('video/') ? files[0] : null;
    if (video) {
       parts.push({ text: 'The screen recording:' });
-      if (video.bytes.length <= APPS_MAX_INLINE_BYTES)
-         parts.push({ inlineData: { mimeType: appsGeminiMime(video.mime), data: toBase64(video.bytes) } });
-      else
-         parts.push({
-            fileData: { mimeType: appsGeminiMime(video.mime), fileUri: await uploadVideo(key, video.bytes, appsGeminiMime(video.mime)) }
-         });
+      parts.push(await videoPart(key, video));
    } else {
       let used = 0;
       const shots = files.filter((f) => {
@@ -92,27 +88,52 @@ export async function readAppsWithGemini(
       });
    }
    parts.push({ text: 'Which apps are on this phone? Reply in json.' });
+   return generateJson(key, parts, APPS_SYSTEM, 'apps_recording_read', 3000, timeoutMs);
+}
+
+/** One video part: inline when small enough, else through the Files API. */
+const videoPart = async (key: string, video: { mime: string; bytes: Uint8Array }) =>
+   video.bytes.length <= APPS_MAX_INLINE_BYTES
+      ? { inlineData: { mimeType: appsGeminiMime(video.mime), data: toBase64(video.bytes) } }
+      : { fileData: { mimeType: appsGeminiMime(video.mime), fileUri: await uploadVideo(key, video.bytes, appsGeminiMime(video.mime)) } };
+
+/**
+ * EVIDENCE business branch (switch evidence_business): one short video read with its own prompt (bizRead.ts
+ * BIZ_VIDEO_SYSTEM, the "Something else" video). Returns the model's json, unchecked. Throws on any failure.
+ */
+export async function readVideoWithGemini(
+   key: string,
+   video: { mime: string; bytes: Uint8Array },
+   system: string,
+   feature: string,
+   timeoutMs = 50_000
+): Promise<unknown> {
+   const parts: unknown[] = [{ text: 'The video:' }, await videoPart(key, video), { text: 'What does this video show? Reply in json.' }];
+   return generateJson(key, parts, system, feature, 800, timeoutMs);
+}
+
+async function generateJson(key: string, parts: unknown[], system: string, feature: string, maxOutputTokens: number, timeoutMs: number) {
    const res = await fetch(`${API}/v1beta/models/${GEMINI_MODEL}:generateContent`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       signal: AbortSignal.timeout(timeoutMs),
       body: JSON.stringify({
-         systemInstruction: { parts: [{ text: withToday(APPS_SYSTEM) }] },
+         systemInstruction: { parts: [{ text: withToday(system) }] },
          contents: [{ role: 'user', parts }],
          generationConfig: {
             responseMimeType: 'application/json',
             temperature: 0.2,
-            maxOutputTokens: 3000,
+            maxOutputTokens,
             thinkingConfig: { thinkingLevel: 'low' }
          }
       })
    });
    if (!res.ok) throw new Error(`gemini ${res.status}: ${(await res.text().catch(() => '')).slice(0, 200)}`);
    const json = (await res.json()) as { candidates?: Array<{ content?: { parts?: Array<{ text?: string; thought?: boolean }> } }> };
-   logAiUsage('apps_recording_read', GEMINI_MODEL, geminiTokens(json));
+   logAiUsage(feature, GEMINI_MODEL, geminiTokens(json));
    const text = (json.candidates?.[0]?.content?.parts ?? [])
       .filter((p) => !p.thought && typeof p.text === 'string')
       .map((p) => p.text)
       .join('');
-   return JSON.parse(text || '{}');
+   return JSON.parse(text || '{}') as unknown;
 }

@@ -582,8 +582,14 @@ export default function IntakeFlow({
       const sent = await uploadIntakeFiles(token, slot, [file]);
       if (!sent) return setUpload({ state: 'error', error: UI.uploadFailed[lang] });
       setUpload({ state: 'checking', error: null });
-      const read = await readIntakeCard(token, slot, sent);
+      // The "Something else" video is read by a small video reader too: it takes longer. The phone stops waiting after
+      // APPS_WAIT_MS and goes on (the video is on record; the server finishes the read and a person looks anyway).
+      const read = await readIntakeCard(token, slot, sent, photo.how === 'video' ? APPS_WAIT_MS : undefined);
       trackPrescreenStep(`intake:${slot}:read`, { status: read.status, photo: photo.id });
+      if (photo.how === 'video' && read.status === 'timeout') {
+         setUpload({ state: 'done', error: null });
+         return commit(slot, { type, status: 'sent' }, false);
+      }
       if (read.readable) {
          const r2 = { ...latest.current.reads, [slot]: read };
          setReads(r2);

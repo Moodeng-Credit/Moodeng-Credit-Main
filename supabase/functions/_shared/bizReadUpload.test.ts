@@ -19,7 +19,7 @@ const chain = (result: unknown) => {
    return c;
 };
 
-type Opts = { signup?: string; business?: string; market?: string; type?: string | null; sameFile?: boolean; mime?: string };
+type Opts = { signup?: string; business?: string; market?: string; type?: string | null; sameFile?: boolean; mime?: string; geminiKey?: string };
 const fakeSvc = (o: Opts) => {
    const rpcs: Array<{ fn: string; args: Record<string, unknown> }> = [];
    const tables: string[] = [];
@@ -62,6 +62,7 @@ const fakeSvc = (o: Opts) => {
          })
       },
       rpc: (fn: string, args: Record<string, unknown>) => {
+         if (fn === 'gemini_api_key' && o.geminiKey !== undefined) return Promise.resolve({ data: o.geminiKey, error: null });
          rpcs.push({ fn, args });
          order.push(fn);
          return Promise.resolve({ data: true, error: null });
@@ -152,7 +153,7 @@ Deno.test('the same file sent by someone else is a team warning', async () => {
    assertEquals((r.rpcs[0].args as { p_read: { warnings: string[] } }).p_read.warnings, []);
 });
 
-Deno.test('the "Something else" video: no AI read, kept for a person', async () => {
+Deno.test('the "Something else" video with no Gemini key: no AI read, kept for a person (as before)', async () => {
    const r = await run({ type: 'other', mime: 'video/mp4' }, 'biz0');
    assertEquals(r.systems.length, 0);
    assertEquals((r.out.read as { readable: boolean; status: string }).readable, true);
@@ -178,4 +179,81 @@ Deno.test('the permit and cash notebook cards use their own slots', async () => 
    });
    assertEquals((c.upserts[0] as { key: string; value: { numbers: unknown } }).key, 'business:photo:cash');
    assertEquals((c.upserts[0] as { value: { numbers: unknown } }).value.numbers, { receipt_date: '2026-11-30', receipt_total: null });
+});
+
+// The "Something else" video's own AI read (owner 2026-12-07), in addition to a person.
+const VIDEO_OK = {
+   shows_work: true,
+   what_it_shows: 'A woman frying banana cue at a roadside stall with customers waiting',
+   work_kind: 'food stall',
+   tools_or_stock_seen: true,
+   people_or_customers_seen: true,
+   place: 'street',
+   quality: 'ok'
+};
+const runVideo = async (reply: unknown, opts: { status?: number; key?: string } = {}) => {
+   const f = fakeSvc({ type: 'other', mime: 'video/mp4', geminiKey: opts.key ?? 'gemini-test-key' });
+   const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+   const realFetch = globalThis.fetch;
+   globalThis.fetch = (async (url: string, init: RequestInit) => {
+      calls.push({ url: String(url), body: JSON.parse(String(init.body)) });
+      if (opts.status) return new Response('nope', { status: opts.status });
+      return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(reply) }] } }] }), { status: 200 });
+   }) as typeof fetch;
+   try {
+      const out = await readIntakeUpload(f.svc as never, USER, TOKEN, 'biz0', [`${TOKEN}/intake-biz0-1.mp4`], 'deepseek-key');
+      return { ...f, calls, out };
+   } finally {
+      globalThis.fetch = realFetch;
+   }
+};
+
+Deno.test('the video read: Gemini with its own dated prompt; the row gets what it shows and still says a person looks', async () => {
+   const r = await runVideo(VIDEO_OK);
+   assertEquals(r.calls.length, 1);
+   assert(r.calls[0].url.includes(':generateContent'));
+   const system = (r.calls[0].body as { systemInstruction: { parts: Array<{ text: string }> } }).systemInstruction.parts[0].text;
+   assert(system.startsWith('Today is '));
+   assert(system.includes('"shows_work"'));
+   const saved = r.rpcs.find((x) => x.fn === 'intake_save_read')!.args as { p_read: Record<string, unknown> };
+   // The phone's read is as before: received, no findings.
+   assertEquals([saved.p_read.status, saved.p_read.readable], ['read', true]);
+   assertEquals((saved.p_read.biz as { what_it_shows: unknown }).what_it_shows, null);
+   assert(!JSON.stringify(saved.p_read).includes('banana'));
+   const row = r.upserts[0] as { key: string; value: Record<string, unknown> };
+   assertEquals(row.key, 'business:photo:0');
+   assertEquals([row.value.status, row.value.shown_in_call_needed, row.value.ai_read], ['sent', true, 'read']);
+   assertEquals(row.value.what_it_shows, VIDEO_OK.what_it_shows);
+   assertEquals(row.value.video_read, {
+      shows_work: true,
+      work_kind: 'food stall',
+      tools_or_stock_seen: true,
+      people_or_customers_seen: true,
+      place: 'street',
+      quality: 'ok'
+   });
+});
+
+Deno.test('a video that does not show the work: a try for the phone (unreadable), the row says not_ok', async () => {
+   const r = await runVideo({ ...VIDEO_OK, shows_work: false, quality: 'too_dark' });
+   const saved = r.rpcs.find((x) => x.fn === 'intake_save_read')!.args as { p_read: Record<string, unknown> };
+   assertEquals([saved.p_read.status, saved.p_read.readable], ['unreadable', false]);
+   const row = r.upserts[0] as { value: Record<string, unknown> };
+   assertEquals([row.value.ai_read, (row.value.video_read as { quality: string }).quality, row.value.shown_in_call_needed], ['not_ok', 'too_dark', true]);
+});
+
+Deno.test('the video read fails (an API error): the upload stands, the row says failed, the card goes on as before', async () => {
+   const r = await runVideo(null, { status: 500 });
+   const saved = r.rpcs.find((x) => x.fn === 'intake_save_read')!.args as { p_read: Record<string, unknown> };
+   assertEquals([saved.p_read.status, saved.p_read.readable], ['read', true]);
+   const row = r.upserts[0] as { value: Record<string, unknown> };
+   assertEquals([row.value.status, row.value.ai_read, row.value.shown_in_call_needed, 'video_read' in row.value], ['sent', 'failed', true, false]);
+});
+
+Deno.test('no Gemini key: the row and the read are exactly as before (no ai fields)', async () => {
+   const withKey = await runVideo(VIDEO_OK, { key: '' });
+   assertEquals(withKey.calls.length, 0);
+   const row = withKey.upserts[0] as { value: Record<string, unknown> };
+   assertEquals('ai_read' in row.value, false);
+   assertEquals(row.value.what_it_shows, null);
 });

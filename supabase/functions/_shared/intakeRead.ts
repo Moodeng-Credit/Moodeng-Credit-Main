@@ -6,9 +6,9 @@
 // rows it read; a bill gets one extra note in the prompt (incomeDocs BILL_NOTE).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-import { APPS_MODEL, readAppsWithGemini } from './appsGemini.ts';
+import { APPS_MODEL, readAppsWithGemini, readVideoWithGemini } from './appsGemini.ts';
 import { APPS_IMAGE_TYPES, APPS_MAX_SHOTS, APPS_MAX_VIDEO_BYTES, APPS_VIDEO_TYPES, type AppsCard, appsEvidenceValue, appsIntakeRead, type AppsRead, isAppsCard, normalizeApps, reclassifyApps } from './appsRead.ts';
-import { BIZ_IMAGE_TYPES, BIZ_MAX_FILES, BIZ_MAX_VIDEO_BYTES, BIZ_VIDEO_TYPES, bizEvidenceValue, bizIntakeRead, type BizRead, bizSystem, bizWarnings, normalizeBiz } from './bizRead.ts';
+import { BIZ_IMAGE_TYPES, BIZ_MAX_FILES, BIZ_MAX_VIDEO_BYTES, BIZ_VIDEO_SYSTEM, BIZ_VIDEO_TYPES, bizEvidenceValue, bizIntakeRead, type BizRead, bizSystem, type BizVideoAi, bizVideoOk, bizWarnings, normalizeBiz, normalizeBizVideo } from './bizRead.ts';
 import { DOCUMENT_SCANS_KEY, keepDocumentScan, loadHolderName, scansOnValue } from './documentScans.ts';
 import { evidenceSignupOn, GSCORE_IMAGE_TYPES, GSCORE_MAX_FILES, GSCORE_SYSTEM, gscoreEvidenceValue, gscoreIntakeRead, normalizeGscore } from './gscoreRead.ts';
 import { INCOME_DEFINITIONS_KEY, incomeDefinitionsFromRows } from './incomeDefinitions.ts';
@@ -469,6 +469,22 @@ async function readGscoreUpload(
  * read (a person looks). The read is saved first (intake_save_read clears that photo's old rows), then the server writes
  * business:photo:<slot> itself (source system), so a borrower can never type in what a photo shows. Never throws.
  */
+/**
+ * EVIDENCE business branch: the "Something else" video's small read (Gemini, BIZ_VIDEO_SYSTEM). Null = no key (no read
+ * tried: the row and the card as before). A failure (an API error, too big, a bad reply) = 'failed': the upload stands.
+ */
+async function readBusinessVideo(svc: SupabaseClient, mime: string, bytes: Uint8Array): Promise<BizVideoAi | null> {
+   const { data: key } = await Promise.resolve(svc.rpc('gemini_api_key')).catch(() => ({ data: null }));
+   if (typeof key !== 'string' || !key) return null;
+   try {
+      const read = normalizeBizVideo(await readVideoWithGemini(key, { mime, bytes }, BIZ_VIDEO_SYSTEM, 'business_video_read'));
+      return { status: bizVideoOk(read) ? 'read' : 'not_ok', read, model: APPS_MODEL };
+   } catch (err) {
+      console.warn('business video read failed', err instanceof Error ? err.message : err);
+      return { status: 'failed', read: null, model: APPS_MODEL };
+   }
+}
+
 async function readBusinessUpload(
    svc: SupabaseClient,
    userId: string,
@@ -505,13 +521,18 @@ async function readBusinessUpload(
    let failedRead = true;
    let warnings: string[] = [];
    let sha256: string | null = null;
+   let videoAi: BizVideoAi | null = null;
    const file = await svc.storage.from(BUCKET).download(path);
    if (!file.error && file.data) {
       const bytes = new Uint8Array(await file.data.arrayBuffer());
       const stored = (file.data.type || '').split(';')[0].trim();
       const mime = stored && stored !== 'application/octet-stream' ? stored : path.endsWith('.png') ? 'image/png' : path.endsWith('.webp') ? 'image/webp' : path.endsWith('.mp4') ? 'video/mp4' : path.endsWith('.webm') ? 'video/webm' : path.endsWith('.mov') ? 'video/quicktime' : 'image/jpeg';
       sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), (x) => x.toString(16).padStart(2, '0')).join('');
-      if (video) failedRead = !(BIZ_VIDEO_TYPES.has(mime) && bytes.length <= BIZ_MAX_VIDEO_BYTES);
+      if (video) {
+         failedRead = !(BIZ_VIDEO_TYPES.has(mime) && bytes.length <= BIZ_MAX_VIDEO_BYTES);
+         // The video's own AI read, in addition to a person (owner 2026-12-07). No Gemini key = no read: as before.
+         if (!failedRead) videoAi = await readBusinessVideo(svc, mime, bytes);
+      }
       else if (BIZ_IMAGE_TYPES.has(mime) && apiKey) {
          let binary = '';
          for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -545,11 +566,11 @@ async function readBusinessUpload(
    }
    // The fake-photo lines stay on the team's evidence row only: the saved read carries none, so nothing that reads
    // the saved reads' warnings (today or later) can be moved by a business photo.
-   const read = bizIntakeRead(path, photo.id, biz, { failed: failedRead, video: video && !failedRead });
+   const read = bizIntakeRead(path, photo.id, biz, { failed: failedRead, video: video && !failedRead, videoNotOk: videoAi?.status === 'not_ok' });
    const { error } = await svc.rpc('intake_save_read', { p_id: preScreeningId, p_card: card, p_read: read });
    if (error) console.warn('business read: save failed', error.message);
    else {
-      const value = bizEvidenceValue({ type, photo: photo.id, path, read: biz, video: video && !failedRead, failed: failedRead, warnings, readOn, sha256, model: READER_MODEL });
+      const value = bizEvidenceValue({ type, photo: photo.id, path, read: biz, video: video && !failedRead, failed: failedRead, warnings, readOn, sha256, model: READER_MODEL, videoAi });
       const { error: evError } = await svc.from('borrower_evidence').upsert(
          {
             user_id: userId,

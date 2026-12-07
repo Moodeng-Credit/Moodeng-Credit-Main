@@ -215,7 +215,8 @@ describe('business branch, both switches on (mounted)', () => {
       expect(api.saveBusiness).toHaveBeenCalledWith('business:permit', { permit: 'dti' });
       expect(photoOn()).toBe('business-photo-permit');
       expect(container.textContent).toContain('Take a photo of it.');
-   });
+      // ~3.6 s of waits by design: a longer limit so a busy machine does not time it out.
+   }, 15_000);
 
    it('"Something else": the page’s own recorder records in the page; the clip goes up as a plain video type', async () => {
       const FakeRecorder = ({ onUse, maxSeconds }: { onUse: (c: unknown) => void; maxSeconds?: number }) =>
@@ -254,6 +255,38 @@ describe('business branch, both switches on (mounted)', () => {
       expect(sent[1]).toBe('biz0');
       expect([sent[2][0].type, sent[2][0].name]).toEqual(['video/webm', 'clip.webm']);
       expect(photoOn()).not.toBe('business-photo-video');
+   });
+
+   it('"Something else": the video reader takes longer; the phone waits longer, then goes on as sent (never stuck)', async () => {
+      const FakeRecorder = ({ onUse }: { onUse: (c: unknown) => void }) =>
+         h(
+            'button',
+            {
+               type: 'button',
+               onClick: () => onUse({ video: new Blob(['v'], { type: 'video/mp4' }), audio: null, seconds: 12, url: null })
+            },
+            'Fake record'
+         );
+      api.readIntakeCard.mockImplementationOnce(async (_t: string, _c: string, files: { path: string }[]) => ({
+         ...failedRead(files[0].path),
+         status: 'timeout'
+      }));
+      await mount(
+         h(IntakeFlow, {
+            token: TOKEN,
+            boot: { answers: { ...SELLER, biztype: 'other' }, reads: {} },
+            locale: 'en',
+            onFinish: vi.fn(),
+            onExitBack: vi.fn(),
+            recorder: FakeRecorder
+         } as never)
+      );
+      await settle();
+      await tap('Fake record');
+      await settle(300);
+      expect(api.readIntakeCard.mock.calls[0][3]).toBe(75_000);
+      expect(photoOn()).not.toBe('business-photo-video');
+      expect(api.writeEvidenceCache).toHaveBeenLastCalledWith(TOKEN, expect.objectContaining({ biz0: { type: 'other', status: 'sent' } }));
    });
 
    it('business switch off: the same seller never sees a business card', async () => {

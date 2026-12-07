@@ -185,6 +185,24 @@ const bizNumbersLine = (v: unknown): string | null => {
       .map(([k, x]) => `${k} ${Array.isArray(x) ? x.join('/') : String(x)}`);
    return parts.length ? parts.join(', ') : null;
 };
+/** The "Something else" video: what the video reader saw (team only), or that it is on file for a person. */
+const bizVideoLine = (v: Record<string, unknown>): string => {
+   const what = str(v.what_it_shows);
+   const vr = obj(v.video_read);
+   if (v.ai_read === 'failed') return 'video on file (the video read failed)';
+   if (v.ai_read === 'not_ok') return `does not show the work (${str(vr.quality) ?? 'not_work'})${what ? `: ${what}` : ''}`;
+   if (v.ai_read === 'read' && what)
+      return [
+         what,
+         str(vr.work_kind),
+         str(vr.place),
+         vr.tools_or_stock_seen === true ? 'tools or stock seen' : null,
+         vr.people_or_customers_seen === true ? 'customers seen' : null
+      ]
+         .filter(Boolean)
+         .join(', ');
+   return 'video on file';
+};
 const bizAskLine = (v: Record<string, unknown>): string =>
    [
       typeof v.n === 'number' ? String(v.n) : str(v.v),
@@ -466,10 +484,19 @@ export function buildClaims(input: ClaimsInput): Claim[] {
       ],
       reads: [
          ...bizPhotos.map((r) => ({
-            by: r.value.status === 'sent' ? 'Video (a person looks)' : 'Photo reader',
+            by:
+               r.value.status === 'sent'
+                  ? r.value.ai_read
+                     ? 'Video reader (a person looks too)'
+                     : 'Video (a person looks)'
+                  : 'Photo reader',
             summary: [
                str(r.value.photo) ?? r.key,
-               r.value.status === 'read' ? str(r.value.what_it_shows) : r.value.status === 'sent' ? 'video on file' : 'not what was asked',
+               r.value.status === 'read'
+                  ? str(r.value.what_it_shows)
+                  : r.value.status === 'sent'
+                    ? bizVideoLine(r.value)
+                    : 'not what was asked',
                bizNumbersLine(r.value.numbers)
             ]
                .filter(Boolean)

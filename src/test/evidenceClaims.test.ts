@@ -364,6 +364,41 @@ describe('business', () => {
       );
       expect(notIt.status).toBe('said');
       expect(notIt.reads[0].by).toBe('Video (a person looks)');
+      expect(notIt.reads[0].summary).toBe('video · video on file');
+   });
+   it('the "Something else" video read: what it shows on the team’s card, a person still looks, the status never moves', () => {
+      const video = (extra: Record<string, unknown>) =>
+         get(
+            {
+               answers: JOB,
+               evidenceRows: [
+                  evRow('business', 'business:type', { type: 'other' }),
+                  evRow('business', 'business:photo:0', { photo: 'video', status: 'sent', shown_in_call_needed: true, ...extra }, 'system')
+               ]
+            },
+            'business'
+         );
+      const seen = video({
+         ai_read: 'read',
+         what_it_shows: 'A man repairing a phone at a small table',
+         video_read: {
+            shows_work: true,
+            work_kind: 'phone repair',
+            place: 'shop',
+            tools_or_stock_seen: true,
+            people_or_customers_seen: false,
+            quality: 'ok'
+         }
+      });
+      expect(seen.status).toBe('said');
+      expect(seen.reads[0]).toEqual({
+         by: 'Video reader (a person looks too)',
+         summary: 'video · A man repairing a phone at a small table, phone repair, shop, tools or stock seen'
+      });
+      expect(video({ ai_read: 'not_ok', video_read: { quality: 'too_dark' } }).reads[0].summary).toBe(
+         'video · does not show the work (too_dark)'
+      );
+      expect(video({ ai_read: 'failed' }).reads[0].summary).toBe('video · video on file (the video read failed)');
    });
    it('a business row with no type, on someone with a job, is said with no words (never "I sell")', () => {
       expect(get({ answers: JOB, evidenceRows: [evRow('business', 'business:type', {})] }, 'business')).toMatchObject({
