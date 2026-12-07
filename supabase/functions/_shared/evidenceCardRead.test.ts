@@ -1,0 +1,284 @@
+// deno test --no-check --node-modules-dir=none -A supabase/functions/_shared/evidenceCardRead.test.ts
+// EVIDENCE dashboard cards (check-loan-input evidence_card_read): the electric bill and GScore an approved borrower sends
+// from the dashboard. Fake dependencies (no database, no DeepSeek). The gate decides first; a file it turns away is
+// deleted unread; a read is written by the server only; the reply never carries the GScore number, amounts or flags.
+// Made-up people only.
+import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
+
+import { billEvidenceValue, billFacts, cardPathOk, type EvidenceCardDeps, mimeOf, readEvidenceCard } from './evidenceCardRead.ts';
+import { EVIDENCE_CARD_KINDS } from './evidenceCardRead.ts';
+import type { Extracted, IncomeProofRead } from './incomeDocs.ts';
+import { INTERVIEW_KINDS } from './intakeInterviewWire.ts';
+import { STATEMENT_KINDS } from './statementRead.ts';
+
+const USER = '00000000-0000-4000-8000-0000000000c3';
+const OTHER = '00000000-0000-4000-8000-0000000000c4';
+const BILL_PATH = `${USER}/evidence/bill-1b2c3d4e-0000-4000-8000-000000000001.jpg`;
+const GS_PATH = `${USER}/evidence/gscore-1b2c3d4e-0000-4000-8000-000000000002.png`;
+
+const proofRead = (over: Partial<IncomeProofRead> = {}): IncomeProofRead => ({
+   readable: true,
+   problem: null,
+   doc_type: 'other',
+   holder_name: 'Maria Test Santos',
+   institution: 'Sample Electric Co',
+   currency: 'PHP',
+   period_start: null,
+   period_end: null,
+   months_covered: null,
+   transactions: 0,
+   monthly_in: null,
+   monthly_income_usd: null,
+   net_pay: null,
+   warnings: [],
+   ...over
+});
+const billDoc = (fields: Array<[string, string]>, institution: string | null = 'Sample Electric Co') =>
+   ({ fields: fields.map(([key, value]) => ({ key, value, page: 1 })), institution }) as unknown as Extracted;
+
+type Log = {
+   calls: string[];
+   saves: Array<{ key: string; claim: string; value: Record<string, unknown> }>;
+   finished: Array<[number, boolean]>;
+   removed: string[];
+};
+const fakeDeps = (o: {
+   gate?: { ok: boolean; id?: number; reason?: string };
+   call?: { ok: boolean; reason?: string };
+   file?: { mime: string } | null;
+   bill?: { read: IncomeProofRead; doc: Extracted | null } | null;
+   gscore?: unknown;
+   saveOk?: boolean;
+}): { deps: EvidenceCardDeps; log: Log } => {
+   const log: Log = { calls: [], saves: [], finished: [], removed: [] };
+   const deps: EvidenceCardDeps = {
+      begin: (u, c, p) => {
+         log.calls.push(`begin:${u}:${c}:${p}`);
+         return Promise.resolve(o.gate ?? { ok: true, id: 7 });
+      },
+      call: (u) => {
+         log.calls.push(`call:${u}`);
+         return Promise.resolve(o.call ?? { ok: true });
+      },
+      download: (p) => {
+         log.calls.push(`download:${p}`);
+         const f = o.file === undefined ? { mime: 'image/jpeg' } : o.file;
+         return Promise.resolve(f ? { name: 'x', mime: f.mime, bytes: new Uint8Array([1, 2, 3]) } : null);
+      },
+      remove: (p) => {
+         log.removed.push(p);
+         return Promise.resolve();
+      },
+      readBill: () => {
+         log.calls.push('readBill');
+         return Promise.resolve(o.bill === undefined ? null : o.bill);
+      },
+      readGscore: () => {
+         log.calls.push('readGscore');
+         return Promise.resolve(o.gscore === undefined ? null : o.gscore);
+      },
+      finish: (id, readable) => {
+         log.finished.push([id, readable]);
+         return Promise.resolve();
+      },
+      save: (_u, claim, key, value) => {
+         log.saves.push({ key, claim, value });
+         return Promise.resolve(o.saveOk ?? true);
+      },
+      today: () => '2026-12-07'
+   };
+   return { deps, log };
+};
+
+Deno.test('the path must be the caller’s own folder, this card, a safe name', () => {
+   assert(cardPathOk(USER, 'bill', BILL_PATH));
+   assert(cardPathOk(USER, 'gscore', GS_PATH));
+   assert(!cardPathOk(OTHER, 'bill', BILL_PATH));
+   assert(!cardPathOk(USER, 'gscore', BILL_PATH));
+   assert(!cardPathOk(USER, 'bill', `${USER}/evidence/bill-../../x.jpg`));
+   assert(!cardPathOk(USER, 'bill', `${USER}/evidence/bill-abc.exe`));
+   assert(!cardPathOk(USER, 'bill', `${USER}/bill-abc.jpg`));
+   assert(!cardPathOk(USER, 'bill', 42));
+});
+
+Deno.test('mime: storage first, else the name', () => {
+   assertEquals(mimeOf('image/png', 'a.jpg'), 'image/png');
+   assertEquals(mimeOf('application/octet-stream', 'a.pdf'), 'application/pdf');
+   assertEquals(mimeOf(null, 'a.webp'), 'image/webp');
+   assertEquals(mimeOf('', 'a.jpg'), 'image/jpeg');
+});
+
+Deno.test('bill facts: a bill needs an amount due or a due date; the name, biller and lateness as printed', () => {
+   const f = billFacts(
+      proofRead(),
+      billDoc([
+         ['amount_due', '1,845.50'],
+         ['due_date', '2026-12-15'],
+         ['months_late', '0'],
+         ['account_name', 'Maria T. Santos']
+      ])
+   );
+   assertEquals(f, {
+      readable: true,
+      name: 'Maria T. Santos',
+      amount_due: 1845.5,
+      due_date: '2026-12-15',
+      biller: 'Sample Electric Co',
+      months_late: 0
+   });
+   // Readable but nothing a bill shows: not a bill
+   assertEquals(billFacts(proofRead(), billDoc([])).readable, false);
+   // Unreadable
+   assertEquals(billFacts(proofRead({ readable: false }), billDoc([['amount_due', '900']])).readable, false);
+   // No account name printed: the reader's holder name
+   assertEquals(billFacts(proofRead(), billDoc([['due_date', '2026-12-20']])).name, 'Maria Test Santos');
+   // A due date that is not a date is dropped
+   assertEquals(
+      billFacts(
+         proofRead(),
+         billDoc([
+            ['amount_due', '500'],
+            ['due_date', 'soon']
+         ])
+      ).due_date,
+      null
+   );
+   assertEquals(billEvidenceValue(BILL_PATH, billFacts(proofRead(), billDoc([])), '2026-12-07'), null);
+});
+
+Deno.test('bill read: gate, download, the sign-up bill reader, the record written by the server; reply has no numbers', async () => {
+   const { deps, log } = fakeDeps({
+      bill: {
+         read: proofRead(),
+         doc: billDoc([
+            ['amount_due', '1200'],
+            ['due_date', '2026-12-18']
+         ])
+      }
+   });
+   const r = await readEvidenceCard(deps, USER, { kind: 'evidence_card_read', card: 'bill', path: BILL_PATH });
+   assertEquals(r, { ok: true, readable: true, reason: 'read' });
+   assertEquals(log.calls, [`begin:${USER}:bill:${BILL_PATH}`, `download:${BILL_PATH}`, 'readBill']);
+   assertEquals(log.saves.length, 1);
+   assertEquals(log.saves[0].key, 'bills:bill');
+   assertEquals(log.saves[0].claim, 'bills');
+   assertEquals(log.saves[0].value.status, 'read');
+   assertEquals(log.saves[0].value.readable, true);
+   assertEquals(log.saves[0].value.amount_due, 1200);
+   assertEquals(log.saves[0].value.due_date, '2026-12-18');
+   assertEquals(log.saves[0].value.biller, 'Sample Electric Co');
+   assertEquals(log.saves[0].value.path, BILL_PATH);
+   assertEquals(log.finished, [[7, true]]);
+   assertEquals(Object.keys(r).sort(), ['ok', 'readable', 'reason']);
+});
+
+Deno.test('bill that is not a bill, or unreadable: no record, a try that counts', async () => {
+   const notBill = fakeDeps({ bill: { read: proofRead(), doc: billDoc([]) } });
+   assertEquals(await readEvidenceCard(notBill.deps, USER, { card: 'bill', path: BILL_PATH }), {
+      ok: true,
+      readable: false,
+      reason: 'not_bill'
+   });
+   assertEquals(notBill.log.saves, []);
+   assertEquals(notBill.log.finished, [[7, false]]);
+   const blurry = fakeDeps({ bill: { read: proofRead({ readable: false }), doc: null } });
+   assertEquals(await readEvidenceCard(blurry.deps, USER, { card: 'bill', path: BILL_PATH }), {
+      ok: true,
+      readable: false,
+      reason: 'unreadable'
+   });
+   const noAi = fakeDeps({ bill: null });
+   assertEquals(await readEvidenceCard(noAi.deps, USER, { card: 'bill', path: BILL_PATH }), {
+      ok: true,
+      readable: false,
+      reason: 'failed'
+   });
+   assertEquals(noAi.log.finished, [[7, false]]);
+});
+
+Deno.test('GScore read: the same debts:gscore row sign-up writes; the number never comes back', async () => {
+   const { deps, log } = fakeDeps({
+      file: { mime: 'image/png' },
+      gscore: { is_gscore_screen: true, score: 712, has_gcredit: true, gcredit_limit: 5000, gcredit_used: 1200, extra: 'x' }
+   });
+   const r = await readEvidenceCard(deps, USER, { card: 'gscore', path: GS_PATH });
+   assertEquals(r, { ok: true, readable: true, reason: 'read' });
+   assertEquals(log.saves, [
+      {
+         key: 'debts:gscore',
+         claim: 'debts',
+         value: { status: 'read', score: 712, has_gcredit: true, gcredit_limit: 5000, gcredit_used: 1200 }
+      }
+   ]);
+   assert(!JSON.stringify(r).includes('712'));
+   assertEquals(log.finished, [[7, true]]);
+});
+
+Deno.test('GScore: not the GScore screen, or not a picture = no record', async () => {
+   const other = fakeDeps({ file: { mime: 'image/png' }, gscore: { is_gscore_screen: false, score: null } });
+   assertEquals(await readEvidenceCard(other.deps, USER, { card: 'gscore', path: GS_PATH }), {
+      ok: true,
+      readable: false,
+      reason: 'not_gscore'
+   });
+   assertEquals(other.log.saves, []);
+   const pdf = fakeDeps({ file: { mime: 'application/pdf' } });
+   assertEquals(await readEvidenceCard(pdf.deps, USER, { card: 'gscore', path: GS_PATH }), {
+      ok: true,
+      readable: false,
+      reason: 'not_gscore'
+   });
+   assert(!pdf.log.calls.includes('readGscore'));
+   assertEquals(pdf.log.finished, [[7, false]]);
+});
+
+Deno.test('the gate: off or over the limit = nothing read, the file deleted; a bad path is refused before the gate', async () => {
+   for (const reason of ['off', 'limit']) {
+      const { deps, log } = fakeDeps({ gate: { ok: false, reason } });
+      const r = await readEvidenceCard(deps, USER, { card: 'bill', path: BILL_PATH });
+      assertEquals(r, { ok: false, readable: false, reason: reason as 'off' | 'limit' });
+      assertEquals(log.removed, [BILL_PATH]);
+      assertEquals(log.calls, [`begin:${USER}:bill:${BILL_PATH}`]);
+      assertEquals(log.saves, []);
+   }
+   const bad = fakeDeps({});
+   assertEquals(await readEvidenceCard(bad.deps, USER, { card: 'bill', path: `${OTHER}/evidence/bill-abc.jpg` }), {
+      ok: false,
+      readable: false,
+      reason: 'bad_path'
+   });
+   assertEquals(bad.log.calls, []);
+   assertEquals(bad.log.removed, []);
+   assertEquals((await readEvidenceCard(bad.deps, USER, { card: 'selfie', path: BILL_PATH })).reason, 'bad_request');
+});
+
+Deno.test('"Show it to us in your call": GScore only, written by the server (refused = not ok)', async () => {
+   const ok = fakeDeps({});
+   assertEquals(await readEvidenceCard(ok.deps, USER, { card: 'gscore', call: true }), { ok: true, readable: false, reason: 'call' });
+   assertEquals(ok.log.calls, [`call:${USER}`]);
+   const off = fakeDeps({ call: { ok: false, reason: 'off' } });
+   assertEquals(await readEvidenceCard(off.deps, USER, { card: 'gscore', call: true }), {
+      ok: false,
+      readable: false,
+      reason: 'off'
+   });
+   const bill = fakeDeps({});
+   assertEquals((await readEvidenceCard(bill.deps, USER, { card: 'bill', call: true })).reason, 'bad_request');
+   assertEquals(bill.log.calls, []);
+});
+
+Deno.test('never throws: a dependency that breaks = a failed try', async () => {
+   const { deps } = fakeDeps({});
+   deps.download = () => Promise.reject(new Error('boom'));
+   assertEquals(await readEvidenceCard(deps, USER, { card: 'bill', path: BILL_PATH }), { ok: true, readable: false, reason: 'failed' });
+});
+
+Deno.test('the new kind is its own: no existing kind is taken over (check-loan-input dispatch)', () => {
+   assertEquals([...EVIDENCE_CARD_KINDS], ['evidence_card_read']);
+   for (const k of EVIDENCE_CARD_KINDS) {
+      assert(!INTERVIEW_KINDS.has(k));
+      assert(!STATEMENT_KINDS.has(k));
+      assert(!k.startsWith('prescreen_'));
+      assert(!['reason', 'profession', 'situation'].includes(k));
+   }
+});
