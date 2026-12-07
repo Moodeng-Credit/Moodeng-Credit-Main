@@ -1,5 +1,6 @@
 // Income questions on the phone: the small pure pieces the screens use (src/app/screen/intake/). Kept here
 // so they are tested without a browser (src/test/intakeUi.test.ts).
+import type { BizSlotCard } from '@/lib/intake/business';
 import { type CardId, firstOpenCard, type IntakeAnswers, type IntakeReads, visibleCards } from '@/lib/intake/cards';
 
 // ── Peso boxes ──────────────────────────────────────────────────────────────────────────────────────
@@ -99,8 +100,18 @@ export const progressOf = (current: CardId | null, answers: IntakeAnswers, reads
    return { plain: false as const, segments: list.length, done: at };
 };
 
+/** The cards that send files: the income cards, the GScore screenshot and the business photo cards (EVIDENCE). */
+export type IntakeUploadCard = 'proof' | 'bill' | 'gcash' | 'extra' | 'gscore' | BizSlotCard;
 // ── Upload file names ───────────────────────────────────────────────────────────────────────────────
-const EXT: Record<string, string> = { 'application/pdf': 'pdf', 'image/png': 'png', 'image/webp': 'webp' };
+// EVIDENCE business branch: the "Something else" video (the bucket takes these three).
+const EXT: Record<string, string> = {
+   'application/pdf': 'pdf',
+   'image/png': 'png',
+   'image/webp': 'webp',
+   'video/mp4': 'mp4',
+   'video/webm': 'webm',
+   'video/quicktime': 'mov'
+};
 /** Where an intake upload goes in the pre-screenings bucket (the database only takes this folder + prefix). */
-export const intakeUploadPath = (token: string, card: 'proof' | 'bill' | 'gcash' | 'extra' | 'gscore', mime: string, id: string) =>
+export const intakeUploadPath = (token: string, card: IntakeUploadCard, mime: string, id: string) =>
    `${token}/intake-${card}-${id}.${EXT[mime] ?? 'jpg'}`;

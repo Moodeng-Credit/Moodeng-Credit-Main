@@ -115,7 +115,8 @@ export function PesoBox({
    value,
    lang,
    onChange,
-   autoFocus = false
+   autoFocus = false,
+   prefix = true
 }: {
    id: string;
    label: Text;
@@ -123,6 +124,8 @@ export function PesoBox({
    lang: Lang;
    onChange: (n: number | null) => void;
    autoFocus?: boolean;
+   /** EVIDENCE business branch: false = a count (plates, customers), no ₱ in front. Default: the ₱, as before. */
+   prefix?: boolean;
 }) {
    const [text, setText] = useState(formatPeso(value));
    const [hint, setHint] = useState<'numbers' | 'big' | null>(null);
@@ -137,9 +140,11 @@ export function PesoBox({
             {label[lang]}
          </label>
          <div className="flex items-center gap-2 rounded-[12px] border-2 border-[#e2dcee] bg-white px-3 focus-within:border-[#7661f9] dark:border-[#3a2d4f] dark:bg-[#1b1526]">
-            <span aria-hidden className="text-[16px] font-bold text-[#8a7f99]">
-               ₱
-            </span>
+            {prefix ? (
+               <span aria-hidden className="text-[16px] font-bold text-[#8a7f99]">
+                  ₱
+               </span>
+            ) : null}
             <input
                aria-describedby={`${id}-hint`}
                autoComplete="off"

@@ -9,7 +9,7 @@ import { type ComponentType, lazy, Suspense, useCallback, useEffect, useMemo, us
 
 import type { StatementResult } from '@/components/statement/StatementStep';
 
-import { cardSub, cardTitle, EVIDENCE, followupTitle, langOf, monthSteps, PROOF_COPY, UI } from '@/app/screen/intake/copy';
+import { BIZ, cardSub, cardTitle, EVIDENCE, followupTitle, langOf, monthSteps, PROOF_COPY, UI } from '@/app/screen/intake/copy';
 import { boldText, FollowupCard } from '@/app/screen/intake/EvidenceBits';
 import IntakeCard, { type EvidenceParts, type UploadState } from '@/app/screen/intake/IntakeCard';
 import IntakeScene from '@/app/screen/intake/IntakeScene';
@@ -22,6 +22,7 @@ import {
    type IntakeFinish,
    readEvidenceCache,
    readIntakeCard,
+   saveBusiness,
    saveEvidence,
    saveFollowup,
    saveIntakeCard,
@@ -34,6 +35,7 @@ import {
    type IntakeAnswers,
    type IntakeRead,
    type IntakeReads,
+   isBusinessCard,
    isEvidenceCard,
    MAX_FILES,
    notYetReason,
@@ -41,7 +43,9 @@ import {
    type UploadValue,
    visibleAnswers
 } from '@/lib/intake/cards';
+import { BIZ_MAX_VIDEO_BYTES, BIZ_PHOTO_CARDS, BIZ_VIDEO_TYPES, bizPhotoFor, type BizSlotCard } from '@/lib/intake/business';
 import {
+   businessRowOf,
    evidenceAnswersOf,
    evidenceRowOf,
    exactKindOf,
@@ -146,13 +150,19 @@ const askReadOf = (id: CardId, value: unknown, reads: IntakeReads): { card: AskC
    return null;
 };
 
-/** EVIDENCE: the evidence card answers this phone kept for this link, only the ones that are still valid answers. */
-const cachedEvidence = (token: string | null, answers: IntakeAnswers): IntakeAnswers => {
+/**
+ * EVIDENCE: the evidence card answers this phone kept for this link, only the ones that are still valid answers. The
+ * business cards' answers only with the business switch on (a business answer is checked with the kind they picked).
+ */
+const cachedEvidence = (token: string | null, answers: IntakeAnswers, business = false): IntakeAnswers => {
    const out: Record<string, unknown> = {};
-   for (const [k, v] of Object.entries(readEvidenceCache(token)))
-      if (isEvidenceCard(k) && (answers as Record<string, unknown>)[k] === undefined && cardById(k)?.valid(v, answers)) out[k] = v;
+   const kept = Object.entries(readEvidenceCache(token)).filter(([k]) => isEvidenceCard(k) && (business || !isBusinessCard(k)));
+   const withKept = business ? ({ ...Object.fromEntries(kept), ...answers } as IntakeAnswers) : answers;
+   for (const [k, v] of kept)
+      if ((answers as Record<string, unknown>)[k] === undefined && cardById(k)?.valid(v, withKept)) out[k] = v;
    return out as IntakeAnswers;
 };
+const BIZ_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
 
 export default function IntakeFlow({
    token,
@@ -183,14 +193,21 @@ export default function IntakeFlow({
    const onFinish = (finish: IntakeFinish, b: IntakeBoot) => finishTo(finish, withoutEvidence(b.answers, b.reads));
    // HOOK evidence sign-up cards (switch evidence_signup, default off): Q-START, where pay lands, GCredit + GScore, the
    // proof card's exact action and "Here is what I see". Off → none of it: the same cards, words and saves as before.
-   const evidenceOn = useEvidenceSwitches().signup && Boolean(token);
+   const switches = useEvidenceSwitches();
+   const evidenceOn = switches.signup && Boolean(token);
    const evidenceAtStart = getEvidenceSwitches().signup && Boolean(token);
    const evRef = useRef(evidenceAtStart);
    evRef.current = evidenceOn;
-   /** The reads the cards are worked out from: the evidence rule is set only here, on the phone. */
-   const rr = (r: IntakeReads) => withEvidenceRule(r, evRef.current);
+   // HOOK business branch (switch evidence_business, default off; only with evidence_signup on too): the kind of
+   // business, its photos and a few questions after "Any other money coming in?". Off → none of it.
+   const businessOn = evidenceOn && switches.business;
+   const businessAtStart = evidenceAtStart && getEvidenceSwitches().business;
+   const bizRef = useRef(businessAtStart);
+   bizRef.current = businessOn;
+   /** The reads the cards are worked out from: the evidence rules are set only here, on the phone. */
+   const rr = (r: IntakeReads) => withEvidenceRule(r, evRef.current, bizRef.current);
    const [answers, setAnswers] = useState<IntakeAnswers>(() =>
-      evidenceAtStart ? { ...(boot.answers ?? {}), ...cachedEvidence(token, boot.answers ?? {}) } : (boot.answers ?? {})
+      evidenceAtStart ? { ...(boot.answers ?? {}), ...cachedEvidence(token, boot.answers ?? {}, businessAtStart) } : (boot.answers ?? {})
    );
    const [reads, setReads] = useState<IntakeReads>(boot.reads ?? {});
    // Opened with every card answered (Back from the next question): show the last card, don't finish again.
@@ -199,8 +216,10 @@ export default function IntakeFlow({
          { trail: [], done: false },
          {
             type: 'resume',
-            answers: evidenceAtStart ? { ...(boot.answers ?? {}), ...cachedEvidence(token, boot.answers ?? {}) } : (boot.answers ?? {}),
-            reads: withEvidenceRule(boot.reads ?? {}, evidenceAtStart)
+            answers: evidenceAtStart
+               ? { ...(boot.answers ?? {}), ...cachedEvidence(token, boot.answers ?? {}, businessAtStart) }
+               : (boot.answers ?? {}),
+            reads: withEvidenceRule(boot.reads ?? {}, evidenceAtStart, businessAtStart)
          }
       ),
       done: false
@@ -231,10 +250,10 @@ export default function IntakeFlow({
    // The switch's answer came after the cards opened: the answers this phone kept for this link come back in.
    useEffect(() => {
       if (!evidenceOn) return;
-      const kept = cachedEvidence(token, latest.current.answers);
+      const kept = cachedEvidence(token, latest.current.answers, businessOn);
       if (Object.keys(kept).length) setAnswers((prev) => ({ ...kept, ...prev }));
       // eslint-disable-next-line react-hooks/exhaustive-deps -- once when the switch lands
-   }, [evidenceOn]);
+   }, [evidenceOn, businessOn]);
    const noInterview = !token || !interview || notYet !== null;
    // HOOK statement step: at the proof card (it can stand in for the proof, and the interviewer reads its betting,
    // other lenders and income before its closing decision), else at the GCash card, else after the last card and
@@ -373,11 +392,25 @@ export default function IntakeFlow({
             delete next.payback;
             if (token) saveIntakeCard(token, 'payback', null);
          }
+         // EVIDENCE business branch: another permit drops the old permit's photo answer (the server drops its row); another
+         // kind of business drops the old kind's photo reads (its photo and question answers no longer count).
+         if (id === 'permit' && latest.current.answers.permit !== value) delete next.bizp;
+         if (id === 'biztype' && latest.current.answers.biztype !== undefined && latest.current.answers.biztype !== value) {
+            const r: IntakeReads = { ...latest.current.reads };
+            for (const c of BIZ_PHOTO_CARDS.slice(0, 4)) delete r[c];
+            setReads(r);
+            latest.current = { ...latest.current, reads: r };
+         }
          setAnswers(next);
          // EVIDENCE: the new cards go to the evidence record (and this phone), never to the saved answers.
          if (isEvidenceCard(id)) {
-            const row = evidenceRowOf(id, value);
-            if (row) saveEvidence(row.key, row.value);
+            if (isBusinessCard(id)) {
+               const row = businessRowOf(id, value, next);
+               if (row) saveBusiness(row.key, row.value);
+            } else {
+               const row = evidenceRowOf(id, value);
+               if (row) saveEvidence(row.key, row.value);
+            }
             writeEvidenceCache(token, evidenceAnswersOf(next));
          } else if (token) saveIntakeCard(token, id, value);
          const go = () => {
@@ -477,7 +510,7 @@ export default function IntakeFlow({
    const title = useMemo(
       () => (current ? cardTitle(current, answers, lang, rr(reads), exactKind ? { kind: exactKind, month } : null) : ''),
       // eslint-disable-next-line react-hooks/exhaustive-deps -- rr reads the switch
-      [current, answers, lang, reads, exactKind, month, evidenceOn]
+      [current, answers, lang, reads, exactKind, month, evidenceOn, businessOn]
    );
 
    /** EVIDENCE S-GSCORE: send the screenshot, read it; a GScore screen goes on, anything else is a try (3, then a person). */
@@ -499,6 +532,41 @@ export default function IntakeFlow({
       const fails = gscoreFails + 1;
       setGscoreFails(fails);
       if (fails >= MAX_TRIES) return commit('gscore', { status: 'cant' }, false);
+      setUpload({ state: 'error', error: EVIDENCE.readAgain[lang] });
+   };
+   /**
+    * EVIDENCE business branch: one business photo (or the "Something else" video), read on the server; the card goes on
+    * when it shows what was asked. Anything else is a try: 3, then a person sees it in the call.
+    */
+   const [bizFails, setBizFails] = useState<Partial<Record<BizSlotCard, number>>>({});
+   const onBizFiles = async (slot: BizSlotCard, files: File[]) => {
+      const type = latest.current.answers.biztype;
+      const photo = bizPhotoFor(slot, type);
+      const file = files[0];
+      if (!token || !type || !photo || !file) return;
+      if (photo.how === 'video') {
+         if (!BIZ_VIDEO_TYPES.includes(file.type)) return setUpload({ state: 'error', error: UI.badFile[lang] });
+         if (file.size > BIZ_MAX_VIDEO_BYTES) return setUpload({ state: 'error', error: BIZ.tooBigVideo[lang] });
+      } else {
+         if (!BIZ_IMAGE_TYPES.has(file.type)) return setUpload({ state: 'error', error: UI.badFile[lang] });
+         if (file.size > MAX_DOC_BYTES) return setUpload({ state: 'error', error: UI.bigFile[lang] });
+      }
+      setUpload({ state: 'uploading', error: null });
+      const sent = await uploadIntakeFiles(token, slot, [file]);
+      if (!sent) return setUpload({ state: 'error', error: UI.uploadFailed[lang] });
+      setUpload({ state: 'checking', error: null });
+      const read = await readIntakeCard(token, slot, sent);
+      trackPrescreenStep(`intake:${slot}:read`, { status: read.status, photo: photo.id });
+      if (read.readable) {
+         const r2 = { ...latest.current.reads, [slot]: read };
+         setReads(r2);
+         latest.current = { ...latest.current, reads: r2 };
+         setUpload({ state: 'done', error: null });
+         return commit(slot, { type, status: photo.how === 'video' ? 'sent' : 'read' }, false);
+      }
+      const fails = (bizFails[slot] ?? 0) + 1;
+      setBizFails((prev) => ({ ...prev, [slot]: fails }));
+      if (fails >= MAX_TRIES) return commit(slot, { type, status: 'call' }, false);
       setUpload({ state: 'error', error: EVIDENCE.readAgain[lang] });
    };
    // EVIDENCE: the parts the proof card and the GScore card draw (none at all with the switch off).
@@ -533,7 +601,15 @@ export default function IntakeFlow({
               : null,
            half: true,
            onGscoreFiles: (files) => void onGscoreFiles(files),
-           onGscoreCall: () => commit('gscore', { status: 'call' }, false)
+           onGscoreCall: () => commit('gscore', { status: 'call' }, false),
+           ...(businessOn
+              ? {
+                   onBizFiles: (slot: BizSlotCard, files: File[]) => void onBizFiles(slot, files),
+                   onBizSkip: (slot: BizSlotCard, why: 'skip' | 'cant') =>
+                      commit(slot, { type: latest.current.answers.biztype, status: why === 'skip' ? 'skip' : 'call' }, false),
+                   Recorder: recorder
+                }
+              : {})
         }
       : undefined;
    // HOOK intake pictures (switch intake_pictures, default off): a painted scene + the card's own pose in the

@@ -4,14 +4,18 @@
 //
 // Off = nothing here is called: the cards, their order and the end are exactly as before.
 import { EVIDENCE_KEYS } from '@/lib/evidence/claims';
+import { BIZ_PHOTO_CARDS, BIZ_SLOT, bizAskFor, isBizPhotoCard } from '@/lib/intake/business';
 import { type CardId, type IntakeAnswers, type IntakeRead, type IntakeReads, isEvidenceCard } from '@/lib/intake/cards';
 import { ASK_CARDS, withoutAsks } from '@/lib/intake/followups';
 import { HOWTO, type HowToStep, type ProviderId } from '@/lib/statement/howto';
 
 // ── The switch on the card list ─────────────────────────────────────────────────────────────────────
-/** The reads the phone works the cards out from, with the evidence rule set (cards.ts evidenceOn). */
-export const withEvidenceRule = (reads: IntakeReads, on: boolean): IntakeReads =>
-   on ? { ...reads, rules: { ...(reads.rules ?? {}), evidence: true } } : reads;
+/**
+ * The reads the phone works the cards out from, with the evidence rule set (cards.ts evidenceOn) and, when
+ * evidence_business is on too, the business rule (cards.ts bizOn). The business branch needs both switches.
+ */
+export const withEvidenceRule = (reads: IntakeReads, on: boolean, business = false): IntakeReads =>
+   on ? { ...reads, rules: { ...(reads.rules ?? {}), evidence: true, ...(business ? { business: true } : {}) } } : reads;
 /**
  * The answers and reads with every evidence card answer, the rule, the GScore read and the reads' follow-up lines (asks)
  * taken out: what the interview, the statement step and the page get, so nothing outside these cards ever sees them.
@@ -22,14 +26,17 @@ export const withoutEvidence = (answers: IntakeAnswers, reads: IntakeReads): { a
    for (const k of Object.keys(a)) if (isEvidenceCard(k)) delete a[k];
    const r: IntakeReads = { ...reads };
    delete r.gscore;
+   // EVIDENCE business branch: the business photo reads stay with its cards.
+   for (const c of BIZ_PHOTO_CARDS) delete r[c];
    // The read-then-ask lines (src/lib/intake/followups.ts) stay with the follow-up cards.
    for (const c of ASK_CARDS) {
       const read = r[c];
       if (read && 'asks' in read) r[c] = withoutAsks(read);
    }
-   if (r.rules && 'evidence' in r.rules) {
+   if (r.rules && ('evidence' in r.rules || 'business' in r.rules)) {
       const rules = { ...r.rules };
       delete rules.evidence;
+      delete rules.business;
       if (Object.keys(rules).length) r.rules = rules;
       else delete r.rules;
    }
@@ -50,6 +57,34 @@ export const evidenceRowOf = (card: CardId, value: unknown): { key: string; valu
    if (card === 'gcredit' && typeof value === 'string') return { key: EVIDENCE_KEYS.gcredit, value: { uses: value } };
    const status = (value as { status?: unknown } | null)?.status;
    if (card === 'gscore' && (status === 'cant' || status === 'call')) return { key: EVIDENCE_KEYS.gscore, value: { status } };
+   return null;
+};
+
+/**
+ * EVIDENCE business branch: the evidence record row a business card's answer is saved as (public.evidence_business_save,
+ * migration 20261207160000; keys and shapes as src/lib/evidence/claims.ts reads them). A photo that was read is
+ * written by the server, never from here: a photo card only records "I don't keep one" / "I can't" (null otherwise).
+ */
+export const businessRowOf = (
+   card: CardId,
+   value: unknown,
+   answers: IntakeAnswers
+): { key: string; value: Record<string, unknown> } | null => {
+   if (card === 'biztype' && typeof value === 'string') return { key: 'business:type', value: { type: value } };
+   if (card === 'permit' && typeof value === 'string') return { key: 'business:permit', value: { permit: value } };
+   if (isBizPhotoCard(card)) {
+      const status = (value as { status?: unknown } | null)?.status;
+      return status === 'skip' || status === 'call'
+         ? { key: `business:call:${BIZ_SLOT[card]}`, value: { status: status === 'skip' ? 'skip' : 'cant' } }
+         : null;
+   }
+   if (card === 'bizq0' || card === 'bizq1') {
+      const ask = bizAskFor(card, answers.biztype);
+      const x = value as { v?: unknown; n?: unknown; text?: unknown } | null;
+      if (!ask || !x) return null;
+      const v = ask.kind === 'tap' ? { v: x.v, ...(typeof x.text === 'string' ? { text: x.text } : {}) } : { n: x.n };
+      return { key: `business:ask:${ask.id}`, value: v };
+   }
    return null;
 };
 

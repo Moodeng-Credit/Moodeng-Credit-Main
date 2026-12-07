@@ -2,13 +2,16 @@
 // draws the answer controls for a card's kind and hands the value back. One-tap answers go on by
 // themselves (after a short highlight, IntakeFlow); answers that open more fields fold into a
 // "picked · Change" line and wait for Next.
-import { useRef, useState } from 'react';
+import { type ComponentType, useRef, useState } from 'react';
 
 import { Loader2 } from 'lucide-react';
 
+import { BizAskCard, BizPhotoCard } from '@/app/screen/intake/BusinessBits';
 import { EVIDENCE, PROOF_COPY, UI } from '@/app/screen/intake/copy';
 import { boldText, GscoreCard, HowToSteps, LANDS_ICONS, SeenRecap } from '@/app/screen/intake/EvidenceBits';
 import { Chips, Fold, OptionList, PesoBox, ShortText } from '@/app/screen/intake/IntakeInputs';
+import type { RecorderProps } from '@/app/screen/intake/InterviewFlow';
+import { bizAskFor, bizPhotoFor, type BizSlotCard, isBizPhotoCard } from '@/lib/intake/business';
 import {
    appWhyOptions,
    backupOptions,
@@ -68,6 +71,11 @@ export type EvidenceParts = {
    /** S-GSCORE: a screenshot (or photo) picked; "Okay, in the call". */
    onGscoreFiles?: (files: File[]) => void;
    onGscoreCall?: () => void;
+   /** EVIDENCE business branch (switch evidence_business): a business photo picked; its small link ("I can't"). */
+   onBizFiles?: (card: BizSlotCard, files: File[]) => void;
+   /** The page's own recorder, for the business "Something else" video. */
+   Recorder?: ComponentType<RecorderProps>;
+   onBizSkip?: (card: BizSlotCard, why: 'skip' | 'cant') => void;
 };
 
 const DOC_ACCEPT = 'image/jpeg,image/png,image/webp,application/pdf';
@@ -127,6 +135,38 @@ export default function IntakeCard({
             uploadState={uploadState}
          />
       );
+
+   // EVIDENCE business branch: a photo card and a question card, from the table for their kind of business.
+   if (isBizPhotoCard(card) && evidence?.onBizFiles && evidence.onBizSkip) {
+      const photo = bizPhotoFor(card, answers.biztype);
+      const { onBizFiles, onBizSkip } = evidence;
+      if (photo)
+         return (
+            <BizPhotoCard
+               key={`${card}-${photo.id}`}
+               lang={lang}
+               onFiles={(files) => onBizFiles(card, files)}
+               onSkip={(why) => onBizSkip(card, why)}
+               photo={photo}
+               Recorder={evidence.Recorder}
+               uploadError={uploadError}
+               uploadState={uploadState}
+            />
+         );
+   }
+   if (card === 'bizq0' || card === 'bizq1') {
+      const ask = bizAskFor(card, answers.biztype);
+      if (ask)
+         return (
+            <BizAskCard
+               ask={ask}
+               key={`${card}-${ask.id}`}
+               lang={lang}
+               onAnswer={(v, auto) => onCommit({ type: answers.biztype, ...v }, auto)}
+               value={answers[card]?.type === answers.biztype ? answers[card] : null}
+            />
+         );
+   }
 
    if (def.kind === 'upload') {
       const which = (answers.work === 'job' || answers.work === 'sell' || answers.work === 'family' ? answers.work : 'sell') as

@@ -2,7 +2,7 @@
 // migration 20261129200000); an upload is read by the AI through check-loan-input (kind
 // prescreen_intake_read, supabase/functions/_shared/intakeRead.ts).
 import type { CardId, IntakeRead, UploadFile } from '@/lib/intake/cards';
-import { intakeUploadPath } from '@/lib/intake/ui';
+import { type IntakeUploadCard, intakeUploadPath } from '@/lib/intake/ui';
 import { getSupabaseBrowserClient } from '@/lib/supabase/client';
 
 /** How long the "Not yet" screen waits for "Remind me later" to be stored before it moves on anyway. */
@@ -33,6 +33,19 @@ export const requestIntakeReminder = async (token: string | null | undefined): P
  */
 export const saveEvidence = (key: string, value: Record<string, unknown>) => {
    const send = () => getSupabaseBrowserClient().rpc('evidence_signup_save' as never, { p_key: key, p_value: value } as never);
+   void Promise.resolve(send())
+      .then(({ error }) => {
+         if (error) window.setTimeout(() => void send(), 3000);
+      })
+      .catch(() => window.setTimeout(() => void send(), 3000));
+};
+
+/**
+ * EVIDENCE business branch (switch evidence_business): one business card's answer (public.evidence_business_save,
+ * migration 20261207160000; the server checks both switches, the key and the value). Fire and forget with one retry.
+ */
+export const saveBusiness = (key: string, value: Record<string, unknown>) => {
+   const send = () => getSupabaseBrowserClient().rpc('evidence_business_save' as never, { p_key: key, p_value: value } as never);
    void Promise.resolve(send())
       .then(({ error }) => {
          if (error) window.setTimeout(() => void send(), 3000);
@@ -94,11 +107,7 @@ export const saveIntakeCard = (token: string, card: CardId, value: unknown) => {
 };
 
 /** Uploads the picked files for one card into this link's folder. Null when any upload failed. */
-export const uploadIntakeFiles = async (
-   token: string,
-   card: 'proof' | 'bill' | 'gcash' | 'extra' | 'gscore',
-   files: File[]
-): Promise<UploadFile[] | null> => {
+export const uploadIntakeFiles = async (token: string, card: IntakeUploadCard, files: File[]): Promise<UploadFile[] | null> => {
    const storage = getSupabaseBrowserClient().storage.from('pre-screenings');
    const out: UploadFile[] = [];
    for (const file of files) {
@@ -125,11 +134,7 @@ const noRead = (path: string, status: IntakeRead['status']): IntakeRead => ({
  * The AI read of one card's files. Waits at most 20 s; slow or broken → a "timeout" / "failed" read, so the
  * questions go on with what they said (the server keeps waiting and saves the read if it arrives).
  */
-export const readIntakeCard = async (
-   token: string,
-   card: 'proof' | 'bill' | 'gcash' | 'extra' | 'gscore',
-   files: UploadFile[]
-): Promise<IntakeRead> => {
+export const readIntakeCard = async (token: string, card: IntakeUploadCard, files: UploadFile[]): Promise<IntakeRead> => {
    const path = files[0]?.path ?? '';
    try {
       const call = getSupabaseBrowserClient().functions.invoke('check-loan-input', {

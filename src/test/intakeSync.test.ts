@@ -131,6 +131,8 @@ describe('income questions: phone and server copies agree', () => {
       expect(withoutImports(readFileSync('supabase/functions/_shared/intakeEvaluate.ts', 'utf8'))).toBe(
          withoutImports(readFileSync('src/lib/intake/evaluate.ts', 'utf8'))
       );
+      // EVIDENCE business branch: the one table, byte for byte (it has no imports).
+      expect(readFileSync('supabase/functions/_shared/intakeBusiness.ts', 'utf8')).toBe(readFileSync('src/lib/intake/business.ts', 'utf8'));
       // EVIDENCE read-then-ask: the server picks the lines, the phone asks about them.
       expect(withoutImports(readFileSync('supabase/functions/_shared/intakeFollowups.ts', 'utf8'))).toBe(
          withoutImports(readFileSync('src/lib/intake/followups.ts', 'utf8'))
