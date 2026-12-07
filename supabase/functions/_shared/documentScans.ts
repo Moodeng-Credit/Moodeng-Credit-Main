@@ -1,7 +1,10 @@
 // The stored copy of a document read (George 2026-12-07: "scanned first, everything taken in as a copy, then
 // analysed"). With telegram_bot_settings.document_scans = 'on', each sign-up read (intake card, statement step,
 // pre-screening grade) keeps the reader's FULL output in public.document_scans (migration 20261207110000), with the
-// facts worked out from it (scanFacts.ts). Off (the default) = nothing saved and the read is exactly as before.
+// facts worked out from it (scanFacts.ts). So do the Documents page / Messenger proof of income (incomeDocs.ts
+// analyseIncomeDocument, origin income_doc) and after-call proof links (proofRequests.ts, origin proof_request).
+// The same files saved twice (same account, origin and file hashes) keep one copy (migration 20261207140000).
+// Off (the default) = nothing saved and the read is exactly as before.
 // Saving runs after the read and can never fail or slow the borrower's read: errors are logged (message only)
 // and the function is kept alive until the row is written (EdgeRuntime.waitUntil, as aiUsage.ts does).
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
@@ -30,6 +33,12 @@ export type ScanInput = {
 
 /** Is the setting on? Exactly 'on'. Pure. */
 export const scansOnValue = (value: unknown): boolean => value === 'on';
+
+/** The setting from the rows of a telegram_bot_settings query the path already makes (key folded in). Pure. */
+export const scansFromRows = (rows: unknown): boolean =>
+   scansOnValue(
+      (Array.isArray(rows) ? (rows as Array<{ key?: unknown; value?: unknown }>) : []).find((r) => r?.key === DOCUMENT_SCANS_KEY)?.value
+   );
 
 /**
  * The row to save. Government ID numbers (id_numbers) are never stored (incomeDocs: hashed, then emptied), so the
@@ -107,6 +116,39 @@ export const loadHolderName = async (svc: Pick<SupabaseClient, 'from'>, userId: 
             .limit(1)
             .maybeSingle(),
          svc.from('pre_screenings').select('name').eq('id', preScreeningId).maybeSingle()
+      ]);
+      return realHolderName((kyc as { full_name?: unknown } | null)?.full_name, (ps as { name?: unknown } | null)?.name);
+   } catch (err) {
+      console.warn('document scan: holder name not read', err instanceof Error ? err.message : String(err));
+      return null;
+   }
+};
+
+/**
+ * realHolderName for an account with no known pre-screening (the Documents page, Messenger, proof links): the ID
+ * check's name when the caller has it, else the newest ID check's name and the newest pre-screening's typed name.
+ * Only called with the setting on, in the background (keepDocumentScan waits for it). Never throws.
+ */
+export const loadAccountHolderName = async (
+   svc: Pick<SupabaseClient, 'from'>,
+   userId: string,
+   kycName?: string | null
+): Promise<string | null> => {
+   const known = realHolderName(kycName, null);
+   if (known) return known;
+   try {
+      const [{ data: kyc }, { data: ps }] = await Promise.all([
+         kycName === undefined
+            ? svc
+                 .from('kyc_identities')
+                 .select('full_name')
+                 .eq('user_id', userId)
+                 .not('full_name', 'is', null)
+                 .order('session_created_at', { ascending: false })
+                 .limit(1)
+                 .maybeSingle()
+            : Promise.resolve({ data: null }),
+         svc.from('pre_screenings').select('name').eq('user_id', userId).order('created_at', { ascending: false }).limit(1).maybeSingle()
       ]);
       return realHolderName((kyc as { full_name?: unknown } | null)?.full_name, (ps as { name?: unknown } | null)?.name);
    } catch (err) {

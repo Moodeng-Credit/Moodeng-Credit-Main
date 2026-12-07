@@ -4,7 +4,21 @@
 // No DeepSeek, no database. Made-up people only.
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { copyGeminiGraded, GEMINI_COPY_FEATURE, keepDocumentScan, realHolderName, scanRow, scansOnValue, SCAN_READER_VERSION } from './documentScans.ts';
+// documentScans.ts is imported BEFORE incomeDocs.ts on purpose: the two import each other (incomeDocs keeps the
+// Documents page copy), and this order is the one statementRead.ts uses. If the cycle ever broke at load time,
+// every test here would fail.
+import {
+   copyGeminiGraded,
+   DOCUMENT_SCANS_KEY,
+   GEMINI_COPY_FEATURE,
+   keepDocumentScan,
+   loadAccountHolderName,
+   realHolderName,
+   scanRow,
+   scansFromRows,
+   scansOnValue,
+   SCAN_READER_VERSION
+} from './documentScans.ts';
 import { BILL_NOTE, type Extracted, normalizeExtracted, PAYSLIP_LIST_NOTE, PAYSLIP_RECHECK_NOTE, payslipAddsUp, pickRecheckedPayslip, readerNote, SCAN_NOTE } from './incomeDocs.ts';
 import { STATEMENT_NOTE } from './statementRead.ts';
 
@@ -216,4 +230,42 @@ Deno.test('keepDocumentScan: a holder name still on its way is waited for in the
    await keepDocumentScan(svc as never, { ...base, holderName: Promise.reject(new Error('down')) });
    const cash = (r: Record<string, unknown>) => (r.p_facts as { cash_in: unknown[] }).cash_in.length;
    assertEquals(rows.map(cash), [1, 0]);
+});
+
+Deno.test('import order: incomeDocs works when documentScans.ts is loaded first', () => {
+   assertEquals(typeof keepDocumentScan, 'function');
+   assertEquals(readerNote({ scan: true }), SCAN_NOTE);
+   assertEquals(scanRow({ userId: null, preScreeningId: null, origin: 'income_doc', paths: [], doc: A_DOC }, null).p_model, 'deepseek-flash');
+});
+
+Deno.test('scansFromRows: on only when the folded-in row says exactly "on"', () => {
+   assert(scansFromRows([{ key: 'kyc_alert_chat_id', value: '-100' }, { key: DOCUMENT_SCANS_KEY, value: 'on' }]));
+   for (const rows of [[{ key: DOCUMENT_SCANS_KEY, value: 'off' }], [{ key: DOCUMENT_SCANS_KEY, value: 'ON' }], [{ key: 'kyc_alert_chat_id', value: 'on' }], [], null, undefined, 'on', {}]) {
+      assert(!scansFromRows(rows), JSON.stringify(rows));
+   }
+});
+
+Deno.test('loadAccountHolderName: the ID name in hand = no query; else newest ID check, else a 2-word typed name; errors = null', async () => {
+   const asked: string[] = [];
+   const svc = (kyc: unknown, ps: unknown, fail = false) => ({
+      from: (table: string) => {
+         asked.push(table);
+         if (fail) throw new Error('down');
+         const data = table === 'kyc_identities' ? kyc : ps;
+         const b: Record<string, unknown> = {};
+         for (const m of ['select', 'eq', 'not', 'order', 'limit']) b[m] = () => b;
+         b.maybeSingle = () => Promise.resolve({ data, error: null });
+         return b;
+      }
+   });
+   assertEquals(await loadAccountHolderName(svc(null, null) as never, 'u1', 'Lito Ramos'), 'Lito Ramos');
+   assertEquals(asked, []);
+   assertEquals(await loadAccountHolderName(svc({ full_name: 'Lito Ramos' }, { name: 'Lito R' }) as never, 'u1'), 'Lito Ramos');
+   assertEquals(asked.sort(), ['kyc_identities', 'pre_screenings']);
+   asked.length = 0;
+   // The caller looked and there is no ID name (null): only the pre-screening is asked.
+   assertEquals(await loadAccountHolderName(svc(null, { name: 'Lito Ramos' }) as never, 'u1', null), 'Lito Ramos');
+   assertEquals(asked, ['pre_screenings']);
+   assertEquals(await loadAccountHolderName(svc(null, { name: 'Lito' }) as never, 'u1'), null);
+   assertEquals(await loadAccountHolderName(svc(null, null, true) as never, 'u1'), null);
 });

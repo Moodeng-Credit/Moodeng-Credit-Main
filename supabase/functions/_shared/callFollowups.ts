@@ -331,11 +331,19 @@ const MAX_BYTES = 14 * 1024 * 1024;
 type Item = { id: string; kind: 'proof' | 'question'; label: string };
 type Answer = { text?: string; missing?: boolean };
 type FileRow = { item: string; path: string; name?: string; mime?: string; size?: number };
+/** One file as downloaded for the read: the item it answers, its storage path, its bytes. */
+export type FollowupFile = { item: string; path: string; name: string; mime: string; bytes: Uint8Array<ArrayBuffer> };
 
-/** Read what they sent on a proof link (call follow-up or hand-written ask). Null if nothing was sent or the AI couldn't read it. */
+/**
+ * Read what they sent on a proof link (call follow-up or hand-written ask). Null if nothing was sent or the AI couldn't read it.
+ * `opts.downloaded` (document_scans on, proofRequests.ts) is handed the files once, after they are downloaded and
+ * before the read; it is called synchronously, must return at once, and anything it throws is swallowed. Without it
+ * the read is exactly as before.
+ */
 export const readCallFollowupAnswers = async (
    svc: SupabaseClient,
-   row: { user_id: string; items: Item[]; answers: Record<string, Answer> | null; files: FileRow[] | null }
+   row: { user_id: string; items: Item[]; answers: Record<string, Answer> | null; files: FileRow[] | null },
+   opts: { downloaded?: (files: FollowupFile[]) => void } = {}
 ): Promise<FollowupRead | null> => {
    if (!row.items?.length) return null;
    const [{ data: sheet }, { data: user }, definitions] = await Promise.all([
@@ -349,6 +357,7 @@ export const readCallFollowupAnswers = async (
    const labelOf = (id: string) => row.items.find((it) => it.id === id)?.label ?? id;
    // Download what we can send the AI; say which files it doesn't get, so it never reads "3 files" and sees 1.
    const files: Array<{ label: string; name: string; mime: string; bytes: Uint8Array }> = [];
+   const got: FollowupFile[] = [];
    const notSent: string[] = [];
    let total = 0;
    for (const f of row.files ?? []) {
@@ -366,6 +375,14 @@ export const readCallFollowupAnswers = async (
       }
       total += bytes.length;
       files.push({ label: labelOf(f.item), name, mime, bytes });
+      if (opts.downloaded) got.push({ item: f.item, path: f.path, name, mime, bytes });
+   }
+   if (opts.downloaded && got.length) {
+      try {
+         opts.downloaded(got);
+      } catch (err) {
+         console.warn('call followups: downloaded hook failed', err instanceof Error ? err.message : String(err));
+      }
    }
    const partsFor = (sent: typeof files, alsoNotSent: string[]): GeminiPart[] => [
       {
