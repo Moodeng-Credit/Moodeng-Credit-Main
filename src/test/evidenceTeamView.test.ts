@@ -304,6 +304,15 @@ describe('toClaimsInput', () => {
          { rows: [], prescreen: { intake: null, draft_intake: { work: 'sell' }, intake_reads: {} }, statements: [], proofRequests: [] }
       );
       expect(draft.answers).toEqual({ work: 'sell' });
+      // All money in is not pay: a history-type income document with only monthly_in gives no monthly figure.
+      const history = toClaimsInput(
+         {
+            user: { is_didit: null, is_world_id: false },
+            income_docs: [{ created_at: '2026-11-02T00:00:00Z', doc_type: 'gcash_history', metrics: { monthly_in: 40_000 } }]
+         },
+         { rows: [], prescreen: null, statements: [], proofRequests: [] }
+      );
+      expect(history.incomeDocs?.[0].monthly_php).toBeNull();
       expect(draft.identityVerified).toBe(false);
    });
 });

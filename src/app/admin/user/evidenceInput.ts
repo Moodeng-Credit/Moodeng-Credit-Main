@@ -26,8 +26,11 @@ export type EvidenceRaw = {
    proofRequests: Array<{ status: string; items: Array<{ id: string }> | null; ai_read?: { worry?: string } | null }>;
 };
 
-/** An income document's monthly figure as the reader counts it (incomeDocs.ts monthlyIncome), or null. */
-const docMonthly = (m: Json | null): number | null => num(obj(m).net_pay) ?? num(obj(obj(m).pay).monthly) ?? num(obj(m).monthly_in);
+/**
+ * An income document's monthly PAY: net pay, or the pay line the reader found (incomeDocs.ts metrics). Never
+ * `monthly_in` (all money in, not pay), so a history alone can never make the income line "agree".
+ */
+const docMonthly = (m: Json | null): number | null => num(obj(m).net_pay) ?? num(obj(obj(m).pay).monthly);
 
 /** buildClaims' input. Identity = the same test as the Truth funnel (Didit active or World ID). Pure. */
 export function toClaimsInput(d: EvidenceDossierPart, raw: EvidenceRaw): ClaimsInput {
