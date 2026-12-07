@@ -136,9 +136,9 @@ export type IntakeBoot = { answers: IntakeAnswers; reads: IntakeReads };
  * GCash history still on that answer, or the other account sent on "Help us understand". Null for any other card.
  */
 const askReadOf = (id: CardId, value: unknown, reads: IntakeReads): { card: AskCard; read: ReadWithAsks | undefined } | null => {
-   const pick = (card: AskCard, files: UploadValue['files'] | undefined) => {
-      const r = reads[card] as ReadWithAsks | undefined;
-      return { card, read: r && (files ?? []).some((f) => f.path === r.path) ? r : undefined };
+   const pick = (c: AskCard, files: UploadValue['files'] | undefined) => {
+      const r = reads[c] as ReadWithAsks | undefined;
+      return { card: c, read: r && (files ?? []).some((f) => f.path === r.path) ? r : undefined };
    };
    if (id === 'proof' || id === 'gcash') return pick(id, (value as UploadValue | null)?.files);
    const m = value as IntakeAnswers['mismatch'] | null;

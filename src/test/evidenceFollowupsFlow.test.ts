@@ -89,14 +89,6 @@ const tap = async (text: string) => {
    expect(el, `button "${text}"`).toBeTruthy();
    await act(async () => el!.click());
 };
-const sendFile = async () => {
-   const input = container.querySelector('[data-testid^="evidence-gscore"] input[type="file"]') as HTMLInputElement;
-   expect(input).toBeTruthy();
-   const file = new File(['x'], 'gscore.jpg', { type: 'image/jpeg' });
-   Object.defineProperty(input, 'files', { value: [file], configurable: true });
-   await act(async () => input.dispatchEvent(new Event('change', { bubbles: true })));
-   await settle();
-};
 
 beforeEach(() => {
    container = document.createElement('div');
