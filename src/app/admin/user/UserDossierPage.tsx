@@ -13,6 +13,7 @@ import { FaceStrip, FaceThumb, useCallFaces } from '@/app/admin/CallFaces';
 import ProofHistory from '@/app/admin/ProofHistory';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
+import EvidenceSection from '@/app/admin/user/EvidenceSection';
 import BaseLessonsRow from '@/app/admin/user/BaseLessonsRow';
 import PrivacyConsentRow from '@/app/admin/user/PrivacyConsentRow';
 import ProofSendsCard from '@/app/admin/user/ProofSendsCard';
@@ -1229,6 +1230,7 @@ function DossierBody({ userId }: { userId: string }) {
          <div className="mx-auto w-full max-w-2xl">
             <TruthFunnel dossier={d} userId={userId} />
          </div>
+         <EvidenceSection dossier={d} userId={userId} />
          <OtherAccountsRow userId={userId} />
          <MoneyHistoryRow userId={userId} />
          <section className="space-y-4 rounded-3xl border border-[#2a1453] bg-[#1c0a3a] p-5">

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import { type AdminCallBrief, getAdminCallBrief } from '@/app/admin/adminSupabase';
+import CallOpenItems from '@/app/admin/CallOpenItems';
 
 // The call brief: what we already know about the borrower, as lines the host can say back to confirm
 // ("So you're an admin assistant, paid end of month — right?"), plus what to ask and what to watch.
@@ -92,6 +93,8 @@ export default function CallBriefCard({ userId, auto = true, light = false }: Ca
                {list('Keep in mind (don’t say)', '👀', brief.watch)}
             </div>
          ) : null}
+         {/* Worked out in code from the evidence record at view time, next to the AI brief (not part of it). */}
+         <CallOpenItems userId={userId} light={light} />
       </div>
    );
 }
