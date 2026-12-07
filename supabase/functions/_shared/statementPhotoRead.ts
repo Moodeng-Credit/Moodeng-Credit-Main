@@ -1,0 +1,512 @@
+// TEST ONLY: Admin → More → Test lab → "Statement photo reader". Runs 1–6 statement photos (made-up papers) through
+// ONE candidate reader and returns the rows plus zero-cost checks, so the readers can be compared before anything live
+// changes. Nothing is stored (no income_documents row, no upload, no evidence row, no message); the only trace is the
+// usual ai_usage line, feature reader_test. Hosted in admin-messenger (an admin-only function that already loads the
+// reader), which imports this file only when the action is called.
+//
+// Readers ("arms"):
+//   current          the live reader exactly (incomeDocs.readIncomeDoc with the same settings the Documents page reads)
+//   deepseek_single  the same, one photo per call, merged with the live merge (incomeDocs.mergeExtracted)
+//   gemini_whole     Gemini, each photo whole, media resolution high (statementGemini.ts)
+//   gemini_ultra     the same with the per-photo ultra-high media resolution
+//   gemini_bands     each photo cut into overlapping strips, all strips of a photo in one call
+//   gemini_bands_2x  the same with each strip enlarged 2×
+// Strips are cut on Vercel (api/image-strips.ts, sharp) by default, else here (imageBands.ts): see imageStrips.ts.
+// Gemini arms make one call per photo, all at once; their rows are merged and de-duplicated by reference number
+// (fallback date + time + amount + balance), in the order read. DeepSeek arms keep the live merge.
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+import { chatTokens } from './aiUsage.ts';
+import { DOCUMENT_SCANS_KEY, scansFromRows } from './documentScans.ts';
+import { imageInfo } from './fileForensics.ts';
+import { GEMINI_MODEL } from './geminiModel.ts';
+import { bandGuard } from './imageBands.ts';
+import { type Strip, stripsFor, type StripsRun } from './imageStrips.ts';
+import { INCOME_DEFINITIONS_KEY } from './incomeDefinitions.ts';
+import {
+   chatAndDefinitions,
+   type Extracted,
+   mergeExtracted,
+   normalizeExtracted,
+   PAYSLIP_LIST_NOTE,
+   PAYSLIP_MONTH_SWITCH,
+   READER_MODEL,
+   readIncomeDoc
+} from './incomeDocs.ts';
+import {
+   balanceSigns,
+   dedupeRows,
+   mergePrinted,
+   type Printed,
+   printedOf,
+   type ReaderRow,
+   reconcile,
+   type Reconcile,
+   toReaderRow,
+   toTransaction
+} from './statementChecks.ts';
+import {
+   callStatementGemini,
+   type GeminiPart,
+   imagePart,
+   READER_TEST_FEATURE,
+   type Resolution,
+   statementRequest
+} from './statementGemini.ts';
+
+export const READER_TEST_ACTION = 'statement_reader_test';
+export const ARMS = {
+   current: { label: 'Live reader (DeepSeek)', model: READER_MODEL },
+   deepseek_single: { label: 'DeepSeek, one photo at a time', model: READER_MODEL },
+   gemini_whole: { label: 'Gemini, whole photo', model: GEMINI_MODEL },
+   gemini_ultra: { label: 'Gemini, whole photo, sharpest setting', model: GEMINI_MODEL },
+   gemini_bands: { label: 'Gemini, cut in strips', model: GEMINI_MODEL },
+   gemini_bands_2x: { label: 'Gemini, cut in strips and enlarged', model: GEMINI_MODEL }
+} as const;
+export type ArmId = keyof typeof ARMS;
+export const isArm = (v: unknown): v is ArmId => typeof v === 'string' && Object.hasOwn(ARMS, v);
+
+export const MAX_FILES = 6;
+export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+const MIME_OK = new Set(['image/jpeg', 'image/png', 'image/webp']);
+// Under the platform's 150 s request limit, so the stats still come back when a call hangs.
+const CALL_TIMEOUT_MS = 120_000;
+
+export type TestFile = { name: string; mime: string; bytes: Uint8Array<ArrayBuffer> };
+export type Prices = Record<string, { in: number; out: number }>;
+// The migration's prices (20261121160000_ai_usage.sql), used when telegram_bot_settings.ai_prices can't be read.
+export const DEFAULT_PRICES: Prices = {
+   'gemini-3.8-flash': { in: 0.75, out: 3.75 },
+   'deepseek-v4-pro': { in: 1.32, out: 3.96 },
+   'deepseek-flash': { in: 0.3, out: 1.2 },
+   default: { in: 1.0, out: 4.0 }
+};
+/** US dollars for these tokens at the price table's per-million rates. Pure. */
+export const costUsd = (model: string, input: number, output: number, prices: Prices = DEFAULT_PRICES): number => {
+   const p = prices[model] ?? prices.default ?? DEFAULT_PRICES.default;
+   return Math.round(((input * p.in + output * p.out) / 1e6) * 1e6) / 1e6;
+};
+
+export type ReaderSettings = { payslipMonth: boolean; scan: boolean; definitions: boolean };
+
+export type ArmStats = {
+   wall_seconds: number;
+   /** Picture work inside the Supabase function (ms of CPU). */
+   image_ms: number;
+   /** Strip arms only: "Vercel" or "Supabase (fallback: <reason>)" / "Supabase (chosen)"; null for other arms. */
+   cut_on: string | null;
+   /** Vercel's own picture ms and the whole Vercel round trip (0 when Vercel wasn't used). */
+   vercel_ms: number;
+   vercel_round_trip_ms: number;
+   ai_calls: number;
+   input_tokens: number;
+   output_tokens: number;
+   cost_usd: number;
+   model: string;
+   error: string | null;
+};
+
+export type ArmResult = {
+   arm: ArmId;
+   label: string;
+   files: Array<{ name: string; mime: string; bytes: number; width: number | null; height: number | null }>;
+   extracted: Extracted | null;
+   rows: ReaderRow[];
+   printed: Printed | null;
+   balance_signs: { rows: ReaderRow[]; flipped: number; checked: number; direction: string };
+   reconcile: Reconcile;
+   reconcile_after_signs: Reconcile;
+   duplicates_dropped: number;
+   stats: ArmStats;
+};
+
+// --- DeepSeek call counter ------------------------------------------------------------------------------------------
+// The live reader (incomeDocs.deepseekJson) logs its tokens but doesn't return them. To show them without touching it,
+// fetch is watched: inside a test run only (AsyncLocalStorage), each DeepSeek answer's usage is added up. Outside a run
+// every call passes straight through, unchanged. Installed once, the first time a test run starts.
+type Tally = { calls: number; input: number; output: number; pending: Promise<unknown>[] };
+const tally = new AsyncLocalStorage<Tally>();
+let watching = false;
+export const watchDeepseek = () => {
+   if (watching) return;
+   watching = true;
+   const inner = globalThis.fetch;
+   globalThis.fetch = (async (input: Request | URL | string, init?: RequestInit) => {
+      const res = await inner(input, init);
+      const run = tally.getStore();
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+      if (run && url.startsWith('https://api.deepseek.com/')) {
+         run.calls++;
+         run.pending.push(
+            res
+               .clone()
+               .json()
+               .then((body) => {
+                  const t = chatTokens(body);
+                  run.input += t?.input ?? 0;
+                  run.output += t?.output ?? 0;
+               })
+               .catch(() => undefined)
+         );
+      }
+      return res;
+   }) as typeof fetch;
+};
+/** Runs fn with DeepSeek calls counted; returns its result and the tally (usage bodies awaited). */
+export const countingDeepseek = async <T>(fn: () => Promise<T>): Promise<{ value: T; calls: number; input: number; output: number }> => {
+   watchDeepseek();
+   const t: Tally = { calls: 0, input: 0, output: 0, pending: [] };
+   const value = await tally.run(t, fn);
+   await Promise.all(t.pending);
+   return { value, calls: t.calls, input: t.input, output: t.output };
+};
+
+// --- arms -----------------------------------------------------------------------------------------------------------
+export type ArmDeps = {
+   deepseekKey: string | null;
+   geminiKey: () => Promise<string | null>;
+   settings: ReaderSettings;
+   prices: Prices;
+   fetchImpl?: typeof fetch;
+   /** Strip arms: where to cut the picture (default Vercel, falling back to here) and the Vercel key. */
+   cutOn?: 'vercel' | 'supabase';
+   stripsKey?: () => Promise<string | null>;
+};
+
+/** The live reader's options for these settings: exactly what the Documents page passes (analyseIncomeDocument). Pure. */
+export const liveReadOptions = (s: ReaderSettings) => ({
+   note: s.payslipMonth ? PAYSLIP_LIST_NOTE : '',
+   ...(s.scan ? { scan: true } : {}),
+   ...(s.definitions ? { definitions: true } : {}),
+   feature: READER_TEST_FEATURE
+});
+
+/** Where the strips were cut, for the stats line ("Vercel" or "Supabase (fallback: …)"), with each side's ms. */
+export type CutStats = { cut_on: string; vercel_ms: number; vercel_round_trip_ms: number; supabase_ms: number };
+/** One run's photos → one line. Pure. */
+export const cutSummary = (cuts: StripsRun[], prefer: 'vercel' | 'supabase'): CutStats => {
+   const fell = cuts.find((c) => c.fallback);
+   const allVercel = cuts.every((c) => c.on === 'vercel');
+   const someVercel = cuts.some((c) => c.on === 'vercel');
+   return {
+      cut_on: allVercel
+         ? 'Vercel'
+         : prefer === 'supabase'
+           ? 'Supabase (chosen)'
+           : `Supabase (fallback: ${fell?.fallback ?? 'unknown'})${someVercel ? ' for some photos, Vercel for the others' : ''}`,
+      vercel_ms: cuts.reduce((s, c) => s + c.vercel_ms, 0),
+      vercel_round_trip_ms: cuts.reduce((s, c) => s + c.vercel_round_trip_ms, 0),
+      supabase_ms: cuts.reduce((s, c) => s + c.supabase_ms, 0)
+   };
+};
+
+type Read = {
+   extracted: Extracted | null;
+   rows: ReaderRow[];
+   printed: Printed | null;
+   dropped: number;
+   calls: number;
+   input: number;
+   output: number;
+   imageMs: number;
+   cut: CutStats | null;
+};
+
+const deepseekArm = async (arm: 'current' | 'deepseek_single', files: TestFile[], deps: ArmDeps): Promise<Read> => {
+   if (!deps.deepseekKey) throw new Error('DeepSeek key not set on the server');
+   const key = deps.deepseekKey;
+   const opts = liveReadOptions(deps.settings);
+   const counted = await countingDeepseek(async () => {
+      if (arm === 'current') {
+         const out = await readIncomeDoc(key, files, opts);
+         if (!out.doc) throw new Error(out.read.problem ?? 'could not read it');
+         return out.doc;
+      }
+      const reads = await Promise.all(files.map((f) => readIncomeDoc(key, [f], opts)));
+      const docs = reads.map((r, i) => {
+         if (!r.doc) throw new Error(`${files[i].name}: ${r.read.problem ?? 'could not read it'}`);
+         // Each read is one photo: put its rows on that photo's page.
+         return { ...r.doc, transactions: r.doc.transactions.map((t) => ({ ...t, page: i + 1 })) };
+      });
+      return mergeExtracted(docs);
+   });
+   const doc = counted.value;
+   return {
+      extracted: doc,
+      rows: doc.transactions.map((t) => toReaderRow(t)),
+      printed: null,
+      dropped: 0,
+      calls: counted.calls,
+      input: counted.input,
+      output: counted.output,
+      imageMs: 0,
+      cut: null
+   };
+};
+
+/** The request parts for one photo: whole, or as strips (each labelled), then the ask. Pure apart from the strip cutting. */
+export const photoParts = async (
+   file: TestFile,
+   index: number,
+   total: number,
+   mode: 'whole' | 'bands' | 'bands_2x',
+   resolution: Resolution,
+   strips: Strip[] = []
+): Promise<{ parts: GeminiPart[] }> => {
+   if (mode === 'whole') {
+      return {
+         parts: [
+            { text: `Photo ${index + 1} of ${total} (${file.name}):` },
+            imagePart(file.mime, file.bytes, resolution),
+            { text: `Read photo ${index + 1} of ${total} as one person's proof of income. Reply in json.` }
+         ]
+      };
+   }
+   const n = strips.length;
+   const parts: GeminiPart[] = [
+      {
+         text: `Photo ${index + 1} of ${total} (${file.name}), cut into ${n} horizontal strips from top to bottom${mode === 'bands_2x' ? ', each enlarged 2×' : ''}. They are slices of ONE screenshot: the same pages and the same columns run through all of them (the column headers may be only in one strip). Neighbouring strips overlap a little, so a row can appear at the bottom of one strip and the top of the next: list it once. A row cut off at a strip's edge is whole in the next strip.`
+      }
+   ];
+   for (const b of strips) {
+      parts.push({ text: `Strip ${b.index + 1} of ${n}:` });
+      parts.push(imagePart(b.mime, b.bytes, resolution));
+   }
+   parts.push({ text: `Read photo ${index + 1} of ${total} as one person's proof of income. Reply in json.` });
+   return { parts };
+};
+
+const geminiArm = async (
+   arm: 'gemini_whole' | 'gemini_ultra' | 'gemini_bands' | 'gemini_bands_2x',
+   files: TestFile[],
+   deps: ArmDeps
+): Promise<Read> => {
+   const mode = arm === 'gemini_bands' ? 'bands' : arm === 'gemini_bands_2x' ? 'bands_2x' : 'whole';
+   const resolution: Resolution = arm === 'gemini_ultra' ? 'ultra' : 'high';
+   const key = await deps.geminiKey();
+   if (!key) throw new Error('Gemini key not available on the server');
+   // Strips: cut on Vercel (default) or here, one photo after another, then all Gemini calls go out together.
+   const cuts: StripsRun[] = [];
+   if (mode !== 'whole') {
+      const scale = mode === 'bands_2x' ? 2 : 1;
+      // Why this function can't cut them itself (2 s CPU), used only if Vercel isn't used.
+      const localGuard = bandGuard(
+         files.map((f) => {
+            const info = imageInfo(f.bytes);
+            return info && info.format !== 'webp' ? info : null;
+         }),
+         scale
+      );
+      const prefer = deps.cutOn ?? 'vercel';
+      const stripsKey = prefer === 'vercel' ? await (deps.stripsKey?.() ?? Promise.resolve(null)).catch(() => null) : null;
+      for (const f of files) cuts.push(await stripsFor(f.bytes, f.mime, scale, { prefer, key: stripsKey, fetchImpl: deps.fetchImpl, localGuard }));
+   }
+   const built: Array<{ parts: GeminiPart[] }> = [];
+   for (const [i, f] of files.entries()) built.push(await photoParts(f, i, files.length, mode, resolution, cuts[i]?.strips ?? []));
+   const imageMs = cuts.reduce((s, c) => s + c.supabase_ms, 0);
+   const reads = await Promise.all(
+      built.map((b) =>
+         callStatementGemini(key, statementRequest(b.parts, resolution), { fetchImpl: deps.fetchImpl, timeoutMs: CALL_TIMEOUT_MS })
+      )
+   );
+   const docs: Extracted[] = [];
+   const all: ReaderRow[] = [];
+   reads.forEach((r, i) => {
+      const doc = normalizeExtracted(r.raw);
+      const rawRows = (Array.isArray(r.raw.transactions) ? r.raw.transactions : []) as Array<Record<string, unknown>>;
+      // normalizeExtracted drops rows without a number amount; keep each row's raw object beside it.
+      const kept = rawRows.filter((t) => normalizeExtracted({ transactions: [t] }).transactions.length === 1);
+      doc.transactions = doc.transactions.map((t) => ({ ...t, page: i + 1 }));
+      docs.push(doc);
+      doc.transactions.forEach((t, j) => all.push(toReaderRow(t, kept[j])));
+   });
+   const { rows, dropped } = dedupeRows(all);
+   const merged = mergeExtracted(docs);
+   const extracted: Extracted = { ...merged, transactions: rows.map(toTransaction) };
+   return {
+      extracted,
+      rows,
+      printed: mergePrinted(reads.map((r) => printedOf(r.raw.printed))),
+      dropped,
+      calls: reads.length,
+      input: reads.reduce((s, r) => s + r.input, 0),
+      output: reads.reduce((s, r) => s + r.output, 0),
+      imageMs,
+      cut: cuts.length ? cutSummary(cuts, deps.cutOn ?? 'vercel') : null
+   };
+};
+
+/** One arm over these files: rows, the zero-cost checks and the stats. Never throws: a failure is stats.error. */
+export const runArm = async (arm: ArmId, files: TestFile[], deps: ArmDeps): Promise<ArmResult> => {
+   const t0 = Date.now();
+   let read: Read = { extracted: null, rows: [], printed: null, dropped: 0, calls: 0, input: 0, output: 0, imageMs: 0, cut: null };
+   let error: string | null = null;
+   try {
+      read = arm === 'current' || arm === 'deepseek_single' ? await deepseekArm(arm, files, deps) : await geminiArm(arm, files, deps);
+   } catch (err) {
+      error = (err instanceof Error ? err.message : String(err)).slice(0, 500);
+   }
+   const model = ARMS[arm].model;
+   const signs = balanceSigns(read.rows);
+   const period = { period_start: read.extracted?.period_start ?? null, period_end: read.extracted?.period_end ?? null };
+   const docBits = read.extracted ? { ...read.extracted, ...period } : period;
+   return {
+      arm,
+      label: ARMS[arm].label,
+      files: files.map((f) => {
+         const info = imageInfo(f.bytes);
+         return { name: f.name, mime: f.mime, bytes: f.bytes.length, width: info?.width ?? null, height: info?.height ?? null };
+      }),
+      extracted: read.extracted,
+      rows: read.rows,
+      printed: read.printed,
+      balance_signs: { rows: signs.rows, flipped: signs.flipped, checked: signs.checked, direction: signs.direction },
+      reconcile: reconcile(read.rows, read.printed, docBits),
+      reconcile_after_signs: reconcile(signs.rows, read.printed, docBits),
+      duplicates_dropped: read.dropped,
+      stats: {
+         wall_seconds: Math.round((Date.now() - t0) / 100) / 10,
+         image_ms: read.imageMs,
+         cut_on: read.cut?.cut_on ?? null,
+         vercel_ms: read.cut?.vercel_ms ?? 0,
+         vercel_round_trip_ms: read.cut?.vercel_round_trip_ms ?? 0,
+         ai_calls: read.calls,
+         input_tokens: read.input,
+         output_tokens: read.output,
+         cost_usd: costUsd(model, read.input, read.output, deps.prices),
+         model,
+         error
+      }
+   };
+};
+
+// --- the request ----------------------------------------------------------------------------------------------------
+type Svc = {
+   auth: { getUser: (jwt: string) => Promise<{ data: { user: { id: string } | null } | null; error: unknown }> };
+   from: (table: string) => unknown;
+   rpc: (fn: string, args?: unknown) => PromiseLike<{ data: unknown; error: unknown }>;
+};
+type Query = {
+   select: (c: string) => Query;
+   eq: (c: string, v: unknown) => Query;
+   in: (c: string, v: unknown[]) => Query;
+   maybeSingle: () => PromiseLike<{ data: unknown }>;
+} & PromiseLike<{ data: unknown }>;
+
+/**
+ * admin-messenger's own caller check, copied exactly (X-Admin-Token = ADMIN_API_TOKEN, fail-closed; else an active
+ * owner/admin/support session), checked again here so this action can never run for anyone else. Null = allowed.
+ */
+export const readerTestGate = async (
+   req: Request,
+   svc: Svc,
+   adminTokenEnv: string | undefined
+): Promise<{ status: number; error: string } | null> => {
+   const adminToken = (adminTokenEnv ?? '').trim();
+   const presentedToken = (req.headers.get('X-Admin-Token') ?? '').trim();
+   if (presentedToken) {
+      if (!adminToken || presentedToken !== adminToken) return { status: 401, error: 'unauthorized' };
+      return null;
+   }
+   const token = (req.headers.get('Authorization') ?? '').replace(/^Bearer\s+/i, '').trim();
+   if (!token) return { status: 401, error: 'Missing authorization token' };
+   const { data: userData, error: userError } = await svc.auth.getUser(token);
+   const callerId = userData?.user?.id;
+   if (userError || !callerId) return { status: 401, error: 'Invalid session' };
+   const { data: adminRow } = await (svc.from('admin_users') as Query)
+      .select('user_id')
+      .eq('user_id', callerId)
+      .eq('active', true)
+      .in('role', ['owner', 'admin', 'support'])
+      .maybeSingle();
+   if (!adminRow) return { status: 403, error: 'Forbidden: admin account required' };
+   return null;
+};
+
+/** The form's files, checked: 1–6 JPEG/PNG/WebP pictures of at most 5 MB each. Throws a plain message. */
+export const formFiles = async (form: FormData): Promise<TestFile[]> => {
+   const list = form.getAll('files').filter((v): v is File => typeof v === 'object' && v !== null && 'arrayBuffer' in v);
+   if (!list.length) throw new Error('add 1 to 6 photos');
+   if (list.length > MAX_FILES) throw new Error(`at most ${MAX_FILES} photos`);
+   const out: TestFile[] = [];
+   for (const f of list) {
+      if (f.size > MAX_FILE_BYTES) throw new Error(`${f.name} is over 5 MB`);
+      const mime = (f.type || '').toLowerCase();
+      if (!MIME_OK.has(mime)) throw new Error(`${f.name}: JPEG, PNG or WebP only`);
+      out.push({ name: (f.name || 'photo').slice(0, 80), mime, bytes: new Uint8Array(await f.arrayBuffer()) });
+   }
+   return out;
+};
+
+const settingOn = (v: unknown) =>
+   String(v ?? '')
+      .trim()
+      .toLowerCase() === 'on';
+
+/** The reader settings and the price table, read (never written) from telegram_bot_settings. */
+export const loadReaderSettings = async (svc: Svc): Promise<{ settings: ReaderSettings; prices: Prices }> => {
+   const { data } = await (svc.from('telegram_bot_settings') as Query)
+      .select('key, value')
+      .in('key', [INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, PAYSLIP_MONTH_SWITCH, 'ai_prices']);
+   const rows = (Array.isArray(data) ? data : []) as Array<{ key?: unknown; value?: unknown }>;
+   let prices = DEFAULT_PRICES;
+   const raw = rows.find((r) => r.key === 'ai_prices')?.value;
+   try {
+      const parsed = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      if (parsed && typeof parsed === 'object') prices = { ...DEFAULT_PRICES, ...(parsed as Prices) };
+   } catch {
+      // keep the defaults
+   }
+   return {
+      settings: {
+         payslipMonth: settingOn(rows.find((r) => r.key === PAYSLIP_MONTH_SWITCH)?.value),
+         scan: scansFromRows(rows),
+         definitions: chatAndDefinitions(rows).definitions
+      },
+      prices
+   };
+};
+
+/** The whole action: gate, files, one arm. Returns the status and the JSON body. */
+export const statementReaderTest = async (
+   req: Request,
+   svc: Svc,
+   env: { adminToken?: string; deepseekKey?: string } = {},
+   opts: { fetchImpl?: typeof fetch } = {}
+): Promise<{ status: number; body: Record<string, unknown> }> => {
+   const denied = await readerTestGate(req, svc, env.adminToken);
+   if (denied) return { status: denied.status, body: { error: denied.error } };
+   let form: FormData;
+   try {
+      form = await req.formData();
+   } catch {
+      return { status: 400, body: { error: 'send the photos as a form' } };
+   }
+   if (form.get('action') !== READER_TEST_ACTION) return { status: 400, body: { error: 'unknown action' } };
+   const arm = form.get('arm');
+   if (!isArm(arm)) return { status: 400, body: { error: 'pick a reader' } };
+   let files: TestFile[];
+   try {
+      files = await formFiles(form);
+   } catch (err) {
+      return { status: 400, body: { error: err instanceof Error ? err.message : String(err) } };
+   }
+   const { settings, prices } = await loadReaderSettings(svc);
+   const result = await runArm(arm, files, {
+      deepseekKey: env.deepseekKey ?? null,
+      geminiKey: async () => {
+         const { data } = await svc.rpc('gemini_api_key');
+         return typeof data === 'string' && data ? data : null;
+      },
+      settings,
+      prices,
+      fetchImpl: opts.fetchImpl,
+      cutOn: form.get('cut_on') === 'supabase' ? 'supabase' : 'vercel',
+      // Null until the migration (public.image_strips_secret) and the vault secret are set up: then strips are cut here.
+      stripsKey: async () => {
+         const { data, error } = await svc.rpc('image_strips_secret');
+         return !error && typeof data === 'string' && data ? data : null;
+      }
+   });
+   return { status: 200, body: result as unknown as Record<string, unknown> };
+};

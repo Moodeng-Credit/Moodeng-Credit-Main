@@ -1,5 +1,6 @@
 {
   "git": { "deploymentEnabled": { "*": false, "**": false, "staging": true } },
+  "functions": { "api/image-strips.ts": { "maxDuration": 30 } },
   "buildCommand": "NODE_OPTIONS=--max-old-space-size=8192 pnpm exec vite build && node scripts/prerender-seo.mjs",
   "routes": [
     { "src": "^/$", "dest": "/landing/index.html" },
