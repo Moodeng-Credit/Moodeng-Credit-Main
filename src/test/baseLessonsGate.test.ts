@@ -2,11 +2,18 @@
 // BaseLessonGate (around the GCrypto / PDAX cash-out and the repay guide), useCashOutBaseTick (paste box) and
 // BaseAddressReveal (repay address card). Here each is rendered around stand-in flow markup and compared with the
 // same markup alone, for every "nothing to show" case. Audio is never touched (no AudioContext in these tests).
-import { createElement as h, type ReactNode } from 'react';
+import { act, createElement as h, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { BaseAddressReveal, BaseLessonGateView, useCashOutBaseTick } from '@/views/baseLessons/BaseLessonGate';
+import {
+   BaseAddressReveal,
+   BaseLessonGateView,
+   gamesGiveUpMs,
+   rememberSkipWithoutAnswer,
+   useCashOutBaseTick
+} from '@/views/baseLessons/BaseLessonGate';
 import type { BaseLessonsServerState, QueryStatus } from '@/views/baseLessons/placement';
 import { bookedGain, bookVoice, MAX_GAIN, pop, resetVoices, setSoundOn, tone } from '@/views/baseLessons/sound';
 
@@ -165,5 +172,33 @@ describe('sound: one shared limiter, never louder than 0.12', () => {
       expect(peaks.length).toBe(n);
       setSoundOn(true);
       vi.unstubAllGlobals();
+   });
+});
+
+describe('slow phones (Dec 2026): a repay skip is never remembered', () => {
+   it('repay forgets a no-answer skip and waits longer for the games; cash-out unchanged', () => {
+      expect(rememberSkipWithoutAnswer('repay')).toBe(false);
+      expect(rememberSkipWithoutAnswer('cashout')).toBe(true);
+      expect(gamesGiveUpMs('repay')).toBe(20_000);
+      expect(gamesGiveUpMs('cashout')).toBe(8_000);
+   });
+   it('repay with no answer yet: the address shows now, and the next mount asks again (session not marked)', async () => {
+      (globalThis as typeof globalThis & { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+      const container = document.createElement('div');
+      const root = createRoot(container);
+      await act(async () => root.render(h(BaseLessonGateView, { where: 'repay', app: 'GCrypto', status: 'error', state: undefined, children: addressCard() })));
+      expect(container.innerHTML).toContain('0x12…ab');
+      expect(window.sessionStorage.getItem('base_lessons_shown:repay')).toBeNull();
+      await act(async () => root.render(h(BaseLessonGateView, { key: 'again', where: 'repay', app: 'GCrypto', status: 'success', state: fresh, children: addressCard() })));
+      expect(container.innerHTML).not.toContain('0x12…ab');
+      expect(container.innerHTML).toContain('Loading the Base check…');
+      await act(async () => root.unmount());
+   });
+   it('cash-out with no answer still sticks for the session (face-check return)', async () => {
+      const container = document.createElement('div');
+      const root = createRoot(container);
+      await act(async () => root.render(h(BaseLessonGateView, { where: 'cashout', app: 'GCrypto', status: 'error', state: undefined, children: flow() })));
+      expect(window.sessionStorage.getItem('base_lessons_shown:cashout')).toBe('1');
+      await act(async () => root.unmount());
    });
 });
