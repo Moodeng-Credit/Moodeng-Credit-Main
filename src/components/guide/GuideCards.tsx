@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 
 import { Check, ExternalLink } from 'lucide-react';
 
+import { swipeTarget } from '@/components/guide/guideSwipe';
 import { readStep, writeStep } from '@/lib/stepMemory';
 import { Card, GoldButton, SoftButton } from '@/views/indonesia/ui';
 
@@ -58,6 +59,13 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, finalSt
       const saved = memoryKey ? readStep<number>(memoryKey) : null;
       return typeof saved === 'number' && saved >= 0 && saved <= cards.length ? saved : 0;
    });
+   // The furthest card they got to with Done: a forward swipe can go back up to here, never past it.
+   const [furthest, setFurthest] = useState(index);
+   // How the card on screen arrived ('fwd' / 'back' after a swipe, for the slide-in), and how many times a
+   // forward swipe hit an undone card (wiggles Done + a one-line hint).
+   const [slide, setSlide] = useState<'fwd' | 'back' | null>(null);
+   const [nudges, setNudges] = useState(0);
+   const touchStart = useRef<{ x: number; y: number } | null>(null);
    const [confirmed, setConfirmed] = useState(false);
    // More than 2 steps done: fold them into one "✓ N steps done" line (tap to see them).
    const [showDone, setShowDone] = useState(false);
@@ -72,7 +80,13 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, finalSt
       setConfirmed(false);
       setShowDone(false);
       setIndex(0);
+      setFurthest(0);
    }, [resetSignal]);
+
+   useEffect(() => {
+      setFurthest((f) => Math.max(f, index));
+      setNudges(0);
+   }, [index]);
 
    useEffect(() => {
       if (memoryKey) writeStep(memoryKey, index);
@@ -84,6 +98,7 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, finalSt
    const done = () => {
       setConfirmed(false);
       setShowDone(false);
+      setSlide(null);
       if (index + 1 >= cards.length) onFinish?.();
       setIndex((i) => i + 1);
       topRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -129,6 +144,29 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, finalSt
             ? (finalStep ?? null)
             : wrapCard(
                  card,
+                 <div
+                    key={index}
+                    className={slide === 'fwd' ? 'connect-step-in-forward' : slide === 'back' ? 'connect-step-in-back' : undefined}
+                    onTouchStart={(e) => {
+                       const t = e.touches[0];
+                       touchStart.current = t ? { x: t.clientX, y: t.clientY } : null;
+                    }}
+                    onTouchEnd={(e) => {
+                       const start = touchStart.current;
+                       const t = e.changedTouches[0];
+                       touchStart.current = null;
+                       if (!start || !t) return;
+                       const result = swipeTarget({ dx: t.clientX - start.x, dy: t.clientY - start.y, index, furthest });
+                       if (result?.kind === 'move') {
+                          setConfirmed(false);
+                          setShowDone(false);
+                          setSlide(result.to > index ? 'fwd' : 'back');
+                          setIndex(result.to);
+                       } else if (result?.kind === 'nudge') {
+                          setNudges((n) => n + 1);
+                       }
+                    }}
+                 >
                  <Card>
                     <div className="flex items-center justify-between gap-2">
                        <span className="inline-flex min-w-0 items-center gap-2 text-[14px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
@@ -208,11 +246,19 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, finalSt
                        </label>
                     ) : null}
 
-                    <GoldButton disabled={(card.confirm ? !confirmed : false) || card.canContinue === false} onClick={done}>
-                       <Check aria-hidden="true" className="size-5" strokeWidth={3} />
-                       {card.doneLabel ?? 'Done'}
-                    </GoldButton>
+                    <div key={nudges} className={nudges > 0 ? 'guide-done-nudge' : undefined}>
+                       <GoldButton disabled={(card.confirm ? !confirmed : false) || card.canContinue === false} onClick={done}>
+                          <Check aria-hidden="true" className="size-5" strokeWidth={3} />
+                          {card.doneLabel ?? 'Done'}
+                       </GoldButton>
+                    </div>
+                    {nudges > 0 ? (
+                       <p role="status" className="-mt-1 text-center text-[14px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">
+                          Do it first, then tap the yellow button
+                       </p>
+                    ) : null}
                  </Card>
+                 </div>
               )}
       </div>
    );

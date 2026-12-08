@@ -761,6 +761,40 @@ html.dark .team-page .team-blue-panel {
    animation: connectStepInBack 0.3s cubic-bezier(0.16, 1, 0.3, 1) backwards;
 }
 
+/* Guide cards: a forward swipe on a card they haven't done wiggles its Done button (GuideCards, guideSwipe.ts). */
+@keyframes guideDoneNudge {
+   0%,
+   100% {
+      transform: none;
+   }
+
+   20% {
+      transform: translateX(-6px);
+   }
+
+   40% {
+      transform: translateX(6px);
+   }
+
+   60% {
+      transform: translateX(-4px);
+   }
+
+   80% {
+      transform: translateX(4px);
+   }
+}
+
+.guide-done-nudge {
+   animation: guideDoneNudge 0.45s ease-in-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+   .guide-done-nudge {
+      animation: none;
+   }
+}
+
 /* Step trail fills in order: circle (pop + purple), its check, then the line to the next circle,
    ending on the current step's ring. "backwards" holds the grey start until each one's turn. */
 @keyframes connectTrailFill {
