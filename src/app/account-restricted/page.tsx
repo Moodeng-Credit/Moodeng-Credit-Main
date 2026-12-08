@@ -1,22 +1,29 @@
 import { useEffect, useState } from 'react';
 
+import { MessageCircle } from 'lucide-react';
 import { useDispatch, useSelector } from 'react-redux';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
+
+import { StatusCard, type StatusCardProps, StatusFact, StatusProgress } from '@/components/statusCard/StatusCard';
+
+import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
+import { useRepayWalletUsdc } from '@/hooks/useRepayWalletUsdc';
+
+import { formatCurrency } from '@/utils/decimalHelpers';
 
 import { externalLinkTarget, messengerSupportLink } from '@/config/contactVerification';
 import { EXTERNAL_LINKS } from '@/config/externalLinks';
-import { useDefaultedBorrowerSupport } from '@/hooks/useDefaultedBorrowerSupport';
+import { decideOverdueWalletState, parseOverdueMock } from '@/lib/overdueWalletState';
 import { getSupabaseBrowserClient, isSupabaseBrowserConfigured } from '@/lib/supabase/client';
 import { fetchUser, logoutUser } from '@/store/slices/authSlice';
 import type { AppDispatch, RootState } from '@/store/store';
 import type { AccountStatus } from '@/types/authTypes';
 import WrongNetworkCard from '@/views/dashboard-v2/components/WrongNetworkCard';
+import { CONNECT_HIPPOS } from '@/views/dashboard/components/connectKit';
 
 type MockStatus = Extract<AccountStatus, 'blocked' | 'banned'>;
 const isPreviewHost = () =>
-   window.location.hostname === 'localhost' ||
-   window.location.hostname === '127.0.0.1' ||
-   window.location.hostname.endsWith('.vercel.app');
+   window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname.endsWith('.vercel.app');
 
 const getMockStatus = (): MockStatus | null => {
    const mockStatus = new URLSearchParams(window.location.search).get('mockStatus');
@@ -24,12 +31,9 @@ const getMockStatus = (): MockStatus | null => {
    return mockStatus === 'blocked' || mockStatus === 'banned' ? mockStatus : null;
 };
 
-const formatOverdueAmount = (amount: number) => {
-   return amount.toLocaleString(undefined, {
-      maximumFractionDigits: 2,
-      minimumFractionDigits: amount % 1 === 0 ? 0 : 2
-   });
-};
+const usd = (amount: number) => `$${formatCurrency(amount)}`;
+
+const PAGE_CLASS = 'relative min-h-screen bg-[#fffaf0] px-4 pb-10 pt-3 text-[#2b2116] dark:bg-[#100d17] dark:text-[#f5efe3]';
 
 export default function AccountRestrictedPage() {
    const dispatch = useDispatch<AppDispatch>();
@@ -39,17 +43,24 @@ export default function AccountRestrictedPage() {
    const [isRecoveringSession, setIsRecoveringSession] = useState(false);
    const [isSigningOut, setIsSigningOut] = useState(false);
    const mockStatus = getMockStatus();
-   const status = mockStatus ?? user?.accountStatus;
+   // Preview hosts only: ?mockOverdue=17&mockBalance=0|8|20 shows each overdue state without an account.
+   const overdueMock = mockStatus ? null : parseOverdueMock(window.location.search, isPreviewHost());
+   const isMocked = Boolean(mockStatus || overdueMock);
+   const status = mockStatus ?? (overdueMock ? undefined : user?.accountStatus);
    const isRestricted = status === 'blocked' || status === 'banned';
-   const defaultedBorrower = useDefaultedBorrowerSupport(!mockStatus && isAuthChecked ? user?.id : null, userLoansFetchedAt);
-   const isDefaultedBorrower = defaultedBorrower.support.overdueAmount > 0;
+   const defaultedBorrower = useDefaultedBorrowerSupport(!isMocked && isAuthChecked ? user?.id : null, userLoansFetchedAt);
+   const overdueAmount = overdueMock ? overdueMock.overdueAmount : defaultedBorrower.support.overdueAmount;
+   const isDefaultedBorrower = overdueAmount > 0;
    // A blocked (watchlisted) borrower can still repay any open loan.
    const canRepay = isDefaultedBorrower || (status === 'blocked' && (defaultedBorrower.support.openAmount ?? 0) > 0);
    const hasProfileSession = Boolean(user?.id && username);
-   const isCheckingAuth = !mockStatus && (!isAuthChecked || isRecoveringSession);
-   const isMissingSession = !mockStatus && isAuthChecked && !isRecoveringSession && !hasProfileSession;
-   const isCheckingDefaultedLoans = !mockStatus && Boolean(user?.id) && defaultedBorrower.isLoading;
-   const hasDefaultedCheckError = !mockStatus && Boolean(user?.id) && Boolean(defaultedBorrower.error);
+   const isCheckingAuth = !isMocked && (!isAuthChecked || isRecoveringSession);
+   const isMissingSession = !isMocked && isAuthChecked && !isRecoveringSession && !hasProfileSession;
+   const isCheckingDefaultedLoans = !isMocked && Boolean(user?.id) && defaultedBorrower.isLoading;
+   const hasDefaultedCheckError = !isMocked && Boolean(user?.id) && Boolean(defaultedBorrower.error);
+   // The USDC in the wallet /repay pays from, so the card can say if their money is in. Null = not known.
+   const liveUsdcBalance = useRepayWalletUsdc(!isMocked && isDefaultedBorrower && hasProfileSession);
+   const usdcBalance = overdueMock ? overdueMock.usdcBalance : liveUsdcBalance;
    // m.me never opens Messenger from Android Chrome, so Android gets the app link to our chat.
    const supportLink = messengerSupportLink(
       isDefaultedBorrower ? EXTERNAL_LINKS.support.messengerDefaulted : EXTERNAL_LINKS.support.messenger
@@ -63,7 +74,7 @@ export default function AccountRestrictedPage() {
    };
 
    useEffect(() => {
-      if (mockStatus || !isAuthChecked || user?.id || !isSupabaseBrowserConfigured()) {
+      if (isMocked || !isAuthChecked || user?.id || !isSupabaseBrowserConfigured()) {
          return;
       }
 
@@ -94,10 +105,10 @@ export default function AccountRestrictedPage() {
       return () => {
          isMounted = false;
       };
-   }, [dispatch, isAuthChecked, mockStatus, user?.id]);
+   }, [dispatch, isAuthChecked, isMocked, user?.id]);
 
    if (
-      !mockStatus &&
+      !isMocked &&
       isAuthChecked &&
       hasProfileSession &&
       !isRestricted &&
@@ -109,92 +120,127 @@ export default function AccountRestrictedPage() {
    }
 
    if (isCheckingAuth || isCheckingDefaultedLoans) {
-      return <main className="min-h-screen bg-[#F7F4FB]" aria-label="Loading account support" />;
+      return <main className={PAGE_CLASS} aria-label="Loading account support" />;
    }
 
-   const title = (() => {
-      if (isMissingSession) return 'Sign in to view account support';
-      if (hasDefaultedCheckError) return 'We could not confirm your account status.';
-      if (isDefaultedBorrower) return `Repay $${formatOverdueAmount(defaultedBorrower.support.overdueAmount)} to continue.`;
-      return `Your account is currently ${status === 'banned' ? 'banned' : 'blocked'}.`;
-   })();
+   const goRepay = () => navigate('/repay');
+   const support: StatusCardProps['secondary'] = {
+      label: 'Message Support',
+      href: supportLink,
+      target: externalLinkTarget(supportLink),
+      icon: <MessageCircle className="size-[18px]" aria-hidden="true" />
+   };
 
-   const description = (() => {
+   // Every sentence is one string (not pieces around a number) so the on-screen translator can match it.
+   const card: StatusCardProps = (() => {
       if (isMissingSession) {
-         return 'Your session is not active in this browser. Sign in again, or message Moodeng Credit support if you need help.';
+         return {
+            eyebrow: 'Account support',
+            title: 'Sign in to view account support',
+            line: 'Your session is not active in this browser. Sign in again, or message Moodeng Credit support if you need help.',
+            primary: { label: 'Sign In', tone: 'plain', onClick: () => navigate('/sign-in') },
+            secondary: support
+         };
       }
       if (hasDefaultedCheckError) {
-         return 'We could not load the repayment details for this account. Message Moodeng Credit support so we can review it.';
+         return {
+            eyebrow: 'Account support',
+            title: 'We could not confirm your account status.',
+            line: 'We could not load the repayment details for this account. Message Moodeng Credit support so we can review it.',
+            primary: canRepay ? { label: 'Repay Now', onClick: goRepay } : undefined,
+            secondary: support
+         };
       }
-      if (isDefaultedBorrower) {
-         return 'Borrowing is paused while this loan is overdue. You are still signed in, and you can repay now or message support for help.';
+      if (!isDefaultedBorrower) {
+         return {
+            eyebrow: 'Account support',
+            title: `Your account is currently ${status === 'banned' ? 'banned' : 'blocked'}.`,
+            line: 'If you think this is a mistake, message Moodeng Credit support on Messenger. We can review your account from there.',
+            primary: canRepay ? { label: 'Repay Now', onClick: goRepay } : undefined,
+            secondary: support
+         };
       }
-      return 'If you think this is a mistake, message Moodeng Credit support on Messenger. We can review your account from there.';
+
+      // Overdue: say where their money stands and the one next step. /repay has the how-to.
+      const wallet = decideOverdueWalletState(overdueAmount, usdcBalance);
+      const lateLoan = <StatusFact label="Late loan" value={usd(overdueAmount)} />;
+      if (wallet.kind === 'empty') {
+         return {
+            image: CONNECT_HIPPOS.missed,
+            title: 'No USDC yet',
+            line: 'Your Moodeng wallet is empty.',
+            children: (
+               <>
+                  {lateLoan}
+                  <StatusFact label="You have" value={usd(0)} tone="muted" />
+               </>
+            ),
+            primary: { label: 'Show me how', onClick: goRepay },
+            secondary: support
+         };
+      }
+      if (wallet.kind === 'partial') {
+         return {
+            image: CONNECT_HIPPOS.waiting,
+            title: `${usd(wallet.have)} in, ${usd(wallet.toGo)} to go`,
+            line: 'Add the rest to pay your late loan.',
+            children: (
+               <>
+                  {lateLoan}
+                  <StatusFact label="You have" value={usd(wallet.have)} tone="good" />
+                  <StatusProgress value={wallet.progress} label={`${usd(wallet.have)} of ${usd(overdueAmount)}`} />
+               </>
+            ),
+            primary: { label: `Add ${usd(wallet.toGo)} more`, onClick: goRepay },
+            secondary: support
+         };
+      }
+      if (wallet.kind === 'enough') {
+         return {
+            image: CONNECT_HIPPOS.approved,
+            title: `Your ${usd(wallet.have)} is here`,
+            line: 'Pay your late loan to borrow again.',
+            children: lateLoan,
+            primary: { label: `Pay ${usd(overdueAmount)} now`, onClick: goRepay },
+            secondary: support
+         };
+      }
+      return {
+         image: CONNECT_HIPPOS.missed,
+         title: 'Your loan is late',
+         line: 'Pay it to borrow again.',
+         children: lateLoan,
+         primary: { label: 'Pay Now', onClick: goRepay },
+         secondary: support
+      };
    })();
 
    return (
-      <main className="relative min-h-screen bg-[#F7F4FB] px-4 py-8 flex items-center justify-center">
-         {hasProfileSession ? (
-            <button
-               type="button"
-               onClick={handleSignOut}
-               disabled={isSigningOut}
-               className="absolute right-4 top-4 inline-flex min-h-11 items-center justify-center rounded-full bg-white px-4 text-sm font-semibold tracking-[-0.02em] text-[#6010D2] shadow-[0_8px_24px_rgba(44,19,82,0.10)] transition-opacity hover:opacity-90 disabled:opacity-60"
-            >
-               {isSigningOut ? 'Signing out...' : 'Log out'}
-            </button>
-         ) : null}
-         <section className="w-full max-w-[440px] rounded-[24px] bg-white px-6 py-8 shadow-[0_18px_50px_rgba(44,19,82,0.12)]">
+      <main className={PAGE_CLASS}>
+         <div className="mx-auto flex w-full max-w-[440px] flex-col gap-4">
+            <div className="flex min-h-11 items-center justify-between gap-3">
+               <div data-i18n-skip className="flex min-w-0 items-center gap-2">
+                  <img alt="" aria-hidden="true" className="size-7 rounded-full" src="/moodenglogo.png" />
+                  <span className="truncate text-[15px] font-extrabold tracking-[-0.01em]">Moodeng Credit</span>
+               </div>
+               {hasProfileSession ? (
+                  <button
+                     type="button"
+                     onClick={handleSignOut}
+                     disabled={isSigningOut}
+                     className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-full border border-[#ecdfb8] bg-white px-4 text-[14px] font-bold text-[#6b4a00] transition-opacity hover:opacity-90 disabled:opacity-60 dark:border-[#4a3d1c] dark:bg-[#1c1710] dark:text-[#ffd36b]"
+                  >
+                     {isSigningOut ? 'Signing out...' : 'Log out'}
+                  </button>
+               ) : null}
+            </div>
             {/* Overdue borrowers land here, not on the dashboard: USDC they sent on the wrong network (e.g. Ethereum)
                 comes home with one tap. Renders nothing otherwise. */}
-            <div className="-mx-5 mb-6 empty:hidden">
+            <div className="empty:hidden [&>section]:mx-0">
                <WrongNetworkCard language="en" />
             </div>
-            <div className="mx-auto mb-6 flex size-16 items-center justify-center rounded-full bg-[#EFE7FF] text-[#8336F0]">
-               <i className="fas fa-lock text-2xl" aria-hidden="true" />
-            </div>
-
-            <div className="text-center">
-               <p className="mb-3 text-sm font-bold uppercase tracking-[0.08em] text-[#8336F0]">
-                  Account support
-               </p>
-               <h1 className="text-[clamp(1.9rem,8vw,2.4rem)] font-semibold leading-[1.1] tracking-[-0.04em] text-[#040033]">
-                  {title}
-               </h1>
-               <p className="mt-4 text-base font-medium leading-6 tracking-[-0.02em] text-[#5F536D]">
-                  {description}
-               </p>
-            </div>
-
-            <div className="mt-7 flex flex-col gap-3">
-               {canRepay && (
-                  <Link
-                     to="/repay"
-                     className="inline-flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-[#16A34A] px-4 text-base font-semibold tracking-[-0.02em] text-white transition-opacity hover:opacity-95"
-                  >
-                     <i className="fas fa-credit-card text-lg" aria-hidden="true" />
-                     Repay Now
-                  </Link>
-               )}
-               {isMissingSession && (
-                  <Link
-                     to="/sign-in"
-                     className="inline-flex h-14 w-full items-center justify-center gap-3 rounded-2xl bg-[#6010D2] px-4 text-base font-semibold tracking-[-0.02em] text-white transition-opacity hover:opacity-95"
-                  >
-                     Sign In
-                  </Link>
-               )}
-               <a
-                  href={supportLink}
-                  target={externalLinkTarget(supportLink)}
-                  rel="noopener noreferrer"
-                  className={`inline-flex h-14 w-full items-center justify-center gap-3 rounded-2xl px-4 text-base font-semibold tracking-[-0.02em] text-white transition-opacity hover:opacity-95 ${isMissingSession ? 'bg-[#16A34A]' : 'bg-[#6010D2]'}`}
-               >
-                  <i className="fab fa-facebook-messenger text-xl" aria-hidden="true" />
-                  Message Support
-               </a>
-            </div>
-         </section>
+            <StatusCard {...card} />
+         </div>
       </main>
    );
 }
