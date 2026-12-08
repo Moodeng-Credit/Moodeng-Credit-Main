@@ -156,6 +156,11 @@ const repayMemoryKey = (loanId: string) => `moodeng-repay:${loanId}`;
 const GUIDE_VERSION: Partial<Record<string, string>> = { pdax: ':v2', gcrypto: ':v2' };
 const repayGuideMemoryKey = (loanId: string, source: string) =>
    `moodeng-repay-guide:${loanId}:${source}${GUIDE_VERSION[source] ?? ''}`;
+// When they tapped "I sent it" (the guide's last card). 30 min later with $0 in the wallet, the waiting card
+// turns into "No USDC yet" + "Show me how" (12-08: a borrower tapped "I sent it" without sending, then got
+// "Waiting for your USDC" on every Repay Now for 14 hours and thought the button was broken).
+const repaySentMemoryKey = (loanId: string) => `moodeng-repay-sent:${loanId}`;
+const NOTHING_ARRIVED_AFTER_MS = 30 * 60 * 1000;
 type RepayMemory = { step: WizardStep; source: FundSourceId; amount: string };
 
 
@@ -1328,7 +1333,50 @@ export default function Repay() {
       if (!completion || !selectedLoanId) return;
       clearStep(repayMemoryKey(selectedLoanId));
       clearStep(repayGuideMemoryKey(selectedLoanId, fundSource));
+      clearStep(repaySentMemoryKey(selectedLoanId));
    }, [completion, selectedLoanId, fundSource]);
+
+   // "I sent it" time (see repaySentMemoryKey), and a clock that moves while they wait on that card.
+   const [sentAt, setSentAt] = useState<number | null>(null);
+   const [guideRun, setGuideRun] = useState(0);
+   const [sentClockMs, setSentClockMs] = useState(() => Date.now());
+   useEffect(() => {
+      setSentAt(selectedLoanId ? readStep<number>(repaySentMemoryKey(selectedLoanId)) : null);
+   }, [selectedLoanId]);
+   useEffect(() => {
+      if (sentAt === null) return;
+      setSentClockMs(Date.now());
+      const timer = window.setInterval(() => setSentClockMs(Date.now()), 30_000);
+      return () => window.clearInterval(timer);
+   }, [sentAt]);
+   const onGuideStep = (key: string) => {
+      if (!selectedLoanId) return;
+      const memory = repaySentMemoryKey(selectedLoanId);
+      if (key === 'final') {
+         // Keep the first time (a reload resumes on this card and must not restart the 30 minutes).
+         const saved = readStep<number>(memory);
+         if (saved === null) {
+            const now = Date.now();
+            writeStep(memory, now);
+            setSentAt(now);
+         } else {
+            setSentAt(saved);
+         }
+      } else if (sentAt !== null) {
+         clearStep(memory);
+         setSentAt(null);
+      }
+   };
+   // Back to card 1 of the app's steps (remounts the guide with its saved card cleared).
+   const restartGuide = () => {
+      if (!selectedLoanId) return;
+      clearStep(repayGuideMemoryKey(selectedLoanId, fundSource));
+      clearStep(repaySentMemoryKey(selectedLoanId));
+      setSentAt(null);
+      setGuideRun((run) => run + 1);
+      trackRepay('repay_guide_restart', { app: fundSource, from: 'nothing_arrived' });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+   };
 
    // One event per step, so PostHog shows where people stop. `funded` = already had the USDC (one-tap Pay).
    const wizardFunded =
@@ -3232,6 +3280,9 @@ export default function Repay() {
          </div>
       ) : null;
       // Last card of the app guide: watch their wallet until the money lands.
+      // "I sent it" 30+ minutes ago and still $0: say so plainly instead of "Waiting…" forever.
+      const nothingArrived =
+         sentAt !== null && usdcBalance !== null && usdcBalance < 0.01 && sentClockMs - sentAt >= NOTHING_ARRIVED_AFTER_MS;
       const arrivalCheck =
          usdcBalance === null ? (
             <WaitRow>Checking your wallet…</WaitRow>
@@ -3254,6 +3305,22 @@ export default function Repay() {
                   It is safe. Chat with us and we will fix it.
                </p>
                <GoldButton onClick={() => openSupportChat('Repay: money in old wallet')}>Chat with us</GoldButton>
+            </Card>
+         ) : nothingArrived ? (
+            <Card>
+               <StepHead image={CONNECT_HIPPOS.missed} title="No USDC yet" subtitle="Your Moodeng wallet is empty." />
+               <div className="flex flex-col items-center gap-1">
+                  <span className="text-[15px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">Send this to pay</span>
+                  {bigMoney(payAmount)}
+               </div>
+               <GoldButton onClick={restartGuide}>Show me how</GoldButton>
+               <button
+                  type="button"
+                  onClick={() => openSupportChat('Repay: USDC not arrived')}
+                  className="mx-auto text-[14px] font-bold text-[#8a7a5a] underline underline-offset-2 dark:text-[#c9b98f]"
+               >
+                  I already sent it
+               </button>
             </Card>
          ) : (
             <Card>
@@ -3457,7 +3524,7 @@ export default function Repay() {
                      arrivalCheck
                   ) : (
                      <AppGuideSteps
-                        key={activeSource.id}
+                        key={`${activeSource.id}:${guideRun}`}
                         appId={activeSource.id}
                         appName={appName}
                         appLogo={renderSourceLogo(activeSource.id)}
@@ -3468,7 +3535,10 @@ export default function Repay() {
                         addressCard={addressCard ? <BaseAddressReveal>{addressCard}</BaseAddressReveal> : addressCard}
                         finalStep={arrivalCheck}
                         memoryKey={repayGuideMemoryKey(selectedLoan.id, activeSource.id)}
-                        onStep={(index, key) => trackRepay('repay_guide_step', { app: activeSource.id, step: key, index })}
+                        onStep={(index, key) => {
+                           trackRepay('repay_guide_step', { app: activeSource.id, step: key, index });
+                           onGuideStep(key);
+                        }}
                         howMuch={howMuch}
                         buyField={buyField}
                         topUp={activeSource.id === 'gcrypto' ? gcryptoPesos : activeSource.id === 'pdax' ? pdaxPesos : null}
