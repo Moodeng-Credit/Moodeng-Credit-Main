@@ -20,6 +20,18 @@ export const indonesianCoverageA: Record<string, string> = {
    'Your account is currently blocked.': 'Akunmu saat ini diblokir.',
    'Signing out...': 'Sedang keluar...',
    'Log out': 'Keluar',
+   'Your loan is late': 'Pinjamanmu terlambat',
+   'Pay it to borrow again.': 'Bayar supaya bisa pinjam lagi.',
+   'Late loan': 'Pinjaman terlambat',
+   'No USDC yet': 'Belum ada USDC',
+   'Your Moodeng wallet is empty.': 'Dompet Moodeng-mu kosong.',
+   '$8.00 in, $9.00 to go': '$8.00 sudah masuk, kurang $9.00',
+   'Add the rest to pay your late loan.': 'Tambah sisanya untuk bayar pinjamanmu yang terlambat.',
+   '$8.00 of $17.00': '$8.00 dari $17.00',
+   'Add $9.00 more': 'Tambah $9.00 lagi',
+   'Your $20.00 is here': '$20.00 milikmu sudah masuk',
+   'Pay your late loan to borrow again.': 'Bayar pinjamanmu yang terlambat supaya bisa pinjam lagi.',
+   'Pay $17.00 now': 'Bayar $17.00 sekarang',
 
    // src/app/auth-success/page.tsx
    'Your account has been created': 'Akunmu sudah dibuat',

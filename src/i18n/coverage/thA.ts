@@ -20,6 +20,18 @@ export const thaiCoverageA: Record<string, string> = {
       'หากคุณคิดว่านี่เป็นความผิดพลาด โปรดส่งข้อความถึงฝ่ายช่วยเหลือของ Moodeng Credit ทาง Messenger แล้วเราจะตรวจสอบบัญชีของคุณให้',
    'Signing out...': 'กำลังออกจากระบบ...',
    'Log out': 'ออกจากระบบ',
+   'Your loan is late': 'เงินกู้ของคุณเกินกำหนดแล้ว',
+   'Pay it to borrow again.': 'ชำระเพื่อยืมได้อีกครั้ง',
+   'Late loan': 'เงินกู้ที่เกินกำหนด',
+   'No USDC yet': 'ยังไม่มี USDC',
+   'Your Moodeng wallet is empty.': 'กระเป๋า Moodeng ของคุณว่างอยู่',
+   '$8.00 in, $9.00 to go': 'เข้ามาแล้ว $8.00 ขาดอีก $9.00',
+   'Add the rest to pay your late loan.': 'เติมส่วนที่เหลือเพื่อชำระเงินกู้ที่เกินกำหนด',
+   '$8.00 of $17.00': '$8.00 จาก $17.00',
+   'Add $9.00 more': 'เติมอีก $9.00',
+   'Your $20.00 is here': '$20.00 ของคุณเข้ามาแล้ว',
+   'Pay your late loan to borrow again.': 'ชำระเงินกู้ที่เกินกำหนดเพื่อยืมได้อีกครั้ง',
+   'Pay $17.00 now': 'ชำระ $17.00 เลย',
 
    // src/app/auth-success/page.tsx
    'Your account has been created': 'สร้างบัญชีของคุณเรียบร้อยแล้ว',
