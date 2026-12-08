@@ -60,7 +60,10 @@ const buildCards = ({
             text: 'GCash → GCrypto → Top Up.',
             img: `${GCRYPTO_IMG}/step1-topup.webp`,
             tip: topUp ? `Top up at least ${topUp}` : null,
-            open: true
+            open: true,
+            // Each button says what they did, not "Done": one borrower tapped all of them in 2 minutes without
+            // buying anything (Dec 2026), then waited on an empty wallet.
+            doneLabel: 'I topped up'
          },
          // The number on its own card first (they read it, tap Got it), then the buy card with one thing to
          // copy: the amount (owner 2026-12-05). Always here, so the card count never moves mid-flow.
@@ -77,7 +80,8 @@ const buildCards = ({
             text: 'Tap Trade, then Buy, then USDC (Base).',
             img: `${GCRYPTO_IMG}/step2-trade.webp`,
             content: buyField,
-            tip: buyField ? null : buyTip
+            tip: buyField ? null : buyTip,
+            doneLabel: 'I bought it'
          },
          copy,
          // Paste + check + send were two cards; one is enough (the send form already shows "USDC (Base)").
@@ -85,7 +89,8 @@ const buildCards = ({
             key: 'send',
             title: 'Paste it, tap MAX, Send',
             text: 'Check it says USDC (Base).',
-            img: `${GCRYPTO_IMG}/step3-send.webp`
+            img: `${GCRYPTO_IMG}/step3-send.webp`,
+            doneLabel: 'I tapped Send'
          },
          {
             key: 'processing',
@@ -118,7 +123,8 @@ const buildCards = ({
             title: 'Send pesos to PDAX',
             text: 'Your bank or GCash → InstaPay → PDAX. Type the pesos, confirm.',
             img: `${PDAX_IMG}/step0b-instapay.webp`,
-            tip: topUp ? `Send at least ${topUp}` : null
+            tip: topUp ? `Send at least ${topUp}` : null,
+            doneLabel: 'I sent the pesos'
          },
          {
             key: 'find',
@@ -133,7 +139,8 @@ const buildCards = ({
             img: `${PDAX_IMG}/step6-amount.webp`,
             content: buyField,
             tip: buyField ? null : buyTip,
-            danger: 'Says “Insufficient PHP Balance”? Cash in more pesos first.'
+            danger: 'Says “Insufficient PHP Balance”? Cash in more pesos first.',
+            doneLabel: 'I bought it'
          },
          copy,
          {
@@ -164,7 +171,14 @@ const buildCards = ({
    }
 
    return [
-      { key: 'open', title: `Open ${appName}, buy USDC`, text: `Buy USDC with ${money}.`, open: true, tip: buyTip },
+      {
+         key: 'open',
+         title: `Open ${appName}, buy USDC`,
+         text: `Buy USDC with ${money}.`,
+         open: true,
+         tip: buyTip,
+         doneLabel: 'I bought it'
+      },
       copy,
       { key: 'send', title: 'Send it to your address', text: 'Paste your address. Pick Base.', path, doneLabel: 'I sent it' }
    ];

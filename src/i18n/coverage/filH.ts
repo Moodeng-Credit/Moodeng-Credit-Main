@@ -6,6 +6,12 @@ export const filipinoCoverageH: Record<string, string> = {
    'About 1 minute. No need to tap.': 'Mga 1 minuto. Hindi mo na kailangang mag-tap.',
    'Can take up to 30 minutes. Shows here by itself.': 'Puwedeng umabot ng 30 minuto. Kusang lalabas dito.',
    'Not here after 30 minutes?': 'Wala pa rin pagkatapos ng 30 minuto?',
+   // Guide buttons that say what they did + the swipe nudge (Dec 2026). NEEDS A NATIVE CHECK.
+   'I topped up': 'Nag-top up na ako',
+   'I bought it': 'Nabili ko na',
+   'I tapped Send': 'Na-tap ko na ang Send',
+   'I sent the pesos': 'Naipadala ko na ang piso',
+   'Do it first, then tap the yellow button': 'Gawin muna, saka i-tap ang dilaw na button',
    // src/views/repay/Repay.tsx — step-by-step repay
    'How much': 'Magkano',
    'Pick an app': 'Pumili ng app',
