@@ -123,6 +123,7 @@ import WhyLend from '@/app/whylend/page';
 import { saveParkedAboutYou } from '@/lib/aboutYou';
 import { clarityEvent, clarityTag, identifyClarity, isClarityEnabled, signupMethodLabel } from '@/lib/analytics/clarity';
 import { describeBrowser, recordSignupContext, recordSignupSource } from '@/lib/attribution';
+import { decideBottomNav } from '@/lib/bottomNavMode';
 import { saveParkedHouseholdPledge } from '@/lib/householdPledge';
 import { trackNewAccount } from '@/lib/metaPixel';
 import { claimPreScreening, joinPrescreenPath, redeemParkedTeamCode } from '@/lib/preScreening';
@@ -278,15 +279,23 @@ export default function App() {
    const isAccountSettingsDetail =
       location.pathname === '/account/settings' && (accountSettingsParams.has('section') || accountSettingsParams.has('edit'));
    const showPreviewRoutes = canShowPreviewRoutes();
-   const showBottomNav =
+   const isBottomNavRoute =
       Boolean(user?.id) &&
       !isAccountSettingsDetail &&
-      (!shouldShowAccountSupport || canRepayWhileDefaulted || canRepayWhileBlocked) &&
       (BOTTOM_NAV_ROUTES.includes(location.pathname) ||
          (location.pathname.startsWith('/user/') && !isUserDetailRoute) ||
          location.pathname.startsWith('/support') ||
          location.pathname === '/help' ||
          location.pathname.startsWith('/history/'));
+   // Overdue / blocked borrowers on /repay get no tabs (each one led back to /account-restricted): see decideBottomNav.
+   const bottomNavMode = decideBottomNav({
+      onNavRoute: isBottomNavRoute,
+      restricted: shouldShowAccountSupport,
+      repayOnlyHere: canRepayWhileDefaulted || canRepayWhileBlocked,
+      overdueCheckPending: shouldCheckDefaultedBorrower && !defaultedBorrower.checked,
+      onRepay: location.pathname === '/repay'
+   });
+   const showBottomNav = bottomNavMode !== 'none';
 
    useEffect(() => {
       if (!isPosthogEnabled) {
@@ -1265,7 +1274,7 @@ export default function App() {
             <Route path="*" element={<Navigate to={user?.id && username ? '/' : '/request-board'} replace />} />
          </Routes>
          <JourneyNudge bottomNavVisible={showBottomNav} />
-         {showBottomNav ? <BottomNav /> : null}
+         {showBottomNav ? <BottomNav payOnly={bottomNavMode === 'pay-only'} /> : null}
       </BottomNavActionProvider>
    );
 }
