@@ -41,7 +41,15 @@ export async function fetchDefaultedBorrowerSupport(userId: string): Promise<Def
    return calculateDefaultedBorrowerSupport(await withMyFeeDiscounts<DefaultableLoan & { id?: string | null }>(supabase, data ?? []));
 }
 
-export function useDefaultedBorrowerSupport(userId?: string | null, refreshKey?: unknown): DefaultedBorrowerSupportState {
+type DefaultedBorrowerSupportResult = {
+   support: DefaultedBorrowerSupport;
+   isLoading: boolean;
+   error: string | null;
+   /** The check has answered at least once for this user (later refreshes keep the last answer meanwhile). */
+   checked: boolean;
+};
+
+export function useDefaultedBorrowerSupport(userId?: string | null, refreshKey?: unknown): DefaultedBorrowerSupportResult {
    const [state, setState] = useState<DefaultedBorrowerSupportState>({
       support: EMPTY_DEFAULTED_BORROWER_SUPPORT,
       isLoading: false,
@@ -123,13 +131,15 @@ export function useDefaultedBorrowerSupport(userId?: string | null, refreshKey?:
       return {
          support: EMPTY_DEFAULTED_BORROWER_SUPPORT,
          isLoading: true,
-         error: null
+         error: null,
+         checked: false
       };
    }
 
    return {
       support: state.support,
       isLoading: state.isLoading,
-      error: state.error
+      error: state.error,
+      checked: Boolean(userId)
    };
 }
