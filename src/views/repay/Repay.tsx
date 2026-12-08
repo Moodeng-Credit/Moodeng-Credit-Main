@@ -156,9 +156,9 @@ const repayMemoryKey = (loanId: string) => `moodeng-repay:${loanId}`;
 const GUIDE_VERSION: Partial<Record<string, string>> = { pdax: ':v2', gcrypto: ':v2' };
 const repayGuideMemoryKey = (loanId: string, source: string) =>
    `moodeng-repay-guide:${loanId}:${source}${GUIDE_VERSION[source] ?? ''}`;
-// When they tapped "I sent it" (the guide's last card). 30 min later with $0 in the wallet, the waiting card
-// turns into "No USDC yet" + "Show me how" (12-08: a borrower tapped "I sent it" without sending, then got
-// "Waiting for your USDC" on every Repay Now for 14 hours and thought the button was broken).
+// When they tapped "I sent it" (the guide's last card). $0 in the wallet always shows "No USDC yet"; for 30 min
+// after "I sent it" it also says "can take up to 30 minutes" (12-08: a borrower tapped "I sent it" without
+// sending, then got "Waiting for your USDC" on every Repay Now for 14 hours and thought the button was broken).
 const repaySentMemoryKey = (loanId: string) => `moodeng-repay-sent:${loanId}`;
 const NOTHING_ARRIVED_AFTER_MS = 30 * 60 * 1000;
 type RepayMemory = { step: WizardStep; source: FundSourceId; amount: string };
@@ -3280,9 +3280,11 @@ export default function Repay() {
          </div>
       ) : null;
       // Last card of the app guide: watch their wallet until the money lands.
-      // "I sent it" 30+ minutes ago and still $0: say so plainly instead of "Waiting…" forever.
-      const nothingArrived =
-         sentAt !== null && usdcBalance !== null && usdcBalance < 0.01 && sentClockMs - sentAt >= NOTHING_ARRIVED_AFTER_MS;
+      // $0 in the wallet: say so the moment the page opens (owner 12-08: "tell him immediately"). Only in the
+      // first 30 min after "I sent it" do we also keep watching (their money may be on its way), and then
+      // "Show me how" is a small link, so someone whose money is coming isn't pushed to send twice.
+      const walletEmpty = usdcBalance !== null && usdcBalance < 0.01;
+      const justSent = sentAt !== null && sentClockMs - sentAt < NOTHING_ARRIVED_AFTER_MS;
       const arrivalCheck =
          usdcBalance === null ? (
             <WaitRow>Checking your wallet…</WaitRow>
@@ -3306,21 +3308,36 @@ export default function Repay() {
                </p>
                <GoldButton onClick={() => openSupportChat('Repay: money in old wallet')}>Chat with us</GoldButton>
             </Card>
-         ) : nothingArrived ? (
+         ) : walletEmpty ? (
             <Card>
                <StepHead image={CONNECT_HIPPOS.missed} title="No USDC yet" subtitle="Your Moodeng wallet is empty." />
                <div className="flex flex-col items-center gap-1">
                   <span className="text-[15px] font-bold text-[#7a6a4f] dark:text-[#bfb29a]">Send this to pay</span>
                   {bigMoney(payAmount)}
                </div>
-               <GoldButton onClick={restartGuide}>Show me how</GoldButton>
-               <button
-                  type="button"
-                  onClick={() => openSupportChat('Repay: USDC not arrived')}
-                  className="mx-auto text-[14px] font-bold text-[#8a7a5a] underline underline-offset-2 dark:text-[#c9b98f]"
-               >
-                  I already sent it
-               </button>
+               {justSent ? (
+                  <>
+                     <WaitRow>Just sent it? Can take up to 30 minutes.</WaitRow>
+                     <button
+                        type="button"
+                        onClick={restartGuide}
+                        className="mx-auto text-[14px] font-bold text-[#8a7a5a] underline underline-offset-2 dark:text-[#c9b98f]"
+                     >
+                        Didn’t send it? Show me how
+                     </button>
+                  </>
+               ) : (
+                  <>
+                     <GoldButton onClick={restartGuide}>Show me how</GoldButton>
+                     <button
+                        type="button"
+                        onClick={() => openSupportChat('Repay: USDC not arrived')}
+                        className="mx-auto text-[14px] font-bold text-[#8a7a5a] underline underline-offset-2 dark:text-[#c9b98f]"
+                     >
+                        I already sent it
+                     </button>
+                  </>
+               )}
             </Card>
          ) : (
             <Card>
@@ -3343,7 +3360,7 @@ export default function Repay() {
                      </div>
                   </div>
                ) : null}
-               <WaitRow>{usdcBalance >= 0.01 ? 'Waiting for the rest…' : 'Watching your wallet…'}</WaitRow>
+               <WaitRow>Waiting for the rest…</WaitRow>
                {usdcBalance >= 0.01 ? (
                   <SoftButton
                      onClick={() => {
