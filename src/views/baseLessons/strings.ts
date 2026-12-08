@@ -23,6 +23,7 @@ export const BASE_STRINGS = {
    readOnce: { en: 'Read this once', fil: 'Basahin muna ito' },
    onlyBaseStops: { en: 'Only the BASE jeep stops at your Moodeng app.', fil: 'BASE na jeep lang ang humihinto sa Moodeng app mo.' },
    startCheck: { en: 'Start the check', fil: 'Simulan ang check' },
+   loadingCheck: { en: 'Loading the Base check…', fil: 'Nilo-load ang Base check…' },
    readAgain: { en: 'Read again', fil: 'Basahin ulit' },
    quickCheck: { en: 'Quick check', fil: 'Mabilis na check' },
    whichNetwork: { en: 'Which network?', fil: 'Aling network?' },

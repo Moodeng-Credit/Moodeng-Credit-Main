@@ -6,7 +6,7 @@
 //    (owner 2026-12-02); then the flow;
 //  - returning borrowers: the flow, plus a context that the address step reads (useCashOutBaseTick /
 //    BaseAddressReveal) for the tick box or the one-tap reminder.
-// The games load as their own chunk. If that chunk fails or takes more than 8 s, the flow shows without them.
+// The games load as their own chunk. If that chunk fails or takes too long (cash-out 8 s, repay 20 s), the flow shows without them.
 
 import './baseLessons.css';
 
@@ -16,6 +16,7 @@ import { useBaseLessons, useRefreshBaseLessons } from '@/views/baseLessons/api';
 import CashOutBaseTick from '@/views/baseLessons/CashOutBaseTick';
 import BaseOnlyReminder from '@/views/baseLessons/BaseOnlyReminder';
 import type { BaseApp } from '@/views/baseLessons/networks';
+import { useBaseCopy } from '@/views/baseLessons/ui';
 import {
    type BaseLessonsServerState,
    type BaseStep,
@@ -26,6 +27,30 @@ import {
 } from '@/views/baseLessons/placement';
 
 const BaseLessonSteps = lazy(() => import('@/views/baseLessons/BaseLessonSteps'));
+
+// Fail-open, per flow. Money never waits on a lesson: no answer from the server, or games that don't load in time,
+// and the flow shows without them. What differs is whether that sticks:
+//  - cash-out: a flow shown without an answer stays that way all browser session (face-check return, reload);
+//  - repay: never remembered. The quiz is owed on every repayment (owner 2026-12-03), so the next time the address
+//    card mounts (reload, back to that card) it asks again. Repay also waits longer for the games on a slow phone,
+//    with a visible "Loading the Base check…" line instead of a blank card.
+// Dec 2026: a borrower on slow internet started the quiz once, and on his next try reached the address with no quiz
+// at all (no attempt row), and nothing would have brought it back that session.
+export const rememberSkipWithoutAnswer = (where: BaseWhere) => where !== 'repay';
+export const gamesGiveUpMs = (where: BaseWhere) => (where === 'repay' ? 20_000 : 8_000);
+
+function LoadingCheck({ where }: { where: BaseWhere }) {
+   const c = useBaseCopy();
+   if (where !== 'repay') return null;
+   return (
+      <p
+         role="status"
+         className="rounded-[14px] border border-[#f0e6c8] bg-white px-4 py-3 text-center text-[15px] font-bold text-[#7a6a4f] dark:border-[#2e2638] dark:bg-[#1a1524] dark:text-[#bfb29a]"
+      >
+         {c.loadingCheck}
+      </p>
+   );
+}
 
 export { useBaseLessons };
 
@@ -113,16 +138,16 @@ export function BaseLessonGateView({
    const [stepsReady, setStepsReady] = useState(false);
    const [revealed, setRevealed] = useState(false);
 
-   // Shown without a decision (still loading / error): the flow is on screen, so this session it stays that way,
-   // even if the answer arrives before a remount (face-check return, reload mid-send).
+   // Shown without a decision (still loading / error): the flow is on screen. Cash-out keeps it that way this session,
+   // even if the answer arrives before a remount (face-check return, reload mid-send); repay asks again next mount.
    useEffect(() => {
-      if (app && status !== 'success') markShown(where);
+      if (app && status !== 'success' && rememberSkipWithoutAnswer(where)) markShown(where);
       // eslint-disable-next-line react-hooks/exhaustive-deps
    }, []);
 
    useEffect(() => {
       if (stepsDone || stepsReady) return;
-      const t = setTimeout(() => setGaveUp(true), 8000);
+      const t = setTimeout(() => setGaveUp(true), gamesGiveUpMs(where));
       return () => clearTimeout(t);
    }, [stepsDone, stepsReady]);
 
@@ -135,7 +160,7 @@ export function BaseLessonGateView({
       };
       return (
          <StepsBoundary fallback={children}>
-            <Suspense fallback={null}>
+            <Suspense fallback={<LoadingCheck where={where} />}>
                <BaseLessonSteps
                   steps={blocking}
                   where={where}
