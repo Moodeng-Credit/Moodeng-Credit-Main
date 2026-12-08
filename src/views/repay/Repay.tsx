@@ -1339,6 +1339,7 @@ export default function Repay() {
    // "I sent it" time (see repaySentMemoryKey), and a clock that moves while they wait on that card.
    const [sentAt, setSentAt] = useState<number | null>(null);
    const [guideRun, setGuideRun] = useState(0);
+   const [restartedEmpty, setRestartedEmpty] = useState(false);
    const [sentClockMs, setSentClockMs] = useState(() => Date.now());
    useEffect(() => {
       setSentAt(selectedLoanId ? readStep<number>(repaySentMemoryKey(selectedLoanId)) : null);
@@ -1353,6 +1354,7 @@ export default function Repay() {
       if (!selectedLoanId) return;
       const memory = repaySentMemoryKey(selectedLoanId);
       if (key === 'final') {
+         setRestartedEmpty(false);
          // Keep the first time (a reload resumes on this card and must not restart the 30 minutes).
          const saved = readStep<number>(memory);
          if (saved === null) {
@@ -1367,16 +1369,31 @@ export default function Repay() {
          setSentAt(null);
       }
    };
-   // Back to card 1 of the app's steps (remounts the guide with its saved card cleared).
-   const restartGuide = () => {
+   // Back to card 1 of the app's steps (resetSignal; saved cards cleared too). With an empty wallet the
+   // steps open under a "No USDC yet" banner, so the how-to is right there (owner 12-08).
+   const restartGuide = (from: 'tap' | 'auto' = 'tap') => {
       if (!selectedLoanId) return;
-      clearStep(repayGuideMemoryKey(selectedLoanId, fundSource));
+      // Every app's saved card for this loan: right after a reload `fundSource` can still be the default app.
+      for (const source of fundSources) clearStep(repayGuideMemoryKey(selectedLoanId, source.id));
       clearStep(repaySentMemoryKey(selectedLoanId));
       setSentAt(null);
       setGuideRun((run) => run + 1);
-      trackRepay('repay_guide_restart', { app: fundSource, from: 'nothing_arrived' });
-      window.scrollTo({ top: 0, behavior: 'smooth' });
+      setRestartedEmpty(usdcBalance !== null && usdcBalance < 0.01);
+      trackRepay('repay_guide_restart', { app: fundSource, from: from === 'auto' ? 'nothing_arrived_auto' : 'nothing_arrived' });
+      if (from === 'tap') window.scrollTo({ top: 0, behavior: 'smooth' });
    };
+   // "I sent it" 30+ minutes ago and still $0: open the steps again by themselves (no tap needed).
+   useEffect(() => {
+      // After the saved step/app for this loan is back (restoredLoanId), so the right app's steps restart.
+      if (isWaltRepay || restoredLoanId !== selectedLoanId || wizardStep !== 'send') return;
+      if (sentAt === null || usdcBalance === null || usdcBalance >= 0.01) return;
+      if (sentClockMs - sentAt >= NOTHING_ARRIVED_AFTER_MS) restartGuide('auto');
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+   }, [isWaltRepay, restoredLoanId, selectedLoanId, wizardStep, sentAt, sentClockMs, usdcBalance]);
+   // Money came in: drop the banner.
+   useEffect(() => {
+      if (usdcBalance !== null && usdcBalance >= 0.01) setRestartedEmpty(false);
+   }, [usdcBalance]);
 
    // One event per step, so PostHog shows where people stop. `funded` = already had the USDC (one-tap Pay).
    const wizardFunded =
@@ -3320,7 +3337,7 @@ export default function Repay() {
                      <WaitRow>Just sent it? Can take up to 30 minutes.</WaitRow>
                      <button
                         type="button"
-                        onClick={restartGuide}
+                        onClick={() => restartGuide()}
                         className="mx-auto text-[14px] font-bold text-[#8a7a5a] underline underline-offset-2 dark:text-[#c9b98f]"
                      >
                         Didn’t send it? Show me how
@@ -3328,7 +3345,7 @@ export default function Repay() {
                   </>
                ) : (
                   <>
-                     <GoldButton onClick={restartGuide}>Show me how</GoldButton>
+                     <GoldButton onClick={() => restartGuide()}>Show me how</GoldButton>
                      <button
                         type="button"
                         onClick={() => openSupportChat('Repay: USDC not arrived')}
@@ -3536,12 +3553,24 @@ export default function Repay() {
                ) : null}
 
                {/* ── 3. Follow the app's steps, one card at a time ─────────── */}
+               {wizardStep === 'send' && !amountFunded && restartedEmpty ? (
+                  <div className="flex items-center gap-3 rounded-[20px] border-2 border-[#f2c94c] bg-[#fff6dc] px-4 py-3 dark:border-[#6b5c40] dark:bg-[#2a220f]">
+                     <img src={CONNECT_HIPPOS.missed} alt="" aria-hidden="true" className="h-[64px] w-auto shrink-0 select-none" draggable={false} />
+                     <div className="min-w-0">
+                        <p className="text-[19px] font-extrabold leading-[23px]">No USDC yet</p>
+                        <p className="text-[15px] font-bold leading-[20px] text-[#7a6a4f] dark:text-[#bfb29a]">
+                           Your wallet is empty. Do these steps ↓
+                        </p>
+                     </div>
+                  </div>
+               ) : null}
                {wizardStep === 'send' ? (
                   amountFunded ? (
                      arrivalCheck
                   ) : (
                      <AppGuideSteps
-                        key={`${activeSource.id}:${guideRun}`}
+                        key={activeSource.id}
+                        resetSignal={guideRun}
                         appId={activeSource.id}
                         appName={appName}
                         appLogo={renderSourceLogo(activeSource.id)}

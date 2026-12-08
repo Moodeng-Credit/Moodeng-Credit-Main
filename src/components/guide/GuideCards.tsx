@@ -49,9 +49,11 @@ type Props = {
    memoryKey?: string;
    /** Called each time a card shows (for analytics). `key` is 'final' for finalStep. */
    onStep?: (index: number, key: string) => void;
+   /** Change this number to send them back to card 1 (Repay: "No USDC yet" → the steps again). */
+   resetSignal?: number;
 };
 
-export default function GuideCards({ appName, appLogo, cards, onOpenApp, finalStep, onFinish, memoryKey, onStep }: Props) {
+export default function GuideCards({ appName, appLogo, cards, onOpenApp, finalStep, onFinish, memoryKey, onStep, resetSignal }: Props) {
    const [index, setIndex] = useState(() => {
       const saved = memoryKey ? readStep<number>(memoryKey) : null;
       return typeof saved === 'number' && saved >= 0 && saved <= cards.length ? saved : 0;
@@ -63,6 +65,14 @@ export default function GuideCards({ appName, appLogo, cards, onOpenApp, finalSt
    const allDone = index >= cards.length;
    const card = cards[Math.min(index, cards.length - 1)];
    const total = cards.length + (finalStep ? 1 : 0);
+   const lastReset = useRef(resetSignal);
+   useEffect(() => {
+      if (resetSignal === lastReset.current) return;
+      lastReset.current = resetSignal;
+      setConfirmed(false);
+      setShowDone(false);
+      setIndex(0);
+   }, [resetSignal]);
 
    useEffect(() => {
       if (memoryKey) writeStep(memoryKey, index);
