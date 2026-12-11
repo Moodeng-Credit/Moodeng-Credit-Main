@@ -871,6 +871,10 @@ export interface ComingDueParty {
    email: string | null;
    telegram_username: string | null;
    wallet_address: string | null;
+   /** How to reach them: WhatsApp number as saved, and their Facebook name / profile link. */
+   whatsapp_number?: string | null;
+   facebook_name?: string | null;
+   facebook_profile_url?: string | null;
 }
 
 export interface ComingDueLoan {
@@ -939,7 +943,10 @@ export async function listComingDueLoans({ includeTest = false, limit = 500 }: {
    const contactsById = new Map<string, ComingDueParty>();
    if (userIds.length) {
       const contacts = await requireOk<AnyRow[]>(
-         supabase.from('users').select('id,username,email,telegram_username,wallet_address').in('id', userIds)
+         supabase
+            .from('users')
+            .select('id,username,email,telegram_username,wallet_address,whatsapp_number,facebook_name,facebook_profile_url')
+            .in('id', userIds)
       );
       for (const contact of contacts) {
          contactsById.set(contact.id, {
@@ -947,7 +954,10 @@ export async function listComingDueLoans({ includeTest = false, limit = 500 }: {
             username: contact.username ?? null,
             email: contact.email ?? null,
             telegram_username: contact.telegram_username ?? null,
-            wallet_address: contact.wallet_address ?? null
+            wallet_address: contact.wallet_address ?? null,
+            whatsapp_number: contact.whatsapp_number ?? null,
+            facebook_name: contact.facebook_name ?? null,
+            facebook_profile_url: contact.facebook_profile_url ?? null
          });
       }
    }

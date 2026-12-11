@@ -181,3 +181,39 @@ describe('overdue friends', () => {
       expect(overdueBadgeText(2)).toBe('2 friends need a reminder');
    });
 });
+
+describe('due-soon friends', () => {
+   it('reads the list, keeps people with no WhatsApp, and cleans the number', async () => {
+      const { parseAffiliateDueSoon } = await import('@/lib/affiliateDashboard');
+      const rows = parseAffiliateDueSoon([
+         {
+            first_name: 'Maria',
+            full_name: 'Maria Santos',
+            whatsapp: '+63 917 000 0001',
+            code: 'BELLE',
+            due_date: '2026-12-12',
+            days_left: 1,
+            owed: '22',
+            loans: 1
+         },
+         { first_name: '', full_name: null, whatsapp: null, code: 'BELLE', due_date: '2026-12-18', days_left: 7, owed: 16.5, loans: 1 },
+         { first_name: 'Short', whatsapp: '12345', days_left: -2, owed: -1 },
+         null
+      ]);
+      expect(rows).toHaveLength(3);
+      expect(rows[0]).toMatchObject({ whatsapp: '639170000001', owed: 22, days_left: 1 });
+      expect(rows[1]).toMatchObject({ first_name: 'Friend', whatsapp: null });
+      expect(rows[2]).toMatchObject({ whatsapp: null, days_left: 0, owed: 0, loans: 1 });
+      expect(parseAffiliateDueSoon(null)).toEqual([]);
+      expect(parseAffiliateDueSoon({})).toEqual([]);
+   });
+
+   it('says when it is due and shows the number readably', async () => {
+      const { dueSoonText, whatsappDisplay } = await import('@/lib/affiliateDashboard');
+      expect(dueSoonText(0)).toBe('Due today');
+      expect(dueSoonText(1)).toBe('Due tomorrow');
+      expect(dueSoonText(4)).toBe('Due in 4 days');
+      expect(whatsappDisplay('639170000001')).toBe('+63 917 000 0001');
+      expect(whatsappDisplay('34600000001')).toBe('+34600000001');
+   });
+});

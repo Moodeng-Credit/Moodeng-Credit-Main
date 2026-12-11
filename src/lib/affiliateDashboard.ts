@@ -420,6 +420,101 @@ export const AFFILIATE_OVERDUE_SAMPLE: AffiliateOverdueFriend[] = [
    }
 ];
 
+/**
+ * A friend on one of your codes with a payment due in the next 10 days (app_private.affiliate_due_soon_for).
+ * Only codes the team switched on (referral_codes.share_due_contacts) return anyone; the only list with phone numbers.
+ */
+export interface AffiliateDueSoonFriend {
+   first_name: string;
+   full_name?: string | null;
+   username?: string | null;
+   facebook_name?: string | null;
+   facebook_url?: string | null;
+   /** Digits only (e.g. 639170000001), or null when they gave none. */
+   whatsapp: string | null;
+   code: string;
+   /** Last day they can pay on time (YYYY-MM-DD, the loan's own timezone). */
+   due_date: string;
+   /** 0 = due today, 1 = tomorrow… */
+   days_left: number;
+   /** Still owed on their loans due in the window, USD. */
+   owed: number;
+   loans: number;
+}
+
+export function parseAffiliateDueSoon(data: unknown): AffiliateDueSoonFriend[] {
+   if (!Array.isArray(data)) return [];
+   return data
+      .filter((r): r is Record<string, unknown> => !!r && typeof r === 'object')
+      .map((r) => {
+         const digits = typeof r.whatsapp === 'string' ? r.whatsapp.replace(/\D/g, '') : '';
+         return {
+            first_name: typeof r.first_name === 'string' && r.first_name ? r.first_name : 'Friend',
+            full_name: typeof r.full_name === 'string' ? r.full_name : null,
+            username: typeof r.username === 'string' ? r.username : null,
+            facebook_name: typeof r.facebook_name === 'string' ? r.facebook_name : null,
+            facebook_url: typeof r.facebook_url === 'string' ? r.facebook_url : null,
+            whatsapp: digits.length >= 8 ? digits : null,
+            code: typeof r.code === 'string' ? r.code : '',
+            due_date: typeof r.due_date === 'string' ? r.due_date : '',
+            days_left: Math.max(0, Number(r.days_left) || 0),
+            owed: Math.max(0, Number(r.owed) || 0),
+            loans: Math.max(1, Number(r.loans) || 1)
+         };
+      });
+}
+
+/** Yours, or (admin, read-only) the person at /affiliate?user=… */
+export async function fetchAffiliateDueSoon(who?: string): Promise<AffiliateDueSoonFriend[]> {
+   const supabase = getSupabaseBrowserClient();
+   const { data, error } = who
+      ? await supabase.rpc('admin_affiliate_due_soon_friends', { p_who: who })
+      : await supabase.rpc('my_affiliate_due_soon_friends');
+   if (error) throw error;
+   return parseAffiliateDueSoon(data);
+}
+
+/** "Due today" / "Due tomorrow" / "Due in 4 days" */
+export function dueSoonText(daysLeft: number): string {
+   if (daysLeft <= 0) return 'Due today';
+   return daysLeft === 1 ? 'Due tomorrow' : `Due in ${daysLeft} days`;
+}
+
+/** +63 917 000 0001 for a Philippine number, +<digits> for any other. */
+export function whatsappDisplay(digits: string): string {
+   const ph = /^63(\d{3})(\d{3})(\d{4})$/.exec(digits);
+   return ph ? `+63 ${ph[1]} ${ph[2]} ${ph[3]}` : `+${digits}`;
+}
+
+export const AFFILIATE_DUE_SOON_SAMPLE: AffiliateDueSoonFriend[] = [
+   {
+      first_name: 'Maria',
+      full_name: 'Maria Santos',
+      username: 'mariasantos',
+      facebook_name: 'Maria Santos',
+      facebook_url: null,
+      whatsapp: '639170000001',
+      code: 'BELLE',
+      due_date: '2026-12-12',
+      days_left: 1,
+      owed: 22,
+      loans: 1
+   },
+   {
+      first_name: 'Paolo',
+      full_name: 'Paolo Garcia',
+      username: null,
+      facebook_name: 'Paolo Garcia',
+      facebook_url: 'https://www.facebook.com/example.paolo',
+      whatsapp: null,
+      code: 'BELLE',
+      due_date: '2026-12-18',
+      days_left: 7,
+      owed: 16.5,
+      loans: 1
+   }
+];
+
 export async function submitReferralClaim(friendName: string, friendContact: string, facebookUrl = ''): Promise<void> {
    const { error } = await getSupabaseBrowserClient().rpc('submit_referral_claim', {
       p_friend_name: friendName,
