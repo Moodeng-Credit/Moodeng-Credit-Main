@@ -110,7 +110,6 @@ import SupportUpdatesPage from '@/app/support/updates/page';
 import TeamPage from '@/app/team/page';
 import TermsPage from '@/app/terms/page';
 import Test from '@/app/test/page';
-import PayQrPage from '@/app/testqr/page';
 import UnsubscribePage from '@/app/unsubscribe/page';
 import UserLenderDiversityPage from '@/app/user/[username]/lender-diversity/page';
 import UserProfile from '@/app/user/[username]/page';
@@ -151,7 +150,6 @@ import WhatsAppRemindersPreview from '@/views/dashboard/WhatsAppRemindersPreview
 import FundWalletPreview from '@/views/fund/FundWalletPreview';
 import IdLanding from '@/views/indonesia/IdLanding';
 import IdOnboarding, { IdOnboardingPreview } from '@/views/indonesia/IdOnboarding';
-import MoneyHub from '@/views/money/MoneyHub';
 import ContinuePage from '@/views/onboarding/ContinuePage';
 import MessengerHandoff from '@/views/onboarding/MessengerHandoff';
 import VerifyFirst from '@/views/onboarding/VerifyFirst';
@@ -549,16 +547,6 @@ export default function App() {
             {import.meta.env.DEV ? <Route path="/income-ask-preview" element={<IncomeAskPreview />} /> : null}
             {import.meta.env.DEV ? <Route path="/history-preview" element={<TransactionDetail />} /> : null}
 
-            {/* Stableyard store-QR payment field test (admins + stableyard_qr_testers) */}
-            <Route
-               path="/testqr"
-               element={
-                  <ProtectedRoute>
-                     <PayQrPage />
-                  </ProtectedRoute>
-               }
-            />
-
             {/* Verification */}
             <Route
                path="/verify"
@@ -823,19 +811,6 @@ export default function App() {
                }
             />
             {showPreviewRoutes ? <Route path="/withdraw-preview" element={<Withdraw />} /> : null}
-            <Route
-               path="/money"
-               element={
-                  <ProtectedRoute>
-                     <RoleGuard>
-                        <WalletSuspendedGate paused={<WalletPaused />}>
-                           <MoneyHub />
-                        </WalletSuspendedGate>
-                     </RoleGuard>
-                  </ProtectedRoute>
-               }
-            />
-            {showPreviewRoutes ? <Route path="/money-preview" element={<MoneyHub />} /> : null}
             <Route
                path="/withdraw/face-check"
                element={
