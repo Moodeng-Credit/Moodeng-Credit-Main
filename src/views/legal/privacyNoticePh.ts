@@ -55,7 +55,7 @@ export const PH_NOTICE_SECTIONS: LegalSection[] = [
          'AI readers: DeepSeek and Google Gemini read your income proof, bank or e-wallet history and pre-screening answers or videos to help our team review them. A person on our team makes the decisions about your account.',
          'Messages: Meta (Facebook Messenger and WhatsApp, partly through SendPulse), Telegram, Resend (email), and UniSMS and Sprint (text messages).',
          'Calls and scheduling: Cal.com and the video call tool linked in your booking.',
-         'Moving your loan money: Openfort (the Instant Wallet), Coinbase Base (the network your loan moves on) and Stableyard (cash-out to your bank).',
+         'Moving your loan money: Openfort (the Instant Wallet) and Coinbase Base (the network your loan moves on).',
          'App measurement: PostHog and Microsoft Clarity (how the app is used, to fix problems).',
          'Our team tools: Discord and Telegram groups where our team works on your application.'
       ],
