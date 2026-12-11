@@ -1235,6 +1235,17 @@ function OverdueFriends({ friends }: { friends: AffiliateOverdueFriend[] }) {
                   <div className="min-w-0">
                      <p className="truncate text-[16px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">{f.full_name || f.first_name}</p>
                      <FriendWho r={f} />
+                     {f.whatsapp ? (
+                        <a
+                           href={`https://wa.me/${f.whatsapp}`}
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           className="mt-1 inline-flex items-center gap-1 text-[13px] font-medium leading-4 text-[#128c7e] dark:text-[#5fd3bf]"
+                        >
+                           <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                           WhatsApp {whatsappDisplay(f.whatsapp)}
+                        </a>
+                     ) : null}
                      <p className="mt-1 text-[13px] leading-4 text-[#7b6b8c] dark:text-[#a99cba]">Was due {dueDay(f.due_date)}</p>
                   </div>
                   <div className="shrink-0 text-right">

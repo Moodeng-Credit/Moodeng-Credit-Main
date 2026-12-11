@@ -217,3 +217,15 @@ describe('due-soon friends', () => {
       expect(whatsappDisplay('34600000001')).toBe('+34600000001');
    });
 });
+
+describe('overdue friends: WhatsApp', () => {
+   it('keeps the number only when the server sends one', async () => {
+      const { parseAffiliateOverdue } = await import('@/lib/affiliateDashboard');
+      const rows = parseAffiliateOverdue([
+         { first_name: 'Jun', whatsapp: '+63 917 000 0002', due_date: '2026-11-24', days_late: 7, owed: 27.5, loans: 1 },
+         { first_name: 'Ana', whatsapp: null, due_date: '2026-11-29', days_late: 2, owed: 16.5, loans: 1 },
+         { first_name: 'Bo', due_date: '2026-11-29', days_late: 2, owed: 16.5, loans: 1 }
+      ]);
+      expect(rows.map((r) => r.whatsapp)).toEqual(['639170000002', null, null]);
+   });
+});
