@@ -351,6 +351,8 @@ export interface AffiliateOverdueFriend {
    username?: string | null;
    facebook_name?: string | null;
    facebook_url?: string | null;
+   /** Digits only; set only for codes the team switched contacts on for (referral_codes.share_due_contacts). */
+   whatsapp?: string | null;
    code: string;
    /** Last day they could pay on time (YYYY-MM-DD, the loan's own timezone). */
    due_date: string;
@@ -358,6 +360,12 @@ export interface AffiliateOverdueFriend {
    /** Still owed on their past-due loans, USD. */
    owed: number;
    loans: number;
+}
+
+/** A phone number as digits only, or null when it is missing or too short to be one. */
+function whatsappDigits(value: unknown): string | null {
+   const digits = typeof value === 'string' ? value.replace(/\D/g, '') : '';
+   return digits.length >= 8 ? digits : null;
 }
 
 export function parseAffiliateOverdue(data: unknown): AffiliateOverdueFriend[] {
@@ -370,6 +378,7 @@ export function parseAffiliateOverdue(data: unknown): AffiliateOverdueFriend[] {
          username: typeof r.username === 'string' ? r.username : null,
          facebook_name: typeof r.facebook_name === 'string' ? r.facebook_name : null,
          facebook_url: typeof r.facebook_url === 'string' ? r.facebook_url : null,
+         whatsapp: whatsappDigits(r.whatsapp),
          code: typeof r.code === 'string' ? r.code : '',
          due_date: typeof r.due_date === 'string' ? r.due_date : '',
          days_late: Math.max(1, Number(r.days_late) || 1),
@@ -400,6 +409,7 @@ export const AFFILIATE_OVERDUE_SAMPLE: AffiliateOverdueFriend[] = [
       username: 'junreyes',
       facebook_name: 'Jun Reyes',
       facebook_url: null,
+      whatsapp: '639170000002',
       code: 'BELLE',
       due_date: '2026-11-24',
       days_late: 7,

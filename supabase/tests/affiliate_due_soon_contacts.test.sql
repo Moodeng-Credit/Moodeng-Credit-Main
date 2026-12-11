@@ -1,9 +1,12 @@
--- Checks for migration 20261211120000_affiliate_due_soon_contacts.sql. Throwaway database only.
+-- Checks for migrations 20261211120000_affiliate_due_soon_contacts.sql and 20261211140000_affiliate_overdue_contacts.sql
+-- (the overdue list gets the WhatsApp number too). Throwaway database only.
 --
 --   createdb duesoon
 --   psql -d duesoon -f supabase/tests/affiliate_due_soon_contacts.test.sql                       -- stand-ins
 --   psql -d duesoon -f supabase/migrations/20261211120000_affiliate_due_soon_contacts.sql
 --   psql -d duesoon -f supabase/migrations/20261211120000_affiliate_due_soon_contacts.sql        -- again
+--   psql -d duesoon -f supabase/migrations/20261211140000_affiliate_overdue_contacts.sql
+--   psql -d duesoon -f supabase/migrations/20261211140000_affiliate_overdue_contacts.sql         -- again
 --   psql -d duesoon -v run_tests=1 -f supabase/tests/affiliate_due_soon_contacts.test.sql
 --
 -- Expected final line: "N/N passed". Everyone here is made up (numbered ids, 6391700000xx numbers).
@@ -81,6 +84,19 @@ select pg_temp.check('a claimed friend shows the name and Facebook the partner g
 select pg_temp.check('days_left is never negative and due_date is set',
   (select bool_and((e->>'days_left')::int between 0 and 10 and e->>'due_date' ~ '^\d{4}-\d{2}-\d{2}$') from a, jsonb_array_elements(j) e));
 
+-- The overdue list (20261211140000): same people as before, now with the number when the code's switch is on.
+select pg_temp.check('overdue: A sees the late friend, with WhatsApp',
+  (select j->0->>'full_name' = 'Gil Overdue' and j->0->>'whatsapp' = '639170000017' and jsonb_array_length(j) = 1
+   from (select app_private.affiliate_overdue_for(pg_temp.u(1)) j) x), app_private.affiliate_overdue_for(pg_temp.u(1))::text);
+select pg_temp.loan(31, - interval '3 days');
+select pg_temp.check('overdue: C (switch off) still sees the late friend, but no number',
+  (select j->0->>'full_name' = 'Lia Cfriend' and j->0->'whatsapp' = 'null'::jsonb and (j->0->>'days_late')::int >= 1
+   from (select app_private.affiliate_overdue_for(pg_temp.u(3)) j) x), app_private.affiliate_overdue_for(pg_temp.u(3))::text);
+select pg_temp.check('overdue: B sees nobody else''s late friend', app_private.affiliate_overdue_for(pg_temp.u(2)) = '[]'::jsonb);
+select pg_temp.check('overdue: the private function stays closed',
+  not has_function_privilege('authenticated', 'app_private.affiliate_overdue_for(uuid)', 'execute')
+  and not has_function_privilege('anon', 'app_private.affiliate_overdue_for(uuid)', 'execute'));
+
 select pg_temp.check('B sees only B''s friend', pg_temp.names(app_private.affiliate_due_soon_for(pg_temp.u(2))) = 'Kit Bfriend');
 select pg_temp.check('C (switch off) sees nothing', app_private.affiliate_due_soon_for(pg_temp.u(3)) = '[]'::jsonb);
 select pg_temp.check('someone with no code sees nothing', app_private.affiliate_due_soon_for(pg_temp.u(41)) = '[]'::jsonb);
@@ -89,6 +105,8 @@ select pg_temp.check('null caller sees nothing', app_private.affiliate_due_soon_
 -- Turning the switch off empties A's list; turning C's on fills C's.
 update public.referral_codes set share_due_contacts = false where code = 'CODEA';
 select pg_temp.check('switch off: A sees nothing', app_private.affiliate_due_soon_for(pg_temp.u(1)) = '[]'::jsonb);
+select pg_temp.check('switch off: A''s overdue friend loses the number',
+  (select j->0->>'full_name' = 'Gil Overdue' and j->0->'whatsapp' = 'null'::jsonb from (select app_private.affiliate_overdue_for(pg_temp.u(1)) j) x));
 update public.referral_codes set share_due_contacts = true where code in ('CODEA', 'CODEC');
 select pg_temp.check('switch on: C sees C''s friend', pg_temp.names(app_private.affiliate_due_soon_for(pg_temp.u(3))) = 'Lia Cfriend');
 update public.referral_codes set share_due_contacts = false where code = 'CODEC';
