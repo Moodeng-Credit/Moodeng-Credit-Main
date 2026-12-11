@@ -119,14 +119,9 @@ verify_jwt = true
 [functions.admin-fund-loan]
 verify_jwt = true
 
-# Stableyard credential check (GET /v2/partners/config). Re-checks the caller is an active admin inside
-# the function; Stableyard's Basic-auth credentials stay server-side.
-[functions.stableyard-partner-check]
-verify_jwt = true
-
-# Stableyard deposit addresses for the signed-in user AND Stableyard's webhook receiver (one function:
-# the project is at its edge-function cap). verify_jwt is off because webhook deliveries carry no JWT;
-# user requests are checked with getUser() inside, webhooks by HMAC (STABLEYARD_WEBHOOK_SECRET).
+# The Relay bridge for Walt (Indonesia) and Send to Maya. The name is historical: Stableyard was removed
+# on 2026-12-11 and the app still calls the relay by this name. verify_jwt is off; requests are checked
+# with getUser() inside.
 [functions.stableyard-deposit-address]
 verify_jwt = false
 

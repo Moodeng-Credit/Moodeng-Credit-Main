@@ -24,7 +24,6 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { erc20Abi } from 'viem';
 import { useAccount, useReadContract, useWaitForTransactionReceipt } from 'wagmi';
 
-import { PhFlag } from '@/components/auth/PhFlag';
 import GuideCards, { type GuideCard } from '@/components/guide/GuideCards';
 import OtherAccountCashout, { useOtherAccountCashout } from '@/components/OtherAccountCashout';
 import { openSupportContacts } from '@/components/support/supportContacts';
@@ -40,9 +39,9 @@ import { parseDateSafely } from '@/utils/dateFormatters';
 
 import { COINS_PH_SUSPENDED, COINS_PH_SUSPENDED_MESSAGE, COINS_PH_SUSPENDED_TITLE } from '@/config/paymentRails';
 import { ALLOWED_CHAIN_ID, BASE_USDC_ADDRESS } from '@/config/wagmiConfig';
-import { cashOutRepayFigure } from '@/lib/feeDiscount';
 import { useLocalization } from '@/i18n';
 import { clearPendingBasePayment, registerPendingBasePayment } from '@/lib/basePayReconciliation';
+import { cashOutRepayFigure } from '@/lib/feeDiscount';
 import { recordWithdrawal } from '@/lib/recordWithdrawal';
 import { clearStep, readStep, writeStep } from '@/lib/stepMemory';
 import { useUsdcRate } from '@/lib/useUsdcRate';
@@ -56,9 +55,7 @@ import { CONNECT_HIPPOS, StepCelebration } from '@/views/dashboard/components/co
 import { DoneRow, GoldButton, Card as GoldCard, StepHead, WaitRow } from '@/views/indonesia/ui';
 import WaltCashoutFlow from '@/views/indonesia/walt/WaltCashoutFlow';
 import { WaltIcon } from '@/views/indonesia/walt/waltUi';
-import BankPayoutFlow from '@/views/withdraw/BankPayoutFlow';
 import MayaCashoutFlow, { MayaIcon, useMayaEnabled } from '@/views/withdraw/MayaCashoutFlow';
-import { useBankPayoutStatus } from '@/views/withdraw/useBankPayoutAvailable';
 
 import './withdraw-theme.css';
 
@@ -71,10 +68,9 @@ function track(event: string, props?: Record<string, unknown>) {
 }
 
 type Screen = 'celebrate' | 'withdraw';
-// 'bank' = straight to GCash / any bank through Stableyard (testers only for now, see BankPayoutFlow).
 // 'walt' = Indonesia track: to their saved Walt (Telegram wallet) address through Relay (WaltCashoutFlow).
 // 'maya' = Philippines: to their saved Maya address (USDC on Solana) through Relay (MayaCashoutFlow).
-type Provider = 'binance' | 'coinsph' | 'gcash' | 'pdax' | 'bank' | 'qr' | 'kraken' | 'coinbase' | 'walt' | 'maya';
+type Provider = 'binance' | 'coinsph' | 'gcash' | 'pdax' | 'kraken' | 'coinbase' | 'walt' | 'maya';
 
 // Indonesia-track borrowers (users.market = 'ID'). Preview: /withdraw-preview?market=id.
 function useIsIndo(isPreview: boolean) {
@@ -644,26 +640,10 @@ function PickerRow({ id, onSelect, icon, name, line1, line2, recommended, warn, 
 // Styled after the Figma "Milestone_9.23version" screens: the level card's black-italic purple
 // headline, white cards with a 2px lavender border, the lavender banner.
 
-/** Page header for testers, in the Milestone banner style (copy left, Moodeng art right). Not tappable: nothing on it looks like a button. */
-// Only "₱X ready to cash out": no repay amount or due date here. A borrower funded minutes earlier read
+/** Cash-out page header in the Milestone banner style (copy left, Moodeng art right). Not tappable: nothing on it looks like a button. */
+// Balance only: no repay amount or due date here. A borrower funded minutes earlier read
 // the repay line as the next step and paid the loan straight back (Nov 2026). The dashboard shows the due date.
-// Without the bank QR route (small balance, Indonesia, Europe) the same banner shows `title` and the
-// plain balance line instead of the peso estimate, which only applies to the QR cash-out (2026-11-19).
-function DirectPesoBanner({
-   balanceLine,
-   spendable,
-   title = 'Cash out to pesos',
-   showPesos = true
-}: {
-   balanceLine: string;
-   spendable: number | null;
-   title?: string;
-   showPesos?: boolean;
-}) {
-   const { value: phpRate } = useUsdcRate('php');
-   // Same estimate as the bank / QR card below, so the two numbers always match.
-   const pesos =
-      showPesos && spendable != null && spendable > 0 ? Math.floor(spendable * phpRate * (1 - BANK_PAYOUT_FEE_SHARE)) : null;
+function CashoutBanner({ balanceLine, title }: { balanceLine: string; title: string }) {
    return (
       <div className="relative w-full h-[112px] mb-[16px] rounded-[12px] overflow-hidden text-left bg-[linear-gradient(100deg,#efeaff_0%,#ddd5ff_100%)] dark:bg-[linear-gradient(100deg,#252035_0%,#30285a_100%)]">
          <img
@@ -673,147 +653,19 @@ function DirectPesoBanner({
             className="absolute right-[-10px] bottom-[-30px] h-[142px] w-auto pointer-events-none select-none"
          />
          <div className="relative flex h-full flex-col justify-center pl-[16px] pr-[136px]">
-            <h1 className="text-[22px] font-black italic leading-[1.1] tracking-[-0.5px] text-[#6b55f7] dark:text-[#b3a6ff]">
-               {title}
-            </h1>
-            {pesos != null ? (
-               <p className="mt-[4px] text-[16px] leading-[20px] font-bold text-[#1c053d] dark:text-white">
-                  ₱{pesos.toLocaleString('en-PH')} ready to cash out
-               </p>
-            ) : (
-               <p className="mt-[4px] text-[14px] leading-[18px] text-[#594d65] dark:text-[#e6def0] font-semibold">{balanceLine}</p>
-            )}
+            <h1 className="text-[22px] font-black italic leading-[1.1] tracking-[-0.5px] text-[#6b55f7] dark:text-[#b3a6ff]">{title}</h1>
+            <p className="mt-[4px] text-[14px] leading-[18px] text-[#594d65] dark:text-[#e6def0] font-semibold">{balanceLine}</p>
          </div>
       </div>
    );
 }
 
-// Share of the USDC that Stableyard's fees take on a bank payout: 0.5% platform + the off-ramp
-// provider's cut. The first real payout (₱100, 2026-10-30) cost 0.035573 of 1.608695 USDC ≈ 2.2%.
-// The exact figure comes from Stableyard's quote on the next screen; this only sets expectations.
-const BANK_PAYOUT_FEE_SHARE = 0.022;
-// Most pesos one bank / QR cash-out sends (same as MAX_PHP in BankPayoutFlow and BANK_MAX in the
-// stableyard-deposit-address fn). Above it the QR route takes two cash-outs, two fees.
-const QR_MAX_PHP = 25000;
-// Below this many USDC available, the QR cash-out isn't recommended; GCrypto (no fees) is.
-const SMALL_CASHOUT_USDC = 35;
-const estimatePesos = (spendable: number | null, phpRate: number) =>
-   spendable != null && spendable > 0 ? Math.floor(spendable * phpRate * (1 - BANK_PAYOUT_FEE_SHARE)) : null;
-
-/** The direct payout (Stableyard): shows USDC turning straight into pesos, so it doesn't read like one more exchange. */
-// The bank logos people recognise, so it's obvious this sends straight to their bank. Banks only since
-// 2026-11-07: e-wallets (GCash, Maya…) are paused — Stableyard says they're not a stable payout method.
-const PAYOUT_LOGOS = [
-   { slug: 'gotyme', name: 'GoTyme' },
-   { slug: 'bdo', name: 'BDO' },
-   { slug: 'bpi', name: 'BPI' },
-   { slug: 'metrobank', name: 'Metrobank' },
-   { slug: 'uniondigital', name: 'UnionDigital' },
-   { slug: 'landbank', name: 'Landbank' }
-];
-
-function DirectPesoCard({ onSelect, spendable }: { onSelect: () => void; spendable: number | null }) {
-   const { value: phpRate } = useUsdcRate('php');
-   const pesos = spendable != null && spendable > 0 ? Math.floor(spendable * phpRate * (1 - BANK_PAYOUT_FEE_SHARE)) : null;
-   return (
-      <button onClick={onSelect} className="relative w-full text-left outline-none">
-         <div
-            className="rounded-[12px] border-2 border-[#6b55f7] bg-[var(--surface,#fff)] px-[14px] pt-[14px] pb-[14px] transition-all active:scale-[0.99]"
-            style={{ boxShadow: '0px 6px 18px rgba(107,85,247,0.16)' }}
-         >
-            <p className="flex items-center gap-[8px] text-[13px] font-semibold text-[var(--text-muted,#594d65)]">
-               <PhFlag className="h-[11px] w-[16px]" /> Cash out to
-            </p>
-            <p className="mt-[2px] text-[24px] font-black italic leading-[1.15] tracking-[-0.4px] text-[#6b55f7] dark:text-[#b3a6ff]">
-               Any PH bank
-            </p>
-
-            <div className="mt-[10px] flex items-center">
-               {PAYOUT_LOGOS.map((logo, i) => (
-                  <img
-                     key={logo.slug}
-                     src={`/bank-logos/${logo.slug}.webp`}
-                     alt={logo.name}
-                     width={36}
-                     height={36}
-                     className={`h-[36px] w-[36px] rounded-[9px] border-2 border-[var(--surface,#fff)] shadow-[0_1px_3px_rgba(27,28,29,0.12)] ${i ? '-ml-[6px]' : ''}`}
-                     style={{ zIndex: PAYOUT_LOGOS.length - i }}
-                  />
-               ))}
-               <span className="-ml-[6px] flex h-[36px] items-center rounded-[9px] border-2 border-[var(--surface,#fff)] bg-[var(--surface-2,#f1eeff)] px-[8px] text-[12px] font-bold text-[#6b55f7] dark:text-[#a98bff]">
-                  +60
-               </span>
-            </div>
-
-            {pesos != null ? (
-               <p className="mt-[10px] text-[14px] text-[var(--text-muted,#45556c)]">
-                  You get about <span className="font-bold text-[var(--ink)]">₱{pesos.toLocaleString('en-PH')}</span> · fees included
-               </p>
-            ) : null}
-
-            {/* Gold, like the Milestone design's "Copy" pill, so the one action stands out from all the purple. */}
-            <span className="mt-[12px] flex w-full items-center justify-center gap-[8px] rounded-[36px] bg-[linear-gradient(85deg,#ffe27a_0%,#ffbe1a_98%)] py-[12px] text-[16px] font-bold text-[#4a2a00] shadow-[0_6px_16px_rgba(255,180,0,0.35)]">
-               Tap to cash out <ChevronRight className="w-[18px] h-[18px]" strokeWidth={2.6} />
-            </span>
-         </div>
-      </button>
-   );
-}
-
-/** The cash-out to your own bank's QR as a plain row, like GCrypto and PDAX (owner, 2026-12-04). Icon made with
- * Gemini in the app's 3D style: public/withdraw/bank-qr-icon.webp. */
-function BankQrAppIcon({ className = '' }: { className?: string }) {
-   return (
-      <div className={`rounded-[16px] overflow-hidden bg-[#7b64f4] ${className}`}>
-         <img src="/withdraw/bank-qr-icon.webp" alt="" width={46} height={46} className="h-full w-full object-cover" />
-      </div>
-   );
-}
-
-function QrPesoRow({ onSelect, spendable }: { onSelect: (id: Provider) => void; spendable: number | null }) {
-   const { value: phpRate } = useUsdcRate('php');
-   const pesos = estimatePesos(spendable, phpRate);
-   const overCap = pesos != null && pesos > QR_MAX_PHP;
-   return (
-      <PickerRow
-         onSelect={onSelect}
-         id="qr"
-         icon={<BankQrAppIcon className="w-[46px] h-[46px]" />}
-         name="Your bank's QR"
-         line1="Upload the QR from your bank app"
-         line2={
-            overCap
-               ? `Up to ₱${QR_MAX_PHP.toLocaleString('en-PH')} each time · a fee each`
-               : pesos != null
-                 ? `About ₱${pesos.toLocaleString('en-PH')} · fees included`
-                 : 'Straight to your bank · fees included'
-         }
-      />
-   );
-}
-
-/** Under the bank card: the QR option as one small row. */
 function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) => void; onLater: () => void }) {
    const { spendable, walletConnected, isPreview } = useWithdrawData();
    const navigate = useNavigate();
    const isIndo = useIsIndo(isPreview);
-   const { isLoading: marketLoading } = useIdOnboarding();
-   // Indonesians get Walt (first, recommended) + Binance; the Philippine rails and the peso payout are hidden.
-   const { available: phPayout, bankUp, qrCashout } = useBankPayoutStatus(isPreview);
-   // Straight-to-pesos through Stableyard: to a bank account (when their bank payout is up) and/or to
-   // your own bank's QR (their QR rail, which can work while the bank payout is down).
-   const bankCard = Boolean(phPayout && bankUp) && !isIndo;
-   // The QR card shows right away, without waiting for the Stableyard status check (it once took 13s,
-   // 2026-11-14): tapping it opens a "Getting your cash-out ready" card while the setup loads. It only
-   // goes away if the check comes back saying the QR cash-out is off for them.
-   const qrCard = !isIndo && (isPreview || !marketLoading) && (phPayout === null || Boolean(phPayout && qrCashout));
-   const bankPayout = bankCard || qrCard;
-   // Under $35 the peso banner isn't shown (2026-11-16: small borrowers saw the QR fee and stopped).
-   const smallBalance = !isIndo && spendable != null && spendable < SMALL_CASHOUT_USDC;
-   const pesoBanner = bankPayout && !smallBalance;
    const inEurope = useInEurope(isPreview);
-   // Order for everyone in the Philippines (owner, 2026-12-04): 1 GCrypto (recommended), 2 PDAX, 3 the bank
-   // QR / bank card, then Maya. Whatever the balance: the bank QR is never on top any more.
+   // Order for everyone in the Philippines (owner, 2026-12-04): 1 GCrypto (recommended), 2 PDAX, then Maya.
    const gcryptoFirst = !inEurope;
    // Send to Maya (USDC on Solana through Relay): only once the server switch opens it for this account.
    const mayaOn = useMayaEnabled(isPreview) && !isIndo;
@@ -840,7 +692,7 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
       <PickerRow
          onSelect={selectProvider}
          id="coinsph"
-         recommended={!COINS_PH_SUSPENDED && !inEurope && !smallBalance}
+         recommended={!COINS_PH_SUSPENDED && !inEurope}
          paused={COINS_PH_SUSPENDED}
          icon={<CoinsPhAppIcon className="w-[46px] h-[46px]" />}
          name="Coins.ph"
@@ -873,26 +725,18 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                ))}
                {/* Moodeng banner on every cash-out list (the old wallet-arrow icon looked bad, 2026-11-19).
                    Balance only: a repay line here read as the next step right after funding (Nov 2026). */}
-               <DirectPesoBanner
+               <CashoutBanner
                   balanceLine={balanceLine}
-                  spendable={spendable}
-                  showPesos={pesoBanner}
-                  title={pesoBanner ? undefined : isIndo ? 'Tarik uang kamu' : inEurope ? 'Cash out your USDC' : 'Cash out to pesos'}
+                  title={isIndo ? 'Tarik uang kamu' : inEurope ? 'Cash out your USDC' : 'Cash out to pesos'}
                />
             </div>
 
-            {!pesoBanner && (
-               <>
-                  <p className="text-[18px] text-[var(--ink)] mt-[10px] mb-[6px]" style={{ fontWeight: 590, letterSpacing: '-0.02em' }}>
-                     {isIndo ? 'Mau dicairkan ke mana?' : 'How would you like to cash out?'}
-                  </p>
-                  <p className="text-[13px] text-[var(--text-muted)] leading-[18px] mb-[14px]">
-                     {isIndo
-                        ? 'Kirim ke Walt di Telegram, lalu jual ke Rupiah.'
-                        : 'Pick where to get your cash.'}
-                  </p>
-               </>
-            )}
+            <p className="text-[18px] text-[var(--ink)] mt-[10px] mb-[6px]" style={{ fontWeight: 590, letterSpacing: '-0.02em' }}>
+               {isIndo ? 'Mau dicairkan ke mana?' : 'How would you like to cash out?'}
+            </p>
+            <p className="text-[13px] text-[var(--text-muted)] leading-[18px] mb-[14px]">
+               {isIndo ? 'Kirim ke Walt di Telegram, lalu jual ke Rupiah.' : 'Pick where to get your cash.'}
+            </p>
             {/* Every provider is shown to everyone — see the note on `region` above for why
                 location must never hide or reorder these based on an IP guess. Coins.ph stays
                 the recommended default for everyone; a user genuinely abroad can still pick
@@ -943,7 +787,7 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                {!isIndo && (
                   <>
                      {!COINS_PH_SUSPENDED && coinsPhRow}
-                     {/* Order (2026-12-04): GCrypto (recommended, "No fees"), PDAX, then the bank QR, then Maya.
+                     {/* Order (2026-12-04): GCrypto (recommended, "No fees"), PDAX, then Maya.
                          In Europe Kraken leads, so PDAX comes before GCrypto there. */}
                      {COINS_PH_SUSPENDED && !gcryptoFirst && (
                         <PickerRow
@@ -975,14 +819,6 @@ function CelebrateScreen({ onWithdraw, onLater }: { onWithdraw: (p: Provider) =>
                            line2="Bank, GCash or Maya · ~30 min"
                         />
                      )}
-                     {/* Third: straight to their bank through Stableyard. The bank QR card when the QR cash-out is on;
-                         the account-number card only if the QR cash-out is off and the bank payout is up. */}
-                     {bankPayout &&
-                        (qrCard ? (
-                           <QrPesoRow onSelect={selectProvider} spendable={spendable} />
-                        ) : (
-                           <DirectPesoCard onSelect={() => selectProvider('bank')} spendable={spendable} />
-                        ))}
                      {/* Maya is listed after PDAX and GCrypto (Nov 2026). */}
                      {mayaOn && (
                         <PickerRow
@@ -1248,7 +1084,6 @@ const PROVIDER_NAMES: Record<Provider, string> = {
    coinsph: 'Coins.ph',
    gcash: 'GCrypto',
    pdax: 'PDAX',
-   bank: 'Bank',
    kraken: 'Kraken',
    coinbase: 'Coinbase'
 };
@@ -2656,43 +2491,15 @@ function BinanceFlow({ onConfirmed, onDone }: { onConfirmed: (amount: number) =>
    );
 }
 
-/* ─── Straight to GCash / bank (Stableyard) ─────────────────────── */
-// No "on its way to your exchange" toast here: the flow has its own payout status screen.
-function DirectBankFlow({ onDone, onUseQr }: { onDone: () => void; onUseQr: () => void }) {
-   const { isPreview, spendable, send } = useWithdrawData();
-   const { qrCashout } = useBankPayoutStatus(isPreview);
-   return (
-      <BankPayoutFlow isPreview={isPreview} spendable={spendable} send={send} onDone={onDone} onUseQr={qrCashout ? onUseQr : undefined} />
-   );
-}
-
-// Cash out to your own bank's QR. "Use my account number instead" opens the bank form (when it's up).
-function DirectQrFlow({ onDone, onUseBank }: { onDone: () => void; onUseBank: () => void }) {
-   const { isPreview, spendable, send } = useWithdrawData();
-   const { bankUp } = useBankPayoutStatus(isPreview);
-   return (
-      <BankPayoutFlow
-         mode="qr"
-         isPreview={isPreview}
-         spendable={spendable}
-         send={send}
-         onDone={onDone}
-         onUseBank={bankUp ? onUseBank : undefined}
-      />
-   );
-}
-
 /* ─── Withdraw screen wrapper ────────────────────────────────────── */
 // Exchanges that use the step-by-step AppFlow (cream page like Repay).
-const STEP_BY_STEP_PROVIDERS: Provider[] = ['gcash', 'pdax', 'coinsph', 'kraken', 'coinbase', 'qr'];
+const STEP_BY_STEP_PROVIDERS: Provider[] = ['gcash', 'pdax', 'coinsph', 'kraken', 'coinbase'];
 
 const PROVIDER_TITLES: Record<Provider, string> = {
    binance: 'Send to Binance',
    coinsph: 'Cash out with Coins.ph',
    gcash: 'Cash out with GCrypto',
    pdax: 'Cash out with PDAX',
-   bank: 'Cash out to your bank',
-   qr: 'Cash out with your QR',
    kraken: 'Cash out with Kraken',
    coinbase: 'Cash out with Coinbase',
    walt: 'Kirim ke Walt',
@@ -2716,13 +2523,10 @@ function WithdrawScreen({
    provider,
    onBack,
    onConfirmed,
-   onDone,
-   onSwitch
+   onDone
 }: {
    provider: Provider;
    onBack: () => void;
-   /** Move to another cash-out (QR → bank account number). */
-   onSwitch: (p: Provider) => void;
    onConfirmed: (amount: number) => void;
    onDone: () => void;
 }) {
@@ -2753,10 +2557,6 @@ function WithdrawScreen({
                   <WaltFlow onDone={onDone} />
                ) : provider === 'maya' ? (
                   <MayaFlow onDone={onDone} />
-               ) : provider === 'bank' ? (
-                  <DirectBankFlow onDone={onDone} onUseQr={() => onSwitch('qr')} />
-               ) : provider === 'qr' ? (
-                  <DirectQrFlow onDone={onDone} onUseBank={() => onSwitch('bank')} />
                ) : provider === 'binance' ? (
                   <BinanceFlow onConfirmed={onConfirmed} onDone={onDone} />
                ) : provider === 'gcash' || provider === 'pdax' ? (
@@ -2784,23 +2584,15 @@ function WithdrawFlow() {
    const location = useLocation();
    const { showToast } = useToast();
    useBaseLessons(); // Base lessons hook: fetch early (no effect on this screen)
-   // /withdraw?to=bank (from the /money screen's Cash out) skips the provider list and goes straight to
-   // the GCash / bank payout; Back returns to /money.
-   const directBank = new URLSearchParams(location.search).get('to') === 'bank';
    // /withdraw?to=walt (Indonesia track: bot links, the face-check return) opens the Walt cash-out; Back shows the list.
    const directWalt = new URLSearchParams(location.search).get('to') === 'walt';
-   // /withdraw?to=qr opens the cash-out to your own bank's QR (Back shows the list).
-   const directQr = new URLSearchParams(location.search).get('to') === 'qr';
    // /withdraw?to=maya opens Send to Maya (the face-check return lands here too).
    const directMaya = new URLSearchParams(location.search).get('to') === 'maya';
-   // Opened from /money (Cash out): Back and Done return there.
-   const fromMoney = directBank || new URLSearchParams(location.search).get('from') === 'money';
-   const directOpen = directBank || directWalt || directQr || directMaya;
+   // Old links to the removed bank and bank-QR cash-outs (?to=bank, ?to=qr) just show the list.
+   const directOpen = directWalt || directMaya;
    const [screen, setScreen] = useState<Screen>(directOpen ? 'withdraw' : 'celebrate');
    const [withdrawVisible, setWithdrawVisible] = useState(directOpen);
-   const [provider, setProvider] = useState<Provider>(
-      directBank ? 'bank' : directWalt ? 'walt' : directQr ? 'qr' : directMaya ? 'maya' : 'pdax'
-   );
+   const [provider, setProvider] = useState<Provider>(directWalt ? 'walt' : directMaya ? 'maya' : 'pdax');
 
    function goWithdraw(p: Provider) {
       track('withdraw_exchange_selected', { exchange: p });
@@ -2823,7 +2615,7 @@ function WithdrawFlow() {
       [showToast]
    );
 
-   const handleDone = useCallback(() => navigate(fromMoney ? '/money' : '/dashboard'), [navigate, fromMoney]);
+   const handleDone = useCallback(() => navigate('/dashboard'), [navigate]);
 
    return (
       <>
@@ -2836,12 +2628,7 @@ function WithdrawFlow() {
                   provider={provider}
                   onConfirmed={handleConfirmed}
                   onDone={handleDone}
-                  onSwitch={(p) => {
-                     track('withdraw_exchange_selected', { exchange: p, from: provider });
-                     setProvider(p);
-                  }}
                   onBack={() => {
-                     if (fromMoney) return navigate('/money');
                      setWithdrawVisible(false);
                      setTimeout(() => setScreen('celebrate'), 50);
                   }}
