@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import clsx from 'clsx';
-import { BellRing, Check, ChevronDown, ChevronLeft, Copy, Download, Facebook, Lock, Share2, UserPlus } from 'lucide-react';
+import { BellRing, Check, ChevronDown, ChevronLeft, Copy, Download, Facebook, Lock, MessageCircle, Share2, UserPlus } from 'lucide-react';
 import { QRCodeCanvas } from 'qrcode.react';
 import { useSelector } from 'react-redux';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -10,6 +10,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { AffiliatePayoutPanel } from '@/app/admin/AffiliatePayCard';
 import { useLocalization } from '@/i18n';
 import {
+   AFFILIATE_DUE_SOON_SAMPLE,
    AFFILIATE_OVERDUE_SAMPLE,
    AFFILIATE_PERSONAL_SAMPLE,
    AFFILIATE_SAMPLE,
@@ -18,14 +19,17 @@ import {
    type AffiliateClaim,
    type AffiliateCode,
    type AffiliateDashboardData,
+   type AffiliateDueSoonFriend,
    affiliateMilestones,
    type AffiliateOverdueFriend,
    type AffiliateReferral,
    type AffiliateStage,
    affiliateTotals,
    claimErrorText,
+   dueSoonText,
    fetchAdminAffiliateDashboard,
    fetchAffiliateDashboard,
+   fetchAffiliateDueSoon,
    fetchAffiliateOverdue,
    fetchAffiliatePayments,
    friendChecks,
@@ -35,7 +39,8 @@ import {
    referralStage,
    referralStep,
    splitCodes,
-   submitReferralClaim
+   submitReferralClaim,
+   whatsappDisplay
 } from '@/lib/affiliateDashboard';
 import {
    type AffiliateInvoiceState,
@@ -1248,6 +1253,55 @@ function OverdueFriends({ friends }: { friends: AffiliateOverdueFriend[] }) {
    );
 }
 
+/**
+ * Friends on your code with a payment due in the next 10 days, soonest first, with how to reach them.
+ * Only for codes the team switched on (affiliate_due_soon_for); everyone else gets an empty list and sees nothing.
+ */
+function DueSoonFriends({ friends }: { friends: AffiliateDueSoonFriend[] }) {
+   return (
+      <section className="mt-6">
+         <h2 className="text-[20px] font-bold italic leading-6 text-[#594d65] dark:text-[#d9cfe6]">Due in the next 10 days</h2>
+         <div className="mt-3 overflow-hidden rounded-[14px] bg-dv2-card">
+            {friends.map((f, i) => (
+               <div
+                  key={`${f.username ?? f.full_name ?? f.first_name}-${f.due_date}-${f.owed}`}
+                  className={clsx(
+                     'flex items-start justify-between gap-3 px-4 py-3',
+                     i > 0 && 'border-t border-[#efeaf4] dark:border-[#3a3046]'
+                  )}
+               >
+                  <div className="min-w-0">
+                     <p className="truncate text-[16px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">{f.full_name || f.first_name}</p>
+                     <FriendWho r={f} />
+                     {f.whatsapp ? (
+                        <a
+                           href={`https://wa.me/${f.whatsapp}`}
+                           target="_blank"
+                           rel="noopener noreferrer"
+                           className="mt-1 inline-flex items-center gap-1 text-[13px] font-medium leading-4 text-[#128c7e] dark:text-[#5fd3bf]"
+                        >
+                           <MessageCircle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                           WhatsApp {whatsappDisplay(f.whatsapp)}
+                        </a>
+                     ) : (
+                        <p className="mt-1 text-[13px] leading-4 text-[#7b6b8c] dark:text-[#a99cba]">No WhatsApp number</p>
+                     )}
+                  </div>
+                  <div className="shrink-0 text-right">
+                     <p className="text-[16px] font-semibold text-[#2f2540] dark:text-[#f3edf9]">{money(f.owed)}</p>
+                     <p className="mt-0.5 text-[13px] font-semibold text-[#6b55f7] dark:text-[#b3a6ff]">{dueSoonText(f.days_left)}</p>
+                     <p className="mt-0.5 text-[13px] leading-4 text-[#7b6b8c] dark:text-[#a99cba]">{dueDay(f.due_date)}</p>
+                  </div>
+               </div>
+            ))}
+         </div>
+         <p className="mt-2 text-[13px] leading-[18px] text-[#7b6b8c] dark:text-[#a99cba]">
+            Remind them kindly to repay in the Moodeng app. Never share their number or their debt with anyone.
+         </p>
+      </section>
+   );
+}
+
 function AdminViewBanner({ viewing, who }: { viewing: AffiliateDashboardData['viewing']; who: string }) {
    const name = viewing?.display_name?.trim() || (viewing?.username ? `@${viewing.username}` : who);
    return (
@@ -1388,6 +1442,20 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
          ? AFFILIATE_OVERDUE_SAMPLE
          : []
       : (overdueQuery.data ?? []);
+   // Friends with a payment due in the next 10 days, with contacts; empty unless the team switched it on for the code.
+   const dueSoonQuery = useQuery({
+      queryKey: ['affiliate-due-soon', viewAs],
+      queryFn: () => fetchAffiliateDueSoon(viewAs || undefined),
+      staleTime: 60_000,
+      retry: false,
+      enabled: !sample
+   });
+   // /affiliate-preview?duesoon=1 shows two made-up friends.
+   const dueSoon: AffiliateDueSoonFriend[] = sample
+      ? searchParams.get('duesoon') === '1'
+         ? AFFILIATE_DUE_SOON_SAMPLE
+         : []
+      : (dueSoonQuery.data ?? []);
    const queryClient = useQueryClient();
    const [voucherFor, setVoucherFor] = useState<AffiliateReferral | null>(null);
    const voucherPhp = !adminView && data?.voucher.available ? data.voucher.amountPhp : null;
@@ -1525,6 +1593,7 @@ export default function AffiliateDashboardPage({ sample = false }: { sample?: bo
             {invoiceState && !isShark ? <MonthlyInvoice state={invoiceState} sample={sample} /> : null}
             {sent?.payments.length ? <PaymentsSent payments={sent.payments} aheadLeft={aheadLeft} payout={main.payout_amount} /> : null}
             {overdue.length ? <OverdueFriends friends={overdue} /> : null}
+            {dueSoon.length ? <DueSoonFriends friends={dueSoon} /> : null}
             <Friends
                referrals={referrals}
                showCode={codes.length > 1}
