@@ -55,7 +55,7 @@ import type { LoanFlow } from '@/hooks/useLoanFlow';
 import { usePaydayDue } from '@/hooks/usePaydayDue';
 import { useVerificationJourney } from '@/hooks/useVerificationJourney';
 
-import { onlyEmailReaches, type ReminderReach, requestContactSteps } from '@/config/contactVerification';
+import { onlyEmailReaches, type ReminderReach, requestContactSteps, whatsappPassActive } from '@/config/contactVerification';
 import { useOptionalLocalization } from '@/i18n/LocalizationProvider';
 import { MoreCharactersLabel } from '@/i18n/SentenceLabels';
 import type { BorrowerContextState } from '@/lib/borrowerContextFit';
@@ -2064,7 +2064,10 @@ export default function LoanRequestModal({
    // Indonesia track: Telegram + WhatsApp + Messenger were verified in /id/onboarding.
    // Every request needs both lines on the account (George, 2026-11-15): Messenger with its ID (sent the
    // code) AND a confirmed WhatsApp. Whoever is missing either does the step; once both are saved it's skipped.
-   const needsContactsStep = !isIdLoan && contactSteps.contacts && (!user.hasMessengerLink || !user.whatsappVerified || needsReminders);
+   // A pass from the team (users.whatsapp_waived_until, 2026-12-12) stands in for WhatsApp until it lapses; the
+   // database rule reads the same field. The next request after that asks for WhatsApp as usual.
+   const whatsappOk = Boolean(user.whatsappVerified) || whatsappPassActive(user.whatsappWaivedUntil);
+   const needsContactsStep = !isIdLoan && contactSteps.contacts && (!user.hasMessengerLink || !whatsappOk || needsReminders);
    // No job on the profile (and none typed in the bio step just now): ask once, saved to the profile.
    const needsJobStep = !isIdLoan && !user.profession?.trim() && !borrowerContext.profession?.trim();
 
@@ -3626,7 +3629,7 @@ export default function LoanRequestModal({
                <JobStep initialValue={borrowerContext.profession ?? ''} onBack={handleJobStepBack} onSave={handleJobStepSave} />
             ) : showContactsStep ? (
                <ContactsStep
-                  requireAllLines={!user.hasMessengerLink || !user.whatsappVerified}
+                  requireAllLines={!user.hasMessengerLink || !whatsappOk}
                   userId={user.id}
                   source="loan_request"
                   onBack={handleContactsStepBack}

@@ -103,6 +103,8 @@ export interface User {
    hasVerifiedContact?: boolean;
    hasMessengerLink?: boolean;
    whatsappVerified?: boolean;
+   /** The team let them send a request without WhatsApp until this time (users.whatsapp_waived_until). */
+   whatsappWaivedUntil?: string;
    /** True once the borrower redeemed a referral code — their intro call is Emma's setup call. */
    hasReferral?: boolean;
    incomeType?: string;
