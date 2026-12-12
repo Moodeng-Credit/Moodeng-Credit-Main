@@ -139,6 +139,12 @@ export type Metrics = {
    income_in?: Nullable<number>;
    /** The money in that was not counted as income, by kind (2026-12-12). */
    not_income?: NotIncome[];
+   /**
+    * The most their income could be: money in per month less only what is certainly not income (reversals,
+    * loans, own-account round trips). Money that left again within a day IS counted here and is NOT in
+    * income_in, so income_in is the floor and this the ceiling (incomeRange). Null = untrusted read.
+    */
+   income_ceiling?: Nullable<number>;
    /** Payslips: how many were added up to the month, and whether they cover one (payslipMonth.ts). */
    pay_month?: { status: PayMonth['status']; count: number };
 };
@@ -221,33 +227,48 @@ const PAYROLL_DEPOSIT = /\b(payroll|salary|sahod|gaji)\b/i;
 // named "money in, no pay pattern" for the team and the opinion (incomeBasis).
 export const NO_INCOME_LEFT = 'no_income_left';
 export type NotIncome = { kind: 'own_account' | 'loan' | 'reversal' | 'in_and_out'; total: number; refs: string[] };
-const REVERSAL_IN = /\b(reversal|reversed|refund(ed)?|chargeback|returned)\b/i;
-const LOAN_IN = /\b(gloan|ggives|gcredit|loan|lending|lender|disbursement|cash advance|salary advance|pdax)\b/i;
+// "Returned" alone is not a reversal ("Returned item sale" is a sale): it has to be money or a transfer coming back.
+const REVERSAL_IN = /\b(reversal|reversed|refund(ed)?|chargeback|returned\s+(funds?|payment|transfer|transaction|money)|(funds?|payment|transfer|transaction|money)\s+returned)\b/i;
+const LOAN_IN = /\b(gloan|ggives|gcredit|loan|cash advance|salary advance|pdax)\b/i;
+// Words a lender uses, but an employer or a shop app does too ("ABC Lending Corp payroll", "Disbursement - seller
+// payout"): a loan only when the row does not also say it is pay or a payout.
+const LOAN_IN_WEAK = /\b(lending|lender|disbursement)\b/i;
+const EARNED_IN = /\b(payroll|salary|sahod|gaji|payout|seller|commission|earnings|incentive)\b/i;
+const isLoanIn = (description: string) => LOAN_IN.test(description) || (LOAN_IN_WEAK.test(description) && !EARNED_IN.test(description));
 // Their own savings pocket inside the same app ("Transfer from GoalSave" / "Transfer to GoalSave").
 const OWN_POCKET = /\b(goalsave|my savings|my wallet|savings pocket|piggybank|account sweep)\b/i;
 const ACCOUNT_ENDING = /(?:from|to)\s+(.{2,60}?)\s+(?:with\s+)?account ending in\s+(\d{3,6})/i;
+// Maya and bank statements mask the number instead: "Cash in from BPI ****4321", "Transfer to BDO xxxx1111".
+const ACCOUNT_MASKED = /(?:from|to)\s+(.{2,40}?)\s*[-:(]?\s*(?:[*x•·]{2,}\s?)+(\d{3,6})\b/i;
 const accountKey = (description: string) => {
-   const m = description.match(ACCOUNT_ENDING);
+   const m = description.match(ACCOUNT_ENDING) ?? description.match(ACCOUNT_MASKED);
    if (m) return `${m[1].toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}|${m[2]}`;
    return description.match(OWN_POCKET)?.[1].toLowerCase() ?? null;
 };
-/** Under this an equal amount in and out on the same day is everyday spending, not money passing through. */
-const IN_AND_OUT_MIN = 1000;
+/** How many of this currency make one peso (a rupiah statement's rows are ~286x bigger): scales peso thresholds. */
+const pesoScale = (currency: string | null | undefined) => (PER_USD[(currency ?? 'PHP').toUpperCase()] ?? PER_USD.PHP) / PER_USD.PHP;
+/** Under this (in pesos) an equal amount in and out on the same day is everyday spending, not money passing through. */
+const IN_AND_OUT_MIN_PHP = 1000;
+/** A transfer fee, in pesos: the money out may be this much more or less than the money in (or 0.5%, if that is more). */
+const IN_AND_OUT_FEE_PHP = 30;
+/** The time of day on a row's date, when the statement printed one ("2026-10-06 15:53"); else NaN. */
+const rowTime = (date: string) => (date.length > 10 ? Date.parse(date.replace(' ', 'T')) : NaN);
 /**
  * The money-in rows that are not income, by kind: a reversal or refund; a loan paid out to them; money that
  * went round with an account of their own (the same bank account or savings pocket both sends money here and
  * receives it from here: only what came BACK is taken out, so a salary moved over from their bank still
  * counts, 2026-12-03); and money that left again for the same amount (give or take a fee) the same or the
- * next day. Each row is counted once. Pure.
+ * next day. No peso of money in is taken out twice, and no payment out is set against two deposits: what is
+ * left of a deposit after the own-account part is what the in-and-out rule looks at, and a payment out that
+ * was already set against money coming back from that account is not used again. `currency` scales the
+ * peso floor and fee (a rupiah statement's rows are ~286x bigger). Pure.
  */
-export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
-   // Per own account: how much this statement sent there, still to be set against what came from it.
-   const sentTo = new Map<string, number>();
-   for (const t of tx) {
-      const key = t.amount < 0 ? accountKey(t.description) : null;
-      if (key) sentTo.set(key, (sentTo.get(key) ?? 0) - t.amount);
-   }
-   const debits = tx.map((t, i) => ({ i, amount: -t.amount, day: Date.parse(t.date.slice(0, 10)) })).filter((d) => d.amount > 0 && Number.isFinite(d.day));
+export const notIncomeRows = (tx: ExtractedTransaction[], currency: string | null = 'PHP'): NotIncome[] => {
+   const scale = pesoScale(currency);
+   const debits = tx
+      .map((t, i) => ({ i, amount: -t.amount, day: Date.parse(t.date.slice(0, 10)), time: rowTime(t.date), key: t.amount < 0 ? accountKey(t.description) : null, left: -t.amount }))
+      .filter((d) => d.amount > 0);
+   // Payments out already set against a deposit (either rule): never used twice.
    const used = new Set<number>();
    const out = new Map<NotIncome['kind'], NotIncome>();
    const add = (kind: NotIncome['kind'], amount: number, ref: string) => {
@@ -260,22 +281,40 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
       if (!(t.amount > 0)) return;
       const ref = `T${i + 1}`;
       if (REVERSAL_IN.test(t.description)) return add('reversal', t.amount, ref);
-      if (LOAN_IN.test(t.description)) return add('loan', t.amount, ref);
+      if (isLoanIn(t.description)) return add('loan', t.amount, ref);
+      // Own account: set this deposit against what the statement sent to the same account, payment by payment.
       const key = accountKey(t.description);
-      const back = key ? Math.min(t.amount, sentTo.get(key) ?? 0) : 0;
-      if (key && back > 0) {
-         sentTo.set(key, (sentTo.get(key) as number) - back);
-         add('own_account', back, ref);
-         if (back >= t.amount) return;
+      let back = 0;
+      if (key) {
+         for (const d of debits) {
+            if (back >= t.amount) break;
+            if (d.key !== key || d.left <= 0) continue;
+            const take = Math.min(d.left, t.amount - back);
+            d.left = round2(d.left - take);
+            back = round2(back + take);
+            used.add(d.i);
+         }
+         if (back > 0) add('own_account', back, ref);
       }
+      const rest = round2(t.amount - back);
       // A deposit that says payroll/salary is pay even when it is cashed out the same day.
-      if (t.amount < IN_AND_OUT_MIN || PAYROLL_DEPOSIT.test(t.description)) return;
+      if (rest < IN_AND_OUT_MIN_PHP * scale || PAYROLL_DEPOSIT.test(t.description)) return;
       const day = Date.parse(t.date.slice(0, 10));
-      const slack = Math.max(30, t.amount * 0.005);
-      const pair = debits.find((d) => !used.has(d.i) && d.day >= day && d.day - day <= 86_400_000 && d.amount >= t.amount - 1 && d.amount <= t.amount + slack);
+      const time = rowTime(t.date);
+      const fee = Math.max(IN_AND_OUT_FEE_PHP * scale, rest * 0.005);
+      const pair = debits.find(
+         (d) =>
+            !used.has(d.i) &&
+            d.day >= day &&
+            d.day - day <= 86_400_000 &&
+            // Money can't leave before it arrives: with a time printed on both rows, the payment out comes after.
+            !(Number.isFinite(time) && Number.isFinite(d.time) && d.time < time) &&
+            d.amount >= rest - fee &&
+            d.amount <= rest + fee
+      );
       if (pair) {
          used.add(pair.i);
-         add('in_and_out', t.amount, ref);
+         add('in_and_out', rest, ref);
       }
    });
    return [...out.values()];
@@ -294,6 +333,89 @@ export const incomeBasis = (doc: Pick<Extracted, 'payslip'>, metrics: Metrics): 
    if (!metrics.transaction_count) return 'nothing on this document';
    if (metrics.income_in === null) return 'nothing: the read cannot be trusted';
    return 'money in with NO pay pattern: this is turnover and may be money passing through, not what they earn';
+};
+
+// ---- Income as a range (George 2026-12-12: fewer fixed rules) --------------------------------------
+// ₱18,000 in and ₱18,000 out the next day is pay for a worker who withdraws it, a sale for a seller who pays
+// a supplier, and nothing for someone passing money along: the rows are the same, so no rule on the rows can
+// say which. The document therefore gives two figures: the floor (income_in: that money not counted) and the
+// ceiling (income_ceiling: counted). The limit stays on the floor; a wide gap is shown to the team and the
+// opinion, and (setting income_turnover_question = on) the borrower is asked about their biggest such row.
+export const INCOME_RANGE_FLAG = 'income_range_wide';
+/** telegram_bot_settings key: 'on' = ask the borrower what their biggest in-and-out row was. Absent = off. */
+export const TURNOVER_QUESTION_SWITCH = 'income_turnover_question';
+/** The gap is worth a question from this share of the ceiling, and this much a month (in pesos). */
+const RANGE_WIDE_SHARE = 0.25;
+const RANGE_WIDE_GAP_PHP = 3000;
+export type IncomeRange = {
+   floor: number;
+   ceiling: number;
+   /** ceiling − floor, a month: the money that came in and left again within a day. */
+   gap: number;
+   wide: boolean;
+   /** The biggest such rows (up to 3), for the team, the opinion and the question. */
+   rows: Array<{ ref: string; date: string; amount: number }>;
+};
+/**
+ * The two income figures of a document with no payslip and no pay deposit, when they differ. Null when there
+ * is pay (the figure is the pay), on rows saved before 2026-12-12, on an untrusted read, or with no gap. Pure.
+ */
+export const incomeRange = (doc: Pick<Extracted, 'payslip' | 'transactions' | 'currency'>, metrics: Metrics): IncomeRange | null => {
+   if (doc.payslip?.net_pay || metrics.pay !== null) return null;
+   if (metrics.income_in == null || metrics.income_ceiling == null) return null;
+   const gap = round2(metrics.income_ceiling - metrics.income_in);
+   if (!(gap > 0)) return null;
+   const rows = (metrics.not_income?.find((x) => x.kind === 'in_and_out')?.refs ?? [])
+      .map((ref) => ({ ref, t: doc.transactions[Number(ref.slice(1)) - 1] }))
+      .filter((r) => r.t)
+      .map(({ ref, t }) => ({ ref, date: t.date.slice(0, 10), amount: t.amount }))
+      .sort((a, b) => b.amount - a.amount)
+      .slice(0, 3);
+   return {
+      floor: metrics.income_in,
+      ceiling: metrics.income_ceiling,
+      gap,
+      wide: gap >= metrics.income_ceiling * RANGE_WIDE_SHARE && gap >= RANGE_WIDE_GAP_PHP * pesoScale(doc.currency),
+      rows
+   };
+};
+const MONTHS_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "2026-10-15" → "Oct 15" (borrowers never see 2026-10-15). */
+const shortDate = (date: string) => (/^\d{4}-\d{2}-\d{2}/.test(date) ? `${MONTHS_SHORT[Number(date.slice(5, 7)) - 1] ?? ''} ${Number(date.slice(8, 10))}`.trim() : date);
+/** An amount as a borrower reads it: ₱18,000, Rp 2,000,000. */
+const borrowerMoney = (n: number, currency: string | null | undefined) => {
+   const cur = (currency ?? 'PHP').toUpperCase();
+   const text = Math.round(n).toLocaleString('en-US');
+   return cur === 'PHP' ? `₱${text}` : cur === 'IDR' ? `Rp ${text}` : `${cur} ${text}`;
+};
+/**
+ * The one question about money that came in and left again: their biggest such row, by date and amount, in
+ * plain words and with nothing about suspicion (same rules as QUESTIONS_SYSTEM). Written here, not by the AI,
+ * so it is always worded the same. Null when the gap is not wide. Pure.
+ */
+export const turnoverQuestion = (country: 'Philippines' | 'Indonesia', currency: string | null | undefined, range: IncomeRange | null): BorrowerQuestion | null => {
+   const row = range?.wide ? range.rows[0] : null;
+   if (!range || !row) return null;
+   const amount = borrowerMoney(row.amount, currency);
+   const day = shortDate(row.date);
+   return {
+      id: 't1',
+      team: `Income is between ${borrowerMoney(range.floor, currency)} and ${borrowerMoney(range.ceiling, currency)} a month: ${borrowerMoney(range.gap, currency)} a month came in and left again within a day (biggest: ${amount} on ${day}). Was it their own money (pay or a remittance they cashed out) or money they passed on?`,
+      en: `On ${day}, ${amount} came in and went out again soon after. What was this money for?`,
+      local:
+         country === 'Indonesia'
+            ? `Pada ${day}, ada ${amount} masuk lalu keluar lagi tidak lama kemudian. Uang ini untuk apa?`
+            : `Noong ${day}, may pumasok na ${amount} at lumabas din agad. Para saan ang perang ito?`,
+      kind: 'text'
+   };
+};
+/** The range in one line for the team (memo, answers card). Pure. */
+export const incomeRangeLine = (range: IncomeRange, currency: string) =>
+   `Income is between ${money(range.floor, currency)} and ${money(range.ceiling, currency)} a month: ${money(range.gap, currency)} a month came in and left again within a day${range.rows.length ? ` [${range.rows.map((r) => r.ref).join(', ')}]` : ''}. The limit uses the lower figure.`;
+/** The range as the opinion gets it (document currency). */
+const incomeRangeForOpinion = (doc: Extracted, metrics: Metrics) => {
+   const range = incomeRange(doc, metrics);
+   return range ? { income_range: { currency: doc.currency, lower_per_month: range.floor, upper_per_month: range.ceiling, came_in_and_left_within_a_day: range.rows } } : {};
 };
 
 /** Money in/out, balances and regular deposits (with their usual day of the month), from the rows. Pure. */
@@ -353,8 +475,9 @@ export const computeMetrics = (doc: Extracted): Metrics => {
          .map(({ spanDays: _span, ...g }) => g)[0] ?? null;
 
    const largest = credits.reduce<(typeof credits)[number] | null>((best, t) => (!best || t.amount > best.amount ? t : best), null);
-   const notIncome = notIncomeRows(tx);
+   const notIncome = notIncomeRows(tx, doc.currency);
    const incomeIn = round2(Math.max(0, totalIn - notIncome.reduce((s, x) => s + x.total, 0)) / Math.max(MIN_MONTH_SHARE, spanMonths));
+   const incomeCeiling = round2(Math.max(0, totalIn - notIncome.filter((x) => x.kind !== 'in_and_out').reduce((s, x) => s + x.total, 0)) / Math.max(MIN_MONTH_SHARE, spanMonths));
 
    return {
       months_covered: round2(spanMonths),
@@ -366,6 +489,7 @@ export const computeMetrics = (doc: Extracted): Metrics => {
       // (2026-11-30); a few days of deposits must not be blown up into a big monthly income either.
       monthly_in: monthlyIn,
       income_in: incomeIn,
+      income_ceiling: incomeCeiling,
       not_income: notIncome,
       monthly_out: round2(totalOut / Math.max(MIN_MONTH_SHARE, spanMonths)),
       average_balance: balances.length ? round2(balances.reduce((s, b) => s + b, 0) / balances.length) : null,
@@ -1017,6 +1141,9 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
          detail: 'Money came in, but none of it counts as income: it went round with their own accounts, was a loan or a reversal, or left again for the same amount within a day.'
       });
    }
+   // Two income figures far apart: said, not scored (info). The limit already stands on the lower one.
+   const range = incomeRange(doc, metrics);
+   if (range?.wide) flags.push({ code: INCOME_RANGE_FLAG, severity: 'info', detail: incomeRangeLine(range, doc.currency ?? 'PHP') });
    // The step sets how much of their monthly income the repayment may take (no step: 30%).
    const maxShare = ctx.step ? ctx.step.maxShare : 0.3;
    if (ctx.loan && incomeUsd && maxShare != null) {
@@ -1160,6 +1287,9 @@ export const buildMemo = (doc: Extracted, metrics: Metrics, flags: Flag[]): stri
       }
       if (!doc.payslip?.net_pay && metrics.pay === null && metrics.income_in != null && !readUnreliable(flags)) {
          lines.push(`⚠️ No pay pattern: the ${money(metrics.income_in, cur)}/month left is money in from others (turnover), not proven earnings.`);
+         // Already an ℹ️ line when the gap is wide (INCOME_RANGE_FLAG): said here only for a narrow one.
+         const range = incomeRange(doc, metrics);
+         if (range && !range.wide) lines.push(incomeRangeLine(range, cur));
       }
       // Only what counts as pay is called regular; other repeating amounts are named as what they are.
       const payRefs = metrics.pay?.refs.join();
@@ -1222,7 +1352,7 @@ const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
    { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id'] },
    { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account'] },
    { key: 'recent', label: 'Recent and 2+ months', codes: ['old_document', 'short_history'] },
-   { key: 'income', label: 'Regular income', codes: ['no_income_rows', 'no_regular_income', NO_INCOME_LEFT, 'income_below_stated', 'one_big_deposit', 'salary_landed', 'salary_not_landed'] },
+   { key: 'income', label: 'Regular income', codes: ['no_income_rows', 'no_regular_income', NO_INCOME_LEFT, INCOME_RANGE_FLAG, 'income_below_stated', 'one_big_deposit', 'salary_landed', 'salary_not_landed'] },
    { key: 'afford', label: 'Can afford the repayment', codes: ['repayment_vs_income', 'balance_below_repayment', 'due_far_from_payday', 'live_call'] }
 ];
 const FAKE_SECTIONS = new Set(['authentic', 'not_ai', 'identity', 'unique']);
@@ -1902,6 +2032,8 @@ Money left to repay with: a payslip's net pay is what's left after deductions ("
 Job stability ("pay.job"): a government job (public school teacher, LGU, public hospital) or a regular company payroll rarely loses its income from one month to the next, which counts in their favour. Informal or irregular work is normal here and not a minus on its own.
 
 When no loan amount is given ("first_loan_if_none_asked_usd"), judge that first loan; a missing amount is not a reason to mark them down, and don't ask them for it.
+
+Sometimes also "income_range": the document has no payslip and no pay deposit, and part of the money in left again for the same amount within a day. Their real monthly income is somewhere between lower_per_month (that money not counted) and upper_per_month (all of it counted). Judge whether they can afford the repayment on the lower figure, unless their work and their own answer make it clear the money was theirs to keep (pay or a remittance they cashed out). Money they collected and passed on to a supplier or to another person is not their income. Say in the note, in one short sentence, which figure you went by and why.
 
 Also estimate "repay_chance": a whole number 0–100, your honest chance that THIS borrower repays THIS loan in full by the due date. For reference, about 83% of this lender's loans so far were repaid on time; move up or down from that on the evidence, and don't round to 100 or 0. Give "reasons": the 1–2 things that moved it most, each at most 8 words.
 
@@ -2624,7 +2756,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
          .limit(1)
          .maybeSingle(),
       // The team chat, the income_definitions setting (incomeDefinitions.ts) and document_scans (documentScans.ts), in one query.
-      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY]),
+      supabase.from('telegram_bot_settings').select('key, value').in('key', ['kyc_alert_chat_id', INCOME_DEFINITIONS_KEY, DOCUMENT_SCANS_KEY, TURNOVER_QUESTION_SWITCH]),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_tiers').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', 'income_doc_ai_auto').maybeSingle(),
       supabase.from('telegram_bot_settings').select('value').eq('key', LEAN_LEND_SWITCH).maybeSingle(),
@@ -3062,7 +3194,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    // A photo read that doesn't add up: no score and no AI opinion are made from numbers that can't be trusted.
    const badRead = readUnreliable(flags);
    // ... and no income figure either: a later team approval must not set a tier from a read we don't trust.
-   if (badRead) metrics = { ...metrics, income_in: null };
+   if (badRead) metrics = { ...metrics, income_in: null, income_ceiling: null };
    const score: number | null = badRead ? null : scoreOf(doc, metrics, flags);
    const scoreText = score == null ? 'no score (our read can’t be trusted)' : `score ${score}/100`;
    const checks = buildSections(flags, {
@@ -3091,6 +3223,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
             ...(loanCtx ? {} : { first_loan_if_none_asked_usd: FIRST_LOAN_USD }),
             monthly_income_usd: monthlyIncomeUsd(doc, metrics),
             monthly_income_stands_on: incomeBasis(doc, metrics),
+            ...incomeRangeForOpinion(doc, metrics),
             pay: payPicture(doc, metrics, loanCtx),
             document: { type: doc.doc_type, institution: doc.institution, period: [doc.period_start, doc.period_end], currency: doc.currency },
             metrics,
@@ -3163,7 +3296,12 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
               rows: doc.transactions.slice(0, 60).map((t, i) => ({ row: `T${i + 1}`, date: t.date, description: t.description, amount: t.amount }))
            })
          : [];
-   const questions = [...(halfHold && risk !== 'red' ? [otherHalfQuestion(country)] : []), ...proofQuestions, ...aiQuestions];
+   // Money that came in and left again within a day, when it is a big part of what came in: one fixed question
+   // about their biggest such row (setting income_turnover_question = on). Asked even when it approved itself:
+   // the limit stands on the lower figure either way, and the answer reaches the team (reviewWithAnswers).
+   const turnoverOn = String((chatRows ?? []).find((r: { key: string }) => r.key === TURNOVER_QUESTION_SWITCH)?.value ?? '').trim().toLowerCase() === 'on';
+   const rangeQuestion = turnoverOn && !badRead && risk !== 'red' ? turnoverQuestion(country, doc.currency, incomeRange(doc, metrics)) : null;
+   const questions = [...(halfHold && risk !== 'red' ? [otherHalfQuestion(country)] : []), ...proofQuestions, ...(rangeQuestion ? [rangeQuestion] : []), ...aiQuestions];
    const decidedBy = stepAuto
       ? `auto ($${step!.min} step)`
       : leanAuto
@@ -3314,6 +3452,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          ...(amount != null ? {} : { first_loan_if_none_asked_usd: FIRST_LOAN_USD }),
          monthly_income_usd: monthlyIncomeUsd(doc, metrics),
          monthly_income_stands_on: incomeBasis(doc, metrics),
+            ...incomeRangeForOpinion(doc, metrics),
          pay: payPicture(doc, metrics, amount != null ? { total_repayment: repay ?? amount } : null),
          document: { type: doc.doc_type, institution: doc.institution, period: [doc.period_start, doc.period_end], currency: doc.currency },
          metrics,
@@ -3368,6 +3507,8 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    const text = [
       approvedNow ? `✅ Approved automatically: AI said ${ai!.direction} with their answers` : null,
       answersText(who, pairs, ai),
+      // Two income figures: the team sees both next to the answer (the limit stays on the lower one).
+      doc && metrics && incomeRange(doc, metrics) ? `💰 ${incomeRangeLine(incomeRange(doc, metrics)!, doc.currency ?? 'PHP')}` : null,
       source ? sourceLine(source.read, source.flag) : null
    ]
       .filter(Boolean)

@@ -1,7 +1,7 @@
 import { docMonthlyPhp } from './incomeLadder.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
+import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, incomeRange, turnoverQuestion, incomeRangeLine, INCOME_RANGE_FLAG, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
 
 const tx = (date: string, amount: number, balance: number | null, description = 'x') => ({ date, description, amount, balance, page: 1, source_text: `${date} ${amount}` });
 
@@ -896,4 +896,112 @@ Deno.test('pure pass-through: no income left is a flag, not a pass on "can affor
    assertEquals(notIncomeRows(paid), []);
    const paidDoc = base({ transactions: paid, period_start: '2026-10-01', period_end: '2026-10-30', opening_balance: null, closing_balance: null });
    assert(!runChecks(paidDoc, computeMetrics(paidDoc), smallLoan).some((f) => f.code === 'no_income_left'));
+});
+
+// ---- 2026-12-12: the not-income rule counts each peso once and reads more wordings (made-up rows) ----
+
+Deno.test('not income: a deposit is never taken out twice, and one payment out never cancels two deposits', () => {
+   // ₱2,000 went to their own bank; ₱5,000 came back from it and ₱5,000 was spent the same day.
+   const twice = [
+      tx('2026-10-01', -2000, 3000, 'Sent GCash to Example Bank with account ending in 4321'),
+      tx('2026-10-05', 5000, 8000, 'Received GCash from Example Bank with account ending in 4321'),
+      tx('2026-10-05', -5000, 3000, 'Payment to a courier'),
+      tx('2026-10-20', 10000, 13000, 'Received GCash from a customer')
+   ];
+   const out = notIncomeRows(twice);
+   assertEquals(out.find((x) => x.kind === 'own_account')!.total, 2000);
+   // The ₱3,000 left of that deposit is looked at alone: no ₱3,000 payment out, so it stays.
+   assertEquals(out.find((x) => x.kind === 'in_and_out'), undefined);
+   assert(out.reduce((s, x) => s + x.total, 0) <= 5000);
+   // One ₱5,000 payment to their bank: set against the ₱5,000 that came from it, and not again against a customer's.
+   const reused = [
+      tx('2026-10-05', 5000, 5100, 'Received GCash from Example Bank with account ending in 4321'),
+      tx('2026-10-05', -5000, 100, 'Sent GCash to Example Bank with account ending in 4321'),
+      tx('2026-10-05', 5000, 5100, 'Received GCash from a customer')
+   ];
+   assertEquals(notIncomeRows(reused), [{ kind: 'own_account', total: 5000, refs: ['T1'] }]);
+});
+
+Deno.test('not income: fee on either side, time of day, masked account numbers, rupiah amounts', () => {
+   // The fee came off the amount sent on (₱13,985 out for ₱14,000 in).
+   assertEquals(notIncomeRows([tx('2026-10-06', 14000, 14100, 'Send Money'), tx('2026-10-06', -13985, 115, 'Sent to a bank')])[0]?.kind, 'in_and_out');
+   // A bill paid in the morning does not cancel a customer's payment that evening...
+   assertEquals(notIncomeRows([tx('2026-10-12 09:00', -3000, 0, 'Pay bills'), tx('2026-10-12 18:00', 3000, 3000, 'Received GCash from a customer')]), []);
+   // ...but money that leaves after it arrived still does.
+   assertEquals(notIncomeRows([tx('2026-10-12 09:00', 3000, 3000, 'Send Money'), tx('2026-10-12 09:05', -3000, 0, 'Sent to a bank')])[0]?.kind, 'in_and_out');
+   // Maya / bank wording for their own account.
+   const masked = [tx('2026-10-02', 5000, 5100, 'Cash in from Example Bank ****4321'), tx('2026-10-20', -5000, 100, 'Bank transfer to Example Bank ****4321')];
+   assertEquals(notIncomeRows(masked), [{ kind: 'own_account', total: 5000, refs: ['T1'] }]);
+   // Rupiah: Rp 100,000 in and out is everyday spending (under the floor); Rp 2,000,000 with a Rp 2,500 fee is not.
+   const idr = [tx('2026-10-06', 100000, 100000, 'Transfer masuk'), tx('2026-10-06', -100000, 0, 'Transfer keluar'), tx('2026-10-07', 2000000, 2000000, 'Transfer masuk'), tx('2026-10-07', -2002500, 0, 'Transfer keluar')];
+   assertEquals(notIncomeRows(idr, 'IDR'), [{ kind: 'in_and_out', total: 2000000, refs: ['T3'] }]);
+});
+
+Deno.test('not income: lender words on pay or a payout are not a loan; "returned" alone is not a reversal', () => {
+   const rows = [
+      tx('2026-10-15', 15000, 15000, 'ABC Lending Corp payroll'),
+      tx('2026-10-16', 6000, 21000, 'Disbursement - seller payout'),
+      tx('2026-10-17', 2500, 23500, 'Returned item sale'),
+      tx('2026-10-18', 4000, 27500, 'XYZ Lending disbursement'),
+      tx('2026-10-19', 3000, 30500, 'Salary loan proceeds'),
+      tx('2026-10-20', 800, 31300, 'Payment returned')
+   ];
+   const by = Object.fromEntries(notIncomeRows(rows).map((x) => [x.kind, x]));
+   assertEquals(by.loan, { kind: 'loan', total: 7000, refs: ['T4', 'T5'] });
+   assertEquals(by.reversal, { kind: 'reversal', total: 800, refs: ['T6'] });
+});
+
+// ---- 2026-12-12: income as a range, floor and ceiling (made-up rows) ----
+
+Deno.test('income range: money that left again within a day is in the ceiling, not the floor; the limit figure is the floor', () => {
+   const rows = [
+      tx('2026-10-05', 9000, 9100, 'Received GCash from a customer'),
+      tx('2026-10-15', 18000, 27100, 'Transfer from 09180000002 to 09171234567'),
+      tx('2026-10-16', -18015, 9085, 'Bank transfer'),
+      tx('2026-10-20', 3000, 12085, 'GLoan disbursement')
+   ];
+   const doc = base({ transactions: rows, period_start: '2026-10-01', period_end: '2026-10-30', opening_balance: null, closing_balance: null });
+   const m = computeMetrics(doc);
+   const perMonth = (n: number) => Math.round((n / (30 / 30.4)) * 100) / 100;
+   assertEquals(m.income_in, perMonth(9000)); // the floor: the 18,000 is out, and so is the loan
+   assertEquals(m.income_ceiling, perMonth(27000)); // the ceiling: the 18,000 is in, the loan still out
+   assertEquals(monthlyIncome(m), m.income_in);
+   assertEquals(docMonthlyPhp({ currency: 'PHP', doc_type: 'gcash_history', pay: m.pay, monthly_in: m.monthly_in, income_in: m.income_in }), Math.round(m.income_in!));
+   const range = incomeRange(doc, m)!;
+   assertEquals([range.floor, range.ceiling, range.wide], [m.income_in, m.income_ceiling, true]);
+   assertEquals(range.rows, [{ ref: 'T2', date: '2026-10-15', amount: 18000 }]);
+   // Said, not scored: an info flag in "Regular income", and the score is what it was without it.
+   const flags = runChecks(doc, m, smallLoan);
+   const flag = flags.find((f) => f.code === INCOME_RANGE_FLAG)!;
+   assertEquals(flag.severity, 'info');
+   assert(flag.detail.includes('The limit uses the lower figure'));
+   assertEquals(scoreOf(doc, m, flags), scoreOf(doc, m, flags.filter((f) => f !== flag)));
+   assert(buildMemo(doc, m, flags).includes(incomeRangeLine(range, 'PHP')));
+});
+
+Deno.test('income range: the question names their biggest row in plain words; none for a small gap, pay, or an untrusted read', () => {
+   const rows = [tx('2026-10-05', 9000, 9100, 'Received GCash from a customer'), tx('2026-10-15', 18000, 27100, 'Send Money'), tx('2026-10-16', -18000, 9100, 'Cash out')];
+   const doc = base({ transactions: rows, period_start: '2026-10-01', period_end: '2026-10-30', opening_balance: null, closing_balance: null });
+   const m = computeMetrics(doc);
+   const q = turnoverQuestion('Philippines', 'PHP', incomeRange(doc, m))!;
+   assertEquals(q.id, 't1');
+   assertEquals(q.kind, 'text');
+   assertEquals(q.en, 'On Oct 15, ₱18,000 came in and went out again soon after. What was this money for?');
+   assert(q.local!.includes('₱18,000') && q.local!.includes('Oct 15'));
+   assert(!/fraud|suspicio|score|check/i.test(q.en + q.local));
+   assert(turnoverQuestion('Indonesia', 'IDR', incomeRange(doc, m))!.local!.includes('Rp 18,000'));
+   // A small part of the money in: a narrow range, no flag and no question (the memo still says it).
+   const small = [tx('2026-10-05', 40000, 40100, 'Received GCash from a customer'), tx('2026-10-15', 2000, 42100, 'Send Money'), tx('2026-10-16', -2000, 40100, 'Cash out')];
+   const smallDoc = base({ transactions: small, period_start: '2026-10-01', period_end: '2026-10-30', opening_balance: null, closing_balance: null });
+   const sm = computeMetrics(smallDoc);
+   assertEquals(incomeRange(smallDoc, sm)!.wide, false);
+   assertEquals(turnoverQuestion('Philippines', 'PHP', incomeRange(smallDoc, sm)), null);
+   assert(!runChecks(smallDoc, sm, smallLoan).some((f) => f.code === INCOME_RANGE_FLAG));
+   assert(buildMemo(smallDoc, sm, []).includes('The limit uses the lower figure'));
+   // Pay on the document: the figure is the pay, there is no range.
+   assertEquals(incomeRange(base(), computeMetrics(base())), null);
+   // An untrusted read has no figures at all; rows saved before today have no ceiling.
+   assertEquals(incomeRange(doc, { ...m, income_in: null, income_ceiling: null }), null);
+   const { income_ceiling: _c, ...older } = m;
+   assertEquals(incomeRange(doc, older), null);
 });
