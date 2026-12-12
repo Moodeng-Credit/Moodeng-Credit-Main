@@ -2068,6 +2068,7 @@ export default function LoanRequestModal({
    // Contact lines BEFORE the statement / income front step (George, 2026-12-12): a returning borrower was sent
    // off for proof of income first, waited on the team, and would only then have met the WhatsApp step. Everything
    // that decides whether they can send at all comes first; the income screens are the last stop.
+   const [contactsFirst, setContactsFirst] = useState(false);
    const contactsBeforeFront =
       showFrontStep &&
       needsContactsStep &&
@@ -2078,6 +2079,7 @@ export default function LoanRequestModal({
       !needsLoanAccessConnect;
    useEffect(() => {
       if (!isOpen || !contactsBeforeFront || showContactsStep) return;
+      setContactsFirst(true);
       setShowContactsStep(true);
    }, [isOpen, contactsBeforeFront, showContactsStep]);
    // No job on the profile (and none typed in the bio step just now): ask once, saved to the profile.
@@ -2096,9 +2098,12 @@ export default function LoanRequestModal({
    // flag flips off when the answer saves), so the count doesn't shrink under them mid-flow.
    const needsSocialStep =
       !isIdLoan && Number(loanAmount) >= SOCIAL_HANDLES_MIN_USD && (needsSocialHandles(socialHandles) || socialStepDone);
+   const contactsOnRail = needsContactsStep || contactsStepDone;
    const requestSteps: RequestStepKey[] = [
+      // Asked ahead of the statement / income screen (contactsBeforeFront): first dot, so the count never steps back.
+      ...(contactsOnRail && contactsFirst ? (['contacts'] as const) : []),
       'terms',
-      ...(needsContactsStep || contactsStepDone ? (['contacts'] as const) : []),
+      ...(contactsOnRail && !contactsFirst ? (['contacts'] as const) : []),
       ...(needsSocialStep ? (['social'] as const) : []),
       ...(isMultiStepRequestFlow ? (['bio1', 'bio2'] as const) : []),
       ...(needsJobStep || jobStepDone ? (['job'] as const) : []),
