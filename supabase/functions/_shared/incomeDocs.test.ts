@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, signsFromBalance, scoreLine, statementNumber, readUnreliable, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
+import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
 
 const tx = (date: string, amount: number, balance: number | null, description = 'x') => ({ date, description, amount, balance, page: 1, source_text: `${date} ${amount}` });
 
@@ -788,7 +788,7 @@ Deno.test('a photo read that does not add up: read not trusted, never "edited"; 
 
 Deno.test('a photo read with one slip is a small minus, not a fake sign; rows that do not reach the closing balance are named as missing rows', () => {
    const rows = cleanRows().map((r, i) => (i === 5 ? { ...r, amount: 9 } : r));
-   const doc = base({ transactions: rows, period_start: '2026-10-01', period_end: '2026-10-09' });
+   const doc = base({ transactions: rows, opening_balance: null, closing_balance: null, period_start: '2026-10-01', period_end: '2026-10-09' });
    const flags = runChecks(doc, computeMetrics(doc), { ...ctx, photoRead: true });
    assertEquals(flags.find((f) => f.code === 'read_slips')?.severity, 'orange');
    assertEquals(buildSections(flags, { ok: true }).find((c) => c.key === 'authentic')!.status, 'pass');
@@ -798,6 +798,8 @@ Deno.test('a photo read with one slip is a small minus, not a fake sign; rows th
    const partFlags = runChecks(part, computeMetrics(part), { ...ctx, photoRead: true });
    assertEquals(partFlags.find((f) => f.code === 'rows_incomplete')?.severity, 'orange');
    assert(!partFlags.some((f) => f.code === 'balance_math'));
+   assert(readIncomplete(partFlags)); // so nothing approves itself on it
+   assert(!readIncomplete(flags)); // one slip alone is still a whole picture
    assertEquals(buildSections(partFlags, { ok: true }).find((c) => c.key === 'readable')!.status, 'warn');
    assertEquals(runChecks(part, computeMetrics(part), ctx).find((f) => f.code === 'balance_math')?.severity, 'red'); // a PDF
 });

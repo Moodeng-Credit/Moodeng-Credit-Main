@@ -718,6 +718,8 @@ export const READ_FLAGS = new Set([READ_UNRELIABLE, 'read_slips', 'rows_incomple
 /** More unexplained breaks than this and a photo read is not trusted (a PDF turns red). */
 export const MAX_SLIPS = 2;
 export const readUnreliable = (flags: Flag[]) => flags.some((f) => f.code === READ_UNRELIABLE);
+/** The numbers are not the whole picture (untrusted read, or rows missing): nothing approves itself on them. */
+export const readIncomplete = (flags: Flag[] | null | undefined) => (flags ?? []).some((f) => f.code === READ_UNRELIABLE || f.code === 'rows_incomplete');
 
 /** Rows ("T5") whose running balance follows from nothing, even after allowing rows listed out of order. Pure. */
 export const balanceBreakRefs = (tx: ExtractedTransaction[]): string[] => {
@@ -2881,10 +2883,12 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    }
    keepCopy();
    // Signs from the printed balance, before anything is counted (the copy above keeps the reader's own rows).
+   // The row fingerprints (same history on another account) stay on the reader's own rows, so they still match
+   // the ones saved before signs were repaired.
+   const keys = rowKeys(doc.transactions ?? []);
    const signFix = signsFromBalance(doc.transactions ?? []);
    if (signFix.flipped) doc = { ...doc, transactions: signFix.transactions };
 
-   const keys = rowKeys(doc.transactions);
    const [{ data: dupes }, { data: sameRows }, { data: sameIds }, { data: mine }] = await Promise.all([
       supabase.from('income_documents').select('user_id').overlaps('file_hashes', hashes).neq('user_id', row.user_id),
       keys.length >= 5
@@ -3024,7 +3028,8 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const strictAuto = !stepAuto && score != null && aiAutoApproves(aiRule, { verdict, votes: aiNote?.votes ?? null, score, askedAmount });
    const leanAuto = !stepAuto && !strictAuto && leanLendAutoApproves(leanSwitchRow?.value, { direction: aiNote?.direction, risk, verdict });
    const aiAuto = strictAuto || leanAuto;
-   const autoApprove = !halfHold && (stepAuto || aiAuto);
+   // Never on a read with rows missing: the income (and the limit it sets) would come from part of the picture.
+   const autoApprove = !halfHold && !readIncomplete(flags) && (stepAuto || aiAuto);
    // The AI's questions, worded for the borrower: they answer on /documents or on Messenger (DOCS), and
    // the answers go back into the opinion (reviewWithAnswers). Not when it approved itself, and not on
    // fraud signs (those are the team's to raise).
@@ -3221,6 +3226,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
    if (
       ai &&
       claimed.decision == null &&
+      !readIncomplete(claimed.flags as Flag[] | null) &&
       // Half a month still waiting: a typed answer never approves it, the other payslip (or the team) does.
       !((claimed.flags ?? []) as Flag[]).some((f) => f.code === HALF_MONTH_FLAG) &&
       leanLendAutoApproves(leanSwitchRow?.value, {
