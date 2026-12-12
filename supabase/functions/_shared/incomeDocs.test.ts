@@ -920,6 +920,16 @@ Deno.test('not income: a deposit is never taken out twice, and one payment out n
       tx('2026-10-05', 5000, 5100, 'Received GCash from a customer')
    ];
    assertEquals(notIncomeRows(reused), [{ kind: 'own_account', total: 5000, refs: ['T1'] }]);
+   // The same rows the other way round (the customer's deposit first): still only the bank's ₱5,000 is out.
+   const reordered = [
+      tx('2026-10-05', 5000, 5100, 'Received GCash from a customer'),
+      tx('2026-10-05', -5000, 100, 'Sent GCash to Example Bank with account ending in 4321'),
+      tx('2026-10-05', 5000, 5100, 'Received GCash from Example Bank with account ending in 4321')
+   ];
+   assertEquals(notIncomeRows(reordered), [{ kind: 'own_account', total: 5000, refs: ['T3'] }]);
+   // Another person's masked phone number is not an account of theirs.
+   const phone = [tx('2026-10-02', -3000, 100, 'Sent GCash to 09xxxxxx123'), tx('2026-10-20', 3000, 3100, 'Received GCash from 09xxxxxx123')];
+   assertEquals(notIncomeRows(phone), []);
 });
 
 Deno.test('not income: fee on either side, time of day, masked account numbers, rupiah amounts', () => {

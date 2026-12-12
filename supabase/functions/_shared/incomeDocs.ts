@@ -239,7 +239,8 @@ const isLoanIn = (description: string) => LOAN_IN.test(description) || (LOAN_IN_
 const OWN_POCKET = /\b(goalsave|my savings|my wallet|savings pocket|piggybank|account sweep)\b/i;
 const ACCOUNT_ENDING = /(?:from|to)\s+(.{2,60}?)\s+(?:with\s+)?account ending in\s+(\d{3,6})/i;
 // Maya and bank statements mask the number instead: "Cash in from BPI ****4321", "Transfer to BDO xxxx1111".
-const ACCOUNT_MASKED = /(?:from|to)\s+(.{2,40}?)\s*[-:(]?\s*(?:[*x•·]{2,}\s?)+(\d{3,6})\b/i;
+// The name has to start with a letter: "from 09xxxxxx123" is another person's masked phone number, not an account.
+const ACCOUNT_MASKED = /(?:from|to)\s+([a-z].{1,39}?)\s*[-:(]?\s*(?:[*x•·]{2,}\s?)+(\d{3,6})\b/i;
 const accountKey = (description: string) => {
    const m = description.match(ACCOUNT_ENDING) ?? description.match(ACCOUNT_MASKED);
    if (m) return `${m[1].toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}|${m[2]}`;
@@ -277,12 +278,15 @@ export const notIncomeRows = (tx: ExtractedTransaction[], currency: string | nul
       row.refs.push(ref);
       out.set(kind, row);
    };
+   // First every deposit from an own account is set against what the statement sent to that account, payment
+   // by payment; only then is what is left of each deposit looked at for in-and-out. In one pass a payment to
+   // their own bank could cancel a customer's deposit AND, further down, the money that came back from that bank.
+   const rest = new Map<number, number>();
    tx.forEach((t, i) => {
       if (!(t.amount > 0)) return;
       const ref = `T${i + 1}`;
       if (REVERSAL_IN.test(t.description)) return add('reversal', t.amount, ref);
       if (isLoanIn(t.description)) return add('loan', t.amount, ref);
-      // Own account: set this deposit against what the statement sent to the same account, payment by payment.
       const key = accountKey(t.description);
       let back = 0;
       if (key) {
@@ -296,12 +300,15 @@ export const notIncomeRows = (tx: ExtractedTransaction[], currency: string | nul
          }
          if (back > 0) add('own_account', back, ref);
       }
-      const rest = round2(t.amount - back);
+      rest.set(i, round2(t.amount - back));
+   });
+   for (const [i, left] of rest) {
+      const t = tx[i];
       // A deposit that says payroll/salary is pay even when it is cashed out the same day.
-      if (rest < IN_AND_OUT_MIN_PHP * scale || PAYROLL_DEPOSIT.test(t.description)) return;
+      if (left < IN_AND_OUT_MIN_PHP * scale || PAYROLL_DEPOSIT.test(t.description)) continue;
       const day = Date.parse(t.date.slice(0, 10));
       const time = rowTime(t.date);
-      const fee = Math.max(IN_AND_OUT_FEE_PHP * scale, rest * 0.005);
+      const fee = Math.max(IN_AND_OUT_FEE_PHP * scale, left * 0.005);
       const pair = debits.find(
          (d) =>
             !used.has(d.i) &&
@@ -309,14 +316,14 @@ export const notIncomeRows = (tx: ExtractedTransaction[], currency: string | nul
             d.day - day <= 86_400_000 &&
             // Money can't leave before it arrives: with a time printed on both rows, the payment out comes after.
             !(Number.isFinite(time) && Number.isFinite(d.time) && d.time < time) &&
-            d.amount >= rest - fee &&
-            d.amount <= rest + fee
+            d.amount >= left - fee &&
+            d.amount <= left + fee
       );
       if (pair) {
          used.add(pair.i);
-         add('in_and_out', rest, ref);
+         add('in_and_out', left, `T${i + 1}`);
       }
-   });
+   }
    return [...out.values()];
 };
 const NOT_INCOME_LABEL: Record<NotIncome['kind'], string> = {
