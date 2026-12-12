@@ -3526,6 +3526,18 @@ export async function listIncomeDocIdsForUser(userId: string): Promise<Array<{ i
    return (data ?? []) as Array<{ id: string; created_at: string }>;
 }
 
+/** The team's WhatsApp pass on one borrower (users.whatsapp_waived_until + note), for their admin page. */
+export async function getWhatsAppPass(userId: string): Promise<{ until: string | null; note: string | null; confirmed: boolean }> {
+   const { data, error } = await getSupabaseBrowserClient()
+      .from('users')
+      .select('whatsapp_waived_until, whatsapp_waived_note, whatsapp_verified_at')
+      .eq('id', userId)
+      .maybeSingle();
+   if (error) throw error;
+   const row = data as { whatsapp_waived_until?: string | null; whatsapp_waived_note?: string | null; whatsapp_verified_at?: string | null } | null;
+   return { until: row?.whatsapp_waived_until ?? null, note: row?.whatsapp_waived_note ?? null, confirmed: Boolean(row?.whatsapp_verified_at) };
+}
+
 export async function decideIncomeDocument(id: string, decision: 'approved' | 'declined', reason: string | null): Promise<void> {
    await requireOk(getSupabaseBrowserClient().rpc('decide_income_document', { p_id: id, p_decision: decision, p_reason: reason }));
 }
