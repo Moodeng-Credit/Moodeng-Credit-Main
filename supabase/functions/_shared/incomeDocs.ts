@@ -1146,22 +1146,73 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
  */
 export type ScorePart = { label: string; points: number };
 /** The score, as the list of things that made it (so the card can say why). Pure. */
+/** Papers where someone other than the borrower states what they earn (docMeaning.ts role "says"). */
+const SAYS_TYPES: ReadonlySet<string> = new Set(['payslip', 'gig_earnings', 'seller_payout', 'freelance_earnings']);
+/** Flags that only say a part of the proof is missing. The part earns no points; taking points off as well would count it twice. */
+const MISSING_PART = new Set(['no_regular_income', 'no_income_rows', NO_INCOME_LEFT]);
+/**
+ * The score, since 2026-12-12 built from George's four-part definition of income proof (2026-12-07): a paper
+ * that SAYS the pay, money seen LANDING, the two AGREEING, and the numbers adding up. Points are earned for
+ * each part that is shown; nothing is given for free.
+ *
+ * Before, every document started at 50 (the pass mark for a loan request) and got +15 whenever there was no
+ * "repayment too big" flag, even with no income to compare it with. So a payslip with no pay figure read
+ * scored 65, a clean payslip alone always scored 85 (the mark that counts as evidence for a higher limit)
+ * while a history where pay is seen landing started lower, and the same flag raised five times took off 50.
+ *
+ * The marks other code compares with keep their meaning: 50 opens a loan request (income_doc_min_score),
+ * 60 passes onboarding by itself (journey_income_check, riskVerdict), 85 counts toward a higher limit
+ * (limit_ai_evidence). What reaches them now:
+ *  - a clean payslip alone: 60 (says only: enough to go on, not evidence for a higher limit);
+ *  - a payslip whose net pay is seen landing in their history: 85+ (whichever of the two is sent second gets
+ *    the points: the first was scored before the other existed);
+ *  - a history with regular pay: 70, +5 for each full month shown up to 3 (85 at three months);
+ *  - a history with money in but nothing regular: 50 to 60 (as before);
+ *  - a permit or a paper with no pay figure: under 50.
+ * The sizes are not fitted to repayments: on 2026-12-12, among borrowers with a scored document, no loan had
+ * been paid late (one was due that day and still unpaid), so there is nothing to fit them to.
+ * FLAG_ONLY flags still never move it. Pure.
+ */
 export const scoreParts = (doc: Extracted, metrics: Metrics, all: Flag[]): { parts: ScorePart[]; cap: number | null; score: number } => {
    const flags = gating(all);
-   const parts: ScorePart[] = [{ label: 'to start', points: 50 }];
-   if (hasRegularPay(doc, metrics)) parts.push({ label: doc.payslip?.net_pay ? 'a payslip with net pay' : 'regular pay lands', points: 20 });
-   // Two months of history. A permit's validity period is not history: it earned an expired permit +10.
-   if (metrics.months_covered >= 2 && doc.doc_type !== 'business_permit') parts.push({ label: '2+ months shown', points: 10 });
    const has = (code: string) => flags.find((f) => f.code === code);
+   const history = HISTORY_TYPES.has(doc.doc_type);
+   const income = monthlyIncome(metrics);
+   const parts: ScorePart[] = [{ label: 'a money paper we could read', points: 20 }];
+   // 1. A paper that says the pay.
+   const says = !!doc.payslip?.net_pay || (SAYS_TYPES.has(doc.doc_type) && income > 0);
+   if (says) parts.push({ label: doc.payslip?.net_pay ? 'a payslip says the pay' : 'the platform says the earnings', points: 30 });
+   else if (doc.doc_type === 'business_permit') parts.push({ label: 'a record of the business (says no income)', points: 20 });
+   // 2. Money seen landing: judged from the deposits alone (a payslip sent in the same send says, it does not land).
+   const lands = history && (metrics.pay === undefined ? metrics.regular_deposits.length > 0 : !!metrics.pay);
+   const moneyIn = metrics.income_in !== undefined ? (metrics.income_in ?? 0) : metrics.monthly_in;
+   if (lands) parts.push({ label: 'regular pay lands', points: 35 });
+   else if ((history || doc.doc_type === 'remittance') && moneyIn > 0 && metrics.transaction_count > 0) parts.push({ label: 'money comes in, nothing regular', points: 20 });
+   // 3. The two agree: this payslip's net pay is in their history, or this history holds their payslip's net pay.
+   if (all.some((f) => f.code === 'salary_landed')) parts.push({ label: 'the payslip’s pay is seen landing', points: 25 });
+   // How long it shows. A permit's validity period is not history.
+   const months = doc.doc_type === 'business_permit' || !(says || history) ? 0 : Math.min(3, Math.floor(metrics.months_covered + 0.05));
+   if (months >= 1) parts.push({ label: months >= 3 ? '3+ months shown' : `${months} month${months > 1 ? 's' : ''} shown`, points: months * 5 });
+   // 4. The numbers add up against the loan: only when there is an income figure to hold the repayment against.
    const afford = has('repayment_vs_income');
-   // Nothing to fit it against when no money in counts as income.
-   if (!afford && !has(NO_INCOME_LEFT)) parts.push({ label: 'the repayment fits the income shown', points: 15 });
-   else if (afford?.severity === 'red') parts.push({ label: 'the repayment is too big for the income shown', points: -15 });
+   if (afford?.severity === 'red') parts.push({ label: 'the repayment is too big for the income shown', points: -15 });
+   else if (!afford && income > 0 && !has(NO_INCOME_LEFT)) parts.push({ label: 'no repayment too big for the income shown', points: 10 });
    if (!has('balance_below_repayment') && metrics.average_balance != null) parts.push({ label: 'the balance covers the repayment', points: 5 });
+   // Signs that something is wrong. Each kind counts once; an orange raised more than once (five odd-looking
+   // spots in one picture) takes 5 more, not 10 each.
+   const kinds = new Map<string, { severity: Flag['severity']; times: number }>();
    for (const f of flags) {
-      if (f.code === 'repayment_vs_income') continue;
-      if (f.severity === 'red') parts.push({ label: `🔴 ${f.code.replace(/_/g, ' ')}`, points: -35 });
-      else if (f.severity === 'orange') parts.push({ label: `🟠 ${f.code.replace(/_/g, ' ')}`, points: -10 });
+      if (f.code === 'repayment_vs_income' || MISSING_PART.has(f.code) || (f.severity !== 'red' && f.severity !== 'orange')) continue;
+      const k = kinds.get(f.code);
+      if (k) {
+         k.times++;
+         if (f.severity === 'red') k.severity = 'red';
+      } else kinds.set(f.code, { severity: f.severity, times: 1 });
+   }
+   for (const [code, k] of kinds) {
+      const name = code.replace(/_/g, ' ');
+      if (k.severity === 'red') parts.push({ label: `🔴 ${name}`, points: -35 });
+      else parts.push({ label: `🟠 ${name}${k.times > 1 ? ` ×${k.times}` : ''}`, points: k.times > 1 ? -15 : -10 });
    }
    // An edited file or someone else's document can't be outweighed by good-looking numbers in it.
    const cap = flags.some((f) => f.severity === 'red' && f.code !== 'repayment_vs_income') ? 30 : null;
@@ -1169,7 +1220,7 @@ export const scoreParts = (doc: Extracted, metrics: Metrics, all: Flag[]): { par
    return { parts, cap, score: Math.max(0, Math.min(100, cap == null ? sum : Math.min(sum, cap))) };
 };
 export const scoreOf = (doc: Extracted, metrics: Metrics, all: Flag[]) => scoreParts(doc, metrics, all).score;
-/** "Score 60 = 50 to start, +15 the repayment fits…": why the number is what it is. No score on a read we can't trust. Pure. */
+/** "Score 60 = 20 a money paper we could read, +30 a payslip says the pay…": why the number is what it is. No score on a read we can't trust. Pure. */
 export const scoreLine = (doc: Extracted, metrics: Metrics, all: Flag[]): string => {
    if (readUnreliable(all)) return 'No score: the numbers read from these photos can’t be trusted.';
    const { parts, cap, score } = scoreParts(doc, metrics, all);
