@@ -219,6 +219,7 @@ const PAYROLL_DEPOSIT = /\b(payroll|salary|sahod|gaji)\b/i;
 // four weeks (most of it sent on to a bank the same day) read as a ₱104k earner, and the opinion called a
 // loan "1% of monthly inflows". Only what can be told from the rows is taken out; the rest stays, and is
 // named "money in, no pay pattern" for the team and the opinion (incomeBasis).
+export const NO_INCOME_LEFT = 'no_income_left';
 export type NotIncome = { kind: 'own_account' | 'loan' | 'reversal' | 'in_and_out'; total: number; refs: string[] };
 const REVERSAL_IN = /\b(reversal|reversed|refund(ed)?|chargeback|returned)\b/i;
 const LOAN_IN = /\b(gloan|ggives|gcredit|loan|lending|lender|disbursement|cash advance|salary advance|pdax)\b/i;
@@ -267,7 +268,8 @@ export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
          add('own_account', back, ref);
          if (back >= t.amount) return;
       }
-      if (t.amount < IN_AND_OUT_MIN) return;
+      // A deposit that says payroll/salary is pay even when it is cashed out the same day.
+      if (t.amount < IN_AND_OUT_MIN || PAYROLL_DEPOSIT.test(t.description)) return;
       const day = Date.parse(t.date.slice(0, 10));
       const slack = Math.max(30, t.amount * 0.005);
       const pair = debits.find((d) => !used.has(d.i) && d.day >= day && d.day - day <= 86_400_000 && d.amount >= t.amount - 1 && d.amount <= t.amount + slack);
@@ -1005,6 +1007,16 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
          detail: `Said ${ctx.statedMonthlyIncome}/month in their bio; this document shows about ${round2(detectedMonthly)}.`
       });
    }
+   // Money came in, but none of it counts as income (it all went round with their own accounts, was a loan, or
+   // left again the same day): until 2026-12-12 "no income figure" meant no affordability flag at all, so a
+   // statement of pure pass-through passed "Can afford the repayment" and earned its points.
+   if (!p?.net_pay && metrics.pay === null && metrics.total_in > 0 && metrics.income_in !== undefined && !(detectedMonthly > 0)) {
+      flags.push({
+         code: NO_INCOME_LEFT,
+         severity: 'orange',
+         detail: 'Money came in, but none of it counts as income: it went round with their own accounts, was a loan or a reversal, or left again for the same amount within a day.'
+      });
+   }
    // The step sets how much of their monthly income the repayment may take (no step: 30%).
    const maxShare = ctx.step ? ctx.step.maxShare : 0.3;
    if (ctx.loan && incomeUsd && maxShare != null) {
@@ -1098,8 +1110,9 @@ export const scoreParts = (doc: Extracted, metrics: Metrics, all: Flag[]): { par
    if (metrics.months_covered >= 2 && doc.doc_type !== 'business_permit') parts.push({ label: '2+ months shown', points: 10 });
    const has = (code: string) => flags.find((f) => f.code === code);
    const afford = has('repayment_vs_income');
-   if (!afford) parts.push({ label: 'the repayment fits the income shown', points: 15 });
-   else if (afford.severity === 'red') parts.push({ label: 'the repayment is too big for the income shown', points: -15 });
+   // Nothing to fit it against when no money in counts as income.
+   if (!afford && !has(NO_INCOME_LEFT)) parts.push({ label: 'the repayment fits the income shown', points: 15 });
+   else if (afford?.severity === 'red') parts.push({ label: 'the repayment is too big for the income shown', points: -15 });
    if (!has('balance_below_repayment') && metrics.average_balance != null) parts.push({ label: 'the balance covers the repayment', points: 5 });
    for (const f of flags) {
       if (f.code === 'repayment_vs_income') continue;
@@ -1209,7 +1222,7 @@ const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
    { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id'] },
    { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account'] },
    { key: 'recent', label: 'Recent and 2+ months', codes: ['old_document', 'short_history'] },
-   { key: 'income', label: 'Regular income', codes: ['no_income_rows', 'no_regular_income', 'income_below_stated', 'one_big_deposit', 'salary_landed', 'salary_not_landed'] },
+   { key: 'income', label: 'Regular income', codes: ['no_income_rows', 'no_regular_income', NO_INCOME_LEFT, 'income_below_stated', 'one_big_deposit', 'salary_landed', 'salary_not_landed'] },
    { key: 'afford', label: 'Can afford the repayment', codes: ['repayment_vs_income', 'balance_below_repayment', 'due_far_from_payday', 'live_call'] }
 ];
 const FAKE_SECTIONS = new Set(['authentic', 'not_ai', 'identity', 'unique']);

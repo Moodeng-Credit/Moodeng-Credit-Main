@@ -876,3 +876,24 @@ Deno.test('the income figure: pay first; old rows keep all money in; an untruste
    assertEquals(docMonthlyPhp({ currency: 'PHP', doc_type: 'gcash_history', pay: null, monthly_in: 104000 }), 104000);
    assertEquals(docMonthlyPhp({ currency: 'PHP', doc_type: 'gcash_history', pay: null, monthly_in: 104000, income_in: null }), null);
 });
+
+Deno.test('pure pass-through: no income left is a flag, not a pass on "can afford"; payroll cashed out the same day is still pay', () => {
+   const rows = [
+      tx('2026-10-06', 14000, 14100, 'Send Money'),
+      tx('2026-10-06', -14010, 90, 'Sent GCash to Other Bank with account ending in 9999'),
+      tx('2026-10-12', 5000, 5090, 'Send Money'),
+      tx('2026-10-13', -5000, 90, 'Sent GCash to Other Bank with account ending in 9999')
+   ];
+   const doc = base({ transactions: rows, period_start: '2026-10-01', period_end: '2026-10-30', opening_balance: null, closing_balance: null });
+   const m = computeMetrics(doc);
+   assertEquals(m.income_in, 0);
+   const flags = runChecks(doc, m, smallLoan);
+   assertEquals(flags.find((f) => f.code === 'no_income_left')?.severity, 'orange');
+   assertEquals(buildSections(flags, { ok: true }).find((c) => c.key === 'income')!.status, 'warn');
+   assert(!scoreLine(doc, m, flags).includes('the repayment fits'));
+   // A payroll deposit withdrawn in full on payday is not money passing through.
+   const paid = [tx('2026-10-15', 15000, 15100, 'ACME PAYROLL'), tx('2026-10-15', -15000, 100, 'ATM withdrawal')];
+   assertEquals(notIncomeRows(paid), []);
+   const paidDoc = base({ transactions: paid, period_start: '2026-10-01', period_end: '2026-10-30', opening_balance: null, closing_balance: null });
+   assert(!runChecks(paidDoc, computeMetrics(paidDoc), smallLoan).some((f) => f.code === 'no_income_left'));
+});

@@ -11,6 +11,13 @@
 -- Everything else is unchanged from 20261202140000 / 20261203 (counted pay, payslip scaling).
 -- The tier-2 cap on AI-approved histories with no regular pay (20261210130000) stays as it is.
 -- Rollback: re-run the function body from 20261202140000_income_doc_pay_deposit.sql (or later) from git.
+--
+-- 2. app_private.income_doc_weak_history ("no regular pay in it") counted ANY repeating amount
+--    (metrics.regular_deposits) as regular pay. A history with two ₱1,500 top-ups seen in two months and no pay
+--    deposit was therefore "real proof", and its whole turnover set the tier once the AI approved it. Rows that
+--    carry the `pay` key (read since 2026-12-01) are now judged by `pay` alone, as the grading does since
+--    2026-12-12 (hasRegularPay); older rows keep the regular_deposits rule. A person's approval still lifts it.
+--    Rollback: the function body from 20261210130000_short_history_tier_cap_2.sql.
 
 create or replace function app_private.income_doc_monthly_php(p_metrics jsonb, p_currency text, p_doc_type text)
 returns numeric
@@ -60,3 +67,25 @@ begin
   return null;
 end;
 $function$;
+
+create or replace function app_private.income_doc_weak_history(p_doc_type text, p_metrics jsonb, p_decided_by text)
+returns boolean
+language sql
+stable
+set search_path to ''
+as $function$
+  select coalesce(p_doc_type, '') <> 'payslip'
+    and (p_decided_by is null or p_decided_by like 'auto%')
+    and (
+      coalesce(app_private.safe_num(p_metrics->>'months_covered'), 0) < 0.5
+      or (
+        (
+          (jsonb_typeof(p_metrics) = 'object' and p_metrics ? 'pay')
+          or coalesce(jsonb_array_length(case when jsonb_typeof(p_metrics->'regular_deposits') = 'array' then p_metrics->'regular_deposits' end), 0) = 0
+        )
+        and coalesce(app_private.safe_num(case when jsonb_typeof(p_metrics->'pay') = 'object' then p_metrics->'pay'->>'monthly' end), 0) <= 0
+      )
+    )
+$function$;
+
+revoke all on function app_private.income_doc_weak_history(text, jsonb, text) from public, anon, authenticated;
