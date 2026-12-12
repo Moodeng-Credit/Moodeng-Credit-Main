@@ -1120,11 +1120,13 @@ const MISSING_PART = new Set(['no_regular_income', 'no_income_rows', NO_INCOME_L
  * 60 passes onboarding by itself (journey_income_check, riskVerdict), 85 counts toward a higher limit
  * (limit_ai_evidence). What reaches them now:
  *  - a clean payslip alone: 60 (says only: enough to go on, not evidence for a higher limit);
- *  - a payslip whose net pay is seen landing in their history: 85+;
+ *  - a payslip whose net pay is seen landing in their history: 85+ (whichever of the two is sent second gets
+ *    the points: the first was scored before the other existed);
  *  - a history with regular pay: 70, +5 for each full month shown up to 3 (85 at three months);
  *  - a history with money in but nothing regular: 50 to 60 (as before);
  *  - a permit or a paper with no pay figure: under 50.
- * The sizes are not fitted to repayments: on 2026-12-12 no borrower with a scored document had paid late.
+ * The sizes are not fitted to repayments: on 2026-12-12, among borrowers with a scored document, no loan had
+ * been paid late (one was due that day and still unpaid), so there is nothing to fit them to.
  * FLAG_ONLY flags still never move it. Pure.
  */
 export const scoreParts = (doc: Extracted, metrics: Metrics, all: Flag[]): { parts: ScorePart[]; cap: number | null; score: number } => {
@@ -1150,7 +1152,7 @@ export const scoreParts = (doc: Extracted, metrics: Metrics, all: Flag[]): { par
    // 4. The numbers add up against the loan: only when there is an income figure to hold the repayment against.
    const afford = has('repayment_vs_income');
    if (afford?.severity === 'red') parts.push({ label: 'the repayment is too big for the income shown', points: -15 });
-   else if (!afford && income > 0 && !has(NO_INCOME_LEFT)) parts.push({ label: 'the repayment fits the income shown', points: 10 });
+   else if (!afford && income > 0 && !has(NO_INCOME_LEFT)) parts.push({ label: 'no repayment too big for the income shown', points: 10 });
    if (!has('balance_below_repayment') && metrics.average_balance != null) parts.push({ label: 'the balance covers the repayment', points: 5 });
    // Signs that something is wrong. Each kind counts once; an orange raised more than once (five odd-looking
    // spots in one picture) takes 5 more, not 10 each.

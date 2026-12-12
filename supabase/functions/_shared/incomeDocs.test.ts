@@ -890,7 +890,7 @@ Deno.test('pure pass-through: no income left is a flag, not a pass on "can affor
    const flags = runChecks(doc, m, smallLoan);
    assertEquals(flags.find((f) => f.code === 'no_income_left')?.severity, 'orange');
    assertEquals(buildSections(flags, { ok: true }).find((c) => c.key === 'income')!.status, 'warn');
-   assert(!scoreLine(doc, m, flags).includes('the repayment fits'));
+   assert(!scoreLine(doc, m, flags).includes('no repayment too big'));
    // A payroll deposit withdrawn in full on payday is not money passing through.
    const paid = [tx('2026-10-15', 15000, 15100, 'ACME PAYROLL'), tx('2026-10-15', -15000, 100, 'ATM withdrawal')];
    assertEquals(notIncomeRows(paid), []);
