@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isRequestBoardLoanVisible, SILENT_TEAM_HOLD } from '@/lib/borrowerCreditUsage';
+import { isRequestBoardLoanVisible, isSilentHold, RISK_STOP_HOLD, SILENT_TEAM_HOLD } from '@/lib/borrowerCreditUsage';
 import { LoanStatus } from '@/types/loanTypes';
 
 const now = new Date('2026-10-01T12:00:00Z');
@@ -77,5 +77,26 @@ describe('request board: a request over the borrower cap', () => {
 
    it('does not show other holds (missed call) to the team', () => {
       expect(isRequestBoardLoanVisible({ ...overCap, onHoldReason: 'no_show' }, now, 'admin-1', true)).toBe(false);
+   });
+});
+
+describe('request board: a request held by a risk-check STOP', () => {
+   const held = { ...request, onHoldSince: '2026-10-01T11:00:00Z', onHoldReason: RISK_STOP_HOLD };
+
+   it('is hidden from lenders and visitors', () => {
+      expect(isRequestBoardLoanVisible(held, now, 'lender-1')).toBe(false);
+      expect(isRequestBoardLoanVisible(held, now)).toBe(false);
+   });
+
+   it('is shown to the funding team, who can write why and fund it', () => {
+      expect(isRequestBoardLoanVisible(held, now, 'admin-1', true)).toBe(true);
+   });
+
+   it('is silent for its borrower: they see a normal request with no hold notice', () => {
+      expect(isRequestBoardLoanVisible(held, now, 'borrower-1')).toBe(true);
+      expect(isSilentHold(RISK_STOP_HOLD)).toBe(true);
+      expect(isSilentHold(SILENT_TEAM_HOLD)).toBe(true);
+      expect(isSilentHold('over_cap')).toBe(false);
+      expect(isSilentHold(undefined)).toBe(false);
    });
 });

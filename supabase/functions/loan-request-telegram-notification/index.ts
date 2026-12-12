@@ -4,6 +4,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { adminUserUrl } from '../_shared/adminCards.ts';
 import { capStatus } from '../_shared/loanCap.ts';
 import { fundingLinksNote, loadFundingLinks } from '../_shared/fundingLinks.ts';
+import { holdForRiskStop } from '../_shared/riskStop.ts';
 import { riskVerdictText, runRiskVerdict } from '../_shared/riskVerdict.ts';
 import { composeAdminMessage } from '../_shared/repeatAutoEligible.ts';
 import { statementForRequest } from '../_shared/statementTeam.ts'; // HOOK: statement step
@@ -272,6 +273,8 @@ serve(async (req) => {
       //    toggle: the admins-only Telegram channel (kyc_alert_chat_id) and the team Discord channel.
       //    Both are best-effort so neither can block the other or the lender broadcast below.
       const adminChatId = await getSetting(supabase, 'kyc_alert_chat_id');
+      // Set below when the risk check says STOP and the risk_stop_gate switch is on: no lender broadcast then.
+      let riskHeld = false;
       if (adminChatId) {
          const sent = await sendTelegramMessage(adminChatId, adminMessage, {
             inlineKeyboard: [[{ text: 'View request', url: loanUrl }, ...(income?.doc ? [{ text: '📄 Income proof', url: INCOME_DOCS_URL }] : [])]]
@@ -285,7 +288,11 @@ serve(async (req) => {
                const v = await runRiskVerdict(supabase, loan.borrower_user_id, { stage: 'pre_fund', loanId: loan.id });
                if (v) {
                   const who = borrower?.username ? `@${borrower.username}` : null;
-                  await sendTelegramMessage(adminChatId, riskVerdictText(v, who), {
+                  // Switch risk_stop_gate on: a STOP holds the request off the lender board until someone writes
+                  // why it is funded anyway (_shared/riskStop.ts). Off (default): nothing is held.
+                  riskHeld = !holdNote && (await holdForRiskStop(supabase, loan.id, v.verdict).catch(() => false));
+                  const heldLine = riskHeld ? '\n\n⏸ Held: hidden from lenders. To fund it: Fund on the board → Override → write why.' : '';
+                  await sendTelegramMessage(adminChatId, riskVerdictText(v, who) + heldLine, {
                      replyToMessageId: (sent as { message_id?: number } | null)?.message_id,
                      aboutUserIds: [loan.borrower_user_id]
                   });
@@ -314,11 +321,11 @@ serve(async (req) => {
 
       // Indonesia track: tell the borrower on Telegram that their request is up (Bahasa). A request on
       // hold isn't visible to lenders yet, so not then.
-      if (loan.market === 'ID' && loan.borrower_user_id && !holdNote) {
+      if (loan.market === 'ID' && loan.borrower_user_id && !holdNote && !riskHeld) {
          await sendIdTelegram(supabase, loan.borrower_user_id, 'loan_posted', { amount: loan.loan_amount });
       }
 
-      if (holdNote) {
+      if (holdNote || riskHeld) {
          return new Response(JSON.stringify({ message: 'Team notified; request is on hold, so no lender broadcast' }), {
             status: 200,
             headers: { ...corsHeaders, 'Content-Type': 'application/json' }

@@ -37,7 +37,8 @@ import {
    getRequestBoardExpiry,
    isExpiredUnfundedRequest,
    isRequestPastItsDueDay,
-   SILENT_TEAM_HOLD,
+   isSilentHold,
+   RISK_STOP_HOLD,
    type RequestBoardExpiry
 } from '@/lib/borrowerCreditUsage';
 import { ensureAllowedChain } from '@/lib/ensureAllowedChain';
@@ -901,6 +902,12 @@ export default function UserCard(loan: UserCardProps) {
                      🚧 Over this borrower&apos;s cap · hidden from lenders
                   </p>
                ) : null}
+               {isFundingAdmin && !isOwnLoan && loanData.onHoldReason === RISK_STOP_HOLD && loanData.loanStatus === 'Requested' ? (
+                  // Team only: lenders can't see this request. Fund → Override → reason.
+                  <p className="rounded-md-lg border border-[#f3b4ae] bg-[#fff1f1] px-md-3 py-2 text-md-b3 font-semibold text-[#b42318]">
+                     🔴 Risk check says STOP · hidden from lenders
+                  </p>
+               ) : null}
                {!isAuthenticated ? (
                   <Link
                      to="/sign-in"
@@ -909,7 +916,7 @@ export default function UserCard(loan: UserCardProps) {
                      View Request
                      <ChevronRight className="w-5 h-5" />
                   </Link>
-               ) : isOwnLoan && loanData.onHoldSince && loanData.onHoldReason !== SILENT_TEAM_HOLD && loanData.loanStatus === 'Requested' ? (
+               ) : isOwnLoan && loanData.onHoldSince && !isSilentHold(loanData.onHoldReason) && loanData.loanStatus === 'Requested' ? (
                   // Hidden from lenders until they rebook; booking a new call puts it straight back.
                   <div className="flex flex-col gap-md-2 rounded-md-lg border border-[#f5c56b] bg-[#fff6e0] p-md-3">
                      {loanData.onHoldReason === 'over_cap' ? (
