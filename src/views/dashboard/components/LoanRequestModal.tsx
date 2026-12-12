@@ -3218,16 +3218,18 @@ export default function LoanRequestModal({
    const handleContactsStepContinue = () => {
       setContactsStepDone(true);
       setShowContactsStep(false);
-      // Reached ahead of the statement / income step (it is still waiting): nothing to send yet, that step is
-      // next. Read from the form's state, not a flag, so it also holds after the Messenger hop reloads the page.
-      if (showFrontStep) return;
+      // Opened ahead of the statement / income step (contactsFirst): nothing to send yet, the form carries on
+      // from its start. Keyed on how this step was opened, not on what the statement check says now: they may
+      // sit in Messenger for minutes. (After the Messenger hop reloads the page the effect sets it again.)
+      if (contactsFirst) return;
       handleLoanFormSubmit({ preventDefault: () => {} } as React.FormEvent<HTMLFormElement>);
    };
 
    // The contacts step is the first stop after the terms, so Back returns to the terms.
    const handleContactsStepBack = () => {
       // It was the first screen: there is nothing behind it, so Back closes the form.
-      if (showFrontStep) {
+      if (contactsFirst) {
+         setContactsFirst(false);
          setShowContactsStep(false);
          onClose();
          return;
