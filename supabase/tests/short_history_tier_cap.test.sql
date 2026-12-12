@@ -10,6 +10,8 @@
 --   psql -d shorthist -f supabase/migrations/20261210120000_short_history_tier_cap.sql   -- again
 --   psql -d shorthist -f supabase/migrations/20261210130000_short_history_tier_cap_2.sql
 --   psql -d shorthist -f supabase/migrations/20261210130000_short_history_tier_cap_2.sql   -- again
+--   sed -n '1,17p' supabase/migrations/20261203190000_income_gross_calibrated.sql | psql -d shorthist   -- app_private.counted_pay only
+--   psql -d shorthist -f supabase/migrations/20261212150000_income_doc_income_in.sql       -- twice
 --   psql -d shorthist -v run_tests=1 -f supabase/tests/ladder5.test.sql -f supabase/tests/short_history_tier_cap.test.sql
 --   (ONE psql session for the last line: these checks use ladder5's pg_temp helpers and its results table.)
 --
@@ -106,6 +108,32 @@ select pg_temp.check('W15 intake: a team-corrected short statement keeps tier 4'
 -- W16: limit_intake_evidence still answers for has_income_proof (the weak mark is extra, never a null).
 select pg_temp.check('W16 weak intake evidence is still evidence', app_private.limit_intake_evidence(pg_temp.u(87655312)) ? 'monthly_php'
   and (app_private.limit_intake_evidence(pg_temp.u(87655312))->>'weak')::boolean and not (app_private.limit_intake_evidence(pg_temp.u(87655313)) ? 'weak'));
+-- 2026-12-12 (20261212150000_income_doc_income_in.sql): turnover is not income.
+-- T1: rows that carry the `pay` key are judged by `pay` alone: a repeating top-up is not regular pay.
+select pg_temp.check('T1 helper: pay key present and empty, repeating amounts there: weak',
+  app_private.income_doc_weak_history('gcash_history', '{"months_covered": 1, "pay": null, "regular_deposits": [{"amount": 1500}]}'::jsonb, 'auto (AI lean lend)'));
+select pg_temp.check('T1b helper: older row (no pay key) with a regular deposit: as before, not weak',
+  not app_private.income_doc_weak_history('gcash_history', '{"months_covered": 1, "regular_deposits": [{"amount": 30000}]}'::jsonb, 'auto (AI lean lend)'));
+select pg_temp.check('T1c helper: pay key with a pay deposit: not weak',
+  not app_private.income_doc_weak_history('gcash_history', '{"months_covered": 1, "pay": {"monthly": 25000}, "regular_deposits": [{"amount": 1500}]}'::jsonb, 'auto (AI lean lend)'));
+-- T2: the monthly figure uses income_in when the key is there.
+select pg_temp.check('T2 income_in replaces monthly_in',
+  app_private.income_doc_monthly_php('{"pay": null, "monthly_in": 104000, "income_in": 52000}'::jsonb, 'PHP', 'gcash_history') = 52000);
+select pg_temp.check('T2b no income_in key: monthly_in as before',
+  app_private.income_doc_monthly_php('{"pay": null, "monthly_in": 104000}'::jsonb, 'PHP', 'gcash_history') = 104000);
+select pg_temp.check('T2c income_in null (untrusted read) or 0 (all pass-through): no figure',
+  app_private.income_doc_monthly_php('{"pay": null, "monthly_in": 104000, "income_in": null}'::jsonb, 'PHP', 'gcash_history') is null
+  and app_private.income_doc_monthly_php('{"pay": null, "monthly_in": 104000, "income_in": 0}'::jsonb, 'PHP', 'gcash_history') is null);
+select pg_temp.check('T2d a pay deposit still comes first',
+  app_private.income_doc_monthly_php('{"pay": {"monthly": 18000}, "monthly_in": 104000, "income_in": 52000}'::jsonb, 'PHP', 'gcash_history') = 18000);
+-- T3: through the ladder: an AI-approved month of turnover with repeating top-ups and no pay is tier 2.
+select pg_temp.mk(87655320, '25k_plus');
+insert into public.income_documents (user_id, doc_type, decision, status, risk, verdict, score, flags, metrics, extracted, created_at, decided_by)
+values (pg_temp.u(87655320), 'gcash_history', 'approved', 'done', 'orange', 'needs_review', 60, '[]'::jsonb,
+  '{"months_covered": 1, "monthly_in": 104000, "income_in": 52000, "pay": null, "net_pay": null, "regular_deposits": [{"amount": 3000}, {"amount": 1500}]}'::jsonb,
+  jsonb_build_object('currency', 'PHP', 'period_end', (current_date - 1)::text), now() - interval '1 day', 'auto (AI lean lend)');
+select pg_temp.expect_group('T3 AI-approved month of turnover, top-ups repeat, no pay: tier 2', 87655320, 'g2', 25, 10, 'income_proof');
+select pg_temp.check('T3b the figure shown is income_in', (pg_temp.c(87655320)->>'monthly_php')::numeric = 52000, pg_temp.c(87655320)::text);
 select name, detail from results where not ok;
 select count(*) filter (where ok) || '/' || count(*) || ' passed' as summary from results;
 \else

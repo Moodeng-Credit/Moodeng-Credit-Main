@@ -131,6 +131,14 @@ export type Metrics = {
    net_pay: Nullable<number>;
    /** Payslips: pay before deductions. Absent on rows saved before 2026-12-03 (backfilled by migration). */
    gross_pay?: Nullable<number>;
+   /**
+    * Money in per month after taking out what is plainly not income (notIncomeRows): what stands in for income
+    * when there is no payslip and no pay deposit. Null = the read can't be trusted, so no figure at all. Absent
+    * on rows saved before 2026-12-12 (those keep monthly_in). SQL: app_private.income_doc_monthly_php.
+    */
+   income_in?: Nullable<number>;
+   /** The money in that was not counted as income, by kind (2026-12-12). */
+   not_income?: NotIncome[];
    /** Payslips: how many were added up to the month, and whether they cover one (payslipMonth.ts). */
    pay_month?: { status: PayMonth['status']; count: number };
 };
@@ -206,6 +214,88 @@ const PAYROLL_MIN_SHARE_OF_IN = 0.1;
 const PAY_MAX_PER_MONTH = 5;
 const PAYROLL_DEPOSIT = /\b(payroll|salary|sahod|gaji)\b/i;
 
+// ---- Money in that is not income (George 2026-12-12: turnover is not income) ----------------------
+// With no payslip and no pay deposit, ALL money in stood in for income: a wallet that ₱104k passed through in
+// four weeks (most of it sent on to a bank the same day) read as a ₱104k earner, and the opinion called a
+// loan "1% of monthly inflows". Only what can be told from the rows is taken out; the rest stays, and is
+// named "money in, no pay pattern" for the team and the opinion (incomeBasis).
+export const NO_INCOME_LEFT = 'no_income_left';
+export type NotIncome = { kind: 'own_account' | 'loan' | 'reversal' | 'in_and_out'; total: number; refs: string[] };
+const REVERSAL_IN = /\b(reversal|reversed|refund(ed)?|chargeback|returned)\b/i;
+const LOAN_IN = /\b(gloan|ggives|gcredit|loan|lending|lender|disbursement|cash advance|salary advance|pdax)\b/i;
+// Their own savings pocket inside the same app ("Transfer from GoalSave" / "Transfer to GoalSave").
+const OWN_POCKET = /\b(goalsave|my savings|my wallet|savings pocket|piggybank|account sweep)\b/i;
+const ACCOUNT_ENDING = /(?:from|to)\s+(.{2,60}?)\s+(?:with\s+)?account ending in\s+(\d{3,6})/i;
+const accountKey = (description: string) => {
+   const m = description.match(ACCOUNT_ENDING);
+   if (m) return `${m[1].toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim()}|${m[2]}`;
+   return description.match(OWN_POCKET)?.[1].toLowerCase() ?? null;
+};
+/** Under this an equal amount in and out on the same day is everyday spending, not money passing through. */
+const IN_AND_OUT_MIN = 1000;
+/**
+ * The money-in rows that are not income, by kind: a reversal or refund; a loan paid out to them; money that
+ * went round with an account of their own (the same bank account or savings pocket both sends money here and
+ * receives it from here: only what came BACK is taken out, so a salary moved over from their bank still
+ * counts, 2026-12-03); and money that left again for the same amount (give or take a fee) the same or the
+ * next day. Each row is counted once. Pure.
+ */
+export const notIncomeRows = (tx: ExtractedTransaction[]): NotIncome[] => {
+   // Per own account: how much this statement sent there, still to be set against what came from it.
+   const sentTo = new Map<string, number>();
+   for (const t of tx) {
+      const key = t.amount < 0 ? accountKey(t.description) : null;
+      if (key) sentTo.set(key, (sentTo.get(key) ?? 0) - t.amount);
+   }
+   const debits = tx.map((t, i) => ({ i, amount: -t.amount, day: Date.parse(t.date.slice(0, 10)) })).filter((d) => d.amount > 0 && Number.isFinite(d.day));
+   const used = new Set<number>();
+   const out = new Map<NotIncome['kind'], NotIncome>();
+   const add = (kind: NotIncome['kind'], amount: number, ref: string) => {
+      const row = out.get(kind) ?? { kind, total: 0, refs: [] };
+      row.total = round2(row.total + amount);
+      row.refs.push(ref);
+      out.set(kind, row);
+   };
+   tx.forEach((t, i) => {
+      if (!(t.amount > 0)) return;
+      const ref = `T${i + 1}`;
+      if (REVERSAL_IN.test(t.description)) return add('reversal', t.amount, ref);
+      if (LOAN_IN.test(t.description)) return add('loan', t.amount, ref);
+      const key = accountKey(t.description);
+      const back = key ? Math.min(t.amount, sentTo.get(key) ?? 0) : 0;
+      if (key && back > 0) {
+         sentTo.set(key, (sentTo.get(key) as number) - back);
+         add('own_account', back, ref);
+         if (back >= t.amount) return;
+      }
+      // A deposit that says payroll/salary is pay even when it is cashed out the same day.
+      if (t.amount < IN_AND_OUT_MIN || PAYROLL_DEPOSIT.test(t.description)) return;
+      const day = Date.parse(t.date.slice(0, 10));
+      const slack = Math.max(30, t.amount * 0.005);
+      const pair = debits.find((d) => !used.has(d.i) && d.day >= day && d.day - day <= 86_400_000 && d.amount >= t.amount - 1 && d.amount <= t.amount + slack);
+      if (pair) {
+         used.add(pair.i);
+         add('in_and_out', t.amount, ref);
+      }
+   });
+   return [...out.values()];
+};
+const NOT_INCOME_LABEL: Record<NotIncome['kind'], string> = {
+   own_account: 'went round with their own accounts',
+   loan: 'loans paid out to them',
+   reversal: 'reversals and refunds',
+   in_and_out: 'in and out again for the same amount within a day'
+};
+/** What the monthly income figure stands on, in words (for the team card and the opinion). Pure. */
+export const incomeBasis = (doc: Pick<Extracted, 'payslip'>, metrics: Metrics): string => {
+   if (doc.payslip?.net_pay) return 'a payslip';
+   if (metrics.pay) return 'a deposit that looks like pay';
+   if (metrics.pay === undefined && metrics.regular_deposits.length) return 'a repeating deposit';
+   if (!metrics.transaction_count) return 'nothing on this document';
+   if (metrics.income_in === null) return 'nothing: the read cannot be trusted';
+   return 'money in with NO pay pattern: this is turnover and may be money passing through, not what they earn';
+};
+
 /** Money in/out, balances and regular deposits (with their usual day of the month), from the rows. Pure. */
 export const computeMetrics = (doc: Extracted): Metrics => {
    const tx = doc.transactions;
@@ -263,6 +353,8 @@ export const computeMetrics = (doc: Extracted): Metrics => {
          .map(({ spanDays: _span, ...g }) => g)[0] ?? null;
 
    const largest = credits.reduce<(typeof credits)[number] | null>((best, t) => (!best || t.amount > best.amount ? t : best), null);
+   const notIncome = notIncomeRows(tx);
+   const incomeIn = round2(Math.max(0, totalIn - notIncome.reduce((s, x) => s + x.total, 0)) / Math.max(MIN_MONTH_SHARE, spanMonths));
 
    return {
       months_covered: round2(spanMonths),
@@ -273,6 +365,8 @@ export const computeMetrics = (doc: Extracted): Metrics => {
       // a 2-week remittance of ₱15k was read as ₱15k/month against a ₱20k salary and declined
       // (2026-11-30); a few days of deposits must not be blown up into a big monthly income either.
       monthly_in: monthlyIn,
+      income_in: incomeIn,
+      not_income: notIncome,
       monthly_out: round2(totalOut / Math.max(MIN_MONTH_SHARE, spanMonths)),
       average_balance: balances.length ? round2(balances.reduce((s, b) => s + b, 0) / balances.length) : null,
       lowest_balance: balances.length ? Math.min(...balances) : null,
@@ -475,13 +569,14 @@ export type CheckContext = {
 
 /**
  * What the document shows coming in per month, in its own currency: net pay, else the regular deposit that
- * looks like pay (metrics.pay), else all money in. Rows saved before `pay` existed keep the old rule (the
+ * looks like pay (metrics.pay), else money in less what is plainly not income (metrics.income_in). Rows saved before `pay` existed keep the old rule (the
  * first regular deposit). Pure.
  */
 export const monthlyIncome = (metrics: Metrics) => {
    if (metrics.net_pay != null) return metrics.net_pay;
    if (metrics.pay === undefined) return metrics.regular_deposits[0]?.amount || metrics.monthly_in;
-   return metrics.pay?.monthly || metrics.monthly_in;
+   // No pay deposit: money in, less what is plainly not income (rows saved before 2026-12-12: all money in).
+   return metrics.pay?.monthly || (metrics.income_in !== undefined ? (metrics.income_in ?? 0) : metrics.monthly_in);
 };
 
 /**
@@ -912,6 +1007,16 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
          detail: `Said ${ctx.statedMonthlyIncome}/month in their bio; this document shows about ${round2(detectedMonthly)}.`
       });
    }
+   // Money came in, but none of it counts as income (it all went round with their own accounts, was a loan, or
+   // left again the same day): until 2026-12-12 "no income figure" meant no affordability flag at all, so a
+   // statement of pure pass-through passed "Can afford the repayment" and earned its points.
+   if (!p?.net_pay && metrics.pay === null && metrics.total_in > 0 && metrics.income_in !== undefined && !(detectedMonthly > 0)) {
+      flags.push({
+         code: NO_INCOME_LEFT,
+         severity: 'orange',
+         detail: 'Money came in, but none of it counts as income: it went round with their own accounts, was a loan or a reversal, or left again for the same amount within a day.'
+      });
+   }
    // The step sets how much of their monthly income the repayment may take (no step: 30%).
    const maxShare = ctx.step ? ctx.step.maxShare : 0.3;
    if (ctx.loan && incomeUsd && maxShare != null) {
@@ -1005,8 +1110,9 @@ export const scoreParts = (doc: Extracted, metrics: Metrics, all: Flag[]): { par
    if (metrics.months_covered >= 2 && doc.doc_type !== 'business_permit') parts.push({ label: '2+ months shown', points: 10 });
    const has = (code: string) => flags.find((f) => f.code === code);
    const afford = has('repayment_vs_income');
-   if (!afford) parts.push({ label: 'the repayment fits the income shown', points: 15 });
-   else if (afford.severity === 'red') parts.push({ label: 'the repayment is too big for the income shown', points: -15 });
+   // Nothing to fit it against when no money in counts as income.
+   if (!afford && !has(NO_INCOME_LEFT)) parts.push({ label: 'the repayment fits the income shown', points: 15 });
+   else if (afford?.severity === 'red') parts.push({ label: 'the repayment is too big for the income shown', points: -15 });
    if (!has('balance_below_repayment') && metrics.average_balance != null) parts.push({ label: 'the balance covers the repayment', points: 5 });
    for (const f of flags) {
       if (f.code === 'repayment_vs_income') continue;
@@ -1049,6 +1155,12 @@ export const buildMemo = (doc: Extracted, metrics: Metrics, flags: Flag[]): stri
    if (metrics.transaction_count) {
       lines.push(`${metrics.transaction_count} transactions over ~${metrics.months_covered} months: ${money(metrics.monthly_in, cur)}/month in, ${money(metrics.monthly_out, cur)}/month out.`);
       if (metrics.average_balance != null) lines.push(`Average balance ${money(metrics.average_balance, cur)}, lowest ${money(metrics.lowest_balance, cur)}.`);
+      if (metrics.not_income?.length) {
+         lines.push(`Not counted as income: ${metrics.not_income.map((x) => `${money(x.total, cur)} ${NOT_INCOME_LABEL[x.kind]} [${x.refs.slice(0, 3).join(', ')}${x.refs.length > 3 ? '…' : ''}]`).join('; ')}.`);
+      }
+      if (!doc.payslip?.net_pay && metrics.pay === null && metrics.income_in != null && !readUnreliable(flags)) {
+         lines.push(`⚠️ No pay pattern: the ${money(metrics.income_in, cur)}/month left is money in from others (turnover), not proven earnings.`);
+      }
       // Only what counts as pay is called regular; other repeating amounts are named as what they are.
       const payRefs = metrics.pay?.refs.join();
       if (metrics.pay) lines.push(`Looks like pay: ~${money(metrics.pay.monthly, cur)} a month${metrics.pay.payday ? `, around the ${metrics.pay.payday}th` : ''} ("${metrics.pay.description}") [${metrics.pay.refs.slice(0, 4).join(', ')}].`);
@@ -1110,7 +1222,7 @@ const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
    { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id'] },
    { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account'] },
    { key: 'recent', label: 'Recent and 2+ months', codes: ['old_document', 'short_history'] },
-   { key: 'income', label: 'Regular income', codes: ['no_income_rows', 'no_regular_income', 'income_below_stated', 'one_big_deposit', 'salary_landed', 'salary_not_landed'] },
+   { key: 'income', label: 'Regular income', codes: ['no_income_rows', 'no_regular_income', NO_INCOME_LEFT, 'income_below_stated', 'one_big_deposit', 'salary_landed', 'salary_not_landed'] },
    { key: 'afford', label: 'Can afford the repayment', codes: ['repayment_vs_income', 'balance_below_repayment', 'due_far_from_payday', 'live_call'] }
 ];
 const FAKE_SECTIONS = new Set(['authentic', 'not_ai', 'identity', 'unique']);
@@ -2917,7 +3029,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       .map((r) => r.extracted as Extracted);
    // So can the payslips they sent in pre-screening (a screenshot of the same payslip counts once).
    const month = payslipMonthOn ? monthOfPay(doc, earlierSlips, await savedPrescreenSlips(supabase, row.user_id)) : null;
-   const metrics = withPayMonth(computeMetrics(doc), month);
+   let metrics = withPayMonth(computeMetrics(doc), month);
    // One half (or a payslip that prints no period): never approved by itself, the other half is asked for.
    const halfHold = month != null && month.status !== 'full';
    const flags = runChecks(doc, metrics, {
@@ -2949,6 +3061,8 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const risk = riskOf(flags);
    // A photo read that doesn't add up: no score and no AI opinion are made from numbers that can't be trusted.
    const badRead = readUnreliable(flags);
+   // ... and no income figure either: a later team approval must not set a tier from a read we don't trust.
+   if (badRead) metrics = { ...metrics, income_in: null };
    const score: number | null = badRead ? null : scoreOf(doc, metrics, flags);
    const scoreText = score == null ? 'no score (our read can’t be trusted)' : `score ${score}/100`;
    const checks = buildSections(flags, {
@@ -2976,6 +3090,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
             loan_usd: loanCtx ? { amount: loanCtx.amount, repay: loanCtx.total_repayment, due: loanCtx.due_date ?? 'about 30 days after funding' } : null,
             ...(loanCtx ? {} : { first_loan_if_none_asked_usd: FIRST_LOAN_USD }),
             monthly_income_usd: monthlyIncomeUsd(doc, metrics),
+            monthly_income_stands_on: incomeBasis(doc, metrics),
             pay: payPicture(doc, metrics, loanCtx),
             document: { type: doc.doc_type, institution: doc.institution, period: [doc.period_start, doc.period_end], currency: doc.currency },
             metrics,
@@ -3083,6 +3198,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
                months_covered: metrics.months_covered,
                regular_deposits: metrics.regular_deposits,
                pay: metrics.pay,
+               income_in: metrics.income_in,
                monthly_in: metrics.monthly_in
             })
          ),
@@ -3197,6 +3313,7 @@ export const reviewWithAnswers = async (supabase: SupabaseClient, id: string, ap
          loan_usd: amount != null ? { amount, repay: repay ?? amount, due: claimed.requested_amount == null ? (loan?.due_date ?? null) : 'about 30 days after funding' } : null,
          ...(amount != null ? {} : { first_loan_if_none_asked_usd: FIRST_LOAN_USD }),
          monthly_income_usd: monthlyIncomeUsd(doc, metrics),
+         monthly_income_stands_on: incomeBasis(doc, metrics),
          pay: payPicture(doc, metrics, amount != null ? { total_repayment: repay ?? amount } : null),
          document: { type: doc.doc_type, institution: doc.institution, period: [doc.period_start, doc.period_end], currency: doc.currency },
          metrics,
