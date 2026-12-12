@@ -1442,11 +1442,12 @@ serve(async (req) => {
          const teamChatId = await getTeamChatId(supabase);
          const kycChatId = await getSetting(supabase, 'kyc_alert_chat_id');
          // Proof of income: ✅ Approve / ❌ Reject under a result that waits for the team (pi:).
-         if (await handleIncomeDocCallback(supabase, update.callback_query, [teamChatId, kycChatId].filter(Boolean).map(String))) {
+         // The Pre Screening group too: a proof-of-income result posted under a pre-screening card carries the buttons.
+         const prescreenChatId = await getSetting(supabase, 'prescreen_chat_id');
+         if (await handleIncomeDocCallback(supabase, update.callback_query, [teamChatId, kycChatId, prescreenChatId].filter(Boolean).map(String))) {
             return jsonResponse({ message: 'Income document callback handled' });
          }
          // Pre-screening card: ✅ Good fit / ❌ Not a fit (ps:).
-         const prescreenChatId = await getSetting(supabase, 'prescreen_chat_id');
          if (await handlePreScreeningCallback(supabase, update.callback_query, [teamChatId, kycChatId, prescreenChatId].filter(Boolean).map(String))) {
             return jsonResponse({ message: 'Pre-screening decision handled' });
          }
@@ -1607,7 +1608,14 @@ serve(async (req) => {
       const isAdminChannel = [teamChatId, kycChatId, idChatId].some((id) => id && String(message.chat.id) === String(id));
 
       // Proof of income: a reply to "✍️ Why reject?" is the reject reason (team + KYC chats).
-      if (message.reply_to_message && (await handleIncomeDocReasonReply(supabase, message, [teamChatId, kycChatId].filter(Boolean).map(String)))) {
+      if (
+         message.reply_to_message &&
+         (await handleIncomeDocReasonReply(
+            supabase,
+            message,
+            [teamChatId, kycChatId, await getSetting(supabase, 'prescreen_chat_id')].filter(Boolean).map(String)
+         ))
+      ) {
          return jsonResponse({ message: 'Income document reason handled' });
       }
 
