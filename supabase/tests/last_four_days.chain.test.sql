@@ -13,7 +13,7 @@
 --   D  tiers 2 to 5, the ceiling, the month, grace, late, under 7 days, a short loan, tier 1, a legacy joiner
 --   E  cannot land (overdue elsewhere): it waits to be claimed and they are told so
 --   F  the same loan again: "already"; the month is charged once
---   G  the Pandesal spin after a repayment (app_private.daily_early_loan)
+--   G  the Pandesal spin after a repayment (app_private.daily_early_loan, app_private.daily_spin_at)
 --   H  what the app is told about an open loan (public.my_limit_growth)
 --   I  a paced borrower can use a raise that landed
 
@@ -174,6 +174,9 @@ select pg_temp.check('C6: they are told the limit went up (15 -> 25), and never 
        where s.body->>'userId' = pg_temp.u(21)::text and s.body->>'action' = 'limit_up'),
   (select jsonb_agg(s.body)::text from net.sent s where s.body->>'userId' = pg_temp.u(21)::text));
 
+select pg_temp.check('C6b: the every-3rd on-time count still moves on (the answer carries it, as a claimed step does)',
+  (select (v->'sure'->>'count')::int = 1 from seen where k = 'C at'), (select (v->'sure')::text from seen where k = 'C at'));
+
 select pg_temp.person(22, 15, 'g4');
 select pg_temp.loan(22, 22, (select f from t0), pg_temp.day(30), pg_temp.at(30, '23:30'));
 insert into seen select 'C due', pg_temp.grow(22);
@@ -307,6 +310,17 @@ select pg_temp.check('G6: under 7 days keeps its own spin, as before',
   coalesce(app_private.daily_early_loan(pg_temp.u(37), pg_temp.at(3, '13:00'))::text, 'null'));
 select pg_temp.check('G7: three days after the repayment the spin is gone',
   app_private.daily_early_loan(pg_temp.u(21), pg_temp.at(29, '08:00')) is null);
+
+select pg_temp.check('G8: a legacy joiner (not on the tiers) gets no extra spin from this rule',
+  app_private.daily_early_loan(pg_temp.u(42), pg_temp.at(20, '13:00')) is null);
+-- the real spin, twice on the day of the repayment: the day's own spin, then the extra one for that loan
+insert into seen select 'G spin1', app_private.daily_spin_at(pg_temp.u(21), pg_temp.at(26, '08:00'), 0.5);
+insert into seen select 'G spin2', app_private.daily_spin_at(pg_temp.u(21), pg_temp.at(26, '08:01'), 0.5);
+select pg_temp.check('G9: spinning that day writes the extra spin for that loan (kind early), once',
+  (select count(*) = 1 from public.daily_spins d where d.user_id = pg_temp.u(21) and d.kind = 'early' and d.loan_id = pg_temp.l(21)),
+  (select jsonb_agg(v)::text from seen where k like 'G spin%'));
+select pg_temp.check('G10: and after it the loan earns no further spin',
+  app_private.daily_early_loan(pg_temp.u(21), pg_temp.at(26, '08:05')) is null);
 
 -- ════ H. what the app is told about an open loan ══════════════════════════════════════════════════════════
 select pg_temp.person(60, 15, 'g4');

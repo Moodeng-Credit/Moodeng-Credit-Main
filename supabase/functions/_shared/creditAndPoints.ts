@@ -466,7 +466,7 @@ export const countsFromAt = (
  * earns its tier's full step only when repaid in the last FULL_LAST_DAYS days before the due day (and on it),
  * and that step lands by itself. The database decides (telegram_bot_settings 'last_four_days_from',
  * app_private.loan_full_from_at); this copy keeps the bots' dates honest. Infinity = off. Set it to the same
- * moment as the database's when the rule is switched on (and src/config/creditTiers.ts with it).
+ * moment as the database's when the rule is switched on. The app itself shows the database's dates.
  */
 export const LAST_FOUR_DAYS_FROM: number = Number.POSITIVE_INFINITY;
 export const FULL_LAST_DAYS = 4;

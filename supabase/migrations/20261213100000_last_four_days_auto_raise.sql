@@ -21,8 +21,8 @@
 --   on:  insert into public.telegram_bot_settings (key, value) values ('last_four_days_from', '<time>')
 --        on conflict (key) do update set value = excluded.value;
 --   off: delete from public.telegram_bot_settings where key = 'last_four_days_from';
--- The app's and the bots' copy of the date is LAST_FOUR_DAYS_FROM (src/config/creditTiers.ts and
--- supabase/functions/_shared/creditAndPoints.ts): set both to the same moment.
+-- The bots' copy of the date is LAST_FOUR_DAYS_FROM (supabase/functions/_shared/creditAndPoints.ts): set it
+-- to the same moment and redeploy the functions that use it. The app shows the database's dates.
 --
 -- The number of days is public.ladder_settings.rules->>'full_last_days' (default 4, 1 to 14).
 --
@@ -132,7 +132,8 @@ revoke all on function app_private.tell_limit_landed(uuid, numeric, numeric) fro
 -- the admin history and the pace engine's "claimed" sum read it the same way) and claimed at once through
 -- app_private.claim_limit_increase_at, which keeps every one of its own refusals: a borrower who is overdue
 -- elsewhere, on hold, or at the ceiling keeps the raise WAITING and is told so, exactly as today.
--- Answers { landed, waiting, claim_id }. The caller holds the borrower's row lock.
+-- Answers { landed, waiting, claim_id }. The growth step says "auto" only when ALL of it landed; a part
+-- that waits makes it an ordinary claim on screen. The caller holds the borrower's row lock.
 create or replace function app_private.grant_raise_auto_at(p_user uuid, p_amount numeric, p_source text, p_ref uuid, p_now timestamptz)
 returns jsonb
 language plpgsql
@@ -181,7 +182,7 @@ revoke all on function app_private.grant_raise_auto_at(uuid, numeric, text, uuid
 -- A loan on the rule, fully repaid ON TIME at the full limit, 7 days or more after funding, that got no limit
 -- wheel (no limit_boost_spins row): the step that landed, the month used up, the top, a paced loan. It earns
 -- the day's extra Pandesal spin, the one a repayment under 7 days already earns (app_private.daily_quick_repay,
--- whose tests these are; that one keeps its own under-7-days and 48-hour tests). Points only.
+-- whose tests these are; that one keeps its own under-7-days and 48-hour tests). Points only. Tiers 2 to 5.
 create or replace function app_private.daily_repay_spin(l public.loans, p_cs numeric)
 returns boolean
 language sql
@@ -191,6 +192,8 @@ set search_path to ''
 as $function$
   select coalesce(
     app_private.loan_on_last4(l)
+    -- the tier rule only (tiers 2 to 5): legacy joiners and Indonesia are not on this rule
+    and coalesce(app_private.limit_ceiling(l.borrower_user_id)->>'group', '') in ('g2', 'g3', 'g4', 'g5')
     and l.borrower_user_id is not null and l.refunded_at is null and not coalesce(l.is_test, false)
     and l.repayment_status::text = 'Paid' and l.repaid_at is not null and l.funded_at is not null
     and l.repaid_at >= l.funded_at + make_interval(days => (app_private.ladder_rules()->>'early_min_days')::integer)
@@ -591,7 +594,7 @@ begin
       if app_private.loan_on_last4(l) then
         v_auto := app_private.grant_raise_auto_at(v_user, v_to - v_at, 'step', p_loan, p_now);
         return jsonb_build_object('status', 'applied', 'spin', false, 'kind', 'full', 'from_limit', v_at, 'to_limit', v_to,
-          'claim', coalesce((v_auto->>'waiting')::numeric, 0) > 0, 'auto', coalesce((v_auto->>'landed')::numeric, 0) > 0);
+          'claim', coalesce((v_auto->>'waiting')::numeric, 0) > 0, 'auto', coalesce((v_auto->>'landed')::numeric, 0) > 0 and coalesce((v_auto->>'waiting')::numeric, 0) <= 0);
       end if;
       v_claim := app_private.grant_raise_at(v_user, v_to - v_at, 'step', p_loan, p_now, true);
       return jsonb_build_object('status', 'applied', 'spin', false, 'kind', 'full', 'from_limit', v_at, 'to_limit', v_to, 'claim', v_claim is not null);
@@ -814,7 +817,7 @@ begin
     -- When a repayment counts for the full step (as app_private.apply_loan_progression_core_at).
     v_full_from := case
       -- last four days (20261213100000): the same date the growth step uses, never before the 7-day floor.
-      when v_tier_rule and app_private.loan_on_last4(l)
+      when v_tier_rule and not v_loan_paced and app_private.loan_on_last4(l)
         then greatest(app_private.early_rule_counts_from(l, false), app_private.loan_full_from_at(l))
       when v_tier_rule or v_now >= app_private.early_rule_all_from() then app_private.early_rule_counts_from(l, v_spin_rule)
       when l.funded_at >= timestamptz '2026-11-27 00:00:00+07'

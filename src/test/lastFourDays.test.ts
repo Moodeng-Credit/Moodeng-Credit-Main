@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { FULL_LAST_DAYS, LAST_FOUR_DAYS_FROM } from '@/config/creditTiers';
 import { parseLimitGrowth, parseRepayGrowth } from '@/lib/limitGrowth';
 import { previewPaidGrowth } from '@/lib/limitGrowthPreview';
 import { getPaidGrowthView, PAID_GROWTH_COPY } from '@/views/repay/PaidGrowthCard';
@@ -17,11 +16,9 @@ const ZONE = 'Asia/Manila';
 const ON = Date.parse('2026-12-19T00:00:00Z');
 
 describe('the last four days: the date', () => {
-   it('is off until switched on, in the app and the bots alike', () => {
-      expect(LAST_FOUR_DAYS_FROM).toBe(Number.POSITIVE_INFINITY);
-      expect(server.LAST_FOUR_DAYS_FROM).toBe(LAST_FOUR_DAYS_FROM);
-      expect(server.FULL_LAST_DAYS).toBe(FULL_LAST_DAYS);
-      expect(FULL_LAST_DAYS).toBe(4);
+   it('is off until switched on', () => {
+      expect(server.LAST_FOUR_DAYS_FROM).toBe(Number.POSITIVE_INFINITY);
+      expect(server.FULL_LAST_DAYS).toBe(4);
    });
 
    it('off: the full raise counts from the 2nd half, as before', () => {
