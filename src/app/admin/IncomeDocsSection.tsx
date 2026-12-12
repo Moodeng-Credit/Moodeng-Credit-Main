@@ -172,7 +172,7 @@ export default function IncomeDocsSection({
    const rejectedAccount = (d: AdminIncomeDocument) => d.user?.loan_access_status === 'rejected';
    // Sent back to fix: still listed (newest first, like everything else) so the upload can be seen
    // and approved anyway, but not counted as "to review".
-   const resent = docs.filter((d) => !d.decision && !rejectedAccount(d) && d.verdict === 'resend' && d.risk !== 'red');
+   const resent = docs.filter((d) => !d.decision && !rejectedAccount(d) && d.verdict === 'resend' && !incomeDocWaiting(d));
    const focused = docs.find((d) => d.id === focusId);
    const sinceMs = since ? Date.parse(since) : NaN;
    const shown = userId

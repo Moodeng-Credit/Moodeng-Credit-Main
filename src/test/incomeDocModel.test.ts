@@ -18,4 +18,9 @@ describe('income docs waiting on a decision', () => {
       expect(incomeDocWaiting({ ...doc, verdict: 'resend', risk: 'orange' })).toBe(false);
       expect(incomeDocWaiting({ ...doc, verdict: 'resend', risk: 'red' })).toBe(true);
    });
+
+   it('keeps screenshots we could not read: the borrower is asked for the PDF, a person still looks', () => {
+      expect(incomeDocWaiting({ ...doc, verdict: 'resend', risk: 'orange', resend_reason: 'photo_unclear' })).toBe(true);
+      expect(incomeDocWaiting({ ...doc, verdict: 'resend', risk: 'orange', resend_reason: 'unreadable' })).toBe(false);
+   });
 });

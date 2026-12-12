@@ -21,7 +21,7 @@ import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { GEMINI_MODEL } from './geminiModel.ts';
 import { type Extracted, mergeExtracted, normalizeExtracted, type PhotoRead, type PhotoReader } from './incomeDocs.ts';
 import { type CallOptions, callWithRetries } from './statementCalls.ts';
-import { dedupeRows, type ReaderRow, toReaderRow, toTransaction } from './statementChecks.ts';
+import { type ReaderRow, toReaderRow, toTransaction } from './statementChecks.ts';
 import { ARM_MAX_OUTPUT_TOKENS, geminiTry, imagePart, statementRequest } from './statementGemini.ts';
 
 export const PHOTO_READER_KEY = 'statement_photo_reader';
@@ -30,6 +30,26 @@ export const PHOTO_READER_FEATURE = 'income_photo_read';
 export const photoReaderOn = (value: unknown): boolean => typeof value === 'string' && value.trim().toLowerCase() === 'gemini';
 
 const notUsed = (why: string | null, extra: Partial<PhotoRead> = {}): PhotoRead => ({ doc: null, why, noCredit: false, off: false, model: GEMINI_MODEL, ...extra });
+
+/**
+ * Rows seen on two overlapping screenshots, kept once (first wins, order kept). Stricter than the test lab's
+ * dedupeRows, which drops any two rows sharing a "reference": the fallback reference is any 12–14 digit run in
+ * the row's text, and on a bank statement that can be the account number every transfer goes to, so real rows
+ * would vanish. Here a row is a repeat only when the date and the amount match as well, and then either the
+ * reference or the time and balance. Pure.
+ */
+export const onceEach = (rows: ReaderRow[]): ReaderRow[] => {
+   const seen = new Set<string>();
+   const kept: ReaderRow[] = [];
+   for (const r of rows) {
+      const base = `${r.date}|${Math.round(r.amount * 100)}`;
+      const keys = [r.reference ? `${base}|ref ${r.reference}` : null, r.balance != null ? `${base}|${r.time ?? ''}|${Math.round(r.balance * 100)}` : null].filter((k): k is string => !!k);
+      if (keys.some((k) => seen.has(k))) continue;
+      for (const k of keys) seen.add(k);
+      kept.push(r);
+   }
+   return kept;
+};
 
 /**
  * Every photo read whole by Gemini (one call each, all at once), rows put back on their photo's page number,
@@ -76,7 +96,7 @@ export const geminiPhotoRead = async (
          doc.transactions.forEach((t, j) => all.push(toReaderRow(t, kept[j])));
       });
       const merged = mergeExtracted(docs);
-      return { doc: { ...merged, transactions: dedupeRows(all).rows.map(toTransaction) }, why: null, noCredit: false, off: false, model: GEMINI_MODEL };
+      return { doc: { ...merged, transactions: onceEach(all).map(toTransaction) }, why: null, noCredit: false, off: false, model: GEMINI_MODEL };
    } catch (err) {
       return notUsed(`Gemini read failed: ${err instanceof Error ? err.message.slice(0, 160) : String(err)}`);
    }

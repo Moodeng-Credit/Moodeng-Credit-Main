@@ -841,6 +841,15 @@ export const pickPhotoRead = (live: Extracted | null, second: PhotoRead | null):
    if (live && live.readable && !STATEMENT_TYPES.has(live.doc_type)) return null;
    return alt;
 };
+/**
+ * Ask the borrower for the PDF? Only when what went wrong is our read of their screenshots: never with a fraud
+ * sign (risk red: a repeated reference number, a file on another account), never when a file itself looks
+ * tampered with (those are the team's to raise), and never for a photo they sent on Messenger unasked (those
+ * are never sent back). Pure.
+ */
+export const asksForPdf = (o: { badRead: boolean; risk: string; fileWarnings: boolean; unasked: boolean }): boolean =>
+   o.badRead && o.risk !== 'red' && !o.fileWarnings && !o.unasked;
+
 /** The team card's line about the photo reader: nothing when it is off. Pure. */
 export const photoReaderLine = (second: PhotoRead | null, used: boolean): string => {
    if (!second || second.off) return '';
@@ -1244,7 +1253,7 @@ export const RESEND_TEXT: Record<ResendReason, string> = {
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',
    // The rows we read from their screenshots don't add up (read_unreliable): the PDF's text is exact (2026-12-12).
    photo_unclear:
-      'We couldn’t read the numbers in your screenshots. Please send the PDF file of your history instead (in GCash: Transactions, tap the download icon, and it is emailed to you).',
+      'We couldn’t read the numbers in your screenshots. Please send the PDF file of your history or statement instead.',
    not_financial: 'This doesn’t look like proof of income. Please send a payslip, your earnings screen, or your GCash or Maya history.',
    old_document: 'This is more than 2 months old. Please send your latest one.',
    short_history: 'This doesn’t show enough history for the amount you’re asking. Please send your last 2–3 months.',
@@ -3199,8 +3208,8 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    // A resend ask still shows the team everything that was read: checks, what the document is, income, flags.
    if (verdict === 'resend' && reason) return askResend(patch, reason, [score == null ? 'No score' : `Score ${score}/100`, checkLine, memo].join('\n\n'));
    // Screenshots we could not read (the rows don't add up): ask for the PDF, whose text is exact. The team card
-   // still goes out with everything that was read. Not when a file itself looks tampered with: that is the team's.
-   if (badRead && !fileWarnings) return askResend(patch, 'photo_unclear', ['No score', checkLine, memo].join('\n\n'));
+   // still goes out with everything that was read, and the send stays on the team's list (incomeDocWaiting).
+   if (asksForPdf({ badRead, risk, fileWarnings: !!fileWarnings, unasked })) return askResend(patch, 'photo_unclear', ['No score', checkLine, memo].join('\n\n'));
    // Small steps ($40 today): every check passed → approved without a team decision.
    const stepAuto = verdict === 'looks_good' && step?.autoApprove === true;
    // Bigger asks: only when every AI opinion says lend and the score is high (income_doc_ai_auto).

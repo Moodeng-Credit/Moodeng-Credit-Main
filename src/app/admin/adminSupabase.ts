@@ -629,7 +629,7 @@ export async function getAdminHomeQueueCounts(): Promise<{ preScreenings: number
       optionalOk<AnyRow[]>(
          supabase
             .from('income_documents')
-            .select('decision, verdict, risk, user:users!income_documents_user_id_fkey(loan_access_status)')
+            .select('decision, verdict, risk, resend_reason, user:users!income_documents_user_id_fkey(loan_access_status)')
             .order('created_at', { ascending: false })
             .limit(100),
          []

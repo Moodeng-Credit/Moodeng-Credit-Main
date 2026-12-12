@@ -1,8 +1,8 @@
 // The live photo reader (statementPhotoLive.ts) against faked Gemini answers. Made-up rows only: no real
 // statement, and no call to Gemini (2026-12-12: the account had no credit, so none could be made).
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
-import { type Extracted, type PhotoRead, photoReaderLine, pickPhotoRead } from './incomeDocs.ts';
-import { geminiPhotoRead, makePhotoReader, PHOTO_READER_KEY, photoReaderOn } from './statementPhotoLive.ts';
+import { asksForPdf, type Extracted, type PhotoRead, photoReaderLine, pickPhotoRead } from './incomeDocs.ts';
+import { geminiPhotoRead, makePhotoReader, onceEach, PHOTO_READER_KEY, photoReaderOn } from './statementPhotoLive.ts';
 
 const photo = (name: string) => ({ name, mime: 'image/jpeg', bytes: new Uint8Array([255, 216, 255, 217]) });
 const rows = (from: number, n: number, startBalance: number) => {
@@ -127,4 +127,24 @@ Deno.test('which read is used: Gemini only for a history both agree on (or the l
    assert(photoReaderLine(second(history), true).includes('Rows read by the photo reader (gemini-test)'));
    assert(photoReaderLine(second(null, { why: 'Gemini has no credit left (top up in Google AI Studio)', noCredit: true }), false).includes('no credit left'));
    assert(photoReaderLine(second(doc('payslip')), false).includes('not a GCash / Maya / bank history'));
+});
+
+Deno.test('rows that share an account number are not repeats: only the same row on two screenshots is dropped', () => {
+   const row = (date: string, amount: number, balance: number | null, reference: string | null, time: string | null = null) => ({ date, time, description: 'Transfer to account 123456789012', reference, amount, balance, page: 1, source_text: 'Transfer to account 123456789012' });
+   // Three real transfers to one account: the 12-digit account number is read as each row's "reference".
+   const real = [row('2026-10-01', -500, 1500, '123456789012'), row('2026-10-02', -500, 1000, '123456789012'), row('2026-10-02', -700, 300, '123456789012')];
+   assertEquals(onceEach(real).length, 3);
+   // The same row on two screenshots: once.
+   assertEquals(onceEach([...real, { ...real[2], page: 2 }]).length, 3);
+   // No reference and no balance printed: nothing to tell a repeat by, so both stay.
+   assertEquals(onceEach([row('2026-10-03', -40, null, null), row('2026-10-03', -40, null, null)]).length, 2);
+});
+
+Deno.test('the PDF ask: only when what went wrong is our read of their screenshots', () => {
+   const base = { badRead: true, risk: 'orange', fileWarnings: false, unasked: false };
+   assert(asksForPdf(base));
+   assert(!asksForPdf({ ...base, badRead: false }));
+   assert(!asksForPdf({ ...base, risk: 'red' })); // a fraud sign is the team's to raise
+   assert(!asksForPdf({ ...base, fileWarnings: true })); // so is a file that looks tampered with
+   assert(!asksForPdf({ ...base, unasked: true })); // a photo dropped in Messenger unasked is never sent back
 });

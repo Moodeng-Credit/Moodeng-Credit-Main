@@ -69,7 +69,7 @@ const RESEND_FIX: Record<string, string> = {
    scanned_pdf: 'We couldn’t read your PDF. Please send screenshots of your history instead.',
    unsupported_file: 'We couldn’t open that photo type. Please send a screenshot or a JPG/PNG photo instead.',
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',
-   photo_unclear: 'We couldn’t read the numbers in your screenshots. Please send the PDF file of your history instead (in GCash: Transactions, tap the download icon, and it is emailed to you).',
+   photo_unclear: 'We couldn’t read the numbers in your screenshots. Please send the PDF file of your history or statement instead.',
    not_financial:
       'This doesn’t look like proof of income. Please send one of the examples shown: a payslip, your earnings screen, or your GCash or Maya history.',
    old_document: 'This is more than 2 months old. Please send your latest one.',
