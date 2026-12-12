@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
+import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
 
 const tx = (date: string, amount: number, balance: number | null, description = 'x') => ({ date, description, amount, balance, page: 1, source_text: `${date} ${amount}` });
 
@@ -615,4 +615,127 @@ Deno.test('monthly income: payslip net pay comes first; rows saved before `pay` 
    const { pay: _pay, ...legacy } = computeMetrics(store());
    assertEquals(monthlyIncome(legacy as Metrics), legacy.regular_deposits[0].amount);
    assert(monthlyIncome(legacy as Metrics) < legacy.monthly_in / 4);
+});
+
+// ---- 2026-12-12: three rules that graded a real, clean statement and a business permit wrongly (made-up rows) ----
+
+Deno.test('running balance: rows listed out of order (a payment before the cash-in that funded it) are not an edit', () => {
+   // GCash lists the payment first, the bank cash-in a minute later. Two such pairs used to be 3 breaks = red.
+   const rows = [
+      tx('2026-10-10', -200, 50, 'Transfer'),
+      tx('2026-10-11', -480, 50, 'Payment to courier'),
+      tx('2026-10-11', 480, 530, 'Received from bank'),
+      tx('2026-10-11', -760, 53, 'Payment to courier'),
+      tx('2026-10-11', 763, 813, 'Received from bank'),
+      tx('2026-10-11', 1100, 1153, 'Received from bank'),
+      tx('2026-10-11', -1110, 43, 'Sent to bank')
+   ];
+   assertEquals(balanceBreakRefs(rows), []);
+   const doc = base({
+      transactions: rows,
+      opening_balance: 250,
+      closing_balance: 43,
+      period_start: '2026-10-10',
+      period_end: '2026-10-11'
+   });
+   const flags = runChecks(doc, computeMetrics(doc), ctx);
+   assert(!flags.some((f) => f.code === 'running_balance' || f.code === 'balance_math'));
+   assert(buildSections(flags, { ok: true }).find((c) => c.key === 'authentic')!.status === 'pass');
+   // The same swap in a newest-first export, and as the very first two rows.
+   assertEquals(balanceBreakRefs([...rows].reverse()), []);
+   assertEquals(
+      balanceBreakRefs([
+         tx('2026-10-11', -480, 50, 'Payment'),
+         tx('2026-10-11', 480, 530, 'Received from bank'),
+         tx('2026-10-11', -30, 20, 'Payment')
+      ]),
+      []
+   );
+});
+
+Deno.test('running balance: a changed amount is still a break, however the rows are ordered', () => {
+   const rows = [
+      tx('2026-10-10', 1000, 1500, 'Received'),
+      tx('2026-10-11', -480, 1020, 'Payment'),
+      tx('2026-10-11', 9480, 1700, 'Received'), // the amount was changed; the balance follows from nothing
+      tx('2026-10-11', -300, 1400, 'Payment'),
+      tx('2026-10-12', -200, 1200, 'Payment')
+   ];
+   assertEquals(balanceBreakRefs(rows), ['T3']);
+   // Rows days apart are never treated as "listed out of order".
+   const apart = [
+      tx('2026-10-01', 0, 50, 'a'),
+      tx('2026-10-05', -480, 50, 'b'),
+      tx('2026-10-09', 480, 530, 'c'),
+      tx('2026-10-09', -30, 20, 'd')
+   ];
+   assert(balanceBreakRefs(apart).length > 0);
+});
+
+Deno.test("business permit: the business's name is the team's question, not \"someone else's document\"", () => {
+   const permit = base({
+      doc_type: 'business_permit',
+      holder_name: 'Sunrise Wellness Corporation',
+      institution: 'City Permits Office',
+      transactions: [],
+      period_start: '2026-01-05',
+      period_end: '2026-12-31'
+   });
+   const flags = runChecks(permit, computeMetrics(permit), ctx);
+   const codes = flags.map((f) => f.code);
+   assert(!codes.includes('name_mismatch'));
+   assertEquals(flags.find((f) => f.code === 'business_name_only')?.severity, 'orange');
+   assertEquals(riskOf(flags), 'orange');
+   assertEquals(verdictOf(flags, 'business_permit').verdict, 'needs_review'); // never an automatic resend or approval
+   assert(scoreOf(permit, computeMetrics(permit), flags) > 30); // no fake-sign cap
+   assertEquals(buildSections(flags, { ok: true }).find((c) => c.key === 'identity')!.status, 'warn');
+   // Any other document in a different person's name is still red.
+   const other = base({ holder_name: 'Pedro Reyes Lim' });
+   assertEquals(runChecks(other, computeMetrics(other), ctx).find((f) => f.code === 'name_mismatch')?.severity, 'red');
+   // The check after Didit says the same.
+   const late = nameRecheck(
+      {
+         flags: [{ code: 'name_not_checked', severity: 'info', detail: 'x' }],
+         checks: [],
+         extracted: { holder_name: 'Sunrise Wellness Corporation', doc_type: 'business_permit' }
+      },
+      'Maria Santos Cruz'
+   );
+   assertEquals(late?.flags.at(-1)?.code, 'business_name_only');
+});
+
+Deno.test('no name printed: "Name matches ID" is not checked, not passed', () => {
+   const doc = base({ holder_name: null });
+   const flags = runChecks(doc, computeMetrics(doc), ctx);
+   assert(flags.some((f) => f.code === 'name_not_on_document' && f.severity === 'info'));
+   assertEquals(buildSections(flags, { ok: true }).find((c) => c.key === 'identity')!.status, 'skip');
+   assertEquals(riskOf(flags), riskOf(flags.filter((f) => f.code !== 'name_not_on_document'))); // a note only
+});
+
+Deno.test('regular income: an amount seen in two months is not pay unless it looks like pay', () => {
+   // A seller: many senders, plus ₱1,500 top-ups from their own bank in two calendar months (two weeks apart).
+   const seller = base({
+      period_start: '2026-09-20',
+      period_end: '2026-10-18',
+      transactions: [
+         tx('2026-09-22', 9600, null, 'Transfer from 0917'),
+         tx('2026-09-28', 1500, null, 'Received from own bank'),
+         tx('2026-10-02', 11500, null, 'Transfer from 0908'),
+         tx('2026-10-09', 23500, null, 'Received from remittance'),
+         tx('2026-10-12', 1500, null, 'Received from own bank'),
+         tx('2026-10-15', 14000, null, 'Transfer from 0910')
+      ]
+   });
+   const m = computeMetrics(seller);
+   assert(m.regular_deposits.length > 0 && !m.pay);
+   assertEquals(hasRegularPay(seller, m), false);
+   const flags = runChecks(seller, m, smallLoan);
+   assert(flags.some((f) => f.code === 'no_regular_income'));
+   assert(!buildMemo(seller, m, flags).includes('Regular deposit'));
+   // A salary about a month apart still is.
+   const m2 = computeMetrics(base());
+   assertEquals(hasRegularPay(base(), m2), !!m2.pay);
+   // Rows saved before `pay` existed keep the old rule.
+   const { pay: _p, ...oldRow } = m;
+   assertEquals(hasRegularPay(seller, oldRow as Metrics), true);
 });
