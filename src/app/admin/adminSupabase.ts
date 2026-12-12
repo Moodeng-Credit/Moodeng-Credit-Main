@@ -3518,6 +3518,14 @@ export async function listSentBackSince(userIds: string[], since: string): Promi
    ];
 }
 
+/** Id and send time of each proof-of-income send from one borrower: lets their page decide a document it shows. */
+export async function listIncomeDocIdsForUser(userId: string): Promise<Array<{ id: string; created_at: string }>> {
+   const data = await requireOk(
+      getSupabaseBrowserClient().from('income_documents').select('id, created_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(50)
+   );
+   return (data ?? []) as Array<{ id: string; created_at: string }>;
+}
+
 export async function decideIncomeDocument(id: string, decision: 'approved' | 'declined', reason: string | null): Promise<void> {
    await requireOk(getSupabaseBrowserClient().rpc('decide_income_document', { p_id: id, p_decision: decision, p_reason: reason }));
 }
