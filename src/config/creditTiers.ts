@@ -102,6 +102,15 @@ export const EARLY_MIN_DAYS = 7;
  */
 export const LADDER5_FROM = Date.parse('2026-12-08T00:00:00+07:00');
 /**
+ * "The last four days" (migration 20261213100000_last_four_days_auto_raise.sql): a loan FUNDED from this moment
+ * earns its tier's full step only when repaid in the last FULL_LAST_DAYS days before the due day (and on it),
+ * and that step lands by itself (no Claim tap). The database decides and the app shows the database's dates
+ * (public.my_limit_growth: full_from, full_auto). Infinity = off. Same value as LAST_FOUR_DAYS_FROM in
+ * supabase/functions/_shared/creditAndPoints.ts.
+ */
+export const LAST_FOUR_DAYS_FROM: number = Number.POSITIVE_INFINITY;
+export const FULL_LAST_DAYS = 4;
+/**
  * Borrowers who joined before this are left exactly as they were (George, 2026-11-28): the database gives
  * them the old ceiling and the 'step' mode, and every rule here then takes the path it took before.
  */

@@ -2,13 +2,13 @@
 // (snake_case, as public.my_limit_growth and confirm-loan-payment send it) run through the real parsers, so a
 // preview shows exactly what the parsers would give the screens. Fixed dates: screenshots stay the same.
 //   Repay:      /repay-preview?grow=early|spin|same|full|used|top|grace|late|notfull
-//   Paid:       /repay-preview?paid=1&grow=one|full|grace|spin|used|top|late
+//   Paid:       /repay-preview?paid=1&grow=one|full|auto|grace|spin|used|top|late  (auto = the last four days)
 //   Dashboard:  ?month=0|1|3 (used of a $3 month)
 // Not a real borrower: sample numbers only.
 import { type LimitGrowth, parseLimitGrowth, parseRepayGrowth, type RepayGrowth } from '@/lib/limitGrowth';
 
 export const REPAY_GROW_PREVIEWS = ['early', 'spin', 'same', 'full', 'used', 'top', 'grace', 'late', 'notfull'] as const;
-export const PAID_GROW_PREVIEWS = ['one', 'full', 'grace', 'spin', 'used', 'top', 'late'] as const;
+export const PAID_GROW_PREVIEWS = ['one', 'full', 'auto', 'grace', 'spin', 'used', 'top', 'late'] as const;
 export type RepayGrowPreview = (typeof REPAY_GROW_PREVIEWS)[number];
 export type PaidGrowPreview = (typeof PAID_GROW_PREVIEWS)[number];
 
@@ -94,6 +94,14 @@ export const previewPaidGrowth = (param: string | null): PaidGrowthPreview | nul
          return { growth: after(1), repayGrowth: paid(1, null), levelUp: { plusOne: true }, claimTotal: 1 };
       case 'full':
          return { growth: after(2, { streak: { count: 3, every: 3, amount: 1 } }), repayGrowth: paid(2, null), levelUp: {}, claimTotal: 2 };
+      case 'auto':
+         // The last four days: the step is already on the limit, nothing waits.
+         return {
+            growth: after(2, { streak: { count: 3, every: 3, amount: 1 } }),
+            repayGrowth: parseRepayGrowth({ amount: 2, none_reason: null, auto: true, to: 17 }) as RepayGrowth,
+            levelUp: {},
+            claimTotal: 0
+         };
       case 'grace':
          return { growth: after(1), repayGrowth: paid(1, null), levelUp: { grace: true }, claimTotal: 1 };
       case 'spin':

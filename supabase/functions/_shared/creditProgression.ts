@@ -34,7 +34,7 @@ import {
    ladderGroup,
    MAX_CREDIT_LIMIT,
    MIN_CREDIT_LIMIT,
-   secondHalfStartAt,
+   fullRaiseFromAt,
    STARTING_CREDIT_LIMIT,
    toNumber
 } from './creditAndPoints.ts';
@@ -51,6 +51,8 @@ export type SideEffectError = { type: 'award_points' | 'loan_notification' | 'cr
 // moved; fromLimit / toLimit are the limit they have earned before and after.
 // grace: repaid late but within 48 hours after the end of the due day (spec 6w): this is HALF the on-time step.
 // plusOne: the +$1 for an on-time repayment that earned no raise of its own (_shared/repayPlusOne.ts).
+// auto: the step LANDED by itself (repaid in the last four days, migration 20261213100000): the stored limit
+// is already toLimit and there is nothing to claim.
 export type CreditLevelUp = {
    fromLimit: number;
    toLimit: number;
@@ -59,6 +61,7 @@ export type CreditLevelUp = {
    claim?: boolean;
    grace?: true;
    plusOne?: true;
+   auto?: true;
 };
 
 /**
@@ -113,6 +116,8 @@ export type ProgressionAnswer = {
    cs?: number | string;
    /** The raise is a row the borrower claims (spec 6p), not yet on users.cs. */
    claim?: boolean;
+   /** The step landed by itself (the last four days): already on users.cs. */
+   auto?: boolean;
    /** The sure path: a lost spin's notch, and the count of on-time repayments (with a guaranteed +$1 when due). */
    notch?: { notches?: number; need?: number; bump?: { status?: string } | null } | null;
    sure?: { count?: number; every?: number; bump?: { status?: string } | null } | null;
@@ -374,7 +379,7 @@ export const applyCreditProgression = async (
          // The tier rule. Which case it is, is the database's decision (its own clock:
          // app_private.loan_reward_from_at, the 7-day floor, on time or not); this is only our reading, for
          // the team alerts below. No draw is sent: a tier spin is drawn by the database.
-         const secondHalf = secondHalfStartAt(fundedAt, dueDate, dueTimezone);
+         const secondHalf = fullRaiseFromAt(fundedAt, dueDate, dueTimezone);
          const paid = Date.parse(paidAtIso);
          kind = secondHalf !== null && Number.isFinite(paid) && paid >= secondHalf.getTime() ? 'full' : 'early';
          target = capTo(current, kind === 'full' ? (group?.step ?? 0) : (group?.earlyMax ?? 0), capAt);
@@ -418,7 +423,8 @@ export const applyCreditProgression = async (
                toLimit: to,
                spin: Boolean(answer.spin),
                ...(answer.claim ? { claim: true } : {}),
-               ...(answer.kind === 'grace' ? { grace: true as const } : {})
+               ...(answer.kind === 'grace' ? { grace: true as const } : {}),
+               ...(answer.auto === true ? { auto: true as const } : {})
             });
          case 'waiting':
             return end('waiting', {

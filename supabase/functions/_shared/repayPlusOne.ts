@@ -13,14 +13,16 @@
 //   creditLevelUp: the +$1 as a level-up ({ fromLimit, toLimit, claim, plusOne: true }), or the growth step's own
 //                  level-up. Never one with nothing earned (toLimit must be above fromLimit).
 //   growth:        { amount, none_reason }: what this repayment added (0 allowed) and, when 0, why
-//                  (month_used | at_top | late | not_full_limit, else null).
+//                  (month_used | at_top | late | not_full_limit, else null). Plus { auto: true, to } when the
+//                  step landed by itself (the last four days, migration 20261213100000): nothing to claim.
 import type { CreditLevelUp, ProgressionOutcome } from './creditProgression.ts';
 
 // deno-lint-ignore no-explicit-any
 type Admin = any;
 
 export type RepayGrowthNoneReason = 'month_used' | 'at_top' | 'late' | 'not_full_limit';
-export type RepayGrowth = { amount: number; none_reason: RepayGrowthNoneReason | null };
+/** auto + to: the raise landed by itself (the last four days); `to` is the limit they now have. */
+export type RepayGrowth = { amount: number; none_reason: RepayGrowthNoneReason | null; auto?: true; to?: number };
 
 /** What public.apply_repay_plus_one answers. */
 export type RepayPlusOneAnswer = {
@@ -101,7 +103,10 @@ export const applyRepayPlusOne = async (
          // Applied but the numbers did not come back: the +$1 is written; say it without a level-up.
          return { levelUp: stepUp, growth: { amount: 1, none_reason: null }, error: null };
       }
-      if (stepUp) return { levelUp: stepUp, growth: { amount: stepUp.toLimit - stepUp.fromLimit, none_reason: null }, error: null };
+      if (stepUp) {
+         const landed = stepUp.auto ? { auto: true as const, to: stepUp.toLimit } : {};
+         return { levelUp: stepUp, growth: { amount: stepUp.toLimit - stepUp.fromLimit, none_reason: null, ...landed }, error: null };
+      }
       return { levelUp: null, growth: { amount: 0, none_reason: growthNoneReason(answer.reason) }, error: null };
    } catch (err) {
       return { levelUp: asBefore, growth: null, error: `+$1 not checked: ${err instanceof Error ? err.message : String(err)}` };
