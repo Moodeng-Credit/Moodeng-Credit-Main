@@ -1,6 +1,7 @@
+import { docMonthlyPhp } from './incomeLadder.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
+import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
 
 const tx = (date: string, amount: number, balance: number | null, description = 'x') => ({ date, description, amount, balance, page: 1, source_text: `${date} ${amount}` });
 
@@ -827,4 +828,51 @@ Deno.test('the memo says why the score is what it is', () => {
    assert(buildMemo(doc, m, flags).endsWith(line));
    const red = [...flags, { code: 'same_file_other_account', severity: 'red' as const, detail: 'x' }];
    assert(scoreLine(doc, m, red).includes('held at 30'));
+});
+
+// ---- 2026-12-12: turnover is not income (made-up rows) ----
+
+Deno.test('money in that is not income: own accounts, loans, reversals, in-and-out the same day', () => {
+   const rows = [
+      tx('2026-10-01', 9000, 9100, 'Transfer from 09180000002 to 09171234567'), // from someone else: stays
+      tx('2026-10-02', 2000, 11100, 'Received GCash from Example Bank with account ending in 4321 and invno:1'),
+      tx('2026-10-03', -5000, 6100, 'Sent GCash to Example Bank with account ending in 4321'), // same account both ways: theirs
+      tx('2026-10-04', 3000, 9100, 'GLoan disbursement'),
+      tx('2026-10-05', 700, 9800, 'Reversal transaction'),
+      tx('2026-10-06', 14000, 23800, 'Send Money'),
+      tx('2026-10-06', -14010, 9790, 'Sent GCash to Other Bank with account ending in 9999'), // the 14,000 passing through
+      tx('2026-10-08', 400, 10190, 'Send Money'),
+      tx('2026-10-08', -400, 9790, 'Buy Load'), // small: everyday spending, not pass-through
+      tx('2026-10-20', 6000, 15790, 'Transfer from own bank') // their pay moved over from their bank, nothing sent back: stays
+   ];
+   const out = notIncomeRows(rows);
+   const by = Object.fromEntries(out.map((x) => [x.kind, x]));
+   assertEquals(by.own_account, { kind: 'own_account', total: 2000, refs: ['T2'] });
+   assertEquals(by.loan.total, 3000);
+   assertEquals(by.reversal.total, 700);
+   assertEquals(by.in_and_out, { kind: 'in_and_out', total: 14000, refs: ['T6'] });
+   const doc = base({ transactions: rows, period_start: '2026-10-01', period_end: '2026-10-30', opening_balance: null, closing_balance: null });
+   const m = computeMetrics(doc);
+   assertEquals(m.total_in, 35100);
+   assertEquals(m.income_in, Math.round((15400 / (30 / 30.4)) * 100) / 100); // 9,000 + 400 + 6,000
+   assertEquals(monthlyIncome(m), m.income_in);
+   assert(incomeBasis(doc, m).includes('NO pay pattern'));
+   const memo = buildMemo(doc, m, []);
+   assert(memo.includes('Not counted as income'));
+   assert(memo.includes('No pay pattern'));
+});
+
+Deno.test('the income figure: pay first; old rows keep all money in; an untrusted read gives none', () => {
+   const doc = base();
+   const m = computeMetrics(doc);
+   assert(m.pay);
+   assertEquals(monthlyIncome(m), m.pay!.monthly); // a pay deposit still wins
+   assertEquals(incomeBasis(doc, m), 'a deposit that looks like pay');
+   const noPay = { ...m, pay: null };
+   const { income_in: _i, not_income: _n, ...old } = noPay; // saved before 2026-12-12
+   assertEquals(monthlyIncome(old), m.monthly_in);
+   assertEquals(monthlyIncome({ ...noPay, income_in: null }), 0);
+   assertEquals(docMonthlyPhp({ currency: 'PHP', doc_type: 'gcash_history', pay: null, monthly_in: 104000, income_in: 30000 }), 30000);
+   assertEquals(docMonthlyPhp({ currency: 'PHP', doc_type: 'gcash_history', pay: null, monthly_in: 104000 }), 104000);
+   assertEquals(docMonthlyPhp({ currency: 'PHP', doc_type: 'gcash_history', pay: null, monthly_in: 104000, income_in: null }), null);
 });

@@ -4,7 +4,7 @@
 // The monthly amount a document shows: a payslip's counted pay (countedPay: gross, less heavy deductions) scaled to a
 // full month by the period it covers (a ₱9k half-month payslip ≈ ₱18k a month); anything else (bank statement, GCash) the biggest regular
 // deposit that looks like pay (metrics.pay, 2026-12-01; rows read before then: the biggest regular
-// deposit), else money in per month. Mirrors app_private.income_doc_monthly_php
+// deposit), else money in per month less what is plainly not income (metrics.income_in). Mirrors app_private.income_doc_monthly_php
 // (migration 20261127030000), which the income ceiling uses for team-approved documents from the last
 // 3 months.
 import { ladderGroupForMonthlyPhp } from './creditAndPoints.ts';
@@ -19,6 +19,8 @@ export type DocMonthlyInput = {
    /** incomeDocs Metrics.pay: null = no deposit looks like pay; absent (undefined) = read before 2026-12-01. */
    pay?: { monthly?: number | null } | null;
    monthly_in?: number | null;
+   /** incomeDocs Metrics.income_in: money in less what is plainly not income. Null = untrusted read; absent = read before 2026-12-12. */
+   income_in?: number | null;
 };
 
 /** Shortest payslip period that is scaled up to a month (SQL app_private.income_doc_monthly_php keeps the same). */
@@ -52,7 +54,8 @@ export const docMonthlyPhp = (input: DocMonthlyInput): number | null => {
    // A small transfer seen in two months is not income (a store owner read as ₱1,000/month, 2026-12-01).
    const regular = Number(input.pay !== undefined ? (input.pay?.monthly ?? 0) : (input.regular_deposits?.[0]?.amount ?? 0));
    if (regular > 0) return Math.round(regular);
-   const monthlyIn = Number(input.monthly_in ?? 0);
+   // Turnover is not income (2026-12-12): own-account moves, loans, reversals and same-day in-and-out are out.
+   const monthlyIn = Number(input.income_in !== undefined ? (input.income_in ?? 0) : (input.monthly_in ?? 0));
    if (monthlyIn > 0) return Math.round(monthlyIn);
    return net > 0 ? Math.round(net) : null;
 };
