@@ -2065,6 +2065,21 @@ export default function LoanRequestModal({
    // Every request needs both lines on the account (George, 2026-11-15): Messenger with its ID (sent the
    // code) AND a confirmed WhatsApp. Whoever is missing either does the step; once both are saved it's skipped.
    const needsContactsStep = !isIdLoan && contactSteps.contacts && (!user.hasMessengerLink || !user.whatsappVerified || needsReminders);
+   // Contact lines BEFORE the statement / income front step (George, 2026-12-12): a returning borrower was sent
+   // off for proof of income first, waited on the team, and would only then have met the WhatsApp step. Everything
+   // that decides whether they can send at all comes first; the income screens are the last stop.
+   const contactsBeforeFront =
+      showFrontStep &&
+      needsContactsStep &&
+      !contactsStepDone &&
+      !shouldShowReferralStep &&
+      !isLoanAccessPending &&
+      !isLoanAccessRejected &&
+      !needsLoanAccessConnect;
+   useEffect(() => {
+      if (!isOpen || !contactsBeforeFront || showContactsStep) return;
+      setShowContactsStep(true);
+   }, [isOpen, contactsBeforeFront, showContactsStep]);
    // No job on the profile (and none typed in the bio step just now): ask once, saved to the profile.
    const needsJobStep = !isIdLoan && !user.profession?.trim() && !borrowerContext.profession?.trim();
 
@@ -3198,11 +3213,20 @@ export default function LoanRequestModal({
    const handleContactsStepContinue = () => {
       setContactsStepDone(true);
       setShowContactsStep(false);
+      // Reached ahead of the statement / income step (it is still waiting): nothing to send yet, that step is
+      // next. Read from the form's state, not a flag, so it also holds after the Messenger hop reloads the page.
+      if (showFrontStep) return;
       handleLoanFormSubmit({ preventDefault: () => {} } as React.FormEvent<HTMLFormElement>);
    };
 
    // The contacts step is the first stop after the terms, so Back returns to the terms.
    const handleContactsStepBack = () => {
+      // It was the first screen: there is nothing behind it, so Back closes the form.
+      if (showFrontStep) {
+         setShowContactsStep(false);
+         onClose();
+         return;
+      }
       setShowContactsStep(false);
       setShowBorrowerContextStep(false);
    };
