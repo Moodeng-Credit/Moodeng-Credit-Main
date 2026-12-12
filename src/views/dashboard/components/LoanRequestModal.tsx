@@ -2065,6 +2065,23 @@ export default function LoanRequestModal({
    // Every request needs both lines on the account (George, 2026-11-15): Messenger with its ID (sent the
    // code) AND a confirmed WhatsApp. Whoever is missing either does the step; once both are saved it's skipped.
    const needsContactsStep = !isIdLoan && contactSteps.contacts && (!user.hasMessengerLink || !user.whatsappVerified || needsReminders);
+   // Contact lines BEFORE the statement / income front step (George, 2026-12-12): a returning borrower was sent
+   // off for proof of income first, waited on the team, and would only then have met the WhatsApp step. Everything
+   // that decides whether they can send at all comes first; the income screens are the last stop.
+   const [contactsFirst, setContactsFirst] = useState(false);
+   const contactsBeforeFront =
+      showFrontStep &&
+      needsContactsStep &&
+      !contactsStepDone &&
+      !shouldShowReferralStep &&
+      !isLoanAccessPending &&
+      !isLoanAccessRejected &&
+      !needsLoanAccessConnect;
+   useEffect(() => {
+      if (!isOpen || !contactsBeforeFront || showContactsStep) return;
+      setContactsFirst(true);
+      setShowContactsStep(true);
+   }, [isOpen, contactsBeforeFront, showContactsStep]);
    // No job on the profile (and none typed in the bio step just now): ask once, saved to the profile.
    const needsJobStep = !isIdLoan && !user.profession?.trim() && !borrowerContext.profession?.trim();
 
@@ -2081,9 +2098,12 @@ export default function LoanRequestModal({
    // flag flips off when the answer saves), so the count doesn't shrink under them mid-flow.
    const needsSocialStep =
       !isIdLoan && Number(loanAmount) >= SOCIAL_HANDLES_MIN_USD && (needsSocialHandles(socialHandles) || socialStepDone);
+   const contactsOnRail = needsContactsStep || contactsStepDone;
    const requestSteps: RequestStepKey[] = [
+      // Asked ahead of the statement / income screen (contactsBeforeFront): first dot, so the count never steps back.
+      ...(contactsOnRail && contactsFirst ? (['contacts'] as const) : []),
       'terms',
-      ...(needsContactsStep || contactsStepDone ? (['contacts'] as const) : []),
+      ...(contactsOnRail && !contactsFirst ? (['contacts'] as const) : []),
       ...(needsSocialStep ? (['social'] as const) : []),
       ...(isMultiStepRequestFlow ? (['bio1', 'bio2'] as const) : []),
       ...(needsJobStep || jobStepDone ? (['job'] as const) : []),
@@ -3198,11 +3218,22 @@ export default function LoanRequestModal({
    const handleContactsStepContinue = () => {
       setContactsStepDone(true);
       setShowContactsStep(false);
+      // Opened ahead of the statement / income step (contactsFirst): nothing to send yet, the form carries on
+      // from its start. Keyed on how this step was opened, not on what the statement check says now: they may
+      // sit in Messenger for minutes. (After the Messenger hop reloads the page the effect sets it again.)
+      if (contactsFirst) return;
       handleLoanFormSubmit({ preventDefault: () => {} } as React.FormEvent<HTMLFormElement>);
    };
 
    // The contacts step is the first stop after the terms, so Back returns to the terms.
    const handleContactsStepBack = () => {
+      // It was the first screen: there is nothing behind it, so Back closes the form.
+      if (contactsFirst) {
+         setContactsFirst(false);
+         setShowContactsStep(false);
+         onClose();
+         return;
+      }
       setShowContactsStep(false);
       setShowBorrowerContextStep(false);
    };

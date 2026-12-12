@@ -50,6 +50,8 @@ const supa = vi.hoisted(() => {
    });
    return { state, client, rpcCalls };
 });
+// The contact step needs providers this file does not mount; a marker is enough to see where it sits.
+vi.mock('@/views/dashboard/components/ContactsStep', () => ({ default: () => h('div', { 'data-testid': 'contacts-step-stub' }, 'How can we reach you') }));
 vi.mock('@/lib/supabase/client', () => ({ getSupabaseBrowserClient: () => supa.client }));
 vi.mock('posthog-js', () => ({ default: { capture: vi.fn(), identify: vi.fn() } }));
 vi.mock('react-redux', () => ({ useDispatch: () => vi.fn(), useSelector: () => null }));
@@ -135,6 +137,8 @@ const TO_GCASH = {
 };
 
 const MODAL_USER = { id: 'u-test', username: 'tester', email: 'tester@example.test', market: 'PH', loanAccessStatus: 'approved' } as never;
+// Messenger + WhatsApp already connected: the contact step has nothing to ask, so the statement step is first.
+const LINKED_USER = { ...(MODAL_USER as object), hasMessengerLink: true, whatsappVerified: true } as never;
 const modalProps = () => ({
    clickOutsideRef: { current: null },
    isOpen: true,
@@ -185,13 +189,24 @@ describe('statement step switched off: identical markup', () => {
    }
    it('switched on (required, stale): the step is at the front of the form, the form is not there yet', async () => {
       supa.state.mode = 'on';
-      const props = modalProps();
+      const props = { ...modalProps(), user: LINKED_USER };
       await mount(h(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, h(LoanRequestModal, props as never)));
       for (let i = 0; i < 10 && !container.querySelector('.ivx'); i++) await settle(100);
       expect(container.querySelector('[data-testid=statement-step] .ivx')).not.toBeNull();
       expect(container.textContent).toContain('Your last 30 days');
       expect(container.textContent).not.toContain('Set your loan terms');
       expect(container.querySelector('form')).toBeNull();
+      expect(props.handleSubmit).not.toHaveBeenCalled();
+   });
+   it('switched on, Messenger / WhatsApp still missing: the contact step comes before the statement step; nothing is sent', async () => {
+      supa.state.mode = 'on';
+      const props = modalProps();
+      await mount(h(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, h(LoanRequestModal, props as never)));
+      for (let i = 0; i < 10 && !container.textContent?.includes('How can we reach you'); i++) await settle(100);
+      expect(container.textContent).toContain('How can we reach you');
+      expect(container.querySelector('[data-testid=statement-step]')).toBeNull();
+      expect(container.textContent).not.toContain('Set your loan terms');
+      expect(container.textContent).toContain('Step 1 of');
       expect(props.handleSubmit).not.toHaveBeenCalled();
    });
    it('Indonesia (ID loan rules): never asked, the form as before', async () => {
@@ -203,7 +218,7 @@ describe('statement step switched off: identical markup', () => {
    });
    it('a send while the answer is still loading (auto-submit / back from KYC use the same handler) waits, then shows the step; nothing is sent', async () => {
       supa.state.mode = 'slow-on';
-      const props = { ...modalProps(), reason: 'Rice and school fees for my two kids', autoSubmit: true };
+      const props = { ...modalProps(), user: LINKED_USER, reason: 'Rice and school fees for my two kids', autoSubmit: true };
       await mount(h(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, h(LoanRequestModal, props as never)));
       await settle(30);
       const form = container.querySelector('form') as HTMLFormElement;
@@ -220,7 +235,7 @@ describe('statement step switched off: identical markup', () => {
    it('inside the loan form: "I can\'t do this" → "I don\'t have one" → "None of these" → a teammate → the form', async () => {
       supa.state.mode = 'on';
       window.matchMedia = ((q: string) => ({ matches: /reduce/.test(q), media: q, addEventListener() {}, removeEventListener() {}, addListener() {}, removeListener() {} })) as unknown as typeof window.matchMedia;
-      const props = modalProps();
+      const props = { ...modalProps(), user: LINKED_USER };
       await mount(h(QueryClientProvider, { client: new QueryClient({ defaultOptions: { queries: { retry: false } } }) }, h(LoanRequestModal, props as never)));
       for (let i = 0; i < 10 && !container.querySelector('.ivx'); i++) await settle(100);
       const click = async (el: Element | null | undefined) => {
