@@ -294,6 +294,32 @@ const nameTokens = (name: string | null | undefined) =>
          .filter((t) => t.length > 1)
    );
 
+/**
+ * A business permit is in the BUSINESS's name ("Royal Excellence Lifestyle Corporation"), which can never match
+ * a person's ID, so "someone else's document" (red, score capped at 30) was wrong by construction (2026-12-12).
+ * What it really leaves open is whether the business is theirs: the team's question, not a fake sign.
+ */
+export const BUSINESS_NAME_FLAG = 'business_name_only';
+export const nameMismatchFlag = (
+   docType: string | null | undefined,
+   holder: string | null | undefined,
+   kycName: string | null | undefined,
+   after = ''
+): Flag =>
+   docType === 'business_permit'
+      ? {
+           code: BUSINESS_NAME_FLAG,
+           severity: 'orange',
+           detail: `The permit is in the business's name “${holder}”. Nothing on it shows that ${kycName} owns it or works there${after}.`
+        }
+      : after
+        ? {
+             code: 'name_mismatch_after_id',
+             severity: 'red',
+             detail: `Name on document “${holder}” doesn't match their ID name “${kycName}”${after}.`
+          }
+        : { code: 'name_mismatch', severity: 'red', detail: `Name on document "${holder}" doesn't match the ID name "${kycName}".` };
+
 /** True when two names share at least two words (or the only word of a one-word name). */
 export const namesMatch = (a: string | null | undefined, b: string | null | undefined) => {
    const x = nameTokens(a);
@@ -427,6 +453,15 @@ export const monthlyIncome = (metrics: Metrics) => {
    if (metrics.pay === undefined) return metrics.regular_deposits[0]?.amount || metrics.monthly_in;
    return metrics.pay?.monthly || metrics.monthly_in;
 };
+
+/**
+ * Regular pay is shown: a payslip's net pay, or the deposit that looks like pay (metrics.pay: about a month
+ * apart, a real share of the money in). Until 2026-12-12 ANY amount seen in two calendar months counted
+ * (regular_deposits), so ₱1,500 top-ups from the borrower's own bank made a seller's statement read
+ * "Regular income ✅" and earned the 20 points. Rows saved before `pay` existed keep the old rule. Pure.
+ */
+export const hasRegularPay = (doc: Pick<Extracted, 'payslip'>, metrics: Metrics) =>
+   !!doc.payslip?.net_pay || (metrics.pay === undefined ? metrics.regular_deposits.length > 0 : !!metrics.pay);
 
 /** monthlyIncome in USD. */
 export const monthlyIncomeUsd = (doc: Extracted, metrics: Metrics) => {
@@ -565,6 +600,81 @@ export const hasHistoryForPayday = (payslip: SalaryDoc, others: SalaryDoc[]) =>
    others.some((h) => HISTORY_TYPES.has(h.doc_type) && salaryCheck(payslip, h) !== null);
 
 /** Rule checks: edits, identity, and ability to repay. Pure. */
+// ---- Running balance (2026-12-12) ------------------------------------------------------------------
+// A statement can list rows out of order and still be honest. GCash prints a payment one row BEFORE the
+// bank cash-in that funded it a minute later (−485 → 45.14, then +485 → 530.14): row to row that is two
+// "breaks", and a second pair made three, which turned a clean 108-row statement red ("edited") and capped
+// its score at 30 — though opening + rows = closing to the centavo. So a break is first tried as a
+// reordering: can this row and the next few (same day or the next) be put in an order where every balance
+// follows from the one before, and does the row after them still follow? Only what stays unexplained counts.
+// An edit can't hide behind this: changing an amount still leaves a balance that follows from nothing.
+const REORDER_WINDOW = 6;
+const BALANCE_SLACK = 1;
+type BalRow = { amount: number; balance: number };
+/** The balance the rows end on when some order of them chains from `state` (null = any start), else null. */
+const chainEnd = (rows: BalRow[], state: number | null, forward: boolean): number | null => {
+   if (!rows.length) return state;
+   for (let k = 0; k < rows.length; k++) {
+      const r = rows[k];
+      // Oldest first: this row's balance is the one before plus its amount. Newest first: this row's balance is
+      // what the row above started from (its balance minus its amount).
+      const fits = state == null || Math.abs(forward ? state + r.amount - r.balance : r.balance - state) <= BALANCE_SLACK;
+      if (!fits) continue;
+      const end = chainEnd([...rows.slice(0, k), ...rows.slice(k + 1)], forward ? r.balance : r.balance - r.amount, forward);
+      if (end != null) return end;
+   }
+   return null;
+};
+const dayNumber = (date: string) => Math.floor(Date.parse(date.slice(0, 10)) / 86_400_000);
+/** Last index of the shortest run of rows starting at `from` that is only out of order, or null. */
+const reorderedUntil = (tx: ExtractedTransaction[], from: number): number | null => {
+   const before = from > 0 ? tx[from - 1] : null;
+   const day = dayNumber(tx[from].date);
+   for (let end = from + 1; end < tx.length && end < from + REORDER_WINDOW; end++) {
+      const rows = tx.slice(from, end + 1);
+      if (rows.some((r) => r.balance == null || !(Math.abs(dayNumber(r.date) - day) <= 1))) return null;
+      const next = tx[end + 1];
+      for (const forward of [true, false]) {
+         const start = before?.balance == null ? null : forward ? before.balance : before.balance - before.amount;
+         const last = chainEnd(rows as BalRow[], start, forward);
+         if (last == null) continue;
+         if (!next || next.balance == null) return end;
+         if (Math.abs(forward ? last + next.amount - next.balance : next.balance - last) <= BALANCE_SLACK) return end;
+      }
+   }
+   return null;
+};
+/** Rows ("T5") whose running balance follows from nothing, even after allowing rows listed out of order. Pure. */
+export const balanceBreakRefs = (tx: ExtractedTransaction[]): string[] => {
+   const breaks: string[] = [];
+   let i = 1;
+   while (i < tx.length) {
+      const prev = tx[i - 1].balance;
+      const cur = tx[i].balance;
+      if (prev == null || cur == null) {
+         i++;
+         continue;
+      }
+      // Newest-first exports (GCash) run the other way; accept either direction.
+      const forward = Math.abs(prev + tx[i].amount - cur) <= BALANCE_SLACK;
+      const backward = Math.abs(cur + tx[i - 1].amount - prev) <= BALANCE_SLACK;
+      if (forward || backward) {
+         i++;
+         continue;
+      }
+      // The run may start a row or two above: a swapped pair's first row can follow from the row before it by
+      // chance (same balance before and after), so the pair that fails is the next one.
+      const end = reorderedUntil(tx, i) ?? reorderedUntil(tx, i - 1) ?? (i >= 2 ? reorderedUntil(tx, i - 2) : null);
+      if (end != null && end >= i) {
+         i = end + 2; // the row after the run was checked against it above
+         continue;
+      }
+      breaks.push(`T${i + 1}`);
+      i++;
+   }
+   return breaks;
+};
+
 export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): Flag[] => {
    const flags: Flag[] = [];
    const tx = doc.transactions;
@@ -593,16 +703,7 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
          });
       }
    }
-   const breaks: string[] = [];
-   for (let i = 1; i < tx.length; i++) {
-      const prev = tx[i - 1].balance;
-      const cur = tx[i].balance;
-      if (prev == null || cur == null) continue;
-      // Newest-first exports (GCash) run the other way; accept either direction.
-      const forward = Math.abs(prev + tx[i].amount - cur) <= 1;
-      const backward = Math.abs(cur + tx[i - 1].amount - prev) <= 1;
-      if (!forward && !backward) breaks.push(`T${i + 1}`);
-   }
+   const breaks = balanceBreakRefs(tx);
    if (breaks.length) {
       flags.push({
          code: 'running_balance',
@@ -688,8 +789,13 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    if (!ctx.kycName?.trim() && doc.holder_name?.trim()) {
       flags.push({ code: 'name_not_checked', severity: 'info', detail: 'No ID check yet — the name is compared automatically when they finish Didit.' });
    }
+   // Nothing printed to compare: say so, instead of a ✅ "Name matches ID" for a comparison that never ran
+   // (a GCash export carries a phone number, not a name).
+   if (ctx.kycName?.trim() && !doc.holder_name?.trim()) {
+      flags.push({ code: 'name_not_on_document', severity: 'info', detail: 'No name is printed on this document, so nothing was compared with their ID.' });
+   }
    if (!namesMatch(doc.holder_name, ctx.kycName)) {
-      flags.push({ code: 'name_mismatch', severity: 'red', detail: `Name on document "${doc.holder_name}" doesn't match the ID name "${ctx.kycName}".` });
+      flags.push(nameMismatchFlag(doc.doc_type, doc.holder_name, ctx.kycName));
    }
 
    // --- Ability to repay --------------------------------------------------------------------------
@@ -731,8 +837,12 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
          detail: ctx.step ? `Only ~${weeks} weeks of history — this loan needs ${monthsNeeded}+ months.` : `Only ~${weeks} weeks of history — fine for now; $60+ loans need 2 months.`
       });
    }
-   if (tx.length && !metrics.regular_deposits.length && !p?.net_pay) {
-      flags.push({ code: 'no_regular_income', severity: 'orange', detail: 'No regular (salary-like) deposit across 2+ months.' });
+   if (tx.length && !hasRegularPay(doc, metrics)) {
+      flags.push({
+         code: 'no_regular_income',
+         severity: 'orange',
+         detail: 'No deposit that looks like regular pay (about the same amount, about a month apart, a real share of the money in).'
+      });
    }
    if (ctx.loan && rate && metrics.average_balance != null) {
       const avgUsd = metrics.average_balance / rate;
@@ -786,8 +896,9 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
 export const scoreOf = (doc: Extracted, metrics: Metrics, all: Flag[]) => {
    const flags = gating(all);
    let score = 50;
-   if (metrics.regular_deposits.length || doc.payslip?.net_pay) score += 20;
-   if (metrics.months_covered >= 2) score += 10;
+   if (hasRegularPay(doc, metrics)) score += 20;
+   // Two months of history. A permit's validity period is not history: it earned an expired permit +10.
+   if (metrics.months_covered >= 2 && doc.doc_type !== 'business_permit') score += 10;
    const has = (code: string) => flags.find((f) => f.code === code);
    const afford = has('repayment_vs_income');
    score += afford ? (afford.severity === 'red' ? -15 : 0) : 15;
@@ -824,8 +935,12 @@ export const buildMemo = (doc: Extracted, metrics: Metrics, flags: Flag[]): stri
    if (metrics.transaction_count) {
       lines.push(`${metrics.transaction_count} transactions over ~${metrics.months_covered} months: ${money(metrics.monthly_in, cur)}/month in, ${money(metrics.monthly_out, cur)}/month out.`);
       if (metrics.average_balance != null) lines.push(`Average balance ${money(metrics.average_balance, cur)}, lowest ${money(metrics.lowest_balance, cur)}.`);
-      for (const r of metrics.regular_deposits.slice(0, 2)) {
-         lines.push(`Regular deposit ~${money(r.amount, cur)} in ${r.months} months${r.payday ? `, around the ${r.payday}th` : ''} ("${r.description}") [${r.refs.slice(0, 4).join(', ')}].`);
+      // Only what counts as pay is called regular; other repeating amounts are named as what they are.
+      const payRefs = metrics.pay?.refs.join();
+      if (metrics.pay) lines.push(`Looks like pay: ~${money(metrics.pay.monthly, cur)} a month${metrics.pay.payday ? `, around the ${metrics.pay.payday}th` : ''} ("${metrics.pay.description}") [${metrics.pay.refs.slice(0, 4).join(', ')}].`);
+      for (const r of metrics.regular_deposits.filter((x) => x.refs.join() !== payRefs).slice(0, metrics.pay ? 1 : 2)) {
+         const label = metrics.pay === undefined ? 'Regular deposit' : 'Same amount again (not counted as pay)';
+         lines.push(`${label} ~${money(r.amount, cur)} in ${r.months} months${r.payday ? `, around the ${r.payday}th` : ''} ("${r.description}") [${r.refs.slice(0, 4).join(', ')}].`);
       }
    }
    const shown = flags.filter((f) => f.severity !== 'info');
@@ -877,7 +992,7 @@ export type CheckSection = { key: string; label: string; status: 'pass' | 'warn'
 const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
    { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end'] },
    { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', 'gcash_ref_repeated', 'gcash_ref_format'] },
-   { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_mismatch_after_id', 'name_matched_after_id'] },
+   { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id'] },
    { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account'] },
    { key: 'recent', label: 'Recent and 2+ months', codes: ['old_document', 'short_history'] },
    { key: 'income', label: 'Regular income', codes: ['no_income_rows', 'no_regular_income', 'income_below_stated', 'one_big_deposit', 'salary_landed', 'salary_not_landed'] },
@@ -898,7 +1013,7 @@ export const buildSections = (flags: Flag[], read: { ok: boolean; note?: string 
          ? 'fail'
          : mine.some((f) => f.severity === 'orange')
            ? 'warn'
-           : read.ok && !mine.some((f) => f.code === 'name_not_checked')
+           : read.ok && !mine.some((f) => f.code === 'name_not_checked' || f.code === 'name_not_on_document')
              ? 'pass'
              : 'skip';
       return { key, label, status, notes: mine.map((f) => f.detail) };
@@ -2036,7 +2151,11 @@ export const pairAnswers = (questions: BorrowerQuestion[], answers: BorrowerAnsw
  * found this late only flags the team (FLAG_ONLY): they may already be through onboarding. Pure.
  */
 export const nameRecheck = (
-   doc: { flags: Flag[] | null; checks: CheckSection[] | null; extracted: { holder_name?: string | null } | null },
+   doc: {
+      flags: Flag[] | null;
+      checks: CheckSection[] | null;
+      extracted: { holder_name?: string | null; doc_type?: string | null } | null;
+   },
    kycName: string
 ): { flags: Flag[]; checks: CheckSection[]; matched: boolean; holder: string } | null => {
    const flags = doc.flags ?? [];
@@ -2045,10 +2164,10 @@ export const nameRecheck = (
    const matched = namesMatch(holder, kycName);
    const flag: Flag = matched
       ? { code: 'name_matched_after_id', severity: 'info', detail: `Matches their ID name “${kycName}” (checked after Didit).` }
-      : { code: 'name_mismatch_after_id', severity: 'red', detail: `Name on document “${holder}” doesn't match their ID name “${kycName}” (checked after Didit).` };
+      : nameMismatchFlag(doc.extracted?.doc_type, holder, kycName, ' (checked after Didit)');
    const nextFlags = [...flags.filter((f) => f.code !== 'name_not_checked'), flag];
    const checks = (doc.checks ?? []).map((c) =>
-      c.key === 'identity' ? { ...c, status: matched ? ('pass' as const) : ('fail' as const), notes: [flag.detail] } : c
+      c.key === 'identity' ? { ...c, status: matched ? ('pass' as const) : flag.severity === 'red' ? ('fail' as const) : ('warn' as const), notes: [flag.detail] } : c
    );
    return { flags: nextFlags, checks, matched, holder };
 };
