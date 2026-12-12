@@ -1,6 +1,6 @@
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
+import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, signsFromBalance, scoreLine, statementNumber, readUnreliable, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
 
 const tx = (date: string, amount: number, balance: number | null, description = 'x') => ({ date, description, amount, balance, page: 1, source_text: `${date} ${amount}` });
 
@@ -738,4 +738,91 @@ Deno.test('regular income: an amount seen in two months is not pay unless it loo
    // Rows saved before `pay` existed keep the old rule.
    const { pay: _p, ...oldRow } = m;
    assertEquals(hasRegularPay(seller, oldRow as Metrics), true);
+});
+
+// ---- 2026-12-12: a read that can't be trusted is not an edited document (made-up rows) ----
+
+// A statement that adds up, as a photo reader returns it: signs flipped, a digit dropped, a row skipped.
+const cleanRows = () => {
+   let bal = 500;
+   const amounts = [-40, 100, -220, 248, -70, 90, -100, 98, -102, -44, 300, -47, 400, -305, -40, 120, -60, 75];
+   return amounts.map((a, i) => tx(`2026-10-${String(1 + Math.floor(i / 2)).padStart(2, '0')}`, a, (bal = Math.round((bal + a) * 100) / 100), a < 0 ? 'Transfer from 09171234567 to 09180000001' : 'Transfer from 09180000002 to 09171234567'));
+};
+
+Deno.test('signsFromBalance: the printed balance decides the sign; an amount that does not fit is left alone', () => {
+   const rows = cleanRows();
+   const misread = rows.map((r, i) => (i % 3 === 1 ? { ...r, amount: -r.amount } : r));
+   const fixed = signsFromBalance(misread);
+   assertEquals(fixed.flipped, 6);
+   assertEquals(fixed.transactions.map((t) => t.amount), rows.map((t) => t.amount));
+   assertEquals(signsFromBalance(rows).flipped, 0);
+   // Newest first too.
+   assertEquals(signsFromBalance([...misread].reverse()).transactions.map((t) => t.amount), [...rows].reverse().map((t) => t.amount));
+   // A wrong amount is not a sign problem.
+   const wrong = rows.map((r, i) => (i === 4 ? { ...r, amount: -700 } : r));
+   assertEquals(signsFromBalance(wrong).transactions[4].amount, -700);
+   // No balances printed: nothing to go by.
+   assertEquals(signsFromBalance(rows.map((r) => ({ ...r, balance: null }))).flipped, 0);
+});
+
+Deno.test('a photo read that does not add up: read not trusted, never "edited"; the same rows from a PDF still count against the document', () => {
+   const rows = cleanRows().map((r, i) => ([3, 7, 11, 14].includes(i) ? { ...r, amount: Math.round(r.amount / 10) } : r)); // dropped digits
+   const doc = base({ transactions: rows, period_start: '2026-10-01', period_end: '2026-10-09' });
+   const m = computeMetrics(doc);
+   const photo = runChecks(doc, m, { ...ctx, loan: null, photoRead: true });
+   assert(readUnreliable(photo));
+   assert(!photo.some((f) => f.severity === 'red'));
+   assert(!photo.some((f) => f.code === 'running_balance' || f.code === 'balance_math'));
+   assertEquals(riskOf(photo), 'orange');
+   assertEquals(verdictOf(photo, doc.doc_type).verdict, 'needs_review'); // a person looks; nobody is told "resend" or "fraud"
+   const sections = buildSections(photo, { ok: true });
+   assertEquals(sections.find((c) => c.key === 'readable')!.status, 'fail');
+   assertEquals(sections.find((c) => c.key === 'authentic')!.status, 'pass');
+   assert(scoreLine(doc, m, photo).startsWith('No score'));
+   assert(buildMemo(doc, m, photo).includes('No score'));
+   // From a PDF (exact text) the same rows are still a red running balance.
+   const pdf = runChecks(doc, m, { ...ctx, loan: null });
+   assertEquals(pdf.find((f) => f.code === 'running_balance')?.severity, 'red');
+   assert(!readUnreliable(pdf));
+});
+
+Deno.test('a photo read with one slip is a small minus, not a fake sign; rows that do not reach the closing balance are named as missing rows', () => {
+   const rows = cleanRows().map((r, i) => (i === 5 ? { ...r, amount: 9 } : r));
+   const doc = base({ transactions: rows, period_start: '2026-10-01', period_end: '2026-10-09' });
+   const flags = runChecks(doc, computeMetrics(doc), { ...ctx, photoRead: true });
+   assertEquals(flags.find((f) => f.code === 'read_slips')?.severity, 'orange');
+   assertEquals(buildSections(flags, { ok: true }).find((c) => c.key === 'authentic')!.status, 'pass');
+   assert(!readUnreliable(flags));
+   // Rows chain, but the header's closing balance is far from where they end: some rows are not in the photos.
+   const part = base({ transactions: cleanRows().slice(0, 8), opening_balance: 500, closing_balance: 5000, period_start: '2026-10-01', period_end: '2026-10-09' });
+   const partFlags = runChecks(part, computeMetrics(part), { ...ctx, photoRead: true });
+   assertEquals(partFlags.find((f) => f.code === 'rows_incomplete')?.severity, 'orange');
+   assert(!partFlags.some((f) => f.code === 'balance_math'));
+   assertEquals(buildSections(partFlags, { ok: true }).find((c) => c.key === 'readable')!.status, 'warn');
+   assertEquals(runChecks(part, computeMetrics(part), ctx).find((f) => f.code === 'balance_math')?.severity, 'red'); // a PDF
+});
+
+Deno.test('a history with no name on it is tied to them by its phone number', () => {
+   const rows = cleanRows();
+   assertEquals(statementNumber(rows), '9171234567');
+   assertEquals(statementNumber(rows.slice(0, 2)), null); // too few rows to tell
+   const doc = base({ holder_name: null, transactions: rows, period_start: '2026-10-01', period_end: '2026-10-09' });
+   const mine = runChecks(doc, computeMetrics(doc), { ...ctx, phones: ['+63 917 123 4567'] });
+   assert(mine.some((f) => f.code === 'number_matches_account'));
+   assert(!mine.some((f) => f.code === 'name_not_on_document'));
+   assertEquals(buildSections(mine, { ok: true }).find((c) => c.key === 'identity')!.status, 'pass');
+   const notMine = runChecks(doc, computeMetrics(doc), { ...ctx, phones: ['09990001111'] });
+   assert(notMine.some((f) => f.code === 'name_not_on_document')); // not checked, and no accusation
+   assertEquals(riskOf(notMine), riskOf(mine));
+});
+
+Deno.test('the memo says why the score is what it is', () => {
+   const doc = base();
+   const m = computeMetrics(doc);
+   const flags = runChecks(doc, m, smallLoan);
+   const line = scoreLine(doc, m, flags);
+   assert(line.startsWith(`Score ${scoreOf(doc, m, flags)} = 50 to start`));
+   assert(buildMemo(doc, m, flags).endsWith(line));
+   const red = [...flags, { code: 'same_file_other_account', severity: 'red' as const, detail: 'x' }];
+   assert(scoreLine(doc, m, red).includes('held at 30'));
 });

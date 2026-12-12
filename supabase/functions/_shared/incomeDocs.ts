@@ -320,6 +320,32 @@ export const nameMismatchFlag = (
           }
         : { code: 'name_mismatch', severity: 'red', detail: `Name on document "${holder}" doesn't match the ID name "${kycName}".` };
 
+/** The last 10 digits of a phone number ("+63 927…", "0927…" and "927…" are one number), or null. */
+export const phoneKey = (phone: string | null | undefined) => {
+   const digits = String(phone ?? '').replace(/\D/g, '');
+   return digits.length >= 10 ? digits.slice(-10) : null;
+};
+/**
+ * The mobile number a GCash / Maya history belongs to: the one number that is in (nearly) every
+ * "Transfer from 09… to 09…" row, on one side or the other. Null when there are too few such rows to tell. Pure.
+ */
+export const statementNumber = (tx: Array<{ description: string }>): string | null => {
+   const counts = new Map<string, number>();
+   let rows = 0;
+   for (const t of tx) {
+      const m = t.description.match(/Transfer from\s+(\+?\d[\d ]{9,13})\s+to\s+(\+?\d[\d ]{9,13})/i);
+      if (!m) continue;
+      const a = phoneKey(m[1]);
+      const b = phoneKey(m[2]);
+      if (!a || !b) continue;
+      rows++;
+      for (const k of new Set([a, b])) counts.set(k, (counts.get(k) ?? 0) + 1);
+   }
+   if (rows < 3) return null;
+   const [best, n] = [...counts.entries()].sort((x, y) => y[1] - x[1])[0];
+   return n >= rows * 0.9 ? best : null;
+};
+
 /** True when two names share at least two words (or the only word of a one-word name). */
 export const namesMatch = (a: string | null | undefined, b: string | null | undefined) => {
    const x = nameTokens(a);
@@ -441,6 +467,10 @@ export type CheckContext = {
    statedMonthlyIncome: number | null;
    loan: LoanContext | null;
    now?: number;
+   /** Every file is a photo or screenshot (no PDF text): the rows are the reader's reading, digit by digit. */
+   photoRead?: boolean;
+   /** The phone numbers on their account (WhatsApp, Viber), to tie a GCash history with no name on it to them. */
+   phones?: Array<string | null | undefined>;
 };
 
 /**
@@ -644,6 +674,51 @@ const reorderedUntil = (tx: ExtractedTransaction[], from: number): number | null
    }
    return null;
 };
+/**
+ * Each row's sign taken from the printed running balance (2026-12-12). On statement PHOTOS the reader often gets the
+ * sign wrong: "Transfer from <their number> to <another>" read as +40 while the printed balance falls 41.11 → 1.11
+ * (one real statement: 47 of 191 rows). The balance is printed on the paper, the sign is the reader's guess, so
+ * when the balance moved by exactly the row's amount the balance decides. A row whose amount doesn't fit the move
+ * is left alone (that is a break, not a sign). Pure.
+ */
+export const signsFromBalance = (tx: ExtractedTransaction[]): { transactions: ExtractedTransaction[]; flipped: number } => {
+   const near = (a: number, b: number) => Math.abs(Math.abs(a) - Math.abs(b)) <= BALANCE_SLACK;
+   let oldestFirst = 0;
+   let newestFirst = 0;
+   for (let i = 1; i < tx.length; i++) {
+      const prev = tx[i - 1].balance;
+      const cur = tx[i].balance;
+      if (prev == null || cur == null || cur === prev) continue;
+      if (near(cur - prev, tx[i].amount)) oldestFirst++;
+      if (near(cur - prev, tx[i - 1].amount)) newestFirst++;
+   }
+   if (!oldestFirst && !newestFirst) return { transactions: tx, flipped: 0 };
+   const forward = oldestFirst >= newestFirst;
+   let flipped = 0;
+   const transactions = tx.map((t, i) => {
+      const before = forward ? tx[i - 1] : tx[i + 1];
+      if (!before || before.balance == null || t.balance == null || !t.amount) return t;
+      const change = t.balance - before.balance;
+      if (!change || !near(change, t.amount) || Math.sign(change) === Math.sign(t.amount)) return t;
+      flipped++;
+      return { ...t, amount: -t.amount };
+   });
+   return { transactions, flipped };
+};
+
+// ---- Can the read be trusted? (2026-12-12) ----------------------------------------------------------
+// Until now every running-balance break meant "edited": red, score capped at 30, "Fraud signs". Measured on the
+// 41 statements sent so far: 33 were photos, and 10 of those 33 were red for balances; the worst eight were all
+// Messenger photos, where the reader drops digits, flips signs and skips rows (the 2026-12-07 test: 58 breaks on a
+// made-up statement that adds up). A photo read that doesn't add up says OUR READ is wrong, not that the borrower
+// changed anything — so it is named that, carries no score and no AI opinion (the numbers can't be judged), and
+// goes to a person. A PDF's text is exact, so there a break still counts against the document.
+export const READ_UNRELIABLE = 'read_unreliable';
+export const READ_FLAGS = new Set([READ_UNRELIABLE, 'read_slips', 'rows_incomplete']);
+/** More unexplained breaks than this and a photo read is not trusted (a PDF turns red). */
+export const MAX_SLIPS = 2;
+export const readUnreliable = (flags: Flag[]) => flags.some((f) => f.code === READ_UNRELIABLE);
+
 /** Rows ("T5") whose running balance follows from nothing, even after allowing rows listed out of order. Pure. */
 export const balanceBreakRefs = (tx: ExtractedTransaction[]): string[] => {
    const breaks: string[] = [];
@@ -693,23 +768,44 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
       tx[tx.length - 1].balance != null &&
       doc.opening_balance === round2((tx[0].balance as number) - tx[0].amount) &&
       doc.closing_balance === tx[tx.length - 1].balance;
-   if (doc.opening_balance != null && doc.closing_balance != null && tx.length && !endsFromRows) {
-      const expected = doc.opening_balance + tx.reduce((s, t) => s + t.amount, 0);
-      if (Math.abs(expected - doc.closing_balance) > 1) {
+   const expectedClose = doc.opening_balance != null && doc.closing_balance != null && tx.length && !endsFromRows ? doc.opening_balance + tx.reduce((s, t) => s + t.amount, 0) : null;
+   const mathOff = expectedClose != null && Math.abs(expectedClose - (doc.closing_balance as number)) > 1;
+   const breaks = balanceBreakRefs(tx);
+   const breakList = `${breaks.slice(0, 6).join(', ')}${breaks.length > 6 ? '…' : ''}`;
+   if (ctx.photoRead) {
+      // A photo: what doesn't add up is our read (see "Can the read be trusted?"), never an edit sign.
+      const checked = tx.filter((t) => t.balance != null).length;
+      if (breaks.length > MAX_SLIPS) {
+         flags.push({
+            code: READ_UNRELIABLE,
+            severity: 'orange',
+            detail: `Our read of these photos can't be trusted: ${breaks.length} of ${checked} rows don't follow from the row before (${breakList}). That is how a misread looks (dropped digits, skipped rows), not an edit. No score or AI opinion was made from it: open the files, or ask for the PDF.`
+         });
+      } else if (breaks.length) {
+         flags.push({ code: 'read_slips', severity: 'orange', detail: `${breaks.length === 1 ? 'One row doesn’t' : `${breaks.length} rows don’t`} follow from the row before (${breakList}): most likely a misread digit in a photo.` });
+      }
+      if (mathOff && breaks.length <= MAX_SLIPS) {
+         flags.push({
+            code: 'rows_incomplete',
+            severity: 'orange',
+            detail: `Opening ${doc.opening_balance} + the rows read = ${round2(expectedClose as number)}, but the closing balance says ${doc.closing_balance}: the photos don't show every row (or a row was misread), so money in and out are not the whole picture.`
+         });
+      }
+   } else {
+      if (mathOff) {
          flags.push({
             code: 'balance_math',
             severity: 'red',
-            detail: `Opening ${doc.opening_balance} + rows = ${round2(expected)}, but closing balance says ${doc.closing_balance}.`
+            detail: `Opening ${doc.opening_balance} + rows = ${round2(expectedClose as number)}, but closing balance says ${doc.closing_balance}.`
          });
       }
-   }
-   const breaks = balanceBreakRefs(tx);
-   if (breaks.length) {
-      flags.push({
-         code: 'running_balance',
-         severity: breaks.length > 2 ? 'red' : 'orange',
-         detail: `Running balance doesn't add up at ${breaks.slice(0, 6).join(', ')}${breaks.length > 6 ? '…' : ''}.`
-      });
+      if (breaks.length) {
+         flags.push({
+            code: 'running_balance',
+            severity: breaks.length > MAX_SLIPS ? 'red' : 'orange',
+            detail: `Running balance doesn't add up at ${breakList}.`
+         });
+      }
    }
    const p = doc.payslip;
    if (p?.gross_pay != null && p.total_deductions != null && p.net_pay != null && Math.abs(p.gross_pay - p.total_deductions - p.net_pay) > 1) {
@@ -791,7 +887,11 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
    }
    // Nothing printed to compare: say so, instead of a ✅ "Name matches ID" for a comparison that never ran
    // (a GCash export carries a phone number, not a name).
-   if (ctx.kycName?.trim() && !doc.holder_name?.trim()) {
+   const ownNumber = statementNumber(tx);
+   const numberIsTheirs = !!ownNumber && (ctx.phones ?? []).some((ph) => phoneKey(ph) === phoneKey(ownNumber));
+   if (numberIsTheirs) {
+      flags.push({ code: 'number_matches_account', severity: 'info', detail: `The number this history belongs to (…${ownNumber!.slice(-4)}) is a phone number on their account.` });
+   } else if (ctx.kycName?.trim() && !doc.holder_name?.trim()) {
       flags.push({ code: 'name_not_on_document', severity: 'info', detail: 'No name is printed on this document, so nothing was compared with their ID.' });
    }
    if (!namesMatch(doc.holder_name, ctx.kycName)) {
@@ -893,24 +993,36 @@ export const runChecks = (doc: Extracted, metrics: Metrics, ctx: CheckContext): 
  * published ranking (regular income on statements > cash flow & balances > payslip > ID). Re-weight
  * once ~30 loans above $60 have come due and we can compare scores with what actually happened.
  */
-export const scoreOf = (doc: Extracted, metrics: Metrics, all: Flag[]) => {
+export type ScorePart = { label: string; points: number };
+/** The score, as the list of things that made it (so the card can say why). Pure. */
+export const scoreParts = (doc: Extracted, metrics: Metrics, all: Flag[]): { parts: ScorePart[]; cap: number | null; score: number } => {
    const flags = gating(all);
-   let score = 50;
-   if (hasRegularPay(doc, metrics)) score += 20;
+   const parts: ScorePart[] = [{ label: 'to start', points: 50 }];
+   if (hasRegularPay(doc, metrics)) parts.push({ label: doc.payslip?.net_pay ? 'a payslip with net pay' : 'regular pay lands', points: 20 });
    // Two months of history. A permit's validity period is not history: it earned an expired permit +10.
-   if (metrics.months_covered >= 2 && doc.doc_type !== 'business_permit') score += 10;
+   if (metrics.months_covered >= 2 && doc.doc_type !== 'business_permit') parts.push({ label: '2+ months shown', points: 10 });
    const has = (code: string) => flags.find((f) => f.code === code);
    const afford = has('repayment_vs_income');
-   score += afford ? (afford.severity === 'red' ? -15 : 0) : 15;
-   if (!has('balance_below_repayment') && metrics.average_balance != null) score += 5;
+   if (!afford) parts.push({ label: 'the repayment fits the income shown', points: 15 });
+   else if (afford.severity === 'red') parts.push({ label: 'the repayment is too big for the income shown', points: -15 });
+   if (!has('balance_below_repayment') && metrics.average_balance != null) parts.push({ label: 'the balance covers the repayment', points: 5 });
    for (const f of flags) {
       if (f.code === 'repayment_vs_income') continue;
-      if (f.severity === 'red') score -= 35;
-      else if (f.severity === 'orange') score -= 10;
+      if (f.severity === 'red') parts.push({ label: `🔴 ${f.code.replace(/_/g, ' ')}`, points: -35 });
+      else if (f.severity === 'orange') parts.push({ label: `🟠 ${f.code.replace(/_/g, ' ')}`, points: -10 });
    }
    // An edited file or someone else's document can't be outweighed by good-looking numbers in it.
-   if (flags.some((f) => f.severity === 'red' && f.code !== 'repayment_vs_income')) score = Math.min(score, 30);
-   return Math.max(0, Math.min(100, score));
+   const cap = flags.some((f) => f.severity === 'red' && f.code !== 'repayment_vs_income') ? 30 : null;
+   const sum = parts.reduce((s, x) => s + x.points, 0);
+   return { parts, cap, score: Math.max(0, Math.min(100, cap == null ? sum : Math.min(sum, cap))) };
+};
+export const scoreOf = (doc: Extracted, metrics: Metrics, all: Flag[]) => scoreParts(doc, metrics, all).score;
+/** "Score 60 = 50 to start, +15 the repayment fits…": why the number is what it is. No score on a read we can't trust. Pure. */
+export const scoreLine = (doc: Extracted, metrics: Metrics, all: Flag[]): string => {
+   if (readUnreliable(all)) return 'No score: the numbers read from these photos can’t be trusted.';
+   const { parts, cap, score } = scoreParts(doc, metrics, all);
+   const list = parts.map((x, i) => (i === 0 ? `${x.points} ${x.label}` : `${x.points > 0 ? '+' : '−'}${Math.abs(x.points)} ${x.label}`)).join(', ');
+   return `Score ${score} = ${list}${cap != null && score === cap ? `; held at ${cap} because of a 🔴` : ''}.`;
 };
 
 const money = (n: number | null | undefined, currency: string) => (n == null ? '—' : `${currency} ${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`);
@@ -946,6 +1058,7 @@ export const buildMemo = (doc: Extracted, metrics: Metrics, flags: Flag[]): stri
    const shown = flags.filter((f) => f.severity !== 'info');
    lines.push(shown.length ? shown.map((f) => `${f.severity === 'red' ? '🔴' : '🟠'} ${f.detail}`).join('\n') : '✅ Math, file, name and affordability checks passed.');
    for (const f of flags.filter((x) => x.severity === 'info')) lines.push(`ℹ️ ${f.detail}`);
+   lines.push(scoreLine(doc, metrics, flags));
    return lines.join('\n');
 };
 
@@ -992,7 +1105,7 @@ export type CheckSection = { key: string; label: string; status: 'pass' | 'warn'
 const SECTIONS: Array<{ key: string; label: string; codes: string[] }> = [
    { key: 'authentic', label: 'Not edited', codes: ['balance_math', 'running_balance', 'payslip_math', 'made_in_editor', 'edited_after_creation', 'visual_anomaly', 'edited_image', 'payslip_sent_before_period_end'] },
    { key: 'not_ai', label: 'Not AI-made', codes: ['ai_label', 'ai_generator', 'ai_image_size', 'gcash_ref_repeated', 'gcash_ref_format'] },
-   { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id'] },
+   { key: 'identity', label: 'Name matches ID', codes: ['name_mismatch', 'name_not_checked', 'name_not_on_document', 'number_matches_account', BUSINESS_NAME_FLAG, 'name_mismatch_after_id', 'name_matched_after_id'] },
    { key: 'unique', label: 'Not used by another account', codes: ['same_file_other_account', 'same_rows_other_account', 'same_id_other_account'] },
    { key: 'recent', label: 'Recent and 2+ months', codes: ['old_document', 'short_history'] },
    { key: 'income', label: 'Regular income', codes: ['no_income_rows', 'no_regular_income', 'income_below_stated', 'one_big_deposit', 'salary_landed', 'salary_not_landed'] },
@@ -1006,7 +1119,12 @@ const FAKE_SECTIONS = new Set(['authentic', 'not_ai', 'identity', 'unique']);
  * misleading pass; file-level findings (AI tags) still show. Pure.
  */
 export const buildSections = (flags: Flag[], read: { ok: boolean; note?: string }): CheckSection[] => [
-   { key: 'readable', label: 'Readable', status: read.ok ? 'pass' : 'fail', notes: read.note ? [read.note] : [] },
+   {
+      key: 'readable',
+      label: 'Readable',
+      status: !read.ok || readUnreliable(flags) ? 'fail' : flags.some((f) => f.code === 'rows_incomplete') ? 'warn' : 'pass',
+      notes: [...(read.note ? [read.note] : []), ...flags.filter((f) => READ_FLAGS.has(f.code)).map((f) => f.detail)]
+   },
    ...SECTIONS.map(({ key, label, codes }) => {
       const mine = flags.filter((f) => codes.includes(f.code));
       const status: CheckSection['status'] = mine.some((f) => f.severity === 'red')
@@ -2374,7 +2492,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
 
    const files = (row.files ?? []) as Array<{ path: string; name?: string; mime?: string }>;
    const [{ data: user }, { data: kyc }, { data: loan }, { data: chatRows }, { data: stepsRow }, { data: aiAutoRow }, { data: leanSwitchRow }, { data: monthSwitchRow }] = await Promise.all([
-      supabase.from('users').select('username, display_name, monthly_income, market').eq('id', row.user_id).maybeSingle(),
+      supabase.from('users').select('username, display_name, monthly_income, market, whatsapp_number, viber_number').eq('id', row.user_id).maybeSingle(),
       supabase
          .from('kyc_identities')
          .select('full_name')
@@ -2762,6 +2880,9 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       return await dropNotProof(`${doc.doc_type.replace(/_/g, ' ')} with ${doc.transactions?.length ?? 0} row(s) — looks like a receipt, not proof`);
    }
    keepCopy();
+   // Signs from the printed balance, before anything is counted (the copy above keeps the reader's own rows).
+   const signFix = signsFromBalance(doc.transactions ?? []);
+   if (signFix.flipped) doc = { ...doc, transactions: signFix.transactions };
 
    const keys = rowKeys(doc.transactions);
    const [{ data: dupes }, { data: sameRows }, { data: sameIds }, { data: mine }] = await Promise.all([
@@ -2805,7 +2926,9 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       otherDocs,
       kycName: kyc?.full_name ?? null,
       statedMonthlyIncome: parseStatedIncome(user?.monthly_income),
-      loan: loanCtx
+      loan: loanCtx,
+      photoRead: loaded.length > 0 && loaded.every((f) => IMAGE_TYPES.has(f.mime)),
+      phones: [user?.whatsapp_number, user?.viber_number]
    });
    if (halfHold) {
       flags.push({
@@ -2820,15 +2943,18 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    const monthLine = month?.status === 'full' && month.count > 1 ? `\n🗓️ ${month.count} payslips added up: they cover a whole month. Gross ${month.gross ?? 'not read'}, net ${month.net ?? 'not read'}.` : '';
    const memo = buildMemo(doc, metrics, flags) + monthLine;
    const risk = riskOf(flags);
-   const score = scoreOf(doc, metrics, flags);
+   // A photo read that doesn't add up: no score and no AI opinion are made from numbers that can't be trusted.
+   const badRead = readUnreliable(flags);
+   const score: number | null = badRead ? null : scoreOf(doc, metrics, flags);
+   const scoreText = score == null ? 'no score (our read can’t be trusted)' : `score ${score}/100`;
    const checks = buildSections(flags, {
       ok: true,
-      note: `${doc.transactions.length} rows read${locked ? ' (a locked PDF was skipped)' : ''}${unsupported ? ' (a HEIC photo was skipped)' : ''}`
+      note: `${doc.transactions.length} rows read${signFix.flipped ? `, ${signFix.flipped} sign${signFix.flipped === 1 ? '' : 's'} set from the printed balance` : ''}${locked ? ' (a locked PDF was skipped)' : ''}${unsupported ? ' (a HEIC photo was skipped)' : ''}`
    });
    const { verdict, reason } = verdictOf(flags, doc.doc_type);
 
    let aiNote: AiDirection | null = null;
-   if (verdict !== 'resend') {
+   if (verdict !== 'resend' && !badRead) {
       try {
          // What the AI said about their earlier sends, so its view of the same person stays steady.
          const { data: earlier } = await supabase
@@ -2890,12 +3016,12 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    };
    const checkLine = checks.map((c) => `${c.status === 'pass' ? '✅' : c.status === 'warn' ? '🟠' : c.status === 'skip' ? '⚪' : '🔴'} ${c.label}`).join('\n');
    // A resend ask still shows the team everything that was read: checks, what the document is, income, flags.
-   if (verdict === 'resend' && reason) return askResend(patch, reason, [`Score ${score}/100`, checkLine, memo].join('\n\n'));
+   if (verdict === 'resend' && reason) return askResend(patch, reason, [score == null ? 'No score' : `Score ${score}/100`, checkLine, memo].join('\n\n'));
    // Small steps ($40 today): every check passed → approved without a team decision.
    const stepAuto = verdict === 'looks_good' && step?.autoApprove === true;
    // Bigger asks: only when every AI opinion says lend and the score is high (income_doc_ai_auto).
    const aiRule = parseAiAutoRule(aiAutoRow?.value);
-   const strictAuto = !stepAuto && aiAutoApproves(aiRule, { verdict, votes: aiNote?.votes ?? null, score, askedAmount });
+   const strictAuto = !stepAuto && score != null && aiAutoApproves(aiRule, { verdict, votes: aiNote?.votes ?? null, score, askedAmount });
    const leanAuto = !stepAuto && !strictAuto && leanLendAutoApproves(leanSwitchRow?.value, { direction: aiNote?.direction, risk, verdict });
    const aiAuto = strictAuto || leanAuto;
    const autoApprove = !halfHold && (stepAuto || aiAuto);
@@ -2940,7 +3066,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
          ...(autoApprove ? { decision: 'approved', decided_at: new Date().toISOString(), decided_by: decidedBy } : {})
       },
       [
-         `${headline} · score ${score}/100${aiNote ? ` · AI: ${aiNote.direction.toLowerCase()}` : ''}`,
+         `${headline} · ${scoreText}${aiNote ? ` · AI: ${aiNote.direction.toLowerCase()}` : ''}`,
          // What approving this does to their credit ladder (2026-11-27): said at sign-up vs what it shows.
          incomeLadderLine(
             user?.monthly_income ?? null,
