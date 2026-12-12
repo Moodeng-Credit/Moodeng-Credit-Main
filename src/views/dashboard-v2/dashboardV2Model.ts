@@ -433,16 +433,21 @@ export const getVoucherState = (
 
 /** How long the "Enjoy your Moo-meal!" card stays after the borrower taps "I got it". */
 const ENJOY_CARD_MS = 3 * 24 * 60 * 60 * 1000;
+/**
+ * "Did it arrive?" is asked for a week after sending, then dropped (George 2026-12-10). Vouchers ended on
+ * 2026-12-03, and a card that never expired kept asking about November vouchers on the home screen.
+ */
+export const ARRIVAL_ASK_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
- * The claim the dashboard follows up on: the newest one being prepared, sent but not yet confirmed,
- * flagged as not received, or confirmed in the last 3 days. Null when there's nothing to say.
+ * The claim the dashboard follows up on: the newest one being prepared, sent in the last week but not yet
+ * confirmed, or confirmed in the last 3 days. Null when there's nothing to say.
  */
 export const getVoucherFollowUp = (rewards: MyRewards, now = Date.now()): VoucherClaimSummary | null =>
    rewards.claims.find((claim) => {
       if (claim.status === 'pending') return true;
       if (claim.status !== 'sent') return false;
-      if (!claim.receivedAt) return true;
+      if (!claim.receivedAt) return claim.sentAt != null && now - new Date(claim.sentAt).getTime() < ARRIVAL_ASK_MS;
       return now - new Date(claim.receivedAt).getTime() < ENJOY_CARD_MS;
    }) ?? null;
 

@@ -23,6 +23,7 @@ import {
    getMoodengMood,
    getMoodengTier,
    getNextTierGoal,
+   getVoucherFollowUp,
    getVoucherState,
    OWN_VOUCHER,
    REFERRAL_VOUCHERS,
@@ -413,5 +414,36 @@ describe('friend referrals client', () => {
          voucher: { reward: 'referral_inviter', friendReferralId: 'r1', amountPhp: 100 }
       });
       expect(getVoucherState(EMPTY_REWARDS, OWN_VOUCHER).state).toBe('none');
+   });
+
+   it('asks "did it arrive?" for a week after sending, then drops the card', () => {
+      const now = Date.parse('2026-12-10T09:00:00Z');
+      const base = {
+         id: 'c1',
+         reward: 'first_on_time_repayment',
+         friendReferralId: null,
+         status: 'sent',
+         brand: 'food',
+         amountPhp: 50,
+         sentAt: null,
+         receivedAt: null,
+         receiptIssueAt: null,
+         links: []
+      };
+      const claim = (over: Record<string, unknown>) => parseMyRewards({ claims: [{ ...base, ...over }] });
+      // Sent 2 days ago, not confirmed: still asked.
+      expect(getVoucherFollowUp(claim({ sentAt: '2026-12-08T09:00:00Z' }), now)?.id).toBe('c1');
+      // Sent in November, never confirmed: no card (vouchers ended 2026-12-03).
+      expect(getVoucherFollowUp(claim({ sentAt: '2026-11-12T09:30:13Z' }), now)).toBeNull();
+      // Sent with no send time on record: no card.
+      expect(getVoucherFollowUp(claim({}), now)).toBeNull();
+      // Old voucher confirmed today: the thank-you card shows for 3 days, then goes.
+      expect(getVoucherFollowUp(claim({ sentAt: '2026-11-12T09:30:13Z', receivedAt: '2026-12-10T08:00:00Z' }), now)?.id).toBe('c1');
+      expect(getVoucherFollowUp(claim({ sentAt: '2026-11-12T09:30:13Z', receivedAt: '2026-12-01T08:00:00Z' }), now)).toBeNull();
+      // Being prepared: always shown. Rejected: never.
+      expect(getVoucherFollowUp(claim({ status: 'pending' }), now)?.id).toBe('c1');
+      expect(getVoucherFollowUp(claim({ status: 'rejected' }), now)).toBeNull();
+      // The preview sample still shows its card.
+      expect(getVoucherFollowUp(SAMPLE_STATES.voucherSent.rewards)).not.toBeNull();
    });
 });

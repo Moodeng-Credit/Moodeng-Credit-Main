@@ -163,7 +163,8 @@ export const SAMPLE_STATES: Record<Exclude<DashboardV2PreviewState, 'real'>, Das
                   status: 'sent',
                   brand: 'food',
                   amountPhp: 50,
-                  sentAt: '2026-10-28T02:00:00Z',
+                  // Just sent: the card is only shown for a week after sending (ARRIVAL_ASK_MS).
+                  sentAt: new Date().toISOString(),
                   receivedAt: null,
                   receiptIssueAt: null,
                   links: ['https://plum.gift/sample']
