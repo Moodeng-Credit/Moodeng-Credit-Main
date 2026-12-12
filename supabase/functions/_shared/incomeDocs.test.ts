@@ -1,7 +1,7 @@
 import { docMonthlyPhp } from './incomeLadder.ts';
 import { assert, assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
+import { scoreParts, payslipAddsUp, pickRecheckedPayslip, reconcilePayslip, aiAutoApproves, leanLendAutoApproves, decisionMessage, PHOTO_NOT_PROOF_REPLY, parseAiAutoRule, quietNotProof, unaskedNotProof, isMessengerPhotoNote, buildMemo, buildSections, combineOpinions, jobStability, mergeExtracted, payPicture, storyMismatchSeverity, opinionText, parseSteps, pdfJpegs, stepFor, verdictOf, computeMetrics, type Extracted, layoutLines, namesMatch, nameRecheck, balanceBreakRefs, hasRegularPay, notIncomeRows, incomeBasis, signsFromBalance, scoreLine, statementNumber, readUnreliable, readIncomplete, normalizeExtracted, parseStatedIncome, readPdfInfo, riskOf, runChecks, scoreOf, monthlyIncome, monthlyIncomeUsd, type Metrics } from './incomeDocs.ts';
 
 const tx = (date: string, amount: number, balance: number | null, description = 'x') => ({ date, description, amount, balance, page: 1, source_text: `${date} ${amount}` });
 
@@ -48,7 +48,7 @@ Deno.test('clean document with an affordable loan scores high', () => {
    const m = computeMetrics(doc);
    const flags = runChecks(doc, m, smallLoan);
    assertEquals(riskOf(flags), 'green');
-   assert(scoreOf(doc, m, flags) >= 90);
+   assertEquals(scoreOf(doc, m, flags), 80); // regular pay lands, 2 months shown, fits, balance covers: no paper says the pay
    assert(buildMemo(doc, m, flags).includes('[T1, T3]'));
 });
 
@@ -688,7 +688,7 @@ Deno.test("business permit: the business's name is the team's question, not \"so
    assertEquals(flags.find((f) => f.code === 'business_name_only')?.severity, 'orange');
    assertEquals(riskOf(flags), 'orange');
    assertEquals(verdictOf(flags, 'business_permit').verdict, 'needs_review'); // never an automatic resend or approval
-   assert(scoreOf(permit, computeMetrics(permit), flags) > 30); // no fake-sign cap
+   assertEquals(scoreParts(permit, computeMetrics(permit), flags).cap, null); // no fake-sign cap
    assertEquals(buildSections(flags, { ok: true }).find((c) => c.key === 'identity')!.status, 'warn');
    // Any other document in a different person's name is still red.
    const other = base({ holder_name: 'Pedro Reyes Lim' });
@@ -824,7 +824,7 @@ Deno.test('the memo says why the score is what it is', () => {
    const m = computeMetrics(doc);
    const flags = runChecks(doc, m, smallLoan);
    const line = scoreLine(doc, m, flags);
-   assert(line.startsWith(`Score ${scoreOf(doc, m, flags)} = 50 to start`));
+   assert(line.startsWith(`Score ${scoreOf(doc, m, flags)} = 20 a money paper we could read`));
    assert(buildMemo(doc, m, flags).endsWith(line));
    const red = [...flags, { code: 'same_file_other_account', severity: 'red' as const, detail: 'x' }];
    assert(scoreLine(doc, m, red).includes('held at 30'));
@@ -896,4 +896,51 @@ Deno.test('pure pass-through: no income left is a flag, not a pass on "can affor
    assertEquals(notIncomeRows(paid), []);
    const paidDoc = base({ transactions: paid, period_start: '2026-10-01', period_end: '2026-10-30', opening_balance: null, closing_balance: null });
    assert(!runChecks(paidDoc, computeMetrics(paidDoc), smallLoan).some((f) => f.code === 'no_income_left'));
+});
+
+// ---- 2026-12-12: the score is earned from the four parts of income proof (made-up documents) ----
+
+Deno.test('score: a payslip alone says the pay (60); seen landing in their history it is proof (85+)', () => {
+   const slip = base({ doc_type: 'payslip', transactions: [], period_start: '2026-10-01', period_end: '2026-10-15', payslip: { gross_pay: 12000, net_pay: 10000, deductions: 2000 } as Extracted['payslip'] });
+   const m = computeMetrics(slip);
+   assertEquals(scoreOf(slip, m, []), 60); // 20 + 30 says + 10 fits: passes onboarding, not evidence for a higher limit
+   const landed = [{ code: 'salary_landed', severity: 'info' as const, detail: 'x' }];
+   assertEquals(scoreOf(slip, m, landed), 85);
+   assert(scoreLine(slip, m, landed).includes('+25 the payslip’s pay is seen landing'));
+   // A flag the team only sees (George 2026-11-20) still never moves it.
+   assertEquals(scoreOf(slip, m, [{ code: 'story_mismatch', severity: 'orange', detail: 'x' }, { code: 'salary_not_landed', severity: 'orange', detail: 'x' }]), 60);
+});
+
+Deno.test('score: nothing is given for free: a paper with no pay figure, a permit, and "no flag" with no income', () => {
+   const empty = base({ doc_type: 'payslip', transactions: [], payslip: null });
+   const none = [{ code: 'no_income_rows', severity: 'orange' as const, detail: 'x' }];
+   assertEquals(scoreOf(empty, computeMetrics(empty), none), 20); // was 55 to 65: 50 to start, +15 for "no repayment flag"
+   const permit = base({ doc_type: 'business_permit', transactions: [], period_start: '2026-01-05', period_end: '2026-12-31' });
+   assertEquals(scoreOf(permit, computeMetrics(permit), []), 40); // a record of the business; its validity is not history
+});
+
+Deno.test('score: a history earns by what lands and for how long; a missing part is not charged twice', () => {
+   const doc = base();
+   const m = computeMetrics(doc);
+   const pay = { ...m, months_covered: 3.1 };
+   assertEquals(scoreOf(doc, pay, []), 85); // 20 + 35 regular pay + 15 three months + 10 fits + 5 balance
+   assertEquals(scoreOf(doc, { ...pay, months_covered: 0.4 }, []), 70);
+   // Money in, nothing regular: 20 + 20 + 10 + 5, and the "no regular income" flag takes nothing more.
+   const loose = { ...m, months_covered: 0.4, pay: null, regular_deposits: [] };
+   assertEquals(scoreOf(doc, loose, [{ code: 'no_regular_income', severity: 'orange', detail: 'x' }]), 55);
+   // Nothing left once pass-through money is taken out: no income to hold the repayment against.
+   assertEquals(scoreOf(doc, { ...loose, income_in: 0 }, [{ code: 'no_income_left', severity: 'orange', detail: 'x' }]), 25);
+});
+
+Deno.test('score: each kind of warning counts once (a repeat takes 5 more); a red still holds it at 30', () => {
+   const doc = base();
+   const m = { ...computeMetrics(doc), months_covered: 3.1 };
+   const odd = { code: 'visual_anomaly', severity: 'orange' as const, detail: 'x' };
+   assertEquals(scoreOf(doc, m, [odd]), 75);
+   assertEquals(scoreOf(doc, m, [odd, odd, odd, odd, odd]), 70); // was 10 each: 50 off for one picture
+   assert(scoreLine(doc, m, [odd, odd]).includes('−15 🟠 visual anomaly ×2'));
+   const red = { code: 'balance_math', severity: 'red' as const, detail: 'x' };
+   assertEquals(scoreParts(doc, m, [red, red]), { ...scoreParts(doc, m, [red]) });
+   assertEquals(scoreOf(doc, m, [red]), 30);
+   assertEquals(scoreOf(doc, m, [{ code: 'repayment_vs_income', severity: 'red', detail: 'x' }]), 60); // 85 − 10 not earned − 15: not held at 30
 });
