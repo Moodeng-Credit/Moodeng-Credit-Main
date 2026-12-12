@@ -61,6 +61,7 @@ const RESEND_REASON: Record<string, string> = {
    scanned_pdf: 'a scanned PDF',
    unsupported_file: 'a file the AI can’t open',
    unreadable: 'could not be read',
+   photo_unclear: 'screenshots we could not read (asked for the PDF)',
    not_financial: 'not proof of income',
    old_document: 'too old',
    short_history: 'too short a history',

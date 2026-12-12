@@ -163,6 +163,7 @@ const RESEND_ID: Record<string, string> = {
    scanned_pdf: 'PDF-mu tidak bisa kami baca. Kirim screenshot riwayat transaksimu saja.',
    unsupported_file: 'Jenis foto itu tidak bisa dibuka. Kirim screenshot atau foto JPG/PNG.',
    unreadable: 'Dokumennya kurang jelas. Foto ulang di tempat terang, 4 sudut terlihat dan angkanya tajam.',
+   photo_unclear: 'Angka di screenshot-mu tidak terbaca jelas. Kirim file PDF mutasi rekening atau riwayat transaksimu (e-statement dari aplikasimu).',
    not_financial: 'Ini bukan mutasi rekening, riwayat e-wallet, atau slip gaji. Kirim salah satunya.',
    old_document: 'Dokumen ini lebih dari 2 bulan. Kirim yang terbaru.',
    short_history: 'Riwayatnya terlalu pendek. Kirim 2–3 bulan terakhir.',

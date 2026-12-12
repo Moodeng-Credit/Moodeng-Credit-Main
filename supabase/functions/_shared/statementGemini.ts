@@ -1,6 +1,7 @@
 // TEST ONLY (Admin → Test lab → "Statement photo reader", statementPhotoRead.ts): one Gemini read of statement
 // photos, for comparing readers. The prompt is the live reader's own (incomeDocs readerSystem: SYSTEM with its example
-// shape) plus STATEMENT_NOTE below; nothing live sends this prompt or calls this file.
+// shape) plus STATEMENT_NOTE below. Since 2026-12-12 the live photo reader (statementPhotoLive.ts, behind a switch that
+// is off by default) sends the same prompt through geminiTry here.
 //
 // Media resolution (https://ai.google.dev/gemini-api/docs/generate-content/media-resolution, v1beta):
 //   whole / strips   generationConfig.mediaResolution = "MEDIA_RESOLUTION_HIGH" (the global setting, as prescreenV2.ts
@@ -72,13 +73,14 @@ export type GeminiRead = { raw: Record<string, unknown>; input: number; output: 
 /**
  * One try, never thrown on a model answer: an HTTP error, no answer, a cut-off answer (finishReason MAX_TOKENS: rows
  * not parsed) or non-json comes back as `error` with the status, the finish reason and any billed tokens. Logs usage
- * as reader_test. Throws only when fetch itself does (timeout, network).
+ * as `feature` (reader_test unless the live photo reader, statementPhotoLive.ts, says otherwise). Throws only when fetch itself does (timeout, network).
  */
 export const geminiTry = async (
    key: string,
    body: ReturnType<typeof statementRequest>,
    signal: AbortSignal,
-   fetchImpl: typeof fetch = fetch
+   fetchImpl: typeof fetch = fetch,
+   feature: string = READER_TEST_FEATURE
 ): Promise<TryResult> => {
    const res = await fetchImpl(`${API}/v1beta/models/${GEMINI_MODEL}:generateContent`, {
       method: 'POST',
@@ -93,7 +95,7 @@ export const geminiTry = async (
       promptFeedback?: { blockReason?: string };
    };
    const tokens = geminiTokens(json);
-   logAiUsage(READER_TEST_FEATURE, GEMINI_MODEL, tokens);
+   logAiUsage(feature, GEMINI_MODEL, tokens);
    const billed = { ...fail, input: tokens?.input ?? 0, output: tokens?.output ?? 0 };
    const candidate = json.candidates?.[0];
    if (!candidate)

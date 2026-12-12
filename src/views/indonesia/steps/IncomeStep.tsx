@@ -93,6 +93,10 @@ const RESEND_FIX: Record<string, { id: string; en: string }> = {
       id: 'Kurang jelas. Foto ulang di tempat terang, angka terlihat.',
       en: 'Not clear enough. Retake it in good light, numbers sharp.'
    },
+   photo_unclear: {
+      id: 'Angka di screenshot tidak terbaca. Kirim file PDF (e-statement).',
+      en: 'We couldn’t read the numbers in your screenshots. Send the PDF file (e-statement) instead.'
+   },
    not_financial: {
       id: 'Ini bukan riwayat e-wallet, mutasi bank, atau slip gaji.',
       en: 'This isn’t an e-wallet history, bank statement or payslip.'

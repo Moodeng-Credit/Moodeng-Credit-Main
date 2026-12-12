@@ -813,6 +813,41 @@ export const READ_FLAGS = new Set([READ_UNRELIABLE, 'read_slips', 'rows_incomple
 /** More unexplained breaks than this and a photo read is not trusted (a PDF turns red). */
 export const MAX_SLIPS = 2;
 export const readUnreliable = (flags: Flag[]) => flags.some((f) => f.code === READ_UNRELIABLE);
+
+// ---- A second reader for statement photos (statementPhotoLive.ts; passed in, never imported here) ----
+export type PhotoRead = {
+   /** The read, or null when there is none to use. */
+   doc: Extracted | null;
+   /** Why there is no read, in words for the team card. Null when off or when there is a read. */
+   why: string | null;
+   /** The provider refused for lack of credit (HTTP 402). */
+   noCredit: boolean;
+   /** The switch is off: say nothing about it anywhere. */
+   off: boolean;
+   model: string;
+};
+export type PhotoReader = (files: Array<{ name: string; mime: string; bytes: Uint8Array }>, opts: { deadline: number }) => Promise<PhotoRead>;
+/** From the start of the check: the second reader's answer is not waited for past this (the function dies at 150 s and the opinion comes after). */
+export const PHOTO_READER_BUDGET_MS = 90_000;
+const STATEMENT_TYPES: ReadonlySet<string> = new Set(['gcash_history', 'maya_history', 'bank_statement']);
+/**
+ * The second reader's read, when it should replace the live reader's: it read a GCash / Maya / bank history
+ * with rows in it, and the live reader either failed, couldn't read it, or also says it is such a history.
+ * A payslip, a permit, or a disagreement about what the photos are: null (the live read stands). Pure.
+ */
+export const pickPhotoRead = (live: Extracted | null, second: PhotoRead | null): Extracted | null => {
+   const alt = second?.doc;
+   if (!alt || !alt.readable || !STATEMENT_TYPES.has(alt.doc_type) || !alt.transactions.length) return null;
+   if (live && live.readable && !STATEMENT_TYPES.has(live.doc_type)) return null;
+   return alt;
+};
+/** The team card's line about the photo reader: nothing when it is off. Pure. */
+export const photoReaderLine = (second: PhotoRead | null, used: boolean): string => {
+   if (!second || second.off) return '';
+   if (used) return `\n📷 Rows read by the photo reader (${second.model}).`;
+   if (second.why) return `\n📷 Photo reader not used: ${second.why}. Read by the usual reader.`;
+   return second.doc ? '\n📷 Photo reader not used: not a GCash / Maya / bank history (or the two readers disagree on what it is).' : '';
+};
 /** The numbers are not the whole picture (untrusted read, or rows missing): nothing approves itself on them. */
 export const readIncomplete = (flags: Flag[] | null | undefined) => (flags ?? []).some((f) => f.code === READ_UNRELIABLE || f.code === 'rows_incomplete');
 
@@ -1198,7 +1233,7 @@ export const riskOf = (all: Flag[]): 'green' | 'orange' | 'red' => {
 //   looks_good    every check passed. The team's call, unless a step or income_doc_ai_auto approves it.
 
 export type Verdict = 'resend' | 'needs_review' | 'looks_good';
-export type ResendReason = 'password_protected' | 'scanned_pdf' | 'unsupported_file' | 'unreadable' | 'not_financial' | 'old_document' | 'short_history' | 'no_income';
+export type ResendReason = 'password_protected' | 'scanned_pdf' | 'unsupported_file' | 'unreadable' | 'photo_unclear' | 'not_financial' | 'old_document' | 'short_history' | 'no_income';
 
 /** What the borrower is told to fix, in their words. */
 export const RESEND_TEXT: Record<ResendReason, string> = {
@@ -1207,6 +1242,9 @@ export const RESEND_TEXT: Record<ResendReason, string> = {
    scanned_pdf: 'We couldn’t read your PDF. Please send screenshots of your history instead.',
    unsupported_file: 'We couldn’t open that photo type. Please send a screenshot or a JPG/PNG photo instead.',
    unreadable: 'We couldn’t read it clearly. Please retake it in good light with all 4 corners showing and the numbers sharp.',
+   // The rows we read from their screenshots don't add up (read_unreliable): the PDF's text is exact (2026-12-12).
+   photo_unclear:
+      'We couldn’t read the numbers in your screenshots. Please send the PDF file of your history instead (in GCash: Transactions, tap the download icon, and it is emailed to you).',
    not_financial: 'This doesn’t look like proof of income. Please send a payslip, your earnings screen, or your GCash or Maya history.',
    old_document: 'This is more than 2 months old. Please send your latest one.',
    short_history: 'This doesn’t show enough history for the amount you’re asking. Please send your last 2–3 months.',
@@ -2594,7 +2632,7 @@ export const chatAndDefinitions = (rows: unknown): { chat: { value: string } | n
 };
 
 /** One send end to end: ping the team, read it, check it, save the result, reply under the ping. */
-export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string, apiKey: string | null | undefined) => {
+export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string, apiKey: string | null | undefined, deps: { photoReader?: PhotoReader } = {}) => {
    const startedAt = Date.now();
    const { data: row, error: rowError } = await supabase
       .from('income_documents')
@@ -2941,12 +2979,36 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    let doc: Extracted;
    // The reader's whole output (with the scan-only payslip keys when document_scans is on), for the copy only.
    let full: Extracted;
+   // Photos only: the second reader (statement_photo_reader, off unless switched on) reads them at the same time.
+   const photosOnly = loaded.length > 0 && loaded.every((f) => IMAGE_TYPES.has(f.mime));
+   const secondRead: Promise<PhotoRead | null> =
+      photosOnly && deps.photoReader
+         ? deps.photoReader(loaded, { deadline: startedAt + PHOTO_READER_BUDGET_MS }).catch((err) => {
+              console.error('photo reader failed', err instanceof Error ? err.message : err);
+              return null;
+           })
+         : Promise.resolve(null);
+   let second: PhotoRead | null = null;
+   let secondUsed = false;
    try {
       // Off: readerNote gives exactly the note as before (PAYSLIP_LIST_NOTE or nothing).
-      full = await extract(apiKey, loaded, readerNote({ note: payslipMonthOn ? PAYSLIP_LIST_NOTE : '', scan: scans }), {
-         passwords,
-         ...(definitions ? { definitions: true } : {})
-      });
+      const [live, alt] = await Promise.all([
+         extract(apiKey, loaded, readerNote({ note: payslipMonthOn ? PAYSLIP_LIST_NOTE : '', scan: scans }), {
+            passwords,
+            ...(definitions ? { definitions: true } : {})
+         }).then(
+            (read) => ({ read, error: null as unknown }),
+            (error: unknown) => ({ read: null as Extracted | null, error })
+         ),
+         secondRead
+      ]);
+      second = alt;
+      const picked = pickPhotoRead(live.read ? withoutScanExtras(live.read) : null, second);
+      if (picked) {
+         secondUsed = true;
+         full = picked;
+      } else if (live.read) full = live.read;
+      else throw live.error;
       // Everything below (the stored read, checks, opinion, decision) sees the read without the scan-only keys, so
       // the setting changes none of it.
       doc = withoutScanExtras(full);
@@ -3057,7 +3119,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       });
    }
    const monthLine = month?.status === 'full' && month.count > 1 ? `\n🗓️ ${month.count} payslips added up: they cover a whole month. Gross ${month.gross ?? 'not read'}, net ${month.net ?? 'not read'}.` : '';
-   const memo = buildMemo(doc, metrics, flags) + monthLine;
+   const memo = buildMemo(doc, metrics, flags) + monthLine + photoReaderLine(second, secondUsed);
    const risk = riskOf(flags);
    // A photo read that doesn't add up: no score and no AI opinion are made from numbers that can't be trusted.
    const badRead = readUnreliable(flags);
@@ -3131,11 +3193,14 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       ai_note: aiNote ? `${aiNote.direction} (${aiNote.votes.join(', ')}): ${aiNote.note}${aiNote.ask.length ? ` Ask: ${aiNote.ask.join(' ')}` : ''}` : null,
       repay_chance: aiNote?.repayChance ?? null,
       repay_reasons: aiNote?.reasons.length ? aiNote.reasons : null,
-      model: MODEL
+      model: secondUsed && second ? second.model : MODEL
    };
    const checkLine = checks.map((c) => `${c.status === 'pass' ? '✅' : c.status === 'warn' ? '🟠' : c.status === 'skip' ? '⚪' : '🔴'} ${c.label}`).join('\n');
    // A resend ask still shows the team everything that was read: checks, what the document is, income, flags.
    if (verdict === 'resend' && reason) return askResend(patch, reason, [score == null ? 'No score' : `Score ${score}/100`, checkLine, memo].join('\n\n'));
+   // Screenshots we could not read (the rows don't add up): ask for the PDF, whose text is exact. The team card
+   // still goes out with everything that was read. Not when a file itself looks tampered with: that is the team's.
+   if (badRead && !fileWarnings) return askResend(patch, 'photo_unclear', ['No score', checkLine, memo].join('\n\n'));
    // Small steps ($40 today): every check passed → approved without a team decision.
    const stepAuto = verdict === 'looks_good' && step?.autoApprove === true;
    // Bigger asks: only when every AI opinion says lend and the score is high (income_doc_ai_auto).
