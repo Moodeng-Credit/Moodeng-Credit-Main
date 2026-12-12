@@ -1,6 +1,6 @@
 import { assertEquals } from 'https://deno.land/std@0.168.0/testing/asserts.ts';
 
-import { gateOn, overrideCovers, redChecks, riskStopBlock, type RiskStopStatus } from './riskStop.ts';
+import { gateOn, overrideCovers, redChecks, riskHoldIsStale, riskStopBlock, type RiskStopStatus } from './riskStop.ts';
 
 const checks = [
    { key: 'account', title: 'Account', status: 'ok' },
@@ -40,4 +40,10 @@ Deno.test('funding is blocked only when the gate is on, the verdict is STOP and 
    assertEquals(riskStopBlock({ ...base, gate: false }), null);
    assertEquals(riskStopBlock({ ...base, stop: false, reds: [] }), null);
    assertEquals(riskStopBlock({ ...base, override: { reason: 'checked on the call', at: 'x', by: null } }), null);
+});
+
+Deno.test('a risk hold is stale once the gate is off or the newest check is not STOP', () => {
+   assertEquals(riskHoldIsStale({ gate: true, stop: true }), false);
+   assertEquals(riskHoldIsStale({ gate: true, stop: false }), true);
+   assertEquals(riskHoldIsStale({ gate: false, stop: true }), true);
 });

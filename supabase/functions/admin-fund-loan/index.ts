@@ -11,7 +11,7 @@ import { recordVaultDraw, vaultBridgeStatus, vaultDrawQuote } from '../_shared/i
 import { decodeUsdcTransfers, RPC_URL, rpcCall } from '../_shared/usdcTransfer.ts'
 import { reviewBorrower } from '../_shared/borrowerAiReview.ts'
 import { runRiskVerdict } from '../_shared/riskVerdict.ts'
-import { overrideRiskStop, riskStopBlock, riskStopStatus } from '../_shared/riskStop.ts'
+import { overrideRiskStop, releaseStaleRiskHold, riskStopBlock, riskStopStatus } from '../_shared/riskStop.ts'
 
 // BitRepo originator vault on Base (OriginatorVault). Moodeng's lending wallet draws loans from it straight to
 // the borrower; this route checks the draw on-chain before recording it.
@@ -162,7 +162,12 @@ serve(async (req) => {
     if (body?.action === 'risk_stop_status' || body?.action === 'risk_stop_override') {
       const loanId = typeof body.loanId === 'string' ? body.loanId : ''
       if (!loanId) return json({ error: 'Missing loanId' }, 400)
-      if (body.action === 'risk_stop_status') return json(await riskStopStatus(supabase, loanId))
+      if (body.action === 'risk_stop_status') {
+        const status = await riskStopStatus(supabase, loanId)
+        // A hold never outlives its reason: a clean re-run, or the switch turned off, puts the request back.
+        await releaseStaleRiskHold(supabase, loanId, status).catch((e: Error) => console.error(`admin-fund-loan: risk hold release failed for ${loanId}: ${e.message}`))
+        return json(status)
+      }
       const res = await overrideRiskStop(supabase, loanId, callerId, body.reason)
       return json(res, res.ok ? 200 : 400)
     }

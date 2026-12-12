@@ -9,7 +9,13 @@
 //     loan (public.risk_stop_overrides), posted to the team, and the hold released;
 //   - the steps that move money on the server (Indonesia vault draw, automatic Walt payout) refuse without it.
 // An override covers the red checks it was written for. A later check with a NEW red line needs a new reason.
+// A hold never outlives its reason: when the Fund window opens (or the check is run again) and the newest check is
+// no longer STOP, or the switch has been turned off, the request goes back on the lender board.
 // Switch off (or no row): nothing here holds or blocks, exactly as before.
+//
+// Not covered (say so when switching it on): a first loan already held for its video call keeps that hold, and goes
+// to the lender board when the team taps Showed up; and the first lender pings for a new request can go out a few
+// seconds before the check finishes. The Fund window and the server money steps still ask for the reason.
 import { postDiscord } from './discord.ts';
 import { sendTelegramMessage } from './telegram.ts';
 
@@ -86,6 +92,20 @@ export const holdForRiskStop = async (svc: Svc, loanId: string, verdict: string 
       .eq('loan_status', 'Requested')
       .is('on_hold_since', null)
       .select('id');
+   if (error) throw new Error(error.message);
+   return Array.isArray(data) && data.length > 0;
+};
+
+/** A risk hold has nothing left to stand on: the gate was switched off, or the newest check no longer says STOP. Pure. */
+export const riskHoldIsStale = (s: Pick<RiskStopStatus, 'gate' | 'stop'>): boolean => !s.gate || !s.stop;
+
+/**
+ * Puts a request back on the lender board when its risk hold is stale (a fresh check came back clean, or the switch
+ * was turned off while it was held). Only ever clears a 'risk_stop' hold. True = it was released now.
+ */
+export const releaseStaleRiskHold = async (svc: Svc, loanId: string, s: Pick<RiskStopStatus, 'gate' | 'stop'>): Promise<boolean> => {
+   if (!riskHoldIsStale(s)) return false;
+   const { data, error } = await svc.from('loans').update({ on_hold_since: null, on_hold_reason: null }).eq('id', loanId).eq('on_hold_reason', RISK_STOP_HOLD).select('id');
    if (error) throw new Error(error.message);
    return Array.isArray(data) && data.length > 0;
 };
