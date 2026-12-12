@@ -2351,7 +2351,9 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
    // Telegram: always a link to this document + the resend link; Approve / Reject unless it already
    // approved itself (a resend ask can still be approved anyway, like on the admin page).
    // Pre-screened in the last 14 days: the result also goes under their card in the Pre Screening group
-   // (George 2026-11-23: the team looks there). Link only; Approve / Reject stay in Approvals & Risk.
+   // (George 2026-11-23: the team looks there), with the same Approve / Reject as the Approvals & Risk copy
+   // (George 2026-12-12: he read the result there and found nothing to tap). Whichever card is tapped first
+   // decides; the other one says who decided it.
    const { data: psRow } = await supabase
       .from('pre_screenings')
       .select('team_card')
@@ -2365,7 +2367,7 @@ export const analyseIncomeDocument = async (supabase: SupabaseClient, id: string
       await announce();
       if (psCard?.chat && psCard.msg && String(psCard.chat) !== String(chat?.value)) {
          const head = fromMessenger ? `📄 Proof of income sent on Messenger (${files.length} file${files.length === 1 ? '' : 's'}) — result` : '📄 Proof of income result';
-         await sendTelegramMessage(psCard.chat, `${head}\n\n${text}`.slice(0, 3900), { replyToMessageId: psCard.msg, inlineKeyboard: incomeDocKeyboard(id, false, row.user_id) }).catch((err) =>
+         await sendTelegramMessage(psCard.chat, `${head}\n\n${text}`.slice(0, 3900), { replyToMessageId: psCard.msg, inlineKeyboard: incomeDocKeyboard(id, decide, row.user_id) }).catch((err) =>
             console.error('income doc result under pre-screening failed', err)
          );
       }

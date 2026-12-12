@@ -1,4 +1,5 @@
-// The buttons under a proof-of-income result that waits for the team (Telegram KYC group):
+// The buttons under a proof-of-income result that waits for the team (Telegram KYC group, and the copy under
+// the borrower's card in the Pre Screening group):
 //
 //    👀 Open this document    opens Admin → Income docs on this one send (?doc=<id>: files, checks, score, AI note)
 //    👤 Open profile          beside it: the borrower's admin page (adminProfile.ts); kept when the card is edited

@@ -14,6 +14,7 @@ import ProofHistory from '@/app/admin/ProofHistory';
 import TruthFunnel from '@/app/admin/TruthFunnel';
 import { AdminLiveProvider } from '@/app/admin/useAdminLive';
 import EvidenceSection from '@/app/admin/user/EvidenceSection';
+import IncomeDocDecide, { useIncomeDocIds } from '@/app/admin/user/IncomeDocDecide';
 import BaseLessonsRow from '@/app/admin/user/BaseLessonsRow';
 import PrivacyConsentRow from '@/app/admin/user/PrivacyConsentRow';
 import ProofSendsCard from '@/app/admin/user/ProofSendsCard';
@@ -649,8 +650,10 @@ function Identity({ d, media, mediaError }: { d: Dossier; media: DiditSessionMed
    );
 }
 
-function Income({ d }: { d: Dossier }) {
+function Income({ d, onChanged }: { d: Dossier; onChanged: () => void }) {
    const u = d.user;
+   // Reload the ids when a document is added or decided.
+   const docIdAt = useIncomeDocIds(u.id, d.income_docs.length);
    const payday =
       u.payday_type || u.payday_start
          ? `${u.payday_type ?? ''}${u.payday_start ? ` · day ${u.payday_start}${u.payday_end && u.payday_end !== u.payday_start ? `–${u.payday_end}` : ''}` : ''}`
@@ -690,6 +693,9 @@ function Income({ d }: { d: Dossier }) {
                {doc.memo ? <p className="mt-1 whitespace-pre-wrap text-xs text-[#a89bb8]">{doc.memo}</p> : null}
                <List items={doc.repay_reasons} />
                {doc.decision_reason ? <p className="mt-1 text-xs text-[#a89bb8]">Team: {doc.decision_reason}</p> : null}
+               {!doc.decision && u.loan_access_status !== 'rejected' && docIdAt(doc.created_at) ? (
+                  <IncomeDocDecide docId={docIdAt(doc.created_at) as string} onChanged={onChanged} />
+               ) : null}
             </div>
          ))}
       </Card>
@@ -1316,7 +1322,7 @@ function DossierBody({ userId }: { userId: string }) {
             </div>
             <div className="space-y-5">
                <Identity d={d} media={media} mediaError={mediaError} />
-               <Income d={d} />
+               <Income d={d} onChanged={() => void load()} />
                <Approval d={d} />
                <LimitHistoryPanel userId={userId} />
                <Risk d={d} />
