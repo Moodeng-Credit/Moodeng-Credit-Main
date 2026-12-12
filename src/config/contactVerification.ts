@@ -48,6 +48,12 @@ export const requestContactSteps = ({
    return { contacts: true, videoCall: !isExistingBorrower && !hasAppliedReferral && !hasAttendedCall };
 };
 
+/** The team's WhatsApp pass (users.whatsapp_waived_until) still holds. Unreadable or past dates: no pass. */
+export const whatsappPassActive = (until: string | null | undefined, now: number = Date.now()): boolean => {
+   const t = until ? Date.parse(until) : NaN;
+   return Number.isFinite(t) && t > now;
+};
+
 // What get_my_reminder_reach() says about the signed-in borrower (George, 2026-10-18).
 export type ReminderReach = { push_working: boolean; messenger_reachable: boolean; whatsapp_reachable: boolean };
 
