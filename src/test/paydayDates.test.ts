@@ -1,0 +1,172 @@
+// Due dates on payday + 1 (George, 2026-12-13). Mirrors app_private.payday_due_at (20261213190000_payday_plus_one);
+// supabase/tests/payday_plus_one.test.sql checks the SQL side with the same cases.
+import { describe, expect, it } from 'vitest';
+
+import { PICK_MAX_DAYS, PICK_MIN_DAYS } from '@/lib/loanPricing';
+import {
+   buildPaydaySplit,
+   cleanPaydays,
+   paydayBefore,
+   paydayDueDay,
+   paydayDueDaysBetween,
+   paydayLabel,
+   paydayWindowFromDays,
+   readPaydayWindow,
+   splitFirstDueDay
+} from '@/lib/paydayDates';
+import { buildTwoPartSchedule, canSplitRepayment, daysBetween } from '@/lib/repaymentSchedule';
+import { emptyBorrowerContext, mapBorrowerContextForSave } from '@/views/dashboard/components/LoanRequestModal';
+
+const addDays = (day: string, n: number) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const lastOfMonth = (day: string) => {
+   const d = new Date(`${day}T00:00:00Z`);
+   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).toISOString().slice(0, 10);
+};
+
+describe('the case that started it: paid on the 20th, asked on Dec 13', () => {
+   it('one payment: due Jan 21 (the day after the Jan 20 payday)', () => {
+      expect(paydayDueDay([20], '2026-12-13')).toBe('2027-01-21');
+   });
+
+   it('2 parts: Dec 21 and Jan 21, as George set by hand', () => {
+      expect(buildPaydaySplit(115, '2026-12-13', '2027-01-21', [20])).toEqual([
+         { due: '2026-12-21', amount: 57.5 },
+         { due: '2027-01-21', amount: 57.5 }
+      ]);
+   });
+
+   it('her saved 1st-5th range is no longer a payday: no exact day = no payday date', () => {
+      expect(paydayDueDay([], '2026-12-13')).toBeNull();
+   });
+});
+
+describe('paydayDueDay: the latest payday + 1 that is 7..40 days out', () => {
+   it('monthly paydays', () => {
+      expect(paydayDueDay([20], '2026-12-01')).toBe('2026-12-21'); // Jan 21 is 51 days out
+      expect(paydayDueDay([5], '2026-12-13')).toBe('2027-01-06');
+      expect(paydayDueDay([18], '2026-12-13')).toBe('2027-01-19'); // Dec 19 is only 6 days out
+   });
+
+   it('twice a month: the later one', () => {
+      expect(paydayDueDay([15, 31], '2026-12-13')).toBe('2027-01-16');
+      expect(paydayDueDay([15, 30], '2026-12-20')).toBe('2027-01-16'); // Jan 31 is 42 days out
+      expect(paydayDueDay([15, 30], '2026-12-22')).toBe('2027-01-31');
+   });
+
+   it('31 = the last day of the month, also in February; a 30 in February is Feb 28', () => {
+      expect(paydayDueDay([31], '2027-01-25')).toBe('2027-03-01'); // Feb 28 payday
+      expect(paydayDueDay([30], '2027-01-25')).toBe('2027-03-01');
+      expect(paydayDueDay([31], '2026-12-13')).toBe('2027-01-01');
+      expect(paydayDueDay([29], '2028-01-25')).toBe('2028-03-01'); // leap year: Feb 29
+   });
+
+   it('nothing to go on = null (the form keeps 30 days)', () => {
+      expect(paydayDueDay([], '2026-12-13')).toBeNull();
+      expect(paydayDueDay([20], 'junk')).toBeNull();
+   });
+
+   it('a full year, every payday 1..31: always 7..40 days out, always the day after a payday, never a later one in range', () => {
+      for (let i = 0; i < 366; i++) {
+         const today = addDays('2026-12-13', i);
+         for (let p = 1; p <= 31; p++) {
+            const due = paydayDueDay([p], today);
+            expect(due, `${p} @ ${today}`).not.toBeNull();
+            const days = daysBetween(today, due!);
+            expect(days).toBeGreaterThanOrEqual(PICK_MIN_DAYS);
+            expect(days).toBeLessThanOrEqual(PICK_MAX_DAYS);
+            const payday = paydayBefore(due!);
+            const dayOfMonth = Number(payday.slice(8, 10));
+            expect(dayOfMonth === p || (dayOfMonth < p && payday === lastOfMonth(payday)), `${p} @ ${today} -> ${due}`).toBe(true);
+            // No later payday + 1 inside the 40 days.
+            expect(paydayDueDaysBetween([p], addDays(due!, 1), addDays(today, PICK_MAX_DAYS))).toEqual([]);
+         }
+      }
+   });
+});
+
+describe('2 parts', () => {
+   it('the first part goes on the payday + 1 nearest halfway', () => {
+      expect(splitFirstDueDay([15, 31], '2026-12-13', '2027-01-16')).toBe('2027-01-01');
+   });
+
+   it('no payday in between (paid monthly, payday soon): halfway, as before', () => {
+      expect(splitFirstDueDay([18], '2026-12-13', '2027-01-19')).toBe(buildTwoPartSchedule(100, '2026-12-13', '2027-01-19')[0].due);
+      expect(splitFirstDueDay([18], '2026-12-13', '2027-01-19')).toBe('2027-01-01');
+      expect(splitFirstDueDay([], '2026-12-13', '2027-01-13')).toBe('2026-12-29');
+   });
+
+   it('a full year of paydays and requests: every schedule passes the 2-part rule', () => {
+      const pairs: number[][] = [];
+      for (let p = 1; p <= 31; p++) pairs.push([p]);
+      for (const pair of [[15, 31], [15, 30], [10, 25], [5, 20], [1, 15]]) pairs.push(pair);
+      for (let i = 0; i < 366; i += 3) {
+         const today = addDays('2026-12-13', i);
+         for (const days of pairs) {
+            const due = paydayDueDay(days, today)!;
+            if (!canSplitRepayment(100, today, due)) continue;
+            const total = 107.5;
+            const [a, b] = buildPaydaySplit(total, today, due, days);
+            // private.enforce_loan_repayment_schedule: 2 equal parts, in order, adding up, last on the due date, 28+ days.
+            expect(Math.abs(a.amount - b.amount)).toBeLessThanOrEqual(0.011);
+            expect(Math.round((a.amount + b.amount) * 100)).toBe(total * 100);
+            expect(a.due < b.due).toBe(true);
+            expect(b.due).toBe(due);
+            expect(daysBetween(today, b.due)).toBeGreaterThanOrEqual(27);
+            expect(daysBetween(today, a.due)).toBeGreaterThanOrEqual(7);
+         }
+      }
+   });
+});
+
+describe('helpers', () => {
+   it('cleanPaydays keeps 1 or 2 real days in order', () => {
+      expect(cleanPaydays([31, 15])).toEqual([15, 31]);
+      expect(cleanPaydays(['20'])).toEqual([20]);
+      expect(cleanPaydays([0, 32, 1.5, null, 20, 20])).toEqual([20]);
+      expect(cleanPaydays('20')).toEqual([]);
+   });
+
+   it('paydayDueDaysBetween lists each payday + 1', () => {
+      expect(paydayDueDaysBetween([15, 31], '2026-12-13', '2027-01-31')).toEqual(['2026-12-16', '2027-01-01', '2027-01-16']);
+   });
+
+   it('labels', () => {
+      expect(paydayLabel([20])).toBe('20th');
+      expect(paydayLabel([15, 31])).toBe('15th & 30th');
+      expect(paydayLabel([10, 31])).toBe('10th & last day');
+      expect(paydayLabel([31])).toBe('Last day');
+      expect(paydayLabel([1, 22])).toBe('1st & 22nd');
+      expect(paydayLabel([11, 13])).toBe('11th & 13th');
+   });
+});
+
+describe('the bio form keeps the exact day', () => {
+   it('paydayWindowFromDays / readPaydayWindow', () => {
+      expect(paydayWindowFromDays([20])).toBe('days:20');
+      expect(paydayWindowFromDays([31, 15])).toBe('days:15,31');
+      expect(paydayWindowFromDays([])).toBe('varies');
+      expect(readPaydayWindow('days:15,31')).toEqual({ paydays: [15, 31], noFixed: false, exact: true });
+      expect(readPaydayWindow('varies')).toEqual({ paydays: [], noFixed: true, exact: true });
+      // Old ranges from drafts and profiles are not exact: the picker asks the day.
+      expect(readPaydayWindow('15_20')).toEqual({ paydays: [], noFixed: false, exact: false });
+      expect(readPaydayWindow('')).toMatchObject({ exact: false });
+      expect(readPaydayWindow('days:junk')).toMatchObject({ exact: false });
+   });
+
+   it('the save writes the exact day(s) and still fills the old columns the bot and team views read', () => {
+      const base = { ...emptyBorrowerContext, incomeSetup: 'full_time', cashGaps: ['transport'] };
+      expect(mapBorrowerContextForSave({ ...base, paydayWindow: 'days:20' })).toMatchObject({
+         paydayDays: [20],
+         paydayType: 'mid-month',
+         paydayStart: 20,
+         paydayEnd: 20
+      });
+      expect(mapBorrowerContextForSave({ ...base, paydayWindow: 'days:31' })).toMatchObject({ paydayDays: [31], paydayType: 'end-of-month' });
+      expect(mapBorrowerContextForSave({ ...base, paydayWindow: 'days:15,31' })).toMatchObject({ paydayDays: [15, 31], paydayStart: 15, paydayEnd: 31 });
+      expect(mapBorrowerContextForSave({ ...base, paydayWindow: 'varies' })).toMatchObject({ paydayDays: [], paydayType: 'irregular' });
+      // An old range still saves as before, and leaves users.payday_days alone.
+      const old = mapBorrowerContextForSave({ ...base, paydayWindow: '15_20' });
+      expect(old).toMatchObject({ paydayType: 'mid-month', paydayStart: 15, paydayEnd: 20 });
+      expect(old).not.toHaveProperty('paydayDays');
+   });
+});

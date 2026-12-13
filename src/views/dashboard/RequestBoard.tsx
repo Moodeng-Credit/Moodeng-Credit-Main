@@ -89,7 +89,8 @@ import { hasWalletAddressOnAccount } from '@/lib/walletProvider';
 import { formatPointsMajor } from '@/shared/points';
 import { fetchUser, fetchUserProfiles, updateBorrowerContext } from '@/store/slices/authSlice';
 import { recheckFeeDiscountBeforeSubmit } from '@/lib/feeDiscountApi';
-import { buildTwoPartSchedule, canSplitRepayment } from '@/lib/repaymentSchedule';
+import { buildPaydaySplit } from '@/lib/paydayDates';
+import { canSplitRepayment } from '@/lib/repaymentSchedule';
 import { createLoan, deleteLoan, fetchLoanRequestRepostStatus, fetchLoans, getLenderRepaidCount } from '@/store/slices/loanSlice';
 import { saveWhyNowAnswer, takePendingWhyNow, useWhyNowCard } from '@/lib/whyNow';
 import type { AppDispatch, RootState } from '@/store/store';
@@ -661,6 +662,12 @@ function RequestBoard$() {
    const [payInParts, setPayInParts] = useState(false);
    // When their salary comes in ('YYYY-MM-DD', '' = not answered, 'none' = no fixed pay day). Saved as loans.salary_day.
    const [salaryDay, setSalaryDay] = useState('');
+   // Their payday day(s) as the request form uses them ([] = none): the first of 2 parts lands on a payday + 1.
+   // A ref, set as soon as the form knows: the automatic send can run before a state update would re-render here.
+   const paydaysRef = useRef<number[]>([]);
+   const setPaydays = useCallback((next: number[]) => {
+      paydaysRef.current = next;
+   }, []);
    // Indonesia track: the fixed rupiah total (loans.repay_idr). totalRepaymentAmount follows it at today's rate.
    const [repayIdr, setRepayIdr] = useState('');
    const [reason, setReason] = useState('');
@@ -1870,10 +1877,10 @@ function RequestBoard$() {
          }
          setReasonWarning('');
 
-         // "In 2 parts": half back halfway to the date, half on it. Only where the form offered it.
+         // "In 2 parts": half back on a payday + 1 near halfway (else halfway), half on the date. Only where the form offered it.
          const repaymentSchedule =
             payInParts && !isIdPegged && canSplitRepayment(parsedLoanAmount, today, days.slice(0, 10))
-               ? buildTwoPartSchedule(parsedRepaymentAmount, today, days.slice(0, 10))
+               ? buildPaydaySplit(parsedRepaymentAmount, today, days.slice(0, 10), paydaysRef.current)
                : undefined;
 
          // Fee discount (spec 6k): if the form showed a smaller fee, make sure it is still theirs before sending.
@@ -2932,6 +2939,7 @@ function RequestBoard$() {
                   setPayInParts={setPayInParts}
                   salaryDay={salaryDay}
                   setSalaryDay={setSalaryDay}
+                  onPaydaysChange={setPaydays}
                   handleSubmit={handleSubmit}
                   onReferralApplied={setAppliedReferral}
                   onReferralRedeemed={handleReferralRedeemed}

@@ -109,6 +109,8 @@ export interface User {
    paydayType?: string;
    paydayStart?: number | null;
    paydayEnd?: number | null;
+   /** Exact payday(s), day of month (31 = last day). undefined/null = never told us; [] = "My pay day changes". */
+   paydayDays?: number[] | null;
    gapReasons?: string[];
    monthlyIncome?: string;
    monthlyExpenses?: string;
