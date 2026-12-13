@@ -1,24 +1,25 @@
-// Gambling in a proof of income → rejected automatically (Emma + George, 2026-12-13: "Reject automatically.
-// Don't get fooled by her profession."). Until now the 🎰 flag (incomeDocs.gamblingFlag) only stopped the
-// automatic approval and waited for the team; in the 45 days before this the team had rejected every one of the
-// 5 people it found, whatever the line count.
+// Gambling in a borrower's history → turned down automatically.
+//   2026-12-13, Emma + George: "Reject automatically. Don't get fooled by her profession." (proof of income, new people)
+//   2026-12-13 later, George: "do it for all future ones, if someone wants a new loan or new users": pre-screening
+//   histories too (preScreeningAsk.gamblingNotFit), and people we already approved or lent to.
 //
 //   Not approved yet, no funded loan → the real reject (rejectUser: message, call cancelled, cards stamped,
 //                                      Discord line), reason 'gambling'. They are told the application is closed,
 //                                      not why. /reopen undoes it.
-//   Approved, or has a funded loan   → never automatic: a ⚠️ line on the team's card, the team decides
-//                                      (the same skip autoBlockLinked makes; rejectUser refuses an approved
-//                                      account anyway).
+//   Approved, or has a funded loan   → no new loans (loanAccess.stopNewLoans): loan access goes to rejected, so a
+//                                      new request is refused. Their open loan is not touched; they are told it
+//                                      stays the same and to repay it. /reopen then /approve undoes it.
 //   Already rejected / blocked       → nothing (the card says so already).
 //   Let back in by the team          → never automatic again (/reopen or ✅ Approve after all stamp
 //                                      linked_account_alerts.team_cleared_at, as for call strikes and linked
 //                                      accounts): otherwise the same file would reject them again at once.
 //
-// Setting income_doc_gambling_reject: reject (default) | observe (say what it would do) | off.
+// Only a find made now counts: nobody already in is looked at again by this rule.
+// Setting income_doc_gambling_reject (both places): reject (default) | observe (say what it would do) | off.
 import type { SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
 import { REJECT_LABEL } from './callStrikes.ts';
-import { rejectUser } from './loanAccess.ts';
+import { rejectUser, stopNewLoans } from './loanAccess.ts';
 
 export const GAMBLING_REJECT_KEY = 'income_doc_gambling_reject';
 /** income_documents.decided_by for a send declined by this rule. */
@@ -38,10 +39,11 @@ export type GamblingRejectUser = {
    loan_requests_blocked?: boolean | null;
    blocked_for_good_at?: string | null;
 };
-export type GamblingRejectPlan = 'none' | 'keep' | 'observe' | 'reject';
+export type GamblingRejectPlan = 'none' | 'keep' | 'observe' | 'reject' | 'stop';
 /**
- * What to do with someone whose proof of income has gambling lines. Pure.
- * none: switched off, or they are rejected / blocked already. keep: approved or has a funded loan, the team decides.
+ * What to do with someone whose history has gambling lines. Pure.
+ * none: switched off, or they are rejected / blocked already. keep: the team let them back in, the team decides.
+ * reject: a new person. stop: approved or has a funded loan, so no new loans (their open loan is not touched).
  */
 export const gamblingRejectPlan = (
    mode: GamblingRejectMode,
@@ -50,31 +52,58 @@ export const gamblingRejectPlan = (
    reopened = false
 ): GamblingRejectPlan => {
    if (mode === 'off' || !user) return 'none';
-   if (user.loan_access_status === 'rejected' || (user.account_status ?? 'active') !== 'active' || user.loan_requests_blocked === true || user.blocked_for_good_at) return 'none';
-   if (user.loan_access_status === 'approved' || fundedLoans > 0 || reopened) return 'keep';
-   return mode === 'observe' ? 'observe' : 'reject';
+   if (
+      user.loan_access_status === 'rejected' ||
+      (user.account_status ?? 'active') !== 'active' ||
+      user.loan_requests_blocked === true ||
+      user.blocked_for_good_at
+   )
+      return 'none';
+   if (reopened) return 'keep';
+   if (mode === 'observe') return 'observe';
+   return user.loan_access_status === 'approved' || fundedLoans > 0 ? 'stop' : 'reject';
 };
 
-export type GamblingRejectResult = { done: 'rejected' | 'observed' | 'kept'; line: string };
+/** Where the lines were found, for the team's line. */
+export type GamblingWhere = 'proof of income' | 'pre-screening history';
+export type GamblingRejectResult = { done: 'rejected' | 'stopped' | 'observed' | 'kept'; line: string };
+/** Did this result turn them down (a new person rejected, or a borrower stopped from new loans)? Pure. */
+export const closedForGambling = (r: GamblingRejectResult | null | undefined): boolean => r?.done === 'rejected' || r?.done === 'stopped';
 /** The team's line for each outcome. Pure. */
 export const gamblingRejectLine = (
    done: GamblingRejectResult['done'],
    user: GamblingRejectUser | null | undefined,
    userId: string,
    fundedLoans = 0,
-   reopened = false
+   where: GamblingWhere = 'proof of income',
+   owing = false
 ): string => {
    const handle = user?.username ? `@${user.username}` : userId;
-   if (done === 'rejected') return `🤖 Rejected automatically: gambling in their proof of income. They were told their application is closed (not why).\nWrong? /reopen ${handle}`;
-   if (done === 'observed') return '👀 Gambling in their proof of income: would be rejected automatically (observe only, nothing done).';
-   return `⚠️ Gambling in their proof of income, but they ${fundedLoans > 0 ? 'have a funded loan' : user?.loan_access_status === 'approved' ? 'are already approved' : reopened ? 'were let back in by the team' : 'are already approved'}: NOT rejected automatically. You decide.`;
+   if (done === 'rejected')
+      return `🤖 Rejected automatically: gambling in their ${where}. They were told their application is closed (not why).\nWrong? /reopen ${handle}`;
+   if (done === 'stopped')
+      return `🤖 No new loans, automatically: gambling in their ${where}, and they ${fundedLoans > 0 ? 'already have a funded loan' : 'were already approved'}. They were told we can't offer a new loan (not why)${owing ? ', and to repay the loan they have' : ''}. Their open loan is not touched.\nWrong? /reopen ${handle} then /approve ${handle}`;
+   if (done === 'observed') return `👀 Gambling in their ${where}: would be turned down automatically (observe only, nothing done).`;
+   return `⚠️ Gambling in their ${where}, but they were let back in by the team: NOT turned down automatically. You decide.`;
+};
+
+/** The setting (reject unless it says observe or off). Unread → reject is NOT assumed: throws. */
+export const loadGamblingRejectMode = async (svc: SupabaseClient): Promise<GamblingRejectMode> => {
+   const { data, error } = await svc.from('telegram_bot_settings').select('value').eq('key', GAMBLING_REJECT_KEY).maybeSingle();
+   if (error) throw new Error(error.message);
+   return gamblingRejectMode((data as { value?: string | null } | null)?.value);
 };
 
 /**
  * Runs the rule for one borrower. Null when nothing was done and there is nothing to say. Never throws: a
  * failed reject leaves the send waiting for the team, as before.
  */
-export const rejectForGambling = async (svc: SupabaseClient, userId: string, user: GamblingRejectUser | null | undefined): Promise<GamblingRejectResult | null> => {
+export const rejectForGambling = async (
+   svc: SupabaseClient,
+   userId: string,
+   user: GamblingRejectUser | null | undefined,
+   where: GamblingWhere = 'proof of income'
+): Promise<GamblingRejectResult | null> => {
    try {
       const [{ data: setting }, { data: mark, error: markError }, { count, error: loansError }] = await Promise.all([
          svc.from('telegram_bot_settings').select('value').eq('key', GAMBLING_REJECT_KEY).maybeSingle(),
@@ -88,14 +117,22 @@ export const rejectForGambling = async (svc: SupabaseClient, userId: string, use
       const reopened = !!(mark as { team_cleared_at?: string | null } | null)?.team_cleared_at;
       const plan = gamblingRejectPlan(gamblingRejectMode((setting as { value?: string | null } | null)?.value), user, funded, reopened);
       if (plan === 'none') return null;
-      if (plan === 'keep') return { done: 'kept', line: gamblingRejectLine('kept', user, userId, funded, reopened) };
-      if (plan === 'observe') return { done: 'observed', line: gamblingRejectLine('observed', user, userId) };
+      if (plan === 'keep') return { done: 'kept', line: gamblingRejectLine('kept', user, userId, funded, where) };
+      if (plan === 'observe') return { done: 'observed', line: gamblingRejectLine('observed', user, userId, funded, where) };
+      if (plan === 'stop') {
+         const stopped = await stopNewLoans(svc, userId, REJECT_LABEL.gambling, 'gambling');
+         if (!stopped.ok) {
+            console.log('gambling: stop new loans skipped for', userId, stopped.summary);
+            return null;
+         }
+         return { done: 'stopped', line: gamblingRejectLine('stopped', user, userId, funded, where, stopped.owing) };
+      }
       const result = await rejectUser(svc, userId, REJECT_LABEL.gambling, { strikeReason: 'gambling' });
       if (!result.ok) {
          console.log('income doc gambling: auto reject skipped for', userId, result.summary);
          return null;
       }
-      return { done: 'rejected', line: gamblingRejectLine('rejected', user, userId) };
+      return { done: 'rejected', line: gamblingRejectLine('rejected', user, userId, funded, where) };
    } catch (err) {
       console.error('income doc gambling: auto reject failed', userId, err instanceof Error ? err.message : err);
       return null;

@@ -40,18 +40,33 @@ The full list the checks use is longer. It is made of two parts, added together:
 
 ## What a find does
 
-- Pre-screening and proof of income: the team's card gets a 🎰 line with the names and how many lines. It is a
-  red flag, so the AI never approves that borrower by itself.
-- Apps screen recording: the app is listed under betting for the team (games are listed apart).
-- Income interview: betting is totalled, and the borrower is held when it is above one fifth of proven income
-  or on 8 or more days in 30.
-- **The team rejects.** The reject itself is done by a person today; the checks do not reject by themselves.
+A listed name in a history they send with pre-screening or as proof of income turns them down automatically
+(George, 2026-12-13). One line is enough.
+
+| Who                                 | What happens                                                                                                    |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| New person (not approved, no loan)  | Rejected. Told the application is closed, not why.                                                              |
+| Approved, or already has a loan     | No new loans. Told we can't offer a new loan, not why. An open loan is not touched: they are asked to repay it. |
+| Let back in by the team (`/reopen`) | Nothing automatic. The team's card gets a ⚠️ line.                                                              |
+| Already rejected or blocked         | Nothing.                                                                                                        |
+
+- Undo: `/reopen @user`.
+- Switch: `telegram_bot_settings.income_doc_gambling_reject` = `reject` (default), `observe` or `off`.
+- Only a find made now counts. Nobody already in is looked at again by this rule.
+
+These stay a 🎰 flag for the team (no automatic ✅, no automatic reject):
+
+- a line only the AI called betting (a site not on the list)
+- the free-time answers ("I play casino games")
+- a history that couldn't be checked
+- betting apps in the apps screen recording
+- the income interview's betting total (it holds them above one fifth of proven income or on 8+ days in 30)
 
 ## Known side effects
 
 - Names match whatever the spacing, so "Game Master" or "Play Mate" as two words count too.
 - NuStar is also a hotel and mall in Cebu. A payment there shows up as a find.
-  Look at the line before rejecting.
+  Because a find now turns people down automatically, check a name before adding it.
 
 ## Not gambling
 
