@@ -48,14 +48,26 @@ const fetchTransfersPage = async (
    else params.toAddress = address;
    if (pageKey) params.pageKey = pageKey;
 
-   const res = await fetch(ALCHEMY_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'alchemy_getAssetTransfers', params: [params] })
-   });
-   const json = await res.json();
+   // Alchemy refuses bursts (429 / "exceeded its compute units per second"): wait and ask again, up to 4 times.
    // A failed lookup must not read as "this wallet sent nothing": the caller replaces the loan's saved rows.
-   if (!res.ok || json?.error) throw new Error(`alchemy ${res.status}: ${String(json?.error?.message ?? 'no result').slice(0, 120)}`);
+   // deno-lint-ignore no-explicit-any
+   let json: any = null;
+   let failure = '';
+   for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt) await new Promise((r) => setTimeout(r, 700 * attempt));
+      const res = await fetch(ALCHEMY_URL, {
+         method: 'POST',
+         headers: { 'Content-Type': 'application/json' },
+         body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'alchemy_getAssetTransfers', params: [params] })
+      });
+      json = await res.json().catch(() => null);
+      if (res.ok && json && !json.error) {
+         failure = '';
+         break;
+      }
+      failure = `alchemy ${res.status}: ${String(json?.error?.message ?? 'no result').slice(0, 120)}`;
+   }
+   if (failure) throw new Error(failure);
    const raw = (json?.result?.transfers ?? []) as Array<Record<string, unknown>>;
    const transfers: UsdcTransfer[] = raw.map((t) => {
       const rawValue = (t.rawContract as { value?: string } | undefined)?.value ?? '0x0';
@@ -160,6 +172,7 @@ serve(async (req) => {
       let traced = 0;
       let terminalsFound = 0;
       let failed = 0;
+      let firstError = '';
       for (const loan of loans ?? []) {
          const root = norm(loan.borrower_wallet as string);
          if (!root) continue;
@@ -229,18 +242,19 @@ serve(async (req) => {
          if (upErr) console.error('[trace-loan-fund-flow] upsert failed for loan', loan.id, upErr.message);
          } catch (err) {
             failed++;
+            if (!firstError) firstError = err instanceof Error ? err.message.slice(0, 160) : String(err);
             console.error('[trace-loan-fund-flow] trace failed for loan', loan.id, err instanceof Error ? err.message : err);
          }
       }
 
-      if (dryRun) return new Response(JSON.stringify({ ok: true, dryRun: true, considered: (loans ?? []).length, traced, failed, preview }), { status: 200, headers: corsHeaders });
+      if (dryRun) return new Response(JSON.stringify({ ok: true, dryRun: true, considered: (loans ?? []).length, traced, failed, ...(firstError ? { firstError } : {}), preview }), { status: 200, headers: corsHeaders });
       await recordJobRun(supabase, JOB_NAME, {
          startedAt,
          ok: true,
          signalCount: terminalsFound,
-         detail: { loansConsidered: (loans ?? []).length, traced, terminalsFound, failed, offset }
+         detail: { loansConsidered: (loans ?? []).length, traced, terminalsFound, failed, offset, ...(firstError ? { firstError } : {}) }
       });
-      return new Response(JSON.stringify({ ok: true, considered: (loans ?? []).length, traced, terminalsFound, failed }), { status: 200, headers: corsHeaders });
+      return new Response(JSON.stringify({ ok: true, considered: (loans ?? []).length, traced, terminalsFound, failed, ...(firstError ? { firstError } : {}) }), { status: 200, headers: corsHeaders });
    } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       await recordJobRun(supabase, JOB_NAME, { startedAt, ok: false, detail: { error: message } });
