@@ -208,6 +208,24 @@ describe('1c. a statement too thin to be the income proof (2026-12-13)', () => {
       }
       expect(evidenceOf(a, reads)).toMatchObject({ hasProof: false, provenPhp: null, hasHistory: true });
    });
+   it('thin statement, then a real payslip: the payslip is the proof and the statement is still their history (betting hold kept)', async () => {
+      const P1 = `${T}/intake-proof-1.png`;
+      const withProof = { ...a, proof: { files: [{ path: P1, name: 'payslip', mime: 'image/png', size: 1 }] } } as IntakeAnswers;
+      const thin = twoDays({ thin: { why: 'short', days: 2 } });
+      const betting = { ...thin, history: { ...thin.history!, bet: { ...thin.history!.bet, total: 9_000, count: 12, days: 2, names: ['BingoPlus'], hold: true, holdWhy: ['betting on many days'] } } } as IntakeRead;
+      const proof = { path: P1, status: 'read', readable: true, doc_type: 'payslip', monthly_php: 15_000, period_days: 30, currency: 'PHP', warnings: [] } as IntakeRead;
+      for (const x of await both()) {
+         const reads: IntakeReads = { gcash: betting, proof };
+         expect(x.visibleCards(withProof, reads).map((c) => c.id)).toContain('gcash');
+         const r = x.evaluateIntake(withProof, reads);
+         expect(r.shownPhp).toBe(15_000);
+         expect(r.flags.some((f) => f.startsWith('Statement covers only'))).toBe(false);
+         // The same history without the thin stamp holds for the same reasons: nothing is lost by the stamp.
+         const plain = x.evaluateIntake(withProof, { gcash: { ...betting, thin: undefined }, proof });
+         expect(r.holds).toEqual(plain.holds);
+         expect(r.holds.length).toBeGreaterThan(0);
+      }
+   });
    it('a history that ended weeks before it was sent: not the proof, said so', async () => {
       const reads: IntakeReads = { gcash: statementRead(18_000, 18_000, { thin: { why: 'old', days: 28 } }) };
       for (const x of await both()) {
