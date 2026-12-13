@@ -311,9 +311,25 @@ function timeHeld(rows: ClaimsEvidenceRow[], hostTap: JobStartBand | null): Time
    return { bonus: 0, capped: false, known: false, text: 'time in this work not known' };
 }
 
-function jobCell(claims: Claim[], income: IncomeView, rows: ClaimsEvidenceRow[], hostTap: JobStartBand | null): ScoreCell {
+/**
+ * They picked an income band on their profile (users.monthly_income holds the band's code, e.g. "200_400" or
+ * "14_20k", not a number, so the evidence record's "stated" part does not see it). For the job number that still
+ * counts as "said". Pure.
+ */
+export const profileIncomeSaid = (d: Dossier | null): boolean => {
+   const v = d?.user.monthly_income;
+   return v != null && String(v).trim() !== '' && String(v).trim() !== '0';
+};
+
+function jobCell(
+   claims: Claim[],
+   income: IncomeView,
+   rows: ClaimsEvidenceRow[],
+   hostTap: JobStartBand | null,
+   profileSaid: boolean
+): ScoreCell {
    const part = (k: string) => income.parts.find((p) => p.key === k);
-   const stated = Boolean(part('stated')?.ok);
+   const stated = Boolean(part('stated')?.ok) || profileSaid;
    const says = Boolean(part('says')?.ok);
    const lands = Boolean(part('lands')?.ok);
    const saysText = income.strength.says.map((t) => lowerFirst(typeLabel(t))).join(' and ');
@@ -551,7 +567,11 @@ export function buildScorecard(input: ScorecardInput): Scorecard {
 
    // The host's "How long in this job?" tap: the open sheet's live one, else the newest saved sheet's.
    const hostTap = jobTimeBand(input.jobTimeOverride !== undefined ? input.jobTimeOverride : obj(d?.call_screenings?.[0]?.answers).jobTime);
-   const musts = [gamblingCell(d, claims, incomeDocs), jobCell(claims, income, rows, hostTap), ambitionCell(d, input.ambitionOverride)];
+   const musts = [
+      gamblingCell(d, claims, incomeDocs),
+      jobCell(claims, income, rows, hostTap, profileIncomeSaid(d)),
+      ambitionCell(d, input.ambitionOverride)
+   ];
    const money = [incomeProofCell(d, incomeDocs), addsUpCell(income, evidence)];
    const answers = [answersCell(d), callCell(d, now)];
    const person = [identityCell(d, risk, now), accountsCell(risk), fraudCell(d)];

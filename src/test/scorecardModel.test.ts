@@ -400,6 +400,36 @@ describe('must 2: job and income held (proposed points)', () => {
    });
 });
 
+describe('must 2: an income band picked on the profile counts as said', () => {
+   // users.monthly_income holds the band's code, not a number.
+   it.each(['200_400', 'under_200', '14_20k', '25k_plus'])('profile band %s alone = said only (30)', (band) => {
+      expect(cellOf(build({ dossier: dossier({}, { monthly_income: band }) }), 'job')).toMatchObject({
+         score: JOB_POINTS.statedOnly,
+         fact: 'time in this work not known · only said, no paper yet'
+      });
+   });
+
+   it('an empty or zero profile income is not said', () => {
+      for (const v of ['', '  ', '0', 0, null])
+         expect(cellOf(build({ dossier: dossier({}, { monthly_income: v as never }) }), 'job').score).toBeNull();
+   });
+
+   it('profile band plus the host’s "over a year" tap = 50; "under 4 months" stays 30', () => {
+      const sheet = (jobTime: string) =>
+         dossier(
+            {
+               call_screenings: [{ answers: { jobTime }, score: 4, created_at: iso(DAY) } as unknown as Dossier['call_screenings'][number]]
+            },
+            { monthly_income: '200_400' }
+         );
+      expect(cellOf(build({ dossier: sheet('gt12') }), 'job')).toMatchObject({
+         score: JOB_POINTS.statedOnly + JOB_POINTS.held12Plus,
+         fact: 'over a year, said on the call · only said, no paper yet'
+      });
+      expect(cellOf(build({ dossier: sheet('lt4') }), 'job').score).toBe(JOB_POINTS.statedOnly);
+   });
+});
+
 describe('must 2: how long in this job, the host’s tap on the call sheet', () => {
    const payslip = dossierDoc({ metrics: { net_pay: 18_000 } });
    /** A saved call sheet with a "How long in this job?" tap and a payslip (base 50), unless told otherwise. */
