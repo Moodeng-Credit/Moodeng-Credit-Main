@@ -25,7 +25,7 @@ const SEND = { en: 'open the PDF file attached to that email and send the PDF he
 const good = { pattern: 'GCash history email', match: ['request transaction history'], what: SAY, send: SEND, people: 99, why: 'nobody came back' };
 
 Deno.test('scrubReason: amounts, phones, reference numbers, masked names and links are gone', () => {
-   const s = scrubReason('RECEIPT: ₱4,500.00 to MA•Y CH••••Y P. (+63 966 174 2757), Ref No. 0046 648 774487, Oct 29, 2026 see https://x.co/a');
+   const s = scrubReason('RECEIPT: ₱1,234.00 to JU•N DE•• C. (+63 900 000 0000), Ref No. 0000 111 222333, Jan 02, 2026 see https://x.co/a');
    assert(!/\d/.test(s), s);
    assert(!s.includes('•') && !s.includes('http'), s);
    assert(s.startsWith('RECEIPT:') && s.includes('[name]'), s);
@@ -59,6 +59,10 @@ Deno.test('toProposals: refuses what must never reach a borrower', () => {
    assertEquals(bad({ what: { en: SAY.en, fil: SAY.fil } }), 0); // a language missing
    assertEquals(bad({ match: ['receipt', 'gcash', 'history'] }), 0); // would catch everything
    assertEquals(bad({ match: ['screen with a blue button'] }), 0); // matches nobody's reason
+   // People who would only ever get the thank-you (a Moodeng screen) or sent it unasked do not count.
+   const dead = ['a', 'b', 'c'].map((w) => row(w, 'Moodeng screen with a request transaction history banner'));
+   assertEquals(toProposals({ wording: [good] }, [], dead).wording.length, 0);
+   assertEquals(toProposals({ wording: [good] }, [], ROWS.map((r) => ({ ...r, channel: 'messenger_unasked' }))).wording.length, 0);
    // Two people are not a pattern.
    assertEquals(toProposals({ wording: [good] }, [], ROWS.slice(0, 2)).wording.length, 0);
    // A rule from one person is not a rule.
@@ -68,6 +72,12 @@ Deno.test('toProposals: refuses what must never reach a borrower', () => {
 Deno.test('toProposals: no repeats; retire only when used 5+ times and nobody came back', () => {
    const live: LessonRow = { id: 'L1', area: 'upload_wording', lesson: 'old', status: 'live', evidence: { match: ['request transaction history'], what: SAY, send: SEND } };
    assertEquals(toProposals({ wording: [good] }, [live], ROWS).wording.length, 0);
+   // A retired lesson stays retired: the same phrases cannot come back the next morning.
+   assertEquals(toProposals({ wording: [good] }, [{ ...live, status: 'retired' }], ROWS).wording.length, 0);
+   assert(JSON.stringify(learnInput(ROWS, [{ ...live, status: 'retired' }], NOW).lessons_now).includes('do not propose this again'));
+   // No new proof rules while five still wait for a decision.
+   const waiting: LessonRow[] = Array.from({ length: 5 }, (_, i) => ({ id: `R${i}`, area: 'proof_rule', lesson: `waiting rule number ${i}`, status: 'proposed', evidence: null }));
+   assertEquals(toProposals({ rules: [{ lesson: 'Several receipts to their own number could count as money in.', people: 3, why: '' }] }, waiting, ROWS).rules.length, 0);
    const used = (n: number, back: boolean) => Array.from({ length: n }, (_, i) => row(`u${i}`, EMAIL, { lesson_id: 'L1', told: 'lesson', came_back: back && i === 0 }));
    assertEquals(toProposals({ retire: [{ id: 'L1', why: 'no use' }] }, [live], used(5, false)).retire.length, 1);
    assertEquals(toProposals({ retire: [{ id: 'L1', why: 'no use' }] }, [live], used(4, false)).retire.length, 0);
@@ -99,5 +109,5 @@ Deno.test('learnMessage: silent when nothing changed; says what went live and wh
    assertEquals(learnMessage(input, { wording: [], rules: [], retire: [], note: 'quiet day' }, []), null);
    const p = toProposals({ wording: [good], rules: [{ lesson: 'Several receipts to their own number could count as money in.', people: 3, why: '' }] }, [], ROWS);
    const msg = learnMessage(input, p, []) ?? '';
-   assert(msg.includes('Now LIVE on Messenger (1)') && msg.includes('Proof rules to approve (1), not used until you do') && msg.includes('/admin/ai-brain'), msg);
+   assert(msg.includes('Now LIVE on Messenger (1)') && msg.includes('Proof rule ideas (1)') && msg.includes('fil: “') && msg.includes('id: “') && msg.includes('/admin/ai-brain'), msg);
 });
