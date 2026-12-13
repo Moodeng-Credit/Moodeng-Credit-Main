@@ -31,6 +31,8 @@ import { formatDate, formatMoney, hasPositivePoints, isUserVerified, roleLabel }
 import UsersDirectory from '@/app/admin/usersDirectory/UsersDirectory';
 import { useAiReads } from '@/app/admin/usersDirectory/useAiReads';
 import { TAB_HINTS } from '@/app/admin/adminSearchHints';
+import { deriveBorrowerStatus } from '@/app/admin/adminStatus';
+import AdminStatusBadge from '@/app/admin/AdminStatusBadge';
 import type { AdminSearchResult } from '@/app/admin/adminSearchModel';
 import { needsYouChips } from '@/app/admin/directoryLayout';
 import { AdminLiveProvider, useAdminLiveReload } from '@/app/admin/useAdminLive';
