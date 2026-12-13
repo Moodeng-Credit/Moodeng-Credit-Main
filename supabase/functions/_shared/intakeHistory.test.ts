@@ -169,3 +169,24 @@ Deno.test('several screenshots of one history: overlapping rows are kept once', 
    assertEquals(merged.length, BETTING.length);
    assertEquals(merged[0].date, '2026-11-01');
 });
+
+Deno.test('overlapping screenshots: the same timed row worded two ways is counted once; two real payments stay two', () => {
+   // The reader put the time in the wording on one screenshot and not on the next.
+   const first = {
+      transactions: [tx(day(14), 3002, '2:45 PM Cashin from Bank A', '2:45 PM'), tx(day(14), -1000, 'Pay via Scanned QR', '2:57 PM')]
+   };
+   const second = {
+      transactions: [tx(day(14), 3002, 'Cashin from Bank A', '2:45 PM'), tx(day(14), 9434, 'Cashin from Bank A', '4:11 PM')]
+   };
+   const merged = mergeTransactions([first, second]);
+   assertEquals(merged.length, 3);
+   assertEquals(historyFacts({ transactions: merged }, DEFAULT_LISTS, null, TODAY).money_in, 3002 + 9434);
+   // Two payments of the same amount in the same minute, both on one screenshot: two real payments, also after the overlap.
+   const twice = {
+      transactions: [tx(day(15), -1000, 'Pay via Scanned QR', '5:17 AM'), tx(day(15), -1000, 'Pay via Scanned QR', '5:17 AM')]
+   };
+   assertEquals(mergeTransactions([twice, twice]).length, 2);
+   // No time printed: the old rule, so several same-amount payments on a day with different wording all stay.
+   const untimed = { transactions: [tx(day(16), -1000, 'Store A'), tx(day(16), -1000, 'Store B')] };
+   assertEquals(mergeTransactions([untimed, { transactions: [tx(day(16), -1000, 'Store A')] }]).length, 2);
+});
