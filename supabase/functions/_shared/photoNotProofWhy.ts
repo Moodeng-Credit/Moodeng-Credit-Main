@@ -66,23 +66,34 @@ const WHAT: Record<Lang, Record<DocKind, (many: boolean, app: string) => string>
    }
 };
 
-const TEXT: Record<Lang, (o: { files: number; what: string; app: string }) => string> = {
-   en: ({ files, what, app }) =>
-      `We checked your ${files === 1 ? 'photo' : `${files} photos`} 🦛 ${what} We can’t see your income from ${files === 1 ? 'it' : 'them'}.\n\n` +
-      `Please send this instead 👉 open ${app} → Transactions → screenshot every page for the last 30 days. Send the screenshots here.`,
+// The default "one thing to send": the wallet's transaction list for the last 30 days.
+const SEND: Record<Lang, (app: string) => string> = {
+   en: (app) => `open ${app} → Transactions → screenshot every page for the last 30 days. Send the screenshots here.`,
    // FIL: native check
-   fil: ({ files, what, app }) =>
-      `Na-check namin ang ${files === 1 ? 'photo' : `${files} photos`} mo 🦛 ${what} Hindi namin makita ang income mo dito.\n\n` +
-      `Ito ang ipadala mo 👉 buksan ang ${app} → Transactions → i-screenshot ang bawat page ng huling 30 araw. I-send ang mga screenshot dito.`,
+   fil: (app) => `buksan ang ${app} → Transactions → i-screenshot ang bawat page ng huling 30 araw. I-send ang mga screenshot dito.`,
    // ID: native check
-   id: ({ files, what, app }) =>
-      `Sudah kami cek ${files === 1 ? 'fotomu' : `${files} fotomu`} 🦛 ${what} Penghasilanmu tidak terlihat di sini.\n\n` +
-      `Kirim ini 👉 buka ${app} → Riwayat transaksi → screenshot semua halaman 30 hari terakhir. Kirim screenshot-nya di sini.`
+   id: (app) => `buka ${app} → Riwayat transaksi → screenshot semua halaman 30 hari terakhir. Kirim screenshot-nya di sini.`
 };
 
-/** The whole reply: what we saw, then the one thing to send. Pure. */
-export const photoWhyReply = (lang: Lang, o: { kind: DocKind; files: number; institution?: string | null; market?: string | null }): string => {
+const TEXT: Record<Lang, (o: { files: number; what: string; send: string }) => string> = {
+   en: ({ files, what, send }) =>
+      `We checked your ${files === 1 ? 'photo' : `${files} photos`} 🦛 ${what} We can’t see your income from ${files === 1 ? 'it' : 'them'}.\n\nPlease send this instead 👉 ${send}`,
+   // FIL: native check
+   fil: ({ files, what, send }) =>
+      `Na-check namin ang ${files === 1 ? 'photo' : `${files} photos`} mo 🦛 ${what} Hindi namin makita ang income mo dito.\n\nIto ang ipadala mo 👉 ${send}`,
+   // ID: native check
+   id: ({ files, what, send }) => `Sudah kami cek ${files === 1 ? 'fotomu' : `${files} fotomu`} 🦛 ${what} Penghasilanmu tidak terlihat di sini.\n\nKirim ini 👉 ${send}`
+};
+
+/**
+ * The whole reply: what we saw, then the one thing to send. `lesson`: a live wording lesson for exactly this kind
+ * of photo (uploadLessons.ts, already checked there) replaces both lines; the frame around them never changes. Pure.
+ */
+export const photoWhyReply = (
+   lang: Lang,
+   o: { kind: DocKind; files: number; institution?: string | null; market?: string | null; lesson?: { what: Record<Lang, string>; send: Record<Lang, string> } | null }
+): string => {
    const app = walletOf(lang, o.institution, o.market);
    const files = Math.max(1, o.files);
-   return TEXT[lang]({ files, what: WHAT[lang][o.kind](files > 1, app), app });
+   return TEXT[lang]({ files, what: o.lesson?.what[lang] ?? WHAT[lang][o.kind](files > 1, app), send: o.lesson?.send[lang] ?? SEND[lang](app) });
 };
