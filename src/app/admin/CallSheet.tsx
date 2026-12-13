@@ -340,11 +340,17 @@ function FormCheckBar({
    );
 }
 
-// The Facebook / ID / liveness / loans chips moved to the borrower scorecard at the top of this column.
+// The Facebook / ID / loans chips moved to the borrower scorecard at the top of this column ("ID and face",
+// "Repays on time"). Liveness is not on the card, so its chip stays here.
 function ProfileCard({ profile }: { profile: CallSheetProfile }) {
    const latest = profile.loans[0];
    return (
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg bg-[#f7f7f5] px-3 py-2 text-[13px] text-[#37352f]">
+         <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${profile.liveness ? 'bg-[#e7f6ec] text-[#1f7a3d]' : 'bg-[#ececea] text-[#7a7a7a]'}`}
+         >
+            Liveness {profile.liveness ? '✓' : '—'}
+         </span>
          <span>
             <b>Facebook:</b>{' '}
             {profile.facebookName ? (

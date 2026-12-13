@@ -22,7 +22,9 @@ export interface ScreeningAnswers {
    addedEmma?: boolean;
    /**
     * "Ambition" 1-5 (1 = no plan, 5 = already building something): the host's read, shown on the borrower
-    * scorecard only. Not in the AI form check, not in Done, not sent to anyone.
+    * scorecard. Counts toward the sheet's progress bar; never blocks Done and never rejects. Not in the AI form
+    * check and never shown to the borrower. It does ride along with the rest of the sheet into the team-only AI
+    * reads that take the whole sheet (call risk summary, call brief, "ready for a bigger loan?").
     */
    ambition?: number;
 }
